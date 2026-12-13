@@ -18,9 +18,9 @@ describe("anon-host-client", () => {
 	it("rejects blob URLs", () => {
 		expect(isBlobUrl("blob:http://127.0.0.1/abc")).toBe(true);
 		expect(isHttpStationUrl("blob:http://127.0.0.1/abc")).toBe(false);
-		expect(isHttpStationUrl("http://127.0.0.1:4321/HoBo/api/anon/host/x/")).toBe(
-			true,
-		);
+		expect(
+			isHttpStationUrl("http://127.0.0.1:4321/HoBo/api/anon/host/x/"),
+		).toBe(true);
 	});
 
 	it("provisions station via POST /api/anon/:provider/station", async () => {

@@ -1,8 +1,8 @@
 import { HttpError } from "wasp/server";
-import {
-  type GetContactMessages,
-  type GetUnreadContactMessageCount,
-  type MarkContactMessageRead,
+import type {
+  GetContactMessages,
+  GetUnreadContactMessageCount,
+  MarkContactMessageRead,
 } from "wasp/server/operations";
 import {
   ContactMessageError,

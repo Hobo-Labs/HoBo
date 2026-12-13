@@ -51,7 +51,9 @@ describe("hobo-repo-checkout wiring", () => {
 		expect(block).toContain("uses: $/.github/actions/hobo-repo-checkout");
 		expect(block).toContain("scripts/ci/runner-preflight.mts");
 		const miseLock = readFileSync(join(root, "mise.lock"), "utf8");
-		const sidecar = miseLock.match(/aube = \{ path = "([^"]+)"/)?.[1];
+		const sidecar = miseLock.match(
+			/aube = \{ path = "(\.mise\/locks\/turbo\/[^"]+)"/,
+		)?.[1];
 		expect(sidecar).toBeTruthy();
 		expect(block).toContain(`${sidecar}/aube-lock.yaml`);
 		expect(block).toContain(`${sidecar}/package.json`);
@@ -156,15 +158,16 @@ describe("hobo-repo-checkout wiring", () => {
 		expect(mirrorStep).toContain("continue-on-error: true");
 	});
 
-	it.each([
-		1, 2, 3,
-	])("checks the marker after remote attempt %i before proceeding", (attempt) => {
-		const block = action
-			.split(`    - name: Verify remote checkout (attempt ${attempt})\n`)[1]
-			?.split("\n    - name: ")[0];
-		expect(block).toContain(`id: verify${attempt}`);
-		expect(block).toContain(
-			'run: bash "${GITHUB_ACTION_PATH}/verify-marker.sh"',
-		);
-	});
+	it.each([1, 2, 3])(
+		"checks the marker after remote attempt %i before proceeding",
+		(attempt) => {
+			const block = action
+				.split(`    - name: Verify remote checkout (attempt ${attempt})\n`)[1]
+				?.split("\n    - name: ")[0];
+			expect(block).toContain(`id: verify${attempt}`);
+			expect(block).toContain(
+				'run: bash "${GITHUB_ACTION_PATH}/verify-marker.sh"',
+			);
+		},
+	);
 });

@@ -198,21 +198,22 @@ describe("gateway financial admission boundary", () => {
 		{ policy: { costAvailabilityProfile: null } },
 		{ policy: { costAvailabilityProfile: [] } },
 		{ policy: { costAvailabilityProfile: "cheap" } },
-	])("rejects malformed financial declarations before reserving: %j", async ({
-		policy,
-	}) => {
-		const fx = fixtures();
-		const result = await deploy(
-			fx.deps,
-			{
-				...command("malformed"),
-				bindle: parseManifest({ ...manifest.value, policy }),
-			},
-			context,
-		);
-		expect(result.status).toBe("rejected");
-		expect(fx.calls()).toBe(0);
-	});
+	])(
+		"rejects malformed financial declarations before reserving: %j",
+		async ({ policy }) => {
+			const fx = fixtures();
+			const result = await deploy(
+				fx.deps,
+				{
+					...command("malformed"),
+					bindle: parseManifest({ ...manifest.value, policy }),
+				},
+				context,
+			);
+			expect(result.status).toBe("rejected");
+			expect(fx.calls()).toBe(0);
+		},
+	);
 	it("enforces authored ceilings, accounting periods and per-action caps before reservation", async () => {
 		for (const policy of [
 			{ budgetPolicy: scopedBudget(500) },

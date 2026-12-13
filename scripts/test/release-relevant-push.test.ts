@@ -287,7 +287,9 @@ describe("as the release workflow runs it", () => {
 			const entry = lane(id);
 			expect(entry.paths, id).toEqual(filters);
 			expect(entry.events, id).toEqual(
-				expect.arrayContaining(["pull_request", "merge_group"]),
+				id === "release-contract"
+					? expect.arrayContaining(["pull_request", "merge_group"])
+					: ["workflow_dispatch"],
 			);
 		}
 	});
@@ -308,7 +310,7 @@ describe("as the release workflow runs it", () => {
 	it("keeps publishing jobs out of a merge_group run the queue can cancel", () => {
 		const publishAllowances = {
 			"release-hobo-cli":
-				/needs\.release-main-train-gate\.outputs\.run == 'true'|needs\.release-pages-gate\.outputs\.deploy == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
+				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-oci-build-tag":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-oci-build-cli":
@@ -351,14 +353,17 @@ describe("as the release workflow runs it", () => {
 			"an independent tag release still requires this run's publish",
 		).toContain("needs.release-publish.result == 'success'");
 		expect(workflow).not.toMatch(/\n {2}(?:pull_request|merge_group):/u);
-		for (const id of releaseLanes) {
-			const entry = lane(id);
-			for (const event of entry.events)
-				expect(
-					["pull_request", "merge_group", "merge_group_reused"],
-					`${id}: a release lane runs only as a pull-request or merge-queue check`,
-				).toContain(event);
-		}
+		expect(lane("release-contract").events).toEqual([
+			"pull_request",
+			"merge_group",
+			"merge_group_reused",
+		]);
+		for (const id of [
+			"release-pages-browser-wit-smoke",
+			"release-oci-live",
+			"pricing-release",
+		])
+			expect(lane(id).events, id).toEqual(["workflow_dispatch"]);
 		expect(
 			lane("release-realize").privileged,
 			"the offline realize proof holds no credential it could publish with",
@@ -367,8 +372,8 @@ describe("as the release workflow runs it", () => {
 
 	it("qualifies the exact scheduled main revision before production can run", () => {
 		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		expect(fabric).not.toMatch(/^  schedule:/mu);
-		expect(workflow.match(/^    - cron: .+$/gmu)).toEqual([
+		expect(fabric).not.toMatch(/^ {2}schedule:/mu);
+		expect(workflow.match(/^ {4}- cron: .+$/gmu)).toEqual([
 			'    - cron: "17 3 * * *"',
 		]);
 		expect(workflow).not.toContain("workflow_run");
@@ -411,26 +416,10 @@ describe("as the release workflow runs it", () => {
 		}
 	});
 
-	it("gates the publish train on a route that failed, but never the Pages publish", () => {
-		for (const id of ["release-main-train-gate"]) {
-			expect(
-				jobIf(id),
-				`${id}: a failed route still relays these gates to a runner, and the GHCR/npm publish train behind them must still run`,
-			).toContain(
-				"(needs.route.result == 'success' || needs.route.result == 'failure')",
-			);
-		}
-		const pages = jobIf("release-pages");
-		expect(pages).toContain("needs.route.result == 'success'");
-		expect(
-			pages,
-			"Pages writes a public surface, so a run whose route never decided must not publish it",
-		).not.toContain("needs.route.result == 'failure'");
-		const stable = jobIf("release-pages-stable");
-		expect(stable).toContain("needs.route.result == 'success'");
-		expect(stable).toContain("needs.release-pages.outputs.promoted == 'true'");
-		expect(stable).not.toContain("needs.route.result == 'failure'");
-		expect(stable).not.toMatch(/github\.event_name == 'pull_request'/u);
+	it("still evaluates main-train relevance when runner routing fails", () => {
+		expect(jobIf("release-main-train-gate")).toContain(
+			"(needs.route.result == 'success' || needs.route.result == 'failure')",
+		);
 	});
 
 	it("writes run= for the gate under plain node", () => {

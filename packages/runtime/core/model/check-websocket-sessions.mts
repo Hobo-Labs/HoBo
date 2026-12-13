@@ -89,7 +89,7 @@ try {
 		"WebSocketSessionsUnconfirmedMutation",
 		mutate(
 			String.raw`IF phase = "pending" /\ confirmed THEN "accepted" ELSE "unknown"`,
-			String.raw`IF phase = "pending" THEN "accepted" ELSE "unknown"`,
+			`IF phase = "pending" THEN "accepted" ELSE "unknown"`,
 		),
 		config,
 		"AcceptedWithConfirmation",

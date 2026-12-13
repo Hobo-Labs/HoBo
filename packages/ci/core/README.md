@@ -704,6 +704,10 @@ The Node-only `@hobo/ci-core/workspace-backend` entrypoint owns shared POSIX pro
 path, cancellation and bounded-file artifact handling for Actions and ADO. It
 inherits only host plumbing and explicit step environments. The Worker-safe
 `@hobo/ci-core/execution` entrypoint remains free of Node process/filesystem imports.
+Before reporting a command complete, the workspace backend kills its process
+group and waits for runnable members to exit. It refuses to confirm shutdown if
+that cannot be established within the deadline; on Linux, unreaped zombies do
+not count as runnable processes.
 
 ## Runner routing
 
@@ -831,10 +835,10 @@ If CI runs stay **`queued`** with no runner name, see **[RUNNER-QUEUE.md](./RUNN
 Probe the production relay (default `https://hobo-ci.vercel.app`):
 
 ```sh
-node --import tsx scripts/ci/verify-relay-dispatch.mts
+node scripts/ci/verify-relay-dispatch.mts
 ```
 
-Native Dagger checks use [`.hobo/dagger.json`](../../../.hobo/dagger.json); see [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md). Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
+Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
 
 `#Offer` guards every `backend` comparison behind `backend != _|_`: CUE 0.14 rejects references to an absent optional field, so unguarded `if backend == …` clauses broke `cue vet` for offers without a backend.
 

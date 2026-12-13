@@ -1,6 +1,11 @@
 import { Buffer } from "node:buffer";
 import { types } from "node:util";
 
+export type BindleFlagOperation = "eval" | "change";
+export interface BindleFlagGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleFlagOperation[];
+}
 export type BindleQueueOperation = "enqueue" | "dequeue";
 export interface BindleQueueGrant {
 	readonly resourceName: string;
@@ -28,6 +33,7 @@ export interface BindleBucketGrant {
 export type BindleWebSocketOperation =
 	| "accept"
 	| "connect"
+	| "close"
 	| "send"
 	| "broadcast"
 	| "subscribe";
@@ -142,6 +148,21 @@ function names(value: unknown): readonly string[] {
 	return result;
 }
 
+export function compileBindleFlagGrants(
+	graph: BindleResourceGraph,
+): readonly BindleFlagGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"flag",
+			(operation): operation is BindleFlagOperation =>
+				operation === "eval" || operation === "change",
+		);
+	} catch {
+		throw new TypeError("bindle_flag.invalid_binding");
+	}
+}
+
 export function compileBindleQueueGrants(
 	graph: BindleQueueGraph,
 ): readonly BindleQueueGrant[] {
@@ -247,6 +268,7 @@ export function compileBindleWebSocketGrant(
 			if (
 				operation !== "accept" &&
 				operation !== "connect" &&
+				operation !== "close" &&
 				operation !== "send" &&
 				operation !== "broadcast" &&
 				operation !== "subscribe"
@@ -278,7 +300,7 @@ export function compileBindleWebSocketDefinitionGrant(
 	}
 }
 
-function compileBindleResourceGrants<Operation extends string>(
+export function compileBindleResourceGrants<Operation extends string>(
 	graph: BindleResourceGraph,
 	kind: string,
 	isOperation: (operation: string) => operation is Operation,

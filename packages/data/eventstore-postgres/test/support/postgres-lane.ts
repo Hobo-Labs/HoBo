@@ -103,6 +103,7 @@ export function systemProbe(): LaneProbe {
 export type RunningLane = Readonly<{
 	url: string;
 	description: string;
+	containerId?: string;
 	stop(): Promise<void>;
 }>;
 
@@ -217,7 +218,7 @@ async function startContainer(image: string): Promise<RunningLane> {
 		throw new Error(`docker run failed: ${started.stderr}`);
 	const id = started.stdout.trim();
 	const stop = async () => {
-		spawnSync("docker", ["rm", "-f", id], { stdio: "ignore" });
+		spawnSync("docker", ["rm", "-f", "-v", id], { stdio: "ignore" });
 	};
 	try {
 		const port = spawnSync("docker", ["port", id, "5432/tcp"], {
@@ -229,7 +230,7 @@ async function startContainer(image: string): Promise<RunningLane> {
 		if (hostPort === undefined) throw new Error(`no mapped port for ${id}`);
 		const url = `postgresql://hobo:hobo-local-tests-only@127.0.0.1:${hostPort}/hobo`;
 		await waitForServer(url, 90_000);
-		return { url, description: `container ${image}`, stop };
+		return { url, description: `container ${image}`, containerId: id, stop };
 	} catch (error) {
 		await stop();
 		throw error;

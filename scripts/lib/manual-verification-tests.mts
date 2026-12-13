@@ -3,6 +3,7 @@ const harnessScriptNames = new Set([
 	"attestation",
 	"attested-jobs",
 	"betterleaks-main-scan",
+	"build-release-browser-wit-on-runner",
 	"ci-fabric-concurrency",
 	"ci-health",
 	"ci-lanes",
@@ -42,6 +43,7 @@ const harnessScriptNames = new Set([
 	"scripts-test-selection",
 	"scripts-tests-job",
 	"sdk-publication-guard",
+	"stage-release-oci-app.deploy-integration",
 	"state-machine-scope",
 	"trusted-route",
 	"verify-all-state-machines",
@@ -55,6 +57,19 @@ const harnessScriptFamily =
 	/^(?:local-attest(?:-|$)|merge-group-|merge-queue-)/u;
 
 const harnessRoot = new Set([
+	"test/architecture-guardrails.test.mjs",
+	"test/doc-links.test.ts",
+	"test/docs-coverage.test.ts",
+	"test/doctor-agent-tooling.test.ts",
+	"test/fixture-paths-at-root.test.ts",
+	"test/hobo-home-isolation.test.ts",
+	"test/lint-slop-changed.test.ts",
+	"test/optimizexp-preflight-approval.test.ts",
+	"test/root-script-pins.test.ts",
+	"test/run-tests-node-test-exclusion.test.ts",
+	"test/skill-mirrors.test.ts",
+	"test/tsrs-checker.test.ts",
+
 	"test/actions-policy.test.ts",
 	"test/designer-council-relevant-check.test.ts",
 	"test/fleet-enrollment-scorecard.eval.test.ts",
@@ -65,8 +80,16 @@ const harnessRoot = new Set([
 	"test/relevant-check-policy.test.ts",
 ]);
 
+export function isManualVerificationWorkspace(dir: string): boolean {
+	return dir === "tools/ci-guard";
+}
+
 export function isManualVerificationTest(file: string): boolean {
-	if (harnessRoot.has(file) || file.startsWith("apps/cli/test/harness/"))
+	if (
+		harnessRoot.has(file) ||
+		file.startsWith("apps/cli/test/harness/") ||
+		file.startsWith("test/designer-council-")
+	)
 		return true;
 	const name = /^scripts\/test\/([^/]+)\.test\.ts$/u.exec(file)?.[1];
 	return (

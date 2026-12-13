@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import type { Dirent } from "node:fs";
 import {
 	cp,
 	mkdir,
@@ -213,6 +214,8 @@ type Package = z.infer<typeof packageSchema>;
 type RegistryPackage = { manifest: Package; root?: string; archive?: Buffer };
 type RegistryIndex = Map<string, Map<string, RegistryPackage>>;
 
+const SDK_CONSUMER_INSTALL_TIMEOUT_MS = 600_000;
+
 function addPackage(index: RegistryIndex, entry: RegistryPackage): void {
 	const versions =
 		index.get(entry.manifest.name) ?? new Map<string, RegistryPackage>();
@@ -236,7 +239,7 @@ async function indexInstalledPackages(
 	for (const entry of await readdir(store, { withFileTypes: true })) {
 		if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
 		const modules = join(store, entry.name, "node_modules");
-		let children;
+		let children: Dirent[];
 		try {
 			children = await readdir(modules, { withFileTypes: true });
 		} catch {
@@ -251,7 +254,7 @@ async function indexInstalledPackages(
 						.map((item) => join(scope, item.name))
 				: [scope];
 			for (const root of roots) {
-				let manifest;
+				let manifest: Package;
 				try {
 					manifest = packageSchema.parse(
 						JSON.parse(await readFile(join(root, "package.json"), "utf8")),
@@ -344,11 +347,13 @@ export async function packOfflineDependency(
 	return readFile(join(dir, filename));
 }
 
-async function registry(
+export async function registry(
 	index: RegistryIndex,
 	packDir: string,
 	cacheDir: string,
+	pack: typeof packOfflineDependency = packOfflineDependency,
 ): Promise<{ url: string; close: () => Promise<void> }> {
+	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
 	let slots = 3;
 	const waiters: (() => void)[] = [];
@@ -370,7 +375,7 @@ async function registry(
 		const key = `${entry.manifest.name}@${entry.manifest.version}`;
 		let work = archives.get(key);
 		if (!work) {
-			work = withSlot(() => packOfflineDependency(root, packDir, cacheDir));
+			work = withSlot(() => pack(root, packDir, cacheDir));
 			archives.set(key, work);
 		}
 		return work;
@@ -423,10 +428,18 @@ async function registry(
 		);
 	};
 	const server = createServer((request, response) => {
-		void serve(request, response).catch(() => {
-			response.writeHead(500);
-			response.end();
+		const work = serve(request, response).catch(() => {
+			if (response.headersSent) response.destroy();
+			else {
+				response.writeHead(500);
+				response.end();
+			}
 		});
+		pending.add(work);
+		void work.then(
+			() => pending.delete(work),
+			() => pending.delete(work),
+		);
 	});
 	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 	const address = z
@@ -434,10 +447,16 @@ async function registry(
 		.parse(server.address());
 	return {
 		url: `http://127.0.0.1:${address.port}/`,
-		close: () =>
-			new Promise<void>((done, fail) =>
-				server.close((error) => (error ? fail(error) : done())),
-			),
+		close: async () => {
+			try {
+				await new Promise<void>((done, fail) =>
+					server.close((error) => (error ? fail(error) : done())),
+				);
+			} finally {
+				await Promise.allSettled(pending);
+				await Promise.allSettled(archives.values());
+			}
+		},
 	};
 }
 
@@ -518,6 +537,7 @@ export async function verifyCliSdkArtifacts(
 		let cliArchive: string | undefined;
 		let brokerArchive: string | undefined;
 		let pricingArchive: string | undefined;
+		let dispatcherArchive: string | undefined;
 		let sqliteArchive: string | undefined;
 		let protobufRange: string | undefined;
 		let alchemyArchive: string | undefined;
@@ -547,6 +567,8 @@ export async function verifyCliSdkArtifacts(
 			if (pkg.workspace === "@hobo/yard-cloudflare")
 				cloudflareYardArchive = file;
 			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
+			if (pkg.workspace === "@hobo/economics-dispatcher")
+				dispatcherArchive = file;
 			if (pkg.workspace === "@hobo/data-node-sqlite") sqliteArchive = file;
 			if (pkg.workspace === "@hobo/economics-broker") {
 				brokerArchive = file;
@@ -558,6 +580,8 @@ export async function verifyCliSdkArtifacts(
 		assertCompleteSdkManifest(artifacts);
 		if (!brokerArchive) throw new Error("Staged SDK has no broker archive");
 		if (!pricingArchive) throw new Error("Staged SDK has no pricing archive");
+		if (!dispatcherArchive)
+			throw new Error("Staged SDK has no dispatcher archive");
 		if (!sqliteArchive)
 			throw new Error("Staged SDK has no SQLite provider archive");
 		if (
@@ -601,7 +625,10 @@ export async function verifyCliSdkArtifacts(
 				userConfig,
 				"--globalconfig",
 				globalConfig,
-				"--fetch-retries=0",
+				"--fetch-timeout=600000",
+				"--fetch-retries=2",
+				"--fetch-retry-mintimeout=100",
+				"--fetch-retry-maxtimeout=1000",
 			];
 			await exec(
 				"npm",
@@ -614,6 +641,7 @@ export async function verifyCliSdkArtifacts(
 					cliArchive,
 					brokerArchive,
 					pricingArchive,
+					dispatcherArchive,
 					sqliteArchive,
 					alchemyArchive,
 					rivetArchive,
@@ -625,7 +653,7 @@ export async function verifyCliSdkArtifacts(
 					cwd: consumer,
 					env,
 					maxBuffer: 16 * 1024 * 1024,
-					timeout: 300_000,
+					timeout: SDK_CONSUMER_INSTALL_TIMEOUT_MS,
 				},
 			);
 			await exec("npm", ["ls", "--all", ...npm], {

@@ -34,6 +34,7 @@ const acceptance = await readFile(
 	new URL(`../.github/workflows/${enabled}`, import.meta.url),
 	"utf8",
 );
+const actionPinReleaseLabel = / # v\d+\.\d+\.\d+(?=\n|$)/gu;
 
 async function fixture(
 	workflows: Record<string, string> = {},
@@ -70,45 +71,47 @@ async function lint(root: string) {
 	}
 }
 
-test("trunk gates run the CI fabric contract while the standalone guard is PR-only", async () => {
+test("keeps workflow fixtures out of trunk promotion gates", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
+	assert.match(
+		workflow,
+		/run: mise run --skip-tools --output interleave ci:verify/u,
+	);
+	const tasks = await readFile(
+		new URL("../.mise/tasks/fabric.toml", import.meta.url),
+		"utf8",
+	);
+	assert.match(tasks, /node --no-warnings scripts\/ci\/workflow\.mts verify/u);
 	assert.doesNotMatch(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
-	const contract = "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
+	const contract =
+		"node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
-	assert.ok(
-		validation.includes(
-			`if [ "$EVENT_NAME" = "merge_group" ]; then\n\t${contract}\nfi`,
-		),
-		"pr-gate-validation checks candidate configuration in merge groups",
+	assert.doesNotMatch(
+		validation,
+		/assert-ci-contract|ci-runner-image-contract\.test/u,
 	);
+	assert.match(validation, /agent:check -- --promotion --base/u);
+	assert.match(validation, /mise run --skip-tools ci:check-wide/u);
+	assert.ok((await lane("ci-guard.sh")).includes(contract));
 	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
 		"pull_request",
 		"merge_group",
 	]);
-	assert.doesNotMatch(validation, /ci-runner-image-contract\.test\.ts/u);
 	const guard = JSON.parse(await lane("ci-guard.json"));
-	assert.deepEqual(guard.events, ["pull_request"]);
+	assert.deepEqual(guard.events, ["workflow_dispatch"]);
 	assert.deepEqual(guard.jobs, ["ci-guard"]);
-	const guardScript = await lane("ci-guard.sh");
-	const scope = guardScript.indexOf("ci-guard.scope.sh");
-	assert.ok(scope >= 0, "ci-guard asks its scope first");
-	assert.ok(
-		guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
-		"ci-guard checks candidate configuration on pull requests",
-	);
 	assert.match(
-		await lane("ci-guard.scope.sh"),
-		/if \[ "\$\{EVENT_NAME:-\}" != "pull_request" \]; then\n[^\n]*\n {2}exit 78/u,
+		await lane("ci-guard.sh"),
+		/pnpm --filter @hobo\/ci-guard run test/u,
 	);
 });
 
-test("Fabric validation prepares the browser and leaves runner selection to RelayRunner", async () => {
+test("Fabric prepares Chromium only for selected browser tests", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -117,10 +120,16 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 		workflow,
 		/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
 	);
-	assert.match(
-		workflow,
-		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ github\.event_name != 'push' && 'true' \|\| 'false' \}\}/u,
+	assert.doesNotMatch(workflow, /browser: \$\{\{/u);
+	const dependentTests = await readFile(
+		new URL("../scripts/ci/dependent-tests.mts", import.meta.url),
+		"utf8",
 	);
+	assert.match(
+		dependentTests,
+		/if \(!plans\.some\(\(plan\) => workspaceTestsNeedChromium\(plan\)\)\) return 0/u,
+	);
+	assert.match(dependentTests, /\["scripts\/ci\/chromium\.sh"/u);
 	assert.doesNotMatch(
 		workflow,
 		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
@@ -201,8 +210,8 @@ test("workflow conditions never read the secrets context", async () => {
 
 test("only the reviewed manual HoBo acceptance recipe is enabled", async () => {
 	assert.equal(
-		acceptance,
-		template,
+		acceptance.replace(actionPinReleaseLabel, ""),
+		template.replace(actionPinReleaseLabel, ""),
 		"the installable smoke template matches HoBo's actual acceptance job",
 	);
 	const result = await lint(await fixture({ [enabled]: acceptance }));
@@ -213,7 +222,7 @@ const pullRequestTrigger = `  pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 `;
 const relayUses =
-	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
+	"relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf";
 function relayed(
 	id: string,
 	condition: string,
@@ -330,10 +339,14 @@ jobs:
 });
 
 function withBlock(lines: readonly string[]): RegExp {
+	const comment = " {6}#[^\\n]*\\n";
 	const escaped = lines.map(
 		(line) => ` {6}${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
 	);
-	return new RegExp(`^ {4}with:\\n${escaped.join("\\n")}\\n?$`, "m");
+	return new RegExp(
+		`^ {4}with:\\n(?:${comment})*${escaped.join(`\\n(?:${comment})*`)}\\n?$`,
+		"m",
+	);
 }
 
 test("every CI and release job runs on the runner its own pinned relay chose", async () => {
@@ -344,6 +357,8 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
 		"pricing-ci.yml",
+		"aws-emulator.yml",
+		"cloudflare-workerd.yml",
 		"release-pricing.yml",
 	]) {
 		const text = await readFile(
@@ -374,34 +389,55 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.ok(blocks.has(id.slice("relay-".length)), `${at} routes no job`);
 				assert.match(
 					block,
-					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/m,
+					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/m,
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
 				if (
 					[
-						"hobo-ci.yml:relay-required-checks",
-						"hobo-ci.yml:relay-validate",
-						"hobo-ci.yml:relay-validate-retry",
+						"cd-site.yml:relay-candidate",
+						"cd-site.yml:relay-publish",
+						"release-hobo.yml:relay-release-publish",
+						"release-hobo.yml:relay-release-attest",
+						"release-hobo.yml:relay-release-service-images",
+						"release-hobo.yml:relay-release-npm",
+						"release-hobo.yml:relay-release-tag",
 					].includes(at)
 				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
 				} else if (
 					[
-						"hobo-ci.yml",
 						"lane-bucket.yml",
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
 						"pricing-ci.yml",
+						"aws-emulator.yml",
+						"cloudflare-workerd.yml",
 					].includes(file)
 				) {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else if (at === "hobo-ci.yml:relay-validation-probe") {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else if (file === "hobo-ci.yml") {
+					if (/^ {4}with:/m.test(block))
+						assert.match(
+							block,
+							withBlock(
+								LINUX_RELAY_INPUTS.map(
+									([provider, label]) => `${provider}: ${label}`,
+								),
+							),
+							at,
+						);
+				} else if (file === "provider-ledger.yml") {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else {
 					assert.match(
 						block,
-						new RegExp(
-							`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
-							"m",
+						withBlock(
+							LINUX_RELAY_INPUTS.map(
+								([provider, label]) => `${provider}: ${label}`,
+							),
 						),
 						at,
 					);
@@ -419,10 +455,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			const relay = `relay-${id}`;
 			assert.ok(blocks.has(relay), `${at} has no relay`);
 			const gate = /^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "");
+			const fabricReporter = file === "hobo-ci.yml" && id === "required-checks";
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate && file !== "hobo-ci.yml" ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

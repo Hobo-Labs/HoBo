@@ -38,6 +38,9 @@ process.on("message", async (message) => {
 		} else if (message.kind === "block-receipt") {
 			await host.controls.blockNextReceiptLookup(message.reason);
 			result = null;
+		} else if (message.kind === "dead-letter-capacity") {
+			await host.controls.rejectNextDeadLetterWrite();
+			result = null;
 		} else if (message.kind === "fetch") {
 			if (message.tenant !== "tenant-a" && message.tenant !== "tenant-b")
 				throw new Error("invalid worker tenant");

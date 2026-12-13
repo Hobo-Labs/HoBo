@@ -735,82 +735,82 @@ describe("authenticated account control plane over actual HTTP", () => {
 		expect(JSON.stringify(h.store.events())).not.toContain("provider-secret");
 		github.assertComplete();
 	});
-	it.each([
-		"success",
-		"failure",
-	])("retains ready when an earlier apply returns late with %s", async (outcome) => {
-		let release = () => {};
-		const gate = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		const tail =
-			outcome === "success"
-				? [
-						...IDENTITY_CALLS.slice(1),
-						"read deterministic installation branch",
-						"verify installation parent commit",
-						"verify only reviewed files changed",
-						"verify installation .github/workflows/hobo-ci-host.yml",
-						"verify installation .hobo-ci/bootstrap.mts",
-						"find merged installation pull request",
-					]
-				: [];
-		const responses = new Map<
-			number,
-			{ status: number; body: { message: string } }
-		>();
-		if (outcome === "failure")
-			responses.set(PREPARE_CALLS.length, {
-				status: 503,
-				body: { message: "late upstream failure" },
+	it.each(["success", "failure"])(
+		"retains ready when an earlier apply returns late with %s",
+		async (outcome) => {
+			let release = () => {};
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
 			});
-		const github = strictGithub(
-			[...PREPARE_CALLS, IDENTITY_CALLS[0] ?? "", ...CONNECT_CALLS, ...tail],
-			responses,
-			new Map([[PREPARE_CALLS.length, gate]]),
-		);
-		const h = await setup({ github: github.github });
-		const prepared = await fetch(`${h.base}${root}/repositories/prepare`, {
-			method: "POST",
-			headers: headers(),
-			body: JSON.stringify(setupRequest),
-		});
-		const operation = fromJsonString(
-			OnboardingOperationSchema,
-			await prepared.text(),
-		);
-		const route = `${h.base}${root}/repositories/${operation.id}`;
-		const late = fetch(`${route}/apply`, {
-			method: "POST",
-			headers: headers(),
-		});
-		try {
-			await expect.poll(() => github.count()).toBe(PREPARE_CALLS.length + 1);
-			const connected = await fetch(`${route}/connect`, {
+			const tail =
+				outcome === "success"
+					? [
+							...IDENTITY_CALLS.slice(1),
+							"read deterministic installation branch",
+							"verify installation parent commit",
+							"verify only reviewed files changed",
+							"verify installation .github/workflows/hobo-ci-host.yml",
+							"verify installation .hobo-ci/bootstrap.mts",
+							"find merged installation pull request",
+						]
+					: [];
+			const responses = new Map<
+				number,
+				{ status: number; body: { message: string } }
+			>();
+			if (outcome === "failure")
+				responses.set(PREPARE_CALLS.length, {
+					status: 503,
+					body: { message: "late upstream failure" },
+				});
+			const github = strictGithub(
+				[...PREPARE_CALLS, IDENTITY_CALLS[0] ?? "", ...CONNECT_CALLS, ...tail],
+				responses,
+				new Map([[PREPARE_CALLS.length, gate]]),
+			);
+			const h = await setup({ github: github.github });
+			const prepared = await fetch(`${h.base}${root}/repositories/prepare`, {
 				method: "POST",
-				headers: headers(TOKEN, 1),
+				headers: headers(),
+				body: JSON.stringify(setupRequest),
 			});
-			expect(connected.status).toBe(200);
-			expect(
-				fromJsonString(OnboardingOperationSchema, await connected.text())
-					.status,
-			).toBe("ready");
-		} finally {
-			release();
-		}
-		const resumed = await late;
-		expect(resumed.status).toBe(200);
-		expect(
-			fromJsonString(OnboardingOperationSchema, await resumed.text()).status,
-		).toBe("ready");
-		expect(
-			fromJsonString(
+			const operation = fromJsonString(
 				OnboardingOperationSchema,
-				h.store.controlRecord(`onboarding:${operation.id}`)?.bodyJson ?? "{}",
-			).status,
-		).toBe("ready");
-		github.assertComplete();
-	});
+				await prepared.text(),
+			);
+			const route = `${h.base}${root}/repositories/${operation.id}`;
+			const late = fetch(`${route}/apply`, {
+				method: "POST",
+				headers: headers(),
+			});
+			try {
+				await expect.poll(() => github.count()).toBe(PREPARE_CALLS.length + 1);
+				const connected = await fetch(`${route}/connect`, {
+					method: "POST",
+					headers: headers(TOKEN, 1),
+				});
+				expect(connected.status).toBe(200);
+				expect(
+					fromJsonString(OnboardingOperationSchema, await connected.text())
+						.status,
+				).toBe("ready");
+			} finally {
+				release();
+			}
+			const resumed = await late;
+			expect(resumed.status).toBe(200);
+			expect(
+				fromJsonString(OnboardingOperationSchema, await resumed.text()).status,
+			).toBe("ready");
+			expect(
+				fromJsonString(
+					OnboardingOperationSchema,
+					h.store.controlRecord(`onboarding:${operation.id}`)?.bodyJson ?? "{}",
+				).status,
+			).toBe("ready");
+			github.assertComplete();
+		},
+	);
 	it("checks lease ownership before reconciliation network and allows only the owning operator", async () => {
 		const h = harness();
 		const configuration = h.configuration;

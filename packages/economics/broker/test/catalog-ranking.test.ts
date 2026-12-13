@@ -6,20 +6,19 @@ import { createBroker } from "../src/broker.js";
 import { assessCatalogPrice } from "../src/catalog-price.js";
 import type { BrokerCatalog, BrokerCatalogDefinition } from "../src/types.js";
 
-it.each([
-	"unknown",
-	" UNKNOWN ",
-	"\tUnKnOwN\n",
-])("does not rank pricing with unavailable unit %j as priced", (unit) => {
-	for (const [status, price] of [
-		["estimate", "1"],
-		["verified-zero", "0"],
-	] as const)
-		expect(assessCatalogPrice(status, price, unit, "sku")).toMatchObject({
-			ok: false,
-			code: "catalog-price-unavailable",
-		});
-});
+it.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n"])(
+	"does not rank pricing with unavailable unit %j as priced",
+	(unit) => {
+		for (const [status, price] of [
+			["estimate", "1"],
+			["verified-zero", "0"],
+		] as const)
+			expect(assessCatalogPrice(status, price, unit, "sku")).toMatchObject({
+				ok: false,
+				code: "catalog-price-unavailable",
+			});
+	},
+);
 
 it("rejects an oversized unit before handling unknown pricing", () => {
 	expect(

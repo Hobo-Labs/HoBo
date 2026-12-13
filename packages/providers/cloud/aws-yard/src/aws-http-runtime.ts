@@ -41,6 +41,10 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import {
+	createJobWitHost,
+	type JobWitHost,
+} from "@hobo/runtime-core/job-wit-host";
+import {
 	createNotificationWitHost,
 	type NotificationWitHost,
 } from "@hobo/runtime-core/notification-wit-host";
@@ -192,6 +196,7 @@ export interface AwsBindleContext extends AwsContextRef {
 export interface AwsHttpBindings {
 	data(name: string): EngineBinding["records"];
 	job(name: string): JobPort;
+	jobWit(name: string): JobWitHost;
 	kv(name: string): AwsKvStore;
 	kvWit(name: string): AsyncKvWitHost;
 	bucket(name: string): AwsS3Store;
@@ -789,6 +794,8 @@ export function createAwsBindleApplication<Requirements>(
 			const topicScopeList: ReturnType<typeof createAwsTopicWitScope>[] = [];
 			const notificationScopes = new Map<string, NotificationWitHost>();
 			const notificationScopeList: NotificationWitHost[] = [];
+			const jobScopes = new Map<string, JobWitHost>();
+			const jobScopeList: JobWitHost[] = [];
 			let allTopicsScope: ReturnType<typeof createAwsTopicWitScope> | undefined;
 			const revokeScopes = () => {
 				active = false;
@@ -802,6 +809,8 @@ export function createAwsBindleApplication<Requirements>(
 					topicScopeList[index]?.revoke();
 				for (let index = 0; index < notificationScopeList.length; index++)
 					notificationScopeList[index]?.revoke();
+				for (let index = 0; index < jobScopeList.length; index++)
+					jobScopeList[index]?.revoke();
 			};
 			const live = (claim: AwsHttpBindingClaim) => active && verified(claim);
 			const createTopicScope = (selected?: (typeof entries)[number]) => {
@@ -1100,6 +1109,33 @@ export function createAwsBindleApplication<Requirements>(
 					if (!active || item?.kind !== "job")
 						throw new Error("job binding is unavailable");
 					return item.store;
+				},
+				jobWit(name: string) {
+					if (!active) throw new Error("job binding is unavailable");
+					const existing: JobWitHost | undefined = apply(mapGet, jobScopes, [
+						name,
+					]);
+					if (existing) return existing;
+					const item = apply(mapGet, scoped, [name]) as
+						| { kind: string; store: JobPort }
+						| undefined;
+					let selected: (typeof entries)[number] | undefined;
+					for (let index = 0; index < entries.length; index++) {
+						const entry = entries[index];
+						if (entry?.name === name && entry.claim.kind === "job")
+							selected = entry;
+					}
+					if (item?.kind !== "job" || selected?.claim.kind !== "job")
+						throw new Error("job binding is unavailable");
+					const claim = selected.claim;
+					const host = createJobWitHost(item.store, {
+						maxInFlight: AWS_HTTP_MAX_IN_FLIGHT,
+						timeoutMs: AWS_HTTP_DEADLINE_MS,
+						verify: () => live(claim),
+					});
+					apply(mapSet, jobScopes, [name, host]);
+					apply(arrayPush, jobScopeList, [host]);
+					return host;
 				},
 				data(name: string) {
 					const item = apply(mapGet, scoped, [name]) as

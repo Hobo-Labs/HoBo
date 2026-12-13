@@ -1,13 +1,13 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveGraph,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-	type PrimitiveDeclaration,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveGraph,
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import * as Effect from "effect/Effect";
 import { bindRivetHttpSource } from "./rivet.js";
 import {
@@ -505,7 +505,10 @@ export function createRivetBindleMessagingMappers<Requirements>(
 				kind === "schedule"
 					? Object.freeze([
 							"Recurring schedules require at least five seconds and do not support explicit starts or jitter.",
-							"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields and wildcard day fields.",
+							"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
+							"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
+							"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
+							"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
 							"Pricing must cover scheduled activity; individual registrations do not perform budget admission.",
 						])
 					: kind === "job"

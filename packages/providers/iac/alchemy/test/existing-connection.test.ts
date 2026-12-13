@@ -1,16 +1,16 @@
+import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	type AlchemyBindleMapping,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
+import type { AlchemyBindleMapping } from "../src/bindle-contract.js";
 import {
 	composeExternalConnections,
 	existingConnection,
 	existingExternalConnection,
+	existingExternalReachability,
 } from "../src/existing-connection.js";
 import { createAlchemyTestHarness } from "../src/test-harness/index.js";
 
@@ -101,6 +101,60 @@ const externalStack = {
 };
 
 describe("existing external dependency mapping", () => {
+	it("exposes a dependency output only for the exact verified external declaration", async () => {
+		let authorized = true;
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: () => authorized,
+		});
+		const app = bindle("shop", (b) => ({
+			upstream: b.external({ endpoints: { api: "https://example.test" } }),
+		}));
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				app,
+				{ external: external.mapping },
+				externalRequirements,
+			).pipe(
+				Effect.provideService(StackContext, {
+					...externalStack,
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		const resource = mapped.primary.upstream;
+		const declaration = app.resources.upstream;
+		if (!resource || !declaration) throw new Error("mapped dependency missing");
+		const input = {
+			bindleName: "shop",
+			declaration,
+			requirements: app.requirements,
+			entrypoint: undefined,
+			dependencyDeclarations: {},
+		};
+		expect(Output.isOutput(existingExternalReachability(resource, input))).toBe(
+			true,
+		);
+		expect(() =>
+			existingExternalReachability(resource, { ...input, bindleName: "other" }),
+		).toThrow();
+		const other = bindle("shop", (b) => ({
+			upstream: b.external({ endpoints: { api: "https://different.test" } }),
+		})).resources.upstream;
+		if (!other) throw new Error("other dependency missing");
+		expect(() =>
+			existingExternalReachability(resource, { ...input, declaration: other }),
+		).toThrow();
+		expect(() =>
+			existingExternalReachability(Object.create(resource), input),
+		).toThrow("external dependency has no verified connection mapping");
+		authorized = false;
+		expect(() => existingExternalReachability(resource, input)).toThrow();
+	});
+
 	it("verifies and maps exact connection metadata without persisting it in the Alchemy resource", async () => {
 		const claims: unknown[] = [];
 		const external = existingExternalConnection("Example.External", {

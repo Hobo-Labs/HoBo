@@ -21,11 +21,11 @@ describe("HoBo CI Fabric concurrency", () => {
 		});
 	});
 
-	it("allows broad validation to finish without skipping planned lanes", () => {
+	it("gives merge groups 40 minutes and keeps the separate PR validation budget", () => {
 		const validate = asObject(asObject(workflow.jobs)?.validate);
 		assert.equal(
 			validate?.["timeout-minutes"],
-			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+			"${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}",
 		);
 	});
 

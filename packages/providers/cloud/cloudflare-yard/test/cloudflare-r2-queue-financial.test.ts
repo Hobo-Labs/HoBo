@@ -11,8 +11,8 @@ import {
 	createAlchemyIacProvider,
 	type FinancialPlan,
 	mapBindleToAlchemy,
-	type ObservedFinancialBinding,
 } from "@hobo/iac-alchemy";
+import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -28,6 +28,10 @@ import {
 } from "../src/cloudflare-native-r2.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { application } from "./fixtures/cloudflare-r2-queue-app.js";
+import {
+	includedBindingCoverage,
+	r2BindingNames,
+} from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
@@ -38,146 +42,205 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application Worker", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "hobo-composed-plan-"));
-	const prior = process.env.ALCHEMY_HOME;
-	process.env.ALCHEMY_HOME = join(dir, "auth");
-	try {
-		const main = fileURLToPath(
-			new URL("./fixtures/cloudflare-r2-queue-app.ts", import.meta.url),
-		);
-		const source = {
-			resourceId: "web",
-			resourceType: Worker.Type,
-			bindleName: "shop",
-			applicationName: "web",
-			sourceKind: "worker",
-			sourcePath: main,
-		};
-		const grant = {
-			grantEpoch: `sha256:${"1".repeat(64)}`,
-			bucketEpoch: `sha256:${"2".repeat(64)}`,
-			allow: ["read"],
-		};
-		const proxy = cloudflareR2ProxySource("shop", "assets", grant);
-		const bucket = cloudflareR2BucketClaim("shop", "assets", grant.bucketEpoch);
-		const resourceIds = [bucket.resourceId, proxy.resourceId, "jobs", "web"];
-		const program = mapBindleToAlchemy(
-			application,
-			{
-				...cloudflareNativeR2BindleMappers({
-					workerModules: { web: main },
-					sourceFence: {
-						sourceDigest: `sha256:${"a".repeat(64)}`,
-						environmentDigest: `sha256:${"b".repeat(64)}`,
-						proofRef: "host:test",
-						verify: () => true,
-					},
-					verifyBucket: () => true,
-					verifyGrant: () => true,
+it.each([false, true])(
+	"requires complete pricing for the composed Worker with external dependency: %s",
+	async (includeExternal) => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-composed-plan-"));
+		const prior = process.env.ALCHEMY_HOME;
+		process.env.ALCHEMY_HOME = join(dir, "auth");
+		try {
+			const main = fileURLToPath(
+				new URL("./fixtures/cloudflare-r2-queue-app.ts", import.meta.url),
+			);
+			const source = {
+				resourceId: "web",
+				resourceType: Worker.Type,
+				bindleName: "shop",
+				applicationName: "web",
+				sourceKind: "worker",
+				sourcePath: main,
+			};
+			const grant = {
+				grantEpoch: `sha256:${"1".repeat(64)}`,
+				bucketEpoch: `sha256:${"2".repeat(64)}`,
+				allow: ["read"],
+			};
+			const proxy = cloudflareR2ProxySource("shop", "assets", grant);
+			const bucket = cloudflareR2BucketClaim(
+				"shop",
+				"assets",
+				grant.bucketEpoch,
+			);
+			let externalChecks = 0;
+			const external = existingExternalConnection("Example.External", {
+				check: Effect.sync(() => {
+					externalChecks += 1;
 				}),
-				queue: cloudflareD1DurableQueueMapper(),
-			},
-			{ assessRequirements: () => ({ status: "supported" as const }) },
-		);
-		const workerProvider = stub(Worker as never);
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([Database, Bucket, Worker]),
-		).pipe(
-			Layer.provide(
-				Layer.mergeAll(stub(Database), stub(Bucket), workerProvider),
-			),
-		);
-		const stack = Stack(
-			"Demo",
-			{ providers, state: inMemoryState() },
-			program.pipe(Effect.map(() => ({}))),
-		);
-		const observed: FinancialPlan[] = [];
-		const provider = createAlchemyIacProvider({
-			stack,
-			stateOwnership: testStateOwnership,
-			runtimeLayer: Alchemist.layer(),
-			runtimeDirectory: join(dir, "runtime"),
-			target: alchemyTarget({
-				targetId: "yard",
-				tenantId: "tenant-a",
+				timeoutMs: 1000,
+				verify: (claim) =>
+					claim.bindleName === "shop" &&
+					claim.resourceName === "upstream" &&
+					claim.configuration.endpoints?.api === "https://partner.example",
+			});
+			const selected = includeExternal
+				? {
+						...application,
+						resources: {
+							...application.resources,
+							upstream: {
+								kind: "external",
+								name: "upstream",
+								stableId: "external:upstream",
+								declaredAllow: [],
+								dependsOn: [],
+								annotations: [
+									{
+										provider: "hobo",
+										option: "dependency",
+										config: {
+											runtime: "none",
+											kind: "external",
+											endpoints: { api: "https://partner.example" },
+											managedBy: { provider: "cloudflare", via: "marketplace" },
+										},
+									},
+								],
+							},
+						},
+					}
+				: application;
+			const resourceIds = [
+				bucket.resourceId,
+				proxy.resourceId,
+				"jobs",
+				"web",
+				...(includeExternal ? ["upstream"] : []),
+			];
+			const program = mapBindleToAlchemy(
+				selected,
+				{
+					...cloudflareNativeR2BindleMappers({
+						workerModules: { web: main },
+						sourceFence: {
+							sourceDigest: `sha256:${"a".repeat(64)}`,
+							environmentDigest: `sha256:${"b".repeat(64)}`,
+							proofRef: "host:test",
+							verify: () => true,
+						},
+						verifyBucket: () => true,
+						verifyGrant: () => true,
+					}),
+					queue: cloudflareD1DurableQueueMapper(),
+					external: external.mapping,
+				},
+				{ assessRequirements: () => ({ status: "supported" as const }) },
+			);
+			const workerProvider = stub(Worker as never);
+			const providers = Layer.effect(
+				Providers,
+				Provider.collection([Database, Bucket, Worker]),
+			).pipe(
+				Layer.provide(
+					Layer.mergeAll(stub(Database), stub(Bucket), workerProvider),
+				),
+			);
+			const stack = Stack(
+				"Demo",
+				{
+					providers: Layer.merge(providers, external.providers()),
+					state: inMemoryState(),
+				},
+				program.pipe(Effect.map(() => ({}))),
+			);
+			const observed: FinancialPlan[] = [];
+			const provider = createAlchemyIacProvider({
+				stack,
+				stateOwnership: testStateOwnership,
+				runtimeLayer: Alchemist.layer(),
+				runtimeDirectory: join(dir, "runtime"),
+				target: alchemyTarget({
+					targetId: "yard",
+					tenantId: "tenant-a",
+					stackName: "Demo",
+					stage: "test",
+					programResourceId: "app",
+					sourceDigest: `sha256:${"a".repeat(64)}`,
+					inventoryEvidenceRef: "inventory:1",
+					resources: resourceIds.map((resourceId) => ({
+						resourceId,
+						resourceType:
+							resourceId === "upstream"
+								? "Example.External"
+								: resourceId === bucket.resourceId
+									? Bucket.Type
+									: resourceId === "jobs"
+										? Database.Type
+										: Worker.Type,
+						providerId: "cloudflare",
+						providerAccountRef: "account-a",
+						productId: "synthetic",
+					})),
+				}),
+				composite: {
+					proofRef: "host:test",
+					environmentDigest: `sha256:${"b".repeat(64)}`,
+					sourceRequirements: [source, proxy],
+					verifyEnvironment: () => true,
+					bindingFinancialCoverage: includedBindingCoverage([
+						[proxy.resourceId, r2BindingNames],
+						["web", ["HOBO_RESOURCE_0", "HOBO_RESOURCE_1"]],
+					]),
+					verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
+						bindingCoverage.length === 4 &&
+						scope.length === resourceIds.length &&
+						effects.length === 1 &&
+						effects[0]?.kind === "expression" &&
+						effects[0]?.type === "ApplyExpr" &&
+						sourceClaims.length === 2,
+				},
+				financial: {
+					assess: (inventory) => {
+						observed.push(inventory);
+						return { inventory };
+					},
+					admit: async () => {
+						throw Error("unexpected admission");
+					},
+					revalidate: () => false,
+					uncertain: () => {},
+				},
+			});
+			const preview = await provider.preview({
+				programId: "p",
+				deploymentId: "d",
+				resourceId: "app",
+				provider: "cloudflare",
+				driver: "external",
+				action: "apply",
 				stackName: "Demo",
-				stage: "test",
-				programResourceId: "app",
-				sourceDigest: `sha256:${"a".repeat(64)}`,
-				inventoryEvidenceRef: "inventory:1",
-				resources: resourceIds.map((resourceId) => ({
-					resourceId,
-					resourceType:
-						resourceId === bucket.resourceId
-							? Bucket.Type
-							: resourceId === "jobs"
-								? Database.Type
-								: Worker.Type,
+			});
+			expect(preview.changes).toBe(resourceIds.length);
+			const plan = observed[0];
+			if (!plan) throw Error("financial preview missing");
+			expect(
+				plan.resources.map((resource) => resource.resourceId).sort(),
+			).toEqual([...resourceIds].sort());
+			expect(externalChecks).toBe(0);
+			if (includeExternal)
+				expect(
+					plan.resources.find((resource) => resource.resourceId === "upstream"),
+				).toEqual({
+					resourceId: "upstream",
 					providerId: "cloudflare",
 					providerAccountRef: "account-a",
 					productId: "synthetic",
-				})),
-			}),
-			composite: {
-				proofRef: "host:test",
-				environmentDigest: `sha256:${"b".repeat(64)}`,
-				sourceRequirements: [source, proxy],
-				verifyEnvironment: () => true,
-				bindingFinancialCoverage: {
-					declare: (binding: ObservedFinancialBinding) => ({
-						...binding,
-						coverage: "included",
-					}),
-					verify: ({ ownerId, bindingId, action, coverage }) =>
-						coverage === "included" &&
-						action === "create" &&
-						((ownerId === proxy.resourceId &&
-							["HOBO_R2_ALLOW", "HOBO_R2_BUCKET"].includes(bindingId)) ||
-							(ownerId === "web" &&
-								["HOBO_RESOURCE_0", "HOBO_RESOURCE_1"].includes(bindingId))),
-				},
-				verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
-					scope.length === 4 &&
-					effects.length === 1 &&
-					effects[0]?.kind === "expression" &&
-					effects[0]?.type === "ApplyExpr" &&
-					sourceClaims.length === 2 &&
-					bindingCoverage.length === 4,
-			},
-			financial: {
-				assess: (inventory) => {
-					observed.push(inventory);
-					return { inventory };
-				},
-				admit: async () => {
-					throw Error("unexpected admission");
-				},
-				revalidate: () => false,
-				uncertain: () => {},
-			},
-		});
-		const preview = await provider.preview({
-			programId: "p",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "cloudflare",
-			driver: "external",
-			action: "apply",
-			stackName: "Demo",
-		});
-		expect(preview.changes).toBe(4);
-		const plan = observed[0];
-		if (!plan) throw Error("financial preview missing");
-		expect(
-			plan.resources.map((resource) => resource.resourceId).sort(),
-		).toEqual([...resourceIds].sort());
-		expectCompleteCloudflarePricing(plan, resourceIds);
-	} finally {
-		if (prior === undefined) delete process.env.ALCHEMY_HOME;
-		else process.env.ALCHEMY_HOME = prior;
-		rmSync(dir, { recursive: true, force: true });
-	}
-}, 120_000);
+				});
+			expectCompleteCloudflarePricing(plan, resourceIds);
+		} finally {
+			if (prior === undefined) delete process.env.ALCHEMY_HOME;
+			else process.env.ALCHEMY_HOME = prior;
+			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+	120_000,
+);

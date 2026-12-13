@@ -8,7 +8,7 @@ const config=fileURLToPath(new URL('../models/MeteredBudget.cfg',import.meta.url
 const original=readFileSync(model,'utf8');
 const replay='Replay == /\\ \\E r \\in Requests : phase[r] = "held"\n          /\\ UNCHANGED vars';
 const brokenReplay='Replay == \\E r \\in Requests:\n          /\\ phase[r] = "held"\n          /\\ phase\' = [phase EXCEPT ![r] = "new"]\n          /\\ amount\' = [amount EXCEPT ![r] = 0]\n          /\\ UNCHANGED <<issued, spent, evidenceGood, overrun, outside, badAdmission>>';
-const cases=[
+const cases: [label: string, oldText: string, newText: string, invariant: string][]=[
   ['missing-budget','/\\ phase[r] = "new" /\\ evidenceGood /\\ spent + Held + n <= Budget','/\\ phase[r] = "new" /\\ evidenceGood','SafeAdmission'],
   ['bad-evidence','/\\ phase[r] = "new" /\\ evidenceGood /\\ spent + Held + n <= Budget','/\\ phase[r] = "new" /\\ spent + Held + n <= Budget','SafeAdmission'],
   ['replay-release',replay,brokenReplay,'IssuedRetainsHold'],

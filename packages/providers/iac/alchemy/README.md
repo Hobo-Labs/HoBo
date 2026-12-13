@@ -400,6 +400,14 @@ A zero estimate alone does not establish a zero maximum liability.
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
 It refuses missing mappings and unbound dependencies.
+During each mapper build, the adapter rejects changes to existing stack
+resources or actions and registrations that bypass its ownership accounting.
+It also rejects concurrent changes by another stack writer during that build;
+hosts must serialize stack mutation. These checks observe completed builds, so
+the host must prevent deferred or transient out-of-band mutations as well.
+The bounded `StackInventory` model checks rejected unreported registrations
+and removal of existing resources, assuming completed changes remain visible;
+it does not prove the mapper or host implementation.
 When two declarations share one Alchemy resource, a mapper can set
 `sharedDependency` to a declared dependency's name and return that dependency's
 exact primary resource. It must return no additional resources, actions or
@@ -641,6 +649,18 @@ and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
 
+Resource types are retained by default. A retained type permits a fresh create
+and an unchanged plan; destroy, updates, adoption, replacement, removal,
+renames and uncertain create retries are rejected. The trusted host may supply
+`composite.mutableResourceTypes`, a bounded list of exact Alchemy resource
+types, only after verifying that each provider supports the complete mutable
+lifecycle and that its state and recovery procedures are appropriate. Both the
+environment and plan verifiers receive this list, and it is included in the
+plan digest. A prior retained type also cannot change to a different type.
+For example, a host that has verified all lifecycle operations for a test
+provider can set `mutableResourceTypes: ["Spec.Widget"]`; omitting the field
+leaves all types retained. This declaration is host authority, not a pricing
+model or a claim inferred from the provider's name.
 Every native binding also needs an explicit `bindingFinancialCoverage` host
 authority. Its synchronous `declare` callback receives the owning resource FQN,
 binding ID, planned action and fingerprint of the exact native binding. Return
@@ -654,6 +674,9 @@ unavailable coverage fail before provider execution with a
 `BINDING_FINANCIAL_*` code. A separate subject without a complete developer
 pricing model remains explicitly unpriced; a coverage declaration is not a
 price or a budget decision.
+Reinspection compares the plan against the previously verified declarations
+without calling the host declaration or verification callbacks again. A changed
+binding invalidates the inspected plan.
 
 For example, the binding part of a trusted composite guard can declare a mail
 binding separately, using host-owned evidence:
@@ -707,8 +730,9 @@ The host must independently classify every provider resource and verify that
 the source requirements are complete, including for raw Alchemy resources;
 absence of a registered source claim is not evidence that a resource has no
 source. Both callbacks must remain valid through provider completion; the
-adapter rechecks them after admission and after provider apply, and before and
-after refresh scans. A failed or unavailable check stops execution. If a
+adapter rechecks them after ownership verification and financial assessment,
+after admission and after provider apply, and before and after refresh scans.
+A failed or unavailable check stops execution. If a
 provider already completed, its reservation remains held and the result
 explicitly requires reconciliation. The adapter performs a final asynchronous
 state scan followed by a synchronous reinspection of the identical plan before

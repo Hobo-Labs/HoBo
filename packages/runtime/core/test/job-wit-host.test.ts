@@ -58,6 +58,18 @@ describe("job component host", () => {
 		});
 		expect(submit).not.toHaveBeenCalled();
 	});
+	it("rejects authorization withdrawn before dispatch without submitting", async () => {
+		const verify = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+		const submit = vi.fn(async (input: ReturnType<typeof request>) =>
+			accepted(input.attemptId),
+		);
+		const host = createJobWitHost({ submit }, { ...options, verify });
+		expect(await host.submit(request())).toEqual({
+			tag: "rejected",
+			val: "unauthorized",
+		});
+		expect(submit).not.toHaveBeenCalled();
+	});
 	it("reports uncertainty on provider failure, inconsistent results, or payload mutation", async () => {
 		const input = request();
 		for (const submit of [
@@ -65,6 +77,10 @@ describe("job component host", () => {
 				throw new Error("lost response");
 			},
 			async () => accepted("wrong-attempt-id"),
+			async (value: ReturnType<typeof request>) => ({
+				...accepted(value.attemptId),
+				receipt: "\ud800",
+			}),
 			async (value: ReturnType<typeof request>) => {
 				value.payload[0] = 3;
 				return accepted(value.attemptId);

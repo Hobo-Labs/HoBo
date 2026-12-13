@@ -75,6 +75,6 @@ it("delegates an authored policy's settings to its installed provider", () => {
 		parseCiPolicy(written.replace('"short"', '"unregistered"'), registry),
 	).toThrow();
 	const settings = parseCiPolicy(written, registry).providers[0]?.settings;
-	expect(settings?.["queue"]).toBe("short");
-	expect(Object.isFrozen(settings?.["regions"])).toBe(true);
+	expect(settings?.queue).toBe("short");
+	expect(Object.isFrozen(settings?.regions)).toBe(true);
 });

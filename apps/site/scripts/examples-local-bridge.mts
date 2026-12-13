@@ -1,18 +1,27 @@
 #!/usr/bin/env node
-import { type JsonObject, type JsonValue } from "../src/lib/json-inspect.js";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
+import {
+	createServer,
+	type IncomingMessage,
+	type ServerResponse,
+} from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { JsonObject, JsonValue } from "../src/lib/json-inspect.js";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.HOBO_EXAMPLES_BRIDGE_PORT ?? 8787);
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const REPO_ROOT = path.resolve(ROOT, "..");
-const COMPOSE_FILE = path.join(REPO_ROOT, "examples/wasp-opensaas/docker-compose.yml");
+const COMPOSE_FILE = path.join(
+	REPO_ROOT,
+	"examples/wasp-opensaas/docker-compose.yml",
+);
 const PROJECT = "hobo-wasp-opensaas";
-const CLIENT_URL = process.env.HOBO_OPENSAAS_CLIENT_URL ?? "http://127.0.0.1:3000";
-const SERVER_URL = process.env.HOBO_OPENSAAS_SERVER_URL ?? "http://127.0.0.1:3001";
+const CLIENT_URL =
+	process.env.HOBO_OPENSAAS_CLIENT_URL ?? "http://127.0.0.1:3000";
+const SERVER_URL =
+	process.env.HOBO_OPENSAAS_SERVER_URL ?? "http://127.0.0.1:3001";
 
 type BindleContainerRef = { readonly name: string; readonly image: string };
 type BindleWebAppRef = {
@@ -25,7 +34,7 @@ async function loadOpenSaasBindle(): Promise<{
 	readonly waspAbsRoot: string;
 	readonly containers: Readonly<Record<string, string>>;
 	readonly discovered: Awaited<
-		ReturnType<(typeof import("@hobo/bindles-wasp"))["discoverWaspEnv"]>
+		ReturnType<typeof import("@hobo/bindles-wasp")["discoverWaspEnv"]>
 	>;
 }> {
 	type OpenSaasBindleModule = {
@@ -56,17 +65,24 @@ async function loadOpenSaasBindle(): Promise<{
 		waspRootFromAnnotations,
 	} = await import("@hobo/bindles-wasp");
 	const web = mod.default.resources.web;
-	if (!web || web.kind !== "web") {
-		throw new Error("OpenSaaS Bindle missing web resource — use b.web(waspApp(root))");
+	if (web?.kind !== "web") {
+		throw new Error(
+			"OpenSaaS Bindle missing web resource — use b.web(waspApp(root))",
+		);
 	}
 	if (!web.annotations.some(isWaspWebAppAnnotation)) {
-		throw new Error("OpenSaaS Bindle web Kit missing hobo/webapp (wasp) annotation");
+		throw new Error(
+			"OpenSaaS Bindle web Kit missing hobo/webapp (wasp) annotation",
+		);
 	}
 	const root = waspRootFromAnnotations(web.annotations);
 	const waspAbsRoot = resolveWaspRoot(REPO_ROOT, root);
 	const discovered = await discoverWaspEnv(REPO_ROOT, root);
 	const fromDef = Object.fromEntries(
-		bindleContainerImages(mod.default).map((entry) => [entry.name, entry.image]),
+		bindleContainerImages(mod.default).map((entry) => [
+			entry.name,
+			entry.image,
+		]),
 	);
 	return {
 		webApp: { framework: "wasp", root },
@@ -81,7 +97,7 @@ function assertWaspBindleShip(
 	containers: readonly BindleContainerRef[] | undefined,
 	expected: Awaited<ReturnType<typeof loadOpenSaasBindle>>,
 ): { ok: true } | { ok: false; error: string; remediation: string } {
-	if (!webApp || webApp.framework !== "wasp") {
+	if (webApp?.framework !== "wasp") {
 		return {
 			ok: false,
 			error: "bindleWebApp required",
@@ -273,7 +289,9 @@ async function commandAvailable(command: string): Promise<boolean> {
 	return result.code === 0;
 }
 
-async function composeUp(): Promise<{ ok: true } | { ok: false; error: string; remediation: string }> {
+async function composeUp(): Promise<
+	{ ok: true } | { ok: false; error: string; remediation: string }
+> {
 	const docker = await dockerAvailable();
 	if (!docker) {
 		return {
@@ -296,7 +314,8 @@ async function composeUp(): Promise<{ ok: true } | { ok: false; error: string; r
 	if (result.code !== 0) {
 		return {
 			ok: false,
-			error: result.stderr.trim() || result.stdout.trim() || "docker compose failed",
+			error:
+				result.stderr.trim() || result.stdout.trim() || "docker compose failed",
 			remediation:
 				"Build the Wasp app first: cd examples/wasp-opensaas/app && wasp build. See examples/wasp-opensaas/HOBO.md",
 		};
@@ -305,7 +324,15 @@ async function composeUp(): Promise<{ ok: true } | { ok: false; error: string; r
 }
 
 async function composeDown(): Promise<void> {
-	await run("docker", ["compose", "-f", COMPOSE_FILE, "-p", PROJECT, "down", "--remove-orphans"]);
+	await run("docker", [
+		"compose",
+		"-f",
+		COMPOSE_FILE,
+		"-p",
+		PROJECT,
+		"down",
+		"--remove-orphans",
+	]);
 }
 
 async function waitHealthy(url: string, attempts = 60): Promise<boolean> {
@@ -313,8 +340,7 @@ async function waitHealthy(url: string, attempts = 60): Promise<boolean> {
 		try {
 			const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
 			if (response.ok || response.status < 500) return true;
-		} catch {
-		}
+		} catch {}
 		await new Promise((resolve) => setTimeout(resolve, 2_000));
 	}
 	return false;
@@ -325,22 +351,29 @@ function extractUrl(text: string): string | null {
 	return match?.[0] ?? null;
 }
 
-async function deployRailway(waspAbsRoot: string): Promise<
-	{ ok: true; clientUrl: string; serverUrl: string } | { ok: false; error: string; remediation: string }
+async function deployRailway(
+	waspAbsRoot: string,
+): Promise<
+	| { ok: true; clientUrl: string; serverUrl: string }
+	| { ok: false; error: string; remediation: string }
 > {
 	const waspOk = await commandAvailable("wasp");
 	if (!waspOk) {
 		return {
 			ok: false,
 			error: "wasp CLI not found",
-			remediation: "Install Wasp (curl -sSL https://get.wasp-lang.dev/installer.sh | sh), login to Railway, then retry",
+			remediation:
+				"Install Wasp (curl -sSL https://get.wasp-lang.dev/installer.sh | sh), login to Railway, then retry",
 		};
 	}
 	const result = await run("wasp", ["deploy", "railway"], waspAbsRoot);
 	if (result.code !== 0) {
 		return {
 			ok: false,
-			error: result.stderr.trim() || result.stdout.trim() || "wasp deploy railway failed",
+			error:
+				result.stderr.trim() ||
+				result.stdout.trim() ||
+				"wasp deploy railway failed",
 			remediation: `Run \`wasp deploy railway\` in ${waspAbsRoot} with Railway auth configured (railway login)`,
 		};
 	}
@@ -352,7 +385,8 @@ async function deployRailway(waspAbsRoot: string): Promise<
 		return {
 			ok: false,
 			error: "wasp deploy railway succeeded but no public URL was parsed",
-			remediation: "Set HOBO_OPENSAAS_RAILWAY_CLIENT_URL to the deployed client URL and retry",
+			remediation:
+				"Set HOBO_OPENSAAS_RAILWAY_CLIENT_URL to the deployed client URL and retry",
 		};
 	}
 	return {
@@ -362,8 +396,11 @@ async function deployRailway(waspAbsRoot: string): Promise<
 	};
 }
 
-async function deployCloudflare(waspAbsRoot: string): Promise<
-	{ ok: true; clientUrl: string; serverUrl: string } | { ok: false; error: string; remediation: string }
+async function deployCloudflare(
+	waspAbsRoot: string,
+): Promise<
+	| { ok: true; clientUrl: string; serverUrl: string }
+	| { ok: false; error: string; remediation: string }
 > {
 	const waspOk = await commandAvailable("wasp");
 	const cfOk = await commandAvailable("cf");
@@ -378,7 +415,8 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 		return {
 			ok: false,
 			error: "cf CLI not found",
-			remediation: "Install the Cloudflare CLI (`npm i -g cf`) and run `cf auth login`, then retry",
+			remediation:
+				"Install the Cloudflare CLI (`npm i -g cf`) and run `cf auth login`, then retry",
 		};
 	}
 	const build = await run("wasp", ["build"], waspAbsRoot);
@@ -386,10 +424,15 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 		return {
 			ok: false,
 			error: build.stderr.trim() || build.stdout.trim() || "wasp build failed",
-			remediation: "Fix wasp build errors in examples/wasp-opensaas/app, then retry",
+			remediation:
+				"Fix wasp build errors in examples/wasp-opensaas/app, then retry",
 		};
 	}
-	const deploy = await run("cf", ["deploy", ".wasp/build/web-app/build"], waspAbsRoot);
+	const deploy = await run(
+		"cf",
+		["deploy", ".wasp/build/web-app/build"],
+		waspAbsRoot,
+	);
 	if (deploy.code !== 0) {
 		return {
 			ok: false,
@@ -416,8 +459,11 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 	};
 }
 
-async function deployNetlify(waspAbsRoot: string): Promise<
-	{ ok: true; clientUrl: string; serverUrl: string } | { ok: false; error: string; remediation: string }
+async function deployNetlify(
+	waspAbsRoot: string,
+): Promise<
+	| { ok: true; clientUrl: string; serverUrl: string }
+	| { ok: false; error: string; remediation: string }
 > {
 	const cli = "netlify";
 	const ok = await commandAvailable(cli);
@@ -449,13 +495,16 @@ async function deployNetlify(waspAbsRoot: string): Promise<
 	if (deploy.code !== 0) {
 		return {
 			ok: false,
-			error: deploy.stderr.trim() || deploy.stdout.trim() || `${cli} deploy failed`,
+			error:
+				deploy.stderr.trim() || deploy.stdout.trim() || `${cli} deploy failed`,
 			remediation: `Authenticate with \`${cli} login\` and retry, or set HOBO_OPENSAAS_NETLIFY_CLIENT_URL`,
 		};
 	}
 	const envKey = "HOBO_OPENSAAS_NETLIFY_CLIENT_URL";
 	const url =
-		process.env[envKey] ?? extractUrl(deploy.stdout) ?? extractUrl(deploy.stderr);
+		process.env[envKey] ??
+		extractUrl(deploy.stdout) ??
+		extractUrl(deploy.stderr);
 	if (!url) {
 		return {
 			ok: false,
@@ -510,7 +559,9 @@ const server = createServer(async (req, res) => {
 	}
 
 	if (method === "GET" && url.pathname.startsWith("/stations/")) {
-		const stationId = decodeURIComponent(url.pathname.slice("/stations/".length));
+		const stationId = decodeURIComponent(
+			url.pathname.slice("/stations/".length),
+		);
 		const state = stationRegistry.get(stationId);
 		if (!state) {
 			sendJson(res, 404, { error: `unknown station ${stationId}` });
@@ -556,7 +607,10 @@ const server = createServer(async (req, res) => {
 			yardId: body.yardId,
 		});
 		if (!result.ok) {
-			sendJson(res, 503, { error: result.error, remediation: result.remediation });
+			sendJson(res, 503, {
+				error: result.error,
+				remediation: result.remediation,
+			});
 			return;
 		}
 		const state: StationState = {
@@ -596,7 +650,8 @@ const server = createServer(async (req, res) => {
 		} catch (error) {
 			sendJson(res, 500, {
 				error: error instanceof Error ? error.message : String(error),
-				remediation: "Failed to load OpenSaaS Bindle from examples/try-site/apps/opensaas",
+				remediation:
+					"Failed to load OpenSaaS Bindle from examples/try-site/apps/opensaas",
 			});
 			return;
 		}
@@ -644,7 +699,10 @@ const server = createServer(async (req, res) => {
 		if (targetId === "railway") {
 			const result = await deployRailway(expected.waspAbsRoot);
 			if (!result.ok) {
-				sendJson(res, 503, { error: result.error, remediation: result.remediation });
+				sendJson(res, 503, {
+					error: result.error,
+					remediation: result.remediation,
+				});
 				return;
 			}
 			deployState = {
@@ -661,7 +719,10 @@ const server = createServer(async (req, res) => {
 		if (targetId === "cloudflare") {
 			const result = await deployCloudflare(expected.waspAbsRoot);
 			if (!result.ok) {
-				sendJson(res, 503, { error: result.error, remediation: result.remediation });
+				sendJson(res, 503, {
+					error: result.error,
+					remediation: result.remediation,
+				});
 				return;
 			}
 			deployState = {
@@ -678,7 +739,10 @@ const server = createServer(async (req, res) => {
 		if (targetId === "netlify") {
 			const result = await deployNetlify(expected.waspAbsRoot);
 			if (!result.ok) {
-				sendJson(res, 503, { error: result.error, remediation: result.remediation });
+				sendJson(res, 503, {
+					error: result.error,
+					remediation: result.remediation,
+				});
 				return;
 			}
 			deployState = {

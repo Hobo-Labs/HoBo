@@ -121,9 +121,18 @@ export function createNotificationWitHost(
 			if (
 				(typeof decision === "object" && decision !== null) ||
 				typeof decision === "function"
-			)
+			) {
 				quarantined = true;
-			return decision === true && port.send === send;
+				return false;
+			}
+			if (
+				revoked ||
+				quarantined ||
+				(lifecycle.starting && performance.now() >= lifecycle.deadline) ||
+				port.send !== send
+			)
+				return false;
+			return decision === true;
 		} catch {
 			return false;
 		}
@@ -185,7 +194,7 @@ export function createNotificationWitHost(
 			revokeAsyncComponentHost(host);
 		},
 	});
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "notification");
 	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

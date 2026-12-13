@@ -6,15 +6,16 @@ CONSTANTS RequireUniqueArtifact, RequireGreenSource, RequireBinding,
 VARIABLES source, artifacts, binding, time, lookup, pending, passed, run, receipt, reports
 vars == <<source, artifacts, binding, time, lookup, pending, passed, run, receipt, reports>>
 
-Shared == {"scripts", "workspace", "formal", "release-integration"}
-Required == Shared \cup {"merge-validation", "live-release-contract"}
+Shared == {"scripts", "workspace", "release-integration"}
+Required == Shared \cup {"merge-validation", "release-staging-contract"}
 APIWait == 1
 Deadline == 3
 
 Init ==
   /\ source \in {"success", "failed", "cancelled", "unreadable"}
-  /\ artifacts \in {"unique", "missing", "expired", "duplicate"}
-  /\ binding \in {"matches", "tree", "base", "runtime", "policy", "incomplete"}
+  /\ artifacts \in IF source = "unreadable" THEN {"unchecked"} ELSE {"unique", "missing", "expired", "duplicate"}
+  /\ binding \in IF artifacts \in {"unique", "duplicate"}
+                THEN {"matches", "tree", "base", "runtime", "policy", "incomplete"} ELSE {"unchecked"}
   /\ time = 0
   /\ lookup = "waiting"
   /\ pending = Required

@@ -6,10 +6,12 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import fc from "fast-check";
 import {
 	type Lane,
 	loadLanes,
@@ -18,6 +20,7 @@ import {
 	shellScope,
 } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
+import { BUILT_PACKAGES } from "../ci/state-machine-scope.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -46,7 +49,7 @@ function job(name: string, text = workflow): string {
 	const start = lines.indexOf(`  ${name}:`);
 	assert.ok(start >= 0, `missing job ${name}`);
 	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
+	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
 	return rest.slice(0, end < 0 ? rest.length : end).join("\n");
 }
 
@@ -73,7 +76,7 @@ function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
 	const step = block.slice(start);
-	const match = step.match(/\n        run: \|\n((?: {10}[^\n]*\n?)+)/u);
+	const match = step.match(/\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/u);
 	const body = match?.[1];
 	assert.ok(body !== undefined, `missing shell for ${name}`);
 	return body.replace(/^ {10}/gmu, "");
@@ -173,7 +176,6 @@ const gateLanes = [
 	"pr-gate-validation",
 	"workspace-tests",
 	"pr-affected",
-	"scripts-tests",
 ] as const;
 const gate = job("pr-gate");
 const gateScript = shellForStep(
@@ -213,6 +215,117 @@ function runRoutePlan(
 }
 
 describe("merge-group required gate", () => {
+	it("publishes shared formal build evidence only after the checked build succeeds", () => {
+		withDirectory("hobo-formal-shared-build-", (directory) => {
+			const trace = join(directory, "trace");
+			const selection = join(directory, "skills");
+			writeFileSync(selection, "verify-ci-impact-gate\n");
+			stub(directory, "python3", "exit 0");
+			stub(directory, "mise", "command -v python3");
+			stub(directory, "timeout", 'shift; exec "$@"');
+			stub(directory, "node", "echo /dev/null");
+			stub(
+				directory,
+				"pnpm",
+				`
+if [ "$1" = exec ]; then
+  printf '%s\\n' "$*" >>"$TRACE"
+  exit "$BUILD_RESULT"
+fi
+printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
+			);
+			fc.assert(
+				fc.property(fc.constantFrom(0, 1, 3, 99), (status) => {
+					writeFileSync(trace, "");
+					const ran = spawnSync(
+						"bash",
+						[laneFile("state-machine-verification.sh")],
+						{
+							encoding: "utf8",
+							env: {
+								...process.env,
+								BUILD_RESULT: String(status),
+								LANE_SHARD: "0",
+								LANE_SHARDS: "1",
+								STATE_MACHINE_PLAN: selection,
+								PATH: `${directory}:${process.env.PATH ?? ""}`,
+								TRACE: trace,
+							},
+						},
+					);
+					assert.equal(ran.status, status, ran.stderr);
+					const [build, ready, extra] = readFileSync(trace, "utf8")
+						.trim()
+						.split("\n");
+					assert.match(build ?? "", /^exec turbo run build /u);
+					if (status === 0) {
+						assert.ok(ready);
+						assert.ok(ready.startsWith("ready "));
+						const built = (build ?? "")
+							.split(" ")
+							.filter((arg) => arg.startsWith("--filter="))
+							.map((arg) => arg.slice("--filter=".length));
+						assert.deepEqual(ready.slice("ready ".length).split(" "), built);
+						assert.deepEqual([...built].sort(), [...BUILT_PACKAGES].sort());
+					} else assert.equal(ready, undefined);
+					assert.equal(extra, undefined);
+				}),
+				{ numRuns: 12 },
+			);
+		});
+	});
+
+	it("requires a fresh build for packages without shared formal build evidence", () => {
+		withDirectory("hobo-formal-build-helper-", (directory) => {
+			const trace = join(directory, "trace");
+			stub(
+				directory,
+				"pnpm",
+				'printf "%s\\n" "$*" >>"$TRACE"; exit "$BUILD_RESULT"',
+			);
+			fc.assert(
+				fc.property(
+					fc.array(
+						fc.constantFrom("@hobo/ci-core", "@hobo/cli", "@hobo/cli-extra"),
+					),
+					fc.boolean(),
+					(names, fails) => {
+						writeFileSync(trace, "");
+						const run = spawnSync(
+							process.execPath,
+							[
+								"--no-warnings",
+								"--input-type=module",
+								"-e",
+								'import { ensureFormalBuild } from "./scripts/lib/ensure-formal-build.mts"; ensureFormalBuild("@hobo/cli"); console.log("verify");',
+							],
+							{
+								encoding: "utf8",
+								env: {
+									...process.env,
+									BUILD_RESULT: fails ? "9" : "0",
+									HOBO_FORMAL_BUILT_PACKAGES: names.join(" "),
+									PATH: `${directory}:${process.env.PATH ?? ""}`,
+									TRACE: trace,
+								},
+							},
+						);
+						const reusable = names.includes("@hobo/cli");
+						assert.equal(run.status, !reusable && fails ? 9 : 0, run.stderr);
+						assert.equal(run.stdout.trim(), !reusable && fails ? "" : "verify");
+						assert.equal(
+							readFileSync(trace, "utf8").trim(),
+							reusable
+								? ""
+								: "exec turbo run build --filter=@hobo/cli --concurrency=2",
+						);
+					},
+				),
+				{ numRuns: 18 },
+			);
+		});
+	});
+
 	it("offers state-machine verification only on demand", () => {
 		const verification = laneSpec("state-machine-verification");
 		const shell = laneShell("state-machine-verification");
@@ -589,7 +702,7 @@ describe("merge-group required gate", () => {
 		);
 	});
 
-	it("requires validation, every workspace shard, the scripts lane and the PR package lanes through the lane buckets", () => {
+	it("requires validation, every workspace shard and the PR package lanes", () => {
 		const validation = laneSpec("pr-gate-validation");
 		const validationShell = laneShell("pr-gate-validation");
 		assert.deepEqual([...validation.events].sort(), [
@@ -603,7 +716,7 @@ describe("merge-group required gate", () => {
 		assert.match(validationShell, /^\tBASE="\$\(lane_pr_base\)"$/mu);
 		assert.match(
 			validationShell,
-			/pnpm agent:check -- --base="\$BASE" --promotion --external-workspace-tests/u,
+			/pnpm agent:check -- --promotion --base="\$BASE" --external-workspace-tests/u,
 		);
 		assert.match(validationShell, /^\tlane_merge_group_plan$/mu);
 		assert.match(validationShell, /^\tSCOPE="\$MERGE_SCOPE"$/mu);
@@ -922,11 +1035,7 @@ describe("merge-group required gate", () => {
 			);
 		const reused = plannedLanes("merge_group_reused");
 		const full = plannedLanes("merge_group");
-		for (const id of [
-			"pr-gate-validation",
-			"workspace-tests",
-			"scripts-tests",
-		]) {
+		for (const id of ["pr-gate-validation", "workspace-tests"]) {
 			assert.equal(reused.has(id), false, id);
 			assert.ok(full.has(id), id);
 		}
@@ -1176,8 +1285,6 @@ describe("merge-group required gate", () => {
 			["--external-workspace-tests", "--staged", "--base=HEAD"],
 		]) {
 			const run = spawnSync(process.execPath, [
-				"--import",
-				"tsx",
 				"scripts/dev/run-relevant-checks.ts",
 				...args,
 			]);
@@ -1240,12 +1347,12 @@ describe("main S0 gate set", () => {
 		);
 		const windows = [
 			...mergeGroup.matchAll(
-				/^\s+timeout (\d+)m (pnpm (?:agent:check|run check:integration)\b.*)$/gmu,
+				/^\s+timeout (\d+)m ((?:pnpm agent:check|mise run --skip-tools ci:check-wide)\b.*)$/gmu,
 			),
 		];
 		assert.deepEqual(
 			windows.map((match) => match[2]?.split(" -- ")[0]),
-			["pnpm agent:check", "pnpm run check:integration"],
+			["pnpm agent:check", "mise run --skip-tools ci:check-wide"],
 		);
 		for (const match of windows) {
 			assert.equal(
@@ -1266,18 +1373,28 @@ describe("merge-group S0 gate set scope", () => {
 
 	function runGate(
 		env: Readonly<{ [name: string]: string }>,
+		mutate?: (source: string) => string,
 	): readonly string[] {
 		return withDirectory("hobo-s0-", (directory) => {
 			const bin = join(directory, "bin");
 			const log = join(directory, "calls.log");
 			const count = join(directory, "proven-count");
+			const turboCache = join(directory, "turbo-cache");
 			mkdirSync(bin);
+			if (env.LOCAL_TURBO_ARCHIVE === "true") {
+				mkdirSync(turboCache);
+				writeFileSync(join(turboCache, "task.tar.zst"), "");
+			}
 			stub(
 				bin,
 				"node",
 				[
 					`printf 'node %s\\n' "$*" >> ${JSON.stringify(log)}`,
 					'case "$*" in',
+					"  *ensure-nbgv-toolchain.mts*) exit ${TOOLCHAIN_EXIT:-0} ;;",
+					"  *build-workspace.mts*) exit ${GENERATED_EXIT:-0} ;;",
+					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
+					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
 					`  *--main-gate*) cat >/dev/null; printf '%s\\n' "$SCOPE_OUT" ;;`,
 					"  *affected-lanes.mts*) cat >/dev/null; echo --filter=./packages/x ;;",
@@ -1285,14 +1402,25 @@ describe("merge-group S0 gate set scope", () => {
 				].join("\n"),
 			);
 			stub(bin, "pnpm", `printf 'pnpm %s\\n' "$*" >> ${JSON.stringify(log)}`);
+			stub(bin, "mise", `printf 'mise %s\\n' "$*" >> ${JSON.stringify(log)}`);
 			stub(
 				bin,
 				"git",
-				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; *) exit 1 ;; esac',
+				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; rev-parse) [[ "$2" == "HEAD^{tree}" || "$EQUAL_TREES" == true ]] && echo fixture-tree ;; *) exit 1 ;; esac',
 			);
-			const result = spawnSync("bash", [script], {
+			let entry = script;
+			if (mutate !== undefined) {
+				entry = join(directory, "pr-gate-validation.sh");
+				const source = readFileSync(script, "utf8");
+				const mutant = mutate(source);
+				assert.notEqual(mutant, source);
+				symlinkSync(join(lanesDir, "lib"), join(directory, "lib"));
+				writeFileSync(entry, mutant);
+			}
+			const result = spawnSync("bash", [entry], {
 				cwd: directory,
 				encoding: "utf8",
+				timeout: 2_000,
 				env: {
 					PATH: `${bin}:${process.env.PATH ?? ""}`,
 					EVENT_NAME: "merge_group",
@@ -1302,31 +1430,124 @@ describe("merge-group S0 gate set scope", () => {
 					PROVEN_TREE: "",
 					PROVEN_OUT: "",
 					PROVEN_RECHECK: "",
+					EQUAL_TREES: "false",
+					TURBO_CACHE: "local:rw",
+					TURBO_CACHE_DIR: turboCache,
 					...env,
 				},
 			});
-			assert.equal(result.status, 0, result.stderr);
+			assert.equal(
+				result.status,
+				Number(env.EXPECTED_EXIT ?? 0),
+				result.stderr,
+			);
 			return readFileSync(log, "utf8").trim().split("\n");
 		});
 	}
+
+	it("detects mutations that detach the cold validation barriers", () => {
+		const failure = {
+			EQUAL_TREES: "true",
+			TOOLCHAIN_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		};
+		runGate(failure);
+		assert.throws(
+			() =>
+				runGate(failure, (source) => source.replace('wait "$toolchain"', ":")),
+			assert.AssertionError,
+		);
+	});
+
+	it("fails closed for any failed cold validation step and honors either cache tier", () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom("GENERATED", "BUNDLE", "TOOLCHAIN", "PLUGIN"),
+				fc.boolean(),
+				fc.boolean(),
+				(step, local, remote) => {
+					const cached = local || remote;
+					const expectedExit = cached ? "0" : "1";
+					const calls = runGate({
+						EQUAL_TREES: "true",
+						LOCAL_TURBO_ARCHIVE: String(local),
+						TURBO_CACHE: remote ? "local:rw,remote:ro" : "local:rw",
+						[`${step}_EXIT`]: "1",
+						EXPECTED_EXIT: expectedExit,
+					});
+					assert.equal(
+						calls.some((call) => call.includes("build-workspace.mts")),
+						!cached,
+					);
+					if (["GENERATED", "BUNDLE", "TOOLCHAIN"].includes(step))
+						assert.ok(
+							!calls.some((call) =>
+								call.includes("scripts/agent/check-plugin.ts"),
+							),
+						);
+				},
+			),
+			{ numRuns: 36, seed: 3680 },
+		);
+	});
+
+	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
+		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
+		assert.ok(
+			calls.every(
+				(call) => !/assert-ci-contract|ci-runner-image-contract/.test(call),
+			),
+		);
+		assert.ok(
+			calls.some((call) =>
+				call.includes(
+					"build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated",
+				),
+			),
+		);
+		assert.ok(
+			calls.some((call) => call.includes("scripts/agent/build-plugin.mts")),
+		);
+		assert.ok(
+			calls.some((call) => call.includes("scripts/agent/check-plugin.ts")),
+		);
+		assert.ok(!calls.includes("mise run --skip-tools ci:check-wide"));
+		assert.ok(!calls.some((call) => call.startsWith("pnpm agent:check")));
+	});
+
+	it("uses Turbo when either cache tier is available for an unchanged merge group", () => {
+		for (const cache of [
+			{ TURBO_CACHE: "local:rw,remote:ro" },
+			{ LOCAL_TURBO_ARCHIVE: "true" },
+		]) {
+			const calls = runGate({ EQUAL_TREES: "true", ...cache });
+			assert.ok(calls.includes("pnpm run agent-plugin:build"));
+			assert.ok(calls.includes("pnpm run agent-plugin:check"));
+			assert.ok(!calls.some((call) => call.includes("build-workspace.mts")));
+		}
+	});
+
+	it("fails closed when the pinned release toolchain cannot be prepared", () => {
+		const calls = runGate({
+			EQUAL_TREES: "true",
+			TOOLCHAIN_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		});
+		assert.ok(calls.some((call) => call.includes("ensure-nbgv-toolchain.mts")));
+		assert.ok(!calls.some((call) => call.includes("check-plugin.ts")));
+	});
 
 	function assertPluginBuildFirst(calls: readonly string[]): void {
 		const build = calls.indexOf("pnpm run agent-plugin:build");
 		const check = calls.findIndex(
 			(call) =>
-				call === "pnpm run check:integration" ||
+				call === "mise run --skip-tools ci:check-wide" ||
 				call.startsWith("pnpm agent:check "),
 		);
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
 		assert.ok(calls.includes("pnpm run agent-plugin:check"), calls.join("\n"));
-		assert.equal(calls.includes("pnpm run lint:code"), false, calls.join("\n"));
-		assert.ok(
-			calls.some((call) =>
-				call.includes("tools/ci-guard/bin/assert-ci-contract.ts"),
-			),
-			calls.join("\n"),
-		);
+		assert.equal(calls.includes("pnpm run lint:all"), false, calls.join("\n"));
 	}
 
 	it("keeps the checked-out group head for a repo-wide check", () => {
@@ -1337,7 +1558,10 @@ describe("merge-group S0 gate set scope", () => {
 			calls.join("\n"),
 		);
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:integration"), calls.join("\n"));
+		assert.ok(
+			calls.includes("mise run --skip-tools ci:check-wide"),
+			calls.join("\n"),
+		);
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1361,12 +1585,12 @@ describe("merge-group S0 gate set scope", () => {
 		assertPluginBuildFirst(calls);
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${proven} --promotion --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --promotion --base=${proven} --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
 		assert.equal(
-			calls.includes("pnpm run check:integration"),
+			calls.includes("mise run --skip-tools ci:check-wide"),
 			false,
 			calls.join("\n"),
 		);
@@ -1381,7 +1605,7 @@ describe("merge-group S0 gate set scope", () => {
 		});
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${groupBase} --promotion --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --promotion --base=${groupBase} --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
@@ -1396,7 +1620,10 @@ describe("merge-group S0 gate set scope", () => {
 			PROVEN_RECHECK: "",
 		});
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:integration"), calls.join("\n"));
+		assert.ok(
+			calls.includes("mise run --skip-tools ci:check-wide"),
+			calls.join("\n"),
+		);
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1411,7 +1638,7 @@ describe("DCO sign-off check", () => {
 		lane.indexOf('if [ "$EVENT_NAME" = "pull_request" ]; then'),
 	);
 	const blockStart = pullRequest.indexOf("\tDCO_BASE=");
-	const blockEnd = pullRequest.indexOf("\tpnpm run lint:code");
+	const blockEnd = pullRequest.indexOf("\tpnpm run lint:all");
 	assert.ok(blockStart >= 0 && blockEnd > blockStart, "missing DCO block");
 	assert.ok(
 		blockEnd < pullRequest.indexOf("\nfi\n"),
@@ -1627,8 +1854,9 @@ describe("validation runner loss", () => {
 describe("release required gate", () => {
 	const release = readFileSync(".github/workflows/release-hobo.yml", "utf8");
 	const contract = laneSpec("release-contract");
-	const releaseLanes = [
-		"release-contract",
+	const rehearsals = [
+		"release-oci-live",
+		"pricing-release",
 		"release-pages-browser-wit-smoke",
 	] as const;
 
@@ -1640,12 +1868,15 @@ describe("release required gate", () => {
 				.includes(".github/workflows/release-hobo.yml#release-pr-gate"),
 		);
 		assert.deepEqual(contract.jobs ?? [], []);
-		for (const id of releaseLanes.filter((id) => id !== "release-contract"))
-			assert.deepEqual(laneSpec(id).jobs ?? [], [], id);
+		for (const id of rehearsals) {
+			assert.deepEqual(laneSpec(id).events, ["workflow_dispatch"]);
+			assert.ok(plannedLanes("workflow_dispatch").has(id), id);
+		}
 		for (const event of ["pull_request", "merge_group", "merge_group_reused"]) {
 			const planned = plannedLanes(event);
-			for (const id of releaseLanes)
-				assert.ok(planned.has(id), `${event} ${id}`);
+			assert.ok(planned.has("release-contract"), event);
+			for (const id of rehearsals)
+				assert.ok(!planned.has(id), `${event} ${id}`);
 		}
 	});
 
@@ -1709,7 +1940,11 @@ describe("release required gate", () => {
   exit 0
 fi
 case "$2" in
-  scripts/release/release-oci-affected.mts) echo 'hobo-cli hobo-mcp' ;;
+  scripts/release/release-oci-affected.mts)
+    if [[ "$4" != --shard=1/2 ]]; then exit 6; fi
+    echo 'hobo-cli hobo-mcp'
+    ;;
+  scripts/ci/ensure-ci-worker-image.mts) echo worker-image >>"$COMMAND_LOG"; exit 5 ;;
   scripts/release/build-release-oci-image.mts)
     if [[ "$3" == --prepare-host ]]; then
       echo prepare >>"$COMMAND_LOG"
@@ -1739,7 +1974,7 @@ esac`,
 			for (const scenario of ["success", "sdk-fails", "prepare-fails"]) {
 				const failFirst = scenario === "sdk-fails";
 				writeFileSync(log, "");
-				const result = spawnSync("bash", [laneFile("release-contract.sh")], {
+				const result = spawnSync("bash", [laneFile("release-oci-live.sh")], {
 					encoding: "utf8",
 					env: {
 						...process.env,

@@ -191,22 +191,25 @@ describe("reconciliation failure records", () => {
 			},
 			true,
 		],
-	] as const)("checks %s reconciliation constraints", (definition, input, valid) => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-reconciliation-cue-"));
-		try {
-			const path = join(dir, "failure.json");
-			writeFileSync(path, JSON.stringify(input));
-			const result = spawnSync(
-				cue,
-				["vet", "-c", "-d", definition, schema, path],
-				{ encoding: "utf8" },
-			);
-			if (result.error) throw result.error;
-			expect(result.status, result.stderr).toBe(valid ? 0 : 1);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	] as const)(
+		"checks %s reconciliation constraints",
+		(definition, input, valid) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-reconciliation-cue-"));
+			try {
+				const path = join(dir, "failure.json");
+				writeFileSync(path, JSON.stringify(input));
+				const result = spawnSync(
+					cue,
+					["vet", "-c", "-d", definition, schema, path],
+					{ encoding: "utf8" },
+				);
+				if (result.error) throw result.error;
+				expect(result.status, result.stderr).toBe(valid ? 0 : 1);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("round-trips the verified recovery claim through protobuf JSON", () => {
 		const record = create(ResourceReconciledRecordSchema, {
@@ -230,20 +233,20 @@ describe("reconciliation failure records", () => {
 		});
 	});
 
-	it.each([
-		ExecFailedRecordSchema,
-		ResourceFailedRecordSchema,
-	])("preserves the reservation and reconciliation marker through protobuf JSON", (recordSchema) => {
-		const record = create(recordSchema, {
-			requiresReconciliation: true,
-			reservationId: "iac:r",
-			reconciliationOperation: "apply",
-		});
-		const roundTrip = fromJson(recordSchema, toJson(recordSchema, record));
-		expect(roundTrip).toMatchObject({
-			requiresReconciliation: true,
-			reservationId: "iac:r",
-			reconciliationOperation: "apply",
-		});
-	});
+	it.each([ExecFailedRecordSchema, ResourceFailedRecordSchema])(
+		"preserves the reservation and reconciliation marker through protobuf JSON",
+		(recordSchema) => {
+			const record = create(recordSchema, {
+				requiresReconciliation: true,
+				reservationId: "iac:r",
+				reconciliationOperation: "apply",
+			});
+			const roundTrip = fromJson(recordSchema, toJson(recordSchema, record));
+			expect(roundTrip).toMatchObject({
+				requiresReconciliation: true,
+				reservationId: "iac:r",
+				reconciliationOperation: "apply",
+			});
+		},
+	);
 });

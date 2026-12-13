@@ -1,14 +1,13 @@
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import type * as Provider from "alchemy/Provider";
 import type * as AlchemySecrets from "alchemy/Secrets";
+import type { ProviderServices } from "alchemy/Stack";
 import type * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { validateAlchemyStage } from "../environments/index.js";
 
-// biome-ignore lint/suspicious/noExplicitAny: The harness accepts providers for any resource.
-type AnyProvider = Provider.Provider<any>;
+type AnyProvider = ProviderServices;
 
 export interface AlchemyTestHarnessOptions<Providers extends AnyProvider> {
 	readonly providers: Layer.Layer<Providers, never, never>;

@@ -25,7 +25,7 @@ description: Check financial-source admission, credit selection, economic basis,
 bash scripts/checks/state-machine.sh .agents/skills/verify-pricing-credit-order
 ```
 
-The runner checks real TypeScript with Vitest and fast-check, tla-next (through `scripts/lib/model-check.mts`, with no JVM) models, expected historical counterexamples, and Z3 4.15.4 arithmetic obligations. Python, Node, and installed workspace dependencies are required. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline use. Use `/statechart` with the model and its corresponding view to inspect counterexamples and regenerate projections. Set `PRICING_VERIFY_PACKAGE_ROOT` to an isolated package copy for scratch mutations.
+The runner checks real TypeScript with Vitest and fast-check, models checked by the pinned TLA+ checker, expected historical counterexamples, and Z3 4.15.4 arithmetic obligations. Node, and installed workspace dependencies are required. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Use `/statechart` with the model and its corresponding view to inspect counterexamples and regenerate projections. Set `PRICING_VERIFY_PACKAGE_ROOT` to an isolated package copy for scratch mutations.
 
 ## Scope and evidence
 

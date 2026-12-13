@@ -1,7 +1,7 @@
-import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import {
 	gitLsFiles,
 	readFilesFrom,
@@ -21,8 +21,14 @@ export function packagesScriptsTestsImport(
 	only?: ReadonlySet<string>,
 	promotion = false,
 ): readonly string[] {
-	const files = gitLsFiles(["scripts/test/*.test.ts"]).filter(
+	const candidates = new Set([
+		...gitLsFiles(["scripts/test/*.test.ts"]),
+		...(only ?? []),
+	]);
+	const files = [...candidates].filter(
 		(file) =>
+			/^scripts\/test\/[^/]+\.test\.ts$/u.test(file) &&
+			existsSync(file) &&
 			(only === undefined || only.has(file)) &&
 			(!promotion || !isManualVerificationTest(file)),
 	);

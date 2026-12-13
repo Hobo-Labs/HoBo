@@ -48,7 +48,7 @@ fi
 result=0
 for test_file in "${tests[@]}"; do
 	printf '\nExecutable check: %s\n' "$(basename "$test_file")"
-	(cd "$repo_dir" && node --disable-warning=ExperimentalWarning --import tsx "$test_file") || result=1
+	(cd "$repo_dir" && node --disable-warning=ExperimentalWarning --import "$repo_dir/scripts/lib/ts-loader.mts" "$test_file") || result=1
 done
 check_model() {
 	local model="$1" model_dir="$scratch_dir/models/$1"

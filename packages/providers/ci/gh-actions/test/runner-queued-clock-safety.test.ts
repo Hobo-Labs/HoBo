@@ -14,9 +14,14 @@ it.each([
 	[0, 10_000, Number.POSITIVE_INFINITY],
 	[0, 10_000, -1],
 	[-Number.MAX_VALUE, Number.MAX_VALUE, 100],
-])("retains queued assignments when timing input is invalid: %s, %s, %s", (since, now, grace) => {
-	expect(assignmentBlocksRunnerTeardown(queued, since, now, grace)).toBe(true);
-});
+])(
+	"retains queued assignments when timing input is invalid: %s, %s, %s",
+	(since, now, grace) => {
+		expect(assignmentBlocksRunnerTeardown(queued, since, now, grace)).toBe(
+			true,
+		);
+	},
+);
 it("allows teardown exactly at the grace boundary", () => {
 	expect(assignmentBlocksRunnerTeardown(queued, 1000, 1099, 100)).toBe(true);
 	expect(assignmentBlocksRunnerTeardown(queued, 1000, 1100, 100)).toBe(false);

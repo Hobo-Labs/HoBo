@@ -261,61 +261,62 @@ describe("isolated worker deps image selection", () => {
 		{ head: 102, attempt: 1, mounts: false },
 		{ head: null, attempt: 1, mounts: false },
 		{ head: 101, attempt: 2, mounts: false },
-	])("sets host mounts from the verified reservation ($head/$attempt)", async ({
-		head,
-		attempt,
-		mounts,
-	}) => {
-		const lease = await reservedLease("Hobo-Labs/HoBo");
-		const docker = fakeDocker();
-		const ctl = controller(docker.driver, undefined, undefined, {
-			github: {
-				request: async (installation, path, method, body) =>
-					path.endsWith("/actions/runs/11")
-						? Response.json({
-								id: 11,
-								run_attempt: attempt,
-								event: "pull_request",
-								head_sha: "a".repeat(40),
-								head_branch: "feature",
-								path: ".github/workflows/ci.yml",
-								display_title: "CI",
-								status: "queued",
-								conclusion: null,
-								run_started_at: null,
-								updated_at: NOW,
-								actor: { id: 15 },
-								repository: { id: 101, private: false },
-								head_repository: head === null ? null : { id: head },
-							})
-						: github.request(installation, path, method, body),
-			},
-			volumes: [
-				{ source: "/srv/pnpm-store", target: "/pnpm-store" },
-				{
-					source: "/srv/memory-peaks.json",
-					target: "/run/peaks.json",
-					readonly: true,
+	])(
+		"sets host mounts from the verified reservation ($head/$attempt)",
+		async ({ head, attempt, mounts }) => {
+			const lease = await reservedLease("Hobo-Labs/HoBo");
+			const docker = fakeDocker();
+			const ctl = controller(docker.driver, undefined, undefined, {
+				github: {
+					request: async (installation, path, method, body) =>
+						path.endsWith("/actions/runs/11")
+							? Response.json({
+									id: 11,
+									run_attempt: attempt,
+									event: "pull_request",
+									head_sha: "a".repeat(40),
+									head_branch: "feature",
+									path: ".github/workflows/ci.yml",
+									display_title: "CI",
+									status: "queued",
+									conclusion: null,
+									run_started_at: null,
+									updated_at: NOW,
+									actor: { id: 15 },
+									repository: { id: 101, private: false },
+									head_repository: head === null ? null : { id: head },
+								})
+							: github.request(installation, path, method, body),
 				},
-			],
-			trustedContainerEnv: {
-				npm_config_store_dir: "/pnpm-store",
-				HOBO_CI_PNPM_STORE_MOUNTED: "1",
-			},
-		});
-		await ctl.host.launch(lease.id);
-		const spec = docker.specs[0];
-		expect(spec?.allowHostDocker).toBe(mounts);
-		expect(
-			spec?.volumes?.some((volume) => volume.target === "/pnpm-store"),
-		).toBe(mounts);
-		expect(spec?.env.HOBO_CI_PNPM_STORE_MOUNTED).toBe(mounts ? "1" : undefined);
-		expect(spec?.volumes).toContainEqual({
-			source: "/srv/memory-peaks.json",
-			target: "/run/peaks.json",
-			readonly: true,
-		});
-	});
+				volumes: [
+					{ source: "/srv/pnpm-store", target: "/pnpm-store" },
+					{
+						source: "/srv/memory-peaks.json",
+						target: "/run/peaks.json",
+						readonly: true,
+					},
+				],
+				trustedContainerEnv: {
+					npm_config_store_dir: "/pnpm-store",
+					HOBO_CI_PNPM_STORE_MOUNTED: "1",
+				},
+			});
+			await ctl.host.launch(lease.id);
+			const spec = docker.specs[0];
+			expect(spec?.allowHostDocker).toBe(mounts);
+			expect(
+				spec?.volumes?.some((volume) => volume.target === "/pnpm-store"),
+			).toBe(mounts);
+			expect(spec?.env.HOBO_CI_PNPM_STORE_MOUNTED).toBe(
+				mounts ? "1" : undefined,
+			);
+			expect(spec?.volumes).toContainEqual({
+				source: "/srv/memory-peaks.json",
+				target: "/run/peaks.json",
+				readonly: true,
+			});
+		},
+	);
 
 	it("uses the deps image and exports its key after a successful probe", async () => {
 		const lease = await reservedLease("hobo-labs/hobo");
@@ -363,39 +364,39 @@ describe("isolated worker deps image selection", () => {
 		expect((await store?.get(lease.id))?.state).toBe("uncertain");
 	});
 
-	it.each([
-		"registration",
-		"secret",
-	] as const)("does not start a runner when %s exhausts the queue deadline", async (stage) => {
-		const deadline = "2026-11-02T12:01:00Z";
-		const lease = await reservedLease("hobo-labs/hobo", deadline);
-		const docker = fakeDocker();
-		let clock = NOW;
-		vi.spyOn(github, "request").mockImplementation(
-			async (_installationId, path) => {
-				if (
-					stage === "registration" &&
-					path.includes("/actions/runners/generate-jitconfig")
-				)
-					clock = deadline;
-				return Response.json(
-					{ encoded_jit_config: "c2VjcmV0", runner: { id: 42 } },
-					{ status: 201 },
-				);
-			},
-		);
-		vi.mocked(docker.driver.writeSecret).mockImplementation(async () => {
-			if (stage === "secret") clock = deadline;
-		});
-		await controller(docker.driver, undefined, () => clock).host.launch(
-			lease.id,
-		);
-		expect(docker.driver.execDetached).not.toHaveBeenCalled();
-		expect(docker.driver.stop).toHaveBeenCalledOnce();
-		const observed = await store?.get(lease.id);
-		expect(observed?.state).toBe("uncertain");
-		expect(observed?.runnerId).toBe(42);
-	});
+	it.each(["registration", "secret"] as const)(
+		"does not start a runner when %s exhausts the queue deadline",
+		async (stage) => {
+			const deadline = "2026-11-02T12:01:00Z";
+			const lease = await reservedLease("hobo-labs/hobo", deadline);
+			const docker = fakeDocker();
+			let clock = NOW;
+			vi.spyOn(github, "request").mockImplementation(
+				async (_installationId, path) => {
+					if (
+						stage === "registration" &&
+						path.includes("/actions/runners/generate-jitconfig")
+					)
+						clock = deadline;
+					return Response.json(
+						{ encoded_jit_config: "c2VjcmV0", runner: { id: 42 } },
+						{ status: 201 },
+					);
+				},
+			);
+			vi.mocked(docker.driver.writeSecret).mockImplementation(async () => {
+				if (stage === "secret") clock = deadline;
+			});
+			await controller(docker.driver, undefined, () => clock).host.launch(
+				lease.id,
+			);
+			expect(docker.driver.execDetached).not.toHaveBeenCalled();
+			expect(docker.driver.stop).toHaveBeenCalledOnce();
+			const observed = await store?.get(lease.id);
+			expect(observed?.state).toBe("uncertain");
+			expect(observed?.runnerId).toBe(42);
+		},
+	);
 
 	it("uses planning semantics and retains other payer measurements in isolated preflight", async () => {
 		const lease = await reservedLease("hobo-labs/hobo");
@@ -435,155 +436,154 @@ describe("isolated worker deps image selection", () => {
 		expect(docker.driver.create).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		"valid",
-		"revoked",
-		"mirror-expired",
-	] as const)("enforces live strict parent claim before an isolated effect (%s)", async (scenario) => {
-		const policy = {
-			...commonBudget(),
-			enforcement: "strict",
-			constraints: [
-				{ key: "ci.attempts", workload: "ci", unit: "count", maximum: 1 },
-				{
-					key: "ci.queue.duration",
-					workload: "ci",
-					unit: "ms",
-					maximum: 60000,
-				},
-			],
-		};
-		const parent = createSqliteBudgetAdmissionAuthority({
-			path: join(root, `${randomUUID()}-parent.sqlite`),
-			now: () => NOW,
-			snapshot: create(BudgetLedgerSnapshotSchema, {
-				identity: {
-					tenantId: policy.tenantId,
-					budgetId: policy.budgetId,
-					periodId: policy.periodId,
-					policyRevision: policy.revision,
-				},
-				limitMicros: policy.limitMicros,
-				observedAt: NOW,
-				validUntil: "2026-12-31T23:59:59Z",
-				providerAccounts: [
+	it.each(["valid", "revoked", "mirror-expired"] as const)(
+		"enforces live strict parent claim before an isolated effect (%s)",
+		async (scenario) => {
+			const policy = {
+				...commonBudget(),
+				enforcement: "strict",
+				constraints: [
+					{ key: "ci.attempts", workload: "ci", unit: "count", maximum: 1 },
 					{
-						providerAccountId: "hobo-box-worker:box",
-						limitMicros: policy.limitMicros,
+						key: "ci.queue.duration",
+						workload: "ci",
+						unit: "ms",
+						maximum: 60000,
 					},
 				],
-			}),
-		});
-		let proof = true;
-		const hooks = createCiSharedBudgetHooks({
-			authority: parent,
-			now: () => NOW,
-			verifyProviderLiabilityBound: () => proof,
-			quoteLease: (lease: Lease) =>
-				create(HostingQuoteSchema, {
-					quoteId: `quote:${ciReservationId(lease)}`,
-					yardId: `ci:${lease.accountId}`,
-					providerId: lease.provider,
-					ownerTenantId: lease.budgetTenantId,
-					currency: "USD",
-					totalMicros: lease.reservedPaidMicros,
-					liabilityBoundMicros: lease.reservedPaidMicros,
+			};
+			const parent = createSqliteBudgetAdmissionAuthority({
+				path: join(root, `${randomUUID()}-parent.sqlite`),
+				now: () => NOW,
+				snapshot: create(BudgetLedgerSnapshotSchema, {
+					identity: {
+						tenantId: policy.tenantId,
+						budgetId: policy.budgetId,
+						periodId: policy.periodId,
+						policyRevision: policy.revision,
+					},
+					limitMicros: policy.limitMicros,
 					observedAt: NOW,
 					validUntil: "2026-12-31T23:59:59Z",
-					components: [
-						{
-							name: "complete-native-liability",
-							costMicros: lease.reservedPaidMicros,
-						},
-					],
-					requestDigest: ciRequestDigest(lease),
-					financialPlanHash: ciFinancialPlanHash(lease),
 					providerAccounts: [
 						{
-							providerAccountId: ciPayerId(lease),
-							liabilityMicros: lease.reservedPaidMicros,
+							providerAccountId: "hobo-box-worker:box",
+							limitMicros: policy.limitMicros,
 						},
 					],
 				}),
-		});
-		try {
-			const lease = await reservedLease("hobo-labs/hobo", "", {
-				hooks,
-				policy,
 			});
-			proof = scenario !== "revoked";
-			const docker = fakeDocker();
-			let clock = NOW;
-			const request = vi.spyOn(github, "request");
-			const extra =
-				scenario === "mirror-expired"
-					? {
-							headShaFor: async () => "1".repeat(40),
-							gitMirror: {
-								pathFor: () => undefined,
-								ensure: async () => {
-									clock = lease.queueDeadlineAt;
-									return {
-										status: "miss" as const,
-										reason: "expired while fetching",
-									};
-								},
+			let proof = true;
+			const hooks = createCiSharedBudgetHooks({
+				authority: parent,
+				now: () => NOW,
+				verifyProviderLiabilityBound: () => proof,
+				quoteLease: (lease: Lease) =>
+					create(HostingQuoteSchema, {
+						quoteId: `quote:${ciReservationId(lease)}`,
+						yardId: `ci:${lease.accountId}`,
+						providerId: lease.provider,
+						ownerTenantId: lease.budgetTenantId,
+						currency: "USD",
+						totalMicros: lease.reservedPaidMicros,
+						liabilityBoundMicros: lease.reservedPaidMicros,
+						observedAt: NOW,
+						validUntil: "2026-12-31T23:59:59Z",
+						components: [
+							{
+								name: "complete-native-liability",
+								costMicros: lease.reservedPaidMicros,
 							},
-						}
-					: undefined;
-			await controller(
-				docker.driver,
-				undefined,
-				() => clock,
-				extra,
-			).host.launch(lease.id);
-			const held = parent.lookup(ciReservationId(lease));
-			expect(held?.status).toBe(
-				scenario === "mirror-expired" ? "uncertain" : "held",
-			);
-			if (scenario === "valid") {
-				expect(docker.driver.create).toHaveBeenCalledOnce();
-				expect(held?.executionDigest).not.toBe("");
-			} else {
-				expect(docker.driver.create).not.toHaveBeenCalled();
-				expect(request).not.toHaveBeenCalled();
-				if (scenario === "revoked") expect(held?.executionDigest).toBe("");
-				else expect(held?.executionDigest).not.toBe("");
+						],
+						requestDigest: ciRequestDigest(lease),
+						financialPlanHash: ciFinancialPlanHash(lease),
+						providerAccounts: [
+							{
+								providerAccountId: ciPayerId(lease),
+								liabilityMicros: lease.reservedPaidMicros,
+							},
+						],
+					}),
+			});
+			try {
+				const lease = await reservedLease("hobo-labs/hobo", "", {
+					hooks,
+					policy,
+				});
+				proof = scenario !== "revoked";
+				const docker = fakeDocker();
+				let clock = NOW;
+				const request = vi.spyOn(github, "request");
+				const extra =
+					scenario === "mirror-expired"
+						? {
+								headShaFor: async () => "1".repeat(40),
+								gitMirror: {
+									pathFor: () => undefined,
+									ensure: async () => {
+										clock = lease.queueDeadlineAt;
+										return {
+											status: "miss" as const,
+											reason: "expired while fetching",
+										};
+									},
+								},
+							}
+						: undefined;
+				await controller(
+					docker.driver,
+					undefined,
+					() => clock,
+					extra,
+				).host.launch(lease.id);
+				const held = parent.lookup(ciReservationId(lease));
+				expect(held?.status).toBe(
+					scenario === "mirror-expired" ? "uncertain" : "held",
+				);
+				if (scenario === "valid") {
+					expect(docker.driver.create).toHaveBeenCalledOnce();
+					expect(held?.executionDigest).not.toBe("");
+				} else {
+					expect(docker.driver.create).not.toHaveBeenCalled();
+					expect(request).not.toHaveBeenCalled();
+					if (scenario === "revoked") expect(held?.executionDigest).toBe("");
+					else expect(held?.executionDigest).not.toBe("");
+				}
+			} finally {
+				parent.close();
 			}
-		} finally {
-			parent.close();
-		}
-	});
+		},
+	);
 
-	it.each([
-		"different-repository",
-		"mirror-appears",
-	] as const)("does not reuse a warm container with a stale git mirror (%s)", async (scenario) => {
-		const repository = "owner/b";
-		const lease = await reservedLease(repository);
-		const docker = fakeDocker();
-		const pathFor = (name: string) => join(root, name.replace("/", "-"));
-		const warmRepository =
-			scenario === "different-repository" ? "owner/a" : repository;
-		if (scenario === "different-repository") {
-			mkdirSync(pathFor(warmRepository));
-			mkdirSync(pathFor(repository));
-		}
-		const ctl = controller(docker.driver, undefined, () => NOW, {
-			gitMirror: { pathFor },
-		});
-		await ctl.prewarm(warmRepository);
-		if (scenario === "mirror-appears") mkdirSync(pathFor(repository));
-		await ctl.host.launch(lease.id);
-		expect(docker.driver.rename).not.toHaveBeenCalled();
-		expect(docker.specs).toHaveLength(2);
-		expect(docker.specs[1]?.env.HOBO_CI_GIT_MIRROR).toBe(pathFor(repository));
-		expect(docker.specs[1]?.volumes).toContainEqual({
-			source: pathFor(repository),
-			target: pathFor(repository),
-			readonly: true,
-		});
-	});
+	it.each(["different-repository", "mirror-appears"] as const)(
+		"does not reuse a warm container with a stale git mirror (%s)",
+		async (scenario) => {
+			const repository = "owner/b";
+			const lease = await reservedLease(repository);
+			const docker = fakeDocker();
+			const pathFor = (name: string) => join(root, name.replace("/", "-"));
+			const warmRepository =
+				scenario === "different-repository" ? "owner/a" : repository;
+			if (scenario === "different-repository") {
+				mkdirSync(pathFor(warmRepository));
+				mkdirSync(pathFor(repository));
+			}
+			const ctl = controller(docker.driver, undefined, () => NOW, {
+				gitMirror: { pathFor },
+			});
+			await ctl.prewarm(warmRepository);
+			if (scenario === "mirror-appears") mkdirSync(pathFor(repository));
+			await ctl.host.launch(lease.id);
+			expect(docker.driver.rename).not.toHaveBeenCalled();
+			expect(docker.specs).toHaveLength(2);
+			expect(docker.specs[1]?.env.HOBO_CI_GIT_MIRROR).toBe(pathFor(repository));
+			expect(docker.specs[1]?.volumes).toContainEqual({
+				source: pathFor(repository),
+				target: pathFor(repository),
+				readonly: true,
+			});
+		},
+	);
 
 	it("retains an uncertain lease when container creation loses its reply", async () => {
 		const lease = await reservedLease("hobo-labs/hobo");

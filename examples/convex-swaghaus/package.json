@@ -9,7 +9,7 @@
     "dev:server": "convex dev",
     "dev:client": "vite",
     "dev:init": "convex dev --once",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/ --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
     "@convex-dev/workos": "^0.0.1",

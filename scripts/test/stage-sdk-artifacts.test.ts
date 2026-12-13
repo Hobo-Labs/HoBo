@@ -24,11 +24,19 @@ import {
 	runCliSdkBundleSync,
 	SDK_PACKAGES,
 	sdkPackageWorkerLimit,
+	sdkReleaseVersion,
 	stageSdkArtifactsDir,
 	verifyStagedSdkArtifacts,
 } from "../release/stage-sdk-artifacts.mts";
 
 describe("stage-sdk-artifacts", () => {
+	it("uses an installable npm version for local stages and preserves release versions", () => {
+		expect(sdkReleaseVersion({})).toBe("0.0.0-dev");
+		expect(sdkReleaseVersion({ HOBO_RELEASE_VERSION: "pr-123" })).toBe(
+			"0.0.0-pr.123",
+		);
+		expect(sdkReleaseVersion({ HOBO_RELEASE_SEMVER: "1.2.3" })).toBe("1.2.3");
+	});
 	it("packs starter gitignore templates", { timeout: 60_000 }, () => {
 		const cache = mkdtempSync(join(tmpdir(), "hobo-patterns-pack-cache-"));
 		try {
@@ -576,11 +584,13 @@ describe("stage-sdk-artifacts", () => {
 		const outDir = mkdtempSync(join(tmpdir(), "hobo-sdk-order-"));
 		try {
 			const packages = SDK_PACKAGES.map((workspace) => {
-				const file = `${map.packages[workspace]!.replace("@", "").replace("/", "-")}-0.0.0-alpha.2.tgz`;
+				const publicName = map.packages[workspace];
+				if (!publicName) throw new Error(`no public npm name for ${workspace}`);
+				const file = `${publicName.replace("@", "").replace("/", "-")}-0.0.0-alpha.2.tgz`;
 				writeFileSync(join(outDir, file), "fake", "utf8");
 				return {
 					workspace,
-					public: map.packages[workspace]!,
+					public: publicName,
 					file,
 				};
 			});
@@ -623,7 +633,11 @@ describe("stage-sdk-artifacts", () => {
 		const map = {
 			...fullMap,
 			packages: Object.fromEntries(
-				SDK_PACKAGES.map((name) => [name, fullMap.packages[name]!]),
+				SDK_PACKAGES.map((name) => {
+					const publicName = fullMap.packages[name];
+					if (!publicName) throw new Error(`no public npm name for ${name}`);
+					return [name, publicName];
+				}),
 			),
 		};
 		const runtime = JSON.parse(

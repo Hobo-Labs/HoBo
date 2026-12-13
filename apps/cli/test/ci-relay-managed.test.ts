@@ -277,18 +277,17 @@ async function harness(
 }
 
 describe("managed relay delivery through HoBo CD", () => {
-	it.each([
-		"infisical",
-		"1password",
-		"bitwarden",
-	] as const)("uses the owner's %s store without exposing its coordinates", async (store) => {
-		const { result } = await harness({ store, previewOnly: true });
-		expect(result.code).toBe("HOBO_CI_MANAGED_PREVIEW");
-		const output = JSON.stringify(result);
-		expect(output).not.toContain("private-store-coordinate");
-		expect(output).not.toContain("synthetic-deploy-token");
-		expect(output).not.toContain(PROJECT);
-	});
+	it.each(["infisical", "1password", "bitwarden"] as const)(
+		"uses the owner's %s store without exposing its coordinates",
+		async (store) => {
+			const { result } = await harness({ store, previewOnly: true });
+			expect(result.code).toBe("HOBO_CI_MANAGED_PREVIEW");
+			const output = JSON.stringify(result);
+			expect(output).not.toContain("private-store-coordinate");
+			expect(output).not.toContain("synthetic-deploy-token");
+			expect(output).not.toContain(PROJECT);
+		},
+	);
 
 	it("refuses an unavailable owner connection before contacting Vercel", async () => {
 		const { result, calls } = await harness({ storeDenied: true });
@@ -313,14 +312,16 @@ describe("managed relay delivery through HoBo CD", () => {
 		expect(calls.some((call) => call.path === "/v13/deployments")).toBe(false);
 	});
 
-	it.each([
-		{ wrongTeam: true },
-		{ invalidProjectId: true },
-	])("refuses an invalid project receipt: %o", async (options) => {
-		const { result, calls } = await harness(options);
-		expect(result.code).toBe("HOBO_CI_MANAGED_PROJECT_UNAVAILABLE");
-		expect(calls.some((call) => call.path === "/v13/deployments")).toBe(false);
-	});
+	it.each([{ wrongTeam: true }, { invalidProjectId: true }])(
+		"refuses an invalid project receipt: %o",
+		async (options) => {
+			const { result, calls } = await harness(options);
+			expect(result.code).toBe("HOBO_CI_MANAGED_PROJECT_UNAVAILABLE");
+			expect(calls.some((call) => call.path === "/v13/deployments")).toBe(
+				false,
+			);
+		},
+	);
 
 	it("rejects a delivery pipeline with duplicate nodes", async () => {
 		const loaded = await loadDeliveryFile("deploy/delivery.ts", { cwd: RELAY });

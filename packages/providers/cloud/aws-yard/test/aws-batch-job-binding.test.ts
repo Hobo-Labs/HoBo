@@ -1,6 +1,7 @@
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import type { JobPort } from "@hobo/core/job";
+import type { JobWitHost } from "@hobo/runtime-core/job-wit-host";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -49,6 +50,101 @@ const accepted = () =>
 		jobId: "12345678-abcd",
 		jobName: `hobo-${request.attemptId}`,
 	});
+it("scopes a job component host to the declared resource and request", async () => {
+	let retained: JobWitHost | undefined;
+	let calls = 0;
+	const port = submitter(async () => {
+		calls++;
+		return accepted();
+	});
+	const definition = bindle("shop", (b) => {
+		const worker = b
+			.job()
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit");
+		return {
+			worker,
+			web: b
+				.web((context) => async () => {
+					const bindings = awsHttpBindings(context);
+					retained = bindings.jobWit("worker");
+					expect(bindings.jobWit("worker")).toBe(retained);
+					expect(() => bindings.jobWit("other")).toThrow(
+						"job binding is unavailable",
+					);
+					return Response.json(await retained.submit(request));
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(worker),
+		};
+	});
+	const app = defineAwsHttpSource({
+		bindle: withAwsBatchJobs(definition, { worker: true }),
+		applicationName: "web",
+		environment: {
+			HOBO_RESOURCE_0: queueArn,
+			HOBO_RESOURCE_0_DEFINITION: definitionArn,
+		},
+		resolveStores: () => ({ worker: port }),
+		verifyBinding: () => true,
+	});
+	const response = await app.fetch(new Request("https://app.test"));
+	expect(await response.json()).toEqual({
+		tag: "accepted",
+		val: { attemptId: request.attemptId, receipt: "12345678-abcd" },
+	});
+	expect(await retained?.submit(request)).toEqual({
+		tag: "rejected",
+		val: "unauthorized",
+	});
+	expect(calls).toBe(1);
+});
+
+it("reports an unknown component job when its request ends during dispatch", async () => {
+	let finish!: (value: Response) => void;
+	let started!: () => void;
+	const dispatched = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const port = submitter(
+		async () =>
+			new Promise<Response>((resolve) => {
+				finish = resolve;
+				started();
+			}),
+	);
+	let sent: ReturnType<JobWitHost["submit"]> | undefined;
+	const definition = bindle("shop", (b) => {
+		const worker = b
+			.job()
+			.with(sessionReplay({ enabled: false }))
+			.allow("submit");
+		return {
+			worker,
+			web: b
+				.web((context) => async () => {
+					sent = awsHttpBindings(context).jobWit("worker").submit(request);
+					await dispatched;
+					return new Response("ok");
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(worker),
+		};
+	});
+	const app = defineAwsHttpSource({
+		bindle: withAwsBatchJobs(definition, { worker: true }),
+		applicationName: "web",
+		environment: {
+			HOBO_RESOURCE_0: queueArn,
+			HOBO_RESOURCE_0_DEFINITION: definitionArn,
+		},
+		resolveStores: () => ({ worker: port }),
+		verifyBinding: () => true,
+	});
+	expect((await app.fetch(new Request("https://app.test"))).status).toBe(200);
+	finish(accepted());
+	expect(await sent).toEqual({ tag: "unknown", val: request.attemptId });
+});
 it("binds the genuine submitter only to the mapped queue and definition", async () => {
 	let retained: JobPort | undefined;
 	const definition = bindle("shop", (b) => {

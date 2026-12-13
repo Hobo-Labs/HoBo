@@ -32,11 +32,14 @@ describe("the Kubernetes Yard is an allocatable catalog", () => {
 		["service", "service.batch/v1", "kubernetes.job/v1"],
 		["bucket", "bucket.filesystem/v1", "kubernetes.persistent-volume-claim/v1"],
 		["secretRef", "secret-ref.runtime-projection/v1", "kubernetes.secret/v1"],
-	] as const)("declares %s from the landed factories", (slot, profile, productId) => {
-		const entries = slotEntries(slot);
-		expect(entries.map((entry) => entry.profile)).toContain(profile);
-		expect(entries.map((entry) => entry.productId)).toContain(productId);
-	});
+	] as const)(
+		"declares %s from the landed factories",
+		(slot, profile, productId) => {
+			const entries = slotEntries(slot);
+			expect(entries.map((entry) => entry.profile)).toContain(profile);
+			expect(entries.map((entry) => entry.productId)).toContain(productId);
+		},
+	);
 
 	it("holds a non-empty list per slot", () => {
 		for (const entries of Object.values(KUBERNETES_DEFAULT_BINDINGS)) {

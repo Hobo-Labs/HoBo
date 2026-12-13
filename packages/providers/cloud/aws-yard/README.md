@@ -276,7 +276,9 @@ routing requires a complete supplied pricing model. An explicitly authorized
 unpriced admission instead bypasses budget evaluation and holds unbounded
 exposure; uncertain partial applies retain exposure for reconciliation. The
 mapping and budget outcomes are exercised against the Vercel Labs emulator and
-the opt-in official AWS Emulator; these tests do not establish production
+the opt-in official AWS Emulator. That host declares the planned Alchemy
+resource type in `mutableResourceTypes`, so destroy is inspected instead of
+rejected as a retained lifecycle. These tests do not establish production
 deployment or IAM behavior.
 
 ### AWS durable topic journals
@@ -388,7 +390,11 @@ its source and runtime environment. An HTTP application can submit through
 attested source and image for every job, up to 32. Duplicate, missing, or
 mismatched sources are rejected. The submitter carries the attempt ID and
 payload to the mapped definition; a caller must reconcile an unknown outcome
-before retrying. The job entrypoint may bind selected dependencies; the host supplies and verifies
+before retrying. An async component can obtain a request-scoped host with
+`awsHttpBindings(context).jobWit(name)` and start through `instantiateJobAsync`
+from `@hobo/runtime-core/job-wit-host`, with a verifier for its component and
+host binding. The host is revoked at the end of the request. An accepted result
+confirms Batch submission, not job execution or completion. The job entrypoint may bind selected dependencies; the host supplies and verifies
 a same-account job role and the exact resource identities.
 
 Financial assessment includes all three Batch resources and every mapped dependency. Complete supplied
@@ -402,9 +408,14 @@ configuration are correct.
 
 ### AWS Fargate containers
 
+The bounded `ContainerPorts` model checks the shared abstract acceptance and
+preservation rules for two names and two port numbers. It does not prove the
+mapper implementation or AWS behavior.
+
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
-and service for a digest-pinned container with one internal TCP endpoint. It
-uses an existing VPC, subnet, security group, and execution role supplied by
+and service for a digest-pinned container with one to sixteen named internal
+TCP endpoints with distinct ports. It uses an existing VPC, subnet, security
+group, and execution role supplied by
 the host. The service has one Fargate task and no public IP.
 
 ```ts
@@ -426,9 +437,9 @@ const mappers = awsFargateContainerMappers({
 });
 ```
 
-Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
-ports, service discovery, and application bindings are rejected or unsupported;
-the port declaration does not create a reachable endpoint. The host must
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, service
+discovery, and application bindings are rejected or unsupported; the port
+declaration does not create a reachable endpoint. The host must
 provide network access for image pulls and authenticate the existing network
 resources and role. A supplied pricing model must cover all three mapped
 resources and external Fargate, networking, and image retrieval charges.
@@ -442,10 +453,14 @@ reconciliation. It does not demonstrate a running container or network route.
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
 for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
-supports wildcard day and weekday fields, and numeric, wildcard or step minute,
-hour and month fields. It rejects other cron
-forms before registering resources. Supply a nonempty, valid Unicode SQS message
-body and an existing Scheduler execution role for each declared schedule.
+supports numeric, wildcard or step minute, hour and month fields. The day of
+month accepts a number, wildcard or wildcard step; the weekday accepts 0–6
+(Sunday–Saturday), SUN–SAT, ascending ranges, wildcard steps or a wildcard.
+Weekday steps start on Sunday. At most one day field may be restricted.
+Impossible dates and other cron forms are rejected before registering resources.
+February 29 is accepted because it occurs in leap years. Supply a nonempty,
+valid Unicode SQS message body and an existing Scheduler execution role for
+each declared schedule.
 Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are
 rejected so a configured body remains literal.
 The mapper composes with an AWS mapper set whose entries are own data properties
@@ -639,3 +654,21 @@ Request-scoped S3 bucket hosts can start verified asynchronous components and re
 
 The official AWS simulator test also starts one verified component with both
 the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
+The Vercel Labs bucket component test uses the contract harness TypeScript source
+loader in its subprocess, as do the official simulator component tests.
+
+The bounded `AwsCalendarSchedule` model checks date admission and weekday translation, including ranges and steps, with mutation witnesses. It abstracts the mapper and does not establish the behavior of AWS Scheduler.
+
+`withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
+`@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy
+`AWS.AppConfig.DeploymentStrategy` resources. The mapper supports a bounded
+linear strategy; the host owns the AppConfig application, configuration,
+environment, alarms and deployment. Start, step, promote and rollback operations
+are unsupported and declarations granting them are rejected. The capability
+report marks this mapping partial. Include the strategy and host-managed
+resources in the supplied pricing model; an absent model requires an explicit
+unpriced policy. Emulator tests cover strategy reconciliation and budget
+admission, while the bounded model checks selection and accounting under its
+stated assumptions.
+The pricing-model lane runs that model and its mutation and witness checks
+through the shared bounded model checker.

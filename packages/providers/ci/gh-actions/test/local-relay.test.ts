@@ -37,19 +37,18 @@ describe("local relay endpoint", () => {
 		{ url: "http://localhost:8787/path", host: "127.0.0.1", flag: "1" },
 		{ url: "http://localhost:8787?query=1", host: "127.0.0.1", flag: "1" },
 		{ url: "http://user@localhost:8787", host: "127.0.0.1", flag: "1" },
-	])("rejects untrusted plaintext endpoint or listener $url", async ({
-		url,
-		host,
-		flag,
-	}) => {
-		await expect(
-			startRelayFromEnvironment({
-				HOBO_CI_PUBLIC_URL: url,
-				HOBO_CI_HOST: host,
-				HOBO_CI_ALLOW_INSECURE_LOOPBACK: flag,
-			}),
-		).rejects.toThrow(/HTTPS origin/);
-	});
+	])(
+		"rejects untrusted plaintext endpoint or listener $url",
+		async ({ url, host, flag }) => {
+			await expect(
+				startRelayFromEnvironment({
+					HOBO_CI_PUBLIC_URL: url,
+					HOBO_CI_HOST: host,
+					HOBO_CI_ALLOW_INSECURE_LOOPBACK: flag,
+				}),
+			).rejects.toThrow(/HTTPS origin/);
+		},
+	);
 
 	it("serves a real authenticated control client over explicitly enabled loopback", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-ci-local-relay-"));

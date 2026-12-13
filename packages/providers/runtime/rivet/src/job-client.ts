@@ -5,6 +5,7 @@ import {
 	type JobSubmitRequest,
 	parseJobSubmitRequest,
 } from "@hobo/core/job";
+import { createTimedOperationBoundary } from "@hobo/runtime-core/timed-operation-boundary";
 import { isRivetJobBinding, type RivetJobBinding } from "./job-actor.js";
 import { synchronousResult } from "./synchronous-result.js";
 
@@ -39,7 +40,7 @@ export function createRivetJobClient(options: RivetJobClientOptions): JobPort {
 		timeoutMs > 60_000
 	)
 		throw new TypeError("rivet_job.invalid_client_options");
-	let active = 0;
+	const boundary = createTimedOperationBoundary(maxInFlight, timeoutMs);
 	const allowed = (attemptId: string, phase: "dispatch" | "disclose") => {
 		try {
 			return (
@@ -66,62 +67,54 @@ export function createRivetJobClient(options: RivetJobClientOptions): JobPort {
 			}
 			if (!allowed(input.attemptId, "dispatch"))
 				return { status: "rejected", code: "unauthorized" };
-			if (active >= maxInFlight)
-				return { status: "rejected", code: "capacity" };
 			const hash = createHash("sha256").update(input.payload).digest("hex");
-			active++;
-			const completion = Promise.resolve()
-				.then(() =>
-					allowed(input.attemptId, "dispatch")
-						? invoke(input)
-						: { status: "rejected" as const, code: "unauthorized" as const },
-				)
-				.then(
-					(result): JobSubmitOutcome => {
-						try {
-							if (
-								!allowed(input.attemptId, "disclose") ||
-								hash !==
-									createHash("sha256").update(input.payload).digest("hex")
-							)
+			return boundary.run<JobSubmitOutcome>(
+				{ status: "rejected", code: "capacity" },
+				unknown(input.attemptId),
+				() => {
+					if (!allowed(input.attemptId, "dispatch"))
+						return Promise.resolve({
+							status: "rejected",
+							code: "unauthorized",
+						});
+					return invoke(input).then(
+						(result): JobSubmitOutcome => {
+							try {
+								if (
+									!allowed(input.attemptId, "disclose") ||
+									hash !==
+										createHash("sha256").update(input.payload).digest("hex")
+								)
+									return unknown(input.attemptId);
+								if (
+									result.status === "rejected" &&
+									[
+										"invalid-argument",
+										"unauthorized",
+										"capacity",
+										"unavailable",
+									].includes(result.code)
+								)
+									return { status: "rejected", code: result.code };
+								if (
+									result.status !== "accepted" ||
+									result.attemptId !== input.attemptId ||
+									!/^[A-Za-z0-9-]{1,128}$/u.test(result.receipt)
+								)
+									return unknown(input.attemptId);
+								return {
+									status: "accepted",
+									attemptId: input.attemptId,
+									receipt: result.receipt,
+								};
+							} catch {
 								return unknown(input.attemptId);
-							if (
-								result.status === "rejected" &&
-								[
-									"invalid-argument",
-									"unauthorized",
-									"capacity",
-									"unavailable",
-								].includes(result.code)
-							)
-								return { status: "rejected", code: result.code };
-							if (
-								result.status !== "accepted" ||
-								result.attemptId !== input.attemptId ||
-								!/^[A-Za-z0-9-]{1,128}$/u.test(result.receipt)
-							)
-								return unknown(input.attemptId);
-							return {
-								status: "accepted",
-								attemptId: input.attemptId,
-								receipt: result.receipt,
-							};
-						} catch {
-							return unknown(input.attemptId);
-						}
-					},
-					() => unknown(input.attemptId),
-				)
-				.finally(() => {
-					active--;
-				});
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const deadline = new Promise<JobSubmitOutcome>((resolve) => {
-				timer = setTimeout(() => resolve(unknown(input.attemptId)), timeoutMs);
-			});
-			const result = await Promise.race([completion, deadline]);
-			if (timer !== undefined) clearTimeout(timer);
-			return result;
+							}
+						},
+						() => unknown(input.attemptId),
+					);
+				},
+			);
 		},
 	});
 }

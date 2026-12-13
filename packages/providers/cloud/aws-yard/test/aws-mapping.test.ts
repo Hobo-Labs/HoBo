@@ -371,6 +371,28 @@ describe("AWS Alchemy infrastructure mappings", () => {
 			mapBindleToAlchemy(application, awsBindleMappers(), requirements),
 		).toThrow("ENTRYPOINT_UNSUPPORTED");
 	});
+
+	it("identifies optional runtime mappers without claiming they are selected", () => {
+		const cases = [
+			["kv", "kv-mapper"],
+			["bucket", "s3-mapper"],
+			["queue", "queue-mapper"],
+			["topic", "topic-mapper"],
+			["secret", "secret-mapper"],
+			["notify", "notification-mapper"],
+			["crypto", "cryptography-mapper"],
+		] as const;
+		const report = describeAwsPrimitiveSupport(CATALOG_ROWS);
+		for (const [kind, path] of cases) {
+			const row = report.find((item) => item.kind === kind);
+			expect(row?.status).toBe("partial");
+			expect(row?.supportedOperations).toEqual([]);
+			expect(row?.limitations.join(" ")).toContain(
+				`@hobo-labs/yard-aws/${path}`,
+			);
+			expect(row?.limitations.join(" ")).toContain(`@hobo/yard-aws/${path}`);
+		}
+	});
 	it("reports the operations of the selected composed AWS mappers", () => {
 		const selected = awsS3BindleMappers(awsDynamoKvBindleMappers());
 		const report = describeAwsPrimitiveSupport(CATALOG_ROWS, selected);

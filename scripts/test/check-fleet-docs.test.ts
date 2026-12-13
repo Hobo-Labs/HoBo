@@ -100,12 +100,7 @@ describe("fleet:docs command", () => {
 	function cli(root: string) {
 		return spawnSync(
 			process.execPath,
-			[
-				"--import",
-				"tsx",
-				join(repoRoot, "scripts/checks/fleet-docs.mts"),
-				`--root=${root}`,
-			],
+			[join(repoRoot, "scripts/checks/fleet-docs.mts"), `--root=${root}`],
 			{ cwd: repoRoot, encoding: "utf8" },
 		);
 	}

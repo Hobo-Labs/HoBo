@@ -101,14 +101,12 @@ describe("camp() — explicit envType", () => {
 		expect(camp(name).envType).toBe(expected);
 		expect(camp(name, {}).envType).toBe(expected);
 	});
-	it.each([
-		"",
-		" \t",
-		null,
-		7,
-	])("refuses an invalid environment type %j", (value) => {
-		expect(() => camp("prod", { envType: value })).toThrow(/envType/);
-	});
+	it.each(["", " \t", null, 7])(
+		"refuses an invalid environment type %j",
+		(value) => {
+			expect(() => camp("prod", { envType: value })).toThrow(/envType/);
+		},
+	);
 	it("keeps the declared type, including custom types and qualified Camp names", () => {
 		expect(camp("yard/prod", { envType: "ephemeral" }).envType).toBe(
 			"ephemeral",

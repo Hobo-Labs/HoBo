@@ -157,19 +157,22 @@ describe("a passed release record", () => {
 		],
 		["another run id", { run_id: "other", report_digest: DIGEST }],
 		["no evidence", {}],
-	])("is refused when evidence-intact names %s than the replay judged", (_label, evidence) => {
-		const issues = issuesOf(
-			releaseRecord({
-				checks: [
-					...RELEASE_CHECKS.slice(0, 2),
-					check("acceptance-evidence-intact", "passed", evidence),
-				],
-			}),
-		);
-		expect(issues).toEqual([
-			"passed release record requires acceptance-evidence-intact to name the replay's run_id and report_digest",
-		]);
-	});
+	])(
+		"is refused when evidence-intact names %s than the replay judged",
+		(_label, evidence) => {
+			const issues = issuesOf(
+				releaseRecord({
+					checks: [
+						...RELEASE_CHECKS.slice(0, 2),
+						check("acceptance-evidence-intact", "passed", evidence),
+					],
+				}),
+			);
+			expect(issues).toEqual([
+				"passed release record requires acceptance-evidence-intact to name the replay's run_id and report_digest",
+			]);
+		},
+	);
 
 	it.each([
 		["model_calls", "3"],

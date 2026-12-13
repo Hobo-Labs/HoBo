@@ -107,26 +107,26 @@ describe("bound GitHub Actions pipeline backend", () => {
 		);
 		expect(result.artifacts[0]?.sha256).toMatch(/^[a-f0-9]{64}$/);
 	});
-	it.each([
-		0,
-		64 * 1024 + 1,
-		1024 * 1024,
-	])("collects all %s artifact bytes across bounded reads", async (size) => {
-		const dir = workspace();
-		const expected = Buffer.alloc(size);
-		for (let index = 0; index < size; index += 1) expected[index] = index % 251;
-		writeFileSync(join(dir, "bounded.bin"), expected);
-		const result = await executePipeline(
-			createActionsBackend({ workspace: dir }),
-			pipeline("", { artifacts: ["bounded.bin"] }),
-		);
-		expect(result.status).toBe("succeeded");
-		const artifact = result.artifacts[0];
-		expect(Buffer.from(artifact?.data ?? []).equals(expected)).toBe(true);
-		expect(artifact?.sha256).toBe(
-			createHash("sha256").update(expected).digest("hex"),
-		);
-	});
+	it.each([0, 64 * 1024 + 1, 1024 * 1024])(
+		"collects all %s artifact bytes across bounded reads",
+		async (size) => {
+			const dir = workspace();
+			const expected = Buffer.alloc(size);
+			for (let index = 0; index < size; index += 1)
+				expected[index] = index % 251;
+			writeFileSync(join(dir, "bounded.bin"), expected);
+			const result = await executePipeline(
+				createActionsBackend({ workspace: dir }),
+				pipeline("", { artifacts: ["bounded.bin"] }),
+			);
+			expect(result.status).toBe("succeeded");
+			const artifact = result.artifacts[0];
+			expect(Buffer.from(artifact?.data ?? []).equals(expected)).toBe(true);
+			expect(artifact?.sha256).toBe(
+				createHash("sha256").update(expected).digest("hex"),
+			);
+		},
+	);
 
 	it("uses argv without shell expansion and only explicitly provided environment", async () => {
 		const dir = workspace();
@@ -284,31 +284,60 @@ describe("bound GitHub Actions pipeline backend", () => {
 		const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
 		expect(() => process.kill(pid, 0)).toThrow();
 	});
-	it.each([
-		"stdout",
-		"stderr",
-	])("rejects oversized %s without returning an unbounded result", async (stream) => {
-		const result = await executePipeline(
-			createActionsBackend({ workspace: workspace() }),
-			pipeline(
-				`process.${stream}.write("x".repeat(1024*1024+1));setInterval(()=>{},1000)`,
-			),
-		);
-		expect(result.status).toBe("failed");
-		expect(result.steps).toHaveLength(0);
-	});
+	it.each(["stdout", "stderr"])(
+		"rejects oversized %s without returning an unbounded result",
+		async (stream) => {
+			const result = await executePipeline(
+				createActionsBackend({ workspace: workspace() }),
+				pipeline(
+					`process.${stream}.write("x".repeat(1024*1024+1));setInterval(()=>{},1000)`,
+				),
+			);
+			expect(result.status).toBe("failed");
+			expect(result.steps).toHaveLength(0);
+		},
+	);
 	it("stops a command's background process group before returning success", async () => {
 		const dir = workspace();
 		const grandchild =
-			'process.on("SIGTERM",()=>{});setTimeout(()=>require("node:fs").writeFileSync("orphan","bad"),500);setInterval(()=>{},1000)';
-		const script = `require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(grandchild)}],{stdio:"inherit"});setTimeout(()=>process.exit(0),100)`;
+			'process.on("SIGTERM",()=>{});require("node:fs").writeFileSync("grandchild",String(process.pid));setInterval(()=>{},1000)';
+		const script = `const fs=require("node:fs");require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(grandchild)}],{stdio:"inherit"});const timer=setInterval(()=>{if(fs.existsSync("grandchild")){clearInterval(timer);process.exit(0)}},10)`;
 		const result = await executePipeline(
 			createActionsBackend({ workspace: dir }),
 			pipeline(script),
 		);
 		expect(result.status).toBe("succeeded");
-		await new Promise((resolve) => setTimeout(resolve, 550));
-		expect(existsSync(join(dir, "orphan"))).toBe(false);
+		const pid = Number(readFileSync(join(dir, "grandchild"), "utf8"));
+		let alive = false;
+		try {
+			process.kill(pid, 0);
+			alive = true;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+		}
+		if (alive && process.platform === "linux") {
+			try {
+				const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+				const state = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0];
+				alive = !["Z", "X"].includes(state ?? "");
+			} catch (error) {
+				if (
+					!["ENOENT", "ESRCH"].includes(
+						(error as NodeJS.ErrnoException).code ?? "",
+					)
+				)
+					throw error;
+				alive = false;
+			}
+		}
+		if (alive) {
+			try {
+				process.kill(pid, "SIGKILL");
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+			}
+		}
+		expect(alive).toBe(false);
 	});
 
 	it("rejects oversized artifact data before allocating a result buffer", async () => {

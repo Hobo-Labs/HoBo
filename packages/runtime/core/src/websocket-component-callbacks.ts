@@ -1,6 +1,6 @@
-import type * as Handler from "@hobo/runtime-wit/websocket-handler";
-import type * as Wit from "@hobo/runtime-wit/websocket";
 import { types } from "node:util";
+import type * as Wit from "@hobo/runtime-wit/websocket";
+import type * as Handler from "@hobo/runtime-wit/websocket-handler";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 import type { createWebSocketWitHost } from "./websocket-wit-host.js";
 
@@ -82,6 +82,8 @@ export function createWebSocketComponentCallbacks(
 		limits.timeoutMs,
 	);
 	const { onOpen, onMessage, onClose } = handler;
+	if (!host.claimCallbackDispatcher())
+		throw new TypeError("WebSocket callback dispatcher unavailable");
 	const reference = (peer: Wit.Connection): Wit.Connection =>
 		Object.freeze({
 			scope: peer.scope,

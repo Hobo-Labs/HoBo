@@ -1,8 +1,6 @@
 import type { PoolHost } from "@alchemy.run/rivet/Host";
-import {
-	describeAlchemyPrimitiveSupport,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";
@@ -130,25 +128,26 @@ describe("Rivet source-aware primitive capabilities", () => {
 		});
 	});
 
-	it.each(
-		kinds,
-	)("reports only the supplied %s source as partially mapped", (kind) => {
-		const { source } = application(kind, 0);
-		const mappers = createRivetPrimitiveMappers(source);
-		expect(Object.isFrozen(mappers)).toBe(true);
-		expect(
-			kinds.every((key) => Object.isFrozen(mappers[key].resourceTypes)),
-		).toBe(true);
-		expect(Object.isFrozen(mappers[kind].limitations)).toBe(true);
-		const rows = describeAlchemyPrimitiveSupport(catalog, mappers);
-		for (const row of rows) {
-			if (row.kind === kind) {
-				expect(row.status).toBe("partial");
-				expect(row.resourceTypes).toEqual(["Rivet.DurableObject"]);
-				expect(row.limitations.join(" ")).toContain("dependencies");
-			} else expect(row.status).toBe("unsupported");
-		}
-	});
+	it.each(kinds)(
+		"reports only the supplied %s source as partially mapped",
+		(kind) => {
+			const { source } = application(kind, 0);
+			const mappers = createRivetPrimitiveMappers(source);
+			expect(Object.isFrozen(mappers)).toBe(true);
+			expect(
+				kinds.every((key) => Object.isFrozen(mappers[key].resourceTypes)),
+			).toBe(true);
+			expect(Object.isFrozen(mappers[kind].limitations)).toBe(true);
+			const rows = describeAlchemyPrimitiveSupport(catalog, mappers);
+			for (const row of rows) {
+				if (row.kind === kind) {
+					expect(row.status).toBe("partial");
+					expect(row.resourceTypes).toEqual(["Rivet.DurableObject"]);
+					expect(row.limitations.join(" ")).toContain("dependencies");
+				} else expect(row.status).toBe("unsupported");
+			}
+		},
+	);
 
 	it("reports UI render and drive as unsupported and rejects either grant", () => {
 		const { source, entrypoint } = application("ui", 0);

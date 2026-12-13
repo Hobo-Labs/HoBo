@@ -49,24 +49,27 @@ describe("ArgoCdControlClient", () => {
 		"https://user:password@argo.example",
 		"https://argo.example:invalid",
 		"https://argo.example/?token=not-real",
-	])("refuses an unsafe API URL before resolving credentials: %s", (apiBaseUrl) => {
-		const http = vi.fn<HttpTransport>();
-		const resolver: CredentialResolver = { resolve: vi.fn() };
-		expect(() =>
-			createArgoCdControlClient(
-				{
-					apiBaseUrl,
-					application: "hobo-prod",
-					appNamespace: "argocd",
-					tokenRef: "owner://ARGO_TOKEN",
-				},
-				http,
-				resolver,
-			),
-		).toThrow();
-		expect(http).not.toHaveBeenCalled();
-		expect(resolver.resolve).not.toHaveBeenCalled();
-	});
+	])(
+		"refuses an unsafe API URL before resolving credentials: %s",
+		(apiBaseUrl) => {
+			const http = vi.fn<HttpTransport>();
+			const resolver: CredentialResolver = { resolve: vi.fn() };
+			expect(() =>
+				createArgoCdControlClient(
+					{
+						apiBaseUrl,
+						application: "hobo-prod",
+						appNamespace: "argocd",
+						tokenRef: "owner://ARGO_TOKEN",
+					},
+					http,
+					resolver,
+				),
+			).toThrow();
+			expect(http).not.toHaveBeenCalled();
+			expect(resolver.resolve).not.toHaveBeenCalled();
+		},
+	);
 
 	it("keeps the validated endpoint and credential reference if the input object changes", async () => {
 		const config = {
@@ -182,35 +185,35 @@ describe("ArgoCdControlClient", () => {
 		expect(verdict.state).toBe("converged");
 	});
 
-	it.each([
-		"",
-		"  \t",
-	])("refuses a sync without a revision before contacting Argo CD", async (revision) => {
-		const http = vi.fn<HttpTransport>(async () => json(200, {}));
-		const resolver: CredentialResolver = {
-			resolve: vi.fn(async () => ({ token: "synthetic" })),
-		};
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace: "argocd",
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			resolver,
-		);
-		const result = await client.requestSync(
-			{ name: "hobo-prod", namespace: "argocd", revision },
-			ctx,
-		);
-		expect(result).toMatchObject({
-			ok: false,
-			reasons: [{ code: "argocd-body-invalid" }],
-		});
-		expect(http).not.toHaveBeenCalled();
-		expect(resolver.resolve).not.toHaveBeenCalled();
-	});
+	it.each(["", "  \t"])(
+		"refuses a sync without a revision before contacting Argo CD",
+		async (revision) => {
+			const http = vi.fn<HttpTransport>(async () => json(200, {}));
+			const resolver: CredentialResolver = {
+				resolve: vi.fn(async () => ({ token: "synthetic" })),
+			};
+			const client = createArgoCdControlClient(
+				{
+					apiBaseUrl: "https://argo.example",
+					application: "hobo-prod",
+					appNamespace: "argocd",
+					tokenRef: "owner://ARGO_TOKEN",
+				},
+				http,
+				resolver,
+			);
+			const result = await client.requestSync(
+				{ name: "hobo-prod", namespace: "argocd", revision },
+				ctx,
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [{ code: "argocd-body-invalid" }],
+			});
+			expect(http).not.toHaveBeenCalled();
+			expect(resolver.resolve).not.toHaveBeenCalled();
+		},
+	);
 
 	it("sync posts revision to the sync endpoint", async () => {
 		const calls: string[] = [];
@@ -277,99 +280,108 @@ describe("ArgoCdControlClient", () => {
 	it.each([
 		["other-app", "argocd"],
 		["hobo-prod", "other-ns"],
-	] as const)("refuses getWorkload for %s/%s before resolving credentials", async (name, namespace) => {
-		const http = vi.fn<HttpTransport>();
-		const resolver: CredentialResolver = { resolve: vi.fn() };
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace: "argocd",
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			resolver,
-		);
-		const result = await client.getWorkload({ name, namespace }, ctx);
-		expect(result).toMatchObject({
-			ok: false,
-			reasons: [
+	] as const)(
+		"refuses getWorkload for %s/%s before resolving credentials",
+		async (name, namespace) => {
+			const http = vi.fn<HttpTransport>();
+			const resolver: CredentialResolver = { resolve: vi.fn() };
+			const client = createArgoCdControlClient(
 				{
-					code: "argocd-body-invalid",
-					message: "Argo CD client is bound to one Application",
-					subject: "hobo-prod",
+					apiBaseUrl: "https://argo.example",
+					application: "hobo-prod",
+					appNamespace: "argocd",
+					tokenRef: "owner://ARGO_TOKEN",
 				},
-			],
-		});
-		expect(http).not.toHaveBeenCalled();
-		expect(resolver.resolve).not.toHaveBeenCalled();
-	});
+				http,
+				resolver,
+			);
+			const result = await client.getWorkload({ name, namespace }, ctx);
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [
+					{
+						code: "argocd-body-invalid",
+						message: "Argo CD client is bound to one Application",
+						subject: "hobo-prod",
+					},
+				],
+			});
+			expect(http).not.toHaveBeenCalled();
+			expect(resolver.resolve).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		["other-app", "argocd"],
 		["hobo-prod", "other-ns"],
-	] as const)("refuses requestSync for %s/%s before resolving credentials", async (name, namespace) => {
-		const http = vi.fn<HttpTransport>();
-		const resolver: CredentialResolver = { resolve: vi.fn() };
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace: "argocd",
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			resolver,
-		);
-		const result = await client.requestSync(
-			{ name, namespace, revision: REV },
-			ctx,
-		);
-		expect(result).toMatchObject({
-			ok: false,
-			reasons: [
+	] as const)(
+		"refuses requestSync for %s/%s before resolving credentials",
+		async (name, namespace) => {
+			const http = vi.fn<HttpTransport>();
+			const resolver: CredentialResolver = { resolve: vi.fn() };
+			const client = createArgoCdControlClient(
 				{
-					code: "argocd-body-invalid",
-					message: "Argo CD client is bound to one Application",
-					subject: "hobo-prod",
+					apiBaseUrl: "https://argo.example",
+					application: "hobo-prod",
+					appNamespace: "argocd",
+					tokenRef: "owner://ARGO_TOKEN",
 				},
-			],
-		});
-		expect(http).not.toHaveBeenCalled();
-		expect(resolver.resolve).not.toHaveBeenCalled();
-	});
+				http,
+				resolver,
+			);
+			const result = await client.requestSync(
+				{ name, namespace, revision: REV },
+				ctx,
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [
+					{
+						code: "argocd-body-invalid",
+						message: "Argo CD client is bound to one Application",
+						subject: "hobo-prod",
+					},
+				],
+			});
+			expect(http).not.toHaveBeenCalled();
+			expect(resolver.resolve).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		["other-app", "argocd"],
 		["hobo-prod", "other-ns"],
-	] as const)("refuses observeSync for %s/%s before resolving credentials", async (name, namespace) => {
-		const http = vi.fn<HttpTransport>();
-		const resolver: CredentialResolver = { resolve: vi.fn() };
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace: "argocd",
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			resolver,
-		);
-		const observed = await client.observeSync(
-			{ name, namespace, revision: REV },
-			ctx,
-		);
-		expect(observed).toMatchObject({
-			state: "converging",
-			healthy: false,
-			reason: {
-				code: "argocd-body-invalid",
-				message: "Argo CD client is bound to one Application",
-			},
-		});
-		expect(http).not.toHaveBeenCalled();
-		expect(resolver.resolve).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"refuses observeSync for %s/%s before resolving credentials",
+		async (name, namespace) => {
+			const http = vi.fn<HttpTransport>();
+			const resolver: CredentialResolver = { resolve: vi.fn() };
+			const client = createArgoCdControlClient(
+				{
+					apiBaseUrl: "https://argo.example",
+					application: "hobo-prod",
+					appNamespace: "argocd",
+					tokenRef: "owner://ARGO_TOKEN",
+				},
+				http,
+				resolver,
+			);
+			const observed = await client.observeSync(
+				{ name, namespace, revision: REV },
+				ctx,
+			);
+			expect(observed).toMatchObject({
+				state: "converging",
+				healthy: false,
+				reason: {
+					code: "argocd-body-invalid",
+					message: "Argo CD client is bound to one Application",
+				},
+			});
+			expect(http).not.toHaveBeenCalled();
+			expect(resolver.resolve).not.toHaveBeenCalled();
+		},
+	);
 
 	it("keeps the snapshotted Application when the config object changes", async () => {
 		const config = {
@@ -425,42 +437,45 @@ describe("ArgoCdControlClient", () => {
 			"tenant-a",
 			{ application: "hobo-prod", revision: REV },
 		],
-	] as const)("refuses a RUNBOOK sync for %s before resolving credentials", async (_label, appNamespace, args) => {
-		const http = vi.fn<HttpTransport>();
-		const resolver: CredentialResolver = { resolve: vi.fn() };
-		const client = createArgoCdControlClient(
-			{
-				apiBaseUrl: "https://argo.example",
-				application: "hobo-prod",
-				appNamespace,
-				tokenRef: "owner://ARGO_TOKEN",
-			},
-			http,
-			resolver,
-		);
-		let delegated = 0;
-		const inner: RunbookExecutor = {
-			async run() {
-				delegated += 1;
-				return { ok: true, value: {} };
-			},
-		};
-		const result = await createArgoCdRunbookExecutor(inner, client).run(
-			{ path: ARGO_CD_SYNC_RUNBOOK, args },
-			ctx,
-		);
-		expect(result).toMatchObject({
-			ok: false,
-			reasons: [
+	] as const)(
+		"refuses a RUNBOOK sync for %s before resolving credentials",
+		async (_label, appNamespace, args) => {
+			const http = vi.fn<HttpTransport>();
+			const resolver: CredentialResolver = { resolve: vi.fn() };
+			const client = createArgoCdControlClient(
 				{
-					code: "argocd-body-invalid",
-					message: "Argo CD client is bound to one Application",
-					subject: "hobo-prod",
+					apiBaseUrl: "https://argo.example",
+					application: "hobo-prod",
+					appNamespace,
+					tokenRef: "owner://ARGO_TOKEN",
 				},
-			],
-		});
-		expect(delegated).toBe(0);
-		expect(http).not.toHaveBeenCalled();
-		expect(resolver.resolve).not.toHaveBeenCalled();
-	});
+				http,
+				resolver,
+			);
+			let delegated = 0;
+			const inner: RunbookExecutor = {
+				async run() {
+					delegated += 1;
+					return { ok: true, value: {} };
+				},
+			};
+			const result = await createArgoCdRunbookExecutor(inner, client).run(
+				{ path: ARGO_CD_SYNC_RUNBOOK, args },
+				ctx,
+			);
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [
+					{
+						code: "argocd-body-invalid",
+						message: "Argo CD client is bound to one Application",
+						subject: "hobo-prod",
+					},
+				],
+			});
+			expect(delegated).toBe(0);
+			expect(http).not.toHaveBeenCalled();
+			expect(resolver.resolve).not.toHaveBeenCalled();
+		},
+	);
 });

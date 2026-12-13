@@ -7,8 +7,8 @@ import {
 	asText,
 	COVERED_JOBS,
 	GATE_JOBS,
-	parseJson,
 	type JsonValue,
+	parseJson,
 } from "../ci/attestation.mts";
 import {
 	conditionHolds,
@@ -206,14 +206,21 @@ describe("the description of the covered jobs", () => {
 		assert.ok(!Object.values(gate.env).includes(JOB_TOKEN));
 		const script = laneScript("pr-gate-validation");
 		const plugin = script
-			.split("\n")
-			.filter((line) => /agent-plugin:(build|check)/u.test(line));
-		assert.equal(plugin.length, 2);
-		for (const line of plugin)
-			assert.match(
-				line,
-				/^env -u GH_TOKEN -u GITHUB_TOKEN -u GHCR_TOKEN GITHUB_HEAD_SHA="\$\{PR_HEAD_SHA:-\}" pnpm run agent-plugin:(build|check)$/u,
-			);
+			.split("run_plugin_validation() (\n")[1]
+			?.split("\n)")[0];
+		assert.ok(plugin);
+		assert.match(
+			plugin,
+			/^\s*unset GH_TOKEN GITHUB_TOKEN GHCR_TOKEN\n\s*export GITHUB_HEAD_SHA="\$\{PR_HEAD_SHA:-\}"\n/u,
+		);
+		assert.match(
+			plugin,
+			/pnpm run agent-plugin:build\s+pnpm run agent-plugin:check/u,
+		);
+		assert.match(
+			plugin,
+			/scripts\/agent\/build-plugin\.mts\n\s*wait "\$toolchain"\n\s*trap - EXIT\n\s*HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import \.\/scripts\/lib\/ts-loader\.mts scripts\/agent\/check-plugin\.ts/u,
+		);
 		assert.doesNotMatch(
 			script,
 			/GITHUB_ENV|GITHUB_OUTPUT|--verify-attestation/u,
@@ -251,28 +258,18 @@ describe("the description of the covered jobs", () => {
 		});
 	});
 
-	it("builds current sources in every scripts test shard, locally as in CI", () => {
-		const scripts = laneJob("scripts-tests");
-		assert.equal(
-			scripts.matrix,
-			"${{ fromJSON(needs.route.outputs.lanes-buckets) }}",
-		);
-		assert.deepEqual(
-			laneBuckets(".", scripts.lanes ?? [], "pull_request").map(
-				(bucket) => bucket.lanes,
-			),
-			[
-				"scripts-tests:0/4,scripts-tests:1/4,scripts-tests:2/4,scripts-tests:3/4",
-			],
-		);
-		const script = laneScript("scripts-tests");
-		assert.match(script, /scripts\/ci\/scripts-test-imports\.mts/u);
-		assert.match(script, /turbo run build\b/u);
-		assert.match(
-			script,
-			/pnpm run test:scripts --promotion --shard="\$SHARD\/\$SHARD_TOTAL"/u,
-		);
-		assert.doesNotMatch(script, /build outputs/u);
+	it("keeps script fixture tests out of integration attestations", () => {
+		for (const id of ["scripts-tests", "ci-guard"]) {
+			const job = laneJob(id);
+			for (const event of ["pull_request", "merge_group"])
+				assert.deepEqual(laneBuckets(".", job.lanes ?? [], event), []);
+			assert.deepEqual(
+				laneBuckets(".", job.lanes ?? [], "workflow_dispatch").map(
+					(bucket) => bucket.lanes,
+				),
+				[id],
+			);
+		}
 	});
 
 	it("leaves no check out of a local run, and runs the gate checks", () => {
@@ -283,9 +280,9 @@ describe("the description of the covered jobs", () => {
 			assert.doesNotMatch(laneScript(lane.id), /impact-classifier\.mts/u);
 		const script = laneScript("pr-gate-validation");
 		for (const check of [
-			/pnpm run lint:code/u,
-			/pnpm agent:check -- --base="\$BASE" --promotion --external-workspace-tests/u,
-			/pnpm run check:integration/u,
+			/pnpm run lint:all/u,
+			/pnpm agent:check -- --promotion --base="\$BASE" --external-workspace-tests/u,
+			/mise run --skip-tools ci:check-wide/u,
 		])
 			assert.match(script, check);
 	});
@@ -386,8 +383,9 @@ describe("skipping a covered job in the workflows", () => {
 				"utf8",
 			);
 			const route =
-				text.match(/\n  route:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/u)?.[0] ??
-				"";
+				text.match(
+					/\n {2}route:\n[\s\S]*?(?=\n {2}[A-Za-z0-9_-]+:\n|$)/u,
+				)?.[0] ?? "";
 			for (const needed of [
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",
@@ -517,18 +515,17 @@ describe("expressions in the description", () => {
 		for (const id of [
 			"pr_gate_validation",
 			"workspace_tests",
-			"scripts-tests",
+			"artifact-trust",
 		]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), true, id);
 		}
-		for (const id of [
-			"pr_affected",
-			"pr-offpath",
-			"artifact-trust",
-			"ci-guard",
-		]) {
+		for (const id of ["pr_affected", "pr-offpath"]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
+			assert.equal(runsOn(id, "merge_group"), false, id);
+		}
+		for (const id of ["scripts-tests", "ci-guard"]) {
+			assert.equal(runsOn(id, "pull_request"), false, id);
 			assert.equal(runsOn(id, "merge_group"), false, id);
 		}
 		assert.deepEqual(lanes.find((lane) => lane.id === "secret-scan")?.events, [
@@ -538,9 +535,9 @@ describe("expressions in the description", () => {
 	});
 
 	it("gives a covered job's bucket the lanes it runs", () => {
-		const job = laneJob("ci-guard");
+		const job = laneJob("pr-offpath");
 		const pr = context("pull_request", {}, job);
-		assert.equal(evaluateExpression("matrix.bucket.lanes", pr), "ci-guard");
+		assert.equal(evaluateExpression("matrix.bucket.lanes", pr), "pr-offpath");
 		assert.equal(evaluateExpression("matrix.bucket.install", pr), true);
 		assert.equal(
 			evaluateExpression("needs.route.outputs.ci-base", pr),

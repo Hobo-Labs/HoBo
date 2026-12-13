@@ -6,9 +6,14 @@ import { basename, dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readWorkspaces } from "../ci/job-scope.mts";
+import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
+import {
+	readMergeHeads,
+	stagedChangedFileRecords,
+} from "../lib/staged-merge-files.mts";
 import { isNodeTestFile } from "../lib/unit-test-selection.ts";
 import {
 	type AffectedResult,
@@ -26,13 +31,13 @@ import {
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
-const valueOf = (name: string) =>
+const optionValue = (name: string) =>
 	args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
 const staged = flag("--staged");
 const explain = flag("--explain");
 const json = flag("--json");
 const watch = flag("--watch");
-const base = valueOf("--base") ?? process.env.HOBO_CHECK_BASE;
+const base = optionValue("--base") ?? process.env.HOBO_CHECK_BASE;
 const root = process.cwd();
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const SKIPPED = /^(?:external|node_modules)\/|\/node_modules\//u;
@@ -64,7 +69,26 @@ function kindOf(status: string): ChangeKind {
 	return "modified";
 }
 
+export function mergeScopedStagedChanges(cwd: string): Change[] | undefined {
+	if (readMergeHeads(cwd).length === 0) return undefined;
+	const records = stagedChangedFileRecords(cwd);
+	if (records === undefined) return undefined;
+	return records
+		.filter((record) => !SKIPPED.test(record.path))
+		.map((record) => ({ path: record.path, kind: kindOf(record.status) }));
+}
+
 export function collectChanges(): Change[] {
+	if (staged && readMergeHeads(root).length > 0) {
+		const scoped = mergeScopedStagedChanges(root);
+		if (scoped === undefined) {
+			console.error(
+				"fail  test selection — git could not list the staged merge files, so no test was selected.",
+			);
+			process.exit(2);
+		}
+		return scoped;
+	}
 	const changes = new Map<string, ChangeKind>();
 	const since =
 		base === undefined
@@ -138,7 +162,7 @@ export function scopedPrerequisites(pretest: string): boolean {
 			(step) =>
 				step ===
 					"node --experimental-strip-types test/ensure-integration-built.mts" ||
-				/^tsc --noEmit -p tsconfig\.[\w-]+\.json$/u.test(step),
+				/^(?:tsc|tsrs) --noEmit -p tsconfig\.[\w-]+\.json$/u.test(step),
 		)
 	);
 }
@@ -320,13 +344,39 @@ function mentioning(tests: readonly string[]) {
 	};
 }
 
+export function withScriptTestBuilds(
+	plan: SelectionPlan,
+	workspaces: readonly SelectionWorkspace[],
+	imports: (files: ReadonlySet<string>) => readonly string[],
+): SelectionPlan {
+	if (plan.mode !== "selected") return plan;
+	const files = new Set(
+		plan.units
+			.filter((unit) => unit.workspace === ".")
+			.flatMap((unit) => unit.files)
+			.filter((file) => /^scripts\/test\/[^/]+\.test\.ts$/u.test(file)),
+	);
+	if (files.size === 0) return plan;
+	const byName = new Map(
+		workspaces.map((workspace) => [workspace.name, workspace.dir]),
+	);
+	const builds = new Set(plan.build);
+	for (const name of imports(files)) {
+		const dir = byName.get(name);
+		if (dir === undefined)
+			throw new Error(`script test requires unknown workspace ${name}`);
+		builds.add(dir);
+	}
+	return { ...plan, build: [...builds].sort() };
+}
+
 export function selectTests(changes: readonly Change[]): SelectionPlan {
 	const affected = sovraAffected();
 	if (affected === undefined)
 		return { mode: "all", reason: "the sovra import graph is unavailable" };
 	const tests = testFiles();
 	const workspaces = selectionWorkspaces();
-	return planTestSelection({
+	const plan = planTestSelection({
 		changes,
 		workspaces,
 		testFiles: tests,
@@ -340,6 +390,9 @@ export function selectTests(changes: readonly Change[]): SelectionPlan {
 			workspaces,
 		),
 	});
+	return withScriptTestBuilds(plan, workspaces, (files) =>
+		packagesScriptsTestsImport(undefined, files),
+	);
 }
 
 type Step = Readonly<{
@@ -364,14 +417,21 @@ export function unitSteps(
 	unit: SelectionUnit,
 	workspaces: readonly SelectionWorkspace[],
 ): Step[] {
-	if (unit.runner === "node-test")
+	if (unit.runner === "node-test") {
+		const args = [
+			"--import",
+			"./scripts/lib/ts-loader.mts",
+			"--test",
+			...unit.files,
+		];
 		return [
 			{
-				label: `node --import tsx --test ${unit.files.join(" ")}`,
+				label: ["node", ...args].join(" "),
 				command: process.execPath,
-				args: ["--import", "tsx", "--test", ...unit.files],
+				args,
 			},
 		];
+	}
 	if (unit.workspace === ".")
 		return [
 			pnpm([

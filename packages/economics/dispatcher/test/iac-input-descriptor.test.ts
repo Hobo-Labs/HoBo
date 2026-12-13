@@ -228,55 +228,55 @@ it("keeps pricing ranking and route execution closed under descriptor pollution"
 	expect(calls).toBe(0);
 });
 
-it.each([
-	"candidate",
-	"target",
-] as const)("rejects an accessor-backed %s during pricing ranking", (kind) => {
-	let traps = 0;
-	const trap = () => {
-		traps++;
-		throw new Error("input getter");
-	};
-	const inventory = { targetId: "target" };
-	const candidate = { workloadRef: "workload", inventory, pricing: {} };
-	const candidates = [candidate];
-	if (kind === "candidate")
-		Object.defineProperty(candidates, "0", { enumerable: true, get: trap });
-	else
-		Object.defineProperty(inventory, "targetId", {
-			enumerable: true,
-			get: trap,
+it.each(["candidate", "target"] as const)(
+	"rejects an accessor-backed %s during pricing ranking",
+	(kind) => {
+		let traps = 0;
+		const trap = () => {
+			traps++;
+			throw new Error("input getter");
+		};
+		const inventory = { targetId: "target" };
+		const candidate = { workloadRef: "workload", inventory, pricing: {} };
+		const candidates = [candidate];
+		if (kind === "candidate")
+			Object.defineProperty(candidates, "0", { enumerable: true, get: trap });
+		else
+			Object.defineProperty(inventory, "targetId", {
+				enumerable: true,
+				get: trap,
+			});
+		const rank = {
+			tenantId: "tenant",
+			workloadRef: "workload",
+			action: "deploy",
+			at: "2026-01-01T00:00:00Z",
+			horizon: "2026-02-01T00:00:00Z",
+			candidates,
+		};
+		const originalValue = Object.getOwnPropertyDescriptor(
+			Object.prototype,
+			"value",
+		);
+		let result: ReturnType<typeof rankIacTargets>;
+		try {
+			Object.defineProperty(Object.prototype, "value", {
+				configurable: true,
+				get: trap,
+			});
+			result = rankIacTargets(rank as never);
+		} finally {
+			Reflect.deleteProperty(Object.prototype, "value");
+			if (originalValue)
+				Object.defineProperty(Object.prototype, "value", originalValue);
+		}
+		expect(result).toMatchObject({
+			code: "ROUTING_INPUT_INVALID",
+			budget: { evaluation: "not-evaluated", reservation: "not-created" },
 		});
-	const rank = {
-		tenantId: "tenant",
-		workloadRef: "workload",
-		action: "deploy",
-		at: "2026-01-01T00:00:00Z",
-		horizon: "2026-02-01T00:00:00Z",
-		candidates,
-	};
-	const originalValue = Object.getOwnPropertyDescriptor(
-		Object.prototype,
-		"value",
-	);
-	let result: ReturnType<typeof rankIacTargets>;
-	try {
-		Object.defineProperty(Object.prototype, "value", {
-			configurable: true,
-			get: trap,
-		});
-		result = rankIacTargets(rank as never);
-	} finally {
-		Reflect.deleteProperty(Object.prototype, "value");
-		if (originalValue)
-			Object.defineProperty(Object.prototype, "value", originalValue);
-	}
-	expect(result).toMatchObject({
-		code: "ROUTING_INPUT_INVALID",
-		budget: { evaluation: "not-evaluated", reservation: "not-created" },
-	});
-	expect(traps).toBe(0);
-});
+		expect(traps).toBe(0);
+	},
+);
 
 it("rejects proxied and accessor-backed SQLite authority inputs before traps or authentication", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-route-boundary-"));

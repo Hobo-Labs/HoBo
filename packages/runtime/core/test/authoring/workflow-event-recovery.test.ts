@@ -14,51 +14,51 @@ import {
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 
 describe("workflow event recovery", () => {
-	it.each([
-		false,
-		true,
-	])("recovers a lost event response without duplicating it (committed: %s)", async (committed) => {
-		const store = createInMemoryEventStore();
-		let fail = true;
-		const unreliable = {
-			...store,
-			async append(
-				event: Parameters<typeof store.append>[0],
-				expected?: number,
-			) {
-				if (event.type === "app.Recorded" && fail) {
-					fail = false;
-					if (committed) await store.append(event, expected);
-					throw new Error("event response lost");
-				}
-				return store.append(event, expected);
-			},
-		};
-		let effects = 0;
-		const wf = defineWorkflow({
-			name: "lost-event-response",
-			async run(ctx) {
-				const seq = await ctx.emit("app.Recorded", { value: 7 });
-				return ctx.step("after", () => {
-					effects++;
-					return seq;
-				});
-			},
-		});
-		await expect(
-			createWorkflowEngine({ store: unreliable }).start(wf, null, {
-				runId: "lost-event",
-			}),
-		).rejects.toThrow("event response lost");
-		expect(effects).toBe(0);
-		const engine = createWorkflowEngine({ store });
-		expect((await engine.resume(wf, "lost-event", null)).result).toBe(2);
-		expect(effects).toBe(1);
-		const events = await store.readStream("run/lost-event");
-		expect(
-			events.filter((event) => event.type === "app.Recorded"),
-		).toHaveLength(1);
-	});
+	it.each([false, true])(
+		"recovers a lost event response without duplicating it (committed: %s)",
+		async (committed) => {
+			const store = createInMemoryEventStore();
+			let fail = true;
+			const unreliable = {
+				...store,
+				async append(
+					event: Parameters<typeof store.append>[0],
+					expected?: number,
+				) {
+					if (event.type === "app.Recorded" && fail) {
+						fail = false;
+						if (committed) await store.append(event, expected);
+						throw new Error("event response lost");
+					}
+					return store.append(event, expected);
+				},
+			};
+			let effects = 0;
+			const wf = defineWorkflow({
+				name: "lost-event-response",
+				async run(ctx) {
+					const seq = await ctx.emit("app.Recorded", { value: 7 });
+					return ctx.step("after", () => {
+						effects++;
+						return seq;
+					});
+				},
+			});
+			await expect(
+				createWorkflowEngine({ store: unreliable }).start(wf, null, {
+					runId: "lost-event",
+				}),
+			).rejects.toThrow("event response lost");
+			expect(effects).toBe(0);
+			const engine = createWorkflowEngine({ store });
+			expect((await engine.resume(wf, "lost-event", null)).result).toBe(2);
+			expect(effects).toBe(1);
+			const events = await store.readStream("run/lost-event");
+			expect(
+				events.filter((event) => event.type === "app.Recorded"),
+			).toHaveLength(1);
+		},
+	);
 
 	it("reuses an event emitted by a parent across its retry", async () => {
 		let attempts = 0;
@@ -254,62 +254,62 @@ describe("workflow event recovery", () => {
 		).rejects.toThrow(/parent.*active/i);
 	});
 
-	it.each([
-		null,
-		{ value: 1 },
-	])("reuses event metadata after closing and reopening SQLite (payload: %s)", async (payload) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-event-resume-"));
-		let durable = createRuntimeLocalEventStore({ dataDir: directory });
-		let fail = true;
-		const writer: EventStoreWriter = {
-			readStream: (streamId) =>
-				createEventStoreReader(durable).readStream(streamId),
-			readBySeq: (streamId, seq) =>
-				createEventStoreReader(durable).readBySeq(streamId, seq),
-			async append(event, expectedSeq) {
-				const lostResponse = event.type === "app.Recorded" && fail;
-				if (lostResponse) fail = false;
-				if (expectedSeq === undefined)
-					throw new Error("expected sequence required");
-				const input: EventInput = {
-					type: event.type,
-					v: event.v,
-					data: event.data,
-				};
-				if (event.meta !== undefined) input.meta = event.meta;
-				await durable.append(event.streamId, [input], {
-					expectedSeq,
-					actor: { kind: "system", id: "event-resume" },
-					tenant: "event-resume",
-				});
-				if (lostResponse) throw new Error("event response lost");
-			},
-		};
-		const wf = defineWorkflow({
-			name: "sqlite-event-resume",
-			async run(ctx) {
-				const seq = await ctx.emit("app.Recorded", payload);
-				return ctx.step("later", () => seq);
-			},
-		});
-		try {
-			await expect(
-				createWorkflowEngine({ store: writer }).start(wf, null, {
-					runId: "sqlite-event",
-				}),
-			).rejects.toThrow("event response lost");
-			durable.close();
-			durable = createRuntimeLocalEventStore({ dataDir: directory });
-			const engine = createWorkflowEngine({ store: writer });
-			expect((await engine.resume(wf, "sqlite-event", null)).result).toBe(2);
-			expect(
-				(await engine.journal("sqlite-event")).filter(
-					(event) => event.type === "app.Recorded",
-				),
-			).toHaveLength(1);
-		} finally {
-			durable.close();
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each([null, { value: 1 }])(
+		"reuses event metadata after closing and reopening SQLite (payload: %s)",
+		async (payload) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-event-resume-"));
+			let durable = createRuntimeLocalEventStore({ dataDir: directory });
+			let fail = true;
+			const writer: EventStoreWriter = {
+				readStream: (streamId) =>
+					createEventStoreReader(durable).readStream(streamId),
+				readBySeq: (streamId, seq) =>
+					createEventStoreReader(durable).readBySeq(streamId, seq),
+				async append(event, expectedSeq) {
+					const lostResponse = event.type === "app.Recorded" && fail;
+					if (lostResponse) fail = false;
+					if (expectedSeq === undefined)
+						throw new Error("expected sequence required");
+					const input: EventInput = {
+						type: event.type,
+						v: event.v,
+						data: event.data,
+					};
+					if (event.meta !== undefined) input.meta = event.meta;
+					await durable.append(event.streamId, [input], {
+						expectedSeq,
+						actor: { kind: "system", id: "event-resume" },
+						tenant: "event-resume",
+					});
+					if (lostResponse) throw new Error("event response lost");
+				},
+			};
+			const wf = defineWorkflow({
+				name: "sqlite-event-resume",
+				async run(ctx) {
+					const seq = await ctx.emit("app.Recorded", payload);
+					return ctx.step("later", () => seq);
+				},
+			});
+			try {
+				await expect(
+					createWorkflowEngine({ store: writer }).start(wf, null, {
+						runId: "sqlite-event",
+					}),
+				).rejects.toThrow("event response lost");
+				durable.close();
+				durable = createRuntimeLocalEventStore({ dataDir: directory });
+				const engine = createWorkflowEngine({ store: writer });
+				expect((await engine.resume(wf, "sqlite-event", null)).result).toBe(2);
+				expect(
+					(await engine.journal("sqlite-event")).filter(
+						(event) => event.type === "app.Recorded",
+					),
+				).toHaveLength(1);
+			} finally {
+				durable.close();
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 });

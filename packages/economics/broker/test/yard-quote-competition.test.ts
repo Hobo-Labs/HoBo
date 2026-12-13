@@ -439,35 +439,33 @@ it("rejects unsupported objectives without reserving a budget", async () => {
 	expect(policyCalls).toBe(0);
 });
 
-it.each([
-	"complete",
-	"reverse",
-	"incompatible-yard",
-	"outside-yard",
-] as const)("selects the least complete quote regardless of input order: %s", async (mode) => {
-	const { result, reserved } = await evaluate(mode);
-	expect(result.outcome).toBe("resolved");
-	expect(result.receipt?.costRouting).toBe("whole-quote");
-	if (!result.receipt) throw new Error("receipt missing");
-	const wire = fromBinary(
-		YardPlacementReceiptSchema,
-		toBinary(
+it.each(["complete", "reverse", "incompatible-yard", "outside-yard"] as const)(
+	"selects the least complete quote regardless of input order: %s",
+	async (mode) => {
+		const { result, reserved } = await evaluate(mode);
+		expect(result.outcome).toBe("resolved");
+		expect(result.receipt?.costRouting).toBe("whole-quote");
+		if (!result.receipt) throw new Error("receipt missing");
+		const wire = fromBinary(
 			YardPlacementReceiptSchema,
-			create(YardPlacementReceiptSchema, result.receipt),
-		),
-	);
-	expect(wire.costRouting).toBe("whole-quote");
-	expect(wire.budgetEvaluation).toBe("evaluated");
-	expect(wire.fundingSource).toBe("budget");
-	expect(wire.localHostingProof).toBeUndefined();
-	expect(result.placements[0]).toMatchObject({
-		definitionId: "unknown",
-		pricingStatus: "unknown",
-		marginalPrice: "",
-		region: "local",
-	});
-	expect(reserved).toBe(50);
-});
+			toBinary(
+				YardPlacementReceiptSchema,
+				create(YardPlacementReceiptSchema, result.receipt),
+			),
+		);
+		expect(wire.costRouting).toBe("whole-quote");
+		expect(wire.budgetEvaluation).toBe("evaluated");
+		expect(wire.fundingSource).toBe("budget");
+		expect(wire.localHostingProof).toBeUndefined();
+		expect(result.placements[0]).toMatchObject({
+			definitionId: "unknown",
+			pricingStatus: "unknown",
+			marginalPrice: "",
+			region: "local",
+		});
+		expect(reserved).toBe(50);
+	},
+);
 it("uses whole-work quotes instead of marginal prices when explicitly requested", async () => {
 	const { result, reserved } = await evaluate("all-priced");
 	expect(result.outcome).toBe("resolved");
@@ -514,15 +512,15 @@ it("breaks equal quote totals independently of quote order", async () => {
 		second.result.placements[0]?.definitionId,
 	);
 });
-it.each([
-	"account-exhausted",
-	"entitlement-exhausted",
-] as const)("selects affordable scope when cheapest quote cannot be reserved: %s", async (mode) => {
-	const { result, reserved } = await evaluate(mode);
-	expect(result.outcome).toBe("resolved");
-	expect(result.placements[0]?.definitionId).toBe("priced");
-	expect(reserved).toBe(30);
-});
+it.each(["account-exhausted", "entitlement-exhausted"] as const)(
+	"selects affordable scope when cheapest quote cannot be reserved: %s",
+	async (mode) => {
+		const { result, reserved } = await evaluate(mode);
+		expect(result.outcome).toBe("resolved");
+		expect(result.placements[0]?.definitionId).toBe("priced");
+		expect(reserved).toBe(30);
+	},
+);
 it("selects another quote when the cheapest liability exceeds the budget", async () => {
 	const { result, reserved } = await evaluate("over");
 	expect(result.outcome).toBe("resolved");
@@ -538,11 +536,14 @@ it.each([
 	"all-priced-missing",
 	"selection-mutated",
 	"too-many-quotes",
-] as const)("rejects incomplete or ambiguous quote sets without a hold: %s", async (mode) => {
-	const { result, reserved } = await evaluate(mode);
-	expect(result.outcome).toBe("rejected");
-	expect(reserved).toBe(0);
-});
+] as const)(
+	"rejects incomplete or ambiguous quote sets without a hold: %s",
+	async (mode) => {
+		const { result, reserved } = await evaluate(mode);
+		expect(result.outcome).toBe("rejected");
+		expect(reserved).toBe(0);
+	},
+);
 
 it("validates real funded wire receipts and rejects inconsistent financial evidence", async () => {
 	const { result } = await evaluate("complete");
@@ -672,12 +673,15 @@ it.each([
 	"reservation-bound",
 	"reservation-digest",
 	"reservation-scope",
-] as const)("rejects inconsistent reservation evidence after a hold: %s", async (mode) => {
-	const { result, reserved } = await evaluate(mode);
-	expect(result.outcome).toBe("rejected");
-	expect(result.receipt).toBeUndefined();
-	expect(reserved).toBe(50);
-});
+] as const)(
+	"rejects inconsistent reservation evidence after a hold: %s",
+	async (mode) => {
+		const { result, reserved } = await evaluate(mode);
+		expect(result.outcome).toBe("rejected");
+		expect(result.receipt).toBeUndefined();
+		expect(reserved).toBe(50);
+	},
+);
 
 it("retains the hold when a competing quote expires during reservation", async () => {
 	const { result, reserved } = await evaluate("expire-during-reservation");

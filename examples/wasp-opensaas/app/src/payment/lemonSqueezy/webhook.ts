@@ -1,17 +1,17 @@
+import crypto from "node:crypto";
 import { getCustomer } from "@lemonsqueezy/lemonsqueezy.js";
-import { type PrismaClient } from "@prisma/client";
-import crypto from "crypto";
+import type { PrismaClient } from "@prisma/client";
 import express from "express";
 import { env, HttpError, type MiddlewareConfigFn } from "wasp/server";
-import { type PaymentsWebhook } from "wasp/server/api";
+import type { PaymentsWebhook } from "wasp/server/api";
 import { assertUnreachable } from "../../shared/utils";
 import { UnhandledWebhookEventError } from "../errors";
 import { getPaymentProcessorPlanId } from "../paymentProcessorPlans";
 import { PaymentPlanId, paymentPlans, SubscriptionStatus } from "../plans";
 import { updateUserLemonSqueezyPaymentDetails } from "./paymentDetails";
 import {
-  parseWebhookPayload,
   type OrderData,
+  parseWebhookPayload,
   type SubscriptionData,
 } from "./webhookPayload";
 
@@ -110,8 +110,8 @@ async function handleOrderCreated(
     lemonSqueezyId,
   });
 
-  let numOfCreditsPurchased: number | undefined = undefined;
-  let datePaid: Date | undefined = undefined;
+  let numOfCreditsPurchased: number | undefined;
+  let datePaid: Date | undefined;
   if (status === "paid" && plan.effect.kind === "credits") {
     numOfCreditsPurchased = plan.effect.amount;
     datePaid = new Date();

@@ -10,6 +10,7 @@ import {
 	testStepEnvironment,
 	unitSteps,
 	watchSteps,
+	withScriptTestBuilds,
 } from "../dev/run-changed-tests.mts";
 import {
 	type Change,
@@ -79,6 +80,29 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
+	it("builds the workspace dependencies of selected script tests", () => {
+		const plan = planTestSelection(
+			input([modified("scripts/test/tool.test.ts")]),
+		);
+		let observed: readonly string[] = [];
+		const result = withScriptTestBuilds(
+			plan,
+			[lib, app, rootWorkspace],
+			(files) => {
+				observed = [...files];
+				return ["@t/app", "@t/lib", "@t/app"];
+			},
+		);
+		assert.deepEqual(observed, ["scripts/test/tool.test.ts"]);
+		assert.equal(result.mode, "selected");
+		if (result.mode !== "selected") return;
+		assert.deepEqual(result.build, ["apps/app", "packages/core/lib"]);
+		assert.throws(
+			() => withScriptTestBuilds(plan, [rootWorkspace], () => ["@t/missing"]),
+			/unknown workspace @t\/missing/u,
+		);
+	});
+
 	it("preserves the Node proxy opt-in through test selection and Turbo", () => {
 		const env = testStepEnvironment({
 			NODE_OPTIONS: "--require bad-loader",
@@ -454,6 +478,20 @@ describe("selected unit commands", () => {
 		reasons: ["import graph"],
 	};
 
+	it("registers the repository TypeScript loader for selected Node tests", () => {
+		const file = "scripts/test/runner-routing.test.ts";
+		const [step] = unitSteps(
+			{ ...subset, workspace: ".", runner: "node-test", files: [file] },
+			[],
+		);
+		assert.deepEqual(step?.args, [
+			"--import",
+			"./scripts/lib/ts-loader.mts",
+			"--test",
+			file,
+		]);
+	});
+
 	it("runs only the selected files with the package's own flags", () => {
 		const steps = unitSteps(subset, [app]);
 		assert.equal(steps.length, 1);
@@ -504,11 +542,17 @@ describe("selection inputs from the repository", () => {
 	it("runs every declared build and typecheck prerequisite before a selected suite", () => {
 		const first =
 			"node --experimental-strip-types ../../scripts/dev/ensure-built.mts";
+		for (const compiler of ["tsc", "tsrs"]) {
+			assert.equal(
+				scopedPrerequisites(
+					first + ` && ${compiler} --noEmit -p tsconfig.http-tests.json`,
+				),
+				true,
+			);
+		}
 		assert.equal(
-			scopedPrerequisites(
-				first + " && tsc --noEmit -p tsconfig.http-tests.json",
-			),
-			true,
+			scopedPrerequisites(first + " && tsrs -p tsconfig.json"),
+			false,
 		);
 		assert.equal(scopedPrerequisites(first + " && node release.mjs"), false);
 		const unit = {

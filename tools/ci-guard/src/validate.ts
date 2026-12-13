@@ -361,7 +361,10 @@ function validateHoboCiWorkflow(
 	const runner =
 		/^[ \t]*(?:-[ \t]*)?run:[ \t]*node(?:[ \t]+--[\w-]+(?:=[^\s]+)?)*[ \t]+scripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
 	const gate = workflowJob(workflow, "validate") ?? "";
+	const miseGate =
+		/^ {8}run: mise run(?: --[\w-]+(?: [\w-]+)?)* ci:verify[ \t]*$/mu;
 	const inline =
+		miseGate.test(gate) ||
 		runner.test(laneJob) ||
 		(gate.includes("scripts/ci/ci-lanes.mts plan") &&
 			gate.includes("scripts/ci/ci-lanes.mts run"));
@@ -390,14 +393,18 @@ function validateHoboCiWorkflow(
 		});
 	}
 	if (
-		!pullRequestLane(lanes, "ci-guard")?.includes(
+		!laneEvents(lanes, "ci-guard").includes("workflow_dispatch") ||
+		laneEvents(lanes, "ci-guard").some(
+			(event) => event !== "workflow_dispatch",
+		) ||
+		!laneFile(lanes, "ci-guard.sh")?.includes(
 			"tools/ci-guard/bin/assert-ci-contract.ts",
 		)
 	) {
 		violations.push({
 			code: "workflow.ci-guard.missing",
 			message:
-				"scripts/ci/lanes must define a pull request ci-guard lane that asserts the CI fabric contract",
+				"scripts/ci/lanes must define a dispatch-only ci-guard lane that asserts the CI fabric contract",
 		});
 	}
 	if (

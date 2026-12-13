@@ -23,7 +23,7 @@ From the repository root after installing and building workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-budget-signal-replay
 ```
 
-The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Python with pip, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read the model and its view.
+The runner runs the TLA+ models with the pinned checker. Set `HOBO_Z3` to a Z3 4.15.4 binary, or let the proof install it temporarily. Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read the model and its view.
 
 ## Scope and evidence
 

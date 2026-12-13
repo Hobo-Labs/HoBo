@@ -33,7 +33,7 @@ function parseWorkflowEnvMultiline(
 	}
 	return match[1]
 		.split("\n")
-		.map((line) => line.replace(/^    /, "").trimEnd())
+		.map((line) => line.replace(/^ {4}/, "").trimEnd())
 		.filter((line) => line.length > 0);
 }
 
@@ -97,7 +97,7 @@ function parseReleaseJobBlock(workflowText: string, jobId: string): string {
 	}
 	const start = match.index;
 	const rest = workflowText.slice(start + 1);
-	const nextJob = rest.search(/^  [a-z][a-z0-9-]+:/m);
+	const nextJob = rest.search(/^ {2}[a-z][a-z0-9-]+:/m);
 	return nextJob === -1
 		? workflowText.slice(start)
 		: workflowText.slice(start, start + 1 + nextJob);
@@ -252,7 +252,7 @@ describe("release-hobo publish jobs install order", () => {
 			"mise.lock",
 			"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
 			"packages/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh",
+			"scripts/lib/ci-runner-contract.mts",
 			"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);
@@ -349,11 +349,17 @@ describe("release-hobo affected image job", () => {
 		"utf8",
 	);
 
-	it("nbgv gate uses runner preflight instead of jdx/mise-action", () => {
+	it("nbgv gate decides release scope before preparing dotnet", () => {
 		const block = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
 		expect(block).toContain("$/.github/actions/ci-runner-preflight");
 		expect(block).toContain("scripts/release/ensure-nbgv-toolchain.mts");
 		expect(block).toMatch(/Prepare nbgv dotnet[\s\S]*timeout-minutes: 5/u);
+		expect(block.indexOf("id: scope")).toBeLessThan(
+			block.indexOf("Prepare nbgv dotnet"),
+		);
+		expect(block).toMatch(
+			/Prepare nbgv dotnet[\s\S]*steps\.scope\.outputs\.run == 'true'[\s\S]*ensure-nbgv-toolchain\.mts/u,
+		);
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
 	});
 
@@ -380,9 +386,9 @@ describe("release-hobo affected image job", () => {
 		}
 	});
 
-	it("builds independent images serially on PR contract and serializes cli and mcp", () => {
+	it("builds independent images serially in live rehearsal and serializes cli and mcp", () => {
 		const lane = readFileSync(
-			join(root, "scripts/ci/lanes/release-contract.sh"),
+			join(root, "scripts/ci/lanes/release-oci-live.sh"),
 			"utf8",
 		);
 		expect(lane).toContain(
@@ -413,6 +419,10 @@ describe("release workflow sparse-checkout sync", () => {
 		join(root, ".github/workflows/release-hobo.yml"),
 		"utf8",
 	);
+	const pagesWorkflow = readFileSync(
+		join(root, ".github/workflows/cd-site.yml"),
+		"utf8",
+	);
 	const tsWorkflow = readFileSync(
 		join(root, ".github/workflows/release-ts-autocode.yml"),
 		"utf8",
@@ -428,18 +438,15 @@ describe("release workflow sparse-checkout sync", () => {
 		);
 	});
 
-	it("release-hobo pages job sparse-paths matches canonical cone", () => {
+	it("cd-site candidate sparse-paths matches canonical cone", () => {
 		const inWorkflow = parseWorkflowEnvMultiline(
-			hoboWorkflow,
+			pagesWorkflow,
 			"RELEASE_PAGES_SPARSE_PATHS",
 		);
 		expect(sortedPaths(inWorkflow)).toEqual(
 			sortedPaths(hoboReleasePagesSparseCones()),
 		);
-		const inJob = parseJobHoboCheckoutSparsePaths(
-			hoboWorkflow,
-			"release-pages",
-		);
+		const inJob = parseJobHoboCheckoutSparsePaths(pagesWorkflow, "candidate");
 		expect(sortedPaths(inJob)).toEqual(sortedPaths(inWorkflow));
 	});
 
@@ -503,17 +510,13 @@ describe("release workflow sparse-checkout sync", () => {
 		expect(
 			coneCoversPath(split.directoryCones, "examples/browser-runtime/wit"),
 		).toBe(true);
-		const hoboWorkflow = readFileSync(
-			join(root, ".github/workflows/release-hobo.yml"),
-			"utf8",
-		);
 		const materializeEnv = parseWorkflowEnvMultiline(
-			hoboWorkflow,
+			pagesWorkflow,
 			"RELEASE_PAGES_MATERIALIZE_PATHS",
 		);
 		expect(materializeEnv).toEqual([...materialize]);
-		const releasePages = hoboWorkflow.slice(
-			hoboWorkflow.indexOf("\n  release-pages:"),
+		const releasePages = pagesWorkflow.slice(
+			pagesWorkflow.indexOf("\n  candidate:"),
 		);
 		expect(releasePages).toMatch(
 			/materialize-paths: \$\{\{ env\.RELEASE_PAGES_MATERIALIZE_PATHS \}\}/,

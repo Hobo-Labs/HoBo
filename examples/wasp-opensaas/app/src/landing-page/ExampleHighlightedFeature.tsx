@@ -1,5 +1,5 @@
-import aiReadyDark from "../client/static/assets/aiready-dark.webp";
 import aiReady from "../client/static/assets/aiready.webp";
+import aiReadyDark from "../client/static/assets/aiready-dark.webp";
 import { HighlightedFeature } from "./components/HighlightedFeature";
 
 export function AIReady() {

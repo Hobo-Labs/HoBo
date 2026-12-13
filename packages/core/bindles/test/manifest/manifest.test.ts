@@ -130,18 +130,18 @@ describe("hobo.manifest/v1 loader", () => {
 		{ file: "allow-not-strings.json", path: "resources.db.allow" },
 	];
 
-	it.each(invalidCases)("rejects invalid fixture %s at %s", ({
-		file,
-		path,
-	}) => {
-		const raw = readFixture("invalid", file);
-		expect(() => parseManifest(raw)).toThrow(ManifestParseError);
-		try {
-			parseManifest(raw);
-		} catch (error) {
-			expect(error).toBeInstanceOf(ManifestParseError);
-			// SAFETY: assertion required at this I/O or test boundary.
-			expect((error as ManifestParseError).path).toBe(path);
-		}
-	});
+	it.each(invalidCases)(
+		"rejects invalid fixture %s at %s",
+		({ file, path }) => {
+			const raw = readFixture("invalid", file);
+			expect(() => parseManifest(raw)).toThrow(ManifestParseError);
+			try {
+				parseManifest(raw);
+			} catch (error) {
+				expect(error).toBeInstanceOf(ManifestParseError);
+				// SAFETY: assertion required at this I/O or test boundary.
+				expect((error as ManifestParseError).path).toBe(path);
+			}
+		},
+	);
 });

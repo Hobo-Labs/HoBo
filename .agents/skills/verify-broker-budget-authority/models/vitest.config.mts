@@ -6,7 +6,7 @@ export default {
 		process.env.BROKER_MUTANT_CACHE ??
 		path.join(os.tmpdir(), 'hobo-broker-vitest-cache'),
 	test: { setupFiles: [fileURLToPath(new URL('../../../../test/setup/install-sqlite-provider.ts', import.meta.url))],
-		experimental: { fsModuleCache: true }, environment: 'node',
+		environment: 'node',
 		include: ['test/**/*.test.ts'],
 		maxWorkers: 1,
 		fileParallelism: false,

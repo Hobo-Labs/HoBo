@@ -23,7 +23,7 @@ From the repository root after installing workspace dependencies and initializin
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-financial-time
 ```
 
-The real-code check builds CI and hosted CI workspace dependencies first. The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` to read each model and its view.
+The real-code check builds CI and hosted CI workspace dependencies first. The runner runs the TLA+ models with the pinned checker. Set `HOBO_Z3` to a Z3 4.15.4 binary, or let the proof install it temporarily. Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` to read each model and its view.
 
 ## Scope and evidence
 

@@ -1422,10 +1422,10 @@ describe("docker materialize", () => {
 			`${key}\n`,
 		);
 		const body = gnuTar(tree, ["opt"], true);
-		const escape = join(root, "escape");
-		mkdirSync(join(escape, "opt", "hobo-deps"), { recursive: true });
-		writeFileSync(join(escape, "opt", "hobo-deps", "keep.txt"), "keep\n");
-		const escaped = gnuTar(escape, ["opt/hobo-deps/keep.txt"], false, [
+		const escapeTree = join(root, "escape");
+		mkdirSync(join(escapeTree, "opt", "hobo-deps"), { recursive: true });
+		writeFileSync(join(escapeTree, "opt", "hobo-deps", "keep.txt"), "keep\n");
+		const escaped = gnuTar(escapeTree, ["opt/hobo-deps/keep.txt"], false, [
 			"--absolute-names",
 			"--transform",
 			"s,^opt/hobo-deps/keep.txt,opt/hobo-deps/foo/../../tmp/pwned,",
@@ -2283,19 +2283,6 @@ describe("materialize CLI and main build cache job", () => {
 				),
 			);
 		assert.equal(release.includes("env.GITHUB_TOKEN"), false);
-		const pagesSmoke = JSON.parse(
-			readFileSync(
-				join(
-					import.meta.dirname,
-					"..",
-					"..",
-					"scripts/ci/lanes/release-pages-browser-wit-smoke.json",
-				),
-				"utf8",
-			),
-		);
-		assert.equal(pagesSmoke.needs.install, true);
-		assert.equal(pagesSmoke.privileged.permissions.packages, "read");
 	});
 
 	it("aligns the composite shell cap with HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS", () => {

@@ -6,14 +6,11 @@ spans several files.
 
 ## Playwright on Fabric runners
 
-When a Fabric workspace test shard needs a browser, `ci-runner-preflight`
-reuses the pinned headless shell on a self-hosted runner if it is present.
-GitHub-hosted and Boat runners, and self-hosted runners missing that revision,
-restore or install it. The zip is cached under `actions/cache/restore` and
-`actions/cache/save` keyed by the lockfile, ci-runner contract, and install
-scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
-`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory. Self-hosted `hobo`
-runners can reuse the image-baked browsers under `/opt/pw-browsers`.
+Fabric checks the selected workspace suites and spec files before selecting
+Chromium. Browser checks use the runner’s browser when it satisfies the suite.
+Playwright installs its headless shell when there is no compatible browser.
+HoBo’s self-hosted runner image provides the pinned shell under
+`/opt/pw-browsers`.
 
 ## Runtime test reaches
 
@@ -36,7 +33,9 @@ The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 `rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
 sources and tools under `packages/runtime/wit`, so it registers
-`@hobo/runtime-wit#build`. The gate refuses a test file the registry declares
+`@hobo/runtime-wit#build`. The job, notification and scheduler component
+fixtures (`aws-job-component-live.mts`, `rivet-http-scheduler-live.mts`,
+`bindle-operations-async-component.test.ts`) register the same build. The gate refuses a test file the registry declares
 more than once, so each file has a single entry.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
@@ -136,11 +135,13 @@ The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The release-contract lane selects affected images and prepares its host once.
-The SDK, CLI and MCP live checks share one candidate chain, including when
-a caller explicitly partitions the lane. Each selected image gets its own live
-contract. An MCP-only change builds its CLI prerequisite from the current checkout.
-The lane cleans up the candidates it owns on exit.
+Integration runs changed shell lint and scoped npm staging in `release-contract`.
+The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
+promotion the release matrix, CLI and MCP jobs inspect the actual image at the
+release revision before exporting its layout. Publication requires all three
+producers to succeed. Manual lane `release-oci-live` exercises the whole image
+chain locally on a runner. The pricing train builds, packs and consumer-installs
+the tarball before publication. Select `pricing-release` for a packaging rehearsal.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -335,6 +336,11 @@ batch ran (15), not the jobs this one will run.
 
 ## Merge queue reaper
 
+The merge queue allows 45 minutes for required checks. HoBo CI Fabric's
+merge-group validation job is limited to 40 minutes, leaving five minutes for
+reporting before that deadline; pull-request validation retains its separate
+90-minute limit. Keep the job limit and queue configuration aligned.
+
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
 deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
@@ -401,11 +407,7 @@ and structured GitHub Pages refusal detail on `::error::` lines instead of
 `blocked (none)`. The `Record and promote the Pages candidate` step of `release-hobo.yml`,
 and the stable job's `Promote the Pages stable channel` step, pass
 `GITHUB_TOKEN: ${{ github.token }}` so Pages realize uses the job-scoped
-token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
-packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
-`scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
-and compare the broker and core delivery policies using the built broker package.
+token with `contents: write`, not `secrets.GITHUB_TOKEN`.
 The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
@@ -450,8 +452,8 @@ and passes `station.wit` inline as `witWorld` to `componentize-js` before compon
 logs `componentize-js` / `preview2-shim` resolution, `TMPDIR`, `/tmp` mount metadata, runner identity,
 and container hints on the release path. Host `readFile` on sandbox `station.wit` passing while
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
-#2995–#2997 still materialize and byte-compare before componentize). PR job
-`release-pages-browser-wit-smoke` on the **`hobo`** runner runs
+#2995–#2997 still materialize and byte-compare before componentize). Manual lane
+`release-pages-browser-wit-smoke` runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 `examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
 `astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.
@@ -598,7 +600,13 @@ any failure before packaging.
 SDK staging runs `verify-cli-sdk-artifacts.mts` before returning a manifest.
 The verifier checks the exact SDK allowlist, source and license provenance,
 every shipped CLI output, and a clean consumer installed from a loopback-only
-registry. The consumer imports core by its published package name and checks
+registry. Closing that registry waits for every in-flight archive pack,
+including a pack still running after the client disconnects and packs that
+remain after one pack fails. A failed pack ends the archive response instead
+of leaving it open. The installed acceptance child,
+`iac-sdk-acceptance-child.mts`, declares a Rivet scheduler through the staged
+public IaC SDK and requires the mapper to emit one Alchemy
+`Rivet.DurableObject`. The consumer imports core by its published package name and checks
 missing-pricing denial, a supplied model with a held SQLite budget reservation,
 and denial when another reservation exceeds the budget using the staged broker
 and pricing packages. Its allow proof binds the quote digest, as live admission
@@ -642,8 +650,8 @@ field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 
 Routing tests that model a fleet must supply an explicit runner list (`{ total_count: 0, runners: [] }`) for `/actions/runners`; an unreadable page is treated as one unknown slot per non-down pool, matching production where the route token cannot read it.
 
-`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`.
+`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`. `scripts/test/job-matcher.property.test.ts` checks `starvedWithCapacity` on all 252 combinations of free slots -2 to 4, eligible jobs 0 to 5 and ticks 0 to 5.
 
-`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
+`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. Metered pool pickup evidence comes from routed CI jobs and the hourly provider ledger, not a separate probe workflow.
 
 Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

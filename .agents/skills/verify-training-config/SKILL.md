@@ -27,10 +27,10 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-training-config
 ```
 
-The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. The schema checks require CUE 0.14.0 on `PATH`, or `HOBO_CUE_BIN` pointing to it. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node and the repository dependencies are required. This separate command runs seven deliberately broken scratch implementations or schemas through the full skill and reruns the restored code:
+The runner runs the TLA+ models with the pinned checker and uses Z3 4.15.4. The schema checks require CUE 0.14.0 on `PATH`, or `HOBO_CUE_BIN` pointing to it. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node and the repository dependencies are required. This separate command runs seven deliberately broken scratch implementations or schemas through the full skill and reruns the restored code:
 
 ```sh
-python3 .agents/skills/verify-training-config/mutations/full.py
+node .agents/skills/verify-training-config/mutations/full.mts
 ```
 
 ## Model and evidence

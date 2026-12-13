@@ -152,7 +152,9 @@ export function parseVitestScript(
 			"--project",
 			"--pool",
 		].includes(name ?? "");
-		const value = takesValue ? (inline ?? tokens[(index += 1)]) : undefined;
+		const separate = takesValue && inline === undefined;
+		if (separate) index += 1;
+		const value = takesValue ? (inline ?? tokens[index]) : undefined;
 		if (takesValue && value === undefined) return undefined;
 		if (name === "--exclude" && value !== undefined) excludes.push(value);
 		flags.push(...(value === undefined ? [token] : [name ?? "", value]));

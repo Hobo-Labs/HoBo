@@ -37,60 +37,59 @@ const apps: SecretCaptureApp[] = [];
 const watches: ReturnType<typeof leakWatch>[] = [];
 
 describe("late owner forms", () => {
-	it.each([
-		"end",
-		"replace",
-		"expire",
-	] as const)("rejects an accepted answer after %s", async (mode) => {
-		const store = memoryConnector();
-		const clock = { at: Date.parse("2026-11-12T10:00:00Z") };
-		const answers: ((value: JsonValue) => void)[] = [];
-		const starts: (() => void)[] = [];
-		const waitForForm = () =>
-			new Promise<void>((resolve) => starts.push(resolve));
-		const app = createSecretCaptureApp({
-			specs: SPECS,
-			connector: store.connector,
-			remote: true,
-			now: () => clock.at,
-			ttlMs: 1000,
-			elicit: () =>
-				new Promise<JsonValue>((resolve) => {
-					answers.push(resolve);
-					starts.shift()?.();
-				}),
-		});
-		apps.push(app);
-		const started = waitForForm();
-		const old = app.callTool(
-			CAPTURE_SECRET_TOOL,
-			{ name: "HOBO_CI_WEBHOOK_SECRET" },
-			FORM_ONLY,
-		);
-		await started;
-		if (mode === "end")
-			await app.callTool(END_SECRET_CAPTURE_TOOL, {}, FORM_ONLY);
-		if (mode === "expire") clock.at += 1001;
-		let replacement: Promise<SecretCaptureOutcome> | undefined;
-		if (mode === "replace") {
-			const nextStarted = waitForForm();
-			replacement = app.callTool(
+	it.each(["end", "replace", "expire"] as const)(
+		"rejects an accepted answer after %s",
+		async (mode) => {
+			const store = memoryConnector();
+			const clock = { at: Date.parse("2026-11-12T10:00:00Z") };
+			const answers: ((value: JsonValue) => void)[] = [];
+			const starts: (() => void)[] = [];
+			const waitForForm = () =>
+				new Promise<void>((resolve) => starts.push(resolve));
+			const app = createSecretCaptureApp({
+				specs: SPECS,
+				connector: store.connector,
+				remote: true,
+				now: () => clock.at,
+				ttlMs: 1000,
+				elicit: () =>
+					new Promise<JsonValue>((resolve) => {
+						answers.push(resolve);
+						starts.shift()?.();
+					}),
+			});
+			apps.push(app);
+			const started = waitForForm();
+			const old = app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: "HOBO_CI_WEBHOOK_SECRET", replace: true },
+				{ name: "HOBO_CI_WEBHOOK_SECRET" },
 				FORM_ONLY,
 			);
-			await nextStarted;
-		}
-		answers[0]?.({ action: "accept", content: { value: "x".repeat(40) } });
-		expect(result(await old).isError).toBe(true);
-		expect(
-			(await store.runtime.access("HOBO_CI_WEBHOOK_SECRET")).status,
-		).not.toBe("ok");
-		if (replacement) {
-			answers[1]?.({ action: "decline" });
-			await replacement;
-		}
-	});
+			await started;
+			if (mode === "end")
+				await app.callTool(END_SECRET_CAPTURE_TOOL, {}, FORM_ONLY);
+			if (mode === "expire") clock.at += 1001;
+			let replacement: Promise<SecretCaptureOutcome> | undefined;
+			if (mode === "replace") {
+				const nextStarted = waitForForm();
+				replacement = app.callTool(
+					CAPTURE_SECRET_TOOL,
+					{ name: "HOBO_CI_WEBHOOK_SECRET", replace: true },
+					FORM_ONLY,
+				);
+				await nextStarted;
+			}
+			answers[0]?.({ action: "accept", content: { value: "x".repeat(40) } });
+			expect(result(await old).isError).toBe(true);
+			expect(
+				(await store.runtime.access("HOBO_CI_WEBHOOK_SECRET")).status,
+			).not.toBe("ok");
+			if (replacement) {
+				answers[1]?.({ action: "decline" });
+				await replacement;
+			}
+		},
+	);
 
 	it("does not authorize a writer when an ended form answers late", async () => {
 		const store = memoryConnector({ writable: false });

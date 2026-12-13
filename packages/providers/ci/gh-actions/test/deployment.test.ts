@@ -62,18 +62,17 @@ describe("deployable relay partition", () => {
 			value: "local-negative-control",
 			error: /plaintext webhook/,
 		},
-	])("refuses compose $name before deployment", async ({
-		path,
-		value,
-		error,
-	}) => {
-		const files = await shipped();
-		const document = parseDocument(files.compose);
-		document.setIn(path, value);
-		expect(() =>
-			checkDeployment({ ...files, compose: document.toString() }),
-		).toThrow(error);
-	});
+	])(
+		"refuses compose $name before deployment",
+		async ({ path, value, error }) => {
+			const files = await shipped();
+			const document = parseDocument(files.compose);
+			document.setIn(path, value);
+			expect(() =>
+				checkDeployment({ ...files, compose: document.toString() }),
+			).toThrow(error);
+		},
+	);
 
 	it.each([
 		{
@@ -145,27 +144,26 @@ describe("deployable relay partition", () => {
 			value: false,
 			error: /capability confinement/,
 		},
-	])("refuses Kubernetes $name before deployment", async ({
-		path,
-		value,
-		error,
-	}) => {
-		const files = await shipped();
-		const documents = parseAllDocuments(files.kubernetes);
-		const deployment = documents.find(
-			(document) => document.get("kind") === "Deployment",
-		);
-		if (!deployment) throw new Error("missing deployment fixture");
-		deployment.setIn(path, value);
-		expect(() =>
-			checkDeployment({
-				...files,
-				kubernetes: documents
-					.map((document) => document.toString())
-					.join("\n---\n"),
-			}),
-		).toThrow(error);
-	});
+	])(
+		"refuses Kubernetes $name before deployment",
+		async ({ path, value, error }) => {
+			const files = await shipped();
+			const documents = parseAllDocuments(files.kubernetes);
+			const deployment = documents.find(
+				(document) => document.get("kind") === "Deployment",
+			);
+			if (!deployment) throw new Error("missing deployment fixture");
+			deployment.setIn(path, value);
+			expect(() =>
+				checkDeployment({
+					...files,
+					kubernetes: documents
+						.map((document) => document.toString())
+						.join("\n---\n"),
+				}),
+			).toThrow(error);
+		},
+	);
 
 	it("rejects a shell wrapper that would consume the relay's shutdown signal", async () => {
 		const files = await shipped();

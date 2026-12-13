@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	RELEASE_CONTRACT_TESTS,
-	scriptsTests,
 	readScriptsRepo,
 	SCRIPTS_TEST,
 	SCRIPTS_TEST_SHARDS,
+	scriptsTests,
 	selectScriptsTests,
 	shardCount,
 } from "../ci/scripts-test-selection.mts";
@@ -14,8 +14,12 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const repo = readScriptsRepo();
-const releaseLane = readFileSync(
+const releaseContract = readFileSync(
 	"scripts/ci/lanes/release-contract.sh",
+	"utf8",
+);
+const releaseOciLane = readFileSync(
+	"scripts/ci/lanes/release-oci-live.sh",
 	"utf8",
 );
 
@@ -103,6 +107,23 @@ describe("scripts test selection", () => {
 		);
 	});
 
+	it("keeps the full CLI deploy rehearsal manual and the SDK overlay contract in integration", () => {
+		const rehearsal =
+			"scripts/test/stage-release-oci-app.deploy-integration.test.ts";
+		const product = "scripts/test/npm-publish-install.test.ts";
+		assert.ok(scriptsTests(repo).includes(rehearsal));
+		const integration = scriptsTests(repo, true);
+		assert.ok(!integration.includes(rehearsal));
+		assert.ok(integration.includes(product));
+		const selected = selectScriptsTests(
+			["scripts/release/stage-release-oci-app.mts"],
+			repo,
+			true,
+		);
+		assert.equal(selected.mode, "affected");
+		assert.ok(selected.tests.includes(product));
+		assert.ok(!selected.tests.includes(rehearsal));
+	});
 	it("skips the lane for a change no scripts test reaches", () => {
 		assert.deepEqual(affected(["notes/never-read.txt"]), []);
 	});
@@ -117,15 +138,15 @@ describe("scripts test selection", () => {
 			for (const test of RELEASE_CONTRACT_TESTS)
 				assert.ok(tests.includes(test), `${path} misses ${test}`);
 		}
-		assert.doesNotMatch(releaseLane, /--test\b/u);
-		const vitestRuns = [...releaseLane.matchAll(/vitest run ([^\n|]+)/gu)].map(
-			([, args = ""]) => args.trim(),
-		);
+		assert.doesNotMatch(releaseContract, /vitest run|--test\b/u);
+		const vitestRuns = [
+			...releaseOciLane.matchAll(/vitest run ([^\n|]+)/gu),
+		].map(([, args = ""]) => args.trim());
 		assert.deepEqual(vitestRuns, [
 			"scripts/test/release-oci-image-contract.test.ts",
 		]);
 		assert.match(
-			releaseLane,
+			releaseOciLane,
 			/HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID="\$id" \\\n\s+pnpm exec vitest run scripts\/test\/release-oci-image-contract\.test\.ts/u,
 		);
 	});
