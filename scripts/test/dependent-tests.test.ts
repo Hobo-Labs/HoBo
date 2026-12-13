@@ -3000,19 +3000,14 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		["tools/control-plane-integration", "test/desired-state.test.ts"],
 		["tools/provider-conformance", "test/chaos-resolver.test.ts"],
 		["tools/provider-planning", "test/sdk-kv-planning.test.ts"],
+		["packages/core/deployment-client", "test/hosting-custody.oracle.test.ts"],
+		["packages/core/deployment-client", "test/session.contract.test.ts"],
 	] as const)
 		it(`limits a private test edit to ${owner}/${file}`, () => {
 			const result = plan(`${owner}/${file}`);
 			assert.deepEqual(result.full, []);
 			assert.deepEqual(result.subsets, { [owner]: [file] });
 		});
-
-	it("keeps the single custody suite in deployment-client", () => {
-		const owner = "packages/core/deployment-client";
-		const result = plan(`${owner}/test/hosting-custody.oracle.test.ts`);
-		assert.deepEqual(result.full, [owner]);
-		assert.deepEqual(result.subsets, {});
-	});
 
 	it("keeps the service emulator integration in its own test workspace", () => {
 		const dir = "tools/service-emulators";
