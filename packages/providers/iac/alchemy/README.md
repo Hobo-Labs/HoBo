@@ -12,7 +12,7 @@ an execution plan.
 
 Alchemy Domain models for identity, CI, CD, stations and financial routing, and their Alchemy-specific hosts, are exposed through this optional provider. The provider also owns the Alchemy SQLite domain platform. Core packages remain independent of Alchemy; the repository boundary test checks direct references and transitive workspace production dependencies.
 
-This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
+This optional IaC adapter uses the external `alchemy` 2.0 beta.88 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
 `IacProvider` preview, apply, destroy and refresh port. Financial policy uses
@@ -27,7 +27,7 @@ runtimes and the Rivet CD, CI and identity hosts live in
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
 
-With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+With Alchemy beta.88's AWS or Cloudflare packages, TypeScript consumers using
 `moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
 published declarations reference unavailable source files or cloud ambient
 types. This skips checking declaration files from dependencies; your own source
@@ -47,7 +47,7 @@ the selected report. Its default describes the base mappers.
 Cloudflare mappings, the Worker runtime and their Alchemy Cloudflare dependency
 live in [`@hobo/yard-cloudflare`](../../cloud/cloudflare-yard/README.md).
 The Git integration's R2 blob store still needs the optional
-`@alchemy.run/cloudflare` beta.87 peer.
+`@alchemy.run/cloudflare` beta.88 peer.
 The finite `model/IacGrant.tla` model checks grant epoch non-reuse, ownership,
 route revocation and delayed provider effects across retirement, including
 A→B→A permissions. It assumes a trusted host authenticates exclusive scope,
@@ -306,7 +306,7 @@ programs with a desired declaration until a trusted host authority can bind that
 declaration to the configured stack. A durable operation generation, when
 present, is part of preview and execution identity.
 
-Alchemy beta.87 encodes `/` as `__` in local and bucket state keys, so the
+Alchemy beta.88 encodes `/` as `__` in local and bucket state keys, so the
 adapter accepts only portable alphanumeric, dot, hyphen and underscore FQN
 segments whose complete FQN round-trips through that encoding. Stack and stage
 must be single portable path segments. The host authenticates the mapping from
@@ -324,7 +324,7 @@ unsafe state requires a host-controlled, independently verified migration;
 state already overwritten by an earlier collision cannot be reconstructed by
 this check.
 
-Alchemy beta.87 evaluates the supplied stack program using its original state
+Alchemy beta.88 evaluates the supplied stack program using its original state
 layer before the adapter can wrap the compiled services. That program can use
 `State` directly, including writing to another stack or deleting a stage during
 preview, and it can perform arbitrary other effects. The host must run only
@@ -877,3 +877,14 @@ Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorks
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
 The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.
+
+
+## Domain commands and SQLite
+
+Each command names its aggregate in the branded `aggregateId` field. Pass the
+command to `send` or `Story.when` and pass the same input shape to API clients.
+SQLite persists the command fingerprint with its event range. Replaying an
+identical command ID returns the original events. Changing the input under
+that ID returns `CommandIdReused`. A vault requires a separate `keyStore` in
+`createSqliteDomainPlatform(driver, { keyStore })`. Without one, vault key
+operations fail with `VaultError`.

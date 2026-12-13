@@ -33,7 +33,7 @@ export async function run() {
   const evaluated = await evaluateBoolean(request);
   const fallback = await evaluateBoolean(request);
   const denied = await evaluateBoolean(request);
-  return [evaluated.tag, evaluated.val.value, evaluated.val.variant, evaluated.val.revision === null, fallback.tag, fallback.val.value, denied.tag, denied.val].join(':');
+  return [evaluated.tag, evaluated.val.value, evaluated.val.variant, evaluated.val.revision === undefined, fallback.tag, fallback.val.value, denied.tag, denied.val].join(':');
 }`;
 		const binaryPath = join(dir, "probe.wasm");
 		const builder = join(dir, "build.mjs");

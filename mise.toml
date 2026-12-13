@@ -68,7 +68,7 @@ description = "Run @effect/tsgo diagnostics on impacted Effect/Alchemy packages"
 run = "pnpm run typecheck:effect"
 
 [tasks."lint:domain-boundaries"]
-description = "Verify Alchemy Domain isolation, schema hygiene, Domain.verify, and Story BDD tests"
+description = "Verify Alchemy Domain isolation, schema hygiene, per-model layer builds, and Story BDD tests"
 run = "pnpm run lint:domain-boundaries"
 
 [tasks.doctor]

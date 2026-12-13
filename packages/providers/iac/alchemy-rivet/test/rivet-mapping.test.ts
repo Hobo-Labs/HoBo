@@ -101,6 +101,7 @@ describe("Rivet native application binding", () => {
 				Effect.sync(() => {
 					deploys.push(input.main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		};
 		const stack = Stack(

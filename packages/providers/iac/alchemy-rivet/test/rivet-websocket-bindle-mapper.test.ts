@@ -99,6 +99,7 @@ function setup(
 			yield* register(() => Effect.void);
 			return {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			};
 		}),

@@ -597,6 +597,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			isolationDigest: digest("c"),
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: (claim: {

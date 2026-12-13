@@ -26,7 +26,7 @@
 	"devDependencies": {
 		"@types/node": "^22.15.29",
 		"@types/pngjs": "^6.0.5",
-		"esbuild": "0.28.1",
+		"esbuild": "0.28.2",
 		"pixelmatch": "^7.2.0",
 		"playwright": "^1.62.1",
 		"pngjs": "^7.0.0",

@@ -1,4 +1,5 @@
 import * as DomainRivet from "@alchemy.run/domain/Rivet";
+import { layerObjectHost } from "@alchemy.run/rivet";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import {
 	CiFleet,
@@ -22,7 +23,6 @@ import { db } from "rivetkit/db";
 export interface CiFleetRivetHostOptions<PoolReq, BackendErr, BackendReq> {
 	readonly name?: string;
 	readonly main: string;
-	readonly handler?: string;
 	readonly pool: Layer.Layer<PoolHost, never, PoolReq>;
 	readonly runnerBackend: Layer.Layer<
 		RunnerBackendService,
@@ -38,12 +38,14 @@ export function createCiFleetRivetLayer<PoolReq, BackendErr, BackendReq>(
 	BackendErr,
 	BackendReq | PoolReq | import("@alchemy.run/rivet").Providers
 > {
-	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
-		name: options.name ?? "CiFleet",
-		main: options.main,
-		handler: options.handler ?? "default",
-		pool: options.pool,
-	});
+	const rivetPlatform = DomainRivet.layerDurableObjects().pipe(
+		Layer.provide(
+			layerObjectHost(options.name ?? "CiFleet", {
+				main: options.main,
+				pool: options.pool,
+			}),
+		),
+	);
 	return CiFleet.layer(CiFleetHandlers).pipe(
 		Layer.provide(Layer.merge(rivetPlatform, options.runnerBackend)),
 	);

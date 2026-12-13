@@ -49,6 +49,7 @@ function app(name: string, kind: "web" | "api", digest: string) {
 			Effect.sync(() => {
 				deploys.push(`${id}:${main}`);
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	return {

@@ -132,6 +132,7 @@ function fixture() {
 	};
 	const poolHost: PoolHost["Service"] = {
 		deployExternal: () => Effect.void,
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mapperOptions = {

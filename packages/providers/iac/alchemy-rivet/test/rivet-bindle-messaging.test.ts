@@ -311,6 +311,7 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			isolationDigest: digest("c"),
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,

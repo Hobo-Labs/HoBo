@@ -223,6 +223,7 @@ describe("Rivet source and dependency closure fence", () => {
 									"\n// changed during host declaration",
 								);
 						}),
+					deployDockerfile: () => Effect.void,
 					deployCrate: () => Effect.void,
 				};
 				const mapper = change.startsWith("pool-")

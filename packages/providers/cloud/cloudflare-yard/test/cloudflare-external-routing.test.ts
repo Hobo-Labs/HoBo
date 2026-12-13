@@ -16,8 +16,8 @@ import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import {
 	BudgetLedgerSnapshotSchema,
@@ -47,6 +47,7 @@ import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application } from "./fixtures/cloudflare-external-worker.js";
 import { includedBindingCoverage } from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
+import { createWorkerd } from "./workerd.js";
 
 const NOW = "2026-01-02T00:00:00Z";
 const END = "2026-01-31T23:59:59Z";
@@ -407,11 +408,13 @@ it.each(["priced", "unpriced", "denied", "failed"] as const)(
 			});
 			const sourceCode = bundle.outputFiles[0]?.text;
 			if (!sourceCode || !bindings) throw new Error("missing Worker inputs");
-			const simulator = new Miniflare({
+			const simulator = createWorkerd({
 				compatibilityDate: "2026-01-01",
 				compatibilityFlags: ["nodejs_compat"],
 				modules: [{ type: "ESModule", path: "app.mjs", contents: sourceCode }],
-				bindings,
+				bindings: Schema.decodeUnknownSync(
+					Schema.Record(Schema.String, Schema.MutableJson),
+				)(bindings),
 			});
 			try {
 				const response = await simulator.dispatchFetch(

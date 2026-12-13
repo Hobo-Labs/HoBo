@@ -25,7 +25,7 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
-		"effect": "4.1.4",
+		"effect": "4.2.1",
 		"@hobo/yards": "workspace:*"
 	},
 	"devDependencies": {

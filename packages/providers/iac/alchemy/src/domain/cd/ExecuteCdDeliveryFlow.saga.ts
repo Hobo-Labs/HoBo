@@ -158,15 +158,18 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					yield* Activity.make({
 						name: "record-delivery-failure",
 						execute: runs
-							.send(key, new FailDeliveryRun({ reason }))
+							.send(new FailDeliveryRun({ aggregateId: key, reason }))
 							.pipe(Effect.asVoid),
 					});
 					yield* Activity.make({
 						name: "notify-stage-delivery-failure",
 						execute: stages
 							.send(
-								stageId,
-								new FailStagePromotion({ deliveryRunId: key, reason }),
+								new FailStagePromotion({
+									aggregateId: stageId,
+									deliveryRunId: key,
+									reason,
+								}),
 							)
 							.pipe(Effect.result, Effect.asVoid),
 					});
@@ -214,8 +217,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 						error: RunTransitionErrorSchema,
 						execute: runs
 							.send(
-								key,
 								new RollbackDeliveryRun({
+									aggregateId: key,
 									rollbackRevision: rollback.success.rollbackRevision,
 									reason,
 								}),
@@ -226,8 +229,11 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 						name: "notify-stage-delivery-rollback",
 						execute: stages
 							.send(
-								stageId,
-								new FailStagePromotion({ deliveryRunId: key, reason }),
+								new FailStagePromotion({
+									aggregateId: stageId,
+									deliveryRunId: key,
+									reason,
+								}),
 							)
 							.pipe(Effect.result, Effect.asVoid),
 					});
@@ -262,8 +268,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					error: RunTransitionErrorSchema,
 					execute: runs
 						.send(
-							key,
 							new RecordDeliveryRevisionCommitted({
+								aggregateId: key,
 								revision: outcome.revision,
 								targetRef: outcome.targetRef,
 							}),
@@ -276,8 +282,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					error: RunTransitionErrorSchema,
 					execute: runs
 						.send(
-							key,
 							new RecordDeliveryPullRequestOpened({
+								aggregateId: key,
 								revision: outcome.revision,
 								prId: outcome.prId,
 								prUrl: outcome.prUrl,
@@ -326,8 +332,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					error: RunTransitionErrorSchema,
 					execute: runs
 						.send(
-							key,
 							new RecordDeliveryPullRequestMerged({
+								aggregateId: key,
 								prId: outcome.prId,
 								mergeRevision: resolvedPr.mergeRevision,
 								summary: resolvedPr.summary,
@@ -385,8 +391,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 				error: RunTransitionErrorSchema,
 				execute: runs
 					.send(
-						key,
 						new RecordDeliveryConvergence({
+							aggregateId: key,
 							appliedRevision: finalConvergence.appliedRevision,
 							outOfSyncCount: NonNegativeCount.make(0),
 							summary: finalConvergence.summary,
@@ -398,7 +404,12 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 			yield* Activity.make({
 				name: "mark-stage-verifying",
 				execute: stages
-					.send(stageId, new MarkStageVerifying({ deliveryRunId: key }))
+					.send(
+						new MarkStageVerifying({
+							aggregateId: stageId,
+							deliveryRunId: key,
+						}),
+					)
 					.pipe(Effect.result, Effect.asVoid),
 			});
 
@@ -412,8 +423,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					error: RunTransitionErrorSchema,
 					execute: runs
 						.send(
-							key,
 							new RecordDeliveryVerification({
+								aggregateId: key,
 								passed: true,
 								implicit: true,
 								summary: verificationSummary,
@@ -446,8 +457,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 						error: RunTransitionErrorSchema,
 						execute: runs
 							.send(
-								key,
 								new RecordDeliveryVerification({
+									aggregateId: key,
 									passed: false,
 									implicit: false,
 									summary: reason,
@@ -466,8 +477,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 					error: RunTransitionErrorSchema,
 					execute: runs
 						.send(
-							key,
 							new RecordDeliveryVerification({
+								aggregateId: key,
 								passed: true,
 								implicit: false,
 								summary: verificationSummary,
@@ -482,7 +493,9 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 				name: "complete-delivery-run",
 				error: RunTransitionErrorSchema,
 				execute: runs
-					.send(key, new CompleteDeliveryRun({ qualifiedAtMs: nowMs }))
+					.send(
+						new CompleteDeliveryRun({ aggregateId: key, qualifiedAtMs: nowMs }),
+					)
 					.pipe(Effect.asVoid),
 			});
 
@@ -490,8 +503,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 				name: "qualify-freight-in-stage",
 				execute: freight
 					.send(
-						freightDigest,
 						new RecordFreightQualification({
+							aggregateId: freightDigest,
 							stageId,
 							deliveryRunId: key,
 							qualifiedAtMs: nowMs,
@@ -505,8 +518,8 @@ export const ExecuteCdDeliveryFlowLive = ExecuteCdDeliveryFlow.toLayer(
 				name: "complete-stage-promotion",
 				execute: stages
 					.send(
-						stageId,
 						new CompleteStagePromotion({
+							aggregateId: stageId,
 							deliveryRunId: key,
 							appliedRevision: finalConvergence.appliedRevision,
 							qualifiedAtMs: nowMs,

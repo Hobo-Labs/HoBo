@@ -1,5 +1,5 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
@@ -103,7 +103,9 @@ function runOwnerVaultPortConformance(
 						stage,
 					});
 					return { verified, invalidated };
-				}).pipe(Effect.provide(layer)),
+				})
+					.pipe(Effect.provide(layer))
+					.pipe(Effect.provide(RuntimeContext.phantom)),
 			);
 
 			expect(result.verified.signingKeyFingerprint.startsWith("sha256:")).toBe(
@@ -160,7 +162,9 @@ function runBetterAuthIssuerPortConformance(
 						reason: NonEmptyReason.make("conformance-sign-out"),
 					});
 					return { bootstrapped, verified, revoked };
-				}).pipe(Effect.provide(layer)),
+				})
+					.pipe(Effect.provide(layer))
+					.pipe(Effect.provide(RuntimeContext.phantom)),
 			);
 
 			expect(result.bootstrapped.migrationsApplied).toBe(true);
@@ -171,8 +175,8 @@ function runBetterAuthIssuerPortConformance(
 }
 
 describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model", () => {
-	it("passes Domain.verify static model verification", () => {
-		expect(Domain.verify(AuthOnboarding)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("enforces branded domain types and discriminated views at compile time and schema decode boundaries", () => {
@@ -242,8 +246,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 			story(
 				Story.provide(CurrentAuthActor, agentActor(agent)),
 				Story.when(
-					ws,
 					new BeginOnboarding({
+						aggregateId: ws.id,
 						profileName,
 						stage,
 						vaultProvider: "infisical",
@@ -256,8 +260,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.provide(CurrentAuthActor, ownerActor(owner)),
 				Story.when(
-					ws,
 					new BeginOnboarding({
+						aggregateId: ws.id,
 						profileName,
 						stage,
 						vaultProvider: "infisical",
@@ -278,8 +282,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.provide(CurrentAuthActor, ownerActor(otherOwner)),
 				Story.when(
-					ws,
 					new ConfigureBetterAuthIssuer({
+						aggregateId: ws.id,
 						issuerOrigin,
 						basePath,
 						storageKind: "sqlite-shared",
@@ -293,8 +297,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.provide(CurrentAuthActor, ownerActor(owner)),
 				Story.when(
-					ws,
 					new ConfigureBetterAuthIssuer({
+						aggregateId: ws.id,
 						issuerOrigin,
 						basePath,
 						storageKind: "sqlite-shared",
@@ -379,8 +383,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 			story(
 				Story.provide(CurrentAuthActor, ownerActor(owner)),
 				Story.when(
-					ws,
 					new BeginOnboarding({
+						aggregateId: ws.id,
 						profileName,
 						stage,
 						vaultProvider: "doppler",
@@ -400,8 +404,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					}),
 				),
 				Story.when(
-					ws,
 					new ConfigureBetterAuthIssuer({
+						aggregateId: ws.id,
 						issuerOrigin,
 						basePath,
 						storageKind: "secondary-sqlite",
@@ -519,8 +523,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.provide(CurrentAuthActor, ownerActor(owner)),
 				Story.when(
-					session,
 					new EstablishAuthSession({
+						aggregateId: session.id,
 						workspaceId,
 						issuerOrigin,
 						handleDigest: handleV1,
@@ -546,8 +550,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.advance("10 minutes"),
 				Story.when(
-					session,
 					new ResumeAuthSession({
+						aggregateId: session.id,
 						boxId: boxA,
 						signingKeyFingerprint: fingerprintV1,
 						boxAuthorizedByWorkspace: true,
@@ -562,19 +566,19 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					}),
 				),
 				Story.when(
-					session,
 					new ResumeAuthSession({
+						aggregateId: session.id,
 						boxId: boxC,
 						signingKeyFingerprint: fingerprintV1,
 						boxAuthorizedByWorkspace: false,
 					}),
 				),
 				Story.rejected(new BoxNotAuthorizedForSession({ boxId: boxC })),
-				Story.when(ws, new AuthorizeBox({ boxId: boxB })),
+				Story.when(new AuthorizeBox({ aggregateId: ws.id, boxId: boxB })),
 				Story.then(ws, new BoxAuthorized({ boxId: boxB })),
 				Story.when(
-					session,
 					new ResumeAuthSession({
+						aggregateId: session.id,
 						boxId: boxB,
 						signingKeyFingerprint: fingerprintV1,
 						boxAuthorizedByWorkspace: true,
@@ -589,8 +593,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					}),
 				),
 				Story.when(
-					session,
 					new ResumeAuthSession({
+						aggregateId: session.id,
 						boxId: boxB,
 						signingKeyFingerprint: fingerprintV2,
 						boxAuthorizedByWorkspace: true,
@@ -603,8 +607,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					}),
 				),
 				Story.when(
-					session,
 					new RefreshAuthSession({
+						aggregateId: session.id,
 						boxId: boxB,
 						nextHandleDigest: handleV2,
 						signingKeyFingerprint: fingerprintV1,
@@ -627,8 +631,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					resumeCount: 2,
 				}),
 				Story.when(
-					session,
 					new RevokeAuthSession({
+						aggregateId: session.id,
 						reason: NonEmptyReason.make("owner-signed-out-on-box-b"),
 					}),
 				),
@@ -652,8 +656,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					revoked: true,
 				}),
 				Story.when(
-					session,
 					new ResumeAuthSession({
+						aggregateId: session.id,
 						boxId: boxA,
 						signingKeyFingerprint: fingerprintV1,
 						boxAuthorizedByWorkspace: true,
@@ -717,8 +721,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.provide(CurrentAuthActor, ownerActor(owner)),
 				Story.when(
-					session,
 					new EstablishAuthSession({
+						aggregateId: session.id,
 						workspaceId,
 						issuerOrigin,
 						handleDigest,
@@ -744,8 +748,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 				),
 				Story.advance("11 minutes"),
 				Story.when(
-					session,
 					new ResumeAuthSession({
+						aggregateId: session.id,
 						boxId,
 						signingKeyFingerprint: fingerprintV1,
 						boxAuthorizedByWorkspace: true,
@@ -758,8 +762,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					}),
 				),
 				Story.when(
-					ws,
 					new RotateSigningKey({
+						aggregateId: ws.id,
 						nextSigningKeyLocator: OwnerKeyLocator.make(
 							"owner://HOBO_AUTH_SECRET_V2",
 						),
@@ -842,8 +846,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 			realVaultStory(
 				Story.provide(CurrentAuthActor, ownerActor(owner)),
 				Story.when(
-					ws,
 					new BeginOnboarding({
+						aggregateId: ws.id,
 						profileName: AlchemyProfileName.make("default"),
 						stage: AlchemyStageName.make("dev"),
 						vaultProvider: "owner-store",
@@ -863,8 +867,8 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					}),
 				),
 				Story.when(
-					ws,
 					new ConfigureBetterAuthIssuer({
+						aggregateId: ws.id,
 						issuerOrigin,
 						basePath,
 						storageKind: "sqlite-local",
@@ -925,7 +929,9 @@ describe("@hobo/iac-alchemy/domain/identity AuthOnboarding Alchemy Domain model"
 					stage: AlchemyStageName.make("dev"),
 					signingKeyLocator,
 				});
-			}).pipe(Effect.provide(DriftingVaultAdapter)),
+			})
+				.pipe(Effect.provide(DriftingVaultAdapter))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 
 		expect(Exit.isFailure(driftExit)).toBe(true);

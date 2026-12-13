@@ -53,15 +53,15 @@
 		"@hobo/core": "workspace:*"
 	},
 	"peerDependencies": {
-		"alchemy": "2.0.0-beta.87",
-		"effect": "^4.1.4"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "~4.2.0"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
 		"vitest": "^5.1.2",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

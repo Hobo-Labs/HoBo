@@ -115,8 +115,8 @@ export const DispatchJobLive = DispatchJob.toLayer(
 							name: "record-dispatch-failure",
 							execute: jobs
 								.send(
-									key,
 									new FailJobDispatch({
+										aggregateId: key,
 										reason: failureReason(exit.cause),
 									}),
 								)
@@ -133,8 +133,8 @@ export const DispatchJobLive = DispatchJob.toLayer(
 					error: ReserveRejection,
 					execute: fleet
 						.send(
-							stationId,
 							new ReserveBalancedSlot({
+								aggregateId: stationId,
 								jobId: key,
 								requirements,
 								excludedPoolIds: [...excludedPoolIds],
@@ -147,8 +147,8 @@ export const DispatchJobLive = DispatchJob.toLayer(
 							name: `release-slot-compensation-${attempt}`,
 							execute: fleet
 								.send(
-									stationId,
 									new ReleaseBalancedSlot({
+										aggregateId: stationId,
 										slotId: reserved.slotId,
 										settledMicros: ZERO_MICROS,
 									}),
@@ -179,8 +179,8 @@ export const DispatchJobLive = DispatchJob.toLayer(
 						name: `compensate-slot-${attempt}`,
 						execute: fleet
 							.send(
-								stationId,
 								new ReleaseBalancedSlot({
+									aggregateId: stationId,
 									slotId,
 									settledMicros: ZERO_MICROS,
 								}),
@@ -197,8 +197,8 @@ export const DispatchJobLive = DispatchJob.toLayer(
 					error: BindRejection,
 					execute: jobs
 						.send(
-							key,
 							new BindRunnerStart({
+								aggregateId: key,
 								poolId,
 								tier,
 								slotId,

@@ -9,12 +9,13 @@ import {
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
 import { application } from "./fixtures/cloudflare-r2-queue-app.js";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-r2-d1-worker-"));
@@ -108,7 +109,7 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 				contents: workerModuleSource(name),
 			})),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			workers: [

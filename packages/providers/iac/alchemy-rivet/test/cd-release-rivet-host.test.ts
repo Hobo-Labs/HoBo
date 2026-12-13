@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import { setupTest } from "rivetkit/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hostedObjectNames } from "../../../../../test/rivet-domain-host.js";
 import {
 	type CdPromotionGateEvent,
 	type CdPullWatchEvent,
@@ -51,17 +52,16 @@ const PassingGateStub = CdVerificationGate.toLayer(
 );
 
 describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite, Rivet)", () => {
-	it("composes CdRelease with DomainRivet.layerDurableObjects via createCdReleaseRivetLayer", () => {
+	it("hosts CdRelease on a Rivet node", async () => {
 		const buildLayer = (pool: Layer.Layer<PoolHost>) =>
 			createCdReleaseRivetLayer({
 				name: "CdRelease",
 				main: import.meta.url,
-				handler: "CdReleaseLive",
 				pool,
 				realizer: RealizerStub,
 				verificationGate: PassingGateStub,
 			});
-		expect(buildLayer).toBeTypeOf("function");
+		expect(await hostedObjectNames(buildLayer)).toEqual(["CdRelease"]);
 	});
 
 	it("persists CD promotion gates in RivetKit SQLite, broadcasts events, and expires scheduled gates via setupTest", async (testCtx) => {

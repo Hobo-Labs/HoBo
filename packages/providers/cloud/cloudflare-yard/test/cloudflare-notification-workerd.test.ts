@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
+import { createWorkerd } from "./workerd.js";
 
 it("routes a declared notification dependency to the workerd email binding", async () => {
 	const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -30,7 +30,7 @@ it("routes a declared notification dependency to the workerd email binding", asy
 				},
 			),
 		);
-		const workerd = new Miniflare({
+		const workerd = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			email: {
