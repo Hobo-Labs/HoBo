@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 
@@ -407,12 +408,7 @@ export function selectRelevantChecks(
 				/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\//u.test(
 					file,
 				),
-		) ||
-		touchedAny([
-			/^scripts\/checks\/effect-tsgo\.mts$/u,
-			/^tsconfig\.base\.json$/u,
-			/^tsconfig\.json$/u,
-		]);
+		) || files.some(isGlobalEffectInput);
 	if (effectAlchemyChanged) {
 		checks.push({
 			command: "pnpm",

@@ -1116,6 +1116,25 @@ test("a ts-autocode pin bump or a workspace edit selects the consumer-surface te
 	}
 });
 
+test("Effect checker upgrades select diagnostics for both staged and PR changes", () => {
+	for (const staged of [true, false]) {
+		const checks = plan(["tools/effect-tsgo/package.json"], { staged }).checks;
+		assert.deepEqual(
+			checks
+				.filter((check) => check.args[1] === "typecheck:effect")
+				.map((check) => check.args),
+			[
+				[
+					"run",
+					"typecheck:effect",
+					"--",
+					staged ? "--staged" : "--base=origin/main",
+				],
+			],
+		);
+	}
+});
+
 test("a change to what the grounding drift test compiles granular.ts with selects it", () => {
 	for (const file of [
 		"packages/runtime/core/src/json.ts",
