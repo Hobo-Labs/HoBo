@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { access, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,11 +8,6 @@ const REPO_ROOT = path.resolve(
 	"../../..",
 );
 const HOST_ROOT = path.join(REPO_ROOT, "apps/site/.hobo-anon-hosts");
-const OPENSAAS_BUILD = path.join(
-	REPO_ROOT,
-	"examples/wasp-opensaas/app/.wasp/out/web-app/build",
-);
-
 export type AnonProviderId = string;
 
 export type AnonHostResult = {
@@ -77,54 +72,6 @@ export async function provisionSameOriginAnonStation(input: {
 	};
 }
 
-export async function shipOpenSaasSameOrigin(input: {
-	readonly providerId: AnonProviderId;
-	readonly stationId: string;
-	readonly origin: string;
-	readonly basePath?: string;
-}): Promise<{
-	readonly ok: true;
-	readonly exampleId: string;
-	readonly clientUrl: string;
-	readonly serverUrl: string;
-	readonly claimUrl: string;
-	readonly expiresAt: string;
-	readonly anonymous: true;
-	readonly temporary: true;
-	readonly hostKind: "same-origin-agent";
-	readonly providerId: string;
-}> {
-	const base = (input.basePath ?? "/HoBo").replace(/\/$/u, "");
-	const hostId = hostIdFor(input.providerId, `${input.stationId}-opensaas`);
-	const dir = path.join(HOST_ROOT, hostId);
-	await mkdir(dir, { recursive: true });
-	try {
-		await access(OPENSAAS_BUILD);
-		await cp(OPENSAAS_BUILD, dir, { recursive: true });
-	} catch {
-		await writeFile(
-			path.join(dir, "index.html"),
-			`<!doctype html><html><body data-hobo-station="${input.providerId}"><p>OpenSaaS stub</p></body></html>`,
-			"utf8",
-		);
-	}
-	const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
-	await writeHostMetadata(dir, expiresAt);
-	const clientUrl = `${input.origin}${base}/api/anon/host/${hostId}/`;
-	return {
-		ok: true,
-		exampleId: "opensaas",
-		clientUrl,
-		serverUrl: clientUrl,
-		claimUrl: `${clientUrl}#claim`,
-		expiresAt,
-		anonymous: true,
-		temporary: true,
-		hostKind: "same-origin-agent",
-		providerId: input.providerId,
-	};
-}
-
 export async function serveAnonHostFile(
 	hostId: string,
 	relPath: string,
@@ -139,12 +86,9 @@ export async function serveAnonHostFile(
 		) as {
 			expiresAt?: unknown;
 		};
-		if (
-			Object.prototype.toString.call(metadata.expiresAt) !==
-				"[object String]" ||
-			Date.parse(metadata.expiresAt) <= Date.now()
-		)
-			return null;
+		if (typeof metadata.expiresAt !== "string") return null;
+		const expires = Date.parse(metadata.expiresAt);
+		if (!Number.isFinite(expires) || expires <= Date.now()) return null;
 		const filePath = path.join(hostDirectory, safe);
 		const body = await readFile(filePath);
 		const contentType = safe.endsWith(".html")

@@ -7,9 +7,7 @@
  * Never returns cloud API tokens to the browser. Never uses blob: as remote.
  */
 
-import { spawn } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import type { ServerResponse } from "node:http";
 import type { Connect, Plugin } from "vite";
 import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/providers/cloud/browser-wasm/src/temporary-station.ts";
 import { provisionTemporaryEnvironmentStation } from "../../../packages/providers/cloud/cloudflare/src/temporary-station.ts";
@@ -26,7 +24,6 @@ import {
 import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/providers/cloud/webernetes/src/temporary-station.ts";
 import {
 	isJsonObject,
-	type JsonObject,
 	type JsonValue,
 	jsonStringField,
 	parseJsonTree,
@@ -35,20 +32,10 @@ import {
 	type AnonProviderId,
 	provisionSameOriginAnonStation,
 	serveAnonHostFile,
-	shipOpenSaasSameOrigin,
 } from "./anon-provider-host-lib.mts";
-
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
 
 /** Bumped when temp API surface changes — clients detect stale astro dev. */
 const TEMP_API_VERSION = "hobo-temp-v2" as const;
-
-const DEPLOY_OPENSAAS_CLI = path.resolve(
-	process.cwd(),
-	"scripts/deploy-opensaas-temporary.mts",
-);
 
 const ANON_PROVIDERS = new Set<AnonProviderId>([]);
 
@@ -145,6 +132,7 @@ function lakebedTempTransport(): LakebedAnonymousTransport {
 					deployId,
 					stationUrl: `https://${deployId}.lakebed.app`,
 					claimUrl: `https://lakebed.dev/claim/${deployId}`,
+					expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
 				};
 			},
 		};
@@ -152,11 +140,7 @@ function lakebedTempTransport(): LakebedAnonymousTransport {
 	return createLakebedAnonymousCliTransport();
 }
 
-function json(
-	res: Connect.ServerResponse,
-	status: number,
-	body: JsonValue,
-): void {
+function json(res: ServerResponse, status: number, body: JsonValue): void {
 	const payload = JSON.stringify(body);
 	res.statusCode = status;
 	res.setHeader("content-type", "application/json; charset=utf-8");
@@ -196,15 +180,11 @@ async function readJsonBody(req: Connect.IncomingMessage): Promise<JsonValue> {
 	return body;
 }
 
-function matchCfTemp(
-	pathname: string,
-): "health" | "station" | "opensaas" | "swaghaus" | null {
+function matchCfTemp(pathname: string): "health" | "station" | null {
 	const cleaned = pathname.replace(/\/+$/u, "") || "/";
 	for (const base of ["/api/cf-temp", "/HoBo/api/cf-temp"]) {
 		if (cleaned === base) return "health";
 		if (cleaned === `${base}/station`) return "station";
-		if (cleaned === `${base}/opensaas`) return "opensaas";
-		if (cleaned === `${base}/swaghaus`) return "swaghaus";
 	}
 	return null;
 }
@@ -247,7 +227,6 @@ function matchAnon(
 ):
 	| { kind: "health" }
 	| { kind: "station"; providerId: AnonProviderId }
-	| { kind: "opensaas"; providerId: AnonProviderId }
 	| { kind: "host"; hostId: string; relPath: string }
 	| null {
 	const cleaned = pathname.replace(/\/+$/u, "") || "/";
@@ -258,12 +237,6 @@ function matchAnon(
 		if (station?.[1] && ANON_PROVIDERS.has(station[1] as AnonProviderId)) {
 			// SAFETY: assertion required at this I/O boundary.
 			return { kind: "station", providerId: station[1] as AnonProviderId };
-		}
-		const ship = cleaned.match(new RegExp(`^${base}/([^/]+)/opensaas$`, "u"));
-		// SAFETY: assertion required at this I/O boundary.
-		if (ship?.[1] && ANON_PROVIDERS.has(ship[1] as AnonProviderId)) {
-			// SAFETY: assertion required at this I/O boundary.
-			return { kind: "opensaas", providerId: ship[1] as AnonProviderId };
 		}
 		const host = cleaned.match(
 			new RegExp(`^${base}/host/([^/]+)(?:/(.*))?$`, "u"),
@@ -284,102 +257,6 @@ function requestOrigin(req: Connect.IncomingMessage): string {
 	const proto =
 		host.includes("localhost") || host.startsWith("127.") ? "http" : "https";
 	return `${proto}://${host}`;
-}
-
-async function runOpenSaasCfTemp(root: string): Promise<{
-	clientUrl: string;
-	serverUrl: string;
-	claimUrl: string;
-	expiresAt: string;
-	exampleId: string;
-	waspAbsRoot: string;
-	databaseUrl?: string;
-	databaseClaimUrl?: string;
-	databaseMode?: string;
-	databaseMocked?: boolean;
-	serverMode?: string;
-	serverMocked?: boolean;
-}> {
-	const env = { ...process.env };
-	delete env.CLOUDFLARE_API_TOKEN;
-	delete env.CLOUDFLARE_API_KEY;
-	delete env.CF_API_TOKEN;
-	delete env.CLOUDFLARE_ACCOUNT_ID;
-	if (!env.HOBO_OPENSAAS_SKIP_BUILD) env.HOBO_OPENSAAS_SKIP_BUILD = "1";
-	env.HOBO_OPENSAAS_WASP_ROOT = root;
-	// Bindle `db` → Neon claimable unless CI sets HOBO_OPENSAAS_DB_MOCK=1.
-	const child = await new Promise<{
-		code: number;
-		stdout: string;
-		stderr: string;
-	}>((resolve) => {
-		const proc = spawn(
-			process.execPath,
-			["--import", TYPESCRIPT_LOADER, DEPLOY_OPENSAAS_CLI, "--json"],
-			{ cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] },
-		);
-		let stdout = "";
-		let stderr = "";
-		proc.stdout.on("data", (chunk) => {
-			stdout += String(chunk);
-		});
-		proc.stderr.on("data", (chunk) => {
-			stderr += String(chunk);
-		});
-		proc.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
-		proc.on("error", (error) =>
-			resolve({ code: 1, stdout: "", stderr: error.message }),
-		);
-	});
-	const line = child.stdout.trim().split("\n").filter(Boolean).at(-1);
-	type OpenSaasShipLine = {
-		ok?: boolean;
-		error?: string;
-		clientUrl?: string;
-		serverUrl?: string;
-		claimUrl?: string;
-		expiresAt?: string;
-		exampleId?: string;
-		waspAbsRoot?: string;
-		databaseUrl?: string;
-		databaseClaimUrl?: string;
-		databaseMode?: string;
-		databaseMocked?: boolean;
-		serverMode?: string;
-		serverMocked?: boolean;
-	};
-	// SAFETY: last stdout line is JSON from the ship subprocess.
-	const parsed: OpenSaasShipLine | null = line
-		? (JSON.parse(line) as OpenSaasShipLine)
-		: null;
-	if (
-		child.code !== 0 ||
-		!parsed?.ok ||
-		!parsed.clientUrl ||
-		!parsed.claimUrl
-	) {
-		throw new Error(
-			parsed?.error ||
-				child.stderr.trim() ||
-				child.stdout.trim() ||
-				"OpenSaaS Temporary Accounts deploy failed",
-		);
-	}
-	return {
-		clientUrl: parsed.clientUrl,
-		serverUrl: parsed.serverUrl ?? parsed.clientUrl,
-		claimUrl: parsed.claimUrl,
-		expiresAt:
-			parsed.expiresAt ?? new Date(Date.now() + 3_600_000).toISOString(),
-		exampleId: parsed.exampleId ?? "opensaas",
-		waspAbsRoot: parsed.waspAbsRoot ?? root,
-		databaseUrl: parsed.databaseUrl,
-		databaseClaimUrl: parsed.databaseClaimUrl,
-		databaseMode: parsed.databaseMode,
-		databaseMocked: parsed.databaseMocked,
-		serverMode: parsed.serverMode,
-		serverMocked: parsed.serverMocked,
-	};
 }
 
 function temporaryStationRequestHandler(): Connect.NextHandleFunction {
@@ -433,8 +310,6 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 				service: "hobo-temporary-station-api",
 				temporaryAccounts: true,
 				sameOrigin: true,
-				opensaas: true,
-				swaghaus: true,
 			});
 			return;
 		}
@@ -470,205 +345,6 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 				json(res, 502, {
 					ok: false,
 					error: error instanceof Error ? error.message : String(error),
-				});
-			}
-			return;
-		}
-
-		if (anon?.kind === "opensaas" && req.method === "POST") {
-			// SAFETY: assertion required at this I/O boundary.
-			const body = await readJsonBody(req);
-			const requestedStationId = jsonStringField(body, "stationId");
-			const stationId =
-				requestedStationId && requestedStationId.length > 0
-					? requestedStationId.slice(0, 128)
-					: `station:anon:${crypto.randomUUID()}`;
-			try {
-				const shipped = await shipOpenSaasSameOrigin({
-					providerId: anon.providerId,
-					stationId,
-					origin: requestOrigin(req),
-					basePath: "/HoBo",
-				});
-				json(res, 200, {
-					ok: true,
-					exampleId: shipped.exampleId,
-					clientUrl: shipped.clientUrl,
-					serverUrl: shipped.serverUrl,
-					claimUrl: shipped.claimUrl,
-					expiresAt: shipped.expiresAt,
-					anonymous: true,
-					temporary: true,
-					hostKind: shipped.hostKind,
-					providerId: shipped.providerId,
-				});
-			} catch (error) {
-				json(res, 502, {
-					ok: false,
-					error: error instanceof Error ? error.message : String(error),
-					remediation:
-						"Same-origin OpenSaaS ship failed. Build examples/wasp-opensaas client first.",
-				});
-			}
-			return;
-		}
-
-		if (cf === "opensaas" && req.method === "POST") {
-			const body = await readJsonBody(req);
-			const rootValue = isJsonObject(body) ? body.root : undefined;
-			const root =
-				Object.prototype.toString.call(rootValue) === "[object String]"
-					? rootValue.trim()
-					: "";
-			if (!root) {
-				json(res, 400, {
-					ok: false,
-					error: "root required",
-					remediation:
-						"Pass Bindle waspApp(root) — Temporary Accounts runs wasp in that directory.",
-				});
-				return;
-			}
-			try {
-				const { waspRootFromAnnotations } = await import("@hobo/bindles-wasp");
-				type BindleWebModule = {
-					resources: {
-						web?: {
-							annotations: readonly {
-								provider: string;
-								option: string;
-								config: JsonObject;
-							}[];
-						};
-					};
-				};
-				// SAFETY: OpenSaaS Bindle default export is loaded from the examples tree.
-				const bindle = (
-					await import("../../../examples/try-site/apps/opensaas/app.ts")
-				).default as BindleWebModule;
-				const expectedRoot = waspRootFromAnnotations(
-					bindle.resources.web?.annotations ?? [],
-				);
-				if (root !== expectedRoot) {
-					json(res, 400, {
-						ok: false,
-						error: `waspApp root mismatch (got ${root}, want ${expectedRoot})`,
-						remediation:
-							"Ship the Bindle waspApp(root) only — Temporary Accounts builds that Wasp tree.",
-					});
-					return;
-				}
-				const deployed = await runOpenSaasCfTemp(root);
-				json(res, 200, {
-					ok: true,
-					...deployed,
-					anonymous: true,
-					temporary: true,
-					root,
-				});
-			} catch (error) {
-				json(res, 502, {
-					ok: false,
-					error: error instanceof Error ? error.message : String(error),
-					remediation:
-						"OpenSaaS Temporary Accounts deploy failed. Ensure wasp CLI (^0.25) is installed and no permanent CLOUDFLARE_API_TOKEN is set.",
-				});
-			}
-			return;
-		}
-
-		if (cf === "swaghaus" && req.method === "POST") {
-			const body = await readJsonBody(req);
-			const rootValue = isJsonObject(body) ? body.root : undefined;
-			const root =
-				Object.prototype.toString.call(rootValue) === "[object String]"
-					? rootValue.trim()
-					: "";
-			if (!root) {
-				json(res, 400, {
-					ok: false,
-					error: "root required",
-					remediation:
-						"Pass Bindle convexApp(root) — Temporary Accounts deploys that Convex tree.",
-				});
-				return;
-			}
-			try {
-				const { convexRootFromAnnotations } = await import(
-					"@hobo/bindles-convex"
-				);
-				type BindleWebModule = {
-					resources: {
-						web?: {
-							annotations: readonly {
-								provider: string;
-								option: string;
-								config: JsonObject;
-							}[];
-						};
-					};
-				};
-				// SAFETY: swaghaus Bindle default export is loaded from the examples tree.
-				const bindle = (
-					await import("../../../examples/try-site/apps/swaghaus/app.ts")
-				).default as BindleWebModule;
-				const expectedRoot = convexRootFromAnnotations(
-					bindle.resources.web?.annotations ?? [],
-				);
-				if (root !== expectedRoot) {
-					json(res, 400, {
-						ok: false,
-						error: `convexApp root mismatch (got ${root}, want ${expectedRoot})`,
-						remediation:
-							"Ship the Bindle convexApp(root) only — Temporary Accounts builds that tree.",
-					});
-					return;
-				}
-				const { deploySwaghausTemporary } = await import(
-					"./deploy-swaghaus-temporary-lib.mts"
-				);
-				const rawSelfUrl = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
-				const selfHostIsLoopback =
-					/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:|\/|$)/iu.test(
-						rawSelfUrl,
-					);
-				const hadPublicSelfHost =
-					Boolean(rawSelfUrl) &&
-					Boolean(process.env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim()) &&
-					!selfHostIsLoopback;
-				const forceLiveAnon = process.env.HOBO_CONVEX_ANON_LIVE === "1";
-				// Default CI/dev: mock Temporary-shaped backend URL.
-				// Live anon self-host is fail-closed (no host under zero keys);
-				// HOBO_CONVEX_ANON_LIVE=1 surfaces that error instead of mocking.
-				if (
-					!process.env.HOBO_CONVEX_SWAGHAUS_MOCK &&
-					!hadPublicSelfHost &&
-					!forceLiveAnon
-				) {
-					process.env.HOBO_CONVEX_SWAGHAUS_MOCK = "1";
-				}
-				const deployed = await deploySwaghausTemporary({
-					root,
-					frontendPlacement: "remote-public",
-				});
-				json(res, 200, {
-					ok: true,
-					exampleId: deployed.exampleId,
-					clientUrl: deployed.clientUrl,
-					claimUrl: deployed.claimUrl,
-					expiresAt: deployed.expiresAt,
-					deploymentUrl: deployed.deploymentUrl,
-					mocked: deployed.mocked,
-					anonymous: true,
-					temporary: true,
-					root,
-				});
-			} catch (error) {
-				json(res, 502, {
-					ok: false,
-					error: error instanceof Error ? error.message : String(error),
-					remediation:
-						"Swaghaus ship failed. No anon Temporary host can run official Convex self-host under zero project API keys (Instanode: no anon containers; OpenPouch anon: 256MiB cgroup; CF Temporary Containers: 403). Do not add E2B_API_KEY. Use HOBO_CONVEX_SWAGHAUS_MOCK=1 for CI/Examples mock, HOBO_CONVEX_OCI_HOST=cloudflare (often 403), or HOBO_CONVEX_ALLOW_CLOUD=1. WorkOS still required for live AuthKit.",
 				});
 			}
 			return;

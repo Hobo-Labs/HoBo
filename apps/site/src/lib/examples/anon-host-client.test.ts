@@ -4,7 +4,6 @@ import {
 	isBlobUrl,
 	isHttpStationUrl,
 	provisionAnonStationViaSameOrigin,
-	shipOpenSaasViaSameOriginAnon,
 } from "./anon-host-client.js";
 
 describe("anon-host-client", () => {
@@ -80,35 +79,5 @@ describe("anon-host-client", () => {
 					),
 			}),
 		).rejects.toThrow(/blob/);
-	});
-
-	it("ships OpenSaaS via POST /api/anon/:provider/opensaas", async () => {
-		const result = await shipOpenSaasViaSameOriginAnon({
-			providerId: "netlify",
-			stationId: "s1",
-			pageUrl: "http://127.0.0.1:4321/HoBo/examples/",
-			fetchImpl: async (input) => {
-				expect(String(input)).toContain("/api/anon/netlify/opensaas");
-				return new Response(
-					JSON.stringify({
-						ok: true,
-						exampleId: "opensaas",
-						clientUrl:
-							"http://127.0.0.1:4321/HoBo/api/anon/host/netlify-opensaas-s1/",
-						serverUrl:
-							"http://127.0.0.1:4321/HoBo/api/anon/host/netlify-opensaas-s1/",
-						claimUrl:
-							"http://127.0.0.1:4321/HoBo/api/anon/host/netlify-opensaas-s1/#claim",
-						expiresAt: "2099-01-01T00:00:00.000Z",
-						anonymous: true,
-						temporary: true,
-						hostKind: "same-origin-agent",
-						providerId: "netlify",
-					}),
-					{ status: 200 },
-				);
-			},
-		});
-		expect(result.clientUrl).toContain("/api/anon/host/");
 	});
 });

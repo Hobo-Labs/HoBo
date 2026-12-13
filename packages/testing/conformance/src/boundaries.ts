@@ -251,11 +251,9 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/core/patterns",
 	"packages/core/registry",
 	"packages/economics/dispatcher",
-	"apps/rift",
 	"packages/core/sdk",
 	"packages/providers/iac/alchemy-rivet",
 	"packages/training/core",
-	"packages/ui/yard-world",
 	// ADR-0151 plane packages: present in the workspace since the capability
 	// profile/binding/claim tranche landed, but never registered here, so the
 	// boundary gate threw "unknown import source" on a clean tree.

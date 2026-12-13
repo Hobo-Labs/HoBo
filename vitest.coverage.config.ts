@@ -668,12 +668,6 @@ export default defineConfig({
 					functions: 82,
 					lines: 88,
 				},
-				"apps/rift/**": {
-					statements: 86,
-					branches: 82,
-					functions: 81,
-					lines: 88,
-				},
 				"packages/runtime/core/**": {
 					statements: 86,
 					branches: 78,
@@ -759,12 +753,6 @@ export default defineConfig({
 					branches: 82,
 					functions: 92,
 					lines: 89,
-				},
-				"packages/ui/yard-world/**": {
-					statements: 91,
-					branches: 81,
-					functions: 98,
-					lines: 93,
 				},
 				"packages/core/yards/**": {
 					statements: 83,

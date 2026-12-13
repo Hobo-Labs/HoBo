@@ -42,8 +42,6 @@ export interface CommandRunInput {
 		readonly anonymous: boolean;
 		readonly temporary: boolean;
 		readonly token: string | null;
-		readonly demo: boolean;
-		readonly demoSeed: string | null;
 		readonly region: string | null;
 		readonly budgetId?: string | null;
 		readonly whatIf?: boolean;

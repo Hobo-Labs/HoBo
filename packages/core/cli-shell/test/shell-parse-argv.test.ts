@@ -114,8 +114,6 @@ describe("verb-scoped flags", () => {
 		{ flag: "--token", value: true, verbs: ["claim"] },
 		{ flag: "--anonymous", value: false, verbs: ["up"] },
 		{ flag: "--temporary", value: false, verbs: ["up"] },
-		{ flag: "--demo", value: false, verbs: ["serve"] },
-		{ flag: "--demo-seed", value: true, verbs: ["serve"] },
 		{ flag: "--init", value: false, verbs: ["broker"] },
 		{ flag: "--offline", value: false, verbs: ["doctor"] },
 		{ flag: "--once", value: false, verbs: ["dev", "serve"] },

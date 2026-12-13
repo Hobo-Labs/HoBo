@@ -373,7 +373,7 @@ the generated output. The Pages happy path remains entirely static. Remote
 provider bootstrap is disabled unless a trusted out-of-browser executor is
 configured; provider credentials and claim material never enter the page.
 `scripts/test/build-browser-wit-componentize-integration.test.ts` runs this
-production build once `@hobo/bindles`, `@hobo/bindles-convex`, `@hobo/bindles-wasp` and
+production build once `@hobo/bindles` and
 `@hobo/runtime-core` are all built, because the `examples/try-site/apps/` sources
 import them.
 
@@ -408,13 +408,9 @@ Notes:
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
   (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
-  them through their built `dist/`. It nests the media catalogue under `media/`
-  in the same published tree rather than merging the two Astro builds, so its
-  `/HoBo/media` base must match that path.
-- OpenSaaS / Swaghaus (docker/CLI-backed) still ship via the optional local
-  bridge: `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions
-  webernetes/lakebed stations for the Pool.
+  them through their built `dist/`.
+- To provision webernetes/lakebed stations for the Pool, start the optional
+  local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
+  `/HoBo/examples/?bridge=http://127.0.0.1:8787`.
 
-
-Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including the media catalogue, shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
+Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.

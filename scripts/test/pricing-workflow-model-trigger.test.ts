@@ -231,6 +231,43 @@ it("routes Alchemy contract implementations to their integration gates without w
 	}
 });
 
+it("covers shared product changes without redundant or retired push filters", () => {
+	for (const name of [
+		"aws-emulator",
+		"cloudflare-container",
+		"cloudflare-workerd",
+		"pricing-ci",
+	]) {
+		const doc = workflowDocument(
+			readFileSync(`.github/workflows/${name}.yml`, "utf8"),
+		);
+		const patterns = asList(asObject(asObject(doc.on)?.push)?.paths)?.map(
+			asText,
+		);
+		assert.ok(
+			patterns?.every(
+				(pattern): pattern is string => typeof pattern === "string",
+			),
+		);
+		for (const path of [
+			"packages/core/kernel/src/index.ts",
+			"packages/core/control-plane/src/index.ts",
+			"packages/economics/broker/test/pricing-authorization.test.ts",
+		]) {
+			assert.ok(matchesAny(path, patterns), `${name}: ${path}`);
+		}
+		assert.ok(!matchesAny("media/package.json", patterns));
+		for (const glob of patterns.filter((pattern) => pattern.endsWith("/**"))) {
+			assert.ok(
+				!patterns.some(
+					(other) => other !== glob && other.startsWith(glob.slice(0, -2)),
+				),
+				`${name}: ${glob}`,
+			);
+		}
+	}
+});
+
 it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
@@ -1293,7 +1330,6 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"tools/schema-tools/package.json",
 			"examples/durable-agent/package.json",
 			"apps/site/package.json",
-			"media/package.json",
 			"external/ts-autocode",
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",

@@ -171,10 +171,17 @@ describe("release sparse cone requirements", () => {
 
 	it("hobo release contract cone covers OCI input pathspec directories", () => {
 		const required = releaseOciInputSparseCones();
-		expect(required).toEqual(
-			expect.arrayContaining(["apps", "examples", "media"]),
-		);
+		expect(required).toEqual(expect.arrayContaining(["apps", "examples"]));
 		expect(required).not.toContain("package.json");
+		for (const cones of [
+			hoboReleaseSparseCones(root),
+			hoboReleasePagesSparseCones(),
+			tsAutocodeReleaseSparseCones(),
+		]) {
+			expect(coneCoversPath(cones, "tools/pins/siblings.json")).toBe(true);
+			expect(cones).not.toContain("tools/pins");
+			expect(cones).not.toContain("media");
+		}
 		assertConeCoversPaths(
 			"hobo-release-oci-inputs",
 			hoboReleaseSparseCones(root),

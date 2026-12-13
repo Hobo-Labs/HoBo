@@ -47,8 +47,6 @@ export interface CliFlags {
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
 	readonly token: string | null;
-	readonly demo: boolean;
-	readonly demoSeed: string | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
@@ -115,8 +113,6 @@ export function parseArgv(
 		anonymous: false,
 		temporary: false,
 		token: null,
-		demo: false,
-		demoSeed: null,
 		region: null,
 		budgetId: null,
 		whatIf: false,
@@ -405,18 +401,6 @@ function parseOption(
 			if (verb === "dev") {
 				flags.serve = true;
 				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--demo":
-			if (verb === "serve") {
-				flags.demo = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--demo-seed":
-			if (verb === "serve") {
-				flags.demoSeed = takeValue(argv, index, token);
-				return index + 1;
 			}
 			throw unknownOption(token, verb);
 		case "--region":

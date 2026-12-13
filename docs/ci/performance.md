@@ -1032,7 +1032,7 @@ with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects 
 `test:scripts` gives the same file.
 
 `pnpm run test:changed` (`scripts/dev/test-selection.mts`) skips a selected test that sits inside a
-nested package directory that is not a pnpm workspace member, such as `examples/wasp-opensaas/app`,
+nested package directory that is not a pnpm workspace member,
 and lists it as `skip` in the plan. Such a package has its own manifest, Vitest config and
 dependencies, so the root `vitest.config.ts` cannot load its tests.
 

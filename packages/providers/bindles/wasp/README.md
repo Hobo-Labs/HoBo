@@ -110,19 +110,19 @@ import { discoverWaspEnv, waspApp } from "@hobo/bindles-wasp";
 
 const definition = bindle((b) => {
   const db = b.container({ image: "postgres:16-alpine" });
-  const web = b.web(waspApp("examples/wasp-opensaas/app")).dependsOn(db);
+  const web = b.web(waspApp("my-app")).dependsOn(db);
   return { db, web };
 });
 
-const discovered = await discoverWaspEnv(process.cwd(), "examples/wasp-opensaas/app");
+const discovered = await discoverWaspEnv(process.cwd(), "my-app");
 discovered.suggestedDeps;
 // [{ kind: "container", via: "b.container({ image }) …", keys: ["DATABASE_URL"] }, …]
 ```
 
 ## Tests
 
-Fully offline. `test/wasp-app.test.ts` reads the real
-`examples/wasp-opensaas/app` tree; `test/source-tree.contract.test.ts` replays
+Fully offline. `test/wasp-app.test.ts` creates a temporary project with
+empty example values. `test/source-tree.contract.test.ts` replays
 the pact through a faked `WaspSourceReader`.
 
 ```sh

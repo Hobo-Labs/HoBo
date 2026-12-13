@@ -148,10 +148,7 @@ frame 0 and a narrow-stance frame of `bo-walk.png` (frame 14, picked by
 measuring foot spread across all 36 frames rather than by eye). It is not *the*
 narrowest: by bottom-band width frame 11 is tighter at 56px against 14's 59px,
 and by foot-blob separation ten frames tie. Frame 14 is a legitimately neutral
-stance, and the final art derives from the generated stand in any case. The five sheets in `../bo-actions/` were
-deliberately **not** used: their character has the bindle on the wrong side, no
-feet, and a coarser fur silhouette, so they would have taught the generator the
-wrong Bo.
+stance, and the final art derives from the generated stand in any case.
 
 Those two frames went to Higgsfield `nano_banana_2` as image references. The
 pose came back on-model; **the blink did not** — the references were strong

@@ -137,7 +137,7 @@ describe("decidePagesDeploy", () => {
 	});
 
 	it.each([
-		"media/src/pages/index.astro",
+		"apps/site/src/pages/index.astro",
 		"docs/ci/performance.md",
 		"packages/core/kernel/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
@@ -972,15 +972,13 @@ describe("scheduled Pages release", () => {
 		);
 	});
 
-	it("assembles and checks the site, media catalogue, and browser runtime together", () => {
+	it("assembles and checks the site and browser runtime together", () => {
 		const tasks = readFileSync(join(root, ".mise/tasks/site.toml"), "utf8");
-		expect(tasks).toContain('depends = ["pages:astro", "pages:media"]');
+		expect(tasks).toContain('depends = ["pages:astro"]');
 		expect(tasks).toContain('depends = ["pages:verify-dist"]');
-		expect(scheduled).toContain('"media/index.html"');
+		expect(scheduled).toContain('"index.html"');
+		expect(scheduled).not.toContain('"media/index.html"');
 		expect(scheduled).toContain('"examples/runtime/manifest.json"');
-		expect(readFileSync(join(root, "media/astro.config.ts"), "utf8")).toContain(
-			'base: "/HoBo/media"',
-		);
 	});
 
 	it("lists its own script and library among the release paths", () => {

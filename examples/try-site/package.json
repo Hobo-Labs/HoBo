@@ -15,8 +15,6 @@
 		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/cloudflare": "2.0.0-beta.87",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/bindles-convex": "workspace:*",
-		"@hobo/bindles-wasp": "workspace:*",
 		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/cloud-browser-wasm": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
@@ -34,7 +32,6 @@
 		"@hobo/yard-cloudflare": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/example-convex-swaghaus": "workspace:*",
 		"@types/node": "^24.13.2",
 		"ws": "8.21.0"
 	}

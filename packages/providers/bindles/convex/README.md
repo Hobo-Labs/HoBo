@@ -16,11 +16,11 @@ import { convexApp, discoverConvexEnv } from "@hobo/bindles-convex";
 const definition = bindle((b) => {
   const backend = b.data();
   const auth = b.external({ endpoints: { workos: "https://api.workos.com" } });
-  const web = b.web(convexApp("examples/convex-swaghaus")).dependsOn(backend, auth);
+  const web = b.web(convexApp("my-app")).dependsOn(backend, auth);
   return { backend, auth, web };
 });
 
-const discovered = await discoverConvexEnv(repoRoot, "examples/convex-swaghaus");
+const discovered = await discoverConvexEnv(repoRoot, "my-app");
 ```
 
 ## What the discovery reports
@@ -100,5 +100,4 @@ reads a directory. Its records become durable through the deployment plane:
 pnpm --filter @hobo/bindles-convex run test
 ```
 
-Offline: the discovery lane probes this repo's own `examples/convex-swaghaus`
-tree, and nothing contacts Convex or WorkOS.
+Discovery tests read `test/fixtures/project/` locally. They make no requests to Convex or WorkOS.

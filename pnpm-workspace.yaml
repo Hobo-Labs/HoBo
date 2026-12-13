@@ -1,5 +1,4 @@
 packages:
-  - "media"
   - "packages/cd/*"
   - "packages/ci/*"
   - "packages/core/*"

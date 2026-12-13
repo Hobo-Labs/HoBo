@@ -58,7 +58,7 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
 | `packages/runtime/` | `browser` (`@hobo/runtime-browser`), `cloud-native` (`@hobo/runtime-cloud-native`), `componentize` (`@hobo/runtime-componentize`), `core` (`@hobo/runtime-core`), `local` (`@hobo/runtime-local`), `oci` (`@hobo/runtime-oci`), `wasm` (`@hobo/runtime-wasm`), `wit` (`@hobo/runtime-wit`) |
 | `packages/testing/` | `conformance` (`@hobo/testing-conformance`), `contract-harness` (`@hobo/testing-contract-harness`), `core` (`@hobo/testing-core`) |
 | `packages/training/` | `core` (`@hobo/training-core`), `evals` (`@hobo/training-evals`), `pipeline` (`@hobo/training-pipeline`) |
-| `packages/ui/` | `connect` (`@hobo/ui-connect`), `control-api` (`@hobo/ui-control-api`), `yard-world` (`@hobo/ui-yard-world`) |
+| `packages/ui/` | `connect` (`@hobo/ui-connect`), `control-api` (`@hobo/ui-control-api`) |
 | `packages/providers/agents/` | `acp` (`@hobo/agents-acp`), `claude` (`@hobo/agents-claude`), `codex` (`@hobo/agents-codex`), `copilot` (`@hobo/agents-copilot`), `cursor` (`@hobo/agents-cursor`), `firecrawl` (`@hobo/agents-firecrawl`), `gemini` (`@hobo/agents-gemini`), `grok` (`@hobo/agents-grok`), `swe-shared` (`@hobo/agents-swe-shared`) |
 | `packages/providers/bindles/` | `convex` (`@hobo/bindles-convex`), `hono` (`@hobo/bindles-hono`), `wasp` (`@hobo/bindles-wasp`) |
 | `packages/providers/cd/` | `argocd` (`@hobo/cd-argocd`), `gitops` (`@hobo/cd-gitops`), `kube-fleet` (`@hobo/cd-kube-fleet`), `npm-signer` (`@hobo/cd-npm-signer`), `package-registries` (`@hobo/cd-package-registries`), `release` (`@hobo/cd-release`), `s3` (`@hobo/cd-s3`), `sources` (`@hobo/cd-source-adapters`), `vercel` (`@hobo/cd-vercel`) |
@@ -73,7 +73,7 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
 | `packages/providers/runtime/` | `celld` (`@hobo/runtime-celld`), `connectivity` (`@hobo/fleet-connectivity`), `dapr` (`@hobo/runtime-dapr`), `effect-cluster` (`@hobo/runtime-effect-cluster`), `rivet` (`@hobo/runtime-rivet`) |
 | `packages/providers/secrets/` | `1password` (`@hobo/secrets-1password`), `bitwarden` (`@hobo/secrets-bitwarden`), `camp` (`@hobo/secrets-camp`), `claim-adapters` (`@hobo/secrets-claim-adapters`), `doppler` (`@hobo/secrets-doppler`), `infisical` (`@hobo/secrets-infisical`), `locators` (`@hobo/secrets-locators`), `openbao` (`@hobo/secrets-openbao`), `opensesame` (`@hobo/secrets-opensesame`) |
 | `packages/providers/training/` | `agentv` (`@hobo/training-agentv`), `ax` (`@hobo/training-ax`) |
-| `apps/` | `cd` (`@hobo/cd`), `ci-dashboard` (`@hobo/ci-dashboard`), `ci` (`@hobo/ci`), `cli` (`@hobo/cli`), `relay` (`@hobo/relay`), `rift` (`@hobo/rift`) |
+| `apps/` | `cd` (`@hobo/cd`), `ci-dashboard` (`@hobo/ci-dashboard`), `ci` (`@hobo/ci`), `cli` (`@hobo/cli`), `relay` (`@hobo/relay`) |
 | `tools/` | `agent-skills` (`@hobo/agent-skills`), `ci-guard` (`@hobo/ci-guard`), `fuzz` (`@hobo/fuzz`), `manifest-round-trip` (`@hobo/manifest-round-trip`), `redaction-test-harness` (`@hobo/redaction-test-harness`), `schema-tools` (`@hobo/schema-tools`), `stage-gate` (`@hobo/stage-gate`) |
 
 ## Namespace Rules

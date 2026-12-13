@@ -3,13 +3,10 @@ import { describe, expect, it } from "vitest";
 import { parseArgv } from "../src/index.js";
 
 describe("serve control flags", () => {
-	it("parses --demo, --demo-seed, --port and --host for the serve verb", () => {
+	it("parses --port and --host for the serve verb", () => {
 		const request = parseArgv([
 			"serve",
 			"control",
-			"--demo",
-			"--demo-seed",
-			"7",
 			"--port",
 			"9999",
 			"--host",
@@ -17,8 +14,6 @@ describe("serve control flags", () => {
 		]);
 		expect(request.verb).toBe("serve");
 		expect(request.args).toEqual(["control"]);
-		expect(request.flags.demo).toBe(true);
-		expect(request.flags.demoSeed).toBe("7");
 		expect(request.flags.port).toBe("9999");
 		expect(request.flags.host).toBe("0.0.0.0");
 	});
@@ -28,10 +23,13 @@ describe("serve control flags", () => {
 		expect(request.flags.home).toBe("/tmp/hobo-home");
 	});
 
-	it("defaults demo off", () => {
-		const request = parseArgv(["serve", "control"]);
-		expect(request.flags.demo).toBe(false);
-		expect(request.flags.demoSeed).toBeNull();
+	it("rejects the retired simulator flags", () => {
+		expect(() => parseArgv(["serve", "control", "--demo"])).toThrow(
+			/Unknown option/,
+		);
+		expect(() => parseArgv(["serve", "control", "--demo-seed", "7"])).toThrow(
+			/Unknown option/,
+		);
 	});
 
 	it("rejects --demo on other verbs so simulated data can never reach a deploy", () => {

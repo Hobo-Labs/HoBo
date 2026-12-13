@@ -1,7 +1,6 @@
 import {
 	isAnonSameOriginProvider,
 	provisionAnonStationViaSameOrigin,
-	shipOpenSaasViaSameOriginAnon,
 } from "./anon-host-client.js";
 import {
 	primitivesForExample,
@@ -23,12 +22,9 @@ import {
 import { provisionLakebedStationViaBroker } from "./lakebed-broker-client.js";
 import {
 	applyLocalBridgeUrlOverride,
-	createBridgeStationHost,
-	deployViaLocalBridge,
 	probeLocalBridge,
 	provisionStationViaLocalBridge,
 } from "./local-bridge-client.js";
-import { shipOpenSaasViaTemporaryAccounts } from "./opensaas-temporary-ship.js";
 import {
 	type BudgetPolicy,
 	type DeploymentRole,
@@ -58,7 +54,6 @@ import {
 	type StationRegistry,
 	saveStationRegistry,
 } from "./station-registry.js";
-import { shipSwaghausViaTemporaryAccounts } from "./swaghaus-temporary-ship.js";
 import {
 	TARGET_CAPABILITY_PACKS,
 	type TargetCapabilityPack,
@@ -91,9 +86,9 @@ export const HOST_SANDBOX_TOKENS = ["allow-scripts"] as const;
 
 export const SHIP_LOCKED_DEPLOY_LABEL = "Locked — deploy stations first";
 export const SHIP_GATE_PLAN_LINE = "Deploy at least one station in Pool first.";
-export const SHIP_RUNTIME_MISSING_LABEL = "Pick a local-bridge app";
+export const SHIP_RUNTIME_MISSING_LABEL = "Browser runtime unavailable";
 export const SHIP_RUNTIME_MISSING_LINE =
-	"Browser WIT runtime is not on this host (Pages omits ~12MB wasm). Pick OpenSaaS or Swaghaus, run `pnpm --filter @hobo/site run examples:bridge`, then reload with ?bridge=http://127.0.0.1:8787.";
+	"Browser WIT runtime unavailable. Run `pnpm --filter @hobo/site run examples:runtime` and start the development server.";
 
 export function shipStationsReady(stationCount: number): boolean {
 	return stationCount > 0;
@@ -144,21 +139,14 @@ export function poolDeployOutcome(
 
 export function preferShipExampleId(
 	catalog: readonly { readonly id: string; readonly deployKind: string }[],
-	witRuntimeReady: boolean | null,
+	_witRuntimeReady: boolean | null,
 ): string | undefined {
-	if (witRuntimeReady === false) {
-		return (
-			catalog.find((entry) => entry.deployKind === "local-bridge")?.id ??
-			catalog[0]?.id
-		);
-	}
 	return catalog[0]?.id;
 }
 
 const packsByTarget: Readonly<Record<string, TargetCapabilityPack>> =
 	TARGET_CAPABILITY_PACKS;
 
-let bridgeOnline = false;
 let witRuntimeReady: boolean | null = null;
 
 export async function bootExamplesConsole(): Promise<void> {
@@ -186,9 +174,6 @@ export async function bootExamplesConsole(): Promise<void> {
 	const [firstExample] = catalog;
 	if (!firstExample) throw new Error("Examples catalog is empty");
 
-	const health = await probeLocalBridge();
-	bridgeOnline = health.ok && health.docker;
-
 	const poolYards = firstExample.topology.yards;
 	let current = firstExample;
 	let registry = loadStationRegistry(storage, homeStationId);
@@ -205,7 +190,6 @@ export async function bootExamplesConsole(): Promise<void> {
 	);
 	let live: LiveHost[] = [];
 	let busy = false;
-	const revokeAnonymousStations = () => {};
 
 	const selectedAppSet = () =>
 		appSelectedId ? new Set([appSelectedId]) : new Set<string>();
@@ -434,8 +418,7 @@ export async function bootExamplesConsole(): Promise<void> {
 			const shipSlots = example
 				? resolveExampleStationPlan(example, registry.stations).provision.length
 				: 0;
-			const needsWit =
-				example !== undefined && example.deployKind !== "local-bridge";
+			const needsWit = example !== undefined;
 			const witMissing = needsWit && witRuntimeReady === false;
 			ui.deployApps.disabled =
 				busy || !appSelectedId || shipSlots === 0 || witMissing;
@@ -540,7 +523,6 @@ export async function bootExamplesConsole(): Promise<void> {
 		if (busy) return;
 		clearLive();
 		resetHostFrames(ui);
-		revokeAnonymousStations();
 		registry = emptyStationRegistry(registry.homeStationId);
 		appSelectedId = null;
 		persist();
@@ -570,7 +552,6 @@ export async function bootExamplesConsole(): Promise<void> {
 					`· policy-skip ${skipped.target.id}: ${skipped.detail}`,
 				);
 			}
-			revokeAnonymousStations();
 			const createdAt = new Date().toISOString();
 			const nextStations: DeployedStation[] = [];
 			const failedTargetIds: string[] = [];
@@ -812,19 +793,14 @@ export async function bootExamplesConsole(): Promise<void> {
 		try {
 			const example = catalog.find((entry) => entry.id === appSelectedId);
 			if (!example) throw new Error("Selected app missing from catalog");
-			if (
-				example.deployKind !== "local-bridge" &&
-				!(await browserWitRuntimeAvailable(`${base}examples/runtime`))
-			) {
+			if (!(await browserWitRuntimeAvailable(`${base}examples/runtime`))) {
 				throw new Error(SHIP_RUNTIME_MISSING_LINE);
 			}
 			const plan = resolveExampleStationPlan(example, registry.stations);
 			await writeTerminal(
 				ui.terminal,
 				"command",
-				example.deployKind === "local-bridge"
-					? `$ local-bridge deploy --example ${example.id}`
-					: `$ browser-station invoke --example ${example.id}`,
+				`$ browser-station invoke --example ${example.id}`,
 			);
 			await writeTerminal(ui.terminal, "system", policyCommand(plan));
 			await writeTerminal(ui.terminal, "system", `→ ${plan.summary}`);
@@ -854,191 +830,43 @@ export async function bootExamplesConsole(): Promise<void> {
 					);
 					const hostStationId = `${station.id}:${example.id}`;
 					let runtime: StationHostRuntime;
-					let hostClaimUrl: string | undefined = station.claimUrl;
-					const frame = createHostFrame(
-						`${example.title} on ${pack.label}`,
-						example.deployKind === "local-bridge"
-							? [
-									"allow-scripts",
-									"allow-same-origin",
-									"allow-forms",
-									"allow-popups",
-								]
-							: [...HOST_SANDBOX_TOKENS],
-					);
+					const hostClaimUrl: string | undefined = station.claimUrl;
+					const frame = createHostFrame(`${example.title} on ${pack.label}`, [
+						...HOST_SANDBOX_TOKENS,
+					]);
 					ui.junctionNote.before(frame);
 
-					if (example.deployKind === "local-bridge") {
-						const containers = example.bindleContainers;
-						const webApp = example.bindleWebApp;
-						const isWaspWebApp = webApp?.framework === "wasp";
-						const isConvexWebApp = webApp?.framework === "convex";
-						if (containers.length === 0 && !isWaspWebApp && !isConvexWebApp) {
-							throw new Error(
-								`${example.id}: Bindle declares neither b.web(waspApp|convexApp(...)) nor b.container({ image }) — refuse example-id side channel`,
-							);
-						}
-						const cloudflareTemporary =
-							target.id === "cloudflare" && (isWaspWebApp || isConvexWebApp);
-						const sameOriginAnon =
-							isWaspWebApp && isAnonSameOriginProvider(target.id);
-						if (cloudflareTemporary && isConvexWebApp) {
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ convexApp(${webApp.root}) → Temporary Accounts (convex deploy in that root)`,
-							);
-							const deployed = await shipSwaghausViaTemporaryAccounts({
-								stationId: hostStationId,
-								pageUrl: window.location.href,
-								basePath: base,
-								root: webApp.root,
-							});
-							runtime = createBridgeStationHost(deployed.clientUrl);
-							hostClaimUrl = deployed.claimUrl;
-							frame.src = runtime.url;
-							frame.hidden = false;
-							await writeTerminal(
-								ui.terminal,
-								"success",
-								`✓ ${example.title} · ${pack.label} · ${deployed.clientUrl}`,
-							);
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ claimUrl ${deployed.claimUrl} (expires ${deployed.expiresAt})${deployed.mocked ? " · mock" : ""}`,
-							);
-						} else if (cloudflareTemporary && isWaspWebApp) {
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ waspApp(${webApp.root}) → Temporary Accounts + Neon claimable db (zero keys)`,
-							);
-							const deployed = await shipOpenSaasViaTemporaryAccounts({
-								stationId: hostStationId,
-								pageUrl: window.location.href,
-								basePath: base,
-								root: webApp.root,
-							});
-							runtime = createBridgeStationHost(deployed.clientUrl);
-							hostClaimUrl = deployed.claimUrl;
-							frame.src = runtime.url;
-							frame.hidden = false;
-							await writeTerminal(
-								ui.terminal,
-								"success",
-								`✓ ${example.title} · ${pack.label} · ${deployed.clientUrl}`,
-							);
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ claimUrl ${deployed.claimUrl} (expires ${deployed.expiresAt}) · db=${deployed.databaseMode}${deployed.databaseMocked ? " (mock)" : ""} · server=${deployed.serverMode}${deployed.serverMocked ? " (mock)" : ""} ${deployed.serverUrl} · dbClaim ${deployed.databaseClaimUrl}`,
-							);
-						} else if (sameOriginAnon) {
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ waspApp(${webApp.root}) → same-origin agent host target=${target.id}`,
-							);
-							const deployed = await shipOpenSaasViaSameOriginAnon({
-								providerId: target.id,
-								stationId: hostStationId,
-								pageUrl: window.location.href,
-								basePath: base,
-							});
-							runtime = createBridgeStationHost(deployed.clientUrl);
-							hostClaimUrl = deployed.claimUrl;
-							frame.src = runtime.url;
-							frame.hidden = false;
-							await writeTerminal(
-								ui.terminal,
-								"success",
-								`✓ ${example.title} · ${pack.label} · ${deployed.clientUrl}`,
-							);
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ claimUrl ${deployed.claimUrl} (expires ${deployed.expiresAt}) · hostKind=${deployed.hostKind}`,
-							);
-						} else if (isConvexWebApp) {
-							throw new Error(
-								`${example.id}: Convex swaghaus Temporary self-host of official Convex OCI/binary is fail-closed under zero project API keys (see examples/convex-swaghaus/HOBO.md). Use Cloudflare Temporary ship path or HOBO_CONVEX_SWAGHAUS_MOCK=1.`,
-							);
-						} else {
-							const health = await probeLocalBridge();
-							bridgeOnline = health.ok;
-							if (!bridgeOnline) {
-								throw new Error(
-									health.remediation ??
-										"Local bridge required for Wasp OpenSaaS ship. Run: pnpm --filter @hobo/site run examples:bridge",
-								);
-							}
-							const localDockerTarget =
-								target.id === "webernetes" || target.id === "lakebed";
-							if (localDockerTarget && !health.docker) {
-								throw new Error(
-									"Docker required for Webernetes/Lakebed Wasp OpenSaaS realization (Postgres OCI + wasp build). Install Docker or ship via Cloudflare Temporary Accounts.",
-								);
-							}
-							if (!isWaspWebApp) {
-								throw new Error(
-									`${example.id}: local bridge ship requires b.web(waspApp(root)) — container-only Bindles are not enough`,
-								);
-							}
-							await writeTerminal(
-								ui.terminal,
-								"system",
-								`→ bridge deploy waspApp(${webApp.root}) db=${containers.find((c) => c.name === "db")?.image ?? "external/camp"} target=${target.id}`,
-							);
-							const deployed = await deployViaLocalBridge({
-								exampleId: example.id,
-								stationId: hostStationId,
-								targetId: target.id,
-								bindleWebApp: webApp,
-								bindleContainers: containers,
-							});
-							runtime = createBridgeStationHost(deployed.clientUrl);
-							frame.src = runtime.url;
-							frame.hidden = false;
-							await writeTerminal(
-								ui.terminal,
-								"success",
-								`✓ ${example.title} · ${pack.label} · ${deployed.clientUrl}`,
-							);
-						}
-					} else {
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ browser station WIT guest example=${example.id} station=${station.id}`,
-						);
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ component-local bindings: ${example.needs.join(", ")} · derived guest from Bindle web entrypoint`,
-						);
-						runtime = await createBrowserWitStationHost({
-							assetBaseUrl: `${base}examples/runtime`,
-							exampleId: example.id,
-							title: example.title,
-							ui: example.ui,
-							stationId: hostStationId,
-							targetLabel: `${pack.label} · ${pack.environment}`,
-							runtime: example.runtime,
-						});
-						try {
-							await waitForStation(frame, hostStationId, runtime.url);
-						} catch (error) {
-							frame.remove();
-							runtime.revoke();
-							throw error;
-						}
-						await writeTerminal(
-							ui.terminal,
-							"success",
-							`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
-						);
+					await writeTerminal(
+						ui.terminal,
+						"system",
+						`→ browser station WIT guest example=${example.id} station=${station.id}`,
+					);
+					await writeTerminal(
+						ui.terminal,
+						"system",
+						`→ component-local bindings: ${example.needs.join(", ")} · derived guest from Bindle web entrypoint`,
+					);
+					runtime = await createBrowserWitStationHost({
+						assetBaseUrl: `${base}examples/runtime`,
+						exampleId: example.id,
+						title: example.title,
+						ui: example.ui,
+						stationId: hostStationId,
+						targetLabel: `${pack.label} · ${pack.environment}`,
+						runtime: example.runtime,
+					});
+					try {
+						await waitForStation(frame, hostStationId, runtime.url);
+					} catch (error) {
+						frame.remove();
+						runtime.revoke();
+						throw error;
 					}
+					await writeTerminal(
+						ui.terminal,
+						"success",
+						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
+					);
 
 					const host: LiveHost = {
 						station,
@@ -1562,10 +1390,7 @@ function renderAppSelect(
 	for (const example of catalog) {
 		const option = document.createElement("option");
 		option.value = example.id;
-		option.textContent =
-			example.deployKind === "local-bridge"
-				? `${example.title} · Wasp bridge`
-				: example.title;
+		option.textContent = example.title;
 		option.selected = example.id === selectedId;
 		select.append(option);
 	}

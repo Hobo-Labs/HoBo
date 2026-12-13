@@ -79,28 +79,13 @@ runs/
 ref/
 *:Zone.Identifier
 
-# hobo-media build output
-media/dist/
-media/.astro/
-
-# Wasp OpenSaaS local build artifacts
-examples/wasp-opensaas/**/node_modules/
-examples/wasp-opensaas/**/.wasp/
-examples/wasp-opensaas/**/dist/
-examples/wasp-opensaas/**/package-lock.json
-examples/wasp-opensaas/**/.env.server
-examples/wasp-opensaas/**/.env.client
-# Template blog / Playwright e2e are not part of HoBo Examples Temporary Accounts path
-examples/wasp-opensaas/blog/
-examples/wasp-opensaas/e2e-tests/
-
 # Impeccable: machine-local consent + per-edit hook caches (merge-hostile).
 # Keep each surface's `.impeccable/design.json` tracked; ignore caches only.
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 **/.impeccable/hook.cache.json
 
-# Python bytecode (media/scripts, spriterrific runs)
+# Python bytecode
 __pycache__/
 packages/core/kernel/.stryker-tmp/
 # Stryker's JSON/HTML report output (written when --reporters includes json).
@@ -136,7 +121,6 @@ stryker-setup-*.js
 # `pnpm run plans:guard` refuses a plan anywhere else.
 /plans/
 /docs/plans/
-# An interrupted Control Yard capture must remain invalid until it is rerun.
 
 # Agent Plugins build outputs (pnpm run agent-plugin:build): the bundled MCP
 # server is tens of megabytes and regenerated from apps/cli sources.

@@ -1,25 +1,3 @@
-/**
- * Examples verification against the BUILT site — the deploy gate that was
- * missing.
- *
- * Every prior Examples check drove `astro dev`, whose Vite plugin serves the
- * same-origin temporary-station APIs — so "green locally" said nothing about
- * GitHub Pages, where none of those APIs exist. This script serves `dist/`
- * over plain static HTTP (exactly what Pages does) and walks the real visitor
- * flow:
- *
- *   1. catalog: /HoBo/examples/index.json parses and carries real Bindle source
- *   2. runtime: /HoBo/examples/runtime/manifest.json is present (the ~25MB WIT
- *      bundle ships — without it the two browser-wit apps are inert)
- *   3. pool: "Deploy stations" provisions the in-page browser-wasm station;
- *      remote yards fail per-target with remediation, never aborting the pool
- *   4. ship: hello-world loads onto the station and the WIT component answers
- *      (the station posts "ready" only after a real invoke round-trip)
- *
- * Usage:
- *
- * Exit code 0 = the deployed artifact works; non-zero = do not publish.
- */
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -27,8 +5,10 @@ import { extname, join, resolve } from "node:path";
 import { type Browser, chromium } from "playwright";
 
 const args = new Map<string, string>();
-for (let i = 2; i < process.argv.length; i += 2)
-	args.set(process.argv[i], process.argv[i + 1] ?? "");
+for (let i = 2; i < process.argv.length; i += 2) {
+	const flag = process.argv[i];
+	if (flag) args.set(flag, process.argv[i + 1] ?? "");
+}
 
 const DIST = resolve(args.get("--dist") ?? "dist");
 const PORT = Number(args.get("--port") ?? 0);
@@ -53,7 +33,7 @@ const TYPES: MimeByExt = {
 
 function serve(dist: string, port: number): Promise<http.Server> {
 	const server = http.createServer((req, res) => {
-		const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
+		const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
 		let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
 		if (path === "" || path.endsWith("/")) path += "index.html";
 		let file = join(dist, path);
@@ -99,7 +79,13 @@ const catalog = (await catalogRes.json()) as readonly {
 	source: string;
 	deployKind: string;
 }[];
-check("catalog: has entries", catalog.length >= 4, `${catalog.length} apps`);
+for (const id of ["hello-world", "todo-api"]) {
+	const entries = catalog.filter((entry) => entry.id === id);
+	check(
+		`catalog: ${id} ships once as a browser app`,
+		entries.length === 1 && entries[0]?.deployKind === "browser-wit",
+	);
+}
 check(
 	"catalog: hello-world ships real Bindle source",
 	catalog.some(
@@ -122,6 +108,7 @@ if (STRIPPED) {
 			assets: readonly string[];
 			assetDigests: Record<string, string>;
 		};
+		const priorFailures = failures.length;
 		for (const asset of manifest.assets) {
 			const res = await fetch(`${origin}/HoBo/examples/runtime/${asset}`, {
 				method: "HEAD",
@@ -129,7 +116,10 @@ if (STRIPPED) {
 			if (!res.ok)
 				check(`runtime: asset ${asset} ships`, false, `HTTP ${res.status}`);
 		}
-		check("runtime: all manifest assets ship", failures.length === 0);
+		check(
+			"runtime: all manifest assets ship",
+			manifest.assets.length > 0 && failures.length === priorFailures,
+		);
 	}
 
 	let browser: Browser | null = null;
