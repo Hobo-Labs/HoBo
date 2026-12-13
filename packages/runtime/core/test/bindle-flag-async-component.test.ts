@@ -78,7 +78,12 @@ console.log('async-flag-component-ok');
 		);
 		const { stdout } = await execute(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--import",
+				join(root, "../../../scripts/lib/ts-loader.mts"),
+				driver,
+			],
 			{ cwd: root, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("async-flag-component-ok");

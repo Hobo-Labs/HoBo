@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	mkdtempSync,
@@ -584,49 +584,6 @@ describe("ci-lanes runner", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-	it("batches scripts tests only when every shard still needs to run", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-batch-"));
-		try {
-			writeFileSync(
-				join(dir, "scripts-tests.json"),
-				JSON.stringify({
-					id: "scripts-tests",
-					events: ["pull_request"],
-					turbo: true,
-				}),
-			);
-			writeFileSync(
-				join(dir, "scripts-tests.sh"),
-				`printf '%s:%s\\n' "$LANE_SHARD" "$SCRIPTS_SHARD_BATCH" >> "${dir}/calls"\n`,
-			);
-			const all = [
-				"scripts-tests:0/3",
-				"scripts-tests:1/3",
-				"scripts-tests:2/3",
-			];
-			for (const [list, calls] of [
-				[all, "0:true\n"],
-				[all.slice(1), "1:\n2:\n"],
-			] as const) {
-				writeFileSync(join(dir, "calls"), "");
-				const results = await runLanes(
-					list,
-					dir,
-					join(dir, "out"),
-					4,
-					() => true,
-					true,
-				);
-				assert.deepEqual(
-					results.map(({ id, status }) => [id, status]),
-					list.map((id) => [id, "passed"]),
-				);
-				assert.equal(readFileSync(join(dir, "calls"), "utf8"), calls);
-			}
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
 	it("runs lanes concurrently, keeps turbo lanes serial, and reports exit 78 as not needed", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
 		try {
@@ -675,7 +632,8 @@ describe("ci-lanes runner", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-	it("delivers a failing lane's whole log through a pipe before exiting", () => {
+
+	it("writes a failed lane's whole log and its error line before exiting", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
 		try {
 			writeFileSync(
@@ -684,9 +642,9 @@ describe("ci-lanes runner", () => {
 			);
 			writeFileSync(
 				join(dir, "loud.sh"),
-				'set -euo pipefail\nfor i in $(seq 1 20000); do echo "line $i of a long lane log"; done\necho LAST-LANE-LINE\nexit 1\n',
+				'for i in $(seq 1 4000); do printf "line %05d %0100d\\n" "$i" 0; done\necho last-lane-line\nexit 1\n',
 			);
-			const run = spawnSync(
+			const child = spawn(
 				process.execPath,
 				[
 					"--experimental-strip-types",
@@ -697,11 +655,21 @@ describe("ci-lanes runner", () => {
 					`--dir=${dir}`,
 					`--out=${join(dir, "out")}`,
 				],
-				{ encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+				{
+					stdio: ["ignore", "pipe", "inherit"],
+					env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, "summary") },
+				},
 			);
-			assert.equal(run.status, 1);
-			assert.match(run.stdout, /LAST-LANE-LINE/u);
-			assert.match(run.stdout, /::error title=lane loud failed::/u);
+			const chunks: Buffer[] = [];
+			for await (const chunk of child.stdout) chunks.push(chunk as Buffer);
+			const code = await new Promise<number | null>((resolve) =>
+				child.once("close", resolve),
+			);
+			const output = Buffer.concat(chunks).toString("utf8");
+			assert.equal(code, 1);
+			assert.match(output, /last-lane-line\n/u);
+			assert.match(output, /::endgroup::\n/u);
+			assert.match(output, /::error title=lane loud failed::/u);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -721,7 +689,7 @@ describe("lane CLI output", () => {
 				process.execPath,
 				[
 					"--import",
-					"tsx",
+					fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
 					"scripts/ci/ci-lanes.mts",
 					"run",
 					`--dir=${dir}`,

@@ -1,5 +1,5 @@
 import { VerifyEmailForm } from "wasp/client/auth";
-import { Link as WaspRouterLink, routes } from "wasp/client/router";
+import { routes, Link as WaspRouterLink } from "wasp/client/router";
 import { AuthPageLayout } from "../AuthPageLayout";
 
 export function EmailVerificationPage() {

@@ -81,9 +81,7 @@ export async function provisionAnonStationViaSameOrigin(input: {
 }): Promise<AnonStationProvision> {
 	const pageUrl = input.pageUrl ?? currentLocationHref();
 	if (!pageUrl) {
-		throw new Error(
-			"Anon same-origin station needs a page URL (astro dev).",
-		);
+		throw new Error("Anon same-origin station needs a page URL (astro dev).");
 	}
 	const base = sameOriginAnonApiBase(pageUrl, input.basePath ?? "/HoBo/");
 	const fetchImpl = input.fetchImpl ?? fetch;
@@ -122,7 +120,11 @@ export async function provisionAnonStationViaSameOrigin(input: {
 			`Anon host returned non-HTTP stationUrl (${url}) for ${input.providerId}`,
 		);
 	}
-	if (!isJsonString(body.claimUrl) || !isJsonString(body.stationId) || !isJsonString(body.expiresAt)) {
+	if (
+		!isJsonString(body.claimUrl) ||
+		!isJsonString(body.stationId) ||
+		!isJsonString(body.expiresAt)
+	) {
 		throw new Error("Anon host response missing claimUrl");
 	}
 	return {

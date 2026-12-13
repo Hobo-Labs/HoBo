@@ -153,13 +153,17 @@ it.each([
 	{ run: { ...run, run_attempt: 2 } },
 	{ run: { ...run, status: "completed" } },
 	{ fail: true },
-])("fails closed for conflicting, ambiguous, changed, or unavailable evidence", async (options) => {
-	await expect(
-		createStrictGithubAssignmentLookup(apiFor(options), scope).lookupAssignment(
-			scope.runnerName,
-		),
-	).rejects.toThrow();
-});
+])(
+	"fails closed for conflicting, ambiguous, changed, or unavailable evidence",
+	async (options) => {
+		await expect(
+			createStrictGithubAssignmentLookup(
+				apiFor(options),
+				scope,
+			).lookupAssignment(scope.runnerName),
+		).rejects.toThrow();
+	},
+);
 it("returns no assignment when the only matching job is complete", async () => {
 	await expect(
 		createStrictGithubAssignmentLookup(

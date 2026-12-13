@@ -68,7 +68,7 @@ test("run-tests.ts preserves the canonical Vitest execution settings", () => {
 	expect(source).toContain("rootNodeTestFiles");
 	assert.deepEqual(nodeTestArguments(["example.test.ts"], 2), [
 		"--import",
-		"tsx",
+		path.resolve("scripts/lib/ts-loader.mts"),
 		"--test",
 		"--test-concurrency=2",
 		"example.test.ts",

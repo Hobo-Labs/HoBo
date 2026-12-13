@@ -1,11 +1,11 @@
-import { type File } from "wasp/entities";
+import type { File } from "wasp/entities";
 import { HttpError } from "wasp/server";
-import {
-  type AddFileToDb,
-  type CreateFileUploadUrl,
-  type DeleteFile,
-  type GetAllFilesByUser,
-  type GetDownloadFileSignedURL,
+import type {
+  AddFileToDb,
+  CreateFileUploadUrl,
+  DeleteFile,
+  GetAllFilesByUser,
+  GetDownloadFileSignedURL,
 } from "wasp/server/operations";
 
 import * as z from "zod";

@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { types as utilTypes } from "node:util";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

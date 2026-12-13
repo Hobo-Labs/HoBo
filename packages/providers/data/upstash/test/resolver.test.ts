@@ -241,24 +241,24 @@ describe("Upstash resolver shipped driver composition", () => {
 		).rejects.toThrow("intent changed");
 		expect(changed.transport.requests).toHaveLength(0);
 	});
-	it.each([
-		"native",
-		"custody",
-	] as const)("masks capability-bearing %s errors and never persists a partial public record", async (failure) => {
-		const ports = fixturePorts();
-		const built = await assemble(ports, fixtureVault(), {
-			failNative: failure === "native",
-			failCustody: failure === "custody",
-		});
-		const error = await rejectedPublicError(() =>
-			built.resolver.reconcile(request, unusedTransport),
-		);
-		expect(error.message).toContain("native capability details are private");
-		expect(error.message).not.toContain(built.nativeKey);
-		expect(error.stack).not.toContain(built.nativeKey);
-		expect(error.cause).toBeUndefined();
-		expect(ports.records.size).toBe(0);
-	});
+	it.each(["native", "custody"] as const)(
+		"masks capability-bearing %s errors and never persists a partial public record",
+		async (failure) => {
+			const ports = fixturePorts();
+			const built = await assemble(ports, fixtureVault(), {
+				failNative: failure === "native",
+				failCustody: failure === "custody",
+			});
+			const error = await rejectedPublicError(() =>
+				built.resolver.reconcile(request, unusedTransport),
+			);
+			expect(error.message).toContain("native capability details are private");
+			expect(error.message).not.toContain(built.nativeKey);
+			expect(error.stack).not.toContain(built.nativeKey);
+			expect(error.cause).toBeUndefined();
+			expect(ports.records.size).toBe(0);
+		},
+	);
 	it("refuses a native cache classified as public before issuing any HTTP request", () => {
 		const transport = createStubTransport({}),
 			store = createInMemoryIdempotencyStore();

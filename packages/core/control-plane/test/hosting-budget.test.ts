@@ -586,133 +586,133 @@ describe("budget-aware cloud hosting planning", () => {
 			expect(outcome.decision.rationale).toContain("budget not evaluated");
 		}
 	});
-	it.each([
-		"specificity",
-		"priority",
-	] as const)("discloses that unbudgeted catalog routing ranks %s before price", (field) => {
-		const intent = {
-			name: "app",
-			port: "compute",
-			require: [],
-			prefer: [],
-			negotiation: "require" as const,
-			deps: [],
-			objective: "min-cost",
-		};
-		const preferred = { ...definition("a", "10"), [field]: 2 };
-		const cheaper = definition("b", "1");
-		const outcome = matchResource(intent, registry([preferred, cheaper]));
-		expect(outcome.ok).toBe(true);
-		if (outcome.ok) {
-			expect(outcome.definition.id).toBe("a");
-			expect(outcome.decision.financialRouting).toEqual({
-				budgetEvaluation: "not-evaluated",
-				budgetReservation: "not-created",
-				pricingSource: "catalog",
-				rankingOrder: ["specificity", "priority", "price", "definition-id"],
-				unpricedCandidates: [],
-				unparseableCandidates: [],
-				costOptimumClaimed: false,
-			});
-			const event = matchDecided({
-				...outcome.decision,
-				deploymentId: "deployment",
-			});
-			expect(event.data).toMatchObject({
-				financialRouting: outcome.decision.financialRouting,
-			});
-			const mutable = {
-				...outcome.decision,
-				financialRouting: {
-					...outcome.decision.financialRouting,
-					rankingOrder: [
-						...outcome.decision.financialRouting.rankingOrder,
-					] as typeof outcome.decision.financialRouting.rankingOrder,
-					unpricedCandidates: [
-						...outcome.decision.financialRouting.unpricedCandidates,
-					],
-					unparseableCandidates: [
-						...outcome.decision.financialRouting.unparseableCandidates,
-					],
-				},
+	it.each(["specificity", "priority"] as const)(
+		"discloses that unbudgeted catalog routing ranks %s before price",
+		(field) => {
+			const intent = {
+				name: "app",
+				port: "compute",
+				require: [],
+				prefer: [],
+				negotiation: "require" as const,
+				deps: [],
+				objective: "min-cost",
 			};
-			const snapshot = matchDecided(mutable);
-			Reflect.set(
-				mutable.financialRouting,
-				"budgetEvaluation",
-				"eligibility-checked",
-			);
-			mutable.financialRouting.unpricedCandidates.push("late-change");
-			expect(snapshot.data).toMatchObject({
-				financialRouting: {
+			const preferred = { ...definition("a", "10"), [field]: 2 };
+			const cheaper = definition("b", "1");
+			const outcome = matchResource(intent, registry([preferred, cheaper]));
+			expect(outcome.ok).toBe(true);
+			if (outcome.ok) {
+				expect(outcome.definition.id).toBe("a");
+				expect(outcome.decision.financialRouting).toEqual({
 					budgetEvaluation: "not-evaluated",
+					budgetReservation: "not-created",
+					pricingSource: "catalog",
+					rankingOrder: ["specificity", "priority", "price", "definition-id"],
 					unpricedCandidates: [],
-				},
-			});
-			const invalid = {
-				...outcome.decision,
-				financialRouting: { ...outcome.decision.financialRouting },
-			};
-			Reflect.set(
-				invalid.financialRouting,
-				"budgetEvaluation",
-				"eligibility-checked",
-			);
-			expect(() => matchDecided(invalid)).toThrow(
-				"Invalid financial routing disclosure",
-			);
-			const extra = {
-				...outcome.decision,
-				financialRouting: { ...outcome.decision.financialRouting },
-			};
-			Reflect.set(extra.financialRouting, "unexpected", true);
-			expect(() => matchDecided(extra)).toThrow(
-				"Invalid financial routing disclosure",
-			);
-			for (const field of [
-				"unpricedCandidates",
-				"unparseableCandidates",
-			] as const) {
-				const sparse: string[] = [];
-				sparse.length = 1;
-				const invalidList = {
+					unparseableCandidates: [],
+					costOptimumClaimed: false,
+				});
+				const event = matchDecided({
+					...outcome.decision,
+					deploymentId: "deployment",
+				});
+				expect(event.data).toMatchObject({
+					financialRouting: outcome.decision.financialRouting,
+				});
+				const mutable = {
 					...outcome.decision,
 					financialRouting: {
 						...outcome.decision.financialRouting,
-						[field]: sparse,
+						rankingOrder: [
+							...outcome.decision.financialRouting.rankingOrder,
+						] as typeof outcome.decision.financialRouting.rankingOrder,
+						unpricedCandidates: [
+							...outcome.decision.financialRouting.unpricedCandidates,
+						],
+						unparseableCandidates: [
+							...outcome.decision.financialRouting.unparseableCandidates,
+						],
 					},
 				};
-				expect(() => matchDecided(invalidList)).toThrow(
+				const snapshot = matchDecided(mutable);
+				Reflect.set(
+					mutable.financialRouting,
+					"budgetEvaluation",
+					"eligibility-checked",
+				);
+				mutable.financialRouting.unpricedCandidates.push("late-change");
+				expect(snapshot.data).toMatchObject({
+					financialRouting: {
+						budgetEvaluation: "not-evaluated",
+						unpricedCandidates: [],
+					},
+				});
+				const invalid = {
+					...outcome.decision,
+					financialRouting: { ...outcome.decision.financialRouting },
+				};
+				Reflect.set(
+					invalid.financialRouting,
+					"budgetEvaluation",
+					"eligibility-checked",
+				);
+				expect(() => matchDecided(invalid)).toThrow(
 					"Invalid financial routing disclosure",
 				);
+				const extra = {
+					...outcome.decision,
+					financialRouting: { ...outcome.decision.financialRouting },
+				};
+				Reflect.set(extra.financialRouting, "unexpected", true);
+				expect(() => matchDecided(extra)).toThrow(
+					"Invalid financial routing disclosure",
+				);
+				for (const field of [
+					"unpricedCandidates",
+					"unparseableCandidates",
+				] as const) {
+					const sparse: string[] = [];
+					sparse.length = 1;
+					const invalidList = {
+						...outcome.decision,
+						financialRouting: {
+							...outcome.decision.financialRouting,
+							[field]: sparse,
+						},
+					};
+					expect(() => matchDecided(invalidList)).toThrow(
+						"Invalid financial routing disclosure",
+					);
+				}
+				const wire = create(MatchDecidedSchema, {
+					deploymentId: outcome.decision.deploymentId,
+					resource: outcome.decision.resource,
+					winner: outcome.decision.winner,
+					providerId: outcome.decision.providerId,
+					port: outcome.decision.port,
+					specificity: outcome.decision.specificity,
+					objective: outcome.decision.objective,
+					rationale: outcome.decision.rationale,
+					ranking: outcome.decision.ranking,
+					rejectedCandidates: outcome.decision.rejectedCandidates,
+					tie: outcome.decision.tie,
+					catalogContentHash: outcome.decision.catalogContentHash,
+					financialRouting: outcome.decision.financialRouting,
+				});
+				const decoded = fromJson(
+					MatchDecidedSchema,
+					toJson(MatchDecidedSchema, wire),
+				);
+				expect(decoded.financialRouting).toMatchObject(
+					outcome.decision.financialRouting,
+				);
+				expect(outcome.decision.rationale).toBe(
+					"specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",
+				);
 			}
-			const wire = create(MatchDecidedSchema, {
-				deploymentId: outcome.decision.deploymentId,
-				resource: outcome.decision.resource,
-				winner: outcome.decision.winner,
-				providerId: outcome.decision.providerId,
-				port: outcome.decision.port,
-				specificity: outcome.decision.specificity,
-				objective: outcome.decision.objective,
-				rationale: outcome.decision.rationale,
-				ranking: outcome.decision.ranking,
-				rejectedCandidates: outcome.decision.rejectedCandidates,
-				tie: outcome.decision.tie,
-				catalogContentHash: outcome.decision.catalogContentHash,
-				financialRouting: outcome.decision.financialRouting,
-			});
-			const decoded = fromJson(
-				MatchDecidedSchema,
-				toJson(MatchDecidedSchema, wire),
-			);
-			expect(decoded.financialRouting).toMatchObject(
-				outcome.decision.financialRouting,
-			);
-			expect(outcome.decision.rationale).toBe(
-				"specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",
-			);
-		}
-	});
+		},
+	);
 	it("discloses when a higher-specificity unpriced offer wins without budget evaluation", () => {
 		const intent = {
 			name: "app",
@@ -750,48 +750,48 @@ describe("budget-aware cloud hosting planning", () => {
 			);
 		}
 	});
-	it.each([
-		"specificity",
-		"priority",
-	] as const)("discloses budget eligibility and that hosted routing ranks %s before price", (field) => {
-		const intent = {
-			name: "app",
-			port: "compute",
-			require: [],
-			prefer: [],
-			negotiation: "require" as const,
-			deps: [],
-			objective: "min-cost",
-		};
-		const input = evidence();
-		input.quotes = [
-			quote("a", { rateMicros: 1000 }),
-			quote("b", { rateMicros: 100 }),
-		];
-		const preferred = { ...definition("a"), [field]: 2 };
-		const outcome = matchResource(
-			intent,
-			registry([preferred, definition("b")]),
-			undefined,
-			createHostingPlanningPass(input),
-		);
-		expect(outcome.ok).toBe(true);
-		if (outcome.ok) {
-			expect(outcome.definition.id).toBe("a");
-			expect(outcome.decision.financialRouting).toEqual({
-				budgetEvaluation: "eligibility-checked",
-				budgetReservation: "not-created",
-				pricingSource: "hosting-quote",
-				rankingOrder: ["specificity", "priority", "price", "definition-id"],
-				unpricedCandidates: [],
-				unparseableCandidates: [],
-				costOptimumClaimed: false,
-			});
-			expect(outcome.decision.rationale).toBe(
-				"bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id",
+	it.each(["specificity", "priority"] as const)(
+		"discloses budget eligibility and that hosted routing ranks %s before price",
+		(field) => {
+			const intent = {
+				name: "app",
+				port: "compute",
+				require: [],
+				prefer: [],
+				negotiation: "require" as const,
+				deps: [],
+				objective: "min-cost",
+			};
+			const input = evidence();
+			input.quotes = [
+				quote("a", { rateMicros: 1000 }),
+				quote("b", { rateMicros: 100 }),
+			];
+			const preferred = { ...definition("a"), [field]: 2 };
+			const outcome = matchResource(
+				intent,
+				registry([preferred, definition("b")]),
+				undefined,
+				createHostingPlanningPass(input),
 			);
-		}
-	});
+			expect(outcome.ok).toBe(true);
+			if (outcome.ok) {
+				expect(outcome.definition.id).toBe("a");
+				expect(outcome.decision.financialRouting).toEqual({
+					budgetEvaluation: "eligibility-checked",
+					budgetReservation: "not-created",
+					pricingSource: "hosting-quote",
+					rankingOrder: ["specificity", "priority", "price", "definition-id"],
+					unpricedCandidates: [],
+					unparseableCandidates: [],
+					costOptimumClaimed: false,
+				});
+				expect(outcome.decision.rationale).toBe(
+					"bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id",
+				);
+			}
+		},
+	);
 	it("does not rank an unverified zero placeholder ahead of a known price", () => {
 		const outcome = matchResource(
 			{

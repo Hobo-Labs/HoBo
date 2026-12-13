@@ -19,12 +19,12 @@ import {
 	assertTurboLockSidecarsPresent,
 	CI_RUNNER_BASE_DOCKERFILE,
 	CI_RUNNER_BUILD_SCRIPT,
-	CI_RUNNER_PLAYWRIGHT_CHROMIUM,
-	CI_RUNNER_PLAYWRIGHT_INSTALL_SCRIPT,
+	CI_RUNNER_CONTRACT,
 	CI_RUNNER_PREFLIGHT_NODE_ARGS,
 	CI_RUNNER_SYSTEM_PACKAGES,
 	type CommandRunner,
 	ciRunnerImageVersion,
+	ciRunnerPlaywrightVersion,
 	evaluateCiRunnerContract,
 	IMAGE_CONTRACT_COMMANDS,
 	JOB_SCOPED_MISE_TOOLS,
@@ -35,7 +35,6 @@ import {
 	MISE_TOML,
 	parseDockerHubDigestRef,
 	parseMiseToolNames,
-	playwrightHeadlessShellExecutables,
 	probeMiseTool,
 	REQUIRED_COMMANDS,
 	spawnCommand,
@@ -139,7 +138,8 @@ describe("ci-runner mise tool sync", () => {
 			run: (cmd, args) => {
 				calls.push({ cmd, args });
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return {
@@ -275,7 +275,8 @@ describe("ci-runner mise tool sync", () => {
 					installCalls.push(args);
 				}
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return { ok: true, out: "" };
@@ -326,7 +327,8 @@ describe("ci-runner mise tool sync", () => {
 					};
 				}
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					whichCalls.push(tool);
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
@@ -376,7 +378,8 @@ describe("ci-runner mise tool sync", () => {
 			run: (_cmd, args) => {
 				calls.push(args);
 				if (args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return { ok: true, out: "" };
@@ -608,7 +611,9 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 		expect(resolveCalls.map((call) => call.args[3])).toEqual(tools);
 		for (const call of resolveCalls) {
-			expect(call.args).toEqual(["--cd", root, "which", call.args[3]!]);
+			const tool = call.args[3];
+			expect(tool).toBeDefined();
+			expect(call.args).toEqual(["--cd", root, "which", tool]);
 		}
 		expect(
 			calls.filter((call) => call.cmd === "mise" && call.args[0] === "exec"),
@@ -629,46 +634,26 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 	});
 
-	it("bakes in the headless shell revision the installed Playwright resolves", () => {
+	it("bakes Chromium using the workspace's pinned Playwright CLI", () => {
 		const require = createRequire(join(root, "package.json"));
-		const playwrightCore = createRequire(require.resolve("playwright")).resolve(
-			"playwright-core/package.json",
+		const { version } = JSON.parse(
+			readFileSync(require.resolve("playwright/package.json"), "utf8"),
 		);
-		const manifest: {
-			browsers: { name: string; revision: string; browserVersion: string }[];
-		} = JSON.parse(
-			readFileSync(join(dirname(playwrightCore), "browsers.json"), "utf8"),
-		);
-		const shell = manifest.browsers.find(
-			(b) => b.name === "chromium-headless-shell",
-		);
-		expect(shell?.revision).toBe(CI_RUNNER_PLAYWRIGHT_CHROMIUM.revision);
-		expect(shell?.browserVersion).toBe(
-			CI_RUNNER_PLAYWRIGHT_CHROMIUM.browserVersion,
-		);
-
+		expect(ciRunnerPlaywrightVersion(root)).toBe(version);
 		const dockerfile = readFileSync(
 			join(root, CI_RUNNER_BASE_DOCKERFILE),
 			"utf8",
 		);
-		const pins = CI_RUNNER_PLAYWRIGHT_CHROMIUM;
 		expect(dockerfile).toContain(
-			`ARG PLAYWRIGHT_CHROMIUM_REVISION=${pins.revision}\n`,
+			"ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers\n",
 		);
 		expect(dockerfile).toContain(
-			`ARG PLAYWRIGHT_CHROMIUM_VERSION=${pins.browserVersion}\n`,
+			"COPY --chown=runner:runner base/playwright-browsers/ /opt/pw-browsers/",
 		);
-		expect(dockerfile).toContain(
-			`ARG PLAYWRIGHT_HEADLESS_SHELL_SHA256_X64=${pins.sha256.amd64}\n`,
+		const build = readFileSync(join(root, CI_RUNNER_BUILD_SCRIPT), "utf8");
+		expect(build).toContain(
+			'"playwright@${playwright_version}" install --only-shell chromium',
 		);
-		expect(dockerfile).toContain(
-			`ARG PLAYWRIGHT_HEADLESS_SHELL_SHA256_ARM64=${pins.sha256.arm64}\n`,
-		);
-		expect(dockerfile).toContain(
-			`ENV PLAYWRIGHT_BROWSERS_PATH=${pins.browsersPath}\n`,
-		);
-		expect(dockerfile).toContain("install-playwright-headless-shell.sh");
-		expect(dockerfile).not.toContain("--retry-all-errors");
 
 		const packages = readFileSync(join(root, CI_RUNNER_SYSTEM_PACKAGES), "utf8")
 			.split("\n")
@@ -698,13 +683,6 @@ describe("ci-runner image contract (repo manifests)", () => {
 		).toBe(true);
 		expect(shellCheck(true, "error while loading shared libraries")?.ok).toBe(
 			false,
-		);
-		const [x64, arm64] = playwrightHeadlessShellExecutables("/b");
-		expect(x64).toBe(
-			"/b/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell",
-		);
-		expect(arm64).toBe(
-			"/b/chromium_headless_shell-1234/chrome-linux/headless_shell",
 		);
 	});
 
@@ -769,7 +747,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 			MISE_TOML,
 			CI_RUNNER_SYSTEM_PACKAGES,
 			CI_RUNNER_BASE_DOCKERFILE,
-			CI_RUNNER_PLAYWRIGHT_INSTALL_SCRIPT,
+			CI_RUNNER_CONTRACT,
 			CI_RUNNER_BUILD_SCRIPT,
 		];
 		const copy = mkdtempSync(join(tmpdir(), "ci-runner-version-"));
@@ -778,6 +756,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 				mkdirSync(dirname(join(copy, rel)), { recursive: true });
 				copyFileSync(join(root, rel), join(copy, rel));
 			}
+			copyFileSync(join(root, "package.json"), join(copy, "package.json"));
 			const base = ciRunnerImageVersion(copy);
 			expect(base).toBe(ciRunnerImageVersion(root));
 			for (const rel of inputs) {
@@ -824,7 +803,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		).toBeGreaterThan(install);
 	});
 
-	it("preflight composite action does not depend on tsx", () => {
+	it("preflight composite action runs scripts on bare node", () => {
 		const action = readFileSync(
 			join(root, ".github/actions/ci-runner-preflight/action.yml"),
 			"utf8",
@@ -838,10 +817,29 @@ describe("ci-runner image contract (host smoke)", () => {
 		expect(action).toContain(
 			"node --experimental-strip-types scripts/ci/memory-env.mts",
 		);
-		expect(action).not.toContain("tsx");
+		expect(action).not.toContain("--import");
 	});
 
-	it("preflight runs with Node native TS only (no node_modules / tsx)", () => {
+	it("installs pinned sjq on every runner before the image contract check", () => {
+		const action = readFileSync(
+			join(root, ".github/actions/ci-runner-preflight/action.yml"),
+			"utf8",
+		);
+		const sjq = action.indexOf("Pinned sjq when the runner image lacks it");
+		const contract = action.indexOf(
+			"node --no-warnings scripts/ci/runner-preflight.mts",
+		);
+		expect(sjq).toBeGreaterThan(-1);
+		expect(contract).toBeGreaterThan(sjq);
+		const step = action.slice(sjq, action.indexOf("\n    - ", sjq + 1));
+		expect(step).toContain("install-pinned-sjq.sh");
+		expect(step).toContain('echo "$dest" >> "$GITHUB_PATH"');
+		expect(step).not.toMatch(/\bif:/u);
+		expect(action).not.toContain("Pinned sjq for a GitHub-hosted machine");
+		expect(action).not.toMatch(/if: runner\.environment == 'github-hosted'/u);
+	});
+
+	it("preflight runs with Node native TS only (no node_modules)", () => {
 		const result = spawnSync(process.execPath, CI_RUNNER_PREFLIGHT_NODE_ARGS, {
 			cwd: root,
 			env: {
@@ -864,11 +862,10 @@ describe("ci-runner image contract (host smoke)", () => {
 			encoding: "utf8",
 		});
 		const combined = `${result.stdout}\n${result.stderr}`;
-		expect(combined).not.toMatch(/ERR_MODULE_NOT_FOUND.*['"]tsx['"]/);
-		expect(combined).not.toContain("--import tsx");
+		expect(combined).not.toContain("ERR_MODULE_NOT_FOUND");
 	});
 
-	it("image version script runs without tsx", () => {
+	it("image version script runs on bare node", () => {
 		const result = spawnSync(
 			process.execPath,
 			["--no-warnings", "scripts/ci/runner-image-version.mts"],
@@ -885,7 +882,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		);
 		expect(result.status).toBe(0);
 		expect(result.stdout.trim()).toMatch(/^v[0-9a-f]{12}$/);
-		expect(`${result.stdout}${result.stderr}`).not.toContain("tsx");
+		expect(result.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
 	});
 });
 

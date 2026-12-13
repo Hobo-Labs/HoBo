@@ -597,82 +597,87 @@ describe("hosted asynchronous account control", () => {
 			404,
 		);
 	});
-	it.each([
-		"refs",
-		"events",
-		"public acknowledgment",
-		"PR policy",
-	])("does not treat a ready plan as connected when %s differs, and drains active leases", async (difference) => {
-		const t = setup();
-		const fixture = z
-			.object({
-				metadata: z.object({ consumerFixtures: z.object({ plan: z.json() }) }),
-			})
-			.parse(
-				JSON.parse(
-					readFileSync(
-						new URL(
-							"../contracts/onboarding-boundary.pact.json",
-							import.meta.url,
+	it.each(["refs", "events", "public acknowledgment", "PR policy"])(
+		"does not treat a ready plan as connected when %s differs, and drains active leases",
+		async (difference) => {
+			const t = setup();
+			const fixture = z
+				.object({
+					metadata: z.object({
+						consumerFixtures: z.object({ plan: z.json() }),
+					}),
+				})
+				.parse(
+					JSON.parse(
+						readFileSync(
+							new URL(
+								"../contracts/onboarding-boundary.pact.json",
+								import.meta.url,
+							),
+							"utf8",
 						),
-						"utf8",
 					),
-				),
+				);
+			const original = parseOnboardingPlan(
+				JSON.stringify(fixture.metadata.consumerFixtures.plan),
 			);
-		const original = parseOnboardingPlan(
-			JSON.stringify(fixture.metadata.consumerFixtures.plan),
-		);
-		const plan = {
-			...original,
-			accountId: "account-a",
-			installationId: 10,
-			repository: "org/repo",
-			repositoryId: 101,
-			dispatcherActorId: 123,
-			installBranch: "",
-			bridgeRef: "",
-			planDigest: "",
-		};
-		const hash = (value: string) =>
-			createHash("sha256").update(value).digest("hex");
-		const suffix = hash(toJsonString(OnboardingPlanSchema, plan)).slice(0, 20);
-		plan.installBranch = `hobo-ci-install-${suffix}`;
-		plan.bridgeRef = `hobo-ci-bridge-${suffix}`;
-		plan.planDigest = hash(toJsonString(OnboardingPlanSchema, plan));
-		const connection = t.h.configuration.connections[0];
-		const account = t.h.configuration.accounts[0];
-		if (!connection || !account) throw new Error("fixture");
-		connection.bridgeRef = plan.bridgeRef;
-		connection.bridgeWorkflow = plan.bridgeWorkflow;
-		connection.allowedEvents = ["push", "workflow_dispatch"];
-		connection.allowedRefs = [...plan.trustedRefs];
-		if (difference === "refs") connection.allowedRefs.push("refs/heads/other");
-		if (difference === "events") connection.allowedEvents.push("pull_request");
-		if (difference === "public acknowledgment")
-			connection.publicRepositoryAcknowledged = true;
-		if (difference === "PR policy") connection.allowAllPullRequests = true;
-		t.h.store.configure(t.h.configuration, 1, NOW);
-		expect(t.h.store.reserve(account, job(), NOW)).toBeDefined();
-		const id = "00000000-0000-4000-8000-000000000001";
-		t.h.store.putControlRecord(
-			`onboarding:${id}`,
-			"account-a",
-			toJsonString(
-				OnboardingOperationSchema,
-				create(OnboardingOperationSchema, { id, plan, status: "ready" }),
-			),
-			NOW,
-		);
-		const response = await t.request(
-			`/ci/accounts/self/repositories/${id}/connect`,
-			"POST",
-			"admin",
-			undefined,
-			2,
-		);
-		expect(response.status).toBe(409);
-		expect(await response.text()).toContain("drain active repository leases");
-	});
+			const plan = {
+				...original,
+				accountId: "account-a",
+				installationId: 10,
+				repository: "org/repo",
+				repositoryId: 101,
+				dispatcherActorId: 123,
+				installBranch: "",
+				bridgeRef: "",
+				planDigest: "",
+			};
+			const hash = (value: string) =>
+				createHash("sha256").update(value).digest("hex");
+			const suffix = hash(toJsonString(OnboardingPlanSchema, plan)).slice(
+				0,
+				20,
+			);
+			plan.installBranch = `hobo-ci-install-${suffix}`;
+			plan.bridgeRef = `hobo-ci-bridge-${suffix}`;
+			plan.planDigest = hash(toJsonString(OnboardingPlanSchema, plan));
+			const connection = t.h.configuration.connections[0];
+			const account = t.h.configuration.accounts[0];
+			if (!connection || !account) throw new Error("fixture");
+			connection.bridgeRef = plan.bridgeRef;
+			connection.bridgeWorkflow = plan.bridgeWorkflow;
+			connection.allowedEvents = ["push", "workflow_dispatch"];
+			connection.allowedRefs = [...plan.trustedRefs];
+			if (difference === "refs")
+				connection.allowedRefs.push("refs/heads/other");
+			if (difference === "events")
+				connection.allowedEvents.push("pull_request");
+			if (difference === "public acknowledgment")
+				connection.publicRepositoryAcknowledged = true;
+			if (difference === "PR policy") connection.allowAllPullRequests = true;
+			t.h.store.configure(t.h.configuration, 1, NOW);
+			expect(t.h.store.reserve(account, job(), NOW)).toBeDefined();
+			const id = "00000000-0000-4000-8000-000000000001";
+			t.h.store.putControlRecord(
+				`onboarding:${id}`,
+				"account-a",
+				toJsonString(
+					OnboardingOperationSchema,
+					create(OnboardingOperationSchema, { id, plan, status: "ready" }),
+				),
+				NOW,
+			);
+			const response = await t.request(
+				`/ci/accounts/self/repositories/${id}/connect`,
+				"POST",
+				"admin",
+				undefined,
+				2,
+			);
+			expect(response.status).toBe(409);
+			expect(await response.text()).toContain("drain active repository leases");
+		},
+	);
 	it("refuses to prepare an all-PR plan without an isolated host", async () => {
 		const t = setup();
 		const response = await t.request(
@@ -713,129 +718,136 @@ describe("hosted asynchronous account control", () => {
 		expect(githubRequest).not.toHaveBeenCalled();
 		expect(record).not.toHaveBeenCalled();
 	});
-	it.each([
-		"apply",
-		"connect",
-	])("refuses to %s an existing bridge plan after bridge execution is disabled", async (action) => {
-		const t = setup();
-		const fixture = z
-			.object({
-				metadata: z.object({ consumerFixtures: z.object({ plan: z.json() }) }),
-			})
-			.parse(
-				JSON.parse(
-					readFileSync(
-						new URL(
-							"../contracts/onboarding-boundary.pact.json",
-							import.meta.url,
+	it.each(["apply", "connect"])(
+		"refuses to %s an existing bridge plan after bridge execution is disabled",
+		async (action) => {
+			const t = setup();
+			const fixture = z
+				.object({
+					metadata: z.object({
+						consumerFixtures: z.object({ plan: z.json() }),
+					}),
+				})
+				.parse(
+					JSON.parse(
+						readFileSync(
+							new URL(
+								"../contracts/onboarding-boundary.pact.json",
+								import.meta.url,
+							),
+							"utf8",
 						),
-						"utf8",
 					),
-				),
+				);
+			const original = parseOnboardingPlan(
+				JSON.stringify(fixture.metadata.consumerFixtures.plan),
 			);
-		const original = parseOnboardingPlan(
-			JSON.stringify(fixture.metadata.consumerFixtures.plan),
-		);
-		const plan = {
-			...original,
-			accountId: "account-a",
-			installationId: 10,
-			repository: "org/repo",
-			repositoryId: 101,
-			dispatcherActorId: 123,
-			installBranch: "",
-			bridgeRef: "",
-			planDigest: "",
-		};
-		const hash = (value: string) =>
-			createHash("sha256").update(value).digest("hex");
-		const suffix = hash(toJsonString(OnboardingPlanSchema, plan)).slice(0, 20);
-		plan.installBranch = `hobo-ci-install-${suffix}`;
-		plan.bridgeRef = `hobo-ci-bridge-${suffix}`;
-		plan.planDigest = hash(toJsonString(OnboardingPlanSchema, plan));
-		const id = "00000000-0000-4000-8000-000000000001";
-		t.h.store.putControlRecord(
-			`onboarding:${id}`,
-			"account-a",
-			toJsonString(
-				OnboardingOperationSchema,
-				create(OnboardingOperationSchema, { id, plan, status: "planned" }),
-			),
-			NOW,
-		);
-		t.relay.options.denyUnisolated = true;
-		const githubRequest = vi.spyOn(t.github, "request");
-		const response = await t.request(
-			`/ci/accounts/self/repositories/${id}/${action}`,
-			"POST",
-			"admin",
-		);
-		expect(response.status).toBe(409);
-		expect(await response.text()).toContain("workflow bridge is unavailable");
-		expect(githubRequest).not.toHaveBeenCalled();
-		expect(t.h.store.controlRecord(`onboarding:${id}`)?.bodyJson).toContain(
-			'"status":"planned"',
-		);
-	});
-	it.each([
-		"apply",
-		"connect",
-	])("refuses %s of an all-PR plan after isolated host removal", async (action) => {
-		const t = setup();
-		const fixture = z
-			.object({
-				metadata: z.object({ consumerFixtures: z.object({ plan: z.json() }) }),
-			})
-			.parse(
-				JSON.parse(
-					readFileSync(
-						new URL(
-							"../contracts/onboarding-boundary.pact.json",
-							import.meta.url,
+			const plan = {
+				...original,
+				accountId: "account-a",
+				installationId: 10,
+				repository: "org/repo",
+				repositoryId: 101,
+				dispatcherActorId: 123,
+				installBranch: "",
+				bridgeRef: "",
+				planDigest: "",
+			};
+			const hash = (value: string) =>
+				createHash("sha256").update(value).digest("hex");
+			const suffix = hash(toJsonString(OnboardingPlanSchema, plan)).slice(
+				0,
+				20,
+			);
+			plan.installBranch = `hobo-ci-install-${suffix}`;
+			plan.bridgeRef = `hobo-ci-bridge-${suffix}`;
+			plan.planDigest = hash(toJsonString(OnboardingPlanSchema, plan));
+			const id = "00000000-0000-4000-8000-000000000001";
+			t.h.store.putControlRecord(
+				`onboarding:${id}`,
+				"account-a",
+				toJsonString(
+					OnboardingOperationSchema,
+					create(OnboardingOperationSchema, { id, plan, status: "planned" }),
+				),
+				NOW,
+			);
+			t.relay.options.denyUnisolated = true;
+			const githubRequest = vi.spyOn(t.github, "request");
+			const response = await t.request(
+				`/ci/accounts/self/repositories/${id}/${action}`,
+				"POST",
+				"admin",
+			);
+			expect(response.status).toBe(409);
+			expect(await response.text()).toContain("workflow bridge is unavailable");
+			expect(githubRequest).not.toHaveBeenCalled();
+			expect(t.h.store.controlRecord(`onboarding:${id}`)?.bodyJson).toContain(
+				'"status":"planned"',
+			);
+		},
+	);
+	it.each(["apply", "connect"])(
+		"refuses %s of an all-PR plan after isolated host removal",
+		async (action) => {
+			const t = setup();
+			const fixture = z
+				.object({
+					metadata: z.object({
+						consumerFixtures: z.object({ plan: z.json() }),
+					}),
+				})
+				.parse(
+					JSON.parse(
+						readFileSync(
+							new URL(
+								"../contracts/onboarding-boundary.pact.json",
+								import.meta.url,
+							),
+							"utf8",
 						),
-						"utf8",
 					),
-				),
+				);
+			const plan = parseOnboardingPlan(
+				JSON.stringify(fixture.metadata.consumerFixtures.plan),
 			);
-		const plan = parseOnboardingPlan(
-			JSON.stringify(fixture.metadata.consumerFixtures.plan),
-		);
-		const revised = {
-			...plan,
-			allowAllPullRequests: true,
-			installBranch: "",
-			bridgeRef: "",
-			planDigest: "",
-		};
-		const hash = (value: string) =>
-			createHash("sha256").update(value).digest("hex");
-		const suffix = hash(toJsonString(OnboardingPlanSchema, revised)).slice(
-			0,
-			20,
-		);
-		revised.installBranch = `hobo-ci-install-${suffix}`;
-		revised.bridgeRef = `hobo-ci-bridge-${suffix}`;
-		revised.planDigest = hash(toJsonString(OnboardingPlanSchema, revised));
-		const id = "00000000-0000-4000-8000-000000000001";
-		const operation = create(OnboardingOperationSchema, {
-			id,
-			plan: revised,
-			status: "planned",
-		});
-		t.h.store.putControlRecord(
-			`onboarding:${id}`,
-			"account-a",
-			toJsonString(OnboardingOperationSchema, operation),
-			NOW,
-		);
-		const response = await t.request(
-			`/ci/accounts/self/repositories/${id}/${action}`,
-			"POST",
-			"admin",
-		);
-		expect(response.status).toBe(409);
-		expect(t.h.api.violations).toEqual([]);
-	});
+			const revised = {
+				...plan,
+				allowAllPullRequests: true,
+				installBranch: "",
+				bridgeRef: "",
+				planDigest: "",
+			};
+			const hash = (value: string) =>
+				createHash("sha256").update(value).digest("hex");
+			const suffix = hash(toJsonString(OnboardingPlanSchema, revised)).slice(
+				0,
+				20,
+			);
+			revised.installBranch = `hobo-ci-install-${suffix}`;
+			revised.bridgeRef = `hobo-ci-bridge-${suffix}`;
+			revised.planDigest = hash(toJsonString(OnboardingPlanSchema, revised));
+			const id = "00000000-0000-4000-8000-000000000001";
+			const operation = create(OnboardingOperationSchema, {
+				id,
+				plan: revised,
+				status: "planned",
+			});
+			t.h.store.putControlRecord(
+				`onboarding:${id}`,
+				"account-a",
+				toJsonString(OnboardingOperationSchema, operation),
+				NOW,
+			);
+			const response = await t.request(
+				`/ci/accounts/self/repositories/${id}/${action}`,
+				"POST",
+				"admin",
+			);
+			expect(response.status).toBe(409);
+			expect(t.h.api.violations).toEqual([]);
+		},
+	);
 	it("fulfills each hosted control boundary interaction", async () => {
 		// SAFETY: This checked-in Pact fixture is validated by the interaction assertions below.
 		const pact = JSON.parse(

@@ -42,14 +42,14 @@ function DeclarationNotFoundMessage(name: string): RegExp {
 }
 
 describe("ResourcePlan and DeploymentPlan have one owner", () => {
-	it.each([
-		"ResourcePlan",
-		"DeploymentPlan",
-	])("cloud re-exports the %s authoring shape instead of declaring it", (name) => {
-		expect(() => declaredFields(PLAN_TYPES, name)).toThrow(
-			DeclarationNotFoundMessage(name),
-		);
-		expect(PLAN_TYPES).toContain(`${name}Authoring as ${name},`);
-		expect(MANIFEST_PLAN).toContain(`export interface ${name}Authoring`);
-	});
+	it.each(["ResourcePlan", "DeploymentPlan"])(
+		"cloud re-exports the %s authoring shape instead of declaring it",
+		(name) => {
+			expect(() => declaredFields(PLAN_TYPES, name)).toThrow(
+				DeclarationNotFoundMessage(name),
+			);
+			expect(PLAN_TYPES).toContain(`${name}Authoring as ${name},`);
+			expect(MANIFEST_PLAN).toContain(`export interface ${name}Authoring`);
+		},
+	);
 });

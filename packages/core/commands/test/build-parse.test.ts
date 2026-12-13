@@ -53,18 +53,14 @@ describe("parseServiceDeclaration", () => {
 		expect(() => parseServiceDeclaration(raw)).toThrow(BuildError);
 	});
 
-	it.each([
-		"",
-		"Api",
-		"1api",
-		"-api",
-		"api_v2",
-		"api.v2",
-	])("rejects the invalid service name %s", (name) => {
-		expect(() => parseServiceDeclaration({ name })).toThrow(
-			/Invalid service name/u,
-		);
-	});
+	it.each(["", "Api", "1api", "-api", "api_v2", "api.v2"])(
+		"rejects the invalid service name %s",
+		(name) => {
+			expect(() => parseServiceDeclaration({ name })).toThrow(
+				/Invalid service name/u,
+			);
+		},
+	);
 
 	it.each(["a", "api", "api-v2", "a1"])("accepts the name %s", (name) => {
 		expect(parseServiceDeclaration({ name }).name).toBe(name);
@@ -277,15 +273,14 @@ describe("build artifacts", () => {
 		).toThrow(/artifact must be an object/u);
 	});
 
-	it.each([
-		"",
-		"docker-image",
-		"wasm",
-	])("rejects the artifact kind %s", (kind) => {
-		expect(() =>
-			parseBuildManifest(manifest({ artifacts: [artifact({ kind })] })),
-		).toThrow(/Invalid artifact kind/u);
-	});
+	it.each(["", "docker-image", "wasm"])(
+		"rejects the artifact kind %s",
+		(kind) => {
+			expect(() =>
+				parseBuildManifest(manifest({ artifacts: [artifact({ kind })] })),
+			).toThrow(/Invalid artifact kind/u);
+		},
+	);
 
 	it.each([
 		"",

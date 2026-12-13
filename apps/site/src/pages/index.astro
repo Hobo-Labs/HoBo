@@ -1,7 +1,7 @@
 ---
 import { Code } from "astro:components";
-import Base from "../layouts/Base.astro";
 import TrailStage from "../components/TrailStage.astro";
+import Base from "../layouts/Base.astro";
 import { href } from "../lib/url";
 import "../styles/trail.css";
 
@@ -283,7 +283,7 @@ const hobits = ["tuck", "cog", "mags", "pip"];
 					</div>
 					<div class="grid stop-cards stop-cards-one">
 						<article class="card stop-card stop-card-wide" data-prop="rooftops">
-							<div class="table-wrap" tabindex="0" role="region" aria-label="How HoBo compares (scrollable table)">
+							<section class="table-wrap" aria-label="How HoBo compares (scrollable table)">
 								<table class="compare">
 									<thead>
 										<tr><th>Product</th><th>Cloud-agnostic</th><th>AI-native</th><th>Self-host</th></tr>
@@ -298,7 +298,7 @@ const hobits = ["tuck", "cog", "mags", "pip"];
 										<tr class="hobo-row"><th>HoBo</th><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
 									</tbody>
 								</table>
-							</div>
+							</section>
 							<p class="stop-foot"><strong>Only HoBo</strong> keeps re-evaluating placement after you deploy.</p>
 						</article>
 					</div>

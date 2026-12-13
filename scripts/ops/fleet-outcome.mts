@@ -371,7 +371,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		checks: [
 			"pnpm exec turbo run test --filter @hobo/cd-core --filter @hobo/cd-kube-fleet --filter @hobo/ui-yard-world",
 			"! git grep -nE 'function (mintDpopProof|verifyDpopProof|jwkThumbprint|importJwk)' -- packages/cd/core packages/providers/cd/kube-fleet",
-			"node --import tsx scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/ui/yard-world/ --under=packages/providers/ci/gh-actions/src/runner-",
+			"node scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/ui/yard-world/ --under=packages/providers/ci/gh-actions/src/runner-",
 		],
 		threshold:
 			"The existing agent and inventory tests pass on the adapter and mapper; neither package defines its own DPoP or JWK functions; fleet:vocabulary has no finding under packages/cd/core*, packages/ui/yard-world or the runner-host files",
@@ -520,7 +520,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 				"packages/fleet/core/test/agent/agent.test.ts",
 				"packages/fleet/core/test/client",
 			),
-			"node --import tsx packages/fleet/core/examples/demo.ts",
+			"node --import ./scripts/lib/ts-loader.mts packages/fleet/core/examples/demo.ts",
 		],
 		threshold:
 			"A lost refresh does not lock; trust changes only through acceptTrust; receipts survive a bus outage; the client's PACT tests write fleet-authority.pact.json; the demo prints one receipt per offer",
@@ -556,7 +556,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		checks: [
 			"pnpm exec turbo run test --filter @hobo/ci-core",
 			"test ! -d packages/ci/core/src/mesh",
-			"node --import tsx packages/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
+			"node --import ./scripts/lib/ts-loader.mts packages/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
 		],
 		threshold: "All pass; regenerating the two site pages leaves no diff",
 		assumptions: [],

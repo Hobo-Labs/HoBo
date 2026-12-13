@@ -88,7 +88,14 @@ console.log('operations-component-ok');
 		);
 		const { stdout } = await execute(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--import",
+				fileURLToPath(
+					new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+				),
+				driver,
+			],
 			{ cwd: root, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("operations-component-ok");

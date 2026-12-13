@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -18,8 +19,8 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [amount, budget, cap] = [Real("amount"), Real("budget"), Real("cap")];
-	const [budget_unlimited, cap_unlimited, is_quote, is_raw, valid_quote] = ["budget_unlimited", "cap_unlimited", "is_quote", "is_raw", "valid_quote"].map((s) => Bool(s));
+	const [amount, budget, cap] = [Real("amount"), Real("budget"), Real("cap")] as [SmtTerm, SmtTerm, SmtTerm];
+	const [budget_unlimited, cap_unlimited, is_quote, is_raw, valid_quote] = ["budget_unlimited", "cap_unlimited", "is_quote", "is_raw", "valid_quote"].map((s) => Bool(s)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const mutation = env("BROKER_QUOTE_PROOF_MUTATION");
 	const base = [ge(amount, 0), ge(budget, 0), ge(cap, 0), Not(And(is_quote, is_raw))];
 	const guard = And((mutation === "raw") ? true : Not(is_raw), (mutation === "quote") ? true : Implies(is_quote, valid_quote), (mutation === "cap") ? true : Or(cap_unlimited, le(amount, cap)), (mutation === "budget") ? true : Or(budget_unlimited, le(amount, budget)));

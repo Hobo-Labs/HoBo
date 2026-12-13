@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import * as path from "node:path";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -7,8 +9,6 @@ import {
 } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { randomUUID } from "crypto";
-import * as path from "path";
 import { env } from "wasp/server";
 import { MAX_FILE_SIZE_BYTES } from "./validation";
 
@@ -35,7 +35,7 @@ export const getUploadFileSignedURLFromS3 = async ({
 
   const { url: s3UploadUrl, fields: s3UploadFields } =
     await createPresignedPost(s3Client, {
-      Bucket: env.AWS_S3_FILES_BUCKET!,
+      Bucket: env.AWS_S3_FILES_BUCKET,
       Key: s3Key,
       Conditions: [["content-length-range", 0, MAX_FILE_SIZE_BYTES]],
       Fields: {

@@ -16,12 +16,8 @@
  *   cloudflare:  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID,
  *                CLOUDFLARE_ACCOUNT_ID, HOBO_STAGING_BACKEND_A/B,
  *                HOBO_STAGING_PROBE_URL
- *
- * Usage:
- *   node --import tsx scripts/staging-cutover-demo.mts --provider=simple
- *   node --import tsx scripts/staging-cutover-demo.mts --provider=vercel
  */
-import { foldBudgetSignals } from "../../packages/economics/broker/src/budget-signals.js";
+
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -41,6 +37,7 @@ import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "../../packages/core/stations/src/index.js";
+import { foldBudgetSignals } from "../../packages/economics/broker/src/budget-signals.js";
 import { decideCandidateDispatch } from "../../packages/economics/dispatcher/dist/dispatcher.js";
 import {
 	createCloudflareTrafficRouting,

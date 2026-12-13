@@ -372,8 +372,8 @@ describe("as the release workflow runs it", () => {
 
 	it("qualifies the exact scheduled main revision before production can run", () => {
 		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		expect(fabric).not.toMatch(/^  schedule:/mu);
-		expect(workflow.match(/^    - cron: .+$/gmu)).toEqual([
+		expect(fabric).not.toMatch(/^ {2}schedule:/mu);
+		expect(workflow.match(/^ {4}- cron: .+$/gmu)).toEqual([
 			'    - cron: "17 3 * * *"',
 		]);
 		expect(workflow).not.toContain("workflow_run");

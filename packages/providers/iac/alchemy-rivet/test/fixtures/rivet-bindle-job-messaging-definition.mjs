@@ -67,6 +67,22 @@ export const worker = createRivetJobActor({
 		process.stdout.write("rivet-bindle-job-executed\n");
 	},
 });
+export const reports = createRivetJobActor({
+	actorName: "reports",
+	semanticDigest: digest,
+	maxAttempts: 4,
+	maxInFlight: 2,
+	authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
+	verifyRun: () => true,
+	run: (_context, input) => {
+		if (
+			input.attemptId !== "attempt_1234567890123456" ||
+			input.payload[0] !== 9
+		)
+			throw new Error("incorrect report job delivery");
+		process.stdout.write("rivet-bindle-report-executed\n");
+	},
+});
 let queueClient;
 const queueHandle = () => {
 	queueClient ??= createClient({
@@ -91,13 +107,18 @@ const shop = bindle("shop", (b) => {
 		.job()
 		.with(sessionReplay({ enabled: false }))
 		.allow("submit");
+	const reports = b
+		.job()
+		.with(sessionReplay({ enabled: false }))
+		.allow("submit");
 	return {
 		orders,
 		jobs,
 		worker,
+		reports,
 		web: b[applicationKind]()
 			.with(sessionReplay({ enabled: false }))
-			.dependsOn(orders, jobs, worker),
+			.dependsOn(orders, jobs, worker, reports),
 	};
 });
 const binding = {
@@ -185,8 +206,26 @@ export const composition = createRivetBindleMessagingApplication({
 			maxInFlight: 2,
 			timeoutMs: 5000,
 		},
+		{
+			resourceName: "reports",
+			job: reports,
+			transport: {
+				submit: (input) => {
+					queueClient ??= createClient({
+						endpoint: process.env.RIVET_ENDPOINT,
+						token: testRivetToken,
+						disableMetadataLookup: true,
+					});
+					return queueClient.reports
+						.getOrCreate(["tenant-a", "reports"])
+						.submit(input);
+				},
+			},
+			maxInFlight: 2,
+			timeoutMs: 5000,
+		},
 	],
-	verifyJob: ({ job }) => job === worker,
+	verifyJob: ({ job }) => job === worker || job === reports,
 	now: Date.now,
 	verifyQueue: ({ queue: actor, port }) =>
 		actor === queue && port === transport,
@@ -220,8 +259,13 @@ export const composition = createRivetBindleMessagingApplication({
 				attemptId: "attempt_1234567890123456",
 				payload: new Uint8Array([7]),
 			});
+			const report = await jobs.job("reports").submit({
+				attemptId: "attempt_1234567890123456",
+				payload: new Uint8Array([9]),
+			});
 			return Response.json({
 				jobTag: submitted.tag,
+				reportTag: report.tag,
 				queueTag: enqueued.tag,
 				tag: result.tag,
 				messageId: result.tag === "committed" ? result.val.messageId : null,
@@ -236,6 +280,7 @@ export const registry = setup({
 		events: bus.actor,
 		jobs: queue.actor,
 		worker: worker.actor,
+		reports: reports.actor,
 	},
 	noWelcome: true,
 	startEngine: false,

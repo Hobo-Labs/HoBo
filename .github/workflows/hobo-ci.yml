@@ -69,11 +69,8 @@ jobs:
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}
-          tools: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
+          tools: ${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}
           install-toolchain: "false"
-        env:
-          HOBO_CI_JOB_TOOLS: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
       - name: Restore Turbo task results
         if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
@@ -105,14 +102,16 @@ jobs:
         if: github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
         env:
+          HOBO_CI_SCOPE_INSTALL: "true"
           HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
       - name: Restore hosted pnpm store
-        if: runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name != 'push' && runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/pnpm-store
       - name: Install dependencies
         id: install
         if: github.event_name != 'push' && runner.environment == 'github-hosted'
         env:
+          HOBO_CI_SCOPE_INSTALL: "true"
           HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
         run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
       - name: Check pull request or merge group
@@ -191,6 +190,52 @@ jobs:
         with:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+          cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
+
+  relay-lint-cache-seed:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+
+  lint-cache-seed:
+    name: Main build cache
+    needs: [relay-lint-cache-seed]
+    if: ${{ !cancelled() && needs.relay-lint-cache-seed.result == 'success' }}
+    runs-on: ${{ needs.relay-lint-cache-seed.outputs.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          browser: "false"
+          tools: all
+          install-toolchain: "false"
+      - name: Reuse the mounted dependency layer
+        if: runner.environment == 'self-hosted'
+        uses: $/.github/actions/deps-layer
+      - name: Restore hosted pnpm store
+        if: runner.environment == 'github-hosted'
+        uses: $/.github/actions/pnpm-store
+      - name: Install dependencies
+        if: runner.environment == 'github-hosted'
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
+      - name: Lint cache (Biome and anti-slop)
+        id: lint-cache
+        continue-on-error: true
+        timeout-minutes: 5
+        run: pnpm run lint:all
+      - name: Publish lint cache seed
+        if: always() && steps.lint-cache.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
 
   relay-validation-probe:
     needs: [validate]

@@ -51,40 +51,39 @@ async function resolve(
 }
 
 describe("Yard residual placement evidence", () => {
-	it.each([
-		"",
-		"unknown",
-		" UNKNOWN ",
-	])("canonicalizes unpriced unit %j for independent Yard work", (unit) => {
-		const item = definition("candidate", "1");
-		item.cost = {
-			sku: "",
-			unit,
-			marginalPrice: "1",
-			pricingStatus: "estimate",
-		};
-		const request = buildDeploymentRequestFromParts({
-			bindleName: "shop",
-			ownerTenantId: "tenant",
-			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
-			selectionMode: "compatible-or-generate",
-			resources: [{ resourceId: "api", port: "service", features: [] }],
-		});
-		const plan = prepareYardHostingWork({
-			request,
-			brokerId: "broker:test",
-			ownerTenantId: "tenant",
-			yardId: "yard:a",
-			providerId: LOCAL_HOST_PROVIDER_ID,
-			catalog: { catalogHash: "sha256:catalog", definitions: () => [item] },
-		});
-		if ("error" in plan) throw new Error(plan.error);
-		expect(plan.placements[0]).toMatchObject({
-			unit: "unknown",
-			pricingStatus: "unknown",
-			marginalPrice: "",
-		});
-	});
+	it.each(["", "unknown", " UNKNOWN "])(
+		"canonicalizes unpriced unit %j for independent Yard work",
+		(unit) => {
+			const item = definition("candidate", "1");
+			item.cost = {
+				sku: "",
+				unit,
+				marginalPrice: "1",
+				pricingStatus: "estimate",
+			};
+			const request = buildDeploymentRequestFromParts({
+				bindleName: "shop",
+				ownerTenantId: "tenant",
+				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+				selectionMode: "compatible-or-generate",
+				resources: [{ resourceId: "api", port: "service", features: [] }],
+			});
+			const plan = prepareYardHostingWork({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				yardId: "yard:a",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+				catalog: { catalogHash: "sha256:catalog", definitions: () => [item] },
+			});
+			if ("error" in plan) throw new Error(plan.error);
+			expect(plan.placements[0]).toMatchObject({
+				unit: "unknown",
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
+		},
+	);
 	it("serializes a local proof and states that no shared budget was evaluated", async () => {
 		const result = await resolve([definition("local", "1")]);
 		expect(result.outcome).toBe("resolved");

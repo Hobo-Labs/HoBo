@@ -11,38 +11,38 @@ import {
 } from "./fixtures.js";
 
 describe("source-side pricing actions", () => {
-	it.each([
-		"place",
-		"dispatch",
-	] as const)("refuses a %s candidate that removes an existing workload", (action) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			baseline: [workload("agreement-a", [usage("minute", "4", "minute")])],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		scenario.action = action;
-		const candidate = scenario.candidate[0];
-		if (!candidate) throw new Error("missing workload fixture");
-		candidate.direction = "remove";
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	it.each(["place", "dispatch"] as const)(
+		"refuses a %s candidate that removes an existing workload",
+		(action) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				baseline: [workload("agreement-a", [usage("minute", "4", "minute")])],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			scenario.action = action;
+			const candidate = scenario.candidate[0];
+			if (!candidate) throw new Error("missing workload fixture");
+			candidate.direction = "remove";
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
-	it.each([
-		"place",
-		"dispatch",
-	] as const)("refuses a %s scenario with source agreement references", (action) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		scenario.action = action;
-		scenario.sourceProviderAgreementIds = ["agreement-a"];
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	it.each(["place", "dispatch"] as const)(
+		"refuses a %s scenario with source agreement references",
+		(action) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			scenario.action = action;
+			scenario.sourceProviderAgreementIds = ["agreement-a"];
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
 	it("refuses rebalancing even when the supplied candidate only adds usage", () => {
 		const scenario = makeScenario({
@@ -128,30 +128,30 @@ describe("source-side pricing actions", () => {
 		});
 	});
 
-	it.each([
-		"migrate",
-		"cancel",
-	] as const)("refuses %s until cancellation and source-side costs can be rated completely", (action) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			baseline: [workload("agreement-a", [usage("minute", "4", "minute")])],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		const removed = scenario.candidate[0];
-		if (!removed) throw new Error("missing workload fixture");
-		removed.direction = "remove";
-		scenario.action = action;
-		scenario.sourceProviderAgreementIds = ["agreement-a"];
-		if (!scenario.options) throw new Error("missing options fixture");
-		scenario.options.allowCancellation = true;
-		const policy = scenario.state?.agreements[0]?.cancellation;
-		if (!policy) throw new Error("missing cancellation fixture");
-		policy.allowed = true;
-		policy.fee = create(MoneySchema, { decimal: "5", currency: "USD" });
-		rehashScenario(scenario);
+	it.each(["migrate", "cancel"] as const)(
+		"refuses %s until cancellation and source-side costs can be rated completely",
+		(action) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				baseline: [workload("agreement-a", [usage("minute", "4", "minute")])],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			const removed = scenario.candidate[0];
+			if (!removed) throw new Error("missing workload fixture");
+			removed.direction = "remove";
+			scenario.action = action;
+			scenario.sourceProviderAgreementIds = ["agreement-a"];
+			if (!scenario.options) throw new Error("missing options fixture");
+			scenario.options.allowCancellation = true;
+			const policy = scenario.state?.agreements[0]?.cancellation;
+			if (!policy) throw new Error("missing cancellation fixture");
+			policy.allowed = true;
+			policy.fee = create(MoneySchema, { decimal: "5", currency: "USD" });
+			rehashScenario(scenario);
 
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 });

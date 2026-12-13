@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
 import { readStdin } from "../lib/read-stdin.mts";
-import { affectedLanes } from "./affected-lanes.mts";
+import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
 
 export type JobScope =
 	| { readonly run: true; readonly reason: string }
@@ -33,6 +33,13 @@ export const CI_INPUTS: readonly RegExp[] = [
 	/^packages\/providers\/ci\/gh-actions\/deploy\/ci-runner\//,
 	/^scripts\/(lib\/ci-runner-contract|ci\/runner-preflight)\.mts$/,
 ];
+const WORKFLOW_HARNESS_INPUTS: readonly RegExp[] = [
+	/^\.github\/workflows\//u,
+	/^scripts\/ci\/(?:job-scope|affected-lanes)\.mts$/u,
+	/^scripts\/test\/release-integration-job\.test\.ts$/u,
+	/^scripts\/lib\/read-stdin\.mts$/u,
+];
+
 export const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
@@ -139,6 +146,10 @@ export function jobScope(
 	changedPaths: readonly string[],
 	entries: readonly string[],
 	tree: Tree,
+	options: {
+		readonly base?: string | undefined;
+		readonly productOnly?: boolean;
+	} = {},
 ): JobScope {
 	const changed = changedPaths
 		.map((path) => path.trim())
@@ -148,11 +159,20 @@ export function jobScope(
 	const outside = changed.filter(
 		(path) => !tree.workspaces.some((ws) => path.startsWith(`${ws.dir}/`)),
 	);
-	const lanes = affectedLanes(outside, tree.isFile);
+	const lanes = affectedLanes(
+		outside,
+		tree.isFile,
+		undefined,
+		options.base === undefined ? undefined : cliRootFileReader(options.base),
+	);
 	if (outside.length > 0 && lanes.mode === "all")
 		return { run: true, reason: lanes.reason };
-	const always = changed.find((path) =>
-		CI_INPUTS.some((pattern) => pattern.test(path)),
+	const always = changed.find(
+		(path) =>
+			!(
+				options.productOnly &&
+				WORKFLOW_HARNESS_INPUTS.some((pattern) => pattern.test(path))
+			) && CI_INPUTS.some((pattern) => pattern.test(path)),
 	);
 	if (always)
 		return { run: true, reason: `CI or pin input changed: ${always}` };
@@ -264,13 +284,21 @@ export function diskTree(): Tree {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const entries = process.argv.slice(2);
+	const args = process.argv.slice(2);
+	const base = args
+		.find((arg) => arg.startsWith("--base="))
+		?.slice("--base=".length);
+	const productOnly = args.includes("--product-only");
+	const entries = args.filter((arg) => !arg.startsWith("--"));
 	if (entries.length === 0) {
 		console.error("usage: job-scope.mts <entry file>... < changed-paths");
 		process.exit(2);
 	}
 	const input = readStdin();
-	const scope = jobScope(input.split("\n"), entries, diskTree());
+	const scope = jobScope(input.split("\n"), entries, diskTree(), {
+		base,
+		productOnly,
+	});
 	console.error(`job-scope: ${scope.run ? "run" : "skip"} (${scope.reason})`);
 	process.stdout.write(`run=${scope.run}\n`);
 }

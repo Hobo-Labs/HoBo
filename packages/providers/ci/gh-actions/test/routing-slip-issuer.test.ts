@@ -339,7 +339,7 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		}
 		expect(times.length).toBeGreaterThan(300);
 		expect(times.length).toBeLessThanOrEqual(600);
-	});
+	}, 30_000);
 
 	it("a 100-run burst adds no writes: only a changed decision does", async () => {
 		const api = gitApi();

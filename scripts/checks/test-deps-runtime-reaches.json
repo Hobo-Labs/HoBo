@@ -182,13 +182,6 @@
 			"why": "loads ../../../packages/core/bindles/dist/index.js by URL"
 		},
 		{
-			"from": "apps/cli/test/ci-relay-delivery.test.ts",
-			"needs": [
-				"@hobo/relay#build"
-			],
-			"why": "imports the CI relay’s provider-owned delivery module from its project directory for each test environment"
-		},
-		{
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
 			"needs": [
 				"@hobo/relay#build",

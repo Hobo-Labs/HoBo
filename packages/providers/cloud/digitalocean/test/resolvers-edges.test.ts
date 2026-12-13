@@ -328,17 +328,14 @@ describe("the listing budget", () => {
 		expect(DEFAULT_MAX_LIST_PAGES).toBeGreaterThan(0);
 	});
 
-	it.each([
-		0,
-		-1,
-		501,
-		1.5,
-		Number.NaN,
-	])("refuses maxListPages of %s", (pages) => {
-		expect(() =>
-			digitaloceanResolverRegistry(options({ maxListPages: pages })),
-		).toThrow(/bounded maxListPages/u);
-	});
+	it.each([0, -1, 501, 1.5, Number.NaN])(
+		"refuses maxListPages of %s",
+		(pages) => {
+			expect(() =>
+				digitaloceanResolverRegistry(options({ maxListPages: pages })),
+			).toThrow(/bounded maxListPages/u);
+		},
+	);
 
 	it("accepts a budget at the bottom of the range", () => {
 		expect(() =>
@@ -741,17 +738,20 @@ describe("outputs from a sparse record", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
-	])("withholds readiness for a bare %s record", async (_label, productId, listKey) => {
-		const outcome = await resolverFor(productId).read(
-			request({ productId }),
-			always(json(200, { [listKey]: [{ id: "id-1", name: "thing" }] })),
-		);
-		expect(outcome?.outputs).toEqual({
-			name: "thing",
-			ready: false,
-			operationConfirmed: false,
-		});
-	});
+	])(
+		"withholds readiness for a bare %s record",
+		async (_label, productId, listKey) => {
+			const outcome = await resolverFor(productId).read(
+				request({ productId }),
+				always(json(200, { [listKey]: [{ id: "id-1", name: "thing" }] })),
+			);
+			expect(outcome?.outputs).toEqual({
+				name: "thing",
+				ready: false,
+				operationConfirmed: false,
+			});
+		},
+	);
 
 	it("publishes the droplet's public and private addresses separately", async () => {
 		// A binding that reached for "the first v4 address" would hand a workload
@@ -1070,20 +1070,23 @@ describe("delete races", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
-	])("treats a 404 on the %s delete as already gone", async (_label, productId, listKey) => {
-		// Two reconciles racing is normal. The second finds the resource in the
-		// list, deletes it, and gets a 404 — which is the goal state, not a
-		// failure to retry or escalate.
-		await expect(
-			resolverFor(productId).delete(
-				request({ productId }),
-				sequence(
-					json(200, { [listKey]: [{ id: "id-1", name: "thing" }] }),
-					raw(404, ""),
+	])(
+		"treats a 404 on the %s delete as already gone",
+		async (_label, productId, listKey) => {
+			// Two reconciles racing is normal. The second finds the resource in the
+			// list, deletes it, and gets a 404 — which is the goal state, not a
+			// failure to retry or escalate.
+			await expect(
+				resolverFor(productId).delete(
+					request({ productId }),
+					sequence(
+						json(200, { [listKey]: [{ id: "id-1", name: "thing" }] }),
+						raw(404, ""),
+					),
 				),
-			),
-		).resolves.toBeUndefined();
-	});
+			).resolves.toBeUndefined();
+		},
+	);
 
 	it.each([
 		["droplet", DIGITALOCEAN_DROPLET_PRODUCT_ID, "droplets"],
@@ -1095,14 +1098,17 @@ describe("delete races", () => {
 			DIGITALOCEAN_KUBERNETES_CLUSTER_PRODUCT_ID,
 			"kubernetes_clusters",
 		],
-	])("deletes nothing when no %s carries the name", async (_label, productId, listKey) => {
-		await expect(
-			resolverFor(productId).delete(
-				request({ productId }),
-				always(json(200, { [listKey]: [] })),
-			),
-		).resolves.toBeUndefined();
-	});
+	])(
+		"deletes nothing when no %s carries the name",
+		async (_label, productId, listKey) => {
+			await expect(
+				resolverFor(productId).delete(
+					request({ productId }),
+					always(json(200, { [listKey]: [] })),
+				),
+			).resolves.toBeUndefined();
+		},
+	);
 
 	it("still refuses a delete the provider rejected for another reason", async () => {
 		// 404 is absence; 409 is "this resource is attached to something".

@@ -32,22 +32,23 @@ const signal = (kind: string, payload: JsonObject = {}) => ({
 });
 
 describe("hetzner generation progress", () => {
-	it.each([
-		"network.created",
-	])("maps %s to a started GenerationProgressed", (kind) => {
-		const [event, ...rest] = normalizeHetznerYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProgressed");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			idempotencyKey: "k1",
-			providerId: "hetzner",
-			status: "started",
-		});
-		expect(event?.occurredAt).toBe(AT);
-	});
+	it.each(["network.created"])(
+		"maps %s to a started GenerationProgressed",
+		(kind) => {
+			const [event, ...rest] = normalizeHetznerYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProgressed");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				idempotencyKey: "k1",
+				providerId: "hetzner",
+				status: "started",
+			});
+			expect(event?.occurredAt).toBe(AT);
+		},
+	);
 
 	it.each(["server.created"])("maps %s to GenerationProvisioned", (kind) => {
 		const [event, ...rest] = normalizeHetznerYardSignal(

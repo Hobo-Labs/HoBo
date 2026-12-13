@@ -17,6 +17,7 @@ export function TotalPageViewsCard({
 }: PageViewsStats) {
   const prevDayViewsChangePercentValue = parseInt(
     prevDayViewsChangePercent || "",
+    10,
   );
   const isDeltaPositive = prevDayViewsChangePercentValue > 0;
 

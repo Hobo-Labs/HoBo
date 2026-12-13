@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const runner = join(root, "scripts/dev/run-relevant-checks.ts");
-const tsx = import.meta.resolve("tsx");
 
 const scratch: string[] = [];
 after(() => {
@@ -82,11 +81,11 @@ function write(dir: string, file: string, text: string) {
 }
 
 function runChecks(cwd: string, ...flags: string[]) {
-	return spawnSync(
-		process.execPath,
-		["--import", tsx, runner, "--staged", ...flags],
-		{ cwd, encoding: "utf8", env },
-	);
+	return spawnSync(process.execPath, [runner, "--staged", ...flags], {
+		cwd,
+		encoding: "utf8",
+		env,
+	});
 }
 
 describe("agent:check when a check cannot start", () => {

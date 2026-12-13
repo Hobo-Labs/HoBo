@@ -31,13 +31,13 @@ import {
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
-const valueOf = (name: string) =>
+const optionValue = (name: string) =>
 	args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
 const staged = flag("--staged");
 const explain = flag("--explain");
 const json = flag("--json");
 const watch = flag("--watch");
-const base = valueOf("--base") ?? process.env.HOBO_CHECK_BASE;
+const base = optionValue("--base") ?? process.env.HOBO_CHECK_BASE;
 const root = process.cwd();
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const SKIPPED = /^(?:external|node_modules)\/|\/node_modules\//u;
@@ -417,14 +417,21 @@ export function unitSteps(
 	unit: SelectionUnit,
 	workspaces: readonly SelectionWorkspace[],
 ): Step[] {
-	if (unit.runner === "node-test")
+	if (unit.runner === "node-test") {
+		const args = [
+			"--import",
+			"./scripts/lib/ts-loader.mts",
+			"--test",
+			...unit.files,
+		];
 		return [
 			{
-				label: `node --import tsx --test ${unit.files.join(" ")}`,
+				label: ["node", ...args].join(" "),
 				command: process.execPath,
-				args: ["--import", "tsx", "--test", ...unit.files],
+				args,
 			},
 		];
+	}
 	if (unit.workspace === ".")
 		return [
 			pnpm([

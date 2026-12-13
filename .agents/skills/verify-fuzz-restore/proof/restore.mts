@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	bor,
@@ -16,7 +17,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const actual = await solver.check();
@@ -25,7 +26,7 @@ export default async function proof(): Promise<void> {
 		}
 		print(`${(expected === unsat) ? "Proved" : "Expected counterexample"}: ${name}`);
 	}
-	const [old, source] = Ints("old source");
+	const [old, source] = Ints("old source") as [SmtTerm, SmtTerm];
 	const limit = 9007199254740991;
 	const maximum = If(gt(old, source), old, source);
 	const assumptions = [ge(old, 0), ge(source, 0), lt(old, limit), lt(source, limit)];

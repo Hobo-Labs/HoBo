@@ -187,53 +187,53 @@ describe("isolated container controller reconcile", () => {
 		expect(settle).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"uncertain",
-		"dispatching",
-	] as const)("binds and stops a uniquely observed %s create before settling its lease", async (state) => {
-		const lease = runningLease({ jobId: 100 });
-		lease.state = state;
-		lease.sandboxStage = "creating";
-		lease.sandboxSessionId = "";
-		const { store, transition, settle } = mockedLeaseStore(lease);
-		const stop = vi.fn(async () => undefined);
-		const remove = vi.fn(async () => undefined);
-		const docker: DockerDriver = {
-			create: vi.fn(),
-			start: vi.fn(),
-			exec: vi.fn(),
-			stop,
-			remove,
-			isRunning: vi.fn(async () => true),
-			list: vi.fn(async () => [
-				{
-					name: lease.sandboxName,
-					containerId: "observed-id",
-					state: "running" as const,
-				},
-			]),
-		};
-		const github = deniedGithub();
-		vi.spyOn(githubModule, "getJob").mockResolvedValue(
-			githubJob(lease.jobId, "queued"),
-		);
-		const controller = createIsolatedContainerController({
-			store,
-			github,
-			publicOrigin: "https://ci.example.test",
-			docker,
-			workerAccountId: "oracle-free-vm",
-			workerImage: "hobo-ci-worker:local",
-			now: () => "2026-10-26T12:02:00Z",
-		});
-		await controller.host.reconcile(lease.id, true);
-		expect(transition).toHaveBeenCalledTimes(state === "dispatching" ? 5 : 4);
-		expect(lease.sandboxSessionId).toBe("observed-id");
-		expect(stop).toHaveBeenCalledWith(lease.sandboxName, "observed-id");
-		expect(remove).toHaveBeenCalledWith(lease.sandboxName, "observed-id");
-		expect(settle).toHaveBeenCalledOnce();
-		expect(settle.mock.calls[0]?.[4]).toBeUndefined();
-	});
+	it.each(["uncertain", "dispatching"] as const)(
+		"binds and stops a uniquely observed %s create before settling its lease",
+		async (state) => {
+			const lease = runningLease({ jobId: 100 });
+			lease.state = state;
+			lease.sandboxStage = "creating";
+			lease.sandboxSessionId = "";
+			const { store, transition, settle } = mockedLeaseStore(lease);
+			const stop = vi.fn(async () => undefined);
+			const remove = vi.fn(async () => undefined);
+			const docker: DockerDriver = {
+				create: vi.fn(),
+				start: vi.fn(),
+				exec: vi.fn(),
+				stop,
+				remove,
+				isRunning: vi.fn(async () => true),
+				list: vi.fn(async () => [
+					{
+						name: lease.sandboxName,
+						containerId: "observed-id",
+						state: "running" as const,
+					},
+				]),
+			};
+			const github = deniedGithub();
+			vi.spyOn(githubModule, "getJob").mockResolvedValue(
+				githubJob(lease.jobId, "queued"),
+			);
+			const controller = createIsolatedContainerController({
+				store,
+				github,
+				publicOrigin: "https://ci.example.test",
+				docker,
+				workerAccountId: "oracle-free-vm",
+				workerImage: "hobo-ci-worker:local",
+				now: () => "2026-10-26T12:02:00Z",
+			});
+			await controller.host.reconcile(lease.id, true);
+			expect(transition).toHaveBeenCalledTimes(state === "dispatching" ? 5 : 4);
+			expect(lease.sandboxSessionId).toBe("observed-id");
+			expect(stop).toHaveBeenCalledWith(lease.sandboxName, "observed-id");
+			expect(remove).toHaveBeenCalledWith(lease.sandboxName, "observed-id");
+			expect(settle).toHaveBeenCalledOnce();
+			expect(settle.mock.calls[0]?.[4]).toBeUndefined();
+		},
+	);
 
 	it("does not bind an uncertain create when inventory is ambiguous or registration may have started", async () => {
 		const lease = runningLease({ jobId: 100 });
@@ -1093,26 +1093,26 @@ describe("isolated container controller reconcile", () => {
 		expect(withdrawQueuedJob).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		"pass",
-		"fail",
-	])("retires and schedules the work directory after a job %s", async () => {
-		const s = markerScenario(
-			vi.fn(async () => true),
-			false,
-			undefined,
-			"/srv/hobo-ci/work",
-		);
-		vi.spyOn(githubModule, "getJob").mockResolvedValue(
-			githubJob(s.lease.jobId, "completed", s.lease.runnerName),
-		);
-		await s.controller.host.reconcile(s.lease.id);
-		expect(s.work?.retireJobDirectory).toHaveBeenCalledWith(
-			`/srv/hobo-ci/work/${s.lease.sandboxName}`,
-		);
-		expect(s.work?.scheduleRetiredSweep).toHaveBeenCalledOnce();
-		expect(s.work?.removeJobDirectory).not.toHaveBeenCalled();
-	});
+	it.each(["pass", "fail"])(
+		"retires and schedules the work directory after a job %s",
+		async () => {
+			const s = markerScenario(
+				vi.fn(async () => true),
+				false,
+				undefined,
+				"/srv/hobo-ci/work",
+			);
+			vi.spyOn(githubModule, "getJob").mockResolvedValue(
+				githubJob(s.lease.jobId, "completed", s.lease.runnerName),
+			);
+			await s.controller.host.reconcile(s.lease.id);
+			expect(s.work?.retireJobDirectory).toHaveBeenCalledWith(
+				`/srv/hobo-ci/work/${s.lease.sandboxName}`,
+			);
+			expect(s.work?.scheduleRetiredSweep).toHaveBeenCalledOnce();
+			expect(s.work?.removeJobDirectory).not.toHaveBeenCalled();
+		},
+	);
 
 	it("does not await background removal when reconciling a finished lease", async () => {
 		const s = markerScenario(

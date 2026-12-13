@@ -28,7 +28,8 @@ export function pickRunnerAsset(
 ): RunnerAsset | undefined {
 	const os =
 		platform === "linux" ? "linux" : platform === "darwin" ? "osx" : undefined;
-	const architecture = arch === "x64" ? "x64" : arch === "arm64" ? "arm64" : undefined;
+	const architecture =
+		arch === "x64" ? "x64" : arch === "arm64" ? "arm64" : undefined;
 	if (os === undefined || architecture === undefined) return undefined;
 	return assets.find(
 		(asset) => asset.os === os && asset.architecture === architecture,

@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -21,7 +22,7 @@ export default async function proof(): Promise<void> {
 	const restored = [Bool("clock_restored"), Bool("random_restored")];
 	const guards = [Implies(And(finished, at(installed, 0)), at(attempted, 0)), Implies(And(at(attempted, 0), at(restorable, 0)), at(restored, 0)), Implies(Not(at(installed, 0)), at(restored, 0)), Implies(And(finished, at(installed, 1)), at(attempted, 1)), Implies(And(at(attempted, 1), at(restorable, 1)), at(restored, 1)), Implies(Not(at(installed, 1)), at(restored, 1))];
 	const claims = range(2).map((i) => Implies(And(finished, at(restorable, i)), at(restored, i)));
-	async function check(name, assumptions, claim, expected) {
+	async function check(name: string, assumptions: SmtValue[], claim: SmtValue, expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(claim));
 		const actual = await solver.check();
@@ -33,7 +34,7 @@ export default async function proof(): Promise<void> {
 	for (const [index, name] of (["clock", "random"].entries())) {
 		await check(`${name} cleanup`, guards, at(claims, index), unsat);
 	}
-	for (const [guard, claim] of [[0, 0], [1, 0], [3, 1], [4, 1]]) {
-		await check(`missing cleanup guard ${guard}`, add(guards.slice(0, guard), guards.slice(add(guard, 1))), at(claims, claim), sat);
+	for (const [guard, claim] of [[0, 0], [1, 0], [3, 1], [4, 1]] as const) {
+		await check(`missing cleanup guard ${guard}`, add(guards.slice(0, guard), guards.slice(guard + 1)), at(claims, claim), sat);
 	}
 }

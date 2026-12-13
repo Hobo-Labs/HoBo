@@ -161,8 +161,11 @@ describe("Cloudflare container mapping", () => {
 			env: { TOO_LARGE: "x".repeat(4097) },
 		},
 		{ image },
-	])("rejects unsupported declarations without silently dropping their meaning", (options) => {
-		const app = bindle("shop", (b) => ({ worker: b.container(options) }));
-		expect(() => run(app)).toThrow();
-	});
+	])(
+		"rejects unsupported declarations without silently dropping their meaning",
+		(options) => {
+			const app = bindle("shop", (b) => ({ worker: b.container(options) }));
+			expect(() => run(app)).toThrow();
+		},
+	);
 });

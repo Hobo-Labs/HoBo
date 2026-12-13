@@ -17,6 +17,144 @@ const options = {
 };
 
 describe("portable WebSocket WIT host", () => {
+	it("closes only the granted current connection and preserves its close callback identity", async () => {
+		const calls: [number, string][] = [];
+		const host = createWebSocketWitHost(options);
+		const attached = host.attach("peer", {
+			...accepted,
+			close: async (code, reason) => {
+				calls.push([code, reason]);
+				return "accepted";
+			},
+		});
+		if (attached.kind !== "attached") throw new Error("attach failed");
+		const peer = host.connectionRef(attached.connection);
+		if (!peer) throw new Error("missing reference");
+		expect(await host.wit.close(peer, 1005, "bad")).toEqual({
+			tag: "rejected",
+			val: "invalid-argument",
+		});
+		expect(calls).toEqual([]);
+		expect(await host.wit.close(peer, 1000, "done")).toEqual({
+			tag: "accepted",
+		});
+		expect(calls).toEqual([[1000, "done"]]);
+		expect(host.isClosing(attached.connection)).toBe(true);
+		expect(host.isCurrent(peer)).toBe(true);
+		expect(await host.wit.send(peer, { tag: "text", val: "late" })).toEqual({
+			tag: "rejected",
+			val: "closed",
+		});
+		expect(await host.wit.close(peer, 1000, "again")).toEqual({
+			tag: "rejected",
+			val: "closed",
+		});
+		expect(host.detach(attached.connection)).toBe(true);
+		expect(host.isCurrent(peer)).toBe(false);
+	});
+
+	it("reports a timed-out close as unknown and retains its occupied capacity", async () => {
+		let finish: (() => void) | undefined;
+		const host = createWebSocketWitHost({
+			...options,
+			limits: { ...limits, sendTimeoutMs: 5 },
+		});
+		const attached = host.attach("peer", {
+			...accepted,
+			close: () =>
+				new Promise<"accepted">((resolve) => {
+					finish = () => resolve("accepted");
+				}),
+		});
+		if (attached.kind !== "attached") throw new Error("attach failed");
+		const peer = host.connectionRef(attached.connection);
+		if (!peer) throw new Error("missing reference");
+		expect(await host.wit.close(peer, 1000, "")).toEqual({ tag: "unknown" });
+		expect(host.isClosing(attached.connection)).toBe(true);
+		expect(host.detach(attached.connection)).toBe(true);
+		expect(host.occupied()).toBe(true);
+		finish?.();
+	});
+
+	it("rejects an ungranted or oversized close before invoking the transport", async () => {
+		let calls = 0;
+		const makeTransport = () => ({
+			...accepted,
+			close: async () => {
+				calls++;
+				return "accepted" as const;
+			},
+		});
+		const denied = createWebSocketWitHost({ ...options, allow: ["send"] });
+		const deniedConnection = denied.attach("peer", makeTransport());
+		if (deniedConnection.kind !== "attached") throw new Error("attach failed");
+		const deniedPeer = denied.connectionRef(deniedConnection.connection);
+		if (!deniedPeer) throw new Error("missing reference");
+		expect(await denied.wit.close(deniedPeer, 1000, "")).toEqual({
+			tag: "rejected",
+			val: "forbidden",
+		});
+		const allowed = createWebSocketWitHost(options);
+		const connection = allowed.attach("peer", makeTransport());
+		if (connection.kind !== "attached") throw new Error("attach failed");
+		const peer = allowed.connectionRef(connection.connection);
+		if (!peer) throw new Error("missing reference");
+		expect(await allowed.wit.close(peer, 1000, "x".repeat(124))).toEqual({
+			tag: "rejected",
+			val: "invalid-argument",
+		});
+		expect(calls).toBe(0);
+	});
+
+	it("preserves unknown when the dispatched close effect fails", async () => {
+		const host = createWebSocketWitHost(options);
+		const connection = host.attach("peer", {
+			...accepted,
+			close: async () => {
+				throw new Error("unknown close outcome");
+			},
+		});
+		if (connection.kind !== "attached") throw new Error("attach failed");
+		const peer = host.connectionRef(connection.connection);
+		if (!peer) throw new Error("missing reference");
+		expect(await host.wit.close(peer, 1000, "")).toEqual({ tag: "unknown" });
+		expect(host.isClosing(connection.connection)).toBe(true);
+		expect(await host.wit.close(peer, 1000, "")).toEqual({
+			tag: "rejected",
+			val: "closed",
+		});
+	});
+
+	it("rejects a close before dispatch when the operation limit is full", async () => {
+		let finish!: () => void;
+		let closes = 0;
+		const pending = new Promise<"accepted">((resolve) => {
+			finish = () => resolve("accepted");
+		});
+		const host = createWebSocketWitHost({
+			...options,
+			limits: { ...limits, inFlight: 1 },
+		});
+		const connection = host.attach("peer", {
+			send: () => pending,
+			close: async () => {
+				closes++;
+				return "accepted";
+			},
+		});
+		if (connection.kind !== "attached") throw new Error("attach failed");
+		const peer = host.connectionRef(connection.connection);
+		if (!peer) throw new Error("missing reference");
+		const sending = host.wit.send(peer, { tag: "text", val: "ok" });
+		expect(await host.wit.close(peer, 1000, "")).toEqual({
+			tag: "rejected",
+			val: "capacity-exceeded",
+		});
+		expect(closes).toBe(0);
+		expect(host.isClosing(connection.connection)).toBe(false);
+		finish();
+		expect(await sending).toEqual({ tag: "accepted" });
+	});
 	it("does not reuse a generation after an abandoned admission", () => {
 		const host = createWebSocketWitHost(options);
 		const reservation = host.reserve("peer");

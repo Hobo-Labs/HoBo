@@ -64,11 +64,14 @@ describe("cloudflare refuses to infer absence from an answer it did not get", ()
 		["a 429", 429, '{"errors":[]}', /failed \(429\)/],
 		["a truncated 200", 200, '{"success":true,"res', /unreadable response/],
 		["a non-JSON 200", 200, "not json at all", /unreadable response/],
-	])("does not create after %s lookup", async (_label, status, body, expected) => {
-		await expect(
-			cloudflare(status, body).upsert(TENANT, ZONE, CNAME),
-		).rejects.toThrow(expected);
-	});
+	])(
+		"does not create after %s lookup",
+		async (_label, status, body, expected) => {
+			await expect(
+				cloudflare(status, body).upsert(TENANT, ZONE, CNAME),
+			).rejects.toThrow(expected);
+		},
+	);
 
 	it("does not report an unreadable 200 as an empty zone", async () => {
 		await expect(

@@ -208,20 +208,25 @@ describe("durable budget history fences", () => {
 		"2026-10-29T23:59:59Z",
 		"2026-10-30T00:00:00Z",
 		"2026-10-30T00:00:00+00:00",
-	])("rejects removed bucket revival at stale or equivalent observation %s", (observedAt) => {
-		const authority = createBudgetAdmissionAuthority({ snapshot: snapshot() });
-		consume(authority);
-		const removed = authority.read(NOW);
-		removed.entitlements = [];
-		authority.configure(removed, removed.seq, NOW);
-		const revived = snapshot();
-		const bucket = revived.entitlements[0];
-		if (!bucket) throw new Error("fixture bucket missing");
-		bucket.observedAt = observedAt;
-		expect(() => authority.configure(revived, 3, NOW)).toThrow(
-			"entitlement observation",
-		);
-	});
+	])(
+		"rejects removed bucket revival at stale or equivalent observation %s",
+		(observedAt) => {
+			const authority = createBudgetAdmissionAuthority({
+				snapshot: snapshot(),
+			});
+			consume(authority);
+			const removed = authority.read(NOW);
+			removed.entitlements = [];
+			authority.configure(removed, removed.seq, NOW);
+			const revived = snapshot();
+			const bucket = revived.entitlements[0];
+			if (!bucket) throw new Error("fixture bucket missing");
+			bucket.observedAt = observedAt;
+			expect(() => authority.configure(revived, 3, NOW)).toThrow(
+				"entitlement observation",
+			);
+		},
+	);
 
 	it("allows a fresh bucket period while retaining the old bucket observation fence", () => {
 		const authority = createBudgetAdmissionAuthority({ snapshot: snapshot() });
@@ -240,25 +245,27 @@ describe("durable budget history fences", () => {
 		);
 	});
 
-	it.each([
-		"unit",
-		"validUntil",
-	] as const)("requires a fresh observation to change a removed bucket's %s", (field) => {
-		const authority = createBudgetAdmissionAuthority({ snapshot: snapshot() });
-		const removed = authority.read(NOW);
-		removed.entitlements = [];
-		authority.configure(removed, 0, NOW);
-		const changed = snapshot();
-		const bucket = changed.entitlements[0];
-		if (!bucket) throw new Error("fixture bucket missing");
-		bucket[field] = field === "unit" ? "runner-ms" : "2026-11-01T00:00:00Z";
-		expect(() => authority.configure(changed, 1, NOW)).toThrow(
-			"entitlement observation",
-		);
-		bucket.observedAt = "2026-10-30T01:00:00Z";
-		authority.configure(changed, 1, NOW);
-		expect(authority.read(NOW).entitlements[0]?.[field]).toBe(bucket[field]);
-	});
+	it.each(["unit", "validUntil"] as const)(
+		"requires a fresh observation to change a removed bucket's %s",
+		(field) => {
+			const authority = createBudgetAdmissionAuthority({
+				snapshot: snapshot(),
+			});
+			const removed = authority.read(NOW);
+			removed.entitlements = [];
+			authority.configure(removed, 0, NOW);
+			const changed = snapshot();
+			const bucket = changed.entitlements[0];
+			if (!bucket) throw new Error("fixture bucket missing");
+			bucket[field] = field === "unit" ? "runner-ms" : "2026-11-01T00:00:00Z";
+			expect(() => authority.configure(changed, 1, NOW)).toThrow(
+				"entitlement observation",
+			);
+			bucket.observedAt = "2026-10-30T01:00:00Z";
+			authority.configure(changed, 1, NOW);
+			expect(authority.read(NOW).entitlements[0]?.[field]).toBe(bucket[field]);
+		},
+	);
 
 	it("does not consume an observation when configuration persistence fails", () => {
 		let refuse = false;

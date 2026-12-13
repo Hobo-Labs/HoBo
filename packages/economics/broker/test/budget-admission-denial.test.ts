@@ -60,70 +60,69 @@ function reserve(
 }
 
 describe("definitive budget admission denial", () => {
-	it.each([
-		"budget",
-		"provider",
-		"entitlement",
-	] as const)("types %s exhaustion without committing any event or hold", (scope) => {
-		const base = snapshot();
-		const q = quote();
-		if (scope === "budget") base.limitMicros = 0;
-		if (scope === "provider") {
-			base.providerAccounts = [
-				create(BudgetProviderAccountSchema, {
-					providerAccountId: "payer",
-					limitMicros: 0,
-				}),
-			];
-			q.providerAccounts = [
-				create(ProviderAccountExposureSchema, {
-					providerAccountId: "payer",
-					liabilityMicros: 60,
-				}),
-			];
-		}
-		if (scope === "entitlement") {
-			base.entitlements = [
-				create(BudgetEntitlementSchema, {
-					bucketId: "credit",
-					kind: "allowance",
-					unit: "runner-ms",
-					periodId: "p1",
-					remainingUnits: 0,
-					observedAt: "2026-10-30T00:00:00Z",
-					validUntil: "2026-10-31T00:00:00Z",
-				}),
-			];
-			q.entitlementClaims = [
-				create(EntitlementClaimSchema, {
-					bucketId: "credit",
-					kind: "allowance",
-					unit: "runner-ms",
-					units: 1,
-				}),
-			];
-		}
-		let events = 0;
-		const authority = createBudgetAdmissionAuthority({
-			snapshot: base,
-			commit() {
-				events++;
-			},
-		});
-		expect(() => reserve(authority, q)).toThrow(BudgetAdmissionDeniedError);
-		expect(() => reserve(authority, q)).toThrow(
-			expect.objectContaining({ code: `${scope}.exhausted` }),
-		);
-		const messages = {
-			budget: "budget exhausted",
-			provider: "provider-account budget exhausted or unsupported",
-			entitlement: "entitlement exhausted, stale or unsupported",
-		};
-		expect(() => reserve(authority, q)).toThrow(messages[scope]);
-		expect(events).toBe(0);
-		expect(authority.read(NOW)).toMatchObject({ seq: 0, reservedMicros: 0 });
-		expect(authority.lookup("work")).toBeUndefined();
-	});
+	it.each(["budget", "provider", "entitlement"] as const)(
+		"types %s exhaustion without committing any event or hold",
+		(scope) => {
+			const base = snapshot();
+			const q = quote();
+			if (scope === "budget") base.limitMicros = 0;
+			if (scope === "provider") {
+				base.providerAccounts = [
+					create(BudgetProviderAccountSchema, {
+						providerAccountId: "payer",
+						limitMicros: 0,
+					}),
+				];
+				q.providerAccounts = [
+					create(ProviderAccountExposureSchema, {
+						providerAccountId: "payer",
+						liabilityMicros: 60,
+					}),
+				];
+			}
+			if (scope === "entitlement") {
+				base.entitlements = [
+					create(BudgetEntitlementSchema, {
+						bucketId: "credit",
+						kind: "allowance",
+						unit: "runner-ms",
+						periodId: "p1",
+						remainingUnits: 0,
+						observedAt: "2026-10-30T00:00:00Z",
+						validUntil: "2026-10-31T00:00:00Z",
+					}),
+				];
+				q.entitlementClaims = [
+					create(EntitlementClaimSchema, {
+						bucketId: "credit",
+						kind: "allowance",
+						unit: "runner-ms",
+						units: 1,
+					}),
+				];
+			}
+			let events = 0;
+			const authority = createBudgetAdmissionAuthority({
+				snapshot: base,
+				commit() {
+					events++;
+				},
+			});
+			expect(() => reserve(authority, q)).toThrow(BudgetAdmissionDeniedError);
+			expect(() => reserve(authority, q)).toThrow(
+				expect.objectContaining({ code: `${scope}.exhausted` }),
+			);
+			const messages = {
+				budget: "budget exhausted",
+				provider: "provider-account budget exhausted or unsupported",
+				entitlement: "entitlement exhausted, stale or unsupported",
+			};
+			expect(() => reserve(authority, q)).toThrow(messages[scope]);
+			expect(events).toBe(0);
+			expect(authority.read(NOW)).toMatchObject({ seq: 0, reservedMicros: 0 });
+			expect(authority.lookup("work")).toBeUndefined();
+		},
+	);
 
 	it("does not classify stale entitlement evidence as allowance exhaustion", () => {
 		const base = snapshot();
@@ -157,25 +156,28 @@ describe("definitive budget admission denial", () => {
 		}
 	});
 
-	it.each([
-		"",
-		"grant",
-		"ALLOWANCE",
-	])("rejects unsupported entitlement kind %j before admission", (kind) => {
-		const q = quote();
-		q.entitlementClaims = [
-			create(EntitlementClaimSchema, {
-				bucketId: "credit",
-				kind,
-				unit: "runner-ms",
-				units: 1,
-			}),
-		];
-		const authority = createBudgetAdmissionAuthority({ snapshot: snapshot() });
-		expect(() => reserve(authority, q)).toThrow("unsupported entitlement kind");
-		expect(authority.lookup("work")).toBeUndefined();
-		expect(authority.read(NOW).seq).toBe(0);
-	});
+	it.each(["", "grant", "ALLOWANCE"])(
+		"rejects unsupported entitlement kind %j before admission",
+		(kind) => {
+			const q = quote();
+			q.entitlementClaims = [
+				create(EntitlementClaimSchema, {
+					bucketId: "credit",
+					kind,
+					unit: "runner-ms",
+					units: 1,
+				}),
+			];
+			const authority = createBudgetAdmissionAuthority({
+				snapshot: snapshot(),
+			});
+			expect(() => reserve(authority, q)).toThrow(
+				"unsupported entitlement kind",
+			);
+			expect(authority.lookup("work")).toBeUndefined();
+			expect(authority.read(NOW).seq).toBe(0);
+		},
+	);
 
 	it("preserves unsupported financial scope failures instead of treating them as queueable exhaustion", () => {
 		const q = quote();

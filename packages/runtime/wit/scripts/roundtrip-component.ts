@@ -10,7 +10,7 @@ import {
 	loadToolchainLock,
 	verifyVendoredWit,
 } from "../src/index.js";
-import { JCO_PATH, stageHoboSdkWitRoot } from "../src/wit-gen.js";
+import { jcoExecutable, stageHoboSdkWitRoot } from "../src/wit-gen.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const exec = promisify(execFile);
@@ -33,7 +33,7 @@ export async function verifyComponentWorld(): Promise<{
 		await exec(
 			process.execPath,
 			[
-				JCO_PATH,
+				jcoExecutable(),
 				"embed",
 				"--dummy",
 				"--wit",
@@ -45,12 +45,20 @@ export async function verifyComponentWorld(): Promise<{
 			],
 			{ cwd: root },
 		);
-		await exec(process.execPath, [JCO_PATH, "new", core, "-o", component], {
-			cwd: root,
-		});
-		const output = await exec(process.execPath, [JCO_PATH, "wit", component], {
-			cwd: root,
-		});
+		await exec(
+			process.execPath,
+			[jcoExecutable(), "new", core, "-o", component],
+			{
+				cwd: root,
+			},
+		);
+		const output = await exec(
+			process.execPath,
+			[jcoExecutable(), "wit", component],
+			{
+				cwd: root,
+			},
+		);
 		const extracted = extractWitContract(output.stdout);
 		const expectedImports = [...declared.imports].sort();
 		const actualImports = [...extracted.imports].sort();

@@ -164,25 +164,25 @@ describe("account allocation routing", () => {
 			route(a, [], "2026-10-26T12:00:00Z", { providers: githubCiProviders }),
 		).toBeDefined();
 	});
-	it.each([
-		false,
-		true,
-	])("ranks all funded offers by cost (shared policy %s)", (shared) => {
-		const a = account();
-		const arc = offer("arc", 0, 100);
-		arc.provider = "kubernetes";
-		arc.backend = "gh-actions";
-		const github = offer("gh", 0, 1);
-		a.offers = [arc, github];
-		if (shared) a.budgetPolicy = common();
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"gh",
-		);
-		github.budgetMicros = 9;
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"arc",
-		);
-	});
+	it.each([false, true])(
+		"ranks all funded offers by cost (shared policy %s)",
+		(shared) => {
+			const a = account();
+			const arc = offer("arc", 0, 100);
+			arc.provider = "kubernetes";
+			arc.backend = "gh-actions";
+			const github = offer("gh", 0, 1);
+			a.offers = [arc, github];
+			if (shared) a.budgetPolicy = common();
+			expect(
+				route(a, [], now, { providers: githubCiProviders })?.offer.id,
+			).toBe("gh");
+			github.budgetMicros = 9;
+			expect(
+				route(a, [], now, { providers: githubCiProviders })?.offer.id,
+			).toBe("arc");
+		},
+	);
 	it("keeps settled old-period money separate after explicit funded rollover", () => {
 		const a = account();
 		a.offers = [offer("gh", 0, 100)];
@@ -640,27 +640,25 @@ describe("account allocation routing", () => {
 				?.offer.id,
 		).toBe("blacksmith");
 	});
-	it.each([
-		"expired",
-		"future",
-		"disabled",
-		"unacknowledged",
-		"concurrency",
-	])("excludes %s offerings", (condition) => {
-		const a = account();
-		a.offers = [offer("gh", 10)];
-		let leases: ReturnType<typeof lease>[] = [];
-		if (condition === "expired") present(a.offers[0]).validUntil = now;
-		if (condition === "future")
-			present(a.offers[0]).observedAt = "2026-10-27T00:00:00Z";
-		if (condition === "disabled") present(a.offers[0]).enabled = false;
-		if (condition === "unacknowledged")
-			present(a.offers[0]).bridgeAcknowledged = false;
-		if (condition === "concurrency") leases = [lease("gh", 0), lease("gh", 0)];
-		expect(
-			route(a, leases, now, { providers: githubCiProviders }),
-		).toBeUndefined();
-	});
+	it.each(["expired", "future", "disabled", "unacknowledged", "concurrency"])(
+		"excludes %s offerings",
+		(condition) => {
+			const a = account();
+			a.offers = [offer("gh", 10)];
+			let leases: ReturnType<typeof lease>[] = [];
+			if (condition === "expired") present(a.offers[0]).validUntil = now;
+			if (condition === "future")
+				present(a.offers[0]).observedAt = "2026-10-27T00:00:00Z";
+			if (condition === "disabled") present(a.offers[0]).enabled = false;
+			if (condition === "unacknowledged")
+				present(a.offers[0]).bridgeAcknowledged = false;
+			if (condition === "concurrency")
+				leases = [lease("gh", 0), lease("gh", 0)];
+			expect(
+				route(a, leases, now, { providers: githubCiProviders }),
+			).toBeUndefined();
+		},
+	);
 	it("ranks deterministically independent of configuration order", () => {
 		const a = account();
 		a.offers = [offer("b", 10), offer("a", 10)];
@@ -704,23 +702,25 @@ describe("configuration boundary", () => {
 			).accounts[0]?.id,
 		).toBe("a");
 	});
-	it.each([
-		"",
-		"unknown",
-	])("refuses an undeclared execution backend %j on import and routing", (backend) => {
-		const c = config();
-		const a = present(c.accounts[0]);
-		const o = present(a.offers[0]);
-		a.offers = [o];
-		o.backend = backend;
-		expect(() =>
-			parseConfiguration(
-				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
-			),
-		).toThrow("unsupported execution backend");
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
-	});
+	it.each(["", "unknown"])(
+		"refuses an undeclared execution backend %j on import and routing",
+		(backend) => {
+			const c = config();
+			const a = present(c.accounts[0]);
+			const o = present(a.offers[0]);
+			a.offers = [o];
+			o.backend = backend;
+			expect(() =>
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, c),
+					githubCiProviders,
+				),
+			).toThrow("unsupported execution backend");
+			expect(
+				route(a, [], now, { providers: githubCiProviders }),
+			).toBeUndefined();
+		},
+	);
 	it("rejects duplicated provider-account allowances even inside an account", () => {
 		const c = config();
 		present(c.accounts[0]).offers.push({
@@ -734,21 +734,23 @@ describe("configuration boundary", () => {
 			),
 		).toThrow(/one owner/);
 	});
-	it.each([
-		"",
-		"  ",
-	])("rejects a blank offer payer %j on import and direct routing", (native) => {
-		const c = config();
-		const a = present(c.accounts[0]);
-		present(a.offers[0]).providerAccountId = native;
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
-		expect(() =>
-			parseConfiguration(
-				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
-			),
-		).toThrow(/entitlement/);
-	});
+	it.each(["", "  "])(
+		"rejects a blank offer payer %j on import and direct routing",
+		(native) => {
+			const c = config();
+			const a = present(c.accounts[0]);
+			present(a.offers[0]).providerAccountId = native;
+			expect(
+				route(a, [], now, { providers: githubCiProviders }),
+			).toBeUndefined();
+			expect(() =>
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, c),
+					githubCiProviders,
+				),
+			).toThrow(/entitlement/);
+		},
+	);
 	it("rejects unknown provider and unpinned bridge refs", () => {
 		const c = config();
 		present(c.connections[0]).bridgeSha = "main";

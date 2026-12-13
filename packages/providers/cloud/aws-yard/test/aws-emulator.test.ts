@@ -483,8 +483,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				process.execPath,
 				[
 					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
 					fileURLToPath(
 						new URL("./aws-bucket-component-live.mts", import.meta.url),
 					),
@@ -2133,7 +2136,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL(
+							"../../../../../scripts/lib/ts-loader.mts",
+							import.meta.url,
+						),
+					),
 					fileURLToPath(
 						new URL("./aws-notification-component-live.mts", import.meta.url),
 					),
@@ -3186,7 +3194,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL(
+							"../../../../../scripts/lib/ts-loader.mts",
+							import.meta.url,
+						),
+					),
 					fileURLToPath(
 						new URL("./aws-topic-component-live.mts", import.meta.url),
 					),
@@ -3250,7 +3263,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL(
+							"../../../../../scripts/lib/ts-loader.mts",
+							import.meta.url,
+						),
+					),
 					fileURLToPath(
 						new URL("./aws-topic-component-live.mts", import.meta.url),
 					),
@@ -3287,7 +3305,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL(
+							"../../../../../scripts/lib/ts-loader.mts",
+							import.meta.url,
+						),
+					),
 					fileURLToPath(
 						new URL("./aws-topic-component-live.mts", import.meta.url),
 					),
@@ -3323,7 +3346,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL(
+							"../../../../../scripts/lib/ts-loader.mts",
+							import.meta.url,
+						),
+					),
 					fileURLToPath(
 						new URL("./aws-queue-component-live.mts", import.meta.url),
 					),

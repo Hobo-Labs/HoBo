@@ -31,15 +31,16 @@ describe("checkPullRequestTitle", () => {
 		]);
 	});
 
-	it.each([
-		...DEFAULT_PULL_REQUEST_TITLE_TYPES,
-	])("accepts the default type %s", (type) => {
-		expect(checkPullRequestTitle(`${type}: do the thing`)).toEqual({
-			ok: true,
-			type,
-			breaking: false,
-		});
-	});
+	it.each([...DEFAULT_PULL_REQUEST_TITLE_TYPES])(
+		"accepts the default type %s",
+		(type) => {
+			expect(checkPullRequestTitle(`${type}: do the thing`)).toEqual({
+				ok: true,
+				type,
+				breaking: false,
+			});
+		},
+	);
 
 	it("accepts a plain title without a scope key", () => {
 		const check = checkPullRequestTitle("feat: add retry");

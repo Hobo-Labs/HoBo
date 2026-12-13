@@ -5,7 +5,7 @@
  * Run: HOBO_OPENSAAS_SKIP_BUILD=1 EXAMPLES_BASE_URL=… pnpm --filter hobo-site run examples:regression:opensaas
  * Pre-req: wasp build + vite build once under examples/wasp-opensaas/app; astro dev with Temporary Accounts plugin.
  */
-import { chromium, type Browser, type Page } from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 
 const BASE = (
 	process.env.EXAMPLES_BASE_URL ?? "http://127.0.0.1:4321/HoBo/"
@@ -24,7 +24,9 @@ function examplesUrl(): string {
 }
 
 async function assertApis(page: Page) {
-	const health = await page.request.get(new URL("api/cf-temp/", BASE).toString());
+	const health = await page.request.get(
+		new URL("api/cf-temp/", BASE).toString(),
+	);
 	if (!health.ok()) {
 		throw new Error(
 			`cf-temp API down (${health.status()}). Start: pnpm --filter @hobo/site run dev`,
@@ -41,8 +43,9 @@ async function openConsole(page: Page) {
 	await page.waitForFunction(
 		() =>
 			// SAFETY: assertion required at this I/O boundary.
-			((document.querySelector("[data-yard-select]") as HTMLSelectElement | null)
-				?.options.length ?? 0) > 0,
+			((
+				document.querySelector("[data-yard-select]") as HTMLSelectElement | null
+			)?.options.length ?? 0) > 0,
 		null,
 		{ timeout: 30_000 },
 	);
@@ -75,17 +78,22 @@ async function runScenario(page: Page, browser: Browser) {
 	await page.waitForFunction(
 		() => {
 			const state = document.querySelector("[data-deploy-state]")?.textContent;
-			return state === "live" || state === "failed" || state === "stations-ready";
+			return (
+				state === "live" || state === "failed" || state === "stations-ready"
+			);
 		},
 		null,
 		{ timeout: 600_000 },
 	);
 	const ship = await page.evaluate(() => {
-		const terminal = document.querySelector("[data-terminal]")?.textContent ?? "";
-		const state = document.querySelector("[data-deploy-state]")?.textContent ?? "";
+		const terminal =
+			document.querySelector("[data-terminal]")?.textContent ?? "";
+		const state =
+			document.querySelector("[data-deploy-state]")?.textContent ?? "";
 		const frameEl = document.querySelector("[data-host-frame]");
 		const frame = frameEl instanceof HTMLIFrameElement ? frameEl : null;
-		const workers = terminal.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/giu) ?? [];
+		const workers =
+			terminal.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/giu) ?? [];
 		const opensaasUrl =
 			workers.find((url) => /opensaas/i.test(url)) ??
 			workers.filter((url) => !/hobo-env-station/i.test(url)).at(-1) ??
@@ -93,8 +101,12 @@ async function runScenario(page: Page, browser: Browser) {
 			"";
 		return { state, terminal, opensaasUrl, frameSrc: frame?.src ?? "" };
 	});
-	if (/failed|error|unreachable|cf auth login|CLOUDFLARE_API_TOKEN/i.test(ship.terminal) &&
-		!/✓.*OpenSaaS|✓.*opensaas/i.test(ship.terminal)) {
+	if (
+		/failed|error|unreachable|cf auth login|CLOUDFLARE_API_TOKEN/i.test(
+			ship.terminal,
+		) &&
+		!/✓.*OpenSaaS|✓.*opensaas/i.test(ship.terminal)
+	) {
 		throw new Error(`OpenSaaS ship failed:\n${ship.terminal}`);
 	}
 	if (!ship.opensaasUrl.includes(".workers.dev")) {
@@ -116,7 +128,7 @@ async function runScenario(page: Page, browser: Browser) {
 			waitUntil: "domcontentloaded",
 			timeout: 60_000,
 		});
-		last = await appPage.locator("body").innerText();
+		last = (await appPage.locator("body").allInnerTexts()).join("\n");
 		if (/Open SaaS|OpenSaaS|Pricing|Get started|My Open SaaS/i.test(last)) {
 			ok = true;
 			break;

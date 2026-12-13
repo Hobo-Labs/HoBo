@@ -82,8 +82,6 @@ describe("fleet:verify command", () => {
 		const result = spawnSync(
 			process.execPath,
 			[
-				"--import",
-				"tsx",
 				join(repoRoot, "scripts/ops/fleet-verify.mts"),
 				`--root=${dir}`,
 				"--ids=O6,O7",

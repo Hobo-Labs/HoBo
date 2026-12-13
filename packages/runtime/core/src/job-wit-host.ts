@@ -165,7 +165,7 @@ export function createJobWitHost(
 			revokeAsyncComponentHost(host);
 		},
 	});
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "job");
 	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

@@ -400,354 +400,358 @@ it.each([
 	"missing",
 	"incomplete",
 	"unpriced",
-] as const)("enforces shared-object admission with %s pricing", async (mode) => {
-	const { definition, mappers } = setup();
-	const directory = mkdtempSync(join(tmpdir(), "hobo-websocket-budget-"));
-	const previous = process.env.ALCHEMY_HOME;
-	process.env.ALCHEMY_HOME = join(directory, "auth");
-	const now = "2026-01-02T00:00:00Z";
-	const end = "2026-01-31T23:59:59Z";
-	const limit = mode === "limited" ? 500_000 : 3_000_000;
-	const authority = createSqliteBudgetAdmissionAuthority({
-		path: join(directory, "budget.sqlite"),
-		now: () => now,
-		iacPricedSettlementTrust: { verify: () => false },
-		unpricedScopeTrust: {
-			verify: (proof) => proof.signature === "scope-signature",
-			isCurrent: (proof) => proof.signature === "scope-signature",
-			settlement: () => false,
-		},
-		snapshot: create(BudgetLedgerSnapshotSchema, {
-			identity: {
-				tenantId: "tenant-a",
-				budgetId: "hosting",
-				periodId: "2026-01",
-				policyRevision: "r1",
-			},
-			limitMicros: limit,
-			observedAt: "2026-01-01T00:00:00Z",
-			validUntil: end,
-			providerAccounts: [
-				create(BudgetProviderAccountSchema, {
-					providerAccountId: "account-a",
-					limitMicros: limit,
-				}),
-			],
-		}),
-	});
-	const routeAuthority = createSqliteIacRouteAuthority({
-		path: join(directory, "route.sqlite"),
-		verifyOperation: () => true,
-	});
-	let effects = 0;
-	let reservedAtEffect = -1;
-	let unboundedAtEffect = -1;
-	try {
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.sync(() => {
-							effects++;
-							const ledger = authority.read(now);
-							reservedAtEffect = ledger.reservedMicros;
-							unboundedAtEffect = ledger.unboundedExposureCount;
-							return {
-								name: "websocket",
-								pool: "pool",
-								endpoint: "https://example.test",
-								namespace: "test",
-								token: undefined,
-							};
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
-		const stack = Stack(
-			"SocketApp",
-			{ providers, state: inMemoryState() },
-			mapBindleToAlchemy(definition, mappers, {
-				assessRequirements: () => ({ status: "supported" }),
-			}).pipe(Effect.map(() => ({}))),
-		);
-		const scenario = makeScenario({
-			charges: [
-				perUnitCharge("runtime", "minute", mode === "zero" ? "0" : "0.25"),
-			],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		const product = scenario.catalog?.products[0];
-		const agreement = scenario.state?.agreements[0];
-		const candidate = scenario.candidate[0];
-		if (!product || !agreement || !candidate)
-			throw new Error("pricing fixture incomplete");
-		product.id = "actor";
-		product.providerId = "rivet";
-		agreement.productId = "actor";
-		candidate.productRef = "actor";
-		rehashScenario(scenario);
-		const financialOptions: MutableFinancialOptions = {
-			authority,
+] as const)(
+	"enforces shared-object admission with %s pricing",
+	async (mode) => {
+		const { definition, mappers } = setup();
+		const directory = mkdtempSync(join(tmpdir(), "hobo-websocket-budget-"));
+		const previous = process.env.ALCHEMY_HOME;
+		process.env.ALCHEMY_HOME = join(directory, "auth");
+		const now = "2026-01-02T00:00:00Z";
+		const end = "2026-01-31T23:59:59Z";
+		const limit = mode === "limited" ? 500_000 : 3_000_000;
+		const authority = createSqliteBudgetAdmissionAuthority({
+			path: join(directory, "budget.sqlite"),
 			now: () => now,
-			verifyLiability: () => true,
-			issueLiability: ({ inventory, priced }) =>
-				create(IacTargetLiabilityEvidenceSchema, {
-					evidenceRef: "bound:1",
-					targetId: inventory.targetId,
-					tenantId: inventory.tenantId,
-					planDigest: inventory.planDigest,
-					inventoryHash: priced.inventoryHash,
-					modelHash: priced.modelHash,
-					quoteHash: priced.quote.quoteHash,
-					maximumMicrosExact: 1_500_000n,
-					observedAt: "2026-01-01T00:00:00Z",
-					validUntil: end,
-					providerAccounts: [
-						{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
-					],
-				}),
-			authorize: ({ requestDigest, quote, identity }) => ({
-				gate: { effect: "allow", reasons: [], events: [] },
-				proof: create(HostingPolicyProofSchema, {
-					requestDigest,
-					quoteId: quote.quoteId,
-					quoteDigest: hostingQuoteDigest(quote),
-					identity,
-					effect: "allow",
-					policyHash: "policy:1",
-					evidenceRef: "gate:1",
-					obligationsSatisfied: true,
-				}),
-			}),
-		};
-		if (mode !== "missing" && mode !== "unpriced")
-			financialOptions.pricing = {
-				modelId: "terms",
-				revision: "1",
-				scenario,
-				bindings:
-					mode === "incomplete"
-						? []
-						: [{ resourceId: "websocket", candidateIndex: 0 }],
-			};
-		if (mode === "incomplete")
-			financialOptions.unpriced = {
-				authorize: () => {
-					throw new Error(
-						"incomplete pricing must not fall back to unpriced admission",
-					);
+			iacPricedSettlementTrust: { verify: () => false },
+			unpricedScopeTrust: {
+				verify: (proof) => proof.signature === "scope-signature",
+				isCurrent: (proof) => proof.signature === "scope-signature",
+				settlement: () => false,
+			},
+			snapshot: create(BudgetLedgerSnapshotSchema, {
+				identity: {
+					tenantId: "tenant-a",
+					budgetId: "hosting",
+					periodId: "2026-01",
+					policyRevision: "r1",
 				},
-			};
-		if (mode === "unpriced")
-			financialOptions.unpriced = {
-				authorize: (input) => ({
-					gate: { effect: "allow", reasons: [], events: [] },
-					proof: create(IacUnpricedPolicyProofSchema, {
-						requestDigest: input.requestDigest,
-						inventoryHash: input.inventoryHash,
-						identity: input.identity,
-						policyHash: "policy:1",
-						effect: "allow",
-						evidenceRef: "unpriced-approval:1",
-						obligationsSatisfied: true,
+				limitMicros: limit,
+				observedAt: "2026-01-01T00:00:00Z",
+				validUntil: end,
+				providerAccounts: [
+					create(BudgetProviderAccountSchema, {
+						providerAccountId: "account-a",
+						limitMicros: limit,
+					}),
+				],
+			}),
+		});
+		const routeAuthority = createSqliteIacRouteAuthority({
+			path: join(directory, "route.sqlite"),
+			verifyOperation: () => true,
+		});
+		let effects = 0;
+		let reservedAtEffect = -1;
+		let unboundedAtEffect = -1;
+		try {
+			const providers = Layer.effect(
+				Providers,
+				Provider.collection([DurableObjectResource]),
+			).pipe(
+				Layer.provide(
+					Provider.succeed(DurableObjectResource, {
+						reconcile: () =>
+							Effect.sync(() => {
+								effects++;
+								const ledger = authority.read(now);
+								reservedAtEffect = ledger.reservedMicros;
+								unboundedAtEffect = ledger.unboundedExposureCount;
+								return {
+									name: "websocket",
+									pool: "pool",
+									endpoint: "https://example.test",
+									namespace: "test",
+									token: undefined,
+								};
+							}),
+						delete: () => Effect.void,
+					}),
+				),
+			);
+			const stack = Stack(
+				"SocketApp",
+				{ providers, state: inMemoryState() },
+				mapBindleToAlchemy(definition, mappers, {
+					assessRequirements: () => ({ status: "supported" }),
+				}).pipe(Effect.map(() => ({}))),
+			);
+			const scenario = makeScenario({
+				charges: [
+					perUnitCharge("runtime", "minute", mode === "zero" ? "0" : "0.25"),
+				],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			const product = scenario.catalog?.products[0];
+			const agreement = scenario.state?.agreements[0];
+			const candidate = scenario.candidate[0];
+			if (!product || !agreement || !candidate)
+				throw new Error("pricing fixture incomplete");
+			product.id = "actor";
+			product.providerId = "rivet";
+			agreement.productId = "actor";
+			candidate.productRef = "actor";
+			rehashScenario(scenario);
+			const financialOptions: MutableFinancialOptions = {
+				authority,
+				now: () => now,
+				verifyLiability: () => true,
+				issueLiability: ({ inventory, priced }) =>
+					create(IacTargetLiabilityEvidenceSchema, {
+						evidenceRef: "bound:1",
+						targetId: inventory.targetId,
+						tenantId: inventory.tenantId,
+						planDigest: inventory.planDigest,
+						inventoryHash: priced.inventoryHash,
+						modelHash: priced.modelHash,
+						quoteHash: priced.quote.quoteHash,
+						maximumMicrosExact: 1_500_000n,
 						observedAt: "2026-01-01T00:00:00Z",
 						validUntil: end,
+						providerAccounts: [
+							{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
+						],
 					}),
-					scopeProof: create(IacUnpricedScopeProofSchema, {
-						identity: input.identity,
-						providerAccountIds: ["account-a"],
-						authorityRef: "scope-authority",
-						evidenceRef: "exclusive:1",
-						ownershipEpoch: "epoch:1",
-						observedAt: "2026-01-01T00:00:00Z",
-						exclusiveUntilSettled: true,
-						noSharedEntitlements: true,
-						signature: "scope-signature",
+				authorize: ({ requestDigest, quote, identity }) => ({
+					gate: { effect: "allow", reasons: [], events: [] },
+					proof: create(HostingPolicyProofSchema, {
+						requestDigest,
+						quoteId: quote.quoteId,
+						quoteDigest: hostingQuoteDigest(quote),
+						identity,
+						effect: "allow",
+						policyHash: "policy:1",
+						evidenceRef: "gate:1",
+						obligationsSatisfied: true,
 					}),
 				}),
 			};
-		const financial = createIacFinancialServices(financialOptions);
-		const route = createDirectRoutePort({
-			authority: routeAuthority,
-			hashInventory: (plan: Parameters<typeof financial.assess>[0]) => {
-				const hash = financial.assess(plan).inventoryHash;
-				if (!hash) throw new Error("inventory hash missing");
-				return hash;
-			},
-		});
-		const provider = createAlchemyIacProvider({
-			stack,
-			stateOwnership: testStateOwnership,
-			runtimeLayer: Alchemist.layer(),
-			runtimeDirectory: join(directory, "runtime"),
-			financial,
-			route,
-			resolveRoute: ({ requestId }) => ({
-				requestId: requestId ?? "request-1",
-				operation: {
-					operationId: `sha256:${"f".repeat(64)}`,
-					authorization: "host:proof",
-				},
-			}),
-			composite: {
-				proofRef: "host:source",
-				environmentDigest: `sha256:${"c".repeat(64)}`,
-				sourceRequirements: [
-					{
-						resourceId: "websocket",
-						resourceType: "Rivet.DurableObject",
-						bindleName: "chat",
-						applicationName: "websocket",
-						sourceKind: "rivet-native-websocket",
-						sourcePath: "/src/chat.ts",
+			if (mode !== "missing" && mode !== "unpriced")
+				financialOptions.pricing = {
+					modelId: "terms",
+					revision: "1",
+					scenario,
+					bindings:
+						mode === "incomplete"
+							? []
+							: [{ resourceId: "websocket", candidateIndex: 0 }],
+				};
+			if (mode === "incomplete")
+				financialOptions.unpriced = {
+					authorize: () => {
+						throw new Error(
+							"incomplete pricing must not fall back to unpriced admission",
+						);
 					},
-				],
-				verifyEnvironment: () => true,
-				verifyPlan: ({ sourceClaims, effects: observed }) =>
-					sourceClaims.length === 1 &&
-					observed.some(
-						(effect) => effect.type === "host-attested-runtime-effect",
-					),
-			},
-			target: alchemyTarget({
-				targetId: "yard",
-				tenantId: "tenant-a",
+				};
+			if (mode === "unpriced")
+				financialOptions.unpriced = {
+					authorize: (input) => ({
+						gate: { effect: "allow", reasons: [], events: [] },
+						proof: create(IacUnpricedPolicyProofSchema, {
+							requestDigest: input.requestDigest,
+							inventoryHash: input.inventoryHash,
+							identity: input.identity,
+							policyHash: "policy:1",
+							effect: "allow",
+							evidenceRef: "unpriced-approval:1",
+							obligationsSatisfied: true,
+							observedAt: "2026-01-01T00:00:00Z",
+							validUntil: end,
+						}),
+						scopeProof: create(IacUnpricedScopeProofSchema, {
+							identity: input.identity,
+							providerAccountIds: ["account-a"],
+							authorityRef: "scope-authority",
+							evidenceRef: "exclusive:1",
+							ownershipEpoch: "epoch:1",
+							observedAt: "2026-01-01T00:00:00Z",
+							exclusiveUntilSettled: true,
+							noSharedEntitlements: true,
+							signature: "scope-signature",
+						}),
+					}),
+				};
+			const financial = createIacFinancialServices(financialOptions);
+			const route = createDirectRoutePort({
+				authority: routeAuthority,
+				hashInventory: (plan: Parameters<typeof financial.assess>[0]) => {
+					const hash = financial.assess(plan).inventoryHash;
+					if (!hash) throw new Error("inventory hash missing");
+					return hash;
+				},
+			});
+			const provider = createAlchemyIacProvider({
+				stack,
+				stateOwnership: testStateOwnership,
+				runtimeLayer: Alchemist.layer(),
+				runtimeDirectory: join(directory, "runtime"),
+				financial,
+				route,
+				resolveRoute: ({ requestId }) => ({
+					requestId: requestId ?? "request-1",
+					operation: {
+						operationId: `sha256:${"f".repeat(64)}`,
+						authorization: "host:proof",
+					},
+				}),
+				composite: {
+					proofRef: "host:source",
+					environmentDigest: `sha256:${"c".repeat(64)}`,
+					sourceRequirements: [
+						{
+							resourceId: "websocket",
+							resourceType: "Rivet.DurableObject",
+							bindleName: "chat",
+							applicationName: "websocket",
+							sourceKind: "rivet-native-websocket",
+							sourcePath: "/src/chat.ts",
+						},
+					],
+					verifyEnvironment: () => true,
+					verifyPlan: ({ sourceClaims, effects: observed }) =>
+						sourceClaims.length === 1 &&
+						observed.some(
+							(effect) => effect.type === "host-attested-runtime-effect",
+						),
+				},
+				target: alchemyTarget({
+					targetId: "yard",
+					tenantId: "tenant-a",
+					stackName: "SocketApp",
+					stage: "test",
+					programResourceId: "app",
+					sourceDigest: `sha256:${"b".repeat(64)}`,
+					inventoryEvidenceRef: "inventory:1",
+					resources: [
+						{
+							resourceId: "websocket",
+							resourceType: "Rivet.DurableObject",
+							providerId: "rivet",
+							providerAccountRef: "account-a",
+							productId: "actor",
+						},
+					],
+				}),
+			});
+			const program = {
+				programId: "app",
+				deploymentId: "d",
+				resourceId: "app",
+				provider: "rivet",
+				driver: "external",
+				action: "apply" as const,
 				stackName: "SocketApp",
-				stage: "test",
-				programResourceId: "app",
-				sourceDigest: `sha256:${"b".repeat(64)}`,
-				inventoryEvidenceRef: "inventory:1",
-				resources: [
+				operationGeneration: "generation-1",
+			};
+			const assessment = await provider.assessPricing(program);
+			const ranking = rankIacTargets({
+				tenantId: "tenant-a",
+				workloadRef: "workload:1",
+				action: scenario.action,
+				at: scenario.at,
+				horizon: scenario.horizon,
+				candidates: [
 					{
-						resourceId: "websocket",
-						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
-						providerAccountRef: "account-a",
-						productId: "actor",
+						workloadRef: "workload:1",
+						inventory: assessment.inventory,
+						pricing: assessment.pricing,
 					},
 				],
-			}),
-		});
-		const program = {
-			programId: "app",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "rivet",
-			driver: "external",
-			action: "apply" as const,
-			stackName: "SocketApp",
-			operationGeneration: "generation-1",
-		};
-		const assessment = await provider.assessPricing(program);
-		const ranking = rankIacTargets({
-			tenantId: "tenant-a",
-			workloadRef: "workload:1",
-			action: scenario.action,
-			at: scenario.at,
-			horizon: scenario.horizon,
-			candidates: [
-				{
-					workloadRef: "workload:1",
-					inventory: assessment.inventory,
-					pricing: assessment.pricing,
-				},
-			],
-		});
-		expect(ranking.budget).toMatchObject({
-			evaluation: "not-evaluated",
-			reservation: "not-created",
-		});
-		if (mode === "missing" || mode === "incomplete") {
-			const code =
-				mode === "missing"
-					? "PRICING_MODEL_UNAVAILABLE"
-					: "TARGET_PRICING_INCOMPLETE";
-			expect(assessment).toMatchObject({
-				quote: { ok: false, code },
-				admissionPath: { kind: "unavailable" },
 			});
-			expect(ranking).toMatchObject({
-				ranking: [],
-				rejected: [{ targetId: "yard", code }],
+			expect(ranking.budget).toMatchObject({
+				evaluation: "not-evaluated",
+				reservation: "not-created",
 			});
-			await expect(provider.apply(program)).rejects.toMatchObject({
-				code,
-				admission: {
-					status: "denied",
-					budget: { evaluation: "unavailable", reservation: "not-created" },
-				},
-			});
-			expect(effects).toBe(0);
-			expect(authority.read(now).reservedMicros).toBe(0);
-		} else if (mode === "unpriced") {
-			expect(assessment).toMatchObject({
-				quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
-				admissionPath: {
-					kind: "unpriced-policy",
-					budget: "bypassed-if-authorized",
-				},
-			});
-			expect(ranking).toMatchObject({
-				ranking: [],
-				rejected: [{ targetId: "yard", code: "PRICING_MODEL_UNAVAILABLE" }],
-			});
-			const result = await provider.applyWithAdmission(program, "request-1");
-			expect(result.admission).toMatchObject({
-				status: "admitted",
-				budget: { evaluation: "bypassed", reservation: "held" },
-				reservation: { unboundedExposure: true },
-			});
-			expect(effects).toBe(1);
-			expect(reservedAtEffect).toBe(0);
-			expect(unboundedAtEffect).toBe(1);
-		} else if (mode === "priced" || mode === "zero") {
-			expect(assessment).toMatchObject({
-				quote: { ok: true },
-				admissionPath: { kind: "bounded-budget" },
-			});
-			expect(ranking.ranking).toMatchObject([{ targetId: "yard" }]);
-			if (mode === "zero") {
-				expect(ranking.ranking).toMatchObject([
-					{ targetId: "yard", incrementalBilled: { decimal: "0" } },
-				]);
+			if (mode === "missing" || mode === "incomplete") {
+				const code =
+					mode === "missing"
+						? "PRICING_MODEL_UNAVAILABLE"
+						: "TARGET_PRICING_INCOMPLETE";
+				expect(assessment).toMatchObject({
+					quote: { ok: false, code },
+					admissionPath: { kind: "unavailable" },
+				});
+				expect(ranking).toMatchObject({
+					ranking: [],
+					rejected: [{ targetId: "yard", code }],
+				});
+				await expect(provider.apply(program)).rejects.toMatchObject({
+					code,
+					admission: {
+						status: "denied",
+						budget: { evaluation: "unavailable", reservation: "not-created" },
+					},
+				});
+				expect(effects).toBe(0);
+				expect(authority.read(now).reservedMicros).toBe(0);
+			} else if (mode === "unpriced") {
+				expect(assessment).toMatchObject({
+					quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+					admissionPath: {
+						kind: "unpriced-policy",
+						budget: "bypassed-if-authorized",
+					},
+				});
+				expect(ranking).toMatchObject({
+					ranking: [],
+					rejected: [{ targetId: "yard", code: "PRICING_MODEL_UNAVAILABLE" }],
+				});
+				const result = await provider.applyWithAdmission(program, "request-1");
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "bypassed", reservation: "held" },
+					reservation: { unboundedExposure: true },
+				});
+				expect(effects).toBe(1);
+				expect(reservedAtEffect).toBe(0);
+				expect(unboundedAtEffect).toBe(1);
+			} else if (mode === "priced" || mode === "zero") {
+				expect(assessment).toMatchObject({
+					quote: { ok: true },
+					admissionPath: { kind: "bounded-budget" },
+				});
+				expect(ranking.ranking).toMatchObject([{ targetId: "yard" }]);
+				if (mode === "zero") {
+					expect(ranking.ranking).toMatchObject([
+						{ targetId: "yard", incrementalBilled: { decimal: "0" } },
+					]);
+				}
+				const result = await provider.applyWithAdmission(program, "request-1");
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: "allowed", reservation: "held" },
+				});
+				expect(effects).toBe(1);
+				expect(reservedAtEffect).toBe(1_500_000);
+				expect(unboundedAtEffect).toBe(0);
+			} else {
+				expect(assessment).toMatchObject({
+					quote: { ok: true },
+					admissionPath: { kind: "bounded-budget" },
+				});
+				expect(ranking.ranking).toMatchObject([{ targetId: "yard" }]);
+				await expect(
+					provider.applyWithAdmission(program, "request-1"),
+				).rejects.toMatchObject({
+					admission: {
+						status: "denied",
+						budget: { evaluation: "denied", reservation: "not-created" },
+					},
+				});
+				expect(effects).toBe(0);
+				expect(authority.read(now).reservedMicros).toBe(0);
 			}
-			const result = await provider.applyWithAdmission(program, "request-1");
-			expect(result.admission).toMatchObject({
-				status: "admitted",
-				budget: { evaluation: "allowed", reservation: "held" },
-			});
-			expect(effects).toBe(1);
-			expect(reservedAtEffect).toBe(1_500_000);
-			expect(unboundedAtEffect).toBe(0);
-		} else {
-			expect(assessment).toMatchObject({
-				quote: { ok: true },
-				admissionPath: { kind: "bounded-budget" },
-			});
-			expect(ranking.ranking).toMatchObject([{ targetId: "yard" }]);
-			await expect(
-				provider.applyWithAdmission(program, "request-1"),
-			).rejects.toMatchObject({
-				admission: {
-					status: "denied",
-					budget: { evaluation: "denied", reservation: "not-created" },
-				},
-			});
-			expect(effects).toBe(0);
-			expect(authority.read(now).reservedMicros).toBe(0);
+		} finally {
+			authority.close();
+			routeAuthority.close();
+			if (previous === undefined) delete process.env.ALCHEMY_HOME;
+			else process.env.ALCHEMY_HOME = previous;
+			rmSync(directory, { recursive: true, force: true });
 		}
-	} finally {
-		authority.close();
-		routeAuthority.close();
-		if (previous === undefined) delete process.env.ALCHEMY_HOME;
-		else process.env.ALCHEMY_HOME = previous;
-		rmSync(directory, { recursive: true, force: true });
-	}
-}, 30_000);
+	},
+	30_000,
+);
 
 it("rejects changed key-value grants", () => {
 	const { definition, mappers } = setup();

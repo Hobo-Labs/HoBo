@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -87,37 +87,36 @@ function pool(deployments: string[]): PoolHost["Service"] {
 }
 
 describe("Rivet Bindle identity isolation", () => {
-	it.each([
-		"web",
-		"api",
-		"service",
-	] as const)("rejects a second %s actor before its pool deployment", async (kind) => {
-		for (const mode of ["sequential", "concurrent"] as const) {
-			const deployments: string[] = [];
-			const first = mapped("first", kind);
-			const second = mapped("second", kind);
-			const program =
-				mode === "sequential"
-					? Effect.gen(function* () {
-							yield* first;
-							yield* second;
-						})
-					: Effect.all([first, second], { concurrency: "unbounded" });
-			await expect(
-				execute(
-					program.pipe(Effect.provideService(PoolHost, pool(deployments))),
-				),
-			).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
-			expect(deployments).toHaveLength(1);
-			if (mode === "sequential")
-				expect(deployments).toEqual([join(tmpdir(), "first.ts")]);
-			else
-				expect([
-					join(tmpdir(), "first.ts"),
-					join(tmpdir(), "second.ts"),
-				]).toContain(deployments[0]);
-		}
-	});
+	it.each(["web", "api", "service"] as const)(
+		"rejects a second %s actor before its pool deployment",
+		async (kind) => {
+			for (const mode of ["sequential", "concurrent"] as const) {
+				const deployments: string[] = [];
+				const first = mapped("first", kind);
+				const second = mapped("second", kind);
+				const program =
+					mode === "sequential"
+						? Effect.gen(function* () {
+								yield* first;
+								yield* second;
+							})
+						: Effect.all([first, second], { concurrency: "unbounded" });
+				await expect(
+					execute(
+						program.pipe(Effect.provideService(PoolHost, pool(deployments))),
+					),
+				).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
+				expect(deployments).toHaveLength(1);
+				if (mode === "sequential")
+					expect(deployments).toEqual([join(tmpdir(), "first.ts")]);
+				else
+					expect([
+						join(tmpdir(), "first.ts"),
+						join(tmpdir(), "second.ts"),
+					]).toContain(deployments[0]);
+			}
+		},
+	);
 
 	it("rejects an Alchemy namespace that would change the attested actor FQN", async () => {
 		const deployments: string[] = [];

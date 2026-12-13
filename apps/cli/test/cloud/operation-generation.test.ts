@@ -27,29 +27,32 @@ it.each([
 	{ provider: "other" },
 	{ region: "different" },
 	{ realizationParameters: { account: "other" } },
-])("refuses to destroy a resource using a different recorded specification: %o", async (change) => {
-	const f = fixture();
-	try {
-		await reconcileResource(f.deps, f.resource, f.ctx);
-		const before = f.calls.length;
-		const result = await destroyResource(
-			f.deps,
-			{ ...f.resource, ...change },
-			f.ctx,
-		);
-		expect(result.kind).toBe("failed");
-		expect(result.reason).toMatch(/provenance/i);
-		expect(f.calls).toHaveLength(before);
-		const history = [];
-		for await (const event of f.store.read("deployment:deployment"))
-			history.push(event);
-		expect(history.some((event) => event.type === "resource.Destroying")).toBe(
-			false,
-		);
-	} finally {
-		f.store.close();
-	}
-});
+])(
+	"refuses to destroy a resource using a different recorded specification: %o",
+	async (change) => {
+		const f = fixture();
+		try {
+			await reconcileResource(f.deps, f.resource, f.ctx);
+			const before = f.calls.length;
+			const result = await destroyResource(
+				f.deps,
+				{ ...f.resource, ...change },
+				f.ctx,
+			);
+			expect(result.kind).toBe("failed");
+			expect(result.reason).toMatch(/provenance/i);
+			expect(f.calls).toHaveLength(before);
+			const history = [];
+			for await (const event of f.store.read("deployment:deployment"))
+				history.push(event);
+			expect(
+				history.some((event) => event.type === "resource.Destroying"),
+			).toBe(false);
+		} finally {
+			f.store.close();
+		}
+	},
+);
 
 it("preflights all compensation targets before destroying any of them", async () => {
 	const f = fixture();
@@ -378,87 +381,91 @@ it("persists distinct generations for update, destroy and recreate", async () =>
 	}
 });
 
-it.each([
-	"apply",
-	"destroy",
-] as const)("reuses the durable %s generation after a crash", async (action) => {
-	const f = fixture();
-	try {
-		if (action === "destroy")
-			await reconcileResource(f.deps, f.resource, f.ctx);
-		const observed: (string | undefined)[] = [];
-		let fail = true;
-		const crashOnce: Executor = {
-			async run(program, credential, options) {
-				observed.push(program.operationGeneration);
-				if (fail) {
-					fail = false;
-					throw new Error("simulated crash");
-				}
-				return f.executor.run(program, credential, options);
-			},
-		};
-		const deps = {
-			...f.deps,
-			executor: crashOnce,
-			verifyResume: async () => true,
-		};
-		const run = () =>
-			action === "apply"
-				? reconcileResource(deps, f.resource, f.ctx)
-				: destroyResource(deps, f.resource, f.ctx);
-		await expect(run()).rejects.toThrow("simulated crash");
-		await run();
-		expect(observed).toHaveLength(2);
-		expect(observed[0]).toEqual(expect.any(String));
-		expect(observed[1]).toBe(observed[0]);
-		const starts = [];
-		for await (const event of f.store.read("deployment:deployment"))
-			if (
-				event.type ===
-				(action === "apply" ? "resource.Provisioning" : "resource.Destroying")
-			)
-				starts.push(event);
-		expect(starts).toHaveLength(1);
-	} finally {
-		f.store.close();
-	}
-});
+it.each(["apply", "destroy"] as const)(
+	"reuses the durable %s generation after a crash",
+	async (action) => {
+		const f = fixture();
+		try {
+			if (action === "destroy")
+				await reconcileResource(f.deps, f.resource, f.ctx);
+			const observed: (string | undefined)[] = [];
+			let fail = true;
+			const crashOnce: Executor = {
+				async run(program, credential, options) {
+					observed.push(program.operationGeneration);
+					if (fail) {
+						fail = false;
+						throw new Error("simulated crash");
+					}
+					return f.executor.run(program, credential, options);
+				},
+			};
+			const deps = {
+				...f.deps,
+				executor: crashOnce,
+				verifyResume: async () => true,
+			};
+			const run = () =>
+				action === "apply"
+					? reconcileResource(deps, f.resource, f.ctx)
+					: destroyResource(deps, f.resource, f.ctx);
+			await expect(run()).rejects.toThrow("simulated crash");
+			await run();
+			expect(observed).toHaveLength(2);
+			expect(observed[0]).toEqual(expect.any(String));
+			expect(observed[1]).toBe(observed[0]);
+			const starts = [];
+			for await (const event of f.store.read("deployment:deployment"))
+				if (
+					event.type ===
+					(action === "apply" ? "resource.Provisioning" : "resource.Destroying")
+				)
+					starts.push(event);
+			expect(starts).toHaveLength(1);
+		} finally {
+			f.store.close();
+		}
+	},
+);
 
-it.each([
-	"apply",
-	"destroy",
-] as const)("does not retry a possibly completed %s without a verified resume guarantee", async (action) => {
-	const f = fixture();
-	try {
-		if (action === "destroy")
-			await reconcileResource(f.deps, f.resource, f.ctx);
-		const losesAck: Executor = {
-			async run(program, credential, options) {
-				await f.executor.run(program, credential, options);
-				throw new Error("lost acknowledgement");
-			},
-		};
-		const attempt =
-			action === "apply"
-				? reconcileResource(
-						{ ...f.deps, executor: losesAck },
-						f.resource,
-						f.ctx,
-					)
-				: destroyResource({ ...f.deps, executor: losesAck }, f.resource, f.ctx);
-		await expect(attempt).rejects.toThrow("lost acknowledgement");
-		const calls = f.calls.length;
-		const retry =
-			action === "apply"
-				? await reconcileResource(f.deps, f.resource, f.ctx)
-				: await destroyResource(f.deps, f.resource, f.ctx);
-		expect(retry.snapshot.state).toBe("ReconciliationRequired");
-		expect(f.calls).toHaveLength(calls);
-	} finally {
-		f.store.close();
-	}
-});
+it.each(["apply", "destroy"] as const)(
+	"does not retry a possibly completed %s without a verified resume guarantee",
+	async (action) => {
+		const f = fixture();
+		try {
+			if (action === "destroy")
+				await reconcileResource(f.deps, f.resource, f.ctx);
+			const losesAck: Executor = {
+				async run(program, credential, options) {
+					await f.executor.run(program, credential, options);
+					throw new Error("lost acknowledgement");
+				},
+			};
+			const attempt =
+				action === "apply"
+					? reconcileResource(
+							{ ...f.deps, executor: losesAck },
+							f.resource,
+							f.ctx,
+						)
+					: destroyResource(
+							{ ...f.deps, executor: losesAck },
+							f.resource,
+							f.ctx,
+						);
+			await expect(attempt).rejects.toThrow("lost acknowledgement");
+			const calls = f.calls.length;
+			const retry =
+				action === "apply"
+					? await reconcileResource(f.deps, f.resource, f.ctx)
+					: await destroyResource(f.deps, f.resource, f.ctx);
+			expect(retry.snapshot.state).toBe("ReconciliationRequired");
+			expect(f.calls).toHaveLength(calls);
+		} finally {
+			f.store.close();
+		}
+	},
+);
 
 it("blocks a changed or legacy in-flight operation for reconciliation before executing it", async () => {
 	const f = fixture();
@@ -517,34 +524,34 @@ it("blocks a changed or legacy in-flight operation for reconciliation before exe
 	}
 });
 
-it.each([
-	"apply",
-	"destroy",
-] as const)("blocks the opposite action after a lost %s acknowledgement", async (action) => {
-	const f = fixture();
-	try {
-		if (action === "destroy")
-			await reconcileResource(f.deps, f.resource, f.ctx);
-		const losesAck: Executor = {
-			async run(program, credential, options) {
-				await f.executor.run(program, credential, options);
-				throw new Error("lost provider acknowledgement");
-			},
-		};
-		const interrupted = { ...f.deps, executor: losesAck };
-		const attempt =
-			action === "apply"
-				? reconcileResource(interrupted, f.resource, f.ctx)
-				: destroyResource(interrupted, f.resource, f.ctx);
-		await expect(attempt).rejects.toThrow("lost provider acknowledgement");
-		const before = f.calls.length;
-		const opposite =
-			action === "apply"
-				? await destroyResource(f.deps, f.resource, f.ctx)
-				: await reconcileResource(f.deps, f.resource, f.ctx);
-		expect(opposite.snapshot.state).toBe("ReconciliationRequired");
-		expect(f.calls).toHaveLength(before);
-	} finally {
-		f.store.close();
-	}
-});
+it.each(["apply", "destroy"] as const)(
+	"blocks the opposite action after a lost %s acknowledgement",
+	async (action) => {
+		const f = fixture();
+		try {
+			if (action === "destroy")
+				await reconcileResource(f.deps, f.resource, f.ctx);
+			const losesAck: Executor = {
+				async run(program, credential, options) {
+					await f.executor.run(program, credential, options);
+					throw new Error("lost provider acknowledgement");
+				},
+			};
+			const interrupted = { ...f.deps, executor: losesAck };
+			const attempt =
+				action === "apply"
+					? reconcileResource(interrupted, f.resource, f.ctx)
+					: destroyResource(interrupted, f.resource, f.ctx);
+			await expect(attempt).rejects.toThrow("lost provider acknowledgement");
+			const before = f.calls.length;
+			const opposite =
+				action === "apply"
+					? await destroyResource(f.deps, f.resource, f.ctx)
+					: await reconcileResource(f.deps, f.resource, f.ctx);
+			expect(opposite.snapshot.state).toBe("ReconciliationRequired");
+			expect(f.calls).toHaveLength(before);
+		} finally {
+			f.store.close();
+		}
+	},
+);

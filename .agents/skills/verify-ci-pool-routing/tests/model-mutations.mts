@@ -49,7 +49,7 @@ try {
     return runTlc(dir, path.join(dir, 'states'), 'Mutant.cfg', `${model}.tla`);
   });
   cases.forEach(({ model, mutation, expected }, index) => {
-    const log = logs[index];
+    const log = logs[index] ?? '';
     const violated = log.match(/(?:Invariant|Action property) (\w+) is violated/u)?.[1];
     if (!violated || !expected.includes(violated)) {
       failed = true;

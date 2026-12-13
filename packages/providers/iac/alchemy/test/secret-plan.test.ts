@@ -361,32 +361,35 @@ describe("host-authenticated Alchemy secret fingerprints", () => {
 		expect(traps).toBe(0);
 	});
 
-	it.each([
-		"hash",
-		"inspect",
-		"replay",
-	] as const)("does not let a reentrant %s failure forge an inspector classification", (mode) => {
-		const f = fixture();
-		const other = fixture();
-		let previous: unknown;
-		try {
-			hashAlchemyPriorState({ token: Redacted.make(TOKEN) });
-		} catch (error) {
-			previous = error;
-		}
-		expect(previous).toMatchObject({ code: "PLAN_SECRET_UNVERIFIED" });
-		Object.defineProperty(f.plan.stack, "name", {
-			get() {
-				if (mode === "replay") throw previous;
-				if (mode === "hash")
-					return hashAlchemyPriorState({ token: Redacted.make(TOKEN) });
-				return inspectAlchemyPlan(other.plan as never, other.target).digest;
-			},
-		});
-		const result = captureAlchemyInspection(f.plan as never, f.target, f.guard);
-		expect(result).toEqual({ ok: false, code: "PLAN_UNINSPECTABLE" });
-		expect(JSON.stringify(result)).not.toContain(TOKEN);
-	});
+	it.each(["hash", "inspect", "replay"] as const)(
+		"does not let a reentrant %s failure forge an inspector classification",
+		(mode) => {
+			const f = fixture();
+			const other = fixture();
+			let previous: unknown;
+			try {
+				hashAlchemyPriorState({ token: Redacted.make(TOKEN) });
+			} catch (error) {
+				previous = error;
+			}
+			expect(previous).toMatchObject({ code: "PLAN_SECRET_UNVERIFIED" });
+			Object.defineProperty(f.plan.stack, "name", {
+				get() {
+					if (mode === "replay") throw previous;
+					if (mode === "hash")
+						return hashAlchemyPriorState({ token: Redacted.make(TOKEN) });
+					return inspectAlchemyPlan(other.plan as never, other.target).digest;
+				},
+			});
+			const result = captureAlchemyInspection(
+				f.plan as never,
+				f.target,
+				f.guard,
+			);
+			expect(result).toEqual({ ok: false, code: "PLAN_UNINSPECTABLE" });
+			expect(JSON.stringify(result)).not.toContain(TOKEN);
+		},
+	);
 
 	it("preserves a failure created by the current inspection itself", () => {
 		const f = fixture();

@@ -1,11 +1,30 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 import { types } from "node:util";
 import {
-	type BindleExternalGrant,
 	type BindleResourceGraph,
-	compileBindleExternalGrants,
+	compileBindleResourceGrants,
 } from "./bindle-resource-grants.js";
 import { synchronousResult } from "./synchronous-result.js";
+
+export interface BindleExternalGrant {
+	readonly resourceName: string;
+	readonly allow: readonly never[];
+}
+
+function compileBindleExternalGrants(
+	graph: BindleResourceGraph,
+): readonly BindleExternalGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"external",
+			(_operation): _operation is never => false,
+			true,
+		);
+	} catch {
+		throw new TypeError("bindle_external.invalid_binding");
+	}
+}
 
 export interface BindleExternalClaim {
 	readonly bindleName: string;

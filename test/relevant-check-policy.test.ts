@@ -160,15 +160,11 @@ function standardsCheck(check: Check) {
 	);
 }
 
-function lintCodeCheck(check: Check) {
-	return check.command === "pnpm" && check.args.join(" ") === "run lint:code";
-}
-
-function slopLintCheck(check: Check) {
+function lintCheck(check: Check) {
 	return (
 		check.command === "pnpm" &&
 		check.args[0] === "run" &&
-		check.args[1] === "lint:slop:changed"
+		check.args[1] === "lint:all"
 	);
 }
 
@@ -300,66 +296,66 @@ test("all changed scopes select the shared source policy with the correct snapsh
 	}
 });
 
-test("source changes select the Biome formatting lane", () => {
+test("source changes select one lint lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
 
-	assert.equal(checks.some(lintCodeCheck), true);
+	assert.equal(checks.filter(lintCheck).length, 1);
 });
 
-test("automation changes select the Biome formatting lane", () => {
-	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
+test("Biome config changes select the lint lane", () => {
+	const { checks } = plan(["biome.json"]);
 
-	assert.equal(checks.some(lintCodeCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("docs-only changes do not select the Biome formatting lane", () => {
-	const { checks } = plan(["docs/development/agent-tooling.md"]);
-
-	assert.equal(checks.some(lintCodeCheck), false);
-});
-
-test("source changes select the anti-slop changed-file lane", () => {
+test("source changes select the lint lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
-	const check = checks.find(slopLintCheck);
+	const check = checks.find(lintCheck);
 
 	assert.ok(check);
 	assert.equal(check.args.includes("--base=origin/main"), true);
 	assert.equal(check.args.includes("--staged"), false);
 });
 
-test("automation changes select the anti-slop changed-file lane", () => {
+test("automation changes select the lint lane", () => {
 	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
 
-	assert.equal(checks.some(slopLintCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("oxlint config changes select the anti-slop changed-file lane", () => {
+test("oxlint config changes select the lint lane", () => {
 	const { checks } = plan(["oxlint.config.ts"]);
 
-	assert.equal(checks.some(slopLintCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("vendored anti-slop plugin changes select the anti-slop changed-file lane", () => {
+test("vendored anti-slop plugin changes select the lint lane", () => {
 	const { checks } = plan(["tools/oxlint/anti-slop/index.ts"]);
 
-	assert.equal(checks.some(slopLintCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("staged source changes pass --staged to the anti-slop changed-file lane", () => {
+test("staged source changes pass --staged to the lint lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"], {
 		staged: true,
 	});
-	const check = checks.find(slopLintCheck);
+	const check = checks.find(lintCheck);
 
 	assert.ok(check);
 	assert.equal(check.args.includes("--staged"), true);
 	assert.equal(check.args.includes("--base=origin/main"), false);
 });
 
-test("docs-only changes do not select the anti-slop changed-file lane", () => {
+test("docs-only changes do not select the lint lane", () => {
 	const { checks } = plan(["docs/development/agent-tooling.md"]);
 
-	assert.equal(checks.some(slopLintCheck), false);
+	assert.equal(checks.some(lintCheck), false);
+});
+
+test("docs-only changes select the technical standards check", () => {
+	const { checks } = plan(["docs/development/agent-tooling.md"]);
+
+	assert.equal(checks.some(standardsCheck), true);
 });
 
 test("source changes select the konsistent structural lane", () => {
@@ -651,6 +647,29 @@ test("root script and test changes select the root typecheck lane", () => {
 	);
 });
 
+const typechecksSkills = (checks: readonly Check[]) =>
+	checks.some(
+		(check) =>
+			check.command === "pnpm" &&
+			check.args.join(" ") === "run typecheck:skills",
+	);
+
+test("skill TypeScript and its shared inputs select the skills typecheck", () => {
+	assert.equal(
+		typechecksSkills(
+			plan([".agents/skills/verify-outbox-lease/models/view.mts"]).checks,
+		),
+		true,
+	);
+	assert.equal(typechecksSkills(plan(["vitest.config.ts"]).checks), true);
+	assert.equal(
+		typechecksSkills(
+			plan([".agents/skills/verify-outbox-lease/SKILL.md"]).checks,
+		),
+		false,
+	);
+});
+
 test("nested production category packages resolve to their own workspace", () => {
 	const workspace = "packages/runtime/local";
 	const { checks, workspaces } = plan([`${workspace}/src/host.ts`], {
@@ -743,7 +762,7 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 		);
 	assert.ok(local.some(isHarness));
 	assert.ok(!promotion.some(isHarness));
-	assert.ok(promotion.some((check) => check.args.includes("actions:lint")));
+	assert.ok(!promotion.some((check) => check.args.includes("actions:lint")));
 	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
 });
 
@@ -988,8 +1007,7 @@ const isAntiSlopDriftTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/anti-slop-vendor.test.ts";
+	check.args.join(" ") === "--test scripts/test/anti-slop-vendor.test.ts";
 
 test("an edit to any vendored anti-slop copy selects its manifest drift test", () => {
 	for (const file of [
@@ -1017,8 +1035,7 @@ const isBetterleaksMainScanTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/betterleaks-main-scan.test.ts";
+	check.args.join(" ") === "--test scripts/test/betterleaks-main-scan.test.ts";
 
 test("a main-gate betterleaks hang-contract edit selects its regression test", () => {
 	for (const file of [
@@ -1064,7 +1081,7 @@ test("unrelated changes do not select the betterleaks hang-contract test", () =>
 const isReadStdinTest = (check: { command: string; args: readonly string[] }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
+		"--test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
 
 test("a changed-path stdin reader edit selects its regression tests", () => {
 	for (const file of [
@@ -1085,8 +1102,7 @@ const isStateMachineScopeTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/state-machine-scope.test.ts";
+	check.args.join(" ") === "--test scripts/test/state-machine-scope.test.ts";
 
 test("a state-machine relevance input selects the scope tests", () => {
 	for (const file of [
@@ -1115,7 +1131,7 @@ const isTsAutocodeSurfaceTest = (check: {
 }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts";
+		"--test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts";
 
 test("a ts-autocode pin bump or a workspace edit selects the consumer-surface test", () => {
 	for (const file of [
@@ -1247,7 +1263,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 		);
 		return {
 			tests: guardTests.every((file) => tests?.args.includes(file) === true),
-			nodeTest: tests?.args.slice(0, 3).join(" ") === "--import tsx --test",
+			nodeTest: tests?.args[0] === "--test",
 			actionsLint: checks.some(
 				(check) =>
 					check.command === "pnpm" &&
@@ -1355,13 +1371,13 @@ test("UI discovery manifest changes select the visual-token gate", () => {
 test("leaves formatting and the plugin check to the CI lane that already ran them", () => {
 	const files = ["scripts/ci/ci-lanes.mts", "apps/agent-plugin/src/index.ts"];
 	const own = plan(files).checks;
-	assert.ok(own.some(lintCodeCheck));
+	assert.ok(own.some(lintCheck));
 	assert.ok(own.some((c) => c.args.join(" ") === "run agent-plugin:check"));
 	const covered = plan(files, {
 		formatCoveredExternally: true,
 		pluginCheckCoveredExternally: true,
 	}).checks;
-	assert.ok(!covered.some(lintCodeCheck));
+	assert.ok(!covered.some(lintCheck));
 	assert.ok(
 		!covered.some((c) => c.args.join(" ") === "run agent-plugin:check"),
 	);

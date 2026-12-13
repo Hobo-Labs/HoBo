@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	at,
@@ -13,8 +14,9 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	let checks, failed, mutation, solver, witness;
-	const [complete, history_reconstructed, same_key, signal_type, same_scope, same_payload, metadata_ok] = ["complete", "history_reconstructed", "same_key", "signal_type", "same_scope", "same_payload", "metadata_ok"].map((name) => Bool(name));
+	let checks: SmtValue[];
+	let failed, mutation, solver, witness;
+	const [complete, history_reconstructed, same_key, signal_type, same_scope, same_payload, metadata_ok] = ["complete", "history_reconstructed", "same_key", "signal_type", "same_scope", "same_payload", "metadata_ok"].map((name) => Bool(name)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	mutation = (env("BUDGET_SIGNAL_PROOF_MUTATION") ?? "");
 	checks = [signal_type, same_scope, same_payload, metadata_ok];
 	if (["type", "scope", "payload", "metadata"].includes(mutation)) {
@@ -24,7 +26,7 @@ export default async function proof(): Promise<void> {
 	const refused = Or((mutation !== "incomplete") ? Not(complete) : false, (mutation !== "orphan") ? Not(history_reconstructed) : false, conflict);
 	const suppressed = And(Not(refused), same_key);
 	const emitted = And(Not(refused), Not(same_key));
-	const obligations = [["suppression requires complete and identical evidence", suppressed, And(complete, history_reconstructed, same_key, signal_type, same_scope, same_payload, metadata_ok)], ["incomplete financial facts cannot return signals", Not(complete), And(Not(suppressed), Not(emitted))], ["orphaned history cannot return signals", Not(history_reconstructed), And(Not(suppressed), Not(emitted))], ["conflicting keys require reconciliation", And(same_key, Not(And(signal_type, same_scope, same_payload, metadata_ok))), refused], ["unoccupied keys emit when facts are complete", And(complete, history_reconstructed, Not(same_key)), emitted], ["identical records suppress on complete replay", And(complete, history_reconstructed, same_key, signal_type, same_scope, same_payload, metadata_ok), suppressed]];
+	const obligations: [string, SmtValue, SmtValue][] = [["suppression requires complete and identical evidence", suppressed, And(complete, history_reconstructed, same_key, signal_type, same_scope, same_payload, metadata_ok)], ["incomplete financial facts cannot return signals", Not(complete), And(Not(suppressed), Not(emitted))], ["orphaned history cannot return signals", Not(history_reconstructed), And(Not(suppressed), Not(emitted))], ["conflicting keys require reconciliation", And(same_key, Not(And(signal_type, same_scope, same_payload, metadata_ok))), refused], ["unoccupied keys emit when facts are complete", And(complete, history_reconstructed, Not(same_key)), emitted], ["identical records suppress on complete replay", And(complete, history_reconstructed, same_key, signal_type, same_scope, same_payload, metadata_ok), suppressed]];
 	failed = false;
 	for (const [label, premise, conclusion] of obligations) {
 		witness = new Solver();

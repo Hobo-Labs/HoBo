@@ -270,7 +270,8 @@ export function createRivetWebSocketKvBindleMappers<
 		annotations: base.annotations,
 		bindsEntrypoint: true,
 		limitations: Object.freeze([
-			"Outbound connections and replay are unsupported; one scoped key-value port shares the class and pool.",
+			"Replay is unsupported; one scoped key-value port shares the class and pool.",
+			...(base.limitations ?? []),
 		]),
 		validateGraph,
 		validate: validateApp,

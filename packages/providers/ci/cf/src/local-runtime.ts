@@ -37,6 +37,10 @@ import {
 } from "./local-preparation.js";
 import { initialLocalState, transitionLocalRun } from "./local-state.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const WRANGLER = fileURLToPath(
 	new URL("../bin/wrangler.js", import.meta.resolve("wrangler")),
 );
@@ -454,7 +458,12 @@ export async function runLocal(
 		const fd = openSync(join(directory, "runtime.log"), "a", 0o600);
 		const server = spawn(
 			process.execPath,
-			["--import", "tsx", join(CI_CF_ROOT, "src/local-server.ts"), directory],
+			[
+				"--import",
+				TYPESCRIPT_LOADER,
+				join(CI_CF_ROOT, "src/local-server.ts"),
+				directory,
+			],
 			{ cwd: CI_CF_ROOT, env, detached: true, stdio: ["ignore", fd, fd] },
 		);
 		closeSync(fd);

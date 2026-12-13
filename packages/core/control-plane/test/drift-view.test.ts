@@ -76,16 +76,16 @@ describe("a plan fully realized", () => {
 });
 
 describe("in-flight work is not drift", () => {
-	it.each<ResourceLifecycle>([
-		"provisioning",
-		"destroying",
-	])("treats %s as converging, not diverged", (lifecycle) => {
-		const report = computeDrift(
-			row({ plan: plan("web"), resources: { web: lifecycle } }),
-		);
-		expect(report.status).toBe("converging");
-		expect(report.findings).toEqual([]);
-	});
+	it.each<ResourceLifecycle>(["provisioning", "destroying"])(
+		"treats %s as converging, not diverged",
+		(lifecycle) => {
+			const report = computeDrift(
+				row({ plan: plan("web"), resources: { web: lifecycle } }),
+			);
+			expect(report.status).toBe("converging");
+			expect(report.findings).toEqual([]);
+		},
+	);
 
 	it("reports converging when some resources are settled and others are not", () => {
 		const report = computeDrift(
@@ -187,16 +187,16 @@ describe("an imported deployment", () => {
 });
 
 describe("a rolled-back deployment", () => {
-	it.each([
-		"rolling-back",
-		"pruning",
-	] as const)("does not report drift while %s", (status) => {
-		const report = computeDrift(
-			row({ status, plan: plan("web"), resources: { web: "destroyed" } }),
-		);
-		expect(report.status).toBe("unknown");
-		expect(report.findings).toEqual([]);
-	});
+	it.each(["rolling-back", "pruning"] as const)(
+		"does not report drift while %s",
+		(status) => {
+			const report = computeDrift(
+				row({ status, plan: plan("web"), resources: { web: "destroyed" } }),
+			);
+			expect(report.status).toBe("unknown");
+			expect(report.findings).toEqual([]);
+		},
+	);
 	it("is not measured for drift", () => {
 		const report = computeDrift(
 			row({ status: "rolled-back", plan: plan("web"), resources: {} }),

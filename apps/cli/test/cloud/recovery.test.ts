@@ -348,66 +348,66 @@ describe("operator resolution of uncertain infrastructure", () => {
 		).toBe("failed");
 	});
 
-	it.each([
-		"apply",
-		"destroy",
-	] as const)("restores the prior provisioned state after a no-effect %s", async (operation) => {
-		const { store, deps, claim } = await fixture(operation, true);
-		await resolveResourceReconciliation(deps, {
-			...claim,
-			operation,
-			outcome: { kind: "no-effect" },
-			financial: { ...claim.financial, disposition: "settled" },
-		});
-		const events = await history(store);
-		const snapshot = foldResourceActor(events, previousResource);
-		expect(snapshot).toMatchObject({
-			state: "Provisioned",
-			outputs: { url: "old" },
-			specHash: previousSpecHash,
-		});
-		expect(recordedResources(events).get("web")).toMatchObject({
-			state: "Provisioned",
-			specHash: previousSpecHash,
-			providerId: "p",
-		});
-		expect(deploymentViewProjection.fold(events).rows.dep?.resources.web).toBe(
-			"provisioned",
-		);
-		expect(
-			topologyViewProjection
-				.fold(events)
-				.rows.dep?.nodes.find((node) => node.label === "web")?.lifecycle,
-		).toBe("provisioned");
-		let calls = 0;
-		const iac = {
-			id: "p",
-			preview: async () => ({ summary: "update", changes: 1 }),
-			apply: async () => {
-				calls++;
-				return { url: "new" };
-			},
-			destroy: async () => {},
-			refresh: async () => ({ drift: false, observed: {} }),
-		};
-		const executor = createInProcessExecutor({ iac });
-		const resource =
-			operation === "apply"
-				? { ...previousResource, region: "new-region" }
-				: previousResource;
-		const result = await reconcileResource(
-			{
-				store,
-				actorHost: deps.actorHost,
-				executor,
-				broker: createInProcessCredentialBroker(),
-			},
-			resource,
-			{ deploymentId: "dep", tenant: "tenant", actor },
-		);
-		expect(result.kind).toBe(operation === "apply" ? "updated" : "converged");
-		expect(calls).toBe(operation === "apply" ? 1 : 0);
-	});
+	it.each(["apply", "destroy"] as const)(
+		"restores the prior provisioned state after a no-effect %s",
+		async (operation) => {
+			const { store, deps, claim } = await fixture(operation, true);
+			await resolveResourceReconciliation(deps, {
+				...claim,
+				operation,
+				outcome: { kind: "no-effect" },
+				financial: { ...claim.financial, disposition: "settled" },
+			});
+			const events = await history(store);
+			const snapshot = foldResourceActor(events, previousResource);
+			expect(snapshot).toMatchObject({
+				state: "Provisioned",
+				outputs: { url: "old" },
+				specHash: previousSpecHash,
+			});
+			expect(recordedResources(events).get("web")).toMatchObject({
+				state: "Provisioned",
+				specHash: previousSpecHash,
+				providerId: "p",
+			});
+			expect(
+				deploymentViewProjection.fold(events).rows.dep?.resources.web,
+			).toBe("provisioned");
+			expect(
+				topologyViewProjection
+					.fold(events)
+					.rows.dep?.nodes.find((node) => node.label === "web")?.lifecycle,
+			).toBe("provisioned");
+			let calls = 0;
+			const iac = {
+				id: "p",
+				preview: async () => ({ summary: "update", changes: 1 }),
+				apply: async () => {
+					calls++;
+					return { url: "new" };
+				},
+				destroy: async () => {},
+				refresh: async () => ({ drift: false, observed: {} }),
+			};
+			const executor = createInProcessExecutor({ iac });
+			const resource =
+				operation === "apply"
+					? { ...previousResource, region: "new-region" }
+					: previousResource;
+			const result = await reconcileResource(
+				{
+					store,
+					actorHost: deps.actorHost,
+					executor,
+					broker: createInProcessCredentialBroker(),
+				},
+				resource,
+				{ deploymentId: "dep", tenant: "tenant", actor },
+			);
+			expect(result.kind).toBe(operation === "apply" ? "updated" : "converged");
+			expect(calls).toBe(operation === "apply" ? 1 : 0);
+		},
+	);
 
 	it("records a verified destroy separately from an apply", async () => {
 		const { store, deps, claim } = await fixture("destroy");

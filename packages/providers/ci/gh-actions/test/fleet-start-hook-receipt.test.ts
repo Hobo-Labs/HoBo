@@ -194,14 +194,14 @@ describe("strict runner start-hook receipts", () => {
 			body: JSON.stringify({ ...receipt, padding: "x".repeat(65_537) }),
 		},
 		{ status: 503, body: "unavailable" },
-	])("fails closed for HTTP $status and invalid or mismatched receipts", async ({
-		status,
-		body,
-	}) => {
-		const result = await runHook(status, body);
-		expect(result.code).not.toBe(0);
-		expect(result.stdout + result.stderr).not.toContain(secret);
-	});
+	])(
+		"fails closed for HTTP $status and invalid or mismatched receipts",
+		async ({ status, body }) => {
+			const result = await runHook(status, body);
+			expect(result.code).not.toBe(0);
+			expect(result.stdout + result.stderr).not.toContain(secret);
+		},
+	);
 	it("rejects a receipt for a job key that disagrees with the runner's run context", async () => {
 		const result = await runHook(200, JSON.stringify(receipt), {
 			GITHUB_RUN_ID: "901",
@@ -221,14 +221,17 @@ describe("strict runner start-hook receipts", () => {
 	it.each([
 		["HOBO_EXECUTION_KEY_JSON", "{bad-json"],
 		["GITHUB_RUN_ATTEMPT", "2"],
-	])("rejects malformed or stale job context before contacting the endpoint", async (field, value) => {
-		const result = await runHook(200, JSON.stringify(receipt), {
-			[field]: value,
-		});
-		expect(result.code).not.toBe(0);
-		expect(result.requestBody).toBe("");
-		expect(result.stderr).not.toContain(secret);
-	});
+	])(
+		"rejects malformed or stale job context before contacting the endpoint",
+		async (field, value) => {
+			const result = await runHook(200, JSON.stringify(receipt), {
+				[field]: value,
+			});
+			expect(result.code).not.toBe(0);
+			expect(result.requestBody).toBe("");
+			expect(result.stderr).not.toContain(secret);
+		},
+	);
 	it("rejects generated changes to receipt identity", async () => {
 		await fc.assert(
 			fc.asyncProperty(

@@ -72,6 +72,7 @@
 		"test/rivet-websocket-kv-activation.test.ts",
 		"test/rivet-websocket-kv-bindle-mapper.test.ts",
 		"test/rivet-websocket-live.test.ts",
+		"test/rivet-websocket-outbound.test.ts",
 		"test/rivet-websocket-sessions.test.ts",
 		"test/wait-for-http-ready.test.ts",
 		"test/support"

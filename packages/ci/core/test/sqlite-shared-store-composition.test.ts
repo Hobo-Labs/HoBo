@@ -36,221 +36,156 @@ function setup(enforcement: "strict" | "conservative" = "conservative") {
 }
 
 describe("real SQLite CI and parent authority composition", () => {
-	it.each([
-		"running",
-		"uncertain",
-	] as const)("persists isolated retirement for %s without reclaiming or releasing its shared hold", async (state) => {
-		const h = setup();
-		const offer = h.account.offers[0];
-		if (!offer) throw new Error("missing offer");
-		offer.provider = "hobo-box-worker";
-		offer.backend = "isolated-container";
-		offer.runsOn = "hobo-isolated-worker";
-		offer.priceMicrosPerMinute = 0;
-		offer.freeMinutes = 0;
-		offer.budgetMicros = 0;
-		h.config.connections = [
-			create(ConnectionSchema, {
-				accountId: h.account.id,
-				installationId: 1,
+	it.each(["running", "uncertain"] as const)(
+		"persists isolated retirement for %s without reclaiming or releasing its shared hold",
+		async (state) => {
+			const h = setup();
+			const offer = h.account.offers[0];
+			if (!offer) throw new Error("missing offer");
+			offer.provider = "hobo-box-worker";
+			offer.backend = "isolated-container";
+			offer.runsOn = "hobo-isolated-worker";
+			offer.priceMicrosPerMinute = 0;
+			offer.freeMinutes = 0;
+			offer.budgetMicros = 0;
+			h.config.connections = [
+				create(ConnectionSchema, {
+					accountId: h.account.id,
+					installationId: 1,
+					repositoryId: 1,
+					repository: "example/repository",
+					runnerGroupId: 1,
+					isolatedOnly: true,
+					acceptAllMatchingRepositoryJobs: true,
+					trustedRepositoryAcknowledged: true,
+					publicRepositoryAcknowledged: true,
+				}),
+			];
+			const hooks = createCiSharedBudgetHooks({
+				authority: h.parent,
+				quoteLease,
+				now: () => NOW,
+			});
+			const store = new SqliteCiStore(join(h.directory, "ci.sqlite"), {
+				providers: githubCiProviders,
+				sharedBudget: hooks,
+			});
+			cleanup.push(() => store.close());
+			await store.configure(h.config, 0, NOW);
+			const demand = create(JobSchema, {
+				id: 1,
+				runId: 10,
+				runAttempt: 1,
 				repositoryId: 1,
+				installationId: 1,
 				repository: "example/repository",
-				runnerGroupId: 1,
-				isolatedOnly: true,
-				acceptAllMatchingRepositoryJobs: true,
-				trustedRepositoryAcknowledged: true,
-				publicRepositoryAcknowledged: true,
-			}),
-		];
-		const hooks = createCiSharedBudgetHooks({
-			authority: h.parent,
-			quoteLease,
-			now: () => NOW,
-		});
-		const store = new SqliteCiStore(join(h.directory, "ci.sqlite"), {
-			providers: githubCiProviders,
-			sharedBudget: hooks,
-		});
-		cleanup.push(() => store.close());
-		await store.configure(h.config, 0, NOW);
-		const demand = create(JobSchema, {
-			id: 1,
-			runId: 10,
-			runAttempt: 1,
-			repositoryId: 1,
-			installationId: 1,
-			repository: "example/repository",
-			action: "queued",
-			isolatedRequired: true,
-			queueDeadlineAt: "2026-10-30T12:01:00Z",
-		});
-		const lease = await store.reserve(h.account, demand, NOW);
-		if (!lease) throw new Error("missing isolated lease");
-		await store.transition(
-			lease.id,
-			["reserved"],
-			(entry) => {
-				entry.state = "running";
-				entry.sandboxName = `hobo-${entry.id}`;
-				entry.sandboxSessionId = "session-1";
-				entry.sandboxStage = "running";
-			},
-			"ci.RunnerStarted",
-			NOW,
-		);
-		if (state === "uncertain")
+				action: "queued",
+				isolatedRequired: true,
+				queueDeadlineAt: "2026-10-30T12:01:00Z",
+			});
+			const lease = await store.reserve(h.account, demand, NOW);
+			if (!lease) throw new Error("missing isolated lease");
 			await store.transition(
 				lease.id,
-				["running"],
+				["reserved"],
 				(entry) => {
-					entry.state = "uncertain";
+					entry.state = "running";
+					entry.sandboxName = `hobo-${entry.id}`;
+					entry.sandboxSessionId = "session-1";
+					entry.sandboxStage = "running";
 				},
-				"ci.RunnerUncertain",
+				"ci.RunnerStarted",
 				NOW,
 			);
-		const hold = h.parent.lookup(ciReservationId(lease));
-		expect(hold?.status).toBe(state === "uncertain" ? "uncertain" : "held");
-		vi.spyOn(hooks, "claim").mockImplementation(() => {
-			throw new Error("authority unavailable");
-		});
-		vi.spyOn(hooks, "uncertain").mockImplementation(() => {
-			throw new Error("authority unavailable");
-		});
-		const expired = demand.queueDeadlineAt;
-		await expect(
-			store.transition(
+			if (state === "uncertain")
+				await store.transition(
+					lease.id,
+					["running"],
+					(entry) => {
+						entry.state = "uncertain";
+					},
+					"ci.RunnerUncertain",
+					NOW,
+				);
+			const hold = h.parent.lookup(ciReservationId(lease));
+			expect(hold?.status).toBe(state === "uncertain" ? "uncertain" : "held");
+			vi.spyOn(hooks, "claim").mockImplementation(() => {
+				throw new Error("authority unavailable");
+			});
+			vi.spyOn(hooks, "uncertain").mockImplementation(() => {
+				throw new Error("authority unavailable");
+			});
+			const expired = demand.queueDeadlineAt;
+			await expect(
+				store.transition(
+					lease.id,
+					[state],
+					(entry) => {
+						entry.sandboxStage = "stopping";
+						entry.runnerId = 99;
+					},
+					"ci.SandboxStopRequested",
+					expired,
+				),
+			).rejects.toThrow();
+			expect((await store.get(lease.id))?.sandboxStage).toBe("running");
+			await store.transition(
 				lease.id,
 				[state],
 				(entry) => {
 					entry.sandboxStage = "stopping";
-					entry.runnerId = 99;
 				},
 				"ci.SandboxStopRequested",
 				expired,
-			),
-		).rejects.toThrow();
-		expect((await store.get(lease.id))?.sandboxStage).toBe("running");
-		await store.transition(
-			lease.id,
-			[state],
-			(entry) => {
-				entry.sandboxStage = "stopping";
-			},
-			"ci.SandboxStopRequested",
-			expired,
-		);
-		await store.transition(
-			lease.id,
-			[state],
-			(entry) => {
-				entry.sandboxStage = "stopped";
-			},
-			"ci.SandboxStopped",
-			expired,
-		);
-		await store.transition(
-			lease.id,
-			[state],
-			(entry) => {
-				entry.usageCompletedAt = expired;
-			},
-			"ci.SandboxRemoved",
-			expired,
-		);
-		expect(await store.get(lease.id)).toMatchObject({
-			state,
-			sandboxStage: "stopped",
-			usageCompletedAt: expired,
-		});
-		expect(h.parent.lookup(ciReservationId(lease))).toEqual(hold);
-	});
-	it.each([
-		"before-open",
-		"native-mutation",
-	] as const)("rejects %s authorization at the persisted queue deadline while retaining the claimed hold", (phase) => {
-		const h = setup();
-		const hooks = createCiSharedBudgetHooks({
-			authority: h.parent,
-			quoteLease,
-			now: () => NOW,
-		});
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
-			sharedBudget: hooks,
-		});
-		cleanup.push(() => store.close());
-		store.configure(h.config, 0, NOW);
-		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
-		if (!lease) throw new Error("missing lease");
-		store.transition(
-			lease.id,
-			["reserved"],
-			(entry) => {
-				entry.state = "running";
-			},
-			"ci.PipelineStarted",
-			NOW,
-		);
-		expect(lease.queueDeadlineAt).toBe("2026-10-30T12:01:00.000Z");
-		expect(
-			store.authorizePipelineStart(
+			);
+			await store.transition(
 				lease.id,
-				h.account,
-				h.pipeline,
-				lease.queueDeadlineAt,
-				phase,
-			),
-		).toBe(false);
-		expect(h.parent.lookup(ciReservationId(lease))).toMatchObject({
-			status: phase === "native-mutation" ? "uncertain" : "held",
-			reservedMicros: 200,
-		});
-		expect(h.parent.lookup(ciReservationId(lease))?.executionDigest).not.toBe(
-			"",
-		);
-	});
-	it.each([
-		50, 51,
-	])("retains an ineligible payer's all-of cost guard (spent=%s) through pipeline admission and claim", (spent) => {
-		const h = setup();
-		const original = h.account.offers[0];
-		if (!original) throw new Error("missing fixture offer");
-		const other = clone(OfferSchema, original);
-		other.id = "unbound";
-		other.providerAccountId = "owned-b";
-		other.spentMicros = spent;
-		h.account.offers.push(other);
-		h.account.budgetPolicy = {
-			...h.account.budgetPolicy,
-			constraints: [
-				{
-					key: "provider.cost",
-					workload: "ci",
-					unit: "USD.micros",
-					target: "github:owned-b",
-					maximum: 50,
+				[state],
+				(entry) => {
+					entry.sandboxStage = "stopped";
 				},
-			],
-		};
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
-			sharedBudget: createCiSharedBudgetHooks({
+				"ci.SandboxStopped",
+				expired,
+			);
+			await store.transition(
+				lease.id,
+				[state],
+				(entry) => {
+					entry.usageCompletedAt = expired;
+				},
+				"ci.SandboxRemoved",
+				expired,
+			);
+			expect(await store.get(lease.id)).toMatchObject({
+				state,
+				sandboxStage: "stopped",
+				usageCompletedAt: expired,
+			});
+			expect(h.parent.lookup(ciReservationId(lease))).toEqual(hold);
+		},
+	);
+	it.each(["before-open", "native-mutation"] as const)(
+		"rejects %s authorization at the persisted queue deadline while retaining the claimed hold",
+		(phase) => {
+			const h = setup();
+			const hooks = createCiSharedBudgetHooks({
 				authority: h.parent,
 				quoteLease,
 				now: () => NOW,
-			}),
-		});
-		cleanup.push(() => store.close());
-		store.configure(h.config, 0, NOW);
-		const lease = store.reservePipeline(h.account, h.pipeline, ["native"], NOW);
-		if (spent > 50) {
-			expect(lease).toBeUndefined();
-			expect(h.parent.read(NOW).reservedMicros).toBe(0);
-			return;
-		}
-		if (!lease) throw new Error("legal multi-provider reservation was refused");
-		expect(lease.offerId).toBe("native");
-		expect(
+			});
+			const store = new LeaseStore(":memory:", undefined, {
+				providers: githubCiProviders,
+				sharedBudget: hooks,
+			});
+			cleanup.push(() => store.close());
+			store.configure(h.config, 0, NOW);
+			const lease = store.reservePipeline(
+				h.account,
+				h.pipeline,
+				["native"],
+				NOW,
+			);
+			if (!lease) throw new Error("missing lease");
 			store.transition(
 				lease.id,
 				["reserved"],
@@ -259,139 +194,220 @@ describe("real SQLite CI and parent authority composition", () => {
 				},
 				"ci.PipelineStarted",
 				NOW,
-			)?.state,
-		).toBe("running");
-		expect(
-			store.authorizePipelineStart(
-				lease.id,
+			);
+			expect(lease.queueDeadlineAt).toBe("2026-10-30T12:01:00.000Z");
+			expect(
+				store.authorizePipelineStart(
+					lease.id,
+					h.account,
+					h.pipeline,
+					lease.queueDeadlineAt,
+					phase,
+				),
+			).toBe(false);
+			expect(h.parent.lookup(ciReservationId(lease))).toMatchObject({
+				status: phase === "native-mutation" ? "uncertain" : "held",
+				reservedMicros: 200,
+			});
+			expect(h.parent.lookup(ciReservationId(lease))?.executionDigest).not.toBe(
+				"",
+			);
+		},
+	);
+	it.each([50, 51])(
+		"retains an ineligible payer's all-of cost guard (spent=%s) through pipeline admission and claim",
+		(spent) => {
+			const h = setup();
+			const original = h.account.offers[0];
+			if (!original) throw new Error("missing fixture offer");
+			const other = clone(OfferSchema, original);
+			other.id = "unbound";
+			other.providerAccountId = "owned-b";
+			other.spentMicros = spent;
+			h.account.offers.push(other);
+			h.account.budgetPolicy = {
+				...h.account.budgetPolicy,
+				constraints: [
+					{
+						key: "provider.cost",
+						workload: "ci",
+						unit: "USD.micros",
+						target: "github:owned-b",
+						maximum: 50,
+					},
+				],
+			};
+			const store = new LeaseStore(":memory:", undefined, {
+				providers: githubCiProviders,
+				sharedBudget: createCiSharedBudgetHooks({
+					authority: h.parent,
+					quoteLease,
+					now: () => NOW,
+				}),
+			});
+			cleanup.push(() => store.close());
+			store.configure(h.config, 0, NOW);
+			const lease = store.reservePipeline(
 				h.account,
 				h.pipeline,
+				["native"],
 				NOW,
-				"native-mutation",
-			),
-		).toBe(true);
-		expect(h.parent.lookup(ciReservationId(lease))?.executionDigest).not.toBe(
-			"",
-		);
-	});
-	it.each([
-		"pipeline",
-		"runner",
-	])("queues %s demand when hosting exhausts the parent, then admits the same intent after proven release", (kind) => {
-		const h = setup();
-		h.config.connections = [
-			create(ConnectionSchema, {
-				accountId: h.account.id,
-				repository: "example/repository",
-				repositoryId: 1,
-				installationId: 1,
-				bridgeWorkflow: "hobo-ci-host.yml",
-				bridgeRef: "hobo-ci-v1",
-				bridgeSha: "0".repeat(40),
-				dispatcherActorId: 1,
-				runnerGroupId: 1,
-				allowedEvents: ["push"],
-				allowedRefs: ["refs/heads/main"],
-				trustedRepositoryAcknowledged: true,
-			}),
-		];
-		const snapshot = h.parent.read(NOW);
-		if (!snapshot.identity) throw new Error("fixture");
-		h.parent.reserve({
-			reservationId: "hosting:headroom",
-			requestDigest: "hosting:request",
-			identity: snapshot.identity,
-			expectedSeq: snapshot.seq,
-			now: NOW,
-			quote: create(HostingQuoteSchema, {
-				quoteId: "hosting:quote",
-				yardId: "hosting",
-				providerId: "github",
-				ownerTenantId: "tenant",
-				currency: "USD",
-				totalMicros: 200,
-				liabilityBoundMicros: 200,
-				observedAt: NOW,
-				validUntil: UNTIL,
+			);
+			if (spent > 50) {
+				expect(lease).toBeUndefined();
+				expect(h.parent.read(NOW).reservedMicros).toBe(0);
+				return;
+			}
+			if (!lease)
+				throw new Error("legal multi-provider reservation was refused");
+			expect(lease.offerId).toBe("native");
+			expect(
+				store.transition(
+					lease.id,
+					["reserved"],
+					(entry) => {
+						entry.state = "running";
+					},
+					"ci.PipelineStarted",
+					NOW,
+				)?.state,
+			).toBe("running");
+			expect(
+				store.authorizePipelineStart(
+					lease.id,
+					h.account,
+					h.pipeline,
+					NOW,
+					"native-mutation",
+				),
+			).toBe(true);
+			expect(h.parent.lookup(ciReservationId(lease))?.executionDigest).not.toBe(
+				"",
+			);
+		},
+	);
+	it.each(["pipeline", "runner"])(
+		"queues %s demand when hosting exhausts the parent, then admits the same intent after proven release",
+		(kind) => {
+			const h = setup();
+			h.config.connections = [
+				create(ConnectionSchema, {
+					accountId: h.account.id,
+					repository: "example/repository",
+					repositoryId: 1,
+					installationId: 1,
+					bridgeWorkflow: "hobo-ci-host.yml",
+					bridgeRef: "hobo-ci-v1",
+					bridgeSha: "0".repeat(40),
+					dispatcherActorId: 1,
+					runnerGroupId: 1,
+					allowedEvents: ["push"],
+					allowedRefs: ["refs/heads/main"],
+					trustedRepositoryAcknowledged: true,
+				}),
+			];
+			const snapshot = h.parent.read(NOW);
+			if (!snapshot.identity) throw new Error("fixture");
+			h.parent.reserve({
+				reservationId: "hosting:headroom",
 				requestDigest: "hosting:request",
-				components: [{ name: "hosting-liability", costMicros: 200 }],
-				providerAccounts: [
-					{ providerAccountId: "github:owned", liabilityMicros: 200 },
-				],
-			}),
-		});
-		const attempts: Lease[] = [];
-		const hooks = createCiSharedBudgetHooks({
-			authority: h.parent,
-			quoteLease: (lease) => {
-				attempts.push(lease);
-				return quoteLease(lease);
-			},
-			mode: "conservative",
-			now: () => NOW,
-		});
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
-			sharedBudget: hooks,
-		});
-		cleanup.push(() => store.close());
-		store.configure(h.config, 0, NOW);
-		const demand = create(JobSchema, {
-			id: 1,
-			runId: 10,
-			runAttempt: 1,
-			repositoryId: 1,
-			repository: "example/repository",
-			installationId: 1,
-			action: "queued",
-			name: "test job",
-			memoryClass: "heavy",
-			memoryMb: 4096,
-		});
-		if (kind === "runner") store.queue(demand, NOW);
-		const reserve = () =>
-			kind === "pipeline"
-				? store.reservePipeline(h.account, h.pipeline, ["native"], NOW)
-				: store.reserve(h.account, demand, NOW);
-		expect(reserve()).toBeUndefined();
-		expect(store.all()).toEqual([]);
-		expect(h.parent.read(NOW).reservedMicros).toBe(200);
-		if (kind === "runner")
-			expect(store.pendingJobs().map((job) => job.id)).toEqual([1]);
-		h.parent.release("hosting:headroom", true, "native:hosting-never-started");
-		const admitted = reserve();
-		expect(admitted).toMatchObject({
-			budgetAdmissionAttempt: 1,
-			reservedPaidMicros: 200,
-			state: "reserved",
-		});
-		const deniedAttempt = attempts[0];
-		if (!admitted || !deniedAttempt)
-			throw new Error("missing attempted intent");
-		expect(ciReservationId(admitted)).toBe(ciReservationId(deniedAttempt));
-		expect(h.parent.read(NOW).reservedMicros).toBe(200);
-		expect(reserve()?.id).toBe(admitted.id);
-		expect(store.all()).toHaveLength(1);
-		if (kind === "runner") {
-			expect(store.pendingJobs()).toEqual([]);
-			expect(admitted).toMatchObject({
-				jobName: "test job",
+				identity: snapshot.identity,
+				expectedSeq: snapshot.seq,
+				now: NOW,
+				quote: create(HostingQuoteSchema, {
+					quoteId: "hosting:quote",
+					yardId: "hosting",
+					providerId: "github",
+					ownerTenantId: "tenant",
+					currency: "USD",
+					totalMicros: 200,
+					liabilityBoundMicros: 200,
+					observedAt: NOW,
+					validUntil: UNTIL,
+					requestDigest: "hosting:request",
+					components: [{ name: "hosting-liability", costMicros: 200 }],
+					providerAccounts: [
+						{ providerAccountId: "github:owned", liabilityMicros: 200 },
+					],
+				}),
+			});
+			const attempts: Lease[] = [];
+			const hooks = createCiSharedBudgetHooks({
+				authority: h.parent,
+				quoteLease: (lease) => {
+					attempts.push(lease);
+					return quoteLease(lease);
+				},
+				mode: "conservative",
+				now: () => NOW,
+			});
+			const store = new LeaseStore(":memory:", undefined, {
+				providers: githubCiProviders,
+				sharedBudget: hooks,
+			});
+			cleanup.push(() => store.close());
+			store.configure(h.config, 0, NOW);
+			const demand = create(JobSchema, {
+				id: 1,
+				runId: 10,
+				runAttempt: 1,
+				repositoryId: 1,
+				repository: "example/repository",
+				installationId: 1,
+				action: "queued",
+				name: "test job",
 				memoryClass: "heavy",
 				memoryMb: 4096,
 			});
-			expect(
-				store.transition(
-					admitted.id,
-					["reserved"],
-					(entry) => {
-						entry.state = "dispatching";
-					},
-					"ci.DispatchRequested",
-					NOW,
-				),
-			).toMatchObject({ state: "dispatching", dispatchingAt: NOW });
-		}
-	});
+			if (kind === "runner") store.queue(demand, NOW);
+			const reserve = () =>
+				kind === "pipeline"
+					? store.reservePipeline(h.account, h.pipeline, ["native"], NOW)
+					: store.reserve(h.account, demand, NOW);
+			expect(reserve()).toBeUndefined();
+			expect(store.all()).toEqual([]);
+			expect(h.parent.read(NOW).reservedMicros).toBe(200);
+			if (kind === "runner")
+				expect(store.pendingJobs().map((job) => job.id)).toEqual([1]);
+			h.parent.release(
+				"hosting:headroom",
+				true,
+				"native:hosting-never-started",
+			);
+			const admitted = reserve();
+			expect(admitted).toMatchObject({
+				budgetAdmissionAttempt: 1,
+				reservedPaidMicros: 200,
+				state: "reserved",
+			});
+			const deniedAttempt = attempts[0];
+			if (!admitted || !deniedAttempt)
+				throw new Error("missing attempted intent");
+			expect(ciReservationId(admitted)).toBe(ciReservationId(deniedAttempt));
+			expect(h.parent.read(NOW).reservedMicros).toBe(200);
+			expect(reserve()?.id).toBe(admitted.id);
+			expect(store.all()).toHaveLength(1);
+			if (kind === "runner") {
+				expect(store.pendingJobs()).toEqual([]);
+				expect(admitted).toMatchObject({
+					jobName: "test job",
+					memoryClass: "heavy",
+					memoryMb: 4096,
+				});
+				expect(
+					store.transition(
+						admitted.id,
+						["reserved"],
+						(entry) => {
+							entry.state = "dispatching";
+						},
+						"ci.DispatchRequested",
+						NOW,
+					),
+				).toMatchObject({ state: "dispatching", dispatchingAt: NOW });
+			}
+		},
+	);
 	it("refuses a common policy without a shared authority", () => {
 		const h = setup();
 		const store = new LeaseStore(":memory:", undefined, {

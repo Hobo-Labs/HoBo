@@ -3,6 +3,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 
+const SKILL_TYPECHECK_INPUTS = new Set([
+	".agents/skills/tsconfig.json",
+	"tsconfig.base.json",
+	"vitest.config.ts",
+	"packages/core/commands/vitest.config.ts",
+	"scripts/ci/vitest-max-workers.mts",
+	"scripts/lib/model-check.mts",
+]);
+
 export type Check = {
 	command: string;
 	args: string[];
@@ -352,37 +361,34 @@ export function selectRelevantChecks(
 			],
 			reason: "architecture-sensitive source or automation changed",
 		});
-		if (!options.formatCoveredExternally)
-			checks.push({
-				command: "pnpm",
-				args: ["run", "lint:code"],
-				reason:
-					"Biome code formatting is enforced for source or automation changes",
-			});
 	}
 
-	const slopLintChanged =
+	const lintChanged =
 		sourceChanged ||
 		automationChanged ||
-		touchedAny([/^oxlint\.config\.ts$/u, /^tools\/oxlint\//u]);
-	if (slopLintChanged) {
+		touchedAny([
+			/^oxlint\.config\.ts$/u,
+			/^tools\/oxlint\//u,
+			/^biome\.jsonc?$/u,
+		]);
+	if (lintChanged && !options.formatCoveredExternally) {
 		checks.push({
 			command: "pnpm",
 			args: [
 				"run",
-				"lint:slop:changed",
+				"lint:all",
 				"--",
 				staged ? "--staged" : `--base=${options.base}`,
 			],
 			reason:
-				"anti-slop Oxlint rules enforced on changed TS/JS files (warnings denied); pre-existing backlog stays out of scope",
+				"Biome and anti-slop Oxlint on changed files through the lint cache (warnings denied)",
 		});
 	}
 
 	const domainModelChanged = touchedAny([
 		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/src\/domain\//u,
 		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/test\/.*-domain\.test\.ts$/u,
-		/^scripts\/checks\/domain-boundaries\.mts$/u,
+		/^scripts\/(?:checks\/domain-boundaries|lib\/domain-boundaries-scan)\.mts$/u,
 	]);
 	if (domainModelChanged) {
 		checks.push({
@@ -528,12 +534,29 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (files.some((file) => /^\.(claude|agents)\/skills\//u.test(file))) {
+	if (
+		!options.promotion &&
+		files.some((file) => /^\.(claude|agents)\/skills\//u.test(file))
+	) {
 		checks.push({
 			command: "pnpm",
 			args: ["run", "skills:mirror-check"],
 			reason:
 				"repo-local skill mirrors must stay byte-identical across .claude and .agents",
+		});
+	}
+
+	if (
+		files.some(
+			(file) =>
+				/^\.agents\/skills\/.+\.m?ts$/u.test(file) ||
+				SKILL_TYPECHECK_INPUTS.has(file),
+		)
+	) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "typecheck:skills"],
+			reason: "skill scripts and tests must stay type-clean",
 		});
 	}
 
@@ -605,6 +628,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				/^(?:tools\/oxlint\/anti-slop|\.(?:claude|agents)\/skills\/install-anti-slop\/assets\/anti-slop)\//u.test(
@@ -614,12 +638,7 @@ export function selectRelevantChecks(
 	) {
 		checks.push({
 			command: "node",
-			args: [
-				"--import",
-				"tsx",
-				"--test",
-				"scripts/test/anti-slop-vendor.test.ts",
-			],
+			args: ["--test", "scripts/test/anti-slop-vendor.test.ts"],
 			reason:
 				"vendored anti-slop copies must match their SHA-256 manifests and each other (ADR-0173)",
 		});
@@ -636,12 +655,7 @@ export function selectRelevantChecks(
 	) {
 		checks.push({
 			command: "node",
-			args: [
-				"--import",
-				"tsx",
-				"--test",
-				"scripts/test/betterleaks-main-scan.test.ts",
-			],
+			args: ["--test", "scripts/test/betterleaks-main-scan.test.ts"],
 			reason:
 				"blobless main-gate betterleaks must write an exit file and bound the wait (finding 75)",
 		});
@@ -653,7 +667,7 @@ export function selectRelevantChecks(
 	) {
 		checks.push({
 			command: "node",
-			args: ["--import", "tsx", "--test", ...RUNNER_SPEND_TESTS],
+			args: ["--test", ...RUNNER_SPEND_TESTS],
 			reason:
 				"every committed runner provider integration stays enabled, and routing spends only prepaid capacity in capacity order",
 		});
@@ -662,14 +676,13 @@ export function selectRelevantChecks(
 	// The guards on signed local runs must run on the changes they guard: the
 	// workflows that skip jobs for one, the verifier, the trusted keys, the
 	// description a local run executes, and the lint that pins all of it.
-	if (files.some(guardsSignedLocalRuns)) {
-		if (!options.promotion)
-			checks.push({
-				command: "node",
-				args: ["--import", "tsx", "--test", ...SIGNED_LOCAL_RUN_TESTS],
-				reason:
-					"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
-			});
+	if (!options.promotion && files.some(guardsSignedLocalRuns)) {
+		checks.push({
+			command: "node",
+			args: ["--test", ...SIGNED_LOCAL_RUN_TESTS],
+			reason:
+				"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
+		});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "actions:lint"],
@@ -694,8 +707,6 @@ export function selectRelevantChecks(
 		checks.push({
 			command: "node",
 			args: [
-				"--import",
-				"tsx",
 				"--test",
 				"scripts/test/read-stdin.test.ts",
 				"scripts/test/job-scope.test.ts",
@@ -720,12 +731,7 @@ export function selectRelevantChecks(
 	) {
 		checks.push({
 			command: "node",
-			args: [
-				"--import",
-				"tsx",
-				"--test",
-				"scripts/test/state-machine-scope.test.ts",
-			],
+			args: ["--test", "scripts/test/state-machine-scope.test.ts"],
 			reason:
 				"the PR impact plan skips state-machine verification only when no changed path reaches the verification skills",
 		});
@@ -741,12 +747,7 @@ export function selectRelevantChecks(
 	) {
 		checks.push({
 			command: "node",
-			args: [
-				"--import",
-				"tsx",
-				"--test",
-				"scripts/test/verify-all-state-machines.test.ts",
-			],
+			args: ["--test", "scripts/test/verify-all-state-machines.test.ts"],
 			reason:
 				"the aggregate state-machine verifier must keep its selection, shards and bounded parallel jobs",
 		});
@@ -767,8 +768,6 @@ export function selectRelevantChecks(
 		checks.push({
 			command: "node",
 			args: [
-				"--import",
-				"tsx",
 				"--test",
 				"scripts/test/ts-autocode-consumer-surface.test.ts",
 				"scripts/test/ts-autocode-grounding-drift.test.ts",
@@ -800,7 +799,7 @@ export function selectRelevantChecks(
 		/^apps\/ci-dashboard\/(src|test\/support)\//u,
 		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
-	if (behaviorChanged || parityChanged) {
+	if (behaviorChanged || (parityChanged && !options.promotion)) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -933,7 +932,7 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (automationChanged || sourceChanged) {
+	if (automationChanged || sourceChanged || docsChanged) {
 		checks.push({
 			command: "pnpm",
 			args: staged
@@ -1001,7 +1000,7 @@ export function selectRelevantChecks(
 			reason: "docs freshness gate for code/config changes",
 		});
 	}
-	if (optimizexpChanged)
+	if (optimizexpChanged && !options.promotion)
 		checks.push({
 			command: "pnpm",
 			args: ["run", "optimizexp:check"],

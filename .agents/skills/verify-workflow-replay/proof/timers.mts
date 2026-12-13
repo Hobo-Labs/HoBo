@@ -1,3 +1,4 @@
+import type { Value as SmtValue } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -31,10 +32,10 @@ export default async function proof(): Promise<void> {
 	const m = Int("request_length");
 	const cursor = Int("cursor");
 	const k = Int("k");
-	function prefix(length) {
+	function prefix(length: SmtValue) {
 		return ForAll([k], Implies(And(le(0, k), lt(k, length)), eq(Select(journal, k), Select(requested, k))));
 	}
-	async function prove(name, premises, conclusion) {
+	async function prove(name: string, premises: SmtValue[], conclusion: SmtValue) {
 		const solver = new Solver();
 		solver.add(...premises, Not(conclusion));
 		const result = await solver.check();
@@ -75,7 +76,7 @@ export default async function proof(): Promise<void> {
 	const parent = Int("tree_parent");
 	const sibling = Int("tree_sibling");
 	const position = Select(tree_cursors, parent);
-	function tree_prefix(owner, length) {
+	function tree_prefix(owner: SmtValue, length: SmtValue) {
 		return ForAll([k], Implies(And(le(0, k), lt(k, length)), eq(Select(Select(tree_history, owner), k), Select(Select(tree_requests, owner), k))));
 	}
 	const compared_parent = (env("WORKFLOW_TREE_PROOF_MUTATION") === "wrong-parent") ? sibling : parent;

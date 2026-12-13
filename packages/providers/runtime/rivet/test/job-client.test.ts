@@ -168,34 +168,34 @@ it("preserves an accepted job receipt when timer cancellation fails", async () =
 	}
 });
 
-it.each([
-	"fires",
-	"fires then throws",
-] as const)("does not dispatch a job when its deadline %s while being armed", async (mode) => {
-	const timer = vi
-		.spyOn(globalThis, "setTimeout")
-		.mockImplementationOnce((callback) => {
-			callback();
-			if (mode === "fires then throws") throw new Error("timer unavailable");
-			return 0 as never;
-		});
-	try {
-		const submit = vi.fn(async () => ({
-			status: "unknown" as const,
-			attemptId,
-		}));
-		const client = createRivetJobClient({
-			binding,
-			transport: { submit },
-			maxInFlight: 1,
-			timeoutMs: 100,
-			verify: () => true,
-		});
-		expect(
-			await client.submit({ attemptId, payload: new Uint8Array([1]) }),
-		).toEqual({ status: "unknown", attemptId });
-		expect(submit).not.toHaveBeenCalled();
-	} finally {
-		timer.mockRestore();
-	}
-});
+it.each(["fires", "fires then throws"] as const)(
+	"does not dispatch a job when its deadline %s while being armed",
+	async (mode) => {
+		const timer = vi
+			.spyOn(globalThis, "setTimeout")
+			.mockImplementationOnce((callback) => {
+				callback();
+				if (mode === "fires then throws") throw new Error("timer unavailable");
+				return 0 as never;
+			});
+		try {
+			const submit = vi.fn(async () => ({
+				status: "unknown" as const,
+				attemptId,
+			}));
+			const client = createRivetJobClient({
+				binding,
+				transport: { submit },
+				maxInFlight: 1,
+				timeoutMs: 100,
+				verify: () => true,
+			});
+			expect(
+				await client.submit({ attemptId, payload: new Uint8Array([1]) }),
+			).toEqual({ status: "unknown", attemptId });
+			expect(submit).not.toHaveBeenCalled();
+		} finally {
+			timer.mockRestore();
+		}
+	},
+);

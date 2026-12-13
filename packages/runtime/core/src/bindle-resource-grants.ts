@@ -20,10 +20,6 @@ export interface BindleJobGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleJobOperation[];
 }
-export interface BindleExternalGrant {
-	readonly resourceName: string;
-	readonly allow: readonly never[];
-}
 export type BindleKvOperation = "get" | "set" | "delete";
 export interface BindleKvGrant {
 	readonly resourceName: string;
@@ -37,6 +33,7 @@ export interface BindleBucketGrant {
 export type BindleWebSocketOperation =
 	| "accept"
 	| "connect"
+	| "close"
 	| "send"
 	| "broadcast"
 	| "subscribe";
@@ -206,21 +203,6 @@ export function compileBindleJobGrants(
 	}
 }
 
-export function compileBindleExternalGrants(
-	graph: BindleResourceGraph,
-): readonly BindleExternalGrant[] {
-	try {
-		return compileBindleResourceGrants(
-			graph,
-			"external",
-			(_operation): _operation is never => false,
-			true,
-		);
-	} catch {
-		throw new TypeError("bindle_external.invalid_binding");
-	}
-}
-
 export function compileBindleKvGrants(
 	graph: BindleResourceGraph,
 ): readonly BindleKvGrant[] {
@@ -286,6 +268,7 @@ export function compileBindleWebSocketGrant(
 			if (
 				operation !== "accept" &&
 				operation !== "connect" &&
+				operation !== "close" &&
 				operation !== "send" &&
 				operation !== "broadcast" &&
 				operation !== "subscribe"
@@ -317,7 +300,7 @@ export function compileBindleWebSocketDefinitionGrant(
 	}
 }
 
-function compileBindleResourceGrants<Operation extends string>(
+export function compileBindleResourceGrants<Operation extends string>(
 	graph: BindleResourceGraph,
 	kind: string,
 	isOperation: (operation: string) => operation is Operation,

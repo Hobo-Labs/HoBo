@@ -23,11 +23,14 @@ describe("the DigitalOcean Yard is an allocatable catalog", () => {
 		["data", "data.postgres/v1", "digitalocean.managed-postgres/v1"],
 		["kv", "kv.valkey/v1", "digitalocean.managed-valkey/v1"],
 		["bucket", "bucket.s3-compatible/v1", "digitalocean.spaces/v1"],
-	] as const)("declares %s from the landed factories", (slot, profile, productId) => {
-		const entries = slotEntries(slot);
-		expect(entries.map((entry) => entry.profile)).toContain(profile);
-		expect(entries.map((entry) => entry.productId)).toContain(productId);
-	});
+	] as const)(
+		"declares %s from the landed factories",
+		(slot, profile, productId) => {
+			const entries = slotEntries(slot);
+			expect(entries.map((entry) => entry.profile)).toContain(profile);
+			expect(entries.map((entry) => entry.productId)).toContain(productId);
+		},
+	);
 
 	it("holds a non-empty list per slot", () => {
 		for (const entries of Object.values(DIGITALOCEAN_DEFAULT_BINDINGS)) {

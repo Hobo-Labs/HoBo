@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Namespace, Providers } from "@alchemy.run/rivet";
+import { inspectAlchemyPlan } from "@hobo/iac-alchemy/adapter-support";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
-import { inspectAlchemyPlan } from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/provider";
 import { Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -373,19 +373,16 @@ describe("retained Rivet namespace lifecycle", () => {
 		).not.toThrow();
 	});
 
-	it.each([
-		"update",
-		"adopted",
-		"replace",
-		"delete",
-		"orphaned",
-	])("denies %s before a retained namespace can be forgotten", (action) => {
-		const f = planFixture(action);
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
-		expect(() =>
-			inspectAlchemyPlan(f.plan as never, f.target, f.guard),
-		).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
-	});
+	it.each(["update", "adopted", "replace", "delete", "orphaned"])(
+		"denies %s before a retained namespace can be forgotten",
+		(action) => {
+			const f = planFixture(action);
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
+			expect(() =>
+				inspectAlchemyPlan(f.plan as never, f.target, f.guard),
+			).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
+		},
+	);
 
 	it("denies an alias that would change the retained namespace's type", () => {
 		const f = planFixture("noop", "Spec.Other", "Rivet.Namespace");

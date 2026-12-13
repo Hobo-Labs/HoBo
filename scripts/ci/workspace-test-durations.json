@@ -3,6 +3,12 @@
 	"measuredAt": "2026-11-20",
 	"sourceRun": "https://github.com/Hobo-Labs/HoBo/actions/runs/42951579615",
 	"defaultSeconds": 6,
+	"_queueMinimums": "Observed cold workspace command costs on the merge-queue replay of 9455a2425. These floors affect launch order only.",
+	"queueMinimums": {
+		"packages/core/commands/test/build-real-componentize.test.ts": 103,
+		"packages/providers/cloud/aws-yard": 101,
+		"packages/providers/cloud/cloudflare-yard": 69
+	},
 	"packages/cd/core": 140,
 	"packages/core/commands": 165,
 	"apps/cli": 170,

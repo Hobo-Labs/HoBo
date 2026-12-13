@@ -1,22 +1,20 @@
-
 import { rm } from "node:fs/promises";
-
+import { provisionClawdship } from "./anon-container-hosts/clawdship.mts";
 import {
 	isRateLimitMessage,
 	readHostCooldown,
 	writeHostCooldown,
 } from "./anon-container-hosts/cooldown.mts";
-import { provisionClawdship } from "./anon-container-hosts/clawdship.mts";
 import {
-	provisionCloudflareTempNeonServer,
 	type CloudflareTempNeonServerResult,
+	provisionCloudflareTempNeonServer,
 } from "./cloudflare-temp-neon-server.mts";
 import {
 	OpenpouchAnonServerError,
+	type OpenpouchAnonServerResult,
 	provisionOpenpouchAnonServer,
 	stageOpenSaasAnonServerBundle,
 	writeOpenSaasAnonDockerfile,
-	type OpenpouchAnonServerResult,
 } from "./openpouch-anon-server.mts";
 
 export type AnonServerHostMode =
@@ -115,12 +113,13 @@ const defaultHosts = {
 	cloudflare: provisionCloudflareTempNeonServer,
 };
 
-
 export async function provisionAnonOpenSaasServer(
 	input: ProvisionAnonOpenSaasServerInput,
 	hosts = defaultHosts,
 ): Promise<AnonServerHostResult> {
-	const prefer = input.prefer ?? parseServerHostPrefer(process.env.HOBO_OPENSAAS_SERVER_HOST);
+	const prefer =
+		input.prefer ??
+		parseServerHostPrefer(process.env.HOBO_OPENSAAS_SERVER_HOST);
 
 	if (input.mock) {
 		return hosts.openpouch({
@@ -137,9 +136,7 @@ export async function provisionAnonOpenSaasServer(
 	const openpouchCooldown =
 		forceCf || forceClawdship ? null : await readHostCooldown("openpouch-http");
 	const clawdshipCooldown =
-		forceCf || forceOpenpouch
-			? null
-			: await readHostCooldown("clawdship");
+		forceCf || forceOpenpouch ? null : await readHostCooldown("clawdship");
 
 	if (forceOpenpouch && openpouchCooldown) {
 		throw new OpenpouchAnonServerError(

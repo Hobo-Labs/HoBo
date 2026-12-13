@@ -1,5 +1,5 @@
-import { type Task } from "wasp/entities";
-
+import { ArrowRight, Loader2, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   createTask,
   deleteTask,
@@ -9,9 +9,7 @@ import {
   useQuery,
 } from "wasp/client/operations";
 import { Link, routes } from "wasp/client/router";
-
-import { ArrowRight, Loader2, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import type { Task } from "wasp/entities";
 import { Button } from "../client/components/ui/button";
 import {
   Card,
@@ -138,7 +136,7 @@ function NewTaskForm({
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Something went wrong";
-      window.alert("Error: " + message);
+      window.alert(`Error: ${message}`);
     }
   };
 
@@ -153,7 +151,9 @@ function NewTaskForm({
       }
     } catch (err) {
       const statusCode =
-        err && Object.prototype.toString.call(err) === "[object Object]" && "statusCode" in err
+        err &&
+        Object.prototype.toString.call(err) === "[object Object]" &&
+        "statusCode" in err
           ? err.statusCode
           : undefined;
       if (statusCode === 402) {
@@ -219,7 +219,7 @@ function NewTaskForm({
         {isTasksLoading && (
           <div className="text-muted-foreground">Loading...</div>
         )}
-        {tasks! && tasks.length > 0 ? (
+        {tasks && tasks.length > 0 ? (
           <div className="space-y-4">
             {tasks.map((task: Task) => (
               <Todo

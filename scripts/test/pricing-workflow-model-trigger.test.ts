@@ -526,6 +526,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/check-bindle-kv-scope.mts",
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
+			"packages/runtime/core/model/NamedComponentBindings.tla",
+			"packages/runtime/core/model/NamedComponentBindings.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
 			"packages/runtime/core/model/WebSocketSessions.tla",
 			"packages/runtime/core/model/WebSocketSessions.cfg",
@@ -576,6 +578,17 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/ObjectWitOutcome.tla",
 			"packages/runtime/core/model/ObjectWitOutcome.cfg",
 			"packages/runtime/core/model/check-object-wit-outcome.mts",
+			"packages/runtime/core/model/WebSocketClose.tla",
+			"packages/runtime/core/model/WebSocketClose.cfg",
+			"packages/runtime/core/model/WebSocketCloseQueue.tla",
+			"packages/runtime/core/model/WebSocketCloseQueue.cfg",
+			"packages/runtime/core/model/check-websocket-close.mts",
+			"packages/runtime/core/model/WebSocketConnect.tla",
+			"packages/runtime/core/model/WebSocketConnect.cfg",
+			"packages/runtime/core/model/check-websocket-connect.mts",
+			"packages/runtime/core/model/WebSocketOutboundEvents.tla",
+			"packages/runtime/core/model/WebSocketOutboundEvents.cfg",
+			"packages/runtime/core/model/check-websocket-outbound-events.mts",
 			"packages/runtime/core/model/BindleKvTimer.tla",
 			"packages/runtime/core/model/BindleKvTimer.cfg",
 			"packages/runtime/core/model/check-bindle-kv-timer.mts",
@@ -732,7 +745,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"${{ github.event_name == 'workflow_dispatch' }}",
 	);
 	const listedModels = [
-		...models.script.matchAll(/^  ((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu),
+		...models.script.matchAll(
+			/^ {2}((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu,
+		),
 	].map((match) => match[1]);
 	assert.equal(
 		new Set(listedModels).size,
@@ -788,6 +803,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
 		"packages/runtime/core/model/check-object-wit-outcome.mts",
+		"packages/runtime/core/model/check-websocket-close.mts",
+		"packages/runtime/core/model/check-websocket-connect.mts",
+		"packages/runtime/core/model/check-websocket-outbound-events.mts",
 		"packages/runtime/core/model/check-bindle-kv-timer.mts",
 		"packages/runtime/core/model/check-messaging-operation-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
@@ -990,10 +1008,16 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	);
 	for (const model of [
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
+		"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
 		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+		"packages/runtime/core/model/check-websocket-close.mts",
+		"packages/runtime/core/model/check-websocket-connect.mts",
+		"packages/runtime/core/model/check-websocket-outbound-events.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 	])
 		assert.equal(models.script.split(model).length - 1, 1, model);
 	for (const model of [
@@ -1203,9 +1227,9 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 		),
 	);
 	const jobs = asObject(workflow.jobs);
-	assert.equal(
-		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.os,
-		"linux",
+	assert.deepEqual(
+		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with),
+		{ os: "linux" },
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(

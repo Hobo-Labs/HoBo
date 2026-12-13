@@ -38,7 +38,14 @@ export const CATALOG_ROWS = [
 	{
 		factory: "websocket",
 		portRef: ["wasi:websocket", "hobo:websocket"],
-		allowVerbs: ["accept", "connect", "send", "broadcast", "subscribe"],
+		allowVerbs: [
+			"accept",
+			"connect",
+			"send",
+			"broadcast",
+			"subscribe",
+			"close",
+		],
 	},
 	{ factory: "job", portRef: ["hobo:job"], allowVerbs: ["submit"] },
 	{ factory: "web", portRef: ["wasi:http"], allowVerbs: [] },
@@ -96,7 +103,13 @@ export type AllowVerbsByKind = {
 	data: "read" | "write" | "query" | "admin";
 	schedule: never;
 	project: never;
-	websocket: "accept" | "connect" | "send" | "broadcast" | "subscribe";
+	websocket:
+		| "accept"
+		| "connect"
+		| "send"
+		| "broadcast"
+		| "subscribe"
+		| "close";
 	job: "submit";
 	web: never;
 	service: never;

@@ -82,148 +82,153 @@ it("binds a verified composed component only to the host that started it", async
 	).toEqual({ status: "busy" });
 });
 
-it.each([
-	"unknown-callback",
-	"invalid-handler",
-	"revoked-port",
-] as const)("retires every composed host after %s", async (failure) => {
-	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
-	const socket = createWebSocketWitHost({
-		scope: "room",
-		limits: {
-			connections: 1,
-			topicsPerConnection: 1,
-			frameBytes: 64,
-			inFlight: 1,
-			sendTimeoutMs: 100,
-		},
-		allow: ["accept"],
-	});
-	const kv = {
-		get: async () => ({ tag: "ok", val: undefined }) as const,
-		set: async () => ({ tag: "ok" }) as const,
-		delete: async () => ({ tag: "ok" }) as const,
-	};
-	let available = true;
-	registerAsyncComponentHost(kv, {
-		available: () => available,
-		occupied: () => false,
-		fail: () => {
-			available = false;
-		},
-		starting: false,
-		unresolved: false,
-		deadline: 0,
-	});
-	const handler = {
-		onOpen: async () => ({ tag: "handled" }) as const,
-		onMessage: async () => ({ tag: "unknown" }) as const,
-		onClose: async () => ({ tag: "handled" }) as const,
-	};
-	const start = await instantiateBindleAsync(
-		{ websocket: socket.wit, kv },
-		{
-			component: {
-				digest: `sha256:${"a".repeat(64)}`,
-				imports: ["hobo:websocket/sockets@0.1.0", "hobo:keyvalue/store@0.1.0"],
-				instantiate: () => (failure === "invalid-handler" ? {} : { handler }),
+it.each(["unknown-callback", "invalid-handler", "revoked-port"] as const)(
+	"retires every composed host after %s",
+	async (failure) => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		const socket = createWebSocketWitHost({
+			scope: "room",
+			limits: {
+				connections: 1,
+				topicsPerConnection: 1,
+				frameBytes: 64,
+				inFlight: 1,
+				sendTimeoutMs: 100,
 			},
-			verify: () => true,
-		},
-	);
-	const bound = bindStartedWebSocketApplication(socket, start, {
-		inFlight: 1,
-		timeoutMs: 100,
-	});
-	if (failure === "invalid-handler")
-		expect(bound.status).toBe("invalid-handler");
-	else if (failure === "revoked-port") {
-		if (bound.status !== "started") throw new Error("handler did not bind");
-		revokeAsyncComponentHost(kv);
-		expect(available).toBe(false);
-		expect(socket.isAvailable()).toBe(false);
-	} else {
-		if (bound.status !== "started") throw new Error("handler did not bind");
-		const attached = socket.attach("peer", { send: async () => "accepted" });
-		if (attached.kind !== "attached") throw new Error("attach failed");
-		const peer = socket.connectionRef(attached.connection);
-		if (!peer) throw new Error("peer missing");
-		expect(
-			await bound.callbacks.onMessage(peer, { tag: "text", val: "hello" }),
-		).toEqual({ tag: "unknown" });
-	}
-	expect(available).toBe(false);
-	expect(isAsyncComponentHostRevoked(kv)).toBe(true);
-	expect(socket.isAvailable()).toBe(false);
-});
-
-it.each([
-	"restart",
-	"revoke",
-] as const)("refuses a composed result when its key-value host changes: %s", async (change) => {
-	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
-	const host = createWebSocketWitHost({
-		scope: "room",
-		limits: {
-			connections: 1,
-			topicsPerConnection: 1,
-			frameBytes: 64,
-			inFlight: 1,
-			sendTimeoutMs: 100,
-		},
-		allow: ["accept"],
-	});
-	const kv = {
-		get: async () => ({ tag: "ok", val: undefined }) as const,
-		set: async () => ({ tag: "ok" }) as const,
-		delete: async () => ({ tag: "ok" }) as const,
-	};
-	registerAsyncComponentHost(kv, {
-		available: () => true,
-		occupied: () => false,
-		fail: () => {},
-		starting: false,
-		unresolved: false,
-		deadline: 0,
-	});
-	const handler = {
-		onOpen: async () => ({ tag: "handled" }) as const,
-		onMessage: async () => ({ tag: "handled" }) as const,
-		onClose: async () => ({ tag: "handled" }) as const,
-	};
-	const digest = `sha256:${"a".repeat(64)}`;
-	const first = await instantiateBindleAsync(
-		{ websocket: host.wit, kv },
-		{
-			component: {
-				digest,
-				imports: ["hobo:websocket/sockets@0.1.0", "hobo:keyvalue/store@0.1.0"],
-				instantiate: () => ({ handler }),
+			allow: ["accept"],
+		});
+		const kv = {
+			get: async () => ({ tag: "ok", val: undefined }) as const,
+			set: async () => ({ tag: "ok" }) as const,
+			delete: async () => ({ tag: "ok" }) as const,
+		};
+		let available = true;
+		registerAsyncComponentHost(kv, {
+			available: () => available,
+			occupied: () => false,
+			fail: () => {
+				available = false;
 			},
-			verify: () => true,
-		},
-	);
-	if (change === "restart") {
-		const second = await instantiateBindleAsync(
-			{ kv },
+			starting: false,
+			unresolved: false,
+			deadline: 0,
+		});
+		const handler = {
+			onOpen: async () => ({ tag: "handled" }) as const,
+			onMessage: async () => ({ tag: "unknown" }) as const,
+			onClose: async () => ({ tag: "handled" }) as const,
+		};
+		const start = await instantiateBindleAsync(
+			{ websocket: socket.wit, kv },
 			{
 				component: {
-					digest,
-					imports: ["hobo:keyvalue/store@0.1.0"],
-					instantiate: () => ({}),
+					digest: `sha256:${"a".repeat(64)}`,
+					imports: [
+						"hobo:websocket/sockets@0.1.0",
+						"hobo:keyvalue/store@0.1.0",
+					],
+					instantiate: () => (failure === "invalid-handler" ? {} : { handler }),
 				},
 				verify: () => true,
 			},
 		);
-		expect(second.status).toBe("started");
-	} else revokeAsyncComponentHost(kv);
-	expect(
-		bindStartedWebSocketApplication(host, first, {
+		const bound = bindStartedWebSocketApplication(socket, start, {
 			inFlight: 1,
 			timeoutMs: 100,
-		}),
-	).toEqual({ status: "unverified-start" });
-});
+		});
+		if (failure === "invalid-handler")
+			expect(bound.status).toBe("invalid-handler");
+		else if (failure === "revoked-port") {
+			if (bound.status !== "started") throw new Error("handler did not bind");
+			revokeAsyncComponentHost(kv);
+			expect(available).toBe(false);
+			expect(socket.isAvailable()).toBe(false);
+		} else {
+			if (bound.status !== "started") throw new Error("handler did not bind");
+			const attached = socket.attach("peer", { send: async () => "accepted" });
+			if (attached.kind !== "attached") throw new Error("attach failed");
+			const peer = socket.connectionRef(attached.connection);
+			if (!peer) throw new Error("peer missing");
+			expect(
+				await bound.callbacks.onMessage(peer, { tag: "text", val: "hello" }),
+			).toEqual({ tag: "unknown" });
+		}
+		expect(available).toBe(false);
+		expect(isAsyncComponentHostRevoked(kv)).toBe(true);
+		expect(socket.isAvailable()).toBe(false);
+	},
+);
+
+it.each(["restart", "revoke"] as const)(
+	"refuses a composed result when its key-value host changes: %s",
+	async (change) => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		const host = createWebSocketWitHost({
+			scope: "room",
+			limits: {
+				connections: 1,
+				topicsPerConnection: 1,
+				frameBytes: 64,
+				inFlight: 1,
+				sendTimeoutMs: 100,
+			},
+			allow: ["accept"],
+		});
+		const kv = {
+			get: async () => ({ tag: "ok", val: undefined }) as const,
+			set: async () => ({ tag: "ok" }) as const,
+			delete: async () => ({ tag: "ok" }) as const,
+		};
+		registerAsyncComponentHost(kv, {
+			available: () => true,
+			occupied: () => false,
+			fail: () => {},
+			starting: false,
+			unresolved: false,
+			deadline: 0,
+		});
+		const handler = {
+			onOpen: async () => ({ tag: "handled" }) as const,
+			onMessage: async () => ({ tag: "handled" }) as const,
+			onClose: async () => ({ tag: "handled" }) as const,
+		};
+		const digest = `sha256:${"a".repeat(64)}`;
+		const first = await instantiateBindleAsync(
+			{ websocket: host.wit, kv },
+			{
+				component: {
+					digest,
+					imports: [
+						"hobo:websocket/sockets@0.1.0",
+						"hobo:keyvalue/store@0.1.0",
+					],
+					instantiate: () => ({ handler }),
+				},
+				verify: () => true,
+			},
+		);
+		if (change === "restart") {
+			const second = await instantiateBindleAsync(
+				{ kv },
+				{
+					component: {
+						digest,
+						imports: ["hobo:keyvalue/store@0.1.0"],
+						instantiate: () => ({}),
+					},
+					verify: () => true,
+				},
+			);
+			expect(second.status).toBe("started");
+		} else revokeAsyncComponentHost(kv);
+		expect(
+			bindStartedWebSocketApplication(host, first, {
+				inFlight: 1,
+				timeoutMs: 100,
+			}),
+		).toEqual({ status: "unverified-start" });
+	},
+);
 
 it("invalidates an earlier start when another alias of its lifecycle starts", async () => {
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
