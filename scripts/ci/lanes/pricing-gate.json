@@ -26,6 +26,7 @@
     "packages/providers/runtime/rivet/**",
     "packages/testing/conformance/**",
     "packages/runtime/wit/**",
+    "packages/runtime/wasm/test/wasmtime-global-setup.ts",
     "packages/providers/iac/alchemy/**",
     "packages/providers/iac/alchemy-contracts/src/**",
     "packages/providers/iac/alchemy-contracts/tsconfig.json",
