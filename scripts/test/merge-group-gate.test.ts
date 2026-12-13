@@ -733,9 +733,15 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		);
 		const affected = laneSpec("pr-affected");
 		assert.deepEqual(affected.events, ["pull_request"]);
-		assert.match(
-			laneShell("pr-affected"),
-			/turbo run build typecheck lint test:unit test:schema test:contract:consumer/u,
+		const impact = laneShell("pr-affected");
+		assert.ok(impact.includes("units=(test:unit)"));
+		assert.ok(
+			impact.includes('turbo run test:unit "${FILTERS[@]}" --dry=json'),
+		);
+		assert.ok(
+			impact.includes(
+				'turbo run build typecheck lint "${units[@]}" test:schema test:contract:consumer',
+			),
 		);
 		const pullRequest = plannedLanes("pull_request");
 		for (const id of gateLanes) assert.ok(pullRequest.has(id), id);

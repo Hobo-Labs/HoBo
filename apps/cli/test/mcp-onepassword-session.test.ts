@@ -1,11 +1,13 @@
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import {
 	type OnePasswordAccessOptions,
 	provisionOnePasswordAccess,
 } from "@hobo/ci";
 import { createHoboMcpServer } from "@hobo/mcp";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ONE_PASSWORD_TEST_TOKEN } from "../../ci/test/support/onepassword-service-account.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
@@ -13,6 +15,15 @@ import { handleMcpMessage, localOperatorAuth } from "../src/mcp-stdio.js";
 
 const TOKEN = ONE_PASSWORD_TEST_TOKEN;
 const VAULT = "synthetic-private-vault";
+
+beforeEach(async () => {
+	const state = await mkdtemp(join(tmpdir(), "hobo-onepassword-state-"));
+	vi.stubEnv("XDG_STATE_HOME", state);
+	return async () => {
+		vi.unstubAllEnvs();
+		await rm(state, { recursive: true, force: true });
+	};
+});
 
 async function runHandOff(options: {
 	readonly formAvailable: boolean;

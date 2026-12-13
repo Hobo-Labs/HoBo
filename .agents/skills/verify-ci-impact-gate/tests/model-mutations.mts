@@ -41,6 +41,12 @@ try {
 			RequireSuccess: "NoUnsafeReuse",
 			UseEligible: "MaximalReuse",
 		},
+		SuiteReuse: {
+			RequirePR: "CurrentPullRequest",
+			RequireBatch: "SuccessfulBatch",
+			RequireWhole: "CompleteSuite",
+			RequireEquivalent: "PreserveOtherChecks",
+		},
 		WorkspaceCheckpoints: {
 			BuildBarrier: "NoTestBeforeBuild",
 			CompleteEvidence: "NoIncompleteCheckpoint",

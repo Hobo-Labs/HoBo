@@ -25,11 +25,6 @@ const lanes: readonly {
 		open: () => workerLane(),
 		timeoutMs: 30_000,
 	},
-	{
-		name: "file:, the database's own clock with real sleeps",
-		open: () => serverClockLane(SERVER_CLOCK_TTL_MS),
-		timeoutMs: 60_000,
-	},
 ];
 
 for (const { name, open, timeoutMs } of lanes) {
@@ -54,30 +49,43 @@ for (const { name, open, timeoutMs } of lanes) {
 	});
 }
 
-it("keeps the TTL conformance window open across a delayed refresh", async () => {
-	const current = serverClockLane(SERVER_CLOCK_TTL_MS);
-	const entry = EPHEMERAL_STATE_CONFORMANCE_CASES.find(
-		(candidate) => candidate.id === "ttl.cas-resets-ttl-and-expire-extends",
-	);
-	expect(entry).toBeDefined();
-	const [state, ...otherClients] = current.context.clients;
-	const delayedState: typeof state = {
-		...state,
-		compareAndSet: async (...args) => {
-			const result = await state.compareAndSet(...args);
-			await current.context.advanceTime(1_000);
-			return result;
-		},
-	};
-	try {
-		await entry?.run({
-			...current.context,
-			clients: [delayedState, ...otherClients],
-		});
-	} finally {
-		await current.close();
+describe.concurrent("ephemeral-state conformance — libSQL file:, the database's own clock with real sleeps", () => {
+	for (const entry of EPHEMERAL_STATE_CONFORMANCE_CASES) {
+		it(entry.id, async () => {
+			const current = serverClockLane(SERVER_CLOCK_TTL_MS);
+			try {
+				await entry.run(current.context);
+			} finally {
+				await current.close();
+			}
+		}, 60_000);
 	}
-}, 60_000);
+
+	it("keeps the TTL conformance window open across a delayed refresh", async () => {
+		const current = serverClockLane(SERVER_CLOCK_TTL_MS);
+		const entry = EPHEMERAL_STATE_CONFORMANCE_CASES.find(
+			(candidate) => candidate.id === "ttl.cas-resets-ttl-and-expire-extends",
+		);
+		expect(entry).toBeDefined();
+		const [state, ...otherClients] = current.context.clients;
+		const delayedState: typeof state = {
+			...state,
+			compareAndSet: async (...args) => {
+				const result = await state.compareAndSet(...args);
+				await current.context.advanceTime(1_000);
+				return result;
+			},
+		};
+		try {
+			await entry?.run({
+				...current.context,
+				clients: [delayedState, ...otherClients],
+			});
+		} finally {
+			await current.close();
+		}
+	}, 60_000);
+});
 
 describe("the suite as a report", () => {
 	it("passes every case outside a test runner on a file: database", async () => {

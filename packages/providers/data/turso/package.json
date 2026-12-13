@@ -44,7 +44,7 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run --config ../../../../vitest.config.ts test/",
-		"test:unit": "vitest run --config ../../../../vitest.config.ts test/"
+		"test": "vitest run --config ../../../../vitest.config.ts --maxConcurrency=6 test/",
+		"test:unit": "vitest run --config ../../../../vitest.config.ts --maxConcurrency=6 test/"
 	}
 }

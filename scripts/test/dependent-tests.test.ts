@@ -94,6 +94,39 @@ describe("parallel workspace shards", () => {
 			dependencies: ["@t/lib#build"],
 		},
 	];
+	it("credits only executable full suites, never a file selection or a Vitest slice", () => {
+		const dir = "packages/lib";
+		const full: TestPlan = {
+			mode: "scoped",
+			full: [dir],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks: TestGraph = () =>
+			graph([]).map((t) => ({ ...t, command: "vitest run" }));
+		const sliced: TestPlan = {
+			...full,
+			full: [],
+			vitestShards: new Map([[dir, { count: 2, indexes: [1] }]]),
+		};
+		const commands = sharedWorkspaceCommands(
+			[full, plan("x.test.ts"), sliced],
+			tasks,
+			"4",
+		);
+		assert.deepEqual(
+			commands?.tests.map((group) => group.map((t) => t.wholeSuite)),
+			[["@t/lib"], [undefined], [undefined]],
+		);
+		assert.equal(
+			sharedWorkspaceCommands(
+				[full],
+				() => graph([]).map((t) => ({ ...t, command: "<NONEXISTENT>" })),
+				"4",
+			)?.tests[0]?.length,
+			0,
+		);
+	});
 	it("builds the union once and preserves the file list of each shard", () => {
 		const commands = sharedWorkspaceCommands(
 			[plan("a.test.ts"), plan("b.test.ts")],
@@ -1036,6 +1069,24 @@ describe("workspace test shards", () => {
 });
 
 describe("workspace test shards on this repository", () => {
+	it("keeps publisher readers without treating the hosted cleanup policy as provider runtime code", () => {
+		const dir = "packages/providers/ci/gh-actions";
+		const publisher = `${dir}/deploy/ci-runner/deps/publish-deps.sh`;
+		const repo = readRepo();
+		const scoped = planDependentTests([publisher], repo);
+		assert.equal(scoped.mode, "scoped");
+		assert.ok(!scoped.full.includes(dir));
+		assert.ok(!scoped.subsets.has("apps/cli"));
+		assert.ok(
+			scoped.subsets.get(dir)?.includes("test/deps-image-scope.test.ts"),
+		);
+		const mixed = planDependentTests(
+			[publisher, publisher.replace("publish-deps", "build-deps")],
+			repo,
+		);
+		assert.equal(mixed.mode, "scoped");
+		assert.ok(mixed.full.includes(dir));
+	});
 	it("keeps CLI test file filters unambiguous", () => {
 		const prefix = "apps/cli/";
 		const files = [...readRepo().files]
