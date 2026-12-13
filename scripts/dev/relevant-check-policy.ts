@@ -869,16 +869,19 @@ export function selectRelevantChecks(
 		});
 
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
-		const fixtureOnly =
+		const harnessOnly =
 			options.promotion &&
 			!rootConfigChanged &&
 			files
 				.filter((file) => /^(?:scripts|test|tests)(?:\/|$)/u.test(file))
 				.every(
 					(file) =>
-						file.startsWith("scripts/test/") && isManualVerificationTest(file),
+						isManualVerificationTest(file) ||
+						/^scripts\/ci\/(?:ci-lanes|lane-checkpoints|validation-pool|workflow)\.mts$/u.test(
+							file,
+						),
 				);
-		if (!fixtureOnly)
+		if (!harnessOnly)
 			checks.push({
 				command: "pnpm",
 				args: ["run", "test:root"],

@@ -1,9 +1,19 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { appendFileSync, mkdtempSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildWorkspace } from "../dev/build-workspace.mts";
+
+import { changedFiles, loadLanes, unrelatedCliInputs } from "./ci-lanes.mts";
+
+export function pricingPushRequired(
+	changed: readonly string[] | null,
+	readBefore: (file: string) => string,
+) {
+	const lane = loadLanes().find((l) => l.id === "pricing-gate");
+	return !changed || !lane || !unrelatedCliInputs(lane, changed, readBefore);
+}
 
 type Task = {
 	task: string;
@@ -37,6 +47,15 @@ if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+	if (process.argv[2] === "--scope") {
+		const base = process.env.PUSH_BASE ?? "";
+		if (!process.env.GITHUB_OUTPUT) throw new Error("Missing scope output");
+		const required = pricingPushRequired(changedFiles(base), (file) =>
+			execFileSync("git", ["show", `${base}:${file}`], { encoding: "utf8" }),
+		);
+		appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
+		process.exit(0);
+	}
 	const filters = process.argv.slice(2);
 	if (
 		!filters.length ||

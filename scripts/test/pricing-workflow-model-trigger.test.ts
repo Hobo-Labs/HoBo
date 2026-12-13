@@ -729,6 +729,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const jobs = asObject(workflow.jobs);
 	assert.equal(jobs?.route, undefined);
 	const relay = asObject(jobs?.["relay-pricing-gate"]);
+	assert.equal(asObject(relay?.with)?.cpus, 4);
 	assert.match(
 		asText(relay?.uses) ?? "",
 		/^relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/u,
@@ -740,6 +741,24 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"${{ needs.relay-pricing-gate.outputs.runner }}",
 	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	const scope =
+		pricingSteps?.findIndex((step) => asObject(step)?.id === "scope") ?? -1;
+	assert.ok(pricingSteps && scope > 0);
+	assert.equal(
+		asObject(pricingSteps[scope])?.if,
+		"github.event_name == 'push'",
+	);
+	assert.equal(
+		asObject(pricingSteps[scope])?.run,
+		"node --no-warnings scripts/ci/pricing-check.mts --scope",
+	);
+	for (const step of pricingSteps.slice(scope + 1)) {
+		assert.ok(
+			asText(asObject(step)?.if)?.includes(
+				"steps.scope.outputs.required != 'false'",
+			),
+		);
+	}
 	assert.ok(
 		!pricingSteps?.some((step) =>
 			asText(asObject(step)?.run)?.includes(
@@ -749,7 +768,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	);
 	const testStep = pricingSteps
 		?.map((step) => asText(asObject(step)?.run))
-		.find((run) => run?.includes("scripts/ci/pricing-check.mts"));
+		.find((run) =>
+			run?.includes('scripts/ci/pricing-check.mts "${targets[@]}"'),
+		);
 	assert.ok(testStep);
 	assert.match(
 		testStep,

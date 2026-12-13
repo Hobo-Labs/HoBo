@@ -417,7 +417,11 @@ function onlyProviderTests(files: readonly string[]): boolean {
 	);
 }
 
-function unrelatedCliInputs(lane: Lane, paths: readonly string[]): boolean {
+export function unrelatedCliInputs(
+	lane: Lane,
+	paths: readonly string[],
+	previousManifest?: (file: string) => string,
+): boolean {
 	if (
 		![
 			"pricing-gate",
@@ -430,16 +434,33 @@ function unrelatedCliInputs(lane: Lane, paths: readonly string[]): boolean {
 		return false;
 	const patterns = lane.paths;
 	const matches = paths.filter((path) => matchesAny(path, patterns));
-	if (
-		!matches.length ||
-		!matches.every((path) =>
-			/^packages\/core\/(?:commands|cli-shell|codegen|app-build|app-loader|app-scaffold|deployment-client)\/(?:src|agent-docs|test)\//u.test(
-				path,
-			),
-		)
-	)
-		return false;
+	if (previousManifest && matches.length !== paths.length) return false;
+	if (!matches.length) return false;
 	try {
+		for (const path of matches) {
+			if (
+				/^packages\/core\/(?:commands|cli-shell|codegen|app-build|app-loader|app-scaffold|deployment-client)\/(?:src|agent-docs|test)\//u.test(
+					path,
+				)
+			)
+				continue;
+			if (!previousManifest || !path.endsWith("/package.json")) return false;
+			const previous = JSON.parse(previousManifest(path));
+			const current = JSON.parse(readFileSync(path, "utf8"));
+			for (const manifest of [previous, current]) {
+				if (!manifest?.name) return false;
+				for (const key of [
+					"description",
+					"keywords",
+					"homepage",
+					"repository",
+					"bugs",
+					"contributors",
+				])
+					delete manifest[key];
+			}
+			if (JSON.stringify(previous) !== JSON.stringify(current)) return false;
+		}
 		const tree = diskTree();
 		const script = readFileSync(join(LANE_DIR, `${lane.id}.sh`), "utf8");
 		const filters = [...script.matchAll(/--filter(?:=|\s+)(\S+)/gu)];
@@ -450,6 +471,13 @@ function unrelatedCliInputs(lane: Lane, paths: readonly string[]): boolean {
 			const workspace = tree.workspaces.find((w) => w.name === name);
 			if (!workspace) return false;
 			roots.push(`${workspace.dir}/package.json`);
+		}
+		if (previousManifest) {
+			const composition = tree.workspaces.find(
+				(w) => w.name === "@hobo/rivet-composition",
+			);
+			if (!composition) return false;
+			roots.push(`${composition.dir}/package.json`);
 		}
 		const graph = reach(roots, tree);
 		if ("unscoped" in graph) return false;
@@ -465,7 +493,9 @@ function unrelatedCliInputs(lane: Lane, paths: readonly string[]): boolean {
 		)
 			return false;
 		return matches.every((path) => {
-			const dir = path.split("/").slice(0, 3).join("/");
+			const dir = path.endsWith("/package.json")
+				? path.slice(0, -"/package.json".length)
+				: path.split("/").slice(0, 3).join("/");
 			return (
 				tree.isFile(path) &&
 				tree.workspaces.some((w) => w.dir === dir) &&

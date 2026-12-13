@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { asObject } from "../ci/attestation.mts";
-import { coldBuildProjects } from "../ci/pricing-check.mts";
+import {
+	coldBuildProjects,
+	pricingPushRequired,
+} from "../ci/pricing-check.mts";
 import {
 	validateReceipt,
 	validationGroups,
@@ -38,6 +41,14 @@ describe("HoBo CI Fabric concurrency", () => {
 	it("uses workflow-level concurrency for the validation and reporting jobs", () => {
 		const jobs = asObject(workflow.jobs);
 		assert.ok(jobs?.validate);
+		assert.equal(
+			asObject(asObject(jobs["relay-validate-parts"])?.with)?.cpus,
+			4,
+		);
+		assert.equal(
+			asObject(asObject(jobs["relay-validate"])?.with)?.cpus,
+			undefined,
+		);
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
 		for (const [id, job] of Object.entries(jobs)) {
@@ -131,4 +142,42 @@ describe("Broad verification", () => {
 			[],
 		);
 	});
+});
+
+it("skips disconnected pricing work only for proven main changes", () => {
+	const before = (path: string) => readFileSync(path, "utf8");
+	const cli = "apps/cli/package.json";
+	assert.equal(
+		pricingPushRequired([cli], (path) =>
+			JSON.stringify({ ...JSON.parse(before(path)), description: "old" }),
+		),
+		false,
+	);
+	assert.equal(
+		pricingPushRequired(
+			["packages/core/commands/src/agent-docs/generate.ts"],
+			before,
+		),
+		false,
+	);
+	for (const changed of [
+		null,
+		[],
+		[cli, "packages/core/kernel/src/index.ts"],
+		[cli, "pnpm-lock.yaml"],
+		["packages/economics/pricing/package.json"],
+		["packages/missing/package.json"],
+		["pnpm-workspace.yaml"],
+	])
+		assert.equal(pricingPushRequired(changed, before), true);
+	assert.equal(
+		pricingPushRequired([cli], (path) =>
+			JSON.stringify({ ...JSON.parse(before(path)), dependencies: {} }),
+		),
+		true,
+	);
+	assert.equal(
+		pricingPushRequired([cli], () => "broken"),
+		true,
+	);
 });
