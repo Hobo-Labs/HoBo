@@ -27,6 +27,10 @@
 			"types": "./dist/existing-connection.d.ts",
 			"default": "./dist/existing-connection.js"
 		},
+		"./hosted-primitive": {
+			"types": "./dist/hosted-primitive.d.ts",
+			"default": "./dist/hosted-primitive.js"
+		},
 		"./port": {
 			"types": "./dist/port.d.ts",
 			"default": "./dist/port.js"
