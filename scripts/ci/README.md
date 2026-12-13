@@ -23,6 +23,11 @@ Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `apps/relay` from the repository root, so it registers both.
+
+When several tests use one helper to construct a workspace path, register the
+helper once. For example, `packages/providers/cloud/aws-yard/test/component-probe.ts`
+resolves the WIT toolchain for all seven AWS component probes and declares
+`@hobo/runtime-wit#build`.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.
