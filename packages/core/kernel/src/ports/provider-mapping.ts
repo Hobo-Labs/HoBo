@@ -420,3 +420,9 @@ export function createResourceRealizer<ResourceClass extends string>(input: {
 	}
 	return { mergeOptions, realizeResourcePlan, realizeResourcePlans };
 }
+
+export {
+	createYardEventFold,
+	type NormalizedYardEvent,
+	type YardSignal,
+} from "./yard-event-fold.js";

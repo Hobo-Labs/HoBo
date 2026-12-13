@@ -13,6 +13,7 @@ import {
 	type TransportRequest,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	BROWSER_WASM_GUEST_PRODUCT_ID,
 	BROWSER_WASM_HOSTING_COVERAGE,
@@ -27,7 +28,6 @@ import {
 	type ResolverMetricPoint,
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 interface PactInteraction {
 	readonly description: string;

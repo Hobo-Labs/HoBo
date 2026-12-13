@@ -75,3 +75,5 @@ the catalog.
   `param <name> must be a scalar`.
 
 The published SDK package is `@hobo-labs/patterns`.
+
+CLI starters render the common files in `patterns/starter/cli/shared` first. A project file at the same destination overrides the common file. Seed files become `src/_generated/` in the rendered application.

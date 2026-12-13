@@ -12,6 +12,7 @@ import {
 	ResolverError,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	createLakebedResolvers,
 	type DriverProgram,
@@ -31,7 +32,6 @@ import {
 } from "../src/index.js";
 import type { JsonObject, JsonValue } from "../src/json.js";
 import { cueVet } from "./support/cue-vet.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const OTHER_DIGEST = `sha256:${"b".repeat(64)}`;

@@ -348,3 +348,5 @@ slots than retained audit events by publishing and compacting on one topic.
 The conformance suite registry uses the shared extension registry with
 duplicate suite IDs rejected. It continues to validate descriptors on
 registration and returns suites in suite-ID order.
+
+Provider packages run `test/resolver-conformance.ts` and `test/yard-event-fold.ts` with their own fixtures. Recorded resolver outcomes, native signal names and stable identifiers come from each test suite.
