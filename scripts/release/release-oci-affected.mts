@@ -51,20 +51,15 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 		[
 			"deploy/release/npm-scope-map.json",
 			"scripts/release/npm-publish-scope.mts",
-			"scripts/release/rewrite-sdk-specifiers.mts",
+			"scripts/release/bundle-distribution.mts",
 			"scripts/release/sdk-package-list.mts",
+			"scripts/release/distributions.mts",
 			"scripts/release/verify-cli-sdk-artifacts.mts",
 			"scripts/release/cli-sdk-acceptance-child.mts",
 			"scripts/release/financial-sdk-acceptance-child.mts",
 			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
-			"scripts/release/bundle-sqlite-sdk.mts",
-			"scripts/release/bundle-connectivity-sdk.mts",
-			"scripts/release/bundle-station-yard-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
-			"scripts/release/bundle-cli-sdk.mts",
-			"scripts/release/bundle-cli-declarations.mts",
-			"scripts/release/run-cli-sdk-bundle.mts",
 		],
 	],
 	[
@@ -259,6 +254,7 @@ export type ImageInputs = {
 
 const sdkListPaths = [
 	"scripts/release/sdk-package-list.mts",
+	"scripts/release/distributions.mts",
 	"scripts/ci/sdk-package-list.mts",
 	"scripts/ci/stage-sdk-artifacts.mts",
 ] as const;

@@ -1,8 +1,8 @@
 # Alchemy mapper contracts
 
 Yard implementations and CD placement use these subpaths without importing the
-Alchemy execution engine. The SDK publishes this workspace as
-`@hobo-labs/iac-alchemy-contracts`.
+Alchemy execution engine. The platform SDK exposes these contracts under
+`@hobo-labs/platform-sdk/provisioning/alchemy`.
 
 | Subpath | Responsibility |
 | --- | --- |

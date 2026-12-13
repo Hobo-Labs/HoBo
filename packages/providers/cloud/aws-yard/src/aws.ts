@@ -45,7 +45,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		bindsEntrypoint: false,
 		limitations: [
 			"DynamoDB table infrastructure only; HoBo key-value operations, key and value bounds, and application bindings are not implemented.",
-			"Opt in to @hobo-labs/yard-aws/kv-mapper (workspace: @hobo/yard-aws/kv-mapper) for bounded key-value operations.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/kv-mapper (workspace: @hobo/yard-aws/kv-mapper) for bounded key-value operations.",
 		],
 		validate: noDependencies,
 		build: (input) =>
@@ -65,7 +65,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		bindsEntrypoint: false,
 		limitations: [
 			"S3 bucket infrastructure only; HoBo blob operations and application bindings are not implemented.",
-			"Opt in to @hobo-labs/yard-aws/s3-mapper (workspace: @hobo/yard-aws/s3-mapper) for bounded object operations.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/s3-mapper (workspace: @hobo/yard-aws/s3-mapper) for bounded object operations.",
 		],
 		validate: noDependencies,
 		build: (input) =>
@@ -81,7 +81,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		bindsEntrypoint: false,
 		limitations: [
 			"SQS infrastructure only; HoBo queue idempotency, leases and application bindings are not implemented.",
-			"Opt in to @hobo-labs/yard-aws/queue-mapper (workspace: @hobo/yard-aws/queue-mapper) for a bounded DynamoDB-backed durable queue.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/queue-mapper (workspace: @hobo/yard-aws/queue-mapper) for a bounded DynamoDB-backed durable queue.",
 		],
 		validate: noDependencies,
 		build: (input) =>
@@ -97,7 +97,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		bindsEntrypoint: false,
 		limitations: [
 			"SNS topic infrastructure only; HoBo durable topic journals, subscriptions and application bindings are not implemented.",
-			"Opt in to @hobo-labs/yard-aws/topic-mapper (workspace: @hobo/yard-aws/topic-mapper) for bounded DynamoDB-backed durable topics.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/topic-mapper (workspace: @hobo/yard-aws/topic-mapper) for bounded DynamoDB-backed durable topics.",
 		],
 		validate: noDependencies,
 		build: (input) =>
@@ -113,7 +113,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		bindsEntrypoint: false,
 		limitations: [
 			"Secrets Manager infrastructure only; versioned secret operations, values and application bindings are not implemented.",
-			"Opt in to @hobo-labs/yard-aws/secret-mapper (workspace: @hobo/yard-aws/secret-mapper) for bounded versioned secrets.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/secret-mapper (workspace: @hobo/yard-aws/secret-mapper) for bounded versioned secrets.",
 		],
 		validate: noDependencies,
 		build: (input) =>
@@ -143,7 +143,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		...topic,
 		limitations: [
 			"SNS topic infrastructure only; notification delivery, subscriptions, recipients and application bindings are not implemented.",
-			"Opt in to @hobo-labs/yard-aws/notification-mapper (workspace: @hobo/yard-aws/notification-mapper) for bounded SNS notifications.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/notification-mapper (workspace: @hobo/yard-aws/notification-mapper) for bounded SNS notifications.",
 		],
 	};
 	const crypto: Mapper = {
@@ -154,7 +154,7 @@ export function awsBindleMappers<Entrypoint, Requirements>() {
 		limitations: [
 			"KMS symmetric key infrastructure only; encryption, decryption, signing, verification and application bindings are not implemented.",
 			"The host must reconcile an unknown key creation before retrying, and control key policy and deletion.",
-			"Opt in to @hobo-labs/yard-aws/cryptography-mapper (workspace: @hobo/yard-aws/cryptography-mapper) for bounded encryption and decryption.",
+			"Opt in to @hobo-labs/platform-sdk/providers/aws/cryptography-mapper (workspace: @hobo/yard-aws/cryptography-mapper) for bounded encryption and decryption.",
 		],
 		validate: noDependencies,
 		build: (input) =>

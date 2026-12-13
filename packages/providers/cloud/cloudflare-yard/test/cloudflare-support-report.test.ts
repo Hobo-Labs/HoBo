@@ -36,7 +36,9 @@ it("points to optional storage mappers without claiming they are selected", () =
 		const row = report[index];
 		if (!entry || !row) throw new Error("missing support row");
 		expect(row.status).toBe(entry[2]);
-		expect(row.reason).toContain(`@hobo-labs/yard-cloudflare/${entry[1]}`);
+		expect(row.reason).toContain(
+			`@hobo-labs/platform-sdk/providers/cloudflare/${entry[1]}`,
+		);
 		expect(row.reason).toContain(`@hobo/yard-cloudflare/${entry[1]}`);
 	}
 });

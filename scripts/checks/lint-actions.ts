@@ -85,7 +85,6 @@ const allowedEnabled = new Set([
 	"release-hobo.yml",
 	"cd-site.yml",
 	"release-hobo-pr.yml",
-	"release-pricing.yml",
 	"release-ts-autocode.yml",
 	"fleet-integration.yml",
 	"fleet-enrollment.yml",

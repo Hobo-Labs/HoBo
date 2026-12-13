@@ -30,8 +30,6 @@
     "scripts/release/**",
     "scripts/test/verify-cli-sdk-artifacts.test.ts",
     "scripts/ci/vendor-runtime-grounding.mts",
-    "scripts/test/bundle-cli-*.test.ts",
-    "scripts/test/run-cli-sdk-bundle.test.ts",
     "scripts/test/publish-npm-sdk.test.ts",
     "scripts/test/sdk-publication-guard.test.ts",
     "scripts/test/release-relevant-push.test.ts",

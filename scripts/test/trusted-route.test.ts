@@ -263,7 +263,6 @@ describe("base-controlled attestation verification", () => {
 		"aws-emulator.yml",
 		"cloudflare-workerd.yml",
 		"cloudflare-container.yml",
-		"release-pricing.yml",
 		"release-ts-autocode.yml",
 	]) {
 		it(`${workflow} runs no route job and leaves runner choice to its relay jobs`, () => {

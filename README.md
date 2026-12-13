@@ -19,7 +19,7 @@ HoBo can switch to a healthy host within budget and keep the same URL.
 ## Quickstart
 
 **Do not run `npx hobo`.** It runs an unrelated npm package.
-Use `pnpm hobo` from the installed checkout.
+Use `pnpm hobo` from the installed checkout. The [npm package guide](docs/reference/package-namespaces.md#public-npm-packages) lists the CLI, SDKs and other release packages.
 
 The demo sends three requests to `/checkout` on local AWS and Cloudflare
 emulators. You won’t need cloud credentials.

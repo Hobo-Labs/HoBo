@@ -6,7 +6,6 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	realpathSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -20,11 +19,11 @@ import { z } from "zod";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { listPackageDirs } from "../lib/workspace-packages.mts";
 import { makePluginReadable } from "../release/bundle-workspace-app.mts";
+import { distributions } from "../release/distributions.mts";
 import {
 	COMPILE_CACHE_DIR,
 	compileCacheEnv,
 	compileCacheForUser,
-	deployedWorkspacePackageDirs,
 	dropPackageFiles,
 	moveExtractedPackageDir,
 	RELEASE_IMAGE_UID,
@@ -758,72 +757,15 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 	});
 
 	it("builds every allowlisted SDK package", () => {
-		expect(SDK_PACKAGES).toEqual([
-			"@hobo/core",
-			"@hobo/data-node-sqlite",
-			"@hobo/policy",
-			"@hobo/manifest-bindings",
-			"@hobo/secrets-locators",
-			"@hobo/bindles",
-			"@hobo/contracts",
-			"@hobo/testing-contract-harness",
-			"@hobo/runtime-wit",
-			"@hobo/economics-pricing",
-			"@hobo/fleet-core",
-			"@hobo/fleet-network",
-			"@hobo/aws-sigv4",
-			"@hobo/economics-backend-routing",
-			"@hobo/data-core",
-			"@hobo/data-sqlite",
-			"@hobo/policy-cedar",
-			"@hobo/policy-opa",
-			"@hobo/stations",
-			"@hobo/economics-broker",
-			"@hobo/economics-dispatcher",
-			"@hobo/data-eventstore-sqlite",
-			"@hobo/runtime-core",
-			"@hobo/runtime-local",
-			"@hobo/runtime-rivet",
-			"@hobo/ci-core",
-			"@hobo/iac-alchemy-contracts",
-			"@hobo/iac-alchemy",
-			"@hobo/iac-alchemy-rivet",
-			"@hobo/cloud-catalog",
-			"@hobo/manifest-capability",
-			"@hobo/manifest-request",
-			"@hobo/manifest-profiles",
-			"@hobo/redaction",
-			"@hobo/claims",
-			"@hobo/data-cqrs",
-			"@hobo/data-events",
-			"@hobo/identity-core",
-			"@hobo/identity-auth-adapter-contract",
-			"@hobo/identity-better-auth-contract",
-			"@hobo/secrets-camp",
-			"@hobo/manifest-declaration",
-			"@hobo/manifest-plan",
-			"@hobo/control-plane",
-			"@hobo/registry",
-			"@hobo/ci-runner-catalog",
-			"@hobo/fleet-connectivity",
-			"@hobo/manifest-trust",
-			"@hobo/cd-core",
-			"@hobo/cd-npm-signer",
-			"@hobo/cd-package-registries",
-			"@hobo/cd-release",
-			"@hobo/cd-s3",
-			"@hobo/cd-source-adapters",
-			"@hobo/runtime-componentize",
-			"@hobo/patterns",
-			"@hobo/camps",
-			"@hobo/yards",
-			"@hobo/data-object-r2",
-			"@hobo/cloud-aws",
-			"@hobo/cloud-cloudflare",
-			"@hobo/yard-aws",
-			"@hobo/yard-cloudflare",
-			"@hobo/commands",
-		]);
+		const roots = new Set(
+			distributions.flatMap((d) =>
+				Object.values(d.entries).map((spec) =>
+					spec.split("/").slice(0, 2).join("/"),
+				),
+			),
+		);
+		expect(new Set(SDK_PACKAGES)).toEqual(roots);
+		expect(SDK_PACKAGES.length).toBe(roots.size);
 	});
 
 	it("uses an overlay temp dir under the deploy app (same device as node_modules)", () => {
@@ -833,36 +775,6 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 			const extractRoot = sdkOverlayExtractRoot(appDir);
 			expect(extractRoot.startsWith(appDir)).toBe(true);
 			expect(extractRoot).toContain(".sdk-overlay-");
-		} finally {
-			rmSync(appDir, { recursive: true, force: true });
-		}
-	});
-
-	it("finds every pnpm-deployed copy of a workspace package, direct copy first", () => {
-		const appDir = realpathSync(mkdtempSync(join(tmpdir(), "hobo-deployed-")));
-		try {
-			const store = join(appDir, "node_modules", ".pnpm");
-			const copy = (entry: string, name: string) => {
-				const dir = join(store, entry, "node_modules", ...name.split("/"));
-				mkdirSync(dir, { recursive: true });
-				return dir;
-			};
-			const peerVariant = copy(
-				"@hobo+identity-core@file+a_peer",
-				"@hobo/identity-core",
-			);
-			const direct = copy("@hobo+identity-core@file+b", "@hobo/identity-core");
-			copy("@hobo+identity-extra@file+c", "@hobo/identity-extra");
-			mkdirSync(join(appDir, "node_modules", "@hobo"), { recursive: true });
-			symlinkSync(
-				relative(join(appDir, "node_modules", "@hobo"), direct),
-				join(appDir, "node_modules", "@hobo", "identity-core"),
-				"dir",
-			);
-			expect(
-				deployedWorkspacePackageDirs(appDir, "@hobo/identity-core"),
-			).toEqual([direct, peerVariant]);
-			expect(deployedWorkspacePackageDirs(appDir, "@hobo/absent")).toEqual([]);
 		} finally {
 			rmSync(appDir, { recursive: true, force: true });
 		}

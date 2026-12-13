@@ -439,7 +439,7 @@ describe("turbo-cache action on the box", () => {
 				),
 			);
 		assert.ok(!callers.includes("release-hobo.yml"));
-		for (const name of ["pricing-ci.yml", "release-pricing.yml"]) {
+		for (const name of ["pricing-ci.yml"]) {
 			assert.ok(callers.includes(name), name);
 			const workflow = readFileSync(new URL(name, workflowDir), "utf8");
 			assert.ok(workflow.split("          turbo-token: ").length > 1, name);

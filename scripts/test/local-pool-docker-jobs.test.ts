@@ -231,7 +231,6 @@ describe("local pool and Docker-dependent jobs", () => {
 			"release-hobo.yml#release-service-images",
 			"release-hobo.yml#release-tag",
 			"release-hobo.yml#release-npm",
-			"release-pricing.yml#pricing-release-publish",
 			"hosting-evidence.yml#observe",
 		])
 			assert.ok(minting.includes(expected), `${expected} not detected`);

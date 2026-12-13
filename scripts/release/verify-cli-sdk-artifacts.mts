@@ -22,9 +22,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { z } from "zod";
-
+import { distributionNames } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
-import { SDK_PACKAGES } from "./sdk-package-list.mts";
 
 const exec = promisify(execFile);
 const packageSchema = z.looseObject({
@@ -64,7 +63,7 @@ type CompleteProvenance = z.infer<typeof completeProvenanceSchema>;
 
 export function assertCompleteSdkManifest(artifacts: Artifacts): void {
 	const actual = artifacts.packages.map((entry) => entry.workspace);
-	if (JSON.stringify(actual) !== JSON.stringify(SDK_PACKAGES))
+	if (JSON.stringify(actual) !== JSON.stringify(distributionNames))
 		throw new Error(
 			"SDK artifact manifest does not contain the complete ordered SDK allowlist",
 		);
@@ -176,8 +175,18 @@ export async function verifyCliProvenance(
 			...Object.values(provenance.declarationPackages),
 		].map((entry) => entry.license),
 	);
+	const mainLicense = createHash("sha256")
+		.update(await readFile(join(workspace, "LICENSE")))
+		.digest("hex");
 	for (const license of licenses)
-		await checkHashes(pkg, { LICENSE: license }, "packed license");
+		await checkHashes(
+			pkg,
+			{
+				[license === mainLicense ? "LICENSE" : "licenses/" + license + ".txt"]:
+					license,
+			},
+			"packed license",
+		);
 	for (const [paths, packages] of [
 		[provenance.sourceHashes, provenance.packages],
 		[provenance.declarationSources, provenance.declarationPackages],
@@ -226,7 +235,7 @@ function addPackage(index: RegistryIndex, entry: RegistryPackage): void {
 
 async function manifestFromArchive(file: string): Promise<Package> {
 	const result = await exec("tar", ["-xOzf", file, "package/package.json"], {
-		maxBuffer: 4 * 1024 * 1024,
+		maxBuffer: 32 * 1024 * 1024,
 	});
 	return packageSchema.parse(JSON.parse(result.stdout));
 }
@@ -491,25 +500,31 @@ async function verifyArchiveBytes(
 	for (const name of names.stdout.split("\n").filter(Boolean))
 		if (!name.startsWith("package/") || name.split("/").includes(".."))
 			throw new Error("CLI archive contains an unsafe path");
-	const unpacked = join(temp, "archive");
-	await mkdir(unpacked);
+	const unpacked = await mkdtemp(join(temp, "archive-"));
+
 	await exec("tar", ["-xzf", archive, "-C", unpacked]);
 	const pkg = join(unpacked, "package");
 	const provenance = provenanceSchema.parse(
 		JSON.parse(await readFile(join(pkg, "BUNDLE-PROVENANCE.json"), "utf8")),
 	);
 	const expected: string[] = [];
-	for (const assetRoot of ["patterns", "atoms", "vocabulary"]) {
-		const source = join(workspace, "packages/core/patterns", assetRoot);
-		for (const name of await filesUnder(source))
-			expected.push(join(assetRoot, name));
-	}
+	if (
+		JSON.parse(await readFile(join(pkg, "package.json"), "utf8")).name ===
+		"@hobo-labs/sdk"
+	)
+		for (const assetRoot of ["patterns", "atoms", "vocabulary"]) {
+			const source = join(workspace, "packages/core/patterns", assetRoot);
+			for (const name of await filesUnder(source))
+				expected.push(join(assetRoot, name));
+		}
 	const actual = Object.keys(provenance.assets).sort();
 	if (JSON.stringify(expected.sort()) !== JSON.stringify(actual))
 		throw new Error("CLI archive asset list differs from the source");
 	for (const asset of actual) {
 		const source = join(workspace, "packages/core/patterns", asset);
-		const archived = await readFile(join(pkg, asset));
+		const archived = await readFile(
+			join(pkg, "dist/packages/core/patterns", asset),
+		);
 		if (
 			!(await readFile(source)).equals(archived) ||
 			createHash("sha256").update(archived).digest("hex") !==
@@ -534,16 +549,8 @@ export async function verifyCliSdkArtifacts(
 	const temp = await mkdtemp(join(tmpdir(), "hobo-cli-sdk-verify-"));
 	const index: RegistryIndex = new Map();
 	try {
-		let cliArchive: string | undefined;
-		let brokerArchive: string | undefined;
-		let pricingArchive: string | undefined;
-		let dispatcherArchive: string | undefined;
-		let sqliteArchive: string | undefined;
+		const archives: string[] = [];
 		let protobufRange: string | undefined;
-		let alchemyArchive: string | undefined;
-		let rivetArchive: string | undefined;
-		let awsYardArchive: string | undefined;
-		let cloudflareYardArchive: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
 				throw new Error("Unsafe SDK artifact name");
@@ -560,37 +567,12 @@ export async function verifyCliSdkArtifacts(
 					`Duplicate SDK artifact: ${manifest.name}@${manifest.version}`,
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
-			if (pkg.workspace === "@hobo/commands") cliArchive = file;
-			if (pkg.workspace === "@hobo/iac-alchemy") alchemyArchive = file;
-			if (pkg.workspace === "@hobo/iac-alchemy-rivet") rivetArchive = file;
-			if (pkg.workspace === "@hobo/yard-aws") awsYardArchive = file;
-			if (pkg.workspace === "@hobo/yard-cloudflare")
-				cloudflareYardArchive = file;
-			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
-			if (pkg.workspace === "@hobo/economics-dispatcher")
-				dispatcherArchive = file;
-			if (pkg.workspace === "@hobo/data-node-sqlite") sqliteArchive = file;
-			if (pkg.workspace === "@hobo/economics-broker") {
-				brokerArchive = file;
+			await verifyArchiveBytes(file, workspace, temp);
+			archives.push(file);
+			if (pkg.workspace === "@hobo/policy")
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
-			}
 		}
-		if (!cliArchive) throw new Error("Staged SDK has no CLI archive");
-		await verifyArchiveBytes(cliArchive, workspace, temp);
 		assertCompleteSdkManifest(artifacts);
-		if (!brokerArchive) throw new Error("Staged SDK has no broker archive");
-		if (!pricingArchive) throw new Error("Staged SDK has no pricing archive");
-		if (!dispatcherArchive)
-			throw new Error("Staged SDK has no dispatcher archive");
-		if (!sqliteArchive)
-			throw new Error("Staged SDK has no SQLite provider archive");
-		if (
-			!alchemyArchive ||
-			!rivetArchive ||
-			!awsYardArchive ||
-			!cloudflareYardArchive
-		)
-			throw new Error("Staged SDK has incomplete IaC provider archives");
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
@@ -609,6 +591,7 @@ export async function verifyCliSdkArtifacts(
 			join(consumer, "package.json"),
 			JSON.stringify({
 				name: "cli-sdk-consumer",
+				overrides: { "effect@~4.1.7": "4.2.1" },
 				version: "1.0.0",
 				private: true,
 				type: "module",
@@ -638,15 +621,12 @@ export async function verifyCliSdkArtifacts(
 					"--no-audit",
 					"--no-fund",
 					...npm,
-					cliArchive,
-					brokerArchive,
-					pricingArchive,
-					dispatcherArchive,
-					sqliteArchive,
-					alchemyArchive,
-					rivetArchive,
-					awsYardArchive,
-					cloudflareYardArchive,
+					...archives,
+					"react@19.2.3",
+					"react-dom@19.2.3",
+					"@types/react@19.2.2",
+					"@types/node@24.19.5",
+					"eventsource@4.1.1",
 					`@bufbuild/protobuf@${protobufRange}`,
 				],
 				{
@@ -656,7 +636,7 @@ export async function verifyCliSdkArtifacts(
 					timeout: SDK_CONSUMER_INSTALL_TIMEOUT_MS,
 				},
 			);
-			await exec("npm", ["ls", "--all", ...npm], {
+			await exec("npm", ["ls", "--all", "--json", ...npm], {
 				cwd: consumer,
 				env,
 				maxBuffer: 16 * 1024 * 1024,
@@ -726,9 +706,9 @@ export async function verifyCliSdkArtifacts(
 			await writeFile(
 				join(consumer, "identity.ts"),
 				[
-					'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/commands";',
-					'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/commands";',
-					'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/commands/argv";',
+					'import type { DevRuntime, DevBindlePlan } from "@hobo-labs/cli/commands";',
+					'import { parseArgv as rootParse, CANONICAL_VERBS as rootVerbs } from "@hobo-labs/cli/commands";',
+					'import { parseArgv as subParse, CANONICAL_VERBS as subVerbs } from "@hobo-labs/cli/commands/argv";',
 					"const rootToSub: typeof subParse = rootParse; const subToRoot: typeof rootParse = subParse;",
 					"const rootVerbsToSub: typeof subVerbs = rootVerbs; const subVerbsToRoot: typeof rootVerbs = subVerbs;",
 					"void [rootToSub, subToRoot, rootVerbsToSub, subVerbsToRoot];",

@@ -1862,7 +1862,6 @@ describe("release required gate", () => {
 	const contract = laneSpec("release-contract");
 	const rehearsals = [
 		"release-oci-live",
-		"pricing-release",
 		"release-pages-browser-wit-smoke",
 	] as const;
 

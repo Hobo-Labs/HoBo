@@ -95,7 +95,6 @@ export const ROUTED_WORKFLOW_PATHS: ReadonlySet<string> = new Set([
 	".github/workflows/relay-deploy.yml",
 	".github/workflows/release-hobo.yml",
 	".github/workflows/pricing-ci.yml",
-	".github/workflows/release-pricing.yml",
 ]);
 /** Probe runs read per decision: the newest may still be waiting, the ones before it say how the last went. */
 export const MAX_PROBE_LOOKUPS = 3;

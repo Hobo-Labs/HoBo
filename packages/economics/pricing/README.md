@@ -1,6 +1,6 @@
 # @hobo/economics-pricing
 
-SDK releases stage this package as `@hobo-labs/economics-pricing`.
+SDK releases expose this workspace through `@hobo-labs/engine/pricing`.
 
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
 commercial terms only.
@@ -457,7 +457,7 @@ integrations must consume commands, append events to an event store, and build
 materialized-view projections and snapshots in a read store outside this pure
 rating path.
 
-Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/economics-pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
+Pricing ships with the engine on the HoBo release train. Import it from `@hobo-labs/engine/pricing`.
 
 Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.
 

@@ -338,7 +338,7 @@ pnpm --filter @hobo/control-plane run test       # vitest
 pnpm run architecture:guard              # boundary/records/PACT evidence
 ```
 
-The published SDK package is `@hobo-labs/control-plane`.
+This workspace is internal to HoBo.
 
 ## Replaying provider behavior
 

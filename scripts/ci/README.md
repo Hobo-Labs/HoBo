@@ -145,8 +145,7 @@ The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
 promotion the release matrix, CLI and MCP jobs inspect the actual image at the
 release revision before exporting its layout. Publication requires all three
 producers to succeed. Manual lane `release-oci-live` exercises the whole image
-chain locally on a runner. The pricing train builds, packs and consumer-installs
-the tarball before publication. Select `pricing-release` for a packaging rehearsal.
+chain locally on a runner. The release train checks the engine pricing subpath in a clean npm consumer.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -579,32 +578,15 @@ completed build of the current branch head.
 
 ## CLI SDK bundling
 
-The [`bundle-cli-sdk.mts`](../release/bundle-cli-sdk.mts) prepares the CLI library
-bundle with public SDK imports left external. It checks the pinned training source,
-workspace import graph, computed imports, asset paths, and bundled MIT licenses before
-recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
-`.gitignore` files are committed as `.gitignore.tpl`, so npm retains them and the
-renderer restores their intended names; the bundler refuses a starter that has a
-plain `.gitignore` or lacks its template. [`bundle-cli-sdk.test.ts`](../test/bundle-cli-sdk.test.ts)
-checks these guards and the packed asset inventory on Node 22. SDK staging invokes
-the declaration and JavaScript helpers before packing. These helpers do not change
-the protobuf, CUE, or PACT checks.
-
-The OCI image entry point reads the SDK artifact manifest without loading the
-SDK bundler, so a clean runner can install its dependencies before bundling.
-
-The CLI declaration helper copies the workspace dependency closure into an isolated
-TypeScript project. It preserves public SDK alias imports, rejects undeclared external
-imports and type references, compares exported names, and typechecks the result. Its
-generator is pinned to 9.5.1 for Node 22 compatibility. `run-cli-sdk-bundle.mts` lists
-`@hobo/identity-core` with the other vendored declaration packages because `@hobo/cd-core` exports
-types that reference it. The staging runner records declaration source and license hashes
-along with the final declaration hash, and the synchronous staging wrapper propagates
-any failure before packaging.
+The [release bundler](../release/bundle-distribution.mts) traces the runtime
+and declaration imports of each [public entry point](../release/distributions.mts).
+Granular workspaces stay independent build inputs. Each tarball carries its own
+source, asset, output and license hashes in `BUNDLE-PROVENANCE.json`.
+The OCI overlay installs only the public names.
 
 SDK staging runs `verify-cli-sdk-artifacts.mts` before returning a manifest.
 The verifier checks the exact SDK allowlist, source and license provenance,
-every shipped CLI output, and a clean consumer installed from a loopback-only
+every shipped output, and a clean consumer installed from a loopback-only
 registry. Closing that registry waits for every in-flight archive pack,
 including a pack still running after the client disconnects and packs that
 remain after one pack fails. A failed pack ends the archive response instead

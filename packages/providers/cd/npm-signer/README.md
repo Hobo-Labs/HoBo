@@ -8,7 +8,7 @@ import {
   githubActionsBuild,
   signNpmProvenance,
   sigstoreKeylessSigner,
-} from "@hobo-labs/cd-npm-signer";
+} from "@hobo/cd-npm-signer";
 
 const tarball = await readFile("demo-1.0.0.tgz");
 const proof = await signNpmProvenance(

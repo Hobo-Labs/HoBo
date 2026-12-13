@@ -369,7 +369,6 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 		"pricing-ci.yml",
 		"aws-emulator.yml",
 		"cloudflare-workerd.yml",
-		"release-pricing.yml",
 	]) {
 		const text = await readFile(
 			new URL(`../.github/workflows/${file}`, import.meta.url),
