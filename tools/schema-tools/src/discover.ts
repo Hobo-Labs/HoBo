@@ -11,7 +11,7 @@ async function listCueSchemas(dataModelsDir: string): Promise<string[]> {
 		.sort((left, right) => left.localeCompare(right));
 }
 
-const DISCOVERY_ROOTS_BESIDE_PACKAGES = ["apps", "tools"];
+const DISCOVERY_ROOTS_BESIDE_PACKAGES = ["apps", "examples", "tools"];
 
 function workspaceGlobSegments(repoRoot: string): string[][] {
 	const manifest = join(repoRoot, "pnpm-workspace.yaml");

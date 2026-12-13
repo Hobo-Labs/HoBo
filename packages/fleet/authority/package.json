@@ -22,7 +22,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/secrets-openbao": "workspace:*",
 		"@hobo/fleet-signin": "workspace:*",

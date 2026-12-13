@@ -12,7 +12,7 @@ const source = {
 	name: "@hobo/economics-pricing",
 	version: "0.0.1",
 	private: true,
-	dependencies: { "@bufbuild/protobuf": "2.12.1" },
+	dependencies: { "@bufbuild/protobuf": "2.17.0" },
 };
 
 test("stage the repository Pricing manifest for PR and tag releases", () => {

@@ -21,7 +21,7 @@
 		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/agents-acp": "workspace:*"
 	},
 	"devDependencies": {

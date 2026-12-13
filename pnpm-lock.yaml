@@ -57,11 +57,11 @@ importers:
         specifier: ^2.6.10
         version: 2.6.10
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@bufbuild/protoc-gen-es':
-        specifier: 2.12.1
-        version: 2.12.1(@bufbuild/protobuf@2.12.1)
+        specifier: 2.17.0
+        version: 2.17.0(@bufbuild/protobuf@2.17.0)
       '@changesets/cli':
         specifier: ^2.31.0
         version: 2.31.0(@types/node@24.19.5)
@@ -358,8 +358,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@bytecodealliance/jco':
         specifier: 1.43.0
         version: 1.43.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
@@ -731,8 +731,8 @@ importers:
   apps/relay:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/ci':
         specifier: workspace:*
         version: link:../ci
@@ -843,8 +843,8 @@ importers:
         specifier: ^7.3.10
         version: 7.3.10
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/core/bindles
@@ -886,8 +886,8 @@ importers:
   examples/cd-airgap-agent:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/cd/core
@@ -910,8 +910,8 @@ importers:
   examples/cd-edge-fleet:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/cd/core
@@ -922,8 +922,8 @@ importers:
   examples/cd-github-actions:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/cd/core
@@ -937,8 +937,8 @@ importers:
   examples/cd-gitlab:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/cd/core
@@ -949,8 +949,8 @@ importers:
   examples/cd-policy-rollout:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/cd/core
@@ -961,8 +961,8 @@ importers:
   examples/ci-runner-balancing:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -971,8 +971,8 @@ importers:
   examples/durable-agent:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/runtime/core
@@ -1014,8 +1014,8 @@ importers:
   examples/multi-cloud-shop:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/core/bindles
@@ -1046,8 +1046,8 @@ importers:
   examples/self-host-yard:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/core/bindles
@@ -1181,8 +1181,8 @@ importers:
   packages/cd/core:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../core/contracts
@@ -1242,8 +1242,8 @@ importers:
   packages/cd/resolver-components:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../core
@@ -1270,8 +1270,8 @@ importers:
   packages/ci/agent:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -1288,8 +1288,8 @@ importers:
   packages/ci/core:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../core/bindles
@@ -1337,8 +1337,8 @@ importers:
   packages/core/app-build:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/codegen':
         specifier: workspace:*
         version: link:../codegen
@@ -1390,8 +1390,8 @@ importers:
   packages/core/app-scaffold:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cli-shell':
         specifier: workspace:*
         version: link:../cli-shell
@@ -1470,8 +1470,8 @@ importers:
   packages/core/codegen:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../kernel
@@ -1510,8 +1510,8 @@ importers:
   packages/core/commands:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/app-build':
         specifier: workspace:*
         version: link:../app-build
@@ -1590,8 +1590,8 @@ importers:
   packages/core/control-plane:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
@@ -1639,8 +1639,8 @@ importers:
   packages/core/deployment-client:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
@@ -1710,8 +1710,8 @@ importers:
   packages/core/kernel:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
     devDependencies:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
@@ -1763,8 +1763,8 @@ importers:
   packages/core/mcp:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/commands':
         specifier: workspace:*
         version: link:../commands
@@ -1794,8 +1794,8 @@ importers:
   packages/core/patterns:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: ^2.12.1
-        version: 2.13.0
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
@@ -1879,8 +1879,8 @@ importers:
   packages/core/sdk:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -1916,8 +1916,8 @@ importers:
   packages/core/stations:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../bindles
@@ -1994,8 +1994,8 @@ importers:
   packages/data/core:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2045,8 +2045,8 @@ importers:
   packages/data/eventstore-postgres:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2207,8 +2207,8 @@ importers:
   packages/economics/backend-routing:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2229,8 +2229,8 @@ importers:
   packages/economics/broker:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../core/contracts
@@ -2330,8 +2330,8 @@ importers:
   packages/economics/pricing:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
     devDependencies:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
@@ -2352,8 +2352,8 @@ importers:
   packages/fleet/agent:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2371,8 +2371,8 @@ importers:
   packages/fleet/authority:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2420,8 +2420,8 @@ importers:
   packages/fleet/core:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2442,8 +2442,8 @@ importers:
   packages/fleet/nats:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2486,8 +2486,8 @@ importers:
   packages/fleet/p2p:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../core
@@ -2518,8 +2518,8 @@ importers:
   packages/identity/auth-md:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/redaction':
         specifier: workspace:*
         version: link:../../core/redaction
@@ -2553,8 +2553,8 @@ importers:
   packages/identity/secret-store-claim:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../core/claims
@@ -2661,8 +2661,8 @@ importers:
   packages/manifest/provider:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -2913,8 +2913,8 @@ importers:
   packages/providers/agents/swe-shared:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/agents-acp':
         specifier: workspace:*
         version: link:../acp
@@ -2977,8 +2977,8 @@ importers:
   packages/providers/cd/argocd:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -2995,8 +2995,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(85bba1d7fb6a08fb2a56779c307837aa)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -3013,8 +3013,8 @@ importers:
   packages/providers/cd/kube-fleet:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -3028,8 +3028,8 @@ importers:
   packages/providers/cd/npm-signer:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3047,8 +3047,8 @@ importers:
   packages/providers/cd/package-registries:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -3066,8 +3066,8 @@ importers:
   packages/providers/cd/release:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -3091,8 +3091,8 @@ importers:
   packages/providers/cd/s3:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/aws-sigv4':
         specifier: workspace:*
         version: link:../../cloud/aws-sigv4
@@ -3113,8 +3113,8 @@ importers:
   packages/providers/cd/sources:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -3129,8 +3129,8 @@ importers:
   packages/providers/cd/vercel:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../../cd/core
@@ -3184,8 +3184,8 @@ importers:
   packages/providers/ci/ado:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
@@ -3212,8 +3212,8 @@ importers:
   packages/providers/ci/cf:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@cloudflare/ci':
         specifier: 0.2.0
         version: 0.2.0
@@ -3234,8 +3234,8 @@ importers:
   packages/providers/ci/dagger:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@dagger.io/dagger':
         specifier: 0.21.11
         version: 0.21.11
@@ -3249,8 +3249,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(47773e1045f7a216460081db300c4ee2)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../../core/bindles
@@ -3364,8 +3364,8 @@ importers:
         specifier: ^1.0.183
         version: 1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ws@8.21.0)(zod@4.6.7)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/ci-agent-core':
         specifier: workspace:*
         version: link:../../../ci/agent
@@ -3410,8 +3410,8 @@ importers:
   packages/providers/ci/runner-catalog:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
@@ -3445,8 +3445,8 @@ importers:
   packages/providers/cloud/aws-sigv4:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
     devDependencies:
       '@types/node':
         specifier: 24.19.5
@@ -3461,8 +3461,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@distilled.cloud/aws':
         specifier: 1.0.0-rc.23
         version: 1.0.0-rc.23(effect@4.2.1)
@@ -3547,8 +3547,8 @@ importers:
   packages/providers/cloud/catalog:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3566,8 +3566,8 @@ importers:
   packages/providers/cloud/cloudflare:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3605,8 +3605,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(15123447bc70681f5402a461a9a9c837)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../cloudflare
@@ -3786,8 +3786,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3857,8 +3857,8 @@ importers:
   packages/providers/cloud/local:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3876,8 +3876,8 @@ importers:
   packages/providers/cloud/netlify:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../../core/claims
@@ -3925,8 +3925,8 @@ importers:
   packages/providers/cloud/railway:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -3959,8 +3959,8 @@ importers:
   packages/providers/cloud/vercel:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../../core/claims
@@ -3999,8 +3999,8 @@ importers:
   packages/providers/cloud/vercel-yard:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cloud-vercel':
         specifier: workspace:*
         version: link:../vercel
@@ -4092,8 +4092,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4195,8 +4195,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4244,8 +4244,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4275,8 +4275,8 @@ importers:
   packages/providers/data/upstash:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/aws-sigv4':
         specifier: workspace:*
         version: link:../../cloud/aws-sigv4
@@ -4327,8 +4327,8 @@ importers:
   packages/providers/data/vercel-blob:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4371,8 +4371,8 @@ importers:
   packages/providers/iac/alchemy:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4438,8 +4438,8 @@ importers:
   packages/providers/iac/alchemy-contracts:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4463,8 +4463,8 @@ importers:
   packages/providers/iac/alchemy-rivet:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4579,8 +4579,8 @@ importers:
   packages/providers/identity/better-auth-contract:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/identity-auth-adapter-contract':
         specifier: workspace:*
         version: link:../../../identity/auth-adapter-contract
@@ -4598,8 +4598,8 @@ importers:
   packages/providers/identity/fleet-signin:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -4847,8 +4847,8 @@ importers:
   packages/providers/runtime/connectivity:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cloud-aws':
         specifier: workspace:*
         version: link:../../cloud/aws
@@ -4956,8 +4956,8 @@ importers:
   packages/providers/secrets/1password:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
@@ -4978,8 +4978,8 @@ importers:
   packages/providers/secrets/bitwarden:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
@@ -5000,8 +5000,8 @@ importers:
   packages/providers/secrets/camp:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -5025,8 +5025,8 @@ importers:
   packages/providers/secrets/claim-adapters:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/claims':
         specifier: workspace:*
         version: link:../../../core/claims
@@ -5081,8 +5081,8 @@ importers:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
@@ -5118,8 +5118,8 @@ importers:
   packages/providers/secrets/locators:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
@@ -5156,8 +5156,8 @@ importers:
   packages/providers/secrets/opensesame:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
@@ -5187,8 +5187,8 @@ importers:
         specifier: 4.42.4
         version: 4.42.4(@modelcontextprotocol/sdk@1.30.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(ws@8.23.2)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -5212,8 +5212,8 @@ importers:
         specifier: 22.0.9
         version: 22.0.9(zod@4.6.7)
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
@@ -5276,8 +5276,8 @@ importers:
   packages/runtime/core:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -5481,8 +5481,8 @@ importers:
   packages/training/pipeline:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -5573,8 +5573,8 @@ importers:
   tools/control-plane-integration:
     devDependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/core/bindles
@@ -5659,8 +5659,8 @@ importers:
   tools/provider-conformance:
     devDependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@hobo/cloud-aws':
         specifier: workspace:*
         version: link:../../packages/providers/cloud/aws
@@ -5824,15 +5824,15 @@ importers:
   tools/schema-tools:
     dependencies:
       '@bufbuild/buf':
-        specifier: 1.71.0
-        version: 1.71.0
+        specifier: 1.76.0
+        version: 1.76.0
       '@bufbuild/protoc-gen-es':
-        specifier: 2.12.1
-        version: 2.12.1(@bufbuild/protobuf@2.12.1)
+        specifier: 2.17.0
+        version: 2.17.0(@bufbuild/protobuf@2.17.0)
     devDependencies:
       '@bufbuild/protobuf':
-        specifier: 2.12.1
-        version: 2.12.1
+        specifier: 2.17.0
+        version: 2.17.0
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -7275,71 +7275,68 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@bufbuild/buf-darwin-arm64@1.71.0':
-    resolution: {integrity: sha512-qZ7xZQyen/jOKFPVs3dlN9pMA56PI4YEo3r4/9ixtiH9gyFgfowR31axsocUgXGThjiN8mvOA8WfpG2tvaSvsw==}
+  '@bufbuild/buf-darwin-arm64@1.76.0':
+    resolution: {integrity: sha512-brlBzF0pMqwyMFsp53X5Csyn/rJgbbj68rmhwxPtRQYR4JAgI4brVw8B2a1L+jxj/433e4xQSCIpw+cWEE7n6w==}
     engines: {node: '>=12'}
     cpu: [arm64]
     os: [darwin]
 
-  '@bufbuild/buf-darwin-x64@1.71.0':
-    resolution: {integrity: sha512-2w95pc3X+z06/J66i6uNzA8QPuVOpbPrwyb6tkK0AcJFNvKPVYr4BxVC2koyImrQ3rxY1n9q8qviWMjSvq9fOA==}
+  '@bufbuild/buf-darwin-x64@1.76.0':
+    resolution: {integrity: sha512-ydyskIrzjo+hnqzC/nLobqKMlJH18mWpZB959CPHKm6jrnBkKqDuEVnz1/S5uv930MX/eawCr6KXqeLD57n1Mg==}
     engines: {node: '>=12'}
     cpu: [x64]
     os: [darwin]
 
-  '@bufbuild/buf-linux-aarch64@1.71.0':
-    resolution: {integrity: sha512-dwxErryMI3MRwtP/IgfdrqEjiAmVpttGhmO3xihiJIV2EAXt9J5yjzHhEDvnSgQ6nmNjEvO5QczcIaQjZEwF6A==}
+  '@bufbuild/buf-linux-aarch64@1.76.0':
+    resolution: {integrity: sha512-G+Qz/+fKdRAEW04Fgnh8sgam8yx1vQ3D50B0KL5yXP/nAwo19oBqHQGeZFbW+POlEpG0P9EMJ76Nt1Kwfu53Mw==}
     engines: {node: '>=12'}
     cpu: [arm64]
     os: [linux]
 
-  '@bufbuild/buf-linux-armv7@1.71.0':
-    resolution: {integrity: sha512-pfc+Qexm5C59VeRUjVmEvxkCXT5QbMR1R/CUtcSlk+spOFVwna0bSpkqIsky3kkHfzxiNSOsz3iki9/pAVX+CA==}
+  '@bufbuild/buf-linux-armv7@1.76.0':
+    resolution: {integrity: sha512-9y5ny80CN7nPNd7e3Mgj9xqmGhXVtZ4Qjvf+/bgdbA/k/cWU56xHYNIp5t88qABTxupk1hdanwtIr75VCBxPnw==}
     engines: {node: '>=12'}
     cpu: [arm]
     os: [linux]
 
-  '@bufbuild/buf-linux-x64@1.71.0':
-    resolution: {integrity: sha512-Y7jLxr3wpMkpQSqZU/MrDmDSCkF4GxvhIL7wnNdSRpkhYAY6TPRHN+5nNgV7jp6mQ0zQSYh0MGxBeMgt/UVdmQ==}
+  '@bufbuild/buf-linux-x64@1.76.0':
+    resolution: {integrity: sha512-fXwFYldq++xZKn1tLOsHF8cq3OXecSCraaWnhJm8D7GJ6f85kZ6ibBuepA80tRb8bMZfyCBH+p3aSWHz5hOIwQ==}
     engines: {node: '>=12'}
     cpu: [x64]
     os: [linux]
 
-  '@bufbuild/buf-win32-arm64@1.71.0':
-    resolution: {integrity: sha512-UrxtD99zLE1qImtQC/W3a9cuj0/kB53B1bK38kmCMRFow939FhdZtqTRjbnZWauRi/pzAsjDyPCvnTa2XKT8Cg==}
+  '@bufbuild/buf-win32-arm64@1.76.0':
+    resolution: {integrity: sha512-dKe/3wtEZ8njRgLgsHBEMgEaWN0Vc9N7bGC25MiT8R9bzpYEUKwMK2wz8lljCUdcHoPPOa+2ZnOB5XsG6/qczQ==}
     engines: {node: '>=12'}
     cpu: [arm64]
     os: [win32]
 
-  '@bufbuild/buf-win32-x64@1.71.0':
-    resolution: {integrity: sha512-+npiOimJ7ggeLul3KFwSlOjZnAZYwt3el64dJ3nJQMnui0avyvsRmU02o1bZI5yUnBvhcnTWdEbfRXUnkkVtgQ==}
+  '@bufbuild/buf-win32-x64@1.76.0':
+    resolution: {integrity: sha512-3VWgn8EkGaTOCMNo7eA/ZbHT4bRIDYbL0pAwdeUlv4gACu+eGLPMmoJZoBonWBQ7E529O/YtFZhXmzlNlrElTw==}
     engines: {node: '>=12'}
     cpu: [x64]
     os: [win32]
 
-  '@bufbuild/buf@1.71.0':
-    resolution: {integrity: sha512-GDcjBCwLgHT/4nX4YSnYatZ7sDZDpHV6dxQvoT2/P6gKvV23O6hl8NryzLIRKmeau0FRXpQKHVy1dMfnBSpy+w==}
+  '@bufbuild/buf@1.76.0':
+    resolution: {integrity: sha512-h0t2WASkOIRXFTBNbNYN1wCf9pTaaTjcm+0UC9HBSQ+5WizVFAb8BOHDX01Hh3q2EDtpX5TjZ9ENERU1N9btIg==}
     engines: {node: '>=12'}
     hasBin: true
 
-  '@bufbuild/protobuf@2.12.1':
-    resolution: {integrity: sha512-BvAMfS6LrgZiryOAZ4pBYucu4wG/Ei/9o9DZ9akbREnMLbPJiom2i8b9C8IsKErQoiKqVhrerzt3kOT/RrzLHg==}
+  '@bufbuild/protobuf@2.17.0':
+    resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
 
-  '@bufbuild/protobuf@2.13.0':
-    resolution: {integrity: sha512-acq7c49vxfm1ggJ95P70TX7ABDM0vxr1SYD3BB0o0jnBLB4OAqeHyKuN+cD3w80gXEDQ2zxHpR6CUeA+O/aU9g==}
-
-  '@bufbuild/protoc-gen-es@2.12.1':
-    resolution: {integrity: sha512-SWa7XvRYRouMo+vBQmpNFZ+ZEqQ8AC0LpL4QWAo1gvstLhFh/Y7Nf/a+MK7ZxDq5LZSThwfk974L1sFxO3OaGw==}
-    engines: {node: '>=20'}
+  '@bufbuild/protoc-gen-es@2.17.0':
+    resolution: {integrity: sha512-Uk8Hx145z76lDOEPhWChy53jtKITUnqG0vASuOiRybbZbBbx4oho9JDqt8QZsHemeTCNl6q4yy4Qpc2iV5outQ==}
+    engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
-      '@bufbuild/protobuf': 2.12.1
+      '@bufbuild/protobuf': 2.17.0
     peerDependenciesMeta:
       '@bufbuild/protobuf':
         optional: true
 
-  '@bufbuild/protoplugin@2.12.1':
-    resolution: {integrity: sha512-PY58KxQVAD1BnnKtStOctsMoegEVGfBnY5AOqVQOIu711nA13oYtTqJM8df5lUQg2J1DR3XxUXptE+fWX5oLdA==}
+  '@bufbuild/protoplugin@2.17.0':
+    resolution: {integrity: sha512-4ExU8AGygKkwIx3U8D5kyBOn9rcCM1qnj4wCP95RbP1CRe73QvVGHQ/lOp6IQiyvQMh9BGrYGht+ZDa8gwC2fg==}
 
   '@bytecodealliance/componentize-js@0.19.3':
     resolution: {integrity: sha512-ju7Y4WeF0B9uMkSPHJgmT6ouEfSwbe9M1uR/YOnYZjBpxJjH9qzxIkJg/kf8NycVDyFJ2/lscmJ1E1uPiDQVRQ==}
@@ -20596,52 +20593,50 @@ snapshots:
   '@bruits/satteri-win32-x64-msvc@0.11.7':
     optional: true
 
-  '@bufbuild/buf-darwin-arm64@1.71.0':
+  '@bufbuild/buf-darwin-arm64@1.76.0':
     optional: true
 
-  '@bufbuild/buf-darwin-x64@1.71.0':
+  '@bufbuild/buf-darwin-x64@1.76.0':
     optional: true
 
-  '@bufbuild/buf-linux-aarch64@1.71.0':
+  '@bufbuild/buf-linux-aarch64@1.76.0':
     optional: true
 
-  '@bufbuild/buf-linux-armv7@1.71.0':
+  '@bufbuild/buf-linux-armv7@1.76.0':
     optional: true
 
-  '@bufbuild/buf-linux-x64@1.71.0':
+  '@bufbuild/buf-linux-x64@1.76.0':
     optional: true
 
-  '@bufbuild/buf-win32-arm64@1.71.0':
+  '@bufbuild/buf-win32-arm64@1.76.0':
     optional: true
 
-  '@bufbuild/buf-win32-x64@1.71.0':
+  '@bufbuild/buf-win32-x64@1.76.0':
     optional: true
 
-  '@bufbuild/buf@1.71.0':
+  '@bufbuild/buf@1.76.0':
     optionalDependencies:
-      '@bufbuild/buf-darwin-arm64': 1.71.0
-      '@bufbuild/buf-darwin-x64': 1.71.0
-      '@bufbuild/buf-linux-aarch64': 1.71.0
-      '@bufbuild/buf-linux-armv7': 1.71.0
-      '@bufbuild/buf-linux-x64': 1.71.0
-      '@bufbuild/buf-win32-arm64': 1.71.0
-      '@bufbuild/buf-win32-x64': 1.71.0
+      '@bufbuild/buf-darwin-arm64': 1.76.0
+      '@bufbuild/buf-darwin-x64': 1.76.0
+      '@bufbuild/buf-linux-aarch64': 1.76.0
+      '@bufbuild/buf-linux-armv7': 1.76.0
+      '@bufbuild/buf-linux-x64': 1.76.0
+      '@bufbuild/buf-win32-arm64': 1.76.0
+      '@bufbuild/buf-win32-x64': 1.76.0
 
-  '@bufbuild/protobuf@2.12.1': {}
+  '@bufbuild/protobuf@2.17.0': {}
 
-  '@bufbuild/protobuf@2.13.0': {}
-
-  '@bufbuild/protoc-gen-es@2.12.1(@bufbuild/protobuf@2.12.1)':
+  '@bufbuild/protoc-gen-es@2.17.0(@bufbuild/protobuf@2.17.0)':
     dependencies:
-      '@bufbuild/protoplugin': 2.12.1
+      '@bufbuild/protoplugin': 2.17.0
     optionalDependencies:
-      '@bufbuild/protobuf': 2.12.1
+      '@bufbuild/protobuf': 2.17.0
     transitivePeerDependencies:
       - supports-color
 
-  '@bufbuild/protoplugin@2.12.1':
+  '@bufbuild/protoplugin@2.17.0':
     dependencies:
-      '@bufbuild/protobuf': 2.12.1
+      '@bufbuild/protobuf': 2.17.0
       '@typescript/vfs': 1.6.4(typescript@5.4.5)
       typescript: 5.4.5
     transitivePeerDependencies:

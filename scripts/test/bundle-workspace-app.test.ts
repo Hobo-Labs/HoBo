@@ -78,7 +78,7 @@ it("keeps dependencies that bundled code loads by name at run time", () => {
 	const manifest = {
 		dependencies: {
 			typescript: "6.0.3",
-			"@bufbuild/buf": "1.71.0",
+			"@bufbuild/buf": "1.76.0",
 			zod: "4.4.3",
 			"@hobo/core": "workspace:*",
 		},

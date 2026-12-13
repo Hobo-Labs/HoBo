@@ -18,7 +18,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/fleet-core": "workspace:*",
 		"@number0/iroh": "1.2.0"
 	},

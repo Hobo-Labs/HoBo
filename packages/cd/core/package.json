@@ -47,7 +47,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
+    "@bufbuild/protobuf": "2.17.0",
     "@hobo/control-plane": "workspace:*",
     "@hobo/contracts": "workspace:*",
     "@hobo/core": "workspace:*",

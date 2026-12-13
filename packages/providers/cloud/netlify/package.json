@@ -29,7 +29,7 @@
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
