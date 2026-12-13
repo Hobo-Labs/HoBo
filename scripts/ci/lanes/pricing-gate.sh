@@ -10,16 +10,22 @@ case "$SHARD" in
   1)
     workers="${HOBO_TEST_MAX_WORKERS:-$(nproc)}"
     if [[ ! "$workers" =~ ^[1-9][0-9]*$ ]] || [ "$workers" -lt 2 ]; then
+      rivet_args=()
+      if [[ "${HOBO_PRICING_BUILT:-}" = 1 ]]; then
+        rivet_args=(--only "--cache=local:,remote:")
+      fi
       HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
         --filter=@hobo/iac-alchemy-rivet \
         --continue \
-        --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+        --concurrency="${HOBO_TURBO_CONCURRENCY:-1}" "${rivet_args[@]}"
       exit 0
     fi
-    graph="$(pnpm exec turbo run test --filter=@hobo/iac-alchemy-rivet --dry=json)"
-    builds="$(jq -er '[.tasks[] | select(.task == "build") | .taskId] | select(length > 0) | .[]' <<< "$graph")"
-    mapfile -t build_tasks <<< "$builds"
-    pnpm exec turbo run "${build_tasks[@]}" --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
+    if [[ "${HOBO_PRICING_BUILT:-}" != 1 ]]; then
+      graph="$(pnpm exec turbo run test --filter=@hobo/iac-alchemy-rivet --dry=json)"
+      builds="$(jq -er '[.tasks[] | select(.task == "build") | .taskId] | select(length > 0) | .[]' <<< "$graph")"
+      mapfile -t build_tasks <<< "$builds"
+      pnpm exec turbo run "${build_tasks[@]}" --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
+    fi
     TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest
     count=3
     if [ "$workers" -lt "$count" ]; then count="$workers"; fi

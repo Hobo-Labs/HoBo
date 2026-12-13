@@ -1,6 +1,8 @@
-import type { CapabilitySlot, SlotBinding } from "@hobo/core";
-
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import {
+	type SlotCatalog,
+	type YardBindingRow,
+	yardBindingRows,
+} from "@hobo/core/provider-mapping";
 
 import { DEFAULT_REGIONS } from "./manifest.js";
 import {
@@ -26,17 +28,8 @@ import {
 	ssmParameterStore,
 } from "./slots.js";
 
-export type AwsSlotCatalog = Readonly<
-	Partial<Record<CapabilitySlot, readonly SlotBinding[]>>
->;
-
-export interface AwsYardBindingRow {
-	readonly profile: string;
-	readonly productId?: string;
-	readonly connectivityId?: string;
-	readonly properties: JsonObject;
-}
-
+export type AwsSlotCatalog = SlotCatalog;
+export type AwsYardBindingRow = YardBindingRow;
 export interface AwsYardSpec {
 	readonly provider: "aws";
 	readonly regions: readonly string[];
@@ -74,37 +67,6 @@ export function awsYardSpec(options?: AwsYardSpecOptions): AwsYardSpec {
 	return Object.freeze({
 		provider: "aws",
 		regions: Object.freeze([...(options?.regions ?? DEFAULT_REGIONS)]),
-		bindings: toRows(AWS_DEFAULT_BINDINGS),
+		bindings: yardBindingRows(AWS_DEFAULT_BINDINGS),
 	});
-}
-
-function toRows(catalog: AwsSlotCatalog): readonly AwsYardBindingRow[] {
-	const rows: AwsYardBindingRow[] = [];
-	for (const bindings of Object.values(catalog)) {
-		for (const binding of bindings ?? []) {
-			rows.push(
-				Object.freeze({
-					profile: binding.profile,
-					...(binding.productId !== undefined
-						? { productId: binding.productId }
-						: undefined),
-					...(binding.connectivityId !== undefined
-						? { connectivityId: binding.connectivityId }
-						: undefined),
-					properties: parseJsonObject(JSON.stringify(binding.properties)),
-				}),
-			);
-		}
-	}
-	rows.sort(
-		(left, right) =>
-			compare(left.profile, right.profile) ||
-			compare(left.productId ?? "", right.productId ?? "") ||
-			compare(left.connectivityId ?? "", right.connectivityId ?? ""),
-	);
-	return Object.freeze(rows);
-}
-
-function compare(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }

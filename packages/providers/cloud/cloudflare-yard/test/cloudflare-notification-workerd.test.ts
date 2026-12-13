@@ -2,33 +2,18 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as Bundle from "alchemy/Bundle/Bundle";
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
+import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 it("routes a declared notification dependency to the workerd email binding", async () => {
 	const root = dirname(dirname(fileURLToPath(import.meta.url)));
 	const directory = await mkdtemp(join(tmpdir(), "hobo-cf-notification-app-"));
 	try {
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: join(
-						root,
-						"test/fixtures/cloudflare-notification-workerd-app.ts",
-					),
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
+		await bundleWorker(
+			join(root, "test/fixtures/cloudflare-notification-workerd-app.ts"),
+			directory,
+			"main.js",
 		);
 		const workerd = createWorkerd({
 			compatibilityDate: "2026-01-01",

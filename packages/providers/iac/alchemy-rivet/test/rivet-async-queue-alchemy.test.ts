@@ -3,10 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -20,6 +17,11 @@ import {
 	rivetAsyncQueueResource,
 } from "../src/rivet-queue.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 function fixture() {
 	const binding = createRivetQueueActor({
@@ -147,32 +149,20 @@ describe("Alchemy Rivet async queue resource", () => {
 						sourceClaims.length === 1 &&
 						sourceClaims[0]?.sourcePath === f.source.main,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "Queue",
-					stage: "test",
+
 					programResourceId: "queue",
 					sourceDigest: f.source.sourceDigest,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "jobs",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "jobs",
+
+					providerAccountRef: "account",
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
 			const originalApply = Reflect.apply;
 			let redirected = 0;
@@ -186,15 +176,9 @@ describe("Alchemy Rivet async queue resource", () => {
 					return originalApply(target, receiver, args);
 				});
 			restoreApply = () => spy.mockRestore();
-			const result = await provider.preview({
-				programId: "queue",
-				deploymentId: "d",
-				resourceId: "queue",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "Queue",
-			});
+			const result = await provider.preview(
+				previewProgram("Queue", "queue", "d"),
+			);
 			expect(result.changes).toBe(1);
 			expect(deployed).toEqual([f.source.main]);
 			expect(callAccesses).toBe(0);

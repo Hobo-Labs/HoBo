@@ -1,14 +1,28 @@
-import type { CapabilityManifest } from "@hobo/core";
-import { matchPortFeatures } from "@hobo/core/provider-mapping";
-import type { ParsedProviderManifest } from "./parse.js";
-import { toCapabilityManifest, toCostDocument } from "./publish.js";
+import { create, toJson } from "@bufbuild/protobuf";
+import type {
+	CapabilityManifest,
+	CloudProvider,
+	Match,
+	PortRequest,
+} from "@hobo/core";
+import {
+	featureMatcher,
+	isProviderImplementationId,
+} from "@hobo/core/provider-mapping";
+import {
+	type CapabilityMapping,
+	ProviderManifestSchema,
+} from "./_generated/provider_manifest_pb.js";
+import {
+	type ParsedProviderManifest,
+	parseProviderManifestJson,
+} from "./parse.js";
+import { activeMappings, toCapabilityManifest } from "./publish.js";
 
 export type ManifestCapability = {
 	readonly port: string;
-	satisfies(req: { port: string; features?: string[] }): {
-		kind: string;
-		missing?: string[];
-	};
+	readonly mappingId: string;
+	satisfies(req: PortRequest): Match;
 	estimateCost(req: { port: string }): {
 		marginalPrice: string;
 		sku: string;
@@ -17,7 +31,20 @@ export type ManifestCapability = {
 	};
 };
 
+export type ProviderImplementation = {
+	readonly implementationId: string;
+	readonly satisfies?: (
+		mapping: Readonly<CapabilityMapping>,
+		request: PortRequest,
+		declared: Match,
+	) => Match;
+	readonly realize?: CloudProvider["realize"];
+	readonly client?: CloudProvider["client"];
+};
 export type ManifestProvider = {
+	readonly implementationId?: string;
+	readonly realize?: CloudProvider["realize"];
+	readonly client?: CloudProvider["client"];
 	readonly id: string;
 	readonly regions: string[];
 	readonly capabilities: ManifestCapability[];
@@ -33,28 +60,47 @@ type CostFact = {
 	readonly pricingStatus?: "unknown" | "estimate";
 };
 
+export function defineProvider(
+	input: NonNullable<
+		Parameters<typeof create<typeof ProviderManifestSchema>>[1]
+	>,
+	implementation?: ProviderImplementation,
+): ManifestProvider {
+	const result = parseProviderManifestJson(
+		toJson(ProviderManifestSchema, create(ProviderManifestSchema, input)),
+	);
+	if (!result.ok)
+		throw new Error(
+			result.issues.map((issue) => `${issue.path} ${issue.message}`).join("\n"),
+		);
+	return providerFromManifest(result.manifest, implementation);
+}
 export function providerFromManifest(
 	manifest: ParsedProviderManifest,
+	implementation?: ProviderImplementation,
 ): ManifestProvider {
+	if (
+		implementation &&
+		!isProviderImplementationId(implementation.implementationId)
+	)
+		throw new Error("Expected a versioned provider implementation ID");
+	const match = implementation?.satisfies;
 	const published = toCapabilityManifest(manifest);
-	const facts = toCostDocument(manifest).facts as readonly CostFact[];
-	const mappings = manifest.capabilities?.mappings ?? [];
+	const facts = published.cost.facts as readonly CostFact[];
+	const { active, shadowedMappings, regions } = activeMappings(manifest);
 	const capabilities: ManifestCapability[] = [];
-	const shadowedMappings: string[] = [];
-	const regions = new Set(manifest.capabilities?.regions ?? []);
-
-	for (const mapping of mappings) {
-		for (const region of mapping.regions) regions.add(region);
-		if (capabilities.some((capability) => capability.port === mapping.port)) {
-			shadowedMappings.push(mapping.id);
-			continue;
-		}
+	for (const mapping of active.values()) {
 		const fact = facts.find((candidate) => candidate.port === mapping.port);
+		const declared = featureMatcher(mapping);
 		capabilities.push({
 			port: mapping.port,
-			satisfies(req) {
-				return matchPortFeatures(mapping, req);
-			},
+			mappingId: mapping.id,
+			satisfies: match
+				? (request) =>
+						request.port === mapping.port
+							? match(mapping, request, declared(request))
+							: { kind: "none" }
+				: declared,
 			estimateCost() {
 				return {
 					marginalPrice: fact?.marginalPrice ?? "0",
@@ -68,7 +114,14 @@ export function providerFromManifest(
 
 	return {
 		id: published.providerId,
-		regions: [...regions],
+		...(implementation
+			? { implementationId: implementation.implementationId }
+			: undefined),
+		...(implementation?.realize
+			? { realize: implementation.realize }
+			: undefined),
+		...(implementation?.client ? { client: implementation.client } : undefined),
+		regions,
 		capabilities,
 		shadowedMappings,
 		capabilityManifest: () => published,

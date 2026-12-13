@@ -6,7 +6,6 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -42,6 +41,7 @@ import {
 	awsViteSource,
 	describeAwsVitePrimitiveSupport,
 } from "../src/aws-vite.js";
+import { emulatorConnection } from "./local-fixture.js";
 
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-aws-vite-"));
@@ -159,15 +159,7 @@ describe("AWS Alchemy Vite mapping", () => {
 	official(
 		"reconciles the Vite composite's CloudFront key-value store with the AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const f = fixture();
 			try {
 				const mapped = await f.run(

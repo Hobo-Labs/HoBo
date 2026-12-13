@@ -15,6 +15,7 @@ import {
 } from "@hobo/core";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	FLUX_API_ORIGIN,
 	FLUX_APP_PRODUCT_ID,
@@ -28,7 +29,6 @@ import {
 	type ResolverMetricPoint,
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 const DIGEST = `sha256:${"1".repeat(64)}`;
 const IMAGE = `ghcr.io/hobo/shop@${DIGEST}`;

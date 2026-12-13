@@ -1,20 +1,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -36,6 +32,12 @@ import {
 	type RivetSchedulerSource,
 } from "../src/rivet-scheduler-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const digest = `sha256:${"a".repeat(64)}`;
 function fixture() {
@@ -90,24 +92,7 @@ it("maps the verified scheduler actor to an Alchemy Rivet durable object", async
 	expect(support?.reason).toContain("ranges must ascend");
 	expect(support?.reason).toContain("but not both");
 	expect(support?.reason).toContain("pricing model must cover actor execution");
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "scheduler",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	const providers = fixtureProviders("scheduler", "https://rivet.test", "test");
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(
 			bindle("shop", (b) => ({ scheduler: b.schedule() })),
@@ -169,24 +154,7 @@ it("rejects substituted bindings, source drift and unsupported graph dependencie
 
 it("prices the exact mapped Rivet scheduler inventory", async () => {
 	const f = fixture();
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "scheduler",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	const providers = fixtureProviders("scheduler", "https://rivet.test", "test");
 	const stack = Stack(
 		"Schedules",
 		{ providers, state: inMemoryState() },
@@ -206,23 +174,18 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 			stateOwnership: testStateOwnership,
 			runtimeLayer: Alchemist.layer(),
 			runtimeDirectory: join(directory, "runtime"),
-			target: alchemyTarget({
+			target: actorTarget({
 				targetId: "yard",
 				tenantId: "tenant-a",
 				stackName: "Schedules",
-				stage: "test",
+
 				programResourceId: "scheduler",
 				sourceDigest: digest,
 				inventoryEvidenceRef: "inventory:1",
-				resources: [
-					{
-						resourceId: "scheduler",
-						resourceType: "Rivet.DurableObject",
-						providerId: "fixture-host",
-						providerAccountRef: "account-a",
-						productId: "actor",
-					},
-				],
+
+				resourceId: "scheduler",
+
+				providerAccountRef: "account-a",
 			}),
 			composite: {
 				proofRef: f.source.sourceFence.proofRef,
@@ -242,30 +205,11 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 					sourceClaims.length === 1 &&
 					sourceClaims[0]?.sourceKind === "rivet-scheduler",
 			},
-			financial: {
-				assess: (plan) => {
-					plans.push(plan);
-					return { inventory: plan };
-				},
-				admit: async () => {
-					throw new Error("unexpected admission");
-				},
-				revalidate: () => true,
-				uncertain: () => {},
-			},
+			financial: previewFinancial(plans),
 		});
 		expect(
-			(
-				await provider.preview({
-					programId: "scheduler",
-					deploymentId: "d",
-					resourceId: "scheduler",
-					provider: "fixture-host",
-					driver: "external",
-					action: "apply",
-					stackName: "Schedules",
-				})
-			).changes,
+			(await provider.preview(previewProgram("Schedules", "scheduler", "d")))
+				.changes,
 		).toBe(1);
 		const plan = plans[0];
 		if (!plan) throw new Error("missing financial plan");

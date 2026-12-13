@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { createHash, createSecretKey } from "node:crypto";
-import { once } from "node:events";
-import { readFileSync } from "node:fs";
-import { mkdir, symlink } from "node:fs/promises";
+import { createSecretKey } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -22,7 +18,6 @@ import {
 } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -51,6 +46,10 @@ import {
 } from "../../../../economics/pricing/test/fixtures.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { testStateOwnership } from "./route-fixture.ts";
+import {
+	digestPoolSources,
+	preparePoolBundle,
+} from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
@@ -74,13 +73,13 @@ const engine = await startFixtureEngine(token, 0);
 const publicUrl = engine.endpoint;
 
 let runner;
-let runnerDone;
-let runnerLog = "";
+
 let client;
 let budgetAuthority;
 let routeAuthority;
 try {
 	await waitForHttpReady(publicUrl, engine.child);
+	const asset = (path) => fileURLToPath(new URL(path, import.meta.url));
 	const main = fileURLToPath(
 		new URL(
 			"./fixtures/rivet-bindle-schedule-messaging-main.mjs",
@@ -111,57 +110,28 @@ try {
 			import.meta.url,
 		),
 	);
-	const synchronousResult = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/synchronous-result.js",
-			import.meta.url,
-		),
+	const synchronousResult = asset(
+		"../../../../runtime/core/dist/synchronous-result.js",
 	);
-	const topicLog = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/durable-topic-log.js",
-			import.meta.url,
-		),
+	const topicLog = asset("../../../runtime/rivet/dist/durable-topic-log.js");
+	const actorSynchronousResult = asset(
+		"../../../runtime/rivet/dist/synchronous-result.js",
 	);
-	const actorSynchronousResult = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/synchronous-result.js",
-			import.meta.url,
-		),
+	const queueRuntime = asset(
+		"../../../runtime/rivet/dist/durable-queue-actor.js",
 	);
-	const queueRuntime = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/durable-queue-actor.js",
-			import.meta.url,
-		),
+	const queueHost = asset("../../../../runtime/core/dist/bindle-queue-host.js");
+	const localQueueHost = asset(
+		"../../../../runtime/core/dist/durable-queue-host.js",
 	);
-	const queueHost = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/bindle-queue-host.js",
-			import.meta.url,
-		),
+	const remoteQueueHost = asset(
+		"../../../../runtime/core/dist/remote-durable-queue-host.js",
 	);
-	const localQueueHost = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/durable-queue-host.js",
-			import.meta.url,
-		),
+	const compositionSource = asset("../src/rivet-bindle-messaging.ts");
+	const externalEnvironmentSource = asset(
+		"../src/rivet-external-environment.ts",
 	);
-	const remoteQueueHost = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/remote-durable-queue-host.js",
-			import.meta.url,
-		),
-	);
-	const compositionSource = fileURLToPath(
-		new URL("../src/rivet-bindle-messaging.ts", import.meta.url),
-	);
-	const externalEnvironmentSource = fileURLToPath(
-		new URL("../src/rivet-external-environment.ts", import.meta.url),
-	);
-	const boundedArray = fileURLToPath(
-		new URL("../src/rivet-bounded-array.ts", import.meta.url),
-	);
+	const boundedArray = asset("../src/rivet-bounded-array.ts");
 	const componentSources = [
 		"../src/rivet-http-topic-runtime.ts",
 		"../src/rivet-topic-application.ts",
@@ -188,9 +158,8 @@ try {
 		"../../../../runtime/core/dist/bindle-external-host.js",
 		"../../../../runtime/core/dist/job-wit-host.js",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
-	const hashSources = () => {
-		const hash = createHash("sha256");
-		for (const path of [
+	const hashSources = () =>
+		digestPoolSources([
 			main,
 			definition,
 			runtime,
@@ -207,13 +176,7 @@ try {
 			externalEnvironmentSource,
 			boundedArray,
 			...componentSources,
-		]) {
-			const bytes = readFileSync(path);
-			hash.update(`${bytes.length}:`);
-			hash.update(bytes);
-		}
-		return `sha256:${hash.digest("hex")}`;
-	};
+		]);
 	const sourceDigest = hashSources();
 	let poolMain;
 	let poolEnvironment;
@@ -736,31 +699,7 @@ try {
 	)
 		throw new Error("Rivet reconciliation did not hold the expected exposure");
 
-	const bundleDirectory = join(process.cwd(), "pool");
-	await mkdir(bundleDirectory);
-	await symlink(
-		fileURLToPath(new URL("../node_modules", import.meta.url)),
-		join(bundleDirectory, "node_modules"),
-		process.platform === "win32" ? "junction" : "dir",
-	);
-	const bundle = (input, entryFileNames) =>
-		Effect.runPromise(
-			Bundle.build(
-				{
-					input,
-					platform: "node",
-					external: ["rivetkit", /^rivetkit\//, /^@rivetkit\/(?!effect(\/|$))/],
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: bundleDirectory,
-					format: "esm",
-					entryFileNames,
-					codeSplitting: false,
-				},
-			),
-		);
+	const { bundle, launch } = await preparePoolBundle();
 	const runnerEnv = {
 		PATH: process.env.PATH,
 		NODE_ENV: "test",
@@ -772,38 +711,8 @@ try {
 	};
 	if (includeExternal) Object.assign(runnerEnv, poolEnvironment);
 	await bundle(poolMain, "node.mjs");
-	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
-		env: runnerEnv,
-		stdio: ["ignore", "pipe", "pipe"],
-	});
-	runnerDone = once(runner, "exit");
-	let announceReady;
-	const readySignal = new Promise((resolve) => {
-		announceReady = resolve;
-	});
-	for (const output of [runner.stdout, runner.stderr])
-		output.on("data", (chunk) => {
-			runnerLog = (runnerLog + chunk).slice(-12000);
-			if (runnerLog.includes("rivet-bindle-messaging-pool-ready"))
-				announceReady();
-		});
-	let readyTimer;
-	try {
-		await Promise.race([
-			readySignal,
-			runnerDone.then(() => {
-				throw new Error("Rivet topic pool exited before readiness");
-			}),
-			new Promise((_, reject) => {
-				readyTimer = setTimeout(
-					() => reject(new Error("Rivet topic pool startup timed out")),
-					30_000,
-				);
-			}),
-		]);
-	} finally {
-		clearTimeout(readyTimer);
-	}
+	runner = launch(runnerEnv, "rivet-bindle-messaging-pool-ready", "topic");
+	await runner.waitForReady();
 	client = createClient({
 		endpoint: publicUrl,
 		token,
@@ -840,19 +749,19 @@ try {
 		);
 	const jobDeadline = Date.now() + 20_000;
 	while (
-		!runnerLog.includes("rivet-bindle-job-executed") &&
+		!runner.log.includes("rivet-bindle-job-executed") &&
 		Date.now() < jobDeadline
 	)
 		await new Promise((resolve) => setTimeout(resolve, 100));
-	if (!runnerLog.includes("rivet-bindle-job-executed"))
+	if (!runner.log.includes("rivet-bindle-job-executed"))
 		throw new Error("native Rivet job was not delivered");
 	const scheduleDeadline = Date.now() + 20_000;
 	while (
-		!runnerLog.includes("rivet-bindle-schedule-fired") &&
+		!runner.log.includes("rivet-bindle-schedule-fired") &&
 		Date.now() < scheduleDeadline
 	)
 		await new Promise((resolve) => setTimeout(resolve, 100));
-	if (!runnerLog.includes("rivet-bindle-schedule-fired"))
+	if (!runner.log.includes("rivet-bindle-schedule-fired"))
 		throw new Error("native Rivet schedule did not fire");
 	process.stdout.write("rivet-bindle-schedule-messaging-live-ok");
 } catch (error) {
@@ -862,7 +771,7 @@ try {
 		process.stdout.write("rivet-bindle-unknown-pricing-denied-ok");
 	} else {
 		process.stderr.write(
-			`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runnerLog}\n`,
+			`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runner?.log ?? ""}\n`,
 		);
 		throw error;
 	}
@@ -872,6 +781,6 @@ try {
 		if (routeAuthority) routeAuthority.close();
 		if (client) await client.dispose();
 	} finally {
-		await engine.stop(runner, runnerDone);
+		await engine.stop(runner?.child, runner?.done);
 	}
 }

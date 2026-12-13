@@ -24,6 +24,7 @@ import {
 	planHasWorkspaceWork,
 	planShardCount,
 	planShardCountBalanced,
+	planUnitLoadSeconds,
 	queueWorkspaceTests,
 	type Repo,
 	readRepo,
@@ -1073,7 +1074,10 @@ describe("workspace test shards on this repository", () => {
 		const dir = "packages/providers/ci/gh-actions";
 		const publisher = `${dir}/deploy/ci-runner/deps/publish-deps.sh`;
 		const repo = readRepo();
-		const scoped = planDependentTests([publisher], repo);
+		const scoped = planDependentTests(
+			[publisher, `${dir}/deploy/ci-runner/README.md`],
+			repo,
+		);
 		assert.equal(scoped.mode, "scoped");
 		assert.ok(!scoped.full.includes(dir));
 		assert.ok(!scoped.subsets.has("apps/cli"));
@@ -3164,4 +3168,34 @@ describe("the repository's own plans", { concurrency: true }, () => {
 				`${dir} is not skipped for a change to ${leaf}. If one of its tests now reaches that file, or the walk gives up on one (a computed import(), a literal naming a directory that holds packages), name another dependent that only imports @hobo/core; otherwise importing @hobo/core selects every dependent again.`,
 			);
 	});
+});
+
+it("uses CLI file durations when a small selection carries most of the cost", () => {
+	const dir = "apps/cli";
+	const selected = [
+		"test/starter-deployment-end-to-end.test.ts",
+		"test/persistent-local-deployment.test.ts",
+		"test/ci-secret-store-connect.test.ts",
+		"test/wasm-host-parity.test.ts",
+	];
+	const other = Array.from({ length: 100 }, (_, i) => `test/${i}.test.ts`);
+	const repo = {
+		workspaces: [],
+		read: () => undefined,
+		files: new Set([...selected, ...other].map((s) => `${dir}/${s}`)),
+	};
+	const weight = (files: string[]) =>
+		planUnitLoadSeconds(
+			{
+				mode: "scoped",
+				subsets: new Map([[dir, files]]),
+				skipped: [],
+				full: [],
+			},
+			dir,
+			repo,
+		);
+	assert.ok(weight(selected) > 3 * 45);
+	assert.ok(weight(other.slice(0, 50)) >= 80);
+	assert.ok(weight(other.slice(0, 4)) < 45);
 });

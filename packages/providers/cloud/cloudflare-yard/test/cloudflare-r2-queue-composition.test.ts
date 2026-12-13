@@ -6,14 +6,15 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
 import { application } from "./fixtures/cloudflare-r2-queue-app.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { workerModuleSource } from "./worker-module-source.js";
 import { createWorkerd } from "./workerd.js";
 
@@ -43,13 +44,7 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 				},
 				{ assessRequirements: () => ({ status: "supported" as const }) },
 			).pipe(
-				Effect.provideService(StackContext, {
-					name: "shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("shop")),
 			) as Effect.Effect<AlchemyBindleMapping>,
 		);
 		const proxy = mapped.primary.assets,
@@ -74,22 +69,7 @@ it("routes one Worker to its mapped R2 proxy and D1 queue in workerd", async () 
 		if (!proxy?.FQN || !queue?.FQN || !worker?.FQN || !bucket?.FQN)
 			throw new Error("mapped resources missing");
 		const compatibility = worker.Props.compatibility;
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: main,
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
-		);
+		await bundleWorker(main, directory, "main.js");
 		const names = [
 			"cloudflare-r2-proxy",
 			"cloudflare-r2-protocol",

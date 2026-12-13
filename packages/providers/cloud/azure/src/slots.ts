@@ -32,25 +32,8 @@
  * resolution time (`YARD_BINDING_PRODUCT_UNKNOWN`), not here, so a successful
  * call to a factory below is not evidence that anything can be deployed.
  */
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
-
-/**
- * Forwards the caller's option bag to the parse boundary, dropping only keys
- * whose value is `undefined` (an omitted option must be absent, not an
- * explicit `undefined`, under `exactOptionalPropertyTypes` and JSON-safety).
- *
- * Every remaining key is passed through — including one the option types do
- * not declare — so a key smuggled past the types reaches `slotBinding()` and
- * is screened there. Cherry-picking the known keys instead would silently
- * swallow it, which is exactly the kind of quiet drop this repo refuses.
- */
-function present(options: AnySlotOptions) {
-	const out = {};
-	for (const [key, value] of Object.entries(options)) {
-		if (value !== undefined) Object.assign(out, { [key]: value });
-	}
-	return out;
-}
+import { capability } from "@hobo/core";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 /** Static Web Apps plans this factory can request. */
 export const STATIC_WEB_APPS_SKUS = Object.freeze([
@@ -67,14 +50,11 @@ export interface StaticWebAppsOptions {
 }
 
 /** Azure Static Web Apps — slot `web`, profile `web.static/v1`. */
-export function staticWebApps(options?: StaticWebAppsOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.static,
-		productId: "azure.static-web-apps/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const staticWebApps = slotProduct<StaticWebAppsOptions>(
+	"web",
+	capability.web.static,
+	"azure.static-web-apps/v1",
+);
 
 export interface AppServiceOptions {
 	readonly planSku?: string;
@@ -84,14 +64,11 @@ export interface AppServiceOptions {
 }
 
 /** Azure App Service site — slot `web`, profile `web.hosted/v1`. */
-export function appService(options?: AppServiceOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "azure.app-service/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const appService = slotProduct<AppServiceOptions>(
+	"web",
+	capability.web.hosted,
+	"azure.app-service/v1",
+);
 
 /** Container Apps ingress exposures this factory can request. */
 export const CONTAINER_APPS_INGRESS = Object.freeze([
@@ -112,14 +89,11 @@ export interface ContainerAppsOptions {
 }
 
 /** Azure Container Apps app — slot `web`, profile `web.hosted/v1`. */
-export function containerApps(options?: ContainerAppsOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "azure.container-apps/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const containerApps = slotProduct<ContainerAppsOptions>(
+	"web",
+	capability.web.hosted,
+	"azure.container-apps/v1",
+);
 
 /** Kubernetes service types an AKS workload can front itself with. */
 export const AKS_SERVICE_TYPES = Object.freeze([
@@ -146,14 +120,11 @@ export interface AksOptions {
 }
 
 /** AKS Deployment + Service — slot `web`, profile `web.hosted/v1`. */
-export function aks(options?: AksOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "azure.aks/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const aks = slotProduct<AksOptions>(
+	"web",
+	capability.web.hosted,
+	"azure.aks/v1",
+);
 
 export interface ApiManagementOptions {
 	readonly skuName?: string;
@@ -162,14 +133,11 @@ export interface ApiManagementOptions {
 }
 
 /** Azure API Management — slot `api`, profile `api.http/v1`. */
-export function apiManagement(options?: ApiManagementOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "azure.api-management/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const apiManagement = slotProduct<ApiManagementOptions>(
+	"api",
+	capability.api.http,
+	"azure.api-management/v1",
+);
 
 /** Azure Functions hosting plans this factory can request. */
 export const FUNCTIONS_PLANS = Object.freeze([
@@ -188,14 +156,11 @@ export interface FunctionsOptions {
 }
 
 /** Azure Functions app — slot `service`, profile `service.worker/v1`. */
-export function functions(options?: FunctionsOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "azure.functions/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const functions = slotProduct<FunctionsOptions>(
+	"service",
+	capability.service.worker,
+	"azure.functions/v1",
+);
 
 export interface ContainerAppsServiceOptions {
 	readonly minReplicas?: number;
@@ -211,16 +176,11 @@ export interface ContainerAppsServiceOptions {
  * second factory: a factory owns one `(slot, profile, productId)` triple, and
  * one product serving two slots is two triples, not one overloaded call.
  */
-export function containerAppsService(
-	options?: ContainerAppsServiceOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "azure.container-apps/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const containerAppsService = slotProduct<ContainerAppsServiceOptions>(
+	"service",
+	capability.service.worker,
+	"azure.container-apps/v1",
+);
 
 export interface PostgresFlexibleOptions {
 	readonly skuName?: string;
@@ -233,16 +193,11 @@ export interface PostgresFlexibleOptions {
  * Azure Database for PostgreSQL Flexible Server — slot `data`, profile
  * `data.postgres/v1`.
  */
-export function postgresFlexible(
-	options?: PostgresFlexibleOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.postgres,
-		productId: "azure.postgres-flexible/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const postgresFlexible = slotProduct<PostgresFlexibleOptions>(
+	"data",
+	capability.data.postgres,
+	"azure.postgres-flexible/v1",
+);
 
 export interface SqlDatabaseOptions {
 	readonly skuName?: string;
@@ -251,14 +206,11 @@ export interface SqlDatabaseOptions {
 }
 
 /** Azure SQL Database — slot `data`, profile `data.relational/v1`. */
-export function sqlDatabase(options?: SqlDatabaseOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.relational,
-		productId: "azure.sql-database/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const sqlDatabase = slotProduct<SqlDatabaseOptions>(
+	"data",
+	capability.data.relational,
+	"azure.sql-database/v1",
+);
 
 /** Cosmos DB consistency levels this factory can request. */
 export const COSMOS_CONSISTENCY_LEVELS = Object.freeze([
@@ -286,14 +238,11 @@ export interface CosmosDbOptions {
 }
 
 /** Azure Cosmos DB (NoSQL API) — slot `data`, profile `data.document/v1`. */
-export function cosmosDb(options?: CosmosDbOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.document,
-		productId: "azure.cosmos-db/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cosmosDb = slotProduct<CosmosDbOptions>(
+	"data",
+	capability.data.document,
+	"azure.cosmos-db/v1",
+);
 
 export interface CosmosTableOptions {
 	readonly throughputMode?: CosmosThroughputMode;
@@ -301,14 +250,11 @@ export interface CosmosTableOptions {
 }
 
 /** Azure Cosmos DB Table API — slot `kv`, profile `kv.key-value/v1`. */
-export function cosmosTable(options?: CosmosTableOptions): SlotBinding {
-	return slotBinding({
-		slot: "kv",
-		profile: capability.kv.keyValue,
-		productId: "azure.cosmos-table/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cosmosTable = slotProduct<CosmosTableOptions>(
+	"kv",
+	capability.kv.keyValue,
+	"azure.cosmos-table/v1",
+);
 
 export interface RedisCacheOptions {
 	readonly skuName?: string;
@@ -319,14 +265,11 @@ export interface RedisCacheOptions {
 /**
  * Azure Cache for Redis — slot `kv`, profile `kv.redis-compatible/v1`.
  */
-export function redisCache(options?: RedisCacheOptions): SlotBinding {
-	return slotBinding({
-		slot: "kv",
-		profile: capability.kv.redisCompatible,
-		productId: "azure.cache-for-redis/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const redisCache = slotProduct<RedisCacheOptions>(
+	"kv",
+	capability.kv.redisCompatible,
+	"azure.cache-for-redis/v1",
+);
 
 /** Blob access tiers this factory can request. */
 export const BLOB_ACCESS_TIERS = Object.freeze([
@@ -355,14 +298,11 @@ export interface BlobStorageOptions {
 }
 
 /** Azure Blob Storage container — slot `bucket`, profile `bucket.object/v1`. */
-export function blobStorage(options?: BlobStorageOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.object,
-		productId: "azure.blob-storage/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const blobStorage = slotProduct<BlobStorageOptions>(
+	"bucket",
+	capability.bucket.object,
+	"azure.blob-storage/v1",
+);
 
 export interface StorageQueueOptions {
 	readonly visibilityTimeoutSeconds?: number;
@@ -372,14 +312,11 @@ export interface StorageQueueOptions {
 /**
  * Azure Storage Queue — slot `queue`, profile `queue.at-least-once/v1`.
  */
-export function storageQueue(options?: StorageQueueOptions): SlotBinding {
-	return slotBinding({
-		slot: "queue",
-		profile: capability.queue.atLeastOnce,
-		productId: "azure.storage-queue/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const storageQueue = slotProduct<StorageQueueOptions>(
+	"queue",
+	capability.queue.atLeastOnce,
+	"azure.storage-queue/v1",
+);
 
 export interface ServiceBusQueueOptions {
 	readonly sessionsEnabled?: boolean;
@@ -393,14 +330,11 @@ export interface ServiceBusQueueOptions {
  * a session guarantee on Service Bus, so this is the FIFO profile while
  * `storageQueue()` is the at-least-once one.
  */
-export function serviceBusQueue(options?: ServiceBusQueueOptions): SlotBinding {
-	return slotBinding({
-		slot: "queue",
-		profile: capability.queue.fifo,
-		productId: "azure.service-bus-queue/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const serviceBusQueue = slotProduct<ServiceBusQueueOptions>(
+	"queue",
+	capability.queue.fifo,
+	"azure.service-bus-queue/v1",
+);
 
 export interface ServiceBusTopicOptions {
 	readonly maxSizeMb?: number;
@@ -409,14 +343,11 @@ export interface ServiceBusTopicOptions {
 }
 
 /** Azure Service Bus topic — slot `topic`, profile `topic.pubsub/v1`. */
-export function serviceBusTopic(options?: ServiceBusTopicOptions): SlotBinding {
-	return slotBinding({
-		slot: "topic",
-		profile: capability.topic.pubsub,
-		productId: "azure.service-bus-topic/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const serviceBusTopic = slotProduct<ServiceBusTopicOptions>(
+	"topic",
+	capability.topic.pubsub,
+	"azure.service-bus-topic/v1",
+);
 
 export interface KeyVaultOptions {
 	readonly vaultName?: string;
@@ -429,36 +360,11 @@ export interface KeyVaultOptions {
  * options name the vault, never a value inside it: a secret value in a binding
  * record is refused by the core parse boundary.
  */
-export function keyVault(options?: KeyVaultOptions): SlotBinding {
-	return slotBinding({
-		slot: "secretRef",
-		profile: capability.secretRef.locator,
-		productId: "azure.key-vault/v1",
-		properties: present(options ?? {}),
-	});
-}
-
-type AnySlotOptions =
-	| VirtualMachineOptions
-	| ManagedDiskOptions
-	| StaticWebAppsOptions
-	| AppServiceOptions
-	| ContainerAppsOptions
-	| AksResourceQuantities
-	| AksOptions
-	| ApiManagementOptions
-	| FunctionsOptions
-	| ContainerAppsServiceOptions
-	| PostgresFlexibleOptions
-	| SqlDatabaseOptions
-	| CosmosDbOptions
-	| CosmosTableOptions
-	| RedisCacheOptions
-	| BlobStorageOptions
-	| StorageQueueOptions
-	| ServiceBusQueueOptions
-	| ServiceBusTopicOptions
-	| KeyVaultOptions;
+export const keyVault = slotProduct<KeyVaultOptions>(
+	"secretRef",
+	capability.secretRef.locator,
+	"azure.key-vault/v1",
+);
 
 export interface VirtualMachineOptions {
 	/** A VM size such as `Standard_B2s`. */
@@ -473,14 +379,11 @@ export interface VirtualMachineOptions {
  * deliberately not also listed under `web.hosted/v1`; a VM can host a web
  * origin, but that row is left for the change that models its public address.
  */
-export function virtualMachine(options?: VirtualMachineOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "azure.virtual-machine/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const virtualMachine = slotProduct<VirtualMachineOptions>(
+	"service",
+	capability.service.worker,
+	"azure.virtual-machine/v1",
+);
 
 export interface ManagedDiskOptions {
 	readonly sizeGb?: number;
@@ -494,11 +397,8 @@ export interface ManagedDiskOptions {
  * semantics, which is `bucket.filesystem/v1`. Catalog only: this package ships
  * no resolver for it.
  */
-export function managedDisk(options?: ManagedDiskOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.filesystem,
-		productId: "azure.managed-disk/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const managedDisk = slotProduct<ManagedDiskOptions>(
+	"bucket",
+	capability.bucket.filesystem,
+	"azure.managed-disk/v1",
+);

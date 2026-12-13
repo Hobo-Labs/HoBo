@@ -17,6 +17,7 @@ import {
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
 import { isJsonString } from "@hobo/core/json-value";
 import { describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import { HostingCoverageSchema } from "../src/_generated/hosting_coverage_pb.js";
 import {
 	RAILWAY_HOSTING_COVERAGE,
@@ -30,7 +31,6 @@ import {
 	railwayResolverRegistry,
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 const TOKEN = "railway-conformance-project-token";
 const scope = { projectId: "project-one", environmentId: "environment-one" };

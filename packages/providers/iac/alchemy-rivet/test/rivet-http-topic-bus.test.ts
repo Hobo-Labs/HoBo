@@ -1,11 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import {
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,
@@ -14,9 +10,7 @@ import {
 } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -25,6 +19,12 @@ import {
 	type RivetHttpTopicBusApplicationOptions,
 } from "../src/rivet-http-topic-bus.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`;
 const operation = {
@@ -363,24 +363,7 @@ describe("Rivet HTTP application with a durable topic bus", () => {
 				},
 			}),
 		).toThrow("RIVET_DEPENDENCY_UNSUPPORTED");
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "web",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("web", "https://rivet.test", "test");
 		const stack = Stack(
 			"App",
 			{ providers, state: inMemoryState() },
@@ -412,42 +395,22 @@ describe("Rivet HTTP application with a durable topic bus", () => {
 					verifyPlan: ({ sourceClaims }) =>
 						sourceClaims.length === 1 && sourceClaims[0]?.sourcePath === main,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "App",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: digest("a"),
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account",
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
-			const result = await provider.preview({
-				programId: "app",
-				deploymentId: "d",
-				resourceId: "app",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "App",
-			});
+			const result = await provider.preview(previewProgram("App", "app", "d"));
 			expect(result.changes).toBe(1);
 			expect(calls).toEqual([main]);
 		} finally {

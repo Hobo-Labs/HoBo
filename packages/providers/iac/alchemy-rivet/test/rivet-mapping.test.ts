@@ -3,10 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -24,6 +21,11 @@ import {
 	isRivetHttpBinding,
 } from "../src/rivet-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const handler = () => (request: Request) =>
 	new Response(`served:${new URL(request.url).pathname}`);
@@ -139,42 +141,22 @@ describe("Rivet native application binding", () => {
 						sourceClaims.length === 1 &&
 						sourceClaims[0]?.sourcePath === source.main,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "App",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: source.sourceDigest,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account",
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
-			const result = await provider.preview({
-				programId: "app",
-				deploymentId: "d",
-				resourceId: "app",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "App",
-			});
+			const result = await provider.preview(previewProgram("App", "app", "d"));
 			expect(result.changes).toBe(1);
 			expect(deploys).toEqual([source.main]);
 		} finally {

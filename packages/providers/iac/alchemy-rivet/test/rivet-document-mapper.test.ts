@@ -1,19 +1,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
 import { createRivetDocumentActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -35,6 +31,12 @@ import {
 	type RivetDocumentSource,
 } from "../src/rivet-document-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const digest = `sha256:${"a".repeat(64)}`;
 function fixture() {
@@ -160,24 +162,7 @@ it("reports exactly the document operations supported by the selected mapper", (
 
 it("maps and prices the exact Rivet document actor inventory", async () => {
 	const f = fixture();
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "orders",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	const providers = fixtureProviders("orders", "https://rivet.test", "test");
 	const stack = Stack(
 		"Documents",
 		{ providers, state: inMemoryState() },
@@ -197,23 +182,18 @@ it("maps and prices the exact Rivet document actor inventory", async () => {
 			stateOwnership: testStateOwnership,
 			runtimeLayer: Alchemist.layer(),
 			runtimeDirectory: join(directory, "runtime"),
-			target: alchemyTarget({
+			target: actorTarget({
 				targetId: "yard",
 				tenantId: "tenant-a",
 				stackName: "Documents",
-				stage: "test",
+
 				programResourceId: "document",
 				sourceDigest: digest,
 				inventoryEvidenceRef: "inventory:1",
-				resources: [
-					{
-						resourceId: "orders",
-						resourceType: "Rivet.DurableObject",
-						providerId: "fixture-host",
-						providerAccountRef: "account-a",
-						productId: "actor",
-					},
-				],
+
+				resourceId: "orders",
+
+				providerAccountRef: "account-a",
 			}),
 			composite: {
 				proofRef: "host:document-source",
@@ -233,30 +213,11 @@ it("maps and prices the exact Rivet document actor inventory", async () => {
 					sourceClaims.length === 1 &&
 					sourceClaims[0]?.sourceKind === "rivet-document",
 			},
-			financial: {
-				assess: (plan) => {
-					plans.push(plan);
-					return { inventory: plan };
-				},
-				admit: async () => {
-					throw new Error("unexpected admission");
-				},
-				revalidate: () => true,
-				uncertain: () => {},
-			},
+			financial: previewFinancial(plans),
 		});
 		expect(
-			(
-				await provider.preview({
-					programId: "document",
-					deploymentId: "d",
-					resourceId: "document",
-					provider: "fixture-host",
-					driver: "external",
-					action: "apply",
-					stackName: "Documents",
-				})
-			).changes,
+			(await provider.preview(previewProgram("Documents", "document", "d")))
+				.changes,
 		).toBe(1);
 		const plan = plans[0];
 		if (!plan) throw new Error("missing financial plan");

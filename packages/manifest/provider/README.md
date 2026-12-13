@@ -1,8 +1,8 @@
 # @hobo/manifest-provider
 
-A provider's auth flows, capability mappings, and billing models, declared as
-**one YAML or JSON document** instead of a provider package. The manifest is
-deserialized into types HoBo already runs on:
+Define a provider in [TypeScript](#code-first-providers), YAML or JSON. Each
+form publishes the same auth, capability and billing documents. Installed
+TypeScript can also supply executable behavior.
 
 | Section | Lowers to | Function |
 |---|---|---|
@@ -239,3 +239,41 @@ and its `registry-catalog` projection builds the materialized view.
   discovered, authenticated against, ranked, and quoted, but provisioning
   resources still needs a `realize()` implementation or a Resource Pack.
 - The example provider and its prices are fictional.
+
+The first mapping for each port owns its ranking price. An unpriced mapping stays unknown even when a shadowed mapping names a priced product. The full billing catalog keeps all products. Re-register an existing manifest to refresh its stored definitions after correcting a shadowed price.
+
+## Code-first providers
+
+`defineProvider(input, implementation?)` accepts the generated protobuf initializer type. The initializer goes through the same manifest validation and publication as YAML and JSON. A parsed file can use the same hooks through `providerFromManifest(parsed, implementation)`.
+
+```ts
+import { defineProvider, PROVIDER_MANIFEST_SCHEMA } from "@hobo/manifest-provider"
+
+const provider = defineProvider({
+  schema: PROVIDER_MANIFEST_SCHEMA,
+  provider: { id: "acme", displayName: "Acme" },
+  capabilities: {
+    regions: ["us"],
+    mappings: [{ id: "db/pg", port: "database", providerService: "acme.pg", features: ["sql"] }]
+  }
+}, {
+  implementationId: "acme/database/v1",
+  satisfies: (mapping, request, declared) =>
+    mapping.id === "db/pg" && request.features?.includes("vector") ? { kind: "none" } : declared
+})
+```
+
+Only installed TypeScript can supply matching, realization or client callbacks.
+YAML and JSON cannot load code. Prices stay declarative so publication and
+ranking use the same active mapping. Registration alone cannot deploy a service.
+
+Pass the installed provider to `createEventBackedRegistry` in its
+`implementations` list. Replay requires exactly one implementation with the
+registered provider ID and implementation ID. Its published manifest digest
+and the recorded capability and pricing facts must match. If any port fails
+that check, the registry holds the whole provider.
+
+The digest covers only the published documents. Increment the
+version in `implementationId` when behavior changes and register the new
+definition. A declarative mapping without an implementation ID can replay
+from recorded features alone.

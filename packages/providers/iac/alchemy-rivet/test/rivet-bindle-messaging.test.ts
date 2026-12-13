@@ -1,4 +1,3 @@
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import {
 	DURABLE_QUEUE_MAX_LIMITS,
 	type DurableQueue,
@@ -20,10 +19,8 @@ import {
 	createRivetJobActor,
 	createRivetSchedulerActor,
 } from "@hobo/runtime-rivet";
-import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -35,6 +32,7 @@ import {
 	bindRivetBindleTopicEntrypoint,
 	isRivetHttpTopicBusApplication,
 } from "../src/rivet-http-topic-bus.js";
+import { fixtureProviders } from "./support/preview-fixture.js";
 
 it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async () => {
 	const fixture = await createSqliteBusConformanceHost();
@@ -387,24 +385,7 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 				Object.defineProperty(Array.prototype, "includes", includesDescriptor);
 		}
 		expect(rejected).toBe(true);
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "web",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("web", "https://rivet.test", "test");
 		const deployed = bindRivetBindleTopicEntrypoint(
 			definition,
 			app.application,

@@ -1,8 +1,3 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
 import {
 	createAwsQueueAtomicStore,
@@ -10,6 +5,7 @@ import {
 	inspectAwsQueueAtomicStore,
 	inspectAwsTopicAtomicStore,
 } from "../src/aws-queue-atomic-store.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const grant = {
 	tableName: "queue-table",
@@ -25,18 +21,7 @@ function fixture(
 	verify: () => boolean = () => true,
 	kind: "queue" | "topic" = "queue",
 ) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return kind === "queue"
 		? createAwsQueueAtomicStore({ grant, verify, layer })
 		: createAwsTopicAtomicStore({ grant, verify, layer });

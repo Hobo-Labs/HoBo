@@ -56,6 +56,9 @@ const JOB_CLASSES = {
 	"Publish npm + GHCR (tagged release)": "heavy",
 	"Build and test @hobo/economics-pricing (release cone)": "heavy",
 	"@hobo/economics-pricing affected gate": "heavy",
+	"@hobo/economics-pricing affected gate (pricing)": "heavy",
+	"@hobo/economics-pricing affected gate (runtime)": "heavy",
+	"@hobo/economics-pricing affected gate (rivet)": "heavy",
 	"Clean container bootstrap": "heavy",
 	"dagger-native": "heavy",
 } satisfies Readonly<Record<string, WorkerMemoryClassName>>;
@@ -271,6 +274,7 @@ function ciDepsLayerMemoryRequest(
 export function memoryClassForJob(name: string): WorkerMemoryClassName {
 	if (/^Main workspace test shard \d+$/u.test(name)) return "standard";
 	if (/^Workspace test shard [0-7](?: \([0-7]\))?$/u.test(name)) return "heavy";
+	if (/^Validate group \d+$/u.test(name)) return "heavy";
 	return JOB_CLASS_MAP.get(name) ?? "standard";
 }
 

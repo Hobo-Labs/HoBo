@@ -1,3 +1,5 @@
+import { isJsonString } from "@hobo/core/json";
+import { featureMatcher } from "@hobo/core/provider-mapping";
 /**
  * The Registry decides which providers Matching is allowed to see. That makes
  * two of its behaviours load-bearing in a way the happy path never shows:
@@ -35,6 +37,10 @@ import {
 	resourceDefinitionRevisionFacts,
 } from "../src/index.js";
 
+function fixtureFeatures(input: JsonValue | undefined): string[] {
+	return Array.isArray(input) ? input.filter(isJsonString) : [];
+}
+
 /** A minimal provider whose manifest and capabilities can be varied per test. */
 function provider(
 	overrides: {
@@ -61,8 +67,13 @@ function provider(
 		regions: overrides.regions ?? ["us-east"],
 		capabilities: ports.map((port) => ({
 			port,
-			satisfies: (req) =>
-				req.port === port ? { kind: "full" } : { kind: "none" as const },
+			satisfies: featureMatcher({
+				port,
+				features: fixtureFeatures(
+					overrides.manifestCapabilities?.find((entry) => entry.port === port)
+						?.features,
+				),
+			}),
 			estimateCost: () => ({
 				marginalPrice: "0.10",
 				sku: `${id}-${port}-estimated`,
@@ -765,6 +776,42 @@ describe("the event-backed registry", () => {
 		data: { providerId: "installed-a" },
 	};
 
+	test("holds all ports until the approved implementation is available", async () => {
+		const implementation = {
+			...provider({ ports: ["database", "queue"] }),
+			implementationId: "acme/catalog/v1",
+		};
+		const events = [
+			registerProviderFact(implementation),
+			approveProviderFact("acme"),
+		];
+		const registry = (implementations: readonly RegistrableProvider[]) =>
+			createEventBackedRegistry({
+				store: storeOf(events),
+				streamId: "registry",
+				implementations,
+			});
+		for (const installed of [
+			[],
+			[{ ...implementation, implementationId: "acme/catalog/v2" }],
+			[implementation, implementation],
+		]) {
+			const missing = registry(installed);
+			await missing.refresh();
+			expect(missing.definitions()).toEqual([]);
+			expect(missing.held()).toEqual([
+				{ providerId: "acme", ports: ["database", "queue"] },
+			]);
+		}
+		const live = registry([implementation]);
+		await live.refresh();
+		expect(live.held()).toEqual([]);
+		expect(live.definitions().map((d) => d.port)).toEqual([
+			"database",
+			"queue",
+		]);
+	});
+
 	test("definition revisions replay once and reject stale predecessors", async () => {
 		const initial = registerProviderFact(provider());
 		const added = resourceDefinitionRevisionFacts(initial, []).facts;
@@ -1050,3 +1097,49 @@ describe("the registration and approval facts", () => {
 });
 
 import type { JsonValue } from "../src/plan-types.js";
+
+test("requires a pinned implementation to replay custom matching", () => {
+	const base = provider();
+	const custom = {
+		...base,
+		capabilities: base.capabilities.map((capability) => ({
+			...capability,
+			satisfies: (req: { port: string; features?: string[] }) => ({
+				kind: req.features?.includes("blocked") ? "none" : "full",
+			}),
+		})),
+	};
+	expect(() => registerProviderFact(custom)).toThrow(/versioned/);
+	const implementation = { ...custom, implementationId: "acme/compute/v1" };
+	const fact = registerProviderFact(implementation);
+	const request = { port: "database" };
+	for (const installed of [
+		[],
+		[{ ...implementation, implementationId: "acme/compute/v2" }],
+		[implementation, implementation],
+	]) {
+		expect(
+			parseRegisteredDefinitions(fact.data, installed)[0]?.satisfies(request),
+		).toEqual({ kind: "none" });
+	}
+	const changedBundle = {
+		...implementation,
+		capabilityManifest: () => ({
+			...implementation.capabilityManifest(),
+			published: { "/.well-known/capability-manifest/index.json": '{"v":2}' },
+		}),
+	};
+	expect(
+		parseRegisteredDefinitions(fact.data, [changedBundle])[0]?.satisfies(
+			request,
+		),
+	).toEqual({ kind: "none" });
+	const [restored] = parseRegisteredDefinitions(fact.data, [implementation]);
+	expect(restored?.satisfies(request)).toEqual({ kind: "full" });
+	expect(restored?.satisfies({ ...request, features: ["blocked"] })).toEqual({
+		kind: "none",
+	});
+	expect(createRegistryFromProviders([implementation]).catalogHash).not.toBe(
+		createRegistryFromProviders([base]).catalogHash,
+	);
+});

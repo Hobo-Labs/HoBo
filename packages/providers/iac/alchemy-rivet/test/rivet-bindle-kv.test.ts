@@ -4,18 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import type { RawAccess } from "rivetkit/db";
 import { expect, it } from "vitest";
@@ -44,6 +40,12 @@ import {
 	migrateRivetAsyncKv,
 } from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`;
 const graph = {
@@ -299,24 +301,7 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 				},
 			),
 		).toThrow();
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "web",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("web", "https://rivet.test", "test");
 		const stack = Stack(
 			"KvApp",
 			{ providers, state: inMemoryState() },
@@ -346,45 +331,22 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 				verifyEnvironment: () => true,
 				verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
 			},
-			target: alchemyTarget({
+			target: actorTarget({
 				targetId: "yard",
 				tenantId: "tenant-a",
 				stackName: "KvApp",
-				stage: "test",
+
 				programResourceId: "app",
 				sourceDigest: digest("a"),
 				inventoryEvidenceRef: "inventory:1",
-				resources: [
-					{
-						resourceId: "web",
-						resourceType: "Rivet.DurableObject",
-						providerId: "fixture-host",
-						providerAccountRef: "account-a",
-						productId: "actor",
-					},
-				],
+
+				resourceId: "web",
+
+				providerAccountRef: "account-a",
 			}),
-			financial: {
-				assess: (inventory) => {
-					plans.push(inventory);
-					return { inventory };
-				},
-				admit: async () => {
-					throw new Error("unexpected admission");
-				},
-				revalidate: () => true,
-				uncertain: () => {},
-			},
+			financial: previewFinancial(plans),
 		});
-		const result = await provider.preview({
-			programId: "app",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "fixture-host",
-			driver: "external",
-			action: "apply",
-			stackName: "KvApp",
-		});
+		const result = await provider.preview(previewProgram("KvApp", "app", "d"));
 		expect(result.changes).toBe(1);
 		const plan = plans[0];
 		if (!plan) throw new Error("missing financial plan");

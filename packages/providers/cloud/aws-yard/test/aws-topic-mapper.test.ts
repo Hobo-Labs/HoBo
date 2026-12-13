@@ -8,6 +8,7 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	awsDynamoDurableTopic,
 	awsDynamoDurableTopicMappers,
@@ -41,13 +42,7 @@ describe("explicit DynamoDB durable topic choice", () => {
 		});
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Topics",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Topics")),
 			) as Effect.Effect<AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.events?.Type).toBe(Table.Type);

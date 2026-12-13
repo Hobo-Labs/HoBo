@@ -133,6 +133,35 @@ describe("job-scope", () => {
 		);
 	});
 
+	it("distinguishes the hosted publisher and its documentation from the base image", () => {
+		const runner = "packages/providers/ci/gh-actions/deploy/ci-runner/";
+		const providerTree = {
+			...tree,
+			workspaces: [
+				...tree.workspaces,
+				{
+					dir: "packages/providers/ci/gh-actions",
+					name: "@hobo/ci-gh-actions",
+					dependencies: [],
+				},
+			],
+		};
+		for (const path of ["README.md", "deps/publish-deps.sh"]) {
+			assert.equal(
+				jobScope([runner + path], entry, providerTree, { productOnly: true })
+					.run,
+				false,
+			);
+			assert.equal(jobScope([runner + path], entry, providerTree).run, true);
+		}
+		assert.equal(
+			jobScope([`${runner}Dockerfile.base`], entry, providerTree, {
+				productOnly: true,
+			}).run,
+			true,
+		);
+	});
+
 	it("runs when the walk cannot follow an import", () => {
 		const cases = {
 			"computed import()": "const m = await import(`./${name}.js`);",

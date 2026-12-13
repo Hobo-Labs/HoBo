@@ -74,6 +74,26 @@ describe("validateIacProgram", () => {
 		);
 	});
 
+	it("rejects unresolved references inside nested resource inputs", () => {
+		expectRejection(
+			() =>
+				validateIacProgram(
+					program({
+						resources: [
+							{
+								name: "hello",
+								outputs: [],
+								inputs: {
+									routes: [{ target: "${resources.ghost.outputs.address}" }],
+								},
+							},
+						],
+						stackOutputs: {},
+					}),
+				),
+			"unresolved-output-reference",
+		);
+	});
 	it("refuses an unresolved output reference", () => {
 		expectRejection(
 			() =>
@@ -228,6 +248,24 @@ describe("outputsToBindings", () => {
 });
 
 describe("adapter over the in-memory engine", () => {
+	it("rejects apply outputs that omit the resource map required by the CLI", async () => {
+		const engine = createInMemoryAutomationEngine();
+		const adapter = createPulumiAutomationAdapter({
+			engine: {
+				...engine,
+				async apply() {
+					return { appliedChanges: [], outputs: { stackOutputs: {} } };
+				},
+				async preview() {
+					return { changes: [] };
+				},
+			},
+		});
+		await expect(adapter.apply(program())).rejects.toMatchObject({
+			code: "invalid-outputs",
+		});
+	});
+
 	it("previews dirty, applies, refreshes clean and destroys", async () => {
 		const adapter = createPulumiAutomationAdapter({
 			engine: createInMemoryAutomationEngine(),

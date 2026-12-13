@@ -24,25 +24,8 @@
  * successful call is not evidence that the product exists in the catalog
  * today, and several of these products are not registered yet.
  */
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
-
-/**
- * Forwards the caller's option bag to the parse boundary, dropping only keys
- * whose value is `undefined` (an omitted option must be absent, not an
- * explicit `undefined`, under `exactOptionalPropertyTypes` and JSON-safety).
- *
- * Every remaining key is passed through — including one the option types do
- * not declare — so a key smuggled past the types reaches `slotBinding()` and
- * is screened there. Cherry-picking the known keys instead would silently
- * swallow it, which is exactly the kind of quiet drop this repo refuses.
- */
-function present(options: AnySlotOptions) {
-	const out = {};
-	for (const [key, value] of Object.entries(options)) {
-		if (value !== undefined) Object.assign(out, { [key]: value });
-	}
-	return out;
-}
+import { capability } from "@hobo/core";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 /** Amazon S3 storage classes this factory can request. */
 export const S3_STORAGE_CLASSES = Object.freeze([
@@ -60,14 +43,11 @@ export interface S3Options {
 }
 
 /** Amazon S3 bucket — slot `bucket`, profile `bucket.s3-compatible/v1`. */
-export function s3(options?: S3Options): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.s3Compatible,
-		productId: "aws.s3/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const s3 = slotProduct<S3Options>(
+	"bucket",
+	capability.bucket.s3Compatible,
+	"aws.s3/v1",
+);
 
 export interface RdsPostgresOptions {
 	readonly instanceClass?: string;
@@ -77,14 +57,11 @@ export interface RdsPostgresOptions {
 }
 
 /** Amazon RDS for PostgreSQL — slot `data`, profile `data.postgres/v1`. */
-function rdsPostgres(options?: RdsPostgresOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.postgres,
-		productId: "aws.rds-postgres/v1",
-		properties: present(options ?? {}),
-	});
-}
+const rdsPostgres = slotProduct<RdsPostgresOptions>(
+	"data",
+	capability.data.postgres,
+	"aws.rds-postgres/v1",
+);
 
 export interface RdsMysqlOptions {
 	readonly instanceClass?: string;
@@ -94,14 +71,11 @@ export interface RdsMysqlOptions {
 }
 
 /** Amazon RDS for MySQL — slot `data`, profile `data.mysql/v1`. */
-function rdsMysql(options?: RdsMysqlOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.mysql,
-		productId: "aws.rds-mysql/v1",
-		properties: present(options ?? {}),
-	});
-}
+const rdsMysql = slotProduct<RdsMysqlOptions>(
+	"data",
+	capability.data.mysql,
+	"aws.rds-mysql/v1",
+);
 
 /** RDS engine namespace, so the call site reads `rds.postgres({ … })`. */
 export const rds = Object.freeze({ postgres: rdsPostgres, mysql: rdsMysql });
@@ -118,16 +92,11 @@ export interface AuroraServerlessOptions {
  * beside it in the catalog rather than replacing it: which one a workload gets
  * is a selection decision, not a catalog one.
  */
-export function auroraServerlessPostgres(
-	options?: AuroraServerlessOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.postgres,
-		productId: "aws.aurora-serverless-postgres/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const auroraServerlessPostgres = slotProduct<AuroraServerlessOptions>(
+	"data",
+	capability.data.postgres,
+	"aws.aurora-serverless-postgres/v1",
+);
 
 /**
  * Amazon DynamoDB as a document store — slot `data`, profile
@@ -135,14 +104,11 @@ export function auroraServerlessPostgres(
  * different capability profile; rows key on `(profile, productId)`, so both
  * coexist without colliding.
  */
-export function dynamodbDocument(options?: DynamodbOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.document,
-		productId: "aws.dynamodb/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const dynamodbDocument = slotProduct<DynamodbOptions>(
+	"data",
+	capability.data.document,
+	"aws.dynamodb/v1",
+);
 
 /** ElastiCache engines this factory can request. */
 export const ELASTICACHE_ENGINES = Object.freeze(["redis", "valkey"] as const);
@@ -159,16 +125,11 @@ export interface ElasticacheRedisOptions {
  * Amazon ElastiCache (Redis/Valkey) — slot `kv`, profile
  * `kv.redis-compatible/v1`.
  */
-export function elasticacheRedis(
-	options?: ElasticacheRedisOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "kv",
-		profile: capability.kv.redisCompatible,
-		productId: "aws.elasticache-redis/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const elasticacheRedis = slotProduct<ElasticacheRedisOptions>(
+	"kv",
+	capability.kv.redisCompatible,
+	"aws.elasticache-redis/v1",
+);
 
 /** DynamoDB billing modes this factory can request. */
 export const DYNAMODB_BILLING_MODES = Object.freeze([
@@ -185,14 +146,11 @@ export interface DynamodbOptions {
 }
 
 /** Amazon DynamoDB table — slot `kv`, profile `kv.key-value/v1`. */
-export function dynamodb(options?: DynamodbOptions): SlotBinding {
-	return slotBinding({
-		slot: "kv",
-		profile: capability.kv.keyValue,
-		productId: "aws.dynamodb/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const dynamodb = slotProduct<DynamodbOptions>(
+	"kv",
+	capability.kv.keyValue,
+	"aws.dynamodb/v1",
+);
 
 export interface SqsOptions {
 	readonly fifo?: boolean;
@@ -201,14 +159,11 @@ export interface SqsOptions {
 }
 
 /** Amazon SQS queue — slot `queue`, profile `queue.at-least-once/v1`. */
-export function sqs(options?: SqsOptions): SlotBinding {
-	return slotBinding({
-		slot: "queue",
-		profile: capability.queue.atLeastOnce,
-		productId: "aws.sqs/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const sqs = slotProduct<SqsOptions>(
+	"queue",
+	capability.queue.atLeastOnce,
+	"aws.sqs/v1",
+);
 
 /** Kubernetes service types an EKS deployment can front itself with. */
 export const EKS_SERVICE_TYPES = Object.freeze([
@@ -234,14 +189,11 @@ export interface EksDeploymentOptions {
 }
 
 /** EKS Deployment + Service — slot `web`, profile `web.hosted/v1`. */
-function eksDeployment(options?: EksDeploymentOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "aws.eks-deployment/v1",
-		properties: present(options ?? {}),
-	});
-}
+const eksDeployment = slotProduct<EksDeploymentOptions>(
+	"web",
+	capability.web.hosted,
+	"aws.eks-deployment/v1",
+);
 
 /** EKS workload namespace, so the call site reads `eks.deployment({ … })`. */
 export const eks = Object.freeze({ deployment: eksDeployment });
@@ -265,14 +217,11 @@ export interface LambdaOptions {
 }
 
 /** AWS Lambda function — slot `service`, profile `service.worker/v1`. */
-export function lambda(options?: LambdaOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "aws.lambda/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const lambda = slotProduct<LambdaOptions>(
+	"service",
+	capability.service.worker,
+	"aws.lambda/v1",
+);
 
 /** How an App Runner service accepts traffic. */
 export const APP_RUNNER_EGRESS = Object.freeze(["default", "vpc"] as const);
@@ -287,14 +236,11 @@ export interface AppRunnerOptions {
 }
 
 /** AWS App Runner service — slot `web`, profile `web.hosted/v1`. */
-export function appRunner(options?: AppRunnerOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "aws.app-runner/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const appRunner = slotProduct<AppRunnerOptions>(
+	"web",
+	capability.web.hosted,
+	"aws.app-runner/v1",
+);
 
 /** ECS launch types this factory can request. */
 export const ECS_LAUNCH_TYPES = Object.freeze(["fargate", "ec2"] as const);
@@ -310,14 +256,11 @@ export interface EcsServiceOptions {
 }
 
 /** Amazon ECS service — slot `web`, profile `web.hosted/v1`. */
-function ecsService(options?: EcsServiceOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "aws.ecs-service/v1",
-		properties: present(options ?? {}),
-	});
-}
+const ecsService = slotProduct<EcsServiceOptions>(
+	"web",
+	capability.web.hosted,
+	"aws.ecs-service/v1",
+);
 
 export interface EcsTaskOptions {
 	readonly launchType?: EcsLaunchType;
@@ -327,14 +270,11 @@ export interface EcsTaskOptions {
 }
 
 /** Amazon ECS one-shot task — slot `service`, profile `service.batch/v1`. */
-function ecsTask(options?: EcsTaskOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.batch,
-		productId: "aws.ecs-task/v1",
-		properties: present(options ?? {}),
-	});
-}
+const ecsTask = slotProduct<EcsTaskOptions>(
+	"service",
+	capability.service.batch,
+	"aws.ecs-task/v1",
+);
 
 /** ECS workload namespace, so the call site reads `ecs.service({ … })`. */
 export const ecs = Object.freeze({ service: ecsService, task: ecsTask });
@@ -345,14 +285,11 @@ export interface AmplifyHostingOptions {
 }
 
 /** AWS Amplify Hosting — slot `web`, profile `web.hosted/v1`. */
-export function amplifyHosting(options?: AmplifyHostingOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "aws.amplify-hosting/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const amplifyHosting = slotProduct<AmplifyHostingOptions>(
+	"web",
+	capability.web.hosted,
+	"aws.amplify-hosting/v1",
+);
 
 /** CloudFront price classes this factory can request. */
 export const CLOUDFRONT_PRICE_CLASSES = Object.freeze([
@@ -374,14 +311,11 @@ export interface CloudfrontSiteOptions {
  * site is a narrower profile than `web.hosted/v1`, so this sits beside the
  * hosted options rather than competing with them.
  */
-export function cloudfrontSite(options?: CloudfrontSiteOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.static,
-		productId: "aws.cloudfront-site/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudfrontSite = slotProduct<CloudfrontSiteOptions>(
+	"web",
+	capability.web.static,
+	"aws.cloudfront-site/v1",
+);
 
 /** API Gateway protocols this factory can request. */
 export const API_GATEWAY_PROTOCOLS = Object.freeze(["http", "rest"] as const);
@@ -396,28 +330,22 @@ export interface ApiGatewayOptions {
 }
 
 /** Amazon API Gateway — slot `api`, profile `api.http/v1`. */
-export function apiGateway(options?: ApiGatewayOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "aws.api-gateway/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const apiGateway = slotProduct<ApiGatewayOptions>(
+	"api",
+	capability.api.http,
+	"aws.api-gateway/v1",
+);
 
 /**
  * Amazon SQS FIFO queue — slot `queue`, profile `queue.fifo/v1`. Ordered
  * delivery is a different capability profile from `sqs()`'s at-least-once, so
  * it is its own catalog row rather than an option on that one.
  */
-export function sqsFifo(options?: SqsOptions): SlotBinding {
-	return slotBinding({
-		slot: "queue",
-		profile: capability.queue.fifo,
-		productId: "aws.sqs-fifo/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const sqsFifo = slotProduct<SqsOptions>(
+	"queue",
+	capability.queue.fifo,
+	"aws.sqs-fifo/v1",
+);
 
 export interface SnsOptions {
 	readonly fifo?: boolean;
@@ -425,14 +353,11 @@ export interface SnsOptions {
 }
 
 /** Amazon SNS topic — slot `topic`, profile `topic.pubsub/v1`. */
-export function sns(options?: SnsOptions): SlotBinding {
-	return slotBinding({
-		slot: "topic",
-		profile: capability.topic.pubsub,
-		productId: "aws.sns/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const sns = slotProduct<SnsOptions>(
+	"topic",
+	capability.topic.pubsub,
+	"aws.sns/v1",
+);
 
 export interface SecretsManagerOptions {
 	readonly rotationDays?: number;
@@ -459,14 +384,11 @@ export interface SecretsManagerOptions {
  * The row names where secrets live; it never carries material, and a
  * credential-shaped option is refused at the core parse boundary.
  */
-export function secretsManager(options?: SecretsManagerOptions): SlotBinding {
-	return slotBinding({
-		slot: "secretRef",
-		profile: capability.secretRef.locator,
-		productId: "aws.secrets-manager/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const secretsManager = slotProduct<SecretsManagerOptions>(
+	"secretRef",
+	capability.secretRef.locator,
+	"aws.secrets-manager/v1",
+);
 
 /** SSM parameter tiers this factory can request. */
 export const SSM_PARAMETER_TIERS = Object.freeze([
@@ -486,39 +408,11 @@ export interface SsmParameterStoreOptions {
  * `secret-ref.locator/v1`. A cheaper locator than Secrets Manager for the same
  * capability, so both are declared and selection picks.
  */
-export function ssmParameterStore(
-	options?: SsmParameterStoreOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "secretRef",
-		profile: capability.secretRef.locator,
-		productId: "aws.ssm-parameter-store/v1",
-		properties: present(options ?? {}),
-	});
-}
-
-type AnySlotOptions =
-	| Ec2InstanceOptions
-	| EbsVolumeOptions
-	| S3Options
-	| RdsPostgresOptions
-	| RdsMysqlOptions
-	| AuroraServerlessOptions
-	| DynamodbOptions
-	| ElasticacheRedisOptions
-	| SqsOptions
-	| EksDeploymentOptions
-	| EksResourceQuantities
-	| LambdaOptions
-	| AppRunnerOptions
-	| EcsServiceOptions
-	| EcsTaskOptions
-	| AmplifyHostingOptions
-	| CloudfrontSiteOptions
-	| ApiGatewayOptions
-	| SnsOptions
-	| SecretsManagerOptions
-	| SsmParameterStoreOptions;
+export const ssmParameterStore = slotProduct<SsmParameterStoreOptions>(
+	"secretRef",
+	capability.secretRef.locator,
+	"aws.ssm-parameter-store/v1",
+);
 
 export interface Ec2InstanceOptions {
 	/** An instance type such as `t4g.small`. */
@@ -534,14 +428,11 @@ export interface Ec2InstanceOptions {
  * deliberately not also listed under `web.hosted/v1`; a VM can host a web
  * origin, but that row is left for the change that models its public address.
  */
-export function ec2Instance(options?: Ec2InstanceOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "aws.ec2-instance/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const ec2Instance = slotProduct<Ec2InstanceOptions>(
+	"service",
+	capability.service.worker,
+	"aws.ec2-instance/v1",
+);
 
 export interface EbsVolumeOptions {
 	readonly sizeGb?: number;
@@ -557,11 +448,8 @@ export interface EbsVolumeOptions {
  * semantics, which is `bucket.filesystem/v1`. Catalog only: this package ships
  * no resolver for it.
  */
-export function ebsVolume(options?: EbsVolumeOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.filesystem,
-		productId: "aws.ebs-volume/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const ebsVolume = slotProduct<EbsVolumeOptions>(
+	"bucket",
+	capability.bucket.filesystem,
+	"aws.ebs-volume/v1",
+);

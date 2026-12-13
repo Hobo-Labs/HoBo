@@ -7,16 +7,15 @@ tags: [hobo, ci, lanes, performance]
 
 # CI lanes
 
-Every CI path has one end-to-end target of **under ten minutes**. Start the
+Every CI path has one end-to-end target of **under five minutes**. Start the
 clock at creation of the triggering run. Stop when its last required result
 is available, including any required downstream workflow. This covers PRs,
 merge groups, main, dispatches and scheduled promotions. Runner waits, setup,
 retries and reporting consume that same budget. Parallel jobs overlap on the
-clock. For example, two consecutive six-minute jobs take twelve minutes even
+clock. For example, two consecutive three-minute jobs take six minutes even
 if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 
-Cold single-worker runs have a tighter optimization goal of under five minutes,
-and workspace tests under three. For a CI/CD path with captured delivery
+Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
 
@@ -27,8 +26,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
   The planner still groups lanes for callers that use bucket jobs.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
-  The job checks out full history, plans lanes from the tested tree, and runs the lane list in
-  that checkout. The pinned checkout action uses Git's automatic parallel checkout.
+  The job checks out full history, plans lanes from the tested tree, and runs focused plans
+  in that checkout. For four or eight workspace shards without a queue checkpoint,
+  each RelayRunner worker builds and tests a pair. CLI subsets use the same
+  per-file weights for shard count and balancing. Other lanes run in
+  independent groups. When live data and both pricing lanes are needed with
+  other shard counts, the workspace batch stays together and pricing runs alongside it.
+  Each worker reconstructs the plan before installation and verifies its assignment before running checks.
+  A trusted PR joins results from all groups and requires proof for every
+  suite assigned elsewhere. A runtime mismatch disables checkpoint reuse.
+  Forks and merge groups run without cross-worker test credit. The pinned checkout action uses Git's automatic parallel checkout.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against

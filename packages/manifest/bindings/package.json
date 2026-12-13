@@ -12,6 +12,14 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./claimable": {
+			"types": "./dist/claimable.d.ts",
+			"default": "./dist/claimable.js"
+		},
+		"./postgres": {
+			"types": "./dist/postgres.d.ts",
+			"default": "./dist/postgres.js"
 		}
 	},
 	"publishConfig": {

@@ -1,12 +1,7 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { DURABLE_QUEUE_WIT_INTERFACE } from "@hobo/core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { instantiateBindleQueueAsync } from "@hobo/runtime-core/bindle-queue-component";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -19,6 +14,7 @@ import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { withAwsDynamoKv } from "../src/aws-kv-mapper.js";
 import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
 import { withAwsDynamoDurableQueue } from "../src/aws-queue-mapper.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const jobsArn = "arn:aws:dynamodb:us-east-1:000000000000:table/jobs";
 
@@ -52,17 +48,7 @@ it("exposes a request-scoped async queue host and fences it after the response",
 				.dependsOn(jobs),
 		};
 	});
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-	);
+	const layer = localAwsLayer();
 	const store = createAwsQueueAtomicStore({
 		grant: {
 			tableName: "jobs",
@@ -138,17 +124,7 @@ it("binds only the selected branded queue and its exact provisioned table", asyn
 		};
 	});
 	const selected = withAwsDynamoDurableQueue(definition, { jobs: true });
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-	);
+	const layer = localAwsLayer();
 	const store = createAwsQueueAtomicStore({
 		grant: {
 			tableName: "jobs",
@@ -226,17 +202,7 @@ it("rejects a queue and a key-value dependency that share one physical table", (
 		withAwsDynamoDurableQueue(definition, { jobs: true }),
 		{ sessions: true },
 	);
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-	);
+	const layer = localAwsLayer();
 	const grant = {
 		tableName: "same-table",
 		accountId: "000000000000",
@@ -312,17 +278,7 @@ it("binds a document engine only to its selected table and request-scoped grants
 		};
 	});
 	const selected = withAwsDynamoDocumentTable(definition, { records: true });
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-	);
+	const layer = localAwsLayer();
 	const engine = createAtomicDocumentEngine(
 		createAwsDynamoDocumentExecutor({
 			grant: {

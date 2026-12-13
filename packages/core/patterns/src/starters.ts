@@ -103,14 +103,19 @@ export function renderCliStarterFiles(input: {
 		...details(input.template),
 	};
 	const files = new Map<string, string>();
-	for (const rel of walkFiles(root)) {
+	const shared = join(defaultCatalogRoot(), "starter", "cli", "shared");
+	const sources = new Map<string, string>();
+	for (const directory of [shared, root]) {
+		for (const rel of walkFiles(directory))
+			sources.set(rel, join(directory, rel));
+	}
+	for (const [rel, source] of [...sources].sort(([a], [b]) =>
+		a < b ? -1 : a > b ? 1 : 0,
+	)) {
 		const dest = rel
 			.replace(/\.tpl$/u, "")
 			.replace(/^seed\//u, "src/_generated/");
-		files.set(
-			dest,
-			fillTemplate(readFileSync(join(root, rel), "utf8"), params),
-		);
+		files.set(dest, fillTemplate(readFileSync(source, "utf8"), params));
 	}
 	return files;
 }

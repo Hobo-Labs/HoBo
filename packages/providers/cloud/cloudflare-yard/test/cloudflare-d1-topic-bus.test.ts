@@ -21,6 +21,7 @@ import type { Miniflare } from "miniflare";
 import { expect, it, vi } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
@@ -38,6 +39,7 @@ import {
 	cloudflareBindings,
 } from "../src/cloudflare-runtime.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-topic-app.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 const options = {
@@ -337,13 +339,7 @@ it("maps and runs a Worker with its Alchemy topic database in workerd", async ()
 				},
 				options,
 			).pipe(
-				Effect.provideService(StackContext, {
-					name: "shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("shop")),
 			) as Effect.Effect<AlchemyBindleMapping>,
 		);
 		const database = mapped.primary.dead;
@@ -357,22 +353,7 @@ it("maps and runs a Worker with its Alchemy topic database in workerd", async ()
 			},
 		});
 		if (!database?.FQN) throw new Error("mapped database missing");
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: main,
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
-		);
+		await bundleWorker(main, directory, "main.js");
 		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],

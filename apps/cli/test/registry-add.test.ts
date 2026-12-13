@@ -2,9 +2,17 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectStream } from "@hobo/control-plane";
+import {
+	collectStream,
+	parseRegisteredDefinitions,
+	registerProviderFact,
+} from "@hobo/control-plane";
 import { PRICING_EVENT_CONTRACTS, validateEventBody } from "@hobo/data-events";
 import { catalogHashOf } from "@hobo/economics-pricing";
+import {
+	defineProvider,
+	PROVIDER_MANIFEST_SCHEMA,
+} from "@hobo/manifest-provider";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import { REGISTRY_STREAM } from "../src/add-command.js";
@@ -626,5 +634,71 @@ describe("hobo registry add: only manifest registrations are refreshable", () =>
 		// SAFETY: registration bodies are JSON objects.
 		const body = registered.data as { source?: string };
 		expect(body.source).toBe("provider-manifest/v1");
+	});
+});
+
+it.each([false, true])(
+	"keeps shadowed GPU pricing off the CPU mapping, priced first = %s",
+	async (priced) => {
+		const { run, runtime } = cli();
+		const source = readFileSync(MANIFEST, "utf8").replace(
+			"    - id: compute/gpu",
+			`    - { id: compute/cpu, port: compute, providerService: acme.cpu, features: [cpu]${priced ? ", products: [pg-flex]" : ""} }
+    - id: compute/gpu`,
+		);
+		const file = tempManifest("cpu.yaml", source);
+		const added = await run("registry", "add", file);
+		expect(added.data.shadowedMappings).toEqual(["compute/gpu"]);
+		expect((await run("registry", "add", file)).ok).toBe(true);
+		await runtime.registry.refresh?.();
+		const cpu = runtime.registry
+			.definitions()
+			.find((d) => d.id === "acme-cloud:compute");
+		expect(cpu?.features).toEqual(["cpu"]);
+		expect(cpu?.cost).toMatchObject({
+			pricingStatus: "unknown",
+			sku: priced ? "acme-cloud/pg-flex" : "acme-cloud:compute",
+		});
+	},
+);
+
+it("replays only the installed implementation matching all recorded capability facts", () => {
+	const make = (features: string[]) =>
+		defineProvider(
+			{
+				schema: PROVIDER_MANIFEST_SCHEMA,
+				provider: { id: "acme", displayName: "Acme" },
+				capabilities: {
+					regions: ["us"],
+					mappings: [
+						{
+							id: "compute/worker",
+							port: "compute",
+							providerService: "acme.worker",
+							features,
+						},
+					],
+				},
+			},
+			{
+				implementationId: "acme/compute/v1",
+				satisfies: (_mapping, request, declared) =>
+					request.features?.includes("reserved") ? { kind: "none" } : declared,
+			},
+		);
+	const code = make(["reserved", "standard"]);
+	const registered = registerProviderFact(code);
+	const request = { port: "compute", features: ["standard"] };
+	for (const installed of [[], [make(["standard"])]]) {
+		expect(
+			parseRegisteredDefinitions(registered.data, installed)[0]?.satisfies(
+				request,
+			),
+		).toEqual({ kind: "none" });
+	}
+	const [restored] = parseRegisteredDefinitions(registered.data, [code]);
+	expect(restored?.satisfies(request)).toEqual({ kind: "full" });
+	expect(restored?.satisfies({ ...request, features: ["reserved"] })).toEqual({
+		kind: "none",
 	});
 });

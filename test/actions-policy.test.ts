@@ -170,9 +170,19 @@ test("Fabric retries only a failed validation that ran no steps", async () => {
 	}
 	assert.match(workflow, /steps: &validation-steps/u);
 	assert.match(workflow, /steps: \*validation-steps/u);
-	assert.match(
-		workflow,
-		/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+	const gate = workflow
+		.match(/GATE: >-\s+([\s\S]*?\}\})/u)?.[1]
+		?.replace(/\s+/gu, " ");
+	assert.equal(
+		gate,
+		[
+			"${{ needs.validate-retry.result == 'success' ||",
+			"(needs.validate.result == 'success' &&",
+			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
+			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
+			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
+			"needs.validation-evidence.result == 'success')))) }}",
+		].join(" "),
 	);
 });
 

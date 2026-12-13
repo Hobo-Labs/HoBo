@@ -8,14 +8,10 @@ import {
 	CAPABILITIES_SCHEMA,
 	type CapabilityManifest,
 	COST_SCHEMA,
-	canonicalJson,
 	type JsonObject,
 	type JsonValue,
-	MANIFEST_INDEX_SCHEMA,
-	MANIFEST_PATHS,
-	MANIFEST_SCHEMA,
-	stableDigest,
 } from "@hobo/core";
+import { publishManifestBundle } from "@hobo/core/provider-mapping";
 import { formatDecimal, parseDecimal } from "@hobo/economics-pricing";
 import type {
 	BillingSection,
@@ -225,13 +221,24 @@ function apiDocument(manifest: ParsedProviderManifest): JsonObject {
 	};
 }
 
-/** `cost.json`: one ranking fact per capability mapping that names a product. */
+export function activeMappings(manifest: ParsedProviderManifest) {
+	const active = new Map<string, CapabilityMapping>();
+	const shadowedMappings: string[] = [];
+	const regions = new Set(manifest.capabilities?.regions);
+	for (const mapping of manifest.capabilities?.mappings ?? []) {
+		for (const region of mapping.regions) regions.add(region);
+		if (active.has(mapping.port)) shadowedMappings.push(mapping.id);
+		else active.set(mapping.port, mapping);
+	}
+	return { active, shadowedMappings, regions: [...regions] };
+}
+
 export function toCostDocument(manifest: ParsedProviderManifest): JsonObject {
 	const providerId = manifest.provider?.id ?? "";
 	const billing = manifest.billing;
 	const facts: JsonObject[] = [];
 	if (billing !== undefined) {
-		for (const mapping of manifest.capabilities?.mappings ?? []) {
+		for (const mapping of activeMappings(manifest).active.values()) {
 			const productId = mapping.products[0];
 			if (productId === undefined) continue;
 			const price = marginalPrice(billing, productId);
@@ -262,36 +269,9 @@ export function toCapabilityManifest(
 	const capabilities = toCapabilitiesDocument(manifest);
 	const auth = toAuthDocument(manifest);
 	const cost = toCostDocument(manifest);
-	const index = {
-		schema: MANIFEST_INDEX_SCHEMA,
-		providerId,
-		manifestSchema: MANIFEST_SCHEMA,
-		documents: [
-			{
-				path: MANIFEST_PATHS.capabilities,
-				schema: CAPABILITIES_SCHEMA,
-				digest: stableDigest(capabilities),
-			},
-			{
-				path: MANIFEST_PATHS.auth,
-				schema: AUTH_SCHEMA,
-				digest: stableDigest(auth),
-			},
-			{
-				path: MANIFEST_PATHS.cost,
-				schema: COST_SCHEMA,
-				digest: stableDigest(cost),
-			},
-		],
-	};
 	return {
 		providerId,
-		published: {
-			[MANIFEST_PATHS.index]: canonicalJson(index),
-			[MANIFEST_PATHS.capabilities]: canonicalJson(capabilities),
-			[MANIFEST_PATHS.auth]: canonicalJson(auth),
-			[MANIFEST_PATHS.cost]: canonicalJson(cost),
-		},
+		published: publishManifestBundle(providerId, capabilities, auth, cost),
 		capabilities,
 		auth,
 		cost,

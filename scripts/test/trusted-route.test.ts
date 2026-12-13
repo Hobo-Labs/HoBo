@@ -36,11 +36,11 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.ok(layer >= 0 && layer < install);
 	assert.equal(
 		steps[layer]?.if,
-		"github.event_name != 'push' && runner.environment == 'self-hosted'",
+		"steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'",
 	);
 	assert.equal(
 		steps[install]?.if,
-		"github.event_name != 'push' && runner.environment == 'github-hosted'",
+		"steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'",
 	);
 	assert.match(
 		asText(steps[install]?.run) ?? "",
@@ -192,8 +192,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asText(record?.run) ?? "",
 		/pr-fabric-tested-\$\{GITHUB_SHA\}-\$\{tree\}/u,
 	);
-	const upload = steps.find((step) =>
-		asText(step?.uses)?.startsWith("actions/upload-artifact@"),
+	const upload = steps.find(
+		(step) =>
+			step?.name === "Upload the successfully tested PR tree" &&
+			asText(step?.uses)?.startsWith("actions/upload-artifact@"),
 	);
 	assert.match(
 		asText(upload?.if) ?? "",

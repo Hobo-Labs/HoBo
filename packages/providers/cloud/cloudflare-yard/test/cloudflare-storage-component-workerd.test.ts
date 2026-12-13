@@ -4,9 +4,8 @@ import { createRequire, stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import * as Bundle from "alchemy/Bundle/Bundle";
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
+import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 it.each([
@@ -99,21 +98,10 @@ export async function run() {
 			const output = join(directory, "compiled");
 			await writeFiles(compiled.files, { baseDir: output });
 			const bundleDirectory = join(directory, "app");
-			await Effect.runPromise(
-				Bundle.build(
-					{
-						input: join(root, "test/fixtures", scenario.fixture),
-						platform: "node",
-						resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-						plugins: [],
-					},
-					{
-						dir: bundleDirectory,
-						format: "esm",
-						entryFileNames: "main.js",
-						codeSplitting: false,
-					},
-				),
+			await bundleWorker(
+				join(root, "test/fixtures", scenario.fixture),
+				bundleDirectory,
+				"main.js",
 			);
 			const names = (await readdir(output))
 				.filter((name) => name.endsWith(".wasm"))

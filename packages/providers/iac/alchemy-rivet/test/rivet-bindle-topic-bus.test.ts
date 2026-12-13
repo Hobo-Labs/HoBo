@@ -1,11 +1,8 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: the test injects an adversarial array callback at the boundary. */
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+
 import { durableMessagingOperation } from "@hobo/core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -17,10 +14,8 @@ import {
 } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -33,6 +28,11 @@ import {
 } from "../src/rivet-http-topic-bus.js";
 import { rivetTopicUnavailable } from "../src/rivet-topic-unavailable.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 it("keeps topic failures unavailable when application code changes array prototypes", async () => {
 	const iterator = Array.prototype[Symbol.iterator];
@@ -311,24 +311,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 		for (const kind of ["api", "service", "ui"] as const)
 			expect(mappers[kind].resourceTypes).toEqual([]);
 		Reflect.set(mapperOptions.source, "kind", "service");
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "web",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("web", "https://rivet.test", "test");
 		const mapping = await Effect.runPromise(
 			mapBindleToAlchemy(deployed, mappers, {
 				assessRequirements: () => ({ status: "supported" }),
@@ -380,23 +363,18 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 					verifyEnvironment: () => true,
 					verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "Shop",
-					stage: "test",
+
 					programResourceId: "shop",
 					sourceDigest: digest("a"),
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account",
 				}),
 				financial: {
 					assess: (inventory) => {
@@ -413,15 +391,9 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 					uncertain: () => {},
 				},
 			});
-			const preview = await provider.preview({
-				programId: "shop",
-				deploymentId: "d",
-				resourceId: "shop",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "Shop",
-			});
+			const preview = await provider.preview(
+				previewProgram("Shop", "shop", "d"),
+			);
 			expect(preview.changes).toBe(1);
 			expect(assessed).toBe(1);
 		} finally {

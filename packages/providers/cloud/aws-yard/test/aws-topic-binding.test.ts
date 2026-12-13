@@ -1,9 +1,4 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -15,6 +10,7 @@ import {
 } from "../src/aws-queue-atomic-store.js";
 import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 it("rejects subscription grants on a dedicated single-topic mapping", () => {
 	const definition = bindle("topic-app", (b) => {
@@ -51,17 +47,7 @@ it("accepts only the attested topic publisher for the exact mapped table", async
 		};
 	});
 	const selected = withAwsDynamoDurableTopic(definition, { events: true });
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-	);
+	const layer = localAwsLayer();
 	const options = {
 		grant: {
 			tableName: "events",
@@ -145,17 +131,7 @@ it("permits only matching members of the same attested shared bus", async () => 
 		};
 	});
 	const selected = withAwsDynamoDurableTopicBus(definition, ["orders", "dead"]);
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-	);
+	const layer = localAwsLayer();
 	const grant = {
 		tableName: "dead",
 		accountId: "000000000000",

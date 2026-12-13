@@ -1,10 +1,9 @@
-import { DurableObjectResource, Pool, Providers } from "@alchemy.run/rivet";
+import { Pool, type Providers } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import { inMemoryState } from "alchemy";
 import * as Output from "alchemy/Output";
-import * as Provider from "alchemy/Provider";
 import type { Stack } from "alchemy/Stack";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -24,6 +23,7 @@ import {
 	rivetExternalEnvironmentKey,
 	verifyRivetExternalEnvironment,
 } from "../src/rivet-external-pool-mapper.js";
+import { fixtureProviders } from "./support/preview-fixture.js";
 
 it("builds an external connection before a pool shared by two scheduled resources", async () => {
 	const digest = `sha256:${"a".repeat(64)}`;
@@ -217,24 +217,7 @@ it("builds an external connection before a pool shared by two scheduled resource
 		bindings: {},
 		actions: {},
 	};
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "web",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "shop",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	const providers = fixtureProviders("web", "https://rivet.test", "shop");
 	const result = await Effect.runPromise(
 		mapBindleToAlchemy(
 			deployed,

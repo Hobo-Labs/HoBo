@@ -353,3 +353,5 @@ receivers. Provider suites still check each product catalog and traffic profile.
 `publishManifestBundle` in `@hobo/core/provider-mapping` hashes the capability, auth and cost documents in that order and emits the canonical four files. Execution hosts can add their schema ID to the index.
 
 `publishMappedManifest` combines the selected ports with provider-owned rates, pricing status, regions and authentication settings. For Pulumi resources, `createResourceRealizer` uses the first declared output as the endpoint. A single plan binds provider IDs, while a deployment uses intra-stack references.
+
+The Yard event fold maps provider-specific signal names, identifier fallbacks and external references into the ordered registration, attestation and readiness events. The provider supplies the inventory defaults and the durable descriptor ID.

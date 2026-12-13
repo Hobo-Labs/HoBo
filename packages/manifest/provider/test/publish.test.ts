@@ -5,6 +5,8 @@ import {
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
+	defineProvider,
+	PROVIDER_MANIFEST_SCHEMA,
 	providerFromManifest,
 	toCapabilitiesDocument,
 	toCapabilityManifest,
@@ -185,6 +187,87 @@ describe("toCostDocument", () => {
 					},
 				}),
 			),
+		);
+	});
+});
+
+describe("code-first providers", () => {
+	const input = {
+		schema: PROVIDER_MANIFEST_SCHEMA,
+		provider: { id: "acme", displayName: "Acme" },
+		capabilities: {
+			regions: ["us"],
+			mappings: [
+				{
+					id: "db/pg",
+					port: "database",
+					providerService: "acme.pg",
+					features: ["sql"],
+				},
+			],
+		},
+	};
+	it("compiles code and YAML to identical published facts and behavior", () => {
+		const code = defineProvider(input);
+		const data = providerFromManifest(
+			mustParse(`
+schema: hobo.provider-manifest/v1
+provider: {id: acme, displayName: Acme}
+capabilities:
+  regions: [us]
+  mappings:
+    - {id: db/pg, port: database, providerService: acme.pg, features: [sql]}
+`),
+		);
+		expect(code.capabilityManifest()).toEqual(data.capabilityManifest());
+		expect(code).not.toHaveProperty("realize");
+		for (const features of [[], ["sql"], ["vector"]]) {
+			const request = { port: "database", features };
+			expect(code.capabilities[0]?.satisfies(request)).toEqual(
+				data.capabilities[0]?.satisfies(request),
+			);
+			expect(code.capabilities[0]?.estimateCost(request)).toEqual(
+				data.capabilities[0]?.estimateCost(request),
+			);
+		}
+	});
+	it("validates declarative inputs and requires versioned behavior", () => {
+		expect(() =>
+			defineProvider({ ...input, provider: { id: "BAD", displayName: "bad" } }),
+		).toThrow(/provider.id/);
+		expect(() => defineProvider(input, { implementationId: "acme" })).toThrow(
+			/versioned/,
+		);
+	});
+	it("allows trusted callbacks on parsed documents without adding code to published facts", () => {
+		const manifest = example();
+		const provider = providerFromManifest(manifest, {
+			implementationId: "acme/policy/v1",
+			satisfies: (mapping, request, declared) =>
+				mapping.id === "compute/gpu" && request.region === "local"
+					? { kind: "none" }
+					: declared,
+			client: (port, bindings) => ({
+				port,
+				bindings,
+				resourceClass: "gpu",
+				providerService: "acme.gpu.a1",
+			}),
+		});
+		expect(
+			provider.capabilities[0]?.satisfies({ port: "compute", region: "local" }),
+		).toEqual({ kind: "none" });
+		expect(
+			provider.capabilities[0]?.satisfies({
+				port: "compute",
+				features: ["other"],
+			}),
+		).toEqual({ kind: "partial", missing: ["other"] });
+		expect(provider.client?.("compute", {}).providerService).toBe(
+			"acme.gpu.a1",
+		);
+		expect(provider.capabilityManifest()).toEqual(
+			toCapabilityManifest(manifest),
 		);
 	});
 });

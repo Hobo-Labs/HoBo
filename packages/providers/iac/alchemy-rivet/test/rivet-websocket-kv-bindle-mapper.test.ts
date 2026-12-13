@@ -1,4 +1,5 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
+
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,6 @@ import { PoolHost } from "@alchemy.run/rivet/Host";
 import { create } from "@bufbuild/protobuf";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 	mapBindleToAlchemy,
@@ -50,6 +50,12 @@ import {
 } from "../src/rivet-websocket-durable-object.js";
 import { createRivetWebSocketKvBindleMappers } from "../src/rivet-websocket-kv-bindle-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 type MutableFinancialOptions = {
 	-readonly [K in keyof IacFinancialServicesOptions]: IacFinancialServicesOptions[K];
@@ -153,23 +159,10 @@ it("maps WebSocket and key-value declarations to the same real Alchemy object", 
 	const mapped = mapBindleToAlchemy(definition, mappers, {
 		assessRequirements: () => ({ status: "supported" }),
 	});
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "websocket",
-						pool: "pool",
-						endpoint: "https://example.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
+	const providers = fixtureProviders(
+		"websocket",
+		"https://example.test",
+		"test",
 	);
 	const result = await Effect.runPromise(
 		Effect.provide(mapped, providers).pipe(
@@ -202,23 +195,10 @@ it("maps WebSocket and key-value declarations to the same real Alchemy object", 
 it("assesses and routes the mapped shared object with unknown or supplied pricing", async () => {
 	let programAllowed = true;
 	const { definition, mappers } = setup(() => programAllowed);
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "websocket",
-						pool: "pool",
-						endpoint: "https://example.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
+	const providers = fixtureProviders(
+		"websocket",
+		"https://example.test",
+		"test",
 	);
 	const stack = Stack(
 		"SocketApp",
@@ -257,45 +237,24 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 					return sourceClaims.length === 1;
 				},
 			},
-			target: alchemyTarget({
+			target: actorTarget({
 				targetId: "yard",
 				tenantId: "tenant-a",
 				stackName: "SocketApp",
-				stage: "test",
+
 				programResourceId: "app",
 				sourceDigest: `sha256:${"b".repeat(64)}`,
 				inventoryEvidenceRef: "inventory:1",
-				resources: [
-					{
-						resourceId: "websocket",
-						resourceType: "Rivet.DurableObject",
-						providerId: "fixture-host",
-						providerAccountRef: "account-a",
-						productId: "actor",
-					},
-				],
+
+				resourceId: "websocket",
+
+				providerAccountRef: "account-a",
 			}),
-			financial: {
-				assess: (plan) => {
-					plans.push(plan);
-					return { inventory: plan };
-				},
-				admit: async () => {
-					throw new Error("unexpected admission");
-				},
-				revalidate: () => true,
-				uncertain: () => {},
-			},
+			financial: previewFinancial(plans),
 		});
-		const preview = await provider.preview({
-			programId: "app",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "fixture-host",
-			driver: "external",
-			action: "apply",
-			stackName: "SocketApp",
-		});
+		const preview = await provider.preview(
+			previewProgram("SocketApp", "app", "d"),
+		);
 		expect(preview.changes).toBe(1);
 		expect(observedEffects).toContainEqual({
 			kind: "expression",
@@ -616,23 +575,18 @@ it.each([
 							(effect) => effect.type === "host-attested-runtime-effect",
 						),
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant-a",
 					stackName: "SocketApp",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: `sha256:${"b".repeat(64)}`,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "websocket",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account-a",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "websocket",
+
+					providerAccountRef: "account-a",
 				}),
 			});
 			const program = {

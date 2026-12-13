@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
@@ -48,6 +49,7 @@ import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
+import { httpFixture } from "./http-fixture.js";
 
 function fixture() {
 	const neutral = bindle("shop", (b) => {
@@ -162,20 +164,9 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			resolveStores: () => ({}),
 			verifyBinding: () => true,
 		});
-		const mappers = awsHttpBindleMappers({
-			source,
-			main: fileURLToPath(import.meta.url),
-			authType: "IamAuth",
-			maxEnvironments: 2,
-			rateLimit: 100,
-			sourceFence: {
-				sourceDigest: `sha256:${"a".repeat(64)}`,
-				environmentDigest: `sha256:${"b".repeat(64)}`,
-				proofRef: "host:test",
-				verify: () => true,
-			},
-			verifySource: () => true,
-		});
+		const mappers = awsHttpBindleMappers(
+			httpFixture(source, fileURLToPath(import.meta.url)),
+		);
 		const support = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
 			(entry) => entry.kind === "ui",
 		);
@@ -189,13 +180,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			mapBindleToAlchemy(definition, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -244,33 +229,14 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		});
 		const main = fileURLToPath(import.meta.url);
 		const mappers = awsHttpBindleMappers(
-			{
-				source,
-				main,
-				authType: "IamAuth",
-				maxEnvironments: 2,
-				rateLimit: 100,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifySource: () => true,
-			},
+			httpFixture(source, main),
 			awsDynamoDurableQueueMappers(),
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -308,33 +274,14 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		});
 		const main = fileURLToPath(import.meta.url);
 		const mappers = awsHttpBindleMappers(
-			{
-				source,
-				main,
-				authType: "IamAuth",
-				maxEnvironments: 2,
-				rateLimit: 100,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifySource: () => true,
-			},
+			httpFixture(source, main),
 			awsDynamoDurableTopicMappers(),
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -376,20 +323,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			verifyBinding: () => true,
 		});
 		const mappers = awsHttpBindleMappers(
-			{
-				source,
-				main: fileURLToPath(import.meta.url),
-				authType: "IamAuth",
-				maxEnvironments: 2,
-				rateLimit: 100,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifySource: () => true,
-			},
+			httpFixture(source, fileURLToPath(import.meta.url)),
 			awsDynamoDurableTopicBusMappers(["orders", "dead"]),
 		);
 		expect(
@@ -404,13 +338,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -452,33 +380,14 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		});
 		const main = fileURLToPath(import.meta.url);
 		const mappers = awsHttpBindleMappers(
-			{
-				source,
-				main,
-				authType: "IamAuth",
-				maxEnvironments: 2,
-				rateLimit: 100,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifySource: () => true,
-			},
+			httpFixture(source, main),
 			awsKmsCryptographyMappers(),
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -516,33 +425,14 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		});
 		const main = fileURLToPath(import.meta.url);
 		const mappers = awsHttpBindleMappers(
-			{
-				source,
-				main,
-				authType: "IamAuth",
-				maxEnvironments: 2,
-				rateLimit: 100,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifySource: () => true,
-			},
+			httpFixture(source, main),
 			awsSnsNotificationMappers(),
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -625,33 +515,14 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		});
 		const main = fileURLToPath(import.meta.url);
 		const mappers = awsHttpBindleMappers(
-			{
-				source,
-				main,
-				authType: "IamAuth",
-				maxEnvironments: 2,
-				rateLimit: 100,
-				sourceFence: {
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					proofRef: "host:test",
-					verify: () => true,
-				},
-				verifySource: () => true,
-			},
+			httpFixture(source, main),
 			awsVersionedSecretBindleMappers(),
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -719,20 +590,7 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 		verifyBinding: () => true,
 	});
 	const mappers = awsHttpBindleMappers(
-		{
-			source,
-			main: fileURLToPath(import.meta.url),
-			authType: "IamAuth",
-			maxEnvironments: 2,
-			rateLimit: 100,
-			sourceFence: {
-				sourceDigest: `sha256:${"a".repeat(64)}`,
-				environmentDigest: `sha256:${"b".repeat(64)}`,
-				proofRef: "host:test",
-				verify: () => true,
-			},
-			verifySource: () => true,
-		},
+		httpFixture(source, fileURLToPath(import.meta.url)),
 		awsDynamoDocumentTableMappers<
 			import("../src/aws-http-runtime.js").AwsHttpEntrypoint,
 			unknown
@@ -752,13 +610,7 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 		mapBindleToAlchemy(selected, mappers, {
 			assessRequirements: () => ({ status: "supported" as const }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 			Effect.provideService(Stage, "test"),
 			Effect.provideService(AlchemyContext, {
 				dotAlchemy: "/tmp",

@@ -425,7 +425,7 @@ the invariant can fail.
 
 ### CI performance and release gates
 
-- Every CI path has one end-to-end target of **under ten minutes**. Measure
+- Every CI path has one end-to-end target of **under five minutes**. Measure
   wall time from the triggering run's creation through the last required
   result, including runner queues, setup, retries, handoffs and any required
   downstream workflows. Count overlapping jobs once. Each scheduled promotion

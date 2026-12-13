@@ -1,18 +1,15 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type */
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
+
 import {
 	createAtomicDocumentEngine,
 	runEngineConformance,
 } from "@hobo/data-core";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
 import {
 	createAwsDynamoDocumentExecutor,
 	inspectAwsDynamoDocumentExecutor,
 } from "../src/aws-document-executor.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const grant = {
 	tableName: "documents",
@@ -110,18 +107,7 @@ function fixture(verify: (op: string, key: string) => boolean = () => true) {
 		}
 		throw Error(`unexpected DynamoDB operation ${target}`);
 	};
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetcher),
-	);
+	const layer = localAwsLayer(fetcher);
 	return {
 		executor: createAwsDynamoDocumentExecutor({
 			grant,

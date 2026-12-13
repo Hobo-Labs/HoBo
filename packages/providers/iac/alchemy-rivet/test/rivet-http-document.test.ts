@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import {
 	createAtomicDocumentEngine,
 	encodeRecordKey,
@@ -10,19 +9,14 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import {
 	createRivetDocumentActor,
 	createRivetDocumentClient,
 } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -35,6 +29,12 @@ import {
 } from "../src/rivet-http-document.js";
 import { createRivetHttpDocumentMappers } from "../src/rivet-http-document-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`;
 function fixture() {
@@ -295,24 +295,7 @@ test("the mapper rejects changed grants, source scope, and missing dependency", 
 
 test("the mapped application and document share one Alchemy DurableObject", async () => {
 	const f = fixture();
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "web",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	const providers = fixtureProviders("web", "https://rivet.test", "test");
 	const stack = Stack(
 		"DocumentApp",
 		{ providers, state: inMemoryState() },
@@ -346,43 +329,25 @@ test("the mapped application and document share one Alchemy DurableObject", asyn
 			verifyEnvironment: () => true,
 			verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
 		},
-		target: alchemyTarget({
+		target: actorTarget({
 			targetId: "yard",
 			tenantId: "tenant",
 			stackName: "DocumentApp",
-			stage: "test",
+
 			programResourceId: "app",
 			sourceDigest: digest("a"),
 			inventoryEvidenceRef: "inventory:1",
-			resources: [
-				{
-					resourceId: "web",
-					resourceType: "Rivet.DurableObject",
-					providerId: "fixture-host",
-					providerAccountRef: "account",
-					productId: "actor",
-				},
-			],
+
+			resourceId: "web",
+
+			providerAccountRef: "account",
 		}),
-		financial: {
-			assess: (inventory) => ({ inventory }),
-			admit: async () => {
-				throw new Error("unexpected admission");
-			},
-			revalidate: () => true,
-			uncertain: () => {},
-		},
+		financial: previewFinancial(),
 	});
 	try {
-		const result = await provider.preview({
-			programId: "app",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "fixture-host",
-			driver: "external",
-			action: "apply",
-			stackName: "DocumentApp",
-		});
+		const result = await provider.preview(
+			previewProgram("DocumentApp", "app", "d"),
+		);
 		expect(result.changes).toBe(1);
 	} finally {
 		if (previous === undefined) delete process.env.ALCHEMY_HOME;

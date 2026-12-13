@@ -7,7 +7,6 @@ import {
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
 import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
@@ -24,6 +23,7 @@ import {
 	application,
 	multipleApplication,
 } from "./fixtures/cloudflare-scheduled-app.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 const webMain = fileURLToPath(
@@ -166,22 +166,7 @@ it("maps a static schedule to a Worker cron and invokes its declared Worker in w
 		expect(binding.verify(binding.claim)).toBe(false);
 		web.FQN = originalTargetFqn;
 		expect(binding.verify(binding.claim)).toBe(true);
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: webMain,
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
-		);
+		await bundleWorker(webMain, directory, "main.js");
 		const compatibility = tick.Props.compatibility;
 		simulator = createWorkerd({
 			compatibilityDate: compatibility.date,

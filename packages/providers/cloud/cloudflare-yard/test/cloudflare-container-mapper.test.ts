@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
@@ -22,13 +23,7 @@ const requirements = {
 const run = (definition: ReturnType<typeof bindle>) =>
 	Effect.runPromise(
 		mapBindleToAlchemy(definition, { container: mapper }, requirements).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 

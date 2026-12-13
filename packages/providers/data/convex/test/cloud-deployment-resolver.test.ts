@@ -16,6 +16,7 @@ import {
 import { type JsonValue, parseJsonObject } from "@hobo/core/json";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
 import { describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_HOSTING_COVERAGE,
@@ -29,7 +30,6 @@ import {
 	type ResolverMetricPoint,
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 const TOKEN = "convex-conformance-team-token";
 const scope = { teamId: "4242", projectId: "7777" };

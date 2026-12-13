@@ -1,13 +1,9 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createAwsBatchJobSubmitter,
 	inspectAwsBatchJobSubmitter,
 } from "../src/aws-batch-job.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const grant = {
 	queueName: "jobs",
@@ -32,18 +28,7 @@ function fixture(
 	fetch: typeof globalThis.fetch,
 	verify: () => boolean = () => true,
 ) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return createAwsBatchJobSubmitter({ grant, verify, layer });
 }
 

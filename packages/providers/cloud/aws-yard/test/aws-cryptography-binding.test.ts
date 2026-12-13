@@ -1,9 +1,4 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import type { CryptographyPort } from "@hobo/core/cryptography";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -14,6 +9,7 @@ import {
 	createAwsBindleApplication,
 } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const keyId = "12345678-1234-1234-1234-123456789012";
 const keyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
@@ -38,18 +34,7 @@ function port(
 	fetch: typeof globalThis.fetch,
 	verify: () => boolean = () => true,
 ) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return createAwsKmsCryptography({ grant, verify, layer });
 }
 it("binds only the genuine scoped key selected by the source", async () => {

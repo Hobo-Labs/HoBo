@@ -2301,6 +2301,13 @@ describe("materialize CLI and main build cache job", () => {
 		);
 		assert.match(recovery, /HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS/);
 		assert.match(recovery, /cap_sec=1140/);
+		assert.ok(
+			recovery.includes(
+				"steps.deps-materialize.outputs.deferred == 'true' && steps.deps-materialize.outputs.reason == 'ghcr-manifest-miss'",
+			),
+		);
+		assert.ok(recovery.includes("steps.install.outcome != 'success'"));
+		assert.ok(recovery.includes("--frozen-lockfile --prefer-offline"));
 	});
 
 	it("reports last stage when registry fetch exceeds budget", async () => {

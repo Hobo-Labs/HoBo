@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	hashAlchemyPriorState,
 } from "@hobo/iac-alchemy/provider";
@@ -30,6 +29,7 @@ import {
 	testOperation,
 	testStateOwnership,
 } from "./route-fixture.js";
+import { actorTarget } from "./support/preview-fixture.js";
 
 function fixture(directory: string) {
 	const main = join(directory, "app.js");
@@ -281,23 +281,18 @@ describe("Rivet source and dependency closure fence", () => {
 						requestId: requestId ?? "request",
 						operation: testOperation,
 					}),
-					target: alchemyTarget({
+					target: actorTarget({
 						targetId: "yard",
 						tenantId: "tenant",
 						stackName: "App",
-						stage: "test",
+
 						programResourceId: "app",
 						sourceDigest: f.source.sourceDigest,
 						inventoryEvidenceRef: "inventory:1",
-						resources: [
-							{
-								resourceId: "web",
-								resourceType: "Rivet.DurableObject",
-								providerId: "fixture-host",
-								providerAccountRef: "account",
-								productId: "actor",
-							},
-						],
+
+						resourceId: "web",
+
+						providerAccountRef: "account",
 					}),
 					composite: {
 						proofRef: "host:immutable-source",

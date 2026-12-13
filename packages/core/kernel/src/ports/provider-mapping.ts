@@ -48,6 +48,20 @@ export function matchPortFeatures(
 	return missing.length === 0 ? { kind: "full" } : { kind: "partial", missing };
 }
 
+export function featureMatcher(mapping: FeatureSet) {
+	const snapshot = { port: mapping.port, features: [...mapping.features] };
+	return Object.assign(
+		(request: PortRequest) => matchPortFeatures(snapshot, request),
+		{
+			acceptsFeatureReplay: (port: string, features: readonly string[]) =>
+				port === snapshot.port &&
+				features.length === snapshot.features.length &&
+				features.every((feature) => snapshot.features.includes(feature)) &&
+				snapshot.features.every((feature) => features.includes(feature)),
+		},
+	);
+}
+
 export function bindProviderCapabilities<Key extends string, Cost>(
 	classes: Readonly<Record<Key, Mapping>>,
 	keys: readonly Key[],
@@ -62,9 +76,7 @@ export function bindProviderCapabilities<Key extends string, Cost>(
 		byPort.set(mapping.port, mapping);
 		return {
 			port: mapping.port,
-			satisfies(request: PortRequest) {
-				return matchPortFeatures(mapping, request);
-			},
+			satisfies: featureMatcher(mapping),
 			estimateCost(_request: PortRequest) {
 				return estimateCost(key);
 			},
@@ -408,3 +420,21 @@ export function createResourceRealizer<ResourceClass extends string>(input: {
 	}
 	return { mergeOptions, realizeResourcePlan, realizeResourcePlans };
 }
+
+export {
+	type SlotCatalog,
+	slotProduct,
+	type YardBindingRow,
+	yardBindingRows,
+} from "./slot-product.js";
+export {
+	createYardEventFold,
+	type NormalizedYardEvent,
+	type YardSignal,
+} from "./yard-event-fold.js";
+
+export function isProviderImplementationId(id: string): boolean {
+	return /^[a-zA-Z0-9@][a-zA-Z0-9@._/-]*\/v[1-9][0-9]*$/u.test(id);
+}
+
+export type { DomainView, WireFields } from "./provider-wire.js";

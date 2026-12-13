@@ -28,8 +28,9 @@
  * `topic` slots stay empty.
  */
 
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
+import { capability } from "@hobo/core";
 import { isJsonObject, type JsonBag, type JsonObject } from "@hobo/core/json";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 /**
  * Forwards the caller's option bag to the parse boundary, dropping only keys
@@ -70,14 +71,12 @@ export interface DeploymentOptions {
 }
 
 /** A Deployment fronting a web capability — slot `web`, `web.hosted/v1`. */
-export function deployment(options?: DeploymentOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "kubernetes.deployment/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const deployment = slotProduct<DeploymentOptions>(
+	"web",
+	capability.web.hosted,
+	"kubernetes.deployment/v1",
+	present,
+);
 
 /**
  * The same Deployment product reached through the `service` slot as a
@@ -85,14 +84,12 @@ export function deployment(options?: DeploymentOptions): SlotBinding {
  * on `(profile, productId)`, so both coexist without colliding, and a workload
  * that needs a worker rather than a public origin matches only this one.
  */
-export function deploymentWorker(options?: DeploymentOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "kubernetes.deployment/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const deploymentWorker = slotProduct<DeploymentOptions>(
+	"service",
+	capability.service.worker,
+	"kubernetes.deployment/v1",
+	present,
+);
 
 export interface StatefulSetOptions extends DeploymentOptions {
 	readonly serviceName?: string;
@@ -105,24 +102,20 @@ export interface StatefulSetOptions extends DeploymentOptions {
  * identity and per-replica storage are what a workload picks it *for*, so it is
  * its own catalog row and selection chooses between them.
  */
-export function statefulSet(options?: StatefulSetOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "kubernetes.statefulset/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const statefulSet = slotProduct<StatefulSetOptions>(
+	"web",
+	capability.web.hosted,
+	"kubernetes.statefulset/v1",
+	present,
+);
 
 /** The same StatefulSet reached as a worker — `service.worker/v1`. */
-export function statefulSetWorker(options?: StatefulSetOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "kubernetes.statefulset/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const statefulSetWorker = slotProduct<StatefulSetOptions>(
+	"service",
+	capability.service.worker,
+	"kubernetes.statefulset/v1",
+	present,
+);
 
 export interface DaemonSetOptions extends DeploymentOptions {
 	readonly nodeSelector?: Readonly<Record<string, string>>;
@@ -133,14 +126,12 @@ export interface DaemonSetOptions extends DeploymentOptions {
  * is a real placement guarantee a log shipper or node agent needs, and no other
  * controller here provides it.
  */
-export function daemonSet(options?: DaemonSetOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "kubernetes.daemonset/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const daemonSet = slotProduct<DaemonSetOptions>(
+	"service",
+	capability.service.worker,
+	"kubernetes.daemonset/v1",
+	present,
+);
 
 /** Service types a workload can be fronted with. */
 export const SERVICE_TYPES = Object.freeze([
@@ -159,14 +150,12 @@ export interface ServiceOptions {
 }
 
 /** A Service — slot `api`, profile `api.http/v1`. */
-export function service(options?: ServiceOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "kubernetes.service/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const service = slotProduct<ServiceOptions>(
+	"api",
+	capability.api.http,
+	"kubernetes.service/v1",
+	present,
+);
 
 export interface IngressOptions {
 	readonly className?: string;
@@ -181,14 +170,12 @@ export interface IngressOptions {
  * capability: without a controller installed in the cluster an Ingress routes
  * nothing, which is why it sits beside `service()` rather than replacing it.
  */
-export function ingress(options?: IngressOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "kubernetes.ingress/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const ingress = slotProduct<IngressOptions>(
+	"api",
+	capability.api.http,
+	"kubernetes.ingress/v1",
+	present,
+);
 
 export interface JobOptions {
 	readonly image?: string;
@@ -199,14 +186,12 @@ export interface JobOptions {
 }
 
 /** A Job — slot `service`, profile `service.batch/v1`. */
-export function job(options?: JobOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.batch,
-		productId: "kubernetes.job/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const job = slotProduct<JobOptions>(
+	"service",
+	capability.service.batch,
+	"kubernetes.job/v1",
+	present,
+);
 
 export interface CronJobOptions {
 	readonly schedule?: string;
@@ -216,14 +201,12 @@ export interface CronJobOptions {
 }
 
 /** A CronJob — slot `service`, profile `service.scheduled/v1`. */
-export function cronJob(options?: CronJobOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.scheduled,
-		productId: "kubernetes.cronjob/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cronJob = slotProduct<CronJobOptions>(
+	"service",
+	capability.service.scheduled,
+	"kubernetes.cronjob/v1",
+	present,
+);
 
 export interface PersistentVolumeClaimOptions {
 	readonly storage?: string;
@@ -240,16 +223,12 @@ export interface PersistentVolumeClaimOptions {
  * for the general profile still matches, while one that needs S3 semantics
  * correctly does not.
  */
-export function persistentVolumeClaim(
-	options?: PersistentVolumeClaimOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.filesystem,
-		productId: "kubernetes.persistent-volume-claim/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const persistentVolumeClaim = slotProduct<PersistentVolumeClaimOptions>(
+	"bucket",
+	capability.bucket.filesystem,
+	"kubernetes.persistent-volume-claim/v1",
+	present,
+);
 
 export interface SecretOptions {
 	readonly type?: string;
@@ -273,11 +252,9 @@ export interface SecretOptions {
  * — creating a Secret would mean putting its contents in `desired`, and
  * `desired` is recorded.
  */
-export function secret(options?: SecretOptions): SlotBinding {
-	return slotBinding({
-		slot: "secretRef",
-		profile: capability.secretRef.runtimeProjection,
-		productId: "kubernetes.secret/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const secret = slotProduct<SecretOptions>(
+	"secretRef",
+	capability.secretRef.runtimeProjection,
+	"kubernetes.secret/v1",
+	present,
+);
