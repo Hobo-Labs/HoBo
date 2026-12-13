@@ -402,6 +402,11 @@
 			"why": "builds a job component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
+			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-notification-component-workerd.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "reads the notification WIT contract and resolves component tooling from the runtime WIT workspace"
+		},
+		{
 			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts",
 			"needs": [
 				"@hobo/iac-alchemy#build",
