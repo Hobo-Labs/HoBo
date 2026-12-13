@@ -110,28 +110,25 @@ describe("bounded WHATWG provider transport", () => {
 		expect(init?.redirect).toBe("manual");
 		expect(init && Object.hasOwn(init, "body")).toBe(false);
 	});
-	it.each([
-		0,
-		-1,
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		0.5,
-	])("refuses invalid bounds before invoking fetch: %s", async (value) => {
-		let calls = 0;
-		const transport = createBoundedFetchTransport({
-			fetchImpl: async () => {
-				calls++;
-				return new Response("");
-			},
-		});
-		await expect(
-			transport({ ...request, timeoutMs: value }),
-		).rejects.toMatchObject({ code: "TRANSPORT_TIMEOUT_EXCEEDED" });
-		await expect(
-			transport({ ...request, maxResponseBytes: value }),
-		).rejects.toMatchObject({ code: "TRANSPORT_BODY_TOO_LARGE" });
-		expect(calls).toBe(0);
-	});
+	it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 0.5])(
+		"refuses invalid bounds before invoking fetch: %s",
+		async (value) => {
+			let calls = 0;
+			const transport = createBoundedFetchTransport({
+				fetchImpl: async () => {
+					calls++;
+					return new Response("");
+				},
+			});
+			await expect(
+				transport({ ...request, timeoutMs: value }),
+			).rejects.toMatchObject({ code: "TRANSPORT_TIMEOUT_EXCEEDED" });
+			await expect(
+				transport({ ...request, maxResponseBytes: value }),
+			).rejects.toMatchObject({ code: "TRANSPORT_BODY_TOO_LARGE" });
+			expect(calls).toBe(0);
+		},
+	);
 	it("refuses invalid UTF-8 bytes instead of turning them into an approved replacement character", async () => {
 		let cancelled = false;
 		const transport = createBoundedFetchTransport({

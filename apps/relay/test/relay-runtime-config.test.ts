@@ -147,14 +147,25 @@ describe("parseRelayRuntimeConfig", () => {
 		expect(error.message).not.toContain("valkey-password");
 	});
 
-	it("rejects unknown fleet verdict settings instead of ignoring them", () => {
+	it("ignores the three retired fleet verdict settings at startup", () => {
+		expect(
+			parseRelayRuntimeConfig({
+				...entries,
+				HOBO_CI_FLEET_REPORTERS_JSON: "legacy content",
+				HOBO_CI_FLEET_VERDICT_SERVING: "on",
+				HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES: "120",
+			}),
+		).toEqual(parseRelayRuntimeConfig(entries));
+	});
+
+	it("rejects unknown fleet verdict settings", () => {
 		const error = errorOf(() =>
 			parseRelayRuntimeConfig({
 				...entries,
-				HOBO_CI_FLEET_VERDICT_SERVING: "on",
+				HOBO_CI_FLEET_VERDICT_UNKNOWN: "on",
 			}),
 		);
-		expect(error.keys).toEqual(["HOBO_CI_FLEET_VERDICT_SERVING"]);
+		expect(error.keys).toEqual(["HOBO_CI_FLEET_VERDICT_UNKNOWN"]);
 	});
 
 	it("treats an empty entry as unset", () => {

@@ -417,24 +417,22 @@ it("admits a fork PR under universal isolated consent even when GitHub omits its
 	expect(h.store.pendingJobs()).toMatchObject([{ isolatedRequired: true }]);
 });
 
-it.each([
-	"schedule",
-	"release",
-	"pull_request_target",
-	"workflow_call",
-])("admits any %s event without branch restrictions under universal consent", async (event) => {
-	const h = setup();
-	setIsolatedOnly(h);
-	h.api.original.event = event;
-	h.api.original.head_branch = "untrusted";
-	h.api.original.head_repository.id = 999;
-	h.relay.options.isolatedHost = { async launch() {}, async reconcile() {} };
-	const request = signed(queued());
-	expect(
-		await h.relay.webhook(request.body, request.signature, "workflow_job"),
-	).toBe("waiting-for-budget-or-capacity");
-	expect(h.store.pendingJobs()).toMatchObject([{ isolatedRequired: true }]);
-});
+it.each(["schedule", "release", "pull_request_target", "workflow_call"])(
+	"admits any %s event without branch restrictions under universal consent",
+	async (event) => {
+		const h = setup();
+		setIsolatedOnly(h);
+		h.api.original.event = event;
+		h.api.original.head_branch = "untrusted";
+		h.api.original.head_repository.id = 999;
+		h.relay.options.isolatedHost = { async launch() {}, async reconcile() {} };
+		const request = signed(queued());
+		expect(
+			await h.relay.webhook(request.body, request.signature, "workflow_job"),
+		).toBe("waiting-for-budget-or-capacity");
+		expect(h.store.pendingJobs()).toMatchObject([{ isolatedRequired: true }]);
+	},
+);
 
 it.each([
 	"no universal consent",
@@ -496,32 +494,30 @@ it.each([
 	expect(h.store.pendingJobs()).toEqual([]);
 });
 
-it.each([
-	"dispatching",
-	"dispatched",
-	"claiming",
-	"running",
-] as const)("force-stops %s sandbox leases through a recovery-only host", async (state) => {
-	const h = setup();
-	const lease = await reserve(h);
-	const store = sandboxRecoveryStore(h, lease, state, "ci.SandboxCreated");
-	const calls: Array<{ id: string; forceStop?: boolean }> = [];
-	const runtime = createHostedRelayRuntime({
-		store,
-		github: h.api,
-		identity: h.relay.options.identity,
-		webhookSecret: SECRET,
-		control: async () => undefined,
-		now: () => NOW,
-		isolatedRecoveryHost: {
-			async reconcile(id, forceStop) {
-				calls.push({ id, forceStop });
+it.each(["dispatching", "dispatched", "claiming", "running"] as const)(
+	"force-stops %s sandbox leases through a recovery-only host",
+	async (state) => {
+		const h = setup();
+		const lease = await reserve(h);
+		const store = sandboxRecoveryStore(h, lease, state, "ci.SandboxCreated");
+		const calls: Array<{ id: string; forceStop?: boolean }> = [];
+		const runtime = createHostedRelayRuntime({
+			store,
+			github: h.api,
+			identity: h.relay.options.identity,
+			webhookSecret: SECRET,
+			control: async () => undefined,
+			now: () => NOW,
+			isolatedRecoveryHost: {
+				async reconcile(id, forceStop) {
+					calls.push({ id, forceStop });
+				},
 			},
-		},
-	});
-	await runtime.tick();
-	expect(calls).toEqual([{ id: lease.id, forceStop: true }]);
-});
+		});
+		await runtime.tick();
+		expect(calls).toEqual([{ id: lease.id, forceStop: true }]);
+	},
+);
 
 it("does not accelerate recovery of an in-flight workflow bridge", async () => {
 	const h = setup();
@@ -587,34 +583,37 @@ it.each([
 	["dispatching", "ci.DispatchRequested"],
 	["dispatched", "ci.SandboxCreated"],
 	["claiming", "ci.RunnerClaimed"],
-])("recovers abandoned sandbox %s only after the function deadline", async (state, event) => {
-	const h = setup();
-	const lease = await reserve(h);
-	const store = sandboxRecoveryStore(h, lease, state, event);
-	let now = new Date(Date.parse(NOW) + 800_000).toISOString();
-	const reconciliations: Array<{ id: string; forceStop?: boolean }> = [];
-	const runtime = createHostedRelayRuntime({
-		store,
-		github: h.api,
-		identity: h.relay.options.identity,
-		webhookSecret: SECRET,
-		control: async () => undefined,
-		now: () => now,
-		isolatedHost: {
-			async launch() {},
-			async reconcile(id, forceStop) {
-				reconciliations.push({ id, forceStop });
+])(
+	"recovers abandoned sandbox %s only after the function deadline",
+	async (state, event) => {
+		const h = setup();
+		const lease = await reserve(h);
+		const store = sandboxRecoveryStore(h, lease, state, event);
+		let now = new Date(Date.parse(NOW) + 800_000).toISOString();
+		const reconciliations: Array<{ id: string; forceStop?: boolean }> = [];
+		const runtime = createHostedRelayRuntime({
+			store,
+			github: h.api,
+			identity: h.relay.options.identity,
+			webhookSecret: SECRET,
+			control: async () => undefined,
+			now: () => now,
+			isolatedHost: {
+				async launch() {},
+				async reconcile(id, forceStop) {
+					reconciliations.push({ id, forceStop });
+				},
 			},
-		},
-	});
-	await runtime.tick();
-	expect((await store.get(lease.id))?.state).toBe(state);
-	expect(reconciliations.some((item) => item.forceStop)).toBe(false);
-	now = new Date(Date.parse(NOW) + 1_021_000).toISOString();
-	await runtime.tick();
-	expect((await store.get(lease.id))?.state).toBe("uncertain");
-	expect(reconciliations.at(-1)).toEqual({ id: lease.id, forceStop: true });
-});
+		});
+		await runtime.tick();
+		expect((await store.get(lease.id))?.state).toBe(state);
+		expect(reconciliations.some((item) => item.forceStop)).toBe(false);
+		now = new Date(Date.parse(NOW) + 1_021_000).toISOString();
+		await runtime.tick();
+		expect((await store.get(lease.id))?.state).toBe("uncertain");
+		expect(reconciliations.at(-1)).toEqual({ id: lease.id, forceStop: true });
+	},
+);
 it("attributes delayed job completion to the job's own attempt after a rerun starts", async () => {
 	const h = setup();
 	h.api.original.run_attempt = 2;
@@ -1484,29 +1483,30 @@ it("launches reserved trunk leases before pull-request leases", async () => {
 	);
 });
 
-it.each([
-	0, 1,
-])("rechecks the pinned offer expiry at preflight with a %i ns amendment", async (amendment) => {
-	const h = setup();
-	const lease = await reserve(h);
-	const revised = clone(ConfigurationSchema, h.configuration);
-	const selected = revised.accounts[0]?.offers.find(
-		(offer) => offer.id === lease.offerId,
-	);
-	if (!selected) throw new Error("missing reserved offer");
-	const millis = new Date(Date.parse(selected.validUntil))
-		.toISOString()
-		.slice(0, -1);
-	selected.validUntil = `${millis}${String(amendment).padStart(6, "0")}Z`;
-	h.clock.now = new Date(Date.parse(NOW) + 1000).toISOString();
-	selected.observedAt = h.clock.now;
-	h.store.configure(revised, 1, h.clock.now);
-	await h.relay.dispatchPending();
-	expect(h.store.get(lease.id)?.state).toBe(
-		amendment ? "cancelled" : "dispatched",
-	);
-	expect(h.api.dispatches).toBe(amendment ? 0 : 1);
-	expect(
-		h.store.pendingJobs().filter((entry) => entry.id === lease.jobId),
-	).toHaveLength(amendment ? 1 : 0);
-});
+it.each([0, 1])(
+	"rechecks the pinned offer expiry at preflight with a %i ns amendment",
+	async (amendment) => {
+		const h = setup();
+		const lease = await reserve(h);
+		const revised = clone(ConfigurationSchema, h.configuration);
+		const selected = revised.accounts[0]?.offers.find(
+			(offer) => offer.id === lease.offerId,
+		);
+		if (!selected) throw new Error("missing reserved offer");
+		const millis = new Date(Date.parse(selected.validUntil))
+			.toISOString()
+			.slice(0, -1);
+		selected.validUntil = `${millis}${String(amendment).padStart(6, "0")}Z`;
+		h.clock.now = new Date(Date.parse(NOW) + 1000).toISOString();
+		selected.observedAt = h.clock.now;
+		h.store.configure(revised, 1, h.clock.now);
+		await h.relay.dispatchPending();
+		expect(h.store.get(lease.id)?.state).toBe(
+			amendment ? "cancelled" : "dispatched",
+		);
+		expect(h.api.dispatches).toBe(amendment ? 0 : 1);
+		expect(
+			h.store.pendingJobs().filter((entry) => entry.id === lease.jobId),
+		).toHaveLength(amendment ? 1 : 0);
+	},
+);

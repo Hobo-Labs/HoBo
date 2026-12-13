@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -7,6 +8,10 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 // SPEC: a host waits a fixed time (30 seconds in Claude Code) for hobo-mcp
 // to answer `initialize`, and gives up on the server for the session if it
@@ -134,8 +139,9 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		const child = spawn(
 			process.execPath,
 			[
+				"--experimental-transform-types",
 				"--import",
-				"tsx",
+				TS_SOURCE_LOADER,
 				"--import",
 				"./test/support/hold-mcp-serve.mjs",
 				"src/bin/hobo-mcp.ts",
@@ -218,7 +224,12 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		// with nothing behind it until the host closed it.
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", "src/bin/hobo-mcp.ts"],
+			[
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
+				"src/bin/hobo-mcp.ts",
+			],
 			{
 				cwd: packageDir,
 				stdio: ["pipe", "pipe", "pipe"],

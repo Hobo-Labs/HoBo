@@ -313,26 +313,26 @@ describe("ambient defaults", () => {
 });
 
 describe("holding the process open", () => {
-	it.each([
-		"SIGINT",
-		"SIGTERM",
-	] as const)("stops on %s and reports it stopped", async (signal) => {
-		const command = createServeControlCommand({
-			hoboHome: home(),
-			env: {},
-			port: 0,
-			log: () => {},
-		});
-		const running = command.run({
-			args: ["control"],
-			flags: {},
-		} as never);
-		await new Promise((resolve) => setImmediate(resolve));
-		process.emit(signal as never);
-		const result = await running;
-		expect(result.ok).toBe(true);
-		expect(String(result.message)).toContain("stopped");
-	});
+	it.each(["SIGINT", "SIGTERM"] as const)(
+		"stops on %s and reports it stopped",
+		async (signal) => {
+			const command = createServeControlCommand({
+				hoboHome: home(),
+				env: {},
+				port: 0,
+				log: () => {},
+			});
+			const running = command.run({
+				args: ["control"],
+				flags: {},
+			} as never);
+			await new Promise((resolve) => setImmediate(resolve));
+			process.emit(signal as never);
+			const result = await running;
+			expect(result.ok).toBe(true);
+			expect(String(result.message)).toContain("stopped");
+		},
+	);
 
 	it("still reports the url it had been serving", async () => {
 		const command = createServeControlCommand({

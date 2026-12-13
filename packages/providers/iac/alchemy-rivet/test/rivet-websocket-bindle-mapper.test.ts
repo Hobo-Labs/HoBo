@@ -1,3 +1,7 @@
+import { createSecretKey } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	DurableObjectResource,
 	Namespace,
@@ -288,6 +292,7 @@ it("rechecks the binding before an already-created mapping effect runs", async (
 		entrypoint,
 		dependencyDeclarations: {},
 		dependencies: {},
+		bindingDependencies: {},
 	});
 	verifyBinding.mockReturnValue(false);
 	await expect(
@@ -337,69 +342,69 @@ it("rejects an accessor-backed replay policy without invoking it", () => {
 	expect(getter).not.toHaveBeenCalled();
 });
 
-it.each([
-	false,
-	true,
-])("accounts for pool resources; namespace type allowed: %s", async (allowed) => {
-	const { definition, mapper } = setup(
-		true,
-		allowed
-			? ["Rivet.DurableObject", "Rivet.Namespace"]
-			: ["Rivet.DurableObject"],
-	);
-	const mapped = mapBindleToAlchemy(
-		definition,
-		{ websocket: mapper },
-		{ assessRequirements: () => ({ status: "supported" }) },
-	);
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource, Namespace]),
-	).pipe(
-		Layer.provide(
-			Layer.merge(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "websocket",
-							pool: "pool",
-							endpoint: "https://example.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-				Provider.succeed(Namespace, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "test",
-							endpoint: "https://example.test",
-							createdAt: 0,
-						}),
-					delete: () => Effect.void,
+it.each([false, true])(
+	"accounts for pool resources; namespace type allowed: %s",
+	async (allowed) => {
+		const { definition, mapper } = setup(
+			true,
+			allowed
+				? ["Rivet.DurableObject", "Rivet.Namespace"]
+				: ["Rivet.DurableObject"],
+		);
+		const mapped = mapBindleToAlchemy(
+			definition,
+			{ websocket: mapper },
+			{ assessRequirements: () => ({ status: "supported" }) },
+		);
+		const providers = Layer.effect(
+			Providers,
+			Provider.collection([DurableObjectResource, Namespace]),
+		).pipe(
+			Layer.provide(
+				Layer.merge(
+					Provider.succeed(DurableObjectResource, {
+						reconcile: () =>
+							Effect.succeed({
+								name: "websocket",
+								pool: "pool",
+								endpoint: "https://example.test",
+								namespace: "test",
+								token: undefined,
+							}),
+						delete: () => Effect.void,
+					}),
+					Provider.succeed(Namespace, {
+						reconcile: () =>
+							Effect.succeed({
+								name: "test",
+								endpoint: "https://example.test",
+								createdAt: 0,
+							}),
+						delete: () => Effect.void,
+					}),
+				),
+			),
+		);
+		const execution = Effect.runPromise(
+			Effect.provide(mapped, providers).pipe(
+				Effect.provideService(StackContext, {
+					name: "App",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
 				}),
 			),
-		),
-	);
-	const execution = Effect.runPromise(
-		Effect.provide(mapped, providers).pipe(
-			Effect.provideService(StackContext, {
-				name: "App",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
-		),
-	);
-	if (!allowed)
-		return expect(execution).rejects.toThrow("PRIMITIVE_UNSUPPORTED");
-	const result = await execution;
-	expect(result.resources.map((resource) => resource.Type).sort()).toEqual([
-		"Rivet.DurableObject",
-		"Rivet.Namespace",
-	]);
-});
+		);
+		if (!allowed)
+			return expect(execution).rejects.toThrow("PRIMITIVE_UNSUPPORTED");
+		const result = await execution;
+		expect(result.resources.map((resource) => resource.Type).sort()).toEqual([
+			"Rivet.DurableObject",
+			"Rivet.Namespace",
+		]);
+	},
+);
 
 it("requires pricing coverage for an additional native pool resource", async () => {
 	const { definition, mapper } = setup(true, [
@@ -703,8 +708,3 @@ it("maps the SDK declaration to an actual native Alchemy DurableObject", async (
 		false,
 	);
 });
-
-import { createSecretKey } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";

@@ -5,20 +5,9 @@ import {
   updateAdminProfile,
 } from "../src/admin/elements/settings/adminProfile";
 
-const tinyJpegWithTrailing =
-  `data:image/jpeg;base64,${Buffer.from([
-    255,
-    216,
-    255,
-    219,
-    0,
-    67,
-    0,
-    255,
-    217,
-    0,
-    0,
-  ]).toString("base64")}`;
+const tinyJpegWithTrailing = `data:image/jpeg;base64,${Buffer.from([
+  255, 216, 255, 219, 0, 67, 0, 255, 217, 0, 0,
+]).toString("base64")}`;
 
 function jpegDataUrl(byteLength: number) {
   const start = Buffer.from([255, 216, 255, 219, 0, 67, 0]);

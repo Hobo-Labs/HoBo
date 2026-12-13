@@ -667,13 +667,17 @@ export function createRivetBindleMessagingMappers<
 							entrypoint: application.application.http.entrypoint,
 							dependencyDeclarations,
 							dependencies,
+							bindingDependencies: {},
 						})
 						.pipe(
-							Effect.map((mapped) => ({
-								primary: mapped.primary,
-								resources: mapped.resources,
-								boundDependencies: [],
-							})),
+							Effect.flatMap((mapped) => {
+								if (!mapped.primary) return invalid();
+								return Effect.succeed({
+									primary: mapped.primary,
+									resources: mapped.resources,
+									boundDependencies: [] as const,
+								});
+							}),
 						);
 				}
 				const declaration: PrimitiveDeclaration = {
@@ -694,11 +698,14 @@ export function createRivetBindleMessagingMappers<
 						dependencies: {},
 					})
 					.pipe(
-						Effect.map((mapped) => ({
-							primary: mapped.primary,
-							resources: mapped.resources,
-							boundDependencies: [],
-						})),
+						Effect.flatMap((mapped) => {
+							if (!mapped.primary) return invalid();
+							return Effect.succeed({
+								primary: mapped.primary,
+								resources: mapped.resources,
+								boundDependencies: [] as const,
+							});
+						}),
 					);
 			},
 		});

@@ -188,6 +188,7 @@ export {
 	canonicalPlanJson,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
+	type FinancialRoutingDisclosure,
 	hashDeploymentPlan,
 	type MatchDecided,
 	type Negotiation,
@@ -346,6 +347,7 @@ export {
 	type ResourceDefinition,
 	registerProviderFact,
 	registryCatalogProjection,
+	resourceDefinitionRevisionFacts,
 } from "./registry/catalog.js";
 export {
 	profileCatalogHash,

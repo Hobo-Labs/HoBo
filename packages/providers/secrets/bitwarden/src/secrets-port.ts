@@ -47,19 +47,32 @@ export function createBitwardenSecretsPort(options: {
 		}
 	}
 
-	async function find(name: string): Promise<BitwardenSecret | undefined> {
+	function createdAt(secret: BitwardenSecret): number {
+		const at = Date.parse(String(secret.creationDate ?? secret.revisionDate));
+		if (Number.isNaN(at))
+			throw new BitwardenError("read secret", "invalid-response");
+		return at;
+	}
+
+	async function named(name: string): Promise<BitwardenSecret[]> {
 		const key = parseBitwardenSecretName(name);
 		const { data } = await call("list secrets", () =>
 			client.secrets().list(binding.organizationId),
 		);
+		const found: BitwardenSecret[] = [];
 		for (const candidate of data.filter((secret) => secret.key === key)) {
 			const secret = await call("read secret", () =>
 				client.secrets().get(candidate.id),
 			);
-			// A key can repeat across projects; only the bound project counts.
-			if (secret.projectId === binding.projectId) return secret;
+			if (secret.projectId === binding.projectId) found.push(secret);
 		}
-		return undefined;
+		return found.sort(
+			(a, b) => createdAt(a) - createdAt(b) || a.id.localeCompare(b.id),
+		);
+	}
+
+	async function find(name: string): Promise<BitwardenSecret | undefined> {
+		return (await named(name))[0];
 	}
 
 	async function access(name: string): Promise<SecretsAccessResult> {
@@ -130,6 +143,22 @@ export function createBitwardenSecretsPort(options: {
 		async listVersions(name) {
 			const secret = await find(name);
 			return Object.freeze(secret ? [versionOf(secret)] : []);
+		},
+		async createOnly(name, value) {
+			const key = parseBitwardenSecretName(name);
+			if ((await find(key)) !== undefined) return { created: false };
+			const created = await call("create secret", () =>
+				client
+					.secrets()
+					.create(binding.organizationId, key, value, "", [binding.projectId]),
+			);
+			const winner = await find(key);
+			if (winner === undefined)
+				throw new BitwardenError("create secret", "invalid-response");
+			if (winner.id === created.id)
+				return { created: true, versionId: versionOf(created) };
+			await call("delete secret", () => client.secrets().delete([created.id]));
+			return { created: false };
 		},
 	};
 }

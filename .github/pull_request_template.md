@@ -23,7 +23,7 @@
 - [ ] `npm run docs:links`
 - [ ] `npm run docs:coverage`
 - [ ] `npm run docs:freshness`
-- [ ] `node --import tsx scripts/checks/sdk-contracts.ts`
+- [ ] `node scripts/checks/sdk-contracts.ts`
 
 ## Notes / limitations
 

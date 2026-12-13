@@ -230,6 +230,11 @@ describe("the declaration and the platform configuration agree", () => {
 });
 
 describe("the declared settings and the deployed code agree", () => {
+	const retired = [
+		"HOBO_CI_FLEET_REPORTERS_JSON",
+		"HOBO_CI_FLEET_VERDICT_SERVING",
+		"HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES",
+	];
 	// Every HOBO_CI_* and CRON_SECRET name the deployed code mentions: the
 	// sources the queue and HTTP entries reach through their imports.
 	const SETTING =
@@ -262,16 +267,14 @@ describe("the declared settings and the deployed code agree", () => {
 		);
 	});
 
-	it("declares exactly the settings the deployed code reads", () => {
-		expect(Object.keys(relayConfig.fields).sort()).toEqual([...read].sort());
+	it("declares exactly the active settings mentioned by the deployed code", () => {
+		expect([...read].sort()).toEqual(
+			[...Object.keys(relayConfig.fields), ...retired].sort(),
+		);
 	});
 
 	it("declares none of the retired keys", () => {
-		for (const name of [
-			"HOBO_CI_FLEET_REPORTERS_JSON",
-			"HOBO_CI_FLEET_VERDICT_SERVING",
-			"HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES",
-		])
+		for (const name of retired)
 			expect(Object.keys(relayConfig.fields)).not.toContain(name);
 	});
 

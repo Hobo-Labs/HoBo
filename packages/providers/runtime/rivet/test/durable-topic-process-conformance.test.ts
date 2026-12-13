@@ -190,46 +190,13 @@ it("retains dead-letter capacity reservations across real actor process replacem
 it("runs generic bus cases across real SQLite actor process termination", {
 	timeout: 180_000,
 }, async () => {
-	const supported = new Set([
-		"group-isolation",
-		"restart",
-		"ack-before-commit-uncertainty",
-		"ack-after-commit-uncertainty",
-		"lease-expiry",
-		"lease-receipt-replay",
-		"dead-letter",
-		"compaction",
-		"transport-throw-after-commit",
-		"transport-disconnect-after-commit",
-		"receipt-revocation",
-		"receipt-capacity",
-		"receipt-unavailable",
-		"revoked-receipt-privacy",
-		"expiry-boundary",
-		"pending-conflict",
-		"failover",
-		"operation-replay",
-		"concurrent-operations",
-		"concurrent-claims",
-		"ack-expiry-race",
-		"compact-publish-race",
-		"compact-earliest-race",
-		"compact-latest-race",
-		"detached-requests",
-		"fingerprint-fields",
-		"tenant-isolation",
-		"audit-pagination",
-		"audit-retention",
-		"topic-capacity",
-		"bounds",
-	]);
 	const results = [];
 	for (const name of DURABLE_MESSAGING_CONFORMANCE_CASES) {
 		const report = await runRivetMessagingConformance(
 			async () => {
-				if (!supported.has(name))
-					throw new Error("fixture control or profile unavailable");
-				return createProcessBusConformanceHost();
+				return createProcessBusConformanceHost({
+					shortNames: name === "operation-id-limit",
+				});
 			},
 			{ case: name, caseTimeoutMs: 30_000 },
 		);
@@ -242,16 +209,9 @@ it("runs generic bus cases across real SQLite actor process termination", {
 	}
 	console.log("Process bus generic conformance:", JSON.stringify(results));
 	expect(results).toHaveLength(DURABLE_MESSAGING_CONFORMANCE_CASES.length);
-	expect(results.filter((result) => result.status === "fail")).toEqual([]);
-	expect(
-		results
-			.filter((result) => result.status === "pass")
-			.map(({ name }) => name),
-	).toEqual(
-		DURABLE_MESSAGING_CONFORMANCE_CASES.filter((name) => supported.has(name)),
-	);
-	expect(results.filter((result) => result.status === "unknown")).toHaveLength(
-		DURABLE_MESSAGING_CONFORMANCE_CASES.length - supported.size,
+	expect(results.filter((result) => result.status !== "pass")).toEqual([]);
+	expect(results.map(({ name }) => name)).toEqual(
+		DURABLE_MESSAGING_CONFORMANCE_CASES,
 	);
 });
 

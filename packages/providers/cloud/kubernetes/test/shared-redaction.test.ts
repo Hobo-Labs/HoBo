@@ -81,7 +81,10 @@ describe("against the redactor it replaced", () => {
 	it.each([
 		["Bearer abcd\u0007SECRCTL3 ok", "SECRCTL3"],
 		["token=abcd\u0000SECRCTL2tail", "SECRCTL2"],
-	])("reads a credential on through a control character: %j", (text, marker) => {
-		expect(redactClusterText(text, LONG)).not.toContain(marker);
-	});
+	])(
+		"reads a credential on through a control character: %j",
+		(text, marker) => {
+			expect(redactClusterText(text, LONG)).not.toContain(marker);
+		},
+	);
 });

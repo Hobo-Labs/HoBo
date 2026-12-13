@@ -171,29 +171,26 @@ describe("budget-aware dispatch properties", () => {
 	});
 
 	it("does not authorize a positive paid charge against a zero budget", () => {
-		fc.assert(
-			fc.property(fc.integer({ min: 1, max: 4 }), (multiple) => {
-				const price = multiple * 1e-13;
-				const input = oneProvider(price, 0, 0);
-				const result = decideDispatch({
-					...input,
-					category: "runner",
-					dispatchId: "positive-charge",
-					units: 1,
-				});
-				const ledger = createReservationLedger(input.ledgerView);
-				const reserved = ledger.reserve({
-					providerId: "p",
-					dimension: DIMENSION,
-					reservationId: "positive-charge",
-					units: 1,
-					expectedSeq: 0,
-				});
-				expect(result.ok, `positive unit price=${price}`).toBe(false);
-				expect(reserved.ok, `positive unit price=${price}`).toBe(false);
-			}),
-			CHECK,
-		);
+		for (const multiple of [1, 2, 3, 4]) {
+			const price = multiple * 1e-13;
+			const input = oneProvider(price, 0, 0);
+			const result = decideDispatch({
+				...input,
+				category: "runner",
+				dispatchId: "positive-charge",
+				units: 1,
+			});
+			const ledger = createReservationLedger(input.ledgerView);
+			const reserved = ledger.reserve({
+				providerId: "p",
+				dimension: DIMENSION,
+				reservationId: "positive-charge",
+				units: 1,
+				expectedSeq: 0,
+			});
+			expect(result.ok, `positive unit price=${price}`).toBe(false);
+			expect(reserved.ok, `positive unit price=${price}`).toBe(false);
+		}
 	});
 
 	it("matches integer decimal arithmetic for very small paid charges", () => {

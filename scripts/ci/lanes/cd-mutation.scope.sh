@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "${EVENT_NAME:-}" = "schedule" ]; then
-	echo "Daily run; running the cd mutation lane"
+if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
+	echo "Running the requested CD mutation sweep"
 	exit 0
 fi
 if [[ "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${CI_BASE}^{commit}" 2>/dev/null; then

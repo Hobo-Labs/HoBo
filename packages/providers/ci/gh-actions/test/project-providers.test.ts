@@ -126,8 +126,9 @@ describe("shipped provider schema", () => {
 
 	it("is a oneOf of nine closed kind-specific shapes", () => {
 		const schema = ciProjectProvidersJsonSchema();
-		expect(schema.oneOf).toHaveLength(KINDS.length);
-		for (const entry of schema.oneOf ?? []) {
+		const provider = schema.$defs?.Provider;
+		expect(provider?.oneOf).toHaveLength(KINDS.length);
+		for (const entry of provider?.oneOf ?? []) {
 			const name = String(entry.$ref).replace("#/$defs/", "");
 			expect(schema.$defs?.[name]).toMatchObject({
 				type: "object",
@@ -148,13 +149,14 @@ describe("shipped provider schema", () => {
 });
 
 describe("closed provider shapes", () => {
-	it.each(
-		KINDS.filter((kind) => kind !== "vercel"),
-	)("keeps the existing five-field %s provider valid", (kind) => {
-		expect(CiProjectProviderSchema.safeParse(provider(kind)).success).toBe(
-			true,
-		);
-	});
+	it.each(KINDS.filter((kind) => kind !== "vercel"))(
+		"keeps the existing five-field %s provider valid",
+		(kind) => {
+			expect(CiProjectProviderSchema.safeParse(provider(kind)).success).toBe(
+				true,
+			);
+		},
+	);
 
 	it.each(
 		KINDS.flatMap((kind) =>
@@ -258,16 +260,19 @@ describe("closed provider shapes", () => {
 		"agent37-ubuntu@",
 		"agent37-ubuntu@1.2",
 		"agent37-ubuntu@0",
-	])("requires an immutable numeric Agent37 template revision: %s", (template) => {
-		const parsed = CiAgent37ProviderSchema.parse(
-			agent37Provider("valid", "desired-policy-agent37"),
-		);
-		const input = { ...parsed, pool: { ...parsed.pool, template } };
-		expect(CiProjectProviderSchema.safeParse(input).success).toBe(false);
-		expect(() => parseCiProjectConfig(project([input]))).toThrow(
-			"invalid CI project configuration",
-		);
-	});
+	])(
+		"requires an immutable numeric Agent37 template revision: %s",
+		(template) => {
+			const parsed = CiAgent37ProviderSchema.parse(
+				agent37Provider("valid", "desired-policy-agent37"),
+			);
+			const input = { ...parsed, pool: { ...parsed.pool, template } };
+			expect(CiProjectProviderSchema.safeParse(input).success).toBe(false);
+			expect(() => parseCiProjectConfig(project([input]))).toThrow(
+				"invalid CI project configuration",
+			);
+		},
+	);
 
 	it.each([
 		"desired-policy-agent37-non-us-default",
@@ -280,13 +285,16 @@ describe("closed provider shapes", () => {
 		"desired-policy-agent37-network-bare-wildcard",
 		"desired-policy-agent37-network-public-suffix",
 		"desired-policy-agent37-memory-ceiling",
-	])("rejects shared Agent37 fixture %s through Zod and project parsing", (name) => {
-		const input = agent37Provider("invalid", name);
-		expect(CiProjectProviderSchema.safeParse(input).success).toBe(false);
-		expect(() => parseCiProjectConfig(project([input]))).toThrow(
-			"invalid CI project configuration",
-		);
-	});
+	])(
+		"rejects shared Agent37 fixture %s through Zod and project parsing",
+		(name) => {
+			const input = agent37Provider("invalid", name);
+			expect(CiProjectProviderSchema.safeParse(input).success).toBe(false);
+			expect(() => parseCiProjectConfig(project([input]))).toThrow(
+				"invalid CI project configuration",
+			);
+		},
+	);
 
 	it.each([
 		"",
@@ -296,16 +304,19 @@ describe("closed provider shapes", () => {
 		"bad_name.example.com",
 		"*.*.example.com",
 		"https://github.com",
-	])("rejects invalid Agent37 network entry %j in authored configuration", (entry) => {
-		const parsed = CiAgent37ProviderSchema.parse(
-			agent37Provider("valid", "desired-policy-agent37"),
-		);
-		const input = {
-			...parsed,
-			pool: { ...parsed.pool, network: { allow: [entry] } },
-		};
-		expect(CiProjectProviderSchema.safeParse(input).success).toBe(false);
-	});
+	])(
+		"rejects invalid Agent37 network entry %j in authored configuration",
+		(entry) => {
+			const parsed = CiAgent37ProviderSchema.parse(
+				agent37Provider("valid", "desired-policy-agent37"),
+			);
+			const input = {
+				...parsed,
+				pool: { ...parsed.pool, network: { allow: [entry] } },
+			};
+			expect(CiProjectProviderSchema.safeParse(input).success).toBe(false);
+		},
+	);
 
 	it("enforces unique Agent37 labels and explicit free-tier opt-in", () => {
 		const parsed = CiAgent37ProviderSchema.parse(

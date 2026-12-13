@@ -20,17 +20,19 @@ function corpus(kind: "valid" | "invalid") {
 }
 
 describe("parseInfisicalBinding", () => {
-	it.each(corpus("valid"))("accepts the CUE-valid fixture $name", ({
-		value,
-	}) => {
-		expect(() => parseInfisicalBinding(value)).not.toThrow();
-	});
+	it.each(corpus("valid"))(
+		"accepts the CUE-valid fixture $name",
+		({ value }) => {
+			expect(() => parseInfisicalBinding(value)).not.toThrow();
+		},
+	);
 
-	it.each(corpus("invalid"))("refuses the CUE-invalid fixture $name", ({
-		value,
-	}) => {
-		expect(() => parseInfisicalBinding(value)).toThrow(/invalid-input/u);
-	});
+	it.each(corpus("invalid"))(
+		"refuses the CUE-invalid fixture $name",
+		({ value }) => {
+			expect(() => parseInfisicalBinding(value)).toThrow(/invalid-input/u);
+		},
+	);
 
 	it("defaults to Infisical Cloud and the root folder", () => {
 		expect(

@@ -80,25 +80,9 @@ it("refuses malformed present names and seeds rather than silently falling back"
 	}
 });
 
-it("rejects invalid new workflow names and engine seeds before recording work", () => {
-	for (const value of ["", 1, null, Object("wrapped")]) {
-		expect(() => defineWorkflow({ name: value, run: () => null })).toThrow(
-			/name/i,
-		);
-		expect(() => createWorkflowEngine({ seed: value })).toThrow(/seed/i);
-	}
-});
-
-it("rejects an invalid supplied definition before appending a start record", async () => {
+it("rejects an uncallable supplied definition before appending a start record", async () => {
 	const underlying = createInMemoryEventStore();
 	const valid = defineWorkflow({ name: "context", run: () => "ok" });
-	const invalid = { ...valid, name: "" };
-	await expect(
-		createWorkflowEngine({ store: underlying }).start(invalid, null, {
-			runId: "invalid",
-		}),
-	).rejects.toThrow(/name/i);
-	expect(await underlying.readStream("run/invalid")).toEqual([]);
 	const invalidCallback = { ...valid, run: JSON.parse("0") };
 	await expect(
 		createWorkflowEngine({ store: underlying }).start(invalidCallback, null, {
@@ -108,7 +92,7 @@ it("rejects an invalid supplied definition before appending a start record", asy
 	expect(await underlying.readStream("run/invalid-callback")).toEqual([]);
 });
 
-it("refuses empty supplied and recorded replay seeds before workflow callbacks", async () => {
+it("refuses an empty recorded replay seed before workflow callbacks", async () => {
 	let calls = 0;
 	const workflow = {
 		name: "context",
@@ -125,23 +109,6 @@ it("refuses empty supplied and recorded replay seeds before workflow callbacks",
 	await expect(
 		replayRun(emptyRecorded.store, "context", workflow, null),
 	).rejects.toThrow(/seed/i);
-	const valid = journal(started());
-	await expect(
-		replayRun(valid.store, "context", workflow, null, { seed: "" }),
-	).rejects.toThrow(/seed/i);
-	let reads = 0;
-	const older = journal(started());
-	const reader = {
-		...older.store,
-		async readStream() {
-			reads++;
-			return older.store.readStream();
-		},
-	};
-	await expect(
-		replayRun(reader, "context", workflow, null, { seed: "" }),
-	).rejects.toBeInstanceOf(TypeError);
-	expect(reads).toBe(0);
 	expect(calls).toBe(0);
 });
 

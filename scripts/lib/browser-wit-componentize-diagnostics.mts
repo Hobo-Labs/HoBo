@@ -34,9 +34,7 @@ export async function resolvePreview2ShimFromComponentizeRoot(
 		try {
 			entry = resolve();
 			break;
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	if (!entry) {
 		return null;

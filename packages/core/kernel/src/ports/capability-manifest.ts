@@ -23,7 +23,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { isJsonObject, type JsonObject, type JsonValue } from "../json.js";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "../json.js";
 
 export const MANIFEST_SCHEMA = "hobo.capability-manifest/v1";
 export const CAPABILITIES_SCHEMA = "hobo.capabilities/v1";
@@ -66,6 +71,30 @@ export function digestRef(seed: string): string {
 	return stableDigest({ seed });
 }
 
+export interface ProviderTerms {
+	readonly url: string;
+	readonly reviewedOn: string;
+}
+
+export function parseProviderTerms(
+	value: JsonValue | undefined,
+): ProviderTerms | undefined {
+	if (!isJsonObject(value)) return undefined;
+	const { url, reviewedOn } = value;
+	if (!isJsonString(url) || !/^https:\/\/[^\s]+$/u.test(url)) return undefined;
+	const parsed = URL.parse(url);
+	if (!parsed?.hostname || parsed.username || parsed.password) return undefined;
+	if (!isJsonString(reviewedOn) || !/^\d{4}-\d{2}-\d{2}$/u.test(reviewedOn))
+		return undefined;
+	const date = new Date(`${reviewedOn}T00:00:00.000Z`);
+	if (
+		!Number.isFinite(date.getTime()) ||
+		date.toISOString().slice(0, 10) !== reviewedOn
+	)
+		return undefined;
+	return Object.freeze({ url: parsed.href, reviewedOn });
+}
+
 export interface PublishedManifestParseResult {
 	ok: boolean;
 	errors: string[];
@@ -73,6 +102,7 @@ export interface PublishedManifestParseResult {
 	capabilities: JsonObject;
 	auth: JsonObject;
 	cost: JsonObject;
+	terms?: ProviderTerms;
 }
 
 /**
@@ -117,5 +147,18 @@ export function parsePublishedManifest(
 		errors.push("capabilities.capabilities must be non-empty");
 	}
 
-	return { ok: errors.length === 0, errors, index, capabilities, auth, cost };
+	const terms = parseProviderTerms(capabilities.terms);
+	if (capabilities.terms !== undefined && terms === undefined)
+		errors.push(
+			"capabilities.terms must contain an HTTPS URL and a calendar date",
+		);
+	return {
+		ok: errors.length === 0,
+		errors,
+		index,
+		capabilities,
+		auth,
+		cost,
+		...(terms === undefined ? undefined : { terms }),
+	};
 }

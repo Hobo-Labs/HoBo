@@ -115,6 +115,14 @@ oracleProperty({
 				}),
 			},
 			{
+				name: "quotes valid for different lengths",
+				enters: ["cheaper GitHub"],
+				build: (): Plan => ({
+					...witness,
+					github: { ...funded, rate: 1, validThrough: 1 },
+				}),
+			},
+			{
 				name: "completed lease without payer",
 				enters: ["no eligible offer"],
 				build: (): Plan => ({ ...witness, unknownLease: "completed" }),

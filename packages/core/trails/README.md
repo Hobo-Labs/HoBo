@@ -157,3 +157,10 @@ const gate = evaluateCanTrail({ trail, policyVerdict: verdict });
 const dual = createSqliteDataDualPort({ sourcePath, targetPath, tenant: "acme" });
 const result = new TrailRunner({ tenant: "acme", target: "silo-a", dataDual: dual }).run(trail);
 ```
+
+## Upgrade dry-run scope
+
+`classifyUpgradeDryRunDecision` and `assertUpgradeScopeBoundary` help identify
+requests for live execution in free-text planning notes. They use keyword
+matching. The dry-run API uses its typed inputs and produces evidence for a
+separate migration decision.

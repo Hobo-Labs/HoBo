@@ -31,12 +31,15 @@ describe("unique-count meter rounding", () => {
 	it.each([
 		["ceil", "5"],
 		["floor", "0"],
-	] as const)("applies period %s rounding after unique aggregation", (mode, expected) => {
-		expect(quoteScenario(scenario("period", "5", mode))).toMatchObject({
-			$typeName: "hobo.pricing.QuoteVector",
-			incremental: { billed: { decimal: expected, currency: "USD" } },
-		});
-	});
+	] as const)(
+		"applies period %s rounding after unique aggregation",
+		(mode, expected) => {
+			expect(quoteScenario(scenario("period", "5", mode))).toMatchObject({
+				$typeName: "hobo.pricing.QuoteVector",
+				incremental: { billed: { decimal: expected, currency: "USD" } },
+			});
+		},
+	);
 
 	it("rejects nontrivial event rounding rather than rounding an aggregate", () => {
 		expect(quoteScenario(scenario("event", "5"))).toMatchObject({
@@ -44,15 +47,15 @@ describe("unique-count meter rounding", () => {
 		});
 	});
 
-	it.each([
-		"event",
-		"period",
-	])("allows identity rounding at %s scope", (scope) => {
-		expect(quoteScenario(scenario(scope, "1"))).toMatchObject({
-			$typeName: "hobo.pricing.QuoteVector",
-			incremental: { billed: { decimal: "3", currency: "USD" } },
-		});
-	});
+	it.each(["event", "period"])(
+		"allows identity rounding at %s scope",
+		(scope) => {
+			expect(quoteScenario(scenario(scope, "1"))).toMatchObject({
+				$typeName: "hobo.pricing.QuoteVector",
+				incremental: { billed: { decimal: "3", currency: "USD" } },
+			});
+		},
+	);
 
 	it("rejects removal where shared unique values have no source multiplicity", () => {
 		const input = scenario();

@@ -1,5 +1,7 @@
 # @hobo/yard-cloudflare
 
+The SDK release stages this package as `@hobo-labs/yard-cloudflare`. Examples use workspace imports; external consumers use the public name after a release is published.
+
 Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Worker modules and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
 [Configured Cloudflare Yard](../../../../examples/try-site/checkout/cloudflare-yard.ts)
@@ -10,22 +12,19 @@ This package owns the Cloudflare Alchemy mappers and Worker runtime that HoBo Ya
 
 Cloudflare mappings use `@alchemy.run/cloudflare` beta.87, a dependency of this package.
 
-The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to
-declared Worker service dependencies. HoBo bucket, WASI KV and queue runtime
-contracts, topics, and enabled session replay are not yet supported; the adapter
-refuses those uses. An explicitly opted-in [eventual JavaScript KV subset](CLOUDFLARE-KV.md)
-uses a private, permission-enforcing Worker and is not full KV profile support.
-The optional KV guide describes host grant and namespace fencing requirements;
-the Worker module and the mapped Bindle must use matching binding epochs.
-The opt-in adapter also exposes asynchronous HoBo key-value component hosts
-through `cloudflareBindings(context).kvWit(name)`; it preserves denied and
-unknown outcomes and retains Workers KV's eventual consistency.
-The opt-in [bounded R2 object subset](CLOUDFLARE-R2.md) similarly binds
-JavaScript Worker applications through a private proxy. It does not claim the
-complete HoBo blobstore or blob-events interfaces.
-`cloudflareBindleMappers` can provision native R2, KV and queue infrastructure;
-it rejects their HoBo runtime operations until blob metadata and events, WASI KV
-semantics, and queue deduplication and leases are implemented.
+The Cloudflare Worker runtime binds a module-exported HoBo HTTP entrypoint to
+its declared service dependencies. The default KV, R2 and queue mappings
+provision infrastructure only. Opt-in adapters bind bounded KV and R2 subsets,
+and D1-backed queues, topic buses and documents can be bound with an explicit
+Worker host as described below. Enabled session replay remains unsupported.
+
+The [eventual KV subset](CLOUDFLARE-KV.md) and [bounded R2 object subset](CLOUDFLARE-R2.md)
+use private, permission-enforcing Workers. They do not claim the complete HoBo
+KV or blobstore profiles. Their asynchronous component hosts require a separately
+verified component runtime and operation scopes. The host must fence the grant
+and resource identities; the Worker module and mapped Bindle must use matching
+binding epochs. Native Cloudflare Queues do not implement the deduplication and
+lease semantics of HoBo's durable queue.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
@@ -38,6 +37,33 @@ Flagship flags. The support
 report distinguishes infrastructure provisioning from implemented runtime
 operations. Resource dependencies, consistency and identity must be validated
 against the exact mapping and independently attested host environment.
+
+For boolean flag evaluation, declare `eval` on the flag and make the web
+application depend on it. Supply a `flagshipFlags` entry to
+`cloudflareBindleMappers`, with the Bindle name, resource name, enabled state,
+and boolean default. Optionally supply `rules`, for example
+`[{ priority: 1, attribute: "region", equals: "west", value: true }]`. Up to
+32 rules match one context attribute by string equality; priorities must be
+distinct integers from 0 through 999, and the lowest matching priority wins.
+Attribute names are single segments of up to 128 ASCII letters, digits,
+underscores, or hyphens, beginning with a letter or underscore. The comparison
+value may contain up to 256 UTF-8 bytes. A disabled flag or a flag with no
+matching rule returns its configured default.
+The mapper creates a Flagship App and Flag and binds the App to the Worker. The Worker must use `bindleCloudflareWorker` with
+`createCloudflareFlagshipHost`, a concurrency limit, a timeout, and a synchronous
+host verifier that attests the native binding and grant at dispatch and again
+before disclosure. The verifier must be supplied by the deployment host; it is
+not inferred from the resource declaration.
+
+Inside the application, `cloudflareBindings(context).flag("checkout")` exposes
+`await flag.evaluateBoolean({ fallback: false, context: { targetingKey: "user-1", attributes: [] } })`.
+The result is `evaluated`, `fallback`, or `denied`; provider error codes and
+available variation and reason metadata are preserved. An unavailable or missing
+flag does not silently become a successful evaluation. Scopes expire at the end
+of the request, and timed-out work retains capacity until it settles. Only
+boolean evaluation is mapped: mutation and the full local flag-store contract
+are unsupported. The bounded `BindleFlagScope` model checks the abstract grant,
+fallback, revocation and capacity rules; it does not prove provider behavior.
 
 For an infrastructure-only `secret` declaration, pass `secrets` to
 `cloudflareBindleMappers` with the Bindle and resource names, the existing
@@ -67,6 +93,9 @@ Cloudflare Worker runtime modules import only the dependency-free
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`; the workerd tests load
 `worker-boundary` from the built `@hobo/iac-alchemy` package.
+The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
+would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
+run on the same workerd build as Alchemy and the install keeps one copy.
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
 R2 (`describeAlchemyGitHostSpec`), rejecting the Git registry's reserved owners.
@@ -207,9 +236,9 @@ declared topic buses. Each operation is routed through its bus's existing grant
 and database checks. The source hosts must share one messaging lifecycle; if a
 source is revoked, the combined host becomes unavailable. Instance-wide event
 reads and administration are unavailable on the combined host.
-The bounded `TopicHostComposition` model exercises two sources, including
-invalidation and disclosure checks; it abstracts the implementation and does
-not prove the TypeScript host.
+The bounded `AwsTopicComponentRouting` and `TopicHostComposition` models
+exercise two-source routing, invalidation and disclosure checks. They abstract
+the implementation and do not prove the TypeScript host.
 Looking up an unbound name or looking up a host after the request throws. A
 retained host reports limits as unavailable; valid mutation requests return
 unknown, and valid event reads are rejected with `unavailable` after revocation.
@@ -228,4 +257,10 @@ request scopes are revoked when the handler settles. Shared capacity remains
 reserved until in-flight work settles, including after timeouts. The composed
 workerd tests exercise queue, topic, document and pricing behavior together.
 
-The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.
+The sharded pricing CI lane runs the D1 queue, document, topic partition, schedule, and container models and their mutation checks.
+
+`cloudflareContainerMapper` from `@hobo/yard-cloudflare/container-mapper` maps a standalone container dependency to Alchemy's `Cloudflare.Container` application. It requires an immutable image digest, one to sixteen named private TCP endpoints with distinct ports, bounded environment variables, and no dependencies. The host manages execution, service discovery, and ingress; those operations are not supplied by this mapper. Pricing must cover compute, image preparation and transfer, and any external services. An absent pricing model requires an explicit unpriced policy.
+
+The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private ports through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
+
+The bounded `ContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.

@@ -125,11 +125,41 @@ export type Plate = {
 
 /** Scenery, back to front. Speed is relative to the ground. */
 export const PLATES: Plate[] = [
-	{ key: "sky", title: "Sky", file: "plates/sky.png", speed: 0.12, note: "Furthest back. Clouds over a faint ridge, and mostly empty paper — the emptiness is the point." },
-	{ key: "hills", title: "Hills", file: "plates/hills.png", speed: 0.4, note: "Distant horizon. Its flat base sits at scene unit 199, one unit above where the ground plane starts, so it reads as the horizon rather than floating." },
-	{ key: "poles", title: "Telephone poles", file: "plates/poles.png", speed: 0.55, note: "Kept dark at night and given a rim instead of inverting — a creosote post is dark at noon and at midnight." },
-	{ key: "trail", title: "Trail", file: "plates/trail.png", speed: 1, note: "The ground behind Bo." },
-	{ key: "trail-front", title: "Trail, near bank", file: "plates/trail-front.png", speed: 1, note: "Passes in front of his feet." },
+	{
+		key: "sky",
+		title: "Sky",
+		file: "plates/sky.png",
+		speed: 0.12,
+		note: "Furthest back. Clouds over a faint ridge, and mostly empty paper — the emptiness is the point.",
+	},
+	{
+		key: "hills",
+		title: "Hills",
+		file: "plates/hills.png",
+		speed: 0.4,
+		note: "Distant horizon. Its flat base sits at scene unit 199, one unit above where the ground plane starts, so it reads as the horizon rather than floating.",
+	},
+	{
+		key: "poles",
+		title: "Telephone poles",
+		file: "plates/poles.png",
+		speed: 0.55,
+		note: "Kept dark at night and given a rim instead of inverting — a creosote post is dark at noon and at midnight.",
+	},
+	{
+		key: "trail",
+		title: "Trail",
+		file: "plates/trail.png",
+		speed: 1,
+		note: "The ground behind Bo.",
+	},
+	{
+		key: "trail-front",
+		title: "Trail, near bank",
+		file: "plates/trail-front.png",
+		speed: 1,
+		note: "Passes in front of his feet.",
+	},
 ];
 
 export type Reference = {
@@ -141,10 +171,30 @@ export type Reference = {
 };
 
 export const TURNAROUND: Reference[] = [
-	{ key: "front", title: "Front", file: "reference/bill-turnaround-front.webp", note: "Bindle over one shoulder." },
-	{ key: "quarter", title: "Three-quarter", file: "reference/bill-turnaround-quarter.webp", note: "Turned toward screen-right." },
-	{ key: "side", title: "Side", file: "reference/bill-turnaround-side.webp", note: "The generator did not give a true profile here; treat it as a second front read." },
-	{ key: "back", title: "Back", file: "reference/bill-turnaround-back.webp", note: "No eyes — silhouette only." },
+	{
+		key: "front",
+		title: "Front",
+		file: "reference/bill-turnaround-front.webp",
+		note: "Bindle over one shoulder.",
+	},
+	{
+		key: "quarter",
+		title: "Three-quarter",
+		file: "reference/bill-turnaround-quarter.webp",
+		note: "Turned toward screen-right.",
+	},
+	{
+		key: "side",
+		title: "Side",
+		file: "reference/bill-turnaround-side.webp",
+		note: "The generator did not give a true profile here; treat it as a second front read.",
+	},
+	{
+		key: "back",
+		title: "Back",
+		file: "reference/bill-turnaround-back.webp",
+		note: "No eyes — silhouette only.",
+	},
 ];
 
 export const SHEETS: Reference[] = [
@@ -201,7 +251,6 @@ export const CHARACTERS = [
 	},
 ] as const;
 
-
 /**
  * APPROVED scene props — owner-approved 2026-08-05, round 1.
  *
@@ -213,11 +262,36 @@ export const CHARACTERS = [
  * `site/public/parallax/landmarks/`; these remain the originals.
  */
 export const SCENE_PROPS: Reference[] = [
-	{ key: "signpost", title: "Signpost", file: "reference/scene-props/signpost.webp", note: "→ landmark at the crossroads stop (“Two bad landlords, and the open road”)." },
-	{ key: "train", title: "Locomotive", file: "reference/scene-props/train.webp", note: "→ landmark at the main-line stop (“Deployment is not a destination”)." },
-	{ key: "depot", title: "Depot", file: "reference/scene-props/depot.webp", note: "→ landmark at the depot stop (“Four words for traveling light”)." },
-	{ key: "blimp", title: "Blimp", file: "reference/scene-props/blimp.webp", note: "Cut for scale with the approved set, but no landing-page card stands for it, so it is not shipped." },
-	{ key: "steamboat", title: "Steamboat", file: "reference/scene-props/steamboat.webp", note: "Cut for scale with the approved set (the lettered “toot” is erased at build), but no landing-page card stands for it, so it is not shipped." },
+	{
+		key: "signpost",
+		title: "Signpost",
+		file: "reference/scene-props/signpost.webp",
+		note: "→ landmark at the crossroads stop (“Two bad landlords, and the open road”).",
+	},
+	{
+		key: "train",
+		title: "Locomotive",
+		file: "reference/scene-props/train.webp",
+		note: "→ landmark at the main-line stop (“Deployment is not a destination”).",
+	},
+	{
+		key: "depot",
+		title: "Depot",
+		file: "reference/scene-props/depot.webp",
+		note: "→ landmark at the depot stop (“Four words for traveling light”).",
+	},
+	{
+		key: "blimp",
+		title: "Blimp",
+		file: "reference/scene-props/blimp.webp",
+		note: "Cut for scale with the approved set, but no landing-page card stands for it, so it is not shipped.",
+	},
+	{
+		key: "steamboat",
+		title: "Steamboat",
+		file: "reference/scene-props/steamboat.webp",
+		note: "Cut for scale with the approved set (the lettered “toot” is erased at build), but no landing-page card stands for it, so it is not shipped.",
+	},
 ];
 
 /**
@@ -244,23 +318,68 @@ const castSheet = (key: string, title: string, note: string): Sheet => ({
 });
 
 export const CAST_SHEETS: Sheet[] = [
-	castSheet("tuck", "Tuck", "Stout, in a patched bowler. About Bo's size. His first board drifted — scalloped fur, hollow legs in the side views — and was regenerated with the fur and limbs locked."),
-	castSheet("pip", "Pip", "The small one, all striped scarf and one curled tuft. Side views only ever face right; the scarf is why she is never mirrored."),
-	castSheet("mags", "Mags", "Tall and narrow under a newsboy cap, polka-dot neckerchief at the throat."),
-	castSheet("cog", "Cog", "The wind-up one: riveted tin, a visor for a face, a key in the back. Agents travel this road too. White tin, so he reads on a night page without a rim."),
+	castSheet(
+		"tuck",
+		"Tuck",
+		"Stout, in a patched bowler. About Bo's size. His first board drifted — scalloped fur, hollow legs in the side views — and was regenerated with the fur and limbs locked.",
+	),
+	castSheet(
+		"pip",
+		"Pip",
+		"The small one, all striped scarf and one curled tuft. Side views only ever face right; the scarf is why she is never mirrored.",
+	),
+	castSheet(
+		"mags",
+		"Mags",
+		"Tall and narrow under a newsboy cap, polka-dot neckerchief at the throat.",
+	),
+	castSheet(
+		"cog",
+		"Cog",
+		"The wind-up one: riveted tin, a visor for a face, a key in the back. Agents travel this road too. White tin, so he reads on a night page without a rim.",
+	),
 ];
 
 /** The reviewed boards the cast sheets are cut from — stored as their two-ink reduction. */
 export const CAST_BOARDS: Reference[] = ["tuck", "pip", "mags", "cog"].flatMap(
 	(name): Reference[] => [
-		{ key: `${name}-turnaround`, title: `${name[0]?.toUpperCase()}${name.slice(1)} — turnaround`, file: `reference/cast/${name}-turnaround.png`, note: "The design: front and right-facing side, one image so the two views agree. The pose board is generated from this." },
-		{ key: `${name}-board`, title: `${name[0]?.toUpperCase()}${name.slice(1)} — pose board`, file: `reference/cast/${name}-board.png`, wide: true, note: "Eight poses in one image: stand, wave, startled, doze; walk ×3 and a run, heading right. One image keeps the character consistent across them." },
+		{
+			key: `${name}-turnaround`,
+			title: `${name[0]?.toUpperCase()}${name.slice(1)} — turnaround`,
+			file: `reference/cast/${name}-turnaround.png`,
+			note: "The design: front and right-facing side, one image so the two views agree. The pose board is generated from this.",
+		},
+		{
+			key: `${name}-board`,
+			title: `${name[0]?.toUpperCase()}${name.slice(1)} — pose board`,
+			file: `reference/cast/${name}-board.png`,
+			wide: true,
+			note: "Eight poses in one image: stand, wave, startled, doze; walk ×3 and a run, heading right. One image keeps the character consistent across them.",
+		},
 	],
 );
 
 /** Prop boards for the trail: one image per six props, cut apart at build. */
 export const TRAIL_PROP_BOARDS: Reference[] = [
-	{ key: "props-a", title: "Trail props A", file: "reference/trail-props/props-a.png", wide: true, note: "Mile marker and bindle, company-town gatehouse, fixer-upper shack, trunk and crates, tent and campfire, water tower." },
-	{ key: "props-b", title: "Trail props B", file: "reference/trail-props/props-b.png", wide: true, note: "Switch stand, handcar, boom barrier and booth, radio mast and telegraph hut, lighthouse, cottage." },
-	{ key: "props-c", title: "Trail props C", file: "reference/trail-props/props-c.png", wide: true, note: "Toolbox, drafting table, padlocked gate post, telephone switchboard, a row of rooftops, a timber arch." },
+	{
+		key: "props-a",
+		title: "Trail props A",
+		file: "reference/trail-props/props-a.png",
+		wide: true,
+		note: "Mile marker and bindle, company-town gatehouse, fixer-upper shack, trunk and crates, tent and campfire, water tower.",
+	},
+	{
+		key: "props-b",
+		title: "Trail props B",
+		file: "reference/trail-props/props-b.png",
+		wide: true,
+		note: "Switch stand, handcar, boom barrier and booth, radio mast and telegraph hut, lighthouse, cottage.",
+	},
+	{
+		key: "props-c",
+		title: "Trail props C",
+		file: "reference/trail-props/props-c.png",
+		wide: true,
+		note: "Toolbox, drafting table, padlocked gate post, telephone switchboard, a row of rooftops, a timber arch.",
+	},
 ];

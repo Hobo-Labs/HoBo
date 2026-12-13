@@ -46,54 +46,57 @@ describe("exclusive charge groups", () => {
 	it.each([
 		["west", "16"],
 		["east", "404"],
-	] as const)("selects the one applicable group charge for %s", (region, expected) => {
-		expect(quoteScenario(regional(true, region))).toMatchObject({
-			$typeName: "hobo.pricing.QuoteVector",
-			incremental: { billed: { decimal: expected, currency: "USD" } },
-		});
-	});
+	] as const)(
+		"selects the one applicable group charge for %s",
+		(region, expected) => {
+			expect(quoteScenario(regional(true, region))).toMatchObject({
+				$typeName: "hobo.pricing.QuoteVector",
+				incremental: { billed: { decimal: expected, currency: "USD" } },
+			});
+		},
+	);
 
-	it.each([
-		"mixed-variant",
-		"mixed-dimension",
-	] as const)("rejects %s alternatives that cannot be selected as one group", (kind) => {
-		const input =
-			kind === "mixed-variant"
-				? makeScenario({
-						charges: [
-							perUnitCharge("usage", "minute", "1"),
-							fixedCharge("fixed", "10"),
-						],
-						candidate: [
-							workload("agreement-a", [usage("minute", "4", "minute")]),
-						],
-					})
-				: makeScenario({
-						charges: [
-							perUnitCharge("usage", "minute", "1"),
-							perUnitCharge("second", "request", "1"),
-						],
-						meters: [
-							{ dimension: "minute", unit: "minute", aggregation: "sum" },
-							{ dimension: "request", unit: "request", aggregation: "sum" },
-						],
-						candidate: [
-							workload("agreement-a", [
-								usage("minute", "4", "minute"),
-								usage("request", "2", "request"),
-							]),
-						],
-					});
-		const charges = input.catalog?.rateCards[0]?.charges;
-		if (!charges?.[0]?.base || !charges[1]?.base)
-			throw new Error("missing group fixture");
-		charges[0].base.exclusiveGroup = "plan";
-		charges[1].base.exclusiveGroup = "plan";
-		rehashScenario(input);
-		expect(quoteScenario(input)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	it.each(["mixed-variant", "mixed-dimension"] as const)(
+		"rejects %s alternatives that cannot be selected as one group",
+		(kind) => {
+			const input =
+				kind === "mixed-variant"
+					? makeScenario({
+							charges: [
+								perUnitCharge("usage", "minute", "1"),
+								fixedCharge("fixed", "10"),
+							],
+							candidate: [
+								workload("agreement-a", [usage("minute", "4", "minute")]),
+							],
+						})
+					: makeScenario({
+							charges: [
+								perUnitCharge("usage", "minute", "1"),
+								perUnitCharge("second", "request", "1"),
+							],
+							meters: [
+								{ dimension: "minute", unit: "minute", aggregation: "sum" },
+								{ dimension: "request", unit: "request", aggregation: "sum" },
+							],
+							candidate: [
+								workload("agreement-a", [
+									usage("minute", "4", "minute"),
+									usage("request", "2", "request"),
+								]),
+							],
+						});
+			const charges = input.catalog?.rateCards[0]?.charges;
+			if (!charges?.[0]?.base || !charges[1]?.base)
+				throw new Error("missing group fixture");
+			charges[0].base.exclusiveGroup = "plan";
+			charges[1].base.exclusiveGroup = "plan";
+			rehashScenario(input);
+			expect(quoteScenario(input)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
 	it("rejects a fallback charge without an exclusive group", () => {
 		const input = regional(true, "west");

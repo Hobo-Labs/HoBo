@@ -342,16 +342,15 @@ describe("progress reporting", () => {
 });
 
 describe("createNamedPreferringBindingResolver", () => {
-	it.each([
-		"url",
-		"http",
-		"baseUrl",
-	])("resolves the %s property to the preferred URL", async (property) => {
-		const named = await attach({ forcePortless: OFF });
-		const resolver = createNamedPreferringBindingResolver({ named });
-		const resolved = await resolver.resolve("web" as never, property);
-		expect(resolved.value).toBe("http://127.0.0.1:3000");
-	});
+	it.each(["url", "http", "baseUrl"])(
+		"resolves the %s property to the preferred URL",
+		async (property) => {
+			const named = await attach({ forcePortless: OFF });
+			const resolver = createNamedPreferringBindingResolver({ named });
+			const resolved = await resolver.resolve("web" as never, property);
+			expect(resolved.value).toBe("http://127.0.0.1:3000");
+		},
+	);
 
 	it("labels the source service-discovery when the backend URL won", async () => {
 		const named = await attach({ forcePortless: OFF });

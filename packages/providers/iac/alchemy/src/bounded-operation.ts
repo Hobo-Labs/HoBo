@@ -18,6 +18,7 @@ const schedule = setTimeout;
 const cancel = clearTimeout;
 const enqueue = queueMicrotask;
 const number = Number;
+const max = Math.max;
 
 function descriptor(
 	value: unknown,
@@ -98,7 +99,7 @@ export function boundedOperation<T>(
 			const remaining = number(
 				(deadline.expiresAt - deadline.lastObserved + 999_999n) / 1_000_000n,
 			);
-			timer = schedule(expire, remaining < 1 ? 1 : remaining);
+			timer = schedule(expire, max(1, remaining));
 			if (deadline.expired) {
 				cancel(timer);
 				rejectExpired(false);

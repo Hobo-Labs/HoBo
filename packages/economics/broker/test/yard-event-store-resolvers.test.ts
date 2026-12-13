@@ -330,51 +330,47 @@ describe("cloud resolvers", () => {
 		},
 	];
 
-	it.each(cases)("$name advertises its own provider id", ({
-		name,
-		resolver,
-	}) => {
-		expect(resolver.providerId).toBe(name);
-		expect(resolver.descriptor.id).toBe(`${name}.yard.event-store/v1`);
-	});
+	it.each(cases)(
+		"$name advertises its own provider id",
+		({ name, resolver }) => {
+			expect(resolver.providerId).toBe(name);
+			expect(resolver.descriptor.id).toBe(`${name}.yard.event-store/v1`);
+		},
+	);
 
-	it.each(cases)("$name maps both spellings of its start signal", ({
-		name,
-		resolver,
-		started,
-	}) => {
-		for (const kind of started) {
-			const [event] = resolver.normalize(signal(kind, {}, name));
-			expect(event?.type).toBe(YARD_EVENTS.GenerationProgressed);
-			expect(event?.data).toMatchObject({
-				providerId: name,
-				status: "started",
-			});
-		}
-	});
+	it.each(cases)(
+		"$name maps both spellings of its start signal",
+		({ name, resolver, started }) => {
+			for (const kind of started) {
+				const [event] = resolver.normalize(signal(kind, {}, name));
+				expect(event?.type).toBe(YARD_EVENTS.GenerationProgressed);
+				expect(event?.data).toMatchObject({
+					providerId: name,
+					status: "started",
+				});
+			}
+		},
+	);
 
-	it.each(cases)("$name maps both spellings of its provisioned signal", ({
-		name,
-		resolver,
-		provisioned,
-	}) => {
-		for (const kind of provisioned) {
-			const [event] = resolver.normalize(signal(kind, {}, name));
-			expect(event?.type).toBe(YARD_EVENTS.GenerationProvisioned);
-		}
-	});
+	it.each(cases)(
+		"$name maps both spellings of its provisioned signal",
+		({ name, resolver, provisioned }) => {
+			for (const kind of provisioned) {
+				const [event] = resolver.normalize(signal(kind, {}, name));
+				expect(event?.type).toBe(YARD_EVENTS.GenerationProvisioned);
+			}
+		},
+	);
 
-	it.each(
-		cases,
-	)("$name falls through to the default mapping for shared signals", ({
-		name,
-		resolver,
-	}) => {
-		const [event] = resolver.normalize(
-			signal("yard.attested", { yardId: "y" }, name),
-		);
-		expect(event?.type).toBe(YARD_EVENTS.Attested);
-	});
+	it.each(cases)(
+		"$name falls through to the default mapping for shared signals",
+		({ name, resolver }) => {
+			const [event] = resolver.normalize(
+				signal("yard.attested", { yardId: "y" }, name),
+			);
+			expect(event?.type).toBe(YARD_EVENTS.Attested);
+		},
+	);
 });
 
 describe("registry", () => {

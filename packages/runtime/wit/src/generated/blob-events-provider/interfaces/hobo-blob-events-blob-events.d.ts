@@ -1,6 +1,15 @@
 /** @module Interface hobo:blob-events/blob-events@0.1.0 **/
+/**
+ * @throws {Error & { payload: BlobEventError }} The error of the result, as the `payload` of the thrown error.
+ */
 export function on(filter: BlobEventFilter): BlobSubscription;
+/**
+ * @throws {Error & { payload: BlobEventError }} The error of the result, as the `payload` of the thrown error.
+ */
 export function downloadUrl(request: PresignedUrlRequest): PresignedUrl;
+/**
+ * @throws {Error & { payload: BlobEventError }} The error of the result, as the `payload` of the thrown error.
+ */
 export function uploadUrl(request: PresignedUrlRequest): PresignedUrl;
 /**
  * # Variants
@@ -13,7 +22,7 @@ export function uploadUrl(request: PresignedUrlRequest): PresignedUrl;
  *
  * ## `"provider-error"`
  */
-export type BlobEventErrorCode = 'invalid-argument' | 'not-found' | 'unauthorized' | 'provider-error';
+export type BlobEventErrorCode = "invalid-argument" | "not-found" | "unauthorized" | "provider-error";
 /**
  * # Variants
  *
@@ -23,7 +32,7 @@ export type BlobEventErrorCode = 'invalid-argument' | 'not-found' | 'unauthorize
  *
  * ## `"deleted"`
  */
-export type BlobEventKind = 'created' | 'updated' | 'deleted';
+export type BlobEventKind = "created" | "updated" | "deleted";
 export interface BlobEventError {
   code: BlobEventErrorCode,
   message?: string,

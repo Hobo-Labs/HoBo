@@ -1,8 +1,8 @@
 export {
 	type BindleResourceGraph,
-	type BindleWebSocketGrant,
 	type BindleWebSocketDefinition,
+	type BindleWebSocketGrant,
 	type BindleWebSocketOperation,
-	compileBindleWebSocketGrant,
 	compileBindleWebSocketDefinitionGrant,
+	compileBindleWebSocketGrant,
 } from "./bindle-resource-grants.js";

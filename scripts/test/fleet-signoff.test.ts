@@ -20,7 +20,6 @@ import {
 	readRunnerOverflowPolicy,
 	SIGNOFF_CLOCK_SKEW_MS,
 } from "../ci/fleet-signoff.mts";
-import { readRunnerRouting } from "../ci/runner-routing.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	type QueueView,
@@ -28,6 +27,8 @@ import {
 	type SeenJob,
 	type SlipReading,
 } from "../ci/route-runner.mts";
+import { readRunnerRouting } from "../ci/runner-routing.mts";
+import { SYSTEM_GIT } from "./support/local-attest-fixtures.ts";
 
 const COMMITTED_INTEGRATIONS = [
 	{
@@ -1512,12 +1513,12 @@ if [ "$1" = hobo-test-advance ]; then
     exit 1
   fi
   if [ -f "$tool_dir/advance-base" ]; then
-    /usr/bin/git --git-dir="$(cat "$tool_dir/remote-path")" update-ref refs/heads/main "$(cat "$tool_dir/advance-base")"
+    '${SYSTEM_GIT}' --git-dir="$(cat "$tool_dir/remote-path")" update-ref refs/heads/main "$(cat "$tool_dir/advance-base")"
     rm "$tool_dir/advance-base"
   fi
   exit 0
 fi
-exec /usr/bin/git "$@"
+exec '${SYSTEM_GIT}' "$@"
 `,
 				{ mode: 0o755 },
 			);

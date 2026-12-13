@@ -3,7 +3,9 @@ EXTENDS Naturals
 
 Statuses == {"missing", "unknown", "estimate", "verified-zero", "invalid"}
 Prices == {"zero", "positive", "invalid"}
-Units == {"known", "unknown"}
+\* Unknown variants cover case and whitespace; oversized covers units longer
+\* than the implementation's 128 UTF-16-code-unit bound.
+Units == {"known", "unknown", "unknown-variant", "oversized"}
 VARIABLES phase, status, price, unit, seenStatus, seenPrice, seenUnit
 vars == <<phase, status, price, unit, seenStatus, seenPrice, seenUnit>>
 
@@ -39,4 +41,6 @@ SelectedValid == phase = "selected" => Usable(status, price, unit)
 WitnessZero == ~(phase = "selected" /\ price = "zero")
 WitnessPositive == ~(phase = "selected" /\ price = "positive")
 WitnessUnknown == ~(phase = "rejected" /\ status = "unknown")
+WitnessUnknownVariant == ~(phase = "rejected" /\ unit = "unknown-variant")
+WitnessOversized == ~(phase = "rejected" /\ unit = "oversized")
 =============================================================================

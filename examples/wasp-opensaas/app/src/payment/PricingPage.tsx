@@ -179,10 +179,7 @@ export function PricingPage() {
                       "/month"}
                   </span>
                 </p>
-                <ul
-                  role="list"
-                  className="text-muted-foreground mt-8 space-y-3 text-sm leading-6"
-                >
+                <ul className="text-muted-foreground mt-8 space-y-3 text-sm leading-6">
                   {paymentPlanCards[planId].features.map((feature) => (
                     <li key={feature} className="flex gap-x-3">
                       <CheckCircle

@@ -37,7 +37,11 @@ reserved job. Confirmed execution still takes priority over an unknown status.
 When both runner IDs are present, the IDs must match; runner names are a fallback
 only when an ID is missing. A name-only match can still be ambiguous.
 If a later lookup fails after a queued or unknown match, the result is marked
-incomplete and cannot transfer custody. Fail-closed teardown retains the runner
+incomplete and cannot transfer custody. A runner serving a job from another run
+takes custody of that job and withdraws its reserved job; the lease keeps the
+reserved job's run. When GitHub reports the reserved job itself under another
+run, adoption calls the store's `repinRun`, and a refused re-pin fails the
+adoption. Fail-closed teardown retains the runner
 on an incomplete or failed lookup; the force-stop path can continue after the
 queued grace period. A queued match retains the runner when its binding time,
 current time, or grace value is invalid; this rule also applies to a direct
@@ -868,10 +872,13 @@ require `allowAboveFreeTier: true`. Labels are unique. Network allowlists contai
 1–100 unique lowercase DNS hostnames or leading-label wildcards; IP addresses
 and wildcard bases with fewer than three DNS labels, including `*.com`, `*.co.uk`,
 and `*.github.io`, are rejected, with everything else denied. Monthly USD-microdollar caps and bounded create-per-hour limits are
-required. The committed `agent37-runners` example is disabled and stores no API
-key or webhook secret. The default `runnerRouting.externalPools` list remains
-empty. A project must explicitly configure an external pool to opt into externally
-hosted runners.
+required. Use `hobo ci connect agent37 --dry-run` to preview a disabled pool for
+the selected CI environment. In HoBo MCP, the command asks for pool settings and
+uses the private capture page if the owner's store lacks `owner://AGENT37_API_KEY`.
+You can supply non-secret settings with `--pool-settings <file>` using
+`region`, `type`, `size`, `maxBoxes`, `monthlyBudgetUsd`, and
+`dedicatedWorkspace`. Review the project's policy before enabling the pool;
+setup preserves existing pools and does not start any boxes.
 
 ```json
 {
@@ -2063,7 +2070,7 @@ route table.
 - [`schema/read-api.openapi.json`](schema/read-api.openapi.json) is the
   OpenAPI 3.1 description, generated from the route table: protobuf records
   from their descriptors, reports from the zod schemas the client parses
-  with. `node --import tsx scripts/read-api-openapi.ts` writes it and
+  with. `node --import ../../../../scripts/lib/ts-loader.mts scripts/read-api-openapi.ts` writes it and
   `--check` fails when it is stale; `test/read-api.test.ts` calls every path
   and checks each answer against the file.
 - [`contracts/read-api.pact.json`](contracts/read-api.pact.json) holds one

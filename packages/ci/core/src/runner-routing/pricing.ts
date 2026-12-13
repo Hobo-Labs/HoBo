@@ -50,6 +50,7 @@ export type RunnerQuoteRequest = Readonly<{
 	tenantId: string;
 	minutes: number;
 	at: string;
+	horizon?: string;
 }>;
 
 function monthStart(at: string): string {
@@ -78,6 +79,19 @@ export function runnerEvidenceCovers(
 	return (
 		ciUsageAtOrBefore(model.evidence.observedAt, at) &&
 		ciUsageAtOrBefore(at, model.evidence.validUntil, minutes * 60_000)
+	);
+}
+
+export function runnerQuoteHorizon(request: RunnerQuoteRequest): string {
+	const at = Date.parse(request.at);
+	const jobEnd = at + request.minutes * 60_000;
+	if (!runnerEvidenceCovers(request.model, request.at, request.minutes))
+		return compact(new Date(jobEnd).toISOString());
+	const periodEnd = Date.parse(nextMonthStart(request.at));
+	return compact(
+		new Date(
+			Math.min(periodEnd - 1, Date.parse(request.model.evidence.validUntil)),
+		).toISOString(),
 	);
 }
 
@@ -143,13 +157,7 @@ export function runnerQuoteScenario(
 	const scenario = parseQuoteScenario({
 		action: "dispatch",
 		at,
-		horizon: compact(
-			new Date(
-				covered
-					? Math.min(Date.parse(periodEnd) - 1, Date.parse(validUntil))
-					: Date.parse(at) + request.minutes * 60_000,
-			).toISOString(),
-		),
+		horizon: request.horizon ?? runnerQuoteHorizon(request),
 		catalog: {
 			schema: "hobo.pricing.catalog/v1",
 			products: [

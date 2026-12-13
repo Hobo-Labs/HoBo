@@ -1,14 +1,13 @@
 import { must } from "@hobo/core/total-access";
 import { hasUnverifiedYardCamps } from "./camp-constraints.js";
-import { hasValidYardResidency } from "./residency.js";
 import {
 	type ContentHash,
 	contentHashOf,
+	type RequestedYardLayout,
 	YARD_GENERATION_PLAN_SCHEMA,
 	type YardGenerationPlan,
 	type YardGenerationPolicy,
 	type YardGenerationResult,
-	type YardLayout,
 	type YardRuntimeCatalogSnapshot,
 	type YardRuntimeRegistration,
 } from "./types.js";
@@ -39,7 +38,7 @@ export interface YardGenerationConnector {
 	readonly id: string;
 	readonly kind: string;
 	plan(input: {
-		readonly requestedLayout: YardLayout;
+		readonly requestedLayout: RequestedYardLayout;
 		readonly runtime: YardRuntimeRegistration;
 		readonly ownerTenantId: string;
 		readonly attemptId: string;
@@ -51,7 +50,7 @@ export interface YardGenerationConnector {
 
 export function planYardGeneration(options: {
 	readonly ownerTenantId: string;
-	readonly requestedLayout: YardLayout;
+	readonly requestedLayout: RequestedYardLayout;
 	readonly runtimeCatalog: YardRuntimeCatalogSnapshot;
 	readonly policy: YardGenerationPolicy;
 	readonly allowGenerationRequested: boolean;
@@ -89,13 +88,6 @@ export function planYardGeneration(options: {
 			allowed: false,
 			reason:
 				"generation policy effect is unsupported or requires dedicated Yard evidence",
-			policyId: policy.id,
-		};
-	}
-	if (!hasValidYardResidency(options.requestedLayout)) {
-		return {
-			allowed: false,
-			reason: "requested layout has invalid residency",
 			policyId: policy.id,
 		};
 	}
@@ -268,13 +260,6 @@ export function createYardGenerationSaga(options: {
 	return {
 		async run(inputPlan) {
 			const plan = structuredClone(inputPlan);
-			if (!hasValidYardResidency(plan.requestedLayout)) {
-				return fail(
-					plan,
-					"invalid-residency",
-					"requested layout has invalid residency",
-				);
-			}
 			if (hasUnverifiedYardCamps(plan.requestedLayout)) {
 				return fail(
 					plan,

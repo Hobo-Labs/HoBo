@@ -192,6 +192,8 @@ export function world(): FacadeState {
 		reconcilerId: "r1",
 		fenceToken: "7",
 		status: ReconcileStatus.CONVERGED,
+		resources: [{ resource: "api", driftKind: "modified:image" }],
+		reasons: [{ code: "drift-proposed" }],
 		observedAt: "2026-11-01T01:40:00.000Z",
 	});
 	s.camps.push(

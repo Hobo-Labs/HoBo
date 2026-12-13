@@ -6,6 +6,8 @@ import {
 	type ReplayReport,
 	stableStringify,
 	type UpcastFn,
+	workflowRunId,
+	workflowSeed,
 } from "@hobo/runtime-core/replay";
 import {
 	cloneAsJson,
@@ -219,8 +221,8 @@ export function assertCorpusReplayEqualsLive(
 		fold: helloBindleFold,
 		initialState: emptyGreetingReadModel(),
 		upcast: helloBindleUpcast,
-		seed: corpus.seed,
-		runId: corpus.id,
+		seed: workflowSeed(corpus.seed),
+		runId: workflowRunId(corpus.id),
 	});
 
 	const liveState = foldLive(corpus.events, helloBindleUpcast);

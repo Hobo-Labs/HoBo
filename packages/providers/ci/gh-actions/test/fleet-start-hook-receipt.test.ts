@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type ServerOptions } from "node:https";
 import { tmpdir } from "node:os";
@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { writeLocalhostCertificate } from "./support/tls.js";
 
 const hook = fileURLToPath(
 	new URL("../templates/fleet-pre-job-hook.sh", import.meta.url),
@@ -36,33 +37,14 @@ const receipt = {
 let directory = "";
 let certificate = "";
 let tls: ServerOptions;
-beforeAll(() => {
+beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "hobo-start-receipt-"));
-	const key = join(directory, "key.pem");
-	certificate = join(directory, "certificate.pem");
-	execFileSync(
-		"openssl",
-		[
-			"req",
-			"-x509",
-			"-newkey",
-			"rsa:2048",
-			"-sha256",
-			"-nodes",
-			"-days",
-			"1",
-			"-keyout",
-			key,
-			"-out",
-			certificate,
-			"-subj",
-			"/CN=localhost",
-			"-addext",
-			"subjectAltName=DNS:localhost,IP:127.0.0.1",
-		],
-		{ stdio: "ignore" },
-	);
-	tls = { key: readFileSync(key), cert: readFileSync(certificate) };
+	const generated = await writeLocalhostCertificate(directory);
+	certificate = generated.certificate;
+	tls = {
+		key: readFileSync(generated.key),
+		cert: readFileSync(certificate),
+	};
 });
 afterAll(() => {
 	rmSync(directory, { recursive: true, force: true });
@@ -194,14 +176,14 @@ describe("strict runner start-hook receipts", () => {
 			body: JSON.stringify({ ...receipt, padding: "x".repeat(65_537) }),
 		},
 		{ status: 503, body: "unavailable" },
-	])("fails closed for HTTP $status and invalid or mismatched receipts", async ({
-		status,
-		body,
-	}) => {
-		const result = await runHook(status, body);
-		expect(result.code).not.toBe(0);
-		expect(result.stdout + result.stderr).not.toContain(secret);
-	});
+	])(
+		"fails closed for HTTP $status and invalid or mismatched receipts",
+		async ({ status, body }) => {
+			const result = await runHook(status, body);
+			expect(result.code).not.toBe(0);
+			expect(result.stdout + result.stderr).not.toContain(secret);
+		},
+	);
 	it("rejects a receipt for a job key that disagrees with the runner's run context", async () => {
 		const result = await runHook(200, JSON.stringify(receipt), {
 			GITHUB_RUN_ID: "901",
@@ -221,14 +203,17 @@ describe("strict runner start-hook receipts", () => {
 	it.each([
 		["HOBO_EXECUTION_KEY_JSON", "{bad-json"],
 		["GITHUB_RUN_ATTEMPT", "2"],
-	])("rejects malformed or stale job context before contacting the endpoint", async (field, value) => {
-		const result = await runHook(200, JSON.stringify(receipt), {
-			[field]: value,
-		});
-		expect(result.code).not.toBe(0);
-		expect(result.requestBody).toBe("");
-		expect(result.stderr).not.toContain(secret);
-	});
+	])(
+		"rejects malformed or stale job context before contacting the endpoint",
+		async (field, value) => {
+			const result = await runHook(200, JSON.stringify(receipt), {
+				[field]: value,
+			});
+			expect(result.code).not.toBe(0);
+			expect(result.requestBody).toBe("");
+			expect(result.stderr).not.toContain(secret);
+		},
+	);
 	it("rejects generated changes to receipt identity", async () => {
 		await fc.assert(
 			fc.asyncProperty(

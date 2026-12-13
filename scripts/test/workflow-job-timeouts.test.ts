@@ -22,31 +22,10 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"hobo-ci.yml:validate",
-		{
-			minutes: 40,
-			why: "One validation job runs setup and the applicable checks, with time left for required check reporting inside the merge queue deadline",
-		},
-	],
-	[
-		"release-hobo.yml:release-hobo-integration",
-		{
-			minutes: 40,
-			why: "RelayRunner runs the release integration suites as one unsharded job instead of four shards; the 24-minute suite step and 40-minute job cover setup, the prerequisite build and all four former shards' suites",
-		},
-	],
-	[
 		"ci-deps-publish.yml:publish",
 		{
 			minutes: 40,
 			why: "The publisher waits up to five minutes for other isolated jobs before building, and a fresh deps image for a changed lockfile took the rest of a 20-minute job and was cancelled before it could push, leaving main without the image its release jobs need",
-		},
-	],
-	[
-		"release-hobo.yml:release-contract",
-		{
-			minutes: 40,
-			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
 		},
 	],
 	[
@@ -67,14 +46,28 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"release-hobo.yml:release-oci-build-mcp",
 		{
 			minutes: 30,
-			why: "On a GitHub-hosted runner the MCP leg loads the SDK and CLI layouts, copies the 2.3 GB CLI app again and gzips it into the containerd store; the CLI leg alone took 12 minutes to reach export in release run 47619175403",
+			why: "GitHub-hosted runner setup, the verified CLI load, and the live MCP probe need to finish before upload",
 		},
 	],
 	[
-		"release-hobo.yml:release-pages",
+		"cd-site.yml:candidate",
 		{
-			minutes: 30,
-			why: "Pages setup precedes a separately bounded 19-minute promotion step, so the whole job needs setup and cleanup time outside that budget",
+			minutes: 40,
+			why: "The Pages candidate checks out, restores the deps layer and Turbo cache, builds and attests the site, then uploads the artifact. It does not run on merge groups",
+		},
+	],
+	[
+		"cd-site.yml:publish",
+		{
+			minutes: 45,
+			why: "Pages promotion keeps a 38-minute Freight step. The job also checks out, fetches pins, restores the deps layer, and downloads the verified candidate",
+		},
+	],
+	[
+		"verification.yml:verify",
+		{
+			minutes: 60,
+			why: "Manual verification on main runs one selected suite, including cold image and release checks, and does not run on pull requests. The job also checks out, installs tools and restores caches. The selected suite includes the Pages release proof lane documented at 45 minutes",
 		},
 	],
 	[
@@ -98,13 +91,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 			why: "A cold PR runner exhausted 40 minutes while installing dependencies and building the start-fence test closure; fleet enrollment does not run on merge groups, so 60 minutes allows the conformance tests to complete without extending merge-queue checks",
 		},
 	],
-	[
-		"pricing-ci.yml:aws-emulator",
-		{
-			minutes: 40,
-			why: "Alchemy AWS simulator: a self-hosted runner without a shared pnpm store spends most of a 20-minute cap downloading the workspace, then the job is cancelled during the simulator build before test:aws-emulator runs. Warm runners still finish in a few minutes; 40 covers one cold install plus that build and the emulator lane",
-		},
-	],
+
 	[
 		"pricing-ci.yml:pricing-models",
 		{
@@ -166,7 +153,7 @@ const LONG_LANE_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-contract",
+		"release-oci-live",
 		{
 			minutes: 40,
 			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
@@ -179,13 +166,7 @@ const LONG_LANE_TIMEOUTS = new Map<string, LongJob>([
 			why: "A cold PR runner exhausted 40 minutes while installing dependencies and building the start-fence test closure; the lane does not run on merge groups, so 60 minutes allows the conformance tests to complete without extending merge-queue checks",
 		},
 	],
-	[
-		"aws-emulator",
-		{
-			minutes: 40,
-			why: "Alchemy AWS simulator: a cold bucket spends most of a 20-minute cap on the workspace before the simulator build; warm runners still finish in a few minutes, and 40 covers one cold install plus that build and the emulator lane",
-		},
-	],
+
 	[
 		"pricing-models",
 		{
@@ -253,7 +234,7 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 		.map((line, index) => ({ line, index }))
 		.filter(
 			({ index, line }) =>
-				index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line),
+				index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		)
 		.map(({ line, index }) => ({
 			id: line.slice(2, -1),
@@ -270,8 +251,8 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 function jobTimeoutLine(block: string): string | undefined {
 	const stepsIndex = block.indexOf("\n    steps:");
 	const head = stepsIndex === -1 ? block : block.slice(0, stepsIndex);
-	const match = head.match(/^    timeout-minutes:\s*(.*)$/m);
-	return match?.[1]?.trim();
+	const match = head.match(/^ {4}timeout-minutes:\s*(.*)$/m);
+	return match?.[1]?.trim().replace(/^&[A-Za-z0-9_-]+ /u, "");
 }
 
 function numericLiteralsInExpression(expr: string): number[] {
@@ -289,6 +270,22 @@ function assertJobTimeout(
 ): void {
 	const label = `${file} job ${jobId}`;
 	assert.ok(raw !== undefined, `${label} missing timeout-minutes`);
+	if (file === "hobo-ci.yml" && jobId === "validate") {
+		assert.equal(
+			raw,
+			"${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}",
+			`${label} must reserve five minutes for reporting within the 45-minute merge-queue deadline`,
+		);
+		return;
+	}
+	if (file === "hobo-ci.yml" && jobId === "validate-retry") {
+		assert.equal(
+			raw,
+			"*validation-timeout",
+			`${label} must reuse the validated timeout`,
+		);
+		return;
+	}
 	const long = LONG_JOB_TIMEOUTS.get(`${file}:${jobId}`);
 	if (long !== undefined) {
 		assert.ok(long.why.length > 0, `${label} long timeout has no reason`);
@@ -322,6 +319,30 @@ function assertJobTimeout(
 }
 
 describe("GitHub Actions job timeouts", () => {
+	it("bounds merge-group validation within the queue deadline", () => {
+		assert.doesNotThrow(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'merge_group' && 41 || github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() => assertJobTimeout("hobo-ci.yml", "validate", "90"));
+	});
 	const files = readdirSync(workflowDir).filter((name) =>
 		/\.ya?ml$/i.test(name),
 	);
@@ -334,12 +355,12 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: \[relay-strict-store\]$/mu);
+		assert.match(job.block, /^ {4}needs: \[relay-strict-store\]$/mu);
 		assert.ok(
 			job.block.includes(`    runs-on: ${relayRunsOn("relay-strict-store")}\n`),
 		);
 		assert.equal(jobTimeoutLine(job.block), "60");
-		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/turbo-cache/u);
 	});
@@ -351,7 +372,7 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: \[relay-scorecard\]$/mu);
+		assert.match(job.block, /^ {4}needs: \[relay-scorecard\]$/mu);
 		assert.ok(
 			job.block.includes(`    runs-on: ${relayRunsOn("relay-scorecard")}\n`),
 		);
@@ -380,7 +401,7 @@ describe("GitHub Actions job timeouts", () => {
 			assert.ok(relayJob, relay);
 			assert.match(
 				relayJob.block,
-				/^    uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu,
 			);
 			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
 			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);
@@ -399,7 +420,7 @@ describe("GitHub Actions job timeouts", () => {
 		assert.equal(
 			jobTimeoutLine(mcp.block),
 			"30",
-			"the MCP job re-copies and compresses the CLI app on a hosted runner",
+			"the MCP job loads the verified CLI image and runs its live probe",
 		);
 		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
 		assert.ok(tag, "missing release-oci-build-tag");
@@ -422,8 +443,8 @@ describe("GitHub Actions job timeouts", () => {
 	});
 
 	it("leaves setup time outside the bounded Pages promotion step", () => {
-		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
-		const job = jobBlocks(release).find(({ id }) => id === "release-pages");
+		const release = readFileSync(join(workflowDir, "cd-site.yml"), "utf8");
+		const job = jobBlocks(release).find(({ id }) => id === "publish");
 		assert.ok(job, "missing Pages publication job");
 		const step = job.block.match(/\n {8}timeout-minutes: (\d+)\n/u);
 		assert.ok(step, "missing Pages promotion step timeout");
@@ -431,10 +452,8 @@ describe("GitHub Actions job timeouts", () => {
 			Number(jobTimeoutLine(job.block)) >= Number(step[1]) + 5,
 			"Pages setup must not consume the promotion budget",
 		);
-		assert.doesNotThrow(() =>
-			assertJobTimeout("release-hobo.yml", job.id, "30"),
-		);
-		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
+		assert.doesNotThrow(() => assertJobTimeout("cd-site.yml", job.id, "45"));
+		assert.throws(() => assertJobTimeout("cd-site.yml", job.id, "46"));
 	});
 
 	it("keeps the Pages release proof lane bounded to its documented budget", () => {
@@ -480,7 +499,7 @@ describe("GitHub Actions job timeouts", () => {
 		const timeout = (id: string) =>
 			jobs
 				.find((job) => job.id === id)
-				?.block.match(/^      timeout:\s*(.*)$/mu)?.[1]
+				?.block.match(/^ {6}timeout:\s*(.*)$/mu)?.[1]
 				?.trim();
 		assert.equal(timeout("lanes"), "${{ matrix.bucket.timeout }}");
 		assert.equal(
@@ -518,7 +537,7 @@ describe("GitHub Actions job timeouts", () => {
 			job.block,
 			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
 		);
-		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 	});
 
 	for (const file of files) {

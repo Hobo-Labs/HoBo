@@ -1,7 +1,6 @@
 /**
  * CLI shell for the last-resort host runner.
  *
- *   node --import tsx src/bin/host-runner.ts [--repo owner/name] [--once]
  *     [--max 10] [--dir <install dir>] [--labels hobo-last-resort]
  *     [--allow-public]
  *
@@ -19,7 +18,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { hostname, homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -27,10 +26,10 @@ import {
 	evaluateRegistrationGuard,
 	pickRunnerAsset,
 	queuedRunsPath,
-	registrationTokenPath,
-	repositoryPath,
 	type RepositoryVisibility,
 	type RunnerAsset,
+	registrationTokenPath,
+	repositoryPath,
 	runnerConfigArgs,
 	runnerDownloadsPath,
 	shouldServeAnotherJob,
@@ -281,10 +280,7 @@ async function main(): Promise<void> {
 			return;
 		}
 
-		const registration = await api(
-			registrationTokenPath(owner, repo),
-			"POST",
-		);
+		const registration = await api(registrationTokenPath(owner, repo), "POST");
 		if (!isJsonObject(registration) || !isJsonString(registration.token)) {
 			throw new Error("registration-token response had no token");
 		}

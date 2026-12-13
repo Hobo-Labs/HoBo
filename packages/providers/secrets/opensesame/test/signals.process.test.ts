@@ -9,6 +9,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,10 @@ import {
 	type ProcId,
 	running,
 } from "./support/procs.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FAKE = join(here, "fixtures/fake-opensesame.mts");
@@ -87,7 +92,14 @@ async function signalled(
 	};
 	const runner = spawn(
 		process.execPath,
-		["--import", "tsx", RUNNER, FAKE, out],
+		[
+			"--experimental-transform-types",
+			"--import",
+			TS_SOURCE_LOADER,
+			RUNNER,
+			FAKE,
+			out,
+		],
 		{
 			cwd: PACKAGE,
 			env,

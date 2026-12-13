@@ -4,10 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	type AlchemyBindleMapping,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
+import type { AlchemyBindleMapping } from "../src/bindle-contract.js";
 import {
 	composeExternalConnections,
 	existingConnection,
@@ -605,5 +603,39 @@ describe("multiple external dependencies", () => {
 		expect(() =>
 			mapBindleToAlchemy(app, { external: mapping }, externalRequirements),
 		).toThrow("external declaration has no mapping");
+	});
+	it("rejects duplicate names even when the mapping types differ", () => {
+		const one = existingExternalConnection("Example.One", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: () => true,
+		});
+		const two = existingExternalConnection("Example.Two", {
+			check: Effect.void,
+			timeoutMs: 1000,
+			verify: () => true,
+		});
+		expect(() =>
+			composeExternalConnections([
+				{ name: "same", mapping: one.mapping },
+				{ name: "same", mapping: two.mapping },
+			]),
+		).toThrow("external mappings need distinct names and resource types");
+	});
+	it("accepts at most 32 distinct verified mappings", () => {
+		const entries = Array.from({ length: 33 }, (_, index) => {
+			const connection = existingExternalConnection(`Example.Type${index}`, {
+				check: Effect.void,
+				timeoutMs: 1000,
+				verify: () => true,
+			});
+			return { name: `connection-${index}`, mapping: connection.mapping };
+		});
+		expect(() =>
+			composeExternalConnections(entries.slice(0, 32)),
+		).not.toThrow();
+		expect(() => composeExternalConnections(entries)).toThrow(
+			"one to thirty-two external mappings are required",
+		);
 	});
 });

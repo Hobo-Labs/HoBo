@@ -162,7 +162,10 @@ Given(
 		ciFile(JSON.stringify({ lint: true }));
 		world.tools = ["actionlint", "shellcheck"];
 		world.steps = [
-			{ uses: `${uses}@v1`, with: new Map([["tools", world.tools.join(", ")]]) },
+			{
+				uses: `${uses}@v1`,
+				with: new Map([["tools", world.tools.join(", ")]]),
+			},
 		];
 	},
 );

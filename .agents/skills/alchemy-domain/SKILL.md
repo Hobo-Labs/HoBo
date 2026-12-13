@@ -20,7 +20,7 @@ Follow the repository rules in `AGENTS.md`: self-documenting code with zero expl
 - `tsconfig.base.json` enables `@effect/language-service` via `@effect/tsgo`.
 - After any Effect or Alchemy TypeScript edit, run impact-scoped `@effect/tsgo` diagnostics:
   - `pnpm run typecheck:effect -- --staged` (or `--packages=ci,cd,stations`)
-  - Or directly: `pnpm exec effect-tsgo tsc -p <pkg>/tsconfig.json --noEmit`
+  - Or use `pnpm run typecheck:effect -- --packages=<pkg>` for an explicit package.
 - Make invalid states unrepresentable at compile time and schema decode boundaries:
   - Brand every domain identifier, digest, reason, and bounded numeric invariant (`Schema.NonEmptyString`, `Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))`, `Schema.isPattern(...)`, `Schema.NonEmptyArray(...)` with uniqueness filters) instead of clamping with `Math.max` inside `decide`.
   - Model every stateful aggregate AND view as a discriminated union of `Schema.TaggedStruct(...)` variants — avoid flat nullable field bags.

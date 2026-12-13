@@ -1,3 +1,11 @@
+export {
+	type WorkflowName,
+	type WorkflowRunId,
+	type WorkflowSeed,
+	workflowName,
+	workflowRunId,
+	workflowSeed,
+} from "../workflow-identity.js";
 export { createDeterministicContext } from "./context.js";
 export {
 	digest,

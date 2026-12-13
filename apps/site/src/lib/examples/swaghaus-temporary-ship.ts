@@ -18,13 +18,12 @@ export type SwaghausTemporaryShipResult = {
 	readonly mocked: boolean;
 };
 
-function sameOriginCfTempBase(pageUrl?: string | URL, basePath = "/HoBo/"): string {
+function sameOriginCfTempBase(
+	pageUrl?: string | URL,
+	basePath = "/HoBo/",
+): string {
 	const href = currentLocationHref();
-	const page = pageUrl
-		? asPageUrl(pageUrl)
-		: href
-			? new URL(href)
-			: null;
+	const page = pageUrl ? asPageUrl(pageUrl) : href ? new URL(href) : null;
 	if (!page) {
 		throw new Error(
 			"Swaghaus Cloudflare Temporary Accounts ship needs a page URL (astro dev).",

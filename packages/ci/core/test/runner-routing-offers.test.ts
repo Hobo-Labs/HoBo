@@ -85,25 +85,24 @@ function lease(
 }
 
 describe("runner provider offers", () => {
-	it.each([
-		"",
-		"  ",
-		"depot-account",
-	])("refuses an unidentifiable or duplicated payer %j", (native) => {
-		const a = account();
-		a.offers = [
-			offer("first", "depot", "depot-ubuntu-24.04-4"),
-			offer("second", "depot", "depot-ubuntu-24.04-4", {
-				providerAccountId: native,
-			}),
-		];
-		expect(
-			runnerProvidersFromAccount(a, [], {
-				catalog: runnerOfferCatalog,
-				poolLabel: "hobo",
-			}),
-		).toEqual([]);
-	});
+	it.each(["", "  ", "depot-account"])(
+		"refuses an unidentifiable or duplicated payer %j",
+		(native) => {
+			const a = account();
+			a.offers = [
+				offer("first", "depot", "depot-ubuntu-24.04-4"),
+				offer("second", "depot", "depot-ubuntu-24.04-4", {
+					providerAccountId: native,
+				}),
+			];
+			expect(
+				runnerProvidersFromAccount(a, [], {
+					catalog: runnerOfferCatalog,
+					poolLabel: "hobo",
+				}),
+			).toEqual([]);
+		},
+	);
 	it("maps runner hosts to their financial models", () => {
 		const [, , blacksmith, , sandbox] = account().offers;
 		if (!blacksmith || !sandbox) throw new Error("fixture");

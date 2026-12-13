@@ -475,6 +475,77 @@ export function validateHostingQuote(quote: HostingQuote, now: string): void {
 		throw new TypeError("hosting quote is stale or future-dated");
 }
 
+export function assertBudgetQuoteCapacity(
+	snapshot: BudgetLedgerSnapshot,
+	quote: HostingQuote,
+	now: string,
+): asserts quote is HostingQuote & { liabilityBoundMicros: number } {
+	validateBudgetSnapshot(snapshot, now);
+	validateHostingQuote(quote, now);
+	if (!snapshot.identity || quote.ownerTenantId !== snapshot.identity.tenantId)
+		throw new Error("budget identity or quote tenant mismatch");
+	if (snapshot.unboundedExposureCount > 0)
+		throw new BudgetAdmissionDeniedError(
+			"budget.unbounded-exposure",
+			"bounded budget admission is unavailable while unbounded exposure is active",
+		);
+	if (snapshot.providerAccounts.length && !quote.providerAccounts.length)
+		throw new Error("provider-account exposure evidence required");
+	for (const exposure of quote.providerAccounts) {
+		const account = snapshot.providerAccounts.find(
+			(row) => row.providerAccountId === exposure.providerAccountId,
+		);
+		if (!account)
+			throw new Error("provider-account budget exhausted or unsupported");
+		if (
+			add(
+				account.spentMicros,
+				account.reservedMicros,
+				account.externalCommittedMicros,
+				exposure.liabilityMicros,
+			) > account.limitMicros
+		)
+			throw new BudgetAdmissionDeniedError(
+				"provider.exhausted",
+				"provider-account budget exhausted or unsupported",
+			);
+	}
+	for (const claim of quote.entitlementClaims) {
+		const bucket = snapshot.entitlements.find((row) =>
+			sameEntitlementScope(row, claim),
+		);
+		if (
+			!bucket ||
+			!snapshot.identity ||
+			bucket.periodId !== snapshot.identity.periodId ||
+			compareFinancialTime(bucket.observedAt, now) > 0 ||
+			compareFinancialTime(bucket.validUntil, now) <= 0
+		)
+			throw new Error("entitlement exhausted, stale or unsupported");
+		if (add(bucket.reservedUnits, claim.units) > bucket.remainingUnits)
+			throw new BudgetAdmissionDeniedError(
+				"entitlement.exhausted",
+				"entitlement exhausted, stale or unsupported",
+			);
+	}
+	if (quote.liabilityBoundMicros === undefined)
+		throw new Error("quote liability bound missing");
+	if (
+		add(
+			snapshot.spentMicros,
+			snapshot.reservedMicros,
+			snapshot.unresolvedMicros,
+			snapshot.recoveryReserveMicros,
+			snapshot.externalCommittedMicros,
+			quote.liabilityBoundMicros,
+		) > snapshot.limitMicros
+	)
+		throw new BudgetAdmissionDeniedError(
+			"budget.exhausted",
+			"budget exhausted",
+		);
+}
+
 /** The host supplies ONE authoritative transactional implementation per budget.
  * Reserve must recheck identity, current exposure and sequence atomically.
  * An uncertain external effect must retain its reservation until reconciled. */
@@ -1599,64 +1670,7 @@ export function createBudgetAdmissionAuthority(options: {
 				throw new Error("fenced destination differs from the admitted quote");
 			if (current.seq !== input.expectedSeq)
 				throw new Error("budget sequence conflict");
-			if (
-				current.providerAccounts.length &&
-				!input.quote.providerAccounts.length
-			)
-				throw new Error("provider-account exposure evidence required");
-			for (const exposure of input.quote.providerAccounts) {
-				const account = current.providerAccounts.find(
-					(row) => row.providerAccountId === exposure.providerAccountId,
-				);
-				if (!account)
-					throw new Error("provider-account budget exhausted or unsupported");
-				if (
-					add(
-						account.spentMicros,
-						account.reservedMicros,
-						account.externalCommittedMicros,
-						exposure.liabilityMicros,
-					) > account.limitMicros
-				)
-					throw new BudgetAdmissionDeniedError(
-						"provider.exhausted",
-						"provider-account budget exhausted or unsupported",
-					);
-			}
-			for (const claim of input.quote.entitlementClaims) {
-				const bucket = current.entitlements.find((row) =>
-					sameEntitlementScope(row, claim),
-				);
-				if (
-					!bucket ||
-					!current.identity ||
-					bucket.periodId !== current.identity.periodId ||
-					compareFinancialTime(bucket.observedAt, input.now) > 0 ||
-					compareFinancialTime(bucket.validUntil, input.now) <= 0
-				)
-					throw new Error("entitlement exhausted, stale or unsupported");
-				if (add(bucket.reservedUnits, claim.units) > bucket.remainingUnits)
-					throw new BudgetAdmissionDeniedError(
-						"entitlement.exhausted",
-						"entitlement exhausted, stale or unsupported",
-					);
-			}
-			if (input.quote.liabilityBoundMicros === undefined)
-				throw new Error("quote liability bound missing");
-			if (
-				add(
-					current.spentMicros,
-					current.reservedMicros,
-					current.unresolvedMicros,
-					current.recoveryReserveMicros,
-					current.externalCommittedMicros,
-					input.quote.liabilityBoundMicros,
-				) > current.limitMicros
-			)
-				throw new BudgetAdmissionDeniedError(
-					"budget.exhausted",
-					"budget exhausted",
-				);
+			assertBudgetQuoteCapacity(current, input.quote, input.now);
 			const reservation = create(BudgetReservationSchema, {
 				reservationId: input.reservationId,
 				identity: input.identity,

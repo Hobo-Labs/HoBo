@@ -37,6 +37,7 @@ export {
 	driftFindings,
 	driftFingerprint,
 	isDataResource,
+	observedDrift,
 } from "./drift.js";
 export {
 	messageOf,

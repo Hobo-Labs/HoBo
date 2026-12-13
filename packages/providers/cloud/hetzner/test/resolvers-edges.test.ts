@@ -841,27 +841,27 @@ describe("naming and placement", () => {
 		expect(outcome.action).toBe("create");
 	});
 
-	it.each([
-		"serverType",
-		"image",
-	])("refuses a create with no %s", async (missing) => {
-		// A machine billed at a size nobody asked for is a cost incident, and
-		// an image nobody asked for is an unknown OS in production.
-		const desired = {
-			location: "fsn1",
-			...(missing === "serverType"
-				? { image: "ubuntu-24.04" }
-				: { serverType: "cx22" }),
-		};
-		expect(
-			await codeOf(() =>
-				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
-					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID, desired }),
-					always(json(200, { servers: [] })),
+	it.each(["serverType", "image"])(
+		"refuses a create with no %s",
+		async (missing) => {
+			// A machine billed at a size nobody asked for is a cost incident, and
+			// an image nobody asked for is an unknown OS in production.
+			const desired = {
+				location: "fsn1",
+				...(missing === "serverType"
+					? { image: "ubuntu-24.04" }
+					: { serverType: "cx22" }),
+			};
+			expect(
+				await codeOf(() =>
+					resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
+						request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID, desired }),
+						always(json(200, { servers: [] })),
+					),
 				),
-			),
-		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
-	});
+			).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		},
+	);
 });
 
 describe("adopt versus noop", () => {
@@ -1218,34 +1218,40 @@ describe("delete races", () => {
 		["load balancer", HETZNER_LOAD_BALANCER_PRODUCT_ID, "load_balancers"],
 		["volume", HETZNER_VOLUME_PRODUCT_ID, "volumes"],
 		["storage box", HETZNER_STORAGE_BOX_PRODUCT_ID, "storage_boxes"],
-	])("treats a 404 on the %s delete as already gone", async (_label, productId, listKey) => {
-		// Two reconciles racing is normal. The second one finds the resource in
-		// the list, deletes it, and gets a 404 — which is the goal state, not a
-		// failure to be retried or escalated.
-		await expect(
-			resolverFor(productId).delete(
-				request({ productId }),
-				sequence(
-					json(200, { [listKey]: [{ id: 19, name: "thing" }] }),
-					raw(404, ""),
+	])(
+		"treats a 404 on the %s delete as already gone",
+		async (_label, productId, listKey) => {
+			// Two reconciles racing is normal. The second one finds the resource in
+			// the list, deletes it, and gets a 404 — which is the goal state, not a
+			// failure to be retried or escalated.
+			await expect(
+				resolverFor(productId).delete(
+					request({ productId }),
+					sequence(
+						json(200, { [listKey]: [{ id: 19, name: "thing" }] }),
+						raw(404, ""),
+					),
 				),
-			),
-		).resolves.toBeUndefined();
-	});
+			).resolves.toBeUndefined();
+		},
+	);
 
 	it.each([
 		["server", HETZNER_CLOUD_SERVER_PRODUCT_ID, "servers"],
 		["load balancer", HETZNER_LOAD_BALANCER_PRODUCT_ID, "load_balancers"],
 		["volume", HETZNER_VOLUME_PRODUCT_ID, "volumes"],
 		["storage box", HETZNER_STORAGE_BOX_PRODUCT_ID, "storage_boxes"],
-	])("deletes nothing when no %s carries the name", async (_label, productId, listKey) => {
-		await expect(
-			resolverFor(productId).delete(
-				request({ productId }),
-				always(json(200, { [listKey]: [] })),
-			),
-		).resolves.toBeUndefined();
-	});
+	])(
+		"deletes nothing when no %s carries the name",
+		async (_label, productId, listKey) => {
+			await expect(
+				resolverFor(productId).delete(
+					request({ productId }),
+					always(json(200, { [listKey]: [] })),
+				),
+			).resolves.toBeUndefined();
+		},
+	);
 
 	it("still refuses a delete the provider rejected for another reason", async () => {
 		// 404 is absence; 409 is "this resource is attached to something". Folding

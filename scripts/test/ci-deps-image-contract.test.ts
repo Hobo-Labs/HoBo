@@ -36,7 +36,11 @@ function importSpecifiers(source: string): readonly string[] {
 		...source.matchAll(
 			/^import\s+(?:type\s+)?[\s\w{},*]*\s+from\s+["']([^"']+)["']/gm,
 		),
-	].map((match) => match[1]!);
+	].map((match) => {
+		const specifier = match[1];
+		assert.ok(specifier, `import without specifier: ${match[0]}`);
+		return specifier;
+	});
 }
 
 const root = join(import.meta.dirname, "..", "..");
@@ -386,7 +390,7 @@ describe("CI deps image build contract", () => {
 		assert.ok(promote > mount);
 		includes(build, "scripts/test/ci-deps-image-mount.test.ts");
 		includes(build, "--import ./scripts/lib/ts-source-resolve.mts");
-		assert.doesNotMatch(build, /--import tsx/);
+		assert.doesNotMatch(build, /(?<![.\w])tsx\b/);
 		includes(build, "--no-promote");
 	});
 
@@ -567,9 +571,10 @@ describe("CI deps workflow contract", () => {
 		assert.ok(runLanes > login);
 	});
 
-	it("runs as its own lane on pull requests only, and never promotes there", () => {
-		assert.deepEqual(laneDefinition.events, ["pull_request"]);
-		for (const event of ["merge_group", "push", "workflow_dispatch"])
+	it("runs from manual verification and never promotes", () => {
+		assert.deepEqual(laneDefinition.events, ["workflow_dispatch"]);
+		assert.equal(scopeRun({ EVENT_NAME: "workflow_dispatch" }).status, 0);
+		for (const event of ["merge_group", "push"])
 			assert.equal(scopeRun({ EVENT_NAME: event }).status, 78, event);
 		assert.equal(scopeRun({ EVENT_NAME: "pull_request" }).status, 0);
 		assert.equal(laneDefinition.turbo, false);
@@ -673,7 +678,7 @@ describe("CI deps workflow contract", () => {
 		includes(plan, "HOBO_CI_DEPS_MOUNT_CONTRACT: '1'");
 		for (const block of [lane, plan]) {
 			includes(block, mountCommand);
-			assert.doesNotMatch(block, /--import tsx/);
+			assert.doesNotMatch(block, /(?<![.\w])tsx\b/);
 		}
 	});
 

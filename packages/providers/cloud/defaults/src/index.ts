@@ -54,6 +54,8 @@ export {
 } from "./postgres-backends.js";
 export {
 	type PlacedPostgresBackend,
+	type PostgresMonthlyFeeEvidence,
+	type PostgresMonthlyFeeQuote,
 	type PostgresOffer,
 	type PostgresPlacement,
 	type PostgresPlacementRequest,

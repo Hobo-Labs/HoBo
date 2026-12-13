@@ -1,6 +1,7 @@
 import { types } from "node:util";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import { AlchemyIacError, verifyAlchemySourceFence } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
+import { verifyAlchemySourceFence } from "@hobo/iac-alchemy/source-fence";
 import * as Effect from "effect/Effect";
 import {
 	bindRivetHttpSource,

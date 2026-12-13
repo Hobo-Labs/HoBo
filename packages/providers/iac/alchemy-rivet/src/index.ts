@@ -34,15 +34,6 @@ import {
 	rivetStandaloneResource,
 } from "./rivet-standalone.js";
 
-export {
-	rivetExternalEnvironmentKey,
-	verifyRivetExternalEnvironment,
-} from "./rivet-external-environment.js";
-export {
-	createRivetExternalPoolMappers,
-	type RivetExternalPoolOptions,
-} from "./rivet-external-pool-mapper.js";
-
 export type {
 	RivetDurableQueueBinding,
 	RivetDurableQueueContext,
@@ -67,6 +58,14 @@ export {
 	createRivetDurableObjectKvPort,
 	type RivetDurableObjectKvOptions,
 } from "./rivet-durable-object-kv.js";
+export {
+	rivetExternalEnvironmentKey,
+	verifyRivetExternalEnvironment,
+} from "./rivet-external-environment.js";
+export {
+	createRivetExternalPoolMappers,
+	type RivetExternalPoolOptions,
+} from "./rivet-external-pool-mapper.js";
 export {
 	createRivetHttpJobApplication,
 	isRivetHttpJobApplication,
@@ -120,8 +119,8 @@ export {
 	type RivetWebSocketKvBinding,
 } from "./rivet-websocket-durable-object.js";
 export {
-	startRivetWebSocketKvActivation,
 	type RivetWebSocketKvActivation,
+	startRivetWebSocketKvActivation,
 } from "./rivet-websocket-kv-activation.js";
 export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
 export type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";

@@ -126,21 +126,22 @@ describe("emitSql toolchain gate", () => {
 		["declared toolchain, no emitter", true, "does not bundle drizzle-kit"],
 	];
 
-	it.each(
-		remediationCases,
-	)("carries distinguishable remediation text for a %s", (_why, toolchainPresent, expected) => {
-		const engine = createDrizzleDiffEngine({ toolchainPresent });
-		const plan = engine.diff(CURRENT, DESIRED);
+	it.each(remediationCases)(
+		"carries distinguishable remediation text for a %s",
+		(_why, toolchainPresent, expected) => {
+			const engine = createDrizzleDiffEngine({ toolchainPresent });
+			const plan = engine.diff(CURRENT, DESIRED);
 
-		try {
-			engine.emitSql?.(plan);
-			expect.unreachable("emitSql must refuse without a wired toolchain");
-		} catch (error) {
-			expect(error).toBeInstanceOf(DrizzleAdapterError);
-			const remediation = (error as DrizzleAdapterError).remediation;
-			expect(remediation.toLowerCase()).toContain(expected.toLowerCase());
-		}
-	});
+			try {
+				engine.emitSql?.(plan);
+				expect.unreachable("emitSql must refuse without a wired toolchain");
+			} catch (error) {
+				expect(error).toBeInstanceOf(DrizzleAdapterError);
+				const remediation = (error as DrizzleAdapterError).remediation;
+				expect(remediation.toLowerCase()).toContain(expected.toLowerCase());
+			}
+		},
+	);
 
 	it("emits through the wired toolchain when it is present", () => {
 		const engine = createDrizzleDiffEngine({

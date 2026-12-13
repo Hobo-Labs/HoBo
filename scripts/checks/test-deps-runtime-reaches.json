@@ -1,14 +1,31 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/bindle-flag-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds an asynchronous flag component using WIT tools and sources reached through computed paths"
+		},
+		{
 			"from": "packages/runtime/core/test/websocket-wit-component.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a WebSocket component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
+			"from": "packages/runtime/core/test/bindle-operations-async-component.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a job, notification and scheduler component using WIT tools and sources reached through a computed path"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-websocket-live.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a WebSocket component for the live Rivet fixture using computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-scheduler-live.mts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a scheduler component for the live Rivet fixture using computed workspace paths"
 		},
 		{
 			"from": "packages/runtime/core/test/durable-messaging-packaging.test.ts",
@@ -163,13 +180,6 @@
 				"@hobo/bindles#build"
 			],
 			"why": "loads ../../../packages/core/bindles/dist/index.js by URL"
-		},
-		{
-			"from": "apps/cli/test/ci-relay-delivery.test.ts",
-			"needs": [
-				"@hobo/relay#build"
-			],
-			"why": "imports the CI relay’s provider-owned delivery module from its project directory for each test environment"
 		},
 		{
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
@@ -376,6 +386,20 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-notification-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-job-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a job component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
 			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts",

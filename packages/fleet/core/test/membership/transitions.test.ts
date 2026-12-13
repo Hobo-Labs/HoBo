@@ -390,12 +390,13 @@ const expected = new Map<string, MemberState>([
 ]);
 
 describe("member state machine transitions", () => {
-	it.each(
-		transitions.map((t) => [t.name, t] as const),
-	)("%s", async (name, transition) => {
-		const result = await transition.run();
-		expect(result.to).toBe(expected.get(name));
-	});
+	it.each(transitions.map((t) => [t.name, t] as const))(
+		"%s",
+		async (name, transition) => {
+			const result = await transition.run();
+			expect(result.to).toBe(expected.get(name));
+		},
+	);
 });
 
 function alwaysConflicting(): FleetEventStore {
@@ -863,11 +864,12 @@ describe("refusal codes", () => {
 			);
 	});
 
-	it.each(
-		refusals.map((r) => [r.code, r] as const),
-	)("%s", async (wanted, refusal) => {
-		expect(await refusal.run()).toBe(wanted);
-	});
+	it.each(refusals.map((r) => [r.code, r] as const))(
+		"%s",
+		async (wanted, refusal) => {
+			expect(await refusal.run()).toBe(wanted);
+		},
+	);
 });
 
 describe("violation reports", () => {

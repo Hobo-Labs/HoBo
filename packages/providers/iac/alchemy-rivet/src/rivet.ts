@@ -3,15 +3,18 @@ import { isAbsolute, resolve } from "node:path";
 import { types } from "node:util";
 import { DurableObject, type Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import type { PrimitiveDeclaration } from "@hobo/iac-alchemy";
+import type {
+	AlchemyBindingValue,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/source-fence";
 import type { ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
@@ -274,6 +277,9 @@ export function createRivetPrimitiveMappers<
 		build: (
 			input: ValidationInput<Entrypoint, Requirements> & {
 				readonly dependencies: Readonly<Record<string, ResourceLike>>;
+				readonly bindingDependencies?: Readonly<
+					Record<string, AlchemyBindingValue>
+				>;
 			},
 		): Effect.Effect<
 			{
@@ -287,6 +293,11 @@ export function createRivetPrimitiveMappers<
 		> =>
 			Effect.gen(function* () {
 				validate(input);
+				if (objectKeys(input.bindingDependencies ?? {}).length !== 0)
+					throw new AlchemyIacError(
+						"RIVET_DEPENDENCY_UNSUPPORTED",
+						"external RivetKit programs do not have Alchemy binding attachments",
+					);
 				if (objectKeys(input.dependencies).length !== 0)
 					throw new AlchemyIacError(
 						"RIVET_DEPENDENCY_UNSUPPORTED",

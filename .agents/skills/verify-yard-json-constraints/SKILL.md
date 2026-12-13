@@ -21,11 +21,11 @@ description: Verify preservation, immutability and structural matching of Yard J
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-json-constraints
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Node, Vitest, fast-check and workspace dependencies are required. The wire suite also needs CUE 0.14.0 on `PATH` from `mise install` or in `HOBO_CUE_BIN`. Use `/statechart` on the model and view to inspect transitions and counterexamples.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Node, Vitest, fast-check and workspace dependencies are required. The wire suite also needs CUE 0.14.0 on `PATH` from `mise install` or in `HOBO_CUE_BIN`. Use `/statechart` on the model and view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 
-`YardJsonConstraints` explores nine states for equal structured values, different values and a special key. It checks key preservation, an immutable captured array, structural matching and specificity, and refusal of different values. Its four-state projection has three arrows and hides three same-label steps. Four weakened model guards produce counterexamples. Five source mutations can be run with `python3 .agents/skills/verify-yard-json-constraints/mutations/runtime.py`; each must pass its control and then fail an actual assertion.
+`YardJsonConstraints` explores nine states for equal structured values, different values and a special key. It checks key preservation, an immutable captured array, structural matching and specificity, and refusal of different values. Its four-state projection has three arrows and hides three same-label steps. Four weakened model guards produce counterexamples. Five source mutations can be run with `node .agents/skills/verify-yard-json-constraints/mutations/runtime.mts`; each must pass its control and then fail an actual assertion.
 
 The finite model abstracts recursive JSON comparison and hashing; it does not prove TypeScript refinement, unbounded recursion, transport authentication, or that a Yard's declared properties are true. This skill retains the existing policy that a missing Yard property is unconstrained. The separate `verify-yard-request-wire` skill covers versioned encoding, duplicate-label refusal and the request digest; version 1-only receivers cannot consume the new version 2 encoder.
 

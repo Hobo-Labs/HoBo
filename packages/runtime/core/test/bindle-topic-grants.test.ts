@@ -1,13 +1,21 @@
-import { DURABLE_MESSAGING_LIMITS, type DurableMessaging } from "@hobo/core";
+import {
+	DURABLE_MESSAGING_LIMITS,
+	DURABLE_MESSAGING_WIT_INTERFACE,
+	type DurableMessaging,
+} from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
 import { bindle } from "../../../core/bindles/src/bindle.js";
+import { instantiateBindleAsync } from "../src/bindle-storage-component.js";
+import { WEBSOCKET_WIT_INTERFACE } from "../src/bindle-websocket-component.js";
 import {
 	compileBindleTopicGrants,
 	createBindleTopicWitHost,
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
+	createDurableMessagingWitHost,
 	createDurableTopicPolicy,
 } from "../src/durable-messaging-host.js";
+import { createWebSocketWitHost } from "../src/websocket-wit-host.js";
 
 function portFixture(): DurableMessaging {
 	return {
@@ -78,6 +86,58 @@ function fixture() {
 }
 
 describe("provider-neutral Bindle topic grants", () => {
+	it("starts one component with verified topic and WebSocket hosts", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			const topics = createDurableMessagingWitHost(portFixture(), {
+				authorize: () => true,
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				lifecycle: createDurableMessagingLifecycle(),
+			});
+			const websocket = createWebSocketWitHost({
+				scope: "activation",
+				limits: {
+					connections: 1,
+					topicsPerConnection: 1,
+					frameBytes: 100,
+					inFlight: 1,
+					sendTimeoutMs: 100,
+				},
+				allow: ["send"],
+			});
+			const component = {
+				digest: `sha256:${"a".repeat(64)}`,
+				imports: [DURABLE_MESSAGING_WIT_INTERFACE, WEBSOCKET_WIT_INTERFACE],
+				instantiate: async (imports: {
+					readonly [DURABLE_MESSAGING_WIT_INTERFACE]: typeof topics;
+					readonly [WEBSOCKET_WIT_INTERFACE]: typeof websocket.wit;
+				}) => ({
+					topics: (await imports[DURABLE_MESSAGING_WIT_INTERFACE].limits()).tag,
+					websocket: (await imports[WEBSOCKET_WIT_INTERFACE].limits()).tag,
+				}),
+			};
+			expect(
+				await instantiateBindleAsync(
+					{ topics, websocket: websocket.wit },
+					{ component, verify: () => true },
+				),
+			).toEqual({
+				status: "started",
+				value: { topics: "available", websocket: "available" },
+			});
+			await expect(
+				instantiateBindleAsync(
+					{ websocket: websocket.wit },
+					{
+						component: { ...component, instantiate: () => "unexpected" },
+						verify: () => true,
+					},
+				),
+			).rejects.toThrow("async_interface_unverified");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 	it("binds a named application topic to the host's configured runtime topic and subscription", async () => {
 		const port = portFixture();
 		const ensure = vi.fn(port.ensureSubscription);

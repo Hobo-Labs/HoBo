@@ -79,37 +79,39 @@ describe("typed account control-plane client consumer", () => {
 		expect(cancelled).toBe(true);
 		expect(pulls).toBeLessThan(16);
 	});
-	it.each([
-		"http",
-		"cross-origin",
-		"oversized",
-	])("refuses %s responses even when body cancellation never settles", async (kind) => {
-		let cancelled = false;
-		const response = new Response(
-			new ReadableStream<Uint8Array>({
-				start(controller) {
-					if (kind === "oversized")
-						controller.enqueue(new Uint8Array(2 * 1024 * 1024 + 1));
-				},
-				cancel() {
-					cancelled = true;
-					return new Promise<void>(() => {});
-				},
-			}),
-			{ status: kind === "http" ? 503 : 200 },
-		);
-		if (kind === "cross-origin")
-			Object.defineProperty(response, "url", {
-				value: "https://other.example/policy",
+	it.each(["http", "cross-origin", "oversized"])(
+		"refuses %s responses even when body cancellation never settles",
+		async (kind) => {
+			let cancelled = false;
+			const response = new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						if (kind === "oversized")
+							controller.enqueue(new Uint8Array(2 * 1024 * 1024 + 1));
+					},
+					cancel() {
+						cancelled = true;
+						return new Promise<void>(() => {});
+					},
+				}),
+				{ status: kind === "http" ? 503 : 200 },
+			);
+			if (kind === "cross-origin")
+				Object.defineProperty(response, "url", {
+					value: "https://other.example/policy",
+				});
+			const client = createCiRelayClient({
+				origin: ORIGIN,
+				accountToken: () => TOKEN,
+				fetch: async () => response,
 			});
-		const client = createCiRelayClient({
-			origin: ORIGIN,
-			accountToken: () => TOKEN,
-			fetch: async () => response,
-		});
-		await expect(client.getPolicy()).rejects.toBeInstanceOf(CiRelayClientError);
-		expect(cancelled).toBe(true);
-	}, 1000);
+			await expect(client.getPolicy()).rejects.toBeInstanceOf(
+				CiRelayClientError,
+			);
+			expect(cancelled).toBe(true);
+		},
+		1000,
+	);
 	it("bounds response bytes and rejects malformed UTF-8 without exposing bodies", async () => {
 		for (const payload of [
 			new Uint8Array(2 * 1024 * 1024 + 1).fill(32),
@@ -286,30 +288,30 @@ describe("typed account control-plane client consumer", () => {
 		).toThrow(CiRelayClientError);
 		expect(credentials).toBe(0);
 	});
-	it.each([
-		"http://127.0.0.1:9000",
-		"http://localhost:9000",
-	])("requires explicit loopback development opt-in: %s", async (value) => {
-		expect(() =>
-			createCiRelayClient({ origin: value, accountToken: () => TOKEN }),
-		).toThrow(/HTTPS/);
-		const send: typeof fetch = async () => Response.json({});
-		await expect(
-			createCiRelayClient({
-				origin: value,
-				allowInsecureLoopback: true,
-				accountToken: () => TOKEN,
-				fetch: send,
-			}).getLeases(),
-		).resolves.toMatchObject({ $typeName: "hobo.ci.Snapshot" });
-		expect(() =>
-			createCiRelayClient({
-				origin: "http://external.example",
-				allowInsecureLoopback: true,
-				accountToken: () => TOKEN,
-			}),
-		).toThrow(/HTTPS/);
-	});
+	it.each(["http://127.0.0.1:9000", "http://localhost:9000"])(
+		"requires explicit loopback development opt-in: %s",
+		async (value) => {
+			expect(() =>
+				createCiRelayClient({ origin: value, accountToken: () => TOKEN }),
+			).toThrow(/HTTPS/);
+			const send: typeof fetch = async () => Response.json({});
+			await expect(
+				createCiRelayClient({
+					origin: value,
+					allowInsecureLoopback: true,
+					accountToken: () => TOKEN,
+					fetch: send,
+				}).getLeases(),
+			).resolves.toMatchObject({ $typeName: "hobo.ci.Snapshot" });
+			expect(() =>
+				createCiRelayClient({
+					origin: "http://external.example",
+					allowInsecureLoopback: true,
+					accountToken: () => TOKEN,
+				}),
+			).toThrow(/HTTPS/);
+		},
+	);
 	it("validates path IDs, revisions and run IDs before looking up credentials or sending", () => {
 		let credentials = 0;
 		let calls = 0;
@@ -388,34 +390,35 @@ describe("typed account control-plane client consumer", () => {
 		await client.getLeases();
 		expect(issued).toBe(2);
 	});
-	it.each([
-		401, 403, 409, 503,
-	])("sanitizes HTTP %i without including private error bodies", async (status) => {
-		let cancelled = false;
-		const send: typeof fetch = async () =>
-			new Response(
-				new ReadableStream({
-					start(controller) {
-						controller.enqueue(
-							new TextEncoder().encode(`private account policy ${TOKEN}`),
-						);
-					},
-					cancel() {
-						cancelled = true;
-					},
-				}),
-				{ status },
+	it.each([401, 403, 409, 503])(
+		"sanitizes HTTP %i without including private error bodies",
+		async (status) => {
+			let cancelled = false;
+			const send: typeof fetch = async () =>
+				new Response(
+					new ReadableStream({
+						start(controller) {
+							controller.enqueue(
+								new TextEncoder().encode(`private account policy ${TOKEN}`),
+							);
+						},
+						cancel() {
+							cancelled = true;
+						},
+					}),
+					{ status },
+				);
+			const client = createCiRelayClient({
+				origin: ORIGIN,
+				accountToken: () => TOKEN,
+				fetch: send,
+			});
+			await expect(client.getPolicy()).rejects.toEqual(
+				new CiRelayClientError(status, `relay request failed (${status})`),
 			);
-		const client = createCiRelayClient({
-			origin: ORIGIN,
-			accountToken: () => TOKEN,
-			fetch: send,
-		});
-		await expect(client.getPolicy()).rejects.toEqual(
-			new CiRelayClientError(status, `relay request failed (${status})`),
-		);
-		expect(cancelled).toBe(true);
-	});
+			expect(cancelled).toBe(true);
+		},
+	);
 	it("sanitizes token lookup and network errors", async () => {
 		const secret = `private error ${TOKEN}`;
 		await expect(

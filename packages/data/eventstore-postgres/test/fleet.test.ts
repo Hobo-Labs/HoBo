@@ -322,6 +322,58 @@ describeLive("PostgreSQL EventStore on a fleet", () => {
 		}
 	});
 
+	it("preserves one restorable scheduled backup when two processes tick together", {
+		timeout: 60_000,
+	}, async () => {
+		const a = await freshDatabase("raceba");
+		const b = await freshDatabase("racebb");
+		const w = await freshDatabase("racebw");
+		let clock = 1_000_000;
+		const options = {
+			members: [a, b],
+			witnesses: [w],
+			plan: continuityFleetPlan({
+				tier: "standard",
+				onLoss: "restore",
+				recoveryPointMs: 60 * 60_000,
+				failoverAfterMs: 1_000,
+				standbys: 1,
+				migration: "on-failure",
+				backupEveryMs: 60_000,
+				backupsKept: 1,
+			}),
+			decidedBy: "fleet-test",
+			leaseMs: 0,
+			graceMs: 0,
+			now: () => clock,
+		} as const;
+		const first = await createPostgresFleetEventStore(options);
+		try {
+			const second = await createPostgresFleetEventStore(options);
+			try {
+				expect((await first.tick()).backup?.kind).toBe("taken");
+				await first.append("b", [{ type: "b.One", data: {} }], {
+					...OPTS,
+					expectedSeq: 0,
+				});
+				clock += 60_000;
+				const outcomes = await Promise.all([first.tick(), second.tick()]);
+				expect(outcomes.map((outcome) => outcome.backup?.kind).sort()).toEqual([
+					"not-due",
+					"taken",
+				]);
+				const held = await first.backups();
+				expect(held).toHaveLength(1);
+				await expect(second.restore({ into: b.id })).resolves.toEqual(held[0]);
+				expect(await rows(b)).toBe(1);
+			} finally {
+				await second.end();
+			}
+		} finally {
+			await first.end();
+		}
+	});
+
 	it("does not overwrite an append that races restore into the writer", {
 		timeout: 60_000,
 	}, async () => {

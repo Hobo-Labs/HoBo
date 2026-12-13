@@ -1,6 +1,7 @@
 import {
 	componentizeHelloBindle,
 	type RealComponentize,
+	type SourceDateEpoch,
 	validateWasmComponentArtifact,
 	type WasmOciDescriptor,
 } from "@hobo/runtime-componentize";
@@ -9,7 +10,7 @@ import type { BuildArtifact } from "./parse.js";
 
 export type ComponentizeInput = {
 	readonly sourceRoot: string;
-	readonly sourceDateEpoch: string;
+	readonly sourceDateEpoch: SourceDateEpoch;
 };
 
 export type ComponentizeOutput = {

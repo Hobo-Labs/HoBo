@@ -262,8 +262,8 @@ describe("affected-lanes", () => {
 	it("runs everything when package.json devDependencies change", () => {
 		const files = {
 			"package.json": {
-				base: JSON.stringify({ devDependencies: { tsx: "1" } }),
-				head: JSON.stringify({ devDependencies: { tsx: "2" } }),
+				base: JSON.stringify({ devDependencies: { esbuild: "1" } }),
+				head: JSON.stringify({ devDependencies: { esbuild: "2" } }),
 			},
 		};
 		assert.equal(lanesWithRoots(["package.json"], files).mode, "all");

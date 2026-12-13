@@ -1,11 +1,16 @@
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createSecureContext, TLSSocket } from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { generate } from "selfsigned";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 type Authentication = "plain-scram" | "md5" | "plus" | "trust";
 
@@ -24,31 +29,24 @@ describe("managed Neon channel binding", () => {
 	let certificate: string;
 	let key: string;
 
-	beforeAll(() => {
+	beforeAll(async () => {
 		directory = mkdtempSync(join(tmpdir(), "hobo-neon-tls-test-"));
 		certificate = join(directory, "test-cert.pem");
 		key = join(directory, "test-key.pem");
-		execFileSync(
-			"openssl",
-			[
-				"req",
-				"-x509",
-				"-newkey",
-				"rsa:2048",
-				"-nodes",
-				"-keyout",
-				key,
-				"-out",
-				certificate,
-				"-days",
-				"1",
-				"-subj",
-				"/CN=127.0.0.1",
-				"-addext",
-				"subjectAltName=DNS:localhost,IP:127.0.0.1",
+		const pems = await generate([{ name: "commonName", value: "127.0.0.1" }], {
+			algorithm: "sha256",
+			extensions: [
+				{
+					name: "subjectAltName",
+					altNames: [
+						{ type: 2, value: "localhost" },
+						{ type: 7, ip: "127.0.0.1" },
+					],
+				},
 			],
-			{ stdio: "ignore" },
-		);
+		});
+		writeFileSync(key, pems.private, { mode: 0o600 });
+		writeFileSync(certificate, pems.cert);
 	}, 30_000);
 
 	afterAll(() => {
@@ -136,7 +134,13 @@ catch { process.exitCode=0; }`;
 		try {
 			const child = spawn(
 				process.execPath,
-				["--import", "tsx", "--input-type=module", "--eval", script],
+				[
+					"--import",
+					TYPESCRIPT_LOADER,
+					"--input-type=module",
+					"--eval",
+					script,
+				],
 				{
 					env: { ...process.env, NODE_EXTRA_CA_CERTS: certificate },
 					stdio: "ignore",
@@ -161,16 +165,16 @@ catch { process.exitCode=0; }`;
 		}
 	}
 
-	it.each([
-		"plain-scram",
-		"md5",
-		"trust",
-	] as const)("refuses %s without sending a password or a query", async (authentication) => {
-		const sent = await runServer(authentication);
-		expect(
-			sent.length === 0 || sent.equals(Buffer.from([88, 0, 0, 0, 4])),
-		).toBe(true);
-	}, 30_000);
+	it.each(["plain-scram", "md5", "trust"] as const)(
+		"refuses %s without sending a password or a query",
+		async (authentication) => {
+			const sent = await runServer(authentication);
+			expect(
+				sent.length === 0 || sent.equals(Buffer.from([88, 0, 0, 0, 4])),
+			).toBe(true);
+		},
+		30_000,
+	);
 
 	it("selects SCRAM-PLUS even when ordinary SCRAM is offered first", async () => {
 		const sent = await runServer("plus");

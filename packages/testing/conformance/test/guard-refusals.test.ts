@@ -105,15 +105,12 @@ describe("CI refusal", () => {
 		);
 	});
 
-	it.each([
-		"0",
-		"false",
-		"FALSE",
-		" ",
-		"",
-	])("does not treat the falsy CI value %s as automation", (value) => {
-		expect(codeFor({ CI: value })).toBeUndefined();
-	});
+	it.each(["0", "false", "FALSE", " ", ""])(
+		"does not treat the falsy CI value %s as automation",
+		(value) => {
+			expect(codeFor({ CI: value })).toBeUndefined();
+		},
+	);
 
 	it("treats any other non-empty value as automation", () => {
 		expect(codeFor({ CI: "no" })).toBe("LIVE_LANE_REFUSED_IN_CI");
@@ -136,19 +133,16 @@ describe("the lane is off by default", () => {
 		);
 	});
 
-	it.each([
-		"0",
-		"true",
-		"yes",
-		"",
-		"1 ",
-	])('requires exactly "1", not the near-miss %s', (value) => {
-		// An acknowledgement that accepts anything truthy is not an
-		// acknowledgement.
-		expect(codeFor({ [LIVE_ENV_KEYS.enable]: value })).toBe(
-			"LIVE_LANE_DISABLED",
-		);
-	});
+	it.each(["0", "true", "yes", "", "1 "])(
+		'requires exactly "1", not the near-miss %s',
+		(value) => {
+			// An acknowledgement that accepts anything truthy is not an
+			// acknowledgement.
+			expect(codeFor({ [LIVE_ENV_KEYS.enable]: value })).toBe(
+				"LIVE_LANE_DISABLED",
+			);
+		},
+	);
 
 	it("explains that the run provisions real resources", () => {
 		expect(
@@ -196,31 +190,24 @@ describe("the per-provider allowlist", () => {
 });
 
 describe("the provider id itself", () => {
-	it.each([
-		"neon",
-		"cloudflare-workers",
-		"a1",
-		"a-1-b",
-	])("accepts the dns-style id %s", (providerId) => {
-		expect(
-			liveRunRefusalFor({
-				providerId,
-				env: env({ [LIVE_ENV_KEYS.providers]: providerId }),
-			})?.code,
-		).not.toBe("LIVE_LANE_PROVIDER_ID_INVALID");
-	});
+	it.each(["neon", "cloudflare-workers", "a1", "a-1-b"])(
+		"accepts the dns-style id %s",
+		(providerId) => {
+			expect(
+				liveRunRefusalFor({
+					providerId,
+					env: env({ [LIVE_ENV_KEYS.providers]: providerId }),
+				})?.code,
+			).not.toBe("LIVE_LANE_PROVIDER_ID_INVALID");
+		},
+	);
 
-	it.each([
-		"",
-		"Neon",
-		"neon_db",
-		"neon.",
-		"-neon",
-		"neon-",
-		"neon--db",
-	])("rejects the malformed id %s", (providerId) => {
-		expect(codeFor({}, providerId)).toBe("LIVE_LANE_PROVIDER_ID_INVALID");
-	});
+	it.each(["", "Neon", "neon_db", "neon.", "-neon", "neon-", "neon--db"])(
+		"rejects the malformed id %s",
+		(providerId) => {
+			expect(codeFor({}, providerId)).toBe("LIVE_LANE_PROVIDER_ID_INVALID");
+		},
+	);
 
 	it("is checked before CI, since a malformed id is a caller bug", () => {
 		expect(codeFor({ CI: "1" }, "Bad_Id")).toBe(
@@ -322,17 +309,14 @@ describe("the provider-docs date", () => {
 		);
 	});
 
-	it.each([
-		"2026-8-01",
-		"01-08-2026",
-		"2026/08/01",
-		"yesterday",
-		"",
-	])("refuses the malformed date %s", (value) => {
-		expect(codeFor({ [LIVE_ENV_KEYS.providerDocsCheckedAt]: value })).toBe(
-			"LIVE_LANE_PROVIDER_DOCS_DATE_MISSING",
-		);
-	});
+	it.each(["2026-8-01", "01-08-2026", "2026/08/01", "yesterday", ""])(
+		"refuses the malformed date %s",
+		(value) => {
+			expect(codeFor({ [LIVE_ENV_KEYS.providerDocsCheckedAt]: value })).toBe(
+				"LIVE_LANE_PROVIDER_DOCS_DATE_MISSING",
+			);
+		},
+	);
 
 	it("trims the value before checking it", () => {
 		expect(
@@ -359,17 +343,14 @@ describe("the optional run tag", () => {
 		);
 	});
 
-	it.each([
-		"ab",
-		"Nightly",
-		"-abc",
-		"under_score",
-		"a".repeat(42),
-	])("refuses the invalid tag %s", (value) => {
-		expect(codeFor({ [LIVE_ENV_KEYS.runTag]: value })).toBe(
-			"LIVE_LANE_RUN_TAG_INVALID",
-		);
-	});
+	it.each(["ab", "Nightly", "-abc", "under_score", "a".repeat(42)])(
+		"refuses the invalid tag %s",
+		(value) => {
+			expect(codeFor({ [LIVE_ENV_KEYS.runTag]: value })).toBe(
+				"LIVE_LANE_RUN_TAG_INVALID",
+			);
+		},
+	);
 
 	it("accepts the boundary lengths", () => {
 		expect(codeFor({ [LIVE_ENV_KEYS.runTag]: "abc" })).toBeUndefined();

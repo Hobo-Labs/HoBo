@@ -126,6 +126,7 @@ export interface PlacementDecision {
 	sku: string;
 	unit: string;
 	marginalPrice: string;
+	pricingStatus: "unknown" | "estimate" | "verified-zero";
 }
 
 // domain-view: accepted-resolution receipt; wire form is ResolutionReceipt in data-models/broker.proto.

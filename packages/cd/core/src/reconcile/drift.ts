@@ -38,6 +38,20 @@ export function driftFindings(
 	);
 }
 
+export function observedDrift(
+	observation: ReconcileObservationRecord | undefined,
+) {
+	const resources = observation ? driftFindings(observation) : [];
+	return {
+		resources,
+		proposedDiff: observation?.reasons.some(
+			(reason) => reason.code === "drift-proposed",
+		)
+			? resources
+			: [],
+	};
+}
+
 export function driftFingerprint(
 	setId: string,
 	findings: readonly DriftFinding[],

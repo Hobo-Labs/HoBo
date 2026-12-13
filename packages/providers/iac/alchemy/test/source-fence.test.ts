@@ -61,58 +61,60 @@ describe("trusted source fences", () => {
 		expect(duplicateRejected).toBe(true);
 	});
 
-	it.each([
-		"trim",
-		"digest",
-		"control",
-	] as const)("rejects malformed source claims after verifier substitution of %s", (kind) => {
-		const trim = String.prototype.trim;
-		const test = RegExp.prototype.test;
-		const badDigest = "sha256:bad";
-		const controlled = `web${String.fromCharCode(1)}`;
-		const invalid = {
-			...claim,
-			resourceId:
-				kind === "trim" ? " web " : kind === "control" ? controlled : "web",
-			sourceDigest: kind === "digest" ? badDigest : claim.sourceDigest,
-		};
-		const resource = { FQN: invalid.resourceId, Type: invalid.resourceType };
-		const fence = captureAlchemySourceFence({
-			sourceDigest: claim.sourceDigest,
-			environmentDigest: claim.environmentDigest,
-			proofRef: claim.proofRef,
-			verify: () => {
-				Reflect.set(String.prototype, "trim", function () {
-					return String(this);
-				});
-				Reflect.set(
-					RegExp.prototype,
-					"test",
-					function (this: RegExp, value: string) {
-						if (value === badDigest && this.source.startsWith("^sha256:"))
-							return true;
-						if (value === controlled) return false;
-						// oxlint-disable-next-line anti-slop/no-reflect-apply -- SAFETY: unrelated regex checks delegate to the captured native method.
-						return Reflect.apply(test, this, [value]);
-					},
-				);
-				return true;
-			},
-		});
-		if (!fence) throw new Error("test fence missing");
-		let accepted = false;
-		try {
-			verifyAlchemySourceFence(fence, claim);
+	it.each(["trim", "digest", "control"] as const)(
+		"rejects malformed source claims after verifier substitution of %s",
+		(kind) => {
+			const trim = String.prototype.trim;
+			const test = RegExp.prototype.test;
+			const badDigest = "sha256:bad";
+			const controlled = `web${String.fromCharCode(1)}`;
+			const invalid = {
+				...claim,
+				resourceId:
+					kind === "trim" ? " web " : kind === "control" ? controlled : "web",
+				sourceDigest: kind === "digest" ? badDigest : claim.sourceDigest,
+			};
+			const resource = { FQN: invalid.resourceId, Type: invalid.resourceType };
+			const fence = captureAlchemySourceFence({
+				sourceDigest: claim.sourceDigest,
+				environmentDigest: claim.environmentDigest,
+				proofRef: claim.proofRef,
+				verify: () => {
+					Reflect.set(String.prototype, "trim", function () {
+						return String(this);
+					});
+					Reflect.set(
+						RegExp.prototype,
+						"test",
+						function (this: RegExp, value: string) {
+							if (value === badDigest && this.source.startsWith("^sha256:"))
+								return true;
+							if (value === controlled) return false;
+							// oxlint-disable-next-line anti-slop/no-reflect-apply -- SAFETY: unrelated regex checks delegate to the captured native method.
+							return Reflect.apply(test, this, [value]);
+						},
+					);
+					return true;
+				},
+			});
+			if (!fence) throw new Error("test fence missing");
+			let accepted = false;
 			try {
-				registerAlchemySource(resource, { claim: invalid, verify: () => true });
-				accepted = true;
-			} catch {}
-		} finally {
-			Reflect.set(String.prototype, "trim", trim);
-			Reflect.set(RegExp.prototype, "test", test);
-		}
-		expect(accepted).toBe(false);
-	});
+				verifyAlchemySourceFence(fence, claim);
+				try {
+					registerAlchemySource(resource, {
+						claim: invalid,
+						verify: () => true,
+					});
+					accepted = true;
+				} catch {}
+			} finally {
+				Reflect.set(String.prototype, "trim", trim);
+				Reflect.set(RegExp.prototype, "test", test);
+			}
+			expect(accepted).toBe(false);
+		},
+	);
 
 	it("rejects a malformed digest after the verifier replaces RegExp exec", () => {
 		const exec = RegExp.prototype.exec;

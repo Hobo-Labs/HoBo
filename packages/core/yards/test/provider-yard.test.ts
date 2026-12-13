@@ -46,6 +46,27 @@ it("rejects an empty mapping table", () => {
 	).toThrow(/executable implementation/u);
 });
 
+it("registers a binding-only primitive without inventing a resource", () => {
+	const binding = Object.freeze({ name: "mail" });
+	const configured = registerProviderYard(catalog, {
+		mappings: {
+			notify: {
+				build: () =>
+					Effect.succeed({
+						binding,
+						resources: [] as const,
+						boundDependencies: [],
+					}),
+			},
+		},
+		providers: () => Layer.empty,
+	});
+	const result = Effect.runSync(configured.mappings.notify.build());
+	expect(result.binding).toBe(binding);
+	expect(result.resources).toEqual([]);
+	expect(result).not.toHaveProperty("primary");
+});
+
 export function invalidPrimitiveMappings() {
 	registerProviderYard(catalog, {
 		// @ts-expect-error

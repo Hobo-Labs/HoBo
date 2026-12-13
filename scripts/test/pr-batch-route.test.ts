@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -1199,13 +1206,167 @@ describe("PR batch routing", () => {
 			validate,
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
+		const relay =
+			workflow
+				.split("\n  relay-required-checks:\n")[1]
+				?.split("\n  required-checks:\n")[0] ?? "";
+		assert.match(relay, /^ {4}with:\n {6}os: linux\n*$/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
-		assert.match(report, /^ {4}needs: \[relay-required-checks, validate\]$/mu);
-		assert.match(report, /GATE: \$\{\{ needs\.validate\.result \}\}/u);
+		assert.doesNotMatch(relay, /^ {4}needs:/mu);
 		assert.match(
 			report,
-			/conclusion=failure\n[^\n]*\[ "\$GATE" = success \] && conclusion=success/u,
+			/needs\.relay-required-checks\.outputs\.runner \|\| 'ubuntu-latest'/u,
+		);
+		assert.match(
+			report,
+			/^ {4}needs: \[relay-required-checks, validate, validate-retry\]$/mu,
+		);
+		assert.match(
+			report,
+			/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+		);
+		assert.match(
+			report,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
 		assert.match(report, /\[ "\$conclusion" = success \]/u);
+		const record =
+			validate.split(
+				"      - name: Record the successfully tested PR tree\n",
+			)[1] ?? "";
+		assert.match(
+			record.split("      - name: Upload")[0] ?? "",
+			/steps\.check\.outcome == 'success'/u,
+		);
+	});
+
+	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
+		const report =
+			workflow.split(
+				"      - name: Report the gate under the required check names\n",
+			)[1] ?? "";
+		const shell = report.split("        run: |\n")[1]?.replace(/^ {10}/gmu, "");
+		assert.ok(shell);
+		const directory = mkdtempSync(
+			join(tmpdir(), "hobo-report-required-checks-"),
+		);
+		try {
+			const log = join(directory, "checks.jsonl");
+			writeFileSync(
+				join(directory, "curl"),
+				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
+				{ mode: 0o755 },
+			);
+			for (const [gate, failedReport] of [
+				["true", ""],
+				["false", ""],
+				["failure", ""],
+				["true", "Secret scan"],
+			]) {
+				writeFileSync(log, "");
+				const result: SpawnSyncReturns<string> = spawnSync(
+					"bash",
+					["-c", shell],
+					{
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							GATE: gate,
+							HEAD_SHA: "a".repeat(40),
+							GH_TOKEN: "fixture",
+							GITHUB_API_URL: "http://localhost",
+							GITHUB_REPOSITORY: "local/fabric",
+							CHECK_LOG: log,
+							FAIL_CHECK: failedReport,
+						},
+					},
+				);
+				assert.equal(
+					result.status,
+					gate === "true" && !failedReport ? 0 : 1,
+					result.stderr,
+				);
+				const checks = readFileSync(log, "utf8")
+					.trim()
+					.split("\n")
+					.map((line) => JSON.parse(line));
+				assert.deepEqual(checks.map((check) => check.name).sort(), [
+					"CI fabric contract guard",
+					"CI runner image (mise oci)",
+					"Secret scan",
+					"artifact signing and install verification",
+					"hobo dev cold loop (offline <=60s)",
+				]);
+				for (const check of checks) {
+					assert.equal(check.head_sha, "a".repeat(40));
+					assert.equal(
+						check.conclusion,
+						gate === "true" ? "success" : "failure",
+					);
+					if (check.name === "hobo dev cold loop (offline <=60s)")
+						assert.match(check.output.summary, /runs on demand/u);
+				}
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("uses the complete merge-group plan when checkpoint verification expires", () => {
+		const directory = mkdtempSync(
+			join(tmpdir(), "hobo-verify-checkpoint-timeout-"),
+		);
+		try {
+			const plan = "pr-gate-validation,workspace-tests:0/1";
+			mkdirSync(join(directory, "scripts/ci"), { recursive: true });
+			writeFileSync(
+				join(directory, "scripts/ci/ci-lanes.mts"),
+				`if (process.argv[2] === "plan") {
+	console.log(JSON.stringify({ buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
+} else {
+	console.log(process.argv[3]);
+}
+`,
+			);
+			writeFileSync(
+				join(directory, "timeout"),
+				`#!/usr/bin/env bash
+[[ "$1" == 10s && "$5" == verify ]] || exit 2
+printf '%s\\n' pr-gate-validation
+exit "$VERIFY_STATUS"
+`,
+				{ mode: 0o755 },
+			);
+			for (const status of [0, 124]) {
+				const result: SpawnSyncReturns<string> = spawnSync(
+					process.execPath,
+					["--no-warnings", join(root, "scripts/ci/workflow.mts"), "verify"],
+					{
+						cwd: directory,
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							EVENT_NAME: "merge_group",
+							MERGE_GROUP_BASE_SHA: "a".repeat(40),
+							PROVEN_LANE_CHECKPOINT: "fixture",
+							VERIFY_STATUS: String(status),
+							GITHUB_OUTPUT: join(directory, "outputs"),
+						},
+					},
+				);
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(
+					result.stdout.split("\n")[1],
+					`--lanes=${status === 0 ? "pr-gate-validation" : plan}`,
+					result.stdout,
+				);
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
 	});
 });

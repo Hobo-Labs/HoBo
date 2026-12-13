@@ -126,76 +126,80 @@ describe("relay cache store: concurrency", () => {
 		).toBeGreaterThan(0);
 	});
 
-	it.each([
-		0, 1, 2,
-	])("rechecks the pinned submillisecond queue deadline at offset %d", async (offset) => {
-		const harness = openRelayCache();
-		const demand = {
-			...job(1),
-			queueDeadlineAt: "2026-11-02T13:00:01.000000005+01:00",
-		};
-		await harness.store.queue(demand, NOW, 1);
-		const at = `2026-11-02T12:00:01.00000000${4 + offset}Z`;
-		expect(
-			await harness.store.expireQueued(
+	it.each([0, 1, 2])(
+		"rechecks the pinned submillisecond queue deadline at offset %d",
+		async (offset) => {
+			const harness = openRelayCache();
+			const demand = {
+				...job(1),
+				queueDeadlineAt: "2026-11-02T13:00:01.000000005+01:00",
+			};
+			await harness.store.queue(demand, NOW, 1);
+			const at = `2026-11-02T12:00:01.00000000${4 + offset}Z`;
+			expect(
+				await harness.store.expireQueued(
+					demand,
+					"2026-11-02T12:00:01.000000004Z",
+				),
+			).toBe(false);
+			const lease = await harness.store.reserve(
+				account(),
 				demand,
 				"2026-11-02T12:00:01.000000004Z",
-			),
-		).toBe(false);
-		const lease = await harness.store.reserve(
-			account(),
-			demand,
-			"2026-11-02T12:00:01.000000004Z",
-			1,
-		);
-		if (!lease)
-			throw new Error("missing funded reservation before its deadline");
-		expect(lease.queueDeadlineAt).toBe("2026-11-02T12:00:01.000000005Z");
-		const result = harness.store.transition(
-			lease.id,
-			["reserved"],
-			(entry) => {
-				entry.state = "running";
-			},
-			"ci.RunnerStarted",
-			at,
-		);
-		if (offset === 0)
-			await expect(result).resolves.toMatchObject({ state: "running" });
-		else await expect(result).rejects.toThrow(/revoked/);
-		expect((await harness.store.get(lease.id))?.state).toBe(
-			offset === 0 ? "running" : "reserved",
-		);
-	});
+				1,
+			);
+			if (!lease)
+				throw new Error("missing funded reservation before its deadline");
+			expect(lease.queueDeadlineAt).toBe("2026-11-02T12:00:01.000000005Z");
+			const result = harness.store.transition(
+				lease.id,
+				["reserved"],
+				(entry) => {
+					entry.state = "running";
+				},
+				"ci.RunnerStarted",
+				at,
+			);
+			if (offset === 0)
+				await expect(result).resolves.toMatchObject({ state: "running" });
+			else await expect(result).rejects.toThrow(/revoked/);
+			expect((await harness.store.get(lease.id))?.state).toBe(
+				offset === 0 ? "running" : "reserved",
+			);
+		},
+	);
 	it.each([
 		["2027-01-01T01:59:59.000000000+02:00", true],
 		["2026-12-31T23:59:59.000000001Z", false],
-	] as const)("rechecks the exact expiry instant %s before dispatch", async (expiry, allowed) => {
-		const harness = openRelayCache();
-		const lease = await harness.store.reserve(account(), job(1), NOW, 1);
-		if (!lease) throw new Error("reservation");
-		const next = configuration();
-		const offer = account(next).offers[0];
-		if (!offer) throw new Error("missing offer");
-		offer.validUntil = expiry;
-		harness.config.set(next);
-		const move = harness.store.transition(
-			lease.id,
-			["reserved"],
-			(row) => {
-				row.state = "dispatching";
-			},
-			"ci.DispatchRequested",
-			NOW,
-		);
-		if (allowed)
-			await expect(move).resolves.toMatchObject({ state: "dispatching" });
-		else await expect(move).rejects.toThrow(/revoked/);
-		expect(await harness.store.get(lease.id)).toMatchObject({
-			state: allowed ? "dispatching" : "reserved",
-			freeValidUntil: lease.freeValidUntil,
-		});
-	});
+	] as const)(
+		"rechecks the exact expiry instant %s before dispatch",
+		async (expiry, allowed) => {
+			const harness = openRelayCache();
+			const lease = await harness.store.reserve(account(), job(1), NOW, 1);
+			if (!lease) throw new Error("reservation");
+			const next = configuration();
+			const offer = account(next).offers[0];
+			if (!offer) throw new Error("missing offer");
+			offer.validUntil = expiry;
+			harness.config.set(next);
+			const move = harness.store.transition(
+				lease.id,
+				["reserved"],
+				(row) => {
+					row.state = "dispatching";
+				},
+				"ci.DispatchRequested",
+				NOW,
+			);
+			if (allowed)
+				await expect(move).resolves.toMatchObject({ state: "dispatching" });
+			else await expect(move).rejects.toThrow(/revoked/);
+			expect(await harness.store.get(lease.id)).toMatchObject({
+				state: allowed ? "dispatching" : "reserved",
+				freeValidUntil: lease.freeValidUntil,
+			});
+		},
+	);
 
 	it("lets exactly one of two racing transitions win and keeps the expected-state check", async () => {
 		const harness = openRelayCache();
@@ -430,55 +434,55 @@ describe("relay cache store: cache loss and rebuild by name", () => {
 	it.each([
 		{ labels: ["ubuntu-22.04"], pinned: "ubuntu-22.04" },
 		{ labels: ["self-hosted", "arm64"], pinned: "" },
-	])("pins only an unambiguous native host label after cache loss: $labels", async ({
-		labels,
-		pinned,
-	}) => {
-		const harness = openRelayCache();
-		const discovery = fakeDiscovery({
-			github: { status: "queued", createdAt: NOW },
-		});
-		const native = githubRelayDiscovery(
-			{
-				request: async (_installation, path) => {
-					if (path.includes("/workflows/"))
-						return Response.json({
-							workflow_runs: [
-								{
-									id: 41,
-									display_title: relayLeaseNames(id(1)).bridgeRunTitle,
-								},
-							],
-						});
-					if (path.endsWith("/runs/41/jobs"))
-						return Response.json({
-							jobs: [
-								{
-									name: "host",
-									labels,
-									status: "queued",
-									started_at: null,
-									completed_at: null,
-								},
-							],
-						});
-					throw new Error("unexpected GitHub request");
+	])(
+		"pins only an unambiguous native host label after cache loss: $labels",
+		async ({ labels, pinned }) => {
+			const harness = openRelayCache();
+			const discovery = fakeDiscovery({
+				github: { status: "queued", createdAt: NOW },
+			});
+			const native = githubRelayDiscovery(
+				{
+					request: async (_installation, path) => {
+						if (path.includes("/workflows/"))
+							return Response.json({
+								workflow_runs: [
+									{
+										id: 41,
+										display_title: relayLeaseNames(id(1)).bridgeRunTitle,
+									},
+								],
+							});
+						if (path.endsWith("/runs/41/jobs"))
+							return Response.json({
+								jobs: [
+									{
+										name: "host",
+										labels,
+										status: "queued",
+										started_at: null,
+										completed_at: null,
+									},
+								],
+							});
+						throw new Error("unexpected GitHub request");
+					},
 				},
-			},
-			{ bridgeWorkflow: () => "host.yml", sandbox: discovery.sandbox },
-		);
-		const result = await rebuildLease(
-			harness.store,
-			{ ...discovery, bridgeRun: native.bridgeRun },
-			job(1),
-			LATER,
-		);
-		expect(result).toMatchObject({ kind: "rebuilt", from: "bridge-run" });
-		expect(await harness.store.get(id(1))).toMatchObject({
-			state: "uncertain",
-			runsOn: pinned,
-		});
-	});
+				{ bridgeWorkflow: () => "host.yml", sandbox: discovery.sandbox },
+			);
+			const result = await rebuildLease(
+				harness.store,
+				{ ...discovery, bridgeRun: native.bridgeRun },
+				job(1),
+				LATER,
+			);
+			expect(result).toMatchObject({ kind: "rebuilt", from: "bridge-run" });
+			expect(await harness.store.get(id(1))).toMatchObject({
+				state: "uncertain",
+				runsOn: pinned,
+			});
+		},
+	);
 
 	it("re-queues a job with nothing under any of its names, and tombstones a completed one", async () => {
 		const harness = openRelayCache();
