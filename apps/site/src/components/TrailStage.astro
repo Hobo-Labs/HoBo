@@ -1,6 +1,5 @@
 ---
 import { href } from "../lib/url";
-import { sections } from "../nav";
 import Icon from "./TrailIcon.astro";
 import "../styles/trail.css";
 import application from "../../../../examples/try-site/checkout/application.ts?raw";
@@ -81,9 +80,7 @@ const stops = [
 				<nav aria-label="Resources">
 					<button type="button" data-jump="codeLab">How it works</button>
 					<button type="button" data-open="local">Quickstart</button>
-					<button type="button" data-open="menu" aria-haspopup="dialog">
-						Docs <Icon name="book" />
-					</button>
+					<button type="button" data-jump="agents">Agents</button>
 				</nav>
 				<button type="button" id="chooser" data-jump="sim">
 					<Icon name="compass" />
@@ -94,31 +91,6 @@ const stops = [
 					<Icon name="menu" />
 				</button>
 				<div class="tools">
-					<details id="designs">
-						<summary title="Choose a design" aria-label="Choose a design">
-							<svg
-								class="icon"
-								viewBox="0 0 24 24"
-								aria-hidden="true"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								fill="none"
-							>
-								<path d="M12 21a9 9 0 1 1 9-9c0 6-8 0-7 6 1 2 0 3-2 3Z" />
-								<path stroke-width="3.2" d="M7 12h0m3-5h0m5 1h0" />
-							</svg>
-						</summary>
-						<fieldset aria-label="HoBo design">
-							<button type="button" data-set="ink" aria-pressed="true">
-								Ink
-							</button>
-							<button type="button" data-set="broadsheet">Broadsheet</button>
-							<button type="button" data-set="titlecard">Title Card</button>
-							<button type="button" data-set="ledger">Ledger</button>
-							<button type="button" data-set="cutout">Cutout</button>
-						</fieldset>
-					</details>
 					<button type="button" id="theme" class="theme-toggle" aria-label="Night mode">
 						<Icon name="sun" />
 						<Icon name="moon" />
@@ -126,6 +98,9 @@ const stops = [
 					<button type="button" id="motion" aria-label="Pause motion">
 						<Icon name="pause" />
 						<Icon name="play" />
+					</button>
+					<button type="button" data-offline aria-label="Save Ridgeline offline" title="Save offline">
+						<Icon name="download" />
 					</button>
 				</div>
 			</header>
@@ -277,8 +252,9 @@ const stops = [
 	</div>
 	<div id="below">
 		<section class="chapter" id="sim" tabindex="-1">
+			{["why", "why-title", "compare", "compare-title"].map(id => <span class="fragment" id={id} aria-hidden="true"></span>)}
 			<div class="railhead">
-				<span>01 · At the fork</span>
+				<span>At the fork</span>
 				<span class="dash"></span>
 				<button type="button" data-go="0">↑ Back to the trail</button>
 			</div>
@@ -286,8 +262,7 @@ const stops = [
 				<div class="column">
 					<h2>Choose a path.</h2>
 					<p>
-						Set a monthly cap and decide whether to use the AWS credit. Then send a request and
-						watch which trail it takes.
+						Move the monthly cap and spend the credit. Then send a request and watch which trail it takes.
 					</p>
 					<div class="knobs">
 						<label for="amount">
@@ -362,8 +337,9 @@ const stops = [
 			</p>
 		</section>
 		<section class="chapter" id="codeLab" tabindex="-1">
+			{["how", "how-title", "vocabulary", "vocabulary-title", "roles", "roles-title"].map(id => <span class="fragment" id={id} aria-hidden="true"></span>)}
 			<div class="railhead">
-				<span>02 · How it works</span>
+				<span>03 · How it works</span>
 				<span class="dash"></span>
 				<button type="button" data-open="local">
 					Run locally <Icon name="terminal" />
@@ -413,8 +389,9 @@ const stops = [
 			</div>
 		</section>
 		<section class="chapter" id="agents" tabindex="-1">
+			{["ai-native", "ai-title", "get-started", "start-title"].map(id => <span class="fragment" id={id} aria-hidden="true"></span>)}
 			<div class="railhead">
-				<span>03 · Quickstart</span>
+				<span>04 · Quickstart</span>
 				<span class="dash"></span>
 				<button type="button" data-go="0">
 					<Icon name="rewind" /> Back to Bo
@@ -446,14 +423,16 @@ const stops = [
 					</p>
 				</details>
 				<div class="sources">
-					<a href={href("/guide/getting-started/")}>Docs →</a>
-					<a href={href("/examples/")}>Examples →</a>
-					<a href={href("/agents/")}>Agents →</a>
+					<button type="button" data-offline>Save offline <Icon name="lower" /></button>
+					<a href={href("/guide/getting-started/")} target="_blank" rel="noopener">Docs <Icon name="external" /></a>
+					<a href={href("/examples/")} target="_blank" rel="noopener">Examples <Icon name="external" /></a>
+					<a href="https://github.com/Hobo-Labs/HoBo" target="_blank" rel="noopener">GitHub <Icon name="external" /></a>
 				</div>
 			</div>
 		</section>
 	</div>
 
+	<p role="status" id="offline-status" hidden></p>
 	<dialog id="dialog" aria-labelledby="menuTitle">
 		<form method="dialog">
 			<button type="submit" aria-label="Close" class="close">
@@ -463,16 +442,10 @@ const stops = [
 		<div id="menu">
 			<h2 id="menuTitle">Explore HoBo</h2>
 			<div class="mobileLinks">
-				<button type="button" data-jump="sim">
-					Try a request <Icon name="right" />
-				</button>
 				<button type="button" data-jump="codeLab">How it works</button>
 				<button type="button" data-open="local">Quickstart</button>
-				<button type="button" data-jump="agents">Agent instructions</button>
-				{sections.map(({ label, slug }) => (
-					<a href={href(slug)}>{label} →</a>
-				))}
-				<a href="https://github.com/Hobo-Labs/HoBo">GitHub →</a>
+				<button type="button" data-jump="agents">Agents</button>
+				<button type="button" data-jump="sim">Try a request <Icon name="right" /></button>
 			</div>
 		</div>
 		<div id="local" hidden>

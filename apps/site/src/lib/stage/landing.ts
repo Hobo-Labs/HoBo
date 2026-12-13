@@ -1,3 +1,4 @@
+import "./offline";
 import { jumpTo } from "./checkout";
 import {
 	isStill,
@@ -12,7 +13,7 @@ import { leftWalk } from "./walk-left";
 import { weatherSystem } from "./weather";
 
 restoreMotion();
-for (const region of all(".table-wrap, #trailhead pre")) region.tabIndex = 0;
+for (const region of all("#trailhead pre")) region.tabIndex = 0;
 
 let pace = 16,
 	step = -1,
@@ -301,37 +302,6 @@ function walkIn() {
 	);
 }
 
-const root = document.documentElement,
-	designsMenu = $<HTMLDetailsElement>("#designs");
-function applyDesign(name: string) {
-	if (name === "ink") delete root.dataset.ridgeSkin;
-	else root.dataset.ridgeSkin = name;
-	for (const b of all("[data-set]")) {
-		b.setAttribute("aria-pressed", String(b.dataset.set === name));
-	}
-	designsMenu.open = false;
-}
-for (const b of all("[data-set]")) {
-	b.onclick = () => {
-		applyDesign(b.dataset.set ?? "ink");
-		$("#designs summary").focus();
-	};
-}
-document.addEventListener("click", (e) => {
-	if (e.target instanceof Node && !designsMenu.contains(e.target))
-		designsMenu.open = false;
-});
-document.addEventListener("keydown", (e) => {
-	if (e.key === "Escape" && designsMenu.open) {
-		designsMenu.open = false;
-		$("summary").focus();
-	}
-});
-designsMenu.addEventListener("focusout", (e) => {
-	if (e.relatedTarget instanceof Node && !designsMenu.contains(e.relatedTarget))
-		designsMenu.open = false;
-});
-
 function dialog(name: string) {
 	interrupt();
 	$("#local").hidden = name !== "local";
@@ -378,7 +348,7 @@ document.addEventListener("keydown", (e) => {
 		return;
 	if (
 		e.target instanceof Element &&
-		e.target.closest("details,input,textarea,select,pre,.table-wrap")
+		e.target.closest("details,input,textarea,select,pre")
 	)
 		return;
 	if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -387,7 +357,7 @@ document.addEventListener("keydown", (e) => {
 });
 function syncMotion() {
 	const off = isStill();
-	root.classList.toggle("still-frame", off);
+	document.documentElement.classList.toggle("still-frame", off);
 	const button = $<HTMLButtonElement>("#motion");
 	button.disabled = prefersStill();
 	button.title = prefersStill()
