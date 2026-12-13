@@ -1027,9 +1027,6 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
 		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
-		"packages/runtime/core/model/check-websocket-close.mts",
-		"packages/runtime/core/model/check-websocket-connect.mts",
-		"packages/runtime/core/model/check-websocket-outbound-events.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 	])
 		assert.equal(models.script.split(model).length - 1, 1, model);

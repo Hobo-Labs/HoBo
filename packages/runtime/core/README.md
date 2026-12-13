@@ -1197,5 +1197,7 @@ The topic and WebSocket integration test starts one component with both
 verified hosts and checks that an import without its selected host is rejected.
 
 The bounded WebSocket models cover admission, startup, callback outcomes,
-session reuse and the shared dispatcher limit. They abstract transport and
+session reuse, the shared dispatcher limit, connect admission, local close and
+outbound event delivery with capacity, ordering and close-gated delivery.
+Their checkers run on the pricing-models CI lane. They abstract transport and
 guest behavior; they do not prove a network delivery or provider implementation.
