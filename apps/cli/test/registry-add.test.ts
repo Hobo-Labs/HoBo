@@ -2,9 +2,17 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectStream } from "@hobo/control-plane";
+import {
+	collectStream,
+	parseRegisteredDefinitions,
+	registerProviderFact,
+} from "@hobo/control-plane";
 import { PRICING_EVENT_CONTRACTS, validateEventBody } from "@hobo/data-events";
 import { catalogHashOf } from "@hobo/economics-pricing";
+import {
+	defineProvider,
+	PROVIDER_MANIFEST_SCHEMA,
+} from "@hobo/manifest-provider";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import { REGISTRY_STREAM } from "../src/add-command.js";
@@ -653,3 +661,44 @@ it.each([false, true])(
 		});
 	},
 );
+
+it("replays only the installed implementation matching all recorded capability facts", () => {
+	const make = (features: string[]) =>
+		defineProvider(
+			{
+				schema: PROVIDER_MANIFEST_SCHEMA,
+				provider: { id: "acme", displayName: "Acme" },
+				capabilities: {
+					regions: ["us"],
+					mappings: [
+						{
+							id: "compute/worker",
+							port: "compute",
+							providerService: "acme.worker",
+							features,
+						},
+					],
+				},
+			},
+			{
+				implementationId: "acme/compute/v1",
+				satisfies: (_mapping, request, declared) =>
+					request.features?.includes("reserved") ? { kind: "none" } : declared,
+			},
+		);
+	const code = make(["reserved", "standard"]);
+	const registered = registerProviderFact(code);
+	const request = { port: "compute", features: ["standard"] };
+	for (const installed of [[], [make(["standard"])]]) {
+		expect(
+			parseRegisteredDefinitions(registered.data, installed)[0]?.satisfies(
+				request,
+			),
+		).toEqual({ kind: "none" });
+	}
+	const [restored] = parseRegisteredDefinitions(registered.data, [code]);
+	expect(restored?.satisfies(request)).toEqual({ kind: "full" });
+	expect(restored?.satisfies({ ...request, features: ["reserved"] })).toEqual({
+		kind: "none",
+	});
+});

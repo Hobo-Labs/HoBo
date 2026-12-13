@@ -7,10 +7,7 @@ export const DIGITALOCEAN_EVENT_STORE_RESOLVER_ID =
 	"digitalocean.yard.event-store/v1" as const;
 export type DigitalOceanProviderNativeSignal = YardSignal<"digitalocean">;
 export type DigitalOceanYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeDigitalOceanYardSignal,
-	descriptor: digitaloceanEventStoreFoldDescriptor,
-} = createYardEventFold({
+const digitaloceanYardFold = createYardEventFold({
 	resolverId: DIGITALOCEAN_EVENT_STORE_RESOLVER_ID,
 	providerId: "digitalocean",
 	label: "DigitalOcean",
@@ -26,3 +23,8 @@ export const {
 	host: "managed-http-runtime",
 	properties: ["teamRef", "vpcUuid"],
 });
+
+export const {
+	normalize: normalizeDigitalOceanYardSignal,
+	descriptor: digitaloceanEventStoreFoldDescriptor,
+} = digitaloceanYardFold;

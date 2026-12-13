@@ -7,7 +7,10 @@ import {
 	type JsonValue,
 } from "@hobo/core";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
-import { featureMatcher } from "@hobo/core/provider-mapping";
+import {
+	featureMatcher,
+	isProviderImplementationId,
+} from "@hobo/core/provider-mapping";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,
@@ -252,8 +255,6 @@ function definitionRecord(d: ResourceDefinition): JsonObject {
 	};
 }
 
-const implementationName = /^[a-zA-Z0-9@][a-zA-Z0-9@._/-]*\/v[1-9][0-9]*$/u;
-
 export function registerProviderFact(provider: RegistrableProvider) {
 	const ports = new Set<string>();
 	const definitions = definitionsFor(provider).map((definition, index) => {
@@ -261,7 +262,7 @@ export function registerProviderFact(provider: RegistrableProvider) {
 			throw new Error(`Duplicate provider port ${definition.port}`);
 		ports.add(definition.port);
 		if (provider.implementationId !== undefined) {
-			if (!implementationName.test(provider.implementationId))
+			if (!isProviderImplementationId(provider.implementationId))
 				throw new Error("Expected a versioned provider implementation ID");
 		} else if (
 			!provider.capabilities[index]?.satisfies.acceptsFeatureReplay?.(
@@ -350,7 +351,7 @@ export function parseRegisteredDefinitions<T>(
 		if (
 			rec.implementationId !== undefined &&
 			(!isJsonString(rec.implementationId) ||
-				!implementationName.test(rec.implementationId))
+				!isProviderImplementationId(rec.implementationId))
 		)
 			throw new Error("Invalid provider implementation ID");
 		const definition: ResourceDefinition = {

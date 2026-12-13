@@ -6,10 +6,7 @@ import {
 export const GCP_EVENT_STORE_RESOLVER_ID = "gcp.yard.event-store/v1" as const;
 export type GcpProviderNativeSignal = YardSignal<"gcp">;
 export type GcpYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeGcpYardSignal,
-	descriptor: gcpEventStoreFoldDescriptor,
-} = createYardEventFold({
+const gcpYardFold = createYardEventFold({
 	resolverId: GCP_EVENT_STORE_RESOLVER_ID,
 	providerId: "gcp",
 	label: "GCP",
@@ -25,3 +22,8 @@ export const {
 	host: "managed-http-runtime",
 	properties: ["projectRef"],
 });
+
+export const {
+	normalize: normalizeGcpYardSignal,
+	descriptor: gcpEventStoreFoldDescriptor,
+} = gcpYardFold;

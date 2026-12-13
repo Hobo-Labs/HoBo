@@ -6,10 +6,7 @@ import {
 export const AWS_EVENT_STORE_RESOLVER_ID = "aws.yard.event-store/v1" as const;
 export type AwsProviderNativeSignal = YardSignal<"aws">;
 export type AwsYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeAwsYardSignal,
-	descriptor: awsEventStoreFoldDescriptor,
-} = createYardEventFold({
+const awsYardFold = createYardEventFold({
 	resolverId: AWS_EVENT_STORE_RESOLVER_ID,
 	providerId: "aws",
 	label: "AWS",
@@ -25,3 +22,8 @@ export const {
 	host: "managed-http-runtime",
 	properties: ["accountRef", "vpcId"],
 });
+
+export const {
+	normalize: normalizeAwsYardSignal,
+	descriptor: awsEventStoreFoldDescriptor,
+} = awsYardFold;

@@ -41,8 +41,11 @@
  * the Secret, for the reason `./slots.ts` gives.
  */
 
-import type { CapabilitySlot, SlotBinding } from "@hobo/core";
-import type { JsonObject } from "@hobo/core/json";
+import {
+	type SlotCatalog,
+	type YardBindingRow,
+	yardBindingRows,
+} from "@hobo/core/provider-mapping";
 
 import { DEFAULT_REGIONS } from "./manifest.js";
 import {
@@ -59,18 +62,8 @@ import {
 	statefulSetWorker,
 } from "./slots.js";
 
-export type KubernetesSlotCatalog = Readonly<
-	Partial<Record<CapabilitySlot, readonly SlotBinding[]>>
->;
-
-/** Row shape `@hobo/yards` parses (`YardBindingInput`), without importing it. */
-export interface KubernetesYardBindingRow {
-	readonly profile: string;
-	readonly productId?: string;
-	readonly connectivityId?: string;
-	readonly properties: JsonObject;
-}
-
+export type KubernetesSlotCatalog = SlotCatalog;
+export type KubernetesYardBindingRow = YardBindingRow;
 export interface KubernetesYardSpec {
 	readonly provider: "kubernetes";
 	readonly regions: readonly string[];
@@ -103,45 +96,6 @@ export function kubernetesYardSpec(
 	return Object.freeze({
 		provider: "kubernetes",
 		regions: Object.freeze([...(options?.regions ?? DEFAULT_REGIONS)]),
-		bindings: toRows(KUBERNETES_DEFAULT_BINDINGS),
+		bindings: yardBindingRows(KUBERNETES_DEFAULT_BINDINGS, (value) => value),
 	});
-}
-
-/**
- * Flattens the slot catalog into the canonical row order
- * `(profile, productId, connectivityId)` — the same order `@hobo/yards`
- * imposes, so a round-trip through it does not reshuffle the set. The slot
- * itself is not a row field: rows key on the capability profile.
- */
-function toRows(
-	catalog: KubernetesSlotCatalog,
-): readonly KubernetesYardBindingRow[] {
-	const rows: KubernetesYardBindingRow[] = [];
-	for (const bindings of Object.values(catalog)) {
-		for (const binding of bindings ?? []) {
-			rows.push(
-				Object.freeze({
-					profile: binding.profile,
-					...(binding.productId !== undefined
-						? { productId: binding.productId }
-						: undefined),
-					...(binding.connectivityId !== undefined
-						? { connectivityId: binding.connectivityId }
-						: undefined),
-					properties: binding.properties,
-				}),
-			);
-		}
-	}
-	rows.sort(
-		(left, right) =>
-			compare(left.profile, right.profile) ||
-			compare(left.productId ?? "", right.productId ?? "") ||
-			compare(left.connectivityId ?? "", right.connectivityId ?? ""),
-	);
-	return Object.freeze(rows);
-}
-
-function compare(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }

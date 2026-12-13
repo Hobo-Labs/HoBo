@@ -1,5 +1,6 @@
 import type { CapabilitySlot } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { describeDefaultYard } from "../../../../testing/conformance/test/default-yard.js";
 
 import {
 	AWS_DEFAULT_BINDINGS,
@@ -88,89 +89,6 @@ describe("the AWS Yard is an allocatable catalog", () => {
 			expect(slotEntries(slot).length).toBeGreaterThanOrEqual(2);
 		}
 	});
-
-	it("files every entry under the slot the binding itself names", () => {
-		for (const [slot, entries] of Object.entries(AWS_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(entry.slot).toBe(slot);
-			}
-		}
-	});
-
-	it("names only published capability profiles", () => {
-		for (const entries of Object.values(AWS_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(REAL_PROFILES).toContain(entry.profile);
-			}
-		}
-	});
-
-	it("invents no properties on a catalog entry", () => {
-		for (const entries of Object.values(AWS_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(entry.properties).toEqual({});
-			}
-		}
-	});
-
-	it("freezes the catalog and its slot lists", () => {
-		expect(Object.isFrozen(AWS_DEFAULT_BINDINGS)).toBe(true);
-		for (const entries of Object.values(AWS_DEFAULT_BINDINGS)) {
-			expect(Object.isFrozen(entries)).toBe(true);
-		}
-	});
-});
-
-describe("awsYardSpec emits raw, canonical rows", () => {
-	it("carries the provider id and the published default regions", () => {
-		const spec = awsYardSpec();
-		expect(spec.provider).toBe("aws");
-		expect(spec.regions).toEqual(DEFAULT_REGIONS);
-	});
-
-	it("takes the caller's regions without reordering them", () => {
-		expect(awsYardSpec({ regions: ["eu-west-1"] }).regions).toEqual([
-			"eu-west-1",
-		]);
-	});
-
-	it("emits one row per catalog entry, dropping none", () => {
-		const declared = Object.values(AWS_DEFAULT_BINDINGS).reduce(
-			(total, entries) => total + (entries?.length ?? 0),
-			0,
-		);
-		expect(awsYardSpec().bindings).toHaveLength(declared);
-	});
-
-	it("sorts rows by (profile, productId, connectivityId)", () => {
-		const keys = awsYardSpec().bindings.map(
-			(row) =>
-				`${row.profile} ${row.productId ?? ""} ${row.connectivityId ?? ""}`,
-		);
-		expect(keys).toEqual([...keys].sort());
-	});
-
-	it("carries no duplicate (profile, productId, connectivityId) triple", () => {
-		const keys = awsYardSpec().bindings.map(
-			(row) =>
-				`${row.profile}|${row.productId ?? ""}|${row.connectivityId ?? ""}`,
-		);
-		expect(new Set(keys).size).toBe(keys.length);
-	});
-
-	it("omits the slot from a row, because rows key on the profile", () => {
-		for (const row of awsYardSpec().bindings) {
-			expect("slot" in row).toBe(false);
-		}
-	});
-
-	it("is deterministic and frozen", () => {
-		expect(awsYardSpec()).toEqual(awsYardSpec());
-		const spec = awsYardSpec();
-		expect(Object.isFrozen(spec)).toBe(true);
-		expect(Object.isFrozen(spec.bindings)).toBe(true);
-		expect(Object.isFrozen(spec.regions)).toBe(true);
-	});
 });
 
 describe("virtual machine and block storage are catalog rows", () => {
@@ -196,3 +114,11 @@ describe("virtual machine and block storage are catalog rows", () => {
 		]);
 	});
 });
+
+describeDefaultYard(
+	"aws",
+	AWS_DEFAULT_BINDINGS,
+	REAL_PROFILES,
+	DEFAULT_REGIONS,
+	awsYardSpec,
+);

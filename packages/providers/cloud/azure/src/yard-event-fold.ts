@@ -7,10 +7,7 @@ export const AZURE_EVENT_STORE_RESOLVER_ID =
 	"azure.yard.event-store/v1" as const;
 export type AzureProviderNativeSignal = YardSignal<"azure">;
 export type AzureYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeAzureYardSignal,
-	descriptor: azureEventStoreFoldDescriptor,
-} = createYardEventFold({
+const azureYardFold = createYardEventFold({
 	resolverId: AZURE_EVENT_STORE_RESOLVER_ID,
 	providerId: "azure",
 	label: "Azure",
@@ -32,3 +29,8 @@ export const {
 	host: "managed-http-runtime",
 	properties: ["subscriptionRef", "tenantRef", "resourceGroup"],
 });
+
+export const {
+	normalize: normalizeAzureYardSignal,
+	descriptor: azureEventStoreFoldDescriptor,
+} = azureYardFold;

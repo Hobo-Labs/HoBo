@@ -39,9 +39,12 @@
  * proven against an injected fake transport; no live Hostinger call has been
  * made from this repo.
  */
-import type { CapabilitySlot, SlotBinding } from "@hobo/core";
+import {
+	type SlotCatalog,
+	type YardBindingRow,
+	yardBindingRows,
+} from "@hobo/core/provider-mapping";
 
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
 import { DEFAULT_REGIONS } from "./manifest.js";
 import {
 	dnsZone,
@@ -52,18 +55,8 @@ import {
 	webHosting,
 } from "./slots.js";
 
-export type HostingerSlotCatalog = Readonly<
-	Partial<Record<CapabilitySlot, readonly SlotBinding[]>>
->;
-
-/** Row shape `@hobo/yards` parses (`YardBindingInput`), without importing it. */
-export interface HostingerYardBindingRow {
-	readonly profile: string;
-	readonly productId?: string;
-	readonly connectivityId?: string;
-	readonly properties: JsonObject;
-}
-
+export type HostingerSlotCatalog = SlotCatalog;
+export type HostingerYardBindingRow = YardBindingRow;
 export interface HostingerYardSpec {
 	readonly provider: "hostinger";
 	readonly regions: readonly string[];
@@ -87,45 +80,6 @@ export function hostingerYardSpec(
 	return Object.freeze({
 		provider: "hostinger",
 		regions: Object.freeze([...(options?.regions ?? DEFAULT_REGIONS)]),
-		bindings: toRows(HOSTINGER_DEFAULT_BINDINGS),
+		bindings: yardBindingRows(HOSTINGER_DEFAULT_BINDINGS),
 	});
-}
-
-/**
- * Flattens the slot catalog into the canonical row order
- * `(profile, productId, connectivityId)` — the same order `@hobo/yards`
- * imposes, so a round-trip through it does not reshuffle the set. The slot
- * itself is not a row field: rows key on the capability profile.
- */
-function toRows(
-	catalog: HostingerSlotCatalog,
-): readonly HostingerYardBindingRow[] {
-	const rows: HostingerYardBindingRow[] = [];
-	for (const bindings of Object.values(catalog)) {
-		for (const binding of bindings ?? []) {
-			rows.push(
-				Object.freeze({
-					profile: binding.profile,
-					...(binding.productId !== undefined
-						? { productId: binding.productId }
-						: undefined),
-					...(binding.connectivityId !== undefined
-						? { connectivityId: binding.connectivityId }
-						: undefined),
-					properties: parseJsonObject(JSON.stringify(binding.properties)),
-				}),
-			);
-		}
-	}
-	rows.sort(
-		(left, right) =>
-			compare(left.profile, right.profile) ||
-			compare(left.productId ?? "", right.productId ?? "") ||
-			compare(left.connectivityId ?? "", right.connectivityId ?? ""),
-	);
-	return Object.freeze(rows);
-}
-
-function compare(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }

@@ -776,6 +776,42 @@ describe("the event-backed registry", () => {
 		data: { providerId: "installed-a" },
 	};
 
+	test("holds all ports until the approved implementation is available", async () => {
+		const implementation = {
+			...provider({ ports: ["database", "queue"] }),
+			implementationId: "acme/catalog/v1",
+		};
+		const events = [
+			registerProviderFact(implementation),
+			approveProviderFact("acme"),
+		];
+		const registry = (implementations: readonly RegistrableProvider[]) =>
+			createEventBackedRegistry({
+				store: storeOf(events),
+				streamId: "registry",
+				implementations,
+			});
+		for (const installed of [
+			[],
+			[{ ...implementation, implementationId: "acme/catalog/v2" }],
+			[implementation, implementation],
+		]) {
+			const missing = registry(installed);
+			await missing.refresh();
+			expect(missing.definitions()).toEqual([]);
+			expect(missing.held()).toEqual([
+				{ providerId: "acme", ports: ["database", "queue"] },
+			]);
+		}
+		const live = registry([implementation]);
+		await live.refresh();
+		expect(live.held()).toEqual([]);
+		expect(live.definitions().map((d) => d.port)).toEqual([
+			"database",
+			"queue",
+		]);
+	});
+
 	test("definition revisions replay once and reject stale predecessors", async () => {
 		const initial = registerProviderFact(provider());
 		const added = resourceDefinitionRevisionFacts(initial, []).facts;

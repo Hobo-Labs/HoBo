@@ -1,5 +1,6 @@
 import { type CapabilitySlot, capability } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { describeDefaultYard } from "../../../../testing/conformance/test/default-yard.js";
 
 import {
 	DEFAULT_REGIONS,
@@ -92,60 +93,9 @@ describe("the Kubernetes Yard is an allocatable catalog", () => {
 			]),
 		);
 	});
-
-	it("files every entry under the slot the binding itself names", () => {
-		for (const [slot, entries] of Object.entries(KUBERNETES_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(entry.slot).toBe(slot);
-			}
-		}
-	});
-
-	it("names only published capability profiles", () => {
-		for (const entries of Object.values(KUBERNETES_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(REAL_PROFILES).toContain(entry.profile);
-			}
-		}
-	});
-
-	it("invents no properties on a catalog entry", () => {
-		for (const entries of Object.values(KUBERNETES_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(entry.properties).toEqual({});
-			}
-		}
-	});
-
-	it("freezes the catalog and its slot lists", () => {
-		expect(Object.isFrozen(KUBERNETES_DEFAULT_BINDINGS)).toBe(true);
-		for (const entries of Object.values(KUBERNETES_DEFAULT_BINDINGS)) {
-			expect(Object.isFrozen(entries)).toBe(true);
-		}
-	});
 });
 
 describe("kubernetesYardSpec emits raw, canonical rows", () => {
-	it("carries the provider id and the published topology labels", () => {
-		const spec = kubernetesYardSpec();
-		expect(spec.provider).toBe("kubernetes");
-		expect(spec.regions).toEqual(DEFAULT_REGIONS);
-	});
-
-	it("takes the caller's topology labels without reordering them", () => {
-		expect(
-			kubernetesYardSpec({ regions: ["eu-west-1a", "eu-west-1b"] }).regions,
-		).toEqual(["eu-west-1a", "eu-west-1b"]);
-	});
-
-	it("emits one row per catalog entry, dropping none", () => {
-		const declared = Object.values(KUBERNETES_DEFAULT_BINDINGS).reduce(
-			(total, entries) => total + (entries?.length ?? 0),
-			0,
-		);
-		expect(kubernetesYardSpec().bindings).toHaveLength(declared);
-	});
-
 	/**
 	 * `deployment()` and `deploymentWorker()` emit the same productId under
 	 * different profiles. Rows key on `(profile, productId, connectivityId)`,
@@ -160,34 +110,12 @@ describe("kubernetesYardSpec emits raw, canonical rows", () => {
 			"web.hosted/v1",
 		]);
 	});
-
-	it("sorts rows by (profile, productId, connectivityId)", () => {
-		const keys = kubernetesYardSpec().bindings.map(
-			(row) =>
-				`${row.profile} ${row.productId ?? ""} ${row.connectivityId ?? ""}`,
-		);
-		expect(keys).toEqual([...keys].sort());
-	});
-
-	it("carries no duplicate (profile, productId, connectivityId) triple", () => {
-		const keys = kubernetesYardSpec().bindings.map(
-			(row) =>
-				`${row.profile}|${row.productId ?? ""}|${row.connectivityId ?? ""}`,
-		);
-		expect(new Set(keys).size).toBe(keys.length);
-	});
-
-	it("omits the slot from a row, because rows key on the profile", () => {
-		for (const row of kubernetesYardSpec().bindings) {
-			expect("slot" in row).toBe(false);
-		}
-	});
-
-	it("is deterministic and frozen", () => {
-		expect(kubernetesYardSpec()).toEqual(kubernetesYardSpec());
-		const spec = kubernetesYardSpec();
-		expect(Object.isFrozen(spec)).toBe(true);
-		expect(Object.isFrozen(spec.bindings)).toBe(true);
-		expect(Object.isFrozen(spec.regions)).toBe(true);
-	});
 });
+
+describeDefaultYard(
+	"kubernetes",
+	KUBERNETES_DEFAULT_BINDINGS,
+	REAL_PROFILES,
+	DEFAULT_REGIONS,
+	kubernetesYardSpec,
+);

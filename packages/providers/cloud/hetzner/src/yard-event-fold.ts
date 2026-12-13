@@ -7,10 +7,7 @@ export const HETZNER_EVENT_STORE_RESOLVER_ID =
 	"hetzner.yard.event-store/v1" as const;
 export type HetznerProviderNativeSignal = YardSignal<"hetzner">;
 export type HetznerYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeHetznerYardSignal,
-	descriptor: hetznerEventStoreFoldDescriptor,
-} = createYardEventFold({
+const hetznerYardFold = createYardEventFold({
 	resolverId: HETZNER_EVENT_STORE_RESOLVER_ID,
 	providerId: "hetzner",
 	label: "Hetzner",
@@ -26,3 +23,8 @@ export const {
 	host: "managed-http-runtime",
 	properties: ["projectRef", "networkId"],
 });
+
+export const {
+	normalize: normalizeHetznerYardSignal,
+	descriptor: hetznerEventStoreFoldDescriptor,
+} = hetznerYardFold;

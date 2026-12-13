@@ -7,10 +7,7 @@ export const KUBERNETES_EVENT_STORE_RESOLVER_ID =
 	"kubernetes.yard.event-store/v1" as const;
 export type KubernetesProviderNativeSignal = YardSignal<"kubernetes">;
 export type KubernetesYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeKubernetesYardSignal,
-	descriptor: kubernetesEventStoreFoldDescriptor,
-} = createYardEventFold({
+const kubernetesYardFold = createYardEventFold({
 	resolverId: KUBERNETES_EVENT_STORE_RESOLVER_ID,
 	providerId: "kubernetes",
 	label: "Kubernetes",
@@ -26,3 +23,8 @@ export const {
 	host: "scheduled-workload",
 	properties: ["apiServerUrl", "namespace"],
 });
+
+export const {
+	normalize: normalizeKubernetesYardSignal,
+	descriptor: kubernetesEventStoreFoldDescriptor,
+} = kubernetesYardFold;

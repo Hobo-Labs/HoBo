@@ -7,10 +7,7 @@ export const HOSTINGER_EVENT_STORE_RESOLVER_ID =
 	"hostinger.yard.event-store/v1" as const;
 export type HostingerProviderNativeSignal = YardSignal<"hostinger">;
 export type HostingerYardEvent = NormalizedYardEvent;
-export const {
-	normalize: normalizeHostingerYardSignal,
-	descriptor: hostingerEventStoreFoldDescriptor,
-} = createYardEventFold({
+const hostingerYardFold = createYardEventFold({
 	resolverId: HOSTINGER_EVENT_STORE_RESOLVER_ID,
 	providerId: "hostinger",
 	label: "Hostinger",
@@ -26,3 +23,8 @@ export const {
 	host: "managed-http-runtime",
 	properties: ["accountRef", "zoneId"],
 });
+
+export const {
+	normalize: normalizeHostingerYardSignal,
+	descriptor: hostingerEventStoreFoldDescriptor,
+} = hostingerYardFold;

@@ -35,8 +35,11 @@
  * injected fake transport — no live DigitalOcean call has been made from this
  * repo.
  */
-import type { CapabilitySlot, SlotBinding } from "@hobo/core";
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import {
+	type SlotCatalog,
+	type YardBindingRow,
+	yardBindingRows,
+} from "@hobo/core/provider-mapping";
 
 import { DEFAULT_REGIONS } from "./manifest.js";
 import {
@@ -52,18 +55,8 @@ import {
 	spaces,
 } from "./slots.js";
 
-export type DigitalOceanSlotCatalog = Readonly<
-	Partial<Record<CapabilitySlot, readonly SlotBinding[]>>
->;
-
-/** Row shape `@hobo/yards` parses (`YardBindingInput`), without importing it. */
-export interface DigitalOceanYardBindingRow {
-	readonly profile: string;
-	readonly productId?: string;
-	readonly connectivityId?: string;
-	readonly properties: JsonObject;
-}
-
+export type DigitalOceanSlotCatalog = SlotCatalog;
+export type DigitalOceanYardBindingRow = YardBindingRow;
 export interface DigitalOceanYardSpec {
 	readonly provider: "digitalocean";
 	readonly regions: readonly string[];
@@ -105,45 +98,6 @@ export function digitaloceanYardSpec(
 	return Object.freeze({
 		provider: "digitalocean",
 		regions: Object.freeze([...(options?.regions ?? DEFAULT_REGIONS)]),
-		bindings: toRows(DIGITALOCEAN_DEFAULT_BINDINGS),
+		bindings: yardBindingRows(DIGITALOCEAN_DEFAULT_BINDINGS),
 	});
-}
-
-/**
- * Flattens the slot catalog into the canonical row order
- * `(profile, productId, connectivityId)` — the same order `@hobo/yards`
- * imposes, so a round-trip through it does not reshuffle the set. The slot
- * itself is not a row field: rows key on the capability profile.
- */
-function toRows(
-	catalog: DigitalOceanSlotCatalog,
-): readonly DigitalOceanYardBindingRow[] {
-	const rows: DigitalOceanYardBindingRow[] = [];
-	for (const bindings of Object.values(catalog)) {
-		for (const binding of bindings ?? []) {
-			rows.push(
-				Object.freeze({
-					profile: binding.profile,
-					...(binding.productId !== undefined
-						? { productId: binding.productId }
-						: undefined),
-					...(binding.connectivityId !== undefined
-						? { connectivityId: binding.connectivityId }
-						: undefined),
-					properties: parseJsonObject(JSON.stringify(binding.properties)),
-				}),
-			);
-		}
-	}
-	rows.sort(
-		(left, right) =>
-			compare(left.profile, right.profile) ||
-			compare(left.productId ?? "", right.productId ?? "") ||
-			compare(left.connectivityId ?? "", right.connectivityId ?? ""),
-	);
-	return Object.freeze(rows);
-}
-
-function compare(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
 }

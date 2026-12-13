@@ -241,3 +241,24 @@ and its `registry-catalog` projection builds the materialized view.
 - The example provider and its prices are fictional.
 
 The first mapping for each port owns its ranking price. An unpriced mapping stays unknown even when a shadowed mapping names a priced product. The full billing catalog keeps all products. Re-register an existing manifest to refresh its stored definitions after correcting a shadowed price.
+
+### Code-first providers
+
+`defineProvider(input, implementation?)` accepts the generated protobuf initializer type. The initializer goes through the same manifest validation and publication as YAML and JSON. A parsed file can use the same hooks through `providerFromManifest(parsed, implementation)`.
+
+```ts
+const provider = defineProvider({
+  schema: PROVIDER_MANIFEST_SCHEMA,
+  provider: { id: "acme", displayName: "Acme" },
+  capabilities: {
+    regions: ["us"],
+    mappings: [{ id: "db/pg", port: "database", providerService: "acme.pg", features: ["sql"] }]
+  }
+}, {
+  implementationId: "acme/database/v1",
+  satisfies: (mapping, request, declared) =>
+    mapping.id === "db/pg" && request.features?.includes("vector") ? { kind: "none" } : declared
+})
+```
+
+Only installed TypeScript supplies the optional match, realization and client callbacks. Files never import code. Increment the implementation version when behavior changes and supply the provider to the event-backed registry in its implementations list. A matching provider ID, implementation ID and capability facts are required for replay. Registration alone cannot deploy a service. Keep price facts declarative so that published, reviewed and replayed prices agree.

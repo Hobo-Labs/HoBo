@@ -31,7 +31,8 @@
  * adopt-and-converge rather than create, and refuse the create path with
  * remediation instead of quietly placing a billing order. See that module.
  */
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
+import { capability } from "@hobo/core";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 export interface VpsOptions {
 	readonly template?: string;
@@ -41,23 +42,17 @@ export interface VpsOptions {
 	readonly monitoring?: boolean;
 }
 
-export function vps(options?: VpsOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "hostinger.vps/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const vps = slotProduct<VpsOptions>(
+	"web",
+	capability.web.hosted,
+	"hostinger.vps/v1",
+);
 
-export function vpsWorker(options?: VpsOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "hostinger.vps/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const vpsWorker = slotProduct<VpsOptions>(
+	"service",
+	capability.service.worker,
+	"hostinger.vps/v1",
+);
 
 export interface WebHostingOptions {
 	readonly phpVersion?: string;
@@ -66,14 +61,11 @@ export interface WebHostingOptions {
 	readonly plan?: string;
 }
 
-export function webHosting(options?: WebHostingOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "hostinger.web-hosting/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const webHosting = slotProduct<WebHostingOptions>(
+	"web",
+	capability.web.hosted,
+	"hostinger.web-hosting/v1",
+);
 
 export interface StaticSiteOptions {
 	readonly indexDocument?: string;
@@ -81,14 +73,11 @@ export interface StaticSiteOptions {
 	readonly documentRoot?: string;
 }
 
-export function staticSite(options?: StaticSiteOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.static,
-		productId: "hostinger.static-site/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const staticSite = slotProduct<StaticSiteOptions>(
+	"web",
+	capability.web.static,
+	"hostinger.static-site/v1",
+);
 
 export interface MysqlOptions {
 	readonly version?: string;
@@ -97,40 +86,19 @@ export interface MysqlOptions {
 	readonly collation?: string;
 }
 
-export function mysql(options?: MysqlOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.mysql,
-		productId: "hostinger.mysql/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const mysql = slotProduct<MysqlOptions>(
+	"data",
+	capability.data.mysql,
+	"hostinger.mysql/v1",
+);
 
 export interface DnsZoneOptions {
 	readonly ttl?: number;
 	readonly wildcard?: boolean;
 }
 
-type AnySlotOptions =
-	| VpsOptions
-	| WebHostingOptions
-	| StaticSiteOptions
-	| MysqlOptions
-	| DnsZoneOptions;
-
-function present(options: AnySlotOptions) {
-	const out = {};
-	for (const [key, value] of Object.entries(options)) {
-		if (value !== undefined) Object.assign(out, { [key]: value });
-	}
-	return out;
-}
-
-export function dnsZone(options?: DnsZoneOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "hostinger.dns-zone/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const dnsZone = slotProduct<DnsZoneOptions>(
+	"api",
+	capability.api.http,
+	"hostinger.dns-zone/v1",
+);

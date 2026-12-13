@@ -422,7 +422,17 @@ export function createResourceRealizer<ResourceClass extends string>(input: {
 }
 
 export {
+	type SlotCatalog,
+	slotProduct,
+	type YardBindingRow,
+	yardBindingRows,
+} from "./slot-product.js";
+export {
 	createYardEventFold,
 	type NormalizedYardEvent,
 	type YardSignal,
 } from "./yard-event-fold.js";
+
+export function isProviderImplementationId(id: string): boolean {
+	return /^[a-zA-Z0-9@][a-zA-Z0-9@._/-]*\/v[1-9][0-9]*$/u.test(id);
+}
