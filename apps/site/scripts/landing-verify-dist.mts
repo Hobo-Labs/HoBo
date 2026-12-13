@@ -232,14 +232,6 @@ async function touch(
 	page.setDefaultTimeout(12000);
 	try {
 		await page.goto(`${origin}/HoBo/`);
-		await swipe(page, width / 2, height - 125, 110);
-		await page.waitForFunction(() => scrollY > 0);
-		check(
-			`${width} touch moves the trail`,
-			await page.evaluate(() => scrollY > 0),
-		);
-		await page.evaluate(() => window.scrollTo(0, 0));
-		await page.waitForFunction(() => scrollY === 0);
 		await page.locator("#mobile").tap();
 		await page.locator("#menu [data-jump=agents]").tap();
 		await page.waitForFunction(() => document.activeElement?.id === "agents");
@@ -248,6 +240,14 @@ async function touch(
 			await page
 				.locator("#agents")
 				.evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+		);
+		await page.locator("#agents [data-go='0']").tap();
+		await page.waitForFunction(() => scrollY === 0);
+		await swipe(page, width / 2, height - 125, 110);
+		await page.waitForFunction(() => scrollY > 0);
+		check(
+			`${width} touch moves the trail`,
+			await page.evaluate(() => scrollY > 0),
 		);
 	} finally {
 		await page.context().close();
