@@ -55,7 +55,7 @@ exclusions=()
 if [[ "${EVENT_NAME:-}" == pull_request ]]; then
   read -r -a exclusions <<< "${HOBO_PRICING_EXCLUSIONS:-}"
 fi
-integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local )
+integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local --filter @hobo/economics-broker )
 prepared=false
 affected=()
 if [[ "${EVENT_NAME:-}" == pull_request && "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] &&
