@@ -416,6 +416,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
 				} else if (
+					at === "hobo-ci.yml:relay-validate-parts" ||
+					at === "pricing-ci.yml:relay-pricing-gate"
+				) {
+					assert.match(block, withBlock(["os: linux", "cpus: 4"]), at);
+				} else if (
 					[
 						"lane-bucket.yml",
 						"examples-e2e.yml",

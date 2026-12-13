@@ -729,6 +729,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const jobs = asObject(workflow.jobs);
 	assert.equal(jobs?.route, undefined);
 	const relay = asObject(jobs?.["relay-pricing-gate"]);
+	assert.equal(asObject(relay?.with)?.cpus, 4);
 	assert.match(
 		asText(relay?.uses) ?? "",
 		/^relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/u,

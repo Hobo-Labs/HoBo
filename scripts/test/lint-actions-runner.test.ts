@@ -332,6 +332,17 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
+		const heavy = { id: "validate-parts", request: "os: linux\ncpus: 4" };
+		assert.equal(await lintCi(relayed(heavy)), 0);
+		assert.notEqual(await lintCi(relayed({ ...heavy, id: "validate" })), 0);
+		for (const extra of ["8", "'4'", "4\nlabels: hobo"]) {
+			assert.notEqual(
+				await lintCi(
+					relayed({ ...heavy, request: `os: linux\ncpus: ${extra}` }),
+				),
+				0,
+			);
+		}
 		const oidc = relayed({
 			id: "candidate",
 			request: "github: ubuntu-latest",

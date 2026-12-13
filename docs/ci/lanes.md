@@ -162,6 +162,11 @@ or local runtime or the CLI through the build graph need Wasmtime prewarming.
 Tests without a known build keep the normal setup. A configured Wasmtime
 binary takes precedence.
 
+The distributed validation matrix and main pricing suites request at least
+four CPUs through RelayRunner. This request does not determine the memory
+limit. Preflight still caps Vitest and Turbo using the actual runner capacity.
+Short routes, planning, evidence and reporting keep the default runner size.
+
 On PRs, pricing shard 1 runs the complete Alchemy Rivet provider suite.
 A passing result from that shard in the same validation job lets the workspace batch
 reuse provider tests. The separate `tools/rivet-composition` workspace owns the live
