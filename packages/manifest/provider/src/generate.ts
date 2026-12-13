@@ -204,6 +204,7 @@ async function callOperation(id, args) {
 // permission model on: no filesystem, no child processes, no workers, an empty
 // environment. It reaches the API only by asking this process over IPC.
 const CHILD = [
+	"for (const key of Object.keys(process.env)) delete process.env[key];",
 	"const pending = new Map(); let seq = 0;",
 	"function call(op, args) { return new Promise((resolve, reject) => { const id = ++seq; pending.set(id, { resolve, reject }); process.send({ type: 'call', id, op, args }); }); }",
 	"process.on('message', async (message) => {",

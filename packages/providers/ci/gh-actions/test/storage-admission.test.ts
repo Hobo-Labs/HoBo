@@ -362,29 +362,38 @@ describe("worker storage admission", () => {
 		).toThrow("invalid worker job storage reservation");
 	});
 
-	const mayOwnAsRunner = [0, 1000].includes(process.getuid?.() ?? -1);
-	it.runIf(mayOwnAsRunner)(
-		"prepares owned checkout directories inside each job mount",
-		async () => {
-			const root = mkdtempSync(join(tmpdir(), "hobo-worker-prepare-"));
-			try {
-				const job = join(root, LIVE);
-				await createNodeWorkerStorageFileSystem().prepareJobDirectory(job);
-				for (const directory of [
-					job,
-					join(job, "HoBo"),
-					join(job, "HoBo", "HoBo"),
-				]) {
-					const metadata = statSync(directory);
-					expect(metadata.uid).toBe(1000);
-					expect(metadata.gid).toBe(1000);
-					expect(metadata.mode & 0o200).not.toBe(0);
-				}
-			} finally {
-				rmSync(root, { recursive: true, force: true });
+	it("prepares owned checkout directories inside each job mount", async () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-worker-prepare-"));
+		try {
+			const currentUid = process.getuid?.();
+			const currentGid = process.getgid?.();
+			if (currentUid === undefined || currentGid === undefined)
+				throw new Error("current user ownership is unavailable");
+			const chownAsCurrentUser = vi.fn<typeof chown>(async (path, uid, gid) => {
+				expect(uid).toBe(1000);
+				expect(gid).toBe(1000);
+				await chown(path, currentUid, currentGid);
+			});
+			const job = join(root, LIVE);
+			await createNodeWorkerStorageFileSystem({
+				chown: chownAsCurrentUser,
+				mkdir,
+			}).prepareJobDirectory(job);
+			for (const directory of [
+				job,
+				join(job, "HoBo"),
+				join(job, "HoBo", "HoBo"),
+			]) {
+				const metadata = statSync(directory);
+				expect(metadata.uid).toBe(currentUid);
+				expect(metadata.gid).toBe(currentGid);
+				expect(metadata.mode & 0o200).not.toBe(0);
 			}
-		},
-	);
+			expect(chownAsCurrentUser).toHaveBeenCalledTimes(3);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
 
 	it("prepares a job-owned checkout directory inside the lease root", async () => {
 		nodeFs.mkdir.mockResolvedValue(undefined);
