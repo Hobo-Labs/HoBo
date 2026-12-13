@@ -2336,3 +2336,7 @@ GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
   `createGhPickRunnerRegistry` (RivetKit SQLite pick-runner actor with real-time
   `relayUpdated` broadcasts and scheduled stale-job rescue), verified in
   `test/gh-relay-host.test.ts`.
+
+## Store contracts
+
+The durable and relay cache suites run the same worker lifecycle, cursor and account isolation cases from `test/worker-store-contract.ts`. Journal heads, cache generations and configuration writes stay with their respective stores.
