@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import cli from "../../../../apps/cli/vitest.config.ts";
-import release from "../../../../apps/cli/vitest.release-integration.config.ts";
+import { z } from "zod";
 import { SELF_UPDATE_PATHS } from "../../../../packages/providers/ci/gh-actions/src/isolated-worker/self-update.ts";
 import { renderTestWorkspaceDeps } from "../../../../scripts/checks/test-workspace-deps.mts";
 import { mainGateScope } from "../../../../scripts/ci/affected-lanes.mts";
@@ -60,9 +59,16 @@ for (const name of runtime) {
 	}
 }
 
-for (const config of [cli, release]) {
-	const rules = config.test?.server?.deps?.external;
-	assert.ok(rules);
+const externalRules = z.array(z.union([z.string(), z.instanceof(RegExp)]));
+for (const filename of [
+	"vitest.config.ts",
+	"vitest.release-integration.config.ts",
+]) {
+	const url = new URL("../../../../apps/cli/" + filename, import.meta.url);
+	const config = await import(url.href);
+	const rules = externalRules.parse(
+		config.default?.test?.server?.deps?.external,
+	);
 	const external = (pkg: string) =>
 		rules.some((rule) => {
 			const path = "/repo/packages/" + pkg + "/dist/index.js";
