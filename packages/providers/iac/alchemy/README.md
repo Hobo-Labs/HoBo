@@ -179,6 +179,41 @@ mapping declarations are not a conformance proof.
 Alchemy components that generate stack actions or executable plan values remain
 subject to the plan-inspection restrictions below.
 
+For a guardrail, product experiment or WASI component implemented by your
+host, register a native Alchemy resource with a distinct type and a pinned
+implementation digest. The host supplies the Alchemy provider lifecycle.
+
+```ts
+import { hostedAlchemyPrimitive } from "@hobo-labs/iac-alchemy/hosted-primitive";
+import * as Provider from "alchemy/Provider";
+
+const trial = hostedAlchemyPrimitive("experiment", "Shop.Trial", {
+  revision: host.experimentDigest,
+  operations: ["assign", "expose"],
+  verify: host.verifyTrial,
+});
+const providers = Provider.succeed(trial.resource, host.trialLifecycle);
+const mapped = mapBindleToAlchemy(app, { experiment: trial.mapping }, {
+  assessRequirements: host.assessRequirements,
+});
+```
+
+Include `providers` in the stack. The example permits assignment and exposure.
+Requests for analysis fail before registration. Use `guardrail` with `check`
+or `wasm-component` with an empty operation list for the other resource types.
+The component host verifies the source, WIT world, endpoints and any session
+replay configuration. Each mapper is partial and accepts leaf resources only.
+A consuming mapper can bind the Alchemy output returned by
+`trial.endpoint(resource, bindleName, declaration)` to its application.
+
+The host must synchronously verify the entire frozen claim against the pinned
+implementation. Use `hostedPrimitiveDigest(claim)` to look up the exact verified
+claim by the provider's `declarationDigest`. Recheck ownership and revision in
+the lifecycle before applying changes. Source configuration stays out of the
+resource props. The provider returns a non-secret endpoint. Inventory the
+resource under the actual hosting provider and supply pricing or an explicit
+unpriced policy separately. Installing a mapping supplies no price.
+
 An existing external service can be declared with `b.external(...)` and
 represented by an Alchemy resource through `existingExternalConnection` from
 `@hobo/iac-alchemy/existing-connection`:
