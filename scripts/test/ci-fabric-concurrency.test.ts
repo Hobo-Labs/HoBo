@@ -93,7 +93,17 @@ describe("Broad verification", () => {
 			[focused[1]],
 			[focused[3], focused[4]],
 		]);
-		assert.deepEqual(validationGroups(focused.slice(0, 3)), []);
+		assert.deepEqual(validationGroups(focused.slice(0, 3)), [
+			[focused[0]],
+			[focused[2]],
+			[focused[1]],
+		]);
+		assert.deepEqual(validationGroups(focused.slice(0, 2)), []);
+		assert.deepEqual(validationGroups(focused.slice(1, 3)), []);
+		assert.deepEqual(
+			validationGroups(focused.filter((id) => id !== "data-live")),
+			[[focused[0], focused[4]], [focused[2]], [focused[1]]],
+		);
 		assert.throws(() => validationGroups([...ids, "pr-affected"]));
 		assert.throws(() =>
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
