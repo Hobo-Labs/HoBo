@@ -2328,7 +2328,7 @@ GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
   `GhRelayModel` (`GhMachinePool`, `GhRelayRouter`, `GhRelayJob`,
   `AnswerGhRelayJob` saga, `GhRelayJobQueuedPolicy`, `GhRunnerProtocol` &
   `GhLintSandbox` externals, and `GhRelayActivityView` / `GhMachinePoolView` /
-  `GhProviderHealthView` materialized views) verified with `Domain.verify` and
+  `GhProviderHealthView` materialized views) verified with `await Effect.runPromise(story())` and
   `Story.make` BDD tests in `test/gh-relay-domain.test.ts`.
 - **Portable Host & Rivet (`@hobo/ci-gh-actions/host`)**:
   `createGhRelayInMemoryLayer`, `createGhRelaySqliteLayer`,

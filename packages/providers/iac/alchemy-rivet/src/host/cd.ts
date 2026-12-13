@@ -1,4 +1,5 @@
 import * as DomainRivet from "@alchemy.run/domain/Rivet";
+import { layerObjectHost } from "@alchemy.run/rivet";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { JsonValue } from "@hobo/core";
 import {
@@ -34,7 +35,6 @@ export interface CdReleaseRivetHostOptions<
 > {
 	readonly name?: string;
 	readonly main: string;
-	readonly handler?: string;
 	readonly pool: Layer.Layer<PoolHost, never, PoolReq>;
 	readonly realizer: Layer.Layer<
 		CdCampRealizerService,
@@ -76,12 +76,14 @@ export function createCdReleaseRivetLayer<
 	| PoolReq
 	| import("@alchemy.run/rivet").Providers
 > {
-	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
-		name: options.name ?? "CdRelease",
-		main: options.main,
-		handler: options.handler ?? "default",
-		pool: options.pool,
-	});
+	const rivetPlatform = DomainRivet.layerDurableObjects().pipe(
+		Layer.provide(
+			layerObjectHost(options.name ?? "CdRelease", {
+				main: options.main,
+				pool: options.pool,
+			}),
+		),
+	);
 	const flowLayer = options.deliveryFlow ?? DefaultFailClosedDeliveryFlowLayer;
 	return CdRelease.layer(CdReleaseHandlers).pipe(
 		Layer.provide(

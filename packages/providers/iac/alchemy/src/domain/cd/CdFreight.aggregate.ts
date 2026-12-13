@@ -97,8 +97,8 @@ export class FreightYanked extends Domain.Event("FreightYanked", {
 export class RecordFreight extends Domain.Command(
 	"RecordFreight",
 	{
-		target: FreightDigest,
 		input: {
+			aggregateId: FreightDigest,
 			warehouseId: WarehouseId,
 			alias: FreightAlias,
 			artifacts: Schema.NonEmptyArray(FreightArtifactRef),
@@ -116,10 +116,7 @@ export class RecordFreight extends Domain.Command(
 export class SetFreightAlias extends Domain.Command(
 	"SetFreightAlias",
 	{
-		target: FreightDigest,
-		input: {
-			alias: FreightAlias,
-		},
+		input: { aggregateId: FreightDigest, alias: FreightAlias },
 		events: [FreightAliasUpdated],
 		rejects: [FreightNotRecorded, FreightAlreadyYanked],
 	},
@@ -132,8 +129,8 @@ export class SetFreightAlias extends Domain.Command(
 export class RecordFreightQualification extends Domain.Command(
 	"RecordFreightQualification",
 	{
-		target: FreightDigest,
 		input: {
+			aggregateId: FreightDigest,
 			stageId: StageId,
 			deliveryRunId: DeliveryRunId,
 			qualifiedAtMs: EpochMs,
@@ -151,8 +148,8 @@ export class RecordFreightQualification extends Domain.Command(
 export class ApproveFreightForStage extends Domain.Command(
 	"ApproveFreightForStage",
 	{
-		target: FreightDigest,
 		input: {
+			aggregateId: FreightDigest,
 			stageId: StageId,
 			approver: ApproverId,
 			reason: NonEmptyReason,
@@ -171,8 +168,8 @@ export class ApproveFreightForStage extends Domain.Command(
 export class YankFreight extends Domain.Command(
 	"YankFreight",
 	{
-		target: FreightDigest,
 		input: {
+			aggregateId: FreightDigest,
 			reason: NonEmptyReason,
 			yankedAtMs: EpochMs,
 		},
@@ -207,6 +204,7 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 	id: FreightDigest,
 	state: CdFreightState,
 	initial: { _tag: "Unrecorded" },
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		RecordFreight,
 		SetFreightAlias,

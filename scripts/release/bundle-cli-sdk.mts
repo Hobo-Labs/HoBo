@@ -123,7 +123,7 @@ export function prepareCliSdkManifest(
 			"@bufbuild/protobuf": expectedDependencies["@bufbuild/protobuf"],
 			"@hobo/core": "workspace:*",
 			"@hobo/patterns": "workspace:*",
-			esbuild: "0.28.1",
+			esbuild: "0.28.2",
 			"ts-autocode-grounding": "workspace:*",
 			"ts-autocode-training": "workspace:*",
 			typescript: "^6.0.3",
@@ -139,7 +139,7 @@ export function prepareCliSdkManifest(
 			"@hobo/codegen": "workspace:*",
 			"@hobo/core": "workspace:*",
 			"@hobo/runtime-componentize": "workspace:*",
-			esbuild: "0.28.1",
+			esbuild: "0.28.2",
 			"ts-autocode-grounding": "workspace:*",
 		})
 	)
@@ -176,7 +176,7 @@ export function prepareCliSdkManifest(
 			"@hobo/data-eventstore-sqlite": "workspace:*",
 			"@hobo/secrets-locators": "workspace:*",
 			"@types/node": "^24.13.2",
-			esbuild: "0.28.1",
+			esbuild: "0.28.2",
 			typescript: "^6.0.3",
 			zod: "^4.4.3",
 		},

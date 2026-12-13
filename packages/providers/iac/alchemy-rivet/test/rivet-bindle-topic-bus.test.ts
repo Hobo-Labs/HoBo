@@ -301,6 +301,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 			isolationDigest: digest("c"),
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,

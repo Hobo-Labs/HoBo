@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
 import { NodeHttpServer } from "@effect/platform-node";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpServer from "effect/http/HttpServer";
@@ -36,6 +37,7 @@ import {
 	createCdReleaseInMemoryLayer,
 	createCdReleaseSqliteLayer,
 } from "../src/host/cd/index.js";
+import { readCheckpoint } from "../src/host/checkpoint.js";
 import { createNodeSqliteDriver } from "./support/node-sqlite-driver.js";
 
 const tempDirs: string[] = [];
@@ -80,21 +82,23 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 		const inProcessView = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				const reqReceipt = yield* client.RequestCdPromotion(promoId, {
+				const reqReceipt = yield* client.RequestCdPromotion({
+					aggregateId: promoId,
 					campId,
 					freightDigest: digest,
 					requiresApproval: true,
 				});
 				const pending = yield* client.CdPromotionStatusView.get(promoId, {
-					atLeast: reqReceipt,
+					atLeast: readCheckpoint(reqReceipt),
 				});
-				const fanoutReceipt = yield* client.StartCdFanout(fanoutId, {
+				const fanoutReceipt = yield* client.StartCdFanout({
+					aggregateId: fanoutId,
 					freightDigest: digest,
 					campIds: UniqueCampWave.make([campId]),
 					maxFailures: NonNegativeCount.make(0),
 				});
 				const fanout = yield* client.CdFanoutStatusView.get(fanoutId, {
-					atLeast: fanoutReceipt,
+					atLeast: readCheckpoint(fanoutReceipt),
 				});
 				return { pending, fanout };
 			}).pipe(Effect.scoped, Effect.provide(InMemoryWorld)),
@@ -119,19 +123,21 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 		const httpResult = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.client;
-				const reqReceipt = yield* client.RequestCdPromotion(promoId, {
+				const reqReceipt = yield* client.RequestCdPromotion({
+					aggregateId: promoId,
 					campId,
 					freightDigest: digest,
 					requiresApproval: true,
 				});
 				const pending = yield* client.CdPromotionStatusView.get(promoId, {
-					atLeast: reqReceipt,
+					atLeast: readCheckpoint(reqReceipt),
 				});
-				const approvedReceipt = yield* client.ApproveCdPromotion(promoId, {
+				const approvedReceipt = yield* client.ApproveCdPromotion({
+					aggregateId: promoId,
 					approver: ApproverId.make("operator-http"),
 				});
 				const afterApproval = yield* client.CdPromotionStatusView.get(promoId, {
-					atLeast: approvedReceipt,
+					atLeast: readCheckpoint(approvedReceipt),
 				});
 				return { pending, afterApproval };
 			}).pipe(Effect.scoped, Effect.provide(HttpWorld)),
@@ -159,13 +165,14 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const client = yield* CdReleaseApi.clientInProcess;
-					const receipt = yield* client.RequestCdPromotion(promoId, {
+					const receipt = yield* client.RequestCdPromotion({
+						aggregateId: promoId,
 						campId,
 						freightDigest: digest,
 						requiresApproval: true,
 					});
 					yield* client.CdPromotionStatusView.get(promoId, {
-						atLeast: receipt,
+						atLeast: readCheckpoint(receipt),
 					});
 				}).pipe(Effect.scoped, Effect.provide(FirstWorld)),
 			);
@@ -266,7 +273,9 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					flowTarget: DeliveryFlowTarget.make("gitops-primary"),
 					previousRevision: null,
 				});
-			}).pipe(Effect.provide(RouterLayer)),
+			})
+				.pipe(Effect.provide(RouterLayer))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 		expect(primary.outcome.revision).toBe("gitops-primary-rev-run-router-1");
 
@@ -282,7 +291,9 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					flowTarget: DeliveryFlowTarget.make("release-orchestrator"),
 					previousRevision: null,
 				});
-			}).pipe(Effect.provide(RouterLayer)),
+			})
+				.pipe(Effect.provide(RouterLayer))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 		expect(orchestrator.outcome.revision).toBe(
 			"release-orchestrator-rev-run-router-2",
@@ -304,7 +315,9 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					flowTarget: DeliveryFlowTarget.make("unregistered-engine"),
 					previousRevision: null,
 				});
-			}).pipe(Effect.provide(RouterLayer)),
+			})
+				.pipe(Effect.provide(RouterLayer))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 		expect(Exit.isFailure(missingExit)).toBe(true);
 	});
@@ -378,7 +391,8 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const client = yield* CdReleaseApi.client;
-					yield* client.RecordFreight(digest, {
+					yield* client.RecordFreight({
+						aggregateId: digest,
 						warehouseId: WarehouseId.make("wh-core"),
 						alias: FreightAlias.make("cedar-finch"),
 						artifacts: [
@@ -391,7 +405,8 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 						],
 						recordedAtMs: nowMs,
 					});
-					yield* client.ConfigureCdStage(stageId, {
+					yield* client.ConfigureCdStage({
+						aggregateId: stageId,
 						config: {
 							warehouseId: WarehouseId.make("wh-core"),
 							upstreamStages: UniqueStageList.make([]),
@@ -407,7 +422,8 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 							triggerPullSync: false,
 						},
 					});
-					yield* client.RequestStagePromotion(stageId, {
+					yield* client.RequestStagePromotion({
+						aggregateId: stageId,
 						deliveryRunId: runId,
 						freightDigest: digest,
 						nowMs,

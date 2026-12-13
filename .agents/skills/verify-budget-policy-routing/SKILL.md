@@ -21,7 +21,7 @@ description: Verify credit and hard-budget dispatch selection and reservation ac
 ## Covered code
 
 - `packages/providers/iac/alchemy/src/domain/dispatcher/`: `DispatchRouting` Alchemy Domain model (`ids.ts`, `selection.ts`, `DispatchAccount.aggregate.ts`, `model.ts`).
-- `packages/providers/iac/alchemy/test/dispatch-routing-domain.test.ts`: `Domain.verify(DispatchRouting)`, compile-time `@ts-expect-error` negative proofs, schema boundary checks, deterministic selection checks, and executable `Story.make` BDD scenarios.
+- `packages/providers/iac/alchemy/test/dispatch-routing-domain.test.ts`: `await Effect.runPromise(story())`, compile-time `@ts-expect-error` negative proofs, schema boundary checks, deterministic selection checks, and executable `Story.make` BDD scenarios.
 - `packages/economics/dispatcher/src/dispatcher.ts`, `src/quoted-dispatch.ts`, `src/money.ts`, `src/order.ts`: legacy wire-compatible dispatcher and decimal conversion layer.
 - `packages/economics/dispatcher/data-models/dispatch.cue` and `dispatch.proto`: wire numeric domain.
 - `packages/economics/dispatcher/test/budget-routing.property.test.ts`, `budget-safety.test.ts`, `money-overflow.test.ts`, `ledger-sequence-safety.test.ts`, `ledger-consumption-safety.test.ts`, `budget-category-scope.test.ts`, `budget-estimate-routing.test.ts`, `dispatcher-locale.test.ts`, `dispatcher-byte-identical.test.ts`: legacy compatibility and overflow regression suites.
@@ -38,7 +38,7 @@ The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `b
 
 ## Scope and evidence
 
-- **Alchemy Domain BDD + static types (`dispatch-routing-domain.test.ts`):** Verifies `Domain.verify(DispatchRouting) === []`, nominal category isolation, terminal reservation hold absence, branded integer micro-dollar and hold bounds, deterministic tie-breaking, hard budget caps, running-settlement evidence, single release, and atomic expiry.
+- **Alchemy Domain BDD + static types (`dispatch-routing-domain.test.ts`):** Verifies `await Effect.runPromise(story())`, nominal category isolation, terminal reservation hold absence, branded integer micro-dollar and hold bounds, deterministic tie-breaking, hard budget caps, running-settlement evidence, single release, and atomic expiry.
 - **TLC (`BudgetRouting.tla`):** Explores 1,246 distinct states with two requests, two attempts, one provider, a two-unit budget, and unit holds; proves `NoUnfundedAdmission`, `RunningSettlementNeedsEvidence`, and `BudgetSafeUntilProviderOverrun`, with three mutant models confirming counterexamples when those guards are removed.
 - **Z3 (`budget_induction.mts`):** Proves by induction over exact reals that reserve, pending-release, and bounded settlement preserve `spent + held <= cap`, that a positive quote cannot fit a zero cap, and that provider overrun outside the hold can exceed the cap.
 

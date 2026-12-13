@@ -1,5 +1,5 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
@@ -87,7 +87,9 @@ function runRealizerConformance(
 						realizationRef: realized.realizationRef,
 					});
 					return { realized, rolledBack };
-				}).pipe(Effect.provide(layer)),
+				})
+					.pipe(Effect.provide(layer))
+					.pipe(Effect.provide(RuntimeContext.phantom)),
 			);
 
 			expect(result.realized.realizationRef.length).toBeGreaterThan(0);
@@ -110,7 +112,9 @@ function runVerificationGateConformance(
 						campId: CampTargetId.make("camp-gate-1"),
 						realizationRef: RealizationRef.make("realize-gate-1"),
 					});
-				}).pipe(Effect.provide(layer)),
+				})
+					.pipe(Effect.provide(layer))
+					.pipe(Effect.provide(RuntimeContext.phantom)),
 			);
 
 			expect(evaluated.passed).toBe(true);
@@ -120,8 +124,8 @@ function runVerificationGateConformance(
 }
 
 describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
-	it("passes Domain.verify static model verification", () => {
-		expect(Domain.verify(CdRelease)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("enforces branded domain types and discriminated views at compile time and schema decode boundaries", () => {
@@ -166,8 +170,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					promo,
 					new RequestCdPromotion({
+						aggregateId: promo.id,
 						campId,
 						freightDigest: digest,
 						requiresApproval: true,
@@ -182,8 +186,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					promo,
 					new RecordCdVerification({
+						aggregateId: promo.id,
 						passed: true,
 						summary,
 					}),
@@ -192,15 +196,15 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					new RealizationRequiredBeforeVerify({ phase: "pending-approval" }),
 				),
 				Story.when(
-					promo,
 					new RollbackCdPromotion({
+						aggregateId: promo.id,
 						reason: NonEmptyReason.make("premature-rollback"),
 					}),
 				),
 				Story.rejected(
 					new RollbackRequiresRealization({ phase: "pending-approval" }),
 				),
-				Story.when(promo, new ApproveCdPromotion({ approver })),
+				Story.when(new ApproveCdPromotion({ aggregateId: promo.id, approver })),
 				Story.then(
 					promo,
 					new CdPromotionApproved({
@@ -255,8 +259,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					promo,
 					new RequestCdPromotion({
+						aggregateId: promo.id,
 						campId,
 						freightDigest: digest,
 						requiresApproval: false,
@@ -271,8 +275,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					promo,
 					new ApproveCdPromotion({
+						aggregateId: promo.id,
 						approver: ApproverId.make("late-approver"),
 					}),
 				),
@@ -334,8 +338,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					promoErr,
 					new RequestCdPromotion({
+						aggregateId: promoErr.id,
 						campId,
 						freightDigest: digest,
 						requiresApproval: false,
@@ -403,8 +407,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					reason: NonEmptyReason.make(`rollback-failed:${rollbackErrorReason}`),
 				}),
 				Story.when(
-					promoUnconfirmed,
 					new RequestCdPromotion({
+						aggregateId: promoUnconfirmed.id,
 						campId,
 						freightDigest: digest,
 						requiresApproval: false,
@@ -482,8 +486,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					fanoutHalted,
 					new StartCdFanout({
+						aggregateId: fanoutHalted.id,
 						freightDigest: digest,
 						campIds: waveAB,
 						maxFailures: zeroFailures,
@@ -498,8 +502,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					fanoutHalted,
 					new RecordFanoutCampOutcome({
+						aggregateId: fanoutHalted.id,
 						campId: unknownCamp,
 						succeeded: true,
 						reason: null,
@@ -507,8 +511,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				),
 				Story.rejected(new CampNotInWave({ campId: unknownCamp })),
 				Story.when(
-					fanoutHalted,
 					new RecordFanoutCampOutcome({
+						aggregateId: fanoutHalted.id,
 						campId: campB,
 						succeeded: true,
 						reason: null,
@@ -523,8 +527,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					fanoutHalted,
 					new RecordFanoutCampOutcome({
+						aggregateId: fanoutHalted.id,
 						campId: campB,
 						succeeded: true,
 						reason: null,
@@ -532,8 +536,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				),
 				Story.rejected(new CampOutcomeAlreadyRecorded({ campId: campB })),
 				Story.when(
-					fanoutHalted,
 					new RecordFanoutCampOutcome({
+						aggregateId: fanoutHalted.id,
 						campId: campA,
 						succeeded: false,
 						reason: timeoutReason,
@@ -560,8 +564,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					haltReason: timeoutReason,
 				}),
 				Story.when(
-					fanoutOk,
 					new StartCdFanout({
+						aggregateId: fanoutOk.id,
 						freightDigest: digest,
 						campIds: waveC,
 						maxFailures: zeroFailures,
@@ -576,8 +580,8 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					fanoutOk,
 					new RecordFanoutCampOutcome({
+						aggregateId: fanoutOk.id,
 						campId: campC,
 						succeeded: true,
 						reason: null,
@@ -664,7 +668,9 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 					campId: CampTargetId.make("camp-drift"),
 					freightDigest: FreightDigest.make("sha256:drift"),
 				});
-			}).pipe(Effect.provide(DriftedRealizer)),
+			})
+				.pipe(Effect.provide(DriftedRealizer))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 
 		expect(Exit.isFailure(exit)).toBe(true);

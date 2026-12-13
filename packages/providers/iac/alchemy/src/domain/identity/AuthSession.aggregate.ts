@@ -102,8 +102,8 @@ export class AuthSessionRevoked extends Domain.Event("AuthSessionRevoked", {
 export class EstablishAuthSession extends Domain.Command(
 	"EstablishAuthSession",
 	{
-		target: AuthSessionId,
 		input: {
+			aggregateId: AuthSessionId,
 			workspaceId: WorkspaceAuthId,
 			issuerOrigin: IssuerOrigin,
 			handleDigest: SessionHandleDigest,
@@ -119,8 +119,8 @@ export class EstablishAuthSession extends Domain.Command(
 ) {}
 
 export class ResumeAuthSession extends Domain.Command("ResumeAuthSession", {
-	target: AuthSessionId,
 	input: {
+		aggregateId: AuthSessionId,
 		boxId: BoxId,
 		signingKeyFingerprint: SigningKeyFingerprint,
 		boxAuthorizedByWorkspace: Schema.Boolean,
@@ -138,8 +138,8 @@ export class ResumeAuthSession extends Domain.Command("ResumeAuthSession", {
 }) {}
 
 export class RefreshAuthSession extends Domain.Command("RefreshAuthSession", {
-	target: AuthSessionId,
 	input: {
+		aggregateId: AuthSessionId,
 		boxId: BoxId,
 		nextHandleDigest: SessionHandleDigest,
 		signingKeyFingerprint: SigningKeyFingerprint,
@@ -158,10 +158,7 @@ export class RefreshAuthSession extends Domain.Command("RefreshAuthSession", {
 }) {}
 
 export class RevokeAuthSession extends Domain.Command("RevokeAuthSession", {
-	target: AuthSessionId,
-	input: {
-		reason: NonEmptyReason,
-	},
+	input: { aggregateId: AuthSessionId, reason: NonEmptyReason },
 	events: [AuthSessionRevoked],
 	middleware: [AuthSessionMiddleware],
 	rejects: [AuthSessionNotFound, AuthSessionAlreadyRevoked, NotWorkspaceOwner],
@@ -200,6 +197,7 @@ export class AuthSession extends Domain.Aggregate(
 		id: AuthSessionId,
 		state: AuthSessionState,
 		initial: { _tag: "Empty" },
+		keyOf: (command) => command.aggregateId,
 		commands: [
 			EstablishAuthSession,
 			ResumeAuthSession,

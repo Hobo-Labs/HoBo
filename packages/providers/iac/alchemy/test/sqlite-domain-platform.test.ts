@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
+import { memoryKeys } from "@alchemy.run/domain/KeyStore";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -20,10 +22,7 @@ class Incremented extends Domain.Event("Incremented", {
 }) {}
 
 class IncrementCounter extends Domain.Command("IncrementCounter", {
-	target: CounterId,
-	input: {
-		delta: Schema.Int,
-	},
+	input: { aggregateId: CounterId, delta: Schema.Int },
 	events: [Incremented],
 	rejects: [],
 }) {}
@@ -32,6 +31,7 @@ class CounterAggregate extends Domain.Aggregate("CounterAggregate", {
 	id: CounterId,
 	state: Schema.Struct({ total: Schema.Int }),
 	initial: { total: 0 },
+	keyOf: (command) => command.aggregateId,
 	commands: [IncrementCounter],
 	decide: {
 		IncrementCounter: (_state, cmd) => [new Incremented({ delta: cmd.delta })],
@@ -72,6 +72,31 @@ afterEach(() => {
 });
 
 describe("@hobo/iac-alchemy SQLite domain platform", () => {
+	it("requires a separate vault key store and preserves its ownership", async () => {
+		const driver = createNodeSqliteDriver({ path: ":memory:" });
+		try {
+			const keysFor = (keyStore?: Domain.KeyStore["Service"]) =>
+				Effect.runPromise(
+					Effect.flatMap(Domain.Platform, (platform) => platform.keys).pipe(
+						Effect.provide(
+							createSqliteDomainPlatform(driver, keyStore ? { keyStore } : {}),
+						),
+					),
+				);
+			const missing = await keysFor();
+			const failure = await Effect.runPromise(
+				missing
+					.create("owner", "value")
+					.pipe(Effect.flip, Effect.provide(RuntimeContext.phantom)),
+			);
+			expect(failure).toMatchObject({ _tag: "VaultError", subject: "owner" });
+			const separate = memoryKeys();
+			expect(await keysFor(separate)).toBe(separate);
+		} finally {
+			driver.close();
+		}
+	});
+
 	it("persists aggregate state, materialized views, and idempotent command receipts across full SQLite restarts", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sqlite-domain-"));
 		tempDirs.push(dir);
@@ -88,13 +113,11 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 					const counters = yield* CounterAggregate;
 					const views = yield* CounterSummaryView;
 					const r1 = yield* counters.send(
-						counterId,
-						new IncrementCounter({ delta: 5 }),
+						new IncrementCounter({ aggregateId: counterId, delta: 5 }),
 						{ commandId: "cmd-1" },
 					);
 					const r2 = yield* counters.send(
-						counterId,
-						new IncrementCounter({ delta: 7 }),
+						new IncrementCounter({ aggregateId: counterId, delta: 7 }),
 						{ commandId: "cmd-2" },
 					);
 					const snapshot = Option.getOrThrow(
@@ -120,22 +143,33 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 					const counters = yield* CounterAggregate;
 					const views = yield* CounterSummaryView;
 					const duplicate = yield* counters.send(
-						counterId,
-						new IncrementCounter({ delta: 7 }),
+						new IncrementCounter({ aggregateId: counterId, delta: 7 }),
 						{ commandId: "cmd-2" },
 					);
+					const conflict = yield* Effect.flip(
+						counters.send(
+							new IncrementCounter({ aggregateId: counterId, delta: 77 }),
+							{ commandId: "cmd-2" },
+						),
+					);
 					const r3 = yield* counters.send(
-						counterId,
-						new IncrementCounter({ delta: 3 }),
+						new IncrementCounter({ aggregateId: counterId, delta: 3 }),
 						{ commandId: "cmd-3" },
 					);
 					const snapshot = Option.getOrThrow(
 						yield* views.get(CounterAggregate.ref(counterId)),
 					);
-					return { duplicate, r3, snapshot };
+					return { duplicate, conflict, r3, snapshot };
 				}).pipe(Effect.provide(reopenedLayer)),
 			);
 			expect(afterRestart.duplicate.version).toBe(2);
+			expect(afterRestart.duplicate.events).toEqual([
+				new Incremented({ delta: 7 }),
+			]);
+			expect(afterRestart.conflict).toMatchObject({
+				_tag: "CommandIdReused",
+				commandId: "cmd-2",
+			});
 			expect(afterRestart.r3.version).toBe(3);
 			expect(afterRestart.snapshot).toEqual({ total: 15, updates: 3 });
 		} finally {
@@ -192,9 +226,12 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 				Effect.gen(function* () {
 					const counters = yield* CounterAggregate;
 					const views = yield* CounterSummaryView;
-					yield* counters.send(counterId, new IncrementCounter({ delta: 0 }), {
-						commandId: "drain-boot-touch",
-					});
+					yield* counters.send(
+						new IncrementCounter({ aggregateId: counterId, delta: 0 }),
+						{
+							commandId: "drain-boot-touch",
+						},
+					);
 					return Option.getOrThrow(
 						yield* views.get(CounterAggregate.ref(counterId)),
 					);
@@ -223,9 +260,12 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const counters = yield* CounterAggregate;
-					yield* counters.send(counterId, new IncrementCounter({ delta: 2 }), {
-						commandId: "cmd-outbox-1",
-					});
+					yield* counters.send(
+						new IncrementCounter({ aggregateId: counterId, delta: 2 }),
+						{
+							commandId: "cmd-outbox-1",
+						},
+					);
 				}).pipe(Effect.provide(layer)),
 			);
 			const remaining = driver
@@ -255,8 +295,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 				Effect.gen(function* () {
 					const counters = yield* CounterAggregate;
 					yield* counters.schedule(
-						counterId,
-						new IncrementCounter({ delta: 9 }),
+						new IncrementCounter({ aggregateId: counterId, delta: 9 }),
 						{ commandId: "rearm-tick", after: "300 millis" },
 					);
 				}).pipe(Effect.provide(firstLayer)),
@@ -299,8 +338,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 				Effect.gen(function* () {
 					const counters = yield* CounterAggregate;
 					yield* counters.schedule(
-						counterId,
-						new IncrementCounter({ delta: 1 }),
+						new IncrementCounter({ aggregateId: counterId, delta: 1 }),
 						{ commandId: "tick", after: "60 seconds" },
 					);
 				}).pipe(Effect.provide(layer)),
@@ -333,11 +371,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 		}) {}
 
 		class RecordMirror extends Domain.Command("RecordMirror", {
-			target: MirrorId,
-			input: {
-				sourceId: CounterId,
-				delta: Schema.Int,
-			},
+			input: { aggregateId: MirrorId, sourceId: CounterId, delta: Schema.Int },
 			events: [MirrorRecorded],
 			rejects: [],
 		}) {}
@@ -346,6 +380,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 			id: MirrorId,
 			state: Schema.Struct({ mirrored: Schema.Int }),
 			initial: { mirrored: 0 },
+			keyOf: (command) => command.aggregateId,
 			commands: [RecordMirror],
 			decide: {
 				RecordMirror: (_state, cmd) => [
@@ -394,8 +429,11 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 					if (event.delta <= 0) return;
 					yield* mirrors
 						.send(
-							MirrorId.make(`mirror-${source.id}`),
-							new RecordMirror({ sourceId: source.id, delta: event.delta }),
+							new RecordMirror({
+								aggregateId: MirrorId.make(`mirror-${source.id}`),
+								sourceId: source.id,
+								delta: event.delta,
+							}),
 						)
 						.pipe(Effect.asVoid);
 				});
@@ -407,7 +445,9 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 				const counters = yield* CounterAggregate;
 				return Effect.fn(function* ({ event }) {
 					yield* counters
-						.send(event.sourceId, new IncrementCounter({ delta: 0 }))
+						.send(
+							new IncrementCounter({ aggregateId: event.sourceId, delta: 0 }),
+						)
 						.pipe(Effect.asVoid);
 				});
 			}),
@@ -429,9 +469,12 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 					const counters = yield* CounterAggregate;
 					const counterViews = yield* CounterSummaryView;
 					const mirrorViews = yield* MirrorView;
-					yield* counters.send(counterId, new IncrementCounter({ delta: 4 }), {
-						commandId: "cmd-chain-1",
-					});
+					yield* counters.send(
+						new IncrementCounter({ aggregateId: counterId, delta: 4 }),
+						{
+							commandId: "cmd-chain-1",
+						},
+					);
 					const counterSnapshot = Option.getOrThrow(
 						yield* counterViews.get(CounterAggregate.ref(counterId)),
 					);

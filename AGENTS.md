@@ -166,7 +166,7 @@ over conflicting repository workflow guidance.
   `https://alchemy.run/llms.txt` first to locate Alchemy guide/concept pages
   instead of guessing URLs (fetch `https://alchemy.run/llms-full.txt` only when
   a specific per-resource API reference is needed), and use Alchemy Domain BDD
-  (`@alchemy.run/domain/Story` `Story.make` + `Domain.verify` +
+  (`@alchemy.run/domain/Story` `Story.make` + `await Effect.runPromise(story())` +
   `pnpm run lint:domain-boundaries`) for stateful domain models — not just
   machine IaC.
 

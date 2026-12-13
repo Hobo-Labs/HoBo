@@ -13,6 +13,7 @@ export function stageAwsEmulatorArgs(
 	name: string,
 	image: string,
 	digest: string,
+	packageSize: number,
 ): string[] {
 	return [
 		"run",
@@ -28,7 +29,7 @@ export function stageAwsEmulatorArgs(
 		"--security-opt",
 		"no-new-privileges",
 		"--tmpfs",
-		"/tmp:rw,noexec,nosuid,nodev,size=256m",
+		`/tmp:rw,noexec,nosuid,nodev,size=${Math.ceil(packageSize / 1_048_576)}m`,
 		"--mount",
 		`type=volume,source=${name},target=/stage,volume-nocopy`,
 		image,

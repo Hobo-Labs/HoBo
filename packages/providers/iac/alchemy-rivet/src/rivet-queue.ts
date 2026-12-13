@@ -20,6 +20,7 @@ import {
 } from "@hobo/iac-alchemy/source-fence";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
+import { rejectUnclaimedDockerfile } from "./rivet-pool-deployment.js";
 import {
 	isRivetQueueBinding,
 	type RivetQueueBinding,
@@ -427,6 +428,7 @@ export function rivetAsyncQueueResource(input: RivetAsyncQueueSource) {
 					]);
 					check();
 				}),
+			deployDockerfile: rejectUnclaimedDockerfile,
 			deployCrate: (object) => applyCaptured(deployCrate, host, [object]),
 		};
 		const primary = yield* DurableObject(source.resourceName, {

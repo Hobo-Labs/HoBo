@@ -161,6 +161,7 @@ it("builds an external connection before a pool shared by two scheduled resource
 							writable: true,
 						});
 				}).pipe(Effect.provide(context)),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		};
 		actualHost = host;
@@ -174,6 +175,7 @@ it("builds an external connection before a pool shared by two scheduled resource
 		isolationDigest: `sha256:${"d".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: ({ poolHost }: { poolHost: object }) => {

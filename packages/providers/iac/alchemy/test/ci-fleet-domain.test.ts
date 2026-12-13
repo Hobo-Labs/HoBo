@@ -1,5 +1,5 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -173,7 +173,9 @@ function runRunnerBackendConformance(
 						slotId: SlotId.make("slot-conformance-1"),
 					});
 					return { provisioned, released };
-				}).pipe(Effect.provide(layer)),
+				})
+					.pipe(Effect.provide(layer))
+					.pipe(Effect.provide(RuntimeContext.phantom)),
 			);
 
 			expect(result.provisioned.externalRunnerId.length).toBeGreaterThan(0);
@@ -183,8 +185,8 @@ function runRunnerBackendConformance(
 }
 
 describe("CiFleet Alchemy Domain model", () => {
-	it("passes Domain.verify with zero structural definition errors", () => {
-		expect(Domain.verify(CiFleet)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("enforces branded domain types and discriminated views at compile time and schema decode boundaries", () => {
@@ -243,8 +245,8 @@ describe("CiFleet Alchemy Domain model", () => {
 			story(
 				registeredAllTiers(),
 				Story.when(
-					job1,
 					new ObserveJobDispatch({
+						aggregateId: job1.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -291,8 +293,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job2,
 					new ObserveJobDispatch({
+						aggregateId: job2.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -339,8 +341,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job3,
 					new ObserveJobDispatch({
+						aggregateId: job3.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -387,8 +389,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job4,
 					new ObserveJobDispatch({
+						aggregateId: job4.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -435,8 +437,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job5,
 					new ObserveJobDispatch({
+						aggregateId: job5.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -483,8 +485,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job6,
 					new ObserveJobDispatch({
+						aggregateId: job6.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -531,8 +533,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job7,
 					new ObserveJobDispatch({
+						aggregateId: job7.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -598,8 +600,8 @@ describe("CiFleet Alchemy Domain model", () => {
 			story(
 				registeredAllTiers(),
 				Story.when(
-					job,
 					new ObserveJobDispatch({
+						aggregateId: job.id,
 						stationId: station.id,
 						requirements: PUBLIC_ISOLATED_JOB,
 						deadlineSeconds: null,
@@ -704,8 +706,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					station,
 					new ConfigureStationBudget({
+						aggregateId: station.id,
 						ceilingMicros: NonNegativeMicros.make(20_000),
 					}),
 				),
@@ -716,8 +718,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					job,
 					new CompleteJobDispatch({
+						aggregateId: job.id,
 						settledMicros: NonNegativeMicros.make(24_000),
 						conclusion: "succeeded",
 					}),
@@ -775,8 +777,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					new RunnerPoolRegistered({ spec: HOSTED_POOL }),
 				),
 				Story.when(
-					cappedJob,
 					new ObserveJobDispatch({
+						aggregateId: cappedJob.id,
 						stationId: station.id,
 						requirements: PUBLIC_ISOLATED_JOB,
 						deadlineSeconds: null,
@@ -827,8 +829,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					boundJob,
 					new BindRunnerStart({
+						aggregateId: boundJob.id,
 						poolId: HOSTED_POOL.poolId,
 						tier: "hosted",
 						slotId: SlotId.make("slot-2-hosted-fallback"),
@@ -860,8 +862,8 @@ describe("CiFleet Alchemy Domain model", () => {
 				Story.clock("2026-11-24T00:00:00Z"),
 				Story.given(station, new RunnerPoolRegistered({ spec: LOCAL_POOL })),
 				Story.when(
-					expiredJob,
 					new ObserveJobDispatch({
+						aggregateId: expiredJob.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: PositiveSeconds.make(30),
@@ -955,8 +957,8 @@ describe("CiFleet Alchemy Domain model", () => {
 				Story.clock("2026-11-24T01:00:00Z"),
 				Story.given(station, new RunnerPoolRegistered({ spec: LOCAL_POOL })),
 				Story.when(
-					boundDeadlineJob,
 					new ObserveJobDispatch({
+						aggregateId: boundDeadlineJob.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: PositiveSeconds.make(60),
@@ -1043,8 +1045,8 @@ describe("CiFleet Alchemy Domain model", () => {
 			story(
 				Story.given(station, new RunnerPoolRegistered({ spec: LOCAL_POOL })),
 				Story.when(
-					failingJob,
 					new ObserveJobDispatch({
+						aggregateId: failingJob.id,
 						stationId: station.id,
 						requirements: PRIVATE_JOB,
 						deadlineSeconds: null,
@@ -1089,8 +1091,8 @@ describe("CiFleet Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					failingJob,
 					new CompleteJobDispatch({
+						aggregateId: failingJob.id,
 						settledMicros: NonNegativeMicros.make(0),
 						conclusion: "succeeded",
 					}),
@@ -1176,7 +1178,9 @@ describe("CiFleet Alchemy Domain model", () => {
 					runnerLabel: LOCAL_POOL.runnerLabel,
 					slotId: SlotId.make("slot-drift"),
 				});
-			}).pipe(Effect.provide(DriftedBackend)),
+			})
+				.pipe(Effect.provide(DriftedBackend))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 
 		expect(Exit.isFailure(exit)).toBe(true);

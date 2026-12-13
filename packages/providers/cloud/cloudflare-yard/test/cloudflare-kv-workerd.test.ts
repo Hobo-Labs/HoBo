@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { CLOUDFLARE_KV_MAX_VALUE_BYTES } from "../src/cloudflare-kv-protocol.js";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 it("runs the actual proxy over workerd service bindings and native KV byte streams", async () => {
 	const source = (name: string) => workerModuleSource(name);
@@ -90,7 +90,7 @@ it("runs the actual proxy over workerd service bindings and native KV byte strea
 			contents: source(name),
 		})),
 	];
-	const workerd = new Miniflare({
+	const workerd = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		workers: [
 			{
