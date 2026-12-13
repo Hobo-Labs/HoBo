@@ -939,11 +939,20 @@ const GITHUB_HOSTED_RELAYS = new Set([
 function allowedRelayRequest(
 	file: string,
 	id: string,
-	request: string,
+	job: Record<string, JsonValue>,
 ): boolean {
+	const inputs = asObject(job.with);
+	if (inputs && Object.hasOwn(inputs, "cpus"))
+		return (
+			((file === "hobo-ci.yml" && id === "relay-validate-parts") ||
+				(file === "pricing-ci.yml" && id === "relay-pricing-gate")) &&
+			Object.keys(inputs).length === 2 &&
+			inputs.os === "linux" &&
+			inputs.cpus === 4
+		);
+	const request = relayRequest(job);
 	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
 		return request === GITHUB_HOSTED_RELAY_REQUEST;
-	if (relayOnly(file)) return request === "" || request === LINUX_RELAY_REQUEST;
 	return request === "" || request === LINUX_RELAY_REQUEST;
 }
 
@@ -960,7 +969,6 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const targetId = id.slice("relay-".length);
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
-			const request = relayRequest(job);
 			const dependencies = isFabricReporter(file, targetId)
 				? []
 				: needsList(target?.needs).filter((need) => need !== id);
@@ -969,7 +977,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
-				!allowedRelayRequest(file, id, request) ||
+				!allowedRelayRequest(file, id, job) ||
 				needsList(job.needs).join(",") !== dependencies.join(",")
 			)
 				errors.push(
