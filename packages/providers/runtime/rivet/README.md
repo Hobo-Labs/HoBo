@@ -349,3 +349,7 @@ checks the next UTC fire time for every supported calendar step, weekday name, a
 The bounded `RivetCalendarSchedule` model checks numeric date and weekday admission, invalid boundaries, and ambiguous day fields. It abstracts the admission decision; the actor tests enumerate calendar dates, and the live engine tests exercise scheduling separately.
 
 The job and scheduler clients use the shared timed operation boundary. A deadline that cannot be armed, expires before dispatch, or expires while the outcome is unresolved returns `unknown`. A failed, non-finite, or backwards clock read also returns `unknown`. Capacity remains occupied until an already-dispatched operation settles. If timer cancellation fails after a verified response, the response is preserved. The finite runtime outcome models cover these boundary transitions under their stated assumptions; they do not prove the Rivet implementation.
+
+## Durable topic wire values
+
+The client uses the runtime topic codec for bounded fields and deliveries. Rivet owns transport limits, response handling, metadata grants and the `rivet_topic.invalid_boundary_value` error.
