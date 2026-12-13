@@ -1,4 +1,5 @@
 ---
+import chewy from "../assets/chewy.woff2?url";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import "../styles/global.css";
@@ -7,9 +8,10 @@ import "../styles/native-chrome.css";
 interface Props {
 	title: string;
 	description: string;
+	landing?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, landing } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -28,12 +30,16 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 			href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.svg`}
 		/>
 		<meta name="generator" content={Astro.generator} />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			rel="stylesheet"
-			href="https://fonts.googleapis.com/css2?family=Chewy&display=swap"
-		/>
+		{landing ? <link rel="preload" href={chewy} as="font" type="font/woff2" crossorigin /> : (
+			<>
+				<link rel="preconnect" href="https://fonts.googleapis.com" />
+				<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+				<link
+					rel="stylesheet"
+					href="https://fonts.googleapis.com/css2?family=Chewy&display=swap"
+				/>
+			</>
+		)}
 		<meta property="og:type" content="website" />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
@@ -55,11 +61,11 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 	</head>
 	<body>
 		<a class="skip-link" href="#main">Skip to content</a>
-		<Header />
+		{!landing && <Header />}
 		<main id="main">
 			<slot />
 		</main>
-		<Footer />
+		<Footer landing={landing} />
 		<script is:inline>
 			const themeToggle = document.querySelector(".theme-toggle");
 			const syncPressed = () =>
@@ -88,7 +94,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 			for (const t of document.querySelectorAll(".prose table")) {
 				t.tabIndex = 0;
 			}
-			for (const pre of document.querySelectorAll("pre")) {
+			for (const pre of document.querySelectorAll("pre:not([data-copy])")) {
 				const wrap = document.createElement("div");
 				wrap.className = "code-block";
 				pre.replaceWith(wrap);
