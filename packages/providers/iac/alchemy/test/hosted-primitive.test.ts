@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -10,6 +11,7 @@ import { describeAlchemyPrimitiveSupport } from "../src/bindle-contract.js";
 import {
 	type HostedPrimitiveClaim,
 	hostedAlchemyPrimitive,
+	hostedPrimitiveDigest,
 } from "../src/hosted-primitive.js";
 import { createAlchemyTestHarness } from "../src/test-harness/index.js";
 
@@ -23,6 +25,7 @@ const app = bindle("shop", (b) => ({
 	plugin: b.wasmComponent({
 		source: "./checkout.wasm",
 		witWorld: "shop:checkout/checkout",
+		endpoints: { http: { port: 65535 }, internal: {} },
 	}),
 }));
 
@@ -148,6 +151,16 @@ it("deploys and destroys distinct native resources with exact grants, keeping so
 			}),
 		]),
 	);
+	const expected = JSON.parse(
+		readFileSync(
+			new URL(
+				"../../alchemy-contracts/data-models/fixtures/hosted_primitive_props/valid/example.json",
+				import.meta.url,
+			),
+			"utf8",
+		),
+	);
+	expect(deployedProps).toContainEqual(expected);
 	expect(JSON.stringify(deployedProps)).not.toContain("checkout.wasm");
 	expect(
 		verified.some(
@@ -250,6 +263,15 @@ it("rejects unpinned revisions, wrong kinds, undeclared operations and malformed
 		{ ...valid, source: "" },
 		{ ...valid, witWorld: 1 },
 		{ ...valid, endpoints: [] },
+		...[
+			null,
+			"host",
+			{ port: 0 },
+			{ port: 65536 },
+			{ port: 1.5 },
+			{ port: "1" },
+			{ unexpected: 1 },
+		].map((http) => ({ ...valid, endpoints: { http } })),
 		{ ...valid, extra: true },
 	]) {
 		const plugin = {
@@ -293,4 +315,57 @@ it("reports only the host's explicit subset for every combination of experiment 
 			else expect(plan).toThrow("does not support operation");
 		}
 	}
+});
+
+it("derives the same digest for reordered objects while retaining grant order", () => {
+	const declaration = app.resources.trial;
+	if (!declaration) throw new Error("missing trial");
+	const claim = {
+		bindleName: app.name,
+		declaration,
+		resourceType: "Shop.Trial",
+		revision,
+	};
+	const reordered = {
+		revision,
+		resourceType: claim.resourceType,
+		declaration: {
+			kind: declaration.kind,
+			stableId: declaration.stableId,
+			name: declaration.name,
+			annotations: declaration.annotations,
+			dependsOn: declaration.dependsOn,
+			declaredAllow: declaration.declaredAllow,
+		},
+		bindleName: app.name,
+	};
+	expect(hostedPrimitiveDigest(reordered)).toBe(hostedPrimitiveDigest(claim));
+	expect(
+		hostedPrimitiveDigest({
+			...claim,
+			declaration: {
+				...declaration,
+				declaredAllow: [...declaration.declaredAllow].reverse(),
+			},
+		}),
+	).not.toBe(hostedPrimitiveDigest(claim));
+});
+it("does not read accessor-backed or inherited host evidence", () => {
+	let reads = 0;
+	const host = { revision, operations: ["check"] as const, verify: () => true };
+	for (const key of Object.keys(host)) {
+		const executable = Object.defineProperty({ ...host }, key, {
+			get() {
+				reads++;
+				return undefined;
+			},
+		});
+		expect(() =>
+			hostedAlchemyPrimitive("guardrail", "Shop.Guardrail", executable),
+		).toThrow();
+	}
+	expect(reads).toBe(0);
+	expect(() =>
+		hostedAlchemyPrimitive("guardrail", "Shop.Guardrail", Object.create(host)),
+	).toThrow();
 });

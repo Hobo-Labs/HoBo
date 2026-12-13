@@ -33,9 +33,9 @@ import {
 } from "./rivet-composition-support.js";
 import {
 	capturePoolHostOptions,
-	createRivetExternalPoolMappers,
+	composeExternalPool,
 	type RivetExternalPoolOptions,
-} from "./rivet-external-pool-mapper.js";
+} from "./rivet-external-pool-composition.js";
 import {
 	isRivetHttpTopicBusApplication,
 	type RivetHttpTopicBusApplication,
@@ -343,14 +343,17 @@ export function createRivetBindleMessagingMappers<
 	const externalMappers =
 		externalOptions === undefined
 			? undefined
-			: createRivetExternalPoolMappers<Requirements, Services>({
-					...externalOptions,
-					source,
-					application,
-					verifyPool: (claim) =>
-						isRivetSynchronousTrue(externalOptions.verifyPool(claim)) &&
-						verifyComposedPool({ ...pool, poolHost: claim.poolHost }),
-				});
+			: composeExternalPool<Requirements, Services>(
+					{
+						...externalOptions,
+						source,
+						application,
+						verifyPool: (claim) =>
+							isRivetSynchronousTrue(externalOptions.verifyPool(claim)) &&
+							verifyComposedPool({ ...pool, poolHost: claim.poolHost }),
+					},
+					"composed",
+				);
 	const expectedGrant = (name: string) => {
 		const topic = findBounded(
 			captured.topics,

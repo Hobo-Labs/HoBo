@@ -311,7 +311,7 @@ describe("Alchemy Rivet durable topic bus resource", () => {
 			const fixture = JSON.parse(
 				readFileSync(
 					new URL(
-						"../data-models/fixtures/valid/bus-source.json",
+						"../data-models/fixtures/topic_source_claim/valid/bus-source.json",
 						import.meta.url,
 					),
 					"utf8",
