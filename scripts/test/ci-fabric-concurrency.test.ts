@@ -59,6 +59,11 @@ describe("Broad verification", () => {
 			"secret-scan",
 		];
 		const groups = validationGroups(ids);
+		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
+		assert.deepEqual(validationGroups(four), [
+			[four[0], four[3]],
+			[four[1], four[2]],
+		]);
 		assert.deepEqual(groups.flat().sort(), ids.sort());
 		assert.deepEqual(
 			validationGroups(["workspace-tests:0/1", "pr-affected"]),

@@ -27,10 +27,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The planner still groups lanes for callers that use bucket jobs.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
-  in that checkout. For eight workspace shards without a queue checkpoint,
-  four RelayRunner workers each build and test a pair. Other lanes run in
+  in that checkout. For four or eight workspace shards without a queue checkpoint,
+  each RelayRunner worker builds and tests a pair. CLI subsets use the same
+  per-file weights for shard count and balancing. Other lanes run in
   independent groups. When live data and both pricing lanes are needed with
-  fewer shards, the workspace batch stays together and pricing runs alongside it.
+  other shard counts, the workspace batch stays together and pricing runs alongside it.
   Each worker reconstructs the plan before installation and verifies its assignment before running checks.
   A trusted PR joins results from all groups and requires proof for every
   suite assigned elsewhere. A runtime mismatch disables checkpoint reuse.

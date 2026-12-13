@@ -6,7 +6,7 @@ import { checkpointBinding } from "./lane-checkpoints.mts";
 
 export function validationGroups(planned: readonly string[]): string[][] {
 	const workspace = planned.filter((id) => id.startsWith("workspace-tests:"));
-	const broad = workspace.length === 8;
+	const broad = workspace.length === 8 || workspace.length === 4;
 	const pricingAndData =
 		workspace.length > 0 &&
 		["pricing-gate:0/2", "pricing-gate:1/2", "data-live"].every((id) =>
@@ -15,8 +15,12 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	if (!broad && !pricingAndData) return [];
 	const groups: string[][] = [];
 	if (broad) {
-		for (let i = 0; i < 4; i++)
-			groups.push([`workspace-tests:${i}/8`, `workspace-tests:${7 - i}/8`]);
+		const count = workspace.length;
+		for (let i = 0; i < count / 2; i++)
+			groups.push([
+				`workspace-tests:${i}/${count}`,
+				`workspace-tests:${count - 1 - i}/${count}`,
+			]);
 	} else {
 		groups.push(
 			Array.from(

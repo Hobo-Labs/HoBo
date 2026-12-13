@@ -137,7 +137,8 @@ export function planUnitLoadSeconds(
 		return packageSeconds;
 	const totalFiles = countPackageTestFiles(repo, unit);
 	if (totalFiles <= subset.length) return packageSeconds;
-	if (unit === COMMANDS || unit === CODEGEN) {
+	const proportional = (packageSeconds * subset.length) / totalFiles;
+	if (unit === COMMANDS || unit === CODEGEN || unit === "apps/cli") {
 		const weights = commandTestSeconds(unit);
 		const seconds = subset.reduce(
 			(total, file) => total + (weights.get(file) ?? 0.2),
@@ -145,13 +146,14 @@ export function planUnitLoadSeconds(
 		);
 		return Math.min(
 			packageSeconds,
-			Math.max(durations.defaultSeconds, seconds),
+			Math.max(
+				durations.defaultSeconds,
+				seconds,
+				unit === "apps/cli" ? proportional : 0,
+			),
 		);
 	}
-	return Math.max(
-		durations.defaultSeconds,
-		(packageSeconds * subset.length) / totalFiles,
-	);
+	return Math.max(durations.defaultSeconds, proportional);
 }
 
 const APP_BUILD = "packages/core/app-build";

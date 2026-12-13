@@ -62,9 +62,11 @@ export function commandTestSeconds(dir: string): ReadonlyMap<string, number> {
 	const cached = commandDurations.get(dir);
 	if (cached) return cached;
 	const file =
-		dir === "packages/core/codegen"
-			? "codegen-shard-seconds.json"
-			: "commands-shard-seconds.json";
+		dir === "apps/cli"
+			? "cli-shard-seconds.json"
+			: dir === "packages/core/codegen"
+				? "codegen-shard-seconds.json"
+				: "commands-shard-seconds.json";
 	const seconds = loadWorkspaceDurations(join(HERE, file)).seconds;
 	commandDurations.set(dir, seconds);
 	return seconds;
