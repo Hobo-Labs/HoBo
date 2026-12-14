@@ -38,7 +38,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   remainder stays local. On a same-repository PR the evidence relay runs
   alongside the workers. The read-only collector waits for every group to
   succeed before downloading and checking receipts. Its sparse checkout includes
-  the mise lock sidecars needed to verify pinned pnpm and Turbo versions.
+  the mise lock sidecars and the CI provider source used to size job memory.
   For four or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in

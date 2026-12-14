@@ -71,7 +71,7 @@ describe("HoBo CI Fabric concurrency", () => {
 			".mise/locks",
 			".github/actions",
 			"scripts",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner",
+			"packages/internal/providers/ci/gh-actions",
 		])
 			assert.ok(paths.includes(path), path);
 		assert.deepEqual(evidence?.permissions, {
