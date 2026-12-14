@@ -1736,3 +1736,10 @@ stateDiagram-v2
 ## Installing connector definitions
 
 Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition supplies its kind, required settings, and any HTTPS origin restrictions. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.
+
+### Shared pool contract
+
+`data-models/shared_capacity.proto` pins the resource and price units persisted
+by the controller. The sibling CUE definitions generate the runtime guards
+for supply and demand. Compute uses millicores, memory and disk use MiB,
+and optional hourly charges use USD micros. An absent amount means unknown.
