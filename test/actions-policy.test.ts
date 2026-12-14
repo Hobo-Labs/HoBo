@@ -179,6 +179,7 @@ test("Fabric retries only a failed validation that ran no steps", async () => {
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
+			"(needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||",
 			"needs.validation-evidence.result == 'success')))) }}",
 		].join(" "),
 	);

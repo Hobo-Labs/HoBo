@@ -22,6 +22,7 @@ const observedSeconds = new Map([
 export function distributionCost(
 	planned: readonly string[],
 	groups: readonly string[][],
+	workerEvidence = false,
 ) {
 	const lanes = new Map(loadLanes().map((lane) => [lane.id, lane]));
 	const execute = (list: readonly string[]) =>
@@ -34,7 +35,8 @@ export function distributionCost(
 				observedSeconds.get(id) ?? observedSeconds.get(id.split(":")[0] ?? ""),
 		}).seconds;
 	const local = 75 + execute(planned);
-	const distributed = 156 + Math.max(...groups.map(execute));
+	const distributed =
+		(workerEvidence ? 122 : 156) + Math.max(...groups.map(execute));
 	return { local, distributed };
 }
 
@@ -126,6 +128,31 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	return groups;
 }
 
+export function independentPricingGroups(groups: readonly string[][]): boolean {
+	const lanes = groups.flat();
+	return (
+		groups.length === 3 &&
+		new Set(lanes).size === lanes.length &&
+		["pricing-gate:0/2", "pricing-gate:1/2"].every((id) =>
+			groups.some((group) => group.length === 1 && group[0] === id),
+		) &&
+		groups.some(
+			(group) =>
+				group.includes("pr-gate-validation") &&
+				group.every((id) =>
+					[
+						"actions-lock",
+						"secret-scan",
+						"pr-gate-validation",
+						"pr-affected",
+						"data-live",
+						"pr-offpath",
+					].includes(id),
+				),
+		)
+	);
+}
+
 export function validationPart(
 	planned: readonly string[],
 	env: NodeJS.ProcessEnv,
@@ -136,7 +163,13 @@ export function validationPart(
 		throw new Error("Missing validation group");
 	const groups = validationGroups(planned);
 	const group = groups[Number(index)];
-	if (!group || JSON.stringify(groups) !== env.HOBO_CI_GROUPS)
+	if (
+		!group ||
+		JSON.stringify(groups) !== env.HOBO_CI_GROUPS ||
+		(env.HOBO_CI_WORKER_EVIDENCE === "true" &&
+			(!independentPricingGroups(groups) ||
+				JSON.stringify([...groups.keys()]) !== env.HOBO_CI_INDEXES))
+	)
 		throw new Error("Validation plan changed between runners");
 	return group;
 }

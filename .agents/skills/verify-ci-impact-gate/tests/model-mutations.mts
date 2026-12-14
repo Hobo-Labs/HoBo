@@ -46,6 +46,7 @@ try {
 			RequirePlan: "ExactAssignment",
 			RequireSuccess: "SuccessfulWorkers",
 			RequireCoverage: "CoveredSuites",
+			RequireIndependent: "SharedSuitesJoined",
 			RequireRevision: "SameRevision",
 			RequireRuntime: "CompatibleCheckpoint",
 		},
