@@ -1,6 +1,6 @@
 {
-  "supported": 54,
-  "total": 84,
+  "supported": 57,
+  "total": 87,
   "definitions": [
     {
       "name": "PlacementNonblank",
@@ -221,6 +221,24 @@
           "at": "yard_placement.cue:229:2"
         }
       ]
+    },
+    {
+      "name": "CapacityVector",
+      "file": "shared_capacity.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "CapacitySupply",
+      "file": "shared_capacity.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "CapacityDemand",
+      "file": "shared_capacity.cue",
+      "line": 18,
+      "supported": true
     },
     {
       "name": "ScopeKind",

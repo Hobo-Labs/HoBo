@@ -11,15 +11,11 @@ export function hasOpfs(): boolean {
 export function detectBrowserPersistence(
 	options: BrowserPersistenceDetectOptions,
 ): BrowserPersistenceDetection {
-	const hasWorker = "Worker" in globalThis;
-	if (!hasWorker && process === undefined) {
-	}
-
 	const opfs = hasOpfs();
 
 	if (opfs) {
 		return {
-			mode: options.multiTab ? "opfs-sahpool" : "opfs-sahpool",
+			mode: "opfs-sahpool",
 		};
 	}
 
