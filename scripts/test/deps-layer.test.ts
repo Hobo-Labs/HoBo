@@ -243,8 +243,31 @@ describe("deps layer linking", () => {
 			const env = {
 				...process.env,
 				HOBO_CI_DEPS_LAYER: key,
+				HOBO_CI_DEPS_EXPECTED_KEY: key,
 				HOBO_CI_DEPS_PAYLOAD: payload,
 			};
+			for (const override of [
+				{ HOBO_CI_DEPS_EXPECTED_KEY: "wrong" },
+				{ HOBO_CI_DEPS_LAYER: "wrong" },
+			]) {
+				const stale = run(process.execPath, [script, "link"], checkout, {
+					...env,
+					...override,
+				});
+				assert.equal(stale.status, 0, stale.stderr);
+				assert.ok(
+					existsSync(
+						join(
+							checkout,
+							"packages",
+							"ci-gh-actions",
+							"node_modules",
+							"leftover",
+							"package.json",
+						),
+					),
+				);
+			}
 			const linked = run(
 				process.execPath,
 				["--experimental-strip-types", script, "link"],

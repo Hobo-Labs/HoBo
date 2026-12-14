@@ -127,6 +127,10 @@ async function collapsePackageNodeModules(): Promise<number> {
 async function linkPayload(): Promise<void> {
 	const layer = await resolveLayerKey();
 	if (!layer) return;
+	if (layer !== (await expectedKey()) || layer !== (await payloadLayerKey())) {
+		console.log("Ignoring a mounted dependency layer with a different key");
+		return;
+	}
 	process.env.HOBO_CI_DEPS_LAYER = layer;
 	const collapsed = await collapsePackageNodeModules();
 	if (collapsed > 0) {
