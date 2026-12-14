@@ -4,6 +4,7 @@ import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
 import { href } from "../lib/url";
 import AppPreview from "./AppPreview.astro";
 import Destination from "./Destination.astro";
+import ExampleConnections from "./ExampleConnections.astro";
 import Icon from "./ExampleIcon.astro";
 import Gateway from "./Gateway.astro";
 import RouteOrigin from "./RouteOrigin.astro";
@@ -133,6 +134,9 @@ const companion =
 	<header class="guide-intro">
 		<h1 id="guide-title">See HoBo <em>in action</em></h1>
 		<p>Switch apps, edit HoBo’s rules or choose a destination.</p>
+		<button type="button" data-open-connections aria-haspopup="dialog" disabled>
+			<Icon name="settings" size={17} /><span>GitHub &amp; keys</span>
+		</button>
 	</header>
 	<noscript
 		>Enable JavaScript to run the examples.<style>
@@ -502,11 +506,10 @@ const companion =
 	</dialog>
 	<RoutingRules />
 	<Destination />
+	<ExampleConnections companion={companion}/>
 	<script is:inline>
 		{
-			const requested = new URLSearchParams(location.search).has("github")
-				? "ci"
-				: location.hash.slice(1).split("?")[0];
+			const requested = location.hash.slice(1).split("?")[0] || (new URLSearchParams(location.search).has("github") ? "ci" : "");
 			const stories = document.querySelectorAll("[data-guide] [data-story]");
 			if (Array.from(stories).some((el) => el.dataset.story === requested)) {
 				for (const el of stories) el.hidden = el.dataset.story !== requested;

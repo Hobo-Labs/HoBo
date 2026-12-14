@@ -1,6 +1,7 @@
 import { guideElement } from "../../guide-element.js";
 import type { RoutingRules } from "../../routing-rules.js";
 import { post } from "../client.js";
+import { remembered, savedAccess } from "../connection/providers.js";
 import { budgeted, dailyLimit } from "../spending.js";
 import {
 	modelId,
@@ -97,7 +98,10 @@ export function gatewayControls(
 			limit.value = preset.dataset.price ?? "";
 			change();
 		};
-	const connected = () => providers.some((p) => keys[p.tag]);
+	const stored = (tag: string) =>
+		!hosted() && !Object.keys(endpoints).length && remembered(root, tag);
+	const hasKey = (tag: string) => Boolean(keys[tag]) || stored(tag);
+	const connected = () => providers.some((p) => hasKey(p.tag));
 	const available = () => [
 		...offers.filter((m) => !endpoints[m.tag]),
 		...Object.values(endpoints).map((item) => item.model),
@@ -108,6 +112,8 @@ export function gatewayControls(
 	) {
 		const provider = preferred(tag);
 		if (!pending && !offers.some((m) => m.tag === provider.tag)) void refresh();
+		guideElement<HTMLInputElement>(story, "#provider-secret").placeholder =
+			stored(tag) ? "Using saved key · optional override" : "";
 		editor.open(
 			provider,
 			selected[provider.tag] ?? provider.initial,
@@ -128,7 +134,7 @@ export function gatewayControls(
 			...providers.filter((p) => p.tag !== primary),
 		]
 			.filter((p) => rule !== "only" || p.tag === primary)
-			.filter((p) => !connected() || keys[p.tag])
+			.filter((p) => !connected() || hasKey(p.tag))
 			.map((p) => ({ tag: p.tag, id: selected[p.tag] ?? p.initial }));
 		if (!routes.length)
 			throw new Error(
@@ -255,17 +261,19 @@ export function gatewayControls(
 					? pending
 						? "Loading"
 						: "Unavailable"
-					: keys[tag] && !quote
+					: hasKey(tag) && !quote
 						? "Excluded"
-						: connected() && !keys[tag]
+						: connected() && !hasKey(tag)
 							? "Add key"
 							: !quote
 								? "Off"
 								: !quote.withinBudget
 									? "Over limit"
-									: keys[tag]
-										? "Ready"
-										: "Choose";
+									: stored(tag) && !keys[tag]
+										? "Saved"
+										: keys[tag]
+											? "Ready"
+											: "Choose";
 		}
 		const chosen = plan?.chosen;
 		const title = get("[data-model-winner]");
@@ -337,15 +345,22 @@ export function gatewayControls(
 	async function ask(id: string, direct: boolean) {
 		const input = settings();
 		const allowed: Record<string, string> = {};
+		const saved: string[] = [];
 		for (const { tag } of input.policy?.routes ?? [])
 			if (keys[tag]) allowed[tag] = keys[tag];
+			else if (stored(tag)) saved.push(tag);
 		const payload = { ...input, keys: allowed };
 		result = await budgeted(
 			input.cents,
 			async () =>
 				direct || (!id && Object.keys(endpoints).length)
 					? await (await client()).runGateway(payload, fetch, endpoints)
-					: await post<Result>("run", { id, kind: "gateway", input: payload }),
+					: await post<Result>("run", {
+							id,
+							kind: "gateway",
+							input: payload,
+							...savedAccess(root, saved),
+						}),
 			(reply) => reply.costCents,
 		);
 		output.textContent = result.answer;
