@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import { beforeAll, expect, it, vi } from "vitest";
 import {
 	type CheckoutDeployment,
+	type CheckoutReceipt,
 	routeCheckout,
 	withCheckoutGateway,
 } from "../budget-route.js";
@@ -81,9 +82,47 @@ it.each([
 		aws.getStatus = awsStatus;
 		const cloudflare = controlledEndpoint("Cloudflare");
 		const lines: string[] = [];
-		await routeCheckout([aws.deployment, cloudflare.deployment], (line) =>
-			lines.push(line),
+		const receipts: CheckoutReceipt[] = [];
+		await routeCheckout(
+			[aws.deployment, cloudflare.deployment],
+			(line) => lines.push(line),
+			(receipt) => receipts.push(receipt),
 		);
+		expect(receipts).toMatchObject([
+			{
+				execution: "local",
+				pricing: "demo-monthly-usd",
+				capMicros: 5_000_000,
+				reason: "credits-preferred",
+				offers: [
+					{ host: "AWS", healthy: true, creditMicros: 8_000_000, netMicros: 0 },
+					{ host: "Cloudflare", healthy: true, netMicros: 3_000_000 },
+				],
+				attempts:
+					awsStatus === 200
+						? [{ host: "AWS", status: 200 }]
+						: [
+								{ host: "AWS", status: 503 },
+								{ host: "Cloudflare", status: 200 },
+							],
+				result: { host: firstHost, status: 200 },
+			},
+			{
+				reason: "lowest-cost-within-budget",
+				offers: [
+					{ host: "AWS", creditMicros: 0, netMicros: 8_000_000 },
+					{ host: "Cloudflare" },
+				],
+				attempts: [{ host: "Cloudflare", status: 200 }],
+				result: { host: "Cloudflare", status: 200 },
+			},
+			{
+				reason: "budget-exhausted",
+				capMicros: 2_000_000,
+				attempts: [],
+				result: { host: null, status: 503 },
+			},
+		]);
 		expect(lines.filter((line) => line.includes("GET /checkout"))).toEqual([
 			`  GET /checkout -> 200 ${firstHost}`,
 			"  GET /checkout -> 200 Cloudflare",
@@ -95,6 +134,7 @@ it.each([
 );
 
 it("refreshes health at five seconds and keeps a healthy incumbent for savings under a dollar", async () => {
+	const receipts: CheckoutReceipt[] = [];
 	const first = controlledEndpoint("First", 2.5);
 	const other = controlledEndpoint("Team edge");
 	const lines: string[] = [];
@@ -122,6 +162,29 @@ it("refreshes health at five seconds and keeps a healthy incumbent for savings u
 			expect(refused.status).toBe(503);
 			expect(await refused.text()).toBe("no-healthy-offers");
 		},
+		(receipt) => receipts.push(receipt),
+	);
+	expect(receipts).toHaveLength(5);
+	expect(receipts[1]).toMatchObject({
+		offers: [
+			{ host: "host-1", healthy: false },
+			{ host: "host-2", healthy: true },
+		],
+		result: { host: "host-2", status: 200 },
+	});
+	expect(receipts[2]).toMatchObject({
+		reason: "incumbent-held-hysteresis",
+		heldIncumbent: "host-2",
+		minSavingsToSwitchMicros: 1_000_000,
+		attempts: [{ host: "host-2", status: 200 }],
+	});
+	expect(receipts[4]).toMatchObject({
+		reason: "no-healthy-offers",
+		attempts: [],
+		result: { host: null, status: 503 },
+	});
+	expect(JSON.stringify(receipts)).not.toMatch(
+		/example\.test|First|Team edge|https?:/u,
 	);
 	expect(
 		lines.filter((line) => line.includes("incumbent-held-hysteresis")),
@@ -131,6 +194,7 @@ it("refreshes health at five seconds and keeps a healthy incumbent for savings u
 });
 
 it("retries a failed GET at most once and excludes both failed hosts until the next probe", async () => {
+	const receipts: CheckoutReceipt[] = [];
 	const first = controlledEndpoint("First", 1);
 	const other = controlledEndpoint("Second", 2);
 	const last = controlledEndpoint("Last", 3);
@@ -155,7 +219,18 @@ it("retries a failed GET at most once and excludes both failed hosts until the n
 			clock.mockReturnValue(5_000);
 			expect(await (await fetch(url)).text()).toBe("First");
 		},
+		(receipt) => receipts.push(receipt),
 	);
+	expect(receipts).toHaveLength(4);
+	expect(receipts[1]).toMatchObject({
+		selected: "host-1",
+		attempts: [
+			{ host: "host-1", status: 502, source: "transport" },
+			{ host: "host-2", status: 503, source: "response" },
+		],
+		result: { host: "host-2", status: 503 },
+	});
+	expect(JSON.stringify(receipts)).not.toContain("Connection closed");
 	expect(lines.filter((line) => line.includes("Retry"))).toHaveLength(1);
 	expect(first.requests).toEqual(["HEAD", "GET", "GET", "HEAD", "GET"]);
 	expect(other.requests).toEqual(["HEAD", "GET", "HEAD"]);

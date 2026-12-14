@@ -1,3 +1,4 @@
+export type { ProjectReader } from "./projects.js";
 export {
 	type CdHttpMount,
 	type CdHttpRequest,
