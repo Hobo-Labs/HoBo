@@ -67,11 +67,10 @@ export function pricingInstallDirs(input: string): string[] | undefined {
 		if (!dir) return undefined;
 		tests.push(dir);
 	}
-	return workspaceInstallDirs(
-		workspaces,
-		["@hobo/runtime-wasm", ...integrationProjects(filters)],
-		tests,
-	);
+	const prerequisites = ["@hobo/runtime-wasm", ...integrationProjects(filters)];
+	if (filters.includes("--filter=@hobo/economics-pricing"))
+		prerequisites.push("@hobo/ci-gh-actions");
+	return workspaceInstallDirs(workspaces, prerequisites, tests);
 }
 
 if (

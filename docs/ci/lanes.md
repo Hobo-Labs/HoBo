@@ -287,6 +287,7 @@ Short routes, planning, evidence and reporting keep the default runner size.
 
 The standalone pricing gate installs each matrix suite with its Turbo test
 prerequisites, integration builds, Wasmtime setup and workspace preparation tools.
+The pricing boundary check also reads YAML through the GitHub Actions workspace.
 An unknown filter or unreadable graph selects a full frozen install.
 
 On PRs, pricing shard 1 runs the complete Alchemy Rivet provider suite.

@@ -317,6 +317,7 @@ it("links pricing test prerequisites beyond the build graph and widens unknown f
 	assert.ok(dirs);
 	for (const path of [
 		".",
+		"./packages/internal/providers/ci/gh-actions",
 		"./packages/internal/providers/data/node-sqlite",
 		"./packages/internal/runtime/wasm",
 		"./packages/internal/providers/iac/alchemy-rivet",
