@@ -484,3 +484,5 @@ winner. Runtime can grow exponentially with the number of choices.
 The [internal calculator](../calculator/README.md) owns decimal arithmetic, metering and unit conversion, allocation, purchase optimization, settlement and configuration search. Run `pnpm --filter @hobo/economics-calculator build` and `pnpm --filter @hobo/economics-calculator verify` for the associated formal checks. Pricing keeps the authenticated quote, evidence, agreement, grant eligibility and serialization boundaries. Existing imports remain compatible.
 
 Use `compareProviders` for a workload estimate with dated balances, conditional discounts and staged bundles. Its rows do not authorize spending. Continue to use `quoteScenario` and the broker for provider-backed financial admission.
+
+When updating the calculator dependency, let pnpm regenerate the workspace lockfile. The CLI compares it byte for byte with the installed lockfile at startup. Reordering identical entries can trigger a reinstall.
