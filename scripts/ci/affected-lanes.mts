@@ -86,6 +86,37 @@ function rootManifestWidens(readRootFile: ReadRootFile | undefined): boolean {
 	);
 }
 
+const rootVerificationScripts = new Set([
+	"actions:lint",
+	"test:root",
+	"test:scripts",
+	"typecheck:root",
+	"typecheck:skills",
+]);
+
+export function onlyRootVerificationScripts(read: ReadRootFile): boolean {
+	const before = parseRootObject(read("package.json", "base"));
+	const after = parseRootObject(read("package.json", "head"));
+	if (!before || !after) return false;
+	const base = before.scripts;
+	const head = after.scripts;
+	if (!isJsonObject(base) || !isJsonObject(head)) return false;
+	if (!jsonEqual(replacing(before, "scripts", head), after)) return false;
+	const keys = new Set([...Object.keys(base), ...Object.keys(head)]);
+	let changed = false;
+	for (const key of keys) {
+		if (
+			tagOf.call(base[key]) !== "[object String]" ||
+			tagOf.call(head[key]) !== "[object String]"
+		)
+			return false;
+		if (base[key] === head[key]) continue;
+		if (!rootVerificationScripts.has(key)) return false;
+		changed = true;
+	}
+	return changed;
+}
+
 function buildDependencies(value: JsonValue | undefined): boolean {
 	return (
 		Array.isArray(value) &&
@@ -419,15 +450,18 @@ export function cliRootFileReader(baseRef: string): ReadRootFile {
 	} catch {
 		// An unrelated or unavailable history falls back to the ref itself.
 	}
-	if (mergeBase === "") mergeBase = baseRef;
+	return diffRootFileReader(mergeBase || baseRef);
+}
+
+export function diffRootFileReader(base: string): ReadRootFile {
 	return (path, side) => {
 		// An empty ref would make `git show :path` read the index, which
 		// matches a clean tree and would narrow. No base means widen.
-		if (side === "base" && mergeBase === "") return undefined;
+		if (side === "base" && base === "") return undefined;
 		try {
 			return side === "head"
 				? readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-				: execFileSync("git", ["show", `${mergeBase}:${path}`], {
+				: execFileSync("git", ["show", `${base}:${path}`], {
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
 					});
