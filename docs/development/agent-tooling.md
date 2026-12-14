@@ -182,16 +182,15 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   no file says whether a form is open; the hook therefore refuses these
   commands outright and tells the agent to let the form finish.
   A `kill <pid>` with a bare number cannot be attributed and is not refused.
-- It refuses creating a pull request (the GitHub MCP `create_pull_request`
+- It records pull request creation (the GitHub MCP `create_pull_request`
   tool, `gh pr create`, and `gh api …/pulls` with `POST` or `-f`/`-F`
-  fields) when the session already has three pull requests that have not
-  landed. A session is the head branch without its last `-<suffix>`
+  fields) without limiting the number of open pull requests. A session is the head branch without its last `-<suffix>`
   (`claude/<slug>-<id>-grounding` belongs to `claude/<slug>-<id>`). The hook
-  counts offline: each allowed creation is recorded in
+  records each creation offline in
   `$(git rev-parse --git-common-dir)/hobo-agent/pull-requests.json`, shared
   by every worktree, and an entry clears once its head commit is on
   `origin/main` after a fetch. Recreating a pull request for the same head is
-  allowed. Each workstream is one package layer or one repository-only change. Land the bottom PR to make room for the next layer.
+  allowed. Each workstream is one package layer or one repository-only change. Land dependencies first.
 - It refuses unfiltered repo-wide test and verification sweeps (`pnpm test`,
   `pnpm run test:unit`, `pnpm run test:all`, `pnpm run check:all`,
   `pnpm run verify:full`, `pnpm run verify:extended`, `pnpm run validate:final`,

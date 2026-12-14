@@ -26,7 +26,7 @@ git merge-base --is-ancestor <head> origin/main && echo 'ancestor of main; verif
 git merge-base --is-ancestor <head> <other-open-pr-head> && echo 'ancestor of another head; verify changes'
 ```
 
-- List the session's workstreams before starting: one branch and one pull request each. The pre-tool hook refuses a fourth unlanded pull request from one session's branches. For longer stacks, land the bottom layer before opening another PR.
+- List the session's workstreams before starting: one branch and one pull request each. Use as many layers as the dependency chain requires.
 - Merge groups run on `merge_group` from a detached checkout with no `GITHUB_HEAD_REF`; PR CI runs its test shards the same way, so tests must not read the branch name. The queue's merge method is the owner's ruleset setting; local signoff accepts only a squash group commit on the current base. Never change the ruleset.
 - A group that passes the queue's time limit (`CI_TIMEOUT`) drops the pull request and is not rerun; re-queue it once the cause is fixed.
 - Automatic supersession runs report candidates without closing them. After reviewing the work and feedback, an explicitly non-dry-run manual dispatch considers exact-head duplicates or work demonstrably retained on `main`, checks that changed paths still match the carrier, and rechecks the snapshots. Distinct stack layers and empty or uncertain comparisons stay open.

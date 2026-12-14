@@ -186,8 +186,8 @@ each harness (`scripts/agent/secret-policy.mts`) refuses commands that store
 Actions secrets or variables, Vercel environment variables, `.env` writes,
 edits to secret files, and credential-storing tools such as
 `request_credential` before they run. The same hook refuses stopping HoBo's MCP
-server or owner page driver, which holds the owner's open form, refuses a fourth
-unlanded pull request from one session's branches, and refuses unfiltered
+server or owner page driver, which holds the owner's open form, and refuses
+unfiltered
 full-repo test sweeps unless `HOBO_ALLOW_BROAD_TESTS=1` is explicitly set
 (`scripts/agent/session-policy.mts`; see `docs/development/agent-tooling.md`). `secrets:guard` also runs in the
 pre-commit hook and in `agent:check`, so CI checks each pull request's diff
