@@ -129,3 +129,22 @@ resource with the actual quote binding, and checks the resulting plan.
 A comparison budget, if supplied, must equal the network ceiling. The
 certificate API in model/certify.mts also accepts an external decision
 for independent auditing. None of these tools load in production.
+
+### Register induction
+
+The manual proof admits the emitted program builder and interpreter only
+when their syntax trees match the append-only register machine. Operator
+names, operands and fold seeds come from that tree. Instruction meanings
+are linked to the emitted arithmetic by model/instructions.mts. Unsupported
+syntax stops verification.
+
+For any well-formed instruction sequence, registers below the current
+index have the specified values. The empty prefix has no such registers.
+Induction.smt2 chooses an arbitrary prefix length, a previous register
+or the new destination, and arbitrary earlier operands. Every instruction
+preserves old values and stores the specified result. This also proves
+the empty and successor cases of the sum and product folds. Inputs are
+integer choices inside their declared widths. Literal conversion assumes
+valid integer operands. The proof concerns successfully constructed
+programs and is independent of any particular network or search limit.
+Run pnpm build and pnpm verify after changing the machine.
