@@ -295,6 +295,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   main's hits instead of rerunning. The restore, merge, collect and save steps continue on error,
   and `scripts/ci/attested-jobs.json` marks the `workspace_tests` ones as local skips because they
   only restore CI caches.
+- **PR package lint.** When the full PR plan includes impact validation,
+  its required `pnpm run lint:all` checks every tracked Biome input. The
+  affected-package lane uses the same Turbo dry run for lint and unit tests.
+  It retains custom commands, lifecycle hooks and tasks with dependencies.
+  Without the root check it runs the original lint target. An unreadable
+  plan restores both lint and unit test targets. The manual
+  affected-lanes tests cover these boundaries. No protocol or schema changes.
 - **Workspace command order.** The shared test queue uses `queueMinimums` in
   `scripts/ci/workspace-test-durations.json` to start long commands early.
   [Queue run 49180490456](https://github.com/Hobo-Labs/HoBo/actions/runs/49180490456)

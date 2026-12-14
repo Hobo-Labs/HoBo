@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import process from "node:process";
 import {
 	isWorkspaceContainer,
@@ -397,24 +398,62 @@ export function cliRootFileReader(baseRef: string): ReadRootFile {
 	};
 }
 
-type UnitTask = Readonly<{
+type CheckTask = Readonly<{
+	dependencies?: readonly string[] | undefined;
 	taskId: string;
 	task: string;
 	directory: string;
 	command: string;
 }>;
 
-export function remainingUnitTests(
-	tasks: readonly UnitTask[],
-	passed: ReadonlySet<string>,
+export function remainingChecks(
+	tasks: readonly CheckTask[],
+	{
+		rootLint,
+		workspaceSuites,
+	}: { rootLint: boolean; workspaceSuites: ReadonlySet<string> },
 	manifest: (directory: string) => Record<string, string>,
 ): string[] {
+	if (
+		!Array.isArray(tasks) ||
+		!tasks.length ||
+		tasks.some(
+			(t) =>
+				!t.taskId ||
+				!t.task ||
+				!t.command ||
+				(t.task === "lint" &&
+					t.command === "<NONEXISTENT>" &&
+					t.dependencies?.length !== 0),
+		)
+	)
+		return ["lint", "test:unit"];
 	const remaining: string[] = [];
+	if (!workspaceSuites.size) remaining.push("test:unit");
+	if (!rootLint) remaining.push("lint");
 	for (const task of tasks) {
-		if (task.task !== "test:unit" || task.command === "<NONEXISTENT>") continue;
+		if (task.command === "<NONEXISTENT>") continue;
+		if (task.task === "lint" && rootLint) {
+			const scripts = manifest(task.directory);
+			const entry = posix.relative(task.directory, "scripts/checks/lint.mts");
+			const wrapper = `${entry} --engine=biome --here`;
+			if (
+				task.dependencies?.length === 0 &&
+				!scripts.prelint &&
+				!scripts.postlint &&
+				scripts.lint === task.command &&
+				(task.command ===
+					`node --experimental-strip-types --no-warnings ${wrapper}` ||
+					task.command === `node --experimental-strip-types ${wrapper}`)
+			)
+				continue;
+			remaining.push(task.taskId);
+			continue;
+		}
+		if (task.task !== "test:unit" || !workspaceSuites.size) continue;
 		const name = task.taskId.split("#")[0] ?? "";
 		if (
-			passed.has(name) &&
+			workspaceSuites.has(name) &&
 			task.command.startsWith("vitest run ") &&
 			name !== "@hobo/data-wasm-sqlite"
 		) {
@@ -449,13 +488,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		process.stdin.on("end", () => resolve(text));
 		process.stdin.on("error", reject);
 	});
-	if (process.argv.includes("--remaining-unit-tests")) {
-		const passed = new Set(
-			(process.env.HOBO_WORKSPACE_SUITES ?? "").split(" "),
+	if (process.argv.includes("--remaining-checks")) {
+		const workspaceSuites = new Set(
+			(process.env.HOBO_WORKSPACE_SUITES ?? "").split(" ").filter(Boolean),
 		);
-		const ids = remainingUnitTests(
+		const rootLint =
+			process.env.HOBO_PR_ROOT_LINT === "1" &&
+			JSON.parse(readFileSync("package.json", "utf8")).scripts?.["lint:all"] ===
+				"node --experimental-strip-types --no-warnings scripts/checks/lint.mts";
+		const ids = remainingChecks(
 			JSON.parse(input).tasks,
-			passed,
+			{ rootLint, workspaceSuites },
 			(dir) => JSON.parse(readFileSync(`${dir}/package.json`, "utf8")).scripts,
 		);
 		for (const id of ids) console.log(id);
