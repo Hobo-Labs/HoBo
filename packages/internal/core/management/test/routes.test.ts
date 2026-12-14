@@ -237,6 +237,7 @@ it("never interprets truncated or unrelated provider inventory as authorization"
 		tenant: scope.tenant,
 		environment: scope.environment,
 		hostname: root.host,
+		gatewayHostname: intent.desired.target,
 		zone: "example.org",
 		provider: {
 			list: async () => {
@@ -268,8 +269,73 @@ it("never interprets truncated or unrelated provider inventory as authorization"
 	await expect(reader.review({ ...intent, tenant: "other" })).rejects.toThrow(
 		/scope/,
 	);
+	await expect(
+		reader.review({
+			...intent,
+			desired: { ...intent.desired, target: "different.example.org" },
+		}),
+	).rejects.toThrow(/gateway/);
 	expect(count).toBe(0);
-	expect((await reader.review(intent)).reason).toMatch(/occupied/);
-	expect((await reader.review(intent)).reason).toMatch(/occupied/);
+	for (let index = 0; index < 2; index++) {
+		const plan = await reader.review(intent);
+		expect(plan.reason).toMatch(/occupied/);
+		expect(plan.manual).toBeUndefined();
+	}
 	expect(count).toBe(2);
+});
+
+it("only suggests a manual write for a safe, current and necessary CNAME delta", async () => {
+	const states = ["owned", "vacant", "foreign"] as const;
+	const certificates = ["valid", "pending", "renewal-failed"] as const;
+	const records = [
+		null,
+		old,
+		{ ...old, ttlSeconds: intent.desired.ttlSeconds },
+		{ ...intent.desired, ttlSeconds: 120 },
+		{ ...intent.desired, target: "GREEN.Example.ORG." },
+	];
+	let suggested = 0;
+	for (const ownership of states)
+		for (const certificate of certificates)
+			for (const record of records)
+				for (let mask = 0; mask < 8; mask++) {
+					const current = {
+						...initial,
+						record,
+						ownership,
+						certificate,
+						challengeMatched: (mask & 1) !== 0,
+						routeRevision: mask & 2 ? intent.routeRevision : "replaced",
+					};
+					const refuse = async () => {
+						throw new Error("Review must be read-only");
+					};
+					const controller = new DomainChange(
+						{
+							observe: async () => current,
+							authorize: refuse,
+							replaceOwned: refuse,
+							switchVerified: refuse,
+						},
+						() => (mask & 4 ? 99 : 100),
+					);
+					const plan = await controller.review(intent);
+					const valid = record ? ownership === "owned" : ownership === "vacant";
+					const changed =
+						record?.target === old.target ||
+						record?.ttlSeconds !== intent.desired.ttlSeconds;
+					const allowed =
+						valid && changed && mask === 7 && certificate !== "renewal-failed";
+					expect(plan.manual !== undefined).toBe(allowed);
+					if (allowed) {
+						suggested++;
+						expect(plan.manual).toContain("owner approval");
+						expect(plan.manual).toContain(intent.host);
+						expect(plan.manual).toContain(intent.desired.target);
+						expect(plan.manual).toContain("60 seconds");
+					} else {
+						expect(JSON.stringify(plan)).not.toContain("Set only");
+					}
+				}
+	expect(suggested).toBe(8);
 });
