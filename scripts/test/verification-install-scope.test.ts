@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import { verificationInstallDirs } from "../ci/verification-install-scope.mts";
-import { pluginOnly } from "../ci/workflow.mts";
+import { checkpointScope, pluginOnly } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
@@ -206,15 +206,16 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			);
 			return readFileSync(output, "utf8");
 		};
+		const broad = [
+			"pr-gate-validation",
+			...Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`),
+			"release-integration:0/1",
+		];
+		assert.equal(prepare(receipt, broad), "redistribute=true\n");
 		assert.equal(
 			prepare(gateReceipt, gatePlan),
 			"verified-impact=true\nplugin-only=true\n",
 		);
-		assert.equal(
-			prepare(gateReceipt, [...gatePlan, "release-integration:0/1"]),
-			"verified-impact=true\nplugin-only=false\n",
-		);
-		assert.equal(prepare(receipt, gatePlan), "");
 		const module = new URL(
 			"../ci/verification-install-scope.mts",
 			import.meta.url,
@@ -350,4 +351,30 @@ test("includes both prepare link markers and Rivet's explicit test builds in a s
 	])
 		assert.ok(selected.has(name), name);
 	assert.ok(!selected.has("@hobo/site"));
+});
+
+test("only redistributes broad plans without usable checkpoint coverage", () => {
+	for (const count of [1, 2, 3, 4, 8]) {
+		const workspace = Array.from(
+			{ length: count },
+			(_, i) => `workspace-tests:${i}/${count}`,
+		);
+		const lanes = [
+			"pr-gate-validation",
+			...workspace,
+			"release-integration:0/1",
+		];
+		assert.equal(
+			checkpointScope(lanes, false, () => lanes.join(",")),
+			count === 4 || count === 8 ? "redistribute=true\n" : "",
+		);
+		assert.equal(
+			checkpointScope(lanes, true, () => lanes.join(",")),
+			"verified-impact=true\nplugin-only=false\n",
+		);
+		assert.equal(
+			checkpointScope(lanes, false, () => lanes.slice(0, -1).join(",")),
+			"",
+		);
+	}
 });

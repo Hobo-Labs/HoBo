@@ -91,7 +91,7 @@ jobs:
           fi
       - name: Look up verified PR tree
         id: pr-tree
-        if: github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'
+        if: github.job == 'validate' && github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -127,7 +127,7 @@ jobs:
         run: node --no-warnings scripts/ci/workflow.mts prepare-merge-group
       - name: Plan independent validation jobs
         id: distribute
-        if: github.job == 'validate' && github.event_name != 'push' && steps.pr-tree.outputs.proven-lanes == ''
+        if: github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
         run: node --no-warnings scripts/ci/workflow.mts distribute
       - name: Reconstruct the plan before installing packages
         if: github.job == 'validate-parts'

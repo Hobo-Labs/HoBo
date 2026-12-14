@@ -144,6 +144,8 @@
     "test:contract:provider": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "//#typecheck:root": {
       "dependsOn": [
+        "@hobo-labs/core#build",
+        "@hobo-labs/sdk#build",
         "@hobo/secrets-infisical#build",
         "@hobo/agent-skills#build",
         "@hobo/manifest-bindings#build",

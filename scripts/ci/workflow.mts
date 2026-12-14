@@ -152,7 +152,8 @@ function prepareMergeGroup(): void {
 		!process.env.GITHUB_OUTPUT
 	)
 		return;
-	const planned = planVerification(event, base).planned.join(",");
+	const lanes = planVerification(event, base).planned;
+	const planned = lanes.join(",");
 	const start = performance.now();
 	const verified = execFileSync(
 		"timeout",
@@ -169,12 +170,22 @@ function prepareMergeGroup(): void {
 	console.log(
 		`PR impact checkpoint verified=${verified === "true"} elapsed=${Math.round(performance.now() - start)}ms`,
 	);
-	if (verified !== "true") return;
-	const remaining = remainingLanes(event, base, planned);
-	appendFileSync(
-		process.env.GITHUB_OUTPUT,
-		`verified-impact=true\nplugin-only=${pluginOnly(remaining)}\n`,
+	const output = checkpointScope(lanes, verified === "true", () =>
+		remainingLanes(event, base, planned),
 	);
+	if (output) appendFileSync(process.env.GITHUB_OUTPUT, output);
+}
+
+export function checkpointScope(
+	lanes: readonly string[],
+	verifiedImpact: boolean,
+	remaining: () => string,
+): string {
+	if (verifiedImpact)
+		return `verified-impact=true\nplugin-only=${pluginOnly(remaining())}\n`;
+	if (validationGroups(lanes).length && remaining() === lanes.join(","))
+		return "redistribute=true\n";
+	return "";
 }
 
 function distribute(): void {
