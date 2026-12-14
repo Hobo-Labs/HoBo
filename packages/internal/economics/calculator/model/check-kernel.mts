@@ -4,6 +4,30 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 
 const laws = {
+	freeRemaining: [
+		"a used",
+		"(and (>= a 0) (>= used 0))",
+		"(and (>= result 0) (>= result (- a used)) (or (= result 0) (= result (- a used))))",
+		"(- a used)",
+	],
+	affordable: [
+		"wire divisor bound",
+		"(and (>= wire 0) (> divisor 0) (>= bound 0))",
+		"(= result (<= wire (/ bound divisor)))",
+		"(< (* wire divisor) bound)",
+	],
+	payable: [
+		"duration reserved rate scale",
+		"(and (>= duration reserved) (>= reserved 0) (>= rate 0) (> scale 0))",
+		"(let ((exact (* (- duration reserved) rate))) (and (>= (* result scale) exact) (< (* (- result 1) scale) exact)))",
+		"(div (* (- duration reserved) rate) scale)",
+	],
+	midpoint: [
+		"lo hi",
+		"(and (>= lo 0) (> hi (+ lo 1)))",
+		"(and (> result lo) (< result hi) (<= (* result 2) (+ lo hi)) (< (+ lo hi) (* (+ result 1) 2)))",
+		"lo",
+	],
 	validAt: [
 		"t a b",
 		"(< a b)",
@@ -96,8 +120,12 @@ const operators = new Map([
 	["===", "="],
 	["&&", "and"],
 ]);
-function expression(node: ts.Expression, names: string[]): string {
-	const emit = (e: ts.Expression) => expression(e, names);
+function expression(
+	node: ts.Expression,
+	names: string[],
+	guards: string[],
+): string {
+	const emit = (e: ts.Expression) => expression(e, names, guards);
 	if (ts.isIdentifier(node) && names.includes(node.text)) return node.text;
 	if (ts.isBigIntLiteral(node) && /^[0-9]+n$/.test(node.getText()))
 		return node.getText().slice(0, -1);
@@ -110,6 +138,12 @@ function expression(node: ts.Expression, names: string[]): string {
 	if (ts.isConditionalExpression(node))
 		return `(ite ${emit(node.condition)} ${emit(node.whenTrue)} ${emit(node.whenFalse)})`;
 	if (ts.isBinaryExpression(node)) {
+		if (node.operatorToken.kind === ts.SyntaxKind.SlashToken) {
+			const l = emit(node.left);
+			const r = emit(node.right);
+			guards.push(`(>= ${l} 0) (> ${r} 0)`);
+			return `(div ${l} ${r})`;
+		}
 		const op = operators.get(node.operatorToken.getText());
 		if (op) return `(${op} ${emit(node.left)} ${emit(node.right)})`;
 	}
@@ -145,15 +179,19 @@ for (const fn of file.statements) {
 	const [args, domain, law, mutant] = laws[name as keyof typeof laws];
 	strictEqual(fn.parameters.map((p) => p.getText()).join(" "), args);
 	const parameters = args.split(" ");
-	const body = expression(statement.expression, parameters);
+	const guards: string[] = [];
+	const body = expression(statement.expression, parameters, guards);
+	const integer = name === "payable" || name === "midpoint";
+	if (!integer) strictEqual(guards.length, 0);
 	const obligation = (term: string) => `(push)
  (assert (not (let ((result ${term})) ${name === "roundingOffset" ? `(let ((error (- (* result d) r))) ${law})` : law})))
  (check-sat)
  (pop)`;
-	const input = `(set-logic QF_NRA)
- ${parameters.map((p) => `(declare-const ${p} Real)`).join("\n")}
+	const input = `(set-logic ${integer ? "QF_NIA" : "QF_NRA"})
+ ${parameters.map((p) => `(declare-const ${p} ${integer ? "Int" : "Real"})`).join("\n")}
  (assert ${domain})
  (check-sat)
+ ${guards.length ? `(push)(assert (not (and ${guards.join(" ")})))(check-sat)(pop)` : ""}
  ${obligation(body)}
  ${obligation(mutant)}`;
 	strictEqual(
@@ -161,7 +199,7 @@ for (const fn of file.statements) {
 			input,
 			encoding: "utf8",
 		}).trim(),
-		"sat\nunsat\nsat",
+		guards.length ? "sat\nunsat\nunsat\nsat" : "sat\nunsat\nsat",
 		name,
 	);
 }

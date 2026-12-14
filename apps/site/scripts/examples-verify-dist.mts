@@ -183,6 +183,25 @@ if (STRIPPED) {
 				terminal.includes("local station ready"),
 		);
 
+		const appChoice = page.locator("[data-app-select]");
+		const terms = page.locator("[data-terms-fold]");
+		for (const app of ["todo-api", "hello-world"]) {
+			await appChoice.selectOption(app);
+			const disclosure = (await terms.textContent()) ?? "";
+			check(
+				`ship: ${app} discloses local browser terms`,
+				(await terms.isVisible()) &&
+					(await page.locator("[data-pool-claim-url]").isHidden()) &&
+					(await page.locator("[data-pool-claim-note]").isHidden()) &&
+					(await page.locator("[data-claim-codes]").isHidden()) &&
+					disclosure.includes("Browser WASM") &&
+					disclosure.includes("0 claim actions") &&
+					disclosure.includes("no sponsor") &&
+					disclosure.includes("Current preview") &&
+					!/Prisma|Vercel|deadline|48h/iu.test(disclosure),
+			);
+		}
+
 		const deployApps = page.locator("[data-deploy-apps]");
 		await page.waitForFunction(
 			() =>
