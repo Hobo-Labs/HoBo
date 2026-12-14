@@ -8,7 +8,7 @@ import {
 	VERB_SUBCOMMANDS,
 } from "@hobo/cli-shell";
 import { describe, expect, it } from "vitest";
-import { createHoboCli } from "../src/shell/dispatch.js";
+import { createCommandShell } from "../src/shell/standalone.js";
 
 describe("subcommand-declared options", () => {
 	it("accepts the flags a deploy subcommand declares, typed", () => {
@@ -144,7 +144,7 @@ describe("subcommand-declared options", () => {
 		const dir = await mkdtemp(path.join(tmpdir(), "hobo-cli-cd-"));
 		try {
 			const seen: string[] = [];
-			const cli = createHoboCli({
+			const cli = createCommandShell({
 				commands: {
 					deploy: {
 						run: async ({ args, flags }) => {
