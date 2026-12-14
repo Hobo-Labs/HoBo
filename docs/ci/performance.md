@@ -1137,6 +1137,9 @@ GitHub's native `.github/workflows/actions.lock` must be regenerated with
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
 Each workflow that calls an action has its own entry, `lane-bucket.yml` included, and a deleted
 workflow's entry goes with it.
+Dependabot bumps of a pinned action, such as `actions/setup-node` from v7.1.0 to v7.2.0, update
+that action's SHA in each workflow entry and in the `dependencies` block of `actions.lock`, so the
+lock stays in step with the workflow pins.
 The relay can route the `actions lock` job to a hobo-local runner that has no
 `gh` (the 2026-12-05 merge group for #3525 failed with `gh: command not found`),
 so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before
