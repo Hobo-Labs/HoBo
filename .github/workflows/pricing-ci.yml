@@ -71,6 +71,8 @@ jobs:
       cpus: 4
 
   pricing-gate:
+    env:
+      TURBO_RUN_SUMMARY: "true"
     name: "@hobo/economics-pricing affected gate (${{ matrix.suite }})"
     strategy:
       fail-fast: false
@@ -119,14 +121,10 @@ jobs:
       - name: Fetch pinned ts-autocode
         if: &required-pricing steps.scope.outputs.required != 'false'
         run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-        if: *required-pricing
-        with:
-          cold-self-hosted-cache: "true"
       - uses: $/.github/actions/deps-layer
         if: *required-pricing
         with:
-          pnpm-store: "false"
+          cold-self-hosted-cache: "true"
       - name: Check core provider boundary
         if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
@@ -156,8 +154,14 @@ jobs:
       - name: Check generated messaging component bindings
         if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: pnpm --filter @hobo/runtime-wit run wit:check
+      - name: Prune Turbo task results
+        id: turbo-prune
+        if: *required-pricing
+        continue-on-error: true
+        run: node --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save Turbo cache
-        if: always() && steps.scope.outputs.required != 'false'
+        if: steps.scope.outputs.required != 'false' && steps.turbo-prune.outcome == 'success' && steps.turbo-prune.outputs.save == 'true'
+        continue-on-error: true
         uses: $/.github/actions/turbo-cache
         with:
           mode: save

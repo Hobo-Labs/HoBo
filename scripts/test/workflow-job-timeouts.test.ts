@@ -528,8 +528,9 @@ describe("GitHub Actions job timeouts", () => {
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.match(
 			job.block,
-			/uses: \$\/\.github\/actions\/pnpm-store\s+if: \*required-pricing\s+with:\s+cold-self-hosted-cache: "true"/u,
+			/uses: \$\/\.github\/actions\/deps-layer\s+if: \*required-pricing\s+with:\s+cold-self-hosted-cache: "true"/u,
 		);
+		assert.ok(!job.block.includes("/actions/pnpm-store"));
 		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 	});
 
