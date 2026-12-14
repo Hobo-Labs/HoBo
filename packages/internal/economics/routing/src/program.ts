@@ -42,24 +42,39 @@ export class Program {
 		return this.equal(x, this.literal(0));
 	}
 }
-export function evaluate(
+type Algebra<T> = {
+	literal: (x: bigint) => T;
+	input: (slot: number, width: number) => T;
+} & Record<keyof typeof kernel, (a: T, b: T) => T>;
+export function interpret<T>(
 	code: readonly Instruction[],
-	choices: readonly number[],
+	algebra: Algebra<T>,
 ) {
-	const registers: bigint[] = [];
+	const registers: T[] = [];
 	function read(index: number) {
 		const value = registers[index];
 		if (value === undefined) throw new RangeError("unbound register");
 		return value;
 	}
 	for (const i of code) {
-		if (i.op === "literal") registers.push(i.value);
-		else if (i.op === "input") {
-			const x = choices[i.slot];
-			if (x === undefined || !Number.isInteger(x) || x < 0 || x >= i.width)
-				throw new RangeError("invalid choice");
-			registers.push(BigInt(x));
-		} else registers.push(kernel[i.op](read(i.a), read(i.b)));
+		if (i.op === "literal") registers.push(algebra.literal(i.value));
+		else if (i.op === "input") registers.push(algebra.input(i.slot, i.width));
+		else registers.push(algebra[i.op](read(i.a), read(i.b)));
 	}
 	return read;
+}
+export function evaluate(
+	code: readonly Instruction[],
+	choices: readonly number[],
+) {
+	return interpret<bigint>(code, {
+		...kernel,
+		literal: (value) => value,
+		input(slot, width) {
+			const x = choices[slot];
+			if (x === undefined || !Number.isInteger(x) || x < 0 || x >= width)
+				throw new RangeError("invalid choice");
+			return BigInt(x);
+		},
+	});
 }
