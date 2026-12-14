@@ -16,6 +16,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { z } from "zod";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 
 const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -156,30 +157,63 @@ const OverlayManifest = z.array(
 	z.object({ name: z.string(), workspace: z.string() }),
 );
 
+const OverlayProvenance = z.object({
+	packages: z.record(z.string(), z.object({ path: z.string() })),
+});
+
 interface OverlayPackage {
 	readonly names: readonly string[];
 	readonly directory: string;
 	readonly workspaceDir: string;
+	readonly origins?: ReadonlyMap<string, string>;
 }
 
 export function readOverlay(
 	overlay: string,
 	root = repoRoot,
 ): OverlayPackage[] {
-	const directories = workspaceDirectories(root);
+	const directories = existsSync(join(root, "pnpm-workspace.yaml"))
+		? packageDirsByName(root)
+		: workspaceDirectories(root);
+	const base = realpathSync(root);
+	const modules = join(realpathSync(overlay), "node_modules");
+	function verifiedWorkspace(workspace: string, path?: string) {
+		const directory = directories.get(workspace);
+		if (
+			!directory ||
+			(path !== undefined && directory !== path) ||
+			!resolve(base, directory).startsWith(base + sep) ||
+			realpathSync(join(base, directory)) !== join(base, directory)
+		)
+			throw new Error(`unverified overlay workspace ${workspace}`);
+		return directory;
+	}
 	return OverlayManifest.parse(
 		JSON.parse(readFileSync(join(overlay, "sdk-overlay.json"), "utf8")),
 	).map(({ name, workspace }) => {
-		const workspaceDir = directories.get(workspace);
-		if (workspaceDir === undefined)
-			throw new Error(`overlay package ${name} has no workspace ${workspace}`);
-		return {
+		const directory = join(modules, name);
+		if (
+			!directory.startsWith(modules + sep) ||
+			realpathSync(directory) !== directory
+		)
+			throw new Error(`invalid overlay package ${name}`);
+		const owner = {
 			names: [name],
-			directory: realpathSync(
-				join(overlay, "node_modules", ...name.split("/")),
-			),
-			workspaceDir,
+			directory,
+			workspaceDir: verifiedWorkspace(workspace),
 		};
+		const provenance = join(directory, "BUNDLE-PROVENANCE.json");
+		if (!existsSync(provenance)) return owner;
+		const { packages } = OverlayProvenance.parse(
+			JSON.parse(readFileSync(provenance, "utf8")),
+		);
+		const origins = new Map<string, string>();
+		for (const [source, { path }] of Object.entries(packages))
+			origins.set(
+				join(directory, "dist", path),
+				verifiedWorkspace(source, path),
+			);
+		return { ...owner, origins };
 	});
 }
 
@@ -187,11 +221,32 @@ export function overlayOwner(
 	packages: readonly OverlayPackage[],
 	file: string,
 ): OverlayPackage | undefined {
-	return packages.find(
+	const owner = packages.find(
 		(candidate) =>
 			file === candidate.directory ||
-			file.startsWith(`${candidate.directory}${sep}`),
+			file.startsWith(candidate.directory + sep),
 	);
+	if (!owner || file === owner.directory) return owner;
+	if (resolve(file) !== file)
+		throw new Error(`noncanonical SDK workspace path ${file}`);
+	if (!owner.origins) {
+		if (
+			!/^dist\/(?:apps|packages|tools|external)\//u.test(
+				relative(owner.directory, file).split(sep).join("/"),
+			)
+		)
+			return owner;
+	} else {
+		for (
+			let dir = dirname(file);
+			dir.startsWith(owner.directory + sep);
+			dir = dirname(dir)
+		) {
+			const workspaceDir = owner.origins.get(dir);
+			if (workspaceDir) return { ...owner, workspaceDir };
+		}
+	}
+	throw new Error(`unverified SDK workspace for ${file}`);
 }
 
 function sdkOverlay(
@@ -212,13 +267,15 @@ function sdkOverlay(
 				if (!fromOverlay && owner === undefined) return undefined;
 				const directories = fromOverlay
 					? [overlay]
-					: [
-							join(root, owner?.workspaceDir ?? packageDir),
-							join(root, packageDir),
-							...packages.map((candidate) =>
-								join(root, candidate.workspaceDir),
-							),
-						];
+					: owner?.origins
+						? [join(root, owner.workspaceDir)]
+						: [
+								join(root, owner?.workspaceDir ?? packageDir),
+								join(root, packageDir),
+								...packages.map((candidate) =>
+									join(root, candidate.workspaceDir),
+								),
+							];
 				let resolved = await context.resolve(args.path, {
 					kind: args.kind,
 					resolveDir: directories[0] ?? overlay,
