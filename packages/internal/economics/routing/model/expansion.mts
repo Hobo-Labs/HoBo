@@ -65,8 +65,11 @@ const definitions = ["skip", "abort", "finish"].map((id) => {
 const radix = expr("radix"),
 	digits = expr("digits");
 ok(/^\d{1,2}n$/.test(radix) && /^\d$/.test(digits) && Number(digits) >= 6);
-const exact = Array.from({ length: 7 }, (_, scale) => {
-	const factor = BigInt(radix.slice(0, -1)) ** BigInt(Number(digits) - scale);
+const factors = Array.from({ length: 7 }, (_, scale) => {
+	return BigInt(radix.slice(0, -1)) ** BigInt(Number(digits) - scale);
+});
+export const quoteFactors: readonly bigint[] = Object.freeze(factors);
+const exact = quoteFactors.map((factor, scale) => {
 	return `(= (* coefficient ${factor} ${10 ** scale}) (* coefficient 1000000))`;
 });
 definitions.push(`(define-fun exact () Bool (and ${exact.join(" ")}))`);
