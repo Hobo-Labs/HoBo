@@ -95,7 +95,7 @@ export const FREIGHT: FreightRecord = create(FreightRecordSchema, {
 });
 
 export function promotion(
-	over: Partial<PromotionRecord> = {},
+	over: Partial<Omit<PromotionRecord, "$typeName" | "$unknown">> = {},
 ): PromotionRecord {
 	return create(PromotionRecordSchema, {
 		promotionId: "prm-1",
