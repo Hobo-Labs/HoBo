@@ -142,3 +142,19 @@ deepStrictEqual(
 	"sat\nunsat\nsat",
 );
 console.log("Mixed radix bijection and lexicographic order proved");
+const sections = globalProof.split("; postcondition");
+deepStrictEqual(sections.length, 2);
+const assumptions = sections[0];
+ok(assumptions);
+export const solverContext = assumptions.replaceAll("(check-sat)", "");
+deepStrictEqual(
+	run(
+		solverContext +
+			`
+(push)(assert (= answer successCode))(check-sat)(pop)
+(push)(assert (= answer emptyCode))(check-sat)(pop)
+(push)(assert (and found (< visits exact)))(check-sat)(pop)
+(push)(assert (and (not found) (< visits exact)))(check-sat)(pop)`,
+	),
+	"sat\nsat\nsat\nsat",
+);

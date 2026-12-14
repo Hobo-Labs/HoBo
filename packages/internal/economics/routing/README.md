@@ -274,3 +274,9 @@ an independent rational amount, including exact budget equality and a
 one-micro overrun. Normalized scenario weights charge the fixed component
 once. This proof starts at an estimated calculator row and assumes its
 cash can be represented as nonnegative integer micros.
+
+The verification-only export `solverContext` supplies the compiled
+rank, comparison, outcome and frontier definitions and their prefix
+hypotheses to downstream proofs. It stops before the optimality
+postcondition. All four solver outcomes must remain reachable so that
+consumers cannot prove dispatch safety by excluding partial searches.

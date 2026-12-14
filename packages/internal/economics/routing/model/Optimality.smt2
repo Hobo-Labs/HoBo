@@ -35,6 +35,7 @@
 (assert (=> found (feasible bestRank visits)))
 (assert (=> (feasible rank visits)
  (and found (le f rival) (<= (value chosen) (value f)))))
+; postcondition
 (check-sat)
 (push)
 (assert (not (and
