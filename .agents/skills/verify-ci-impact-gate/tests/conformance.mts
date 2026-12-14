@@ -19,7 +19,7 @@ for (const [limitMb, expected] of observedWorkersAtFourCpus) {
 	const config = computeJobMemoryConfig({ limitMb, cpuCount: 4 });
 	assert.equal(config.vitestMaxWorkers, expected);
 }
-for (const count of [1, 2, 3, 4, 8]) {
+for (const count of [0, 1, 2, 3, 4, 6, 8]) {
 	const workspace = Array.from({ length: count }, (_, i) => `workspace-tests:${i}/${count}`);
 	for (const live of [[], ["data-live"]]) {
 		const pricing = ["pricing-gate:0/2", "pricing-gate:1/2"];

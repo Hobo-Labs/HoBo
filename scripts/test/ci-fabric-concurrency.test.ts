@@ -7,6 +7,7 @@ import {
 	pricingPushRequired,
 } from "../ci/pricing-check.mts";
 import {
+	distributionCost,
 	validateReceipt,
 	validationGroups,
 	validationPart,
@@ -150,6 +151,33 @@ describe("Broad verification", () => {
 		assert.throws(() =>
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
 		);
+	});
+	it("charges for distribution before splitting the serial pricing and six-shard queue paths", () => {
+		const pricing = ["pricing-gate:0/2", "pricing-gate:1/2"];
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const checks = ["pr-gate-validation", "release-integration:0/1"];
+		assert.deepEqual(validationGroups(pricing), []);
+		assert.deepEqual(validationGroups(six), []);
+		for (const planned of [
+			[...pricing, "aws-emulator", "data-live", ...checks],
+			[...six, ...checks],
+		]) {
+			const groups = validationGroups(planned);
+			assert.equal(groups.length, 4);
+			assert.deepEqual(groups.flat().sort(), [...planned].sort());
+			const cost = distributionCost(planned, groups);
+			assert.ok(cost.local - cost.distributed >= 20);
+			groups.forEach((group, i) => {
+				assert.ok(group.length);
+				assert.deepEqual(
+					validationPart(planned, {
+						HOBO_CI_GROUPS: JSON.stringify(groups),
+						HOBO_CI_PART: String(i),
+					}),
+					group,
+				);
+			});
+		}
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {
 		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
