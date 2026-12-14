@@ -72,7 +72,8 @@ For a supplied network a separate path formula checks all assignments for
 disagreement on admission, reservation, latency, outage mass and cost.
 Z3 must find each reported witness and exclude improvements, dominated
 frontier members and missing trade-offs. It must refute all feasible
-assignments for infeasible reports. Unknown, partial search and solver
+assignments for infeasible reports. Partial searches certify only the visited prefix. Stale inputs require an
+exact unknown response with the affected resource IDs. Solver
 timeouts fail certification. The parser, traversal, solver, observations,
 provider terms and execution environment remain trusted. These are
 per-network proofs and universal arithmetic laws.
@@ -87,3 +88,12 @@ counts and epochs. Writer locks apply across contingencies unless the
 incumbent is down. A fresh epoch describes one hypothetical transition
 from the observed assignment. Never promote multiple scenario winners
 from the same observation. Read the assignment again after each change.
+
+The certificate constructs the mixed-radix rank of every assignment from
+the parsed demand widths. It checks the claimed completion status against
+the product of widths and restricts optimality to ranks below the work
+limit. Reported reservations, service flags, route identities, recovery
+times, cash and objective values must agree with independent SMT witnesses.
+The checker never calls the executable plan projector. Equal score triples
+have one frontier representative. Diagnostic rejection strings are outside
+the semantic certificate. Run the manual proof after the package build.
