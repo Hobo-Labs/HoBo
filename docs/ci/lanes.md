@@ -149,8 +149,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
   the saved store. A miss or restore failure leaves the frozen install in place.
   Pricing suites and provider checks probe the dependency layer before downloading
-  a store. On unmounted self-hosted workers they try the compact seed first and
-  keep the full store as a fallback when the seed is missing or unreadable.
+  a store. On unmounted GitHub-hosted and self-hosted workers they try the compact
+  seed first and keep the full store as a fallback when the seed is missing or
+  unreadable. Provider checks prefer the pricing suite's Turbo archive.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
@@ -284,6 +285,11 @@ The distributed validation matrix and main pricing suites request at least
 four CPUs through RelayRunner. This request does not determine the memory
 limit. Preflight still caps Vitest and Turbo using the actual runner capacity.
 Short routes, planning, evidence and reporting keep the default runner size.
+
+The standalone pricing gate installs each matrix suite with its Turbo test
+prerequisites, integration builds, Wasmtime setup and workspace preparation tools.
+The pricing boundary check also reads YAML through the GitHub Actions workspace.
+An unknown filter or unreadable graph selects a full frozen install.
 
 On PRs, pricing shard 1 runs the complete Alchemy Rivet provider suite.
 The pricing lane uses up to four Vitest partitions within the preflight worker

@@ -17,7 +17,7 @@ inputs:
     required: false
     default: "false"
   compact:
-    description: Use only the exact compact main seed on unmounted verification runners
+    description: Prefer the exact compact main seed on unmounted verification runners
     required: false
     default: "false"
   cold-self-hosted-cache:
@@ -80,6 +80,9 @@ runs:
             fi
           fi
         else
+          if [ "${COMPACT:-false}" = "true" ] && [ "${CACHE_MODE}" = "restore" ] && [ "${PLUGIN_ONLY:-false}" != "true" ]; then
+            echo "compact=true" >> "$GITHUB_OUTPUT"
+          fi
           use_actions_cache
           if [ "${PLUGIN_ONLY:-false}" = "true" ]; then
             echo "prefix=plugin-" >> "$GITHUB_OUTPUT"
