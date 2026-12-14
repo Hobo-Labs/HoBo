@@ -61,7 +61,7 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 
 ## Verification boundary
 
-Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Every proof checks satisfiable premises and an unsatisfiable counterexample query. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
@@ -156,8 +156,10 @@ as the lookup key and canonical unit as the quantity convention. Supply bare
 bands and express adjustments as postings. Division uses 18-place half-up
 decimals. Set a rounding multiple when provider terms specify another precision.
 A `set` stores the result for later postings. For a tax-inclusive rate compute
-net as gross divided by one plus the tax rate, then take the difference. Model
-a refundable volume repricing as two explicit bill values and a refund.
+net as gross divided by one plus the tax rate, then take the difference. A negative
+tariff delta on a charge becomes a refund if its adjusted amount remains
+negative. A deduction alone cannot turn a positive charge into a refund.
+The journal records a positive refund quantity and a signed conversion.
 
 A `credit` issues a lot, optionally with a lifetime in seconds. A `debit`
 consumes earliest expiry first. Pair them for currency exchanges, bundle rewards
@@ -179,7 +181,8 @@ can represent delaying a job when a closing obligation guarantees completion.
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
 boundary scenario. Unit cost divides expected cash by expected final `outcome`
-and compares at 18 decimal places. Accumulate successful units across frames
+and ranks exact ratios by cross multiplication. Only the displayed ratio
+is rounded to 18 decimal places. Accumulate successful units across frames
 before reading that operand. A zero expected denominator cannot win this objective.
 A budget caps the peak cumulative net outlay after each checkpoint, including
 the initial zero. Separate charges and refunds into different frames if cash is
@@ -204,4 +207,208 @@ cost $13, a free first hour can lose. A rule reading `total` therefore triggers
 the full search. The compiled refinements vary that unlock threshold.
 `Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
-The executable solver uses the decimal division convention above.
+The executable solver compares the weighted totals before division.
+
+### State and search obligations
+
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on the path. Formal checks
+are manual. The generated CUE and protobuf contracts establish wire shape,
+and PACT examples exercise serialization. Neither establishes financial safety.
+
+- Journal.smt2 uses Horn reachability over unbounded integers at a common
+  scale. Every reachable state must conserve one fungible asset across grant,
+  expiry and spend, reconcile signed cash, preserve a one-use coupon and
+  remember budget breaches at checkpoints. Five faulty transitions must
+  reach a bad state. The abstraction accepts arbitrary refund amounts and
+  expiration amounts up to the available balance. Entitlement to those flows
+  depends on supplied terms.
+- ConfigurationSearch and PolicyTree check signed incumbent replacement,
+  left-biased composition of feasible subtree minima and leaf budgets.
+  The composition step assumes the two subtrees enumerate their leaves in
+  order. Information checks memoized actions and repeat counts given an
+  injective encoding of parent history and observation.
+- Distribution checks the sorted tail fold for an arbitrary prefix. Relative
+  to any competing allocation of tail mass, the greedy cost advantage is at
+  least the excess allocated mass times the last price. Both start at zero.
+  At full mass the excess is zero. The rank and violation-count steps use
+  positive integer weights and a distribution totaling 10,000 basis points.
+
+These claims concern the stated transitions. They assume correct input
+classification, chronological clocks, sorted samples and faithful provider
+terms. The bounded compiled comparisons exercise concrete traces.
+
+### Executable proof boundary
+
+The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
+function must have a registered domain, law and counterexample control in
+`model/check-kernel.mts`. The translator admits pure expressions over bigint
+arguments, exact arithmetic, comparisons, guarded integer division and conditional selection. Z3
+checks division-free laws over the reals and bigint division over integers. Each domain
+must be satisfiable and each faulty control must admit a counterexample.
+An unregistered function or an unsupported expression fails verification.
+
+| Compiled operations | Assumptions |
+| --- | --- |
+| Signed arithmetic, comparison, minima and maxima | Decimal coefficients aligned to the same scale for addition, subtraction and comparison |
+| Rounding offset | Signed remainder from truncation, positive denominator and an explicit mode |
+| FX cash flow, rebate direction and band membership | Positive FX quote, aligned comparisons and correctly classified source postings |
+| Expiry, rolling samples and tail weights | Ordered events, a valid window and a sorted probability distribution |
+| Cost per outcome | Positive weighted outcomes and a common exact scale |
+
+The parser, compiler, expression translator, solver, runtime bigint operations,
+decimal normalization, control flow and external provider data remain trusted.
+The engine adapter and native decimal serialization are
+outside the compiled kernel. The proof does not certify every manifest or
+establish equivalence of the entire TypeScript interpreter to the state machine.
+
+### Tracking coverage
+
+`model/coverage.mts` indexes the generated choice fields by a related proof
+obligation. New alternatives need an entry, every SMT file must be registered,
+and every compiled kernel function needs an executable law. Registration
+tracks review scope. A link to a model only implies the property described
+by that model. For example, the window and index lemmas apply to latest
+samples while choosing the last matching event still depends on input order.
+
+- Tariff verifies incremental charge and refund reconciliation, tier partition
+  and telescoping under a fixed FX rate. Rounding connects the kernel offset
+  to the final quotient using truncation and signed remainder assumptions.
+- Redemption models an arbitrary positive lifetime cap and a single exclusive
+  group that resets when time advances. Its nonnegative net invariant assumes
+  rebates are explicitly capped at the payable amount. The general journal
+  also allows net refunds. Commitment checks the minimum-spend adjustment
+  and a capped rollover when the manifest encodes those formulas.
+- Lots checks isolation of distinct indices and rejection of expired or
+  unrelated assets. Aggregate checks multiplicity and distinct counts for
+  one insertion. Operands checks named assignments and comparison predicates.
+  Pareto checks transitivity of the optional per-outcome coordinate.
+- `check-machine.mts` explores every prefix through five steps from an empty
+  journal for seven actions, stopping on rejected debits. A reference ledger
+  tracks individual tokens, cash, peak outlay, counters and a saved variable.
+  Independent three-scenario rankings expand integer weights to ten events
+  and compare each of the six objectives across ordered pairs of six offers.
+
+The executable checks use a finite alphabet and horizon. They leave arbitrary
+histories, expression composition and the translation from external contracts
+to pricing terms as separate verification problems.
+
+### Interpreter specification
+
+`model/Interpreter.smt2` defines the denotation of a resolved instruction.
+It distinguishes absent cells from explicit zeroes and specifies complete
+tables, including untouched keys. Values are decimal quantities, modeled as
+reals. The initial ledger is empty. A program denotes the ordered left fold
+of its transitions. A debit opens a debt, eligible lots consume it in order
+and settlement requires zero residual debt. Callers check settlement before
+issuing another debit. A checkpoint records peak net outlay.
+
+`model/check-interpreter.mts` translates the built module using the TypeScript
+parser. It checks the empty state, every successor field and the acceptance
+predicate against the specification. It requires a dense instruction array
+fold and rejects unsupported syntax. Each opcode mutation must produce a
+counterexample. The manual command is `pnpm build && pnpm verify`.
+
+The proof compares the complete successor with the denotation for an
+arbitrary state, key, amount and opcode. The empty suffix preserves the state.
+For the induction step, the solver assumes the two suffix functions agree on
+every starting state and checks agreement after prepending an instruction.
+This covers finite dense programs under the native left-fold semantics. A
+second obligation checks optional division, deduction and clamps for positive
+bases and ordered bounds. Both sides use the same abstract rounded quotient.
+
+The commercial journal resolves meter values, tiers, labels, expiry order,
+FX and rule eligibility before issuing instructions. It commits a rule only
+after all postings succeed. Failure restores the previous ledger, lot list
+and entry log. The comparison API also uses the interpreter's adjustment
+operation. The compiler, translation checker, native map and array semantics,
+decimal representation and resolution of a manifest to instructions remain
+assumptions of the equivalence theorem. No external terms are inferred.
+
+### Allocation and posting obligations
+
+Projection.smt2 checks the increasing numerical order of nonnegative finite
+binary64 encodings. Reservation.smt2 checks bracket preservation, strict
+progress and the ceiling against a persisted reservation. A wire value means
+the exact decimal spelling that survives JSON serialization. The search
+assumes monotonic round-trip serialization and uses the infinity encoding as
+an exclusive sentinel. The numeric adapter only accepts safe integer prices
+and rejects charges above the safe integer range.
+
+The translation check for a posting takes a resolved amount, its rebate flag,
+currency metadata and an FX rate. It checks acceptance, final direction,
+magnitude, ledger units and signed invoice delta for all five posting kinds.
+It assumes a rebate is a negative tariff adjustment, a foreign denomination
+is explicit and an omitted rate defaults to one. Provider declarations and
+the mapping of real-world agreements to those inputs require external evidence.
+
+Use `allocationQuoteExact(available, consumed, minutes, price)` for decimal
+string inputs and string results. Price is an integer in the billing unit.
+For example, 1.1 free minutes less 0.6 and 0.1 leaves 0.4. A 0.4 minute job
+then costs zero. The numeric API reserves the largest representable JSON
+quantity within the exact entitlement and charges against that reservation.
+The exact API never projects through a floating-point number.
+
+The kernel checker uses integer arithmetic for the emitted midpoint and
+payment ceiling. It proves the numerator is nonnegative and the divisor
+positive before interpreting bigint division as integer floor. The ordered
+search needs at most 63 bisections. The native number serializer and DataView
+remain part of the trusted runtime.
+
+### Certifying a commercial manifest
+
+After building, call `verifyCommercial(request)` in
+`model/verify-commercial.mts` with Node and Z3 on PATH. The checker runs
+the built optimizer and constructs a second interpretation from the parsed
+manifest. It shares integer choices across equal signal histories. It
+reconstructs measurements, rule guards, ledger updates, expiring lots and
+journal entries. It computes each scenario's rank from the probability of
+more expensive scenarios, resolving ties in input order.
+
+For each reported policy the solver must find one legal strategy matching
+all scenarios, postings, balances, counters, variables and risk fields.
+Separate queries exclude strictly better strategies per plan and globally,
+using exact scores before display rounding. For the frontier, each feasible
+policy must be covered and each reported vector must be undominated and
+distinct. A claim of infeasibility requires the absence of a feasible strategy.
+
+These are per-input proofs across the declared decision space. They rely on
+the schema parser, solver, translation and runtime. They cover completed
+reports, check the visit bound but exclude exact traversal order and do not certify exceptions or external
+price data. Incomplete search, solver timeout and unknown results fail the
+check. Solver cost can grow with the horizon, repeat limits and scenarios.
+
+To check a JSON request locally, run these commands from the calculator.
+
+```sh
+pnpm build
+node model/verify-manifest.mts commercial commercial.json
+node model/verify-manifest.mts comparison comparison.json
+```
+
+The comparison check represents a bundle by an integer purchase count.
+It intersects each stage with the purchase interval, including historical
+purchases, to derive rewards and cost independently of the funding search.
+It checks invoice lines, budget classification, reserves, reward balances,
+purchase history and provider order. It asks whether a cheaper wallet or
+lower final invoice exists. An insufficient balance requires an unsatisfiable
+funding problem. Missing rate and unit compatibility checks are structural
+and can finish with zero solver queries. The credit refund check uses the
+signed aggregate for each asset. The solver receives generated identifiers
+and validated numbers. The request is processed locally.
+
+Run `pnpm verify` to repeat both checks for every calculator pact request.
+The same commands accept additional customer manifests as file arguments.
+
+The symbolic checks also use arbitrary integers for the prior purchase
+count and stage boundaries. The stage intersection is empty at zero
+purchases and grows by one exactly when the next purchase falls in that
+stage. Splitting a stage preserves the count. For arbitrary probability
+intervals the tail shares telescope to the requested mass, and exactly one
+interval contains the boundary. For arbitrary score vectors, coverage is
+reflexive and transitive, and mutual coverage implies equality on all
+defined objectives.
+
+The field check resolves TypeScript property symbols in the independent
+model against the generated schema. It fails when a new field has no
+reference there. This detects missing bindings. Semantic guarantees come
+from the solver obligations and depend on the interpretation of those fields.

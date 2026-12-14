@@ -1,3 +1,14 @@
+import {
+	addAligned,
+	cashFlow,
+	compareAligned,
+	peakAfter,
+	product,
+	roundingOffset,
+	subtractAligned,
+	takeAvailable,
+} from "./kernel.js";
+
 const DECIMAL_PATTERN = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 const DIVISION_SCALE = 18;
 
@@ -60,26 +71,22 @@ function align(
 
 export function compareDecimal(left: Decimal, right: Decimal): number {
 	const [leftCoefficient, rightCoefficient] = align(left, right);
-	return leftCoefficient < rightCoefficient
-		? -1
-		: leftCoefficient > rightCoefficient
-			? 1
-			: 0;
+	return Number(compareAligned(leftCoefficient, rightCoefficient));
 }
 
 export function addDecimal(left: Decimal, right: Decimal): Decimal {
 	const [leftCoefficient, rightCoefficient, scale] = align(left, right);
-	return normalize(leftCoefficient + rightCoefficient, scale);
+	return normalize(addAligned(leftCoefficient, rightCoefficient), scale);
 }
 
 export function subtractDecimal(left: Decimal, right: Decimal): Decimal {
 	const [leftCoefficient, rightCoefficient, scale] = align(left, right);
-	return normalize(leftCoefficient - rightCoefficient, scale);
+	return normalize(subtractAligned(leftCoefficient, rightCoefficient), scale);
 }
 
 export function multiplyDecimal(left: Decimal, right: Decimal): Decimal {
 	return normalize(
-		left.coefficient * right.coefficient,
+		product(left.coefficient, right.coefficient),
 		left.scale + right.scale,
 	);
 }
@@ -89,11 +96,30 @@ export function negateDecimal(value: Decimal): Decimal {
 }
 
 export function minDecimal(left: Decimal, right: Decimal): Decimal {
-	return compareDecimal(left, right) <= 0 ? left : right;
+	const [a, b, scale] = align(left, right);
+	return normalize(takeAvailable(a, b), scale);
 }
 
 export function maxDecimal(left: Decimal, right: Decimal): Decimal {
-	return compareDecimal(left, right) >= 0 ? left : right;
+	const [a, b, scale] = align(left, right);
+	return normalize(peakAfter(a, b), scale);
+}
+
+export function convertedCash(
+	quantity: Decimal,
+	fx: Decimal,
+	kind: "charge" | "refund",
+) {
+	if (quantity.coefficient < 0n || fx.coefficient <= 0n)
+		throw new RangeError("invalid cash conversion");
+	return normalize(
+		cashFlow(
+			quantity.coefficient,
+			kind === "charge" ? 1n : -1n,
+			fx.coefficient,
+		),
+		quantity.scale + fx.scale,
+	);
 }
 
 function roundRatio(
@@ -101,19 +127,12 @@ function roundRatio(
 	denominator: bigint,
 	mode: "ceil" | "floor" | "half-up",
 ): bigint {
-	let quotient = numerator / denominator;
-	const remainder = numerator % denominator;
-	if (remainder === 0n) return quotient;
-	if (mode === "ceil" && numerator > 0n) quotient += 1n;
-	if (mode === "floor" && numerator < 0n) quotient -= 1n;
-	if (
-		mode === "half-up" &&
-		(remainder < 0n ? -remainder : remainder) * 2n >=
-			(denominator < 0n ? -denominator : denominator)
-	) {
-		quotient += numerator < 0n ? -1n : 1n;
-	}
-	return quotient;
+	const n = denominator < 0n ? -numerator : numerator;
+	const d = denominator < 0n ? -denominator : denominator;
+	return (
+		n / d +
+		roundingOffset(n % d, d, mode === "ceil" ? 0n : mode === "floor" ? 1n : 2n)
+	);
 }
 
 export function divideDecimal(

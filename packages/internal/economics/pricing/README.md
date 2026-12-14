@@ -9,8 +9,12 @@ commercial terms only.
 
 - In scope: offline provider-price rating for routing. External provider quotes
   are persisted evidence. No live provider calls in a decision or replay.
-- Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
-- Not modeled: HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
+- Commercial estimates can include explicit tax, discount, migration, refund and settlement rules. These projections do not issue invoices or authorize spending.
+
+### HoBo customer billing
+
+Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
+The calculator does not manage HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
 
 ## Pricing availability and developer-supplied models
 
@@ -486,3 +490,37 @@ The [internal calculator](../calculator/README.md) owns decimal arithmetic, mete
 Use `compareProviders` for a workload estimate with dated balances, conditional discounts and staged bundles. Its rows do not authorize spending. Continue to use `quoteScenario` and the broker for provider-backed financial admission.
 
 When updating the calculator dependency, let pnpm regenerate the workspace lockfile. The CLI compares it byte for byte with the installed lockfile at startup. Reordering identical entries can trigger a reinstall.
+
+## Comparing commercial offers
+
+Use `compareCommercialPricing(tenantId, productId, scopes, request)` from
+`@hobo-labs/engine/pricing` for a capability with several possible deployments.
+Supply a [commercial request](../calculator/README.md) and one developer
+pricing scope per plan. Match each plan ID to a unique model ID. Use distinct
+IDs for competing revisions or accounts. The function validates the tenant,
+product and complete set of bindings before it asks the calculator to search.
+The chosen policy, each comparison and each frontier entry retain the provider,
+account and revision. A plan can represent a portfolio under one model owner.
+
+The result is a developer estimate based on supplied terms and observations.
+It does not grant permission to run a job, redeem a coupon or reserve funds.
+Use the existing quote and admission flow for execution. Browser consumers
+that only need anonymous cost projections can import `optimizeCommercialPlan`
+directly from `@hobo-labs/engine/calculator`.
+
+### Commercial adapter verification
+
+From this package, run `pnpm build` followed by
+`node model/check-commercial.mts` with Z3 4.15.4 on the path.
+The checker reads the emitted scope rejection predicate and map insertion
+key from the commercial adapter. It checks empty-index initialization,
+acceptance, preservation of unrelated keys and order independence of
+distinct insertions. It also checks that the returned choice, comparisons
+and frontier keep their model IDs when looking up a scope. A deliberately
+miskeyed insertion must yield a counterexample.
+
+This proof assumes detached inputs, ordinary JavaScript map and array
+semantics, valid name and shape predicates, and unique plan IDs. The
+calculator CUE, protobuf and PACT checks cover the request boundary.
+The provider account and revision identify supplied terms. Neither the scope
+proof nor the calculator authenticates a price sheet or an invoice.

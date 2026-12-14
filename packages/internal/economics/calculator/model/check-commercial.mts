@@ -9,6 +9,7 @@ import {
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
+import { verifyCommercial } from "./verify-commercial.mts";
 
 function choice(input: CommercialRequest) {
 	const result = optimizeCommercialPlan(input);
@@ -253,7 +254,147 @@ for (let threshold = 1; threshold <= 12; threshold++) {
 	equal(choice(history).risk.expected, String(threshold));
 	cases++;
 }
+const oneFrame: CommercialRequest = {
+	currency: "USD",
+	limit: 10,
+	objective: "unit",
+	outcome: "1000000000000",
+	scenarios: [{ id: "delivery", probabilityBps: 10000, frames: [{ at: 0 }] }],
+	plans: [
+		{
+			id: "higher",
+			decisions: [{ mode: "one", rules: [offer("expensive", "1.0000001")] }],
+		},
+		{ id: "lower", decisions: [{ mode: "one", rules: [offer("cheap", "1")] }] },
+	],
+};
+const lower = oneFrame.plans[1];
+if (!lower) throw new Error("missing comparison");
+const reversed: CommercialRequest["plans"] = [lower, oneFrame.plans[0]];
+for (const plans of [oneFrame.plans, reversed]) {
+	const result = optimizeCommercialPlan({ ...oneFrame, plans });
+	if (result.status !== "optimal") throw new Error(result.status);
+	equal(result.choice.plan, "lower");
+	deepStrictEqual(
+		result.frontier.map((x) => x.plan),
+		["lower"],
+	);
+}
+const volume: CommercialRequest = {
+	currency: "USD",
+	limit: 2,
+	objective: "expected",
+	budget: "90",
+	scenarios: [
+		{ id: "hours", probabilityBps: 10000, frames: [{ at: 0 }, { at: 1 }] },
+	],
+	plans: [
+		{
+			id: "gpu",
+			tariffs: [
+				{
+					dimension: "gpu",
+					unit: "hour",
+					mode: "volume",
+					baseline: "9",
+					per: "1",
+					bands: [
+						{ from: "0", price: "10", flat: "0" },
+						{ from: "10", price: "8", flat: "0" },
+					],
+					settlement: "cash",
+				},
+			],
+			decisions: [
+				{
+					mode: "one",
+					rules: [
+						{ ...offer("previous", "90"), expires: 1 },
+						{
+							id: "volume",
+							starts: 1,
+							postings: [
+								{
+									kind: "charge",
+									account: "gpu",
+									value: { quantity: "1", tariff: "gpu" },
+								},
+							],
+						},
+					],
+				},
+			],
+		},
+	],
+};
+const corrected = choice(volume).outcomes[0];
+equal(corrected?.cash, "80");
+equal(corrected?.exposure, "90");
+equal(corrected?.entries[1]?.kind, "refund");
+equal(corrected?.entries[1]?.converted, "-10");
+equal(optimizeCommercialPlan({ ...volume, budget: "89" }).status, "infeasible");
 console.log(
 	cases,
 	"compiled market, information, risk and measurement refinements passed",
 );
+await import("./check-machine.mts");
+
+let obligations = 0;
+for (const input of [oneFrame, volume, { ...volume, budget: "89" }]) {
+	obligations += verifyCommercial(input);
+}
+for (const objective of [
+	"expected",
+	"percentile",
+	"worst",
+	"tail",
+	"breach",
+	"unit",
+] as const) {
+	for (const visible of [true, false]) {
+		obligations += verifyCommercial({
+			currency: "USD",
+			limit: 8,
+			objective,
+			outcome: "1",
+			budget: "2",
+			breachBps: 10000,
+			confidenceBps: 7500,
+			scenarios: [
+				path(1, 7500, "low", visible),
+				path(6, 2500, "high", visible),
+			],
+			measurements: [prices],
+			plans: [
+				{
+					id: "market",
+					decisions: [
+						{
+							mode: "one",
+							rules: [offer("spot", "meter:spot"), offer("fixed", "3")],
+						},
+					],
+				},
+			],
+		});
+	}
+}
+const altered = optimizeCommercialPlan(oneFrame);
+if (altered.status !== "optimal") throw new Error(altered.status);
+const expensive = altered.comparisons[0];
+if (!expensive || "status" in expensive) throw new Error("missing policy");
+throws(
+	() => verifyCommercial(oneFrame, { ...altered, choice: expensive }),
+	/strictly better policy/,
+);
+throws(
+	() => verifyCommercial(oneFrame, { ...altered, frontier: [] }),
+	/unrepresented policy/,
+);
+altered.choice.outcomes[0]?.entries.splice(0, 1);
+throws(() => verifyCommercial(oneFrame, altered), /ledger and risk witness/);
+console.log(
+	obligations,
+	"commercial manifest obligations and three rejected mutations",
+);
+await import("./check-manifests.mts");

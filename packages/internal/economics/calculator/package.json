@@ -20,7 +20,7 @@
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run --config ../../../../vitest.config.ts",
 		"test:schema": "pnpm --dir ../../../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root packages --filter packages/internal/economics/calculator",
-		"verify": "node model/check-configuration-search.mts && node model/check-charges.mts && node model/check-commercial.mts"
+		"verify": "node model/check-kernel.mts && node model/check-configuration-search.mts && node model/check-charges.mts && node model/check-commercial.mts"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0"
