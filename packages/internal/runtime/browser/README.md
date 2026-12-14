@@ -62,3 +62,7 @@ events through the storage actor, and serves reads from projections over
 materialized views; current state is cached in snapshots and historical
 snapshots persist in the OPFS read store when a real OPFS backend is
 available (the runtime fails closed otherwise).
+
+## Browser examples
+
+The browser actor adapter replays its journal on startup. A stored revision keeps a stale tab from overwriting a newer write.
