@@ -10,6 +10,15 @@ import RouteOrigin from "./RouteOrigin.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
 
+interface Props {
+	sourceDigest: string;
+}
+const { sourceDigest } = Astro.props;
+const trials = [
+	{ id: "hello-world", title: "Personal greeting", action: "Try Hello World", icon: "wave" },
+	{ id: "todo-api", title: "To-do list", action: "Try the list", icon: "list" },
+] as const;
+
 const destinations = [
 	["browser", "This browser"],
 	["cloudflare", "Cloudflare"],
@@ -132,10 +141,24 @@ const companion =
 >
 	<header class="guide-intro">
 		<h1 id="guide-title">See HoBo <em>in action</em></h1>
-		<p>Switch apps, edit HoBo’s rules or choose a destination.</p>
+		<div data-browser-trials data-base={import.meta.env.BASE_URL} data-source-digest={sourceDigest}>
+			<p>Runs in this tab. Reset or reload to clear.</p>
+			<div class="quick-trials">
+				{trials.map(({ id, title, action, icon }) => (
+					<article data-trial={id} aria-label={title}>
+						<button class="btn" type="button" disabled aria-controls={`${id}-app`}>
+							<Icon name={icon} size={18} /><span>{action}</span>
+						</button>
+						<div role="status"></div>
+						<iframe id={`${id}-app`} title={title} sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+					</article>
+				))}
+			</div>
+		</div>
 	</header>
 	<noscript
 		>Enable JavaScript to run the examples.<style>
+			[data-browser-trials],
 			.guide-layout,
 			[data-checking] {
 				display: none;
