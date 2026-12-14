@@ -205,3 +205,31 @@ the full search. The compiled refinements vary that unlock threshold.
 `Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
 The executable solver uses the decimal division convention above.
+
+### State and search obligations
+
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on the path. Formal checks
+are manual. The generated CUE and protobuf contracts establish wire shape,
+and PACT examples exercise serialization. Neither establishes financial safety.
+
+- Journal.smt2 uses Horn reachability over unbounded integers at a common
+  scale. Every reachable state must conserve one fungible asset across grant,
+  expiry and spend, reconcile signed cash, preserve a one-use coupon and
+  remember budget breaches at checkpoints. Five faulty transitions must
+  reach a bad state. The abstraction accepts arbitrary refund amounts and
+  expiration amounts up to the available balance. Entitlement to those flows
+  depends on supplied terms.
+- ConfigurationSearch and PolicyTree check signed incumbent replacement,
+  left-biased composition of feasible subtree minima and leaf budgets.
+  The composition step assumes the two subtrees enumerate their leaves in
+  order. Information checks memoized actions and repeat counts given an
+  injective encoding of parent history and observation.
+- Distribution checks the sorted tail fold for an arbitrary prefix. Relative
+  to any competing allocation of tail mass, the greedy cost advantage is at
+  least the excess allocated mass times the last price. Both start at zero.
+  At full mass the excess is zero. The rank and violation-count steps use
+  positive integer weights and a distribution totaling 10,000 basis points.
+
+These claims concern the stated transitions. They assume correct input
+classification, chronological clocks, sorted samples and faithful provider
+terms. The bounded compiled comparisons exercise concrete traces.

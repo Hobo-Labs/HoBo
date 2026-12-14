@@ -23,6 +23,9 @@ function prove(source: string, expected: string) {
 	);
 }
 for (const [name, term, mutation] of [
+	["Information", "store a node", "store a group"],
+	["PolicyTree", "(<= a b)", "(< a b)"],
+	["Distribution", "(< prefix mass)", "(> prefix mass)"],
 	["Cycle", "(+ elapsed cycle)", "(+ elapsed 1)"],
 	["Outcome", "(mean cash other)", "(mean other cash)"],
 	["Dispatch", "at cycle", "at 86399"],
@@ -48,6 +51,19 @@ for (const [name, term, mutation] of [
 	prove(proof, "sat\nunsat");
 	prove(proof.replace(term, mutation), "sat\nsat");
 }
+const journal = readFileSync(
+	new URL("./Journal.smt2", import.meta.url),
+	"utf8",
+);
+prove(journal, "unsat");
+for (const [from, to] of [
+	["(+ expired n)", "expired"],
+	["(+ spent n)", "spent"],
+	["(- total n)", "(+ total n)"],
+	["(= uses 0)", "(<= uses 1)"],
+	["1 breached)", "1 0)"],
+] as const)
+	prove(journal.replace(from, to), "sat");
 const pact = JSON.parse(
 	readFileSync(
 		new URL("../contracts/pacts/compare.pact.json", import.meta.url),

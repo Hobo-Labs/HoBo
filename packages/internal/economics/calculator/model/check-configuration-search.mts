@@ -39,7 +39,7 @@ for (let left = 1; left <= 3; left++)
 					(Math.floor(state / 3 ** index) % 3) - 1,
 				]),
 			);
-			const first = [0, 1].flatMap((cost) =>
+			const first = [-1, 0].flatMap((cost) =>
 				leaves.filter((id) => costs.get(id) === cost),
 			)[0];
 			for (let limit = 1; limit <= leaves.length; limit++) {
@@ -48,8 +48,8 @@ for (let left = 1; left <= 3; left++)
 					const row = choose(2);
 					const id = row * 10 + choose(widths[row] ?? 0);
 					visited.push(id);
-					const cost = costs.get(id) ?? -1;
-					return cost < 0 ? undefined : { cost: BigInt(cost), value: id };
+					const cost = costs.get(id) ?? 1;
+					return cost > 0 ? undefined : { cost: BigInt(cost), value: id };
 				});
 				const expected =
 					limit < leaves.length
