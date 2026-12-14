@@ -200,6 +200,19 @@ export function verifyAssignments(claims: string[], passed: string[]) {
 		throw new Error("Missing completed workspace suite");
 }
 
+export function passedWorkspaceSuites(
+	group: readonly string[],
+	results: readonly { id: string; status: string }[],
+	passed: readonly string[],
+): string[] {
+	const workspace = group.filter((id) => id.startsWith("workspace-tests:"));
+	if (!workspace.length) return [];
+	const statusById = new Map(results.map((r) => [r.id, r.status]));
+	return workspace.every((id) => statusById.get(id) === "passed")
+		? [...passed]
+		: [];
+}
+
 export function receiptBinding() {
 	const { CI_BASE: base, GITHUB_SHA: head } = process.env;
 	if (!base || !head) throw new Error("Missing validation revision");
@@ -229,11 +242,9 @@ if (
 		if (receipt.sha !== process.env.GITHUB_SHA)
 			throw new Error("Wrong validation revision");
 		claimed.push(...receipt.claimed);
-		if (
-			group.every((lane) => lane.startsWith("workspace-tests:")) &&
-			receipt.results.every((r: { status: string }) => r.status === "passed")
-		)
-			passed.push(...receipt.passed);
+		passed.push(
+			...passedWorkspaceSuites(group, receipt.results, receipt.passed ?? []),
+		);
 		if (receipt.binding !== binding) compatible = false;
 		return validateReceipt(group, receipt.results);
 	});

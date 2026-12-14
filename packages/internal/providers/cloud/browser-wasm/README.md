@@ -210,3 +210,7 @@ injected `nowMs`, each call emits `hobo.cd.resolver.operations` and
 | `RESOLVER_OUTPUT_UNPARSEABLE` | the origin's documents changed shape | compare against `contracts/provider-browser-wasm-host-origin.pact.json` |
 | `RESOLVER_PROVIDER_REJECTED` on delete | the origin still publishes the guest | remove it from the host page deployment, then delete again |
 | `RESOLVER_PRODUCT_UNSUPPORTED` for kv or queue | in-browser stores are created in each tab | publish them as guests, or bind a hosted provider |
+
+## Browser examples
+
+The browser execution entry point checks device support before a visitor downloads a local runtime. Unsupported targets report the missing capability.

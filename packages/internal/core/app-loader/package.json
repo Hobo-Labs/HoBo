@@ -10,6 +10,10 @@
 		"dist"
 	],
 	"exports": {
+		"./inspection": {
+			"types": "./dist/source-inspection.d.ts",
+			"default": "./dist/source-inspection.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
