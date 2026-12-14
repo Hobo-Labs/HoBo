@@ -203,3 +203,13 @@ scale for arbitrary coefficients, and the keyed update for a quoted price.
 Unquoted resources retain their original fixed price in quoteNetwork.
 
 Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.
+
+### Simulation and projection
+
+Simulation.smt2 checks the first cumulative crossing for positive ranks
+in a normalized sorted sample list, including zero-weight events. It also
+checks the emitted projection of Boolean registers, risk and bounded
+recovery time. For a retained stateless demand, effective dwell is the
+later of its stored and requested deadlines. An optimal path change
+replaces only that demand's deadline. The proof checks arbitrary keys,
+chronology and overflow. Writer state is supplied by each snapshot.

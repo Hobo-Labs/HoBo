@@ -1,3 +1,4 @@
+import "./check-simulation.mts";
 import "./expansion.mts";
 import "./compiler.mts";
 import "./frontier.mts";

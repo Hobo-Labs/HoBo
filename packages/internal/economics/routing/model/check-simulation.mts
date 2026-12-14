@@ -1,0 +1,198 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import type ts from "typescript";
+import { bind, parse } from "./syntax.mts";
+
+const read = (file: string) =>
+	readFileSync(new URL(file, import.meta.url), "utf8");
+const holes = new Map<string, ts.Node>();
+bind(
+	parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
+import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { route } from "./solver.js";
+export function summarize(input, plan) {
+    const network = parseNetwork(input);
+    if (plan.scenarios.length !== network.events.length ||
+        network.events.reduce((mass, e) => mass + e.probabilityBps, 0) !== 10000)
+        throw new RangeError("incomplete probability distribution");
+    const samples = plan.scenarios.map((s, i) => {
+        const e = network.events[i];
+        if (!e || s.event !== e.id)
+            throw new RangeError("scenario evidence mismatch");
+        return {
+            value: s.served ? s.latencyMs : undefined,
+            weight: e.probabilityBps,
+        };
+    });
+    function order(a, b) {
+        const x = parseDecimal(a), y = parseDecimal(b);
+        if (!x || !y)
+            throw new RangeError("invalid latency");
+        return compareDecimal(x, y);
+    }
+    samples.sort((a, b) => a.value === undefined
+        ? b.value === undefined
+            ? 0
+            : 1
+        : b.value === undefined
+            ? -1
+            : order(a.value, b.value));
+    function percentile(rank) {
+        let mass = 0;
+        for (const s of samples) {
+            mass += s.weight;
+            if ($rank)
+                return s.value ?? "outage";
+        }
+        throw new RangeError("incomplete probability distribution");
+    }
+    return {
+        expectedMicros: plan.expectedMicros,
+        p95Ms: percentile(9500),
+        p99Ms: percentile(9900),
+        worstServedMs: plan.worstLatencyMs,
+        availabilityBps: $uptime,
+        reserved: plan.reserved.join(", "),
+    };
+}
+export function simulate(snapshots, dwellSeconds) {
+    if (!Number.isSafeInteger(dwellSeconds) || dwellSeconds < 0)
+        throw new RangeError("invalid dwell");
+    let last = -1;
+    const active = new Map();
+    return snapshots.map((snapshot) => {
+        const n = parseNetwork(snapshot);
+        if ($clock)
+            throw new RangeError("snapshots must be chronological");
+        last = n.now;
+        const stateless = new Set(n.demands.filter((d) => !d.writer).map((d) => d.id));
+        for (const id of active.keys())
+            if (!stateless.has(id))
+                active.delete(id);
+        const network = parseNetwork({
+            ...n,
+            demands: n.demands.map((d) => {
+                const prior = active.get(d.id);
+                if (d.writer || !prior || !d.paths.some((p) => p.id === prior.id))
+                    return d;
+                return {
+                    ...d,
+                    incumbent: prior.id,
+                    lockedUntil: $lock,
+                };
+            }),
+        });
+        const decision = route(network);
+        if ($admitted) {
+            for (const assignment of decision.plan.scenarios[0]?.routes ?? []) {
+                if (!stateless.has(assignment.demand))
+                    continue;
+                const prior = active.get(assignment.demand);
+                if ($changed) {
+                    if ($overflow)
+                        throw new RangeError("dwell expiry outside observation range");
+                    active.set(assignment.demand, {
+                        id: assignment.path,
+                        until: $expiry,
+                    });
+                }
+            }
+        }
+        return { at: n.now, decision };
+    });
+}
+`),
+	parse(read("../dist/simulation.js")),
+	holes,
+);
+const projection =
+	parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
+import { compile } from "./compile.js";
+import { evaluate } from "./program.js";
+import { appendDigit, dominates, outcome } from "./search.js";
+export function project(model, choices) {
+    const read = evaluate(model.p.code, choices);
+    const scaled = (key) => formatDecimal({ coefficient: read(key), scale: 4 })
+        .replace(/0+$/, "")
+        .replace(/\\.$/, "");
+    return {
+        choices,
+        expectedMicros: scaled(model.scores.cost),
+        worstLatencyMs: scaled(model.scores.latency),
+        unavailableBps: $risk,
+        reserved: Array.from(model.reserve)
+            .filter(([, key]) => $reserved)
+            .map(([id]) => id),
+        scenarios: model.scenarios.map((s, i) => ({
+            event: s.id,
+            served: $served,
+            latencyMs: scaled(s.delay),
+            cashMicros: String(read(model.costs[i] ?? -1)),
+            routes: s.allocations
+                .filter((a) => $selected)
+                .map((a) => ({
+                demand: a.demand,
+                path: a.path,
+                recoveryMs: $recovery,
+            })),
+        })),
+    };
+}
+`);
+const implementation = parse(read("../dist/solver.js"));
+for (const [index, part] of projection.statements.entries()) {
+	const statement = implementation.statements[index];
+	ok(statement);
+	bind(part, statement, holes);
+}
+const values = new Map(
+	Object.entries({
+		"mass >= rank": "(>= mass rank)",
+		"10000 - plan.unavailableBps": "(- 10000 risk)",
+		"n.now <= last": "(<= now last)",
+		"Math.max(prior.until, d.lockedUntil ?? 0)":
+			"(ite (> prior requested) prior requested)",
+		'decision.status === "optimal"': "optimal",
+		"prior?.id !== assignment.path": "(distinct previous target)",
+		"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
+		"n.now + dwellSeconds": "(+ now dwell)",
+		"Number(read(model.scores.risk))": "risk",
+		"read(key) > 0n": "(> reserved 0)",
+		"read(s.served) === 1n": "(= served 1)",
+		"read(a.selected) === 1n": "(= selected 1)",
+		"Number(read(a.recovery))": "recovery",
+	}),
+);
+const definitions = [...holes].map(([id, n]) => {
+	const expr = values.get(n.getText());
+	ok(expr, n.getText());
+	const numeric = [
+		"$risk",
+		"$recovery",
+		"$uptime",
+		"$lock",
+		"$expiry",
+	].includes(id);
+	const define = (value: string) =>
+		`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
+	return {
+		actual: define(expr),
+		mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
+	};
+});
+const proof = read("Simulation.smt2").replace(
+	"; compiled",
+	definitions.map((x) => x.actual).join("\n"),
+);
+const run = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(run(proof), "sat\nunsat");
+for (const { actual, mutant } of definitions)
+	strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
+console.log(
+	"Simulation dwell, percentile crossing and plan projection obligations passed",
+);
