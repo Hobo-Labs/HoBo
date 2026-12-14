@@ -45,15 +45,26 @@ export async function priceQuestion(
 	const { id: model, provider, maxCents } = plan.chosen;
 	return { model, provider, maxCents, reason: plan.reason, plan };
 }
+export type FederatedModels = Partial<
+	Record<"anthropic" | "openai", () => Promise<string>>
+>;
 export async function runGateway(
 	input: RequestPolicy & { keys: Record<string, string> },
 	fetcher: typeof fetch = fetch,
 	endpoints: Endpoints = {},
+	federated: FederatedModels = {},
 ) {
 	const { routes } = checkInput(input);
-	const authorized = routes.filter((r) => input.keys[r.tag]);
+	const exchange = (tag: string) =>
+		tag === "openai" || tag === "anthropic" ? federated[tag] : undefined;
+	const authorized = routes.filter((r) => input.keys[r.tag] || exchange(r.tag));
 	if (!authorized.length) throw new Error("Add a key for a selected provider.");
 	for (const route of authorized) {
+		if (exchange(route.tag)) {
+			if (endpoints[route.tag])
+				throw new Error("Workload identity requires the official endpoint.");
+			continue;
+		}
 		const key = input.keys[route.tag];
 		if (
 			!isJsonString(key) ||
@@ -69,12 +80,14 @@ export async function runGateway(
 	);
 	const attempts: { model: string; provider: string; status: number }[] = [];
 	for (const chosen of plan.routes) {
+		const issue = exchange(chosen.tag);
 		const { status, receipt } = await sendQuestion(
 			chosen,
 			input.prompt,
-			input.keys[chosen.tag] ?? "",
+			issue ? await issue() : (input.keys[chosen.tag] ?? ""),
 			fetcher,
 			endpoints,
+			Boolean(issue),
 		);
 		attempts.push({ model: chosen.id, provider: chosen.provider, status });
 		if (receipt)

@@ -57,6 +57,77 @@ list link is separate from the claim link. Booking counts and packed items can
 seed a public demo with explicit approval. These copies evolve independently.
 The booking demo is shared and anyone with its public URL can reset the seats.
 
+### Connect a repository once
+
+Open **GitHub & keys** from any example. Install the private App on one test
+repository. It needs read access to contents and write access to Actions.
+Choose a repository once and switch examples. Set preferred clouds for apps,
+then review and approve each publication. Temporary deployments and claim
+links still work without GitHub. The App never claims a cloud account.
+
+On Pages the connection lasts for this tab. To keep it across visits, start
+in the downloaded companion before registering. On your own machine,
+open **GitHub & keys → Unlock Infisical**. Use a dedicated private folder in
+your HoBo owner store and a short-lived access token restricted to that
+folder. Unlocking creates or restores the private App entry. If the folder
+is empty, connect GitHub once. The token stays in companion memory.
+Unlock the same folder on a later visit to reconnect. A Pages tab cannot
+transfer its signing key to the companion.
+
+Save model and sandbox keys under **Provider keys**. The companion checks
+the installation and repository ID again before each use. A one-time key
+overrides a saved key. Custom endpoints and hosted relays require their own
+one-time keys. Disconnect locks the session. Disable a provider to remove
+it from the shared enabled list. To revoke access, remove the installation,
+revoke provider keys and identity trust at the source, and remove saved
+entries in Infisical.
+
+### Protected GitHub Actions jobs
+
+The checkout demo needs no secrets or identity permissions. For a separate
+trusted model or sandbox job, use the companion’s `node scripts/route.mjs`
+with Node.js 22.18 or later. Pin and verify the companion before running it.
+Only allow manual dispatch from protected `main` with a reviewer on the
+`hobo-examples` environment. Grant only the trusted job `id-token: write`.
+Do not run pull request code or accept user-supplied job inputs there.
+
+1. Open **Use OIDC in GitHub Actions** on the connected repository. Use its
+   numeric scope for the job. Configure each identity provider to verify
+   GitHub’s issuer `https://token.actions.githubusercontent.com`, the exact
+   audience, immutable owner and repository IDs, environment, workflow,
+   event and ref. Enforce these restrictions in the provider’s trust policy.
+   The runner checks claims locally before exchange. The provider verifies
+   the signature and determines access.
+2. For [OpenAI](https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions),
+   map a service account to the audience `https://api.openai.com/v1`.
+   For [Anthropic](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions),
+   use `https://api.anthropic.com`. The gateway exchanges a fresh assertion
+   only when the budget and route choose that provider. A denied exchange
+   stops the job.
+3. For stored routes, configure a read-only Infisical identity with the
+   audience `https://app.infisical.com` or `https://eu.infisical.com`.
+   Restrict it to `HOBO_EX_<appId>_<installationId>_<repositoryId>_ENABLED`
+   and specific approved provider entries with the same prefix. Never give
+   jobs access to `HOBO_EXAMPLES_GITHUB_APP` or the entire folder. Keyless
+   jobs use provider trust independently of the browser session. Revoke
+   that trust separately when removing the App.
+4. Pipe one JSON object from the trusted job to standard input. Keep
+   configuration out of source control and logs. Supply `scope`, `kind`,
+   `input` and one or both of the authorization options below. The job
+   returns one result on standard output. Treat the result as private.
+
+| Field | Contents |
+| --- | --- |
+| `scope` | The numeric scope shown under Connections |
+| `kind` | `gateway` or `sandbox` |
+| Gateway `input` | `{"prompt":"Name a fruit.","preference":"economy","cents":0.2}`. Optional `policy.routes` holds ordered pairs of `tag` and model `id`. |
+| Sandbox `input` | `{"kind":"container","cents":1}`. Also accepts `vm` or `any`. |
+| Direct `oidc` | An `openai` object with `identity_provider_id` and `service_account_id`, an `anthropic` object with `organization_id`, `federation_rule_id` and `workspace_id`, or both |
+| `saved` and `store` | List of enabled provider IDs and an object with `region` (`us` or `eu`), `project`, `environment`, `folder` and machine `identity` |
+
+Use only one sign-in method for each provider. Jobs never accept a passed
+GitHub assertion or provider API key. Set provider spending limits too.
+
 ## Developer console
 
 The expandable ship console uses a TypeScript client and
@@ -359,7 +430,7 @@ the companion, which keeps provider credentials and claim material off Pages.
 Select the app icon to open the guide’s only Bindle picker.
 The source swaps the app, the HoBo node opens its routing controls, and the
 right-hand nodes change with the workload. Rebinding between web apps keeps
-compatible destinations. Switching clears publishing consent and provider keys.
+compatible destinations. Switching clears publishing consent and one-time keys.
 The companion builds web or relay artifacts from the selected Bindle, and the
 checkout job produces the downloadable Actions workflow.
 
@@ -393,7 +464,7 @@ from token counts from reported charges.
 
 A clear availability rejection can trigger another eligible route. Uncertain
 responses stop the run. The browser, companion and authenticated Cloudflare
-relay use the same planner and official URLs. Keys clear after each run.
+relay use the same planner and official URLs. One-time keys clear after each run.
 Switching apps or hosts clears them too. The handoff carries only model IDs,
 rules and the budget. The provider editor also supports compatible Anthropic
 and OpenAI endpoints in the browser. Enter a trusted HTTPS URL or a loopback

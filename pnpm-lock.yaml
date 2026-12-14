@@ -935,6 +935,9 @@ importers:
       '@hobo/sdk':
         specifier: workspace:*
         version: link:../../packages/internal/core/sdk
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/infisical
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../packages/internal/core/yards

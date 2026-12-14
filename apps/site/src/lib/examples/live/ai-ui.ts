@@ -2,6 +2,7 @@ import { infer } from "../browser/model.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
 import { post } from "./client.js";
+import { savedAccess } from "./connection/providers.js";
 import { gatewayControls } from "./gateway/controls.js";
 import { SANDBOX_PROVIDERS } from "./sandbox/providers.js";
 import { budgeted } from "./spending.js";
@@ -183,13 +184,18 @@ export function aiGuide(
 		output.textContent = result.answer;
 		return [result.model + " · 0¢", result.reason];
 	}
-	async function calculate(id: string, input: Record<string, string | number>) {
+	async function calculate(
+		id: string,
+		input: Record<string, string | number>,
+		saved: string[],
+	) {
 		const result = await budgeted(
 			Number(input.cents),
 			() =>
 				post<Calculation>("run", {
 					id,
 					kind: "sandbox",
+					...savedAccess(root, saved),
 					input,
 				}),
 			(result) => result.estimatedCents,
