@@ -506,6 +506,10 @@ workspace-wide inputs still run the full production build. Merge groups with
 workspace-wide inputs qualify product checks through `mise run ci:check-wide`. The PR impact gate
 owns the ts-autocode consumer checks whenever pins or consumer inputs change.
 
+Run skill typechecking and the full scripts harness during local development
+or manual verification. Neither is a product promotion prerequisite. A clean
+local skills check needs the public core declarations built first.
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners

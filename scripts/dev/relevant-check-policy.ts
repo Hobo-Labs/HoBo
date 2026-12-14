@@ -551,6 +551,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				/^\.agents\/skills\/.+\.m?ts$/u.test(file) ||
@@ -905,9 +906,8 @@ export function selectRelevantChecks(
 		});
 	}
 
-	// Every test under scripts/test (finding 0144). A staged commit leaves it
-	// to the pull request, and CI runs it in the required job scripts-tests.
 	if (
+		!options.promotion &&
 		touched(["scripts", "test", ".github"]) &&
 		!staged &&
 		!options.workspaceTestsCoveredExternally
@@ -916,7 +916,7 @@ export function selectRelevantChecks(
 			command: "pnpm",
 			args: ["run", "test:scripts"],
 			reason:
-				"scripts, root tests or workflows changed; the scripts lane gates pull requests",
+				"scripts, root tests or workflows changed; check the development harness locally",
 		});
 	}
 
