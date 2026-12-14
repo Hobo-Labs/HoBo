@@ -150,3 +150,54 @@ it("backs off while offline, resets on contact and stops on revocation, cancella
 		"stopped",
 	);
 });
+
+it("never revives an expired lease after clock rollback or a database reopen", () => {
+	const directory = mkdtempSync(join(tmpdir(), "host-expiry-"));
+	const file = join(directory, "controller.db");
+	let db = openSqlite(file);
+	try {
+		const sample = inspectLocalHost(directory, false);
+		let now = 1000;
+		const make = () =>
+			new HostController(
+				db,
+				() => true,
+				() => now,
+			);
+		let host = make();
+		for (const observed of ["status", "heartbeat", "replay"] as const) {
+			const scope = { tenant: "alpha", host: observed, principal: "owner" };
+			const plan = host.review(scope, "enroll", sample, sample);
+			const lease = host.change(scope, plan, sample, sample);
+			if (!lease) throw new Error("Missing enrollment");
+			now = lease.expiresMs - 10000;
+			host.heartbeat(scope, lease);
+			now = lease.expiresMs;
+			if (observed === "heartbeat")
+				expect(() => host.heartbeat(scope, lease)).toThrow(/Stale/);
+			if (observed === "status")
+				expect(host.status(scope).automation).toBe("unavailable");
+			if (observed === "replay")
+				expect(() => host.change(scope, plan, sample, sample)).toThrow(
+					/Expired/,
+				);
+			db.close();
+			db = openSqlite(file);
+			host = make();
+			now -= 5000;
+			expect(host.status(scope).automation).toBe("unavailable");
+			expect(() => host.heartbeat(scope, lease)).toThrow(/Stale/);
+			expect(() => host.change(scope, plan, sample, sample)).toThrow(/Expired/);
+			const renewal = host.review(scope, "reconnect", sample, sample);
+			const newer = host.change(scope, renewal, sample, sample);
+			if (!newer) throw new Error("Missing renewed lease");
+			expect(newer.generation).toBe(lease.generation + 1);
+			expect(() => host.heartbeat(scope, lease)).toThrow(/Stale/);
+			host.heartbeat(scope, newer);
+			expect(host.status(scope).automation).toBe("available");
+		}
+	} finally {
+		db.close();
+		rmSync(directory, { recursive: true, force: true });
+	}
+});

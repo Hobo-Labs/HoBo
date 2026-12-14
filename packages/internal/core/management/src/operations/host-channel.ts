@@ -20,6 +20,8 @@ const path = "/v1/hosts/heartbeat";
 const mime = "application/x-protobuf";
 const limit = 1024;
 
+export class HostRefusal extends Error {}
+
 function secure(credentials: Credentials) {
 	return {
 		key: credentials.key,
@@ -83,7 +85,12 @@ export function heartbeatEndpoint(
 					actor.host !== lease.host
 				)
 					return deny();
-				accept(actor, lease);
+				try {
+					accept(actor, lease);
+				} catch (error) {
+					if (error instanceof HostRefusal) return deny();
+					return res.writeHead(503).end();
+				}
 				return res.writeHead(204).end();
 			} catch {
 				return deny();

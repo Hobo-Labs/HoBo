@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
 import { hostPact } from "../contracts/pacts/host-heartbeat.pact.mts";
 import { HostController, inspectLocalHost } from "../dist/operations.js";
@@ -45,7 +46,10 @@ const cert = credentials("controller"),
 	peer = credentials("host");
 const client = { ...peer, ca: cert.cert },
 	server = { ...cert, ca: peer.cert };
-const db = openSqlite(":memory:");
+const folder = mkdtempSync(join(tmpdir(), "host-contention-"));
+const path = join(folder, "host.db");
+const db = openSqlite(path);
+db.exec("PRAGMA busy_timeout=0");
 const scope = { principal: "operator", tenant: "test", host: "owned" };
 let approved = "",
 	clock = Date.now(),
@@ -73,6 +77,10 @@ try {
 	const { port } = Object(address);
 	assert(Number.isSafeInteger(port));
 	const url = new URL(`https://127.0.0.1:${port}`);
+	const denied = Reflect.construct(HostController, [db, async () => false]);
+	const plan = controller.review(scope, "enroll", sample, sample);
+	assert.throws(() => denied.change(scope, plan, sample, sample), /approval/);
+	assert.equal(controller.status(scope).state, "absent");
 	const first = act("enroll");
 	assert.ok(first);
 	const observations: number[] = [];
@@ -86,6 +94,16 @@ try {
 	assert.equal(controller.status(scope).automation, "unavailable");
 	assert.equal(await beat(client, url, first), "accepted");
 	const last = controller.status(scope).lastSeen;
+	const writer = openSqlite(path);
+	try {
+		writer.exec("BEGIN IMMEDIATE");
+		assert.equal(await beat(client, url, first), "unavailable");
+		assert.equal(controller.status(scope).lastSeen, last);
+		writer.exec("ROLLBACK");
+	} finally {
+		writer.close();
+	}
+	assert.equal(await beat(client, url, first), "accepted");
 	clock += 31000;
 	for (const key of ["tenant", "principal", "host"] as const) {
 		mapped = { ...scope, [key]: "different" };
@@ -146,6 +164,7 @@ try {
 	endpoint.closeAllConnections();
 	if (endpoint.listening) endpoint.close();
 	db.close();
+	rmSync(folder, { recursive: true, force: true });
 }
 const program = readFileSync(
 	new URL("./host-lease.smt2", import.meta.url),
@@ -160,12 +179,17 @@ function results(input: string) {
 		.trim()
 		.split(/\s+/u);
 	assert.equal(witness, "sat");
-	assert.equal(checks.length, 8);
+	assert.equal(checks.length, 10);
 	assert(checks.every((outcome) => ["sat", "unsat"].includes(outcome)));
 	return checks;
 }
 assert(results(program).every((r) => r === "unsat"));
 const changes = [
+	["(or retired (>= observed expires))", "retired"],
+	["(or retired (>= observed expires))", "(>= observed expires)"],
+	["(and sameLease (not latched)", "(and true (not latched)"],
+	["(= authority 1)", "(not (= authority 0))"],
+	["(ite busy 503", "(ite busy 403"],
 	["(not refused)", "true"],
 	["(not stopped)", "true"],
 	["(> left 0)", "true"],
@@ -191,5 +215,5 @@ for (const [guard, mutation] of changes) {
 	assert(results(program.replace(guard, mutation)).includes("sat"), guard);
 }
 console.log(
-	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Eight obligations and twenty faults checked.",
+	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Ten obligations and twenty-five faults checked. Denied async approval and retried after a writer lock.",
 );

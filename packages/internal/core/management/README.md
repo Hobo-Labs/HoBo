@@ -130,7 +130,7 @@ with OpenSSL 3 and Z3 installed. This manual drill issues ephemeral credentials
 in memory, binds only to loopback, checks three incorrect identities, a trust
 failure, a controller disconnect, reconnection and revocation. It closes the
 server and in-memory database. The host proof requires a reachable example,
-eight unsatisfiable violations and twenty distinct mutations with counterexamples.
+ten unsatisfiable violations and twenty-five distinct mutations with counterexamples.
 The solver assumes authenticated identity and correct digest comparison.
 The loopback test checks the actual TLS integration separately.
 
@@ -138,7 +138,7 @@ The generated operations CUE parser checks host samples and lease fields.
 Protobuf carries the persisted lease. Replaying an identical approved change
 returns the same generation while a new decision checks the current revision
 under a SQLite write lock. Run `z3 model/host-lease.smt2` for one satisfiable
-witness and eight unsatisfiable violations of generation fencing, heartbeat,
+witness and ten unsatisfiable violations of generation fencing, heartbeat,
 approval, retry and replay rules over integers. The model assumes trusted identity
 and digest comparison. The database restart test exercises the actual code.
 The Station HTTP Pact is unchanged. Managed remote host support requires a
@@ -181,3 +181,18 @@ supply the identities. `node model/check-incidents.mts` checks a success witness
 three unsatisfiable claims covering freshness and scope, retention and
 monotone ordinals, and cursor gaps. Seven changes to the model must each produce a counterexample. The API must authenticate every read,
 including exports. No probe, notification or refresh authorizes a deployment.
+
+
+The authorization callback must return the boolean `true` synchronously.
+A Promise cannot grant authority. The controller stores observed expiry
+in the matching lease row before processing a replay. Expiry clears the
+last contact and prevents an earlier wall clock or a controller restart
+from restoring that generation. A new owner-approved generation can
+connect. The same database schema retains this state across restarts.
+
+A rejected certificate, invalid request or stale lease grants no contact.
+An unavailable database returns HTTP 503 and the host backs off within
+the lease. The channel drill uses two independent connections to exercise
+the blocked writer and retry, then removes the private database. The clock
+model assumes durable SQLite writes and represents only literal approval
+as 1. Other authority values deny access.

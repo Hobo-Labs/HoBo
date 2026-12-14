@@ -9,6 +9,8 @@ export const hostPact = {
 	},
 	interactions: [
 		{ state: "enrolled host with authorized certificate", status: 204 },
+		{ state: "temporarily unavailable writer", status: 503 },
+		{ state: "same generation after writer released", status: 204 },
 		{ state: "different tenant", status: 403 },
 		{ state: "different principal", status: 403 },
 		{ state: "different host", status: 403 },
