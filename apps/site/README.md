@@ -150,6 +150,14 @@ exercise all 256 combinations of identity, placement and policy guards across
 the two supported trials. The page and the manifest must reference the same guest
 source digest. If they differ, rebuild the site and its browser runtime together.
 
+Run `pnpm -C apps/site typecheck` for TypeScript and Astro. Run
+`pnpm -C apps/site test` to check generated Protobuf definitions, vet
+CUE and exercise the WIT contract. The consumer tests in
+`src/lib/examples/runtime/browser-station.test.ts` invoke the greeting
+and task guests and check their status codes and response bodies. The
+rendered test waits for the failed download message before pressing Enter
+because two consecutive failures can both display **Try again**.
+
 ## Working on the site
 
 Site tests load native app modules and may compile TypeScript. Their bounded

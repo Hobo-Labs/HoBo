@@ -151,6 +151,9 @@ async function verifyTrials(browser: Browser, width: number) {
 		times: 1,
 	});
 	await launch.press("Enter");
+	await list
+		.getByText("The app couldn’t start. Check your connection and try again.")
+		.waitFor();
 	await list.getByRole("button", { name: "Try again" }).waitFor();
 	check(
 		"trial: missing WebAssembly keeps focus on retry",
