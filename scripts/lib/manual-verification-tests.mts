@@ -11,6 +11,7 @@ const harnessScriptNames = new Set([
 	"ci-runner-image-contract",
 	"ci-trace-action",
 	"dependent-tests",
+	"deps-image-scope",
 	"dev-env-bootstrap",
 	"draft-pull-request-workflows",
 	"fleet-signoff",
