@@ -1,6 +1,13 @@
 # HoBo
 
-> HoBo is an AI-native meta-cloud (pre-release): pack a Bindle once, place it in a Camp that passes your policies, and continuous migration keeps looking for a cheaper valid home. Agents are first-class principals with scoped credentials and an MCP surface with CLI parity.
+> HoBo is a pre-release platform for running apps and evaluating placement. Check support and get approval before a live deployment or move. A lower price or automatic migration is never guaranteed.
+
+## Choose where to run an app
+
+- Browser trial — open [Examples](https://hobo-labs.github.io/HoBo/examples/) with JavaScript and WebAssembly. In the deployment console keep Local only, deploy stations, then deploy Hello World. Check the greeting in Preview. No cloud account or bill. Closing the tab stops execution, though browser settings may persist. If WebAssembly is unavailable, use the source tutorial.
+- Local development — follow [Getting started](https://hobo-labs.github.io/HoBo/guide/getting-started/) with the source prerequisites below. The workstation runs both services. Verify howdy, Bo with `?name=Bo`. Use `--port 4100` on conflict. Closing the tab leaves the process running. Ctrl+C stops it and keeps source files. No provider bill.
+- Own server — after source setup on a machine you administer, run `pnpm --filter @hobo/example-self-host-yard test`. The operator pays for the machine. Keep the session open for the controller’s restart and local history tests. The provider is simulated. Temporary data is cleaned up on exit and no public service remains.
+- Managed hosting — HoBo is not accepting hosted tenants. Check [provider support](https://hobo-labs.github.io/HoBo/guide/status/#what-runs-today), account permissions and budget. Stay local if any are missing. Default `up` simulates infrastructure. For an approved live path the controller requests provider changes. Verify the provider URL. The account owner can be billed after disconnect. Remove the deployment and check retained resources to stop charges.
 
 ## Run HoBo from source
 
@@ -22,7 +29,7 @@ The full docs dump is at https://hobo-labs.github.io/HoBo/llms-full.txt.
 
 ## Guide
 
-- [What is HoBo?](https://hobo-labs.github.io/HoBo/guide/)
+- [Where to run your app](https://hobo-labs.github.io/HoBo/guide/)
 - [Getting started](https://hobo-labs.github.io/HoBo/guide/getting-started/)
 - [Core concepts](https://hobo-labs.github.io/HoBo/guide/concepts/)
 - [The hobo CLI](https://hobo-labs.github.io/HoBo/guide/cli/)
