@@ -22,6 +22,7 @@ import type {
 	Principal,
 	ResourceGrant,
 } from "./_generated/cue/sdk/types.js";
+import { grantWindow } from "./grant-window.js";
 import type { OperatorExecutionContext } from "./waiver-chaos-execution.js";
 
 export type AccessScope = Readonly<
@@ -113,8 +114,22 @@ export function accessBoundary(options: AccessContext) {
 			!scopes.has(`resource.${action}`)
 		)
 			return false;
+		let failed = false;
 		const { decision } = evaluatePolicyPack({
-			pack: policyPack,
+			pack: {
+				...policyPack,
+				rules: policyPack.rules.map((rule) => ({
+					...rule,
+					when: (request) => {
+						try {
+							return rule.when(request);
+						} catch {
+							failed = true;
+							return false;
+						}
+					},
+				})),
+			},
 			request: {
 				subject: { kind: who.kind, id: who.id, roles: [role] },
 				action: `resource.${action}`,
@@ -123,7 +138,12 @@ export function accessBoundary(options: AccessContext) {
 				context: { ...scope },
 			},
 		});
-		return decision.effect === "allow" && decision.obligations.length === 0;
+		return (
+			!failed &&
+			decision.effect === "allow" &&
+			decision.obligations.length === 0 &&
+			decision.violations.length === 0
+		);
 	};
 	const requireOwner = (action: string) => {
 		if (!owner || !policy(actor, "owner", action)) throw new AccessDenied();
@@ -181,9 +201,12 @@ export function accessBoundary(options: AccessContext) {
 			}
 		}
 		const live = (grant: ResourceGrant, time: number) =>
-			!revoked.has(grant.grantId) &&
-			time >= grant.issuedAtMs &&
-			time < grant.expiresAtMs;
+			grantWindow(
+				grant.issuedAtMs,
+				grant.expiresAtMs,
+				time,
+				revoked.has(grant.grantId),
+			);
 		function authorize(request: Permission) {
 			const action = parsePermission(request);
 			if (owner && policy(actor, "owner", action))
@@ -276,7 +299,7 @@ export function resourceAccess(options: AccessContext) {
 			if (grant.issuedAtMs >= expiresAtMs) throw new AccessDenied();
 			await state.append(
 				"resource.Invited",
-				toJson(ResourceGrantSchema, grant),
+				toJson(ResourceGrantSchema, grant, { alwaysEmitImplicit: true }),
 			);
 			return { grantId };
 		},

@@ -4,6 +4,8 @@ export type Identifier = string
 export type Digest = string
 export type EpochMs = number
 export type Permission = ("read" | "deploy" | "configure" | "restore" | "export" | "delete")
+export type OperationAction = ("retry" | "promote" | "restore" | "cleanup" | "renew-certificate" | "expand-volume" | "refresh-binding")
+export type ObservedCondition = ("healthy" | "health-failed" | "certificate-expired" | "volume-full" | "credential-stale" | "unknown")
 
 export interface CueDefinitions {
 WaiverDeclaration?: WaiverDeclaration
@@ -30,6 +32,21 @@ Permission?: Permission
 Invitation?: Invitation
 ResourceGrant?: ResourceGrant
 GrantReference?: GrantReference
+OperationAction?: OperationAction
+ObservedCondition?: ObservedCondition
+DeploymentObservation?: DeploymentObservation
+OperationRequest?: OperationRequest
+OperationPlan?: OperationPlan
+OperationReference?: OperationReference
+OperationApproval?: OperationApproval
+OperationCompletion?: OperationCompletion
+ResourceQuery?: ResourceQuery
+ResourceProposal?: ResourceProposal
+ResourceDecision?: ResourceDecision
+ResourceExecution?: ResourceExecution
+ResourceInvitation?: ResourceInvitation
+ResourceSharing?: ResourceSharing
+ResourceAcceptance?: ResourceAcceptance
 }
 export interface WaiverDeclaration {
 approver: string
@@ -172,4 +189,65 @@ role: ("viewer" | "operator" | "automation")
 }
 export interface GrantReference {
 grantId: Digest
+}
+export interface DeploymentObservation {
+condition: ObservedCondition
+evidenceRef: Identifier
+observedAtMs: EpochMs
+revision: Identifier
+rollbackRef: Identifier
+}
+export interface OperationRequest {
+action: OperationAction
+budgetMicros: number
+expiresAtMs: EpochMs
+target: Identifier
+}
+export interface OperationPlan {
+authorization: Digest
+before: DeploymentObservation
+executor: Principal
+operationId: Digest
+request: OperationRequest
+scope: ResourceScope
+}
+export interface OperationReference {
+operationId: Digest
+}
+export interface OperationApproval {
+approvalDigest: Digest
+plan: OperationPlan
+}
+export interface OperationCompletion {
+evidenceRef: Identifier
+operationId: Digest
+verified: boolean
+}
+export interface ResourceQuery {
+intent: ("status" | "diagnose" | "audit")
+}
+export interface ResourceProposal {
+intent?: "propose"
+request: OperationRequest
+}
+export interface ResourceDecision {
+approval: OperationApproval
+intent?: "approve"
+}
+export interface ResourceExecution {
+intent: ("execute" | "cancel" | "inspect")
+operationId: Digest
+}
+export interface ResourceInvitation {
+intent?: "preview"
+invitation: Invitation
+}
+export interface ResourceSharing {
+grantId: Digest
+intent?: "invite"
+invitation: Invitation
+}
+export interface ResourceAcceptance {
+grantId: Digest
+intent: ("accept" | "revoke")
 }

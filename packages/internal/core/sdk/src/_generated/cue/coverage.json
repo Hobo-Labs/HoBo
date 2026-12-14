@@ -1,6 +1,6 @@
 {
-  "supported": 24,
-  "total": 27,
+  "supported": 39,
+  "total": 42,
   "definitions": [
     {
       "name": "WaiverDeclaration",
@@ -137,55 +137,145 @@
     {
       "name": "Identifier",
       "file": "sdk.cue",
-      "line": 146,
+      "line": 147,
       "supported": true
     },
     {
       "name": "Digest",
       "file": "sdk.cue",
-      "line": 147,
+      "line": 148,
       "supported": true
     },
     {
       "name": "EpochMs",
       "file": "sdk.cue",
-      "line": 148,
+      "line": 149,
       "supported": true
     },
     {
       "name": "ResourceScope",
       "file": "sdk.cue",
-      "line": 149,
+      "line": 150,
       "supported": true
     },
     {
       "name": "Principal",
       "file": "sdk.cue",
-      "line": 155,
+      "line": 156,
       "supported": true
     },
     {
       "name": "Permission",
       "file": "sdk.cue",
-      "line": 159,
+      "line": 160,
       "supported": true
     },
     {
       "name": "Invitation",
       "file": "sdk.cue",
-      "line": 160,
+      "line": 161,
       "supported": true
     },
     {
       "name": "ResourceGrant",
       "file": "sdk.cue",
-      "line": 167,
+      "line": 168,
       "supported": true
     },
     {
       "name": "GrantReference",
       "file": "sdk.cue",
-      "line": 175,
+      "line": 176,
+      "supported": true
+    },
+    {
+      "name": "OperationAction",
+      "file": "sdk.cue",
+      "line": 180,
+      "supported": true
+    },
+    {
+      "name": "ObservedCondition",
+      "file": "sdk.cue",
+      "line": 181,
+      "supported": true
+    },
+    {
+      "name": "DeploymentObservation",
+      "file": "sdk.cue",
+      "line": 182,
+      "supported": true
+    },
+    {
+      "name": "OperationRequest",
+      "file": "sdk.cue",
+      "line": 189,
+      "supported": true
+    },
+    {
+      "name": "OperationPlan",
+      "file": "sdk.cue",
+      "line": 195,
+      "supported": true
+    },
+    {
+      "name": "OperationReference",
+      "file": "sdk.cue",
+      "line": 203,
+      "supported": true
+    },
+    {
+      "name": "OperationApproval",
+      "file": "sdk.cue",
+      "line": 204,
+      "supported": true
+    },
+    {
+      "name": "OperationCompletion",
+      "file": "sdk.cue",
+      "line": 205,
+      "supported": true
+    },
+    {
+      "name": "ResourceQuery",
+      "file": "sdk.cue",
+      "line": 210,
+      "supported": true
+    },
+    {
+      "name": "ResourceProposal",
+      "file": "sdk.cue",
+      "line": 213,
+      "supported": true
+    },
+    {
+      "name": "ResourceDecision",
+      "file": "sdk.cue",
+      "line": 217,
+      "supported": true
+    },
+    {
+      "name": "ResourceExecution",
+      "file": "sdk.cue",
+      "line": 221,
+      "supported": true
+    },
+    {
+      "name": "ResourceInvitation",
+      "file": "sdk.cue",
+      "line": 225,
+      "supported": true
+    },
+    {
+      "name": "ResourceSharing",
+      "file": "sdk.cue",
+      "line": 229,
+      "supported": true
+    },
+    {
+      "name": "ResourceAcceptance",
+      "file": "sdk.cue",
+      "line": 230,
       "supported": true
     }
   ]

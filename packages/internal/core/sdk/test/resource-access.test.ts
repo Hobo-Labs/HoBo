@@ -178,3 +178,36 @@ it("checks expiry and revocation across clients and rejects stale preview replay
 		expect(await owner.audit()).toMatchObject([{ grantId, status: "revoked" }]);
 	});
 });
+
+it("records the invitation contract as a SQLite fact", async () => {
+	await withOwner(async (ctx) => {
+		const access = resourceAccess(ctx);
+		const { grantId } = await access.preview(viewer);
+		await access.invite(viewer, grantId);
+		const { accessBoundary } = await import("../src/resource-access.js");
+		const { events } = await accessBoundary(ctx).read();
+		const { default: pact } = await import(
+			"../contracts/pacts/sdk-resource-invitations.pact.json"
+		);
+		expect(events).toHaveLength(1);
+		expect(events[0]).toMatchObject(pact.messages[0].contents);
+		expect(JSON.stringify(events)).not.toContain(viewer.purpose);
+		const broken = resourceAccess({
+			...ctx,
+			policyPack: {
+				id: "broken",
+				version: "1",
+				rules: [
+					{
+						id: "deny",
+						when: () => {
+							throw new Error("unavailable");
+						},
+						decide: () => ({ effect: "deny", reason: "blocked" }),
+					},
+				],
+			},
+		});
+		await expect(broken.authorize("deploy")).rejects.toThrow(AccessDenied);
+	});
+});

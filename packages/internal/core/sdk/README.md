@@ -204,3 +204,64 @@ resource.Revoked facts per exact scope on each request. Concurrent updates
 compare the stream sequence. The protobuf grant uses the CUE parser generated
 from `sdk.cue` at replay. `test/resource-access.test.ts` exercises the
 consumer and durable SQLite provider with negative and cross-client cases.
+
+Run `node --import ./scripts/lib/ts-loader.mts packages/internal/core/sdk/proof/check.mts`
+at the repository root. Z3 proves the same grant-window predicate used by
+the authorizer accepts exactly the non-revoked interval from issuance
+through the instant before expiry for arbitrary integer times. A mutation
+that ignores revocation must have a counterexample. Authentication, clock
+accuracy and store durability remain host assumptions. The invitation Pact
+is replayed against the SQLite event in the focused suite.
+
+## Operate a deployment
+
+Construct `resourceCommands(host)` in the trusted host for each authenticated
+caller. Resolve the owner and the exact deployment scope on the server.
+All callers for a deployment share a durable event store with atomic
+expected-sequence writes. Pass the effective actor scopes for restricted
+sessions. Never derive a host, grant, owner or policy from command JSON.
+The same function is the SDK client and the command handler for the other
+transports. Its input is closed JSON. For example, a reader sends
+`{"intent":"diagnose"}` to see a verified fact and proposed next step.
+An unknown incident returns a redacted escalation containing the scope,
+revision and evidence reference. Use opaque identifiers, never raw logs,
+credentials, signed URLs or provider error text, in the observation.
+
+1. Read `status` or `diagnose`. The host's observation must remain stable
+   for a given probe, including its timestamp. A new probe invalidates
+   outstanding plans. Observations and approvals have a five-minute horizon.
+2. Send `{"intent":"propose","request":{"action":"retry","target":"v1","budgetMicros":0,"expiresAtMs":1893456000000}}`
+   with a current expiry in Unix milliseconds. Retry, renew-certificate,
+   expand-volume and refresh-binding require the corresponding verified
+   incident and its revision. Promote needs a different target. Restore
+   requires the rollback reference. Cleanup targets the current revision.
+3. Review the outcome, executor, maximum charge, expiry, rollback pointer
+   and digest with the owner. For a read-only requester the planned executor
+   is the owner. Forward the returned approval object unchanged to the owner.
+   The owner sends `{intent:"approve",approval}` in their own session. Sending
+   a digest alone grants nothing. The owner may cancel before execution.
+4. The named executor sends `{intent:"execute",operationId}`. Use
+   `{intent:"inspect",operationId}` for the audit sequence and result.
+   A durable claim precedes dispatch. A concurrent delivery can observe
+   `started`. After a crash, reconcile that state with the provider using
+   the operation ID before planning a new change. Replaying a claim never
+   invokes the effect again.
+
+Register only supported drivers. Each supplies a side-effect-free upper
+bound in the deployment billing currency's millionths, an execution
+function and an independent postcondition. A driver must pin the resource
+and revision, enforce the budget and expiry at the provider, and use the
+operation ID as the idempotency key. The service checks the bound at
+proposal, approval and execution. After an attempt the host must take a
+new probe. Recovery requires a new healthy fact and a satisfied postcondition.
+For cleanup the probe must establish the health of the retained deployment
+or environment and the driver must verify removal of the target. Keep
+irreversible operations disabled when their safety conditions cannot be
+verified. A missing driver returns `unsupported`.
+
+The proof command also checks the approval claim model and a mutation
+that omits compare-and-swap. The model assumes a linearizable append with
+strictly increasing sequence and a single approved snapshot for an ID.
+SQLite tests separately exercise concurrency, revocation, edited arguments,
+probe failure and replay. Provider behavior and identity verification are
+outside that proof.

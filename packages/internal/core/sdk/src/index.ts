@@ -85,6 +85,12 @@ export {
 	resourceAccess,
 } from "./resource-access.js";
 export {
+	type DeploymentFact,
+	type DeploymentOperation,
+	type ResourceCommandHost,
+	resourceCommands,
+} from "./resource-commands.js";
+export {
 	executeRunbook,
 	type RunbookAction,
 	type RunbookDiagnosis,
