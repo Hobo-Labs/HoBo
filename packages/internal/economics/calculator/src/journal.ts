@@ -8,15 +8,13 @@ import type {
 } from "./_generated/cue/data_models/types.js";
 import {
 	compareDecimal as cmp,
-	convertedCash,
 	type Decimal,
 	formatDecimal as fmt,
 	multiplyDecimal as mul,
-	negateDecimal,
 	DECIMAL_ZERO as zero,
 } from "./decimal.js";
 import { accrue, active, amounts } from "./funding.js";
-import { adjust, initial, interpret, settled } from "./interpreter.js";
+import { adjust, initial, interpret, lower, settled } from "./interpreter.js";
 import { rebateDue, validAt } from "./kernel.js";
 import { bounded, quantize } from "./measurement.js";
 import { amount, incrementalRate } from "./rates.js";
@@ -168,23 +166,22 @@ export function journal(plan: CommercialPlan, currency: string) {
 	function post(rule: string, posting: Posting) {
 		const { account, exchange, lifetime } = posting;
 		const assessed = value(posting.value);
-		const reverse =
-			posting.kind === "charge" &&
-			rebateDue(assessed.delta, assessed.amount.coefficient);
-		const kind = reverse ? "refund" : posting.kind;
-		const quantity = reverse ? negateDecimal(assessed.amount) : assessed.amount;
-		if (quantity.coefficient < 0n && kind !== "set")
+		const source = posting.currency ?? currency;
+		const resolved = lower(
+			posting.kind,
+			rebateDue(assessed.delta, assessed.amount.coefficient),
+			assessed.amount,
+			lifetime !== undefined,
+			posting.currency !== undefined,
+			source !== currency,
+			exchange !== undefined,
+			read(exchange ?? "1"),
+		);
+		if (!resolved.valid)
 			throw new RangeError(
-				"negative posting requires an explicit reverse flow",
+				"invalid posting direction, lifetime or currency exchange",
 			);
-		if (kind !== "credit" && lifetime !== undefined)
-			throw new RangeError("only credits can expire");
-		if (
-			kind !== "charge" &&
-			kind !== "refund" &&
-			(exchange !== undefined || posting.currency !== undefined)
-		)
-			throw new RangeError("exchange requires a cash posting");
+		const { action: kind, magnitude: quantity } = resolved;
 		const entry = { at, rule, account, kind, amount: fmt(quantity) };
 		if (kind === "set") apply(kind, account, quantity);
 		else if (kind === "credit") {
@@ -209,13 +206,8 @@ export function journal(plan: CommercialPlan, currency: string) {
 			}
 			if (!settled(state)) return false;
 		} else {
-			const source = posting.currency ?? currency;
-			if ((source !== currency) !== (exchange !== undefined))
-				throw new RangeError("require exchange exactly for foreign currency");
-			const fx = read(exchange ?? "1");
-			if (fx.coefficient <= 0n) throw new RangeError("invalid FX rate");
-			const cash = bounded(convertedCash(quantity, fx, kind));
-			apply(kind, account, kind === "refund" ? negateDecimal(cash) : cash);
+			const cash = bounded(resolved.converted);
+			apply(kind, account, resolved.units);
 			bounded(state.total);
 			bounded(state.subtotal);
 			entries.push({ ...entry, currency: source, converted: fmt(cash) });
