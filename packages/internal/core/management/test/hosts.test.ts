@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
 import { expect, it } from "vitest";
+import { runHeartbeat } from "../src/operations/host-channel.js";
 import {
 	assessHost,
 	HostController,
@@ -99,4 +100,53 @@ it("reopens the controller without reviving revoked host leases or touching app 
 		db.close();
 		rmSync(folder, { recursive: true, force: true });
 	}
+});
+
+it("backs off while offline, resets on contact and stops on revocation, cancellation or expiry", async () => {
+	const wait: number[] = [];
+	const signal = new AbortController();
+	const results = [
+		"unavailable",
+		"unavailable",
+		"unavailable",
+		"unavailable",
+		"unavailable",
+		"unavailable",
+		"accepted",
+		"unavailable",
+		"refused",
+	] as const;
+	let i = 0;
+	const expires = Date.now() + 120_000;
+	const end = await runHeartbeat(
+		expires,
+		signal.signal,
+		async () => results[i++] ?? "refused",
+		async (ms) => {
+			wait.push(ms);
+		},
+	);
+	expect(end).toBe("refused");
+	expect(wait).toEqual([1000, 2000, 4000, 8000, 15000, 15000, 15000, 1000]);
+	expect(i).toBe(results.length);
+	const unexpected = async () => {
+		throw new Error("Unexpected heartbeat");
+	};
+	expect(await runHeartbeat(Date.now(), signal.signal, unexpected)).toBe(
+		"expired",
+	);
+	expect(
+		await runHeartbeat(
+			expires,
+			signal.signal,
+			async () => {
+				signal.abort();
+				return "unavailable";
+			},
+			unexpected,
+		),
+	).toBe("stopped");
+	expect(await runHeartbeat(expires, signal.signal, unexpected)).toBe(
+		"stopped",
+	);
 });

@@ -1,5 +1,6 @@
 import type { X509Certificate } from "node:crypto";
 import { createServer, request } from "node:https";
+import { setTimeout as delay } from "node:timers/promises";
 import { TLSSocket } from "node:tls";
 import { create, toBinary } from "@bufbuild/protobuf";
 import {
@@ -143,4 +144,51 @@ export async function sendHeartbeat(
 		req.on("error", () => resolve("unavailable"));
 		req.end(frame);
 	});
+}
+
+export const lifetime = 300_000;
+
+export async function runHeartbeat(
+	expires: number,
+	stop: AbortSignal,
+	send: (signal: AbortSignal) => ReturnType<typeof sendHeartbeat>,
+	pause = (ms: number) => delay(ms, undefined, { signal: stop }),
+) {
+	const start = Date.now();
+	const until = performance.now() + Math.min(lifetime, expires - start);
+	const remaining = () =>
+		Math.min(expires - Date.now(), Math.ceil(until - performance.now()));
+	let retry = 1000;
+	while (!stop.aborted) {
+		const left = remaining();
+		if (left <= 0 || left > lifetime || Date.now() < start) return "expired";
+		const outcome = await send(
+			AbortSignal.any([stop, AbortSignal.timeout(Math.min(5000, left))]),
+		);
+		if (stop.aborted) break;
+		if (outcome === "refused") return "refused";
+		const normal = outcome === "accepted";
+		const interval = Math.min(remaining(), normal ? 15_000 : retry);
+		if (interval <= 0) return "expired";
+		retry = normal ? 1000 : Math.min(15_000, 2 * retry);
+		try {
+			await pause(interval);
+		} catch (error) {
+			if (!stop.aborted) throw error;
+		}
+	}
+	return "stopped";
+}
+
+export async function maintainHeartbeat(
+	credentials: Credentials,
+	controller: URL,
+	input: ParsedHostLease,
+	stop: AbortSignal,
+) {
+	const target = new URL(controller.href);
+	const lease = parseHostLease({ ...input });
+	return runHeartbeat(lease.expiresMs, stop, (signal) =>
+		sendHeartbeat(credentials, target, lease, signal),
+	);
 }

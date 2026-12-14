@@ -14,7 +14,12 @@ import {
 	HostLeaseSchema,
 	HostSampleSchema,
 } from "../_generated/operations_pb.js";
-import { heartbeatEndpoint, sendHeartbeat } from "./host-channel.js";
+import {
+	heartbeatEndpoint,
+	lifetime,
+	maintainHeartbeat,
+	sendHeartbeat,
+} from "./host-channel.js";
 
 export function inspectLocalHost(directory: string, privateIngress: boolean) {
 	const disk = statfsSync(directory, { bigint: true });
@@ -73,7 +78,6 @@ export function assessHost(
 }
 
 type Scope = Readonly<{ tenant: string; host: string; principal: string }>;
-const lifetime = 300_000;
 type Decision = Readonly<{
 	action: "enroll" | "reconnect" | "revoke";
 	revision: number;
@@ -127,6 +131,7 @@ function decodeHostLease(
 
 export class HostController {
 	static readonly sendHeartbeat = sendHeartbeat;
+	static readonly maintainHeartbeat = maintainHeartbeat;
 	endpoint(
 		credentials: Parameters<typeof heartbeatEndpoint>[0],
 		identify: Parameters<typeof heartbeatEndpoint>[1],

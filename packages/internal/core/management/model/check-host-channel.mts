@@ -110,6 +110,36 @@ try {
 		observations,
 		hostPact.interactions.map((i) => i.status),
 	);
+	clock = Date.now();
+	const renewed = act("enroll");
+	assert.ok(renewed);
+	const stop = new AbortController();
+	const ack = once(endpoint, "request", { signal: AbortSignal.timeout(12000) });
+	const running = HostController.maintainHeartbeat(
+		client,
+		url,
+		renewed,
+		stop.signal,
+	);
+	try {
+		const [, response] = await ack;
+		if (!response.writableFinished)
+			await once(response, "finish", { signal: AbortSignal.timeout(6000) });
+		assert.equal(controller.status(scope).automation, "available");
+	} finally {
+		stop.abort();
+	}
+	assert.equal(await running, "stopped");
+	act("revoke");
+	assert.equal(
+		await HostController.maintainHeartbeat(
+			client,
+			url,
+			renewed,
+			new AbortController().signal,
+		),
+		"refused",
+	);
 	await new Promise<void>((resolve) => endpoint.close(() => resolve()));
 	assert.equal(await beat(client, url, next), "unavailable");
 } finally {
@@ -130,12 +160,19 @@ function results(input: string) {
 		.trim()
 		.split(/\s+/u);
 	assert.equal(witness, "sat");
-	assert.equal(checks.length, 6);
+	assert.equal(checks.length, 8);
 	assert(checks.every((outcome) => ["sat", "unsat"].includes(outcome)));
 	return checks;
 }
 assert(results(program).every((r) => r === "unsat"));
 const changes = [
+	["(not refused)", "true"],
+	["(not stopped)", "true"],
+	["(> left 0)", "true"],
+	["(<= left 300000)", "true"],
+	["(< left waitMs) left", "false left"],
+	["(ite accepted 1000", "(ite accepted 2000"],
+	["15000) 15000 (* 2 retry)", "15000) 30000 (* 2 retry)"],
 	["sameHost (<= issued now)", "true (<= issued now)"],
 	["(<= issued now)", "true"],
 	["(>= seen 0)", "true"],
@@ -154,5 +191,5 @@ for (const [guard, mutation] of changes) {
 	assert(results(program.replace(guard, mutation)).includes("sat"), guard);
 }
 console.log(
-	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Six obligations and thirteen faults checked.",
+	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Eight obligations and twenty faults checked.",
 );

@@ -54,12 +54,15 @@ principal from an authorized registry on every request. Reject revoked
 identities. This endpoint accepts only TLS 1.3 with a trusted peer and a
 bounded Protobuf HostLease, and has no workload command or shell channel.
 
-From the host call
-`HostController.sendHeartbeat(credentials, controllerOrigin, lease, signal)`
-every 15 seconds with an operator-configured HTTPS origin. No inbound
-listener runs on that host. Stop on refusal and obtain a new approval.
-For an unavailable controller retry with bounded backoff within the
-current lease and keep the workload running. Close the controller server
+On the host, await
+`HostController.maintainHeartbeat(credentials, controllerOrigin, lease, stop.signal)`
+with an operator-configured HTTPS origin and an AbortController named `stop`.
+It contacts the controller immediately, then every 15 seconds after success.
+On transport failure it doubles the retry delay from one second up to 15
+seconds. Only one request is in flight. Refusal and expiry end the loop and
+require fresh approval. Call `stop.abort()` on shutdown to cancel the active
+request or timer. This agent never starts or stops the workload. For an
+external scheduler use the single-request `HostController.sendHeartbeat`. Close the controller server
 and retire managed client credentials when the owner revokes access.
 A lease is a generation marker, never a bearer credential. No inbound listener
 is necessary. The controller marks automation unavailable after 30 seconds
@@ -74,7 +77,7 @@ with OpenSSL 3 and Z3 installed. This manual drill issues ephemeral credentials
 in memory, binds only to loopback, checks three incorrect identities, a trust
 failure, a controller disconnect, reconnection and revocation. It closes the
 server and in-memory database. The host proof requires a reachable example,
-six unsatisfiable violations and nine distinct mutations with counterexamples.
+eight unsatisfiable violations and twenty distinct mutations with counterexamples.
 The solver assumes authenticated identity and correct digest comparison.
 The loopback test checks the actual TLS integration separately.
 
@@ -82,8 +85,8 @@ The generated operations CUE parser checks host samples and lease fields.
 Protobuf carries the persisted lease. Replaying an identical approved change
 returns the same generation while a new decision checks the current revision
 under a SQLite write lock. Run `z3 model/host-lease.smt2` for one satisfiable
-witness and six unsatisfiable violations of generation fencing, heartbeat,
-approval and replay rules over integers. The model assumes trusted identity
+witness and eight unsatisfiable violations of generation fencing, heartbeat,
+approval, retry and replay rules over integers. The model assumes trusted identity
 and digest comparison. The database restart test exercises the actual code.
 The Station HTTP Pact is unchanged. Managed remote host support requires a
 verified owner channel and a live removal drill.
@@ -93,6 +96,4 @@ the tenant, host and principal and send a valid heartbeat before automation
 is available. Reconnecting clears any prior heartbeat. The observable
 last-seen value remains absent until contact. A sample before issuance,
 after expiry, or earlier than the previously accepted heartbeat is refused.
-Run `node model/check-host-channel.mts` with the repository SQLite provider
-loaded. It checks the loopback observations and six symbolic obligations
-and requires counterexamples for thirteen weakened guards.
+The loopback drill also stops the host agent during contact and confirms that a revoked lease cannot restart it.
