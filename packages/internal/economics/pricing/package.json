@@ -33,7 +33,8 @@
 		"test:schema": "pnpm --dir ../../../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root packages --filter packages/internal/economics/pricing"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.17.0"
+		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/economics-calculator": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",

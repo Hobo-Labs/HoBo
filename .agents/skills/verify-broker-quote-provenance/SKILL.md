@@ -12,7 +12,7 @@ description: Verify the trusted quote-attestation and conservative liability bou
 ## Covered code
 
 - `packages/internal/economics/broker/src/pricing-authorization.ts` copies and validates quotes, requires `attestQuote`, checks the host's exact liability bound, snapshots billing limits, and requires `trustEstimate: true` for raw estimates.
-- `packages/internal/economics/broker/src/billing-decimal.ts` and `packages/internal/economics/pricing/src/decimal.ts` provide decimal conversion, comparison and conservative numeric output. `packages/internal/economics/broker/src/rejections.ts` catalogs the quote rejection codes.
+- `packages/internal/economics/broker/src/billing-decimal.ts` and `packages/internal/economics/calculator/src/decimal.ts` provide decimal conversion, comparison and conservative numeric output. `packages/internal/economics/broker/src/rejections.ts` catalogs the quote rejection codes.
 - `packages/internal/economics/broker/test/quote-provenance.test.ts` checks a signed request-bound host-attestation example, forged and stale attestations, missing or inadequate bounds, callback exceptions and mutation, and 500 generated quote/liability/cap cases (seed 614515). `pricing-authorization.test.ts` supplies an explicitly trusted test authority and checks the existing quote rules and 300 generated cap cases.
 
 ## Run

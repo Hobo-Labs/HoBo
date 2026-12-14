@@ -1,4 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
+import { difference } from "@hobo/economics-calculator";
 import {
 	type Money,
 	MoneySchema,
@@ -18,8 +19,6 @@ import {
 	DECIMAL_ZERO,
 	parseDecimal as decimalParser,
 	formatDecimal as decimalText,
-	maxDecimal,
-	subtractDecimal,
 } from "./decimal.js";
 import {
 	isBoundedPricingInput,
@@ -104,9 +103,9 @@ function subtractMoney(
 	}
 	const candidateDecimal = scenarioDecimal(candidate.decimal);
 	const baselineDecimal = scenarioDecimal(baseline.decimal);
-	const delta = subtractDecimal(candidateDecimal, baselineDecimal);
+	const delta = difference(candidateDecimal, baselineDecimal, clampAtZero);
 	return create(MoneySchema, {
-		decimal: decimalText(clampAtZero ? maxDecimal(delta, DECIMAL_ZERO) : delta),
+		decimal: decimalText(delta),
 		currency,
 	});
 }

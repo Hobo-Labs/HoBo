@@ -12,7 +12,7 @@ description: Verify exact, deterministic and comparable catalog-price selection 
 ## Covered code
 
 - `packages/internal/economics/broker/src/broker.ts` filters the policy's candidates, validates catalog identities and prices, compares exact decimals, checks the selected snapshot and constructs the placement. `rejections.ts` catalogs the refusal codes.
-- `packages/internal/economics/pricing/src/decimal.ts` parses and compares decimal values. This skill relies on those operations and exercises them through the broker.
+- `packages/internal/economics/calculator/src/decimal.ts` parses and compares decimal values. This skill relies on those operations and exercises them through the broker.
 - `packages/internal/economics/broker/test/catalog-ranking.test.ts` reproduces lost floating-point precision, malformed and negative prices, incomparable units, duplicate identities, locale-dependent ties, changed regions and prices, failed capability checks and pinned-provider behavior. It compares 300 generated high-precision price arrays and their reverse permutations against an integer reference (seed 614519).
 - `quote-admission.test.ts` checks the subsequent host quote and budget admission path, not whole-plan optimization.
 
