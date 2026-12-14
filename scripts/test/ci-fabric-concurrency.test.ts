@@ -151,6 +151,60 @@ describe("Broad verification", () => {
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
 		);
 	});
+	it("separates pricing from emulators on four shards without adding a worker", () => {
+		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
+		const emulators = [
+			"aws-emulator",
+			"cloudflare-workerd",
+			"cloudflare-container",
+		];
+		const shared = [
+			...four,
+			"pricing-gate:1/2",
+			"pricing-gate:0/2",
+			...emulators,
+			"pr-gate-validation",
+		];
+		const groups = validationGroups([...shared, "pr-affected"]);
+		assert.deepEqual(groups.slice(2), [
+			["pricing-gate:1/2"],
+			["pr-affected", ...emulators],
+			["pricing-gate:0/2"],
+			["pr-gate-validation"],
+		]);
+		assert.deepEqual(validationGroups(shared).slice(2), [
+			["pricing-gate:1/2"],
+			[...emulators, "pricing-gate:0/2"],
+			["pr-gate-validation"],
+		]);
+	});
+	it("shares short builds when live databases and impact validation compete for the same worker", () => {
+		const builds = ["pr-offpath", "release-integration:0/1"];
+		const pricing = ["cloudflare-workerd", "pricing-gate:0/2"];
+		const lanes = [
+			...shards,
+			"pricing-gate:1/2",
+			"pr-affected",
+			...pricing,
+			...builds,
+			"pr-gate-validation",
+			"data-live",
+		];
+		const groups = validationGroups(lanes);
+		assert.deepEqual(groups.flat().sort(), [...lanes].sort());
+		assert.equal(groups.length, 8);
+		assert.deepEqual(groups.at(-2), [...pricing, ...builds]);
+		assert.deepEqual(groups.at(-1), ["pr-gate-validation", "data-live"]);
+		for (const absent of [
+			"data-live",
+			"pr-gate-validation",
+			"pricing-gate:1/2",
+			"cloudflare-workerd",
+		]) {
+			const reduced = validationGroups(lanes.filter((id) => id !== absent));
+			for (const build of builds) assert.ok(reduced.at(-1)?.includes(build));
+		}
+	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];
 		const groups = validationGroups(planned);

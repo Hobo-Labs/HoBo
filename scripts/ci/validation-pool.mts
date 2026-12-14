@@ -37,11 +37,25 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	];
 	const sharePricing =
 		broad && pricingPair && emulators.some((lane) => remaining.has(lane));
+	const splitEmulators =
+		sharePricing && workspace.length === 4 && remaining.has("pr-affected");
+	const affected = broad ? ["pr-affected"] : [];
+	if (splitEmulators) affected.push(...emulators);
+	const pricing = splitEmulators ? [] : [...emulators];
+	if (sharePricing) pricing.push("pricing-gate:0/2");
+	if (
+		sharePricing &&
+		workspace.length === 8 &&
+		remaining.has("data-live") &&
+		remaining.has("pr-gate-validation")
+	) {
+		pricing.push("pr-offpath", "release-integration:0/1");
+	}
 	for (const ids of [
 		["pricing-gate:1/2"],
 		sharePricing ? [] : ["pricing-gate:0/2"],
-		broad ? ["pr-affected"] : [],
-		sharePricing ? [...emulators, "pricing-gate:0/2"] : emulators,
+		affected,
+		pricing,
 	]) {
 		const selected = ids.filter((id) => remaining.delete(id));
 		if (selected.length) groups.push(selected);
