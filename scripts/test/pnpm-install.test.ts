@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
 	type InstallSpawner,
+	installWithPluginTools,
 	latestProgress,
 	parseInstallTimeoutSeconds,
 	runPnpmInstall,
@@ -395,5 +396,64 @@ describe("bounded pnpm install", () => {
 			}
 		}
 		assert.doesNotMatch(workflow, /\bpnpm (?:install|i)\b/u);
+	});
+});
+
+describe("cold plugin preparation", () => {
+	const gate = ["pr-gate-validation"];
+	it("starts both operations before either finishes and waits for both", async () => {
+		const calls: string[] = [];
+		const result = installWithPluginTools(
+			gate,
+			() => {
+				calls.push("packages");
+				return Promise.resolve(0);
+			},
+			() => {
+				calls.push("tools");
+				return Promise.reject(new Error("SDK unavailable"));
+			},
+			true,
+		);
+		assert.deepEqual(calls, ["packages", "tools"]);
+		await assert.rejects(result, /SDK unavailable/u);
+	});
+	it("preserves failed frozen installs even if SDK setup also fails", async () => {
+		assert.equal(
+			await installWithPluginTools(
+				gate,
+				async () => 3,
+				async () => {
+					throw new Error("missing");
+				},
+				true,
+			),
+			3,
+		);
+		assert.equal(
+			await installWithPluginTools(
+				gate,
+				async () => 0,
+				async () => {},
+				true,
+			),
+			0,
+		);
+	});
+	it("keeps warm installs and unrelated workers free of SDK setup", async () => {
+		const unused = async () => assert.fail("unexpected SDK setup");
+		assert.equal(
+			await installWithPluginTools(gate, async () => 0, unused, false),
+			0,
+		);
+		assert.equal(
+			await installWithPluginTools(
+				["pricing-gate:0/2"],
+				async () => 0,
+				unused,
+				true,
+			),
+			0,
+		);
 	});
 });
