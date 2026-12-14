@@ -412,3 +412,17 @@ The field check resolves TypeScript property symbols in the independent
 model against the generated schema. It fails when a new field has no
 reference there. This detects missing bindings. Semantic guarantees come
 from the solver obligations and depend on the interpretation of those fields.
+
+### Traversal induction
+
+The configuration checker extracts the emitted cost comparison, sibling
+test, completion test, truncation length and next index. Successor.smt2
+checks the invariant after any prefix. The latest open depth is absent
+exactly when the sum of remaining sibling counts is zero. Advancing at
+that depth consumes one pending subtree and retains the earlier prefix.
+Newly visited levels start at zero and contribute their later siblings.
+This connects the traversal to the pending count in ConfigurationSearch.
+The proof requires a finite deterministic choice tree with positive safe
+widths and an evaluator that calls the chooser synchronously in order.
+The bigint wrapper orders feasible candidates by cost. Other callers of
+minimize must supply their own strict ordering.
