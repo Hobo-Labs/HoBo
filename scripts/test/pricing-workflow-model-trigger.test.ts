@@ -90,6 +90,57 @@ it("builds the broker and its dependencies before the Alchemy integration", () =
 	}
 });
 
+it("runs cold pricing with exact exclusions and gates integration on success", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pricing-cold-"));
+	try {
+		const log = join(dir, "calls");
+		for (const command of ["node", "pnpm"])
+			writeFileSync(
+				join(dir, command),
+				`#!/bin/bash
+printf '%s\\n' "$*" >> "$CALL_LOG"
+if [[ "$*" == *"--validation"* ]]; then exit "$STATUS"; fi
+`,
+				{ mode: 0o755 },
+			);
+		for (const status of [0, 1]) {
+			writeFileSync(log, "");
+			const result = spawnSync("bash", ["scripts/ci/lanes/pricing-gate.sh"], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${dir}:${process.env.PATH}`,
+					LANE_SHARD: "0",
+					LANE_SHARDS: "2",
+					CI_BASE: "",
+					EVENT_NAME: "pull_request",
+					HOBO_CI_BATCH_BUILD: "1",
+					HOBO_PRICING_EXCLUSIONS: "--filter=!@hobo/runtime-core",
+					CALL_LOG: log,
+					STATUS: String(status),
+				},
+			});
+			assert.equal(result.status, status, result.stderr);
+			const calls = readFileSync(log, "utf8").split("\n");
+			const pricing = calls.filter((line) => line.includes("--validation"));
+			assert.equal(pricing.length, 1);
+			assert.ok(pricing[0]?.includes("--filter=@hobo/runtime-rivet"));
+			assert.ok(pricing[0]?.endsWith("--filter=!@hobo/runtime-core"));
+			assert.ok(!calls.some((line) => line.includes("turbo run build")));
+			assert.equal(
+				calls.some((line) => line.includes("iac-alchemy-integration.test.ts")),
+				status === 0,
+			);
+			assert.equal(
+				calls.some((line) => line.includes("wit:check")),
+				status === 0,
+			);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 it("shares the Rivet preparation and fails the pricing lane if a shard fails", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pricing-rivet-workers-"));
 	try {
@@ -1162,11 +1213,18 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		gate.script,
 		/--config=\.\.\/\.\.\/\.\.\/\.\.\/scripts\/ci\/rivet-vitest-shard\.config\.ts/u,
 	);
+	const targets = gate.script.split("targets=(")[1]?.split(")")[0];
+	assert.ok(targets);
+	const validation = gateCommands.find((command) =>
+		command.includes("pricing-check.mts --validation"),
+	);
+	assert.ok(validation?.includes('"${targets[@]}" "${exclusions[@]}"'));
+	assert.ok(gateTest.includes('"${exclusions[@]}" "${targets[@]}"'));
 	const filters = (command: string) =>
 		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
 	assert.deepEqual(
 		new Set([
-			...filters(gateTest),
+			...filters(targets),
 			...filters(gateSuite),
 			"--filter=@hobo/rivet-composition",
 		]),
