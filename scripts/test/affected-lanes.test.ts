@@ -7,7 +7,7 @@ import {
 	mainGateScope,
 	packageLaneGlobs,
 	type ReadRootFile,
-	remainingUnitTests,
+	remainingChecks,
 } from "../ci/affected-lanes.mts";
 import { parseWorkspaceGlobs } from "../lib/workspace-packages.mts";
 
@@ -794,9 +794,17 @@ it("retains unproven unit tasks, browser contexts, different commands and lifecy
 		command,
 		directory,
 	}));
-	const remaining = remainingUnitTests(
+	const remaining = remainingChecks(
 		tasks,
-		new Set(["@hobo/a", "@hobo/b", "@hobo/c", "@hobo/data-wasm-sqlite"]),
+		{
+			rootLint: true,
+			workspaceSuites: new Set([
+				"@hobo/a",
+				"@hobo/b",
+				"@hobo/c",
+				"@hobo/data-wasm-sqlite",
+			]),
+		},
 		(dir) => ({
 			test: dir === "b" ? "vitest run" : command,
 			"test:unit": command,
@@ -807,4 +815,52 @@ it("retains unproven unit tasks, browser contexts, different commands and lifecy
 		remaining,
 		tasks.slice(1).map((t) => t.taskId),
 	);
+});
+
+it("only shares plain package Biome checks with mandatory full PR lint", () => {
+	const command =
+		"node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here";
+	const tasks = [
+		"plain",
+		"hook",
+		"custom",
+		"hasDependency",
+		"manifestMismatch",
+		"unknown",
+	].map((name) => ({
+		task: "lint",
+		taskId: `@hobo/${name}#lint`,
+		command: name === "custom" ? "biome check ." : command,
+		dependencies:
+			name === "unknown"
+				? undefined
+				: name === "hasDependency"
+					? ["@hobo/other#build"]
+					: [],
+		directory: `apps/${name}`,
+	}));
+	const manifest = (dir: string) => ({
+		lint: dir === "apps/manifestMismatch" ? "other" : command,
+		prelint: dir === "apps/hook" ? "prepare" : "",
+	});
+	const covered = { rootLint: true, workspaceSuites: new Set<string>() };
+	assert.deepEqual(remainingChecks(tasks, covered, manifest), [
+		"test:unit",
+		...tasks.slice(1).map((t) => t.taskId),
+	]);
+	assert.deepEqual(
+		remainingChecks(tasks, { ...covered, rootLint: false }, manifest),
+		["test:unit", "lint"],
+	);
+	const bridge = {
+		task: "lint",
+		taskId: "@hobo/bridge#lint",
+		directory: "apps/bridge",
+		command: "<NONEXISTENT>",
+		dependencies: ["@hobo/custom#verify"],
+	};
+	assert.deepEqual(remainingChecks([...tasks, bridge], covered, manifest), [
+		"lint",
+		"test:unit",
+	]);
 });
