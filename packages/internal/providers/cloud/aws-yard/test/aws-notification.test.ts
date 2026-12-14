@@ -5,6 +5,8 @@ import {
 	inspectAwsNotificationPublisher,
 } from "../src/aws-notification.js";
 import { createAwsNotificationWitHost } from "../src/aws-notification-wit.js";
+import { AWS_RUNTIME_DEADLINE_MS } from "../src/aws-runtime-boundary.js";
+import { useDeadlineClockForFreshImports } from "./deadline-clock.js";
 import { localAwsLayer } from "./local-fixture.js";
 
 const grant = {
@@ -224,20 +226,30 @@ describe("AWS SNS notification submissions", () => {
 		expect((await publisher.send(request)).status).toBe("accepted");
 	});
 	it("keeps timed-out transports in capacity until they physically settle", async () => {
+		useDeadlineClockForFreshImports();
+		const { createAwsNotificationPublisher: createPort } = await import(
+			"../src/aws-notification.js"
+		);
+
 		let calls = 0;
 		let release!: () => void;
 		const pending = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const publisher = fixture(async () => {
-			calls++;
-			await pending;
-			return xml();
+		const publisher = createPort({
+			grant,
+			verify: () => true,
+			layer: localAwsLayer(async () => {
+				calls++;
+				await pending;
+				return xml();
+			}),
 		});
 		const submissions = Array.from({ length: 32 }, () =>
 			publisher.send(request),
 		);
 		await vi.waitFor(() => expect(calls).toBe(32));
+		await vi.advanceTimersByTimeAsync(AWS_RUNTIME_DEADLINE_MS);
 		expect(
 			(await Promise.all(submissions)).every(
 				(result) => result.status === "unknown",

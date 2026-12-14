@@ -11,6 +11,9 @@ import {
 	createAwsDynamoKvStore,
 	inspectAwsDynamoKvStore,
 } from "../src/aws-kv.js";
+import { AWS_RUNTIME_DEADLINE_MS } from "../src/aws-runtime-boundary.js";
+import { useDeadlineClockForFreshImports } from "./deadline-clock.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const defineTest = Object.defineProperty;
 const grant: AwsKvGrant = {
@@ -382,26 +385,38 @@ describe("DynamoDB KV runtime", () => {
 	it("keeps timed-out calls charged against capacity until their requests settle", {
 		timeout: 30_000,
 	}, async () => {
+		useDeadlineClockForFreshImports();
+		const { createAwsDynamoKvStore: createPort } = await import(
+			"../src/aws-kv.js"
+		);
+
 		let release: (() => void) | undefined;
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
 		let blocked = true;
-		const f = fixture(async () => {
-			if (blocked) await gate;
-			return new Response("{}", { status: 200 });
+		let started = 0;
+		const store = createPort({
+			grant,
+			verify: () => true,
+			layer: localAwsLayer(async () => {
+				started++;
+				if (blocked) await gate;
+				return new Response("{}", { status: 200 });
+			}),
 		});
 		const calls = [
-			f.store
+			store
 				.set({ key: "key", value: new Uint8Array([1]) })
 				.catch((error) => error),
 			...Array.from({ length: AWS_KV_MAX_IN_FLIGHT - 1 }, () =>
-				f.store.get("key").catch((error) => error),
+				store.get("key").catch((error) => error),
 			),
 		];
-		await vi.waitFor(() => expect(f.calls()).toBe(AWS_KV_MAX_IN_FLIGHT), {
+		await vi.waitFor(() => expect(started).toBe(AWS_KV_MAX_IN_FLIGHT), {
 			timeout: 5000,
 		});
+		await vi.advanceTimersByTimeAsync(AWS_RUNTIME_DEADLINE_MS);
 		const outcomes = await Promise.all(calls);
 		expect(outcomes[0].code).toBe("AWS_KV_MUTATION_OUTCOME_UNKNOWN");
 		expect(
@@ -409,13 +424,13 @@ describe("DynamoDB KV runtime", () => {
 				.slice(1)
 				.every((error) => error.code === "AWS_KV_READ_UNAVAILABLE"),
 		).toBe(true);
-		await expect(f.store.get("key")).rejects.toMatchObject({
+		await expect(store.get("key")).rejects.toMatchObject({
 			code: "AWS_KV_CAPACITY",
 		});
 		blocked = false;
 		release?.();
 		await vi.waitFor(
-			async () => expect(await f.store.get("key")).toBeUndefined(),
+			async () => expect(await store.get("key")).toBeUndefined(),
 			{ timeout: 5000 },
 		);
 	});

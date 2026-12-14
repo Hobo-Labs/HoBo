@@ -29,6 +29,7 @@ import { type AwsKvStore, createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { withAwsDynamoKv } from "../src/aws-kv-mapper.js";
 import { createAwsS3Store } from "../src/aws-s3.js";
 import { withAwsS3 } from "../src/aws-s3-mapper.js";
+import { useDeadlineClockForFreshImports } from "./deadline-clock.js";
 
 const sessionsArn = "arn:aws:dynamodb:us-east-1:000000000000:table/sessions";
 const body = new Uint8Array([4, 5]);
@@ -700,26 +701,39 @@ describe("AWS Bindle HTTP resource bindings", () => {
 	it("keeps timed-out handlers charged against application capacity", {
 		timeout: 30_000,
 	}, async () => {
+		useDeadlineClockForFreshImports();
 		let unblock: (() => void) | undefined;
 		const gate = new Promise<void>((resolve) => {
 			unblock = resolve;
 		});
 		let blocked = true;
-		const f = fixture(() => async () => {
-			if (blocked) await gate;
-			return new Response("ok");
+		const { createAwsBindleApplication: createApp, AWS_HTTP_DEADLINE_MS } =
+			await import("../src/aws-http-runtime.js");
+		const app = createApp({
+			bindle: bindle("shop", (b) => ({
+				web: b
+					.web(() => async () => {
+						if (blocked) await gate;
+						return new Response("ok");
+					})
+					.with(sessionReplay({ enabled: false })),
+			})),
+			applicationName: "web",
+			stores: {},
+			verifyBinding: () => true,
 		});
 		try {
 			const calls = Array.from({ length: AWS_HTTP_MAX_IN_FLIGHT }, () =>
-				f.app.fetch(new Request("https://app.test/")),
+				app.fetch(new Request("https://app.test/")),
 			);
-			expect((await f.app.fetch(new Request("https://app.test/"))).status).toBe(
+			expect((await app.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
 			);
+			await vi.advanceTimersByTimeAsync(AWS_HTTP_DEADLINE_MS);
 			expect(
 				(await Promise.all(calls)).every((response) => response.status === 503),
 			).toBe(true);
-			expect((await f.app.fetch(new Request("https://app.test/"))).status).toBe(
+			expect((await app.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
 			);
 			blocked = false;
@@ -727,7 +741,7 @@ describe("AWS Bindle HTTP resource bindings", () => {
 			await vi.waitFor(
 				async () =>
 					expect(
-						(await f.app.fetch(new Request("https://app.test/"))).status,
+						(await app.fetch(new Request("https://app.test/"))).status,
 					).toBe(200),
 				{ timeout: 5000 },
 			);

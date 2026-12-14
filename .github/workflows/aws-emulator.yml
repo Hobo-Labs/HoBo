@@ -90,7 +90,15 @@ jobs:
           clean: false
       - uses: $/.github/actions/provider-setup
         id: provider
+      - name: Reuse the pinned AWS emulator package
+        if: steps.provider.outputs.skip != 'true' && runner.environment == 'github-hosted' && github.event_name == 'push'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/aws-emulator.deb
+          key: hobo-aws-emulator-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/internal/providers/cloud/aws-yard/test/run-official-aws-emulator.mts') }}
       - name: Run Alchemy AWS simulator and budget routing
+        env:
+          HOBO_AWS_EMULATOR_CACHE: ${{ runner.environment == 'github-hosted' && github.event_name == 'push' && format('{0}/aws-emulator.deb', runner.temp) || '' }}
         if: steps.provider.outputs.skip != 'true'
         run: bash scripts/ci/lanes/aws-emulator.sh
       - uses: $/.github/actions/provider-cache

@@ -107,6 +107,27 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
 			expect(result.status).not.toBe(0);
 			expect(result.stderr).toContain("AWS emulator package digest mismatch");
 			expect(existsSync(marker)).toBe(false);
+			const cached = spawnSync(
+				process.execPath,
+				[
+					fileURLToPath(
+						new URL("./run-official-aws-emulator.mts", import.meta.url),
+					),
+				],
+				{
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: [directory, process.env.PATH ?? ""].join(delimiter),
+						HOBO_AWS_EMULATOR_PACKAGE: "",
+						HOBO_AWS_EMULATOR_CACHE: archive,
+						HOBO_TEST_DOCKER_MARKER: marker,
+					},
+					timeout: 30000,
+				},
+			);
+			expect(cached.stderr).toContain("AWS emulator package digest mismatch");
+			expect(existsSync(marker)).toBe(false);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
