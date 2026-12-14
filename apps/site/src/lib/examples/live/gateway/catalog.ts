@@ -1,0 +1,128 @@
+export const providers = [
+	{
+		tag: "anthropic",
+		name: "Anthropic",
+		endpoint: "https://api.anthropic.com/v1/messages",
+		keys: "https://console.anthropic.com/settings/keys",
+		initial: "claude-haiku-4-5",
+	},
+	{
+		tag: "openai",
+		name: "OpenAI",
+		endpoint: "https://api.openai.com/v1/chat/completions",
+		keys: "https://platform.openai.com/api-keys",
+		initial: "gpt-4.1-mini",
+	},
+	{
+		tag: "openrouter",
+		name: "OpenRouter",
+		endpoint: "https://openrouter.ai/api/v1/chat/completions",
+		keys: "https://openrouter.ai/settings/keys",
+		initial: "google/gemma-4-31b-it:free",
+	},
+	{
+		tag: "vercel",
+		name: "Vercel",
+		endpoint: "https://ai-gateway.vercel.sh/v1/chat/completions",
+		keys: "https://vercel.com/ai-gateway",
+		initial: "meta/llama-3.3-70b",
+	},
+] as const;
+export type Provider = (typeof providers)[number];
+export const outputTokens = 128;
+export type Selection = { tag: string; id: string };
+export type Offer = Selection & {
+	name: string;
+	provider: string;
+	input: string;
+	output: string;
+	canonical?: string;
+};
+export type Policy = { routes: Selection[] };
+export type Question = { prompt: string; preference: "economy" | "quality" };
+export type RequestPolicy = Question & { cents: number; policy?: Policy };
+export type Endpoints = Record<string, { url: string; model: Offer }>;
+export const nativeModels: Offer[] = [
+	{
+		tag: "anthropic",
+		provider: "Anthropic",
+		id: "claude-haiku-4-5",
+		name: "Claude Haiku 4.5",
+		input: "1",
+		output: "5",
+	},
+	{
+		tag: "anthropic",
+		provider: "Anthropic",
+		id: "claude-sonnet-4-6",
+		name: "Claude Sonnet 4.6",
+		input: "3",
+		output: "15",
+	},
+	{
+		tag: "anthropic",
+		provider: "Anthropic",
+		id: "claude-opus-4-6",
+		name: "Claude Opus 4.6",
+		input: "5",
+		output: "25",
+	},
+	{
+		tag: "openai",
+		provider: "OpenAI",
+		id: "gpt-4.1-mini",
+		name: "GPT-4.1 mini",
+		input: "0.4",
+		output: "1.6",
+	},
+	{
+		tag: "openai",
+		provider: "OpenAI",
+		id: "gpt-4.1-nano",
+		name: "GPT-4.1 nano",
+		input: "0.1",
+		output: "0.4",
+	},
+	{
+		tag: "openai",
+		provider: "OpenAI",
+		id: "gpt-4.1",
+		name: "GPT-4.1",
+		input: "2",
+		output: "8",
+	},
+	{
+		tag: "openai",
+		provider: "OpenAI",
+		id: "gpt-4o-mini",
+		name: "GPT-4o mini",
+		input: "0.15",
+		output: "0.6",
+	},
+];
+export const modelId = /^[a-z0-9][a-z0-9._:/-]{0,119}$/iu;
+export function customEndpoint(tag: string, value: string) {
+	if (tag !== "anthropic" && tag !== "openai")
+		throw new Error("Use an official gateway endpoint.");
+	const url = URL.parse(value);
+	if (
+		!url ||
+		url.username ||
+		url.password ||
+		url.search ||
+		url.hash ||
+		(url.protocol !== "https:" &&
+			!(
+				url.protocol === "http:" &&
+				["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+			))
+	)
+		throw new Error(
+			"Use a trusted HTTPS endpoint or a local server. Leave credentials out of the URL.",
+		);
+	const path = tag === "anthropic" ? "/messages" : "/chat/completions";
+	url.pathname = url.pathname.replace(/\/+$/u, "");
+	if (!url.pathname.endsWith(path))
+		url.pathname = (url.pathname === "/" ? "/v1" : url.pathname) + path;
+	return url.href;
+}
