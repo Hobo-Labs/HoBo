@@ -1198,6 +1198,42 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		});
 	});
 
+	it("executes the filtered checks and retains both defaults when evidence fails", () => {
+		withDirectory("hobo-affected-checks-", (directory) => {
+			stub(directory, "git", "exit 0");
+			stub(directory, "pnpm", 'echo "$*"');
+			stub(
+				directory,
+				"node",
+				'if [[ "$*" == *--remaining-checks* ]]; then cat >/dev/null; echo test:unit; exit "$STATUS"; fi; echo --filter=@hobo/ci',
+			);
+			for (const [status, tasks] of [
+				["0", "test:unit"],
+				["1", "lint test:unit"],
+			]) {
+				const run = spawnSync("bash", [laneFile("pr-affected.sh")], {
+					encoding: "utf8",
+					env: {
+						PATH: `${directory}:${process.env.PATH ?? ""}`,
+						STATUS: status,
+						CI_BASE: "valid",
+						EVENT_NAME: "pull_request",
+						HOBO_PR_ROOT_LINT: "1",
+						LANE_TMP: directory,
+						LANE_ARTIFACTS: directory,
+					},
+				});
+				assert.equal(run.status, 0, run.stderr);
+				assert.ok(
+					run.stdout.includes(
+						`turbo run build typecheck ${tasks} test:schema test:contract:consumer --filter=@hobo/ci `,
+					),
+					run.stdout,
+				);
+			}
+		});
+	});
+
 	it("fails the PR package lane if the impact planner fails", () => {
 		withDirectory("hobo-affected-plan-", (directory) => {
 			stub(
@@ -1502,10 +1538,9 @@ describe("merge-group S0 gate set scope", () => {
 
 	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
+		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 		assert.ok(
-			calls.every(
-				(call) => !/assert-ci-contract|ci-runner-image-contract/.test(call),
-			),
+			calls.every((call) => !call.includes("ci-runner-image-contract")),
 		);
 		assert.ok(
 			calls.some((call) =>

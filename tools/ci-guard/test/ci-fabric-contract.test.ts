@@ -1,5 +1,5 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-
 import { createHoboCiFabricContract } from "../src/contract.js";
 import {
 	assertCiFabricContract,
@@ -8,6 +8,7 @@ import {
 	validateCiFabricContract,
 } from "../src/validate.js";
 import type { WorkflowFile } from "../src/workflows.js";
+import { loadLaneFiles, loadWorkflowFiles } from "../src/workflows.js";
 
 const lane = (file: string, content: string): WorkflowFile => ({
 	name: `lanes/${file}`,
@@ -77,6 +78,38 @@ jobs:
 ];
 
 describe("ci-fabric contract", () => {
+	it("keeps the real affected command filtered and fails closed on missing checks", async () => {
+		const files = [
+			...(await loadWorkflowFiles(
+				fileURLToPath(new URL("../../../.github/workflows", import.meta.url)),
+			)),
+			...(await loadLaneFiles(
+				fileURLToPath(new URL("../../../scripts/ci/lanes", import.meta.url)),
+			)),
+		];
+		const contract = createHoboCiFabricContract();
+		assertCiFabricContract(contract, files);
+		for (const missing of [
+			"lint ",
+			"typecheck",
+			'"${checks[@]}"',
+			'"${FILTERS[@]}"',
+			"--remaining-checks",
+		]) {
+			const broken = files.map((file) =>
+				file.name === "lanes/pr-affected.sh"
+					? { ...file, content: file.content.replaceAll(missing, "") }
+					: file,
+			);
+			expect(
+				validateCiFabricContract(contract, broken).violations,
+				missing,
+			).toContainEqual(
+				expect.objectContaining({ code: "workflow.pr-gate.affected" }),
+			);
+		}
+	});
+
 	it("PR CI blocks on the full local gate including unit and conformance checks", () => {
 		const contract = createHoboCiFabricContract();
 		const report = assertCiFabricContract(contract, SAMPLE_WORKFLOWS);
