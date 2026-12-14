@@ -8,6 +8,7 @@ import {
 } from "../ci/pricing-check.mts";
 import {
 	distributionCost,
+	independentPricingGroups,
 	validateReceipt,
 	validationGroups,
 	validationPart,
@@ -60,6 +61,10 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-parts",
 		]);
 		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
+		assert.match(
+			String(route?.if),
+			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
+		);
 		assert.match(
 			String(evidence?.if),
 			/needs.validate-parts.result == 'success'/u,
@@ -310,6 +315,51 @@ describe("Broad verification", () => {
 		assert.throws(() => validationPart(shards, env));
 	});
 
+	it("keeps the collector unless both pricing shards and the gate are independent", () => {
+		const gate = [
+			"actions-lock",
+			"pr-affected",
+			"pr-gate-validation",
+			"secret-scan",
+		];
+		const parts = [["pricing-gate:1/2"], ["pricing-gate:0/2"]];
+		const groups = validationGroups([...parts.flat(), ...gate]);
+		assert.ok(independentPricingGroups(groups));
+		for (const indexes of ["", "[0,1]", "[0,1,1]", "[1,2]"]) {
+			assert.throws(() =>
+				validationPart(groups.flat(), {
+					HOBO_CI_GROUPS: JSON.stringify(groups),
+					HOBO_CI_PART: "1",
+					HOBO_CI_INDEXES: indexes,
+					HOBO_CI_WORKER_EVIDENCE: "true",
+				}),
+			);
+		}
+		for (const extra of [
+			"unknown",
+			"workspace-tests:0/1",
+			"pr-affected",
+			"release-integration:0/1",
+		]) {
+			assert.equal(
+				independentPricingGroups([...parts, [...gate, extra]]),
+				false,
+			);
+		}
+		assert.equal(independentPricingGroups([...parts, ["secret-scan"]]), false);
+		assert.equal(
+			independentPricingGroups([...parts, gate, ["data-live"]]),
+			false,
+		);
+		assert.equal(
+			independentPricingGroups([
+				["pricing-gate:0/2"],
+				["pricing-gate:0/2"],
+				gate,
+			]),
+			false,
+		);
+	});
 	it("rejects missing, duplicate, failed and unrelated evidence", () => {
 		const [a, b] = [
 			{ id: "a", status: "passed" },
