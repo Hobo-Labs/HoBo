@@ -7,12 +7,12 @@ import {
 	decodeEpochMs,
 	decodeNonNegativeCount,
 	EpochMs,
-	LoweredTtlEvidence,
 	NonEmptyReason,
 	NonNegativeCount,
 	RampWeightPercent,
 	StabilityPolicy,
 	TrafficRouteId,
+	TtlObservation,
 	TtlSeconds,
 } from "./ids.js";
 
@@ -150,7 +150,7 @@ export class ProposeBudgetMigration extends Domain.Command(
 export class RecordTtlLowered extends Domain.Command(
 	"RecordTtlLowered",
 	{
-		input: { aggregateId: TrafficRouteId, evidence: LoweredTtlEvidence },
+		input: { aggregateId: TrafficRouteId, evidence: TtlObservation },
 		events: [CutoverTtlLowered],
 		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
@@ -365,26 +365,39 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 	state: TrafficRouteState,
 	initial: INITIAL_TRAFFIC_ROUTE_STATE,
 	transitions: {
+		challengerOrigin: ({ before, after, command }) =>
+			(after._tag !== "TtlLowering" && after._tag !== "Ramping") ||
+			(command._tag === "ProposeBudgetMigration"
+				? after.challenger.provider === command.to.provider
+				: (before._tag === "TtlLowering" || before._tag === "Ramping") &&
+					after.challenger.provider === before.challenger.provider),
 		providerOrigin: ({ before, after, command }) => {
 			if (after._tag === "Unregistered" || after.incumbent === null)
 				return true;
 			if (command._tag === "RegisterTrafficIncumbent")
-				return sameTarget(command.incumbent, after.incumbent);
+				return (
+					command.incumbent.provider === after.incumbent.provider &&
+					command.incumbent.backendId === after.incumbent.backendId
+				);
 			if (command._tag === "CompleteTrafficCutover")
 				return (
 					before._tag === "Ramping" &&
-					sameTarget(before.challenger, after.incumbent)
+					before.challenger.provider === after.incumbent.provider &&
+					before.challenger.backendId === after.incumbent.backendId
 				);
 			return (
 				before._tag !== "Unregistered" &&
 				before.incumbent !== null &&
-				sameTarget(before.incumbent, after.incumbent)
+				before.incumbent.provider === after.incumbent.provider &&
+				before.incumbent.backendId === after.incumbent.backendId
 			);
 		},
 		loweredBeforeRamp: ({ before, after, command }) =>
 			command._tag !== "RecordTtlLowered" ||
 			(before._tag === "TtlLowering" &&
 				after._tag === "Ramping" &&
+				command.evidence.previousTtlSeconds === before.registeredTtlSeconds &&
+				after.ttlSeconds === command.evidence.loweredTtlSeconds &&
 				command.evidence.waitedSeconds >= before.registeredTtlSeconds &&
 				after.ttlSeconds < before.registeredTtlSeconds &&
 				after.targetWeightPercent === 0),

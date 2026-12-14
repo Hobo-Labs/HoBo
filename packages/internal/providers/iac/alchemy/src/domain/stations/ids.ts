@@ -95,24 +95,23 @@ export const ProgressiveRampPlan = Schema.NonEmptyArray(RampWeightPercent)
 	.pipe(Schema.brand("ProgressiveRampPlan"));
 export type ProgressiveRampPlan = typeof ProgressiveRampPlan.Type;
 
-export const LoweredTtlEvidence = Schema.Struct({
+export const TtlObservation = Schema.Struct({
 	previousTtlSeconds: TtlSeconds,
 	loweredTtlSeconds: TtlSeconds,
 	waitedSeconds: NonNegativeSeconds,
-})
-	.check(
-		Schema.makeFilter(
-			(ttl) =>
-				ttl.loweredTtlSeconds < ttl.previousTtlSeconds &&
-				ttl.waitedSeconds >= ttl.previousTtlSeconds,
-			{
-				title: "LoweredTtlEvidence",
-				description:
-					"Lowered TTL must be strictly below previous TTL after waiting at least previous TTL seconds.",
-			},
-		),
-	)
-	.pipe(Schema.brand("LoweredTtlEvidence"));
+});
+export const LoweredTtlEvidence = TtlObservation.check(
+	Schema.makeFilter(
+		(ttl) =>
+			ttl.loweredTtlSeconds < ttl.previousTtlSeconds &&
+			ttl.waitedSeconds >= ttl.previousTtlSeconds,
+		{
+			title: "LoweredTtlEvidence",
+			description:
+				"Lowered TTL must be strictly below previous TTL after waiting at least previous TTL seconds.",
+		},
+	),
+).pipe(Schema.brand("LoweredTtlEvidence"));
 export type LoweredTtlEvidence = typeof LoweredTtlEvidence.Type;
 
 export const CutoverPhase = Schema.Literals([
