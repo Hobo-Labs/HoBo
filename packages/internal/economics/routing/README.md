@@ -249,3 +249,9 @@ routing package's own emitted runtime, validator module and CUE coverage
 inventory. All generated definitions must have a matching check and parse
 binding. The proof checks that an admitted plain JSON network retains
 its data through validation, cloning and recursive freezing.
+
+The same command checks routing.cue against the generated schema objects.
+It compares the network and all nested record shapes and applies Z3 to
+each integer range, including probability, capacity and visit limits.
+Open lists of voters and failed domains allow omission on the wire and
+are interpreted as empty in the routing compiler.
