@@ -33,6 +33,11 @@ digest in `scripts/checks/lint-actions.ts`. For action pin updates, keep the acc
 workflow and its installable `hobo-ci-smoke.yml` template in sync.
 Run `pnpm actions:lint` to check both the recipes and their pins.
 
+The GitHub Actions provider shares the file partitioner used by the CLI.
+Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
+when its slow files change. The full suite weight comes from job 151403363836.
+Each slice uses the provider's normal isolated and shared projects.
+
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.

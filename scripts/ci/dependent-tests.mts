@@ -169,13 +169,16 @@ const CLI_PACKAGES = new Set([
 	"packages/internal/core/deployment-client",
 ]);
 const RIVET_IAC = "packages/internal/providers/iac/alchemy-rivet";
+const PROVIDER = "packages/internal/providers/ci/gh-actions";
 const shardConfigs = new Map([
+	[PROVIDER, "../../../../../scripts/ci/actions-vitest-shard.config.ts"],
 	[COMMANDS, "../../../scripts/ci/commands-vitest-shard.config.ts"],
 	["apps/cli", "../../scripts/ci/cli-vitest-shard.config.ts"],
 	[RIVET_IAC, "../../../../scripts/ci/rivet-vitest-shard.config.ts"],
 ]);
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
+	PROVIDER,
 	"apps/cli",
 	"packages/internal/cd/core",
 	COMMANDS,
@@ -658,7 +661,6 @@ const CONFORMANCE_HELPER =
 	/^packages\/internal\/testing\/conformance\/test\/(?:cloud-declarations|cloud-redaction|default-yard|resolver-conformance|stack-fixture|yard-event-fold)\.ts$/u;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-const PROVIDER = "packages/internal/providers/ci/gh-actions";
 const RUNNER_README = `${PROVIDER}/deploy/ci-runner/README.md`;
 const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
 export function isIntegrationTest(path: string): boolean {
