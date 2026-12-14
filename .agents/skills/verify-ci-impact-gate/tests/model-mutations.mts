@@ -25,6 +25,7 @@ try {
 			KeepGate: "Sound",
 			UniqueShard: "ExactOnce",
 			RequireKnownDiff: "Sound",
+			RequireReconstruction: "ReconstructionSafe",
 		},
 		ColdMergeGate: {
 			RequireIdentity: "TrustedScope",

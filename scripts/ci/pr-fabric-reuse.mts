@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { RootConfigPath } from "./affected-lanes.mts";
@@ -310,6 +312,89 @@ export type ProvenTreeDecision = Readonly<{
 	laneCheckpoint?: string;
 }>;
 
+function changedTestSettings(from: string, to: string) {
+	const raw = execFileSync(
+		"git",
+		[
+			"--no-lazy-fetch",
+			"diff",
+			"--raw",
+			"--no-renames",
+			"--no-abbrev",
+			"-z",
+			from,
+			to,
+		],
+		{ stdio: "pipe", encoding: "utf8" },
+	);
+	const fields = raw.split("\0");
+	if (fields.pop() !== "" || fields.length === 0 || fields.length % 2) return;
+	const paths: string[] = [];
+	const owners = new Set<string>();
+	for (let i = 0; i < fields.length; i += 2) {
+		const path = fields[i + 1] ?? "";
+		const owner =
+			/^packages\/internal\/providers\/(cloud\/(?:aws|cloudflare)-yard|cd\/gitops)\/(?:README\.md|vitest\.config\.ts)$/u.exec(
+				path,
+			)?.[1];
+		if (
+			!owner ||
+			!/^:100644 100644 [0-9a-f]{40} [0-9a-f]{40} M$/u.test(fields[i] ?? "")
+		)
+			return;
+		paths.push(path);
+		owners.add(owner);
+	}
+	return { paths, owners };
+}
+
+export function independentSettingsBase(
+	base: string,
+	headTree: string,
+	testedTree: string,
+): string | undefined {
+	if (
+		![base, headTree, testedTree].every((sha) => SHA.test(sha)) ||
+		headTree === testedTree
+	)
+		return;
+	try {
+		const parent = execFileSync(
+			"git",
+			["--no-lazy-fetch", "rev-parse", `${base}^1`],
+			{
+				stdio: "pipe",
+				encoding: "utf8",
+			},
+		).trim();
+		if (!SHA.test(parent)) return;
+		const advanced = changedTestSettings(parent, base);
+		const queued = changedTestSettings(base, headTree);
+		if (
+			!advanced ||
+			!queued ||
+			[...advanced.owners].some((owner) => queued.owners.has(owner))
+		)
+			return;
+		const scratch = mkdtempSync(join(tmpdir(), "hobo-receipt-"));
+		try {
+			const git = (...args: string[]) =>
+				execFileSync("git", ["--no-lazy-fetch", ...args], {
+					stdio: "pipe",
+					encoding: "utf8",
+					env: { ...process.env, GIT_INDEX_FILE: join(scratch, "index") },
+				}).trim();
+			git("read-tree", headTree);
+			git("restore", "--staged", `--source=${parent}`, "--", ...advanced.paths);
+			if (git("write-tree") === testedTree) return parent;
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
+	} catch {
+		return;
+	}
+}
+
 export async function decideProvenTreeDelta(
 	input: Readonly<{
 		eventName: string;
@@ -319,6 +404,7 @@ export async function decideProvenTreeDelta(
 		workflowBasename: string;
 		baseSha: string;
 		checkedOutTree?: string;
+		allowIndependentSettings?: boolean;
 		reads: ProvenTreeReads;
 	}>,
 ): Promise<ProvenTreeDecision> {
@@ -364,12 +450,14 @@ export async function decideProvenTreeDelta(
 				verifiedTree ??
 				refuse(`the artifacts of run ${run.id} could not be read`)
 			);
-		const recorded = artifacts
+		const records = artifacts
 			.filter((artifact) => artifact.expired !== true)
 			.map((artifact) => TESTED_ARTIFACT_NAME.exec(artifact.name ?? ""))
-			.find((match) => match !== null);
+			.filter((match) => match !== null);
+		const recorded = records.length === 1 ? records[0] : undefined;
 		if (!recorded?.[1] || !recorded[2]) continue;
 		const [, proven, tree] = recorded;
+		let expectedBase = entry.base;
 		if (input.checkedOutTree !== undefined && input.checkedOutTree !== tree) {
 			differentTrees++;
 			const receipts = artifacts
@@ -378,7 +466,14 @@ export async function decideProvenTreeDelta(
 				.filter((receipt) => receipt?.commit === proven);
 			if (receipts.length === 1 && Number(receipts[0]?.counts[1]) > 0)
 				workspaceReceipts++;
-			continue;
+			if (!input.allowIndependentSettings) continue;
+			const parent = independentSettingsBase(
+				entry.base,
+				input.checkedOutTree,
+				tree,
+			);
+			if (!parent) continue;
+			expectedBase = parent;
 		}
 		const commit = await input.reads.commit(proven);
 		if (commit === undefined)
@@ -399,8 +494,8 @@ export async function decideProvenTreeDelta(
 		const tested = parents[0] ?? "";
 		if (!SHA.test(tested))
 			return verifiedTree ?? refuse("the tested commit's base is not known");
-		if (input.checkedOutTree !== undefined && tested !== entry.base) {
-			differentBases++;
+		if (input.checkedOutTree !== undefined && tested !== expectedBase) {
+			if (input.checkedOutTree === tree) differentBases++;
 			continue;
 		}
 		const contained =
@@ -949,7 +1044,11 @@ export async function main(
 		};
 		const checkedOutTree = env.HOBO_CHECKPOINT_HEAD_TREE;
 		if (provenOnly && checkedOutTree !== undefined)
-			return decideProvenTreeDelta({ ...inputs, checkedOutTree });
+			return decideProvenTreeDelta({
+				...inputs,
+				checkedOutTree,
+				allowIndependentSettings: true,
+			});
 		return decideProvenTreeDelta(inputs);
 	};
 	if (provenOnly) {
