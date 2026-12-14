@@ -306,17 +306,35 @@ if (STRIPPED) {
 				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")
 					?.disabled,
 		);
-		await deployApps.click();
-		await page.waitForFunction(() => {
-			const state = document.querySelector("[data-deploy-state]")?.textContent;
-			return state === "live" || state === "failed";
+		const deployApp = async () => {
+			await deployApps.click();
+			await page.waitForFunction(() => {
+				const state = document.querySelector(
+					"[data-deploy-state]",
+				)?.textContent;
+				return state === "live" || state === "failed";
+			});
+		};
+		const hosts = page.locator("[data-host-frame]");
+		await page.route("**/*.wasm", (route) => route.fulfill({ status: 503 }), {
+			times: 1,
 		});
+		await deployApp();
+		check(
+			"ship: a failed runtime download leaves no host frame",
+			(await page.locator("[data-deploy-state]").textContent()) === "failed" &&
+				(await page.locator("[data-terminal]").textContent())?.includes(
+					"503",
+				) === true &&
+				(await hosts.count()) === 0,
+		);
+		await deployApp();
 		const shipState = await page.locator("[data-deploy-state]").textContent();
 		const shipTerminal =
 			(await page.locator("[data-terminal]").textContent()) ?? "";
 		check(
-			"ship: hello-world WIT component live on the static artifact",
-			shipState === "live",
+			"ship: retry starts one live hello-world WIT component on the static artifact",
+			shipState === "live" && (await hosts.count()) === 1,
 			shipTerminal.split("\n").slice(-3).join(" · "),
 		);
 		check(

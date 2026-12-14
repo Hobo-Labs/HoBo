@@ -481,7 +481,7 @@ export async function bootExamplesConsole(): Promise<void> {
 				? "Pool stamps stations. Ship loads a Bindle. Preview lands here."
 				: phase === "ship"
 					? "Pick an app, then Deploy onto your stations."
-					: "Toggle Preview ↔ Logs. Claim URLs show above when issued.";
+					: "Toggle Preview ↔ Logs.";
 		ui.deployStations.disabled = busy || stationPlan.provision.length === 0;
 		ui.deployStationsLabel.textContent = `Deploy stations (${stationPlan.provision.length})`;
 
@@ -500,7 +500,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	};
 
 	void browserWitRuntimeAvailable(`${base}examples/runtime`).then((ok) => {
-		witRuntimeReady = ok;
+		witRuntimeReady ??= ok;
 		render();
 	});
 
@@ -842,11 +842,9 @@ export async function bootExamplesConsole(): Promise<void> {
 						`── ${example.title} · ${pack.label} (${role}) ──`,
 					);
 					const hostStationId = `${station.id}:${example.id}`;
-					let runtime: StationHostRuntime;
 					const frame = createHostFrame(`${example.title} on ${pack.label}`, [
 						...HOST_SANDBOX_TOKENS,
 					]);
-					ui.junctionNote.before(frame);
 
 					await writeTerminal(
 						ui.terminal,
@@ -858,7 +856,7 @@ export async function bootExamplesConsole(): Promise<void> {
 						"system",
 						`→ component-local bindings: ${example.needs.join(", ")} · derived guest from Bindle web entrypoint`,
 					);
-					runtime = await createBrowserWitStationHost({
+					const runtime = await createBrowserWitStationHost({
 						assetBaseUrl: `${base}examples/runtime`,
 						exampleId: example.id,
 						title: example.title,
@@ -867,19 +865,6 @@ export async function bootExamplesConsole(): Promise<void> {
 						targetLabel: `${pack.label} · ${pack.environment}`,
 						runtime: example.runtime,
 					});
-					try {
-						await waitForStation(frame, hostStationId, runtime.url);
-					} catch (error) {
-						frame.remove();
-						runtime.revoke();
-						throw error;
-					}
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
-					);
-
 					const host: LiveHost = {
 						station,
 						role,
@@ -889,17 +874,24 @@ export async function bootExamplesConsole(): Promise<void> {
 						runtime,
 						frame,
 					};
+					opened.push(host);
+					ui.junctionNote.before(frame);
+					await waitForStation(frame, hostStationId, runtime.url);
+					await writeTerminal(
+						ui.terminal,
+						"success",
+						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
+					);
 					return host;
 				},
 			);
-			opened.push(...provisioned);
 			assertCurrent();
-			live = opened;
+			live = provisioned;
 			stageHostId = live[0]?.stationId ?? null;
 			await writeTerminal(
 				ui.terminal,
 				"success",
-				`✓ ${live.length} host(s) live · Preview ↔ Logs · claim URLs above when issued`,
+				`✓ ${live.length} host(s) live · Preview ↔ Logs`,
 			);
 			ui.deployState.textContent = "live";
 			if (live[0]) setStageView("preview");

@@ -337,8 +337,10 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
-  (catalog → pool → ship → live WIT invoke). It rejects any broker or provider
-  request or HTTP 404 in the local flow. `site:deploy` runs it before
+  (catalog → pool → ship → live WIT invoke). It simulates a failed WebAssembly
+  download, checks that no host frame remains, then retries and expects one
+  live host. It rejects any broker or provider request or HTTP 404 in the
+  local flow. `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
