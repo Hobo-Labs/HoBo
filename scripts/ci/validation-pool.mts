@@ -30,11 +30,18 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		);
 	}
 	const remaining = new Set(planned.filter((id) => !workspace.includes(id)));
+	const emulators = [
+		"aws-emulator",
+		"cloudflare-workerd",
+		"cloudflare-container",
+	];
+	const sharePricing =
+		broad && pricingPair && emulators.some((lane) => remaining.has(lane));
 	for (const ids of [
 		["pricing-gate:1/2"],
-		["pricing-gate:0/2"],
+		sharePricing ? [] : ["pricing-gate:0/2"],
 		broad ? ["pr-affected"] : [],
-		["aws-emulator", "cloudflare-workerd", "cloudflare-container"],
+		sharePricing ? [...emulators, "pricing-gate:0/2"] : emulators,
 	]) {
 		const selected = ids.filter((id) => remaining.delete(id));
 		if (selected.length) groups.push(selected);
@@ -53,6 +60,21 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	)
 		throw new Error("Invalid lane partition");
 	return groups;
+}
+
+export function validationPart(
+	planned: readonly string[],
+	env: NodeJS.ProcessEnv,
+) {
+	const index = env.HOBO_CI_PART;
+	if (!index && !env.HOBO_CI_GROUPS) return undefined;
+	if (!index || !/^(?:0|[1-9]\d*)$/u.test(index))
+		throw new Error("Missing validation group");
+	const groups = validationGroups(planned);
+	const group = groups[Number(index)];
+	if (!group || JSON.stringify(groups) !== env.HOBO_CI_GROUPS)
+		throw new Error("Validation plan changed between runners");
+	return group;
 }
 
 export function validateReceipt(

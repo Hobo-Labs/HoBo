@@ -7,10 +7,12 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+	compactPnpmStore,
 	prewarmRunnerStore,
 	type StoreFetch,
 	sharedPnpmStore,
@@ -35,6 +37,15 @@ type FetchCall = Readonly<{
 function recordingFetch(status: number) {
 	const calls: FetchCall[] = [];
 	const fetch: StoreFetch = (args, cwd) => {
+		for (const [, path] of readFileSync(lockfile, "utf8").matchAll(
+			/^ +path: (patches\/[^\s]+)$/gmu,
+		)) {
+			assert.ok(path);
+			assert.deepEqual(
+				readFileSync(join(cwd, path)),
+				readFileSync(join(root, path)),
+			);
+		}
 		calls.push({
 			args,
 			cwd,
@@ -79,7 +90,7 @@ describe("runner store prewarm", () => {
 		);
 	});
 
-	it("runs pnpm fetch for the committed lockfile alone into the shared store", () => {
+	it("runs pnpm fetch for the committed lockfile and its patches into the shared store", () => {
 		const { fetch, calls } = recordingFetch(0);
 		const lines: string[] = [];
 		const status = prewarmRunnerStore({
@@ -94,12 +105,43 @@ describe("runner store prewarm", () => {
 		assert.deepEqual(calls[0]?.args, [
 			"fetch",
 			"--frozen-lockfile",
+			"--ignore-scripts",
 			"--store-dir",
 			"/pnpm-store",
 		]);
 		assert.equal(calls[0]?.lockfile, readFileSync(lockfile, "utf8"));
 		assert.equal(existsSync(calls[0]?.cwd ?? ""), false);
 		assert.ok(lines.some((line) => line.includes("/pnpm-store")));
+	});
+
+	it("copies only complete small packages and preserves executable blobs in the main seed", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-seed-"));
+		try {
+			const index = join(dir, "v10/index/aa");
+			const target = join(dir, "compact");
+			const blob = `v10/files/ab/${"ab".repeat(63)}-exec`;
+			mkdirSync(index, { recursive: true });
+			mkdirSync(dirname(join(dir, blob)), { recursive: true });
+			writeFileSync(join(dir, blob), "binary");
+			const integrity = `sha512-${Buffer.alloc(64, 0xab).toString("base64")}`;
+			for (const [key, size, mode] of [
+				["bin", 6, 0o755],
+				["missing", 6, 0o644],
+				["large", 1048577, 0o755],
+			]) {
+				writeFileSync(
+					join(index, `${key}.json`),
+					JSON.stringify({ files: { tool: { integrity, mode, size } } }),
+				);
+			}
+			assert.equal(compactPnpmStore(dir, target), 1);
+			assert.equal(readFileSync(join(target, blob), "utf8"), "binary");
+			assert.ok(existsSync(join(target, "v10/index/aa/bin.json")));
+			for (const key of ["missing", "large"])
+				assert.ok(!existsSync(join(target, `v10/index/aa/${key}.json`)));
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("passes a failed fetch's status on", () => {
@@ -172,6 +214,7 @@ describe("runner store prewarm", () => {
 		assert.match(workflow, /permissions:\n\s+contents: read\n/u);
 		assert.doesNotMatch(workflow, /secrets\.|vars\./u);
 		for (const path of [
+			"patches/",
 			"pnpm-lock.yaml",
 			"pnpm-workspace.yaml",
 			"scripts/checks/effect-tsgo.mts",

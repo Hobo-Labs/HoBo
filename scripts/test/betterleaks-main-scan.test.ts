@@ -327,6 +327,8 @@ describe("range scan blob prefetch", () => {
 			assert.throws(() => gitNoFetch("cat-file", "-e", f.oldBlob));
 			assert.throws(() => gitNoFetch("cat-file", "-e", f.transientBlob));
 			assert.ok(prefetchRangeBlobs(f.range, 30_000, f.clone, f.env) >= 3);
+			renameSync(f.remote, join(f.root, "disconnected"));
+			assert.ok(prefetchRangeBlobs(f.range, 30_000, f.clone, f.env) >= 3);
 			gitNoFetch("cat-file", "-e", f.oldBlob);
 			gitNoFetch("cat-file", "-e", f.transientBlob);
 			const patch = gitNoFetch("log", "-p", "--no-ext-diff", f.range);
