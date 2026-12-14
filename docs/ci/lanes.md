@@ -61,8 +61,13 @@ root `node_modules` for the existing lint command and cache fingerprints.
 Fleet runners keep using the mounted layer.
 
 The AWS and Cloudflare checks compare the push base with the first parent
-before applying the PR planner's exception for changes to the root typecheck
-build dependencies in `turbo.json`. Other matching inputs still run the lane.
+before applying the PR planner's scope rules. The provider suites do not
+consume the root typecheck build dependencies in `turbo.json` or the bodies of
+the existing `actions:lint`, `test:root`, `test:scripts`, `typecheck:root`
+and `typecheck:skills` commands. Changes confined to those inputs can skip
+provider setup and tests. Adding or removing a script, changing other manifest
+fields, unreadable inputs or another matching path keeps the affected suite.
+Root validation and release checks still see the full diff.
 AWS and Cloudflare yard Vitest settings run the full owning suite and
 any direct readers. Changes confined to those settings, yard READMEs,
 private provider tests and known AWS test helpers do not exercise pricing.

@@ -13,8 +13,9 @@ import { join } from "node:path";
 import process from "node:process";
 import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
 import {
-	cliRootFileReader,
+	diffRootFileReader,
 	onlyRootTypecheckDependencies,
+	onlyRootVerificationScripts,
 	type ReadRootFile,
 } from "./affected-lanes.mts";
 import { diskTree, reach } from "./job-scope.mts";
@@ -516,32 +517,40 @@ export function unrelatedCliInputs(
 	}
 }
 
+export function providerInputs(
+	changed: readonly string[],
+	read?: ReadRootFile,
+): readonly string[] {
+	if (!read) return changed;
+	return changed.filter((path) => {
+		if (path === "turbo.json") return !onlyRootTypecheckDependencies(read);
+		if (path === "package.json") return !onlyRootVerificationScripts(read);
+		return true;
+	});
+}
+
 export function matchesLaneInputs(
 	lane: Lane,
 	changed: readonly string[],
-	rootTypecheckOnly: boolean,
+	providerChanges: readonly string[] = changed,
 ): boolean {
-	return changed.some((path) => {
-		if (
-			path === "turbo.json" &&
-			rootTypecheckOnly &&
-			["aws-emulator", "cloudflare-workerd", "cloudflare-container"].includes(
-				lane.id,
-			)
-		)
-			return false;
-		return matchesAny(path, lane.paths ?? []);
-	});
+	const files = [
+		"aws-emulator",
+		"cloudflare-workerd",
+		"cloudflare-container",
+	].includes(lane.id)
+		? providerChanges
+		: changed;
+	return files.some((path) => matchesAny(path, lane.paths ?? []));
 }
 
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
-	const rootTypecheckOnly =
-		input.event === "pull_request" &&
-		input.changed?.includes("turbo.json") &&
-		input.readRootFile &&
-		onlyRootTypecheckDependencies(input.readRootFile);
+	const providerChanges =
+		input.event === "pull_request" && input.changed
+			? providerInputs(input.changed, input.readRootFile)
+			: undefined;
 	const unchangedMergeGroup =
 		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
@@ -566,7 +575,7 @@ export function plan(input: PlanInput): Plan {
 		if (
 			input.changed &&
 			lane.paths &&
-			!matchesLaneInputs(lane, input.changed, rootTypecheckOnly === true)
+			!matchesLaneInputs(lane, input.changed, providerChanges)
 		) {
 			skipped.push({
 				id: lane.id,
@@ -772,9 +781,7 @@ function planCommand(args: readonly string[]): number {
 		lanes,
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
 		changed,
-		readRootFile: changed?.includes("turbo.json")
-			? cliRootFileReader(base)
-			: undefined,
+		readRootFile: diffRootFileReader(base),
 		attestedJobs: attested,
 		scope: shellScope(laneDir, {
 			...process.env,

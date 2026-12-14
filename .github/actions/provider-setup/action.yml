@@ -1,5 +1,5 @@
 name: HoBo provider setup
-description: Prepare provider checks unless only root typecheck ordering matched the lane.
+description: Prepare provider checks unless only root verification inputs matched the lane.
 outputs:
   skip:
     description: The push has no provider inputs.
