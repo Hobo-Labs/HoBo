@@ -1011,6 +1011,19 @@ objects. Newer git (2.56 on GitHub's runners) moves a remote's tracking ref when
 that remote's URL, so a push by URL from the checkout itself would leave a new
 `origin/ci-attestations` behind.
 
+## Fleet acceptance timing
+
+The in-memory job scenarios in `pnpm test:behavior` advance the Fleet clock
+and Node interval callbacks by one device beat after submission and after
+reconnection. They exercise the actual dispatcher and receipt queue. The
+scenario teardown stops the agent and restores timers even on failure.
+The outage and recovery checks each exercise an extra beat before inspecting
+the queue. Polling deadlines and live transports still use wall time.
+Changes to the production cadence need a replay of these
+scenarios. Omitting the clock tick must leave the held job waiting.
+Root TypeScript checking excludes `test/features`. Cucumber executes the
+steps. The fixture leaves Protobuf, CUE and Pact contracts unchanged.
+
 ## Reading a main failure
 
 `gh run view --log` and the web viewer can drop the tail of a long step, so a step can look as if it
