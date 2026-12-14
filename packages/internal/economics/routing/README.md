@@ -184,3 +184,20 @@ These obligations assume admitted immutable data, unique identifiers,
 the standard semantics of JavaScript collections and successful allocation.
 The grammar is a trusted part of the translation. The SMT queries do not
 verify the JavaScript runtime, the schema generator or external telemetry.
+
+### Discovery and price binding
+
+Expansion.smt2 partitions any simple continuation by its first edge.
+The target can occur only on the last edge of such a continuation.
+Unique edge IDs distinguish parallel alternatives. Each nonterminal
+extension preserves the visited set invariant and shortens that witness.
+The initial prefix contains just the source. Each completed expansion
+strictly decreases twice the unused work allowance plus the pending
+count. An overrun throws before a partial list can be returned. The
+argument covers finite graphs with distinct endpoints and successful
+host operations. Discovered paths exclude self-loops. Explicit manifest
+paths may include them.
+
+The same checker verifies exact micro conversion at every admitted decimal
+scale for arbitrary coefficients, and the keyed update for a quoted price.
+Unquoted resources retain their original fixed price in quoteNetwork.
