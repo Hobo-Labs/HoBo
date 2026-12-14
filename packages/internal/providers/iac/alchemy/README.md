@@ -919,7 +919,8 @@ model of concurrency, including abandoned reservations. Neither assumes
 eventual receipt delivery.
 
 ```sh
-node --import ../../../../../scripts/lib/ts-loader.mts model/check-routing-signals.mts
+pnpm build
+node model/check-routing-signals.mts
 java -cp "$TLA2TOOLS" tlc2.TLC -metadir "$(mktemp -d)" model/RoutingSignals.tla
 ```
 
@@ -958,3 +959,16 @@ existing CloudBackendTarget schema on the in-process command. The engine
 routing Pact exercises the network and pricing payloads. The proof covers
 target provenance, admission, TTL evidence, monotonic ramps, completion
 and rollback. Schema decoding still enforces provider string trimming.
+
+The station command accepts measured TTL values. The strict evidence decoder
+remains available to callers. The aggregate proves that successful admission
+requires a matching prior TTL, a strict decrease and the full wait. Its
+rejection paths can now be replayed as well as its successful paths.
+Both routing proof commands require zero skipped or disagreeing paths.
+
+Alchemy overapproximates the trimmed provider schema with nonempty strings.
+The compiled incumbent and challenger origin rules prove exact identifier
+preservation from a schema-checked command or the prior state. With no names
+in the initial state, ProviderOrigin.smt2 lifts these equalities to any
+unary predicate, including the existing trim check. Dropping either origin
+premise must yield a counterexample. Run the migration proof with Z3 on PATH.
