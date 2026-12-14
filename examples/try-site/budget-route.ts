@@ -326,14 +326,39 @@ export async function routeCheckout(
 
 if (import.meta.main) {
 	const { default: station } = await import("./checkout.station.js");
-	const { withCheckoutDeployments } = await import("./checkout-deployment.js");
-	const { checkoutLocalTransports } = await import(
-		"./checkout/local-transports.js"
-	);
-	console.log(`Station ${station.name} · deploying checkout with Alchemy`);
-	await withCheckoutDeployments(
-		station.yards,
-		routeCheckout,
-		checkoutLocalTransports,
-	);
+	const receipts = process.argv.includes("--receipts");
+	const run = (deployments: readonly CheckoutDeployment[]) =>
+		receipts
+			? routeCheckout(
+					deployments,
+					() => undefined,
+					(receipt) => console.log(JSON.stringify(receipt)),
+				)
+			: routeCheckout(deployments);
+
+	if (process.argv.includes("--local")) {
+		const { checkoutApplication } = await import("./checkout/application.js");
+		const checkout = checkoutApplication.entrypoint("web")?.();
+		if (!checkout) throw new Error("Checkout requires a web entrypoint");
+		if (!receipts) console.log("Local checkout handler with demo prices");
+		await run(
+			station.yards.map((yard, index) => ({
+				yard,
+				resourceType: "local-handler",
+				endpoint: new URL(`http://host-${index + 1}.test/checkout`),
+				request: async (url, method) =>
+					checkout(new Request(url, { method }), yard.name),
+			})),
+		);
+	} else {
+		const { withCheckoutDeployments } = await import(
+			"./checkout-deployment.js"
+		);
+		const { checkoutLocalTransports } = await import(
+			"./checkout/local-transports.js"
+		);
+		if (!receipts)
+			console.log(`Station ${station.name} · deploying checkout with Alchemy`);
+		await withCheckoutDeployments(station.yards, run, checkoutLocalTransports);
+	}
 }
