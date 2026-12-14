@@ -170,3 +170,4 @@ console.log(
 	Object.keys(laws).length,
 	"compiled bigint kernel obligations and negative controls passed",
 );
+await import("./check-interpreter.mts");

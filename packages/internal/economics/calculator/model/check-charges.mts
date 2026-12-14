@@ -24,6 +24,7 @@ function prove(source: string, expected: string) {
 	);
 }
 const registered = new Set([
+	"Interpreter",
 	"Journal",
 	"Redemption",
 	"ConfigurationSearch",
