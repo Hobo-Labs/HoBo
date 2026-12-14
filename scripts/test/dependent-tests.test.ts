@@ -468,6 +468,7 @@ describe("parallel workspace shards", () => {
 			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
 			TMPDIR: scratch,
+			TURBO_CACHE_DIR: join(directory, "turbo-cache"),
 			npm_config_store_dir: join(directory, "store"),
 		};
 		const run = (
@@ -2379,6 +2380,43 @@ describe("planDependentTests", () => {
 				{ dir, name: "@t/conformance", dependencies: [] },
 			],
 		};
+		const rules = `${dir}/src/boundaries.ts`;
+		const ruleReader = "test/rules.test.ts";
+		const metadata = [
+			"const KNOWN_PACKAGE_PATHS = new Set([",
+			`"${dir}",`,
+			"]);",
+			`const outside = edge.to !== "${dir}" && edge.to !== "packages/core";`,
+			"export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [",
+			`{ from: "${dir}", to: "packages/core/kernel" },`,
+			"{",
+			'from: "packages/runtime/local",',
+			`to: "${dir}",`,
+			"},",
+			"];",
+		].join("\n");
+		const rulesPlan = (extra: string, input = helper) =>
+			scoped(
+				planDependentTests([input], {
+					laneGlobs: sample.laneGlobs,
+					...extend(sample, {
+						[rules]: `${metadata}\n${extra}`,
+						[`${dir}/${ruleReader}`]: 'import "../src/boundaries.js";',
+					}),
+				}),
+			);
+		assert.deepEqual(rulesPlan("").subsets[dir], ["test/consumer.test.ts"]);
+		for (const usage of [
+			`readDir("${dir}");`,
+			`const path = "${dir}";`,
+			`const tests = "${dir}/test/";`,
+		])
+			assert.ok(rulesPlan(usage).subsets[dir]?.includes(ruleReader));
+		assert.ok(
+			rulesPlan("", `${dir}/test/independent.test.ts`).subsets[dir]?.includes(
+				ruleReader,
+			),
+		);
 		const plan = scoped(planDependentTests([helper], sample));
 		assert.deepEqual(plan.subsets[dir], ["test/consumer.test.ts"]);
 		for (const file of ["linked", "computed"])

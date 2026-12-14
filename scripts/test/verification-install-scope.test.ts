@@ -11,7 +11,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
+import { verificationInstallDirs } from "../ci/verification-install-scope.mts";
 import { pluginOnly } from "../ci/workflow.mts";
+import { readWorkspace } from "../dev/build-workspace.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -30,11 +32,15 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			"pnpm-workspace.yaml",
 			"packages:\n  - apps/*\n  - tools/*\n  - packages/internal/core/*\n  - packages/internal/providers/runtime/*\n",
 		);
-		write("turbo.json", '{"tasks":{"test":{"dependsOn":["build"]}}}\n');
+		write(
+			"turbo.json",
+			'{"tasks":{"test":{"dependsOn":["build"]},"@hobo/iac-alchemy-rivet#test":{"dependsOn":["@hobo/core-fixture#build"]}}}\n',
+		);
 		for (const id of [
 			"workspace-tests",
 			"pr-gate-validation",
 			"unknown-work",
+			"pricing-gate",
 		]) {
 			write(
 				`scripts/ci/lanes/${id}.json`,
@@ -64,6 +70,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			"tools/control-plane-integration/package.json",
 			'{"name":"@hobo/control-plane-integration"}\n',
 		);
+		write("tools/rivet/package.json", '{"name":"@hobo/iac-alchemy-rivet"}\n');
 		write("tools/unrelated/package.json", '{"name":"@hobo/unrelated"}\n');
 		write("tools/agent-skills/package.json", '{"name":"@hobo/agent-skills"}\n');
 		write("apps/cli/package.json", '{"name":"@hobo/cli"}\n');
@@ -230,12 +237,22 @@ test("scopes installation to the selected site test, its codegen tools and depen
 				const scope = () => verificationInstallDirs({ planned: ["workspace-tests:0/1"] }, base, "merge_group");
 				const verified = scope();
 				process.env.ImageVersion = "new-image";
-				console.log(JSON.stringify([...original, verified, scope(), siteGate]));`,
+				const pricing = (...planned) => verificationInstallDirs({ planned }, base, "pull_request");
+				console.log(JSON.stringify([...original, verified, scope(), siteGate, pricing("pricing-gate:1/2"), pricing("pricing-gate:1/2", "pricing-gate:0/2")]));`,
 			],
 			{ cwd: root, encoding: "utf8", env },
 		);
-		const [scoped, unknown, gate, verified, stale, siteGate] =
+		const [scoped, unknown, gate, verified, stale, siteGate, rivet, both] =
 			JSON.parse(output);
+		const library = readWorkspace(root).find(
+			({ name }) => name === "@hobo/core-fixture",
+		);
+		assert.ok(library);
+		assert.deepEqual(
+			new Set(rivet),
+			new Set([".", "./tools/rivet", `./${library.dir}`]),
+		);
+		assert.equal(both, null);
 		assert.deepEqual(verified, ["."]);
 		assert.deepEqual(stale, scoped);
 		assert.deepEqual(
@@ -310,4 +327,27 @@ test("uses plugin dependencies only when no other lane needs a workspace install
 		"pr-gate-validation,unknown",
 	])
 		assert.equal(pluginOnly(lanes), false, lanes);
+});
+
+test("includes both prepare link markers and Rivet's explicit test builds in a scoped install", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["pricing-gate:1/2"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	const selected = new Set(
+		readWorkspace(process.cwd())
+			.filter(({ dir }) => dirs.includes(`./${dir}`))
+			.map(({ name }) => name),
+	);
+	for (const name of [
+		"ts-autocode-training",
+		"ts-autocode-grounding",
+		"@hobo/runtime-core",
+		"@hobo/iac-alchemy-rivet",
+		"@hobo/economics-pricing",
+	])
+		assert.ok(selected.has(name), name);
+	assert.ok(!selected.has("@hobo/site"));
 });

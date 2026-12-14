@@ -65,6 +65,8 @@ export function verificationInstallDirs(
 			...root.optionalDependencies,
 		}).filter((name) => names.has(name)),
 	);
+	for (const prerequisite of ["ts-autocode-training", "@hobo/runtime-core"])
+		if (names.has(prerequisite)) seeds.add(prerequisite);
 	const readRoot = cliRootFileReader(base);
 	const tasks: Record<string, { dependsOn?: string[] }> =
 		JSON.parse(readFileSync("turbo.json", "utf8")).tasks ?? {};
@@ -79,17 +81,35 @@ export function verificationInstallDirs(
 		if (!lane) return undefined;
 		if (!lane.needs.install) continue;
 		switch (id) {
+			case "pricing-gate":
 			case "workspace-tests": {
 				if (process.env.HOBO_TURBO_USE_AFFECTED === "1") return undefined;
 				const repo = readRepo(base);
-				if (
-					affectedLanes(files, undefined, repo.laneGlobs, readRoot).mode ===
-					"all"
-				)
-					return undefined;
-				const tests = planDependentTests(files, repo, readRoot);
-				if (tests.mode === "all") return undefined;
-				for (const dir of planUnits(tests, repo.workspaces)) {
+				const units = [];
+				if (id === "pricing-gate") {
+					if (
+						remaining
+							.split(",")
+							.filter((lane) => lane.startsWith(id))
+							.join() !== "pricing-gate:1/2"
+					)
+						return undefined;
+					const rivet = workspaces.find(
+						({ name }) => name === "@hobo/iac-alchemy-rivet",
+					);
+					if (!rivet) return undefined;
+					units.push(rivet.dir);
+				} else {
+					if (
+						affectedLanes(files, undefined, repo.laneGlobs, readRoot).mode ===
+						"all"
+					)
+						return undefined;
+					const tests = planDependentTests(files, repo, readRoot);
+					if (tests.mode === "all") return undefined;
+					units.push(...planUnits(tests, repo.workspaces));
+				}
+				for (const dir of units) {
 					const name = namesByDir.get(dir);
 					if (!name) return undefined;
 					seeds.add(name);

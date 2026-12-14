@@ -259,6 +259,26 @@ describe("bounded pnpm install", () => {
 		assert.equal(JSON.parse(harness.traces[0] ?? "").outcome, "timeout");
 	});
 
+	it("reports actual package reuse on a full verification install across split chunks", async () => {
+		const harness = createHarness();
+		const result = runPnpmInstall(["--frozen-lockfile"], {
+			...harness.options,
+			env: { HOBO_CI_SCOPE_INSTALL: "true" },
+			parallelism: 4,
+		});
+		assert.deepEqual(harness.calls[0]?.args, [
+			"install",
+			"--frozen-lockfile",
+			"--network-concurrency=32",
+			"--child-concurrency=8",
+		]);
+		harness.children[0]?.stdout.write("Progress: resolved 10, reused ");
+		harness.children[0]?.finish(0, "0, downloaded 10, added 10, done");
+		assert.equal(await result, 0);
+		const { reused, downloaded, added } = JSON.parse(harness.traces[0] ?? "");
+		assert.deepEqual([reused, downloaded, added], [0, 10, 10]);
+	});
+
 	it("reads the last pnpm progress counters in a chunk", () => {
 		assert.equal(
 			latestProgress(

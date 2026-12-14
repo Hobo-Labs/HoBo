@@ -25,21 +25,33 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
   The planner still groups lanes for callers that use bucket jobs.
+  Release integration follows the runner fleet's delivery module and hosts file
+  through the two CLI loaders used by the release candidates. Missing fixtures,
+  new computed imports and other entry points keep the conservative fallback.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. For four or eight workspace shards without a queue checkpoint,
   each RelayRunner worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
-  independent groups. When both pricing lanes accompany a smaller workspace
+  independent groups. On these broad runs the pricing checks share an existing
+  emulator worker when both pricing shards are selected. Rivet and affected
+  package checks keep their own workers. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard shares the checks runner unless live databases
   are needed. Keep workspace work first so dependent checks can reuse its results.
   A change to the release-only dependency recovery action alone does not
   select live databases. Shared dependency setup and data changes still do.
-  Each worker reconstructs the plan before installation and verifies its assignment before running checks.
   A trusted PR joins results from all groups and requires proof for every
-  suite assigned elsewhere. A runtime mismatch disables checkpoint reuse.
-  Forks and merge groups run without cross-worker test credit. The pinned checkout action uses Git's automatic parallel checkout.
+  suite assigned elsewhere. Its required gate checks both worker success and
+  the combined evidence. A runtime mismatch disables checkpoint reuse.
+  Forks and merge groups run without cross-worker test credit. The checkout keeps complete commit and tree
+  history. PR and queue jobs fetch current files and materialize both sides of
+  every change, including intermediate commits and deletions, before planning.
+  Each worker checks its group against the reconstructed plan for both installation
+  and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
+  Filtered installs include the training and runtime link prerequisites so the
+  preparation hook can finish without a second install. Unrecognized install
+  requirements retain the full workspace install.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
@@ -56,7 +68,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   action-lock and secret scanning remain, dependency-layer misses install the plugin
   build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
-  The scoped pnpm install uses symlinked executables and bounded package-fetch concurrency.
+  On an unmounted self-hosted worker, same-repository PRs and merge groups try a
+  compact pnpm v10 store from main after a layer miss. The key requires an exact
+  lockfile, OS and architecture match. The prewarm workflow copies complete packages
+  up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
+  the saved store. A miss or restore failure leaves the frozen install in place.
+  Install logs report actual pnpm reuse and downloads separately from layer matches.
+  All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
   packages. Dependency lifecycle hooks continue to run on full installs.
   Effect diagnostics use their own tool workspace, so their native compiler is installed
@@ -164,6 +182,8 @@ Vitest cache disabled. Unmeasured files and files under half a second use a
 After a successful shared workspace build, available workers take the longest
 estimated test commands first across the planned shards. Each command has its
 own scratch directory and retains its shard's identity in the logs.
+The native shard tests use a fresh Turbo cache per fixture so an earlier run
+cannot supply the build that the test counts.
 One logical shard can contain independent commands from several packages.
 It uses the same bounded worker pool. Shard counts alone do not measure speed.
 The batch reads one Turbo graph for the union of selected packages. Each shard
@@ -359,7 +379,11 @@ Commands, app-build and codegen own their private test files. Editing a test sel
 that file and tests that directly read it. Production inputs, missing files
 and changes to unknown helpers retain broader coverage. The six shared cloud
 and resolver helpers in the conformance test directory select their readers
-when the workspace builds only source and keeps tests private. Dependent
+when the workspace builds only source and keeps tests private. For changes confined
+to these helpers, the boundary checker's package inventory, comparisons and
+canonical edges identify workspaces even when an edge spans several lines.
+Other uses of the same directory string
+still select the reader. Dependent
 workspaces still check computed imports, directory reads, configuration
 and transitive references. An edit to a CLI
 adapter does not require the independent codegen suite.

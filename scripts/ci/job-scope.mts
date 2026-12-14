@@ -90,6 +90,51 @@ export function literalSpecifiers(source: string): string[] {
 	].filter((specifier): specifier is string => Boolean(specifier));
 }
 
+const FLEET_TEST = "apps/cli/test/cd-runner-fleet-delivery.test.ts";
+const DELIVERY_IMPORTS = new Map([
+	["apps/cli/src/cd-delivery-module.ts", "import(url)"],
+	[
+		"apps/cli/src/typescript-module-import.ts",
+		"import(`${pathToFileURL(path).href}?hobo-import=${generation}`)",
+	],
+]);
+
+function deliveryFixtures(
+	entries: readonly string[],
+	tree: Tree,
+): string[] | undefined {
+	if (
+		!entries.includes("scripts/ci/lanes/release-integration.scope.sh") ||
+		!entries.includes(FLEET_TEST) ||
+		entries.some(
+			(entry) =>
+				![
+					FLEET_TEST,
+					"apps/cli/test/vercel-project.test.ts",
+					"scripts/ci/lanes/release-integration.sh",
+					"scripts/ci/lanes/release-integration.scope.sh",
+					"scripts/ci/lanes/release-integration.json",
+					"apps/cli/vitest.release-integration.config.ts",
+					"apps/cli/test/support/release-integration-test-files.ts",
+				].includes(entry),
+		)
+	)
+		return undefined;
+	const provider = tree.workspaces.find(
+		(ws) => ws.name === "@hobo/ci-gh-actions",
+	);
+	if (!provider) return undefined;
+	const test = tree.read(FLEET_TEST);
+	const fixtures = ["hobo.delivery.ts", "hosts.json"].map(
+		(name) => `${provider.dir}/deploy/runner-fleet/${name}`,
+	);
+	return fixtures.every(
+		(path) => test?.includes(`"${path}"`) && tree.isFile(path),
+	)
+		? fixtures
+		: undefined;
+}
+
 export function reach(
 	entries: readonly string[],
 	tree: Tree,
@@ -108,7 +153,8 @@ export function reach(
 			if (next) addPackage(next);
 		}
 	};
-	const queue = [...entries];
+	const fixtures = deliveryFixtures(entries, tree);
+	const queue = [...entries, ...(fixtures ?? [])];
 	const seen = new Set<string>();
 	for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
 		if (seen.has(file)) continue;
@@ -119,8 +165,18 @@ export function reach(
 		if (!CODE.test(file)) continue;
 		const source = tree.read(file);
 		if (source === undefined) return { unscoped: `cannot read ${file}` };
-		if ([...source.matchAll(DYNAMIC_IMPORT)].some((match) => !match[2]))
-			return { unscoped: `computed import() in ${file}` };
+		const computed = [...source.matchAll(DYNAMIC_IMPORT)].filter(
+			(match) => !match[2],
+		);
+		if (computed.length) {
+			const expression = fixtures && DELIVERY_IMPORTS.get(file);
+			if (
+				!expression ||
+				computed.length !== 1 ||
+				!source.startsWith(expression, computed[0]?.index)
+			)
+				return { unscoped: `computed import() in ${file}` };
+		}
 		for (const specifier of literalSpecifiers(source)) {
 			if (specifier.startsWith(".")) {
 				const base = posix.normalize(
