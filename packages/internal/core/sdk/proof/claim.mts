@@ -17,7 +17,7 @@ import {
 	type Term,
 	unsat,
 } from "../../../../../scripts/checks/smt.mts";
-import { withinGrant } from "../src/grant-window.ts";
+import { observedAfterDispatch, withinGrant } from "../src/grant-window.ts";
 export default async function proof() {
 	const snapshot = Int("snapshot");
 	const first = Int("first");
@@ -76,6 +76,29 @@ export default async function proof() {
 		print("FAIL stale or invalid claim");
 		exit(1);
 	}
+	const measured = Int("measured");
+	const checked = Int("checked");
+	const allowedProbe = observedAfterDispatch<Term, Term>(
+		{ all: And, not: Not, less: lt },
+		env("PRE_DISPATCH") ? observed : now,
+		measured,
+		checked,
+	);
+	const witness = new Solver();
+	witness.add(premise, allowedProbe, eq(now, measured), eq(measured, checked));
+	if ((await witness.check()) !== sat)
+		throw Error("Same-millisecond dispatch unreachable");
+	const staleProbe = new Solver();
+	staleProbe.add(
+		firstStarted,
+		allowedProbe,
+		Or(lt(measured, now), lt(checked, measured)),
+	);
+	if ((await staleProbe.check()) !== unsat) {
+		print("FAIL recovery observation outside dispatch window");
+		exit(1);
+	}
+	print("PASS recovery observation bounded by dispatch and verification");
 	print(
 		"PASS only one claim per approved snapshot assuming strictly increasing CAS sequence and terminal started status",
 	);
