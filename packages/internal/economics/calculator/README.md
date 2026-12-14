@@ -242,8 +242,8 @@ terms. The bounded compiled comparisons exercise concrete traces.
 The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
 function must have a registered domain, law and counterexample control in
 `model/check-kernel.mts`. The translator admits pure expressions over bigint
-arguments, exact arithmetic, comparisons and conditional selection. Z3
-checks the laws over the reals, which include the integer inputs. Each domain
+arguments, exact arithmetic, comparisons, guarded integer division and conditional selection. Z3
+checks division-free laws over the reals and bigint division over integers. Each domain
 must be satisfiable and each faulty control must admit a counterexample.
 An unregistered function or an unsupported expression fails verification.
 
@@ -257,7 +257,7 @@ An unregistered function or an unsupported expression fails verification.
 
 The parser, compiler, expression translator, solver, runtime bigint operations,
 decimal normalization, control flow and external provider data remain trusted.
-Allocation through floating-point APIs and the engine's adapter logic are
+The engine adapter and native decimal serialization are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
 
@@ -340,3 +340,16 @@ magnitude, ledger units and signed invoice delta for all five posting kinds.
 It assumes a rebate is a negative tariff adjustment, a foreign denomination
 is explicit and an omitted rate defaults to one. Provider declarations and
 the mapping of real-world agreements to those inputs require external evidence.
+
+Use `allocationQuoteExact(available, consumed, minutes, price)` for decimal
+string inputs and string results. Price is an integer in the billing unit.
+For example, 1.1 free minutes less 0.6 and 0.1 leaves 0.4. A 0.4 minute job
+then costs zero. The numeric API reserves the largest representable JSON
+quantity within the exact entitlement and charges against that reservation.
+The exact API never projects through a floating-point number.
+
+The kernel checker uses integer arithmetic for the emitted midpoint and
+payment ceiling. It proves the numerator is nonnegative and the divisor
+positive before interpreting bigint division as integer floor. The ordered
+search needs at most 63 bisections. The native number serializer and DataView
+remain part of the trusted runtime.
