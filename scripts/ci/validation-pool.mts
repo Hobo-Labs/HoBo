@@ -38,9 +38,13 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	const sharePricing =
 		broad && pricingPair && emulators.some((lane) => remaining.has(lane));
 	const splitEmulators =
-		sharePricing && workspace.length === 4 && remaining.has("pr-affected");
+		sharePricing &&
+		workspace.length === 4 &&
+		(remaining.has("pr-affected") || remaining.has("aws-emulator"));
 	const affected = broad ? ["pr-affected"] : [];
 	if (splitEmulators) affected.push(...emulators);
+	else if (sharePricing && remaining.has("aws-emulator"))
+		affected.push("aws-emulator");
 	const pricing = splitEmulators ? [] : [...emulators];
 	if (sharePricing) pricing.push("pricing-gate:0/2");
 	if (

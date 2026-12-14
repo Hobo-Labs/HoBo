@@ -174,9 +174,40 @@ describe("Broad verification", () => {
 		]);
 		assert.deepEqual(validationGroups(shared).slice(2), [
 			["pricing-gate:1/2"],
-			[...emulators, "pricing-gate:0/2"],
+			emulators,
+			["pricing-gate:0/2"],
 			["pr-gate-validation"],
 		]);
+	});
+	it("keeps AWS off pricing without adding another worker to broad affected plans", () => {
+		const planned = [
+			...shards,
+			"pr-affected",
+			"aws-emulator",
+			"cloudflare-container",
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"pr-gate-validation",
+			"data-live",
+			"pr-offpath",
+			"release-integration:0/1",
+		];
+		const groups = validationGroups(planned);
+		assert.equal(groups.length, 8);
+		assert.deepEqual(groups.flat().sort(), [...planned].sort());
+		assert.deepEqual(
+			groups.find((group) => group.includes("aws-emulator")),
+			["pr-affected", "aws-emulator"],
+		);
+		assert.deepEqual(
+			groups.find((group) => group.includes("pricing-gate:0/2")),
+			[
+				"cloudflare-container",
+				"pricing-gate:0/2",
+				"pr-offpath",
+				"release-integration:0/1",
+			],
+		);
 	});
 	it("shares short builds when live databases and impact validation compete for the same worker", () => {
 		const builds = ["pr-offpath", "release-integration:0/1"];
