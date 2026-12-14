@@ -2,6 +2,8 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
+node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
+
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	DCO_BASE="origin/${GITHUB_BASE_REF:-main}"
 	dco_status=0
@@ -48,14 +50,15 @@ run_plugin_validation() (
 		toolchain=$!
 		trap 'kill "$toolchain" 2>/dev/null || true' EXIT
 		node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated
-		HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts
+	else
+		pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills
+	fi
+	HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts
+	if [ "$1" = "cold" ]; then
 		wait "$toolchain"
 		trap - EXIT
-		HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/check-plugin.ts
-	else
-		pnpm run agent-plugin:build
-		pnpm run agent-plugin:check
 	fi
+	HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/check-plugin.ts
 )
 
 unchanged=false

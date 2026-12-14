@@ -1627,69 +1627,73 @@ it("keeps generated and computed command tests when only a test dependency chang
 	);
 });
 
-it("assigns CD core file shards once without expanding an affected subset", () => {
-	const dir = "packages/internal/cd/core";
-	const manifest = readFileSync(
-		new URL(`../../${dir}/package.json`, import.meta.url),
-		"utf8",
-	);
-	const files = Array.from({ length: 8 }, (_, i) => `${dir}/test/${i}.test.ts`);
-	const fixture: Repo = {
-		...extend(repo, {
-			[`${dir}/package.json`]: manifest,
-			...Object.fromEntries(files.map((file) => [file, ""])),
-		}),
-		workspaces: [
-			...repo.workspaces,
-			{ dir, name: "@hobo/cd-core", dependencies: [] },
-		],
-	};
-	const full: TestPlan = {
-		mode: "scoped",
-		full: [dir],
-		subsets: new Map(),
-		skipped: [],
-	};
-	assert.equal(vitestShardsForUnit(full, dir, undefined, fixture), 4);
-	fc.assert(
-		fc.property(
-			fc.integer({ min: 1, max: 16 }),
-			fc.integer({ min: 1, max: files.length }),
-			(count, selected) => {
-				const subset = files.slice(0, selected);
-				const plan: TestPlan = {
-					mode: "scoped",
-					full: [],
-					subsets: new Map([[dir, subset]]),
-					skipped: [],
-				};
-				const assignments: number[] = [];
-				for (let index = 0; index < count; index += 1) {
-					const part = shardTestPlan(
-						plan,
-						fixture.workspaces,
-						index,
-						count,
-						undefined,
-						undefined,
-						fixture,
+for (const [dir, name] of [
+	["packages/internal/cd/core", "@hobo/cd-core"],
+	["packages/internal/providers/ci/gh-actions", "@hobo/ci-gh-actions"],
+] as const) {
+	it(`assigns ${name} file shards once without expanding an affected subset`, () => {
+		const manifest = readFileSync(
+			new URL(`../../${dir}/package.json`, import.meta.url),
+			"utf8",
+		);
+		const files = Array.from(
+			{ length: 8 },
+			(_, i) => `${dir}/test/${i}.test.ts`,
+		);
+		const fixture: Repo = {
+			...extend(repo, {
+				[`${dir}/package.json`]: manifest,
+				...Object.fromEntries(files.map((file) => [file, ""])),
+			}),
+			workspaces: [...repo.workspaces, { dir, name, dependencies: [] }],
+		};
+		const full: TestPlan = {
+			mode: "scoped",
+			full: [dir],
+			subsets: new Map(),
+			skipped: [],
+		};
+		assert.equal(vitestShardsForUnit(full, dir, undefined, fixture), 4);
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 16 }),
+				fc.integer({ min: 1, max: files.length }),
+				(count, selected) => {
+					const subset = files.slice(0, selected);
+					const plan: TestPlan = {
+						mode: "scoped",
+						full: [],
+						subsets: new Map([[dir, subset]]),
+						skipped: [],
+					};
+					const assignments: number[] = [];
+					for (let index = 0; index < count; index += 1) {
+						const part = shardTestPlan(
+							plan,
+							fixture.workspaces,
+							index,
+							count,
+							undefined,
+							undefined,
+							fixture,
+						);
+						assert.equal(part.mode, "scoped");
+						if (part.mode !== "scoped") throw new Error("expected scoped plan");
+						assert.deepEqual(part.full, []);
+						if (part.subsets.has(dir))
+							assert.deepEqual(part.subsets.get(dir), subset);
+						assignments.push(...(part.vitestShards?.get(dir)?.indexes ?? []));
+					}
+					const expected = vitestShardsForUnit(plan, dir, undefined, fixture);
+					assert.deepEqual(
+						assignments.sort((a, b) => a - b),
+						expected === 1 ? [] : Array.from({ length: expected }, (_, i) => i),
 					);
-					assert.equal(part.mode, "scoped");
-					if (part.mode !== "scoped") throw new Error("expected scoped plan");
-					assert.deepEqual(part.full, []);
-					if (part.subsets.has(dir))
-						assert.deepEqual(part.subsets.get(dir), subset);
-					assignments.push(...(part.vitestShards?.get(dir)?.indexes ?? []));
-				}
-				const expected = vitestShardsForUnit(plan, dir, undefined, fixture);
-				assert.deepEqual(
-					assignments.sort((a, b) => a - b),
-					expected === 1 ? [] : Array.from({ length: expected }, (_, i) => i),
-				);
-			},
-		),
-	);
-});
+				},
+			),
+		);
+	});
+}
 
 describe("duration-based shard planning", () => {
 	const plan: TestPlan = {

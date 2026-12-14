@@ -294,7 +294,7 @@ function pullRequestLane(
 	return laneFile(lanes, `${id}.sh`);
 }
 
-function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string {
+function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string[] {
 	return lanes
 		.filter((entry) => entry.name.endsWith(".json"))
 		.map((entry) =>
@@ -303,8 +303,38 @@ function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string {
 				entry.name.slice(LANE_FILE_PREFIX.length, -".json".length),
 			),
 		)
-		.filter((script): script is string => script !== undefined)
-		.join("\n");
+		.filter((script): script is string => script !== undefined);
+}
+
+function runsAffectedChecks(script: string): boolean {
+	const commands = script.replace(/\\\r?\n/gu, " ").split("\n");
+	const defaults = commands.some((line) =>
+		/^checks=\(lint test:unit\)$/u.test(line.trim()),
+	);
+	return commands.some((command) => {
+		const run = /^(?:- run:\s*)?(?:pnpm exec )?turbo run (.+)$/u.exec(
+			command.trim(),
+		);
+		if (!run || command.includes("--dry")) return false;
+		const args = run[1]?.split(/\s+/u) ?? [];
+		const lint =
+			args.includes("lint") ||
+			(defaults &&
+				args.includes('"${checks[@]}"') &&
+				script.includes("scripts/ci/affected-lanes.mts --remaining-checks"));
+		const filtered =
+			args.includes("--affected") ||
+			args.some(
+				(arg) =>
+					arg.includes("{packages/*}[origin") ||
+					arg.startsWith("--filter=./packages/"),
+			) ||
+			(args.includes('"${FILTERS[@]}"') &&
+				script.includes("scripts/ci/affected-lanes.mts --base="));
+		return (
+			args.includes("build") && args.includes("typecheck") && lint && filtered
+		);
+	});
 }
 
 function workflowSection(workflow: string, name: string): string | undefined {
@@ -418,20 +448,15 @@ function validateHoboCiWorkflow(
 				"scripts/ci/lanes must define a pull request secret-scan lane that scans the pull request range",
 		});
 	}
-	const content = `${workflow}\n${pullRequestLaneScripts(lanes)}`;
+	const scripts = [workflow, ...pullRequestLaneScripts(lanes)];
+	const content = scripts.join("\n");
 	if (!/pnpm agent:check/u.test(content)) {
 		violations.push({
 			code: "workflow.pr-gate.agent-check",
 			message: "pr-gate must run pnpm agent:check with base ref",
 		});
 	}
-	if (
-		!/turbo run build typecheck lint/u.test(content) ||
-		(!/--affected/u.test(content) &&
-			!content.includes("{packages/*}[origin") &&
-			!content.includes("--filter=./packages/") &&
-			!content.includes("scripts/ci/affected-lanes.mts"))
-	) {
+	if (!scripts.some(runsAffectedChecks)) {
 		violations.push({
 			code: "workflow.pr-gate.affected",
 			message:

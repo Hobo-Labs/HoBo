@@ -1198,6 +1198,42 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		});
 	});
 
+	it("executes the filtered checks and retains both defaults when evidence fails", () => {
+		withDirectory("hobo-affected-checks-", (directory) => {
+			stub(directory, "git", "exit 0");
+			stub(directory, "pnpm", 'echo "$*"');
+			stub(
+				directory,
+				"node",
+				'if [[ "$*" == *--remaining-checks* ]]; then cat >/dev/null; echo test:unit; exit "$STATUS"; fi; echo --filter=@hobo/ci',
+			);
+			for (const [status, tasks] of [
+				["0", "test:unit"],
+				["1", "lint test:unit"],
+			]) {
+				const run = spawnSync("bash", [laneFile("pr-affected.sh")], {
+					encoding: "utf8",
+					env: {
+						PATH: `${directory}:${process.env.PATH ?? ""}`,
+						STATUS: status,
+						CI_BASE: "valid",
+						EVENT_NAME: "pull_request",
+						HOBO_PR_ROOT_LINT: "1",
+						LANE_TMP: directory,
+						LANE_ARTIFACTS: directory,
+					},
+				});
+				assert.equal(run.status, 0, run.stderr);
+				assert.ok(
+					run.stdout.includes(
+						`turbo run build typecheck ${tasks} test:schema test:contract:consumer --filter=@hobo/ci `,
+					),
+					run.stdout,
+				);
+			}
+		});
+	});
+
 	it("fails the PR package lane if the impact planner fails", () => {
 		withDirectory("hobo-affected-plan-", (directory) => {
 			stub(
@@ -1476,7 +1512,10 @@ describe("merge-group S0 gate set scope", () => {
 				fc.boolean(),
 				(step, local, remote) => {
 					const cached = local || remote;
-					const expectedExit = cached ? "0" : "1";
+					const expectedExit =
+						cached && (step === "GENERATED" || step === "TOOLCHAIN")
+							? "0"
+							: "1";
 					const calls = runGate({
 						EQUAL_TREES: "true",
 						LOCAL_TURBO_ARCHIVE: String(local),
@@ -1488,7 +1527,7 @@ describe("merge-group S0 gate set scope", () => {
 						calls.some((call) => call.includes("build-workspace.mts")),
 						!cached,
 					);
-					if (["GENERATED", "BUNDLE", "TOOLCHAIN"].includes(step))
+					if (expectedExit === "1" && step !== "PLUGIN")
 						assert.ok(
 							!calls.some((call) =>
 								call.includes("scripts/agent/check-plugin.ts"),
@@ -1502,10 +1541,9 @@ describe("merge-group S0 gate set scope", () => {
 
 	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
+		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 		assert.ok(
-			calls.every(
-				(call) => !/assert-ci-contract|ci-runner-image-contract/.test(call),
-			),
+			calls.every((call) => !call.includes("ci-runner-image-contract")),
 		);
 		assert.ok(
 			calls.some((call) =>
@@ -1524,14 +1562,35 @@ describe("merge-group S0 gate set scope", () => {
 		assert.ok(!calls.some((call) => call.startsWith("pnpm agent:check")));
 	});
 
+	const turboPluginBuild =
+		"pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills";
+
+	function assertPluginSequence(calls: readonly string[]): void {
+		const build = calls.indexOf(turboPluginBuild);
+		const bundle = calls.findIndex((call) =>
+			call.includes("scripts/agent/build-plugin.mts"),
+		);
+		const verify = calls.findIndex((call) =>
+			call.includes("scripts/agent/check-plugin.ts"),
+		);
+		assert.ok(
+			build >= 0 && bundle > build && verify > bundle,
+			calls.join("\n"),
+		);
+		assert.equal(
+			calls.filter((call) => call.startsWith("pnpm exec turbo run build"))
+				.length,
+			1,
+		);
+	}
+
 	it("uses Turbo when either cache tier is available for an unchanged merge group", () => {
 		for (const cache of [
 			{ TURBO_CACHE: "local:rw,remote:ro" },
 			{ LOCAL_TURBO_ARCHIVE: "true" },
 		]) {
 			const calls = runGate({ EQUAL_TREES: "true", ...cache });
-			assert.ok(calls.includes("pnpm run agent-plugin:build"));
-			assert.ok(calls.includes("pnpm run agent-plugin:check"));
+			assertPluginSequence(calls);
 			assert.ok(!calls.some((call) => call.includes("build-workspace.mts")));
 		}
 	});
@@ -1547,7 +1606,7 @@ describe("merge-group S0 gate set scope", () => {
 	});
 
 	function assertPluginBuildFirst(calls: readonly string[]): void {
-		const build = calls.indexOf("pnpm run agent-plugin:build");
+		const build = calls.indexOf(turboPluginBuild);
 		const check = calls.findIndex(
 			(call) =>
 				call === "mise run --skip-tools ci:check-wide" ||
@@ -1555,7 +1614,7 @@ describe("merge-group S0 gate set scope", () => {
 		);
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
-		assert.ok(calls.includes("pnpm run agent-plugin:check"), calls.join("\n"));
+		assertPluginSequence(calls);
 		assert.equal(calls.includes("pnpm run lint:all"), false, calls.join("\n"));
 	}
 

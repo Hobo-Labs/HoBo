@@ -31,11 +31,27 @@ For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
 digest in `scripts/checks/lint-actions.ts`. For action pin updates, keep the acceptance
 workflow and its installable `hobo-ci-smoke.yml` template in sync.
-Run `pnpm actions:lint` to check both the recipes and their pins.
+Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
+after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
+to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
+
+The GitHub Actions provider shares the file partitioner used by the CLI.
+Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
+when its slow files change. The full suite weight comes from job 151403363836.
+Each slice uses the provider's normal isolated and shared projects.
 
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
+
+Workflow tests that exercise one recipe use `lintActionsRepository` on a
+temporary workflow directory. The full `actions:lint` command also checks
+generated paths from the repository root.
+
+The scheduled and manual Examples E2E workflow simulates the fixture with
+the TypeScript loader and its platform binding. It uses the root lockfile
+through `scripts/ci/locked-tools.mts` and skips publishing a pnpm store.
+Run the workflow manually to verify the contract, assertion and cleanup.
 
 On main pushes, the hosted lint publisher selects Biome, Oxlint and its
 plugin API from the root lockfile. The temporary project in `.tmp/lint-tools`
@@ -339,6 +355,12 @@ inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
 mount the verified executable read-only. Emulator test files run in up to four
 workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
+After verifying the archive, the runner starts Moto while staging the official
+emulator. It waits for both before testing and drains startup before cleanup.
+The emulator-only Vitest configuration schedules the real minute-bound
+delivery and mapped-resource suites first. The default order applies to
+other files. Up to two independent cases can overlap under the worker cap. Cases
+that reuse storage or queue state still run in sequence.
 The pricing and dispatcher package suites collect their Pact consumer cases.
 Cloudflare has a separate workerd lane and main workflow. They typecheck the
 storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
@@ -388,8 +410,8 @@ builds, types, consumer contracts, pinned action integrity, action policy, and s
 The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
 `test/actions-policy.test.ts` checks that pull-request and merge-group validation
-leave the CI fabric contract to the manual `ci-guard` lane, which asserts it
-through the repository TypeScript loader.
+assert the CI fabric contract against the checked-out workflows and lanes.
+The manual suite also runs the guard package tests and actionlint.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
@@ -490,6 +512,11 @@ The production MCP build consumes the verified CLI image layout. Its narrow
 checkout includes the pinned `mise` installer version and lock sidecars so
 fallback to a fresh hosted runner can complete preflight. The release sparse
 checkout contract and `McpReleaseHandoff` model cover this dependency.
+
+The impact lane builds the CLI dependency graph and agent skills in one Turbo
+invocation when using the cache. It still bundles the plugin and checks it on
+the candidate commit. Cold validation waits for release tooling before checking
+the bundle.
 
 ## Validation runner recovery
 

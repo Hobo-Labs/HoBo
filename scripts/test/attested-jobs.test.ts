@@ -215,11 +215,11 @@ describe("the description of the covered jobs", () => {
 		);
 		assert.match(
 			plugin,
-			/pnpm run agent-plugin:build\s+pnpm run agent-plugin:check/u,
+			/pnpm exec turbo run build --filter=@hobo\/cli\.\.\. --filter=@hobo\/agent-skills/u,
 		);
 		assert.match(
 			plugin,
-			/scripts\/agent\/build-plugin\.mts\n\s*wait "\$toolchain"\n\s*trap - EXIT\n\s*HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import \.\/scripts\/lib\/ts-loader\.mts scripts\/agent\/check-plugin\.ts/u,
+			/HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import \.\/scripts\/lib\/ts-loader\.mts scripts\/agent\/build-plugin\.mts[\s\S]*?wait "\$toolchain"\n\s*trap - EXIT\n\s*fi\n\s*HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import \.\/scripts\/lib\/ts-loader\.mts scripts\/agent\/check-plugin\.ts/u,
 		);
 		assert.doesNotMatch(
 			script,

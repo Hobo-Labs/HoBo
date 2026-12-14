@@ -356,7 +356,7 @@ jobs:
         uses: $/.github/actions/deps-layer
       - name: Select lint tools from the workspace lock
         if: runner.environment == 'github-hosted'
-        run: node --no-warnings scripts/ci/lint-tools.mts
+        run: node --no-warnings scripts/ci/locked-tools.mts lint
       - name: Install frozen lint tools at the workspace root
         if: runner.environment == 'github-hosted'
         run: pnpm --ignore-workspace --dir .tmp/lint-tools install --frozen-lockfile --ignore-scripts --prefer-offline --modules-dir ../../node_modules
