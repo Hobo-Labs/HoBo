@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 
+import { lintPrScope } from "../checks/pr-scope.mts";
 import { isCommit, reachRemedy } from "../lib/base-ref.ts";
 import {
 	type CommandInvocation,
@@ -17,8 +18,9 @@ import { type Check, selectRelevantChecks } from "./relevant-check-policy.ts";
 
 const args = new Set(process.argv.slice(2));
 const baseArg = process.argv.find((arg) => arg.startsWith("--base="));
-const base =
-	baseArg?.slice("--base=".length) ?? process.env.HOBO_CHECK_BASE ?? "HEAD~1";
+const requestedBase =
+	baseArg?.slice("--base=".length) ?? process.env.HOBO_CHECK_BASE;
+const base = requestedBase ?? "HEAD~1";
 const staged = args.has("--staged");
 const all = args.has("--all");
 const explain = args.has("--explain");
@@ -290,6 +292,16 @@ if (staged && baseArg !== undefined && !isCommit(base)) {
 }
 const diffBase = capture("git", ["merge-base", base, "HEAD"]) || base;
 const records = changedFileRecords();
+const event = process.env.EVENT_NAME ?? process.env.GITHUB_EVENT_NAME;
+const batch =
+	externalWorkspaceTests && (event === "merge_group" || event === "push");
+if (!all && !batch) {
+	if (explain) console.log("- lint:pr-scope (one workspace per PR)");
+	else {
+		const status = lintPrScope(staged, staged ? requestedBase : base);
+		if (status !== 0) process.exit(status);
+	}
+}
 const files = records.map((record) => record.path);
 if (files.length === 0) {
 	console.log("No changed files; skipping relevant checks.");

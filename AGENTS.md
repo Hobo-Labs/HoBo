@@ -18,6 +18,12 @@ over conflicting repository workflow guidance.
   task directly or record genuinely unfinished work in the HoBo Linear team,
   using an existing issue when possible, before removing its marker. Do not
   invent feature work or change behavior merely to remove a comment.
+- Keep each PR small, independently testable and scoped to at most one pnpm
+  workspace package. Split unrelated work. Include shared files only when the
+  change requires them. For a vertical feature crossing packages, use a PR
+  stack with a branch and PR per package layer, dependencies first. Review
+  each diff against its immediate parent and land bottom up. Follow
+  [One package per PR](CONTRIBUTING.md#one-package-per-pr).
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
@@ -252,7 +258,7 @@ Use fast approximate tools first.
 Use exact/slow compatibility tools last.
 ```
 
-The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory/semantic tools only after exact or structural search narrows the question. It does not use Google ingestion or querying products by default. It also repeats core repo rules: preserve user work, use `git mv` for tracked moves, avoid broad install/codegen/test commands as diagnostics, merge `origin/main` into the branch (never rebase a pushed branch or force-push), run the narrowest relevant `agent:check` scope, and open or update one squash-merge PR per workstream only after checks and comments are clean (never rebase-merge). No-arg `agent:check` validates the latest commit against `HEAD~1`; use `agent:check -- --staged` before committing staged fixes and `agent:check -- --base=origin/main` only when intentionally validating the whole PR branch. `agent:check` must stay impact-scoped: direct workspace tests use `pnpm --prefix <workspace> test`, broad root unit/contract sweeps are explicit final/all validation, and concurrent checks are bounded by `HOBO_RELEVANT_CHECK_CONCURRENCY`.
+The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory/semantic tools only after exact or structural search narrows the question. It does not use Google ingestion or querying products by default. It also repeats core repo rules: preserve user work, use `git mv` for tracked moves, avoid broad install/codegen/test commands as diagnostics, merge `origin/main` into the branch (never rebase a pushed branch or force-push), run the narrowest relevant `agent:check` scope, and open or update one squash-merge PR per package layer only after checks and comments are clean (never rebase-merge). No-arg `agent:check` validates the latest commit against `HEAD~1`; use `agent:check -- --staged` before committing staged fixes and `agent:check -- --base=origin/main` only when intentionally validating the whole PR branch. `agent:check` must stay impact-scoped: direct workspace tests use `pnpm --prefix <workspace> test`, broad root unit/contract sweeps are explicit final/all validation, and concurrent checks are bounded by `HOBO_RELEVANT_CHECK_CONCURRENCY`.
 
 ## Repo-local sdlc skill + implementer/reviewer subagents
 
@@ -270,7 +276,7 @@ The repo-local **optimizexp** skill reviews real UX, DX, and AX behavior, implem
 
 Only edit files directly related to the assigned task.
 
-Prefer changes inside one package, app, feature folder, or test folder.
+Name the package and base before editing. If `lint:pr-scope` flags multiple packages, split the PR. For upper layers use `HOBO_ARCHITECTURE_BASE=<parent>` when committing and `pnpm agent:check -- --base=<parent>` when reviewing.
 
 ### Connectivity, naming, multi-tenant foundations
 

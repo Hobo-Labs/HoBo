@@ -110,14 +110,35 @@ Two rules that keep the licence surface clean:
   development-only ones are reported without failing it. Without
   `node_modules/.pnpm` the dependency half reports SKIPPED rather than passing.
 
+## One package per PR
+
+Keep each PR small enough to review, test and revert independently. Give it one
+purpose and change at most one pnpm workspace package, including its tests and
+docs. Split unrelated work even within a package. Include shared files such as
+the root lockfile only when required by that change. Send standalone repository
+tooling or documentation changes in a separate PR.
+
+A vertical feature spanning packages **requires a PR stack**, even for one
+issue. For example, introduce a compatible contract in `packages/core` against
+`main`, expose it in `packages/sdk` against the core branch, then use it in
+`apps/cli` against the SDK branch. Open and link one PR per layer. Keep each
+layer working with its dependencies and name the next layer in the description.
+
+The pre-commit hook checks both the index and the cumulative PR diff. Preview
+it with `node scripts/checks/pr-scope.mts --staged --base=origin/main`.
+If `lint:pr-scope` lists multiple packages, split them onto separate branches.
+Separate commits on one branch still count together. For an upper layer, set
+`HOBO_ARCHITECTURE_BASE=<parent-branch>` when committing and run
+`pnpm agent:check -- --base=<parent-branch>` before review.
+
 ## Pull request expectations
 
-Review changes and run suitable local checks while a pull request is a draft;
-do not run GitHub Actions validation on drafts. Mark it ready for review to
-start GitHub Actions. If an applicable check fails, return the pull request to
-draft and fix the same branch before marking it ready again. Queue it only after
-its required checks and applicable release jobs pass; pending, skipped, failed,
-and cancelled jobs are not passes.
+Review and validate locally before marking a draft ready. Land stacks bottom
+up through the squash merge queue. After each merge, verify the change on
+`main`, retarget the next PR to `main`, merge the latest `origin/main` into
+its branch and push. Recheck its diff and tests. CI runs on ready PRs targeting
+`main`. Keep them ready and fix failures on the same branch. Queue each PR
+only after required checks and applicable release jobs pass.
 
 Every PR should include:
 
@@ -127,5 +148,3 @@ Every PR should include:
 - Tests and validators run.
 - Documentation updated, or a clear reason no docs were needed.
 - Known limitations and environment constraints.
-
-Prefer small, stacked PRs with complete, verifiable behavior.
