@@ -8,6 +8,7 @@ import {
 	routeChanges,
 	routeTable,
 } from "../src/operations/routes.js";
+import { manualDomain } from "../src/operations.js";
 
 const scope = { tenant: "a", environment: "prod" };
 const root: RouteRule = {
@@ -228,4 +229,47 @@ it("agrees with independent authorization and publication predicates over the co
 		]);
 	}
 	expect(success).toBe(1);
+});
+
+it("never interprets truncated or unrelated provider inventory as authorization", async () => {
+	let count = 0;
+	const reader = manualDomain({
+		tenant: scope.tenant,
+		environment: scope.environment,
+		hostname: root.host,
+		zone: "example.org",
+		provider: {
+			list: async () => {
+				count++;
+				return count === 1
+					? []
+					: [
+							{
+								name: root.host,
+								type: "A",
+								content: "192.0.2.3",
+								ttl: 60,
+								gatewayTarget: false,
+							},
+						];
+			},
+		},
+		endpoint: {
+			address: "127.0.0.1",
+			port: 443,
+			expectedSha256: "0".repeat(64),
+		},
+		inventory: async () => initial,
+		authorize: async () => true,
+		switchVerified: async () => {
+			throw new Error("unverified");
+		},
+	});
+	await expect(reader.review({ ...intent, tenant: "other" })).rejects.toThrow(
+		/scope/,
+	);
+	expect(count).toBe(0);
+	expect((await reader.review(intent)).reason).toMatch(/occupied/);
+	expect((await reader.review(intent)).reason).toMatch(/occupied/);
+	expect(count).toBe(2);
 });

@@ -65,6 +65,23 @@ redirects. `httpsHealthy` requires a complete HTTP 200 with the reviewed
 body hash. A resolver failure cannot count as propagation. Preserve the
 provider's ownership, TTL, route and revision checks independently.
 
+For a provider with no conditional writes, use `manualDomain` with the
+existing `DnsProvider.list` port, a fixed tenant, environment, delegated
+subdomain, zone and trusted ingress endpoint. The operator's independent
+inventory must verify the complete zone and host ownership, certificate
+state and current DNS and route revisions. A truncated provider page is
+never evidence of vacancy. Missing owned records, ambiguous destinations
+and conflicting record types block switching. This adapter never calls
+provider upsert or remove. Record the rollback before changing DNS, apply
+the approved CNAME manually, refresh the review and approve the observed
+state again. The route owner must conditionally switch only while those
+same revisions and the authorization remain valid.
+
+Run `node model/check-domain-ingress.mts` after building management with
+OpenSSL available. It serves a disposable loopback address, verifies the
+hostname and response and refuses a mismatched certificate, missing trust
+or different content. No public DNS changes are made.
+
 ## Existing host enrollment
 
 Use `@hobo/management/operations` from an authenticated controller. Call
