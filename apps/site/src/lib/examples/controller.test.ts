@@ -5,6 +5,7 @@ import {
 	allYardUiTargetIds,
 	buildYardUiOptions,
 	composePoolDeploySource,
+	defaultPoolTargetIds,
 	defaultSelectedStationIds,
 	HOST_SANDBOX_TOKENS,
 	mapConcurrent,
@@ -18,6 +19,7 @@ import {
 	SHIP_LOCKED_DEPLOY_LABEL,
 	SHIP_RUNTIME_MISSING_LINE,
 	shipStationsReady,
+	stationsInPool,
 	targetPackCanHostNow,
 	toggleYardUiOption,
 	yardOptionSelectionState,
@@ -62,17 +64,17 @@ describe("Examples Home Station", () => {
 			new Set(["browser-wasm", "webernetes", "cloudflare"]),
 			"local-only",
 		);
-		expect(localOnly.policy.resourcePool).toEqual(
-			expect.arrayContaining(["local", "anonymous-remote"]),
-		);
-		expect(localOnly.provision.map(({ target }) => target.id).sort()).toEqual([
+		expect(localOnly.policy).toEqual(resolveDemoPolicy("local-only"));
+		expect(localOnly.provision.map(({ target }) => target.id)).toEqual([
 			"browser-wasm",
-			"cloudflare",
-			"webernetes",
 		]);
 		expect(
-			localOnly.skipped.find(({ target }) => target.id === "cloudflare"),
-		).toBeUndefined();
+			resolveStationDeployPlan(
+				yards,
+				new Set(["lakebed", "cloudflare", "webernetes"]),
+				"local-only",
+			).provision,
+		).toEqual([]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
 		expect(targetPackCanHostNow("lakebed")).toBe(true);
 		expect(targetPackCanHostNow("netlify")).toBe(true);
@@ -86,6 +88,15 @@ describe("Examples Home Station", () => {
 			"cost-first-multi",
 		);
 		expect(multi.provision).toHaveLength(3);
+		const all = new Set(yards.map(({ targetId }) => targetId));
+		for (const [preset, replicas] of [
+			["active-passive", 2],
+			["cost-first-multi", 3],
+		] as const) {
+			const plan = resolveStationDeployPlan(yards, all, preset);
+			expect(plan.policy).toEqual(resolveDemoPolicy(preset));
+			expect(plan.provision).toHaveLength(replicas);
+		}
 	});
 
 	it("keeps the selected example visible when the WIT runtime is missing", async () => {
@@ -150,13 +161,26 @@ describe("Examples Home Station", () => {
 		expect(plans["todo-api"]).toEqual([["browser-wasm", "primary"]]);
 	});
 
-	it("defaults Pool selection to every hostable yard", async () => {
+	it("starts Local only in the browser and excludes stale stations from the active pool", async () => {
 		const catalog = await loadExamplesCatalog();
 		const yards = required(catalog[0], "first catalog example").topology.yards;
-		const { defaultPoolTargetIds } = await import("./controller.js");
-		expect([...defaultPoolTargetIds(yards)].sort()).toEqual(
-			["browser-wasm", "cloudflare", "lakebed", "netlify", "webernetes"].sort(),
+		const selected = defaultPoolTargetIds(yards);
+		expect([...selected]).toEqual(["browser-wasm"]);
+		const plan = resolveStationDeployPlan(yards, selected, "local-only");
+		const saved = registeredStations(yards);
+		const browser = required(
+			saved.find(({ targetId }) => targetId === "browser-wasm"),
+			"browser station",
 		);
+		expect(
+			stationsInPool(plan, [
+				{ ...browser, providerId: "cloudflare" },
+				{ ...browser, yardId: "yard:webernetes" },
+				{ ...browser, endpointUrl: "https://example.invalid/old" },
+				...saved,
+				browser,
+			]),
+		).toEqual([browser]);
 	});
 
 	it("selects only Yard-allowed candidates with a working anonymous temporary deploy", async () => {
@@ -207,26 +231,24 @@ describe("Examples Home Station", () => {
 		expect(byId["browser-wasm"]?.source).toContain("@hobo/cloud-browser-wasm");
 	});
 
-	it("merges Browser WASM + Webernetes into one Local yard option", async () => {
+	it("keeps Browser WASM and Webernetes as separate choices", async () => {
 		const catalog = await loadExamplesCatalog();
 		const options = buildYardUiOptions(
 			required(catalog[0], "first catalog example").topology.yards,
 		);
-		const local = required(
-			options.find((option) => option.id === "local"),
-			"Local yard option",
+		const browser = required(
+			options.find((option) => option.id === "browser-wasm"),
+			"Browser WASM",
 		);
-		expect(local.targetIds).toEqual(["browser-wasm", "webernetes"]);
-		expect(options.some((option) => option.id === "browser-wasm")).toBe(false);
-		expect(options.some((option) => option.id === "webernetes")).toBe(false);
-		expect(options.some((option) => option.id === "cloudflare")).toBe(true);
-
-		const none = new Set<string>();
-		const both = toggleYardUiOption(none, local);
-		expect([...both].sort()).toEqual(["browser-wasm", "webernetes"]);
-		expect(yardOptionSelectionState(local, both)).toBe("all");
-		expect(yardSelectionSummary(options, both)).toBe("Local · 2 stations");
-		expect(toggleYardUiOption(both, local).size).toBe(0);
+		const bridge = required(
+			options.find((option) => option.id === "webernetes"),
+			"Webernetes",
+		);
+		const selected = toggleYardUiOption(new Set(), browser);
+		expect([...selected]).toEqual(["browser-wasm"]);
+		expect(yardOptionSelectionState(bridge, selected)).toBe("none");
+		expect(yardSelectionSummary([browser], selected)).toBe("Browser WASM");
+		expect(toggleYardUiOption(selected, browser).size).toBe(0);
 		const allIds = new Set(allYardUiTargetIds(options));
 		expect(allIds.size).toBe(5);
 		expect(yardSelectionSummary(options, allIds)).toBe("All · 5 stations");
@@ -243,7 +265,7 @@ describe("Examples Home Station", () => {
 		const plan = resolveStationDeployPlan(
 			yards,
 			new Set(["browser-wasm", "webernetes", "cloudflare"]),
-			"local-only",
+			"cost-first-multi",
 		);
 		const composed = composePoolDeploySource({
 			provision: plan.provision,

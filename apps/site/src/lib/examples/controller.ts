@@ -30,7 +30,6 @@ import {
 	type DeploymentRole,
 	type DeployPlan,
 	mergeBudgetPolicy,
-	type ResourceClass,
 	resolveDeployPlan,
 	type StationTarget,
 } from "./policy-planner.js";
@@ -326,6 +325,15 @@ export async function bootExamplesConsole(): Promise<void> {
 
 	const render = () => {
 		stationPlan = resolveStationDeployPlan(poolYards, poolSelected, demoPreset);
+		const stations = stationsInPool(stationPlan, registry.stations);
+		if (stations.length !== registry.stations.length) {
+			registry = { ...registry, stations };
+			if (live.some(({ station }) => !stations.includes(station))) {
+				clearLive();
+				resetHostFrames(ui);
+			}
+			if (live.length === 0) ui.deployState.textContent = "idle";
+		}
 		const focus = shipExample();
 		current = focus;
 		const stationsReady = shipStationsReady(registry.stations.length);
@@ -364,14 +372,17 @@ export async function bootExamplesConsole(): Promise<void> {
 		}
 		if (!stationsReady) appSelectedId = null;
 
+		ui.demoPolicy.disabled = busy;
+		ui.yardSelect.closest("[data-yard-picker]")?.toggleAttribute("inert", busy);
 		renderDemoPresets(ui.demoPolicy, demoPreset, (id) => {
 			if (busy) return;
 			demoPreset = id;
+			if (id === "local-only") poolSelected = defaultPoolTargetIds(poolYards);
 			render();
 		});
 		renderYardSelect(
 			ui.yardSelect,
-			poolYards,
+			yardsForPreset(poolYards, demoPreset),
 			poolSelected,
 			stationPlan,
 			(next, focusedTargetId) => {
@@ -564,19 +575,7 @@ export async function bootExamplesConsole(): Promise<void> {
 				readonly expiresAt?: string;
 			} | null> => {
 				const pack = packFor(target.id);
-				if (witRuntimeReady === null) {
-					witRuntimeReady = await browserWitRuntimeAvailable(
-						`${base}examples/runtime`,
-					);
-				}
-				if (canHostStationInPage(target.id, witRuntimeReady === true)) {
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ in-page browser Environment Station ${stationId} · ${pack.label} (static host — WIT runtime served by this site)`,
-					);
-					return {};
-				}
+				if (isInPageStationTarget(target.id)) return null;
 				const health = await probeLocalBridge();
 				if (!health.ok) return null;
 				try {
@@ -613,7 +612,19 @@ export async function bootExamplesConsole(): Promise<void> {
 				let claimUrl: string | undefined;
 				let expiresAt: string | undefined;
 				try {
-					if (target.id === "cloudflare") {
+					if (isInPageStationTarget(target.id)) {
+						witRuntimeReady ??= await browserWitRuntimeAvailable(
+							`${base}examples/runtime`,
+						);
+						if (!canHostStationInPage(target.id, witRuntimeReady)) {
+							throw new Error(SHIP_RUNTIME_MISSING_LINE);
+						}
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ in-page browser Environment Station ${stationId} · ${pack.label} (WIT runtime served by this site)`,
+						);
+					} else if (target.id === "cloudflare") {
 						const provisioned = await provisionCloudflareStationViaBroker({
 							stationId,
 						});
@@ -918,26 +929,37 @@ export function resolveStationDeployPlan(
 	selected: ReadonlySet<string>,
 	presetId: DemoPolicyPresetId,
 ): DeployPlan {
-	const selectedYards = yards.filter((yard) => selected.has(yard.targetId));
-	const base = resolveDemoPolicy(presetId);
-	const resourcePool = new Set<ResourceClass>(base.resourcePool);
-	for (const yard of selectedYards) {
-		resourcePool.add(packFor(yard.targetId).resourceClass);
-	}
-	const policy = mergeBudgetPolicy({
-		...base,
-		resourcePool: [...resourcePool],
-		maxReplicas: Math.max(base.maxReplicas, selectedYards.length || 1),
-		redundancy:
-			selectedYards.length > 1 && base.redundancy === "none"
-				? "mirror"
-				: base.redundancy,
-	});
+	const eligible = yardsForPreset(yards, presetId);
 	return resolveDeployPlan(
-		selectedYards.map(targetForYard),
-		policy,
-		yards.map((yard) => yard.id),
+		eligible.filter((yard) => selected.has(yard.targetId)).map(targetForYard),
+		resolveDemoPolicy(presetId),
 	);
+}
+
+function yardsForPreset(
+	yards: readonly ExampleYard[],
+	presetId: DemoPolicyPresetId,
+) {
+	return presetId === "local-only"
+		? yards.filter((yard) => isInPageStationTarget(yard.targetId))
+		: yards;
+}
+
+export function stationsInPool(
+	plan: DeployPlan,
+	stations: readonly DeployedStation[],
+): DeployedStation[] {
+	return plan.provision.flatMap(({ target }) => {
+		const match = stations.find(
+			(station) =>
+				station.targetId === target.id &&
+				station.yardId === target.yardId &&
+				station.providerId === target.providerId &&
+				(!isInPageStationTarget(target.id) ||
+					!(station.endpointUrl || station.claimUrl || station.expiresAt)),
+		);
+		return match ? [match] : [];
+	});
 }
 
 export function resolveExampleStationPlan(
@@ -993,13 +1015,11 @@ export function defaultPoolTargetIds(
 	yards: readonly ExampleYard[],
 ): Set<string> {
 	return new Set(
-		yards
+		yardsForPreset(yards, "local-only")
 			.filter((yard) => packFor(yard.targetId).canHostNow)
 			.map((yard) => yard.targetId),
 	);
 }
-
-export const LOCAL_YARD_TARGET_IDS = ["browser-wasm", "webernetes"] as const;
 
 export type YardUiOption = {
 	readonly id: string;
@@ -1011,30 +1031,15 @@ export type YardUiOption = {
 export function buildYardUiOptions(
 	yards: readonly ExampleYard[],
 ): YardUiOption[] {
-	const byTarget = new Map(yards.map((yard) => [yard.targetId, yard] as const));
-	const options: YardUiOption[] = [];
-	const consumed = new Set<string>();
-	const localTargets = LOCAL_YARD_TARGET_IDS.filter((id) => byTarget.has(id));
-	if (localTargets.length > 0) {
-		for (const id of localTargets) consumed.add(id);
-		options.push({
-			id: "local",
-			label: "Local (Browser WASM · Webernetes)",
-			targetIds: localTargets,
-			title: "Browser Component Model + local Webernetes — one local lane",
-		});
-	}
-	for (const yard of yards) {
-		if (consumed.has(yard.targetId)) continue;
+	return yards.map((yard) => {
 		const pack = packFor(yard.targetId);
-		options.push({
+		return {
 			id: yard.targetId,
 			label: pack.label,
 			targetIds: [yard.targetId],
 			title: `${yard.id} · ${pack.environment}`,
-		});
-	}
-	return options;
+		};
+	});
 }
 
 export function yardOptionSelectionState(
@@ -1076,13 +1081,15 @@ export function yardSelectionSummary(
 		(option) => yardOptionSelectionState(option, selected) === "all",
 	);
 	const allTargetCount = allYardUiTargetIds(options).length;
-	if (fully.length === options.length && selected.size === allTargetCount) {
+	if (
+		allTargetCount > 1 &&
+		fully.length === options.length &&
+		selected.size === allTargetCount
+	) {
 		return `All · ${selected.size} stations`;
 	}
 	if (fully.length === 0) return `${selected.size} station(s)`;
-	const labels = fully.map((option) =>
-		option.id === "local" ? "Local" : option.label,
-	);
+	const labels = fully.map((option) => option.label);
 	if (labels.length <= 2) {
 		return selected.size === labels.length
 			? labels.join(", ")
@@ -1272,11 +1279,6 @@ function renderYardSelect(
 			onChange(next, focused);
 		};
 
-		const applySelection = (next: Set<string>, focused: string | null) => {
-			syncNative(next);
-			emit(next, focused);
-		};
-
 		list?.addEventListener("click", (event) => {
 			const target = event.target;
 			if (!(target instanceof Element)) return;
@@ -1299,7 +1301,7 @@ function renderYardSelect(
 				[...select.selectedOptions].map((entry) => entry.value).filter(Boolean),
 			);
 			const next = toggleYardUiOption(current, option);
-			applySelection(next, option.targetIds[0] ?? null);
+			emit(next, option.targetIds[0] ?? null);
 			setMenuOpen(false);
 		});
 
@@ -1312,10 +1314,10 @@ function renderYardSelect(
 					.map((id) => id.trim())
 					.filter(Boolean),
 			);
-			applySelection(new Set(ids), null);
+			emit(new Set(ids), null);
 		});
 		noneBtn?.addEventListener("click", () => {
-			applySelection(new Set(), null);
+			emit(new Set(), null);
 		});
 
 		trigger?.addEventListener("click", () => {
