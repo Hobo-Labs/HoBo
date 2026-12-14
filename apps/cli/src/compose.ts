@@ -129,7 +129,7 @@ import {
 	type ProductionHostingExecutionOptions,
 } from "./hosting-execution.js";
 import { ownedTempDir } from "./owned-temp-dir.js";
-import { ownerKeys, PULUMI_STATE_KEY } from "./owner-keys.js";
+import { ownerKeys, PULUMI_STATE_KEY } from "./owner-key-vault.js";
 import {
 	createPulumiBackedIacProvider,
 	type PulumiAutomationAdapter,
