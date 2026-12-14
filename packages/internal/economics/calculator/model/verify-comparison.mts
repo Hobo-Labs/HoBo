@@ -124,11 +124,14 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 		const rewards = new Map<string, string>(),
 			earned = new Map<string, string>();
 		const pieces = b.stages.map((stage, j) => {
-			const right = `(+ ${decimal(b.purchased)} ${count})`;
 			const next = b.stages[j + 1];
-			const end = next ? `(smaller ${right} ${decimal(next.after)})` : right;
 			const units = p.term(
-				`(larger 0 (- ${end} ${decimal(Math.max(b.purchased, stage.after))}))`,
+				stageCount(
+					decimal(b.purchased),
+					count,
+					decimal(stage.after),
+					next ? decimal(next.after) : undefined,
+				),
 			);
 			for (const g of stage.rewards.filter(active)) {
 				const value = `(* ${units} ${decimal(g.amount)})`;
@@ -220,4 +223,15 @@ export function verifyComparison(
 			ok(result.status !== "estimated" && prev.id < result.id);
 	}
 	return checks + p.prove();
+}
+
+export function stageCount(
+	start: string,
+	count: string,
+	lower: string,
+	upper?: string,
+) {
+	const right = `(+ ${start} ${count})`;
+	const end = upper ? `(smaller ${right} ${upper})` : right;
+	return `(larger 0 (- ${end} (larger ${start} ${lower})))`;
 }

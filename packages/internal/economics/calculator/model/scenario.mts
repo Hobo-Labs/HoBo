@@ -230,7 +230,9 @@ export function scenario(
 						: eligible;
 					if (pick) p.requireTerm(implies(run, eligible));
 					for (const posting of rule.postings ?? []) {
-						const { kind, account, lifetime } = posting;
+						const kind = posting.kind,
+							account = posting.account,
+							lifetime = posting.lifetime;
 						const { amount, delta } = assess(posting.value, run);
 						const source = posting.currency ?? request.currency;
 						const fx = read(posting.exchange ?? "1", run);

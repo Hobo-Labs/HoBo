@@ -80,3 +80,5 @@ console.log(
 	count,
 	"manifest checks across calculator contracts and pricing boundaries",
 );
+await import("./check-fields.mts");
+await import("./check-symbolic.mts");

@@ -373,7 +373,7 @@ distinct. A claim of infeasibility requires the absence of a feasible strategy.
 
 These are per-input proofs across the declared decision space. They rely on
 the schema parser, solver, translation and runtime. They cover completed
-reports, exclude search telemetry and do not certify exceptions or external
+reports, check the visit bound but exclude exact traversal order and do not certify exceptions or external
 price data. Incomplete search, solver timeout and unknown results fail the
 check. Solver cost can grow with the horizon, repeat limits and scenarios.
 
@@ -398,3 +398,17 @@ and validated numbers. The request is processed locally.
 
 Run `pnpm verify` to repeat both checks for every calculator pact request.
 The same commands accept additional customer manifests as file arguments.
+
+The symbolic checks also use arbitrary integers for the prior purchase
+count and stage boundaries. The stage intersection is empty at zero
+purchases and grows by one exactly when the next purchase falls in that
+stage. Splitting a stage preserves the count. For arbitrary probability
+intervals the tail shares telescope to the requested mass, and exactly one
+interval contains the boundary. For arbitrary score vectors, coverage is
+reflexive and transitive, and mutual coverage implies equality on all
+defined objectives.
+
+The field check resolves TypeScript property symbols in the independent
+model against the generated schema. It fails when a new field has no
+reference there. This detects missing bindings. Semantic guarantees come
+from the solver obligations and depend on the interpretation of those fields.

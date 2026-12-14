@@ -53,13 +53,10 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 				),
 			),
 		);
-		const share = `(larger 0 (smaller ${o.weight} (- ${mass} ${above})))`;
+		const { share, boundary } = tailInterval(mass, above, o.weight);
 		return {
 			loss: `(* ${share} ${o.cash})`,
-			boundary: choose(
-				`(and (<= ${above} ${mass}) (> (+ ${above} ${o.weight}) ${mass}))`,
-				o.cash,
-			),
+			boundary: choose(boundary, o.cash),
 		};
 	});
 	const worst = d
@@ -77,7 +74,7 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 	};
 }
 type Scores = ReturnType<typeof scores>;
-function covers(a: Scores, b: Scores) {
+export function covers(a: Scores, b: Scores) {
 	return all(
 		...(["expected", "worst", "breach", "tail", "percentile"] as const).map(
 			(k) => `(<= ${a[k]} ${b[k]})`,
@@ -94,6 +91,12 @@ export function verifyCommercial(
 	report = optimizeCommercialPlan(parseCommercialRequest(input)),
 ) {
 	const r = parseCommercialRequest(input);
+	ok(
+		Number.isSafeInteger(report.visits) &&
+			report.visits > 0 &&
+			report.visits <= r.limit,
+		"search visits outside declared bounds",
+	);
 	ok(
 		report.status === "optimal" || report.status === "infeasible",
 		"cannot certify an incomplete search",
@@ -195,4 +198,11 @@ function exact(p: Solver, r: CommercialRequest, item: Optimal["choice"]) {
 			weight: decimal(o.probabilityBps),
 		})),
 	);
+}
+
+export function tailInterval(mass: string, above: string, weight: string) {
+	return {
+		share: `(larger 0 (smaller ${weight} (- ${mass} ${above})))`,
+		boundary: `(and (<= ${above} ${mass}) (> (+ ${above} ${weight}) ${mass}))`,
+	};
 }

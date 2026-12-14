@@ -1,6 +1,14 @@
 import { strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import type { MeterRate, Valuation } from "../dist/index.js";
+import type {
+	Adjustment,
+	Bundle,
+	CommercialRule,
+	Grant,
+	Measurement,
+	MeterRate,
+	Valuation,
+} from "../dist/index.js";
 
 export function decimal(value: string | number) {
 	const text = String(value);
@@ -24,10 +32,7 @@ export function choose(condition: string, yes: string, no = "0.0") {
 export function plus(table: Map<string, string>, key: string, delta: string) {
 	table.set(key, sum([table.get(key) ?? "0.0", delta]));
 }
-export function quantize(
-	value: string,
-	rule: Pick<Valuation, "multiple" | "rounding">,
-) {
+export function quantize(value: string, rule: Measurement | Valuation) {
 	if (rule.multiple === undefined) return value;
 	const factor = decimal(rule.multiple);
 	const mode = rule.rounding ?? "ceil";
@@ -122,7 +127,7 @@ export function problem() {
 		strictEqual(output.length, answers.length);
 		return answers.length;
 	}
-	return { term, requireTerm, choice, check, prove };
+	return { term, requireTerm, choice, check, prove, fresh };
 }
 export type Solver = ReturnType<typeof problem>;
 export function equal(a: string, b: string) {
@@ -132,7 +137,12 @@ export function implies(condition: string, result: string) {
 	return `(=> ${condition} ${result})`;
 }
 export function windowAt(
-	w: { starts?: number; expires?: number },
+	w:
+		| Adjustment
+		| Bundle
+		| CommercialRule
+		| Grant
+		| { starts?: number; expires?: number },
 	time: number,
 ) {
 	return time >= (w.starts ?? 0) && time < (w.expires ?? Infinity);
