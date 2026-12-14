@@ -541,3 +541,16 @@ wire representation permits omission. The comparison treats that omission
 as the empty list for computation. A list with a required head must be
 present and nonempty. This check compares schema meanings and does not
 establish the control flow of each generated validator.
+
+### Emitted record predicates
+
+The parser proof walks every generated record validator, including repeated
+specializations. It compares the required-key disjunction, extra-key guard
+and field dispatch names with the corresponding embedded record schema.
+For a present numeric field it translates the emitted branch sequence
+into a Boolean formula with explicit rejection exits. The incoming
+error count is unchanged along continuing paths through this fragment.
+The query checks equivalence to the declared range on arbitrary finite
+real numbers and nonnumeric values. It must also find a valid number
+and a rejected nonnumber for every site. This local result assumes
+entry to the field guard and plain JSON data.
