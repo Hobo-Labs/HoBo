@@ -323,3 +323,20 @@ and entry log. The comparison API also uses the interpreter's adjustment
 operation. The compiler, translation checker, native map and array semantics,
 decimal representation and resolution of a manifest to instructions remain
 assumptions of the equivalence theorem. No external terms are inferred.
+
+### Allocation and posting obligations
+
+Projection.smt2 checks the increasing numerical order of nonnegative finite
+binary64 encodings. Reservation.smt2 checks bracket preservation, strict
+progress and the ceiling against a persisted reservation. A wire value means
+the exact decimal spelling that survives JSON serialization. The search
+assumes monotonic round-trip serialization and uses the infinity encoding as
+an exclusive sentinel. The numeric adapter only accepts safe integer prices
+and rejects charges above the safe integer range.
+
+The translation check for a posting takes a resolved amount, its rebate flag,
+currency metadata and an FX rate. It checks acceptance, final direction,
+magnitude, ledger units and signed invoice delta for all five posting kinds.
+It assumes a rebate is a negative tariff adjustment, a foreign denomination
+is explicit and an omitted rate defaults to one. Provider declarations and
+the mapping of real-world agreements to those inputs require external evidence.
