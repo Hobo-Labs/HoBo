@@ -68,14 +68,16 @@ runs:
           echo "pnpm store is the node's shared store (${HOBO_CI_PNPM_STORE_DIR}); skipping actions/cache"
         elif [ "${RUNNER_ENVIRONMENT}" != "github-hosted" ]; then
           if [ "${COMPACT:-false}" = "true" ]; then
-            echo "use-cache=false" >> "$GITHUB_OUTPUT"
             echo "compact=true" >> "$GITHUB_OUTPUT"
-          elif [ "${COLD_SELF_HOSTED_CACHE}" = "true" ] && [ "${CACHE_MODE}" = "restore" ]; then
+          fi
+          if [ "${COLD_SELF_HOSTED_CACHE}" = "true" ] && [ "${CACHE_MODE}" = "restore" ]; then
             use_actions_cache
             echo "self-hosted runner without a shared pnpm store; attempting the Actions cache"
           else
             echo "use-cache=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=hobo-ci-cold-pnpm-store::self-hosted runner without a shared pnpm store; every package downloads from the registry (hobo ci fleet caches --apply mounts one)"
+            if [ "${COMPACT:-false}" != "true" ]; then
+              echo "::warning title=hobo-ci-cold-pnpm-store::self-hosted runner without a shared pnpm store; every package downloads from the registry (hobo ci fleet caches --apply mounts one)"
+            fi
           fi
         else
           use_actions_cache
@@ -102,7 +104,7 @@ runs:
         path: ${{ runner.temp }}/hobo-pnpm
         key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
     - name: Restore pnpm store seeded by main
-      if: steps.store.outputs.use-cache == 'true' && inputs.mode == 'restore'
+      if: steps.store.outputs.use-cache == 'true' && inputs.mode == 'restore' && steps.small.outputs.cache-hit != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ steps.store.outputs.path }}

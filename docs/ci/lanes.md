@@ -148,6 +148,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   lockfile, OS and architecture match. The prewarm workflow copies complete packages
   up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
   the saved store. A miss or restore failure leaves the frozen install in place.
+  Pricing suites and provider checks probe the dependency layer before downloading
+  a store. On unmounted self-hosted workers they try the compact seed first and
+  keep the full store as a fallback when the seed is missing or unreadable.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
@@ -163,6 +166,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   only development dependencies as tooling when the workspace contains no code.
   The pinned version toolchain is prepared alongside that build and must pass before
   bundle validation. Runner and Fabric contract verification runs on demand.
+  Fabric restores its job or partition archive without probing for a whole-workspace
+  build archive. A preferred archive match, including a prefix match from an earlier
+  commit, avoids a second fallback download. Pricing saves a suite archive only
+  after a successful run with new cache files identified by Turbo run summaries.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
   the current Fabric workflow alongside the standalone workflows. A second job

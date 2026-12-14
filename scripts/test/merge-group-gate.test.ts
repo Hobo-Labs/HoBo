@@ -1373,7 +1373,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		assert.match(cacheAction, /github\.job.*strategy\.job-index/u);
 		assert.match(
 			cacheAction,
-			/steps\.shared-prerequisite\.outputs\.cache-hit != 'true'.*steps\.prerequisite\.outputs\.cache-hit != 'true'/u,
+			/steps\.shared-prerequisite\.outputs\.cache-hit != 'true'.*steps\.prerequisite\.outputs\.cache-matched-key == ''/u,
 		);
 		assert.match(
 			cacheAction,

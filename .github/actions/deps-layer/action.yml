@@ -13,6 +13,10 @@ inputs:
     description: Restore the shared pnpm store first
     required: false
     default: "true"
+  cold-self-hosted-cache:
+    description: Try the compact main seed then the full store on a cold lane worker
+    required: false
+    default: "false"
   expected-key:
     description: Deps key the layer must match; empty derives it from the checkout
     required: false
@@ -59,7 +63,8 @@ runs:
     - if: inputs.pnpm-store == 'true' && inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
       uses: $/.github/actions/pnpm-store
       with:
-        compact: ${{ env.HOBO_CI_SCOPE_INSTALL == 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        cold-self-hosted-cache: ${{ inputs.cold-self-hosted-cache }}
+        compact: ${{ inputs.cold-self-hosted-cache == 'true' || env.HOBO_CI_SCOPE_INSTALL == 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     - name: Install dependencies
       if: inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
       shell: bash
