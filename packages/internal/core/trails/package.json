@@ -8,6 +8,10 @@
 		"dist"
 	],
 	"exports": {
+		"./recovery": {
+			"types": "./dist/recovery/index.d.ts",
+			"default": "./dist/recovery/index.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
