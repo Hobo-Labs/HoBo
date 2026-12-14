@@ -1,0 +1,22 @@
+name: HoBo checkout test
+run-name: Checkout discount on ${{ inputs.provider }}
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        type: choice
+        required: true
+        options: [github, blacksmith]
+permissions: {}
+jobs:
+  test:
+    timeout-minutes: 2
+    runs-on: ${{ inputs.provider == 'blacksmith' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
+    steps:
+      - name: Check that a discount applies to the entire cart
+        run: |
+          # Prices and expected totals are in cents.
+          cart=$((200 + 500 + 300))
+          total=$((cart * 90 / 100))
+          printf '10%% off a $10.00 cart. Expected $9.00, got $%d.%02d.\n' "$((total / 100))" "$((total % 100))" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$total" -eq 900
