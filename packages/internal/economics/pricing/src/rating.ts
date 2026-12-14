@@ -1,5 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import {
+	bandCost,
+	packageCost,
+	prorate,
+	settle,
+} from "@hobo/economics-calculator";
+import {
 	type ChargeComponent,
 	type CommitmentAmount,
 	CommitmentAmountSchema,
@@ -46,7 +52,6 @@ import {
 	DECIMAL_ZERO,
 	type Decimal,
 	decimalFromBigInt,
-	divideDecimal,
 	formatDecimal,
 	maxDecimal,
 	minDecimal,
@@ -450,24 +455,16 @@ function priceUsage(
 		const packagePrice = price.value;
 		requireCurrency(packagePrice.packageAmount, currency, "package amount");
 		const size = requiredDecimal(packagePrice.packageSize, "package size");
-		const rounded = roundDecimalToMultiple(
+		const mode = packagePrice.rounding?.mode;
+		const cost = packageCost(
 			value,
 			size,
-			packagePrice.rounding?.mode === "floor" ||
-				packagePrice.rounding?.mode === "half-up"
-				? packagePrice.rounding.mode
-				: "ceil",
-		);
-		if (rounded === undefined || compareDecimal(size, DECIMAL_ZERO) <= 0) {
-			throw new PricingFault("INVALID_PRICING_INPUT", "invalid package size");
-		}
-		const packages = divideDecimal(rounded, size);
-		if (packages === undefined)
-			throw new PricingFault("INVALID_PRICING_INPUT", "invalid package size");
-		return multiplyDecimal(
-			packages,
 			moneyDecimal(packagePrice.packageAmount, "package amount"),
+			mode === "floor" || mode === "half-up" ? mode : "ceil",
 		);
+		if (!cost)
+			throw new PricingFault("INVALID_PRICING_INPUT", "invalid package size");
+		return cost;
 	}
 	if (price.case === "graduated" || price.case === "volume") {
 		return priceTiers(price.value, value, currency, price.case);
@@ -514,36 +511,17 @@ function priceTiers(
 				: requiredDecimal(tier.to, "tier.to");
 		requireCurrency(tier.flatAmount, currency, "tier flat amount");
 		requireCurrency(tier.unitAmount, currency, "tier unit amount");
-		if (mode === "volume") {
-			if (
-				compareDecimal(quantity, from) >= 0 &&
-				(to === undefined || compareDecimal(quantity, to) < 0)
-			) {
-				return addDecimal(
-					moneyDecimal(tier.flatAmount, "tier flat amount"),
-					multiplyDecimal(
-						quantity,
-						moneyDecimal(tier.unitAmount, "tier unit amount"),
-					),
-				);
-			}
-			continue;
-		}
-		const upper = to === undefined ? quantity : minDecimal(quantity, to);
-		const covered = maxDecimal(subtractDecimal(upper, from), DECIMAL_ZERO);
-		if (compareDecimal(covered, DECIMAL_ZERO) > 0) {
-			total = addDecimal(
-				total,
-				moneyDecimal(tier.flatAmount, "tier flat amount"),
-			);
-			total = addDecimal(
-				total,
-				multiplyDecimal(
-					covered,
-					moneyDecimal(tier.unitAmount, "tier unit amount"),
-				),
-			);
-		}
+		const cost = bandCost(
+			mode,
+			quantity,
+			from,
+			to,
+			moneyDecimal(tier.flatAmount, "tier flat amount"),
+			moneyDecimal(tier.unitAmount, "tier unit amount"),
+		);
+		if (cost === undefined) continue;
+		if (mode === "volume") return cost;
+		total = addDecimal(total, cost);
 	}
 	if (mode === "volume")
 		throw new PricingFault(
@@ -599,19 +577,14 @@ function applyCommitments(
 			const available = moneyDecimal(remainingMoney, "commitment remaining");
 			const consumed = minDecimal(line.billed, available);
 			if (compareDecimal(consumed, DECIMAL_ZERO) === 0) continue;
-			line.billed = subtractDecimal(line.billed, consumed);
-			line.effective = subtractDecimal(line.effective, consumed);
-			line.dueNow = maxDecimal(
-				subtractDecimal(line.dueNow, consumed),
-				DECIMAL_ZERO,
-			);
+			const paid = settle(line, available);
+			line.billed = paid.billed;
+			line.dueNow = paid.dueNow;
+			line.effective = paid.effective;
 			commitmentState.remaining = create(CommitmentAmountSchema, {
 				value: {
 					case: "money",
-					value: moneyOf(
-						subtractDecimal(available, consumed),
-						rateCard.currency,
-					),
+					value: moneyOf(paid.remaining, rateCard.currency),
 				},
 			});
 			line.commitmentIds.push(commitment.id);
@@ -673,16 +646,17 @@ function applyCredits(
 			if (grant.economicBasis?.kind === "acquisition") {
 				const acquisition = grant.economicBasis.acquisitionAmount;
 				requireCurrency(acquisition, rateCard.currency, "credit acquisition");
-				const ratio = divideDecimal(
+				const allocated = prorate(
+					consumed,
 					moneyDecimal(acquisition, "credit acquisition"),
 					faceTotal,
 				);
-				if (ratio === undefined)
+				if (allocated === undefined)
 					throw new PricingFault(
 						"INVALID_PRICING_INPUT",
 						"credit face value is zero",
 					);
-				basis = multiplyDecimal(consumed, ratio);
+				basis = allocated;
 			}
 			if (
 				grant.economicBasis?.kind !== "zero" &&
@@ -708,22 +682,14 @@ function applyCredits(
 					"INVALID_PRICING_INPUT",
 					`credit ${grant.id} does not have enough remaining basis`,
 				);
-			line.billed = subtractDecimal(line.billed, consumed);
-			line.dueNow = maxDecimal(
-				subtractDecimal(line.dueNow, consumed),
-				DECIMAL_ZERO,
-			);
-			line.effective = addDecimal(
-				subtractDecimal(line.effective, consumed),
-				basis,
-			);
+			const paid = settle(line, available, basis);
+			line.billed = paid.billed;
+			line.dueNow = paid.dueNow;
+			line.effective = paid.effective;
 			creditState.remaining = create(CreditValueSchema, {
 				value: {
 					case: "money",
-					value: moneyOf(
-						subtractDecimal(available, consumed),
-						rateCard.currency,
-					),
+					value: moneyOf(paid.remaining, rateCard.currency),
 				},
 			});
 			creditState.remainingBasis = moneyOf(

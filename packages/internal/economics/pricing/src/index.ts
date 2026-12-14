@@ -1,3 +1,9 @@
+export {
+	type ComparisonRequest,
+	compareProviders,
+	type ProviderOffer,
+	parseComparisonRequest,
+} from "@hobo/economics-calculator";
 export * from "./availability.js";
 export * from "./catalog.js";
 export * from "./configuration-search.js";
