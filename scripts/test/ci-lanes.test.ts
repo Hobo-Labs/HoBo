@@ -74,6 +74,45 @@ describe("ci-lanes globs", () => {
 });
 
 describe("ci-lanes planning", () => {
+	it("retains emulator inputs except isolated root typecheck dependencies", () => {
+		const ids = ["aws-emulator", "cloudflare-workerd", "cloudflare-container"];
+		const lanes = loadLanes().filter(
+			(lane) => ids.includes(lane.id) || lane.id === "release-contract",
+		);
+		const base = { tasks: { "//#typecheck:root": { dependsOn: ["a#build"] } } };
+		const head = {
+			tasks: { "//#typecheck:root": { dependsOn: ["a#build", "b#build"] } },
+		};
+		const selected = (next: string | undefined, extra: string[] = []) =>
+			plan({
+				lanes,
+				event: "pull_request",
+				changed: ["turbo.json", ...extra],
+				readRootFile: (_, side) =>
+					side === "base" ? JSON.stringify(base) : next,
+				attestedJobs: [],
+				scope: always,
+				targetSeconds: 480,
+				maxBuckets: 16,
+				cpus: 4,
+			}).planned;
+		assert.deepEqual(selected(JSON.stringify(head)), ["release-contract"]);
+		for (const result of [
+			selected(undefined),
+			selected("{"),
+			selected(JSON.stringify({ ...head, globalEnv: ["X"] })),
+			selected(
+				JSON.stringify({
+					tasks: { ...head.tasks, build: { outputs: ["dist/**"] } },
+				}),
+			),
+			selected(JSON.stringify(head), [
+				"packages/internal/core/kernel/src/index.ts",
+			]),
+		])
+			for (const id of ids) assert.ok(result.includes(id), id);
+	});
+
 	it("distinguishes CLI consumers from shared pricing and emulator inputs", () => {
 		const ids = [
 			"pricing-gate",

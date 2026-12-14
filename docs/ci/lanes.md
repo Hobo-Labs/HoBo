@@ -49,6 +49,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Root type checking follows test imports into the CLI and CI applications.
   Its Turbo dependencies build the public core and SDK declarations so a
   fresh checkout checks the same imports as a previously built checkout.
+  An isolated change to that task's build dependencies does not select
+  AWS or Cloudflare emulators on a PR. Other Turbo edits and any matching
+  provider inputs still select those lanes.
   A trusted PR joins results from all groups and requires proof for every
   suite assigned elsewhere. Its required gate checks both worker success and
   the combined evidence. A runtime mismatch disables checkpoint reuse.

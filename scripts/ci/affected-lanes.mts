@@ -86,6 +86,45 @@ function rootManifestWidens(readRootFile: ReadRootFile | undefined): boolean {
 	);
 }
 
+function buildDependencies(value: JsonValue | undefined): boolean {
+	return (
+		Array.isArray(value) &&
+		value.every(
+			(item) =>
+				tagOf.call(item) === "[object String]" && item.endsWith("#build"),
+		)
+	);
+}
+
+function replacing(
+	object: JsonObject,
+	key: string,
+	value: JsonValue,
+): JsonObject {
+	return { ...object, [key]: value };
+}
+
+export function onlyRootTypecheckDependencies(read: ReadRootFile): boolean {
+	const base = parseRootObject(read("turbo.json", "base"));
+	const head = parseRootObject(read("turbo.json", "head"));
+	const key = "//#typecheck:root";
+	if (!isJsonObject(base?.tasks) || !isJsonObject(head?.tasks)) return false;
+	const before = base.tasks[key];
+	const after = head.tasks[key];
+	if (!isJsonObject(before) || !isJsonObject(after)) return false;
+	const deps = after.dependsOn;
+	if (
+		!deps ||
+		!buildDependencies(before.dependsOn) ||
+		!buildDependencies(deps) ||
+		jsonEqual(before.dependsOn, deps)
+	)
+		return false;
+	const task = replacing(before, "dependsOn", deps);
+	const tasks = replacing(base.tasks, key, task);
+	return jsonEqual(replacing(base, "tasks", tasks), head);
+}
+
 function turboPackageNames(
 	readRootFile: ReadRootFile | undefined,
 ): readonly string[] | undefined {
