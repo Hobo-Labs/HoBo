@@ -9,8 +9,10 @@ Name?: Name
 MeterUsage?: MeterUsage
 RateBand?: RateBand
 MeterRate?: MeterRate
+Adjustment?: Adjustment
+Grant?: Grant
 PurchaseStage?: PurchaseStage
-CreditPack?: CreditPack
+Bundle?: Bundle
 ProviderOffer?: ProviderOffer
 ComparisonRequest?: ComparisonRequest
 }
@@ -25,6 +27,7 @@ from: Amount
 price: Amount
 }
 export interface MeterRate {
+adjustments?: Adjustment[]
 /**
  * @minItems 1
  */
@@ -33,16 +36,34 @@ baseline: Amount
 dimension: Name
 mode: ("graduated" | "volume" | "package")
 per: Amount
-settlement: ("cash" | "credits")
+settlement: Name
 unit: Name
+}
+export interface Adjustment {
+deduction: Amount
+dimension?: Name
+expires?: number
+factor: Amount
+maximum?: Amount
+minimum: Amount
+starts?: number
+threshold?: Amount
+}
+export interface Grant {
+amount: Amount
+asset: Name
+expires?: number
+starts?: number
 }
 export interface PurchaseStage {
 after: number
-bonus: Amount
 discountBps: number
+/**
+ * @minItems 1
+ */
+rewards: [Grant, ...(Grant)[]]
 }
-export interface CreditPack {
-credits: Amount
+export interface Bundle {
 expires?: number
 id: Name
 limit: number
@@ -55,15 +76,17 @@ stages: [PurchaseStage, ...(PurchaseStage)[]]
 starts?: number
 }
 export interface ProviderOffer {
-balance: Amount
+adjustments?: Adjustment[]
+balances?: Grant[]
+bundles?: Bundle[]
 currency: string
 fixed: Amount
 id: Name
-packs?: CreditPack[]
 /**
  * @minItems 1
  */
 rates: [MeterRate, ...(MeterRate)[]]
+reserves?: Grant[]
 }
 export interface ComparisonRequest {
 at: number

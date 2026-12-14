@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calculator.proto.
  */
 export const file_calculator: GenFile = /*@__PURE__*/
-  fileDesc("ChBjYWxjdWxhdG9yLnByb3RvEhJob2JvLmNhbGN1bGF0b3IudjEiPwoKTWV0ZXJVc2FnZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoCSI1CghSYXRlQmFuZBIMCgRmcm9tGAEgASgJEg0KBXByaWNlGAIgASgJEgwKBGZsYXQYAyABKAkimgEKCU1ldGVyUmF0ZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIMCgRtb2RlGAMgASgJEhAKCGJhc2VsaW5lGAQgASgJEgsKA3BlchgFIAEoCRIrCgViYW5kcxgGIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5SYXRlQmFuZBISCgpzZXR0bGVtZW50GAcgASgJIkMKDVB1cmNoYXNlU3RhZ2USDQoFYWZ0ZXIYASABKA0SFAoMZGlzY291bnRfYnBzGAIgASgNEg0KBWJvbnVzGAMgASgJIs8BCgpDcmVkaXRQYWNrEgoKAmlkGAEgASgJEg8KB2NyZWRpdHMYAiABKAkSDQoFcHJpY2UYAyABKAkSEQoJcHVyY2hhc2VkGAQgASgNEg0KBWxpbWl0GAUgASgNEjEKBnN0YWdlcxgGIAMoCzIhLmhvYm8uY2FsY3VsYXRvci52MS5QdXJjaGFzZVN0YWdlEhMKBnN0YXJ0cxgHIAEoDUgAiAEBEhQKB2V4cGlyZXMYCCABKA1IAYgBAUIJCgdfc3RhcnRzQgoKCF9leHBpcmVzIqoBCg1Qcm92aWRlck9mZmVyEgoKAmlkGAEgASgJEhAKCGN1cnJlbmN5GAIgASgJEg0KBWZpeGVkGAMgASgJEiwKBXJhdGVzGAQgAygLMh0uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyUmF0ZRIPCgdiYWxhbmNlGAUgASgJEi0KBXBhY2tzGAYgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkNyZWRpdFBhY2sioQEKEUNvbXBhcmlzb25SZXF1ZXN0Ei0KBXVzYWdlGAEgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyVXNhZ2USMQoGb2ZmZXJzGAIgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlByb3ZpZGVyT2ZmZXISCgoCYXQYAyABKA0SEwoGYnVkZ2V0GAQgASgJSACIAQFCCQoHX2J1ZGdldGIGcHJvdG8z");
+  fileDesc("ChBjYWxjdWxhdG9yLnByb3RvEhJob2JvLmNhbGN1bGF0b3IudjEiPwoKTWV0ZXJVc2FnZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoCSI1CghSYXRlQmFuZBIMCgRmcm9tGAEgASgJEg0KBXByaWNlGAIgASgJEgwKBGZsYXQYAyABKAkizwEKCU1ldGVyUmF0ZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIMCgRtb2RlGAMgASgJEhAKCGJhc2VsaW5lGAQgASgJEgsKA3BlchgFIAEoCRIrCgViYW5kcxgGIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5SYXRlQmFuZBISCgpzZXR0bGVtZW50GAcgASgJEjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQi8AEKCkFkanVzdG1lbnQSDgoGZmFjdG9yGAEgASgJEhEKCWRlZHVjdGlvbhgCIAEoCRIPCgdtaW5pbXVtGAMgASgJEhQKB21heGltdW0YBCABKAlIAIgBARIWCglkaW1lbnNpb24YBSABKAlIAYgBARIWCgl0aHJlc2hvbGQYBiABKAlIAogBARITCgZzdGFydHMYByABKA1IA4gBARIUCgdleHBpcmVzGAggASgNSASIAQFCCgoIX21heGltdW1CDAoKX2RpbWVuc2lvbkIMCgpfdGhyZXNob2xkQgkKB19zdGFydHNCCgoIX2V4cGlyZXMiaAoFR3JhbnQSDQoFYXNzZXQYASABKAkSDgoGYW1vdW50GAIgASgJEhMKBnN0YXJ0cxgDIAEoDUgAiAEBEhQKB2V4cGlyZXMYBCABKA1IAYgBAUIJCgdfc3RhcnRzQgoKCF9leHBpcmVzImAKDVB1cmNoYXNlU3RhZ2USDQoFYWZ0ZXIYASABKA0SFAoMZGlzY291bnRfYnBzGAIgASgNEioKB3Jld2FyZHMYAyADKAsyGS5ob2JvLmNhbGN1bGF0b3IudjEuR3JhbnQiugEKBkJ1bmRsZRIKCgJpZBgBIAEoCRINCgVwcmljZRgCIAEoCRIRCglwdXJjaGFzZWQYAyABKA0SDQoFbGltaXQYBCABKA0SMQoGc3RhZ2VzGAUgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlB1cmNoYXNlU3RhZ2USEwoGc3RhcnRzGAYgASgNSACIAQESFAoHZXhwaXJlcxgHIAEoDUgBiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXMipgIKDVByb3ZpZGVyT2ZmZXISCgoCaWQYASABKAkSEAoIY3VycmVuY3kYAiABKAkSDQoFZml4ZWQYAyABKAkSLAoFcmF0ZXMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEisKCGJhbGFuY2VzGAUgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EisKB2J1bmRsZXMYBiADKAsyGi5ob2JvLmNhbGN1bGF0b3IudjEuQnVuZGxlEisKCHJlc2VydmVzGAcgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQioQEKEUNvbXBhcmlzb25SZXF1ZXN0Ei0KBXVzYWdlGAEgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyVXNhZ2USMQoGb2ZmZXJzGAIgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlByb3ZpZGVyT2ZmZXISCgoCYXQYAyABKA0SEwoGYnVkZ2V0GAQgASgJSACIAQFCCQoHX2J1ZGdldGIGcHJvdG8z");
 
 /**
  * @generated from message hobo.calculator.v1.MeterUsage
@@ -104,6 +104,11 @@ export type MeterRate = Message<"hobo.calculator.v1.MeterRate"> & {
    * @generated from field: string settlement = 7;
    */
   settlement: string;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Adjustment adjustments = 8;
+   */
+  adjustments: Adjustment[];
 };
 
 /**
@@ -112,6 +117,90 @@ export type MeterRate = Message<"hobo.calculator.v1.MeterRate"> & {
  */
 export const MeterRateSchema: GenMessage<MeterRate> = /*@__PURE__*/
   messageDesc(file_calculator, 2);
+
+/**
+ * @generated from message hobo.calculator.v1.Adjustment
+ */
+export type Adjustment = Message<"hobo.calculator.v1.Adjustment"> & {
+  /**
+   * @generated from field: string factor = 1;
+   */
+  factor: string;
+
+  /**
+   * @generated from field: string deduction = 2;
+   */
+  deduction: string;
+
+  /**
+   * @generated from field: string minimum = 3;
+   */
+  minimum: string;
+
+  /**
+   * @generated from field: optional string maximum = 4;
+   */
+  maximum?: string | undefined;
+
+  /**
+   * @generated from field: optional string dimension = 5;
+   */
+  dimension?: string | undefined;
+
+  /**
+   * @generated from field: optional string threshold = 6;
+   */
+  threshold?: string | undefined;
+
+  /**
+   * @generated from field: optional uint32 starts = 7;
+   */
+  starts?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 expires = 8;
+   */
+  expires?: number | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Adjustment.
+ * Use `create(AdjustmentSchema)` to create a new message.
+ */
+export const AdjustmentSchema: GenMessage<Adjustment> = /*@__PURE__*/
+  messageDesc(file_calculator, 3);
+
+/**
+ * @generated from message hobo.calculator.v1.Grant
+ */
+export type Grant = Message<"hobo.calculator.v1.Grant"> & {
+  /**
+   * @generated from field: string asset = 1;
+   */
+  asset: string;
+
+  /**
+   * @generated from field: string amount = 2;
+   */
+  amount: string;
+
+  /**
+   * @generated from field: optional uint32 starts = 3;
+   */
+  starts?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 expires = 4;
+   */
+  expires?: number | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Grant.
+ * Use `create(GrantSchema)` to create a new message.
+ */
+export const GrantSchema: GenMessage<Grant> = /*@__PURE__*/
+  messageDesc(file_calculator, 4);
 
 /**
  * @generated from message hobo.calculator.v1.PurchaseStage
@@ -128,9 +217,9 @@ export type PurchaseStage = Message<"hobo.calculator.v1.PurchaseStage"> & {
   discountBps: number;
 
   /**
-   * @generated from field: string bonus = 3;
+   * @generated from field: repeated hobo.calculator.v1.Grant rewards = 3;
    */
-  bonus: string;
+  rewards: Grant[];
 };
 
 /**
@@ -138,59 +227,54 @@ export type PurchaseStage = Message<"hobo.calculator.v1.PurchaseStage"> & {
  * Use `create(PurchaseStageSchema)` to create a new message.
  */
 export const PurchaseStageSchema: GenMessage<PurchaseStage> = /*@__PURE__*/
-  messageDesc(file_calculator, 3);
+  messageDesc(file_calculator, 5);
 
 /**
- * @generated from message hobo.calculator.v1.CreditPack
+ * @generated from message hobo.calculator.v1.Bundle
  */
-export type CreditPack = Message<"hobo.calculator.v1.CreditPack"> & {
+export type Bundle = Message<"hobo.calculator.v1.Bundle"> & {
   /**
    * @generated from field: string id = 1;
    */
   id: string;
 
   /**
-   * @generated from field: string credits = 2;
-   */
-  credits: string;
-
-  /**
-   * @generated from field: string price = 3;
+   * @generated from field: string price = 2;
    */
   price: string;
 
   /**
-   * @generated from field: uint32 purchased = 4;
+   * @generated from field: uint32 purchased = 3;
    */
   purchased: number;
 
   /**
-   * @generated from field: uint32 limit = 5;
+   * @generated from field: uint32 limit = 4;
    */
   limit: number;
 
   /**
-   * @generated from field: repeated hobo.calculator.v1.PurchaseStage stages = 6;
+   * @generated from field: repeated hobo.calculator.v1.PurchaseStage stages = 5;
    */
   stages: PurchaseStage[];
 
   /**
-   * @generated from field: optional uint32 starts = 7;
+   * @generated from field: optional uint32 starts = 6;
    */
   starts?: number | undefined;
 
   /**
-   * @generated from field: optional uint32 expires = 8;
+   * @generated from field: optional uint32 expires = 7;
    */
   expires?: number | undefined;
 };
 
 /**
- * Describes the message hobo.calculator.v1.CreditPack.
- * Use `create(CreditPackSchema)` to create a new message.
+ * Describes the message hobo.calculator.v1.Bundle.
+ * Use `create(BundleSchema)` to create a new message.
  */
-export const CreditPackSchema: GenMessage<CreditPack> = /*@__PURE__*/
-  messageDesc(file_calculator, 4);
+export const BundleSchema: GenMessage<Bundle> = /*@__PURE__*/
+  messageDesc(file_calculator, 6);
 
 /**
  * @generated from message hobo.calculator.v1.ProviderOffer
@@ -217,14 +301,24 @@ export type ProviderOffer = Message<"hobo.calculator.v1.ProviderOffer"> & {
   rates: MeterRate[];
 
   /**
-   * @generated from field: string balance = 5;
+   * @generated from field: repeated hobo.calculator.v1.Grant balances = 5;
    */
-  balance: string;
+  balances: Grant[];
 
   /**
-   * @generated from field: repeated hobo.calculator.v1.CreditPack packs = 6;
+   * @generated from field: repeated hobo.calculator.v1.Bundle bundles = 6;
    */
-  packs: CreditPack[];
+  bundles: Bundle[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Grant reserves = 7;
+   */
+  reserves: Grant[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Adjustment adjustments = 8;
+   */
+  adjustments: Adjustment[];
 };
 
 /**
@@ -232,7 +326,7 @@ export type ProviderOffer = Message<"hobo.calculator.v1.ProviderOffer"> & {
  * Use `create(ProviderOfferSchema)` to create a new message.
  */
 export const ProviderOfferSchema: GenMessage<ProviderOffer> = /*@__PURE__*/
-  messageDesc(file_calculator, 5);
+  messageDesc(file_calculator, 7);
 
 /**
  * @generated from message hobo.calculator.v1.ComparisonRequest
@@ -264,5 +358,5 @@ export type ComparisonRequest = Message<"hobo.calculator.v1.ComparisonRequest"> 
  * Use `create(ComparisonRequestSchema)` to create a new message.
  */
 export const ComparisonRequestSchema: GenMessage<ComparisonRequest> = /*@__PURE__*/
-  messageDesc(file_calculator, 6);
+  messageDesc(file_calculator, 8);
 

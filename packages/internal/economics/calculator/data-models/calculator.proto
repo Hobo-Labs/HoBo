@@ -21,23 +21,41 @@ message MeterRate {
   string per = 5;
   repeated RateBand bands = 6;
   string settlement = 7;
+  repeated Adjustment adjustments = 8;
+}
+
+message Adjustment {
+  string factor = 1;
+  string deduction = 2;
+  string minimum = 3;
+  optional string maximum = 4;
+  optional string dimension = 5;
+  optional string threshold = 6;
+  optional uint32 starts = 7;
+  optional uint32 expires = 8;
+}
+
+message Grant {
+  string asset = 1;
+  string amount = 2;
+  optional uint32 starts = 3;
+  optional uint32 expires = 4;
 }
 
 message PurchaseStage {
   uint32 after = 1;
   uint32 discount_bps = 2;
-  string bonus = 3;
+  repeated Grant rewards = 3;
 }
 
-message CreditPack {
+message Bundle {
   string id = 1;
-  string credits = 2;
-  string price = 3;
-  uint32 purchased = 4;
-  uint32 limit = 5;
-  repeated PurchaseStage stages = 6;
-  optional uint32 starts = 7;
-  optional uint32 expires = 8;
+  string price = 2;
+  uint32 purchased = 3;
+  uint32 limit = 4;
+  repeated PurchaseStage stages = 5;
+  optional uint32 starts = 6;
+  optional uint32 expires = 7;
 }
 
 message ProviderOffer {
@@ -45,8 +63,10 @@ message ProviderOffer {
   string currency = 2;
   string fixed = 3;
   repeated MeterRate rates = 4;
-  string balance = 5;
-  repeated CreditPack packs = 6;
+  repeated Grant balances = 5;
+  repeated Bundle bundles = 6;
+  repeated Grant reserves = 7;
+  repeated Adjustment adjustments = 8;
 }
 
 message ComparisonRequest {
