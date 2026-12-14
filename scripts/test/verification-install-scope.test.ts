@@ -95,6 +95,8 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			"export {};\n",
 		);
 		git("add", ".");
+		write("docs/guides/provider.md", "Provider guide");
+		git("add", "docs");
 		git("commit", "-qm", "add provider test");
 		git("update-ref", "refs/remotes/origin/main", base);
 		const commit = git("rev-parse", "HEAD");

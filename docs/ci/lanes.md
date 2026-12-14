@@ -142,7 +142,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
   the queue base, tree, runtime and CI policy. A v3 checkpoint can cover the affected
-  checks for an app, package or example change. It also covers private
+  checks for an app, package or example change, including accompanying
+  Markdown under docs when the plan remains affected-only. It also covers private
   `.test.ts` files in control-plane-integration, provider-conformance,
   provider-planning, rivet-composition and service-emulators. Other changes in
   `tools/` still require fresh impact validation. Older receipts cover matching
@@ -488,8 +489,11 @@ same evidence before selecting dependencies. The execution step verifies it
 again against the original plan. The installer still includes dependencies for
 every outstanding lane. Secret scanning, action pin verification and impact
 validation still run.
-Two content-only edits can preserve the policy match. One is the non-executable
-`scripts/ci/README.md`. The other is `scripts/ci/lanes/pricing-models.sh` when
+Content-only edits to the provider setup and cache actions or the provider
+push probe can retain shared test receipts when the trusted workflow and
+action callers are confined to the provider path. They do not qualify for
+the promotion checkpoint. The non-executable CI README also preserves the
+match, as does `scripts/ci/lanes/pricing-models.sh` when
 the trusted lane definition lists only manual dispatch. The comparison rejects
 renames, additions, deletions, file mode changes and edits to the lane definition.
 This check only establishes eligibility. It cannot replace a matching PR receipt.
