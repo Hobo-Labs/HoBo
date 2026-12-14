@@ -8,6 +8,7 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
+import { validationPart } from "./validation-pool.mts";
 import { verificationInstallDirs } from "./verification-install-scope.mts";
 import { planVerification, verificationContext } from "./workflow.mts";
 
@@ -347,7 +348,9 @@ if (
 			try {
 				const { event, base } = verificationContext();
 				const selected = planVerification(event, base);
-				const dirs = verificationInstallDirs(selected, base, event);
+				const planned =
+					validationPart(selected.planned, process.env) ?? selected.planned;
+				const dirs = verificationInstallDirs({ planned }, base, event);
 				if (dirs) {
 					console.log(
 						`Installing dependencies for ${dirs.length} workspace projects`,

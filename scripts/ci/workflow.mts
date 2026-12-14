@@ -7,6 +7,7 @@ import {
 	receiptBinding,
 	validateReceipt,
 	validationGroups,
+	validationPart,
 } from "./validation-pool.mts";
 
 function plan(event: string, base: string): Plan {
@@ -201,13 +202,8 @@ function verify(): void {
 	const index = process.env.HOBO_CI_PART;
 	const flags = ["--parallel-workspace", "--stop-on-failure"];
 	let claimed: string[] = [];
-	if (index || process.env.HOBO_CI_GROUPS) {
-		if (!index || !/^\d+$/u.test(index))
-			throw new Error("Missing validation group");
-		const groups = validationGroups(selected.planned);
-		const group = groups[Number(index)];
-		if (!group || JSON.stringify(groups) !== process.env.HOBO_CI_GROUPS)
-			throw new Error("Validation plan changed between runners");
+	const group = validationPart(selected.planned, process.env);
+	if (group) {
 		lanes = group.join(",");
 		if (
 			event === "pull_request" &&

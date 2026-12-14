@@ -55,6 +55,21 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	return groups;
 }
 
+export function validationPart(
+	planned: readonly string[],
+	env: NodeJS.ProcessEnv,
+) {
+	const index = env.HOBO_CI_PART;
+	if (!index && !env.HOBO_CI_GROUPS) return undefined;
+	if (!index || !/^(?:0|[1-9]\d*)$/u.test(index))
+		throw new Error("Missing validation group");
+	const groups = validationGroups(planned);
+	const group = groups[Number(index)];
+	if (!group || JSON.stringify(groups) !== env.HOBO_CI_GROUPS)
+		throw new Error("Validation plan changed between runners");
+	return group;
+}
+
 export function validateReceipt(
 	expected: readonly string[],
 	results: readonly { id: string; status: string }[],

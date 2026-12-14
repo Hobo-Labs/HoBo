@@ -9,6 +9,7 @@ import {
 import {
 	validateReceipt,
 	validationGroups,
+	validationPart,
 	verifyAssignments,
 } from "../ci/validation-pool.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -109,6 +110,19 @@ describe("Broad verification", () => {
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
 		);
 	});
+	it("uses the same verified partition for install and execution, including group zero", () => {
+		const planned = [...shards, "pr-affected"];
+		const groups = validationGroups(planned);
+		const env = { HOBO_CI_GROUPS: JSON.stringify(groups), HOBO_CI_PART: "0" };
+		assert.deepEqual(validationPart(planned, env), groups[0]);
+		assert.equal(validationPart(planned, {}), undefined);
+		for (const part of ["", "00", "-1", "99"])
+			assert.throws(() =>
+				validationPart(planned, { ...env, HOBO_CI_PART: part }),
+			);
+		assert.throws(() => validationPart(shards, env));
+	});
+
 	it("rejects missing, duplicate, failed and unrelated evidence", () => {
 		const [a, b] = [
 			{ id: "a", status: "passed" },
