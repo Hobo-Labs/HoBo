@@ -1,5 +1,6 @@
 export * from "./availability.js";
 export * from "./catalog.js";
+export * from "./configuration-search.js";
 export * from "./decimal.js";
 export * from "./external-quote.js";
 export * from "./json.js";
