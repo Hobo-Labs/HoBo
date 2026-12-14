@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -409,13 +410,17 @@ export function packBuckets(
 	return buckets;
 }
 
-function onlyProviderTests(files: readonly string[]): boolean {
+export function onlyProviderTests(files: readonly string[]): boolean {
 	return (
-		files.length > 0 &&
+		files.some(isProviderTestInput) &&
 		files.every((path) => {
-			if (!isProviderTestInput(path)) return false;
+			if (
+				!isProviderTestInput(path) &&
+				path !== ".github/workflows/aws-emulator.yml"
+			)
+				return false;
 			try {
-				return readFileSync(path).length > 0;
+				return lstatSync(path).isFile() && readFileSync(path).length > 0;
 			} catch {
 				return false;
 			}
@@ -607,8 +612,10 @@ export function plan(input: PlanInput): Plan {
 	) {
 		covered.add("pricing-gate");
 		if (
-			!input.changed.some((file) =>
-				file.startsWith("packages/internal/providers/cloud/aws-yard/"),
+			!input.changed.some(
+				(file) =>
+					file === ".github/workflows/aws-emulator.yml" ||
+					file.startsWith("packages/internal/providers/cloud/aws-yard/"),
 			)
 		)
 			covered.add("aws-emulator");
