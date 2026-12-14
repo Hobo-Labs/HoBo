@@ -6,13 +6,18 @@ import {
 	DURABLE_MESSAGING_CONFORMANCE_CASES,
 	runDurableMessagingConformance,
 } from "@hobo/testing-conformance";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
 import {
 	createRivetMessagingConformanceHarness,
 	runRivetMessagingConformance,
 } from "./fixtures/durable-topic-conformance.js";
-import { createProcessBusConformanceHost } from "./fixtures/durable-topic-process-conformance.js";
+import {
+	createProcessBusConformanceHost,
+	prepareProcessWorker,
+} from "./fixtures/durable-topic-process-conformance.js";
+
+beforeAll(prepareProcessWorker);
 
 it("retains dead-letter capacity reservations across real actor process replacement", {
 	timeout: 120_000,
