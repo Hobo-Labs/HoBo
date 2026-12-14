@@ -14,6 +14,7 @@ import {
 	roundDecimalToMultiple,
 	DECIMAL_ZERO as zero,
 } from "./decimal.js";
+import { recent } from "./kernel.js";
 import { amount } from "./rates.js";
 
 export function bounded(value: Decimal) {
@@ -94,10 +95,14 @@ export function observations(scenario: MarketScenario, meters: Measurement[]) {
 		}
 		const measured = new Map<string, Decimal>();
 		for (const meter of meters) {
-			const since = frame.at - (meter.seconds ?? 1);
+			const span = BigInt(meter.seconds ?? 1);
 			const events = history.get(meter.source) ?? [];
 			let start = events.length;
-			while (start > 0 && (events[start - 1]?.at ?? -1) > since) start--;
+			while (start > 0) {
+				const event = events[start - 1];
+				if (!event || !recent(BigInt(event.at), BigInt(frame.at), span)) break;
+				start--;
+			}
 			measured.set(
 				meter.id,
 				measure(

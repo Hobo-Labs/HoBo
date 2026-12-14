@@ -253,6 +253,85 @@ for (let threshold = 1; threshold <= 12; threshold++) {
 	equal(choice(history).risk.expected, String(threshold));
 	cases++;
 }
+const oneFrame: CommercialRequest = {
+	currency: "USD",
+	limit: 10,
+	objective: "unit",
+	outcome: "1000000000000",
+	scenarios: [{ id: "delivery", probabilityBps: 10000, frames: [{ at: 0 }] }],
+	plans: [
+		{
+			id: "higher",
+			decisions: [{ mode: "one", rules: [offer("expensive", "1.0000001")] }],
+		},
+		{ id: "lower", decisions: [{ mode: "one", rules: [offer("cheap", "1")] }] },
+	],
+};
+const lower = oneFrame.plans[1];
+if (!lower) throw new Error("missing comparison");
+const reversed: CommercialRequest["plans"] = [lower, oneFrame.plans[0]];
+for (const plans of [oneFrame.plans, reversed]) {
+	const result = optimizeCommercialPlan({ ...oneFrame, plans });
+	if (result.status !== "optimal") throw new Error(result.status);
+	equal(result.choice.plan, "lower");
+	deepStrictEqual(
+		result.frontier.map((x) => x.plan),
+		["lower"],
+	);
+}
+const volume: CommercialRequest = {
+	currency: "USD",
+	limit: 2,
+	objective: "expected",
+	budget: "90",
+	scenarios: [
+		{ id: "hours", probabilityBps: 10000, frames: [{ at: 0 }, { at: 1 }] },
+	],
+	plans: [
+		{
+			id: "gpu",
+			tariffs: [
+				{
+					dimension: "gpu",
+					unit: "hour",
+					mode: "volume",
+					baseline: "9",
+					per: "1",
+					bands: [
+						{ from: "0", price: "10", flat: "0" },
+						{ from: "10", price: "8", flat: "0" },
+					],
+					settlement: "cash",
+				},
+			],
+			decisions: [
+				{
+					mode: "one",
+					rules: [
+						{ ...offer("previous", "90"), expires: 1 },
+						{
+							id: "volume",
+							starts: 1,
+							postings: [
+								{
+									kind: "charge",
+									account: "gpu",
+									value: { quantity: "1", tariff: "gpu" },
+								},
+							],
+						},
+					],
+				},
+			],
+		},
+	],
+};
+const corrected = choice(volume).outcomes[0];
+equal(corrected?.cash, "80");
+equal(corrected?.exposure, "90");
+equal(corrected?.entries[1]?.kind, "refund");
+equal(corrected?.entries[1]?.converted, "-10");
+equal(optimizeCommercialPlan({ ...volume, budget: "89" }).status, "infeasible");
 console.log(
 	cases,
 	"compiled market, information, risk and measurement refinements passed",

@@ -156,8 +156,10 @@ as the lookup key and canonical unit as the quantity convention. Supply bare
 bands and express adjustments as postings. Division uses 18-place half-up
 decimals. Set a rounding multiple when provider terms specify another precision.
 A `set` stores the result for later postings. For a tax-inclusive rate compute
-net as gross divided by one plus the tax rate, then take the difference. Model
-a refundable volume repricing as two explicit bill values and a refund.
+net as gross divided by one plus the tax rate, then take the difference. A negative
+tariff delta on a charge becomes a refund if its adjusted amount remains
+negative. A deduction alone cannot turn a positive charge into a refund.
+The journal records a positive refund quantity and a signed conversion.
 
 A `credit` issues a lot, optionally with a lifetime in seconds. A `debit`
 consumes earliest expiry first. Pair them for currency exchanges, bundle rewards
@@ -179,7 +181,8 @@ can represent delaying a job when a closing obligation guarantees completion.
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
 boundary scenario. Unit cost divides expected cash by expected final `outcome`
-and compares at 18 decimal places. Accumulate successful units across frames
+and ranks exact ratios by cross multiplication. Only the displayed ratio
+is rounded to 18 decimal places. Accumulate successful units across frames
 before reading that operand. A zero expected denominator cannot win this objective.
 A budget caps the peak cumulative net outlay after each checkpoint, including
 the initial zero. Separate charges and refunds into different frames if cash is
@@ -204,7 +207,7 @@ cost $13, a free first hour can lose. A rule reading `total` therefore triggers
 the full search. The compiled refinements vary that unlock threshold.
 `Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
-The executable solver uses the decimal division convention above.
+The executable solver compares the weighted totals before division.
 
 ### State and search obligations
 
@@ -233,3 +236,27 @@ and PACT examples exercise serialization. Neither establishes financial safety.
 These claims concern the stated transitions. They assume correct input
 classification, chronological clocks, sorted samples and faithful provider
 terms. The bounded compiled comparisons exercise concrete traces.
+
+### Executable proof boundary
+
+The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
+function must have a registered domain, law and counterexample control in
+`model/check-kernel.mts`. The translator admits pure expressions over bigint
+arguments, exact arithmetic, comparisons and conditional selection. Z3
+checks the laws over the reals, which include the integer inputs. Each domain
+must be satisfiable and each faulty control must admit a counterexample.
+An unregistered function or an unsupported expression fails verification.
+
+| Compiled operations | Assumptions |
+| --- | --- |
+| Signed arithmetic, comparison, minima and maxima | Decimal coefficients aligned to the same scale for addition, subtraction and comparison |
+| Rounding offset | Signed remainder from truncation, positive denominator and an explicit mode |
+| FX cash flow, rebate direction and band membership | Positive FX quote, aligned comparisons and correctly classified source postings |
+| Expiry, rolling samples and tail weights | Ordered events, a valid window and a sorted probability distribution |
+| Cost per outcome | Positive weighted outcomes and a common exact scale |
+
+The parser, compiler, expression translator, solver, runtime bigint operations,
+decimal normalization, control flow and external provider data remain trusted.
+Allocation through floating-point APIs and the engine's adapter logic are
+outside the compiled kernel. The proof does not certify every manifest or
+establish equivalence of the entire TypeScript interpreter to the state machine.

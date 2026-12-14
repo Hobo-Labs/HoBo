@@ -12,6 +12,7 @@ import {
 	subtractDecimal,
 	DECIMAL_ZERO as zero,
 } from "./decimal.js";
+import { inBand } from "./kernel.js";
 
 export function amount(text: string): Decimal {
 	const parsed = parseDecimal(text);
@@ -42,8 +43,10 @@ export function bandCost(
 ) {
 	if (mode === "volume") {
 		if (
-			compareDecimal(quantity, from) < 0 ||
-			(to && compareDecimal(quantity, to) >= 0)
+			!inBand(
+				BigInt(compareDecimal(quantity, from)),
+				to ? BigInt(compareDecimal(quantity, to)) : -1n,
+			)
 		)
 			return undefined;
 		return addDecimal(flat, multiplyDecimal(quantity, unit));
