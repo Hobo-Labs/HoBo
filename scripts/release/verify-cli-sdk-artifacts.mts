@@ -354,7 +354,9 @@ export async function packOfflineDependency(
 	const filename = packedResult[0]?.filename;
 	if (!filename || filename !== filename.split("/").at(-1))
 		throw new Error("Invalid package archive name");
-	return readFile(join(dir, filename));
+	const bytes = await readFile(join(dir, filename));
+	await rm(dir, { recursive: true, force: true });
+	return bytes;
 }
 
 export async function registry(
@@ -628,6 +630,8 @@ export async function verifyCliSdkArtifacts(
 					"@types/react@19.2.2",
 					"@types/node@24.19.5",
 					"eventsource@4.1.1",
+					"@cloudflare/workers-types@5.20261117.1",
+					"drizzle-orm@1.0.0-rc.5",
 					"vitest@5.1.2",
 					`@bufbuild/protobuf@${protobufRange}`,
 				],

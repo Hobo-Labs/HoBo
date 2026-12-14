@@ -191,7 +191,14 @@ export function bundleDistributions(
 					dependencies[packageName(target)] = version;
 				} else if (dirs.has(packageName(spec))) {
 					const ref = locate(spec, types);
-					target = local(out, visit(ref.owner, ref.path));
+					const sourceDiscovery =
+						owner === "@hobo/codegen" &&
+						spec === "ts-autocode-training" &&
+						path.endsWith("/trainables.js");
+					const targetPath = sourceDiscovery
+						? join(dirname(ref.path), "source.js")
+						: ref.path;
+					target = local(out, visit(ref.owner, targetPath));
 				} else {
 					target = vendor(spec, owner);
 					if (target === spec) continue;

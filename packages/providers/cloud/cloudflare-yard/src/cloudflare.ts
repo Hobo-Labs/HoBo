@@ -109,18 +109,18 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 	{
 		api: "HTTP Worker requires an exported bindle module and disabled session replay.",
-		kv: "KV.Namespace infrastructure only by default. The opt-in @hobo-labs/platform-sdk/providers/cloudflare/kv mapper (workspace: @hobo/yard-cloudflare/kv) binds scoped async operations with eventual consistency.",
+		kv: "For scoped async operations, use @hobo-labs/platform-sdk/providers/cloudflare/kv (workspace: @hobo/yard-cloudflare/kv). Reads are eventually consistent.",
 		bucket:
-			"R2.Bucket infrastructure only by default. The opt-in @hobo-labs/platform-sdk/providers/cloudflare/r2 mapper (workspace: @hobo/yard-cloudflare/r2) binds bounded objects; blob events and presigned URLs are unsupported.",
+			"R2 is infrastructure only. The @hobo-labs/platform-sdk/providers/cloudflare/r2 mapper (workspace: @hobo/yard-cloudflare/r2) binds bounded objects. Blob events and signed URLs are unsupported.",
 		queue:
-			"No queue operations are bound by default. Opt in: @hobo-labs/platform-sdk/providers/cloudflare/d1-queue-mapper (workspace: @hobo/yard-cloudflare/d1-queue-mapper); host authorization and reconciliation are required.",
+			"Opt in with @hobo-labs/platform-sdk/providers/cloudflare/d1-queue-mapper (workspace: @hobo/yard-cloudflare/d1-queue-mapper). Authorize and reconcile the host.",
 		topic:
-			"Cloudflare Queue is not a multi-subscriber topic. Opt in: @hobo-labs/platform-sdk/providers/cloudflare/d1-topic-bus (workspace: @hobo/yard-cloudflare/d1-topic-bus); host authorization and reconciliation are required.",
+			"A queue is not a multi-subscriber bus. Use @hobo-labs/platform-sdk/providers/cloudflare/d1-topic-bus (workspace: @hobo/yard-cloudflare/d1-topic-bus). Authorize and reconcile the host.",
 		secret:
 			"SecretsStore.Secret requires an explicit existing store and redacted value; HoBo put/access runtime operations are not bound.",
-		data: "No data runtime operations are bound by default. Opt in: @hobo-labs/platform-sdk/providers/cloudflare/d1-document-mapper (workspace: @hobo/yard-cloudflare/d1-document-mapper); query and administration are unsupported.",
+		data: "Opt in with @hobo-labs/platform-sdk/providers/cloudflare/d1-document-mapper (workspace: @hobo/yard-cloudflare/d1-document-mapper). At runtime, query and administration are unsupported.",
 		schedule:
-			"Opt in: @hobo-labs/platform-sdk/providers/cloudflare/static-schedule (workspace: @hobo/yard-cloudflare/static-schedule) invokes an attested Worker on a static UTC cadence; dynamic scheduling is unsupported.",
+			"The optional @hobo-labs/platform-sdk/providers/cloudflare/static-schedule (workspace: @hobo/yard-cloudflare/static-schedule) runs a Worker on a fixed UTC schedule.",
 		project: "No equivalent HoBo project isolation binding is implemented.",
 		websocket:
 			"Workers WebSocket.upgrade is available, but HoBo websocket lifecycle, broadcast and subscription are not bound.",
@@ -129,9 +129,9 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"No external mapper is selected by default. @hobo-labs/platform-sdk/provisioning/alchemy/existing-connection (workspace: @hobo/iac-alchemy-contracts/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
+			"Use @hobo-labs/platform-sdk/provisioning/alchemy/existing-connection to verify a connection. HTTPS bindings require host verification and a pricing policy.",
 		container:
-			"Opt in: @hobo-labs/platform-sdk/providers/cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
+			"The optional @hobo-labs/platform-sdk/providers/cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports. No public ingress.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
 		flag: "Flagship boolean evaluation requires explicit settings and a verified Worker host; mutation and full local flag-store semantics are unsupported.",
 		auth: "Alchemy's Cloudflare OAuth client and auth provider authenticate deployment access; they do not implement application identity verification or sessions. HoBo auth operations are not bound.",

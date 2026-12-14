@@ -493,9 +493,10 @@ to a relative path inside the same tarball or a versioned dependency on an earli
 distribution. The pack workers run with lifecycle scripts disabled and preserve the
 manifest order. The OCI overlay never replaces a private workspace.
 
-The offline verifier supplies EventSource 4 for RivetKit and pins Effect to the
-workspace version for Distilled Cloud's narrower peer range. That override is
-local to the test consumer. npm can report the upstream peer mismatch to users.
+The offline verifier supplies EventSource 4 for RivetKit and the exact optional
+Workers and Drizzle peers requested by Alchemy Better Auth. It pins Effect to
+the workspace version for Distilled Cloud's narrower peer range. That override
+is local to the test consumer. npm can report the upstream peer mismatch to users.
 
 The clean-install acceptance compares scaffold and codegen files from the
 packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on
