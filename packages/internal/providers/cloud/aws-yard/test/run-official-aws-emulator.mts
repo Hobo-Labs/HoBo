@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
 	closeSync,
@@ -52,12 +52,25 @@ const vitest = join(
 );
 const command = (file: string, args: string[], timeout = 120_000) =>
 	execFileSync(file, args, { encoding: "utf8", timeout }).trim();
+const mappingTests = [
+	"test/aws-container-mapper.test.ts",
+	"test/aws-topic-mapper.test.ts",
+	"test/aws-topic-bus-mapper.test.ts",
+	"test/aws-batch-job-source-mapper.test.ts",
+	"test/aws-batch-job-mapper.test.ts",
+	"test/aws-batch-job-http-mapper.test.ts",
+	"test/aws-http-mapper.test.ts",
+];
+let mappings: Promise<boolean> | undefined;
 let attempted = false;
 let volumeCreated = false;
 let staging = false;
 let motoStart: Promise<Error | undefined> | undefined;
 try {
-	const cached = process.env.HOBO_AWS_EMULATOR_PACKAGE;
+	const cache = process.env.HOBO_AWS_EMULATOR_CACHE;
+	const cached =
+		process.env.HOBO_AWS_EMULATOR_PACKAGE ||
+		(cache && existsSync(cache) ? cache : undefined);
 	const archive =
 		cached && !sharedFilesystem
 			? resolve(cached)
@@ -102,6 +115,18 @@ try {
 			() => undefined,
 			(error: Error) => error,
 		);
+	}
+	if (!cached && cache) copyFileSync(archive, cache);
+	if (!testArguments.length) {
+		const child = spawn(process.execPath, [vitest, "run", ...mappingTests], {
+			cwd: packageRoot,
+			stdio: "inherit",
+			timeout: 600000,
+		});
+		mappings = new Promise((resolve) => {
+			child.once("error", () => resolve(false));
+			child.once("close", (code) => resolve(code === 0));
+		});
 	}
 	let runArgs: string[];
 	if (sharedFilesystem) {
@@ -178,6 +203,8 @@ try {
 			await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
 		}
 	}
+	if (mappings && !(await mappings))
+		throw new Error("AWS mapping tests failed");
 	const result = spawnSync(
 		process.execPath,
 		[
@@ -185,28 +212,23 @@ try {
 			"run",
 			"--config",
 			"test/aws-emulator-vitest.ts",
-			"test/aws-container-mapper.test.ts",
+			...(mappings ? [] : mappingTests),
 			"test/aws-container-plan.test.ts",
 			"test/aws-container-emulator.test.ts",
 			"test/aws-topic-plan.test.ts",
 			"test/aws-scoped-topic.test.ts",
 			"test/aws-topic-graph.test.ts",
 			"test/aws-topic-binding.test.ts",
-			"test/aws-topic-mapper.test.ts",
-			"test/aws-topic-bus-mapper.test.ts",
 			"test/aws-document-executor.test.ts",
 			"test/aws-batch-job-emulator.test.ts",
 			"test/aws-batch-reconcile-emulator.test.ts",
 			"test/aws-batch-job-source.test.ts",
-			"test/aws-batch-job-source-mapper.test.ts",
 			"test/aws-batch-job-plan.test.ts",
-			"test/aws-batch-job-mapper.test.ts",
 			"test/aws-batch-job.test.ts",
 			"test/aws-rollout-strategy.test.ts",
 			"test/aws-rollout-strategy-plan.test.ts",
 			"test/aws-scoped-job.test.ts",
 			"test/aws-batch-job-binding.test.ts",
-			"test/aws-batch-job-http-mapper.test.ts",
 			"test/aws-mapping.test.ts",
 			"test/aws-queue-plan.test.ts",
 			"test/aws-queue-binding.test.ts",
@@ -223,7 +245,6 @@ try {
 			"test/aws-http-runtime.test.ts",
 			"test/aws-runtime-boundary-timer.test.ts",
 			"test/aws-http-ingress.test.ts",
-			"test/aws-http-mapper.test.ts",
 			"test/aws-http-plan.test.ts",
 			"test/aws-emulator.test.ts",
 			"test/aws-external-emulator.test.ts",
@@ -251,6 +272,7 @@ try {
 	if (result.error || result.status !== 0)
 		throw new Error("AWS emulator tests failed", { cause: result.error });
 } finally {
+	await mappings;
 	if (motoStart) {
 		await motoStart;
 		try {

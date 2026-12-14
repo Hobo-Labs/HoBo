@@ -11,6 +11,5 @@ export default mergeConfig(root, {
 		setupFiles: [
 			fileURLToPath(new URL("./test/alchemy-home.setup.ts", import.meta.url)),
 		],
-		server: { deps: { inline: [/@alchemy\.run\//, /\/alchemy\//] } },
 	},
 });

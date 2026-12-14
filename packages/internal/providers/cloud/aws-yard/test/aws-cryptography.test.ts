@@ -4,6 +4,8 @@ import {
 	createAwsKmsCryptography,
 	inspectAwsKmsCryptography,
 } from "../src/aws-cryptography.js";
+import { AWS_RUNTIME_DEADLINE_MS } from "../src/aws-runtime-boundary.js";
+import { useDeadlineClockForFreshImports } from "./deadline-clock.js";
 import { localAwsLayer } from "./local-fixture.js";
 
 const keyId = "12345678-1234-1234-1234-123456789012";
@@ -242,19 +244,29 @@ describe("AWS KMS cryptography", () => {
 	it("keeps timed-out calls in capacity until their transports settle", {
 		timeout: 20_000,
 	}, async () => {
+		useDeadlineClockForFreshImports();
+		const { createAwsKmsCryptography: createPort } = await import(
+			"../src/aws-cryptography.js"
+		);
+
 		let calls = 0;
 		let release!: () => void;
 		const pending = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const port = fixture(async () => {
-			calls++;
-			await pending;
-			return response({ KeyId: keyArn, CiphertextBlob: "BAUG" });
+		const port = createPort({
+			grant,
+			verify: () => true,
+			layer: localAwsLayer(async () => {
+				calls++;
+				await pending;
+				return response({ KeyId: keyArn, CiphertextBlob: "BAUG" });
+			}),
 		});
 		try {
 			const requests = Array.from({ length: 32 }, () => port.encrypt(request));
 			await vi.waitFor(() => expect(calls).toBe(32));
+			await vi.advanceTimersByTimeAsync(AWS_RUNTIME_DEADLINE_MS);
 			expect(
 				(await Promise.all(requests)).every((r) => r.status === "unknown"),
 			).toBe(true);
