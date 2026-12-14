@@ -20,14 +20,14 @@ type Task = {
 	task: string;
 	taskId: string;
 	dependencies: string[];
-	cache: { status: string };
+	cache?: { status: string };
 };
 export function coldBuildProjects(tasks: Task[]): string[] {
 	const builds = tasks.filter((t) => t.task === "build");
 	const ids = new Set(builds.map((t) => t.taskId));
 	if (
 		!builds.length ||
-		builds.some((t) => t.cache.status !== "MISS") ||
+		builds.some((t) => t.cache?.status !== "MISS") ||
 		tasks.some(
 			(t) =>
 				!["build", "test"].includes(t.task) ||
@@ -129,6 +129,7 @@ if (
 				"turbo",
 				"run",
 				"build",
+				...(validation ? ["--concurrency=1"] : []),
 				...integration.map((p) => `--filter=${p}`),
 			],
 			{ stdio: "inherit" },
