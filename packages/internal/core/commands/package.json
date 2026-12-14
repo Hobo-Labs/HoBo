@@ -13,6 +13,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./shell": {
+			"types": "./dist/shell/standalone.d.ts",
+			"default": "./dist/shell/standalone.js"
+		},
 		"./argv": {
 			"types": "./dist/argv.d.ts",
 			"default": "./dist/argv.js"

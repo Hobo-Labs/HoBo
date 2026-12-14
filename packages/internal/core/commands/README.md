@@ -9,6 +9,10 @@ The **product** `hobo` / `hobo-mcp` binaries ship from **`@hobo/cli`**
 end. This package is the library surface (`dispatchCommand`, `CANONICAL_VERBS`,
 command factories). Prefer `@hobo/cli` for end-user CLI use.
 
+Use `createCommandShell` from `@hobo/commands/shell` to supply just the commands
+a host needs. It shares dispatch, rendering and the canonical verb registry with
+`createHoboCli`. Only `createHoboCli` installs the default command factories.
+
 **Dual-bin / install story:** the composed product bin is `@hobo/cli`. Treat
 this package as the shell/factories dependency, not as a second product CLI.
 
