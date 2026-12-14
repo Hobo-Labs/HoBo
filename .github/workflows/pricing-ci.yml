@@ -71,6 +71,8 @@ jobs:
       cpus: 4
 
   pricing-gate:
+    env:
+      TURBO_RUN_SUMMARY: "true"
     name: "@hobo/economics-pricing affected gate (${{ matrix.suite }})"
     strategy:
       fail-fast: false
@@ -156,8 +158,14 @@ jobs:
       - name: Check generated messaging component bindings
         if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: pnpm --filter @hobo/runtime-wit run wit:check
+      - name: Prune Turbo task results
+        id: turbo-prune
+        if: *required-pricing
+        continue-on-error: true
+        run: node --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save Turbo cache
-        if: always() && steps.scope.outputs.required != 'false'
+        if: steps.scope.outputs.required != 'false' && steps.turbo-prune.outcome == 'success' && steps.turbo-prune.outputs.save == 'true'
+        continue-on-error: true
         uses: $/.github/actions/turbo-cache
         with:
           mode: save
