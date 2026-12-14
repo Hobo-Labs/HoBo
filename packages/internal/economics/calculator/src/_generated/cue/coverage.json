@@ -1,0 +1,60 @@
+{
+  "supported": 9,
+  "total": 9,
+  "definitions": [
+    {
+      "name": "Amount",
+      "file": "calculator.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "calculator.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "MeterUsage",
+      "file": "calculator.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "RateBand",
+      "file": "calculator.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "MeterRate",
+      "file": "calculator.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PurchaseStage",
+      "file": "calculator.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "CreditPack",
+      "file": "calculator.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "ProviderOffer",
+      "file": "calculator.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "ComparisonRequest",
+      "file": "calculator.cue",
+      "line": 35,
+      "supported": true
+    }
+  ]
+}
