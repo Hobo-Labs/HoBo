@@ -165,11 +165,12 @@ export async function provisionProviderTempStation(input: {
 	if (
 		!isJsonString(body.claimUrl) ||
 		!isJsonString(body.stationUrl) ||
-		!isJsonString(body.stationId) ||
+		body.stationId !== input.stationId ||
+		(body.providerId !== undefined && body.providerId !== input.providerId) ||
 		!isJsonString(body.expiresAt)
 	) {
 		throw new Error(
-			`${input.providerId} temp broker missing stationUrl/claimUrl`,
+			"Missing or mismatched station details. Deploy this station again.",
 		);
 	}
 	const provisioned: ProviderTempProvision = {
