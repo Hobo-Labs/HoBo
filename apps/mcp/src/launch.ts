@@ -3,7 +3,7 @@ import { PassThrough, Writable } from "node:stream";
 
 import { z } from "zod";
 
-import { initializeResult, OPENSESAME_CREDENTIALS } from "./handshake.js";
+import { initializeResult } from "./handshake.js";
 import { prepareSourceWorkspace } from "./source-workspace.js";
 
 const Initialize = z.object({
@@ -33,15 +33,12 @@ const parsed = <T>(schema: z.ZodType<T>, line: string): T | undefined => {
 export async function launchHoboMcp(
 	entryUrl: string,
 	load: () => Promise<{
-		runHoboMcp(): Promise<number>;
 		serveHoboMcpOn(io: {
 			input: NodeJS.ReadableStream;
 			output: NodeJS.WritableStream;
 		}): Promise<number>;
 	}>,
 ): Promise<number> {
-	if (process.env.HOBO_CREDENTIALS === OPENSESAME_CREDENTIALS)
-		return (await load()).runHoboMcp();
 	const toServer = new PassThrough();
 	const hostGone = new AbortController();
 	let answered: string | undefined;
