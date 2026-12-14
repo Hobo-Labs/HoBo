@@ -32,6 +32,7 @@ const operations = [
 const primitives = [
 	"DECIMAL_ZERO",
 	"addDecimal",
+	"divideDecimal",
 	"subtractDecimal",
 	"negateDecimal",
 	"maxDecimal",
@@ -107,6 +108,8 @@ function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
 			return `(- ${a})`;
 		if (args.length === 2) {
 			switch (fn.getText()) {
+				case "divideDecimal":
+					return `(roundedRatio ${a} ${b})`;
 				case "addDecimal":
 					return `(+ ${a} ${b})`;
 				case "subtractDecimal":
@@ -165,6 +168,7 @@ function translate(source: string) {
 		const name = fn.name.text;
 		ok(!definitions.has(name));
 		const signature = new Map([
+			["adjust", "gross divide basis deduction hasFloor low hasCap high"],
 			["initial", ""],
 			["transition", "s i"],
 			["settled", "s"],
@@ -175,7 +179,22 @@ function translate(source: string) {
 		const last = body.at(-1);
 		ok(last && ts.isReturnStatement(last) && last.expression);
 		const env = new Map(parts);
+		for (const k of parts.keys()) {
+			if (k.startsWith("i.") && name !== "transition") env.delete(k);
+			if (k.startsWith("s.") && name !== "transition" && name !== "settled")
+				env.delete(k);
+		}
+		if (name === "adjust")
+			for (const p of fn.parameters) env.set(p.getText(), p.getText());
 		for (const line of body.slice(0, -1)) {
+			if (name === "adjust" && ts.isIfStatement(line)) {
+				strictEqual(
+					line.getText().replace(/\s+/g, " "),
+					'if (quotient === undefined) throw new RangeError("undefined quantity ratio");',
+				);
+				ok(env.has("quotient"));
+				continue;
+			}
 			ok(
 				ts.isVariableStatement(line) &&
 					line.declarationList.flags & ts.NodeFlags.Const,
@@ -197,7 +216,7 @@ function translate(source: string) {
 			definitions.set(name, "fold");
 		} else definitions.set(name, emit(last.expression, env));
 	}
-	strictEqual(definitions.size, 4);
+	strictEqual(definitions.size, 5);
 	return definitions;
 }
 const source = readFileSync(
@@ -205,13 +224,30 @@ const source = readFileSync(
 	"utf8",
 );
 const definitions = translate(source);
+const step = definitions.get("transition");
 const commands = [
+	`(push)(assert (> basis 0))(assert (<= low high))(assert (distinct adjusted ${definitions.get("adjust")}))(check-sat)(pop)`,
+	`(push)(assert (> basis 0))(assert (> low high))(assert (not (and hasFloor hasCap)))(assert (distinct adjusted ${definitions.get("adjust")}))(check-sat)(pop)`,
+	`(push)(assert (= refTail execTail))
+ (assert (distinct (select refTail reference) (select execTail ${step})))(check-sat)(pop)`,
+	`(push)(assert (= refTail execTail))(assert (distinct (select refTail reference) (select execTail s)))(check-sat)(pop)`,
+	`(push)(assert (= op set))(assert (distinct adjusted ${translate(source.replace("subtractDecimal(quotient, deduction)", "addDecimal(quotient, deduction)")).get("adjust")}))(check-sat)(pop)`,
 	"(check-sat)",
 	`(push)(assert (distinct start ${definitions.get("initial")}))(check-sat)(pop)`,
 	`(push)(assert (distinct (accepted s) ${definitions.get("settled")}))(check-sat)(pop)`,
 	`(push)(assert (distinct reference ${definitions.get("transition")}))(check-sat)(pop)`,
 ];
-const expected = ["sat", "unsat", "unsat", "unsat"];
+const expected = [
+	"unsat",
+	"unsat",
+	"unsat",
+	"sat",
+	"sat",
+	"sat",
+	"unsat",
+	"unsat",
+	"unsat",
+];
 for (const kind of operations) {
 	const mutated = source.replaceAll(
 		`"${kind}"`,
