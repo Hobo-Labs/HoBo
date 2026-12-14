@@ -74,3 +74,19 @@ Build the package, then run `node model/check-routing.mts` for the finite
 trace check over optimizer results, clock changes, journal refusals and
 provider outcomes. This check covers representative observations and does
 not certify external provider behavior.
+
+### Auditing a signal
+
+After building the engine and its workspace dependencies, run
+`node model/check-observation.mts observation.json USD 100` with the
+expected currency and the observation processing time in Unix seconds.
+The file is a RoutingObservation, as in contracts/pacts/routing.pact.json.
+With no arguments, the audit exercises that Pact and variations including
+a fenced writer, a mismatched epoch, an expired quote and a truncated search.
+
+The manual checker executes the built mailbox with an accepting journal
+and a recording provider. It verifies the pricing and decision certificates,
+then compares the actual provider arguments, receipt and action order to
+the authorized decision. This does not contact a provider. It assumes a
+trusted fleet policy produced the candidate list. Review actual provider
+enforcement and delivery separately from this per-observation certificate.

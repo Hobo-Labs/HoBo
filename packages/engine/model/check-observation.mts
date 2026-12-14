@@ -1,0 +1,162 @@
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { verify } from "../../internal/economics/routing/model/certify.mts";
+import { verifyPrices } from "../../internal/economics/routing/model/quote.mts";
+import {
+	type RoutingAction,
+	type RoutingObservation,
+	routingActor,
+} from "../dist/matching/routing/index.js";
+
+async function certify(
+	input: RoutingObservation,
+	currency: string,
+	at: number,
+) {
+	const { network, pricing } = verifyPrices(input, currency);
+	const events: string[] = [];
+	const attempts: RoutingAction[] = [];
+	let reserved = "";
+	const actor = routingActor("audit", currency, {
+		now: () => at,
+		journal: () => async (message) => {
+			strictEqual(message.revision, input.revision);
+			events.push(message.kind);
+			if (message.kind === "reserve") reserved = message.evidence;
+			else if (message.kind === "settle") {
+				ok(message.success);
+				strictEqual(message.evidence, reserved);
+			}
+		},
+		apply: async (action) => {
+			events.push("apply");
+			attempts.push(action);
+			return {
+				outcome: "applied",
+				revision: action.revision,
+				evidence: action.evidence,
+			};
+		},
+	});
+	const result = await actor.receive(input);
+	const routing = verify(network, result.decision);
+	const valid = network.resources.every(
+		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
+	);
+	const f = input.fleet,
+		d = network.demands[0];
+	const baseline = result.decision.plan?.scenarios[0]?.routes[0]?.path;
+	const selected = d.paths.find((p) => p.id === baseline);
+	const authorized = f
+		? network.demands.length === 1 &&
+			(f.action === "switch" || f.action === "failover") &&
+			!!d.incumbent &&
+			d.incumbent !== baseline &&
+			f.target === baseline &&
+			selected?.hops.at(-1) === baseline &&
+			f.decidedAtMs >= network.now * 1000 &&
+			f.decidedAtMs < (network.now + 1) * 1000 &&
+			f.candidates.some((c) => c.backend === baseline && c.eligible) &&
+			("writer" in f
+				? !!d.writer &&
+					f.writer === d.incumbent &&
+					f.epoch === d.epoch &&
+					selected?.epoch === f.epoch + 1 &&
+					(selected.lagMs ?? -1) >= (f.lossWindowMs ?? 0)
+				: !d.writer && f.active === d.incumbent)
+		: !network.demands.some((d) => d.writer);
+	const permit =
+		valid &&
+		at >= network.now &&
+		at < input.expires &&
+		authorized &&
+		result.decision.status === "optimal";
+	deepStrictEqual(events, permit ? ["reserve", "apply", "settle"] : ["hold"]);
+	if (permit) {
+		const action = attempts[0];
+		ok(action);
+		strictEqual(action.evidence, reserved);
+		strictEqual(action.revision, input.revision);
+		strictEqual(action.currency, currency);
+		strictEqual(action.fleetId, "audit");
+		deepStrictEqual(action.fleet, input.fleet);
+		strictEqual(
+			action.expires,
+			network.resources.reduce(
+				(v, r) => Math.min(v, 1 + network.maxAge + r.observedAt),
+				input.expires,
+			),
+		);
+		deepStrictEqual(action.network, network);
+		deepStrictEqual(action.plan, result.decision.plan);
+		strictEqual(result.status, "applied");
+	} else strictEqual(result.status, "held");
+	console.log({
+		pricing,
+		routing,
+		decision: result.decision.status,
+		dispatch: result.status,
+	});
+}
+const [file, currency, when] = process.argv.slice(2);
+if (file) {
+	ok(currency && when && Number.isSafeInteger(Number(when)));
+	await certify(JSON.parse(readFileSync(file, "utf8")), currency, Number(when));
+} else {
+	const sample: RoutingObservation = JSON.parse(
+		readFileSync(
+			new URL("../contracts/pacts/routing.pact.json", import.meta.url),
+			"utf8",
+		),
+	).interactions[0].request.body;
+	await certify(sample, "USD", 100);
+	await certify(sample, "USD", 120);
+	const writer = structuredClone(sample);
+	writer.network.objective = "latency";
+	const demand = writer.network.demands[0];
+	demand.incumbent = "east";
+	demand.writer = "db";
+	demand.epoch = 1;
+	demand.quorum = 2;
+	for (const path of demand.paths) {
+		path.fenced = true;
+		path.voters = ["east", "west"];
+		path.lagMs = 20;
+		path.epoch = 2;
+	}
+	const move = {
+		action: "failover",
+		epoch: 1,
+		writer: "east",
+		target: "west",
+		lossWindowMs: 20,
+		reasons: [],
+		decidedAtMs: 100000,
+		candidates: [
+			{
+				backend: "west",
+				eligible: true,
+				feasibility: "feasible",
+				lagMs: 20,
+				exhaustsInMs: undefined,
+				reasons: [],
+			},
+		],
+	} as const;
+	await certify({ ...writer, fleet: move }, "USD", 100);
+	await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100);
+	await certify(
+		{
+			...sample,
+			network: { ...sample.network, budgetMicros: "1" },
+			pricing: { ...sample.pricing, budget: "0.000001" },
+		},
+		"USD",
+		100,
+	);
+	await certify(
+		{ ...sample, network: { ...sample.network, limit: 1 } },
+		"USD",
+		100,
+	);
+}
