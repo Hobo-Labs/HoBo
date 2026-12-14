@@ -462,3 +462,19 @@ and under each monotone adjustment. The optimum is for the supplied
 bundle order and schedules on successful completion. Hitting the work
 limit yields incomplete. Timing, offer availability and actual provider
 terms must be supplied by the caller.
+
+### Commercial journal induction
+
+The commercial proof checks the emitted journal alongside the interpreter.
+Atomic.smt2 models the persistent register snapshot and an arbitrary probe
+in either append-only log. Returning false or throwing before the count
+commits restores the original state and both visible log prefixes. A
+successful execution retains the new state and appended entries.
+
+For debit, after each sorted prefix the outstanding amount is the positive
+part of demand minus all eligible credit in that prefix. The empty prefix
+starts with the entire debit. Taking the smaller of remaining demand and
+the current eligible balance preserves this equation. An early stop at
+zero remains settled over any suffix. The proof checks the compiled account
+predicate, expiry ordering, cycle boundary and all six condition relations.
+It assumes stable sorting, exact times and immutable prior state.
