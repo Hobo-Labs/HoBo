@@ -7,8 +7,12 @@ import { AlchemyContext } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import { beforeAll, expect, it } from "vitest";
-import { routeCheckout } from "../budget-route.js";
+import { beforeAll, expect, it, vi } from "vitest";
+import {
+	type CheckoutDeployment,
+	routeCheckout,
+	withCheckoutGateway,
+} from "../budget-route.js";
 import { checkoutApplication } from "../checkout/application.js";
 import {
 	CheckoutCleanupError,
@@ -26,6 +30,88 @@ beforeAll(async () => {
 		else process.env.ALCHEMY_HOME = previous;
 		await rm(directory, { recursive: true, force: true });
 	};
+});
+
+function controlledEndpoint(
+	name: string,
+	monthlyEstimate = 3,
+	initialCredit = 0,
+) {
+	const yard = configureYard({
+		name,
+		properties: { monthlyEstimate, initialCredit },
+		mappings: teamCheckout.mappings,
+		providers: teamCheckout.providers,
+	});
+	const requests: string[] = [];
+	const host = {
+		available: true,
+		requests,
+		deployment: {
+			yard,
+			endpoint: new URL(`https://example.test/${yard.name}/checkout`),
+			resourceType: TeamService.Type,
+			async request(_endpoint, method): Promise<Response> {
+				requests.push(method);
+				return new Response(method === "HEAD" ? null : yard.name, {
+					status: host.available ? 200 : 503,
+				});
+			},
+		} satisfies CheckoutDeployment,
+	};
+	return host;
+}
+
+it("forwards only to AWS with credit and Cloudflare after expiry, refusing the last GET", async () => {
+	const aws = controlledEndpoint("AWS", 8, 8);
+	const cloudflare = controlledEndpoint("Cloudflare");
+	const lines: string[] = [];
+	await routeCheckout([aws.deployment, cloudflare.deployment], (line) =>
+		lines.push(line),
+	);
+	expect(lines.filter((line) => line.includes("GET /checkout"))).toEqual([
+		"  GET /checkout -> 200 AWS",
+		"  GET /checkout -> 200 Cloudflare",
+		"  GET /checkout -> 503 budget-exhausted",
+	]);
+	expect(aws.requests).toEqual(["HEAD", "GET"]);
+	expect(cloudflare.requests).toEqual(["HEAD", "GET"]);
+});
+
+it("refreshes health at five seconds and keeps a healthy incumbent for savings under a dollar", async () => {
+	const first = controlledEndpoint("First", 2.5);
+	const other = controlledEndpoint("Team edge");
+	const lines: string[] = [];
+	using clock = vi.spyOn(performance, "now").mockReturnValue(0);
+	await withCheckoutGateway(
+		[first.deployment, other.deployment],
+		(line) => lines.push(line),
+		async (url, setBudget) => {
+			setBudget({ cap: 5, useCredits: false });
+			expect((await fetch(url, { method: "POST" })).status).toBe(405);
+			expect(first.requests).toEqual([]);
+			expect(await (await fetch(url)).text()).toBe("First");
+			first.available = false;
+			clock.mockReturnValue(5_000);
+			expect(await (await fetch(url)).text()).toBe("Team edge");
+			first.available = true;
+			for (const time of [10_000, 15_000]) {
+				clock.mockReturnValue(time);
+				expect(await (await fetch(url)).text()).toBe("Team edge");
+			}
+			other.available = false;
+			first.available = false;
+			clock.mockReturnValue(20_000);
+			const refused = await fetch(url);
+			expect(refused.status).toBe(503);
+			expect(await refused.text()).toBe("no-healthy-offers");
+		},
+	);
+	expect(
+		lines.filter((line) => line.includes("incumbent-held-hysteresis")),
+	).toHaveLength(2);
+	expect(first.requests.filter((method) => method === "GET")).toHaveLength(1);
+	expect(other.requests.filter((method) => method === "GET")).toHaveLength(3);
 });
 
 it("deploys the checkout Bindle through a team Yard, stops forwarding over budget, and releases its endpoint", async () => {
