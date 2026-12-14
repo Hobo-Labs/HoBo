@@ -129,3 +129,16 @@ for (const condition of [
 console.log(
 	"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
 );
+const rankProof = read("Rank.smt2").replace("; operations", defs.join("\n"));
+deepStrictEqual(run(rankProof), "sat\nunsat\nunsat");
+deepStrictEqual(
+	run(
+		rankProof.replace("(appendDigit prefix width digit)", "(* prefix width)"),
+	),
+	"sat\nsat\nunsat",
+);
+deepStrictEqual(
+	run(rankProof.replace("(mod rank width)", "0")),
+	"sat\nunsat\nsat",
+);
+console.log("Mixed radix bijection and lexicographic order proved");
