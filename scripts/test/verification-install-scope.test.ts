@@ -244,9 +244,13 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		);
 		const [scoped, unknown, gate, verified, stale, siteGate, rivet, both] =
 			JSON.parse(output);
+		const library = readWorkspace(root).find(
+			({ name }) => name === "@hobo/core-fixture",
+		);
+		assert.ok(library);
 		assert.deepEqual(
 			new Set(rivet),
-			new Set([".", "./tools/rivet", "./packages/core/library"]),
+			new Set([".", "./tools/rivet", `./${library.dir}`]),
 		);
 		assert.equal(both, null);
 		assert.deepEqual(verified, ["."]);

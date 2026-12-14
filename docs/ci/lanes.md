@@ -181,6 +181,8 @@ Vitest cache disabled. Unmeasured files and files under half a second use a
 After a successful shared workspace build, available workers take the longest
 estimated test commands first across the planned shards. Each command has its
 own scratch directory and retains its shard's identity in the logs.
+The native shard tests use a fresh Turbo cache per fixture so an earlier run
+cannot supply the build that the test counts.
 One logical shard can contain independent commands from several packages.
 It uses the same bounded worker pool. Shard counts alone do not measure speed.
 The batch reads one Turbo graph for the union of selected packages. Each shard

@@ -468,6 +468,7 @@ describe("parallel workspace shards", () => {
 			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
 			TMPDIR: scratch,
+			TURBO_CACHE_DIR: join(directory, "turbo-cache"),
 			npm_config_store_dir: join(directory, "store"),
 		};
 		const run = (
