@@ -5,6 +5,7 @@ import {
 import type { Network } from "./_generated/cue/data_models/types.js";
 import { compile } from "./compile.js";
 import { evaluate } from "./program.js";
+import { appendDigit, dominates, outcome } from "./search.js";
 
 type Model = ReturnType<typeof compile>;
 export function project(model: Model, choices: number[]) {
@@ -36,32 +37,52 @@ export function project(model: Model, choices: number[]) {
 		})),
 	};
 }
-type Candidate = { choices: number[]; score: bigint; values: bigint[] };
-function dominates(a: Candidate, b: Candidate) {
-	return a.values.every((v, i) => v <= (b.values[i] ?? -1n));
+
+type Candidate = {
+	choices: number[];
+	score: bigint;
+	values: [bigint, bigint, bigint];
+};
+function covers(x: Candidate, y: Candidate) {
+	return dominates(...x.values, ...y.values);
 }
 export function route(network: Network) {
 	const m = compile(network);
 	if (m.stale.length) return { status: "unknown", stale: m.stale } as const;
 	const frontier: Candidate[] = [];
 	const rejected = new Set<string>();
+	let visits = 0n;
+	const size = m.p.widths.reduce(
+		(p, w) => (p > BigInt(m.limit) ? p : p * BigInt(w)),
+		1n,
+	);
 	const result = searchConfigurations(m.limit, (choose) => {
-		const choices = m.p.widths.map((width) => choose(width));
+		let rank = 0n;
+		const choices = m.p.widths.map((width) => {
+			const digit = choose(width);
+			rank = appendDigit(rank, BigInt(width), BigInt(digit));
+			return digit;
+		});
+		if (rank !== visits++) throw new Error("nonconsecutive search");
 		const read = evaluate(m.p.code, choices);
 		if (!read(m.valid)) {
 			for (const check of m.checks)
 				if (!read(check.term)) rejected.add(check.rule);
 			return undefined;
 		}
-		const candidate = {
+		const candidate: Candidate = {
 			score: read(m.scores[m.objective]),
 			choices,
-			values: Object.values(m.scores).map(read),
+			values: [
+				read(m.scores.cost),
+				read(m.scores.latency),
+				read(m.scores.risk),
+			],
 		};
-		if (!frontier.some((f) => dominates(f, candidate))) {
+		if (!frontier.some((f) => covers(f, candidate))) {
 			for (let i = frontier.length - 1; i >= 0; i--) {
 				const other = frontier[i];
-				if (other && dominates(candidate, other)) frontier.splice(i, 1);
+				if (other && covers(candidate, other)) frontier.splice(i, 1);
 			}
 			frontier.push(candidate);
 		}
@@ -71,13 +92,19 @@ export function route(network: Network) {
 		(prior, v) => (!prior || v.score < prior.score ? v : prior),
 		undefined,
 	);
+	const verdict = outcome(visits, size, !!best);
+	if (
+		visits !== (size < BigInt(m.limit) ? size : BigInt(m.limit)) ||
+		(result.status === "incomplete") !== verdict < 2n
+	)
+		throw new Error("inconsistent solver coverage");
 	if (!best)
 		return {
-			status: result.status === "infeasible" ? "infeasible" : "unknown",
+			status: verdict === 2n ? "infeasible" : "unknown",
 			rejected: [...rejected],
 		} as const;
 	return {
-		status: result.status === "optimal" ? "optimal" : "feasible",
+		status: verdict === 3n ? "optimal" : "feasible",
 		plan: project(m, best.choices),
 		frontier: frontier.map((c) => project(m, c.choices)),
 	} as const;
