@@ -11,14 +11,42 @@ const specification = `(set-logic QF_LIA)
 (declare-const owner Bool)
 (declare-const ttl Int)
 (declare-const time Int)
-(define-fun mutate () Bool (and owner authorized current (< time ttl) (= observed approved)))
-(define-fun publish () Bool (and mutate verified healthy))
+(declare-const vacant Bool)
+(declare-const record Bool)
+(declare-const proof Bool)
+(declare-const renewable Bool)
+(declare-const gateway Bool)
+(declare-const changed Bool)
+(assert (not (and owner vacant)))
+(define-fun validated () Bool
+  (and (<= 0 time) (< time ttl) current proof renewable gateway))
+(define-fun suggest () Bool
+  (and (or (and owner record) (and vacant (not record))) validated changed))
+(define-fun publish () Bool
+  (and owner record authorized (= observed approved) validated verified healthy (not changed)))
 (push)
 (assert publish)
 (check-sat)
 (pop)
 (push)
-(assert (and publish (or (not owner) (not healthy) (not verified) (not current) (not authorized) (>= time ttl) (not (= observed approved)))))
+(assert (and suggest record))
+(check-sat)
+(pop)
+(push)
+(assert (and suggest (not record)))
+(check-sat)
+(pop)
+(push)
+(assert (and publish
+  (or changed (not owner) (not record) (not healthy) (not verified) (not current)
+      (not authorized) (< time 0) (>= time ttl) (not (= observed approved))
+      (not proof) (not renewable) (not gateway))))
+(check-sat)
+(pop)
+(push)
+(assert (and suggest
+  (or (not (ite record owner vacant)) (< time 0) (>= time ttl)
+      (not current) (not proof) (not renewable) (not gateway) (not changed))))
 (check-sat)
 (pop)
 (declare-const length1 Int)
@@ -31,12 +59,24 @@ const specification = `(set-logic QF_LIA)
 (check-sat)
 `;
 const faults = [
-	["(and owner authorized", "(and true authorized"],
-	["(and owner authorized", "(and owner true"],
-	["current (< time ttl)", "current true"],
+	["owner record authorized", "true record authorized"],
+	["owner record authorized", "owner true authorized"],
+	["owner record authorized", "owner record true"],
+	["(and owner record)", "record"],
+	["(and vacant (not record))", "(not record)"],
+	["(and owner record)", "owner"],
+	["(and vacant (not record))", "vacant"],
+	["(<= 0 time)", "true"],
+	["(< time ttl) current", "true current"],
+	["current proof", "true proof"],
+	["current proof", "current true"],
+	["renewable gateway", "true gateway"],
+	["renewable gateway", "renewable true"],
+	["validated changed", "validated true"],
 	["(= observed approved)", "true"],
-	["(and mutate verified healthy)", "(and mutate true healthy)"],
-	["(and mutate verified healthy)", "(and mutate verified true)"],
+	["validated verified healthy", "validated true healthy"],
+	["validated verified healthy", "validated verified true"],
+	["healthy (not changed)", "healthy true"],
 	["(not private1)", "true"],
 	["(> length2 length1)", "(>= length2 length1)"],
 ] as const;
@@ -46,9 +86,10 @@ function verdicts(program: string) {
 		encoding: "utf8",
 		timeout: 30000,
 	});
-	const [witness, ...proofs] = result.trim().split(/\s+/u);
-	assert.equal(witness, "sat");
-	assert.equal(proofs.length, 2);
+	const values = result.trim().split(/\s+/u);
+	assert.deepEqual(values.slice(0, 3), ["sat", "sat", "sat"]);
+	const proofs = values.slice(3);
+	assert.equal(proofs.length, 3);
 	assert.ok(proofs.every((p) => p === "sat" || p === "unsat"));
 	return proofs;
 }
@@ -59,7 +100,7 @@ for (const [guard, replacement] of faults) {
 	assert.ok(verdicts(mutant).includes("sat"), guard);
 }
 console.log(
-	"Reachable witness, 2 obligations and",
+	"3 reachable witnesses, 3 obligations and",
 	faults.length,
 	"faults checked",
 );
