@@ -117,7 +117,8 @@ avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
 restoring it and 19 seconds installing. On cold workers assigned plugin validation, the frozen install and pinned
 .NET toolchain setup run concurrently. Both must finish successfully. The
 plugin lane still verifies the toolchain, including on mounted layers where
-the install step may be skipped. All lane processes share the Turbo
+the install step may be skipped. Store prewarming loads no release tools
+in its sparse checkout. All lane processes share the Turbo
 task cache, and trusted jobs can restore archives keyed by OS, architecture,
 toolchain lock, and dependency lock. Main seeds those task archives.
 The lane report records outcomes after execution. Only complete passing lanes

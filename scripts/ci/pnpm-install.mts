@@ -8,7 +8,6 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
-import { prepareNbgvToolchain } from "../release/ensure-nbgv-toolchain.mts";
 import { changedFiles } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import { validationPart } from "./validation-pool.mts";
@@ -341,7 +340,12 @@ export async function runPnpmInstall(
 export async function installWithPluginTools(
 	planned: readonly string[],
 	install: () => Promise<number>,
-	prepare: () => Promise<void> = prepareNbgvToolchain,
+	prepare: () => Promise<void> = async () => {
+		const { prepareNbgvToolchain } = await import(
+			"../release/ensure-nbgv-toolchain.mts"
+		);
+		await prepareNbgvToolchain();
+	},
 	cold = turboCacheEmpty(),
 ): Promise<number> {
 	if (!cold || !planned.includes("pr-gate-validation")) return install();
