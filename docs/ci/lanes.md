@@ -145,11 +145,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
-  test needs a complete install. Cold PR pricing runs use the push lane's build graph to verify generation
-  and compile once. Two Turbo test commands share the worker budget when
-  all predecessors are builds. Test-only results are uncached. A cache hit
-  or another kind of predecessor keeps Turbo in charge of the graph.
-  Alchemy-only changes retain native affected selection. The pricing integration build prepares the
+  test needs a complete install. Cold PR pricing runs use the push lane's
+  build graph to verify generation and compile once. Up to two Turbo test
+  tasks share the worker budget when all predecessors are builds. Test-only
+  results are uncached. A cache hit, missing cache status or another kind of
+  predecessor keeps Turbo in charge with concurrency one for both integration
+  prerequisites and validation. Alchemy-only changes retain native affected
+  selection. The pricing integration build prepares the
   SQLite test providers before running conformance without Turbo prerequisites.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.

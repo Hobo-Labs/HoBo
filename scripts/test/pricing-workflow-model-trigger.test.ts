@@ -90,6 +90,49 @@ it("builds the broker and its dependencies before the Alchemy integration", () =
 	}
 });
 
+it("keeps both Turbo phases serial when pricing cache evidence is missing", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pricing-fallback-"));
+	try {
+		const log = join(dir, "calls");
+		writeFileSync(
+			join(dir, "pnpm"),
+			`#!/bin/bash
+if [[ "$*" == *"--dry=json"* ]]; then
+ echo '{"tasks":[{"task":"build","taskId":"@hobo/economics-pricing#build","dependencies":[]}]}'
+else
+ echo "$*" >> "$CALL_LOG"
+fi
+`,
+			{ mode: 0o755 },
+		);
+		const result = spawnSync(
+			process.execPath,
+			[
+				"scripts/ci/pricing-check.mts",
+				"--validation",
+				"--filter=@hobo/economics-pricing",
+			],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${dir}:${process.env.PATH}`,
+					CALL_LOG: log,
+					HOBO_TEST_MAX_WORKERS: "4",
+				},
+			},
+		);
+		assert.equal(result.status, 0, result.stderr);
+		const calls = readFileSync(log, "utf8").trim().split("\n");
+		assert.equal(calls.length, 2);
+		assert.match(calls[0] ?? "", /--filter=@hobo\/control-plane/u);
+		assert.match(calls[1] ?? "", /run build test/u);
+		for (const call of calls) assert.ok(call.includes("--concurrency=1"));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 it("runs cold pricing with exact exclusions and gates integration on success", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pricing-cold-"));
 	try {
