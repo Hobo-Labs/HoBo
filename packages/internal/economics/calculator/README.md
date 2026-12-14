@@ -621,3 +621,15 @@ placing estimates before other statuses and using identifier order for
 ties. Identifier variables denote ranks in the native string order.
 The proof assumes successful arithmetic and a single currency. A cheaper
 estimated row does not certify an unresolved offer's eventual price.
+
+### Invoice handoff
+
+The verification-only invoiceKernel exports the expressions translated
+from the comparison loop and interpreter. InvoiceFold.smt2 uses a signed
+sum of line charges, since moving to a lower volume tier may produce a
+negative increment. Only cash lines change that sum. Adding the selected
+funding receipt initializes the offer adjustment fold. For every prefix
+the executable value equals the reference value and is no greater than
+the same prefix applied to a more expensive funding choice. The budget
+test uses the final adjusted amount. The empty adjustment sequence uses
+the initialized amount directly.
