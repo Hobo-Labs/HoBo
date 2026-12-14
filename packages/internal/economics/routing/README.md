@@ -148,3 +148,21 @@ integer choices inside their declared widths. Literal conversion assumes
 valid integer operands. The proof concerns successfully constructed
 programs and is independent of any particular network or search limit.
 Run pnpm build and pnpm verify after changing the machine.
+
+### Search induction
+
+For each visited prefix, the frontier starts empty, consists of feasible
+pairwise incomparable points and covers every feasible point seen so far.
+A skipped candidate already has a witness. Otherwise the new candidate
+covers every witness it removes and all points those witnesses covered.
+Reverse deletion preserves all lower indexes and shifts the retained suffix
+by one. The new candidate is incomparable with each survivor. Equal triples
+therefore keep the earlier plan. The final reduction retains the earliest
+minimum among survivors, and dominance preserves every objective.
+
+The manual checker binds these cases to the emitted search loop, including
+its imports, score order, comparison direction and status codes. Frontier.smt2
+also proves that stopping multiplication above the limit preserves the
+visit count and the distinction between partial and exhaustive results.
+These conclusions assume positive widths and limit, consecutive ranks and a
+normal return. The solver checks rank and visit counts before reporting.
