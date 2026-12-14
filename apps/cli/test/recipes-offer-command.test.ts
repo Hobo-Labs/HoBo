@@ -328,7 +328,7 @@ it("lists a project recipe installed with a native Yard and refuses a serialized
 	const authored = path.join(dir, ".hobo");
 	await mkdir(authored, { recursive: true });
 	const example = new URL(
-		"../../../packages/manifest/recipes/examples/edge-cache.mjs",
+		"../../../packages/internal/manifest/recipes/examples/edge-cache.mjs",
 		import.meta.url,
 	);
 	await writeFile(

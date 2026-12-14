@@ -12,7 +12,7 @@ description: Verify that HoBo's embedded placement captures the caller's Camp an
 ## Covered code
 
 - `apps/cli/src/broker-runtime.ts`: `resolveBindlePlacement` captures the optional Camp ID, includes it in the Yard-first request, returns `selectedCampId` from the successful Yard receipt and reports the captured ID on rejection.
-- `packages/economics/broker/src/yard-placement/deploy.ts` parses the exact Camp request, refuses a foreign or nested Camp and binds the request into local authorization. `verify-yard-camp-binding` separately checks the broker's Camp and quote paths.
+- `packages/internal/economics/broker/src/yard-placement/deploy.ts` parses the exact Camp request, refuses a foreign or nested Camp and binds the request into local authorization. `verify-yard-camp-binding` separately checks the broker's Camp and quote paths.
 - `apps/cli/test/embedded-camp-binding.test.ts` checks an explicitly named Camp, refusal of a foreign Yard, changes to caller options during startup on success and rejection, and 20 generated local IDs with seed 614586.
 
 ## Run

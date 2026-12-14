@@ -236,7 +236,7 @@ jobs:
       github.event.forced == true ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.toml') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.lock') ||
-      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/providers/ci/gh-actions/deploy/ci-runner/') ||
+      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/internal/providers/ci/gh-actions/deploy/ci-runner/') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/lib/ci-runner-contract.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci/runner-preflight.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
@@ -271,7 +271,7 @@ jobs:
           # where an early `grep -q` exit would fail the pipeline under pipefail.
           changed="$(git diff --name-only HEAD~1 HEAD)"
           if grep -qE \
-            '^(mise\.(toml|lock)|packages/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci/runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
+            '^(mise\.(toml|lock)|packages/internal/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci/runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
             <<<"${changed}"; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
           else
@@ -311,9 +311,9 @@ jobs:
           --label ci-runner-oci-build --
           bash -lc
           "set -euo pipefail
-          bash -n packages/providers/ci/gh-actions/deploy/ci-runner/build.sh
+          bash -n packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh
           pnpm run lint:shell:changed -- --base=HEAD~1
-          bash packages/providers/ci/gh-actions/deploy/ci-runner/build.sh"
+          bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh"
       - name: Upload CI runner image build log
         if: failure() && steps.ci_runner_image_build.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -1095,7 +1095,7 @@ jobs:
           fetch-depth: 1
           submodules: recursive
           bootstrap-composite-actions: "false"
-          marker: packages/ci/core/src/freight-cli.ts
+          marker: packages/internal/ci/core/src/freight-cli.ts
       - uses: $/.github/actions/ci-runner-preflight
       - name: Fetch pinned ts-autocode for HoBo's own Freight
         run: pnpm run pins:fetch ts-autocode
@@ -1124,7 +1124,7 @@ jobs:
           mkdir -p "$FREIGHT_IN/sdk" "$FREIGHT_IN/cli"
           pnpm --filter @hobo/sdk pack --pack-destination "$FREIGHT_IN/sdk"
           pnpm --filter @hobo/cli pack --pack-destination "$FREIGHT_IN/cli"
-          HOBO_CI_OUTPUT="$GITHUB_OUTPUT" node --no-warnings packages/ci/core/dist/freight-cli.js \
+          HOBO_CI_OUTPUT="$GITHUB_OUTPUT" node --no-warnings packages/internal/ci/core/dist/freight-cli.js \
             --out "$FREIGHT_OUT" \
             --repository "$REPOSITORY" --commit "$COMMIT" --ref "$REF" \
             --pipeline hobo-ci --run-id "$RUN_ID" --ci-system github-actions \

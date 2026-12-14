@@ -16,7 +16,7 @@ import {
 	createCdService,
 	type TickReport,
 } from "@hobo/cd-core/service";
-import { EventStoreError, type SubscriptionLease } from "@hobo/core";
+import { EventStoreError, type SubscriptionLease } from "@hobo-labs/core";
 import type { CdRuntime } from "./cd-runtime.js";
 
 export function cdJson(status: number, value: unknown): FeedResponse {

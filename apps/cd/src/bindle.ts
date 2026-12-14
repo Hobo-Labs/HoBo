@@ -18,8 +18,9 @@
  * up` makes, chosen where the deploy runs. Loaded by the Bindle loader, not
  * compiled by this package's `tsc`.
  */
-import { bindle } from "@hobo/bindles";
+
 import { postgres } from "@hobo/data-postgres";
+import { bindle } from "@hobo-labs/sdk";
 
 import { CD_CONTINUITY } from "./continuity.js";
 

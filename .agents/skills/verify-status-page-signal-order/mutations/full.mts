@@ -60,7 +60,7 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => ({
-		STATUS_SIGNAL_ORDER_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/observability/status-page", "status-page", "src/projection.ts", (original) =>
+		STATUS_SIGNAL_ORDER_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/internal/observability/status-page", "status-page", "src/projection.ts", (original) =>
 			replaceUnique(original, name, before, after),
 		),
 	}),

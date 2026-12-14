@@ -327,7 +327,7 @@ describe("secrets:guard patterns", () => {
 		assert.deepEqual(
 			messages([
 				change(
-					"packages/ci/core/src/store.ts",
+					"packages/internal/ci/core/src/store.ts",
 					`run("${words("infisical", "secrets", "set")}")`,
 				),
 			]),

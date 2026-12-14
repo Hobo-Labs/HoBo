@@ -50,7 +50,7 @@ case "$SHARD" in
     ;;
 esac
 node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
-node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
+node --experimental-strip-types packages/internal/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
 exclusions=()
 if [[ "${EVENT_NAME:-}" == pull_request ]]; then
   read -r -a exclusions <<< "${HOBO_PRICING_EXCLUSIONS:-}"
@@ -61,12 +61,12 @@ affected=()
 if [[ "${EVENT_NAME:-}" == pull_request && "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] &&
   git merge-base --is-ancestor "$CI_BASE" HEAD &&
   git diff --quiet --no-renames "$CI_BASE" HEAD -- . \
-    ':(exclude)packages/providers/iac/alchemy/**' \
-    ':(exclude)packages/providers/iac/alchemy-contracts/**' \
-    ':(exclude)packages/providers/iac/alchemy-rivet/**' \
+    ':(exclude)packages/internal/providers/iac/alchemy/**' \
+    ':(exclude)packages/internal/providers/iac/alchemy-contracts/**' \
+    ':(exclude)packages/internal/providers/iac/alchemy-rivet/**' \
     ':(exclude)tools/rivet-composition/test/**' \
     ':(exclude).agents/skills/**' ':(exclude).claude/skills/**' &&
-  git diff --name-only --no-renames "$CI_BASE" HEAD -- packages/providers/iac | grep '^packages/providers/iac/' >/dev/null; then
+  git diff --name-only --no-renames "$CI_BASE" HEAD -- packages/internal/providers/iac | grep '^packages/internal/providers/iac/' >/dev/null; then
   export TURBO_SCM_BASE="$CI_BASE" TURBO_SCM_HEAD=HEAD
   affected=(--affected)
   if [[ "${HOBO_CI_BATCH_BUILD:-}" == 1 ]]; then

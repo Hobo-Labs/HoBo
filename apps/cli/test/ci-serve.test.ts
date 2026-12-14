@@ -104,9 +104,12 @@ async function projectRoot(projectJson = JSON.stringify(minimalProject)) {
 	await mkdir(join(root, "apps", "relay"), {
 		recursive: true,
 	});
-	await mkdir(join(root, "packages", "providers", "ci", "gh-actions"), {
-		recursive: true,
-	});
+	await mkdir(
+		join(root, "packages", "internal", "providers", "ci", "gh-actions"),
+		{
+			recursive: true,
+		},
+	);
 	await writeFile(join(root, ".hobo", "ci.json"), projectJson);
 	return root;
 }

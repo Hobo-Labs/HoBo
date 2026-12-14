@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-defaults/broker-connectors";
 import type { CommandModule } from "@hobo/commands";
 import { loadProjectManifest } from "@hobo/commands";
-import { must } from "@hobo/core/total-access";
+import { must } from "@hobo-labs/core/total-access";
 import {
 	type BrokerCatalog,
 	BrokerParseError,
@@ -21,8 +21,8 @@ import {
 	parseBrokerPolicySet,
 	policyHashOf,
 	REJECTION_MATRIX,
-} from "@hobo/economics-broker";
-import { resolveStationContext } from "@hobo/stations";
+} from "@hobo-labs/engine/matching/broker";
+import { resolveStationContext } from "@hobo-labs/platform-sdk";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import {

@@ -10,7 +10,7 @@ const guard = fileURLToPath(
 	new URL("../checks/generated-files.mts", import.meta.url),
 );
 const relaySource =
-	"packages/providers/ci/gh-actions/templates/hobo-ci-host.yml";
+	"packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml";
 const relayOutput = "apps/relay/src/_generated-assets/relay-assets.ts";
 
 function runGuard(paths: readonly string[]): number | null {

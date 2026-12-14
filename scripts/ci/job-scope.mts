@@ -30,12 +30,12 @@ export const CI_INPUTS: readonly RegExp[] = [
 	/^scripts\/ci\/(job-scope|affected-lanes)\.mts$/,
 	/^scripts\/test\/release-integration-job\.test\.ts$/,
 	/^scripts\/lib\/read-stdin\.mts$/,
-	/^packages\/providers\/ci\/gh-actions\/deploy\/ci-runner\//,
+	/^packages\/internal\/providers\/ci\/gh-actions\/deploy\/ci-runner\//,
 	/^scripts\/(lib\/ci-runner-contract|ci\/runner-preflight)\.mts$/,
 ];
 const WORKFLOW_HARNESS_INPUTS: readonly RegExp[] = [
 	/^\.github\/actions\/ci-deps-recovery\/action\.yml$/u,
-	/^packages\/providers\/ci\/gh-actions\/deploy\/ci-runner\/(?:README\.md|deps\/publish-deps\.sh)$/u,
+	/^packages\/internal\/providers\/ci\/gh-actions\/deploy\/ci-runner\/(?:README\.md|deps\/publish-deps\.sh)$/u,
 	/^\.github\/workflows\//u,
 	/^scripts\/ci\/(?:job-scope|affected-lanes)\.mts$/u,
 	/^scripts\/test\/release-integration-job\.test\.ts$/u,

@@ -19,9 +19,9 @@ import {
 	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
-import { createTrustedVault } from "@hobo/core";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
+import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
 import { createComposedHoboCli, ownerForFamily } from "./cli.js";

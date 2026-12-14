@@ -1,10 +1,10 @@
-import type { BindleDefinition } from "@hobo/bindles";
-import { must } from "@hobo/core/total-access";
+import { must } from "@hobo-labs/core/total-access";
 import {
 	createInProcessWasmtimeEngine,
 	createWasmtimeCliEngine,
-} from "@hobo/runtime-local";
-import { PINNED_WASMTIME_VERSION } from "@hobo/runtime-wasm";
+} from "@hobo-labs/platform-sdk/runtimes/local";
+import { PINNED_WASMTIME_VERSION } from "@hobo-labs/platform-sdk/runtimes/wasm";
+import type { BindleDefinition } from "@hobo-labs/sdk";
 import type { BareMetalServeResult } from "./bare-metal-host.js";
 import {
 	assertComponentHostField,

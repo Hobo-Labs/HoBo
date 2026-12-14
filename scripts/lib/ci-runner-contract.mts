@@ -4,12 +4,12 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 
 export const CI_RUNNER_BASE_DOCKERFILE =
-	"packages/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile";
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile";
 export const CI_RUNNER_CONTRACT = "scripts/lib/ci-runner-contract.mts";
 export const CI_RUNNER_BUILD_SCRIPT =
-	"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh";
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh";
 export const CI_RUNNER_SYSTEM_PACKAGES =
-	"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt";
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
 export const JOB_TOOLS_ENV = "HOBO_CI_JOB_TOOLS";
@@ -661,7 +661,7 @@ export function formatContractFailure(checks: ContractCheck[]): string {
 		"CI runner image contract failed. Jobs must not run without required tools.",
 		"Rebuild on the box worker (native arch, no cross-build):",
 		`  bash ${CI_RUNNER_BUILD_SCRIPT}`,
-		"See packages/ci/core/RUNNER-QUEUE.md",
+		"See packages/internal/ci/core/RUNNER-QUEUE.md",
 		...lines,
 	].join("\n");
 }

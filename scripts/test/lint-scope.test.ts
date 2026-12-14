@@ -67,9 +67,9 @@ describe("lint scope", () => {
 		for (const file of [
 			".claude/skills/tdd/SKILL.ts",
 			".github/skills/impeccable/scripts/live.mjs",
-			"packages/core/kernel/src/_generated/manifest_pb.ts",
-			"packages/runtime/wit/src/generated/sdk/sdk.d.ts",
-			"packages/fleet/core/contracts/api.snapshot.d.ts",
+			"packages/internal/core/kernel/src/_generated/manifest_pb.ts",
+			"packages/internal/runtime/wit/src/generated/sdk/sdk.d.ts",
+			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
 			"tools/oxlint/anti-slop/index.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
 			"examples/try-site/.hobo/state.ts",
@@ -86,7 +86,7 @@ describe("lint scope", () => {
 			"oxlint.config.ts",
 			"vitest.config.ts",
 			"scripts/test/fixtures/provider-region-scope.ts",
-			"packages/core/kernel/src/index.ts",
+			"packages/internal/core/kernel/src/index.ts",
 			"apps/relay/src/_generated-assets/relay-assets.ts",
 		])
 			assert.equal(isLinted(file), true, file);
@@ -99,7 +99,7 @@ describe("lint scope", () => {
 			"biome.json",
 			"apps/relay/src/_generated-assets/relay-assets.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
-			"packages/fleet/core/contracts/api.snapshot.d.ts",
+			"packages/internal/fleet/core/contracts/api.snapshot.d.ts",
 		].filter((file) => tracked.includes(file));
 		const biome = biomeEngine(root, tracked);
 		const result = spawnSync(

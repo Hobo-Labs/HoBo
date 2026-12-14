@@ -20,7 +20,7 @@ import {
 	TrustClass,
 	type WorkReceipt,
 	watchReceipts,
-} from "../../../../packages/fleet/authority/acceptance/index.js";
+} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
 import { offerNamed } from "./claims.steps.js";
 import { device, fleet, startAndSubmit, world } from "./state.js";
 

@@ -24,7 +24,7 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => ({
-		REPLAY_HARNESS_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/runtime/core", "runtime", "src/replay/equivalence.ts", (original) =>
+		REPLAY_HARNESS_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/internal/runtime/core", "runtime", "src/replay/equivalence.ts", (original) =>
 			replaceUnique(original, name, before, after),
 		),
 	}),

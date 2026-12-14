@@ -10,7 +10,7 @@ import {
 	parseUtc,
 	resolveProduct,
 	tryResolveRateCard,
-} from "@hobo/economics-pricing";
+} from "@hobo-labs/engine/pricing";
 
 type Catalog = Parameters<typeof tryResolveRateCard>[0];
 type Agreement = Parameters<typeof tryResolveRateCard>[1];

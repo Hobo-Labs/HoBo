@@ -73,13 +73,13 @@ await fullSkillMutants({
 		const runtimes = path.join(temp, "runtimes");
 		const scratch = mutatePackage(
 			temp,
-			"packages/runtime/core",
+			"packages/internal/runtime/core",
 			"runtime",
 			"src/replay/replayer.ts",
 			(original) => {
 				mkdirSync(runtimes);
 				symlinkSync(
-					repoPath("packages/runtime/local"),
+					repoPath("packages/internal/runtime/local"),
 					path.join(runtimes, "runtime-local"),
 					"dir",
 				);

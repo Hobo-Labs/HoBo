@@ -16,7 +16,7 @@ import {
 	type PlacementScenario,
 	type ScenarioCamp,
 	settleFanout,
-} from "../../../packages/testing/conformance/src/index.js";
+} from "../../../packages/internal/testing/conformance/src/index.js";
 
 // ── Retail edge fleet ────────────────────────────────────────────────────────
 

@@ -17,15 +17,15 @@ const schema = files.some((file) => /\.(proto|cue|wit)$/.test(file));
 const generator = files.some(
 	(file) =>
 		/(^|\/)buf(\.gen)?\.yaml$/.test(file) ||
-		/^packages\/providers\/ci\/vercel\/scripts\/generate-(assets|proxy-bundle|offers)\.mts$/.test(
+		/^packages\/internal\/providers\/ci\/vercel\/scripts\/generate-(assets|proxy-bundle|offers)\.mts$/.test(
 			file,
 		) ||
-		/^packages\/providers\/ci\/vercel\/offers\/[^/]+\.provider\.yaml$/.test(
+		/^packages\/internal\/providers\/ci\/vercel\/offers\/[^/]+\.provider\.yaml$/.test(
 			file,
 		) ||
 		/^tools\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(file) ||
 		/^tools\/cue-ts\/[^/]+\.(go|mod|sum)$/.test(file) ||
-		/^packages\/runtime\/wit\/(src\/(?!generated\/)|scripts\/|wit-lock\.json)/.test(
+		/^packages\/internal\/runtime\/wit\/(src\/(?!generated\/)|scripts\/|wit-lock\.json)/.test(
 			file,
 		),
 );
@@ -34,8 +34,9 @@ if (schema || generator) process.exit(0);
 const relayAsset = "apps/relay/src/_generated-assets/relay-assets.ts";
 const relayInput = files.some(
 	(file) =>
-		file === "packages/providers/ci/gh-actions/templates/hobo-ci-host.yml" ||
-		file === "packages/providers/ci/gh-actions/src/bootstrap.ts",
+		file ===
+			"packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml" ||
+		file === "packages/internal/providers/ci/gh-actions/src/bootstrap.ts",
 );
 if (relayInput && generated.every((file) => file === relayAsset))
 	process.exit(0);
@@ -50,7 +51,7 @@ if (relayOfferInput && generated.every((file) => file === relayOffers))
 	process.exit(0);
 
 const protobufOutputs = generated.every((file) =>
-	/^(?:packages\/providers\/[^/]+\/[^/]+|packages\/[^/]+\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
+	/^(?:packages\/internal\/(?:providers\/)?[^/]+\/[^/]+|packages\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
 		file,
 	),
 );

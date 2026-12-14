@@ -44,7 +44,7 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => ({
-		COMPONENT_LOAD_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/runtime/local", "runtime-local", "src/component-host.ts", (original) =>
+		COMPONENT_LOAD_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/internal/runtime/local", "runtime-local", "src/component-host.ts", (original) =>
 			replaceUnique(original, name, before, after),
 		),
 	}),

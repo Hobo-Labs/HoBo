@@ -7,7 +7,7 @@ import { oraclesVerdict, replayLane } from "../lib/lane-verdicts.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PACKAGES =
-	"packages/{ci/core,core/commands,core/control-plane,economics/dispatcher}";
+	"packages/internal/{ci/core,core/commands,core/control-plane,economics/dispatcher}";
 
 const verdict = await replayLane(
 	root,

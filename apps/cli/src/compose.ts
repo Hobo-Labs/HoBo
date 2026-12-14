@@ -57,11 +57,6 @@ function incomingHttpRequestFrom(
 }
 
 import { basename, isAbsolute } from "node:path";
-import type {
-	BindleDefinition,
-	CollectionContext,
-	CollectionTarget,
-} from "@hobo/bindles";
 import {
 	type OpenedSecretStore,
 	ownerStore,
@@ -94,6 +89,7 @@ import {
 	registerProviderFact,
 	type SharedHostingBudgetAuthority,
 } from "@hobo/control-plane";
+import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	type CloudProvider,
 	type ComponentHostEvent,
@@ -104,19 +100,23 @@ import {
 	type InterfaceId,
 	type ParsedComponentDescriptor,
 	type ProviderDescriptor,
-} from "@hobo/core";
-import { createInMemoryActorHost } from "@hobo/data-cqrs";
+} from "@hobo-labs/core";
 import {
 	createPulumiAutomationAdapter,
 	createPulumiAutomationApiEngine,
 	createPulumiCliAutomationEngine,
-} from "@hobo/iac-pulumi";
+} from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import {
 	createLocalStreamer,
 	createManualClock,
 	createRuntimeLocalComponentHost,
 	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
+} from "@hobo-labs/platform-sdk/runtimes/local";
+import type {
+	BindleDefinition,
+	CollectionContext,
+	CollectionTarget,
+} from "@hobo-labs/sdk";
 import { REGISTRY_STREAM } from "./add-command.js";
 import type { CloudflareFetch } from "./cloudflare-client.js";
 import {

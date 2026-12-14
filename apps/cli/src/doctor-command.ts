@@ -4,13 +4,13 @@ import {
 	dualVerifyClaims,
 	evaluateCanMigrate,
 } from "@hobo/identity-core";
-import { createStationClient, listStationIds } from "@hobo/stations";
+import { createStationClient, listStationIds } from "@hobo-labs/platform-sdk";
 import {
 	createContractAssertedTrailFixtures,
 	evaluateCanTrail,
 	goldenIdentityHandsOff,
 	identityContinuousTrail,
-} from "@hobo/trails";
+} from "@hobo-labs/sdk/trails";
 import { buildAlchemyAuthDoctorSection } from "./alchemy-auth-bootstrap.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { buildBindingDeliveryDoctorSection } from "./binding-delivery-doctor.js";

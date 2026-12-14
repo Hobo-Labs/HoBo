@@ -8,7 +8,7 @@ import {
 	ownerStoreSessionEnvironment,
 } from "@hobo/ci";
 import { isLifecycleAction } from "@hobo/commands";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 
 // Keys the composed `hobo` keeps for the owner across runs, held in the owner's

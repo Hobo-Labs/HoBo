@@ -7,7 +7,7 @@
       "branch": "main",
       "sparse": [
         "packages/grounding",
-        "packages/training",
+        "packages/internal/training",
         "packages/rewrite"
       ]
     }

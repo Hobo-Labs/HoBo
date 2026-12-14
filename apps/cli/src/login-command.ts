@@ -23,7 +23,7 @@ import {
 	type LoginCommandDeps,
 	type YardSession,
 } from "@hobo/commands";
-import type { PrincipalRef } from "@hobo/core";
+import type { PrincipalRef } from "@hobo-labs/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { resolveBrokerUriFromFlags } from "./broker-target.js";
 import { isJsonObject, isJsonString, type JsonValue } from "./json.js";

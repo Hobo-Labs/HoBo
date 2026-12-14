@@ -16,7 +16,7 @@ import {
 	createRegistryFromProviders,
 	lowerManifest,
 } from "@hobo/control-plane";
-import type { TrustedVault } from "@hobo/core";
+import type { TrustedVault } from "@hobo-labs/core";
 
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import { runCiRelayDeploy } from "./ci-relay-deploy.js";

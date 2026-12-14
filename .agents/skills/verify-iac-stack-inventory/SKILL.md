@@ -10,8 +10,8 @@ resources before the stack can be accepted.
 
 ## Covered code
 
-- `packages/providers/iac/alchemy/src/bindle.ts` checks the stack inventory.
-- `packages/providers/iac/alchemy/test/bindle-isolation.test.ts` exercises ownership.
+- `packages/internal/providers/iac/alchemy/src/bindle.ts` checks the stack inventory.
+- `packages/internal/providers/iac/alchemy/test/bindle-isolation.test.ts` exercises ownership.
 
 ## Run
 

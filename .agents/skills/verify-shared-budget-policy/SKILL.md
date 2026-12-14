@@ -14,10 +14,10 @@ description: Verify the shared policy feasibility boundary used by HoBo CI and h
 
 ## Covered code
 
-- `packages/core/kernel/src/ports/budget-policy.ts` (`parseBudgetPolicy`, `evaluateBudgetPolicy`)
-- `packages/core/kernel/test/budget-policy.property.test.ts` and `budget-policy-schema.test.ts`
-- `packages/core/kernel/data-models/budget_policy.proto` and related CUE contracts
-- Consumers include `packages/ci/core/src/routing.ts`, `packages/ci/core/src/shared-budget.ts`, and `packages/core/control-plane/src/planner/hosting-budget.ts`. The CI bridge window checks are covered separately by `verify-ci-budget-window`.
+- `packages/internal/core/kernel/src/ports/budget-policy.ts` (`parseBudgetPolicy`, `evaluateBudgetPolicy`)
+- `packages/internal/core/kernel/test/budget-policy.property.test.ts` and `budget-policy-schema.test.ts`
+- `packages/internal/core/kernel/data-models/budget_policy.proto` and related CUE contracts
+- Consumers include `packages/internal/ci/core/src/routing.ts`, `packages/internal/ci/core/src/shared-budget.ts`, and `packages/internal/core/control-plane/src/planner/hosting-budget.ts`. The CI bridge window checks are covered separately by `verify-ci-budget-window`.
 
 ## Run
 
@@ -28,7 +28,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-shared-budget-policy
 node .agents/skills/verify-shared-budget-policy/mutations/implementation.mts
 ```
 
-The first command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), model mutations, and Z3 4.15.4 with deliberately weakened variants. The second runs nine broken implementations in scratch copies and reruns the restored tests. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. CUE 0.18.0, Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check are required. Set `HOBO_CUE_BIN` to the pinned executable, put it on `PATH`, or populate the repository CUE cache. Use `/statechart` to read the model result and chart. The fast-check properties and the CUE contract against the actual policy boundary are package tests in `packages/core/kernel`, and workspace-tests runs them.
+The first command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), model mutations, and Z3 4.15.4 with deliberately weakened variants. The second runs nine broken implementations in scratch copies and reruns the restored tests. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. CUE 0.18.0, Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check are required. Set `HOBO_CUE_BIN` to the pinned executable, put it on `PATH`, or populate the repository CUE cache. Use `/statechart` to read the model result and chart. The fast-check properties and the CUE contract against the actual policy boundary are package tests in `packages/internal/core/kernel`, and workspace-tests runs them.
 
 ## Scope and evidence
 

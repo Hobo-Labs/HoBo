@@ -71,7 +71,7 @@ Before you add a test, look for what already proves the same thing.
 
 | Kind | Location | Runner | Selected by |
 | --- | --- | --- | --- |
-| Package unit test | `packages/<family>/<member>/test/` | Vitest, one copy repo-wide | turbo package test; `test:affected` |
+| Package unit test | `packages/internal/<family>/<member>/test/` | Vitest, one copy repo-wide | turbo package test; `test:affected` |
 | Root test | `test/` | root Vitest shards | add the file to the `//#test:unit:root:<n>` inputs in `turbo.json`; `scripts/test/unit-test-coverage.test.ts` fails on a file in no shard |
 | Repository script test | `scripts/test/*.test.ts` | `node --test` | `scripts/ci/scripts-test-selection.mts`: the test itself, tests importing a changed file, tests naming a changed path |
 | Formal check | `.agents/skills/verify-*/` | `scripts/checks/state-machine.sh` | `scripts/ci/state-machine-scope.mts` (per skill, up to three shards) |

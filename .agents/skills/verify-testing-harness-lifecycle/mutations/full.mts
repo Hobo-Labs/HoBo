@@ -85,7 +85,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, filename, before, after]) => ({
 		TESTING_LIFECYCLE_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/testing/core",
+			"packages/internal/testing/core",
 			"testing",
 			filename,
 			(original) => {

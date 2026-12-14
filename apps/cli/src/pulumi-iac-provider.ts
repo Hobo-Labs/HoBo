@@ -14,8 +14,8 @@ import type {
 	EventStore,
 	IacProgramDocument,
 	ResourcePlan,
-} from "@hobo/core";
-import { createPulumiAutomationAdapter } from "@hobo/iac-pulumi";
+} from "@hobo-labs/core";
+import { createPulumiAutomationAdapter } from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import {
 	isJsonString,
 	type JsonObject,

@@ -25,27 +25,27 @@ import {
 	registryMachineCandidates,
 	removeMachine,
 	type SpendReader,
-} from "../../../../packages/ci/core/src/index.js";
+} from "../../../../packages/internal/ci/core/src/index.js";
 import {
 	ciSignals,
 	type InsightRun,
-} from "../../../../packages/ci/core/src/insights/index.js";
-import { generateMachineIdentity } from "../../../../packages/ci/core/src/runner-order/machine-identity.js";
-import { SqliteMachineRegistry } from "../../../../packages/ci/core/src/runner-order/machine-registry-sqlite.js";
-import { SqliteProviderHealthStore } from "../../../../packages/ci/core/src/runner-order/provider-health-sqlite.js";
-import { monthStartMs } from "../../../../packages/ci/core/src/runner-order/spend.js";
+} from "../../../../packages/internal/ci/core/src/insights/index.js";
+import { generateMachineIdentity } from "../../../../packages/internal/ci/core/src/runner-order/machine-identity.js";
+import { SqliteMachineRegistry } from "../../../../packages/internal/ci/core/src/runner-order/machine-registry-sqlite.js";
+import { SqliteProviderHealthStore } from "../../../../packages/internal/ci/core/src/runner-order/provider-health-sqlite.js";
+import { monthStartMs } from "../../../../packages/internal/ci/core/src/runner-order/spend.js";
 import {
 	InMemoryInsightStore,
 	InMemoryMachineRegistry,
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-} from "../../../../packages/ci/core/src/runner-order/testing.js";
-import { createHoboCli } from "../../../../packages/core/commands/src/index.js";
+} from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
+import { createHoboCli } from "../../../../packages/internal/core/commands/src/index.js";
 import {
 	autoRetryRun,
 	InMemoryRetryLedger,
-} from "../../../../packages/providers/ci/gh-actions/src/auto-retry.js";
-import { GithubMinutesReader } from "../../../../packages/providers/ci/gh-actions/src/billing-usage.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/auto-retry.js";
+import { GithubMinutesReader } from "../../../../packages/internal/providers/ci/gh-actions/src/billing-usage.js";
 import {
 	EpochMs,
 	GhAccountId,
@@ -60,67 +60,67 @@ import {
 	NonEmptyReason,
 	NonNegativeCount,
 	PositiveRunId,
-} from "../../../../packages/providers/ci/gh-actions/src/domain/index.js";
-import { createGhRelayInMemoryLayer } from "../../../../packages/providers/ci/gh-actions/src/host/index.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/domain/index.js";
+import { createGhRelayInMemoryLayer } from "../../../../packages/internal/providers/ci/gh-actions/src/host/index.js";
 import {
 	type InsightAttemptStore,
 	InsightIngest,
-} from "../../../../packages/providers/ci/gh-actions/src/insight-ingest.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/insight-ingest.js";
 import {
 	type MachineProfile,
 	machineRunsOnLabel,
 	registryAdvertSink,
 	signedMachineAdvert,
-} from "../../../../packages/providers/ci/gh-actions/src/machine-worker/advert.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/advert.js";
 import {
 	containerExecutor,
 	containerJobEnvironment,
 	hostJobEnvironment,
-} from "../../../../packages/providers/ci/gh-actions/src/machine-worker/executor.js";
-import { githubQueueJobSource } from "../../../../packages/providers/ci/gh-actions/src/machine-worker/jobs.js";
-import { FakeContainerDriver } from "../../../../packages/providers/ci/gh-actions/src/machine-worker/testing.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/executor.js";
+import { githubQueueJobSource } from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/jobs.js";
+import { FakeContainerDriver } from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/testing.js";
 import {
 	createMachineWorker,
 	type MachineWorker,
-} from "../../../../packages/providers/ci/gh-actions/src/machine-worker/worker.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/machine-worker/worker.js";
 import {
 	READ_API_PREFIX,
 	READ_API_ROUTES,
 	readApiOpenApi,
-} from "../../../../packages/providers/ci/gh-actions/src/read-api.js";
-import { RELAY_MCP_INSIGHT_SCOPE } from "../../../../packages/providers/ci/gh-actions/src/relay-mcp-insights.js";
-import type { RunnerAdoptionGithub } from "../../../../packages/providers/ci/gh-actions/src/runner-adoption.js";
-import { HOSTED_LIST_PRICES } from "../../../../packages/providers/ci/gh-actions/src/runner-financial-catalog.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/read-api.js";
+import { RELAY_MCP_INSIGHT_SCOPE } from "../../../../packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.js";
+import type { RunnerAdoptionGithub } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-adoption.js";
+import { HOSTED_LIST_PRICES } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-financial-catalog.js";
 import {
 	answerRelayJob,
 	feedProviderHealth,
 	HOSTED_RUNNER_PROVIDERS,
 	LedgerSpendReader,
-} from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
 import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRelayJobMessage,
-} from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
-import { parseJitConfig } from "../../../../packages/providers/ci/gh-actions/src/runner-protocol/jit-config.js";
-import { restoreWorkflowPlan } from "../../../../packages/providers/ci/gh-actions/src/workflow-init.js";
-import { GithubSimulator } from "../../../../packages/providers/ci/gh-actions/test/support/github-simulator/index.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-testing.js";
+import { parseJitConfig } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-protocol/jit-config.js";
+import { restoreWorkflowPlan } from "../../../../packages/internal/providers/ci/gh-actions/src/workflow-init.js";
+import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,
 	simulatedRunnerProgram,
 	simulatorMachineGithub,
-} from "../../../../packages/providers/ci/gh-actions/test/support/machine-connect-simulator.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/test/support/machine-connect-simulator.js";
 import {
 	readApiFixture,
 	readPath,
-} from "../../../../packages/providers/ci/gh-actions/test/support/read-api-fixture.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/test/support/read-api-fixture.js";
 import {
 	callTool,
 	insightWorld,
 	type JsonObject,
 	READER,
 	rpc,
-} from "../../../../packages/providers/ci/gh-actions/test/support/relay-mcp-insights-world.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/test/support/relay-mcp-insights-world.js";
 import {
 	collectCodes,
 	readSources,
@@ -2401,6 +2401,7 @@ Then("every response matches the OpenAPI description", () => {
 		resolve(
 			process.cwd(),
 			"packages",
+			"internal",
 			"providers",
 			"ci",
 			"gh-actions",

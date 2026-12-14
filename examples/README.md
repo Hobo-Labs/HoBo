@@ -2,7 +2,7 @@
 
 Run commands from the repository root after [installing HoBo](../README.md#quickstart).
 Start with a page you can open in a browser or pick a test that exercises
-one part of the system. For smaller snippets, see [reusable patterns](../packages/core/patterns/README.md).
+one part of the system. For smaller snippets, see [reusable patterns](../packages/internal/core/patterns/README.md).
 
 ## Run an app
 

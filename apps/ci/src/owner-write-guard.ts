@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
+import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
 import { OwnerStoreOperationUncertainError } from "./owner-store-errors.js";
 

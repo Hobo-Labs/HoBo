@@ -198,7 +198,7 @@ describe("release OCI app staging", () => {
 		expect(
 			releaseOciPluginArgs(
 				"/repo",
-				"packages/runtime/wasm",
+				"packages/internal/runtime/wasm",
 				"/stage/plugins/wasm-toolchain",
 				["@bytecodealliance/jco"],
 			),
@@ -207,7 +207,7 @@ describe("release OCI app staging", () => {
 			"--no-warnings",
 			"/repo/scripts/release/bundle-workspace-app.mts",
 			"--plugin",
-			"packages/runtime/wasm",
+			"packages/internal/runtime/wasm",
 			"/stage/plugins/wasm-toolchain",
 			"@bytecodealliance/jco",
 		]);
@@ -737,7 +737,7 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 			existsSync(
 				join(
 					root,
-					"packages/core/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
+					"packages/internal/core/patterns/patterns/starter/cli/api/project/app.test.ts.tpl",
 				),
 			),
 		).toBe(true);
@@ -764,6 +764,8 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 				),
 			),
 		);
+		for (const name of ["core", "sdk", "engine", "platform-sdk"])
+			roots.add("@hobo-labs/" + name);
 		expect(new Set(SDK_PACKAGES)).toEqual(roots);
 		expect(SDK_PACKAGES.length).toBe(roots.size);
 	});

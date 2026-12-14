@@ -124,7 +124,7 @@ const mutant = (
 ) => ({ label, source, before, after, test, pattern, killed: propertyRun ? property : assertion });
 
 killCodeMutants({
-	pkg: "packages/economics/broker",
+	pkg: "packages/internal/economics/broker",
 	config: skill("models/vitest.config.mts"),
 	restore: [properties, denials, fenced],
 	timeoutMs: seconds("BROKER_MUTATION_TIMEOUT_SEC", 600),

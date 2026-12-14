@@ -31,9 +31,12 @@ describe("main full gate workspace tests", () => {
 		);
 		assert.doesNotMatch(
 			route.slice(0, trusted),
-			/packages\/ci\/core\/src\/fleet-overflow\.ts/u,
+			/packages\/internal\/ci\/core\/src\/fleet-overflow\.ts/u,
 		);
-		assert.doesNotMatch(route, /packages\/ci\/core\/src\/fleet\/capacity\.ts/u);
+		assert.doesNotMatch(
+			route,
+			/packages\/internal\/ci\/core\/src\/fleet\/capacity\.ts/u,
+		);
 		assert.doesNotMatch(route, /scripts\/ci\/route-runner\.mts/u);
 	});
 

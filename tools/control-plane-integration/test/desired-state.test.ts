@@ -50,7 +50,7 @@ function loadPlan(): DeploymentPlan {
 		readFileSync(
 			fileURLToPath(
 				new URL(
-					"../../../packages/core/control-plane/test/fixtures/multi-cloud-shop-plan.json",
+					"../../../packages/internal/core/control-plane/test/fixtures/multi-cloud-shop-plan.json",
 					import.meta.url,
 				),
 			),

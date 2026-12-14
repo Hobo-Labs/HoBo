@@ -24,10 +24,10 @@ import {
 	type IacProvider,
 	type PlannerRegistry,
 } from "@hobo/control-plane";
-import type { TrustedVault } from "@hobo/core";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
-import { relayServiceOf } from "@hobo/yard-vercel";
-import type { Yard } from "@hobo/yards";
+import type { TrustedVault } from "@hobo-labs/core";
+import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
+import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import {
 	loadRelayJoinedYards,
@@ -149,7 +149,16 @@ export function retainPreparedOnDown(next: Executor): Executor {
 export function cdVercelDirFor(projectDir: string): string | undefined {
 	for (const candidate of [
 		projectDir,
-		path.join(projectDir, "..", "..", "packages", "providers", "cd", "vercel"),
+		path.join(
+			projectDir,
+			"..",
+			"..",
+			"packages",
+			"internal",
+			"providers",
+			"cd",
+			"vercel",
+		),
 	])
 		if (existsSync(path.join(candidate, "deploy", "yard.ts")))
 			return path.resolve(candidate);
@@ -402,9 +411,9 @@ export function createCdVercelUpCommand<R extends YardRuntime>(
 			if (dir === undefined || yards === undefined)
 				return refusedUp(
 					CD_UP_REFUSAL.noDeployable,
-					"hobo cd up builds HoBo.CD from packages/providers/cd/vercel (its Yard is deploy/yard.ts), and this project has no such directory beside it.",
+					"hobo cd up builds HoBo.CD from packages/internal/providers/cd/vercel (its Yard is deploy/yard.ts), and this project has no such directory beside it.",
 					[
-						"Run hobo cd up from a HoBo checkout, in apps/cd or packages/providers/cd/vercel.",
+						"Run hobo cd up from a HoBo checkout, in apps/cd or packages/internal/providers/cd/vercel.",
 					],
 				);
 			const head = await (deps.resolveGitHead ?? cdCheckoutHead)(dir);
@@ -448,7 +457,7 @@ export function createCdVercelUpCommand<R extends YardRuntime>(
 					"HOBO_CD_UP_NO_PROJECT",
 					`CD's Yard ${placement.yard} names no Vercel project and repository to deploy.`,
 					[
-						"Declare project and repository in the Yard's properties (packages/providers/cd/vercel/deploy/yard.ts).",
+						"Declare project and repository in the Yard's properties (packages/internal/providers/cd/vercel/deploy/yard.ts).",
 					],
 				);
 			const coordinates = deps.credentials.reveal(CD_STORE_COORDINATES_HANDOFF);

@@ -2,17 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import {
-	assertNoBindleProviderSelection,
-	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
-	BINDLE_PROVIDER_SELECTION_REMEDIATION,
-	type BindleDefinition,
-	collectRequiredRuntimes,
-	type RequiredRuntimeKind,
-} from "@hobo/bindles";
 import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-defaults/broker-connectors";
-import type { HoboRuntimeHost } from "@hobo/core";
-import { must } from "@hobo/core/total-access";
+import type { HoboRuntimeHost } from "@hobo-labs/core";
+import { must } from "@hobo-labs/core/total-access";
 import {
 	type BrokerCatalog,
 	type BrokerCatalogDefinition,
@@ -30,14 +22,25 @@ import {
 	LOCAL_HOST_REGION,
 	resolveBindleDeployment,
 	type YardPlacementReceipt,
-} from "@hobo/economics-broker";
-import { ensureIsolatedWasmToolchain } from "@hobo/runtime-wasm";
+} from "@hobo-labs/engine/matching/broker";
 import {
 	initStation,
 	listStationIds,
 	resolveStationContext,
-} from "@hobo/stations";
-import { isProviderYard, type ProviderYard } from "@hobo/yards";
+} from "@hobo-labs/platform-sdk";
+import {
+	isProviderYard,
+	type ProviderYard,
+} from "@hobo-labs/platform-sdk/orchestration";
+import { ensureIsolatedWasmToolchain } from "@hobo-labs/platform-sdk/runtimes/wasm";
+import {
+	assertNoBindleProviderSelection,
+	BINDLE_PROVIDER_SELECTION_FORBIDDEN,
+	BINDLE_PROVIDER_SELECTION_REMEDIATION,
+	type BindleDefinition,
+	collectRequiredRuntimes,
+	type RequiredRuntimeKind,
+} from "@hobo-labs/sdk";
 import {
 	type ComponentHostKind,
 	DEFAULT_COMPONENT_HOST,
@@ -115,7 +118,7 @@ function portForResourceKind(kind: string): string {
 	return `hobo:${kind}`;
 }
 
-export { collectRequiredRuntimes } from "@hobo/bindles";
+export { collectRequiredRuntimes } from "@hobo-labs/sdk";
 
 function definitionEntry(options: {
 	readonly id: string;

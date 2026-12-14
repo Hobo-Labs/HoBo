@@ -74,7 +74,7 @@ await loggedSkillMutants({
 	skill: ".agents/skills/verify-yard-generation-quota",
 	repo,
 	logPrefix: "hobo-quota-full-mutants-",
-	packageSource: "packages/economics/broker",
+	packageSource: "packages/internal/economics/broker",
 	scratchName: "broker",
 	rootVariable: "BROKER_GENERATION_QUOTA_VERIFY_PACKAGE_ROOT",
 	cases: cases.map(([name, target, mutate, expected]) => ({

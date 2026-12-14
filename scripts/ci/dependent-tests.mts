@@ -156,19 +156,19 @@ export function planUnitLoadSeconds(
 	return Math.max(durations.defaultSeconds, proportional);
 }
 
-const APP_BUILD = "packages/core/app-build";
-const CODEGEN = "packages/core/codegen";
-const COMMANDS = "packages/core/commands";
+const APP_BUILD = "packages/internal/core/app-build";
+const CODEGEN = "packages/internal/core/codegen";
+const COMMANDS = "packages/internal/core/commands";
 const CLI_PACKAGES = new Set([
 	APP_BUILD,
 	CODEGEN,
 	COMMANDS,
-	"packages/core/cli-shell",
-	"packages/core/app-loader",
-	"packages/core/app-scaffold",
-	"packages/core/deployment-client",
+	"packages/internal/core/cli-shell",
+	"packages/internal/core/app-loader",
+	"packages/internal/core/app-scaffold",
+	"packages/internal/core/deployment-client",
 ]);
-const RIVET_IAC = "packages/providers/iac/alchemy-rivet";
+const RIVET_IAC = "packages/internal/providers/iac/alchemy-rivet";
 const shardConfigs = new Map([
 	[COMMANDS, "../../../scripts/ci/commands-vitest-shard.config.ts"],
 	["apps/cli", "../../scripts/ci/cli-vitest-shard.config.ts"],
@@ -177,7 +177,7 @@ const shardConfigs = new Map([
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
 	"apps/cli",
-	"packages/cd/core",
+	"packages/internal/cd/core",
 	COMMANDS,
 	CODEGEN,
 	RIVET_IAC,
@@ -655,10 +655,10 @@ function isString(value: Json | undefined): value is string {
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const CONFORMANCE_HELPER =
-	/^packages\/testing\/conformance\/test\/(?:cloud-declarations|cloud-redaction|default-yard|resolver-conformance|stack-fixture|yard-event-fold)\.ts$/u;
+	/^packages\/internal\/testing\/conformance\/test\/(?:cloud-declarations|cloud-redaction|default-yard|resolver-conformance|stack-fixture|yard-event-fold)\.ts$/u;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-const PROVIDER = "packages/providers/ci/gh-actions";
+const PROVIDER = "packages/internal/providers/ci/gh-actions";
 const RUNNER_README = `${PROVIDER}/deploy/ci-runner/README.md`;
 const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
 export function isIntegrationTest(path: string): boolean {
@@ -670,13 +670,13 @@ export function isIntegrationTest(path: string): boolean {
 function privatePackageInput(path: string): boolean {
 	if (path === PUBLISHER || path === RUNNER_README) return true;
 	return (
-		/^packages\/core\/(?:app-build|app-loader|app-scaffold|cli-shell|commands|codegen|deployment-client)\/test\/[^/]+\.test\.ts$/u.test(
+		/^packages\/internal\/core\/(?:app-build|app-loader|app-scaffold|cli-shell|commands|codegen|deployment-client)\/test\/[^/]+\.test\.ts$/u.test(
 			path,
 		) ||
 		/^tools\/rivet-composition\/test\/fixtures\/(?:matrix|storage)-main\.mjs$/u.test(
 			path,
 		) ||
-		/^(?:apps\/cli|packages\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
+		/^(?:apps\/cli|packages\/internal\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
 			path,
 		) ||
 		isIntegrationTest(path) ||
@@ -1320,7 +1320,7 @@ export function planDependentTests(
 			owner &&
 			!isWorkspaceModelInput(path, owner.dir) &&
 			!(
-				(path === "packages/economics/pricing/README.md" ||
+				(path === "packages/internal/economics/pricing/README.md" ||
 					privatePackageInput(path)) &&
 				repo.files.has(path) &&
 				repo.read(path) !== undefined
@@ -1777,7 +1777,10 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/mcp-store-choice-visual.test.ts",
 		],
 	],
-	["packages/providers/data/wasm-sqlite", ["test/opfs.browser.test.ts"]],
+	[
+		"packages/internal/providers/data/wasm-sqlite",
+		["test/opfs.browser.test.ts"],
+	],
 ]);
 
 export function workspaceTestsNeedChromium(plan: TestPlan): boolean {
@@ -1839,8 +1842,8 @@ function wasmtimeTasks(tasks: readonly GraphTask[]): Set<string> {
 	const required = new Set<string>();
 	for (const task of tasks) {
 		if (
-			task.directory === "packages/runtime/wasm" ||
-			task.directory === "packages/runtime/local" ||
+			task.directory === "packages/internal/runtime/wasm" ||
+			task.directory === "packages/internal/runtime/local" ||
 			task.directory === "apps/cli" ||
 			(task.task === "test" && !task.dependencies?.length)
 		)

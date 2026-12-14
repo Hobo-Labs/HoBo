@@ -54,18 +54,25 @@ test("rejects archive asset bytes that differ from the source", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));
 	try {
 		const workspace = join(root, "workspace");
-		const source = join(workspace, "packages/core/patterns");
+		const source = join(workspace, "packages/internal/core/patterns");
 		const packageDir = join(root, "candidate");
 		const stage = join(root, "stage");
 		for (const name of ["patterns", "atoms", "vocabulary"])
 			await mkdir(join(source, name), { recursive: true });
-		await mkdir(join(packageDir, "dist/packages/core/patterns/patterns"), {
-			recursive: true,
-		});
+		await mkdir(
+			join(packageDir, "dist/packages/internal/core/patterns/patterns"),
+			{
+				recursive: true,
+			},
+		);
 		await mkdir(stage);
 		await writeFile(join(source, "patterns", "data.txt"), "original");
 		await writeFile(
-			join(packageDir, "dist/packages/core/patterns/patterns", "data.txt"),
+			join(
+				packageDir,
+				"dist/packages/internal/core/patterns/patterns",
+				"data.txt",
+			),
 			"tampered",
 		);
 		await writeFile(
@@ -408,7 +415,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-provenance-"));
 	const workspace = join(root, "workspace");
 	const sibling = join(workspace, "external/ts-autocode");
-	const packageRoot = join(workspace, "packages/core/commands");
+	const packageRoot = join(workspace, "packages/internal/core/commands");
 	const staged = join(root, "staged");
 	const git = (cwd: string, args: string[]) =>
 		execFileSync("git", ["-C", cwd, ...args], {
@@ -463,19 +470,21 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			},
 			packages: {
 				"@hobo/bindles": {
-					path: "packages/core/commands",
+					path: "packages/internal/core/commands",
 					license: hash("license"),
 				},
 			},
-			sourceHashes: { "packages/core/commands/input.ts": hash("input") },
+			sourceHashes: {
+				"packages/internal/core/commands/input.ts": hash("input"),
+			},
 			declarationPackages: {
 				"@hobo/bindles": {
-					path: "packages/core/commands",
+					path: "packages/internal/core/commands",
 					license: hash("license"),
 				},
 			},
 			declarationSources: {
-				"packages/core/commands/dist/input.d.ts": hash(
+				"packages/internal/core/commands/dist/input.d.ts": hash(
 					"declare const item: string;",
 				),
 			},
@@ -526,7 +535,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 			verifyCliProvenance(workspace, staged, {
 				...provenance,
 				sourceHashes: {
-					"packages/core/commands/../../LICENSE": hash("license"),
+					"packages/internal/core/commands/../../LICENSE": hash("license"),
 				},
 			}),
 			/Unsafe CLI provenance path/,

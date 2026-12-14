@@ -153,14 +153,14 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_MANAGED_SOURCE_INVALID`](#hobo_ci_managed_source_invalid) | `apps/cli/src/ci-relay-managed.ts` |
 | [`HOBO_CI_MANAGED_SOURCE_UNAVAILABLE`](#hobo_ci_managed_source_unavailable) | `apps/cli/src/ci-relay-managed.ts` |
 | [`HOBO_CI_MANAGED_TARGET_INVALID`](#hobo_ci_managed_target_invalid) | `apps/cli/src/ci-relay-managed.ts` |
-| [`HOBO_CI_MCP_AUTH_REQUIRED`](#hobo_ci_mcp_auth_required) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_BUSY`](#hobo_ci_mcp_busy) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_FAILED`](#hobo_ci_mcp_failed) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_INVALID_CURSOR`](#hobo_ci_mcp_invalid_cursor) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_NOT_STORED`](#hobo_ci_mcp_not_stored) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_REPOSITORY_NOT_CONNECTED`](#hobo_ci_mcp_repository_not_connected) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_RUN_NOT_FOUND`](#hobo_ci_mcp_run_not_found) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
-| [`HOBO_CI_MCP_SCOPE_REQUIRED`](#hobo_ci_mcp_scope_required) | `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_AUTH_REQUIRED`](#hobo_ci_mcp_auth_required) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_BUSY`](#hobo_ci_mcp_busy) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_FAILED`](#hobo_ci_mcp_failed) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_INVALID_CURSOR`](#hobo_ci_mcp_invalid_cursor) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_NOT_STORED`](#hobo_ci_mcp_not_stored) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_REPOSITORY_NOT_CONNECTED`](#hobo_ci_mcp_repository_not_connected) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_RUN_NOT_FOUND`](#hobo_ci_mcp_run_not_found) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
+| [`HOBO_CI_MCP_SCOPE_REQUIRED`](#hobo_ci_mcp_scope_required) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
 | [`HOBO_CI_NOT_STORED_HERE`](#hobo_ci_not_stored_here) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-usage.ts` |
 | [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `apps/cli/src/ci-route.ts` |
 | [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `apps/cli/src/ci-init.ts` |
@@ -2025,7 +2025,7 @@ What to do: follow the message.
 
 ### HOBO_CI_MCP_AUTH_REQUIRED
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2039,7 +2039,7 @@ What to do:
 
 ### HOBO_CI_MCP_BUSY
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2053,7 +2053,7 @@ What to do:
 
 ### HOBO_CI_MCP_FAILED
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2067,7 +2067,7 @@ What to do:
 
 ### HOBO_CI_MCP_INVALID_CURSOR
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2081,7 +2081,7 @@ What to do:
 
 ### HOBO_CI_MCP_NOT_STORED
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2095,7 +2095,7 @@ What to do:
 
 ### HOBO_CI_MCP_REPOSITORY_NOT_CONNECTED
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2109,7 +2109,7 @@ What to do:
 
 ### HOBO_CI_MCP_RUN_NOT_FOUND
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 
@@ -2123,7 +2123,7 @@ What to do:
 
 ### HOBO_CI_MCP_SCOPE_REQUIRED
 
-Returned from `packages/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
+Returned from `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts`.
 
 Message:
 

@@ -23,8 +23,8 @@ it("lays out modules relative to the bundled package", () => {
 		"dist/bin/hobo.js",
 	);
 	assert.equal(
-		appPath("packages/core/patterns/dist/catalog.js", "apps/cli"),
-		"_.._/_.._/packages/core/patterns/dist/catalog.js",
+		appPath("packages/internal/core/patterns/dist/catalog.js", "apps/cli"),
+		"_.._/_.._/packages/internal/core/patterns/dist/catalog.js",
 	);
 });
 
@@ -32,19 +32,19 @@ it("points each workspace module's import.meta.url at its path in the bundle", (
 	assert.equal(
 		rewriteImportMeta(
 			"dirname(fileURLToPath(import.meta.url))",
-			"_.._/_.._/packages/core/patterns/dist/catalog.js",
+			"_.._/_.._/packages/internal/core/patterns/dist/catalog.js",
 		),
-		'dirname(fileURLToPath(new URL("_.._/_.._/packages/core/patterns/dist/catalog.js",__hoboBundleRoot).href))',
+		'dirname(fileURLToPath(new URL("_.._/_.._/packages/internal/core/patterns/dist/catalog.js",__hoboBundleRoot).href))',
 	);
 });
 
 it("rewrites only workspace modules, never installed packages", () => {
 	assert.equal(
 		workspaceModulePath(
-			"/repo/packages/core/patterns/dist/catalog.js",
+			"/repo/packages/internal/core/patterns/dist/catalog.js",
 			"/repo",
 		),
-		"packages/core/patterns/dist/catalog.js",
+		"packages/internal/core/patterns/dist/catalog.js",
 	);
 	assert.equal(
 		workspaceModulePath(
@@ -167,9 +167,9 @@ it("maps SDK overlay packages to the workspace packages they were built from", a
 		const overlay = join(root, "overlay");
 		const published = join(overlay, "node_modules/@hobo-labs/core");
 		await mkdir(published, { recursive: true });
-		await mkdir(join(root, "packages/core/core"), { recursive: true });
+		await mkdir(join(root, "packages/internal/core/core"), { recursive: true });
 		await writeFile(
-			join(root, "packages/core/core/package.json"),
+			join(root, "packages/internal/core/core/package.json"),
 			JSON.stringify({ name: "@hobo/core" }),
 		);
 		await writeFile(
@@ -178,7 +178,7 @@ it("maps SDK overlay packages to the workspace packages they were built from", a
 		);
 		const [core] = readOverlay(overlay, root);
 		assert.deepEqual(core?.names, ["@hobo-labs/core"]);
-		assert.equal(core?.workspaceDir, "packages/core/core");
+		assert.equal(core?.workspaceDir, "packages/internal/core/core");
 		const packages = readOverlay(overlay, root);
 		assert.deepEqual(
 			overlayOwner(packages, join(core?.directory ?? "", "dist/index.js")),

@@ -42,12 +42,6 @@ import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 import { randomUUID } from "node:crypto";
 import { create, toJson } from "@bufbuild/protobuf";
 import {
-	canonicalManifestHash,
-	type HoboManifest,
-	parseManifest,
-	serializeManifest,
-} from "@hobo/bindles";
-import {
 	ArtifactKind,
 	type CampId,
 	type CdContext,
@@ -104,8 +98,14 @@ import {
 	capability,
 	createBoundedFetchTransport,
 	type HttpTransport,
-} from "@hobo/core";
-import type { Yard } from "@hobo/yards";
+} from "@hobo-labs/core";
+import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
+import {
+	canonicalManifestHash,
+	type HoboManifest,
+	parseManifest,
+	serializeManifest,
+} from "@hobo-labs/sdk";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { cdPrincipal, envCredentials } from "./cd-runtime.js";
 import { type CdStoreOpener, openCdStore } from "./cd-store.js";

@@ -252,6 +252,10 @@ function verify(): void {
 		globSync("*.tar.zst", { cwd: localCache }).length === 0
 	)
 		process.env.HOBO_CI_BATCH_BUILD = "1";
+	process.env.HOBO_PR_ROOT_LINT =
+		event === "pull_request" && selected.planned.includes("pr-gate-validation")
+			? "1"
+			: "";
 	const execution = performance.now();
 	runLanes(lanes, flags);
 	if (index) {

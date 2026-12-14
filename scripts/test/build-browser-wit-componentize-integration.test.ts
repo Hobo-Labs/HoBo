@@ -11,8 +11,8 @@ const worker = path.join(
 	"browser-wit-production-build-worker.mts",
 );
 const catalogDists = [
-	"packages/core/bindles/dist/index.js",
-	"packages/runtime/core/dist/index.js",
+	"packages/internal/core/bindles/dist/index.js",
+	"packages/internal/runtime/core/dist/index.js",
 ].map((dist) => path.join(repoRoot, dist));
 const catalogDepsReady = catalogDists.every((dist) => existsSync(dist));
 

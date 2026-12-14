@@ -5,13 +5,13 @@ import {
 	type RelayMode,
 	type RouteFacts,
 	type RunnerRouteEvent,
-} from "../../../../packages/ci/core/src/index.js";
+} from "../../../../packages/internal/ci/core/src/index.js";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
-} from "../../../../packages/ci/core/src/runner-order/testing.js";
-import { answerRelayJob } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
-import { InMemoryRunnerOrderSource } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
+} from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
+import { answerRelayJob } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
+import { InMemoryRunnerOrderSource } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-testing.js";
 
 export interface ParityDriver {
 	commitOrder(repository: string, runnerOrderJson: string): void;

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import type { DataTable } from "@cucumber/cucumber";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import type { HostedRunnerProvider } from "../../../../packages/ci/core/src/runner-order/providers.js";
-import { monthStartMs } from "../../../../packages/ci/core/src/runner-order/spend.js";
-import { InMemorySpendReader } from "../../../../packages/ci/core/src/runner-order/testing.js";
+import type { HostedRunnerProvider } from "../../../../packages/internal/ci/core/src/runner-order/providers.js";
+import { monthStartMs } from "../../../../packages/internal/ci/core/src/runner-order/spend.js";
+import { InMemorySpendReader } from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
 import {
 	DepotUsageReader,
 	NamespaceUsageReader,
@@ -18,13 +18,13 @@ import {
 	SyncedSpendReader,
 	type UsageSyncProvider,
 	WarpbuildUsageReader,
-} from "../../../../packages/providers/ci/gh-actions/src/provider-usage/index.js";
-import { isHostedRunnerProvider } from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/provider-usage/index.js";
+import { isHostedRunnerProvider } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
 import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactFake,
 	usagePactFake,
-} from "../../../../packages/providers/ci/gh-actions/test/support/provider-usage-pact.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/test/support/provider-usage-pact.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const ACCOUNT = "acct-1";

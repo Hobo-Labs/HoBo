@@ -21,7 +21,7 @@ const action = ".github/actions/ci-runner-preflight";
 const version = readFileSync(
 	join(
 		repo,
-		"packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
+		"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
 	),
 	"utf8",
 ).trim();
@@ -32,7 +32,7 @@ function fixture() {
 	const actionDir = join(root, action);
 	const versionPath = join(
 		root,
-		"packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
+		"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
 	);
 	for (const directory of [
 		bin,

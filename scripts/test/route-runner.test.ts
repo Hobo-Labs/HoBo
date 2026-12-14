@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { parseFleetVerdict } from "../../packages/fleet/core/src/verdict-wire.ts";
+import { parseFleetVerdict } from "../../packages/internal/fleet/core/src/verdict-wire.ts";
 import {
 	ABSENT_SLIP_WHYS,
 	askSlip,
@@ -479,7 +479,7 @@ const slipFixture = (name: string): JsonValue =>
 	JSON.parse(
 		readFileSync(
 			new URL(
-				`../../packages/providers/ci/gh-actions/data-models/fixtures/valid/${name}`,
+				`../../packages/internal/providers/ci/gh-actions/data-models/fixtures/valid/${name}`,
 				import.meta.url,
 			),
 			"utf8",
@@ -4036,7 +4036,7 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 		const tree = mkdtempSync(join(tmpdir(), "hobo-route-bare-"));
 		try {
 			for (const path of [
-				"packages/ci/core/src/pool-authorization.ts",
+				"packages/internal/ci/core/src/pool-authorization.ts",
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
 				"scripts/ci/pool-routing.mts",
@@ -4109,7 +4109,7 @@ describe("the workflows that route", () => {
 	it("leave runner choice to their relay jobs instead of the routing script", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
-			"packages/ci/core/src/pool-authorization.ts",
+			"packages/internal/ci/core/src/pool-authorization.ts",
 			"scripts/ci/pool-routing.mts",
 			"scripts/ci/route-runner.mts",
 			"scripts/ci/runner-routing.mts",
@@ -4132,7 +4132,7 @@ describe("the workflows that route", () => {
 			for (const line of lines)
 				assert.doesNotMatch(
 					line,
-					/^packages\/ci\/core\/src\/(fleet\/|runner-routing\/)/,
+					/^packages\/internal\/ci\/core\/src\/(fleet\/|runner-routing\/)/,
 					path,
 				);
 		}

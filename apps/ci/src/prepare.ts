@@ -4,7 +4,6 @@ import type {
 	PrepareInput,
 	PrepareOutcome,
 } from "@hobo/cli-shell";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { GITHUB_APP_FORM_ORIGIN } from "@hobo/secrets-claim-adapters/connect";
 import {
 	type ConnectFlow,
@@ -14,6 +13,7 @@ import {
 	resolveSettings,
 	startConnectPage,
 } from "@hobo/ui-connect";
+import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 
 import {
 	GITHUB_APP_HOSTS,

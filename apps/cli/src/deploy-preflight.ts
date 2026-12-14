@@ -1,4 +1,4 @@
-import { must } from "@hobo/core/total-access";
+import { must } from "@hobo-labs/core/total-access";
 import { isJsonString } from "./json.js";
 // Operator preflight for the deploy path: report which REAL cloud backend the
 // current environment selects (mirroring `selectIacProvider`'s precedence) and,

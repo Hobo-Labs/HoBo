@@ -829,10 +829,13 @@ function git(args) {
 
 function implementationPackageRoot(file) {
 	const parts = normalizePath(file).split("/");
-	const depth =
-		parts[0] === "packages" && parts[1] === PROVIDERS_FAMILY
-			? PRODUCTION_PACKAGE_DEPTH.get(parts[0]) + 1
-			: PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
+	let depth = PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
+	if (parts[0] === "packages") {
+		if (parts[1] === "internal") depth = parts[2] === PROVIDERS_FAMILY ? 5 : 4;
+		else if (["core", "sdk", "platform-sdk", "engine"].includes(parts[1]))
+			depth = 2;
+		else if (parts[1] === PROVIDERS_FAMILY) depth = 4;
+	}
 	if (depth === undefined) return undefined;
 	return parts.length > depth ? parts.slice(0, depth).join("/") : undefined;
 }

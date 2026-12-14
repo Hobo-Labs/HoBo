@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineConfig, mergeConfig } from "vitest/config";
-import commands from "../../packages/core/commands/vitest.config.js";
+import commands from "../../packages/internal/core/commands/vitest.config.js";
 import { DurationBasedSequencer } from "./cli-shard-by-duration.js";
 
 const seconds: Record<string, number> = JSON.parse(

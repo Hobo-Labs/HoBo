@@ -124,7 +124,7 @@ function delivery(bundleFile: string): CdPrebuiltDelivery {
 		token: "tok_test",
 		teamId: "team_abc",
 		project: "hobo-cd",
-		rootDirectory: "packages/providers/cd/vercel",
+		rootDirectory: "packages/internal/providers/cd/vercel",
 		repoRoot: work,
 		sha: SHA,
 		bundle: { file: bundleFile, text: COORDINATES },
@@ -168,7 +168,7 @@ describe("createCdPrebuiltProvider", () => {
 		expect(fake.state.bodies).toContain(
 			JSON.stringify({
 				name: "hobo-cd",
-				rootDirectory: "packages/providers/cd/vercel",
+				rootDirectory: "packages/internal/providers/cd/vercel",
 			}),
 		);
 		expect(fake.state.sent.some((line) => line.includes("/env"))).toBe(false);

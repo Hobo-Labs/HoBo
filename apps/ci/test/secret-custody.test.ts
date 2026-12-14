@@ -34,7 +34,7 @@ const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const LIFECYCLE_SOURCES = [
 	"apps/ci/src",
 	"apps/cd/src",
-	"packages/ui/connect/src",
+	"packages/internal/ui/connect/src",
 	"apps/cli/src/cd-store.ts",
 	"apps/cli/src/cd-runtime.ts",
 	"apps/cli/src/ci-relay-deploy.ts",

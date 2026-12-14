@@ -5,11 +5,6 @@ import {
 	awsResolverRegistry,
 } from "@hobo/cloud-aws";
 import {
-	AZURE_CONTAINER_APPS_PRODUCT_ID,
-	type AzureResolverOptions,
-	azureResolverRegistry,
-} from "@hobo/cloud-azure";
-import {
 	type CloudflareResolverOptions,
 	cloudflareResolverRegistry,
 } from "@hobo/cloud-cloudflare";
@@ -22,12 +17,6 @@ import {
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 } from "@hobo/cloud-digitalocean";
-import {
-	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
-	GCP_CLOUD_RUN_PRODUCT_ID,
-	type GcpResolverOptions,
-	gcpResolverRegistry,
-} from "@hobo/cloud-gcp";
 import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
@@ -44,14 +33,9 @@ import {
 	hostingerResolverRegistry,
 } from "@hobo/cloud-hostinger";
 import {
-	type KubernetesResolverOptions,
-	kubernetesResolverRegistry,
-} from "@hobo/cloud-kubernetes";
-import {
 	type LakebedResolverOptions,
 	lakebedResolverRegistry,
 } from "@hobo/cloud-lakebed";
-import { LOCAL_PROVIDER_ID } from "@hobo/cloud-local";
 import {
 	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	type NetlifyResolverOptions,
@@ -82,6 +66,9 @@ import {
 	type VercelResolverOptions,
 	vercelResolverRegistry,
 } from "@hobo/cloud-vercel";
+import { createNeonClaimableResolver } from "@hobo/data-neon";
+import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
+import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
 import {
 	type ClaimableOperationKeyDeriver,
 	type JsonObject as CoreJsonObject,
@@ -92,10 +79,23 @@ import {
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
-} from "@hobo/core";
-import { createNeonClaimableResolver } from "@hobo/data-neon";
-import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
-import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
+} from "@hobo-labs/core";
+import {
+	AZURE_CONTAINER_APPS_PRODUCT_ID,
+	type AzureResolverOptions,
+	azureResolverRegistry,
+} from "@hobo-labs/platform-sdk/providers/azure";
+import {
+	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
+	GCP_CLOUD_RUN_PRODUCT_ID,
+	type GcpResolverOptions,
+	gcpResolverRegistry,
+} from "@hobo-labs/platform-sdk/providers/gcp";
+import { LOCAL_PROVIDER_ID } from "@hobo-labs/platform-sdk/providers/local";
+import {
+	type KubernetesResolverOptions,
+	kubernetesResolverRegistry,
+} from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { createVerifiedHostingCredentialLease } from "./hosting-credential-scope.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 import type {
@@ -310,13 +310,7 @@ export type ProviderTrafficCoverage =
 			readonly remediation: string;
 	  };
 
-/**
- * One row of the I14 delivery table: every package under `packages/providers`
- * resolves to a realization path plus a traffic profile, or is refused with a
- * typed reason. Provider-level detail (which products, which offerings are
- * absent) lives in each package's `<NAME>_HOSTING_COVERAGE`.
- */
-// domain-view: catalog-level I14 row; per-provider wire form is HostingCoverage in packages/providers/provider-*/data-models/hosting_coverage.proto (CUE #HostingCoverage).
+// domain-view:
 export type ProviderDeliveryCoverage =
 	| {
 			readonly packageName: string;
@@ -414,7 +408,6 @@ function refused(
 const NOT_A_TARGET =
 	"bind a hosting provider for delivery; this package is wired by its own port";
 
-/** The ADR-0182 I14 table: one row per `packages/providers/*` package. */
 export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 	Object.freeze([
 		hosting("aws", "@hobo/cloud-aws", "aws"),

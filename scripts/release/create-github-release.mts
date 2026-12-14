@@ -51,8 +51,8 @@ import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
 const releaseFreightDetail = createRequire(import.meta.url)(
-	"../../packages/providers/cd/release/dist/release-freight-detail.js",
-) as typeof import("../../packages/providers/cd/release/src/release-freight-detail.ts");
+	"../../packages/internal/providers/cd/release/dist/release-freight-detail.js",
+) as typeof import("../../packages/internal/providers/cd/release/src/release-freight-detail.ts");
 
 const {
 	formatReleaseFreightBlockedReason,
@@ -68,9 +68,9 @@ const {
 const repoRoot = join(import.meta.dirname, "..", "..");
 const GITHUB_CREDENTIAL_DIST = join(
 	repoRoot,
-	"packages/providers/secrets/locators/dist/github-app.js",
+	"packages/internal/providers/secrets/locators/dist/github-app.js",
 );
-const CORE_DIST = join(repoRoot, "packages/core/kernel/dist/index.js");
+const CORE_DIST = join(repoRoot, "packages/internal/core/kernel/dist/index.js");
 
 export type ReleaseHttpTransport = (
 	request: Readonly<{
@@ -116,10 +116,19 @@ const HOBO_CD_RUNTIME_DIST = join(
 	"dist",
 	"cd-runtime.js",
 );
-const CD_DIST = join(repoRoot, "packages", "cd", "core", "dist", "index.js");
+const CD_DIST = join(
+	repoRoot,
+	"packages",
+	"internal",
+	"cd",
+	"core",
+	"dist",
+	"index.js",
+);
 const BINDLES_DIST = join(
 	repoRoot,
 	"packages",
+	"internal",
 	"core",
 	"bindles",
 	"dist",
@@ -442,7 +451,6 @@ export type ReleaseCd = Readonly<{
 	close(): Promise<void>;
 }>;
 
-// The ArtifactKind numbers of hobo.cd.v1 (packages/cd/data-models/cd.proto).
 const ARTIFACT_KIND = {
 	ARTIFACT_KIND_FUNCTION_BUNDLE: 2,
 	ARTIFACT_KIND_STATIC_ASSETS: 3,

@@ -90,17 +90,22 @@ const argv: ArgvApi = await import(
 const workspace = process.argv[2];
 if (!workspace) throw new Error("Workspace path is required");
 const baseline: CliApi = await import(
-	pathToFileURL(join(workspace, "packages/core/commands/dist/index.js")).href
+	pathToFileURL(
+		join(workspace, "packages/internal/core/commands/dist/index.js"),
+	).href
 );
 const baselineArgv: ArgvApi = await import(
-	pathToFileURL(join(workspace, "packages/core/commands/dist/argv.js")).href
+	pathToFileURL(join(workspace, "packages/internal/core/commands/dist/argv.js"))
+		.href
 );
 const {
 	writeFixtureProject,
 }: {
 	writeFixtureProject(root: string): Promise<void>;
 } = await import(
-	pathToFileURL(join(workspace, "packages/core/codegen/dist/fixture.js")).href
+	pathToFileURL(
+		join(workspace, "packages/internal/core/codegen/dist/fixture.js"),
+	).href
 );
 
 assert.deepEqual(Object.keys(cli).sort(), Object.keys(baseline).sort());

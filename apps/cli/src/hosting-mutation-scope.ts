@@ -6,7 +6,7 @@ import {
 	type ResourceMutationJournalEntry,
 	ResourceMutationJournalEntrySchema,
 	ResourceMutationNotSentError,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 
 export interface HostingMutationScope {
 	readonly persistence: "durable-cas";

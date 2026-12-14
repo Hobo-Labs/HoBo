@@ -11,7 +11,7 @@ from a web page backed by a private API. That example runs without Docker.
 | Choose a host | [Checkout example](../examples/try-site/README.md#route-checkout-by-budget) · [Provider limits](reference/live-provider-matrix.md) · [Pricing inputs](reference/provider-pricing-scorecard.md) |
 | Build an app | [SDK contracts](reference/sdk-contracts.md) · [Examples](../examples/README.md) · [Package names](reference/package-namespaces.md) |
 | Use the CLI or an agent | [Commands](reference/cli-verbs.md) · [Agent briefing](../apps/site/public/llms.txt) · [Glossary](reference/glossary.md) |
-| Run a CI job | [Connect a repo](ci/setup-guide.md) · [Runner order](../packages/ci/core/RUNNER-ORDER.md) · [Test shards](ci/unit-test-shards.md) · [Performance](ci/performance.md) |
+| Run a CI job | [Connect a repo](ci/setup-guide.md) · [Runner order](../packages/internal/ci/core/RUNNER-ORDER.md) · [Test shards](ci/unit-test-shards.md) · [Performance](ci/performance.md) |
 | Promote a release | [Release pipelines](release/pipelines.md) · [Pricing releases](release/pipelines-pricing.md) · [CD runbooks](runbooks/cd/index.md) |
 | Diagnose a fleet issue | [Fleet runbooks](runbooks/fleet/index.md) · [Get help](../SUPPORT.md) |
 

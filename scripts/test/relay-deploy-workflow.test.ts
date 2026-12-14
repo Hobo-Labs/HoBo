@@ -48,12 +48,12 @@ describe("the relay's inputs", () => {
 	it("takes the relay and every workspace package it is built from as its inputs", () => {
 		for (const dir of [
 			"apps/relay",
-			"packages/ci/core",
-			"packages/providers/ci/gh-actions",
-			"packages/core/kernel",
-			"packages/providers/secrets/infisical",
-			"packages/core/yards",
-			"packages/core/camps",
+			"packages/internal/ci/core",
+			"packages/internal/providers/ci/gh-actions",
+			"packages/internal/core/kernel",
+			"packages/internal/providers/secrets/infisical",
+			"packages/internal/core/yards",
+			"packages/internal/core/camps",
 		])
 			assert.ok(inputDirs.includes(dir), `${dir} is not a relay input`);
 		assert.ok(!inputDirs.includes("site"));
@@ -62,7 +62,7 @@ describe("the relay's inputs", () => {
 	it("recognises a change to the relay or a package it uses, and only that", () => {
 		assert.equal(touchesRelay(["apps/relay/deploy/yard.ts"], inputDirs), true);
 		assert.equal(
-			touchesRelay(["packages/core/kernel/src/index.ts"], inputDirs),
+			touchesRelay(["packages/internal/core/kernel/src/index.ts"], inputDirs),
 			true,
 		);
 		assert.equal(
@@ -85,6 +85,7 @@ describe("the relay's inputs", () => {
 				join(
 					root,
 					"packages",
+					"internal",
 					"providers",
 					"ci",
 					"vercel",

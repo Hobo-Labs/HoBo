@@ -216,13 +216,13 @@ await fullSkillMutants({
 			: "src/workflow.ts";
 		const scratch = mutatePackage(
 			temp,
-			"packages/runtime/core",
+			"packages/internal/runtime/core",
 			"runtime",
 			target,
 			(original) => {
 				mkdirSync(runtimes);
 				symlinkSync(
-					repoPath("packages/runtime/local"),
+					repoPath("packages/internal/runtime/local"),
 					path.join(runtimes, "runtime-local"),
 					"dir",
 				);

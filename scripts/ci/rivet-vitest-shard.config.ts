@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineConfig, mergeConfig } from "vitest/config";
-import rivet from "../../packages/providers/iac/alchemy-rivet/vitest.config.js";
+import rivet from "../../packages/internal/providers/iac/alchemy-rivet/vitest.config.js";
 import { DurationBasedSequencer } from "./cli-shard-by-duration.js";
 
 const seconds: Record<string, number> = JSON.parse(

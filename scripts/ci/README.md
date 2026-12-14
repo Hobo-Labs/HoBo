@@ -25,19 +25,19 @@ CLI path and does not register that reach. CD listener tests that reach
 `apps/relay` from the repository root, so it registers both.
 
 When several tests use one helper to construct a workspace path, register the
-helper once. For example, `packages/providers/cloud/aws-yard/test/component-probe.ts`
+helper once. For example, `packages/internal/providers/cloud/aws-yard/test/component-probe.ts`
 resolves the WIT toolchain for all seven AWS component probes and declares
 `@hobo/runtime-wit#build`.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.
 The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
-`scripts`, `.github`, `apps/ci`, `packages/providers/ci` and the `packages/ci*`
+`scripts`, `.github`, `apps/ci`, `packages/internal/providers/ci` and the `packages/ci*`
 and `packages/fleet*` directories.
 The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 `rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
-sources and tools under `packages/runtime/wit`, so it registers
+sources and tools under `packages/internal/runtime/wit`, so it registers
 `@hobo/runtime-wit#build`. The job, notification and scheduler component
 fixtures (`aws-job-component-live.mts`, `rivet-http-scheduler-live.mts`,
 `bindle-operations-async-component.test.ts`) register the same build. The gate refuses a test file the registry declares

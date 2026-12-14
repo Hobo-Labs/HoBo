@@ -73,7 +73,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, relative, before, after, count, index]) => ({
 		STATUS_MAINTENANCE_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/observability/status-page",
+			"packages/internal/observability/status-page",
 			"status-page",
 			relative,
 			(original) => {

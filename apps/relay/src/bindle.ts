@@ -22,6 +22,8 @@
  * of the cache (`b.kv()` takes none) and what the relay asks of its config
  * service (`b.secret()` takes none).
  */
+
+import { redisCompatible } from "@hobo/data-kv";
 import {
 	bindle,
 	cadence,
@@ -29,8 +31,7 @@ import {
 	continuity,
 	env,
 	secret,
-} from "@hobo/bindles";
-import { redisCompatible } from "@hobo/data-kv";
+} from "@hobo-labs/sdk";
 
 /** The Bindle resource names; each is also the name the platform sees. */
 export const RELAY_RESOURCES = Object.freeze({

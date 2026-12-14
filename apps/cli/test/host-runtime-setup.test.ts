@@ -23,7 +23,7 @@ const helloBindleDir = fileURLToPath(
 );
 
 const ociContractsDir = fileURLToPath(
-	new URL("../../../packages/runtime/oci/contracts", import.meta.url),
+	new URL("../../../packages/internal/runtime/oci/contracts", import.meta.url),
 );
 
 const cleanups: Array<() => Promise<void>> = [];
