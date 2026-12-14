@@ -62,3 +62,5 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 ## Verification boundary
 
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Every proof checks satisfiable premises and an unsatisfiable counterexample query. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
+
+The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.

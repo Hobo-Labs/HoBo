@@ -17,6 +17,7 @@ import {
 } from "./decimal.js";
 import { accrue, active, amounts, fund } from "./funding.js";
 import { amount, incrementalRate } from "./rates.js";
+import { convertUnits } from "./settlement.js";
 
 function adjust(
 	value: Decimal,
@@ -65,13 +66,14 @@ function estimate(
 	const lines = [];
 	for (const item of request.usage) {
 		const rate = rates.get(item.dimension);
-		if (!rate || rate.unit !== item.unit)
+		const converted = rate && convertUnits(item.quantity, item.unit, rate.unit);
+		if (!rate || converted === undefined)
 			return {
 				...state,
 				status: "unpriced",
 				dimension: item.dimension,
 			} as const;
-		const cost = incrementalRate(rate, amount(item.quantity));
+		const cost = incrementalRate(rate, amount(converted));
 		const delta = adjust(cost, rate.adjustments, usage, request.at);
 		if (rate.settlement === "cash") cash = addDecimal(cash, delta);
 		else accrue(assets, rate.settlement, delta);
