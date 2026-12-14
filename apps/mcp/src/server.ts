@@ -1,7 +1,7 @@
 import type { HoboCli } from "@hobo/commands";
+import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
-import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,

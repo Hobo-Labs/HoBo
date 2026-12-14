@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
-import { LOCAL_HOST_PROVIDER_ID } from "@hobo-labs/engine/matching/broker";
 import type { AlchemyPrimitiveGraph } from "@hobo/iac-alchemy/bindle-contract";
-import { configureYard } from "@hobo-labs/platform-sdk/provisioning/alchemy/yard";
+import { LOCAL_HOST_PROVIDER_ID } from "@hobo-labs/engine/matching/broker";
 import type { ProviderYard } from "@hobo-labs/platform-sdk/orchestration";
+import { configureYard } from "@hobo-labs/platform-sdk/provisioning/alchemy/yard";
 import { yard as yardCatalog } from "@hobo-labs/sdk/primitives/yards";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";

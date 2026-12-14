@@ -391,12 +391,13 @@ export default defineConfig({
 					functions: 88,
 					lines: 88,
 				},
-				"packages/internal/providers/iac/{alchemy,crossplane,pulumi,terraform}/**": {
-					statements: 84,
-					branches: 80,
-					functions: 88,
-					lines: 84,
-				},
+				"packages/internal/providers/iac/{alchemy,crossplane,pulumi,terraform}/**":
+					{
+						statements: 84,
+						branches: 80,
+						functions: 88,
+						lines: 84,
+					},
 				"packages/internal/identity/core/**": {
 					statements: 88,
 					branches: 79,

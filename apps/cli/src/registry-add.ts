@@ -10,13 +10,13 @@ import {
 	registryCatalogProjection,
 	resourceDefinitionRevisionFacts,
 } from "@hobo/control-plane";
-import type { JsonValue, PrincipalRef } from "@hobo-labs/core";
 import {
 	parseProviderManifest,
 	providerFromManifest,
 	resolveAuthFlows,
 	toPricingCatalog,
 } from "@hobo/manifest-provider";
+import type { JsonValue, PrincipalRef } from "@hobo-labs/core";
 
 import { REGISTRY_STREAM } from "./add-command.js";
 import { isJsonObject, isJsonString } from "./json.js";

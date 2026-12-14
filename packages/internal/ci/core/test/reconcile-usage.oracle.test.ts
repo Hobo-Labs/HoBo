@@ -288,7 +288,8 @@ oracleProperty({
 	law: {
 		statement:
 			"Reconciliation rejects an absent or active execution, an unfunded lease, an unavailable authority or an invalid amount before either journal changes.",
-		authority: "packages/internal/ci/README.md, shared-budget financial recovery",
+		authority:
+			"packages/internal/ci/README.md, shared-budget financial recovery",
 		limits:
 			"One funded pipeline and one authority. The invoice replay oracle covers valid, uncertain work.",
 	},

@@ -149,7 +149,9 @@ describe("the projection, performed rather than argued about", () => {
 });
 
 describe("the evaluator has no operand for a relational constraint", () => {
-	const SELECTION = read("packages/internal/manifest/profiles/src/selection.ts");
+	const SELECTION = read(
+		"packages/internal/manifest/profiles/src/selection.ts",
+	);
 	const PLACEMENT = read(
 		"packages/internal/core/control-plane/src/planner/placement.ts",
 	);

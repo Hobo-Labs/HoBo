@@ -12,7 +12,6 @@
  * state each instance forgets.
  */
 
-import type { EphemeralStatePort } from "@hobo-labs/core";
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
@@ -25,6 +24,7 @@ import {
 	resolveUpstashRestEnv,
 	UPSTASH_REST_ENV_PAIRS,
 } from "@hobo/data-upstash";
+import type { EphemeralStatePort } from "@hobo-labs/core";
 import type { FleetUsageUnit } from "@hobo-labs/engine/matching/routing";
 
 type Env = Readonly<Record<string, string | undefined>>;

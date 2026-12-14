@@ -135,8 +135,12 @@ describe("test selection", () => {
 	it("selects only the tests whose import graph reaches the change, across packages through dist", () => {
 		const plan = planTestSelection(
 			input([modified("packages/internal/core/lib/src/sum.ts")], {
-				"packages/internal/core/lib/src/sum.ts": ["packages/internal/core/lib/test/a.test.ts"],
-				"packages/internal/core/lib/dist/sum.js": ["apps/app/test/uses-lib.test.ts"],
+				"packages/internal/core/lib/src/sum.ts": [
+					"packages/internal/core/lib/test/a.test.ts",
+				],
+				"packages/internal/core/lib/dist/sum.js": [
+					"apps/app/test/uses-lib.test.ts",
+				],
 			}),
 		);
 		assert.equal(plan.mode, "selected");
@@ -240,7 +244,9 @@ describe("test selection", () => {
 
 	it("treats a deleted source file as a whole-suite change for its package", () => {
 		const plan = planTestSelection(
-			input([{ path: "packages/internal/core/lib/src/gone.ts", kind: "deleted" }]),
+			input([
+				{ path: "packages/internal/core/lib/src/gone.ts", kind: "deleted" },
+			]),
 		);
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
@@ -293,7 +299,10 @@ describe("test selection", () => {
 
 	it("selects nothing for documentation-only changes", () => {
 		const plan = planTestSelection(
-			input([modified("packages/internal/core/lib/README.md"), modified("docs/x.md")]),
+			input([
+				modified("packages/internal/core/lib/README.md"),
+				modified("docs/x.md"),
+			]),
 		);
 		assert.equal(plan.mode, "none");
 	});
@@ -303,7 +312,9 @@ describe("test selection", () => {
 			input(
 				[modified("packages/internal/core/lib/src/sum.ts")],
 				{
-					"packages/internal/core/lib/src/sum.ts": ["packages/internal/core/lib/test/a.test.ts"],
+					"packages/internal/core/lib/src/sum.ts": [
+						"packages/internal/core/lib/test/a.test.ts",
+					],
 				},
 				{
 					workspaces: [

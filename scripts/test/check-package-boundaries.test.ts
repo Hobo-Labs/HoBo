@@ -52,11 +52,17 @@ describe("check-package-boundaries", () => {
 			);
 
 		assert.ok(
-			has("packages/internal/providers/secrets/openbao", "packages/internal/identity/core"),
+			has(
+				"packages/internal/providers/secrets/openbao",
+				"packages/internal/identity/core",
+			),
 			"the real adapter-openbao -> identity edge went missing",
 		);
 		assert.ok(
-			!has("packages/internal/identity/core", "packages/internal/providers/secrets/openbao"),
+			!has(
+				"packages/internal/identity/core",
+				"packages/internal/providers/secrets/openbao",
+			),
 			"a quoted import in a remediation message was counted as a dependency",
 		);
 		assert.deepEqual(report.violations, []);
@@ -68,7 +74,10 @@ describe("check-package-boundaries", () => {
 		for (const [from, to] of [
 			["packages/internal/core/yards", "packages/internal/core/kernel"],
 			["packages/internal/core/camps", "packages/internal/core/bindles"],
-			["packages/internal/providers/cloud/defaults", "packages/internal/providers/cloud/azure"],
+			[
+				"packages/internal/providers/cloud/defaults",
+				"packages/internal/providers/cloud/azure",
+			],
 		] as const) {
 			assert.ok(
 				report.edges.some(

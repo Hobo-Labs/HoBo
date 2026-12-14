@@ -386,7 +386,10 @@ describe("Kubernetes manifests", () => {
 
 function jsonFieldNames(message: string): Set<string> {
 	const proto = readFileSync(
-		join(repo, "packages/internal/fleet/authority/data-models/fleet_authority.proto"),
+		join(
+			repo,
+			"packages/internal/fleet/authority/data-models/fleet_authority.proto",
+		),
 		"utf8",
 	);
 	const body =

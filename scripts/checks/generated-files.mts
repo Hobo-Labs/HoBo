@@ -34,7 +34,8 @@ if (schema || generator) process.exit(0);
 const relayAsset = "apps/relay/src/_generated-assets/relay-assets.ts";
 const relayInput = files.some(
 	(file) =>
-		file === "packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml" ||
+		file ===
+			"packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml" ||
 		file === "packages/internal/providers/ci/gh-actions/src/bootstrap.ts",
 );
 if (relayInput && generated.every((file) => file === relayAsset))

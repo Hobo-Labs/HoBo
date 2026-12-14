@@ -125,7 +125,13 @@ interface Rule {
 	readonly except?: readonly string[];
 }
 
-const PACKAGE_ROOTS = ["packages/internal/*/*", "packages/internal/providers/*/*", "packages/*/*", "apps/*", "tools/*"] as const;
+const PACKAGE_ROOTS = [
+	"packages/internal/*/*",
+	"packages/internal/providers/*/*",
+	"packages/*/*",
+	"apps/*",
+	"tools/*",
+] as const;
 
 function inPackages(...tails: readonly string[]): string[] {
 	return PACKAGE_ROOTS.flatMap((root) =>

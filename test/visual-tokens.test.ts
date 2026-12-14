@@ -27,7 +27,10 @@ const site = {
 };
 const connect = {
 	path: "connect.css",
-	css: readFileSync("packages/internal/ui/connect/src/client/styles.css", "utf8"),
+	css: readFileSync(
+		"packages/internal/ui/connect/src/client/styles.css",
+		"utf8",
+	),
 };
 
 function fixtureRoot(): string {

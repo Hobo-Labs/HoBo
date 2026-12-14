@@ -5,11 +5,6 @@ import {
 	awsResolverRegistry,
 } from "@hobo/cloud-aws";
 import {
-	AZURE_CONTAINER_APPS_PRODUCT_ID,
-	type AzureResolverOptions,
-	azureResolverRegistry,
-} from "@hobo-labs/platform-sdk/providers/azure";
-import {
 	type CloudflareResolverOptions,
 	cloudflareResolverRegistry,
 } from "@hobo/cloud-cloudflare";
@@ -22,12 +17,6 @@ import {
 	type DigitalOceanResolverOptions,
 	digitaloceanResolverRegistry,
 } from "@hobo/cloud-digitalocean";
-import {
-	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
-	GCP_CLOUD_RUN_PRODUCT_ID,
-	type GcpResolverOptions,
-	gcpResolverRegistry,
-} from "@hobo-labs/platform-sdk/providers/gcp";
 import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
@@ -44,14 +33,9 @@ import {
 	hostingerResolverRegistry,
 } from "@hobo/cloud-hostinger";
 import {
-	type KubernetesResolverOptions,
-	kubernetesResolverRegistry,
-} from "@hobo-labs/platform-sdk/runtimes/kubernetes";
-import {
 	type LakebedResolverOptions,
 	lakebedResolverRegistry,
 } from "@hobo/cloud-lakebed";
-import { LOCAL_PROVIDER_ID } from "@hobo-labs/platform-sdk/providers/local";
 import {
 	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	type NetlifyResolverOptions,
@@ -82,6 +66,9 @@ import {
 	type VercelResolverOptions,
 	vercelResolverRegistry,
 } from "@hobo/cloud-vercel";
+import { createNeonClaimableResolver } from "@hobo/data-neon";
+import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
+import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
 import {
 	type ClaimableOperationKeyDeriver,
 	type JsonObject as CoreJsonObject,
@@ -93,9 +80,22 @@ import {
 	ResolverError,
 	type ResourceResolver,
 } from "@hobo-labs/core";
-import { createNeonClaimableResolver } from "@hobo/data-neon";
-import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
-import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
+import {
+	AZURE_CONTAINER_APPS_PRODUCT_ID,
+	type AzureResolverOptions,
+	azureResolverRegistry,
+} from "@hobo-labs/platform-sdk/providers/azure";
+import {
+	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
+	GCP_CLOUD_RUN_PRODUCT_ID,
+	type GcpResolverOptions,
+	gcpResolverRegistry,
+} from "@hobo-labs/platform-sdk/providers/gcp";
+import { LOCAL_PROVIDER_ID } from "@hobo-labs/platform-sdk/providers/local";
+import {
+	type KubernetesResolverOptions,
+	kubernetesResolverRegistry,
+} from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { createVerifiedHostingCredentialLease } from "./hosting-credential-scope.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 import type {

@@ -9,7 +9,6 @@ import {
 	toJson,
 } from "@bufbuild/protobuf";
 import type { CommandModule } from "@hobo/commands";
-import { parseTenantId } from "@hobo-labs/core";
 import type { RotatableKey } from "@hobo/fleet-authority";
 import {
 	type AuditCheckpoints,
@@ -62,6 +61,7 @@ import {
 	WorkStatusSchema,
 	WorkSubmissionRequestSchema,
 } from "@hobo/fleet-core";
+import { parseTenantId } from "@hobo-labs/core";
 import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
 
 export type FleetClientAuth =

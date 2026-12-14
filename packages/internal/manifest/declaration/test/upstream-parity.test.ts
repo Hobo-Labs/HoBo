@@ -14,7 +14,9 @@ function read(relativePath: string): string {
 	return readFileSync(`${REPO_ROOT}${relativePath}`, "utf8");
 }
 
-const PLAN_TYPES = read("packages/internal/core/control-plane/src/plan-types.ts");
+const PLAN_TYPES = read(
+	"packages/internal/core/control-plane/src/plan-types.ts",
+);
 const OWN_SOURCE = read("packages/internal/manifest/declaration/src/index.ts");
 
 const REEXPORTS_THIS_PACKAGE = /@hobo\/manifest-declaration/u.test(PLAN_TYPES);

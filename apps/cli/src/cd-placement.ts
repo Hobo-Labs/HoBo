@@ -24,10 +24,10 @@ import {
 	type IacProvider,
 	type PlannerRegistry,
 } from "@hobo/control-plane";
-import type { TrustedVault } from "@hobo-labs/core";
 import { BUNDLED_SECRET_STORE_BINDING_FILE } from "@hobo/secrets-claim-adapters";
-import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
+import type { TrustedVault } from "@hobo-labs/core";
 import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
+import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import {
 	loadRelayJoinedYards,
@@ -149,7 +149,16 @@ export function retainPreparedOnDown(next: Executor): Executor {
 export function cdVercelDirFor(projectDir: string): string | undefined {
 	for (const candidate of [
 		projectDir,
-		path.join(projectDir, "..", "..", "packages", "internal", "providers", "cd", "vercel"),
+		path.join(
+			projectDir,
+			"..",
+			"..",
+			"packages",
+			"internal",
+			"providers",
+			"cd",
+			"vercel",
+		),
 	])
 		if (existsSync(path.join(candidate, "deploy", "yard.ts")))
 			return path.resolve(candidate);

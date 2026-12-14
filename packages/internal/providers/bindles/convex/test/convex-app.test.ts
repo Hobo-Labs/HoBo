@@ -24,7 +24,9 @@ describe("@hobo/bindles-convex", () => {
 			});
 			const web = b
 				.web(
-					convexApp("packages/internal/providers/bindles/convex/test/fixtures/project"),
+					convexApp(
+						"packages/internal/providers/bindles/convex/test/fixtures/project",
+					),
 				)
 				.dependsOn(backend, auth);
 			return { backend, auth, web };

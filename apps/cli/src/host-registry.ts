@@ -1,4 +1,8 @@
 import { createCloudflareCloudNativeProvider } from "@hobo/cloud-cloudflare/cloud-native";
+import {
+	createCloudNativeRuntimeHost,
+	createMockCloudNativeProvider,
+} from "@hobo/runtime-cloud-native";
 import type {
 	FetchHandler,
 	HoboRuntimeHost,
@@ -7,10 +11,6 @@ import type {
 	PrivateServeResult,
 	RuntimeEnsureResult,
 } from "@hobo-labs/core";
-import {
-	createCloudNativeRuntimeHost,
-	createMockCloudNativeProvider,
-} from "@hobo/runtime-cloud-native";
 import { createLocalRuntimeHost } from "@hobo-labs/platform-sdk/runtimes/local";
 import { createOciRuntimeHost } from "@hobo-labs/platform-sdk/runtimes/oci";
 import {

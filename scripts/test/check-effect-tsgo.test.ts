@@ -45,11 +45,15 @@ describe("check-effect-tsgo target selection", () => {
 			"packages/internal/ci/core",
 		);
 		assert.equal(
-			workspaceDirForPath("packages/internal/providers/iac/alchemy/src/index.ts"),
+			workspaceDirForPath(
+				"packages/internal/providers/iac/alchemy/src/index.ts",
+			),
 			"packages/internal/providers/iac/alchemy",
 		);
 		assert.equal(
-			workspaceDirForPath("packages/internal/providers/cloud/github/src/index.ts"),
+			workspaceDirForPath(
+				"packages/internal/providers/cloud/github/src/index.ts",
+			),
 			"packages/internal/providers/cloud/github",
 		);
 		assert.equal(
@@ -103,8 +107,8 @@ describe("check-effect-tsgo target selection", () => {
 
 			assert.deepEqual(targets, [
 				{
-					packageDir: "packages/internal/ci",
-					tsconfigPath: "packages/internal/ci/tsconfig.json",
+					packageDir: "packages/ci",
+					tsconfigPath: "packages/ci/tsconfig.json",
 				},
 				{
 					packageDir: "packages/iac/iac-alchemy",
@@ -113,8 +117,8 @@ describe("check-effect-tsgo target selection", () => {
 			]);
 
 			assert.deepEqual(
-				resolveExplicitPackagePaths(root, ["ci", "iac-alchemy", "packages/internal/ci"]),
-				["packages/internal/ci", "packages/iac/iac-alchemy", "packages/internal/ci"],
+				resolveExplicitPackagePaths(root, ["ci", "iac-alchemy", "packages/ci"]),
+				["packages/ci", "packages/iac/iac-alchemy", "packages/ci"],
 			);
 		});
 	});
@@ -122,7 +126,10 @@ describe("check-effect-tsgo target selection", () => {
 	it("checks every Effect and Alchemy package when the compiler or its configuration changes", () => {
 		assert.equal(isGlobalEffectInput("tsconfig.base.json"), true);
 		assert.equal(isGlobalEffectInput("./tsconfig.json"), true);
-		assert.equal(isGlobalEffectInput("packages/internal/ci/core/tsconfig.json"), false);
+		assert.equal(
+			isGlobalEffectInput("packages/internal/ci/core/tsconfig.json"),
+			false,
+		);
 
 		withTempWorkspace((root) => {
 			const effectPkg = join(root, "packages", "ci");
@@ -147,8 +154,8 @@ describe("check-effect-tsgo target selection", () => {
 			}
 			assert.deepEqual(fromBase, [
 				{
-					packageDir: "packages/internal/ci",
-					tsconfigPath: "packages/internal/ci/tsconfig.json",
+					packageDir: "packages/ci",
+					tsconfigPath: "packages/ci/tsconfig.json",
 				},
 			]);
 		});
@@ -156,7 +163,14 @@ describe("check-effect-tsgo target selection", () => {
 
 	it("selects and resolves packages of a packages/<family>/<member> layout", () => {
 		withTempWorkspace((root) => {
-			const member = join(root, "packages", "internal", "providers", "ci", "vercel");
+			const member = join(
+				root,
+				"packages",
+				"internal",
+				"providers",
+				"ci",
+				"vercel",
+			);
 			const app = join(root, "apps", "cli");
 			for (const [dir, name] of [
 				[member, "@hobo/ci-vercel"],
@@ -171,7 +185,10 @@ describe("check-effect-tsgo target selection", () => {
 			}
 
 			assert.equal(
-				workspaceDirForPath("packages/internal/providers/ci/vercel/src/index.ts", root),
+				workspaceDirForPath(
+					"packages/internal/providers/ci/vercel/src/index.ts",
+					root,
+				),
 				"packages/internal/providers/ci/vercel",
 			);
 			assert.equal(

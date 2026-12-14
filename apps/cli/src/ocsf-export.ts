@@ -3,9 +3,9 @@ import type {
 	CredentialAuditRow,
 	CredentialGrantAudit,
 } from "@hobo/control-plane";
+import { JWT_ALGORITHM, type JwtSvidIssuer } from "@hobo/identity-core";
 import type { EventEnvelope } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
-import { JWT_ALGORITHM, type JwtSvidIssuer } from "@hobo/identity-core";
 import {
 	cloneAsJson,
 	isJsonObject,

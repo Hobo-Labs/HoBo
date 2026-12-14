@@ -167,7 +167,9 @@ function lowerToIntents(): readonly ReturnType<typeof parseResourceIntent>[] {
 describe("the declaration and the plan describe the same graph", () => {
 	const intents = lowerToIntents();
 	const plan = parseDeploymentPlan(
-		readJson("packages/internal/core/control-plane/test/fixtures/golden-plan.json"),
+		readJson(
+			"packages/internal/core/control-plane/test/fixtures/golden-plan.json",
+		),
 	);
 
 	it("every resource in the manifest parses as a ResourceIntent", () => {
@@ -293,7 +295,9 @@ function isProfileId(entry: ProfileShorthand): entry is string {
  * read out of the case file it drives itself from.
  */
 function selectionCaseCandidates(): readonly SelectionCandidate[] {
-	const lines = read("packages/internal/manifest/profiles/test/selection.cases.jsonl")
+	const lines = read(
+		"packages/internal/manifest/profiles/test/selection.cases.jsonl",
+	)
 		.split("\n")
 		.filter((line) => line.trim().length > 0 && !line.startsWith("#"));
 	const candidates: SelectionCandidate[] = [];

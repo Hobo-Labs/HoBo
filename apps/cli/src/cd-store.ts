@@ -20,12 +20,12 @@
  */
 
 import type { CdStoreSelection } from "@hobo/cd-core/compose";
-import type { DurableEventStore } from "@hobo-labs/core";
 import {
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	SqliteJournal,
 } from "@hobo/data-eventstore-sqlite";
+import type { DurableEventStore } from "@hobo-labs/core";
 
 export type CdFleetStatus = Readonly<{
 	writer: string | undefined;

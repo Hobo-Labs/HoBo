@@ -71,7 +71,8 @@ export function servedLabelClaims(
 		}),
 	);
 }
-const DEFINED_BY = "packages/internal/providers/ci/gh-actions/deploy/runner-fleet";
+const DEFINED_BY =
+	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet";
 const HOST_ID = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const HOST_KINDS = ["box-worker", "fleet-device", "developer-device"] as const;
 const RINGS = ["pilot", "fleet"] as const;

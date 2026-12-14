@@ -1,5 +1,3 @@
-import type { JsonValue } from "@hobo-labs/core/json";
-import { isJsonString } from "@hobo-labs/core/json-value";
 import type {
 	AgentRebindAction,
 	IdentityMigrationEvent,
@@ -11,6 +9,8 @@ import {
 	CREDENTIAL_AUDIT_RETENTION,
 	isMigrationReactiveEvent,
 } from "@hobo/identity-core";
+import type { JsonValue } from "@hobo-labs/core/json";
+import { isJsonString } from "@hobo-labs/core/json-value";
 import {
 	type CapabilityScope,
 	MCP_TOOL_SURFACE,

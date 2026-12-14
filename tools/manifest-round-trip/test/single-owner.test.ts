@@ -121,7 +121,9 @@ describe("the files that held the second copy are gone", () => {
 	});
 
 	it("selection.ts keeps the gates and no longer declares the candidate", () => {
-		const selection = read("packages/internal/manifest/profiles/src/selection.ts");
+		const selection = read(
+			"packages/internal/manifest/profiles/src/selection.ts",
+		);
 		expect(selection).toContain(
 			"export function selectCapabilityImplementation",
 		);

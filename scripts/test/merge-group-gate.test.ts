@@ -1119,7 +1119,10 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			const widened = run(base, "--filter=*\\n");
 			assert.notEqual(widened.status, 0);
 			assert.equal(widened.calls, "");
-			const moved = run("c".repeat(40), "--filter=./packages/internal/core/a\\n");
+			const moved = run(
+				"c".repeat(40),
+				"--filter=./packages/internal/core/a\\n",
+			);
 			assert.notEqual(moved.status, 0);
 			assert.equal(moved.calls, "");
 		});

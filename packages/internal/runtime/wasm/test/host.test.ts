@@ -38,7 +38,8 @@ describe("@hobo/runtime-wasm", () => {
 			"..",
 			"..",
 			"..",
-			"..", "..",
+			"..",
+			"..",
 			"examples",
 			"hello-bindle",
 		);

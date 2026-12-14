@@ -14,7 +14,9 @@ import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const repository = fileURLToPath(new URL("../../../../../../", import.meta.url));
+const repository = fileURLToPath(
+	new URL("../../../../../../", import.meta.url),
+);
 function sharedPackages(root: string): string[] {
 	const packages = join(root, "packages");
 	const nested = readdirSync(join(packages, "core"), { withFileTypes: true })

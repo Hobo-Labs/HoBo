@@ -109,7 +109,9 @@ describe("engine-aware CI routing", () => {
 	});
 
 	it("includes repo ci-* packages in inventory", async () => {
-		const repoRoot = fileURLToPath(new URL("../../../../../..", import.meta.url));
+		const repoRoot = fileURLToPath(
+			new URL("../../../../../..", import.meta.url),
+		);
 		const engines = await inventoryCiEnginesFromRepository(repoRoot);
 		expect(engines).toContain("gh-actions");
 		expect(engines).toContain("vercel");

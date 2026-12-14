@@ -644,7 +644,8 @@ function isDevOnlyToolingEdge(edge: WorkspaceEdge): boolean {
 
 function isAcceptedAdapterPackageEdge(from: string, to: string): boolean {
 	return (
-		(from.startsWith("packages/internal/providers/") && to === "packages/internal/core/yards") ||
+		(from.startsWith("packages/internal/providers/") &&
+			to === "packages/internal/core/yards") ||
 		ACCEPTED_ADAPTER_PACKAGE_EDGES.has(`${from}->${to}`) ||
 		isConnectorTierBaseEdge(from, to) ||
 		isPackTierBaseEdge(from, to)
@@ -1037,61 +1038,190 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 		to: "packages/internal/testing/contract-harness",
 		dev: true,
 	},
-	{ from: "packages/internal/core/bindles", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/bindles", to: "packages/internal/runtime/wit" },
-	{ from: "packages/internal/core/camps", to: "packages/internal/core/bindles" },
+	{
+		from: "packages/internal/core/bindles",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/bindles",
+		to: "packages/internal/runtime/wit",
+	},
+	{
+		from: "packages/internal/core/camps",
+		to: "packages/internal/core/bindles",
+	},
 	{ from: "packages/internal/core/camps", to: "packages/internal/core/kernel" },
 	{ from: "packages/internal/core/yards", to: "packages/internal/core/camps" },
-	{ from: "packages/internal/core/junctions", to: "packages/internal/core/yards" },
-	{ from: "packages/internal/runtime/core", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/cli-shell" },
-	{ from: "packages/internal/core/cli-shell", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/app-loader" },
-	{ from: "packages/internal/core/app-loader", to: "packages/internal/core/app-build" },
-	{ from: "packages/internal/core/app-loader", to: "packages/internal/core/bindles" },
-	{ from: "packages/internal/core/app-loader", to: "packages/internal/core/cli-shell" },
-	{ from: "packages/internal/core/app-loader", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/app-scaffold" },
-	{ from: "packages/internal/core/app-scaffold", to: "packages/internal/core/cli-shell" },
-	{ from: "packages/internal/core/app-scaffold", to: "packages/internal/core/patterns" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/deployment-client" },
-	{ from: "packages/internal/core/deployment-client", to: "packages/internal/core/bindles" },
-	{ from: "packages/internal/core/deployment-client", to: "packages/internal/core/cli-shell" },
+	{
+		from: "packages/internal/core/junctions",
+		to: "packages/internal/core/yards",
+	},
+	{
+		from: "packages/internal/runtime/core",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/cli-shell",
+	},
+	{
+		from: "packages/internal/core/cli-shell",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/app-loader",
+	},
+	{
+		from: "packages/internal/core/app-loader",
+		to: "packages/internal/core/app-build",
+	},
+	{
+		from: "packages/internal/core/app-loader",
+		to: "packages/internal/core/bindles",
+	},
+	{
+		from: "packages/internal/core/app-loader",
+		to: "packages/internal/core/cli-shell",
+	},
+	{
+		from: "packages/internal/core/app-loader",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/app-scaffold",
+	},
+	{
+		from: "packages/internal/core/app-scaffold",
+		to: "packages/internal/core/cli-shell",
+	},
+	{
+		from: "packages/internal/core/app-scaffold",
+		to: "packages/internal/core/patterns",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/deployment-client",
+	},
+	{
+		from: "packages/internal/core/deployment-client",
+		to: "packages/internal/core/bindles",
+	},
+	{
+		from: "packages/internal/core/deployment-client",
+		to: "packages/internal/core/cli-shell",
+	},
 	{
 		from: "packages/internal/core/deployment-client",
 		to: "packages/internal/core/control-plane",
 	},
-	{ from: "packages/internal/core/deployment-client", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/app-build", to: "packages/internal/core/codegen" },
-	{ from: "packages/internal/core/app-build", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/app-build", to: "packages/internal/runtime/componentize" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/app-build" },
-	{ from: "packages/internal/core/codegen", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/codegen", to: "packages/internal/core/patterns" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/codegen" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/commands", to: "packages/internal/runtime/core" },
-	{ from: "packages/internal/runtime/componentize", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/testing/conformance", to: "packages/internal/core/kernel" },
+	{
+		from: "packages/internal/core/deployment-client",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/app-build",
+		to: "packages/internal/core/codegen",
+	},
+	{
+		from: "packages/internal/core/app-build",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/app-build",
+		to: "packages/internal/runtime/componentize",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/app-build",
+	},
+	{
+		from: "packages/internal/core/codegen",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/codegen",
+		to: "packages/internal/core/patterns",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/codegen",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/commands",
+		to: "packages/internal/runtime/core",
+	},
+	{
+		from: "packages/internal/runtime/componentize",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/testing/conformance",
+		to: "packages/internal/core/kernel",
+	},
 	{ from: "tools/stage-gate", to: "packages/internal/runtime/componentize" },
-	{ from: "packages/internal/runtime/local", to: "packages/internal/testing/conformance" },
+	{
+		from: "packages/internal/runtime/local",
+		to: "packages/internal/testing/conformance",
+	},
 	{ from: "packages/internal/data/cqrs", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/data/events", to: "packages/internal/core/kernel" },
+	{
+		from: "packages/internal/data/events",
+		to: "packages/internal/core/kernel",
+	},
 	{ from: "packages/internal/data/events", to: "packages/internal/data/cqrs" },
-	{ from: "packages/internal/identity/core", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/control-plane", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/control-plane", to: "packages/internal/core/bindles" },
-	{ from: "packages/internal/core/control-plane", to: "packages/internal/data/cqrs" },
-	{ from: "packages/internal/core/control-plane", to: "packages/internal/data/events" },
-	{ from: "packages/internal/core/contracts", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/core/contracts", to: "packages/internal/core/policy" },
+	{
+		from: "packages/internal/identity/core",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/control-plane",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/control-plane",
+		to: "packages/internal/core/bindles",
+	},
+	{
+		from: "packages/internal/core/control-plane",
+		to: "packages/internal/data/cqrs",
+	},
+	{
+		from: "packages/internal/core/control-plane",
+		to: "packages/internal/data/events",
+	},
+	{
+		from: "packages/internal/core/contracts",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/core/contracts",
+		to: "packages/internal/core/policy",
+	},
 	{ from: "apps/mcp", to: "packages/internal/core/kernel" },
 	{ from: "apps/mcp", to: "packages/internal/core/commands" },
 	{ from: "apps/mcp", to: "packages/internal/identity/core" },
-	{ from: "packages/internal/testing/conformance", to: "packages/internal/runtime/core" },
-	{ from: "packages/internal/training/pipeline", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/providers/iac/pulumi", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/providers/cloud/cloudflare", to: "packages/internal/core/kernel" },
+	{
+		from: "packages/internal/testing/conformance",
+		to: "packages/internal/runtime/core",
+	},
+	{
+		from: "packages/internal/training/pipeline",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/providers/iac/pulumi",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/providers/cloud/cloudflare",
+		to: "packages/internal/core/kernel",
+	},
 	// @hobo/hobo — the composition root (apps, L3). It composes the L3 sdk/runtime
 	// packages and the L2 adapters; every edge is inward or same-layer, so no
 	// exception is required.
@@ -1104,12 +1234,21 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	{ from: "apps/cli", to: "packages/internal/runtime/local" },
 	{ from: "apps/cli", to: "packages/internal/providers/cloud/cloudflare" },
 	{ from: "apps/cli", to: "packages/internal/providers/iac/pulumi" },
-	{ from: "packages/internal/providers/training/agentv", to: "packages/internal/core/kernel" },
-	{ from: "packages/internal/providers/training/ax", to: "packages/internal/core/kernel" },
+	{
+		from: "packages/internal/providers/training/agentv",
+		to: "packages/internal/core/kernel",
+	},
+	{
+		from: "packages/internal/providers/training/ax",
+		to: "packages/internal/core/kernel",
+	},
 	// Accepted training/eval-provider composition edges (see ACCEPTED_ADAPTER_PACKAGE_EDGES).
 	{
 		from: "packages/internal/providers/training/agentv",
 		to: "packages/internal/training/pipeline",
 	},
-	{ from: "packages/internal/providers/training/ax", to: "packages/internal/runtime/core" },
+	{
+		from: "packages/internal/providers/training/ax",
+		to: "packages/internal/runtime/core",
+	},
 ];

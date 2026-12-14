@@ -96,7 +96,9 @@ describe("HoBo.CD on Vercel: Yard, platform and Bindle agree", () => {
 			project: CD_PLACEMENT.project,
 			rootDirectory: CD_PLACEMENT.rootDirectory,
 		});
-		expect(CD_PLACEMENT.rootDirectory).toBe("packages/internal/providers/cd/vercel");
+		expect(CD_PLACEMENT.rootDirectory).toBe(
+			"packages/internal/providers/cd/vercel",
+		);
 	});
 
 	it("joins the journal and config Yards, which hold their own rows", () => {

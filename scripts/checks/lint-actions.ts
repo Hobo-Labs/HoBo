@@ -18,7 +18,9 @@ import { workflowDocument } from "../lib/workflow-job-steps.mts";
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
 const yamlModulePath = requireFromRepo.resolve("yaml", {
-	paths: [join(lintActionsRepoRoot, "packages/internal/providers/ci/gh-actions")],
+	paths: [
+		join(lintActionsRepoRoot, "packages/internal/providers/ci/gh-actions"),
+	],
 });
 const yamlMod = await import(yamlModulePath);
 const { parseDocument, isScalar, isMap, isSeq, isPair, isNode } = yamlMod;

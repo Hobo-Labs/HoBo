@@ -2401,7 +2401,8 @@ Then("every response matches the OpenAPI description", () => {
 		resolve(
 			process.cwd(),
 			"packages",
-			"internal", "providers",
+			"internal",
+			"providers",
 			"ci",
 			"gh-actions",
 			"schema",

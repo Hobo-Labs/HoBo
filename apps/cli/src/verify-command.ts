@@ -1,6 +1,12 @@
 import type { CommandModule } from "@hobo/commands";
 import { deploymentIdFor, loadProjectManifest } from "@hobo/commands";
 import {
+	evaluateResidency,
+	parseResidencyConstraint,
+	type ResidencyConstraint,
+} from "@hobo-labs/core";
+import { evaluateResidencyPolicy } from "@hobo-labs/engine";
+import {
 	type CostQuotaInput,
 	createPermissiveDefaultPack,
 	evaluateGatekeeper,
@@ -9,12 +15,6 @@ import {
 	type ResidencyGateVerdict,
 	type ResourcePlanRef,
 } from "@hobo-labs/engine/contracts";
-import {
-	evaluateResidency,
-	parseResidencyConstraint,
-	type ResidencyConstraint,
-} from "@hobo-labs/core";
-import { evaluateResidencyPolicy } from "@hobo-labs/engine";
 import { isJsonString } from "./json.js";
 
 export interface VerifyResidencyDeps {

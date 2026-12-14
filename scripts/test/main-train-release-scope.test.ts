@@ -184,7 +184,9 @@ describe("main train release scope uses its own conservative policy", () => {
 		expect(releaseScopeBetween(f.dir, beforeMove, metadataMove).run).toBe(
 			false,
 		);
-		mkdirSync(join(f.dir, "packages/internal/core/kernel/src"), { recursive: true });
+		mkdirSync(join(f.dir, "packages/internal/core/kernel/src"), {
+			recursive: true,
+		});
 		f.git(
 			"mv",
 			".github/ISSUE_TEMPLATE/new.md",

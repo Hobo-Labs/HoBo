@@ -98,7 +98,9 @@ describe("a PR's own changes, against the base its merge commit was made on", ()
 	afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
 	it("does not build the deps image for a PR that left its inputs alone", () => {
-		const { eventBase, prHead } = mergeRef("packages/internal/ci/agent/src/agent.ts");
+		const { eventBase, prHead } = mergeRef(
+			"packages/internal/ci/agent/src/agent.ts",
+		);
 		const base = baseOf(
 			routeBase({ PR_BASE_SHA: eventBase, PR_HEAD_SHA: prHead }),
 		);
@@ -125,7 +127,9 @@ describe("a PR's own changes, against the base its merge commit was made on", ()
 	});
 
 	it("falls back to the event's base for any other merge commit at HEAD", () => {
-		const { eventBase, prHead } = mergeRef("packages/internal/ci/agent/src/agent.ts");
+		const { eventBase, prHead } = mergeRef(
+			"packages/internal/ci/agent/src/agent.ts",
+		);
 		git("checkout", "-q", "pr");
 		git("merge", "-q", "--no-ff", "--no-edit", "main");
 		const env = { PR_BASE_SHA: eventBase, PR_HEAD_SHA: prHead };

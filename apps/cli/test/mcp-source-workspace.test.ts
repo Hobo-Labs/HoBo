@@ -1,9 +1,5 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-import { describe, expect, it } from "vitest";
-import { z } from "zod";
-
 import {
 	prepareSourceWorkspace,
 	SOURCE_WORKSPACE_BUILD_ARGS,
@@ -11,6 +7,8 @@ import {
 	sourceWorkspaceRoot,
 	type WorkspaceBuild,
 } from "@hobo/mcp/source-workspace";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SOURCE_ENTRY = new URL("../src/bin/hobo-mcp.ts", import.meta.url).href;

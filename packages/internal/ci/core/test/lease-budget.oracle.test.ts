@@ -1033,7 +1033,8 @@ oracleProperty({
 	law: {
 		statement:
 			"Expiry uses the stored deadline, leaves neighboring hosts funded and records one terminal event per demand. Missing deadlines and invalid times cannot authorize expiry. Naming a revision without a matching active configuration gives a revision conflict and leaves the pending demand and journal intact.",
-		authority: "packages/internal/ci/README.md, Apply routing and budgets; Lease stores",
+		authority:
+			"packages/internal/ci/README.md, Apply routing and budgets; Lease stores",
 		limits:
 			"Unconfigured queued demand, or an account-local host and two jobs separated by one identity field.",
 	},

@@ -487,14 +487,18 @@ export function unrelatedCliInputs(
 				(ws) =>
 					graph.dirs.has(ws.dir) &&
 					ws.dependencies.some(
-						(dep) => dep.startsWith("@hobo/") && !names.has(dep),
+						(dep) =>
+							(dep.startsWith("@hobo/") || dep.startsWith("@hobo-labs/")) &&
+							!names.has(dep),
 					),
 			)
 		)
 			return false;
 		return matches.every((path) => {
 			const owner = tree.workspaces.find((w) => path.startsWith(w.dir + "/"));
-			return tree.isFile(path) && owner !== undefined && !graph.dirs.has(owner.dir);
+			return (
+				tree.isFile(path) && owner !== undefined && !graph.dirs.has(owner.dir)
+			);
 		});
 	} catch {
 		return false;

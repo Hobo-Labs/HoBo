@@ -4,8 +4,12 @@
  */
 
 import { createServer, type Server } from "node:http";
-import { discoveryEnvForDependency, readDependencyConfig } from "@hobo-labs/sdk";
 import { loadBindleDefinition, NoBindleError } from "@hobo/commands";
+import {
+	attachNamedEndpoints,
+	createInMemoryMeteringSink,
+	createMeteringBus,
+} from "@hobo/fleet-connectivity";
 import type {
 	FetchHandler,
 	HttpRequest,
@@ -14,15 +18,14 @@ import type {
 } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
 import {
-	attachNamedEndpoints,
-	createInMemoryMeteringSink,
-	createMeteringBus,
-} from "@hobo/fleet-connectivity";
-import {
 	createInProcessWasmtimeEngine,
 	createRuntimeLocalComponentHost,
 	HTTP_INCOMING_HANDLER,
 } from "@hobo-labs/platform-sdk/runtimes/local";
+import {
+	discoveryEnvForDependency,
+	readDependencyConfig,
+} from "@hobo-labs/sdk";
 import {
 	type BareMetalServeResult,
 	type ComponentEndpoint,

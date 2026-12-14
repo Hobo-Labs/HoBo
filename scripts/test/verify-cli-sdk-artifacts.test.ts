@@ -59,13 +59,20 @@ test("rejects archive asset bytes that differ from the source", async () => {
 		const stage = join(root, "stage");
 		for (const name of ["patterns", "atoms", "vocabulary"])
 			await mkdir(join(source, name), { recursive: true });
-		await mkdir(join(packageDir, "dist/packages/internal/core/patterns/patterns"), {
-			recursive: true,
-		});
+		await mkdir(
+			join(packageDir, "dist/packages/internal/core/patterns/patterns"),
+			{
+				recursive: true,
+			},
+		);
 		await mkdir(stage);
 		await writeFile(join(source, "patterns", "data.txt"), "original");
 		await writeFile(
-			join(packageDir, "dist/packages/internal/core/patterns/patterns", "data.txt"),
+			join(
+				packageDir,
+				"dist/packages/internal/core/patterns/patterns",
+				"data.txt",
+			),
 			"tampered",
 		);
 		await writeFile(
@@ -467,7 +474,9 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 					license: hash("license"),
 				},
 			},
-			sourceHashes: { "packages/internal/core/commands/input.ts": hash("input") },
+			sourceHashes: {
+				"packages/internal/core/commands/input.ts": hash("input"),
+			},
 			declarationPackages: {
 				"@hobo/bindles": {
 					path: "packages/internal/core/commands",

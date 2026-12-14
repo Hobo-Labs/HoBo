@@ -22,7 +22,8 @@ import {
 const nowMs = Date.UTC(2026, 9, 26, 12);
 const timestamp = (offset: number) => new Date(nowMs + offset).toISOString();
 const now = timestamp(0);
-const ciReadme = "packages/internal/ci/README.md, Routing and Apply routing and budgets";
+const ciReadme =
+	"packages/internal/ci/README.md, Routing and Apply routing and budgets";
 
 function offer(
 	id: string,

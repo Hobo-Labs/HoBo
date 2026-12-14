@@ -74,7 +74,11 @@ function repository(): string {
 		"packages/internal/fleet/core/data-models/fleet.proto",
 		'syntax = "proto3";\n',
 	);
-	put(dir, "packages/internal/fleet/core/src/index.ts", "export const a = 1;\n");
+	put(
+		dir,
+		"packages/internal/fleet/core/src/index.ts",
+		"export const a = 1;\n",
+	);
 	git(dir, "add", "-A");
 	git(
 		dir,
@@ -261,7 +265,9 @@ describe("fleet:outcome", () => {
 		const exec = runner(passing);
 		const result = runOutcome(spec("O13"), {
 			root: root(
-				new Map([["packages/internal/fleet/core/test/audit/chain.test.ts", ""]]),
+				new Map([
+					["packages/internal/fleet/core/test/audit/chain.test.ts", ""],
+				]),
 			),
 			fallbacks: [],
 			exec,
@@ -292,7 +298,10 @@ describe("fleet:outcome", () => {
 	it("fails on a nonzero exit and runs nothing after it", () => {
 		const dir = root(
 			new Map([
-				["packages/internal/fleet/authority/test/status/status-feed.test.ts", ""],
+				[
+					"packages/internal/fleet/authority/test/status/status-feed.test.ts",
+					"",
+				],
 			]),
 		);
 		const exec = runner(passing, new Map([["pnpm run fleet:soak", 1]]));
@@ -315,7 +324,10 @@ describe("fleet:outcome", () => {
 		};
 		const files = (figures: Readonly<Record<string, number>>) =>
 			new Map([
-				["packages/internal/fleet/authority/test/status/status-feed.test.ts", ""],
+				[
+					"packages/internal/fleet/authority/test/status/status-feed.test.ts",
+					"",
+				],
 				["fleet-soak.json", JSON.stringify(figures)],
 			]);
 		const met = runOutcome(spec("O20"), {
@@ -346,7 +358,10 @@ describe("fleet:outcome", () => {
 		const unwritten = runOutcome(spec("O20"), {
 			root: root(
 				new Map([
-					["packages/internal/fleet/authority/test/status/status-feed.test.ts", ""],
+					[
+						"packages/internal/fleet/authority/test/status/status-feed.test.ts",
+						"",
+					],
 				]),
 			),
 			fallbacks: [],
@@ -423,7 +438,10 @@ describe("fleet:outcome", () => {
 			namedFiles(
 				"pnpm exec vitest run packages/internal/fleet/core/test/assignment packages/x/y.test.ts",
 			),
-		).toEqual(["packages/internal/fleet/core/test/assignment", "packages/x/y.test.ts"]);
+		).toEqual([
+			"packages/internal/fleet/core/test/assignment",
+			"packages/x/y.test.ts",
+		]);
 		expect(
 			namedFiles(
 				"pnpm run test:behavior -- test/features/fleet/enroll-and-run.feature",

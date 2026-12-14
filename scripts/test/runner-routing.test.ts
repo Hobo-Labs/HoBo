@@ -36,7 +36,8 @@ import {
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const FIXTURES = "packages/internal/providers/ci/gh-actions/data-models/fixtures";
+const FIXTURES =
+	"packages/internal/providers/ci/gh-actions/data-models/fixtures";
 const fixtureNames = (kind: "valid" | "invalid", prefix: string) =>
 	readdirSync(new URL(`../../${FIXTURES}/${kind}`, import.meta.url))
 		.filter((name) => name.startsWith(prefix))

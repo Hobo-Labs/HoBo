@@ -480,7 +480,8 @@ describe("Actions runner policy", () => {
 			lintFixture(
 				[
 					"packages",
-					"internal", "providers",
+					"internal",
+					"providers",
 					"ci",
 					"gh-actions",
 					"templates",

@@ -36,7 +36,9 @@ describe("checkDomainBoundaries", () => {
 				file.startsWith("packages/internal/providers/iac/alchemy/src/host/ci/"),
 			),
 		);
-		assert.ok(report.checkedModels.includes("packages/internal/providers/iac/alchemy"));
+		assert.ok(
+			report.checkedModels.includes("packages/internal/providers/iac/alchemy"),
+		);
 		for (const model of ["ci", "cd", "broker", "stations"]) {
 			assert.ok(
 				report.checkedFiles.some((file) =>

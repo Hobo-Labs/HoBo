@@ -10,11 +10,15 @@ function read(relativePath: string): string {
 	return readFileSync(`${REPO_ROOT}${relativePath}`, "utf8");
 }
 
-const REQUIREMENT = read("packages/internal/manifest/capability/src/requirement.ts");
+const REQUIREMENT = read(
+	"packages/internal/manifest/capability/src/requirement.ts",
+);
 const CANDIDATE = read("packages/internal/manifest/request/src/candidate.ts");
 const SELECTION = read("packages/internal/manifest/profiles/src/selection.ts");
 const PLAN_TYPES = read("packages/internal/manifest/plan/src/index.ts");
-const PLACEMENT = read("packages/internal/core/control-plane/src/planner/placement.ts");
+const PLACEMENT = read(
+	"packages/internal/core/control-plane/src/planner/placement.ts",
+);
 const OWN_SOURCE = read("packages/internal/manifest/declaration/src/index.ts");
 
 describe("ResourceIntent against the capability requirement", () => {

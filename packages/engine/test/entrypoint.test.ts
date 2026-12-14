@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
+import * as implementation from "@hobo/policy";
 import { expect, it } from "vitest";
 import * as api from "../index.js";
-import * as implementation from "@hobo/policy";
 
 it("exposes the contracted entry point without duplicating its implementation", () => {
 	const pact = JSON.parse(
@@ -12,6 +12,9 @@ it("exposes the contracted entry point without duplicating its implementation", 
 	);
 	const { package_name, symbol } = pact.interactions[0].response.body;
 	expect(package_name).toBe("@hobo-labs/engine");
-	expect(Reflect.get(api, symbol)).toBeTypeOf("function");
-	expect(Reflect.get(api, symbol)).toBe(Reflect.get(implementation, symbol));
+	expect(symbol).toBe("evaluateAgentGuardrail");
+	expect(api.evaluateAgentGuardrail).toBeTypeOf("function");
+	expect(api.evaluateAgentGuardrail).toBe(
+		implementation.evaluateAgentGuardrail,
+	);
 });

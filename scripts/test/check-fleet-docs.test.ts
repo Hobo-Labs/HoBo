@@ -63,7 +63,8 @@ describe("checkFleetDocs", () => {
 			{
 				kind: "event",
 				subject: "fleet.TokenRevoked",
-				detail: "fleet.TokenRevoked is not in packages/internal/fleet/core/README.md",
+				detail:
+					"fleet.TokenRevoked is not in packages/internal/fleet/core/README.md",
 			},
 		]);
 	});

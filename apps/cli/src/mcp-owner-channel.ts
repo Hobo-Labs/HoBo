@@ -9,7 +9,6 @@ import {
 	type OwnerChannel,
 	type OwnerJobs,
 } from "@hobo/ci";
-import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import {
 	createSecretCaptureApp,
 	linkField,
@@ -20,6 +19,7 @@ import {
 } from "@hobo/mcp";
 import { AGENT37_API_KEY_REF } from "@hobo/runners-agent37";
 import type { SettingsStore } from "@hobo/ui-connect";
+import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 
 import { z } from "zod";
 

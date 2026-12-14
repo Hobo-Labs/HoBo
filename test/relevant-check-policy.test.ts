@@ -80,7 +80,10 @@ function isScriptsLane(check: Check) {
 }
 
 test("pr_gate_validation leaves workspace and scripts lanes to dedicated jobs; pr_gate_plan runs none", () => {
-	const files = ["packages/internal/ci/core/src/index.ts", "scripts/example.ts"];
+	const files = [
+		"packages/internal/ci/core/src/index.ts",
+		"scripts/example.ts",
+	];
 	const normal = plan(files);
 	const external = plan(files, { workspaceTestsCoveredExternally: true });
 	assert.ok(normal.checks.some(isSelectedTests));
@@ -468,7 +471,10 @@ test("package tests are delegated to import-graph test selection", () => {
 test("a workspace's Vitest config change runs that workspace's tests", () => {
 	const result = plan(["packages/internal/cd/core/vitest.config.ts"]);
 
-	assert.equal(selectsWorkspaceTests(result, "packages/internal/cd/core"), true);
+	assert.equal(
+		selectsWorkspaceTests(result, "packages/internal/cd/core"),
+		true,
+	);
 });
 
 test("case-collision helper reports tracked paths that differ only by case", () => {
@@ -524,14 +530,20 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 });
 
 test("production package source changes select architecture guard and workspace tests", () => {
-	const { checks, workspaces } = plan(["packages/internal/core/kernel/src/index.ts"], {
-		workspacePackageExists: () => true,
-	});
+	const { checks, workspaces } = plan(
+		["packages/internal/core/kernel/src/index.ts"],
+		{
+			workspacePackageExists: () => true,
+		},
+	);
 
 	assert.deepEqual(workspaces, ["packages/internal/core/kernel"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
 	assert.equal(
-		selectsWorkspaceTests({ checks, workspaces }, "packages/internal/core/kernel"),
+		selectsWorkspaceTests(
+			{ checks, workspaces },
+			"packages/internal/core/kernel",
+		),
 		true,
 	);
 });
@@ -617,7 +629,10 @@ test("production package schema changes select workspace tests instead of root s
 		false,
 	);
 	assert.equal(
-		selectsWorkspaceTests({ checks, workspaces }, "packages/internal/core/kernel"),
+		selectsWorkspaceTests(
+			{ checks, workspaces },
+			"packages/internal/core/kernel",
+		),
 		true,
 	);
 });
@@ -1129,7 +1144,9 @@ test("a state-machine relevance input selects the scope tests", () => {
 
 test("unrelated changes do not select the stdin reader tests", () => {
 	assert.ok(
-		!plan(["packages/internal/core/kernel/src/index.ts"]).checks.some(isReadStdinTest),
+		!plan(["packages/internal/core/kernel/src/index.ts"]).checks.some(
+			isReadStdinTest,
+		),
 	);
 });
 

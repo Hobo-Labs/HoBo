@@ -1736,7 +1736,10 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/mcp-store-choice-visual.test.ts",
 		],
 	],
-	["packages/internal/providers/data/wasm-sqlite", ["test/opfs.browser.test.ts"]],
+	[
+		"packages/internal/providers/data/wasm-sqlite",
+		["test/opfs.browser.test.ts"],
+	],
 ]);
 
 export function workspaceTestsNeedChromium(plan: TestPlan): boolean {

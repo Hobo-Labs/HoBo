@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { TrustedVault } from "@hobo-labs/core";
 import {
 	type CeremonySetting,
 	type ConfigField,
@@ -14,6 +13,7 @@ import {
 	type SecretHolder,
 	type SettingsStore,
 } from "@hobo/ui-connect";
+import type { TrustedVault } from "@hobo-labs/core";
 import { z } from "zod";
 
 import {

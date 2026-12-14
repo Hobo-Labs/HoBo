@@ -6,14 +6,16 @@ import { REPO_ROOT } from "./support/temp-workspace.js";
 const CORE_DATA_MODELS = join(
 	REPO_ROOT,
 	"packages",
-	"internal", "core",
+	"internal",
+	"core",
 	"kernel",
 	"data-models",
 );
 const RUNTIME_LOCAL_DATA_MODELS = join(
 	REPO_ROOT,
 	"packages",
-	"internal", "runtime",
+	"internal",
+	"runtime",
 	"local",
 	"data-models",
 );

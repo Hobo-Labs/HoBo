@@ -15,12 +15,6 @@ import {
 } from "@bufbuild/protobuf";
 import { createGithubActionsWorkRunner } from "@hobo/ci-gh-actions";
 import {
-	type EventEnvelope,
-	type OverlayNetwork,
-	parseEventEnvelope,
-	parseTenantId,
-} from "@hobo-labs/core";
-import {
 	createEgressProxyFactory,
 	createExternalSignerKeyStore,
 	createFileKeyStore,
@@ -92,6 +86,12 @@ import {
 } from "@hobo/fleet-nats";
 import { createP2pTransport } from "@hobo/fleet-p2p";
 import type { SecretsPort } from "@hobo/identity-core";
+import {
+	type EventEnvelope,
+	type OverlayNetwork,
+	parseEventEnvelope,
+	parseTenantId,
+} from "@hobo-labs/core";
 import type {
 	FleetClientAuth,
 	FleetCommandDeps,

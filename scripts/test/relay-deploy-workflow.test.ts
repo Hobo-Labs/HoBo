@@ -85,7 +85,8 @@ describe("the relay's inputs", () => {
 				join(
 					root,
 					"packages",
-					"internal", "providers",
+					"internal",
+					"providers",
 					"ci",
 					"vercel",
 					"deploy",

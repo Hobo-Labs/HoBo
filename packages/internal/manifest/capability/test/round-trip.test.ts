@@ -112,7 +112,9 @@ const PACT_INVENTORY = JSON.parse(
 ) as { consumedBy: readonly { pact: string }[] };
 
 const FIXTURES: readonly Fixture[] = [
-	...fixturesFromJsonl("packages/internal/manifest/profiles/test/selection.cases.jsonl"),
+	...fixturesFromJsonl(
+		"packages/internal/manifest/profiles/test/selection.cases.jsonl",
+	),
 	...fixturesFromJsonl(
 		"packages/internal/core/control-plane/test/profile-matching.cases.jsonl",
 	),

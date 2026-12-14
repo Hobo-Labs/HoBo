@@ -16,14 +16,20 @@ describe("@hobo/bindles-wasp", () => {
 		const definition = bindle((b) => {
 			const db = b.container({ image: "postgres:16-alpine" });
 			const web = b
-				.web(waspApp("packages/internal/providers/bindles/wasp/test/fixtures/project"))
+				.web(
+					waspApp(
+						"packages/internal/providers/bindles/wasp/test/fixtures/project",
+					),
+				)
 				.dependsOn(db);
 			return { db, web };
 		});
 		const root = waspRootFromAnnotations(
 			must(definition.resources.web, "definition.resources.web").annotations,
 		);
-		expect(root).toBe("packages/internal/providers/bindles/wasp/test/fixtures/project");
+		expect(root).toBe(
+			"packages/internal/providers/bindles/wasp/test/fixtures/project",
+		);
 		expect(
 			definition.resources.web?.annotations.some(isWaspWebAppAnnotation),
 		).toBe(true);

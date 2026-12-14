@@ -359,6 +359,16 @@ describe("affected release OCI images", () => {
 				}),
 			),
 		).toThrow("is not a pnpm-lock.yaml importer");
+		for (const name of ["@hobo-labs/cli", "@other/sdk", "@hobo-labs/unknown"]) {
+			expect(() =>
+				imageInputs(
+					tree({
+						...head,
+						"scripts/release/sdk-package-list.mts": `export const SDK_PACKAGES = ["${name}"] as const;`,
+					}),
+				),
+			).toThrow("invalid or duplicate SDK package");
+		}
 	});
 
 	it("invalidates the SDK image when a packaging transform changes", () => {
@@ -390,7 +400,9 @@ describe("affected release OCI images", () => {
 
 	it("ignores package files that are not Turbo build inputs", () => {
 		expect(
-			affected({ "packages/internal/core/kernel/test/index.test.ts": "it(1);\n" }),
+			affected({
+				"packages/internal/core/kernel/test/index.test.ts": "it(1);\n",
+			}),
 		).toEqual([]);
 		expect(
 			affected({ "packages/internal/core/kernel/README.md": "# changed\n" }),

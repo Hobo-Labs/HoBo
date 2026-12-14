@@ -183,7 +183,8 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			path.join(
 				REPO,
 				"packages",
-				"internal", "providers",
+				"internal",
+				"providers",
 				"cd",
 				"vercel",
 				"deploy",

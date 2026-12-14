@@ -28,7 +28,8 @@ import { REPO_ROOT, readRepoFile } from "./fixtures.js";
 const GOLDEN_DIR = join(
 	REPO_ROOT,
 	"packages",
-	"internal", "manifest",
+	"internal",
+	"manifest",
 	"recipes",
 	"test",
 	"golden",

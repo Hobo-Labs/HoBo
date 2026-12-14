@@ -890,7 +890,10 @@ describe("workspace inputs excluded from exported builds", () => {
 		const tree = extend(
 			{
 				...fixture,
-				laneGlobs: ["packages/internal/providers/runtime/*", "packages/internal/providers/iac/*"],
+				laneGlobs: [
+					"packages/internal/providers/runtime/*",
+					"packages/internal/providers/iac/*",
+				],
 				workspaces: [
 					{ dir: rivet, name: "@t/rivet", dependencies: [] },
 					{ dir: alchemy, name: "@t/alchemy", dependencies: ["@t/rivet"] },
@@ -2933,7 +2936,9 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("keeps generated runtime fixtures without running unrelated CLI tests", () => {
 		const dir = "packages/internal/core/commands";
-		const selected = plan("packages/internal/runtime/core/src/notification-wit-host.ts");
+		const selected = plan(
+			"packages/internal/runtime/core/src/notification-wit-host.ts",
+		);
 		const files = selected.subsets["packages/internal/core/codegen"];
 		assert.ok(files?.includes("test/codegen-app-compilation.test.ts"));
 		assert.ok(files?.includes("test/generated-runtime-execution.test.ts"));
@@ -2945,7 +2950,9 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			),
 		);
 		assert.ok(!selected.subsets[dir]?.includes("test/shell.test.ts"));
-		assert.ok(plan("packages/internal/core/kernel/src/index.ts").full.includes(dir));
+		assert.ok(
+			plan("packages/internal/core/kernel/src/index.ts").full.includes(dir),
+		);
 	});
 
 	it("traces live Rivet fixtures separately from provider registration and unrelated hosts", () => {
@@ -3104,12 +3111,21 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 		["packages/internal/core/commands", "test/shell.test.ts"],
 		["packages/internal/core/codegen", "test/codegen-tree-safety.test.ts"],
-		["packages/internal/core/app-build", "test/build-real-componentize.test.ts"],
+		[
+			"packages/internal/core/app-build",
+			"test/build-real-componentize.test.ts",
+		],
 		["tools/control-plane-integration", "test/desired-state.test.ts"],
 		["tools/provider-conformance", "test/chaos-resolver.test.ts"],
 		["tools/provider-planning", "test/sdk-kv-planning.test.ts"],
-		["packages/internal/core/deployment-client", "test/hosting-custody.oracle.test.ts"],
-		["packages/internal/core/deployment-client", "test/session.contract.test.ts"],
+		[
+			"packages/internal/core/deployment-client",
+			"test/hosting-custody.oracle.test.ts",
+		],
+		[
+			"packages/internal/core/deployment-client",
+			"test/session.contract.test.ts",
+		],
 	] as const)
 		it(`limits a private test edit to ${owner}/${file}`, () => {
 			const result = plan(`${owner}/${file}`);
@@ -3189,7 +3205,8 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
-		const leaf = "packages/internal/core/kernel/src/_generated/actor_host_port_pb.ts";
+		const leaf =
+			"packages/internal/core/kernel/src/_generated/actor_host_port_pb.ts";
 		const repo = repoTree();
 		assert.ok(
 			repo.files.has(leaf),

@@ -8,7 +8,9 @@ const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (relative: string): string =>
 	readFileSync(`${REPO_ROOT}${relative}`, "utf8");
 
-const PLAN_TYPES = read("packages/internal/core/control-plane/src/plan-types.ts");
+const PLAN_TYPES = read(
+	"packages/internal/core/control-plane/src/plan-types.ts",
+);
 const MANIFEST_PLAN = read("packages/internal/manifest/plan/src/index.ts");
 
 describe("ResourceIntent moved and is re-exported", () => {

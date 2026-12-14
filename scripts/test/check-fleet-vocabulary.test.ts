@@ -256,8 +256,14 @@ describe("fleet:vocabulary allowlist", () => {
 			{ rule: 2, path: "packages/internal/fleet/p2p/**" },
 			{ rule: 3, path: "packages/internal/fleet/core/src/**" },
 			{ rule: 4, path: "packages/internal/fleet/core/data-models/**" },
-			{ rule: 9, path: "packages/internal/ci/core/src/_generated/cue/ci/types.ts" },
-			{ rule: 9, path: "packages/internal/ci/core/src/_generated/cue/ci/validate.ts" },
+			{
+				rule: 9,
+				path: "packages/internal/ci/core/src/_generated/cue/ci/types.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/ci/core/src/_generated/cue/ci/validate.ts",
+			},
 			{ rule: 9, path: "packages/internal/economics/backend-routing/src/**" },
 			{ rule: 9, path: "packages/internal/data/postgres/src/fleet/**" },
 			{
@@ -265,7 +271,10 @@ describe("fleet:vocabulary allowlist", () => {
 				path: "packages/internal/providers/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
 			},
 			{ rule: 9, path: "apps/cli/src/ci-fleet-caches.ts" },
-			{ rule: 9, path: "packages/internal/providers/iac/alchemy/src/cluster/index.ts" },
+			{
+				rule: 9,
+				path: "packages/internal/providers/iac/alchemy/src/cluster/index.ts",
+			},
 			{ rule: 9, path: "apps/cli/src/fleet-command.ts" },
 			{ rule: 9, path: "scripts/ci/route-runner.mts" },
 			{
@@ -287,11 +296,14 @@ describe("matchesGlob", () => {
 			true,
 		);
 		expect(matchesGlob("packages/c.proto", "packages/**/*.proto")).toBe(true);
-		expect(matchesGlob("packages/internal/fleet/nats/x", "packages/internal/fleet/**")).toBe(
-			true,
-		);
-		expect(matchesGlob("packages/fleet-nats/x", "packages/internal/fleet/**")).toBe(
-			false,
-		);
+		expect(
+			matchesGlob(
+				"packages/internal/fleet/nats/x",
+				"packages/internal/fleet/**",
+			),
+		).toBe(true);
+		expect(
+			matchesGlob("packages/fleet-nats/x", "packages/internal/fleet/**"),
+		).toBe(false);
 	});
 });

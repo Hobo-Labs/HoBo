@@ -127,7 +127,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O3",
 		outcome: "Per-device isolation on the bus",
 		checks: [
-			vitest("packages/internal/fleet/nats/test/permissions.integration.test.ts"),
+			vitest(
+				"packages/internal/fleet/nats/test/permissions.integration.test.ts",
+			),
 		],
 		threshold:
 			"For each template, 100% of probed subjects outside it are refused; a connection without TLS is refused",
@@ -139,7 +141,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O4",
 		outcome: "Claims are first-writer-wins at the server",
-		checks: [vitest("packages/internal/fleet/nats/test/claims.integration.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/nats/test/claims.integration.test.ts"),
+		],
 		threshold:
 			"8 connections race 500 claims: exactly one holder each; a second publish, a delete, a purge and a rollup from an executor are refused",
 		fallbackThreshold:
@@ -166,7 +170,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O6",
 		outcome: "Clone detection without false locks",
-		checks: [vitest("packages/internal/fleet/core/test/membership/generation.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/core/test/membership/generation.test.ts"),
+		],
 		threshold:
 			"Locked on the second divergent refresh; 1,000 randomised lost-response retries: zero locks",
 		assumptions: [],
@@ -175,7 +181,11 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O7",
 		outcome: "Nothing unsigned or altered is trusted",
-		checks: [vitest("packages/internal/fleet/core/test/keys/envelope.property.test.ts")],
+		checks: [
+			vitest(
+				"packages/internal/fleet/core/test/keys/envelope.property.test.ts",
+			),
+		],
 		threshold:
 			"Any single-bit change, wrong context or unlisted key is rejected, 10,000 cases per envelope kind",
 		assumptions: [],
@@ -193,7 +203,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O9",
 		outcome: "The trust class cannot be raised by a dispatcher",
-		checks: [vitest("packages/internal/fleet/core/test/work/trust-class.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/core/test/work/trust-class.test.ts"),
+		],
 		threshold:
 			"Every cell of the sandbox-tier table for every device class; a mislabelled fork job is stopped by the fence before a step runs",
 		assumptions: [],
@@ -203,7 +215,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O10",
 		outcome: "Sandboxes hold",
 		checks: [
-			vitest("packages/internal/fleet/agent/test/sandbox/isolation.integration.test.ts"),
+			vitest(
+				"packages/internal/fleet/agent/test/sandbox/isolation.integration.test.ts",
+			),
 		],
 		threshold:
 			"An S1 driver is present; for each driver every isolation property of the probe holds",
@@ -216,7 +230,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O11",
 		outcome: "The journal store is correct",
 		checks: [
-			vitest("packages/internal/fleet/nats/test/journal/journal.integration.test.ts"),
+			vitest(
+				"packages/internal/fleet/nats/test/journal/journal.integration.test.ts",
+			),
 		],
 		threshold: "All assertions of both suites pass",
 		fallbackThreshold:
@@ -311,7 +327,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O18",
 		outcome: "Backup and restore work",
 		checks: [
-			vitest("packages/internal/fleet/authority/test/ops/restore.integration.test.ts"),
+			vitest(
+				"packages/internal/fleet/authority/test/ops/restore.integration.test.ts",
+			),
 		],
 		threshold:
 			"After restore: every pre-backup member is ACTIVE, every pre-restore credential is refused, the audit chain verifies",
@@ -338,7 +356,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "Service levels are measurable and the latency ones are met",
 		checks: [
 			"pnpm run fleet:soak",
-			vitest("packages/internal/fleet/authority/test/status/status-feed.test.ts"),
+			vitest(
+				"packages/internal/fleet/authority/test/status/status-feed.test.ts",
+			),
 		],
 		threshold:
 			"duration_s >= 600; callout_p99_ms < 300; first_claim_p95_ms < 2000; events_recorded = events_expected; recovery_s < 60; new_connection_failures = 0; availability_recorded = availability_expected; the status-feed test passes",
@@ -544,7 +564,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O37",
 		outcome: "The authority's token key is shared and rotates",
-		checks: [vitest("packages/internal/identity/core/test/secret-store-kms.test.ts")],
+		checks: [
+			vitest("packages/internal/identity/core/test/secret-store-kms.test.ts"),
+		],
 		threshold:
 			"Two issuers over one secret store verify each other's tokens; the key is created once; the previous key stays until its tokens expire",
 		assumptions: [],
@@ -565,7 +587,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O39",
 		outcome: "The conformance suites catch broken adapters",
-		checks: [vitest("packages/internal/fleet/core/test/testing/suites.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/core/test/testing/suites.test.ts"),
+		],
 		threshold:
 			"The in-memory doubles pass their suites; each deliberately broken double fails exactly its assertion",
 		assumptions: [],
@@ -574,7 +598,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O40",
 		outcome: "Fleet commands refuse what they must",
-		checks: [vitest("packages/internal/fleet/core/test/fleets/commands.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/core/test/fleets/commands.test.ts"),
+		],
 		threshold:
 			"One case per refusal of defineFleet, grantSession, submitWork and fleetVerdict; a submission is published once under retry",
 		assumptions: [],
@@ -583,7 +609,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O41",
 		outcome: "Local mode needs nothing else",
-		checks: [vitest("packages/internal/fleet/core/test/local/local-fleet.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/core/test/local/local-fleet.test.ts"),
+		],
 		threshold:
 			"Declared members and fleet are ACTIVE; stable member ids; nothing signed; no socket, fetch or file write outside the temporary directory",
 		assumptions: [],
@@ -624,7 +652,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 	{
 		id: "O44",
 		outcome: "An order runs only when every acceptance rule holds",
-		checks: [vitest("packages/internal/fleet/core/test/work/order-acceptance.test.ts")],
+		checks: [
+			vitest("packages/internal/fleet/core/test/work/order-acceptance.test.ts"),
+		],
 		threshold:
 			"One refusing case per order acceptance rule, including disallowed repositories, refs, workflow digests and regions",
 		assumptions: [],

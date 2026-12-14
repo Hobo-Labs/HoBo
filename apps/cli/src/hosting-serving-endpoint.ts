@@ -1,4 +1,7 @@
-import type { ResourceLifecycleObservation, RoutingPlan } from "@hobo-labs/core";
+import type {
+	ResourceLifecycleObservation,
+	RoutingPlan,
+} from "@hobo-labs/core";
 import { encodesPathSeparator } from "@hobo-labs/core";
 
 function endpoint(value: string, allowInsecureLoopback: boolean) {

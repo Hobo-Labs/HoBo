@@ -516,7 +516,11 @@ async function verifyArchiveBytes(
 		"@hobo-labs/sdk"
 	)
 		for (const assetRoot of ["patterns", "atoms", "vocabulary"]) {
-			const source = join(workspace, "packages/internal/core/patterns", assetRoot);
+			const source = join(
+				workspace,
+				"packages/internal/core/patterns",
+				assetRoot,
+			);
 			for (const name of await filesUnder(source))
 				expected.push(join(assetRoot, name));
 		}

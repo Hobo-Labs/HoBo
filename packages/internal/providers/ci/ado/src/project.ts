@@ -45,7 +45,10 @@ export function parseAdoProject(json: string): ParsedAdoProject {
 			throw new Error("HoBo CI metadata cannot be rebound");
 	}
 	if (!project.runnerArgv.length)
-		project.runnerArgv = ["node", "packages/internal/providers/ci/ado/dist/cli.js"];
+		project.runnerArgv = [
+			"node",
+			"packages/internal/providers/ci/ado/dist/cli.js",
+		];
 	if (!project.bootstrapArgv.length)
 		project.bootstrapArgv = [
 			"bash",

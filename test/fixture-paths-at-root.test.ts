@@ -112,14 +112,15 @@ const ALLOWANCES = {
 		literals: { "/nowhere": 2 },
 		why: "the toolchain probe fails first, so componentize rejects without opening sourceRoot (src/real-componentize.ts:137-142)",
 	},
-	"packages/internal/providers/runtime/connectivity/test/config-and-portless.test.ts": {
-		literals: {
-			"/nonexistent/from/env": 1,
-			"/nonexistent/explicit/portless": 1,
-			"/nonexistent/x": 1,
+	"packages/internal/providers/runtime/connectivity/test/config-and-portless.test.ts":
+		{
+			literals: {
+				"/nonexistent/from/env": 1,
+				"/nonexistent/explicit/portless": 1,
+				"/nonexistent/x": 1,
+			},
+			why: "binary paths the probe skips on existsSync or hands to a stub runVersion (src/local/portless.ts:58)",
 		},
-		why: "binary paths the probe skips on existsSync or hands to a stub runVersion (src/local/portless.ts:58)",
-	},
 	"apps/cli/test/claim-ceremony-verbs.test.ts": {
 		literals: { "/nonexistent/elsewhere": 1 },
 		why: "a decoy HOBO_HOME that is compared, never opened: ceremony() passes flags.home (test :150), so claim-ceremony.ts:71-72 takes it and defaultHoboHome(env) at :73 does not run",
@@ -144,14 +145,16 @@ const ALLOWANCES = {
 		literals: { "/nonexistent/kubectl": 2 },
 		why: "an executable handed to execFileSync, which must fail to launch (src/kubectl-cluster.ts:72)",
 	},
-	"packages/internal/providers/iac/pulumi/test/pulumi-automation-api-engine.test.ts": {
-		literals: { "/nonexistent": 1 },
-		why: "a PATH value so the engine binary cannot be found; the engine reports PULUMI_CLI_MISSING (src/pulumi-automation-api-engine.ts:175)",
-	},
-	"packages/internal/providers/iac/terraform/test/terraform-cli-engine.test.ts": {
-		literals: { "/nonexistent/hcl-binary": 1 },
-		why: "an executable handed to execFileSync, which must fail to launch (src/terraform-cli-engine.ts:287)",
-	},
+	"packages/internal/providers/iac/pulumi/test/pulumi-automation-api-engine.test.ts":
+		{
+			literals: { "/nonexistent": 1 },
+			why: "a PATH value so the engine binary cannot be found; the engine reports PULUMI_CLI_MISSING (src/pulumi-automation-api-engine.ts:175)",
+		},
+	"packages/internal/providers/iac/terraform/test/terraform-cli-engine.test.ts":
+		{
+			literals: { "/nonexistent/hcl-binary": 1 },
+			why: "an executable handed to execFileSync, which must fail to launch (src/terraform-cli-engine.ts:287)",
+		},
 	"packages/internal/core/management/test/projections.test.ts": {
 		literals: { "/nowhere": 1 },
 		why: "projections.ts never reads ctx.hoboHome; resolveDefaultStationId reaches it only to existsSync and read profile.json (src/context.ts:66-71, 198-205), and the write paths (context.ts:171-181, station-ops.ts:57) are not imported by the test",
@@ -184,10 +187,11 @@ const ALLOWANCES = {
 		literals: { "/nowhere": 1 },
 		why: "a PATH entry reduced by trustedPath against the in-memory memoryTrust nodes (src/child-env.ts:157, src/trust.ts:201); no real filesystem is touched",
 	},
-	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts": {
-		literals: { "/nonexistent/run-ca.pem": 1 },
-		why: "an SSL_CERT_FILE value the fake tool only assigns into the spawned child's env (test/fixtures/fake-opensesame.mts:124); nothing opens or creates it",
-	},
+	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts":
+		{
+			literals: { "/nonexistent/run-ca.pem": 1 },
+			why: "an SSL_CERT_FILE value the fake tool only assigns into the spawned child's env (test/fixtures/fake-opensesame.mts:124); nothing opens or creates it",
+		},
 	"packages/internal/providers/secrets/opensesame/test/launch.test.ts": {
 		literals: { "/nowhere/parse.mjs": 1 },
 		why: "an OPENSESAME_ENV_PARSE bridge path checkBridge refuses through the trust probe before anything starts (src/bridge.ts:51-66)",

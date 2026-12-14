@@ -39,7 +39,9 @@ describe("impact-classifier inert rules", () => {
 			code("export const a = 1;\n", "// c\nexport const a = 1;\n"),
 			false,
 		);
-		assert.deepEqual(result.meaningfulPaths, ["packages/internal/core/kernel/src/a.ts"]);
+		assert.deepEqual(result.meaningfulPaths, [
+			"packages/internal/core/kernel/src/a.ts",
+		]);
 		assert.equal(result.tokenizer, false);
 	});
 
@@ -95,7 +97,9 @@ describe("impact-classifier inert rules", () => {
 				"export function f() {\n return 1;\n}\n",
 			),
 		);
-		assert.deepEqual(result.meaningfulPaths, ["packages/internal/core/kernel/src/a.ts"]);
+		assert.deepEqual(result.meaningfulPaths, [
+			"packages/internal/core/kernel/src/a.ts",
+		]);
 	});
 
 	it("keeps renames, quote-style changes and unparsable heads meaningful", () => {
@@ -266,6 +270,8 @@ describe("impact-classifier shadow comparison", () => {
 			},
 		);
 		const parsed = JSON.parse(out) as { meaningfulPaths: string[] };
-		assert.deepEqual(parsed.meaningfulPaths, ["packages/internal/core/kernel/src/a.ts"]);
+		assert.deepEqual(parsed.meaningfulPaths, [
+			"packages/internal/core/kernel/src/a.ts",
+		]);
 	});
 });

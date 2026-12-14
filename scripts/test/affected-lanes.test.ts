@@ -74,7 +74,10 @@ describe("affected-lanes", () => {
 	});
 
 	it("runs everything when a changed package was deleted", () => {
-		const lanes = affectedLanes(["packages/internal/ci/gone/src/a.ts"], () => false);
+		const lanes = affectedLanes(
+			["packages/internal/ci/gone/src/a.ts"],
+			() => false,
+		);
 		assert.equal(lanes.mode, "all");
 	});
 
@@ -104,7 +107,10 @@ describe("affected-lanes", () => {
 		);
 		assert.deepEqual(lanes, {
 			mode: "filtered",
-			filters: ["--filter=./examples/hello", "--filter=./packages/internal/ci/core"],
+			filters: [
+				"--filter=./examples/hello",
+				"--filter=./packages/internal/ci/core",
+			],
 		});
 	});
 
@@ -132,7 +138,8 @@ describe("affected-lanes", () => {
 		);
 		const gone = affectedLanes(
 			["packages/internal/providers/provider-gone/src/a.ts"],
-			(path) => path !== "packages/internal/providers/provider-gone/package.json",
+			(path) =>
+				path !== "packages/internal/providers/provider-gone/package.json",
 		);
 		assert.equal(gone.mode, "all");
 	});
@@ -194,11 +201,16 @@ describe("affected-lanes", () => {
 			},
 		);
 		assert.equal(
-			affectedLanes(["packages/internal/ci/README.md"], isFile, familyLayout).mode,
+			affectedLanes(["packages/internal/ci/README.md"], isFile, familyLayout)
+				.mode,
 			"all",
 		);
 		assert.equal(
-			affectedLanes(["packages/internal/ci/gone/src/a.ts"], isFile, familyLayout).mode,
+			affectedLanes(
+				["packages/internal/ci/gone/src/a.ts"],
+				isFile,
+				familyLayout,
+			).mode,
 			"all",
 		);
 	});
@@ -246,7 +258,10 @@ describe("affected-lanes", () => {
 				["package.json", "packages/internal/core/commands/src/a.ts"],
 				files,
 			),
-			{ mode: "filtered", filters: ["--filter=./packages/internal/core/commands"] },
+			{
+				mode: "filtered",
+				filters: ["--filter=./packages/internal/core/commands"],
+			},
 		);
 	});
 
@@ -282,8 +297,14 @@ describe("affected-lanes", () => {
 			},
 		};
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/internal/core/commands/src/a.ts"], files),
-			{ mode: "filtered", filters: ["--filter=./packages/internal/core/commands"] },
+			lanesWithRoots(
+				["turbo.json", "packages/internal/core/commands/src/a.ts"],
+				files,
+			),
+			{
+				mode: "filtered",
+				filters: ["--filter=./packages/internal/core/commands"],
+			},
 		);
 	});
 
@@ -365,10 +386,16 @@ describe("affected-lanes", () => {
 			filters: ["--filter=./apps/cli"],
 		});
 		assert.deepEqual(
-			lanesWithRoots(["turbo.json", "packages/internal/core/commands/src/a.ts"], files),
+			lanesWithRoots(
+				["turbo.json", "packages/internal/core/commands/src/a.ts"],
+				files,
+			),
 			{
 				mode: "filtered",
-				filters: ["--filter=./apps/cli", "--filter=./packages/internal/core/commands"],
+				filters: [
+					"--filter=./apps/cli",
+					"--filter=./packages/internal/core/commands",
+				],
 			},
 		);
 		assert.deepEqual(
@@ -745,7 +772,11 @@ describe("main-gate scope", () => {
 				"--filter=...{./packages/internal/providers/ci/dagger}",
 				"--dry=json",
 			],
-			{ encoding: "utf8", maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] },
+			{
+				encoding: "utf8",
+				maxBuffer: 16 * 1024 * 1024,
+				stdio: ["ignore", "pipe", "ignore"],
+			},
 		);
 		const tasks = [...plan.matchAll(/"taskId":\s*"([^"]+)"/g)].map(
 			(match) => match[1],

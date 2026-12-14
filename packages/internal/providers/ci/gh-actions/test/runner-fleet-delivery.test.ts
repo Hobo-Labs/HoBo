@@ -226,7 +226,8 @@ describe("the delivery module for the runner fleet", () => {
 			{
 				name: RUNNER_FLEET_CAMP_SET,
 				selector: { labels: { "hobo.ci/runner-fleet": "true" } },
-				definedBy: "packages/internal/providers/ci/gh-actions/deploy/runner-fleet",
+				definedBy:
+					"packages/internal/providers/ci/gh-actions/deploy/runner-fleet",
 			},
 		]);
 		expect(RUNNER_FLEET_BINDLE).toBe("hobo-ci-runner-fleet");

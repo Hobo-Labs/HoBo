@@ -343,6 +343,25 @@ describe("stage-sdk-artifacts", () => {
 			expect(d.entries["."]).toBe(d.workspace);
 		}
 	});
+	it("maps each library export to a matching source directory and build output", () => {
+		for (const name of ["core", "sdk", "platform-sdk", "engine"]) {
+			const root = join(import.meta.dirname, "../../packages", name);
+			const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+			expect(pkg.name).toBe("@hobo-labs/" + name);
+			expect(pkg.private).toBe(true);
+			for (const sub of Object.keys(pkg.exports)) {
+				if (sub === "./package.json") continue;
+				const entry = join(sub, "index");
+				expect(existsSync(join(root, entry + ".ts")), name + "/" + entry).toBe(
+					true,
+				);
+				expect(pkg.exports[sub]).toEqual({
+					types: "./dist/" + entry + ".d.ts",
+					default: "./dist/" + entry + ".js",
+				});
+			}
+		}
+	});
 	it("separates framework adapters, execution runtimes, and policy implementations", () => {
 		const [core, sdk, engine, platform] = distributions;
 		expect(core.entries).not.toHaveProperty("./adapters/hono");

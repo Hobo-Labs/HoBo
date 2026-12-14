@@ -116,11 +116,20 @@ const HOBO_CD_RUNTIME_DIST = join(
 	"dist",
 	"cd-runtime.js",
 );
-const CD_DIST = join(repoRoot, "packages", "internal", "cd", "core", "dist", "index.js");
+const CD_DIST = join(
+	repoRoot,
+	"packages",
+	"internal",
+	"cd",
+	"core",
+	"dist",
+	"index.js",
+);
 const BINDLES_DIST = join(
 	repoRoot,
 	"packages",
-	"internal", "core",
+	"internal",
+	"core",
 	"bindles",
 	"dist",
 	"index.js",

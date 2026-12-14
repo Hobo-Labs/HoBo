@@ -66,7 +66,9 @@ describe("cliBundlePlan", () => {
 	it("refuses a closure without @hobo/cli", () => {
 		expect(() =>
 			cliBundlePlan(
-				dryRun([{ package: "@hobo/cd-core", directory: "packages/internal/cd/core" }]),
+				dryRun([
+					{ package: "@hobo/cd-core", directory: "packages/internal/cd/core" },
+				]),
 			),
 		).toThrow(/@hobo\/cli/u);
 	});

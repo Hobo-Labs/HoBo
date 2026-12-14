@@ -18,7 +18,11 @@ function memoryTree(files: Record<string, string>): Tree {
 		read: (path) => contents.get(path),
 		isFile: (path) => contents.has(path),
 		workspaces: [
-			{ dir: "packages/internal/core/kernel", name: "@hobo/core", dependencies: [] },
+			{
+				dir: "packages/internal/core/kernel",
+				name: "@hobo/core",
+				dependencies: [],
+			},
 			{
 				dir: "packages/internal/core/commands",
 				name: "@hobo/commands",
@@ -108,9 +112,14 @@ describe("job-scope", () => {
 		assert.equal(jobScope([recovery], entry, tree).run, true);
 		assert.equal(scope(".github/actions/deps-layer/action.yml").run, true);
 		assert.equal(
-			jobScope([recovery, "packages/internal/core/kernel/src/index.ts"], entry, tree, {
-				productOnly: true,
-			}).run,
+			jobScope(
+				[recovery, "packages/internal/core/kernel/src/index.ts"],
+				entry,
+				tree,
+				{
+					productOnly: true,
+				},
+			).run,
 			true,
 		);
 		assert.equal(scope(".github/actions/ci-trace/action.yml").run, true);
@@ -144,7 +153,8 @@ describe("job-scope", () => {
 	});
 
 	it("distinguishes the hosted publisher and its documentation from the base image", () => {
-		const runner = "packages/internal/providers/ci/gh-actions/deploy/ci-runner/";
+		const runner =
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/";
 		const providerTree = {
 			...tree,
 			workspaces: [

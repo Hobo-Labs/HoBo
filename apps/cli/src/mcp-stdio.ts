@@ -13,6 +13,7 @@ import {
 	type SecretCaptureHostSupport,
 	scopeAuthorizesCapability,
 } from "@hobo/mcp";
+import { initializeResult } from "@hobo/mcp/handshake";
 import { z } from "zod";
 import { parseCiArgs } from "./ci-command.js";
 import {
@@ -21,7 +22,6 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { initializeResult } from "@hobo/mcp/handshake";
 import {
 	type ClientRequest,
 	NO_STORE_CHOICE_SUPPORT,

@@ -250,11 +250,16 @@ describe("ci-lanes planning", () => {
 		assert.deepEqual(selected([fixture]), ["workspace-tests"]);
 		assert.deepEqual(selected([fixture], false), ids.slice(1));
 		assert.deepEqual(
-			selected([fixture, "packages/internal/providers/runtime/rivet/src/index.ts"]),
+			selected([
+				fixture,
+				"packages/internal/providers/runtime/rivet/src/index.ts",
+			]),
 			ids,
 		);
 		assert.deepEqual(
-			selected(["packages/internal/providers/runtime/rivet/test/deleted.test.ts"]),
+			selected([
+				"packages/internal/providers/runtime/rivet/test/deleted.test.ts",
+			]),
 			ids,
 		);
 		assert.deepEqual(

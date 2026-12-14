@@ -342,7 +342,8 @@ function tree(files: Record<string, string>): string {
 }
 
 describe("checkMovedTests", () => {
-	const routing = "packages/internal/economics/backend-routing/test/routing.test.ts";
+	const routing =
+		"packages/internal/economics/backend-routing/test/routing.test.ts";
 	const policy = "packages/internal/data/postgres/test/fleet-policy.test.ts";
 	const bases = new Map([
 		[routing, ROUTING_BASE],
@@ -411,7 +412,8 @@ describe("the command", () => {
 	}
 
 	it("compares against the base tag in git and exits by the result", () => {
-		const routing = "packages/internal/economics/backend-routing/test/routing.test.ts";
+		const routing =
+			"packages/internal/economics/backend-routing/test/routing.test.ts";
 		const policy = "packages/internal/data/postgres/test/fleet-policy.test.ts";
 		const root = tree({ [routing]: ROUTING_MOVED, [policy]: ROUTING_MOVED });
 		git(root, "init", "-q");

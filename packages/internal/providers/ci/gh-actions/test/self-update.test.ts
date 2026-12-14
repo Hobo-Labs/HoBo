@@ -66,7 +66,10 @@ function box(
 			if (args[0] === "rev-parse" && args[2] === `${MIDDLE}^1`)
 				return `${options.firstParentOfOldest ?? CURRENT}\n`;
 			if (args[0] === "diff")
-				return options.changed ?? "packages/internal/providers/ci/gh-actions/src/x.ts\n";
+				return (
+					options.changed ??
+					"packages/internal/providers/ci/gh-actions/src/x.ts\n"
+				);
 			if (joined === "worktree list --porcelain")
 				return `worktree ${ROOT}\nHEAD ${CURRENT}\n\nworktree ${WORKTREES}/${"d".repeat(40)}\nHEAD ${"d".repeat(40)}\n`;
 			if (args[0] === "worktree" && args[1] === "add") {

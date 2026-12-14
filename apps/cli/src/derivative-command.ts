@@ -8,9 +8,9 @@ import {
 	derivativeUpgradeStarted,
 	derivativeUpgradeSucceeded,
 } from "@hobo/control-plane";
+import { createUpcasterRegistry } from "@hobo/data-cqrs";
 import type { EventEnvelope, EventInput, PrincipalRef } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
-import { createUpcasterRegistry } from "@hobo/data-cqrs";
 import {
 	cloneAsJson,
 	isJsonObject,

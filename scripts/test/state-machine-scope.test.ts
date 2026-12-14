@@ -46,7 +46,11 @@ const baseWorkspaces: readonly Workspace[] = [
 		name: "@hobo/economics-broker",
 		dependencies: [],
 	},
-	{ dir: "packages/internal/core/kernel", name: "@hobo/core", dependencies: [] },
+	{
+		dir: "packages/internal/core/kernel",
+		name: "@hobo/core",
+		dependencies: [],
+	},
 	{ dir: "packages/site", name: "@hobo/site", dependencies: [] },
 	{
 		dir: "packages/internal/providers/provider-x",
@@ -227,7 +231,8 @@ describe("state-machine-scope", () => {
 	it("needs verification whenever the walk cannot be sure", () => {
 		assert.equal(stateMachineScope([], memoryTree()).needed, true, "empty");
 		assert.equal(
-			stateMachineScope(["packages/internal/ci/gone/src/a.ts"], memoryTree()).needed,
+			stateMachineScope(["packages/internal/ci/gone/src/a.ts"], memoryTree())
+				.needed,
 			true,
 			"removed package",
 		);
@@ -278,12 +283,14 @@ describe("state-machine-scope", () => {
 			".agents/skills/verify-b/models/B.tla": "---- MODULE B ----",
 		});
 		const pick = (paths: string[]) => stateMachineSelection(paths, tree).skills;
-		assert.deepEqual(pick(["packages/internal/providers/provider-x/src/a.ts"]), [
-			"verify-b",
-		]);
-		assert.deepEqual(pick(["packages/internal/economics/pricing/src/quote.ts"]), [
-			"verify-a",
-		]);
+		assert.deepEqual(
+			pick(["packages/internal/providers/provider-x/src/a.ts"]),
+			["verify-b"],
+		);
+		assert.deepEqual(
+			pick(["packages/internal/economics/pricing/src/quote.ts"]),
+			["verify-a"],
+		);
 		assert.deepEqual(pick([".agents/skills/verify-b/models/B.tla"]), [
 			"verify-b",
 		]);
@@ -440,8 +447,10 @@ describe("state-machine-scope", () => {
 			false,
 		);
 		assert.equal(
-			stateMachineScope(["packages/internal/cd/core/src/fanout/schedule.ts"], tree)
-				.needed,
+			stateMachineScope(
+				["packages/internal/cd/core/src/fanout/schedule.ts"],
+				tree,
+			).needed,
 			true,
 		);
 	});

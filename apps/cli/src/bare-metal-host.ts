@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
-import type { BindleDefinition } from "@hobo-labs/sdk";
 import { loadBindleDefinition } from "@hobo/commands";
 import { sanitizeDnsLabel } from "@hobo-labs/core";
 import { first, must } from "@hobo-labs/core/total-access";
+import type { BindleDefinition } from "@hobo-labs/sdk";
 import type { Yard } from "@hobo-labs/sdk/primitives/yards";
 import {
 	type BareMetalYard,

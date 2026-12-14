@@ -80,7 +80,10 @@ describe("provider composition packages", () => {
 		).toContain("adapters must not import each other");
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/internal/core/kernel", to: extension }),
+				parseWorkspaceEdge({
+					from: "packages/internal/core/kernel",
+					to: extension,
+				}),
 			]).errors.join("\n"),
 		).toContain("core must not import HoBo packages");
 		expect(
@@ -91,7 +94,9 @@ describe("provider composition packages", () => {
 	});
 
 	it("classifies the mixed iac and runtime families member by member", () => {
-		expect(classifyPackage("packages/internal/providers/iac/alchemy-rivet")).toEqual({
+		expect(
+			classifyPackage("packages/internal/providers/iac/alchemy-rivet"),
+		).toEqual({
 			kind: "package",
 			layer: 3,
 		});
@@ -319,23 +324,71 @@ describe("banked edges retired into the contract-kind exemption", () => {
 	// Recovered from ed1061ca (the 18 deleted lines, one of which duplicated an
 	// entry that survives in the list today).
 	const RETIRED_BANKED_EDGES = [
-		["packages/internal/providers/cloud/cloudflare", "packages/internal/manifest/bindings"],
-		["packages/internal/providers/cloud/cloudflare", "packages/internal/manifest/profiles"],
-		["packages/internal/providers/data/neon", "packages/internal/manifest/bindings"],
-		["packages/internal/providers/data/neon", "packages/internal/manifest/profiles"],
-		["packages/internal/providers/cloud/netlify", "packages/internal/manifest/bindings"],
-		["packages/internal/providers/cloud/netlify", "packages/internal/manifest/profiles"],
-		["packages/internal/providers/cloud/netlify", "packages/internal/core/claims"],
-		["packages/internal/providers/data/prisma-postgres", "packages/internal/manifest/bindings"],
-		["packages/internal/providers/data/prisma-postgres", "packages/internal/manifest/profiles"],
-		["packages/internal/providers/cloud/ttl-sh", "packages/internal/manifest/profiles"],
-		["packages/internal/providers/cloud/ttl-sh", "packages/internal/core/claims"],
-		["packages/internal/providers/data/upstash", "packages/internal/manifest/bindings"],
-		["packages/internal/providers/data/upstash", "packages/internal/manifest/profiles"],
+		[
+			"packages/internal/providers/cloud/cloudflare",
+			"packages/internal/manifest/bindings",
+		],
+		[
+			"packages/internal/providers/cloud/cloudflare",
+			"packages/internal/manifest/profiles",
+		],
+		[
+			"packages/internal/providers/data/neon",
+			"packages/internal/manifest/bindings",
+		],
+		[
+			"packages/internal/providers/data/neon",
+			"packages/internal/manifest/profiles",
+		],
+		[
+			"packages/internal/providers/cloud/netlify",
+			"packages/internal/manifest/bindings",
+		],
+		[
+			"packages/internal/providers/cloud/netlify",
+			"packages/internal/manifest/profiles",
+		],
+		[
+			"packages/internal/providers/cloud/netlify",
+			"packages/internal/core/claims",
+		],
+		[
+			"packages/internal/providers/data/prisma-postgres",
+			"packages/internal/manifest/bindings",
+		],
+		[
+			"packages/internal/providers/data/prisma-postgres",
+			"packages/internal/manifest/profiles",
+		],
+		[
+			"packages/internal/providers/cloud/ttl-sh",
+			"packages/internal/manifest/profiles",
+		],
+		[
+			"packages/internal/providers/cloud/ttl-sh",
+			"packages/internal/core/claims",
+		],
+		[
+			"packages/internal/providers/data/upstash",
+			"packages/internal/manifest/bindings",
+		],
+		[
+			"packages/internal/providers/data/upstash",
+			"packages/internal/manifest/profiles",
+		],
 		["packages/internal/providers/data/upstash", "packages/internal/data/kv"],
-		["packages/internal/providers/cloud/vercel", "packages/internal/manifest/bindings"],
-		["packages/internal/providers/cloud/vercel", "packages/internal/manifest/profiles"],
-		["packages/internal/providers/cloud/vercel", "packages/internal/core/claims"],
+		[
+			"packages/internal/providers/cloud/vercel",
+			"packages/internal/manifest/bindings",
+		],
+		[
+			"packages/internal/providers/cloud/vercel",
+			"packages/internal/manifest/profiles",
+		],
+		[
+			"packages/internal/providers/cloud/vercel",
+			"packages/internal/core/claims",
+		],
 	] as const;
 
 	it("covers every entry the reduction deleted", () => {
@@ -412,7 +465,10 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 			"packages/internal/providers/secrets/opensesame",
 			"packages/internal/providers/secrets/openbao",
 		],
-		["packages/internal/providers/secrets/opensesame", "packages/internal/runtime/local"],
+		[
+			"packages/internal/providers/secrets/opensesame",
+			"packages/internal/runtime/local",
+		],
 		["packages/internal/providers/secrets/opensesame", "apps/cli"],
 		[
 			"packages/internal/providers/secrets/opensesame",
@@ -513,8 +569,14 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 		(path) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/internal/manifest/profiles", to: path }),
-					parseWorkspaceEdge({ from: "packages/internal/core/control-plane", to: path }),
+					parseWorkspaceEdge({
+						from: "packages/internal/manifest/profiles",
+						to: path,
+					}),
+					parseWorkspaceEdge({
+						from: "packages/internal/core/control-plane",
+						to: path,
+					}),
 					parseWorkspaceEdge({
 						from: "packages/internal/providers/cloud/vercel",
 						to: path,
@@ -529,7 +591,10 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 		(path) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: path, to: "packages/internal/core/control-plane" }),
+					parseWorkspaceEdge({
+						from: path,
+						to: "packages/internal/core/control-plane",
+					}),
 				]).errors,
 			).toEqual([
 				`dependency points outward: ${path} -> packages/internal/core/control-plane`,
@@ -561,7 +626,9 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(isDataEnginePackage("packages/internal/data/mongodb")).toBe(true);
 		expect(isDataEnginePackage("packages/internal/data/core")).toBe(false);
 		expect(isDataEnginePackage("packages/internal/data/cqrs")).toBe(false);
-		expect(isDataEnginePackage("packages/internal/data/eventstore-sqlite")).toBe(false);
+		expect(
+			isDataEnginePackage("packages/internal/data/eventstore-sqlite"),
+		).toBe(false);
 	});
 
 	it.each([
@@ -630,7 +697,10 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		]) {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/internal/core/trails", to: engine }),
+					parseWorkspaceEdge({
+						from: "packages/internal/core/trails",
+						to: engine,
+					}),
 				]).errors,
 			).toEqual([
 				`orchestrators must not import a data engine at runtime: packages/internal/core/trails -> ${engine}`,
@@ -721,7 +791,11 @@ describe("orchestrators import no database driver and no engine-specific storage
 		(to) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/internal/core/trails", to, dev: true }),
+					parseWorkspaceEdge({
+						from: "packages/internal/core/trails",
+						to,
+						dev: true,
+					}),
 				]).errors,
 			).toEqual([]);
 		},
@@ -736,7 +810,10 @@ describe("orchestrators import no database driver and no engine-specific storage
 						to: "pg",
 						dev: true,
 					}),
-					parseWorkspaceEdge({ from: "packages/internal/core/trails", to: "pg" }),
+					parseWorkspaceEdge({
+						from: "packages/internal/core/trails",
+						to: "pg",
+					}),
 				]),
 			).errors,
 		).toEqual([
@@ -751,9 +828,18 @@ describe("orchestrators import no database driver and no engine-specific storage
 					from: "packages/internal/data/eventstore-sqlite",
 					to: "node:sqlite",
 				}),
-				parseWorkspaceEdge({ from: "packages/internal/data/sqlite", to: "node:sqlite" }),
-				parseWorkspaceEdge({ from: "packages/internal/data/postgres", to: "pg" }),
-				parseWorkspaceEdge({ from: "packages/internal/data/mongodb", to: "mongodb" }),
+				parseWorkspaceEdge({
+					from: "packages/internal/data/sqlite",
+					to: "node:sqlite",
+				}),
+				parseWorkspaceEdge({
+					from: "packages/internal/data/postgres",
+					to: "pg",
+				}),
+				parseWorkspaceEdge({
+					from: "packages/internal/data/mongodb",
+					to: "mongodb",
+				}),
 				parseWorkspaceEdge({ from: "apps/cli", to: "node:sqlite" }),
 				parseWorkspaceEdge({
 					from: "packages/internal/runtime/local",
@@ -906,7 +992,10 @@ describe("every refusal is a record under the rule that raised it", () => {
 				from: "packages/internal/core/trails",
 				to: "packages/internal/data/sqlite",
 			}),
-			parseWorkspaceEdge({ from: "packages/internal/core/trails", to: "node:sqlite" }),
+			parseWorkspaceEdge({
+				from: "packages/internal/core/trails",
+				to: "node:sqlite",
+			}),
 			parseWorkspaceEdge({
 				from: "packages/internal/core/trails",
 				to: "packages/internal/data/eventstore-sqlite",
@@ -961,7 +1050,11 @@ describe("every refusal is a record under the rule that raised it", () => {
 				to: "packages/internal/data/sqlite",
 				dev: true,
 			}),
-			parseWorkspaceEdge({ from: "packages/internal/core/trails", to: "pg", dev: true }),
+			parseWorkspaceEdge({
+				from: "packages/internal/core/trails",
+				to: "pg",
+				dev: true,
+			}),
 			parseWorkspaceEdge({
 				from: "packages/internal/data/postgres",
 				to: "packages/internal/data/sqlite",
@@ -1007,7 +1100,10 @@ describe("every refusal is a record under the rule that raised it", () => {
 			unclassified,
 			...[
 				["packages/internal/core/kernel", "packages/internal/core/commands"],
-				["packages/internal/providers/cloud/aws", "packages/internal/providers/cloud/azure"],
+				[
+					"packages/internal/providers/cloud/aws",
+					"packages/internal/providers/cloud/azure",
+				],
 				["packages/internal/core/trails", "packages/internal/data/mongodb"],
 				["packages/internal/core/trails", "mongodb"],
 				["packages/internal/data/mongodb", "packages/internal/data/postgres"],

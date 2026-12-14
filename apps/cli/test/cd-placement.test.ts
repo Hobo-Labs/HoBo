@@ -45,7 +45,8 @@ const CD_PROJECT = path.join(REPOSITORY, "apps", "cd");
 const CD_VERCEL = path.join(
 	REPOSITORY,
 	"packages",
-	"internal", "providers",
+	"internal",
+	"providers",
 	"cd",
 	"vercel",
 );

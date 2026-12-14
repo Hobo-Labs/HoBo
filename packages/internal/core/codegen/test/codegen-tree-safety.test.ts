@@ -227,7 +227,10 @@ describe("generated tree safety", () => {
 					[
 						"--import",
 						fileURLToPath(
-							new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+							new URL(
+								"../../../../../scripts/lib/ts-loader.mts",
+								import.meta.url,
+							),
 						),
 						"--import",
 						fileURLToPath(
