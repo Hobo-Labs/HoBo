@@ -30,8 +30,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   new computed imports and other entry points keep the conservative fallback.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
-  in that checkout. For four or eight workspace shards without a queue checkpoint,
-  each RelayRunner worker builds and tests a pair. CLI subsets use the same
+  in that checkout. The planner alone checks queue evidence. When a checkpoint
+  covers the impact gate or any complete lane, the planner runs the remaining
+  checks locally so that workers do not repeat that work. If a checkpoint
+  covers nothing, the full plan uses the same scheduling as a missing checkpoint.
+  Each worker installs for its assigned checks without consulting the checkpoint
+  again. For four or eight workspace shards distributed across RelayRunner
+  workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
   independent groups. On these broad runs the pricing checks share an existing
   emulator worker when both pricing shards are selected. Rivet and affected
@@ -41,6 +46,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   are needed. Keep workspace work first so dependent checks can reuse its results.
   A change to the release-only dependency recovery action alone does not
   select live databases. Shared dependency setup and data changes still do.
+  Root type checking follows test imports into the CLI and CI applications.
+  Its Turbo dependencies build the public core and SDK declarations so a
+  fresh checkout checks the same imports as a previously built checkout.
   A trusted PR joins results from all groups and requires proof for every
   suite assigned elsewhere. Its required gate checks both worker success and
   the combined evidence. A runtime mismatch disables checkpoint reuse.
