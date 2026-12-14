@@ -14,10 +14,5 @@ export default defineConfig({
 		],
 		environment: "node",
 		include: ["test/**/*.test.ts", "contracts/**/*.test.ts"],
-		server: {
-			deps: {
-				inline: [/@alchemy\.run\//, /\/alchemy\//],
-			},
-		},
 	},
 });

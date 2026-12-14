@@ -83,6 +83,9 @@ Argo CD namespace `argocd`, project `default`, destination
 
 ## Proof
 
+`pnpm --filter @hobo/cd-gitops test` runs the unit and contract suites
+with Node loading the installed Alchemy modules directly.
+
 - Unit: `test/render.test.ts` (byte-stable goldens), `test/publisher.test.ts`
   (idempotency, conflict retry, typed refusals, convergence only on
   observation, named publisher registry, config parsing).
