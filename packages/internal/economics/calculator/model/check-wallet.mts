@@ -412,11 +412,13 @@ const lines = [
 	"(define-fun maximum ((x Real)(y Real)) Real (ite (>= x y) x y))",
 	...symbols.map((x) => `(declare-const ${x} Real)`),
 ];
+const invoiceTerms = new Map<string, string>();
 for (const [name, expected] of Object.entries(spec)) {
 	const node = holes.get(`$${name}`);
 	ok(node, name);
 	holes.delete(`$${name}`);
 	const term = emit(node);
+	invoiceTerms.set(name, term);
 	const bool = ["window", "replace", "threshold", "budget"].includes(name);
 	lines.push(`(define-fun impl_${name} () ${bool ? "Bool" : "Real"} ${term})
 (push)(assert (distinct impl_${name} ${expected}))(check-sat)(pop)
@@ -524,4 +526,44 @@ for (const [from, to] of [
 	);
 console.log(
 	"Funding order, emitted adjustments and provider budget checks compose",
+);
+
+function invoiceTerm(name: string) {
+	const expression = invoiceTerms.get(name);
+	ok(expression, name);
+	return expression;
+}
+export const invoiceKernel = `
+(define-fun compare ((x Real)(y Real)) Real (ite (< x y) (- 1.0) (ite (> x y) 1.0 0.0)))
+(declare-const ignoredRatio Real)
+(define-fun roundedRatio ((a Real)(b Real)) Real ignoredRatio)
+(define-fun appendCash ((cash Real)(delta Real)) Real ${invoiceTerm("cash")})
+(define-fun fundedTotal ((cash Real)(funding Real)) Real ${invoiceTerm("total")})
+(define-fun priceStep ((value Real)(start Real)(end Real)(at Real)(conditional Bool)(measured Real)(threshold Real)(factor Real)(deduction Real)(low Real)(hasCap Bool)(high Real)) Real
+ (ite (and ${invoiceTerm("window")} (or (not conditional) (not ${invoiceTerm("threshold")})))
+  (let ((gross ${invoiceTerm("factor")})(divide false)(basis 1.0)(hasFloor true)) ${adjustmentTerm})
+  value))
+(define-fun priceFits ((total Real)(ceiling Real)) Bool ${invoiceTerm("budget")})`;
+const fold = `${invoiceKernel}\n${read("InvoiceFold.smt2")}`;
+function verifyFold(script: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input: script,
+		encoding: "utf8",
+	}).trim();
+}
+strictEqual(verifyFold(fold), "sat\nunsat\nsat\nsat");
+for (const [before, after] of [
+	["(appendCash cash delta)", "cash"],
+	["(fundedTotal running funding)", "running"],
+	["(divide false)", "(divide true)"],
+	["(not conditional)", "true"],
+	["(hasFloor true)", "(hasFloor false)"],
+] as const)
+	strictEqual(
+		verifyFold(fold.replace(before, after)).split("\n")[1],
+		"sat",
+		before,
+	);
+console.log(
+	"Invoice prefix, funding handoff and ordered adjustment fold proved",
 );
