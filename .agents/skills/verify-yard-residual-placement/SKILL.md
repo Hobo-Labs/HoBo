@@ -12,7 +12,7 @@ description: Verify capability, region, provider and catalog-price evidence for 
 ## Covered code
 
 - `packages/internal/economics/broker/src/yard-placement/deploy.ts` snapshots the request, filters provider definitions and implements `placeResourcesUnderYard`; it snapshots provider and candidate evidence, invokes capability checks, validates regions and prices, ranks candidates and rechecks evidence across all resources. `verify-yard-resource-binding` checks the subsequent association of selected definitions to execution units.
-- `packages/internal/economics/pricing/src/decimal.ts` supplies exact decimal parsing and comparison. The tests exercise it through actual Yard-first placement.
+- `packages/internal/economics/calculator/src/decimal.ts` supplies exact decimal parsing and comparison. The tests exercise it through actual Yard-first placement.
 - `packages/internal/economics/broker/test/yard-residual-placement.test.ts` checks partial and false wildcard verdicts, unsupported or malformed regions, callback failures, changed providers or price evidence, high-precision prices, incomparable units and duplicate IDs. Eighty generated arrays and their reverse permutations are compared with an independent integer reference (seed 614522).
 - `yard-placement.test.ts`, `yard-event-store-folds.test.ts` and `hosting-budget.test.ts` exercise integration with Yard matching, generation and budget admission.
 

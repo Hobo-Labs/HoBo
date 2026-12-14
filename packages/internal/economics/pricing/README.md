@@ -479,10 +479,8 @@ An exhausted tree yields `optimal` or `infeasible` within that model. If a
 branch remains at the visit limit, the result is `incomplete` without a
 winner. Runtime can grow exponentially with the number of choices.
 
-After building this package, run `node model/check-configuration-search.mts`
-with Z3 4.15.4 on PATH. The symbolic obligations cover the minimum update
-and frontier accounting. The compiled search is checked exhaustively on
-two-level trees with two first choices, one to three continuations per
-choice, two costs or rejection at each leaf, and all positive visit limits
-through the leaf count. The evidence assumes a deterministic evaluator and
-does not certify the completeness of provider catalogs.
+## Calculator ownership
+
+The [internal calculator](../calculator/README.md) owns decimal arithmetic, metering and unit conversion, allocation, purchase optimization, settlement and configuration search. Run `pnpm --filter @hobo/economics-calculator build` and `pnpm --filter @hobo/economics-calculator verify` for the associated formal checks. Pricing keeps the authenticated quote, evidence, agreement, grant eligibility and serialization boundaries. Existing imports remain compatible.
+
+Use `compareProviders` for a workload estimate with dated balances, conditional discounts and staged bundles. Its rows do not authorize spending. Continue to use `quoteScenario` and the broker for provider-backed financial admission.

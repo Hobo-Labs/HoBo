@@ -12,7 +12,7 @@ description: Verify broker threshold crossings, recoveries and their numeric rep
 ## Covered code
 
 - `packages/internal/economics/broker/src/budget-signals.ts` uses the serialized decimals of number inputs to sum usage and credits, compare each threshold, and refuse underflow or a numeric projection that reverses the decision. `budgetSignalThresholdUsd` exposes the threshold's numeric projection.
-- `packages/internal/economics/broker/src/billing-decimal.ts` and `packages/internal/economics/pricing/src/decimal.ts` supply decimal conversion, arithmetic and formatting. The model assumes these operations implement exact decimal arithmetic.
+- `packages/internal/economics/broker/src/billing-decimal.ts` and `packages/internal/economics/calculator/src/decimal.ts` supply decimal conversion, arithmetic and formatting. The model assumes these operations implement exact decimal arithmetic.
 - `packages/internal/ci/core/src/policy.ts` checks the Broker threshold projection before accepting a signal. `packages/internal/economics/broker/test/budget-signal-arithmetic.test.ts` covers early crossings, sub-nanodollar charges, recovery, floating-point addition, unrepresentable values and 500 generated histories checked against an independent integer-unit reference (seed 614510). `packages/internal/ci/core/test/budget-signal-policy.test.ts` checks real Broker-to-CI projection and rejects the previous rounded value.
 
 ## Run
