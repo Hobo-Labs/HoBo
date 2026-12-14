@@ -47,6 +47,34 @@ export function needsWorkspaceLockfile(plan: TestPlan): boolean {
 	);
 }
 
+function addProvider(seeds: Set<string>, id: string) {
+	seeds.add("@hobo/economics-broker");
+	seeds.add("@hobo/economics-pricing");
+	seeds.add("@hobo/bindles");
+	switch (id) {
+		case "aws-emulator":
+			seeds.add("@hobo/yard-aws");
+			seeds.add("@hobo/economics-dispatcher");
+			break;
+		case "cloudflare-container":
+		case "cloudflare-workerd":
+			seeds.add("@hobo/yard-cloudflare");
+			seeds.add("@hobo/runtime-wit");
+			break;
+		default:
+			throw new Error(`Unknown provider lane: ${id}`);
+	}
+}
+
+export function providerInstallDirs(id: string): string[] {
+	const workspaces = readWorkspace(process.cwd());
+	const seeds = new Set<string>();
+	addProvider(seeds, id);
+	const dirs = workspaceInstallDirs(workspaces, seeds, []);
+	if (!dirs) throw new Error(`Missing workspace for provider lane: ${id}`);
+	return dirs;
+}
+
 export function verificationInstallDirs(
 	plan: Pick<Plan, "planned">,
 	base: string,
@@ -113,6 +141,11 @@ export function verificationInstallDirs(
 				for (const dir of units) testsByDir.add(dir);
 				break;
 			}
+			case "aws-emulator":
+			case "cloudflare-container":
+			case "cloudflare-workerd":
+				addProvider(seeds, id);
+				break;
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;

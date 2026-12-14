@@ -9,7 +9,10 @@ import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { validationPart } from "./validation-pool.mts";
-import { verificationInstallDirs } from "./verification-install-scope.mts";
+import {
+	providerInstallDirs,
+	verificationInstallDirs,
+} from "./verification-install-scope.mts";
 import { planVerification, verificationContext } from "./workflow.mts";
 
 const DEFAULT_TIMEOUT_SECONDS = 180;
@@ -339,7 +342,15 @@ if (
 ) {
 	try {
 		const args = process.argv.slice(2);
-		if (process.env.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true") {
+		if (process.env.HOBO_CI_PROVIDER) {
+			const dirs = providerInstallDirs(process.env.HOBO_CI_PROVIDER);
+			console.log(
+				"Provider install selected",
+				dirs.length,
+				"workspace projects",
+			);
+			for (const dir of dirs) args.push("--filter", dir);
+		} else if (process.env.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true") {
 			const packages = selectBuild(
 				readWorkspace(),
 				PLUGIN_BUILD_PACKAGES,

@@ -156,6 +156,7 @@ describe("job-scope", () => {
 			jobScope([path], entry, tree, { productOnly: true });
 		assert.equal(scope(".github/workflows/verification.yml").run, false);
 		const provider = ".github/actions/provider-setup/action.yml";
+		assert.equal(scope(".github/actions/provider-cache/action.yml").run, false);
 		assert.equal(scope(provider).run, false);
 		assert.equal(jobScope([provider], entry, tree).run, true);
 		assert.equal(

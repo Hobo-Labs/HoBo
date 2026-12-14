@@ -63,8 +63,14 @@ Fleet runners keep using the mounted layer.
 The AWS and Cloudflare checks compare the push base with the first parent
 before applying the PR planner's exception for changes to the root typecheck
 build dependencies in `turbo.json`. Other matching inputs still run the lane.
-The generated paths include the provider setup action and scope script for
-all three emulator lanes. The pricing gate uses neither file.
+The three provider lanes share the setup, cache and scope inputs. Their
+frozen installs select the lane's build roots, their transitive dependencies,
+the root tools and prepare prerequisites. Hosted jobs skip the full pnpm
+store archive. A matching mounted layer still wins on the fleet.
+Successful hosted pushes to main publish new Turbo results under Fabric's
+main-build prefix, separated by platform, architecture and lock hash.
+The provider job name keeps concurrent writes distinct. PRs can read these
+seeds without publishing to the main cache.
 The action alone does not select the separate live database checks.
 Manual dispatches and failed probes run the full lane. So does any push
 whose base cannot be verified as the first parent of the checked-out head.
@@ -158,7 +164,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Pricing suites and provider checks probe the dependency layer before downloading
   a store. On unmounted GitHub-hosted and self-hosted workers they try the compact
   seed first and keep the full store as a fallback when the seed is missing or
-  unreadable. Provider checks prefer the pricing suite's Turbo archive.
+  unreadable. Provider checks fall back to the pricing suite's Turbo archive on a Fabric miss.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
