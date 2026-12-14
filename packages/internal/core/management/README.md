@@ -29,6 +29,42 @@ const snap = projectYardSnapshot(ctx, { stationId: init.data!.stationId });
 - `pnpm --filter @hobo/management test`
 - Architecture: protobuf/CUE under `data-models/`, PACT under `contracts/pacts/`
 
+## Previewing a domain change
+
+Import `routeTable`, `previewRoute` and `routeChanges` from
+`@hobo/management/operations`. Supply authenticated project scope, the
+ingress inventory and verified network capabilities. No sample request is sent.
+Longest segment prefix wins. Ties and cross-environment ownership conflicts
+block routing. A private or unverified match cannot fall through to public root.
+
+Use `new DomainChange(authority).review(intent)` before making a DNS change.
+The authority reads the tenant's provider records including TTL and revision,
+the TXT challenge, renewal state, current route revision and a verified HTTPS
+body probe. A manual operator can follow the displayed CNAME instructions
+after proof and ownership checks. Refresh the review after propagation.
+The approved path calls `apply(intent, digest)`. The authority must verify
+the owner decision, conditionally replace only the owned record at the
+reviewed revision, and compare the DNS and route revisions again when
+committing the traffic switch. Store the original rollback record with the
+approval. A null prior record means remove only the newly created record.
+Keep the old route until HTTPS verifies. No automatic deletion runs here.
+
+Run `node model/check-domain.mts` for a successful witness and two unsatisfiable
+negations covering publication prerequisites and pairwise precedence. Eight changes to the model must each produce a counterexample.
+The model assumes authentic observations and atomic provider operations.
+The in-process SDK exercises changed ownership, records, expiry, certificate
+failure and propagation. Existing Station wire contracts stay unchanged.
+
+Call `observeIngress(intent, endpoint)` from the owner-authorized observer,
+using the address, port, body SHA-256 and optional private CA from trusted
+host inventory. Never accept a probe address, trust root or expected digest
+from a browser. This reads the TXT challenge and sole CNAME from DNS. It
+sends an HTTPS GET only after both match, to that fixed IP with certificate
+and name validation, a five-second deadline, a 1 MiB body limit and no
+redirects. `httpsHealthy` requires a complete HTTP 200 with the reviewed
+body hash. A resolver failure cannot count as propagation. Preserve the
+provider's ownership, TTL, route and revision checks independently.
+
 ## Existing host enrollment
 
 Use `@hobo/management/operations` from an authenticated controller. Call
