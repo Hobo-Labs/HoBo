@@ -891,18 +891,24 @@ export function selectRelevantChecks(
 				args: ["run", "test:root"],
 				reason: "root scripts/tests changed",
 			});
+		const batchRoot =
+			options.promotion &&
+			options.pluginBuildCompleted &&
+			process.env.HOBO_CI_BATCH_BUILD === "1";
 		checks.push({
-			command: "pnpm",
-			args: [
-				"exec",
-				"turbo",
-				"run",
-				"typecheck:root",
-				"--output-logs=new-only",
-				turboConcurrencyArg(),
-			],
+			command: batchRoot ? "node" : "pnpm",
+			args: batchRoot
+				? ["--no-warnings", "scripts/ci/typecheck-root.mts"]
+				: [
+						"exec",
+						"turbo",
+						"run",
+						"typecheck:root",
+						"--output-logs=new-only",
+						turboConcurrencyArg(),
+					],
 			reason:
-				"root scripts/tests must stay type-clean (turbo builds workspace deps first)",
+				"root scripts/tests must stay type-clean after building workspace dependencies",
 		});
 	}
 

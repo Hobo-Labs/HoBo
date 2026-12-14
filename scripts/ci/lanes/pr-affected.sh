@@ -2,7 +2,11 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
-pnpm exec turbo run build --filter=@hobo/ci-dagger --output-logs=new-only --concurrency=1
+if [ "${HOBO_CI_BATCH_BUILD:-}" = "1" ]; then
+	node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/ci-dagger --builders 1 --verify-generated
+else
+	pnpm exec turbo run build --filter=@hobo/ci-dagger --output-logs=new-only --concurrency=1
+fi
 pnpm --filter @hobo/ci-dagger checks --plan --config .hobo/dagger.json
 
 TURBO_SCM_BASE="$(lane_pr_base)" || TURBO_SCM_BASE=""

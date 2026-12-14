@@ -37,6 +37,13 @@ try {
 			RequirePlugin: "PluginBarrier",
 			EnforceDeadline: "TimeBudget",
 		},
+		RootTypecheck: {
+			RequireCold: "ColdOnly",
+			RequireClosure: "ClosedGraph",
+			RequireNative: "Prerequisites",
+			RequireBatch: "Prerequisites",
+			RequireRoot: "FreshRoot",
+		},
 		CacheReuse: {
 			VerifyIdentity: "NoUnsafeReuse",
 			RequireSuccess: "NoUnsafeReuse",
