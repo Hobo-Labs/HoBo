@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { ledgerKernel } from "./check-interpreter.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -513,6 +514,8 @@ const specs = new Map(
 		chance: "(<= x y)",
 	}),
 );
+const cheaper = holes.get("$less");
+ok(cheaper);
 const fresh = holes.get("$prefix");
 ok(fresh);
 const predicates: string[] = [];
@@ -635,3 +638,64 @@ for (const [from, to] of [
 console.log(
 	"History assignment establishes the replay identity at every prefix",
 );
+const separable =
+	ledgerKernel +
+	read("Separable.smt2").replace(
+		"@less",
+		`(let ((x candidate)(y baseline)) ${emit(cheaper)})`,
+	);
+strictEqual(check(separable), "sat\nunsat\nsat\nunsat\nsat");
+for (const [from, to, index] of [
+	["(advance isolated)", "isolated", 1],
+	["(beginFrame start)", "(beginFrame original)", 1],
+	["(or (not found)", "(or found", 3],
+	["(finish (step state", "(finish (step start", 3],
+	["(<= (peak original) (peak other))", "true", 3],
+	["(<= baseline rival)", "true", 3],
+] as const)
+	strictEqual(
+		check(separable.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled independent frame selection preserves cash and peak exposure across refunds",
+);
+const dependencies = new Set<string>();
+function reads(node: ts.Node) {
+	if (ts.isCallExpression(node) && node.expression.getText() === "read") {
+		const input = node.arguments[0];
+		ok(input && node.arguments.length === 1);
+		const ref = ts.isBinaryExpression(input) ? input.left : input;
+		if (ref.getText() === "outcome") return;
+		ok(
+			ts.isPropertyAccessExpression(ref) || ref.getText() === "exchange",
+			ref.getText(),
+		);
+		if (!ref.getText().startsWith("test."))
+			dependencies.add(ref.getText().replace(/^spec\./, "value."));
+	}
+	ts.forEachChild(node, reads);
+}
+reads(parse(read("../dist/journal.js")));
+const independent = parse(read("../dist/commercial.js")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "independent",
+);
+ok(independent);
+const guarded = new Set<string>();
+function guards(node: ts.Node) {
+	if (
+		ts.isCallExpression(node) &&
+		ts.isPropertyAccessExpression(node.expression) &&
+		ts.isArrayLiteralExpression(node.expression.expression) &&
+		node.expression.name.text === "every" &&
+		node.arguments[0]?.getText() === "external"
+	) {
+		for (const item of node.expression.expression.elements)
+			guarded.add(item.getText().replace(/^p\./, ""));
+	}
+	ts.forEachChild(node, guards);
+}
+guards(independent);
+strictEqual(guarded.size, dependencies.size);
+for (const read of dependencies) ok(guarded.has(read), read);
