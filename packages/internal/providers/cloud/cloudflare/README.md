@@ -451,3 +451,7 @@ after deletion at **2026-10-30T01:04:30Z**. The repeatable manual lane is
 which persists no-replay intent and private account custody before Worker
 creation. The temporary account's eventual cleanup and final billing remain
 unconfirmed; a local TTL does not prove either.
+
+## Browser examples
+
+Temporary Worker uploads can include one binary Wasm module or a binding for a new SQLite Durable Object. Multipart encoding preserves the bytes of the compiled module.
