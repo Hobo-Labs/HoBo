@@ -132,6 +132,7 @@ strictEqual(
 const ret = guard.body.statements[0];
 ok(ret && ts.isReturnStatement(ret) && ret.expression);
 const definition = emit(ret.expression);
+export const promotion = { parameters, definition };
 const declarations = proof.slice(0, proof.indexOf("(check-sat)"));
 const difference = (term: string) =>
 	run(`${declarations}
