@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plan } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
+	distributionCost,
 	receiptBinding,
 	validateReceipt,
 	validationGroups,
@@ -207,11 +208,16 @@ function distribute(): void {
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
 	const selected = planVerification(event, base);
 	const groups = validationGroups(selected.planned);
-	if (groups.length)
+	if (groups.length) {
+		const estimate = distributionCost(selected.planned, groups);
+		console.log(
+			`Fabric distribution forecast: ${groups.length} runners, local=${estimate.local}s distributed=${estimate.distributed}s including setup and reporting`,
+		);
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
 			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\n`,
 		);
+	}
 }
 
 function verify(): void {

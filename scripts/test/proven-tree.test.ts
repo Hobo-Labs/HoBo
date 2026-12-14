@@ -473,6 +473,30 @@ describe("the proven-tree delta decision", () => {
 		assert.deepEqual(consulted, [proven]);
 		assert.equal(decision.laneCheckpoint, checkpoint);
 	});
+	it("observes foreign trees without granting coverage or fetching their commits", async () => {
+		const checkpoint = `pr-fabric-lanes-v3-${proven}-${"e".repeat(64)}-04111`;
+		for (const { receipts, expected } of [
+			{ receipts: [{ name: checkpoint }], expected: 1 },
+			{ receipts: [{ name: checkpoint, expired: true }], expected: 0 },
+			{ receipts: [{ name: checkpoint }, { name: checkpoint }], expected: 0 },
+		]) {
+			const decision = await decideProvenTreeDelta({
+				...input,
+				checkedOutTree: "d".repeat(40),
+				reads: reads({
+					artifacts: async () => [
+						{ name: prFabricTestedArtifactName(proven, tree) },
+						...receipts,
+					],
+					commit: async () => assert.fail("unmatched tree fetched"),
+				}),
+			});
+			assert.deepEqual(decision, {
+				proven: false,
+				reason: `checkpoint shadow: different trees=1, workspace receipts on different trees=${expected}, matching trees with different bases=0`,
+			});
+		}
+	});
 	it("rejects a matching checkout tested against a different queue base", async () => {
 		const decision = await decideProvenTreeDelta({
 			...input,
@@ -480,6 +504,7 @@ describe("the proven-tree delta decision", () => {
 			reads: reads(),
 		});
 		assert.equal(decision.proven, false);
+		assert.match(decision.reason, /matching trees with different bases=1/u);
 	});
 	it("names the tested merge commit of the newest green run for the current head", async () => {
 		const decision = await decideProvenTreeDelta({

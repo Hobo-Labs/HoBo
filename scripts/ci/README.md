@@ -86,6 +86,11 @@ merge group, the verifier replays the PR's test selection and requires
 whole-workspace coverage. Native Turbo affected mode keeps workspace tests in the
 plan because its SCM base may vary. Missing or mismatched records leave the
 merge-group plan in place. Older checkpoints cover the original three lanes.
+When the lookup finds only mismatched records, the shadow diagnostic counts
+different trees, unambiguous workspace receipts on those trees and same-tree
+base mismatches. These counts describe records only. They grant no coverage
+and require no additional GitHub calls. Compare the distribution forecast in
+the planning log with elapsed workflow time, including the required reporter.
 The merge-group validation lane and the live release image contracts run when
 selected, regardless of checkpoint availability.
 
@@ -124,7 +129,11 @@ shared build succeeds, the shards run concurrently with separate
 scratch directories under one runner worker budget. Other Turbo lanes wait for
 the batch, and graphs that require non-build predecessor tasks retain the
 serial execution path.
-The shared build uses the normal Turbo task cache. The parallel test commands
+Distributed runs use the existing Turbo dry run to count build misses.
+If every prerequisite misses and there is no remote cache, a worker can
+batch compile even when an unrelated archive was restored. A hit or an
+unknown result keeps the native Turbo build. Record the engine, miss count
+and elapsed build time alongside worker counts when comparing runs. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
 

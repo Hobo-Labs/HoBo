@@ -16,6 +16,7 @@ import * as fc from "fast-check";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
+	batchWorkspaceBuild,
 	buildTaskConcurrency,
 	createWalker,
 	exportTarget,
@@ -130,6 +131,34 @@ describe("parallel workspace shards", () => {
 			)?.tests[0]?.length,
 			0,
 		);
+	});
+	it("batches confirmed cold graphs even with unrelated local archives", () => {
+		const worker = { HOBO_CI_PART: "0" };
+		assert.ok(batchWorkspaceBuild(3, 3, worker));
+		assert.ok(batchWorkspaceBuild(3, 3, { HOBO_CI_BATCH_BUILD: "1" }));
+		assert.ok(!batchWorkspaceBuild(3, 2, worker));
+		assert.ok(
+			!batchWorkspaceBuild(3, 3, {
+				...worker,
+				TURBO_CACHE: "local:rw,remote:r",
+			}),
+		);
+		assert.ok(!batchWorkspaceBuild(3, 3, {}));
+		assert.ok(!batchWorkspaceBuild(0, 0, worker));
+	});
+	it("counts only confirmed build misses, independently of test cache state", () => {
+		for (const cacheMiss of [true, false, undefined]) {
+			const tasks: TestGraph = () =>
+				graph([]).map((t) =>
+					t.task === "test"
+						? { ...t, cacheMiss: true }
+						: cacheMiss === undefined
+							? t
+							: { ...t, cacheMiss },
+				);
+			const shared = sharedWorkspaceCommands([plan("a.test.ts")], tasks, "4");
+			assert.equal(shared?.buildMisses, cacheMiss ? 1 : 0);
+		}
 	});
 	it("builds the union once and preserves the file list of each shard", () => {
 		const commands = sharedWorkspaceCommands(
