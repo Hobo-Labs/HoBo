@@ -20,6 +20,10 @@ each warning, copy files from host folders separately and test a database
 restore before switching traffic. The page reads the file locally. It never
 uploads the export, connects to a host or moves the app.
 
+Use **Clear review** to remove the results or cancel a pending read. Selecting
+another file replaces the previous review, even if the new file is unreadable
+or too large.
+
 ## Same path as deploy
 
 | Step | Deploy (`hobo up`) | Continuous migrate |
