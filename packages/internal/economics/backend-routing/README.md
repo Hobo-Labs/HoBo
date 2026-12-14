@@ -112,3 +112,11 @@ A policy library with an optional external specification (`@hobo/iac-alchemy/dom
   call `decideFleet` / `routeFleetByBudget` synchronously with the assignment
   register in `@hobo/fleet-core` or host `BackendRouting` on a `Domain.Platform`
   Layer (`Domain.InMemory`, `@hobo/data-eventstore-sqlite`, or distributed cluster).
+
+## Stateless switch safety model
+
+Run `node model/check-approved-move.mts` with Z3. It checks half-open
+credit expiry, eligibility, the minimum saving and hold requirements, and
+the authorization predicate under serialized revision updates. Eight unsafe
+mutations must produce counterexamples. The model assumes trusted health,
+identity and signature inputs and makes no claim about observed costs.
