@@ -373,8 +373,10 @@ if (
 					const selected = planVerification(event, base);
 					const planned =
 						validationPart(selected.planned, process.env) ?? selected.planned;
+					dirs = verificationInstallDirs({ planned }, base, event);
 					const lane = planned[0];
 					if (
+						!dirs &&
 						event === "pull_request" &&
 						planned.length === 1 &&
 						lane?.startsWith("pricing-gate:") &&
@@ -384,7 +386,7 @@ if (
 							"./pricing-check.mts"
 						);
 						dirs = isolatedPricingInstallDirs(lane, changedFiles(base));
-					} else dirs = verificationInstallDirs({ planned }, base, event);
+					}
 				}
 				if (dirs) {
 					console.log(
