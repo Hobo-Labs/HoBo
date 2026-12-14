@@ -13,7 +13,8 @@ import type { CheckoutDeployment as Deployment } from "./checkout-deployment.js"
 export type CheckoutDeployment = Deployment<ProviderYard>;
 
 interface CheckoutOffer extends BudgetServiceOffer<ProviderYard> {
-	readonly get: () => Promise<Response>;
+	readonly isReady: () => Promise<boolean>;
+	readonly get: () => Promise<{ status: number; body: string }>;
 }
 
 const microsPerDollar = 1_000_000;
@@ -72,26 +73,49 @@ function checkoutOffer(
 	}
 	const monthlyCost = dollarsToMicros(yard, "monthlyEstimate");
 	const initialCredit = dollarsToMicros(yard, "initialCredit");
-	let validUntil = 0;
-	let ready = false;
-	return async (useCredits: boolean): Promise<CheckoutOffer> => {
-		if (performance.now() >= validUntil) {
-			ready = await request(endpoint, "HEAD").then(
+	let health = { ready: false, validUntil: 0 };
+	const read = async () => {
+		const upstream = await request(endpoint, "GET");
+		return { status: upstream.status, body: await upstream.text() };
+	};
+	const get = async () => {
+		const result = await read().catch(() => ({
+			status: 502,
+			body: "upstream-unavailable",
+		}));
+		if (result.status >= 500) {
+			health = { ready: false, validUntil: performance.now() + healthWindowMs };
+			log(`  ${yard.name} unavailable after GET (${result.status})`);
+		}
+		return result;
+	};
+	const isReady = async () => {
+		const previous = health;
+		if (performance.now() >= previous.validUntil) {
+			const ready = await request(endpoint, "HEAD").then(
 				(result) => result.ok,
 				() => false,
 			);
-			validUntil = performance.now() + healthWindowMs;
+			if (health !== previous) return health.ready;
+			health = { ready, validUntil: performance.now() + healthWindowMs };
 			log(
 				`  ${yard.name} (${resourceType})  ${endpoint.href}  ${ready ? "ready" : "unavailable"}`,
 			);
 		}
+		return health.ready;
+	};
+	return async (useCredits: boolean): Promise<CheckoutOffer> => {
+		await isReady();
 		return {
 			target: yard,
-			get: () => request(endpoint, "GET"),
+			get,
+			isReady,
 			endpointUrl: endpoint.href,
 			estimatedMonthlyCostMicros: monthlyCost,
 			remainingCreditsMicros: useCredits ? initialCredit : 0,
-			healthy: ready,
+			get healthy() {
+				return health.ready;
+			},
 		};
 	};
 }
@@ -121,7 +145,8 @@ export async function withCheckoutGateway(
 			response.writeHead(503).end("no-route");
 			return;
 		}
-		const { cap, useCredits } = budget;
+		const activeBudget = budget;
+		const { cap, useCredits } = activeBudget;
 		try {
 			const priced = await Promise.all(
 				offers.map((offer) => offer(useCredits)),
@@ -131,6 +156,10 @@ export async function withCheckoutGateway(
 				log(
 					`  ${offer.target.name}: $${offer.estimatedMonthlyCostMicros / microsPerDollar} estimate, $${offer.remainingCreditsMicros / microsPerDollar} credit`,
 				);
+			}
+			if (budget !== activeBudget) {
+				response.writeHead(503).end("budget-changed");
+				return;
 			}
 			const policy = {
 				offers: priced,
@@ -145,9 +174,19 @@ export async function withCheckoutGateway(
 				`  ${incumbent.name} at $${decision.netCostMicros / microsPerDollar} net · ${decision.reason}`,
 			);
 			log(`  Upstream ${decision.selected.endpointUrl}`);
-			const upstream = await decision.selected.get();
-			const body = await upstream.text();
-			response.writeHead(upstream.status).end(body);
+			let upstream = await decision.selected.get();
+			if (
+				upstream.status >= 500 &&
+				decision.fallback &&
+				(await decision.fallback.isReady()) &&
+				budget === activeBudget
+			) {
+				incumbent = decision.fallback.target;
+				log(`  Retry GET on ${incumbent.name}`);
+				log(`  Upstream ${decision.fallback.endpointUrl}`);
+				upstream = await decision.fallback.get();
+			}
+			response.writeHead(upstream.status).end(upstream.body);
 		} catch (error) {
 			if (error instanceof BudgetRouterError) {
 				log(`  Route refused: ${error.reason}`);
@@ -166,7 +205,7 @@ export async function withCheckoutGateway(
 		const url = new URL(`http://127.0.0.1:${address.port}/checkout`);
 		log(`Gateway ${url.href}`);
 		await use(url, (next) => {
-			budget = next;
+			budget = { ...next };
 		});
 	} finally {
 		await gateway[Symbol.asyncDispose]();

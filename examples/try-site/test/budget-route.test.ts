@@ -1,3 +1,4 @@
+import { EventEmitter, once } from "node:events";
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +47,8 @@ function controlledEndpoint(
 	const requests: string[] = [];
 	const host = {
 		available: true,
+		disconnected: false,
+		getStatus: 200,
 		requests,
 		deployment: {
 			yard,
@@ -53,8 +56,10 @@ function controlledEndpoint(
 			resourceType: TeamService.Type,
 			async request(_endpoint, method): Promise<Response> {
 				requests.push(method);
+				if (host.disconnected) throw new Error("Connection closed");
+				const status = method === "HEAD" ? 200 : host.getStatus;
 				return new Response(method === "HEAD" ? null : yard.name, {
-					status: host.available ? 200 : 503,
+					status: host.available ? status : 503,
 				});
 			},
 		} satisfies CheckoutDeployment,
@@ -62,21 +67,32 @@ function controlledEndpoint(
 	return host;
 }
 
-it("forwards only to AWS with credit and Cloudflare after expiry, refusing the last GET", async () => {
-	const aws = controlledEndpoint("AWS", 8, 8);
-	const cloudflare = controlledEndpoint("Cloudflare");
-	const lines: string[] = [];
-	await routeCheckout([aws.deployment, cloudflare.deployment], (line) =>
-		lines.push(line),
-	);
-	expect(lines.filter((line) => line.includes("GET /checkout"))).toEqual([
-		"  GET /checkout -> 200 AWS",
-		"  GET /checkout -> 200 Cloudflare",
-		"  GET /checkout -> 503 budget-exhausted",
-	]);
-	expect(aws.requests).toEqual(["HEAD", "GET"]);
-	expect(cloudflare.requests).toEqual(["HEAD", "GET"]);
-});
+it.each([
+	{ awsStatus: 200, firstHost: "AWS", cloudflareRequests: ["HEAD", "GET"] },
+	{
+		awsStatus: 503,
+		firstHost: "Cloudflare",
+		cloudflareRequests: ["HEAD", "GET", "GET"],
+	},
+])(
+	"serves the first GET from $firstHost after AWS returns $awsStatus, then expires credits and refuses over budget",
+	async ({ awsStatus, firstHost, cloudflareRequests }) => {
+		const aws = controlledEndpoint("AWS", 8, 8);
+		aws.getStatus = awsStatus;
+		const cloudflare = controlledEndpoint("Cloudflare");
+		const lines: string[] = [];
+		await routeCheckout([aws.deployment, cloudflare.deployment], (line) =>
+			lines.push(line),
+		);
+		expect(lines.filter((line) => line.includes("GET /checkout"))).toEqual([
+			`  GET /checkout -> 200 ${firstHost}`,
+			"  GET /checkout -> 200 Cloudflare",
+			"  GET /checkout -> 503 budget-exhausted",
+		]);
+		expect(aws.requests).toEqual(["HEAD", "GET"]);
+		expect(cloudflare.requests).toEqual(cloudflareRequests);
+	},
+);
 
 it("refreshes health at five seconds and keeps a healthy incumbent for savings under a dollar", async () => {
 	const first = controlledEndpoint("First", 2.5);
@@ -112,6 +128,78 @@ it("refreshes health at five seconds and keeps a healthy incumbent for savings u
 	).toHaveLength(2);
 	expect(first.requests.filter((method) => method === "GET")).toHaveLength(1);
 	expect(other.requests.filter((method) => method === "GET")).toHaveLength(3);
+});
+
+it("retries a failed GET at most once and excludes both failed hosts until the next probe", async () => {
+	const first = controlledEndpoint("First", 1);
+	const other = controlledEndpoint("Second", 2);
+	const last = controlledEndpoint("Last", 3);
+	const lines: string[] = [];
+	using clock = vi.spyOn(performance, "now").mockReturnValue(0);
+	await withCheckoutGateway(
+		[first.deployment, other.deployment, last.deployment],
+		(line) => lines.push(line),
+		async (url, setBudget) => {
+			setBudget({ cap: 5, useCredits: false });
+			first.getStatus = 403;
+			expect((await fetch(url)).status).toBe(403);
+			expect(other.requests).toEqual(["HEAD"]);
+			first.disconnected = true;
+			other.available = false;
+			expect((await fetch(url)).status).toBe(503);
+			expect(last.requests).toEqual(["HEAD"]);
+			clock.mockReturnValue(4_999);
+			expect(await (await fetch(url)).text()).toBe("Last");
+			first.disconnected = false;
+			first.getStatus = 200;
+			clock.mockReturnValue(5_000);
+			expect(await (await fetch(url)).text()).toBe("First");
+		},
+	);
+	expect(lines.filter((line) => line.includes("Retry"))).toHaveLength(1);
+	expect(first.requests).toEqual(["HEAD", "GET", "GET", "HEAD", "GET"]);
+	expect(other.requests).toEqual(["HEAD", "GET", "HEAD"]);
+	expect(last.requests).toEqual(["HEAD", "GET", "HEAD"]);
+});
+
+it("ignores a late probe after a failed GET and never retries over budget", async () => {
+	const first = controlledEndpoint("First", 2);
+	const costly = controlledEndpoint("Costly", 6);
+	const events = new EventEmitter();
+	const { request } = first.deployment;
+	using clock = vi.spyOn(performance, "now").mockReturnValue(0);
+	first.getStatus = 503;
+	first.deployment.request = async (url, method) => {
+		const reply = await request(url, method);
+		if (method === "GET" && first.requests.length === 2) {
+			events.emit("reading");
+			await once(events, "fail");
+		} else if (method === "HEAD" && first.requests.length > 1) {
+			events.emit("probing");
+			await once(events, "resume");
+		}
+		return reply;
+	};
+	await withCheckoutGateway(
+		[first.deployment, costly.deployment],
+		vi.fn(),
+		async (url, setBudget) => {
+			setBudget({ cap: 5, useCredits: false });
+			const read = fetch(url);
+			await once(events, "reading");
+			clock.mockReturnValue(5_000);
+			const next = fetch(url);
+			await once(events, "probing");
+			events.emit("fail");
+			const failure = await read;
+			events.emit("resume");
+			const refusal = await next;
+			expect(failure.status).toBe(503);
+			expect(await refusal.text()).toBe("budget-exhausted");
+		},
+	);
+	expect(first.requests).toEqual(["HEAD", "GET", "HEAD"]);
+	expect(costly.requests).toEqual(["HEAD", "HEAD"]);
 });
 
 it("deploys the checkout Bindle through a team Yard, stops forwarding over budget, and releases its endpoint", async () => {
