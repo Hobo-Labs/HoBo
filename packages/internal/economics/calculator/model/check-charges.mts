@@ -23,6 +23,11 @@ function prove(source: string, expected: string) {
 	);
 }
 for (const [name, term, mutation] of [
+	["Policy", "(best (mean a b) (mean c d))", "(best (mean a b) (mean c b))"],
+	["Inventory", "(- late (- due first))", "(+ late (- due first))"],
+	["Invoice", "(- gross (* gross discount))", "(+ gross (* gross discount))"],
+	["TailRisk", "mass weight)", "weight mass)"],
+	["Metering", "9999", "0"],
 	["Frontier", "(< candidate rival)", "(> candidate rival)"],
 	["Coverage", "(- billed spent)", "(+ billed spent)"],
 	["Schedule", "(< t end)", "(<= t end)"],
@@ -295,5 +300,5 @@ for (let bill = 0; bill <= 9; bill++)
 
 console.log(
 	cases,
-	"compiled pricing refinements and nine symbolic models with negative controls passed",
+	"compiled pricing refinements and symbolic models with negative controls passed",
 );

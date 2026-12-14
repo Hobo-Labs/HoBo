@@ -64,3 +64,12 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Every proof checks satisfiable premises and an unsatisfiable counterexample query. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
+
+## Time and uncertainty
+
+The financial model uses fixed observations and bounded choices. The Z3 obligations in
+`model/` check nearest-rank metering and window edges, earliest-expiry inventory
+conservation, discounted invoices and exposure, worst-tail mass allocation, and the
+difference between choosing before and after observing an outcome. Each model has
+a negative control. The two-outcome inequalities justify pairwise choices and tail
+allocation. They do not establish the accuracy of a market forecast.
