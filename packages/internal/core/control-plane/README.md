@@ -86,6 +86,23 @@ charges, consumes available allowance. One planning pass accounts for shared cre
 and provider-account ceilings across every selected resource. Planning never reserves
 money or calls a hosting provider.
 
+For budgeted hosting, the planner compares whole configurations. At each
+resource it considers the eligible definitions with the highest specificity
+and then highest priority. It keeps the existing deterministic region and
+binding choices. Each alternative starts from fresh accounting for the same
+snapshot. The lowest total expected cost wins among complete eligible plans.
+Equal totals retain the first path in local price and definition order.
+The registry and capability checks must be deterministic across replays.
+
+The search visits at most 128 paths, including rejected branches. If more
+remain, the planner returns `budget.search-incomplete` without a commitment.
+Narrow placement criteria to reduce the search space. This result says
+nothing about whether an affordable deployment exists.
+
+After building the package, run `node model/check-shared-allowance.mts`
+with Z3 4.15.4 on PATH. It checks the two-resource shared allowance model,
+80 bounded comparisons with the compiled planner and the search limit.
+
 A `provider.cost` constraint requires a financial snapshot for its named payer.
 The planner adds that account's settled spend, commitments, unresolved exposure
 and recovery reserve to the bounded charges for all selected resources. The
