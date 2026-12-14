@@ -122,12 +122,14 @@ export async function provisionStationViaLocalBridge(
 		throw new Error(detail);
 	}
 	if (
-		!isJsonString(body.stationId) ||
-		!isJsonString(body.targetId) ||
-		!isJsonString(body.yardId) ||
+		body.stationId !== input.stationId ||
+		body.targetId !== input.targetId ||
+		body.yardId !== input.yardId ||
 		!isJsonString(body.endpointUrl)
 	) {
-		throw new Error("Local bridge station response missing endpointUrl");
+		throw new Error(
+			"Local bridge response missing or mismatched station details",
+		);
 	}
 	return {
 		stationId: body.stationId,

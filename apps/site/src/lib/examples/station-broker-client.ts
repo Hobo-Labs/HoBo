@@ -175,11 +175,14 @@ export async function provisionCloudflareStationViaBroker(input: {
 		throw new Error("Broker response missing claimUrl");
 	}
 	if (
-		!isJsonString(body.stationId) ||
+		body.stationId !== input.stationId ||
+		(body.providerId !== undefined && body.providerId !== "cloudflare") ||
 		!isJsonString(body.scriptName) ||
 		!isJsonString(body.expiresAt)
 	) {
-		throw new Error("Broker response missing station fields");
+		throw new Error(
+			"Missing or mismatched station details. Deploy this station again.",
+		);
 	}
 	return {
 		ok: true,
