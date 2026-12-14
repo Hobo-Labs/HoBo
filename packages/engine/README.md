@@ -25,3 +25,5 @@ Each row identifies the offer and its status. For an estimated row, display
 balances. Refresh the snapshot when rates, usage or eligibility change.
 [Calculator examples and scope](../internal/economics/calculator/README.md)
 cover usage bands, credit bundles, conditional adjustments and verification.
+
+Use the workspace pnpm version to update the engine lockfile. The CLI checks the installed lockfile byte for byte before loading SDK dependencies.
