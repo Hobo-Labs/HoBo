@@ -9,6 +9,5 @@ export default mergeConfig(root, {
 		globalSetup: [
 			fileURLToPath(new URL("./test/alchemy-home.setup.ts", import.meta.url)),
 		],
-		server: { deps: { inline: [/@alchemy\.run\//, /\/alchemy\//] } },
 	},
 });
