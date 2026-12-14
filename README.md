@@ -95,7 +95,7 @@ Put the Worker back to restore the original route.
    from its Alchemy Stack’s output.
 3. The [gateway](examples/try-site/budget-route.ts) probes the resolved URLs
    with `HEAD /checkout`. It forwards the request to the healthy endpoint the
-   [budget selector](packages/economics/backend-routing/src/budget-target.ts)
+   [budget selector](packages/internal/economics/backend-routing/src/budget-target.ts)
    chooses, or returns a 503 if none qualify.
 
 </details>
@@ -152,8 +152,8 @@ For live jobs, [connect the repository](docs/ci/setup-guide.md) first.
 The default GitHub Actions fleet label is **`runs-on: hobo`**.
 [Agent setup instructions](apps/site/public/ci/setup.md)
 
-[Runner order](packages/ci/core/RUNNER-ORDER.md) · [CI commands](apps/cli/CI.md) ·
-[Budgets](packages/ci/core/README.md)
+[Runner order](packages/internal/ci/core/RUNNER-ORDER.md) · [CI commands](apps/cli/CI.md) ·
+[Budgets](packages/internal/ci/core/README.md)
 
 ## HoBo CD
 
@@ -179,9 +179,17 @@ verifies the same digest at the registry.
 
 ## Repository map
 
-[Applications and CLI](apps/) · [SDKs and providers](packages/) ·
+[Apps](apps/) · [CLI](apps/cli/) · [MCP](apps/mcp/) ·
+[SDK](packages/sdk/) · [Platform SDK](packages/platform-sdk/) ·
+[Core](packages/core/) · [Engine](packages/engine/) ·
+[Internal packages](packages/internal/) ·
 [Examples](examples/README.md) ·
 [Documentation](docs/index.md)
+
+Follow an import to its source. For example, `@hobo-labs/sdk/adapters/hono`
+starts in [`packages/sdk/adapters/hono/index.ts`](packages/sdk/adapters/hono/index.ts).
+The [package map](docs/reference/package-namespaces.md) shows how the release
+build bundles the internal workspaces.
 
 <details>
 <summary>Working on HoBo</summary>

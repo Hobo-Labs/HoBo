@@ -32,7 +32,7 @@ export default defineConfig({
         : [
             fileURLToPath(
               new URL(
-                "./packages/runtime/wasm/test/wasmtime-global-setup.ts",
+                "./packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
                 import.meta.url,
               ),
             ),

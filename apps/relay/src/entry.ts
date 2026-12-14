@@ -1,4 +1,4 @@
-import "@hobo/data-node-sqlite/install";
+import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { JsonValue } from "@bufbuild/protobuf";

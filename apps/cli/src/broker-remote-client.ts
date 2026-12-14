@@ -6,8 +6,8 @@
  * discovery endpoints. Real hosted brokers plug in without changing CLI control flow.
  */
 
-import type { PrincipalRef } from "@hobo/core";
-import { mustGet } from "@hobo/core/total-access";
+import type { PrincipalRef } from "@hobo-labs/core";
+import { mustGet } from "@hobo-labs/core/total-access";
 import {
 	type BrokerDiscoveryClient,
 	type BrokerDiscoveryDocument,

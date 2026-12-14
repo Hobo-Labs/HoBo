@@ -20,7 +20,7 @@ if [ "${#FILTERS[@]}" -eq 0 ]; then
 fi
 for filter in "${FILTERS[@]}"; do
 	case "$filter" in
-		'--filter=*'|--filter=./packages/providers/data/wasm-sqlite)
+		'--filter=*'|--filter=./packages/internal/providers/data/wasm-sqlite)
 			chromium="$(bash scripts/ci/chromium.sh)"
 			export PLAYWRIGHT_CHROMIUM_PATH="$chromium"
 			break

@@ -62,7 +62,7 @@ const pact = z
 			readFileSync(
 				fileURLToPath(
 					new URL(
-						"../../../packages/providers/cloud/kubernetes/contracts/provider-kubernetes-arc-runner-sets.pact.json",
+						"../../../packages/internal/providers/cloud/kubernetes/contracts/provider-kubernetes-arc-runner-sets.pact.json",
 						import.meta.url,
 					),
 				),

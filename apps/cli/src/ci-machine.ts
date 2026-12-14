@@ -16,7 +16,7 @@ import {
 } from "@hobo/ci-core";
 import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
 import type { CommandResult } from "@hobo/commands";
-import { openSqlite } from "@hobo/core/sqlite";
+import { openSqlite } from "@hobo-labs/core/sqlite";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import { defaultHoboHome } from "./hobo-home.js";
 

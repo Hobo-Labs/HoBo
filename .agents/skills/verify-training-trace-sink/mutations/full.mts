@@ -45,7 +45,7 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => ({
-		TRAINING_TRACE_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/training/core", "training", "src/trace-sink.ts", (original) =>
+		TRAINING_TRACE_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/internal/training/core", "training", "src/trace-sink.ts", (original) =>
 			replaceUnique(original, name, before, after),
 		),
 	}),

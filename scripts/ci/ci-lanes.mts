@@ -439,7 +439,7 @@ export function unrelatedCliInputs(
 	try {
 		for (const path of matches) {
 			if (
-				/^packages\/core\/(?:commands|cli-shell|codegen|app-build|app-loader|app-scaffold|deployment-client)\/(?:src|agent-docs|test)\//u.test(
+				/^packages\/internal\/core\/(?:commands|cli-shell|codegen|app-build|app-loader|app-scaffold|deployment-client)\/(?:src|agent-docs|test)\//u.test(
 					path,
 				)
 			)
@@ -487,19 +487,17 @@ export function unrelatedCliInputs(
 				(ws) =>
 					graph.dirs.has(ws.dir) &&
 					ws.dependencies.some(
-						(dep) => dep.startsWith("@hobo/") && !names.has(dep),
+						(dep) =>
+							(dep.startsWith("@hobo/") || dep.startsWith("@hobo-labs/")) &&
+							!names.has(dep),
 					),
 			)
 		)
 			return false;
 		return matches.every((path) => {
-			const dir = path.endsWith("/package.json")
-				? path.slice(0, -"/package.json".length)
-				: path.split("/").slice(0, 3).join("/");
+			const owner = tree.workspaces.find((w) => path.startsWith(w.dir + "/"));
 			return (
-				tree.isFile(path) &&
-				tree.workspaces.some((w) => w.dir === dir) &&
-				!graph.dirs.has(dir)
+				tree.isFile(path) && owner !== undefined && !graph.dirs.has(owner.dir)
 			);
 		});
 	} catch {
@@ -581,13 +579,13 @@ export function plan(input: PlanInput): Plan {
 		covered.add("pricing-gate");
 		if (
 			!input.changed.some((file) =>
-				file.startsWith("packages/providers/cloud/aws-yard/"),
+				file.startsWith("packages/internal/providers/cloud/aws-yard/"),
 			)
 		)
 			covered.add("aws-emulator");
 		if (
 			!input.changed.some((file) =>
-				file.startsWith("packages/providers/cloud/cloudflare-yard/"),
+				file.startsWith("packages/internal/providers/cloud/cloudflare-yard/"),
 			)
 		) {
 			covered.add("cloudflare-container");

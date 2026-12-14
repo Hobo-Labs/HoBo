@@ -7,22 +7,22 @@ import {
 	type RelayJobAnswer,
 	type RelayJobMessage,
 	type RunnerFleetState,
-} from "../../../../packages/ci/core/src/index.js";
+} from "../../../../packages/internal/ci/core/src/index.js";
 import {
 	RUNNER_SHA256,
 	RUNNER_SHA256_ARM64,
 	RUNNER_VERSION,
 	runnerDownloadFor,
-} from "../../../../packages/providers/ci/gh-actions/src/bootstrap.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/bootstrap.js";
 import {
 	HOSTED_RUNNER_PROVIDERS,
 	runnerProviderOfLabel,
-} from "../../../../packages/providers/ci/gh-actions/src/runner-order-catalog.js";
-import { testRelayJobMessage } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
+import { testRelayJobMessage } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	signWebhookBody,
 	verifyWebhookSignature,
-} from "../../../../packages/providers/ci/gh-actions/src/webhook-signature.js";
+} from "../../../../packages/internal/providers/ci/gh-actions/src/webhook-signature.js";
 import { FakeParityDriver, type ParityDriver } from "./driver.js";
 
 type DataTable = Readonly<{ hashes(): Record<string, string>[] }>;

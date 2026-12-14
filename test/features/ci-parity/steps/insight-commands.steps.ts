@@ -19,15 +19,15 @@ import {
 import {
 	type MinutesUsage,
 	parseRunnerRouteEvent,
-} from "../../../../packages/ci/core/src/index.js";
-import { SIGNAL_DIMENSIONS } from "../../../../packages/ci/core/src/insights/breakdown.js";
-import { CI_SIGNAL_IDS } from "../../../../packages/ci/core/src/insights/index.js";
-import { SqliteRouteJournal } from "../../../../packages/ci/core/src/runner-order/journal-sqlite.js";
+} from "../../../../packages/internal/ci/core/src/index.js";
+import { SIGNAL_DIMENSIONS } from "../../../../packages/internal/ci/core/src/insights/breakdown.js";
+import { CI_SIGNAL_IDS } from "../../../../packages/internal/ci/core/src/insights/index.js";
+import { SqliteRouteJournal } from "../../../../packages/internal/ci/core/src/runner-order/journal-sqlite.js";
 import {
 	InMemoryInsightStore,
 	InMemoryMinutesReader,
-} from "../../../../packages/ci/core/src/runner-order/testing.js";
-import { createHoboCli } from "../../../../packages/core/commands/src/index.js";
+} from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
+import { createHoboCli } from "../../../../packages/internal/core/commands/src/index.js";
 import { handleExtendedRunCommand } from "./parity-extended.steps.js";
 
 const DAY = 86_400_000;

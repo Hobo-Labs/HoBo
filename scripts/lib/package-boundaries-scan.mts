@@ -8,7 +8,7 @@ import {
 	parseWorkspaceEdge,
 	validateBoundaryImports,
 	type WorkspaceEdge,
-} from "../../packages/testing/conformance/src/boundaries.ts";
+} from "../../packages/internal/testing/conformance/src/boundaries.ts";
 import { defaultLintCacheDir } from "./lint-cache.mts";
 import {
 	type ModuleFactsCache,

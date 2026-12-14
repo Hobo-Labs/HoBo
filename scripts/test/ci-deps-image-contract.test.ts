@@ -24,11 +24,11 @@ import {
 import { depsContextPaths } from "../lib/deps-key.mts";
 
 const WORKER_STORAGE_FS =
-	"packages/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
 const STORAGE_ADMISSION =
-	"packages/providers/ci/gh-actions/src/isolated-worker/storage-admission.ts";
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/storage-admission.ts";
 const HOST_CAPACITY =
-	"packages/providers/ci/gh-actions/src/isolated-worker/host-capacity.ts";
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/host-capacity.ts";
 const MOUNT_TEST = "scripts/test/ci-deps-image-mount.test.ts";
 
 function importSpecifiers(source: string): readonly string[] {
@@ -46,13 +46,13 @@ function importSpecifiers(source: string): readonly string[] {
 const root = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const dockerfile = read(
-	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile",
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile",
 );
 const build = read(
-	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 );
 const toolchainBuild = read(
-	"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh",
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 );
 
 function includes(text: string, expected: string): void {
@@ -515,7 +515,7 @@ describe("CI deps workflow contract", () => {
 		includes(lane, "set -euo pipefail");
 		includes(
 			lane,
-			"HOBO_CI_DEPS_VALIDATE_ONLY=1 \\\n    bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
+			"HOBO_CI_DEPS_VALIDATE_ONLY=1 \\\n    bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
 		);
 		assert.deepEqual(laneDefinition.privileged?.permissions, {
 			contents: "read",
@@ -534,7 +534,7 @@ describe("CI deps workflow contract", () => {
 		includes(lane, 'key="$(node --no-warnings scripts/ci/deps-key.mts)"');
 		includes(
 			lane,
-			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
+			"bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote",
 		);
 		includes(
 			lane,
@@ -955,7 +955,7 @@ describe("CI deps mount probe contract", () => {
 describe("CI deps publisher contract", () => {
 	const workflow = read(".github/workflows/ci-deps-publish.yml");
 	const publish = read(
-		"packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
+		"packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 	);
 
 	function publishOn(scenario: string) {
@@ -1013,7 +1013,7 @@ source "$0"
 `,
 				join(
 					root,
-					"packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
+					"packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 				),
 			],
 			{
@@ -1150,7 +1150,7 @@ source "$0"
 			"process.env.HOBO_CI_DEPS_BUILD_WAIT_MS ?? 300_000",
 		);
 		const build = publish.indexOf(
-			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
+			"bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 		);
 		const tag = publish.indexOf('docker tag "$source" "$image"');
 		const push = publish.indexOf("docker push");

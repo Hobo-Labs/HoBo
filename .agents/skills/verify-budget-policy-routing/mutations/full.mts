@@ -49,7 +49,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, filename, before, after]) => ({
 		BUDGET_ROUTER_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/economics/dispatcher",
+			"packages/internal/economics/dispatcher",
 			"dispatcher",
 			filename,
 			(original) => replaceUnique(original, name, before, after),

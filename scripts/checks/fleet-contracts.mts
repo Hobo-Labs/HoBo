@@ -20,7 +20,7 @@ export interface ContractsReport {
 
 const PROTECTED = [
 	"packages/*/contracts/api.snapshot.d.ts",
-	"packages/fleet/core/data-models",
+	"packages/internal/fleet/core/data-models",
 ] as const;
 
 interface CommandResult {

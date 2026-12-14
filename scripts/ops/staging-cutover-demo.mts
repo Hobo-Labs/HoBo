@@ -31,19 +31,19 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../../packages/core/kernel/src/index.js";
+} from "../../packages/internal/core/kernel/src/index.js";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../../packages/core/stations/src/index.js";
-import { foldBudgetSignals } from "../../packages/economics/broker/src/budget-signals.js";
-import { decideCandidateDispatch } from "../../packages/economics/dispatcher/dist/dispatcher.js";
+} from "../../packages/internal/core/stations/src/index.js";
+import { foldBudgetSignals } from "../../packages/internal/economics/broker/src/budget-signals.js";
+import { decideCandidateDispatch } from "../../packages/internal/economics/dispatcher/dist/dispatcher.js";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 	createVercelTrafficRouting,
-} from "../../packages/providers/runtime/connectivity/src/index.js";
+} from "../../packages/internal/providers/runtime/connectivity/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";

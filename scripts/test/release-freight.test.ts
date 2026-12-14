@@ -14,7 +14,7 @@ import {
 	formatReleaseFreightBlockedReason,
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
-} from "../../packages/providers/cd/release/src/release-freight-detail.ts";
+} from "../../packages/internal/providers/cd/release/src/release-freight-detail.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";

@@ -1178,7 +1178,7 @@ describe("durable budgeted hosting transitions", () => {
 		const pact = JSON.parse(
 			readFileSync(
 				new URL(
-					"../../../packages/core/control-plane/contracts/hosting-transition.pact.json",
+					"../../../packages/internal/core/control-plane/contracts/hosting-transition.pact.json",
 					import.meta.url,
 				),
 				"utf8",

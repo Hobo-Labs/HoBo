@@ -10,7 +10,7 @@ import {
 	stationStatus,
 	stationUp,
 } from "@hobo/management";
-import { createStationClient } from "@hobo/stations";
+import { createStationClient } from "@hobo-labs/platform-sdk";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile, setDefaultStation } from "./hobo-profile.js";
 import { isJsonString, type JsonObject } from "./json.js";

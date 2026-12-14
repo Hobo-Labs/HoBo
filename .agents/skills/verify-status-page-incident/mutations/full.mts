@@ -89,7 +89,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, before, after, count, index]) => ({
 		STATUS_INCIDENT_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/observability/status-page",
+			"packages/internal/observability/status-page",
 			"status-page",
 			"src/projection.ts",
 			(original) => {

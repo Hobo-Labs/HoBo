@@ -10,7 +10,7 @@ import {
 	PluginManifestParseError,
 	type PluginPackageManifest,
 	parsePluginPackageJson,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import { registerInstallable } from "./add-command.js";
 import {
 	isJsonObject,

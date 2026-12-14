@@ -31,7 +31,7 @@ type Draft = { files: Set<string>; messages: string[]; remediations: string[] };
 type Parsed = Readonly<{ path: string; file: ts.SourceFile }>;
 
 const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
-	["packages", 3],
+	["packages/internal", 4],
 	["apps", 2],
 	["tools", 2],
 ]);
@@ -39,10 +39,12 @@ const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
 const PROVIDERS_FAMILY = "providers";
 
 function catalogDepth(segments: readonly string[]): number | undefined {
-	const depth = CATALOG_SOURCE_DEPTH.get(segments[0] ?? "");
+	const parent =
+		segments[0] === "packages" ? segments.slice(0, 2).join("/") : segments[0];
+	const depth = CATALOG_SOURCE_DEPTH.get(parent ?? "");
 	return depth !== undefined &&
 		segments[0] === "packages" &&
-		segments[1] === PROVIDERS_FAMILY
+		segments[2] === PROVIDERS_FAMILY
 		? depth + 1
 		: depth;
 }
@@ -74,10 +76,10 @@ function packageSourceRoots(root: string): string[] {
 			: [];
 	return [...CATALOG_SOURCE_DEPTH].flatMap(([parent, depth]) => {
 		let directories = [join(root, parent)];
-		for (let level = 1; level < depth; level++)
+		for (let level = parent.split("/").length; level < depth; level++)
 			directories = directories.flatMap((directory) =>
-				parent === "packages" &&
-				level === 2 &&
+				parent === "packages/internal" &&
+				level === 3 &&
 				directory === join(root, parent, PROVIDERS_FAMILY)
 					? childDirectories(directory).flatMap(childDirectories)
 					: childDirectories(directory),

@@ -150,29 +150,33 @@ describe("discoverDataModelPackages", () => {
 		}
 	});
 
-	it("descends into every family of a packages/<family>/<member> layout and includes apps, examples and tools", async () => {
+	it("descends into every family of a packages/internal/<family>/<member> layout and includes apps, examples and tools", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
 		});
 		try {
 			await writeWorkspaceGlobs(root, [
-				"packages/*/*",
-				"packages/providers/*/*",
+				"packages/internal/*/*",
+				"packages/internal/providers/*/*",
 				"apps/*",
 				"examples/*",
 				"tools/*",
 			]);
 			const packagesRoot = join(root, "packages");
-			await scaffoldPackage(packagesRoot, join("ci", "core"));
+			await scaffoldPackage(packagesRoot, join("internal", "ci", "core"));
 			await scaffoldPackage(
 				packagesRoot,
-				join("providers", "ci", "gh-actions"),
+				join("internal", "providers", "ci", "gh-actions"),
 			);
-			await scaffoldPackage(packagesRoot, join("providers", "cloud", "aws"), {
-				bufYaml: false,
-			});
-			await scaffoldPackage(packagesRoot, join("ci", "vercel"));
-			await scaffoldPackage(packagesRoot, join("data", "sqlite"), {
+			await scaffoldPackage(
+				packagesRoot,
+				join("internal", "providers", "cloud", "aws"),
+				{
+					bufYaml: false,
+				},
+			);
+			await scaffoldPackage(packagesRoot, join("internal", "ci", "vercel"));
+			await scaffoldPackage(packagesRoot, join("internal", "data", "sqlite"), {
 				bufYaml: false,
 			});
 			await scaffoldPackage(join(root, "apps"), "cli");
@@ -180,17 +184,21 @@ describe("discoverDataModelPackages", () => {
 			await scaffoldPackage(join(root, "tools"), "schema-tools");
 			expect(discoverDataModelPackages(root).map((pkg) => pkg.name)).toEqual([
 				"apps/cli",
-				"ci/core",
-				"ci/vercel",
 				"examples/cart",
-				"providers/ci/gh-actions",
+				"internal/ci/core",
+				"internal/ci/vercel",
+				"internal/providers/ci/gh-actions",
 				"tools/schema-tools",
 			]);
 			expect(
 				discoverDataModelPackages(root, { packagesRoot }).map(
 					(pkg) => pkg.name,
 				),
-			).toEqual(["ci/core", "ci/vercel", "providers/ci/gh-actions"]);
+			).toEqual([
+				"internal/ci/core",
+				"internal/ci/vercel",
+				"internal/providers/ci/gh-actions",
+			]);
 		} finally {
 			await removeTempRepo(root);
 		}
@@ -199,11 +207,11 @@ describe("discoverDataModelPackages", () => {
 	it("sees the real repo: core is in the codegen lane, runtime-local is documentation-only", () => {
 		const discovered = discoverDataModelPackages(REPO_ROOT);
 		const names = discovered.map((pkg) => pkg.name);
-		expect(names).toContain("core/kernel");
-		expect(names).toContain("core/app-scaffold");
-		expect(names).toContain("providers/ci/gh-actions");
+		expect(names).toContain("internal/core/kernel");
+		expect(names).toContain("internal/core/app-scaffold");
+		expect(names).toContain("internal/providers/ci/gh-actions");
 		expect(names).toContain("tools/schema-tools");
-		expect(names).not.toContain("runtime/local");
+		expect(names).not.toContain("internal/runtime/local");
 	});
 });
 

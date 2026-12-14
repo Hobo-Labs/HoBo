@@ -13,8 +13,8 @@ import {
 	writeSync,
 } from "node:fs";
 import path from "node:path";
-import type { TrustedVault } from "@hobo/core";
-import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
+import type { TrustedVault } from "@hobo-labs/core";
+import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
 import { KEPT_STORE_SIGN_INS } from "./owner-channel.js";
 import {

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { computeJobMemoryConfig } from "../../../../packages/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
+import { computeJobMemoryConfig } from "../../../../packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
 import { validationGroups, validateReceipt } from "../../../../scripts/ci/validation-pool.mts";
 import { provenTreeBase } from "../../../../scripts/ci/proven-tree.mts";
 import { laneEnv, loadLanes } from "../../../../scripts/ci/ci-lanes.mts";

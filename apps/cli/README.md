@@ -42,7 +42,7 @@ exits 0), that handler decides how the process ends, and the directories are rem
 `exit`. The library itself installs no
 signal handler, so a host that embeds it keeps its own signal handling. SIGKILL and a
 crash are out of reach.
-Canonical verb list: **42** verbs in `@hobo/commands` (`packages/core/commands/src/shell/verbs.ts`).
+Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/commands/src/shell/verbs.ts`).
 
 ### Owner store session over MCP
 
@@ -266,7 +266,7 @@ Infrastructure claim gates further agent management on the required key rotation
 revocation refuses further token exchange and placement. Credentials stay in
 owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
 self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
-See [auth.md CLI configuration](../../packages/identity/auth-md/README.md#cli-integration).
+See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
@@ -699,7 +699,7 @@ Requests to https://api.vercel.com:
 **Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, ADR-0170).**
 The composed `hobo` then relaunches itself once, before composing anything, as
 `opensesame dev --agent --schema <generated> run -- <this invocation>` (through
-[`@hobo/secrets-opensesame`](../../packages/providers/secrets/opensesame/README.md)), reading
+[`@hobo/secrets-opensesame`](../../packages/internal/providers/secrets/opensesame/README.md)), reading
 `hobo.credentials.json` (references only) from the directory the verb works in
 (`--cwd`, else the working directory), and exits
 with the run's status: the command's own, 77 for a tripwire, 128+n for a signal,
@@ -764,7 +764,7 @@ Related execution paths:
 `@hobo/commands` imports no infrastructure adapter; it accepts injected runtimes, and
 this package supplies the concrete ones. `@hobo/cli` and `@hobo/core` do not
 depend on Hono or any other HTTP framework; framework adapters are shared
-packages such as `packages/providers/bindles/hono` (`pnpm add @hobo/bindles-hono`), and
+packages such as `packages/internal/providers/bindles/hono` (`pnpm add @hobo/bindles-hono`), and
 examples only consume them.
 
 `createDefaultYardRuntime()` assembles the cloud `YardRuntime` from existing
@@ -797,12 +797,12 @@ messages.
 
 ### Runtime hosts
 
-Host runtimes are separate packages under `packages/runtime/*`. The composition
+Host runtimes are separate packages under `packages/internal/runtime/*`. The composition
 root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 
 | Surface | What HoBo runs | Package |
 |---------|----------------|---------|
-| local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/providers/bindles/hono` |
+| local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/internal/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
@@ -1180,7 +1180,7 @@ the shell), automatic retry needs `HOBO_CI_AUTO_RETRY=1`, and the authenticated
 read API needs `HOBO_CI_READ_API=1`. The pull-admission poller starts relay
 mode’s rescue and sweep after each poll without waiting for them. See
 [CI.md](CI.md#host-a-local-relay) and the
-[relay wiring](../../packages/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
+[relay wiring](../../packages/internal/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
 `test/ci-serve.test.ts` checks relay mode with the project setting on and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)

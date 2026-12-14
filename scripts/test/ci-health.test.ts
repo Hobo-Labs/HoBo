@@ -780,7 +780,7 @@ async function runMain(
 				log: (line) => lines.push(line),
 				relayConfig: '{"defaultEnvironment":"ci","environments":{"ci":{}}}',
 				hoboConfig: '{"relay":{"origin":"https://hobo-ci.vercel.app"}}',
-				relayInputs: '["apps/relay","packages/core/kernel"]',
+				relayInputs: '["apps/relay","packages/internal/core/kernel"]',
 			},
 		);
 		return {
@@ -904,14 +904,14 @@ describe("ci-health run", () => {
 				aheadBy: 12,
 				files: [
 					"docs/ci/health-monitor.md",
-					"packages/core/kernel/src/index.ts",
+					"packages/internal/core/kernel/src/index.ts",
 				],
 			},
 		});
 		assert.equal(stale.code, 1);
 		assert.equal(stale.report.signals.H11.state, "breach");
 		assert.deepEqual(stale.report.signals.H11.evidence, [
-			"packages/core/kernel/src/index.ts",
+			"packages/internal/core/kernel/src/index.ts",
 		]);
 		assert.deepEqual(
 			issuesOpened(stale.calls).map((issue) => issue.title.split(":")[0]),

@@ -39,11 +39,11 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 
 - the image's Dockerfile directory and manifest entry, plus the manifest's top-level fields;
 - the release build scripts (`build-release-oci-image.mts`, `stage-release-oci-app.mts`, `stage-sdk-artifacts.mts`, the contract libraries), `tsconfig.base.json`, `pnpm-workspace.yaml` and `.npmrc`;
-- the runtime base the Dockerfiles build `FROM`: `deploy/release/images/hobo-runtime/`, its build script, and `mise.toml`/`mise.lock` (the Node pin). The CI worker image is not an input: a change to `packages/providers/ci/gh-actions/deploy/ci-runner/` rebuilds no release image;
+- the runtime base the Dockerfiles build `FROM`: `deploy/release/images/hobo-runtime/`, its build script, and `mise.toml`/`mise.lock` (the Node pin). The CI worker image is not an input: a change to `packages/internal/providers/ci/gh-actions/deploy/ci-runner/` rebuilds no release image;
 - the **Turbo build inputs** of every workspace package in the image's `pnpm-lock.yaml` importer closure (the root importer included, since packages build with its `tsc`), filtered by `turbo.json`'s `build` task inputs or the package's own `<name>#build` override, so tests, Markdown and contracts never rebuild an image; a closure package inside a submodule is keyed by the submodule commit, and an image whose package is not an importer at its workspace path (for example `apps/site` for `hobo-site`) fails closed;
 - the **lockfile slice** that closure resolves: its importer blocks and every snapshot and package entry they reach, plus the lockfile settings. A dependency bump rebuilds only the images that ship it;
 - the root `package.json` fields pnpm reads (`packageManager`, `pnpm`, `engines`) and the `turbo.json` build fields, so a script or test-task edit rebuilds nothing;
-- inputs the lockfile graph cannot see, listed per image: the SDK's scope map and publish script, and the site's `examples/try-site/`, `examples/browser-runtime/`, `packages/runtime/core/` and `packages/runtime/wasm/`, which it reads by path;
+- inputs the lockfile graph cannot see, listed per image: the SDK's scope map and publish script, and the site's `examples/try-site/`, `examples/browser-runtime/`, `packages/internal/runtime/core/` and `packages/internal/runtime/wasm/`, which it reads by path;
 - for `hobo-mcp`, the key of `hobo-cli`, which it is built `FROM`.
 
 [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
@@ -242,7 +242,7 @@ The full `@hobo/cli` pnpm deploy + SDK overlay probe lives in [`scripts/test/sta
 `releasePnpmStore` runs `pnpm store path` in the workspace so the returned directory matches pnpm v10's versioned store (for example `/pnpm-store/v10` when `npm_config_store_dir=/pnpm-store` is mounted on the box worker). If that command cannot return a valid absolute path, it falls back to a valid absolute `npm_config_store_dir`; otherwise staging fails closed. Release workflows wrap the Vitest lane in [`scripts/ci/run-job-command-report.mts`](../../scripts/ci/run-job-command-report.mts) so failures still write the tail of the log to `$GITHUB_STEP_SUMMARY` and upload `/tmp/hobo-ci-job-logs/release-contract-vitest.log` when GitHub does not retain runner logs.
 
 ```bash
-bash packages/providers/ci/gh-actions/deploy/ci-runner/build.sh
+bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh
 node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --keep-candidate
 HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=hobo-cli pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
 node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --cleanup-only
@@ -268,4 +268,4 @@ The sparse cone remains limited to the workspace members declared by HoBo's sibl
 
 ## Related references
 
-- [HoBo runner queue troubleshooting](../../packages/ci/core/RUNNER-QUEUE.md)
+- [HoBo runner queue troubleshooting](../../packages/internal/ci/core/RUNNER-QUEUE.md)

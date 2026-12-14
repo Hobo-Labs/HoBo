@@ -120,7 +120,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, filename, before, after, count, index]) => ({
 		REPLAY_STREAM_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/runtime/core",
+			"packages/internal/runtime/core",
 			"runtime",
 			filename,
 			(original) => {

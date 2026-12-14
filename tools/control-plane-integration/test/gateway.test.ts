@@ -45,7 +45,7 @@ function fixture(name: string): JsonValue {
 		readFileSync(
 			fileURLToPath(
 				new URL(
-					`../../../packages/core/control-plane/test/fixtures/${name}`,
+					`../../../packages/internal/core/control-plane/test/fixtures/${name}`,
 					import.meta.url,
 				),
 			),

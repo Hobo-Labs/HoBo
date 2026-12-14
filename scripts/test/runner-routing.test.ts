@@ -8,21 +8,21 @@ import {
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
 	readBoxRoutingPolicy,
-} from "../../packages/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
+} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
 import {
 	ROUTING_HOLD_ENTER_MS,
 	ROUTING_HOLD_EXIT_MS,
-} from "../../packages/providers/ci/gh-actions/src/isolated-worker/routing-slip-state.ts";
-import { resolveWorkerSlotConfig } from "../../packages/providers/ci/gh-actions/src/isolated-worker/worker-slots.ts";
-import { resolveWorkerStorePlan } from "../../packages/providers/ci/gh-actions/src/isolated-worker/worker-store.ts";
-import { parseCiRunnerRouting } from "../../packages/providers/ci/gh-actions/src/relay-routing.ts";
-import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/providers/ci/gh-actions/src/routing-slip.ts";
-import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/providers/ci/gh-actions/src/runner-labels.ts";
-import { parseRunnerRouting as parseWithZod } from "../../packages/providers/ci/gh-actions/src/runner-routing.ts";
+} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/routing-slip-state.ts";
+import { resolveWorkerSlotConfig } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-slots.ts";
+import { resolveWorkerStorePlan } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-store.ts";
+import { parseCiRunnerRouting } from "../../packages/internal/providers/ci/gh-actions/src/relay-routing.ts";
+import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/internal/providers/ci/gh-actions/src/routing-slip.ts";
+import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/internal/providers/ci/gh-actions/src/runner-labels.ts";
+import { parseRunnerRouting as parseWithZod } from "../../packages/internal/providers/ci/gh-actions/src/runner-routing.ts";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
-} from "../../packages/providers/ci/runner-catalog/src/runner-tiers.ts";
+} from "../../packages/internal/providers/ci/runner-catalog/src/runner-tiers.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import { mainWorkspaceParallelCap } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";
@@ -36,7 +36,8 @@ import {
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const FIXTURES = "packages/providers/ci/gh-actions/data-models/fixtures";
+const FIXTURES =
+	"packages/internal/providers/ci/gh-actions/data-models/fixtures";
 const fixtureNames = (kind: "valid" | "invalid", prefix: string) =>
 	readdirSync(new URL(`../../${FIXTURES}/${kind}`, import.meta.url))
 		.filter((name) => name.startsWith(prefix))
@@ -267,7 +268,7 @@ describe("the routing slip, read without dependencies (M4)", () => {
 
 describe("committed runnerRouting across the box, relay and runner workflow", () => {
 	const daemon = repoFile(
-		"packages/providers/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
+		"packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
 	);
 
 	it("box: the daemon reads the exact policy committed in its checkout", () => {

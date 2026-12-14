@@ -55,7 +55,7 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => ({
-		TRAINING_PRNG_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/training/core", "training", "src/prng.ts", (original) =>
+		TRAINING_PRNG_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/internal/training/core", "training", "src/prng.ts", (original) =>
 			replaceUnique(original, name, before, after),
 		),
 	}),

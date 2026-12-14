@@ -21,7 +21,7 @@ const config = fileURLToPath(
 	new URL("../models/vitest.config.mts", import.meta.url),
 );
 const original = repoPath(
-	"packages/economics/broker/src/yard-placement/deploy.ts",
+	"packages/internal/economics/broker/src/yard-placement/deploy.ts",
 );
 const test = "test/yard-event-store-folds.test.ts";
 
@@ -101,7 +101,7 @@ const cases: readonly (readonly [string, Mutate, string])[] = [
 
 await withScratchPackage(
 	"hobo-yard-generation-mutants-",
-	repoPath("packages/economics/broker"),
+	repoPath("packages/internal/economics/broker"),
 	"broker",
 	async (scratch) => {
 		const target = path.join(scratch, "src/yard-placement/deploy.ts");

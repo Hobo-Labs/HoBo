@@ -9,19 +9,19 @@
 
 import type { ServerResponse } from "node:http";
 import type { Connect, Plugin } from "vite";
-import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/providers/cloud/browser-wasm/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation } from "../../../packages/providers/cloud/cloudflare/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/internal/providers/cloud/browser-wasm/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation } from "../../../packages/internal/providers/cloud/cloudflare/src/temporary-station.ts";
 import {
 	createLakebedAnonymousCliTransport,
 	type LakebedAnonymousTransport,
 	provisionTemporaryEnvironmentStation as provisionLakebedTemporaryEnvironmentStation,
-} from "../../../packages/providers/cloud/lakebed/src/temporary-station.ts";
+} from "../../../packages/internal/providers/cloud/lakebed/src/temporary-station.ts";
 import {
 	createNetlifyAnonymousCliTransport,
 	type NetlifyAnonymousTransport,
 	provisionTemporaryEnvironmentStation as provisionNetlifyTemp,
-} from "../../../packages/providers/cloud/netlify/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/providers/cloud/webernetes/src/temporary-station.ts";
+} from "../../../packages/internal/providers/cloud/netlify/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/internal/providers/cloud/webernetes/src/temporary-station.ts";
 import {
 	isJsonObject,
 	type JsonValue,

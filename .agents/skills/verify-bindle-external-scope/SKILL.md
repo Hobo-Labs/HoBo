@@ -10,9 +10,9 @@ host verification, and access stops after revocation or failed verification.
 
 ## Covered code
 
-- `packages/runtime/core/src/bindle-external-host.ts` captures and verifies the scope.
-- `packages/runtime/core/src/bindle-resource-grants.ts` validates dependency grants.
-- `packages/runtime/core/test/bindle-external-host.test.ts` exercises these boundaries.
+- `packages/internal/runtime/core/src/bindle-external-host.ts` captures and verifies the scope.
+- `packages/internal/runtime/core/src/bindle-resource-grants.ts` validates dependency grants.
+- `packages/internal/runtime/core/test/bindle-external-host.test.ts` exercises these boundaries.
 
 ## Run
 

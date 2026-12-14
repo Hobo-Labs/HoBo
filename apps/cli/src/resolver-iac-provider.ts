@@ -23,7 +23,7 @@ import {
 	type ResolveOutcome,
 	type ResolveRequest,
 	type ResourceResolver,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import {
 	cloneAsJson,
 	isJsonObject,

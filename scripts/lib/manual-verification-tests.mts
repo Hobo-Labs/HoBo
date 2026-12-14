@@ -90,12 +90,12 @@ export function isManualVerificationWorkspace(dir: string): boolean {
 }
 
 const RIVET_MESSAGING_FIXTURE =
-	/^packages\/providers\/runtime\/rivet\/test\/fixtures\/durable-topic-(?:bus-conformance\.ts|bus-process\.mjs|process-conformance\.ts)$/u;
+	/^packages\/internal\/providers\/runtime\/rivet\/test\/fixtures\/durable-topic-(?:bus-conformance\.ts|bus-process\.mjs|process-conformance\.ts)$/u;
 
 export function isProviderTestInput(path: string): boolean {
 	return (
 		RIVET_MESSAGING_FIXTURE.test(path) ||
-		/^packages\/providers\/(?:runtime\/rivet|iac\/alchemy-rivet|cloud\/(?:aws|cloudflare)-yard)\/test\/.*\.test\.ts$/u.test(
+		/^packages\/internal\/providers\/(?:runtime\/rivet|iac\/alchemy-rivet|cloud\/(?:aws|cloudflare)-yard)\/test\/.*\.test\.ts$/u.test(
 			path,
 		)
 	);

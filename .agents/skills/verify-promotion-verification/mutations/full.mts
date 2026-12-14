@@ -66,7 +66,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, before, after]) => ({
 		PROMOTION_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/cd/core",
+			"packages/internal/cd/core",
 			"cd",
 			"src/promotion/service.ts",
 			(original) => replaceUnique(original, name, before, after),

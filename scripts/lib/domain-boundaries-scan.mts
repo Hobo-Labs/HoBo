@@ -68,11 +68,11 @@ const SECRET_FIELD_ALLOWED = new Set(
 );
 
 const HOST_LAYER_IMPORT_SCAN_DIRS = [
-	"packages/providers/iac/alchemy/src/host/ci",
-	"packages/providers/iac/alchemy-rivet/src/host",
-	"packages/providers/ci/ado/src",
-	"packages/providers/ci/cf/src",
-	"packages/providers/ci/dagger/src",
+	"packages/internal/providers/iac/alchemy/src/host/ci",
+	"packages/internal/providers/iac/alchemy-rivet/src/host",
+	"packages/internal/providers/ci/ado/src",
+	"packages/internal/providers/ci/cf/src",
+	"packages/internal/providers/ci/dagger/src",
 ] as const;
 
 const DOMAIN_PURE_IMPORT_PREFIXES = [

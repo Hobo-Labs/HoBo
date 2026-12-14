@@ -109,7 +109,7 @@ jobs:
             .github/actions/route-runner
             .hobo/ci.json
             scripts/ci/route-runner.mts
-            packages/ci/core/src/pool-authorization.ts
+            packages/internal/ci/core/src/pool-authorization.ts
             scripts/ci/runner-routing.mts
             scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
@@ -358,7 +358,7 @@ jobs:
           sparse-paths: |
             scripts/ci
             scripts/lib
-            packages/providers/ci/gh-actions/deploy/ci-runner
+            packages/internal/providers/ci/gh-actions/deploy/ci-runner
             mise.toml
             mise.lock
           submodules: "false"
@@ -636,7 +636,7 @@ jobs:
             scripts
             deploy/release
             .mise/locks
-            packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt
+            packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt
           submodules: "false"
       - name: Free GitHub-hosted disk for release images
         if: runner.environment == 'github-hosted'

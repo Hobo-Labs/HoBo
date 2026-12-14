@@ -257,10 +257,10 @@ describe("release-hobo publish jobs install order", () => {
 			"scripts/lib/ci-runner-contract.mts",
 			"mise.toml",
 			"mise.lock",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
 			"scripts/lib/ci-runner-contract.mts",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);
 		}

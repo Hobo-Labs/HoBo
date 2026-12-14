@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import "@hobo/data-node-sqlite/install";
+import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 

@@ -80,7 +80,10 @@ function isScriptsLane(check: Check) {
 }
 
 test("pr_gate_validation leaves workspace and scripts lanes to dedicated jobs; pr_gate_plan runs none", () => {
-	const files = ["packages/ci/core/src/index.ts", "scripts/example.ts"];
+	const files = [
+		"packages/internal/ci/core/src/index.ts",
+		"scripts/example.ts",
+	];
 	const normal = plan(files);
 	const external = plan(files, { workspaceTestsCoveredExternally: true });
 	assert.ok(normal.checks.some(isSelectedTests));
@@ -111,7 +114,7 @@ test("a change to scripts, root tests or .github selects the scripts lane once",
 
 test("the scripts lane is not selected for other paths, a staged commit, or CI", () => {
 	for (const file of [
-		"packages/ci/core/src/index.ts",
+		"packages/internal/ci/core/src/index.ts",
 		"docs/ci/performance.md",
 		"scriptsx/example.ts",
 		"testing/example.ts",
@@ -131,8 +134,8 @@ test("promotion treats manual CI fixture edits as typechecked harness changes", 
 	const files = [
 		"scripts/test/ci-lanes.test.ts",
 		"scripts/test/draft-pull-request-workflows.test.ts",
-		"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
-		"packages/economics/pricing/README.md",
+		"packages/internal/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
+		"packages/internal/economics/pricing/README.md",
 	];
 	const fullRoot = (check: Check) => check.args.join(" ") === "run test:root";
 	const typecheck = (check: Check) => check.args.includes("typecheck:root");
@@ -266,7 +269,7 @@ test("staged relevant checks pass staged mode to standards", () => {
 
 test("all changed scopes select the shared source policy with the correct snapshot", () => {
 	for (const files of [
-		["packages/core/commands/src/index.ts"],
+		["packages/internal/core/commands/src/index.ts"],
 		["docs/usage.md"],
 	]) {
 		const committed = plan(files).checks.find(
@@ -286,7 +289,7 @@ test("all changed scopes select the shared source policy with the correct snapsh
 });
 
 test("source changes select one lint lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"]);
 
 	assert.equal(checks.filter(lintCheck).length, 1);
 });
@@ -298,7 +301,7 @@ test("Biome config changes select the lint lane", () => {
 });
 
 test("source changes select the lint lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"]);
 	const check = checks.find(lintCheck);
 
 	assert.ok(check);
@@ -325,7 +328,7 @@ test("vendored anti-slop plugin changes select the lint lane", () => {
 });
 
 test("staged source changes pass --staged to the lint lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"], {
+	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"], {
 		staged: true,
 	});
 	const check = checks.find(lintCheck);
@@ -348,7 +351,7 @@ test("docs-only changes select the technical standards check", () => {
 });
 
 test("source changes select the konsistent structural lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"]);
 
 	assert.equal(checks.some(konsistentCheck), true);
 });
@@ -386,7 +389,7 @@ test("move-only package files can be excluded from workspace tests", () => {
 
 test("package Pact changes stay on workspace tests instead of selecting global contract sweep", () => {
 	const { checks } = plan([
-		"packages/economics/broker/contracts/pacts/broker_receipt_integrity.pact.json",
+		"packages/internal/economics/broker/contracts/pacts/broker_receipt_integrity.pact.json",
 	]);
 
 	assert.equal(checks.some(isGlobalContract), false);
@@ -438,7 +441,7 @@ test("root schema final validation can opt into broad contract sweeps", () => {
 test("oversized workspace selections batch into one selection run instead of a global unit sweep", () => {
 	const files = Array.from({ length: 520 }, (_, index) => {
 		const slug = `very-long-package-name-${index.toString().padStart(4, "0")}-with-contract-fixtures-and-tests`;
-		return `packages/example/${slug}/test/package.test.ts`;
+		return `packages/internal/core/${slug}/test/package.test.ts`;
 	});
 	const { checks, workspaces } = plan(files, {
 		workspacePackageExists: () => true,
@@ -457,18 +460,21 @@ test("oversized workspace selections batch into one selection run instead of a g
 });
 
 test("package tests are delegated to import-graph test selection", () => {
-	const result = plan(["packages/economics/broker/src/index.ts"]);
+	const result = plan(["packages/internal/economics/broker/src/index.ts"]);
 
 	assert.equal(
-		selectsWorkspaceTests(result, "packages/economics/broker"),
+		selectsWorkspaceTests(result, "packages/internal/economics/broker"),
 		true,
 	);
 });
 
 test("a workspace's Vitest config change runs that workspace's tests", () => {
-	const result = plan(["packages/cd/core/vitest.config.ts"]);
+	const result = plan(["packages/internal/cd/core/vitest.config.ts"]);
 
-	assert.equal(selectsWorkspaceTests(result, "packages/cd/core"), true);
+	assert.equal(
+		selectsWorkspaceTests(result, "packages/internal/cd/core"),
+		true,
+	);
 });
 
 test("case-collision helper reports tracked paths that differ only by case", () => {
@@ -496,11 +502,11 @@ function architectureGuardCheck(check: Check) {
 
 test("bindle manifest changes select bounded property oracles", () => {
 	const { checks, workspaces } = plan(
-		["packages/core/bindles/src/manifest/manifest.ts"],
+		["packages/internal/core/bindles/src/manifest/manifest.ts"],
 		{ workspacePackageExists: () => true },
 	);
 
-	assert.deepEqual(workspaces, ["packages/core/bindles"]);
+	assert.deepEqual(workspaces, ["packages/internal/core/bindles"]);
 	assert.equal(
 		checks.some((check) => check.args.join(" ") === "run test:property"),
 		true,
@@ -523,15 +529,36 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 	);
 });
 
-test("production package source changes select architecture guard and workspace tests", () => {
-	const { checks, workspaces } = plan(["packages/core/kernel/src/index.ts"], {
-		workspacePackageExists: () => true,
-	});
+test("public entry points select their owning workspace at every depth", () => {
+	const { workspaces } = plan([
+		"packages/sdk/adapters/hono/index.ts",
+		"packages/core/index.ts",
+		"packages/engine/policy/cedar/index.ts",
+		"packages/platform-sdk/providers/aws/index.ts",
+	]);
+	assert.deepEqual([...workspaces].sort(), [
+		"packages/core",
+		"packages/engine",
+		"packages/platform-sdk",
+		"packages/sdk",
+	]);
+});
 
-	assert.deepEqual(workspaces, ["packages/core/kernel"]);
+test("production package source changes select architecture guard and workspace tests", () => {
+	const { checks, workspaces } = plan(
+		["packages/internal/core/kernel/src/index.ts"],
+		{
+			workspacePackageExists: () => true,
+		},
+	);
+
+	assert.deepEqual(workspaces, ["packages/internal/core/kernel"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
 	assert.equal(
-		selectsWorkspaceTests({ checks, workspaces }, "packages/core/kernel"),
+		selectsWorkspaceTests(
+			{ checks, workspaces },
+			"packages/internal/core/kernel",
+		),
 		true,
 	);
 });
@@ -539,8 +566,8 @@ test("production package source changes select architecture guard and workspace 
 test("staged changes select tests from the staged tree", () => {
 	for (const file of [
 		"apps/relay/test/example.test.ts",
-		"packages/core/commands/test/example.test.ts",
-		"packages/economics/broker/test/example.test.ts",
+		"packages/internal/core/commands/test/example.test.ts",
+		"packages/internal/economics/broker/test/example.test.ts",
 	]) {
 		const { checks } = plan([file], {
 			staged: true,
@@ -607,17 +634,20 @@ test("site source changes select its workspace tests and typecheck", () => {
 
 test("production package schema changes select workspace tests instead of root schema lane", () => {
 	const { checks, workspaces } = plan(
-		["packages/core/kernel/data-models/core.proto"],
+		["packages/internal/core/kernel/data-models/core.proto"],
 		{ workspacePackageExists: () => true },
 	);
 
-	assert.deepEqual(workspaces, ["packages/core/kernel"]);
+	assert.deepEqual(workspaces, ["packages/internal/core/kernel"]);
 	assert.equal(
 		checks.some((check) => check.args.join(" ") === "run test:schema"),
 		false,
 	);
 	assert.equal(
-		selectsWorkspaceTests({ checks, workspaces }, "packages/core/kernel"),
+		selectsWorkspaceTests(
+			{ checks, workspaces },
+			"packages/internal/core/kernel",
+		),
 		true,
 	);
 });
@@ -660,7 +690,7 @@ test("skill TypeScript and its shared inputs select the skills typecheck", () =>
 });
 
 test("nested production category packages resolve to their own workspace", () => {
-	const workspace = "packages/runtime/local";
+	const workspace = "packages/internal/runtime/local";
 	const { checks, workspaces } = plan([`${workspace}/src/host.ts`], {
 		workspacePackageExists: (candidate: string) => candidate === workspace,
 	});
@@ -715,14 +745,14 @@ test("the behavior lane also builds what the root step definitions import", () =
 
 test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lane", () => {
 	const { checks } = plan([
-		"packages/core/patterns/patterns/starter/cli/todo/project/features/visual.feature",
+		"packages/internal/core/patterns/patterns/starter/cli/todo/project/features/visual.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 });
 
 test("OptimizeXP evidence features use their own gate, not the root behavior lane", () => {
 	const { checks } = plan([
-		"packages/core/commands/.optimizexp/features/new-project/new-project.feature",
+		"packages/internal/core/commands/.optimizexp/features/new-project/new-project.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 	assert.ok(
@@ -795,9 +825,9 @@ test("a stale parity scorecard fails a gate", () => {
 		"test/features/ci-parity/cases.json",
 		"test/features/ci-parity/routing.feature",
 		"scripts/ci/parity-scorecard.mts",
-		"packages/ci/core/src/runner-order/answer.ts",
-		"packages/providers/ci/gh-actions/src/relay-answer/answerer.ts",
-		"packages/providers/ci/gh-actions/test/support/github-simulator/index.ts",
+		"packages/internal/ci/core/src/runner-order/answer.ts",
+		"packages/internal/providers/ci/gh-actions/src/relay-answer/answerer.ts",
+		"packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.ts",
 		"apps/cli/src/ci-route.ts",
 	]) {
 		const { checks } = plan([file]);
@@ -810,7 +840,7 @@ test("edits away from the CI packages leave the parity scorecard alone", () => {
 	for (const file of [
 		"docs/reference/glossary.md",
 		"apps/cli/src/deploy.ts",
-		"packages/ci/core/README.md",
+		"packages/internal/ci/core/README.md",
 	])
 		assert.equal(plan([file]).checks.some(isParityScorecardCheck), false, file);
 });
@@ -829,7 +859,7 @@ test("global .optimizexp changes select the optimizexp drift lane", () => {
 
 test("project-local persona/feature changes select the optimizexp drift lane", () => {
 	const { checks } = plan([
-		"packages/core/commands/.optimizexp/features/new-project/README.md",
+		"packages/internal/core/commands/.optimizexp/features/new-project/README.md",
 	]);
 	assert.ok(checks.some(isOptimizexpLane));
 });
@@ -929,7 +959,7 @@ test("main CI skips the relevant-mode plugin check covered by the attestation st
 test("unrelated docs, config, or skill edits do not select the Agent Plugins gate", () => {
 	for (const file of [
 		"docs/reference/glossary.md",
-		"packages/core/kernel/version.json",
+		"packages/internal/core/kernel/version.json",
 		".agents/skills/install-anti-slop/SKILL.md",
 		".agents/skills/hobo-setupx/SKILL.md",
 	]) {
@@ -1031,7 +1061,7 @@ test("an edit to any vendored anti-slop copy selects its manifest drift test", (
 
 test("unrelated changes do not select the anti-slop drift test", () => {
 	for (const file of [
-		"packages/core/kernel/src/index.ts",
+		"packages/internal/core/kernel/src/index.ts",
 		".agents/skills/install-anti-slop/SKILL.md",
 	]) {
 		assert.ok(!plan([file]).checks.some(isAntiSlopDriftTest), file);
@@ -1072,7 +1102,7 @@ test("a routing policy or router edit selects the enabled-integration and prepai
 		assert.ok(plan([file]).checks.some(isRunnerSpendGuard), file);
 	}
 	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(
+		!plan(["packages/internal/core/kernel/src/index.ts"]).checks.some(
 			isRunnerSpendGuard,
 		),
 	);
@@ -1080,7 +1110,7 @@ test("a routing policy or router edit selects the enabled-integration and prepai
 
 test("unrelated changes do not select the betterleaks hang-contract test", () => {
 	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(
+		!plan(["packages/internal/core/kernel/src/index.ts"]).checks.some(
 			isBetterleaksMainScanTest,
 		),
 	);
@@ -1129,7 +1159,9 @@ test("a state-machine relevance input selects the scope tests", () => {
 
 test("unrelated changes do not select the stdin reader tests", () => {
 	assert.ok(
-		!plan(["packages/core/kernel/src/index.ts"]).checks.some(isReadStdinTest),
+		!plan(["packages/internal/core/kernel/src/index.ts"]).checks.some(
+			isReadStdinTest,
+		),
 	);
 });
 
@@ -1174,9 +1206,9 @@ test("Effect checker upgrades select diagnostics for both staged and PR changes"
 
 test("a change to what the grounding drift test compiles granular.ts with selects it", () => {
 	for (const file of [
-		"packages/runtime/core/src/json.ts",
-		"packages/runtime/core/src/training/types.ts",
-		"packages/runtime/core/tsconfig.json",
+		"packages/internal/runtime/core/src/json.ts",
+		"packages/internal/runtime/core/src/training/types.ts",
+		"packages/internal/runtime/core/tsconfig.json",
 		"tsconfig.base.json",
 	]) {
 		assert.ok(
@@ -1190,7 +1222,7 @@ test("a change to what the grounding drift test compiles granular.ts with select
 
 test("unrelated changes do not select the ts-autocode consumer-surface test", () => {
 	for (const file of [
-		"packages/core/kernel/src/index.ts",
+		"packages/internal/core/kernel/src/index.ts",
 		"tools/pins/README.md",
 	]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
@@ -1199,8 +1231,8 @@ test("unrelated changes do not select the ts-autocode consumer-surface test", ()
 
 test("a package source or test file that imports ts-autocode selects the consumer-surface test", () => {
 	const importing = new Set([
-		"packages/core/codegen/src/text.ts",
-		"packages/runtime/core/test/define-grounding.test.ts",
+		"packages/internal/core/codegen/src/text.ts",
+		"packages/internal/runtime/core/test/define-grounding.test.ts",
 	]);
 	const importsTsAutocode = (file: string) => importing.has(file);
 	for (const file of importing) {
@@ -1210,14 +1242,14 @@ test("a package source or test file that imports ts-autocode selects the consume
 		);
 	}
 	assert.ok(
-		!plan(["packages/core/codegen/src/tree.ts"], {
+		!plan(["packages/internal/core/codegen/src/tree.ts"], {
 			importsTsAutocode,
 		}).checks.some(isTsAutocodeSurfaceTest),
 	);
 	// Only TypeScript under packages/ is read: the surface test scans nothing else.
 	for (const file of [
 		"apps/site/src/lib/x.ts",
-		"packages/core/commands/README.md",
+		"packages/internal/core/commands/README.md",
 	]) {
 		assert.ok(
 			!plan([file], { importsTsAutocode: () => true }).checks.some(
@@ -1248,13 +1280,13 @@ test("a ts-autocode specifier in any quote, a template literal's included, names
 
 test("by default the policy reads a changed package file for a ts-autocode import", () => {
 	assert.ok(
-		plan(["packages/core/codegen/src/trainables.ts"]).checks.some(
+		plan(["packages/internal/core/codegen/src/trainables.ts"]).checks.some(
 			isTsAutocodeSurfaceTest,
 		),
 	);
 	for (const file of [
-		"packages/core/kernel/src/index.ts",
-		"packages/core/codegen/src/no-such-file.ts",
+		"packages/internal/core/kernel/src/index.ts",
+		"packages/internal/core/codegen/src/no-such-file.ts",
 	]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
 	}
@@ -1266,7 +1298,7 @@ test("gate script changes select the optimizexp drift lane", () => {
 });
 
 test("unrelated changes do not select the optimizexp drift lane", () => {
-	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
+	const { checks } = plan(["packages/internal/core/kernel/src/index.ts"]);
 	assert.ok(!checks.some(isOptimizexpLane));
 });
 
@@ -1334,7 +1366,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 	// And not for a change that touches none of it.
 	for (const file of [
 		"docs/reference/glossary.md",
-		"packages/core/kernel/src/index.ts",
+		"packages/internal/core/kernel/src/index.ts",
 		".github/workflows/pricing-ci.yml",
 		".hobo/ci.json",
 		"scripts/ci/affected-lanes.mts",
@@ -1358,8 +1390,8 @@ const isDomainBoundaries = (check: Check) =>
 
 test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () => {
 	for (const file of [
-		"packages/economics/backend-routing/src/domain/Routing.model.ts",
-		"packages/economics/backend-routing/test/backend-routing-domain.test.ts",
+		"packages/internal/economics/backend-routing/src/domain/Routing.model.ts",
+		"packages/internal/economics/backend-routing/test/backend-routing-domain.test.ts",
 		"tsconfig.base.json",
 		"tsconfig.json",
 	]) {
@@ -1369,8 +1401,8 @@ test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () =
 		);
 	}
 	for (const file of [
-		"packages/economics/backend-routing/src/domain/Routing.model.ts",
-		"packages/economics/backend-routing/test/backend-routing-domain.test.ts",
+		"packages/internal/economics/backend-routing/src/domain/Routing.model.ts",
+		"packages/internal/economics/backend-routing/test/backend-routing-domain.test.ts",
 	]) {
 		assert.ok(
 			plan([file]).checks.some(isDomainBoundaries),
@@ -1381,9 +1413,9 @@ test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () =
 
 test("UI discovery manifest changes select the visual-token gate", () => {
 	for (const file of [
-		"packages/ui/connect/package.json",
-		"packages/core/mcp/package.json",
-		"packages/runtime/local/package.json",
+		"packages/internal/ui/connect/package.json",
+		"apps/mcp/package.json",
+		"packages/internal/runtime/local/package.json",
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",
 	]) {

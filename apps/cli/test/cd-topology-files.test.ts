@@ -25,7 +25,7 @@ const RELAY_DELIVERY = join(REPO, "apps/relay/deploy/delivery.ts");
 const RELEASE_DELIVERY = join(REPO, "deploy/release/train.delivery.ts");
 const RUNNER_FLEET = join(
 	REPO,
-	"packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
+	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
 );
 
 const homes: string[] = [];

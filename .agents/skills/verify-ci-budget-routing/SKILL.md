@@ -13,10 +13,10 @@ description: Verify HoBo CI account-budget routing and same-timestamp usage acco
 
 ## Covered code
 
-- `packages/ci/core/src/routing.ts` (`route`, `shouldCountLocalUsage`)
-- `packages/ci/core/test/budget-routing.property.test.ts` and `routing.test.ts`
-- `packages/ci/core/test/sandbox-pricing.test.ts`
-- `packages/ci/core/src/decimal-allocation.ts` (allocation inputs)
+- `packages/internal/ci/core/src/routing.ts` (`route`, `shouldCountLocalUsage`)
+- `packages/internal/ci/core/test/budget-routing.property.test.ts` and `routing.test.ts`
+- `packages/internal/ci/core/test/sandbox-pricing.test.ts`
+- `packages/internal/ci/core/src/decimal-allocation.ts` (allocation inputs)
 
 ## Run
 
@@ -26,7 +26,7 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-budget-routing
 ```
 
-The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view. The fast-check properties against the actual CI route are package tests in `packages/ci/core`, and workspace-tests runs them.
+The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view. The fast-check properties against the actual CI route are package tests in `packages/internal/ci/core`, and workspace-tests runs them.
 
 ## Scope and evidence
 

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const root = resolve(import.meta.dirname, "..");
-const packages = join(root, "packages");
+const packages = join(root, "packages", "internal");
 
 function files(directory: string): string[] {
 	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -28,6 +28,8 @@ function neutralDirectories(): string[] {
 			)
 			.filter((path) => existsSync(join(path, "package.json")));
 	const core = [
+		join(root, "packages", "core"),
+		join(root, "packages", "engine"),
 		...workspaces(packages, "core"),
 		...workspaces(join(packages, "core")),
 	];
@@ -51,6 +53,9 @@ it("keeps Alchemy references and dependencies outside core and financial policy 
 	const references = neutral.flatMap((directory) => {
 		const inspected = [
 			join(directory, "package.json"),
+			...(existsSync(join(directory, "index.ts"))
+				? [join(directory, "index.ts")]
+				: []),
 			...[
 				"src",
 				"data-models",

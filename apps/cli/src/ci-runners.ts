@@ -21,7 +21,7 @@ import {
 	runnerAdopter,
 } from "@hobo/ci-gh-actions/cli-serve";
 import type { CommandResult } from "@hobo/commands";
-import { openSqlite } from "@hobo/core/sqlite";
+import { openSqlite } from "@hobo-labs/core/sqlite";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {
 	LOCAL_MACHINE_ACCOUNT,

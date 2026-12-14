@@ -1219,12 +1219,21 @@ describe("PR batch routing", () => {
 		);
 		assert.match(
 			report,
-			/^ {4}needs: \[relay-required-checks, validate, validate-retry\]$/mu,
+			/^ {4}needs: \[relay-required-checks, validate, validate-retry, validate-parts, validation-evidence\]$/mu,
 		);
 		assert.match(
 			report,
-			/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\|\s+\(needs\.validate\.result == 'success' &&/u,
 		);
+		assert.match(
+			report,
+			/needs\.validate\.outputs\.local == 'success' && needs\.validate\.outputs\.groups == ''/u,
+		);
+		assert.match(
+			report,
+			/needs\.validate\.outputs\.groups != '' && needs\.validate-parts\.result == 'success' &&/u,
+		);
+		assert.match(report, /needs\.validation-evidence\.result == 'success'/u);
 		assert.match(
 			report,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,

@@ -11,16 +11,16 @@ is running, its effects may already have occurred and its outcome is uncertain.
 
 ## Covered code
 
-- `packages/providers/iac/alchemy-rivet/src/rivet-bindle-messaging.ts` checks
+- `packages/internal/providers/iac/alchemy-rivet/src/rivet-bindle-messaging.ts` checks
   external scope availability around host verification for topic-backed and
   topicless applications.
-- `packages/providers/iac/alchemy-rivet/src/rivet-runtime.ts` checks the source
+- `packages/internal/providers/iac/alchemy-rivet/src/rivet-runtime.ts` checks the source
   before dispatch and before returning a response.
-- `packages/providers/iac/alchemy-rivet/test/rivet-external-binding.test.ts`
+- `packages/internal/providers/iac/alchemy-rivet/test/rivet-external-binding.test.ts`
   checks endpoint access and host-claim separation. The existing
-  `packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging.test.ts`
+  `packages/internal/providers/iac/alchemy-rivet/test/rivet-bindle-messaging.test.ts`
   checks revocation during topic scope verification.
-- `packages/runtime/core/src/bindle-external-host.ts` owns the provider-neutral
+- `packages/internal/runtime/core/src/bindle-external-host.ts` owns the provider-neutral
   endpoint accessor, verifier and revocation state.
 
 ## Run

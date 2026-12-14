@@ -65,7 +65,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, filename, before, after]) => ({
 		WORKFLOW_HISTORY_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/runtime/core",
+			"packages/internal/runtime/core",
 			"runtime",
 			filename,
 			(original) => replaceUnique(original, name, before, after),

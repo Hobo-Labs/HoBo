@@ -47,10 +47,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { create, toJson } from "@bufbuild/protobuf";
-import {
-	assertNoBindleProviderSelection,
-	type BindleDefinition,
-} from "@hobo/bindles";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import {
@@ -73,6 +69,11 @@ import {
 } from "@hobo/commands";
 import type { IacOutputs, IacProgram } from "@hobo/control-plane";
 import {
+	BUNDLED_SECRET_STORE_BINDING_FILE,
+	type ParsedSecretStoreBinding,
+} from "@hobo/secrets-claim-adapters";
+import { githubActionsJwtSource } from "@hobo/secrets-infisical";
+import {
 	type ConfigSensitivity,
 	capability,
 	createBoundedFetchTransport,
@@ -80,14 +81,13 @@ import {
 	sensitivityForField,
 	type TrustedVault,
 	validateConfigFields,
-} from "@hobo/core";
+} from "@hobo-labs/core";
+import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
+import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
 import {
-	BUNDLED_SECRET_STORE_BINDING_FILE,
-	type ParsedSecretStoreBinding,
-} from "@hobo/secrets-claim-adapters";
-import { githubActionsJwtSource } from "@hobo/secrets-infisical";
-import { relayServiceOf } from "@hobo/yard-vercel";
-import type { Yard } from "@hobo/yards";
+	assertNoBindleProviderSelection,
+	type BindleDefinition,
+} from "@hobo-labs/sdk";
 import {
 	type VercelGitDeploymentPlan,
 	VercelGitDeploymentPlanSchema,

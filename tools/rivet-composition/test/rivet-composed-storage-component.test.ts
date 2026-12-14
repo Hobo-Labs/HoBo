@@ -16,7 +16,7 @@ it("runs a composed messaging and storage component through Alchemy-selected Riv
 	);
 	try {
 		const witRoot = fileURLToPath(
-			new URL("../../../packages/runtime/wit/", import.meta.url),
+			new URL("../../../packages/internal/runtime/wit/", import.meta.url),
 		);
 		const { componentize } = await import("componentize-qjs");
 		const { transpile, writeFiles } = await import(

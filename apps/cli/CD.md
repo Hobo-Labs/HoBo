@@ -17,7 +17,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Telemetry | none: nothing is exported | `OTEL_EXPORTER_OTLP_ENDPOINT` (OTLP/HTTP JSON) |
 | Topology | none | `--yard <file,...>` on every `deploy`/`incident`/`serve cd` command, and `HOBO_CD_TOPOLOGY=<file,...>` (see [Topology from the repository](#topology-from-the-repository)). Camp ids are `<yard>/<camp>`; label `hobo.cd/management: observe-only` declares an OBSERVE_ONLY Camp |
 | Rails | the journal's Station `rail.*` events | a Rail's `delivery` object (Camp sets, posture, failover, enrollment); a topology file's `rails` export is the Station's Rail while its journal has none active, and the only source of `approvedProviders` placement reads (without it placement refuses `rail-providers-unknown`) |
-| Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
+| Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
 | Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused | any `CredentialResolver` |
@@ -47,7 +47,7 @@ comma-separated list, the environment's first):
   alongside the logical alias and refuses duplicate physical Camps, including
   declarations loaded from different topology sources. Examples include the runner
   fleet's
-  [`packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`](../../packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts)
+  [`packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`](../../packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts)
   (one Camp per runner host, `hobo-ci-runners/<host>`) and the **release
   topology**
   [`deploy/release/train.delivery.ts`](../../deploy/release/train.delivery.ts)
@@ -161,7 +161,7 @@ hobo deploy source define --file apps/relay/deploy/delivery.ts
 hobo deploy source list
 hobo deploy source poll hobo-ci-relay
 hobo deploy pipeline apply --file apps/relay/deploy/delivery.ts --yard apps/relay/deploy/yard.ts
-hobo deploy pipeline apply --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy pipeline show hobo-ci-relay
 hobo deploy pipeline graph hobo-ci-relay
 hobo deploy pipeline list
@@ -178,23 +178,23 @@ hobo deploy preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-r
 hobo deploy preview list
 hobo deploy verify show verification-1
 hobo deploy metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
-hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy agent enroll --token bootstrap-token --jwk-file public.jwk.json
 hobo deploy agent approve-key reconciler-1
-hobo deploy agent accept reconciler-1 --camp hobo-ci-runners/box --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy agent accept reconciler-1 --camp hobo-ci-runners/box --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy agent run --feed https://station.example/v1/cd/ --reconciler reconciler-1 --key-file agent.jwk.json --svid-file agent.svid --camp hobo-ci-runners/box
 hobo deploy agent revoke reconciler-1 --reason host-retired
 hobo deploy publisher define --file trusted-publisher.json
-hobo deploy campset define --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy campset define --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy campset list
-hobo deploy camp list --campset hobo-ci-runner-fleet --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy camp list --campset hobo-ci-runner-fleet --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy camp list --yard apps/relay/deploy/yard.ts
-hobo deploy camp show hobo-ci-runners/box --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy camp taint hobo-ci-runners/box --key maintenance --value disk-swap --effect no-place --reason disk-swap --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy camp untaint hobo-ci-runners/box --key maintenance --effect no-place --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy camp manage hobo-ci-runners/box --management observe-only --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy placement define --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy placement decide hobo-ci-runner-fleet --pipeline hobo-ci-runner-fleet --node fleet --station local --count 1 --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy camp show hobo-ci-runners/box --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy camp taint hobo-ci-runners/box --key maintenance --value disk-swap --effect no-place --reason disk-swap --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy camp untaint hobo-ci-runners/box --key maintenance --effect no-place --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy camp manage hobo-ci-runners/box --management observe-only --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy placement define --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo deploy placement decide hobo-ci-runner-fleet --pipeline hobo-ci-runner-fleet --node fleet --station local --count 1 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy placement show hobo-ci-runner-fleet
 hobo deploy scores report --file score-snapshot.json
 hobo deploy fanout show --pipeline hobo-ci-runner-fleet --node fleet
@@ -211,7 +211,7 @@ hobo deploy hosting-cancel deployment-1
 hobo deploy hosting-resume-mutation deployment-1
 hobo incident status --camp hobo-ci-relay/hobo-ci-relay/production
 hobo incident open --camp hobo-ci-relay/hobo-ci-relay/production --signal slo-burn --reason error-budget --yard apps/relay/deploy/yard.ts
-hobo serve cd --port 8791 --host 127.0.0.1 --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
+hobo serve cd --port 8791 --host 127.0.0.1 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 ```
 
 ### Delivery as code
@@ -245,7 +245,7 @@ Optional archives are gzip-compressed tar files with the
 `.vercel/source.tgz.part1` marker. If an archive exceeds the 32 MiB request
 limit, the plan falls back to individual files, each still subject to that
 limit. Preparation does not call Vercel or authorize an upload, build,
-promotion, or rollback. Archive extraction and [emulator checks](../../packages/providers/cloud/vercel/README.md#deployment-test-emulator)
+promotion, or rollback. Archive extraction and [emulator checks](../../packages/internal/providers/cloud/vercel/README.md#deployment-test-emulator)
 use synthetic fixtures and do not establish live provider behavior. The
 emulator caps aggregate file content at 32 MiB, so it can refuse an
 individual-file fallback plan even when each upload is within the request limit.
@@ -561,7 +561,7 @@ Remaining gaps and limits:
   `HOBO_CI_RUNNER_RELEASE_INDEX` set so each Freight pairs the image with its
   releases. Until a release index is published, a process host is adopted
   by hand once (`HOBO_CI_CONTROLLER_RELEASE` under the controller supervisor,
-  packages/providers/ci/gh-actions/README.md); there is no `--adopt` for a runner
+  packages/internal/providers/ci/gh-actions/README.md); there is no `--adopt` for a runner
   host's first Set (unlike the relay's `--adopt`, apps/relay/README.md), so a
   fresh host stays unplaced until its agent reports against one.
 - **`planning-declaration-missing`** on a runner fleet promotion: the Freight

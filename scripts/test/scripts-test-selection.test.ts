@@ -47,7 +47,7 @@ describe("scripts test selection", () => {
 			"scripts/ci/dependent-tests.mts",
 			"scripts/ci/lanes/scripts-tests.sh",
 			"test/setup/isolate-hobo-home.ts",
-			"packages/runtime/wasm/test/wasmtime-global-setup.ts",
+			"packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
 		])
 			assert.equal(selectScriptsTests([path], repo).mode, "all", path);
 	});

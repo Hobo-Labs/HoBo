@@ -156,7 +156,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, before, after, count, index]) => ({
 		COMPONENT_FAILURE_VERIFY_PACKAGE_ROOT: mutatePackage(
 			temp,
-			"packages/runtime/local",
+			"packages/internal/runtime/local",
 			"runtime-local",
 			"src/component-host.ts",
 			(original) => {

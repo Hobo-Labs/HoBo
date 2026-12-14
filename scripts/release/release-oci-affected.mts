@@ -67,8 +67,8 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 		[
 			"examples/try-site/",
 			"examples/browser-runtime/",
-			"packages/runtime/core/",
-			"packages/runtime/wasm/",
+			"packages/internal/runtime/core/",
+			"packages/internal/runtime/wasm/",
 		],
 	],
 ]);
@@ -276,7 +276,10 @@ function revisionSdkPackages(roots: ReadonlyMap<string, string>): string[] {
 		);
 	const names = new Set<string>();
 	for (const entry of entries.trim().replace(/,$/u, "").split(",")) {
-		const name = /^(["'])(@hobo\/[a-z0-9-]+)\1$/u.exec(entry.trim())?.[2];
+		const name =
+			/^(["'])(@hobo\/[a-z0-9-]+|@hobo-labs\/(?:core|engine|sdk|platform-sdk))\1$/u.exec(
+				entry.trim(),
+			)?.[2];
 		if (!name || names.has(name))
 			throw new Error(
 				`release image hobo-sdk: invalid or duplicate SDK package in ${path}`,

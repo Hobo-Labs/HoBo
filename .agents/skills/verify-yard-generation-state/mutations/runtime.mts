@@ -36,7 +36,7 @@ const selected = process.argv.slice(2);
 await controlledVitestMutants({
 	repo,
 	prefix: "hobo-generation-state-mutants-",
-	source: "packages/economics/broker",
+	source: "packages/internal/economics/broker",
 	scratchName: "broker",
 	config: fileURLToPath(new URL("../models/vitest.config.mts", import.meta.url)),
 	cases: cases

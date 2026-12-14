@@ -22,7 +22,7 @@ import {
 
 const template = await readFile(
 	new URL(
-		"../packages/providers/ci/gh-actions/templates/hobo-ci-smoke.yml",
+		"../packages/internal/providers/ci/gh-actions/templates/hobo-ci-smoke.yml",
 		import.meta.url,
 	),
 	"utf8",

@@ -43,7 +43,7 @@ const categories = {
 	scripts: ["scripts/test/*.test.ts"],
 	types: ["**/*.test-d.ts"],
 	"contract-consumer": [
-		"packages/runtime/*/contracts/consumer/*test.ts",
+		"packages/internal/runtime/*/contracts/consumer/*test.ts",
 		"packages/**/*.contract.test.ts",
 		"test/*contract*.test.ts",
 	],
@@ -55,8 +55,8 @@ const categories = {
 	],
 	load: [
 		"examples/cd-*/test/*-load.test.ts",
-		"packages/cd/core/test/**/*-load.test.ts",
-		"packages/cd/resolver-components/test/**/*-load.test.ts",
+		"packages/internal/cd/core/test/**/*-load.test.ts",
+		"packages/internal/cd/resolver-components/test/**/*-load.test.ts",
 	],
 	dom: ["tests/dom/**/*test.ts", "test/dom/**/*test.ts"],
 	component: ["tests/component/**/*test.ts", "test/component/**/*test.ts"],

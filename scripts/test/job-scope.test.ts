@@ -18,15 +18,19 @@ function memoryTree(files: Record<string, string>): Tree {
 		read: (path) => contents.get(path),
 		isFile: (path) => contents.has(path),
 		workspaces: [
-			{ dir: "packages/core/kernel", name: "@hobo/core", dependencies: [] },
 			{
-				dir: "packages/core/commands",
+				dir: "packages/internal/core/kernel",
+				name: "@hobo/core",
+				dependencies: [],
+			},
+			{
+				dir: "packages/internal/core/commands",
 				name: "@hobo/commands",
 				dependencies: ["@hobo/core", "zod"],
 			},
 			{ dir: "packages/other", name: "@hobo/other", dependencies: [] },
 			{
-				dir: "packages/providers/provider-x",
+				dir: "packages/internal/providers/provider-x",
 				name: "@hobo/provider-x",
 				dependencies: [],
 			},
@@ -42,17 +46,17 @@ function memoryTree(files: Record<string, string>): Tree {
 const tree = memoryTree({
 	"scripts/ci/entry.mts": [
 		'import { a } from "./helper.ts";',
-		'import { run } from "../../packages/core/commands/src/run.js";',
+		'import { run } from "../../packages/internal/core/commands/src/run.js";',
 		'export * from "@hobo/p/sub";',
 		'const lazy = await import("node:fs");',
 	].join("\n"),
 	"scripts/ci/helper.ts":
 		'export type { X } from "./types.js";\nexport const a = 1;',
 	"scripts/ci/types.ts": "export type X = string;",
-	"packages/core/commands/package.json": "{}",
-	"packages/core/commands/src/run.ts":
+	"packages/internal/core/commands/package.json": "{}",
+	"packages/internal/core/commands/src/run.ts":
 		'import "@hobo/core";\nconst t = `import x from "./_generated/index.js"`;',
-	"packages/core/kernel/package.json": "{}",
+	"packages/internal/core/kernel/package.json": "{}",
 	"packages/other/package.json": "{}",
 	"tools/p/package.json": "{}",
 });
@@ -68,8 +72,8 @@ describe("job-scope", () => {
 			"scripts/ci/types.ts",
 		]);
 		assert.deepEqual([...reached.dirs].sort(), [
-			"packages/core/commands",
-			"packages/core/kernel",
+			"packages/internal/core/commands",
+			"packages/internal/core/kernel",
 			"tools/p",
 		]);
 	});
@@ -78,8 +82,8 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/entry.mts",
 			"scripts/ci/types.ts",
-			"packages/core/commands/README.md",
-			"packages/core/kernel/src/index.ts",
+			"packages/internal/core/commands/README.md",
+			"packages/internal/core/kernel/src/index.ts",
 			"tools/p/src/sub.ts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
@@ -90,7 +94,7 @@ describe("job-scope", () => {
 			[
 				"docs/a.md",
 				"packages/other/src/x.ts",
-				"packages/providers/provider-x/src/x.ts",
+				"packages/internal/providers/provider-x/src/x.ts",
 				"scripts/dev/run-tests.ts",
 			],
 			entry,
@@ -108,13 +112,18 @@ describe("job-scope", () => {
 		assert.equal(jobScope([recovery], entry, tree).run, true);
 		assert.equal(scope(".github/actions/deps-layer/action.yml").run, true);
 		assert.equal(
-			jobScope([recovery, "packages/core/kernel/src/index.ts"], entry, tree, {
-				productOnly: true,
-			}).run,
+			jobScope(
+				[recovery, "packages/internal/core/kernel/src/index.ts"],
+				entry,
+				tree,
+				{
+					productOnly: true,
+				},
+			).run,
 			true,
 		);
 		assert.equal(scope(".github/actions/ci-trace/action.yml").run, true);
-		assert.equal(scope("packages/core/kernel/src/index.ts").run, true);
+		assert.equal(scope("packages/internal/core/kernel/src/index.ts").run, true);
 	});
 
 	it("runs for workspace-wide, CI, pin and submodule inputs", () => {
@@ -131,26 +140,27 @@ describe("job-scope", () => {
 			"scripts/ci/job-scope.mts",
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.base",
 			"scripts/ci/runner-preflight.mts",
 		])
 			assert.equal(jobScope([path], entry, tree).run, true, path);
 		assert.equal(jobScope([], entry, tree).run, true, "empty diff");
 		assert.equal(
-			jobScope(["packages/ci/gone/src/a.ts"], entry, tree).run,
+			jobScope(["packages/internal/ci/gone/src/a.ts"], entry, tree).run,
 			true,
 			"removed package",
 		);
 	});
 
 	it("distinguishes the hosted publisher and its documentation from the base image", () => {
-		const runner = "packages/providers/ci/gh-actions/deploy/ci-runner/";
+		const runner =
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/";
 		const providerTree = {
 			...tree,
 			workspaces: [
 				...tree.workspaces,
 				{
-					dir: "packages/providers/ci/gh-actions",
+					dir: "packages/internal/providers/ci/gh-actions",
 					name: "@hobo/ci-gh-actions",
 					dependencies: [],
 				},
@@ -232,21 +242,21 @@ describe("job-scope", () => {
 				"scripts/ci/data-live-servers.mts",
 				"scripts/dev/ensure-built.mts",
 				"vitest.config.ts",
-				"packages/data/core/test/conformance.test.ts",
-				"packages/data/sqlite/test/conformance.test.ts",
-				"packages/data/postgres/test/engine-live.test.ts",
-				"packages/data/postgres/test/engine-hardening-live.test.ts",
-				"packages/data/postgres/test/native-live.test.ts",
-				"packages/data/postgres/test/cross-engine-live.test.ts",
-				"packages/economics/broker/test/budget-fleet-postgres.test.ts",
-				"packages/data/mongodb/test/live.test.ts",
-				"packages/data/mongodb/test/cross-engine-live.test.ts",
-				"packages/core/trails/test/data-patterns-e2e.test.ts",
+				"packages/internal/data/core/test/conformance.test.ts",
+				"packages/internal/data/sqlite/test/conformance.test.ts",
+				"packages/internal/data/postgres/test/engine-live.test.ts",
+				"packages/internal/data/postgres/test/engine-hardening-live.test.ts",
+				"packages/internal/data/postgres/test/native-live.test.ts",
+				"packages/internal/data/postgres/test/cross-engine-live.test.ts",
+				"packages/internal/economics/broker/test/budget-fleet-postgres.test.ts",
+				"packages/internal/data/mongodb/test/live.test.ts",
+				"packages/internal/data/mongodb/test/cross-engine-live.test.ts",
+				"packages/internal/core/trails/test/data-patterns-e2e.test.ts",
 			],
 		]);
 		const own = [
 			"tools/stage-gate/scripts/signed-artifact/publish-install-contract.ts",
-			"packages/data/mongodb/src/index.ts",
+			"packages/internal/data/mongodb/src/index.ts",
 		];
 		const vitestJobs = [1];
 		for (const [index, entries] of jobs.entries()) {

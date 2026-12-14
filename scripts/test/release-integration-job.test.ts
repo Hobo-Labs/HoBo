@@ -154,7 +154,7 @@ function scopeRepository(changed = "README.md") {
 	copy(
 		root,
 		"pnpm-workspace.yaml",
-		'packages:\n  - "packages/*/*"\n  - "apps/*"\n',
+		'packages:\n  - "packages/internal/*/*"\n  - "apps/*"\n',
 	);
 	copy(root, "apps/cli/package.json", '{"name":"@hobo/cli"}\n');
 	for (const path of [
@@ -343,8 +343,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 	it("runs the release lanes for OCI registry provider changes", () => {
 		const filters = loadReleasePathFilters(".");
 		for (const path of [
-			"packages/providers/cloud/oci-registry/src/resolver.ts",
-			"packages/providers/cloud/oci-registry/test/resolver.test.ts",
+			"packages/internal/providers/cloud/oci-registry/src/resolver.ts",
+			"packages/internal/providers/cloud/oci-registry/test/resolver.test.ts",
 		])
 			assert.ok(anyPathMatchesReleaseHoboFilters([path], filters), path);
 	});

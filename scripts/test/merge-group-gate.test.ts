@@ -1107,19 +1107,22 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			};
 			const built = run(
 				base,
-				"--filter=./packages/core/a\\n--filter=./packages/data/b\\n",
+				"--filter=./packages/internal/core/a\\n--filter=./packages/internal/data/b\\n",
 			);
 			assert.equal(built.status, 0);
 			assert.match(
 				built.calls,
-				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/core\/a --filter=\.\/packages\/data\/b --continue=never /mu,
+				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/internal\/core\/a --filter=\.\/packages\/internal\/data\/b --continue=never /mu,
 			);
 			const inert = run(base, "");
 			assert.deepEqual(inert, { status: 0, calls: "" });
 			const widened = run(base, "--filter=*\\n");
 			assert.notEqual(widened.status, 0);
 			assert.equal(widened.calls, "");
-			const moved = run("c".repeat(40), "--filter=./packages/core/a\\n");
+			const moved = run(
+				"c".repeat(40),
+				"--filter=./packages/internal/core/a\\n",
+			);
 			assert.notEqual(moved.status, 0);
 			assert.equal(moved.calls, "");
 		});
@@ -1200,7 +1203,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			stub(
 				directory,
 				"git",
-				'[ "$1" != diff ] || echo packages/ci/core/src/x.ts',
+				'[ "$1" != diff ] || echo packages/internal/ci/core/src/x.ts',
 			);
 			stub(directory, "node", "exit 42");
 			stub(directory, "pnpm", "exit 0");

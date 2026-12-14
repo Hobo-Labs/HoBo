@@ -174,7 +174,7 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 
 /** Workspace paths root `pnpm install` needs so `ensure-ts-autocode-links` passes after pins:fetch. */
 export const TS_AUTOCODE_PNPM_PREPARE_REQUIRED = [
-	"packages/runtime/core/package.json",
+	"packages/internal/runtime/core/package.json",
 	"external/ts-autocode/packages/grounding/package.json",
 	"external/ts-autocode/packages/training/package.json",
 	"external/ts-autocode/packages/rewrite/package.json",
@@ -293,6 +293,6 @@ export function requiredPathsForHoboReleasePages(
 		"apps/site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",
 		"examples/browser-runtime/wit/station.wit",
-		"packages/runtime/wasm/package.json",
+		"packages/internal/runtime/wasm/package.json",
 	]);
 }

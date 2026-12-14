@@ -80,7 +80,7 @@ To avoid Vercel CI compute charges, keep hosted Vercel CI disabled in that
 repository's Vercel settings. Tagging tasks does not itself enable it. If CI is
 already enabled, turn it off there; a local run does not disable it. Configure
 branch protection to require the actual HoBo/GitHub check when using the existing
-[Actions relay](../../packages/providers/ci/gh-actions/README.md) for automated checks. A local success
+[Actions relay](../../packages/internal/providers/ci/gh-actions/README.md) for automated checks. A local success
 does not satisfy a required Vercel CI status.
 
 [Vercel CI pricing](https://vercel.com/docs/ci/pricing) bills bootstrapping as
@@ -653,7 +653,7 @@ parses it into `RelayRuntimeConfig` with its schema
 and tests. `entry.ts` loads it (phase 4b, [below](#the-stateless-relay)). Owner
 setup, the variables the deployment declares and the folder's entries are in
 [Config service](CONFIG-SERVICE.md); the client is
-[`@hobo/secrets-infisical`](../../packages/providers/secrets/infisical/README.md).
+[`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
 
 ## The stateless relay
 
@@ -809,7 +809,7 @@ command for the usage counter in each relay-clock minute the relay did work
 is stopped (3 commands), and the warm-up repair tick, which now runs the
 scanners, moves one usage-counter flush out of the measured phases. The store's own
 per-step cost on a workflow-bridge path is in
-[`@hobo/ci-gh-actions`](../../packages/providers/ci/gh-actions/README.md#command-cost) (62 before
+[`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#command-cost) (62 before
 phase 4b, 43 after).
 
 **Tests.** `test/stateless-relay.test.ts` composes the relay over the in-memory
@@ -847,7 +847,7 @@ timing or prove provider delivery guarantees.
 bound cache behind one `EphemeralStatePort`.
 
 - **A local-mode fleet.** The caches are the members of a `ONE_ACTIVE` fleet
-  built in the process with `createLocalFleet` ([`@hobo/fleet-core`](../../packages/fleet/core/README.md)
+  built in the process with `createLocalFleet` ([`@hobo/fleet-core`](../../packages/internal/fleet/core/README.md)
   `/membership`): one `BACKEND` member per bound cache, in configured order,
   each declared under the owner's `AUTO_OWNER` approval and so `ACTIVE` at
   once, with unique names (the cache ids). Its policy carries
@@ -889,7 +889,7 @@ bound cache behind one `EphemeralStatePort`.
   `VERCEL_BLOB_EPHEMERAL_COST`) by the mix of port calls this instance
   routed; and `routeFleetByBudget` decides: free, then prepaid, then the
   cheapest pay-as-you-go (`routeFleetByBudget` of
-  [`@hobo/economics-backend-routing`](../../packages/economics/backend-routing/README.md) is the loop's
+  [`@hobo/economics-backend-routing`](../../packages/internal/economics/backend-routing/README.md) is the loop's
   `chooseAction`); leave the active member at **90%** projected of an
   allowance it would stop at, take another only below **80%**, so a member
   left for its allowance is not taken back until the next month; a move for
@@ -953,7 +953,7 @@ in-flight holds, and each cache member is metered at its own client.
 
 ADR-0179 phase 5. What the removed PostgreSQL composition kept in its own
 tables lives in the cache fleet's active member, each record with a TTL; the key
-table is in [`@hobo/ci-gh-actions`](../../packages/providers/ci/gh-actions/README.md#keys-values-and-ttls).
+table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#keys-values-and-ttls).
 
 - **Repair scanners.** `createWebhookRepair` and `createQueuedJobRepair`, as
   before, over `CacheWebhookRepairClaims` and `CacheQueuedJobRepairClaims`:
@@ -1028,19 +1028,19 @@ the relay.
 
 The relay's HTTP surface is not this package's: `createRelayHandler` (Fetch),
 `createNodeRelayHandler` (Node adapter) and the failure log live in
-[`@hobo/ci-gh-actions`](../../packages/providers/ci/gh-actions/README.md#one-http-layer) and are the
+[`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-actions/README.md#one-http-layer) and are the
 same code `hobo ci serve` and the container image run. This package is the
 Vercel host around it: the function entrypoint, which paths stream
 (`src/relay-streams.ts`), the queue consumers, the schedule, the cache store
 wiring and the Sandbox runner.
 
 It runs the same relay core as the Node service ([one relay, thin
-hosts](../../packages/providers/ci/gh-actions/README.md#one-relay-thin-hosts)); what is specific to
+hosts](../../packages/internal/providers/ci/gh-actions/README.md#one-relay-thin-hosts)); what is specific to
 this host is the relay cache store, the queue topics and 15-minute schedule
 that drive intake, lease steps and repair, the Sandbox runner backend, OAuth
 onboarding, and the webhook and queued-job repair.
 
-The relay's [MCP server](../../packages/providers/ci/gh-actions/README.md#mcp-server) is mounted at
+The relay's [MCP server](../../packages/internal/providers/ci/gh-actions/README.md#mcp-server) is mounted at
 `/mcp` with `sessions: "none"`: a function instance does not outlive its
 request, so each request stands alone and is answered with JSON, `/mcp` is not
 a streaming path, and resource subscriptions are not advertised. Tools and
@@ -1091,7 +1091,7 @@ confirmation is a release check.
 An MCP client (Claude Code, Cursor, Codex, VS Code) configured with only
 `https://<relay-origin>/mcp` signs the owner in through GitHub once and stays
 signed in: the relay is its own OAuth authorization server
-([`createRelayMcpOauth`](../../packages/providers/ci/gh-actions/README.md#oauth-sign-in), mounted by
+([`createRelayMcpOauth`](../../packages/internal/providers/ci/gh-actions/README.md#oauth-sign-in), mounted by
 `src/stateless-composition.ts`). A request to `/mcp` without a credential is
 answered 401 with `WWW-Authenticate: Bearer
 resource_metadata="<origin>/.well-known/oauth-protected-resource"`; the client
@@ -1123,7 +1123,7 @@ to an accepted `/mcp` request and a refresh. In setup mode these routes answer
 
 While the relay cannot start (its config-service folder is incomplete, or the
 store refuses or does not answer), `/mcp` is served by the relay's
-[setup-mode MCP server](../../packages/providers/ci/gh-actions/README.md#setup-mode) instead of 503,
+[setup-mode MCP server](../../packages/internal/providers/ci/gh-actions/README.md#setup-mode) instead of 503,
 so an MCP client such as a claude.ai custom connector can connect without
 credentials, read `relay_setup_status` and let the owner fill the folder with
 `relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
@@ -1248,7 +1248,7 @@ the payload. The GitHub App is created with `hobo ci` and its credentials
 `HOBO_CI_GITHUB_APP_CLIENT_ID`, `HOBO_CI_GITHUB_APP_CLIENT_SECRET` and
 `HOBO_CI_SESSION_KEY`, which together enable browser installation. See
 [Config service](CONFIG-SERVICE.md) and
-[GitHub onboarding](../../packages/providers/ci/gh-actions/ONBOARDING.md).
+[GitHub onboarding](../../packages/internal/providers/ci/gh-actions/ONBOARDING.md).
 
 The reviewed sibling `ci-gh-actions` workflow and bootstrap files are embedded
 into the build by `scripts/generate-assets.mts`; a contract test verifies their
@@ -1369,7 +1369,7 @@ verdict probe went with the verdict routes
 ([Fleet verdict operations](#fleet-verdict-operations)).
 
 With `HOBO_CI_EVENTS_URL` set, each failure below is also delivered as a CloudEvent (see the
-[runner queue runbook](../../packages/ci/core/RUNNER-QUEUE.md)).
+[runner queue runbook](../../packages/internal/ci/core/RUNNER-QUEUE.md)).
 
 ### Failure log
 

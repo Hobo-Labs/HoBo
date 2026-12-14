@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import {
 	cueParser,
 	type GeneratedValidator,
-} from "../../packages/core/kernel/src/cue.ts";
+} from "../../packages/internal/core/kernel/src/cue.ts";
 import {
 	packageSchema,
 	typeName,

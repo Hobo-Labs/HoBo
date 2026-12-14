@@ -127,7 +127,7 @@ const REPO = join(PACKAGE, "..", "..");
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
 const MODULE = join(
 	REPO,
-	"packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
+	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
 );
 const AGENT_STOP_BACKSTOP_MS = slow(60_000);
 // SAFETY: the runner fleet's Camp id for host `box` (hobo-ci-runners/<host id>).
@@ -475,7 +475,7 @@ describe
 					await readFile(
 						join(
 							REPO,
-							"packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
+							"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
 						),
 						"utf8",
 					),
@@ -643,7 +643,7 @@ async function openFleet(
 		await readFile(
 			join(
 				REPO,
-				"packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
+				"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
 			),
 			"utf8",
 		),
@@ -1480,7 +1480,7 @@ describe("the runner fleet delivered in process (durable SQLite, fake runner hos
 			await readFile(
 				join(
 					REPO,
-					"packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
+					"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hosts.json",
 				),
 				"utf8",
 			),

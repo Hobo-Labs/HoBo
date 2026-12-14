@@ -165,7 +165,7 @@ it("skips disconnected pricing work only for proven main changes", () => {
 	);
 	assert.equal(
 		pricingPushRequired(
-			["packages/core/commands/src/agent-docs/generate.ts"],
+			["packages/internal/core/commands/src/agent-docs/generate.ts"],
 			before,
 		),
 		false,
@@ -173,9 +173,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 	for (const changed of [
 		null,
 		[],
-		[cli, "packages/core/kernel/src/index.ts"],
+		[cli, "packages/internal/core/kernel/src/index.ts"],
 		[cli, "pnpm-lock.yaml"],
-		["packages/economics/pricing/package.json"],
+		["packages/internal/economics/pricing/package.json"],
 		["packages/missing/package.json"],
 		["pnpm-workspace.yaml"],
 	])

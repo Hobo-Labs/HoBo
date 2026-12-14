@@ -107,12 +107,12 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"],
       "outputs": []
     },
-    "@hobo/manifest-round-trip#test": { "dependsOn": ["build", "@hobo/manifest-profiles#build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{planner,gateway,placement}.test.ts", "$TURBO_ROOT$/packages/manifest/plan/test/round-trip.test.ts", "$TURBO_ROOT$/packages/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/manifest/profiles/test/selection.cases.jsonl"], "outputs": [] },
-    "@hobo/manifest-declaration#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**", "$TURBO_ROOT$/tools/control-plane-integration/test/{placement,registry,control-plane-boundaries}.test.ts", "$TURBO_ROOT$/packages/core/control-plane/test/fixtures/hello-bindle.manifest.json"], "outputs": [] },
-    "@hobo/control-plane-integration#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/core/control-plane/contracts/**", "$TURBO_ROOT$/packages/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/core/control-plane/data-models/cloud.cue"], "outputs": [] },
+    "@hobo/manifest-round-trip#test": { "dependsOn": ["build", "@hobo/manifest-profiles#build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{planner,gateway,placement}.test.ts", "$TURBO_ROOT$/packages/internal/manifest/plan/test/round-trip.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/manifest/profiles/test/selection.cases.jsonl"], "outputs": [] },
+    "@hobo/manifest-declaration#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**", "$TURBO_ROOT$/tools/control-plane-integration/test/{placement,registry,control-plane-boundaries}.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json"], "outputs": [] },
+    "@hobo/control-plane-integration#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/contracts/**", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/core/control-plane/data-models/cloud.cue"], "outputs": [] },
     "@hobo/provider-planning#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"], "outputs": [] },
     "@hobo/service-emulators#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"], "outputs": [] },
-    "@hobo/provider-conformance#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/providers/runtime/connectivity/contracts/pacts/**"], "outputs": [] },
+    "@hobo/provider-conformance#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/providers/runtime/connectivity/contracts/pacts/**"], "outputs": [] },
     "@hobo/economics-broker#test": { "dependsOn": ["build", "@hobo/control-plane#build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/iac-alchemy-rivet#test": { "dependsOn": ["build", "@hobo/stations#build", "@hobo/data-core#build", "@hobo/data-sqlite#build", "@hobo/bindles#build", "@hobo/economics-broker#build", "@hobo/economics-dispatcher#build", "@hobo/economics-pricing#build", "@hobo/economics-backend-routing#build", "@hobo/policy-cedar#build", "@hobo/policy-opa#build", "@hobo/contracts#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/yard-cloudflare#test": { "dependsOn": ["build", "@hobo/economics-pricing#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
@@ -193,8 +193,8 @@
         "packages/**/package.json",
         "apps/**/package.json",
         "tools/**/package.json",
-        "packages/runtime/wasm/src/**",
-        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
+        "packages/internal/runtime/wasm/src/**",
+        "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -218,15 +218,15 @@
         ".claude/**",
         "**/*test.ts",
         "**/*test.mjs",
-        "packages/core/cli-shell/src/verbs.ts",
+        "packages/internal/core/cli-shell/src/verbs.ts",
         "packages/**/test/**",
         "apps/**/test/**",
         "tools/**/test/**",
         "packages/**/tests/**",
         "apps/**/tests/**",
         "tools/**/tests/**",
-        "packages/runtime/wasm/src/**",
-        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
+        "packages/internal/runtime/wasm/src/**",
+        "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -260,14 +260,14 @@
         "apps/site/src/styles/global.css",
         "packages/**/package.json",
         "tools/**/package.json",
-        "packages/ui/connect/src/client/styles.css",
-        "packages/core/mcp/src/secret-capture/html.ts",
-        "packages/observability/status-page/src/tokens.ts",
+        "packages/internal/ui/connect/src/client/styles.css",
+        "apps/mcp/src/secret-capture/html.ts",
+        "packages/internal/observability/status-page/src/tokens.ts",
         "examples/**/package.json",
         "apps/**/package.json",
-        "packages/providers/ci/gh-actions/templates/**",
-        "packages/runtime/wasm/src/**",
-        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
+        "packages/internal/providers/ci/gh-actions/templates/**",
+        "packages/internal/runtime/wasm/src/**",
+        "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -292,8 +292,8 @@
         "packages/**",
         "apps/**",
         "tools/**",
-        "packages/runtime/wasm/src/**",
-        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
+        "packages/internal/runtime/wasm/src/**",
+        "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },

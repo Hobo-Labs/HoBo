@@ -8,8 +8,8 @@ import { nodeTestArguments } from "../scripts/lib/node-test-arguments.ts";
 import { isNodeTestFile } from "../scripts/lib/unit-test-selection.ts";
 
 const categoryGlobs = [
-	"packages/runtime/*/contracts/consumer/*test.ts",
-	"packages/runtime/*/contracts/provider/*test.ts",
+	"packages/internal/runtime/*/contracts/consumer/*test.ts",
+	"packages/internal/runtime/*/contracts/provider/*test.ts",
 ];
 
 function gitLsFiles(globs: string[]): string[] {

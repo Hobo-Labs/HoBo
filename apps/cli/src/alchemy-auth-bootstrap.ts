@@ -4,6 +4,22 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import {
+	createOwnerStoreConfigLayer,
+	HOBO_AUTH_PROVIDER_NAME,
+	Stage,
+} from "@hobo/iac-alchemy/environments";
+import { readCheckpoint } from "@hobo/iac-alchemy/host/checkpoint";
+import {
+	createHoboBetterAuthLayer,
+	createNodeSqliteBetterAuthDatabaseLayer,
+	createSqliteSecondaryStorageLayer,
+	fingerprintSigningSecret,
+	HoboBetterAuth,
+	RuntimeContext,
+	readHoboBetterAuthConfig,
+	runHoboBetterAuthMigrations,
+} from "@hobo/identity-better-auth/alchemy";
+import {
 	AlchemyProfileName,
 	AlchemyStageName,
 	AuthBasePath,
@@ -26,28 +42,12 @@ import {
 	TtlSeconds,
 	VaultAccessDenied,
 	WorkspaceAuthId,
-} from "@hobo/iac-alchemy/domain/identity";
-import {
-	createOwnerStoreConfigLayer,
-	HOBO_AUTH_PROVIDER_NAME,
-	Stage,
-} from "@hobo/iac-alchemy/environments";
-import { readCheckpoint } from "@hobo/iac-alchemy/host/checkpoint";
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/domain/identity";
 import {
 	createAuthOnboardingSqliteLayer,
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
-} from "@hobo/iac-alchemy/host/identity/sqlite";
-import {
-	createHoboBetterAuthLayer,
-	createNodeSqliteBetterAuthDatabaseLayer,
-	createSqliteSecondaryStorageLayer,
-	fingerprintSigningSecret,
-	HoboBetterAuth,
-	RuntimeContext,
-	readHoboBetterAuthConfig,
-	runHoboBetterAuthMigrations,
-} from "@hobo/identity-better-auth/alchemy";
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/host/identity/sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

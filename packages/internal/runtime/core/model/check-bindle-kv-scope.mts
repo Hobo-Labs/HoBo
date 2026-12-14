@@ -1,0 +1,157 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+	assertModelCheckExited,
+	runBoundedModelCheck,
+} from "../../../../../scripts/lib/model-check.mts";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const model = readFileSync(join(root, "BindleKvScope.tla"), "utf8");
+const config = readFileSync(join(root, "BindleKvScope.cfg"), "utf8");
+const scratch = mkdtempSync(join(tmpdir(), "hobo-bindle-kv-scope-model-"));
+
+function mutate(before: string, after: string): string {
+	if (model.split(before).length !== 2)
+		throw new Error("model mutation target changed");
+	return model.replace(before, after);
+}
+
+function check(name: string, source: string, cfg: string, invariant?: string) {
+	const path = join(scratch, name);
+	writeFileSync(`${path}.tla`, source.replaceAll("BindleKvScope", name));
+	writeFileSync(`${path}.cfg`, cfg);
+	const result = runBoundedModelCheck(
+		[
+			"-workers",
+			"1",
+			"-metadir",
+			`${path}-states`,
+			"-config",
+			`${path}.cfg`,
+			`${path}.tla`,
+		],
+		scratch,
+	);
+	assertModelCheckExited(result);
+	const output = `${result.stdout}\n${result.stderr}`;
+	if (invariant === undefined) {
+		if (result.status !== 0 || !output.includes("No error has been found"))
+			throw new Error(`${name} failed:\n${output}`);
+		process.stdout.write(
+			`${name}: ${output.match(/\d+ states generated, \d+ distinct states found/u)?.[0] ?? "checked"}\n`,
+		);
+		return;
+	}
+	if (
+		result.status === 0 ||
+		!output.includes(`Invariant ${invariant} is violated`)
+	)
+		throw new Error(`${name} did not violate ${invariant}:\n${output}`);
+	process.stdout.write(`${name}: ${invariant} counterexample found\n`);
+}
+
+try {
+	check("BindleKvScope", model, config);
+	const cases = [
+		[
+			String.raw`/\ active /\ op \in grant`,
+			String.raw`/\ active`,
+			"OnlyGranted",
+		],
+		[
+			String.raw`/\ timedOut' = TRUE`,
+			String.raw`/\ timedOut' = TRUE /\ occupied' = FALSE`,
+			"RetainsCapacity",
+		],
+		[
+			"<<grant, active, dispatched, occupied, settled, disclosed, quarantined, witResult>>",
+			"<<grant, active, dispatched, settled, disclosed, quarantined, witResult>>",
+			"RetainsCapacity",
+		],
+		[
+			String.raw`/\ timedOut' = TRUE
+           /\ outcome' = IF dispatched = "get" THEN "unavailable" ELSE "unknown"`,
+			String.raw`/\ timedOut' = TRUE
+           /\ outcome' = "unavailable"`,
+			"UncertainMutation",
+		],
+		[
+			String.raw`disclosed' = active /\ ~timedOut`,
+			"disclosed' = active",
+			"DisclosureAfterDispatch",
+		],
+		[
+			String.raw`Settle == /\ occupied /\ ~settled /\ ~quarantined`,
+			String.raw`Settle == /\ occupied /\ ~settled`,
+			"QuarantineRetainsCapacity",
+		],
+	] as const;
+	if (model.split(cases[2][0]).length !== 2)
+		throw new Error("model mutation target changed");
+	const capacity = mutate(cases[1][0], cases[1][1]).replace(
+		cases[2][0],
+		cases[2][1],
+	);
+	check("BindleKvScopeCapacityMutation", capacity, config, "RetainsCapacity");
+	for (const [index, [before, after, invariant]] of [
+		cases[0],
+		cases[3],
+		cases[4],
+		cases[5],
+	].entries()) {
+		check(
+			`BindleKvScopeMutation${index}`,
+			mutate(before, after),
+			config,
+			invariant,
+		);
+	}
+	check(
+		"BindleKvScopeWitUnknownMutation",
+		mutate(
+			'witResult\' = "unknown" /\\ outcome\' = "unknown"',
+			'witResult\' = "unknown" /\\ outcome\' = "ok"',
+		),
+		config,
+		"WitUnknownPreserved",
+	);
+	check(
+		"BindleKvScopeWitDenialMutation",
+		mutate(
+			'witResult\' = "denied" /\\ outcome\' = "forbidden"',
+			'witResult\' = "denied" /\\ outcome\' = "ok"',
+		),
+		config,
+		"WitDenialPreserved",
+	);
+	check(
+		"BindleKvScopeWitMalformedMutation",
+		mutate(
+			String.raw`/\ witResult' = "malformed"
+                /\ outcome' = IF dispatched = "get" THEN "unavailable" ELSE "unknown"`,
+			String.raw`/\ witResult' = "malformed"
+                /\ outcome' = "ok"`,
+		),
+		config,
+		"WitMalformedIsUncertain",
+	);
+	for (const witness of [
+		"WitnessWitUnknown",
+		"WitnessWitDenied",
+		"WitnessWitMalformed",
+		"WitnessTimeout",
+		"WitnessDisclosure",
+		"WitnessQuarantine",
+	]) {
+		check(
+			`BindleKvScope${witness}`,
+			model,
+			`${config}\nINVARIANT ${witness}\n`,
+			witness,
+		);
+	}
+} finally {
+	rmSync(scratch, { recursive: true, force: true });
+}

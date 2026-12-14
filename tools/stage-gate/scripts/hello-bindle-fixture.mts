@@ -20,7 +20,7 @@ export function resolveSourceDateEpoch(): string {
 export function resolveHelloBindleRoot(): string {
 	return join(
 		REPO_ROOT,
-		"packages/runtime/componentize/test/fixtures/hello-bindle",
+		"packages/internal/runtime/componentize/test/fixtures/hello-bindle",
 	);
 }
 

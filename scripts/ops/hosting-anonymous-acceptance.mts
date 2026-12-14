@@ -20,14 +20,14 @@ import {
 	createBoundedFetchTransport,
 	createClaimableOperationKeyDeriver,
 	type JsonObject,
-} from "../../packages/core/kernel/src/index.js";
-import * as cloudflare from "../../packages/providers/cloud/cloudflare/src/index.js";
-import * as lakebed from "../../packages/providers/cloud/lakebed/src/index.js";
-import * as netlify from "../../packages/providers/cloud/netlify/src/index.js";
-import * as neon from "../../packages/providers/data/neon/src/index.js";
-import * as prisma from "../../packages/providers/data/prisma-postgres/src/index.js";
-import * as upstash from "../../packages/providers/data/upstash/src/index.js";
-import { createRuntimeLocalEventStore } from "../../packages/runtime/local/src/index.js";
+} from "../../packages/internal/core/kernel/src/index.js";
+import * as cloudflare from "../../packages/internal/providers/cloud/cloudflare/src/index.js";
+import * as lakebed from "../../packages/internal/providers/cloud/lakebed/src/index.js";
+import * as netlify from "../../packages/internal/providers/cloud/netlify/src/index.js";
+import * as neon from "../../packages/internal/providers/data/neon/src/index.js";
+import * as prisma from "../../packages/internal/providers/data/prisma-postgres/src/index.js";
+import * as upstash from "../../packages/internal/providers/data/upstash/src/index.js";
+import { createRuntimeLocalEventStore } from "../../packages/internal/runtime/local/src/index.js";
 
 export type AnonymousAcceptanceProvider =
 	| "cloudflare"

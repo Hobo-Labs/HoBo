@@ -30,7 +30,7 @@ const cases: readonly (readonly [
 await controlledVitestMutants({
 	repo,
 	prefix: "hobo-quota-admission-mutants-",
-	source: "packages/economics/broker",
+	source: "packages/internal/economics/broker",
 	scratchName: "broker",
 	config: fileURLToPath(new URL("../models/vitest.config.mts", import.meta.url)),
 	assertion: true,

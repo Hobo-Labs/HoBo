@@ -4,7 +4,9 @@ import root from "../../vitest.config.ts";
 export default mergeConfig(root, {
 	test: {
 		server: {
-			deps: { external: [/\/packages\/(?!core\/commands\/).*\/dist\//u] },
+			deps: {
+				external: [/\/packages\/(?!internal\/core\/commands\/).*\/dist\//u],
+			},
 		},
 	},
 });

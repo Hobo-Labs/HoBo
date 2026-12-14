@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const repo = process.env.BROKER_REQUEST_VERIFY_REPO ?? fileURLToPath(new URL("../../../..", import.meta.url));
 const cue = process.env.HOBO_CUE_BIN ?? join(repo, ".tools/cue/v0.18.0/cue");
-const schema = readFileSync(join(repo, "packages/economics/broker/data-models/yard_placement.cue"), "utf8");
+const schema = readFileSync(join(repo, "packages/internal/economics/broker/data-models/yard_placement.cue"), "utf8");
 const dir = mkdtempSync(join(tmpdir(), "hobo-request-schema-mutants-"));
 const yard = { request_id: "y", selection_mode: "compatible", requested_shape: { regions: [], require: [], prefer: [], properties_json: "{}" }, bindle_manifest_hash: "h", bindle_requirements_hash: "h", allow_generation_requested: false };
 const valid = { schema_version: "hobo.bindle-deployment-request/v1", request_id: "r", bindle_name: "b", manifest_hash: "h", yard, objective: "ok", spend_estimate_usd: 0, owner_tenant_id: "t", bindle_requirements: {}, request_digest: `sha256:${"0".repeat(64)}` };
