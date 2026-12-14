@@ -897,8 +897,9 @@ export function selectRelevantChecks(
 			process.env.HOBO_CI_BATCH_BUILD === "1";
 		checks.push({
 			command: batchRoot ? "node" : "pnpm",
+			serial: Boolean(batchRoot && !harnessOnly),
 			args: batchRoot
-				? ["--no-warnings", "scripts/ci/typecheck-root.mts"]
+				? ["--no-warnings", "scripts/ci/root-build.mts", "typecheck:root"]
 				: [
 						"exec",
 						"turbo",

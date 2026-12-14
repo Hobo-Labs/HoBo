@@ -449,12 +449,14 @@ On a cold build it runs external packages with their declared compilers and
 batches the workspace projects through TSRS with generated-code verification.
 When internal build results are available Turbo restores them and rebuilds misses.
 
-On a cold PR or merge-group worker, the root type check reads Turbo's task
-graph after plugin validation. For an all-miss graph of supported builds it
-runs external leaf builds with their native compilers and rechecks internal
+On a cold PR or merge-group worker, root tests and type checking read their own
+Turbo task graphs. When all internal builds miss, Turbo runs or restores
+external leaf builds with their native compilers and TSRS rechecks internal
 projects with the plugin build's incremental TSRS state. The root check itself
-always runs uncached on this path. A cache hit or an unsupported graph keeps
-the full Turbo command. The cold Dagger and artifact verification prerequisites
+always runs uncached on this path. An internal hit or unsupported graph keeps
+the full Turbo command. When both are selected, the type check runs first
+so the two builds cannot overwrite each other’s TSRS solution file.
+The cold Dagger and artifact verification prerequisites
 use the same incremental builder so they do not depend on the root check
 populating Turbo's archive cache. Warm workers keep their existing cache path.
 

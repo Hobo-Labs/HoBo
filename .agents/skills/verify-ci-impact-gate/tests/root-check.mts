@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rootBuildPlan } from "../../../../scripts/ci/typecheck-root.mts";
+import { rootBuildPlan } from "../../../../scripts/ci/root-build.mts";
 import { parseBuildScript } from "../../../../scripts/dev/build-workspace.mts";
 import { selectRelevantChecks } from "../../../../scripts/dev/relevant-check-policy.ts";
 
@@ -16,9 +16,11 @@ for (const cold of bit)
 				workspaceTestsCoveredExternally: true,
 			});
 			const batch = checks.filter((c) =>
-				c.args.includes("scripts/ci/typecheck-root.mts"),
+				c.args.includes("scripts/ci/root-build.mts"),
 			);
-			const full = checks.filter((c) => c.args.includes("typecheck:root"));
+			const full = checks.filter(
+				(c) => c.command === "pnpm" && c.args.includes("typecheck:root"),
+			);
 			assert.equal(batch.length + full.length, 1);
 			assert.equal(
 				batch.length === 1,
@@ -60,24 +62,49 @@ const workspace = [leaf, app].map((task) => ({
 	steps: parseBuildScript(task.command),
 }));
 const tasks = [leaf, app, root];
-const plan = rootBuildPlan(JSON.stringify({ tasks }), workspace);
+const plan = rootBuildPlan(
+	JSON.stringify({ tasks }),
+	workspace,
+	"typecheck:root",
+);
 assert.deepEqual(plan?.external, [leaf.package]);
 assert.deepEqual(
 	plan?.internal.map((pkg) => pkg.name),
 	[app.package],
 );
+const warmLeaf = { ...leaf, cache: { status: "HIT" } };
+assert.deepEqual(
+	rootBuildPlan(JSON.stringify({ tasks: [warmLeaf, app] }), workspace, "build"),
+	plan,
+);
+assert.deepEqual(
+	rootBuildPlan(
+		JSON.stringify({ tasks: [warmLeaf, app, root] }),
+		workspace,
+		"typecheck:root",
+	),
+	plan,
+);
+assert.equal(
+	rootBuildPlan(JSON.stringify({ tasks }), workspace, "build"),
+	undefined,
+);
 for (const task of tasks) {
 	for (const replacement of [
 		[],
 		[task, task],
-		[{ ...task, cache: { status: "HIT" } }],
+		...(task === leaf ? [] : [[{ ...task, cache: { status: "HIT" } }]]),
 		[{ ...task, dependencies: ["missing#build"] }],
 		[{ ...task, task: "lint" }],
 		[{ ...task, outputs: ["other/**"] }],
 	]) {
 		const mutated = tasks.flatMap((t) => (t === task ? replacement : [t]));
 		assert.equal(
-			rootBuildPlan(JSON.stringify({ tasks: mutated }), workspace),
+			rootBuildPlan(
+				JSON.stringify({ tasks: mutated }),
+				workspace,
+				"typecheck:root",
+			),
 			undefined,
 		);
 	}
@@ -91,6 +118,10 @@ for (const invalid of [
 	[leaf, app, root, { ...app, taskId: "extra#test" }],
 ])
 	assert.equal(
-		rootBuildPlan(JSON.stringify({ tasks: invalid }), workspace),
+		rootBuildPlan(
+			JSON.stringify({ tasks: invalid }),
+			workspace,
+			"typecheck:root",
+		),
 		undefined,
 	);
