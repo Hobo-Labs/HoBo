@@ -9,7 +9,7 @@ description: >-
   saves it.
 inputs:
   mode:
-    description: restore (PRs, merge queue) or save (push to main)
+    description: restore a store, save a prepared store, or prewarm the hosted compact seed
     required: false
     default: restore
   plugin-only:
@@ -63,6 +63,11 @@ runs:
             echo "npm_config_store_dir=${npm_config_store_dir}" >> "$GITHUB_ENV"
           fi
           echo "pnpm store is host-mounted (${npm_config_store_dir:-unset}); using hardlinks, skipping actions/cache"
+        elif [ "${CACHE_MODE}" = "prewarm" ]; then
+          echo "use-cache=false" >> "$GITHUB_OUTPUT"
+          if [ "${RUNNER_ENVIRONMENT}" = "github-hosted" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            echo "prewarm=true" >> "$GITHUB_OUTPUT"
+          fi
         elif [ "${RUNNER_ENVIRONMENT}" != "github-hosted" ] && [ -n "${HOBO_CI_PNPM_STORE_DIR:-}" ]; then
           echo "use-cache=false" >> "$GITHUB_OUTPUT"
           echo "pnpm store is the node's shared store (${HOBO_CI_PNPM_STORE_DIR}); skipping actions/cache"
@@ -88,20 +93,26 @@ runs:
             echo "prefix=plugin-" >> "$GITHUB_OUTPUT"
           fi
         fi
-    - name: Restore small packages from main
+    - name: Check or restore small packages from main
       id: small
-      if: steps.store.outputs.compact == 'true' && inputs.mode == 'restore'
+      if: steps.store.outputs.prewarm == 'true' || (steps.store.outputs.compact == 'true' && inputs.mode == 'restore')
       continue-on-error: true
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
+        lookup-only: ${{ inputs.mode == 'prewarm' }}
         path: ${{ runner.temp }}/hobo-pnpm
         key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
     - name: Select exact pnpm store hit
-      if: steps.small.outputs.cache-hit == 'true'
+      if: steps.small.outputs.cache-hit == 'true' && inputs.mode == 'restore'
       shell: bash
       run: echo "npm_config_store_dir=$RUNNER_TEMP/hobo-pnpm" >> "$GITHUB_ENV"
+    - name: Prepare missing hosted seed from the lockfile
+      id: seed
+      if: steps.store.outputs.prewarm == 'true' && steps.small.outputs.cache-hit != 'true'
+      shell: bash
+      run: node --no-warnings scripts/ci/prewarm-runner-store.mts
     - name: Save small packages from main
-      if: steps.store.outputs.compact == 'true' && inputs.mode == 'save' && github.ref == 'refs/heads/main'
+      if: github.ref == 'refs/heads/main' && (steps.seed.outputs.compact == 'true' || (steps.store.outputs.compact == 'true' && inputs.mode == 'save'))
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/hobo-pnpm
