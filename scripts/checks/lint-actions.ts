@@ -438,11 +438,11 @@ function lintAttestedSkips(
 }
 
 const acceptanceDigest =
-	"6fb179cf73e2f57e51722e386fc781499e145efbbf562848cea1e530cad9cbe5";
+	"3118e7d910aefc102bc87fd156efa3cfa2c2f5f1d01d773af898bc0e2e919dcf";
 const hostingEvidenceDigest =
-	"093887a0e9abce51a206dfa2e1b36a8c1ae80cbb55fbacd1ce566b093a5ae655";
+	"0a73f3a41264302db8cc259fdb139a2962e8d313f00fae739313c11364c8e4a8";
 const vercelEvidenceDigest =
-	"e0b9541651373f4d328b78a82be1f2bdd8e8abf4d9da19939bedc853228811eb";
+	"641cb6bd90e80f1c8b1df976819200f12f30ce45046b977369e0734e768a1356";
 
 function collectPinnedActionRefs(text: string): Map<string, Set<string>> {
 	const byRepo = new Map<string, Set<string>>();
