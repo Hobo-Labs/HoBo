@@ -75,3 +75,99 @@ message ComparisonRequest {
   uint32 at = 3;
   optional string budget = 4;
 }
+
+message Observation {
+  string name = 1;
+  string value = 2;
+  optional string key = 3;
+  optional string multiplier = 4;
+}
+
+message MarketFrame {
+  uint32 at = 1;
+  repeated Observation samples = 2;
+  optional string signal = 3;
+}
+
+message MarketScenario {
+  string id = 1;
+  uint32 probability_bps = 2;
+  repeated MarketFrame frames = 3;
+}
+
+message Measurement {
+  string id = 1;
+  string source = 2;
+  string aggregation = 3;
+  optional uint32 seconds = 4;
+  optional uint32 percentile_bps = 5;
+  optional string multiple = 6;
+  optional string rounding = 7;
+}
+
+message Predicate {
+  string left = 1;
+  string relation = 2;
+  string right = 3;
+}
+
+message Valuation {
+  string quantity = 1;
+  optional string price = 2;
+  optional string per = 3;
+  optional string deduct = 4;
+  optional string maximum = 5;
+  optional string minimum = 6;
+  optional string tariff = 7;
+  optional string baseline = 8;
+  optional string multiple = 9;
+  optional string rounding = 10;
+}
+
+message Posting {
+  string kind = 1;
+  string account = 2;
+  Valuation value = 3;
+  optional uint32 lifetime = 4;
+  optional string exchange = 5;
+  optional string currency = 6;
+}
+
+message CommercialRule {
+  string id = 1;
+  repeated Predicate conditions = 2;
+  repeated Posting postings = 3;
+  optional uint32 starts = 4;
+  optional uint32 expires = 5;
+  optional uint32 limit = 6;
+  optional uint32 repeat = 7;
+  optional uint32 cycle_seconds = 8;
+  optional uint32 active_seconds = 9;
+}
+
+message Decision {
+  string mode = 1;
+  repeated CommercialRule rules = 2;
+}
+
+message CommercialPlan {
+  string id = 1;
+  repeated Grant balances = 2;
+  repeated Decision decisions = 3;
+  repeated Predicate requirements = 4;
+  repeated MeterRate tariffs = 5;
+  repeated Predicate closing = 6;
+}
+
+message CommercialRequest {
+  string currency = 1;
+  repeated Measurement measurements = 2;
+  repeated MarketScenario scenarios = 3;
+  repeated CommercialPlan plans = 4;
+  string objective = 5;
+  uint32 limit = 6;
+  optional string budget = 7;
+  optional uint32 breach_bps = 8;
+  optional uint32 confidence_bps = 9;
+  optional string outcome = 10;
+}

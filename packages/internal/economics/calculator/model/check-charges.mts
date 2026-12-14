@@ -23,6 +23,7 @@ function prove(source: string, expected: string) {
 	);
 }
 for (const [name, term, mutation] of [
+	["Dispatch", "at cycle", "at 86399"],
 	["Policy", "(best (mean a b) (mean c d))", "(best (mean a b) (mean c b))"],
 	["Inventory", "(- late (- due first))", "(+ late (- due first))"],
 	["Invoice", "(- gross (* gross discount))", "(+ gross (* gross discount))"],

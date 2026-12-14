@@ -51,3 +51,89 @@ package data_models
 	at:      uint32
 	budget?: #Amount
 }
+
+#Observation: {
+	name:        #Name
+	value:       #Amount
+	key?:        #Name
+	multiplier?: #Amount
+}
+#MarketFrame: {
+	at:      uint32
+	samples: [...#Observation]
+	signal?: #Name
+}
+#MarketScenario: {
+	id:             #Name
+	probabilityBps: int & >=1 & <=10000
+	frames:         [#MarketFrame, ...#MarketFrame]
+}
+#Measurement: {
+	id:             #Name
+	source:         #Name
+	aggregation:    "sum" | "peak" | "unique" | "count" | "percentile" | "latest"
+	seconds?:       uint32 & >0
+	percentileBps?: int & >=1 & <=10000
+	multiple?:      #Amount
+	rounding?:      "ceil" | "floor" | "half-up"
+}
+#Predicate: {
+	left:     #Name
+	relation: "lt" | "le" | "eq" | "ne" | "ge" | "gt"
+	right:    #Name
+}
+#Valuation: {
+	quantity:  #Name
+	price?:    #Name
+	per?:      #Name
+	deduct?:   #Name
+	maximum?:  #Name
+	minimum?:  #Name
+	tariff?:   #Name
+	baseline?: #Name
+	multiple?: #Amount
+	rounding?: "ceil" | "floor" | "half-up"
+}
+#Posting: {
+	kind:      "charge" | "refund" | "credit" | "debit" | "set"
+	account:   #Name
+	value:     #Valuation
+	lifetime?: uint32 & >0
+	exchange?: #Name
+	currency?: string & =~"^[A-Z]{3}$"
+}
+#CommercialRule: {
+	id:             #Name
+	conditions:     [...#Predicate]
+	postings:       [...#Posting]
+	starts?:        uint32
+	expires?:       uint32
+	limit?:         uint32 & >0
+	repeat?:        uint32 & >0 & <=10000
+	cycleSeconds?:  uint32 & >0
+	activeSeconds?: uint32 & >0
+}
+#Decision: {
+	mode:  "all" | "one" | "optional"
+	rules: [#CommercialRule, ...#CommercialRule]
+}
+#CommercialPlan: {
+	id:           #Name
+	balances:     [...#Grant]
+	decisions:    [#Decision, ...#Decision]
+	requirements: [...#Predicate]
+	tariffs:      [...#MeterRate]
+	closing:      [...#Predicate]
+}
+#CommercialRequest: {
+	currency:       string & =~"^[A-Z]{3}$"
+	measurements:   [...#Measurement]
+	scenarios:      [#MarketScenario, ...#MarketScenario]
+	plans:          [#CommercialPlan, ...#CommercialPlan]
+	objective:      "expected" | "worst" | "percentile" | "tail" | "breach" | "unit"
+	limit:          uint32 & >0 & <=1000000
+	budget?:        #Amount
+	breachBps?:     int & >=0 & <=10000
+	confidenceBps?: int & >=1 & <10000
+	outcome?:       #Name
+}
