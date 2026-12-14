@@ -97,3 +97,11 @@ times, cash and objective values must agree with independent SMT witnesses.
 The checker never calls the executable plan projector. Equal score triples
 have one frontier representative. Diagnostic rejection strings are outside
 the semantic certificate. Run the manual proof after the package build.
+
+Every search visit must have the next mixed-radix rank. The solver checks
+the visit count before claiming completion. Once the product exceeds the
+limit it is already a sufficient upper-bound witness for truncation.
+Search.smt2 checks the compiled rank extension and completion function,
+carry arithmetic, and the dominance relation used to discard an alternative.
+Transitivity preserves coverage when a front member is replaced. Pointwise
+inequalities preserve all three objective minima.
