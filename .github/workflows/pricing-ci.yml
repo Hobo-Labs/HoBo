@@ -125,6 +125,8 @@ jobs:
         if: *required-pricing
         with:
           cold-self-hosted-cache: "true"
+        env:
+          HOBO_CI_PRICING_FILTERS: ${{ matrix.filters }}
       - name: Check core provider boundary
         if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
