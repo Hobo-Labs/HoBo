@@ -53,11 +53,13 @@ It accepts up to 256 KiB of UTF-8 text and 1–64 services. It never reads files
 runs commands, parses YAML or sends data. Only service names and links between
 declared services survive as free text. Keep secrets out of service names.
 
-The reader infers roles from common names and images. Port lists show container
-targets. A published port can still be restricted to the host. Persistent mount
-counts describe volumes, including anonymous ones. Review project and service
-blockers together before planning a move. A clean inventory does not establish
-that the app can deploy or that its data will transfer.
+The reader infers roles from common names and images. Port lists group container
+targets by number across protocols. A published port can still be restricted to
+the host. Persistent mount counts include anonymous volumes. External networks,
+custom storage drivers, bind mounts, cycles and unsupported mappings need
+separate review. Check project and service blockers together before planning a
+move. A clean inventory does not establish that the app can deploy or that its
+data will transfer.
 
 ## Working on the site
 

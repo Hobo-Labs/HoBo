@@ -1,5 +1,6 @@
 import {
 	isJsonArray,
+	isJsonBoolean,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
@@ -86,10 +87,31 @@ function portNumber(value: JsonValue | undefined): number | undefined {
 		: undefined;
 }
 
+function hasExtraFields(value: JsonObject, allowed: readonly string[]) {
+	return Object.keys(value).some((key) => !allowed.includes(key));
+}
+
 function portTarget(value: JsonValue, published: boolean): number | undefined {
 	if (isJsonObject(value)) {
 		if (
 			!published ||
+			hasExtraFields(value, [
+				"target",
+				"published",
+				"protocol",
+				"mode",
+				"host_ip",
+				"name",
+				"app_protocol",
+			]) ||
+			(value.host_ip !== undefined && !isJsonString(value.host_ip)) ||
+			(value.mode !== undefined &&
+				value.mode !== "host" &&
+				value.mode !== "ingress") ||
+			(value.protocol !== undefined &&
+				value.protocol !== "tcp" &&
+				value.protocol !== "udp" &&
+				value.protocol !== "sctp") ||
 			(value.published !== undefined &&
 				portNumber(value.published) === undefined)
 		)
@@ -98,7 +120,7 @@ function portTarget(value: JsonValue, published: boolean): number | undefined {
 	}
 	if (!isJsonString(value)) return portNumber(value);
 	const short =
-		/^(?:(?:[0-9.]+|\[[a-fA-F0-9:]+\]):)?(?:(\d{1,5}):)?(\d{1,5})(?:\/(?:tcp|udp|sctp))?$/.exec(
+		/^(?:(?:(?:(?:\d{1,3}\.){3}\d{1,3}|\[[a-fA-F0-9:]+\]):)?(\d{1,5}):)?(\d{1,5})(?:\/(?:tcp|udp|sctp))?$/.exec(
 			value,
 		);
 	if (!short || (!published && value.includes(":"))) return undefined;
@@ -153,6 +175,22 @@ function persistentMounts(
 			!isJsonString(target) ||
 			!target.startsWith("/") ||
 			parts.length > 3 ||
+			(parts[2] !== undefined && parts[2] !== "ro" && parts[2] !== "rw") ||
+			(long &&
+				hasExtraFields(long, [
+					"type",
+					"source",
+					"target",
+					"read_only",
+					"volume",
+					"tmpfs",
+				])) ||
+			(long &&
+				long.read_only !== undefined &&
+				!isJsonBoolean(long.read_only)) ||
+			(long &&
+				long.volume !== undefined &&
+				(!isJsonObject(long.volume) || Object.keys(long.volume).length > 0)) ||
 			(long && long.type !== "volume" && long.type !== "tmpfs")
 		) {
 			blockers.add("Review unsupported storage mounts.");
@@ -182,11 +220,74 @@ function dependenciesOf(
 		return [];
 	}
 	for (const name of refs) {
-		if (!isJsonString(name) || !names.has(name))
+		if (!isJsonString(name) || !names.has(name)) {
 			blockers.add("Resolve missing service dependencies.");
-		else dependencies.add(name);
+			continue;
+		}
+		dependencies.add(name);
+		if (!isJsonObject(value)) continue;
+		const settings = value[name];
+		if (
+			!isJsonObject(settings) ||
+			hasExtraFields(settings, ["condition", "required", "restart"]) ||
+			(settings.required !== undefined && !isJsonBoolean(settings.required)) ||
+			(settings.restart !== undefined && !isJsonBoolean(settings.restart)) ||
+			(settings.condition !== "service_started" &&
+				settings.condition !== "service_healthy" &&
+				settings.condition !== "service_completed_successfully")
+		)
+			blockers.add("Review unsupported dependency conditions.");
 	}
 	return [...dependencies].sort();
+}
+
+function hasDependencyCycle(services: readonly ComposeService[]) {
+	const edges = new Map(
+		services.map((service) => [service.name, service.dependsOn]),
+	);
+	const visiting = new Set<string>();
+	function visit(name: string): boolean {
+		if (visiting.has(name)) return true;
+		const links = edges.get(name);
+		if (!links) return false;
+		visiting.add(name);
+		if (links.some(visit)) return true;
+		visiting.delete(name);
+		edges.delete(name);
+		return false;
+	}
+	return services.some((service) => visit(service.name));
+}
+
+function plainDeclarations(value: JsonValue | undefined) {
+	if (value === undefined) return true;
+	return (
+		isJsonObject(value) &&
+		Object.entries(value).every(
+			([name, options]) =>
+				!reserved.has(name) &&
+				(options === null ||
+					(isJsonObject(options) &&
+						!hasExtraFields(options, ["name", "labels"]) &&
+						(options.name === undefined || isJsonString(options.name)))),
+		)
+	);
+}
+
+function simpleNetworks(value: JsonValue | undefined, networks: JsonObject) {
+	if (value === undefined) return true;
+	const known = (key: JsonValue) =>
+		isJsonString(key) && (key === "default" || Object.hasOwn(networks, key));
+	if (isJsonArray(value)) return value.every(known);
+	return (
+		isJsonObject(value) &&
+		Object.entries(value).every(
+			([key, settings]) =>
+				known(key) &&
+				(settings === null ||
+					(isJsonObject(settings) && Object.keys(settings).length === 0)),
+		)
+	);
 }
 
 function inspectService(
@@ -194,6 +295,7 @@ function inspectService(
 	value: JsonValue,
 	names: Set<string>,
 	volumes: JsonObject,
+	networks: JsonObject,
 ): ComposeService {
 	const blockers = new Set<string>();
 	const service = isJsonObject(value) ? value : {};
@@ -209,6 +311,8 @@ function inspectService(
 		)
 	)
 		blockers.add("Review host access and isolation requirements.");
+	if (!simpleNetworks(service.networks, networks))
+		blockers.add("Review network attachments and isolation.");
 	const published = portsOf(service.ports, true, blockers);
 	const privatePorts = portsOf(service.expose, false, blockers);
 	for (const port of published) privatePorts.delete(port);
@@ -257,11 +361,18 @@ export function reviewComposeJson(input: string): ComposeReview {
 		)
 	)
 		blockers.push("Review unsupported project settings.");
-	if (project.volumes !== undefined && !isJsonObject(project.volumes))
+	if (!plainDeclarations(project.volumes))
 		blockers.push("Check the project volume declarations.");
+	if (!plainDeclarations(project.networks))
+		blockers.push("Review network drivers, external networks and host access.");
+	const networks = isJsonObject(project.networks) ? project.networks : {};
 	const volumes = isJsonObject(project.volumes) ? project.volumes : {};
 	const services = entries
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-		.map(([name, value]) => inspectService(name, value, names, volumes));
+		.map(([name, value]) =>
+			inspectService(name, value, names, volumes, networks),
+		);
+	if (hasDependencyCycle(services))
+		blockers.push("Resolve circular dependencies between services.");
 	return { ok: true, services, blockers };
 }

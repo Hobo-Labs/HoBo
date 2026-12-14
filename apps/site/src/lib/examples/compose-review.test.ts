@@ -167,3 +167,97 @@ describe("local Compose JSON review", () => {
 		).toBe(false);
 	});
 });
+
+describe("unsupported Compose topology", () => {
+	it("flags host integrations, external drivers and dependency cycles without returning paths or options", () => {
+		const report = reviewComposeJson(
+			JSON.stringify({
+				services: {
+					a: {
+						image: "app",
+						depends_on: { b: { condition: "invalid" } },
+						networks: { boundary: null },
+						devices: ["private-canary"],
+						volumes: [
+							{ type: "bind", source: "/private-canary", target: "/data" },
+						],
+					},
+					b: { image: "app", depends_on: ["a"] },
+				},
+				networks: { boundary: { external: true, name: "host" } },
+				volumes: { records: { driver_opts: { device: "/private-canary" } } },
+			}),
+		);
+		expect(JSON.stringify(report)).not.toContain("private-canary");
+		expect(report).toMatchObject({
+			ok: true,
+			blockers: [
+				"Check the project volume declarations.",
+				"Review network drivers, external networks and host access.",
+				"Resolve circular dependencies between services.",
+			],
+			services: [
+				{
+					persistentMounts: 0,
+					blockers: [
+						"Copy files from bind mounts separately.",
+						"Review host access and isolation requirements.",
+						"Review unsupported dependency conditions.",
+					],
+				},
+				{ blockers: [] },
+			],
+		});
+	});
+	it("keeps unknown shapes out of the inventory while retaining supported mappings", () => {
+		const report = reviewComposeJson(
+			JSON.stringify({
+				services: {
+					app: {
+						image: "app",
+						ports: [
+							"70000:80",
+							"127.0.0.1:8080:3000",
+							"[::1]:8081:3001",
+							65535,
+							{ target: 50, protocol: "other" },
+							{ target: 2, published: "secret" },
+						],
+						expose: ["5000-5100", "9000/udp", "9001:9001"],
+						networks: "host",
+						volumes: [
+							"data:/invalid:bad",
+							{ type: "npipe", target: "/bad" },
+							"/anonymous",
+							{ type: "tmpfs", target: "/temp" },
+						],
+						depends_on: 42,
+					},
+					bad: null,
+				},
+			}),
+		);
+		expect(report).toMatchObject({
+			ok: true,
+			services: [
+				{
+					name: "app",
+					publishedPorts: [3000, 3001, 65535],
+					privatePorts: [9000],
+					persistentMounts: 1,
+					dependsOn: [],
+					blockers: [
+						"Check the dependency list format.",
+						"Review network attachments and isolation.",
+						"Review unsupported port mappings.",
+						"Review unsupported storage mounts.",
+					],
+				},
+				{
+					name: "bad",
+					blockers: ["Identify the service image before moving."],
+				},
+			],
+		});
+	});
+});
