@@ -291,3 +291,35 @@ samples while choosing the last matching event still depends on input order.
 The executable checks use a finite alphabet and horizon. They leave arbitrary
 histories, expression composition and the translation from external contracts
 to pricing terms as separate verification problems.
+
+### Interpreter specification
+
+`model/Interpreter.smt2` defines the denotation of a resolved instruction.
+It distinguishes absent cells from explicit zeroes and specifies complete
+tables, including untouched keys. Values are decimal quantities, modeled as
+reals. The initial ledger is empty. A program denotes the ordered left fold
+of its transitions. A debit opens a debt, eligible lots consume it in order
+and settlement requires zero residual debt. Callers check settlement before
+issuing another debit. A checkpoint records peak net outlay.
+
+`model/check-interpreter.mts` translates the built module using the TypeScript
+parser. It checks the empty state, every successor field and the acceptance
+predicate against the specification. It requires a dense instruction array
+fold and rejects unsupported syntax. Each opcode mutation must produce a
+counterexample. The manual command is `pnpm build && pnpm verify`.
+
+The proof compares the complete successor with the denotation for an
+arbitrary state, key, amount and opcode. The empty suffix preserves the state.
+For the induction step, the solver assumes the two suffix functions agree on
+every starting state and checks agreement after prepending an instruction.
+This covers finite dense programs under the native left-fold semantics. A
+second obligation checks optional division, deduction and clamps for positive
+bases and ordered bounds. Both sides use the same abstract rounded quotient.
+
+The commercial journal resolves meter values, tiers, labels, expiry order,
+FX and rule eligibility before issuing instructions. It commits a rule only
+after all postings succeed. Failure restores the previous ledger, lot list
+and entry log. The comparison API also uses the interpreter's adjustment
+operation. The compiler, translation checker, native map and array semantics,
+decimal representation and resolution of a manifest to instructions remain
+assumptions of the equivalence theorem. No external terms are inferred.
