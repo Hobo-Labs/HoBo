@@ -604,3 +604,20 @@ prior deficit vector and permits either a fresh entry or a competing
 entry in the next frontier. When purchases stop at coverage, nonnegative
 later payments cannot improve that prefix. These properties use a common
 active schedule for wallets evaluated at the same purchase count.
+
+### Funding and provider ordering
+
+Provider.smt2 uses the adjustment expression translated from the executable
+interpreter and the comparison module's factor, threshold, total, budget
+and price comparison expressions. The cheaper funded cost remains no
+larger after adding the same cash charges. An arbitrary adjustment either
+skips both inputs or preserves their order under the common nonnegative
+factor, deduction, floor and optional cap. The step composes over the
+adjustment sequence and preserves affordability of the cheaper result
+whenever the more expensive result fits.
+
+The provider comparison checks transitivity over three arbitrary rows,
+placing estimates before other statuses and using identifier order for
+ties. Identifier variables denote ranks in the native string order.
+The proof assumes successful arithmetic and a single currency. A cheaper
+estimated row does not certify an unresolved offer's eventual price.
