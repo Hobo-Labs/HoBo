@@ -1,3 +1,4 @@
+import "./compose.mts";
 import "./check-parser.mts";
 import "./check-simulation.mts";
 import "./expansion.mts";
