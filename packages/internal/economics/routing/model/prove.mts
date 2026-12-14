@@ -1,3 +1,173 @@
-import "./certify.mts";
+import { ok, strictEqual, throws } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { type Network, parseNetwork, route, simulate } from "../dist/index.js";
+import { verify } from "./certify.mts";
 
-if (process.argv.length === 2) await import("./discovery.mts");
+function mapNonEmpty<A, B>(
+	[first, ...rest]: [A, ...A[]],
+	convert: (value: A) => B,
+): [B, ...B[]] {
+	return [convert(first), ...rest.map(convert)];
+}
+const paths = process.argv.slice(2);
+function verifyTrace(snapshots: Network[], dwell: number) {
+	const trace = simulate(snapshots, dwell);
+	strictEqual(trace.length, snapshots.length);
+	let checks = 0;
+	for (const [i, s] of snapshots.entries()) {
+		const output = trace[i];
+		ok(output);
+		strictEqual(output.at, s.now);
+		const replay = structuredClone(s);
+		for (const d of replay.demands) {
+			if (d.writer) continue;
+			let last: string | undefined;
+			let since = 0;
+			for (let j = i - 1; j >= 0; j--) {
+				const past = snapshots[j]?.demands.find((x) => x.id === d.id);
+				if (!past || past.writer) break;
+				const step = trace[j];
+				ok(step);
+				if (step.decision.status !== "optimal") continue;
+				const path = step.decision.plan.scenarios[0]?.routes.find(
+					(r) => r.demand === d.id,
+				)?.path;
+				ok(path);
+				if (last !== undefined && path !== last) break;
+				last = path;
+				since = step.at;
+			}
+			if (last !== undefined && d.paths.some((p) => p.id === last)) {
+				d.incumbent = last;
+				d.lockedUntil = Math.max(d.lockedUntil ?? 0, since + dwell);
+			}
+		}
+		checks += verify(replay, output.decision);
+	}
+	return checks;
+}
+
+if (paths[0] === "--trace") {
+	const [, dwell, ...files] = paths;
+	ok(files.length);
+	console.log(
+		verifyTrace(
+			files.map((file) => parseNetwork(JSON.parse(readFileSync(file, "utf8")))),
+			Number(dwell),
+		),
+		"trace obligations",
+	);
+} else if (paths.length) {
+	for (const path of paths)
+		console.log(
+			path,
+			verify(parseNetwork(JSON.parse(readFileSync(path, "utf8")))),
+		);
+} else {
+	const pact = JSON.parse(
+		readFileSync(
+			new URL("../contracts/pacts/network.pact.json", import.meta.url),
+			"utf8",
+		),
+	);
+	for (const item of pact.interactions) {
+		const input = parseNetwork(item.request.body);
+		const base = input.demands[0];
+		const events = input.events;
+		const variants: Network[] = [
+			input,
+			{ ...input, budgetMicros: "1" },
+			{
+				...input,
+				objective: "latency",
+				events: [{ ...events[0], probabilityBps: 10000, latencyBps: 12000 }],
+			},
+			{
+				...input,
+				objective: "risk",
+				availabilityBps: 9900,
+				events: [
+					events[0],
+					...events
+						.slice(1)
+						.map((e) => ({ ...e, required: false, capacityBps: 2000 })),
+				],
+			},
+			{
+				...input,
+				demands: [
+					{
+						...base,
+						incumbent: "west",
+						lockedUntil: 110,
+						movementMicros: "20",
+					},
+					{ ...base, id: "worker", units: 3 },
+				],
+				resources: mapNonEmpty(input.resources, (r) => ({
+					...r,
+					queueMsPerUnit: 2,
+				})),
+			},
+			{
+				...input,
+				demands: [
+					{
+						...base,
+						writer: "db",
+						epoch: 1,
+						quorum: 2,
+						paths: mapNonEmpty(base.paths, (p) => ({
+							...p,
+							epoch: 2,
+							fenced: true,
+							lagMs: 50,
+							voters: ["east", "west"],
+						})),
+					},
+				],
+				events: [
+					events[0],
+					...events.slice(1).map((e) => ({ ...e, required: false })),
+				],
+				availabilityBps: 9900,
+			},
+		];
+		const change: Network = {
+			...input,
+			objective: "latency",
+			now: input.now + 1,
+		};
+		console.log(
+			verifyTrace(
+				[
+					input,
+					change,
+					{ ...change, now: input.now + 5 },
+					{ ...change, now: input.now + 10 },
+				],
+				10,
+			),
+			"trace obligations",
+		);
+		const result = route(input);
+		ok(result.status === "optimal");
+		throws(() => verify(input, { ...result, frontier: [] }), {
+			name: "AssertionError",
+		});
+		variants.push(
+			{ ...input, limit: 1 },
+			{ ...input, limit: 1, budgetMicros: "0" },
+			{ ...input, now: 1000 },
+		);
+		const damaged = structuredClone(result);
+		damaged.frontier[0]?.scenarios[0]?.routes.splice(0);
+		throws(() => verify(input, damaged), { name: "AssertionError" });
+		console.log(
+			variants.reduce((total, v) => total + verify(v), 0),
+			"routing obligations and rejected mutations",
+		);
+	}
+}
+
+if (!paths.length) await import("./discovery.mts");
