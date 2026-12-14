@@ -213,3 +213,20 @@ recovery time. For a retained stateless demand, effective dwell is the
 later of its stored and requested deadlines. An optimal path change
 replaces only that demand's deadline. The proof checks arbitrary keys,
 chronology and overflow. Writer state is supplied by each snapshot.
+
+### Global minimum
+
+Optimality.smt2 uses arbitrary arrays of feasibility bits and score
+triples indexed by configuration rank. It checks the empty prefix and
+successor split, the witness retained on a skip or removal, and reduction
+of the selected objective. At exit it instantiates frontier coverage at
+an arbitrary rival rank and feasibility at the returned rank. Exhaustive
+success excludes every strictly better feasible rival. Exhaustive failure
+excludes any feasible rank. A shorter prefix guarantees a minimum only
+among visited assignments. The solver must exhibit a cheaper unseen
+assignment on some limited search. Removing either witness coverage or
+winner feasibility must break the proof.
+
+The result is conditional on correct lowering of the network to those
+arrays and the frontier invariant. The per-network audit checks lowering
+against independent formulas for a supplied input.
