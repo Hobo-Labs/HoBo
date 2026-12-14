@@ -15,6 +15,12 @@ retries and reporting consume that same budget. Parallel jobs overlap on the
 clock. For example, two consecutive three-minute jobs take six minutes even
 if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 
+CI scope and local builds read package directories and dependency fields through
+`readWorkspaceInventory` in `scripts/lib/workspace-packages.mts`. The build
+planner adds Turbo build edges and filters external and self dependencies.
+Keep test fixtures that refer to package directories as literal current paths
+so dependent-test selection can discover those references before installation.
+
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
@@ -73,7 +79,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
   preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install.
+  requirements retain the full workspace install. The registered MCP launcher
+  compares the installed lockfile to the repository lockfile, so its cold-start
+  test needs a complete install. The pricing integration build prepares the
+  SQLite test providers before running conformance without Turbo prerequisites.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against

@@ -1150,6 +1150,21 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		inputs,
 		"integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local --filter @hobo/economics-broker )",
 	);
+	const conformance = gateCommands.find(
+		(command) =>
+			command.includes("--verify-generated") &&
+			command.includes("--filter @hobo/testing-conformance"),
+	);
+	assert.ok(conformance);
+	const graph = JSON.parse(readFileSync("turbo.json", "utf8")) as {
+		tasks: Record<string, { dependsOn: string[] }>;
+	};
+	const dependencies = graph.tasks["@hobo/testing-conformance#test"]?.dependsOn;
+	assert.ok(dependencies);
+	for (const task of dependencies) {
+		if (task.endsWith("#build"))
+			assert.ok(conformance.split(" ").includes(task.slice(0, -6)), task);
+	}
 	const gateIntegration = gateCommands.findIndex((command) =>
 		command.includes("test/iac-alchemy-integration.test.ts"),
 	);

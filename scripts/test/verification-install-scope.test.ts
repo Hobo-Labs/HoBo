@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
-import { verificationInstallDirs } from "../ci/verification-install-scope.mts";
+import {
+	needsWorkspaceLockfile,
+	verificationInstallDirs,
+} from "../ci/verification-install-scope.mts";
 import { checkpointScope, pluginOnly } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
 
@@ -387,4 +390,25 @@ test("redistributes only when the outstanding queue work is still broad", () => 
 			"",
 		);
 	}
+});
+
+test("keeps the installed lockfile complete for the registered MCP launcher", () => {
+	const cli = "apps/cli";
+	const plan = {
+		mode: "scoped",
+		full: [],
+		subsets: new Map<string, string[]>(),
+		skipped: [],
+	} as const;
+	assert.ok(needsWorkspaceLockfile({ ...plan, full: [cli] }));
+	assert.ok(
+		needsWorkspaceLockfile({
+			...plan,
+			vitestShards: new Map([[cli, { count: 2, indexes: [0] }]]),
+		}),
+	);
+	plan.subsets.set(cli, ["test/help.test.ts"]);
+	assert.equal(needsWorkspaceLockfile(plan), false);
+	plan.subsets.get(cli)?.push("test/mcp-cold-start.test.ts");
+	assert.ok(needsWorkspaceLockfile(plan));
 });

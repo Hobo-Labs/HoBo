@@ -1,11 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	DURABLE_QUEUE_MAX_LIMITS,
-	type DurableQueue,
-	durableMessagingOperation,
-} from "@hobo/core";
+import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
 	encodeRecordKey,
@@ -19,17 +15,8 @@ import {
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
 import {
-	createDurableMessagingLifecycle,
-	createDurableMessagingLimitsGrant,
-	createDurableMessagingPortMetadataGrant,
-} from "@hobo/runtime-core/durable-messaging-host";
-import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
-import {
 	createRivetDocumentActor,
 	createRivetDocumentClient,
-	createRivetDurableQueueActor,
-	createRivetDurableTopicBusActor,
-	createRivetDurableTopicMetadataGrant,
 } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -69,6 +56,7 @@ import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
 import { createRivetKvRecordBinding } from "../src/rivet-kv-record.js";
 import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
+import { messagingFixture } from "./support/messaging-fixture.js";
 import {
 	actorTarget,
 	fixtureProviders,
@@ -79,55 +67,8 @@ import {
 it("binds a queue, topic and scoped documents to the same Rivet application", async () => {
 	const fixture = await createSqliteBusConformanceHost();
 	try {
-		const clientOptions = {
-			...(await fixture.open("tenant-a")),
-			metadataGrant: createRivetDurableTopicMetadataGrant(),
-		};
-		const bus = createRivetDurableTopicBusActor({
-			actorName: clientOptions.binding.actorName,
-			semanticDigest: clientOptions.binding.semanticDigest,
-			now: () => 1000,
-			resolveScope: () => ({ tenant: "tenant-a", instance: "orders" }),
-			authorize: () => true,
-			authorizeInstanceScope: () => true,
-			verifyIngress: () => true,
-		});
-		const queue = createRivetDurableQueueActor({
-			actorName: "jobs",
-			queueKey: "jobs",
-			semanticDigest: `sha256:${"d".repeat(64)}`,
-			allow: ["enqueue"],
-			limits: DURABLE_QUEUE_MAX_LIMITS,
-			now: () => 1000,
-			maxInFlight: 2,
-			timeoutMs: 1000,
-			authorize: () => true,
-		});
-		let sent = 0;
-		const port: DurableQueue = {
-			limits: async () => ({ status: "available", value: queue.limits }),
-			enqueue: async (input) => {
-				sent++;
-				return {
-					status: "committed",
-					value: {
-						messageId: "m1",
-						idempotencyKey: input.message.idempotencyKey,
-					},
-				};
-			},
-			dequeue: async () => ({ status: "committed", value: [] }),
-			complete: async () => ({ status: "rejected", code: "lease-lost" }),
-			release: async () => ({ status: "rejected", code: "lease-lost" }),
-			extendLease: async () => ({ status: "rejected", code: "lease-lost" }),
-		};
-		const transport = createDurableQueueWitHost(port, {
-			limits: queue.limits,
-			now: () => 1000,
-			maxInFlight: 2,
-			timeoutMs: 1000,
-			authorize: () => true,
-		});
+		const { clientOptions, bus, queue, transport, hostOptions, sent } =
+			await messagingFixture(fixture);
 		const definition = bindle("shop", (b) => {
 			const events = b.topic().allow("publish");
 			const jobs = b.queue().allow("enqueue");
@@ -164,33 +105,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					operation: durableMessagingOperation(10000, "topicnonce123456"),
 				},
 			],
-			hostOptions: (
-				topicPort: Parameters<
-					Parameters<
-						typeof createRivetBindleMessagingApplication
-					>[0]["hostOptions"]
-				>[0],
-			) => {
-				const portMetadataGrant = createDurableMessagingPortMetadataGrant({
-					port: topicPort,
-					limits: clientOptions.binding.limits,
-					verify: () => true,
-				});
-				return {
-					provisioning: {
-						limitsGrant: createDurableMessagingLimitsGrant(),
-						lifecycle: createDurableMessagingLifecycle(),
-						portMetadataGrant,
-						authorize: () => true,
-					},
-					application: {
-						limitsGrant: createDurableMessagingLimitsGrant(),
-						lifecycle: createDurableMessagingLifecycle(),
-						portMetadataGrant,
-						verify: () => true,
-					},
-				};
-			},
+			hostOptions,
 			queues: [
 				{
 					resourceName: "jobs",
@@ -1070,7 +985,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 		expect(
 			await (await handler(new Request("https://example.test"))).json(),
 		).toEqual({ topic: "committed", queue: "committed", record: "one" });
-		expect(sent).toBe(1);
+		expect(sent()).toBe(1);
 		authorized = false;
 		expect(() => app.documents.document("documents")).toThrow();
 		expect(() =>
@@ -1092,7 +1007,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				})
 			).tag,
 		).toBe("unknown");
-		expect(sent).toBe(1);
+		expect(sent()).toBe(1);
 		expect(() =>
 			createRivetBindleMessagingApplication({ ...options, queues: [] }),
 		).toThrow();

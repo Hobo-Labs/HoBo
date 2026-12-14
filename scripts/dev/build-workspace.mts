@@ -9,7 +9,10 @@ import {
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { listPackageDirs, REPO_ROOT } from "../lib/workspace-packages.mts";
+import {
+	REPO_ROOT,
+	readWorkspaceInventory,
+} from "../lib/workspace-packages.mts";
 
 export const BUILD_ROOTS = ["packages/", "apps/", "tools/"] as const;
 export const CACHE_DIR = join("node_modules", ".cache", "hobo-build");
@@ -99,15 +102,6 @@ export type WorkspacePackage = Readonly<{
 	steps: BuildSteps;
 }>;
 
-type Manifest = {
-	name?: string;
-	scripts?: Record<string, string>;
-	dependencies?: Record<string, string>;
-	devDependencies?: Record<string, string>;
-	peerDependencies?: Record<string, string>;
-	optionalDependencies?: Record<string, string>;
-};
-
 export function turboBuildEdges(turboJson: string): Map<string, string[]> {
 	const tasks = (
 		JSON.parse(turboJson) as {
@@ -135,37 +129,22 @@ export function readWorkspace(
 	const edges = existsSync(turboPath)
 		? turboBuildEdges(readFileSync(turboPath, "utf8"))
 		: new Map<string, string[]>();
-	const manifests = listPackageDirs(root).flatMap((dir) => {
-		const manifest = JSON.parse(
-			readFileSync(join(root, dir, "package.json"), "utf8"),
-		) as Manifest;
-		return manifest.name === undefined ? [] : [{ dir, manifest }];
-	});
-	const names = new Set(manifests.map(({ manifest }) => manifest.name));
-	return manifests.map(({ dir, manifest }) => ({
-		name: manifest.name ?? "",
+	const packages = readWorkspaceInventory(root);
+	const names = new Set(packages.map(({ name }) => name));
+	return packages.map(({ dir, name, dependencies, scripts }) => ({
+		name,
 		dir,
 		dependencies: [
-			...new Set([
-				...Object.keys({
-					...manifest.dependencies,
-					...manifest.devDependencies,
-					...manifest.peerDependencies,
-					...manifest.optionalDependencies,
-				}),
-				...(edges.get(manifest.name ?? "") ?? []),
-			]),
-		].filter((name) => name !== manifest.name && names.has(name)),
+			...new Set([...dependencies, ...(edges.get(name) ?? [])]),
+		].filter((dependency) => dependency !== name && names.has(dependency)),
 		steps:
-			manifest.scripts?.build === undefined
+			scripts.build === undefined
 				? parseBuildScript("")
 				: withLifecycle(
 						parseBuildScript(
-							inlineScripts(manifest.scripts.build, manifest.scripts).join(
-								" && ",
-							),
+							inlineScripts(scripts.build, scripts).join(" && "),
 						),
-						manifest.scripts,
+						scripts,
 						verifyGenerated,
 					),
 	}));

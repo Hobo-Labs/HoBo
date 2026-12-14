@@ -70,7 +70,7 @@ if [[ "${EVENT_NAME:-}" == pull_request && "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] &
   export TURBO_SCM_BASE="$CI_BASE" TURBO_SCM_HEAD=HEAD
   affected=(--affected)
   if [[ "${HOBO_CI_BATCH_BUILD:-}" == 1 ]]; then
-    node --no-warnings scripts/dev/build-workspace.mts --verify-generated "${integration[@]}" --filter @hobo/testing-conformance
+    node --no-warnings scripts/dev/build-workspace.mts --verify-generated "${integration[@]}" --filter @hobo/testing-conformance --filter @hobo/data-eventstore-sqlite --filter @hobo/data-node-sqlite
     prepared=true
     HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test --only "${exclusions[@]}" --filter=@hobo/testing-conformance --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
   else
