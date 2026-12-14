@@ -9,6 +9,12 @@ export {
 	type RecipeRejection,
 } from "./compile.js";
 export {
+	type CompareDestinationsInput,
+	compareDestinations,
+	type Destination,
+	type VerifiedDestination,
+} from "./destinations.js";
+export {
 	isLocalRecipeId,
 	type ParsedRecipeId,
 	parseRecipeId,
@@ -16,6 +22,12 @@ export {
 	RecipeIdError,
 	tryParseRecipeId,
 } from "./ids.js";
+export {
+	type MissingNodHostCapability,
+	missingNodHostCapabilities,
+	type NodBundleArchitecture,
+	nodServerRequirements,
+} from "./nod-host.js";
 export {
 	ACCEPTANCE_REJECTION_CODES,
 	type AcceptanceRejection,

@@ -17,6 +17,37 @@ CLI: `hobo serve control` or programmatic start above.
 
 PACT: `contracts/pacts/control-api.pact.json`
 
+## Project operations
+
+Supply a `projects` reader when starting the control server. For each request,
+authenticate against the owner session, resolve the authorized tenant,
+environment and project server-side, and return its `scope`, `allowed`
+function, `now` in Unix milliseconds, `facts` and `stream`. The reader
+returns undefined for a missing session or project. Never trust client
+tenant or principal headers as identity. Check the current grant in
+`allowed` at every read including download. Keep this server behind
+authenticated ingress. An absent mount serves no project data.
+
+Use `projectOperations` source facts and an `IncidentStream` per authorized
+scope from `@hobo/management/operations`. Feed only verified inventory labels
+and observations. Materialize a bounded project history before returning
+the session. The handler refuses more than 100,000 rows or conflicting
+sequences. It writes no read model or commands. Revisions replay until the
+following release and use the server clock for probe freshness. Incomplete
+history and unknown probes need verification before a traffic change.
+
+Open `/projects/{project}` for health, advisory history and a dependency list.
+Follow a revision and service for request history. The stream pauses between
+requests. Resume advances by the returned cursor. Missing samples and a
+restarted stream remain visible. Choose Latest window to restart. The
+bounded export contains digests and counters, never raw request details.
+The same read paths with a `/v1` prefix serve JSON. Only the service route
+accepts `after` and its JSON version accepts `export=1`. See the mounted
+OpenAPI paths, `data-models/projects.{cue,proto}` and
+`contracts/pacts/control-api-projects.pact.json`. Unknown, forbidden and
+expired sessions have the same empty response. If access fails, verify
+the reader's scope, cursor, grant and source history before retrying.
+
 ## CD surface under `/v1/cd/`
 
 Pass `cd` to mount HoBo CD's read API, SSE fact stream and agent delivery

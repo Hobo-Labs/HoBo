@@ -1,6 +1,6 @@
 {
-  "supported": 51,
-  "total": 75,
+  "supported": 61,
+  "total": 85,
   "definitions": [
     {
       "name": "HostingFinancialName",
@@ -927,6 +927,66 @@
       "name": "LaneGrantRecord",
       "file": "cloud.cue",
       "line": 514,
+      "supported": true
+    },
+    {
+      "name": "ReleaseName",
+      "file": "release.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Image",
+      "file": "release.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Locator",
+      "file": "release.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Target",
+      "file": "release.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Port",
+      "file": "release.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "ServiceRole",
+      "file": "release.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "Dependency",
+      "file": "release.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "PublicPort",
+      "file": "release.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "DurableMount",
+      "file": "release.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "ReleaseCoordinates",
+      "file": "release.cue",
+      "line": 25,
       "supported": true
     }
   ]
