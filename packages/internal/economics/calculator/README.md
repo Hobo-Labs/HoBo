@@ -64,3 +64,144 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Every proof checks satisfiable premises and an unsatisfiable counterexample query. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
+
+## Time and uncertainty
+
+The financial model uses fixed observations and bounded choices. The Z3 obligations in
+`model/` check nearest-rank metering and window edges, earliest-expiry inventory
+conservation, discounted invoices and exposure, worst-tail mass allocation, and the
+difference between choosing before and after observing an outcome. Each model has
+a negative control. The two-outcome inequalities justify pairwise choices and tail
+allocation. They do not establish the accuracy of a market forecast.
+
+## Commercial plans
+
+Use `optimizeCommercialPlan` for a sequence of bills or decisions. Import it and
+`parseCommercialRequest` from `@hobo-labs/engine/calculator` in a browser bundle.
+The solver is synchronous and deterministic. Use a worker for large inputs.
+It has no clock, live feeds, checkout, persisted wallet or spending authority.
+
+Three complete JSON requests with synthetic prices are in the executable pacts.
+
+| Request | Meaning |
+| --- | --- |
+| [GPU market](contracts/pacts/market.pact.json) | Choose a spot quote, on-demand rate or off-peak rate, then one of two limited coupons. Four GPU-hours at the second instant cost USD 8 or USD 16 before discounts. The flat coupon is used first and the half-price coupon later. After tax, the outcomes cost USD 5.50 and USD 9.90, with mean USD 6.60. A hard USD 8 budget rejects both plans. |
+| [Wallet](contracts/pacts/wallet.pact.json) | Expiring included credits, two EUR purchases at different exchange rates, extra stamp rewards, gem-to-compute exchange, automatic replenishment, cashback and a closing reserve. USD 21 net outlay and four usable credits left. |
+| [Commitment](contracts/pacts/commitment.pact.json) | A shared pool pays part of egress. Nearest-rank p95 excludes one spike in twenty. Migration, termination, a partial refund and a minimum-spend true-up bring the total to USD 25. |
+
+### Record the workload
+
+Give each scenario an integer probability in basis points. Together they must
+total 10,000. Use the same strictly increasing Unix-second timestamps throughout.
+A frame is a settlement checkpoint. Split time intervals at price changes,
+renewals, requests, expirations or any other relevant boundary. Include idle
+checkpoints for standing charges. Supply calendar or local-time events on the
+timeline when a fixed UTC cycle would drift. No future checkpoints are inferred.
+
+Each observation supplies an unsigned decimal value and optional multiplier.
+For GPU-hours use GPU count times duration in hours. For GiB-seconds use memory
+times elapsed seconds. For revenue share, provide eligible revenue. For a success
+meter, emit one event per qualifying result. Specify the canonical units in the
+manifest and convert before combining streams. Names can include account and
+region. Use a shared name only for a real shared pool.
+
+A measurement selects a source and aggregates its samples at the current
+checkpoint or in the trailing interval `(at - seconds, at]`. Optional event
+rounding follows multiplication. Use `sum`, `peak`, `count`, `unique` by key,
+`latest` in input order, or `percentile` with nearest rank in basis points.
+Provide gauge levels for peaks and equally weighted observations for percentiles.
+Empty count, sum, unique and peak are zero. Empty market prices and percentiles
+reject. A rolling statistic is evaluated each frame, so charge it only when due.
+
+### Compose the bill
+
+Each plan is a complete configuration, potentially spanning services and accounts.
+Process its decision groups in order at every frame. An `all` group runs every
+eligible rule in order. A `one` group requires exactly one eligible choice.
+An `optional` group permits skipping or choosing one rule. Use one group per
+coupon exclusion set, successive groups for stacking and explicit prerequisites
+for unlocks. A rule has a unique ID, optional inclusive start and exclusive
+expiry, lifetime execution limit and conjunctive comparisons. A repeating window
+opens for `activeSeconds` every `cycleSeconds` from its start. Use a one-second
+window at each renewal timestamp for fixed-period subscriptions.
+
+A rule fires once by default. With `repeat`, automatic rules run up to that bound
+while eligible and selectable rules choose a quantity up to it. Eligibility is
+rechecked before every execution. Represent a refill as a balance condition,
+a cash charge and one or more credits. Use a final debit or explicit requirement
+so a refill ceiling cannot leave unpaid usage. Use a shared counter or expiring
+entitlement for milestones, reset it at season boundaries, and record random
+rewards in each scenario. Set a variable from a counter to model a streak or a
+guaranteed reward after unsuccessful attempts. Supply actual observations for
+provider resets, spot interruption losses, referrals or negotiated changes.
+
+| Operand | Value when the posting runs |
+| --- | --- |
+| Decimal string, `at` | Literal or checkpoint time |
+| `meter:id`, `var:id` | Measured value or previously set variable |
+| `balance:id`, `count:id` | Active inventory or completed executions of a rule |
+| `line:id`, `paid:id` | Net converted cash for an account this frame or across the horizon |
+| `subtotal`, `total` | Net converted cash this frame or across the horizon |
+
+Use `lt`, `le`, `eq`, `ne`, `ge` and `gt` for comparisons. Check
+`requirements` after each frame and `closing` at the horizon. For instance,
+require the number of completed GPU jobs to meet demand by the deadline.
+Unknown meters and unset variables reject. Empty balances, accounts and counts
+start at zero. A rejected debit or unmet requirement makes the path infeasible.
+
+A posting evaluates its quantity, optionally applies a named tariff with a
+baseline, multiplies by price, divides by a positive basis, subtracts a deduction,
+clamps to minimum and maximum, then rounds to a multiple. Use tariff dimension
+as the lookup key and canonical unit as the quantity convention. Supply bare
+bands and express adjustments as postings. Division uses 18-place half-up
+decimals. Set a rounding multiple when provider terms specify another precision.
+A `set` stores the result for later postings. For a tax-inclusive rate compute
+net as gross divided by one plus the tax rate, then take the difference. Model
+a refundable volume repricing as two explicit bill values and a refund.
+
+A `credit` issues a lot, optionally with a lifetime in seconds. A `debit`
+consumes earliest expiry first. Pair them for currency exchanges, bundle rewards
+or crafting. A `charge` adds cash and a `refund` subtracts it. Specify a
+foreign currency and a positive exchange operand together. Use the actual
+effective exchange quote including spread. Record one-time or recurring
+purchase fees separately. No implied tax jurisdiction, exchange market,
+contractual entitlement or refund restriction is supplied by the calculator.
+
+### Choose a policy
+
+Only the sequence of frame `signal` values distinguishes scenarios for selectable
+decisions. Give identical signals to outcomes the router cannot yet distinguish.
+A price can affect the bill before the user observes it. Automatic contract
+rules settle against each actual outcome. The initial plan is fixed across
+scenarios. Use alternatives inside it to route adaptively. A no-op alternative
+can represent delaying a job when a closing obligation guarantees completion.
+
+Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
+Confidence defaults to 95%. Tail cost includes only the required fraction of the
+boundary scenario. Unit cost divides expected cash by expected final `outcome`
+and compares at 18 decimal places. Accumulate successful units across frames
+before reading that operand. A zero expected denominator cannot win this objective.
+A budget caps the peak cumulative net outlay after each checkpoint, including
+the initial zero. Separate charges and refunds into different frames if cash is
+needed between them. Default allowed breach probability is zero. Raise
+`breachBps` explicitly to admit risk.
+
+The result includes a winner, best feasible policy per plan, nondominated risk
+vectors and scenario journals. Equal scores keep the first policy in declaration
+order. A single deterministic choice of independent cash-only rates uses a
+per-frame minimum. Other policies use bounded configuration search. `limit`
+counts evaluated leaves, not wall time. Exhaustion returns `incomplete` without
+a winner. Optimality covers only supplied alternatives and scenarios. The solver
+does not estimate the distribution or certify that an external catalog is complete.
+
+Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
+package. The proof runner checks the Z3 obligations, mutations and compiled
+refinements. The commercial pacts exercise the CUE and protobuf boundary.
+
+The dispatch shortcut accepts only time, meter and literal operands. For
+example, if spending $1 now unlocks a free second hour that would otherwise
+cost $13, a free first hour can lose. A rule reading `total` therefore triggers
+the full search. The compiled refinements vary that unlock threshold.
+`Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
+`Outcome.smt2` proves the unrounded ratio identity for positive denominators.
+The executable solver uses the decimal division convention above.

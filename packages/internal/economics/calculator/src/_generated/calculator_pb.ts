@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calculator.proto.
  */
 export const file_calculator: GenFile = /*@__PURE__*/
-  fileDesc("ChBjYWxjdWxhdG9yLnByb3RvEhJob2JvLmNhbGN1bGF0b3IudjEiPwoKTWV0ZXJVc2FnZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoCSI1CghSYXRlQmFuZBIMCgRmcm9tGAEgASgJEg0KBXByaWNlGAIgASgJEgwKBGZsYXQYAyABKAkizwEKCU1ldGVyUmF0ZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIMCgRtb2RlGAMgASgJEhAKCGJhc2VsaW5lGAQgASgJEgsKA3BlchgFIAEoCRIrCgViYW5kcxgGIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5SYXRlQmFuZBISCgpzZXR0bGVtZW50GAcgASgJEjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQi8AEKCkFkanVzdG1lbnQSDgoGZmFjdG9yGAEgASgJEhEKCWRlZHVjdGlvbhgCIAEoCRIPCgdtaW5pbXVtGAMgASgJEhQKB21heGltdW0YBCABKAlIAIgBARIWCglkaW1lbnNpb24YBSABKAlIAYgBARIWCgl0aHJlc2hvbGQYBiABKAlIAogBARITCgZzdGFydHMYByABKA1IA4gBARIUCgdleHBpcmVzGAggASgNSASIAQFCCgoIX21heGltdW1CDAoKX2RpbWVuc2lvbkIMCgpfdGhyZXNob2xkQgkKB19zdGFydHNCCgoIX2V4cGlyZXMiaAoFR3JhbnQSDQoFYXNzZXQYASABKAkSDgoGYW1vdW50GAIgASgJEhMKBnN0YXJ0cxgDIAEoDUgAiAEBEhQKB2V4cGlyZXMYBCABKA1IAYgBAUIJCgdfc3RhcnRzQgoKCF9leHBpcmVzImAKDVB1cmNoYXNlU3RhZ2USDQoFYWZ0ZXIYASABKA0SFAoMZGlzY291bnRfYnBzGAIgASgNEioKB3Jld2FyZHMYAyADKAsyGS5ob2JvLmNhbGN1bGF0b3IudjEuR3JhbnQiugEKBkJ1bmRsZRIKCgJpZBgBIAEoCRINCgVwcmljZRgCIAEoCRIRCglwdXJjaGFzZWQYAyABKA0SDQoFbGltaXQYBCABKA0SMQoGc3RhZ2VzGAUgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlB1cmNoYXNlU3RhZ2USEwoGc3RhcnRzGAYgASgNSACIAQESFAoHZXhwaXJlcxgHIAEoDUgBiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXMipgIKDVByb3ZpZGVyT2ZmZXISCgoCaWQYASABKAkSEAoIY3VycmVuY3kYAiABKAkSDQoFZml4ZWQYAyABKAkSLAoFcmF0ZXMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEisKCGJhbGFuY2VzGAUgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EisKB2J1bmRsZXMYBiADKAsyGi5ob2JvLmNhbGN1bGF0b3IudjEuQnVuZGxlEisKCHJlc2VydmVzGAcgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQioQEKEUNvbXBhcmlzb25SZXF1ZXN0Ei0KBXVzYWdlGAEgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyVXNhZ2USMQoGb2ZmZXJzGAIgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlByb3ZpZGVyT2ZmZXISCgoCYXQYAyABKA0SEwoGYnVkZ2V0GAQgASgJSACIAQFCCQoHX2J1ZGdldGIGcHJvdG8z");
+  fileDesc("ChBjYWxjdWxhdG9yLnByb3RvEhJob2JvLmNhbGN1bGF0b3IudjEiPwoKTWV0ZXJVc2FnZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoCSI1CghSYXRlQmFuZBIMCgRmcm9tGAEgASgJEg0KBXByaWNlGAIgASgJEgwKBGZsYXQYAyABKAkizwEKCU1ldGVyUmF0ZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIMCgRtb2RlGAMgASgJEhAKCGJhc2VsaW5lGAQgASgJEgsKA3BlchgFIAEoCRIrCgViYW5kcxgGIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5SYXRlQmFuZBISCgpzZXR0bGVtZW50GAcgASgJEjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQi8AEKCkFkanVzdG1lbnQSDgoGZmFjdG9yGAEgASgJEhEKCWRlZHVjdGlvbhgCIAEoCRIPCgdtaW5pbXVtGAMgASgJEhQKB21heGltdW0YBCABKAlIAIgBARIWCglkaW1lbnNpb24YBSABKAlIAYgBARIWCgl0aHJlc2hvbGQYBiABKAlIAogBARITCgZzdGFydHMYByABKA1IA4gBARIUCgdleHBpcmVzGAggASgNSASIAQFCCgoIX21heGltdW1CDAoKX2RpbWVuc2lvbkIMCgpfdGhyZXNob2xkQgkKB19zdGFydHNCCgoIX2V4cGlyZXMiaAoFR3JhbnQSDQoFYXNzZXQYASABKAkSDgoGYW1vdW50GAIgASgJEhMKBnN0YXJ0cxgDIAEoDUgAiAEBEhQKB2V4cGlyZXMYBCABKA1IAYgBAUIJCgdfc3RhcnRzQgoKCF9leHBpcmVzImAKDVB1cmNoYXNlU3RhZ2USDQoFYWZ0ZXIYASABKA0SFAoMZGlzY291bnRfYnBzGAIgASgNEioKB3Jld2FyZHMYAyADKAsyGS5ob2JvLmNhbGN1bGF0b3IudjEuR3JhbnQiugEKBkJ1bmRsZRIKCgJpZBgBIAEoCRINCgVwcmljZRgCIAEoCRIRCglwdXJjaGFzZWQYAyABKA0SDQoFbGltaXQYBCABKA0SMQoGc3RhZ2VzGAUgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlB1cmNoYXNlU3RhZ2USEwoGc3RhcnRzGAYgASgNSACIAQESFAoHZXhwaXJlcxgHIAEoDUgBiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXMipgIKDVByb3ZpZGVyT2ZmZXISCgoCaWQYASABKAkSEAoIY3VycmVuY3kYAiABKAkSDQoFZml4ZWQYAyABKAkSLAoFcmF0ZXMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEisKCGJhbGFuY2VzGAUgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EisKB2J1bmRsZXMYBiADKAsyGi5ob2JvLmNhbGN1bGF0b3IudjEuQnVuZGxlEisKCHJlc2VydmVzGAcgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQioQEKEUNvbXBhcmlzb25SZXF1ZXN0Ei0KBXVzYWdlGAEgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyVXNhZ2USMQoGb2ZmZXJzGAIgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlByb3ZpZGVyT2ZmZXISCgoCYXQYAyABKA0SEwoGYnVkZ2V0GAQgASgJSACIAQFCCQoHX2J1ZGdldCJsCgtPYnNlcnZhdGlvbhIMCgRuYW1lGAEgASgJEg0KBXZhbHVlGAIgASgJEhAKA2tleRgDIAEoCUgAiAEBEhcKCm11bHRpcGxpZXIYBCABKAlIAYgBAUIGCgRfa2V5Qg0KC19tdWx0aXBsaWVyImsKC01hcmtldEZyYW1lEgoKAmF0GAEgASgNEjAKB3NhbXBsZXMYAiADKAsyHy5ob2JvLmNhbGN1bGF0b3IudjEuT2JzZXJ2YXRpb24SEwoGc2lnbmFsGAMgASgJSACIAQFCCQoHX3NpZ25hbCJmCg5NYXJrZXRTY2VuYXJpbxIKCgJpZBgBIAEoCRIXCg9wcm9iYWJpbGl0eV9icHMYAiABKA0SLwoGZnJhbWVzGAMgAygLMh8uaG9iby5jYWxjdWxhdG9yLnYxLk1hcmtldEZyYW1lItgBCgtNZWFzdXJlbWVudBIKCgJpZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEwoLYWdncmVnYXRpb24YAyABKAkSFAoHc2Vjb25kcxgEIAEoDUgAiAEBEhsKDnBlcmNlbnRpbGVfYnBzGAUgASgNSAGIAQESFQoIbXVsdGlwbGUYBiABKAlIAogBARIVCghyb3VuZGluZxgHIAEoCUgDiAEBQgoKCF9zZWNvbmRzQhEKD19wZXJjZW50aWxlX2Jwc0ILCglfbXVsdGlwbGVCCwoJX3JvdW5kaW5nIjoKCVByZWRpY2F0ZRIMCgRsZWZ0GAEgASgJEhAKCHJlbGF0aW9uGAIgASgJEg0KBXJpZ2h0GAMgASgJIsUCCglWYWx1YXRpb24SEAoIcXVhbnRpdHkYASABKAkSEgoFcHJpY2UYAiABKAlIAIgBARIQCgNwZXIYAyABKAlIAYgBARITCgZkZWR1Y3QYBCABKAlIAogBARIUCgdtYXhpbXVtGAUgASgJSAOIAQESFAoHbWluaW11bRgGIAEoCUgEiAEBEhMKBnRhcmlmZhgHIAEoCUgFiAEBEhUKCGJhc2VsaW5lGAggASgJSAaIAQESFQoIbXVsdGlwbGUYCSABKAlIB4gBARIVCghyb3VuZGluZxgKIAEoCUgIiAEBQggKBl9wcmljZUIGCgRfcGVyQgkKB19kZWR1Y3RCCgoIX21heGltdW1CCgoIX21pbmltdW1CCQoHX3RhcmlmZkILCglfYmFzZWxpbmVCCwoJX211bHRpcGxlQgsKCV9yb3VuZGluZyLCAQoHUG9zdGluZxIMCgRraW5kGAEgASgJEg8KB2FjY291bnQYAiABKAkSLAoFdmFsdWUYAyABKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuVmFsdWF0aW9uEhUKCGxpZmV0aW1lGAQgASgNSACIAQESFQoIZXhjaGFuZ2UYBSABKAlIAYgBARIVCghjdXJyZW5jeRgGIAEoCUgCiAEBQgsKCV9saWZldGltZUILCglfZXhjaGFuZ2VCCwoJX2N1cnJlbmN5ItwCCg5Db21tZXJjaWFsUnVsZRIKCgJpZBgBIAEoCRIxCgpjb25kaXRpb25zGAIgAygLMh0uaG9iby5jYWxjdWxhdG9yLnYxLlByZWRpY2F0ZRItCghwb3N0aW5ncxgDIAMoCzIbLmhvYm8uY2FsY3VsYXRvci52MS5Qb3N0aW5nEhMKBnN0YXJ0cxgEIAEoDUgAiAEBEhQKB2V4cGlyZXMYBSABKA1IAYgBARISCgVsaW1pdBgGIAEoDUgCiAEBEhMKBnJlcGVhdBgHIAEoDUgDiAEBEhoKDWN5Y2xlX3NlY29uZHMYCCABKA1IBIgBARIbCg5hY3RpdmVfc2Vjb25kcxgJIAEoDUgFiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXNCCAoGX2xpbWl0QgkKB19yZXBlYXRCEAoOX2N5Y2xlX3NlY29uZHNCEQoPX2FjdGl2ZV9zZWNvbmRzIksKCERlY2lzaW9uEgwKBG1vZGUYASABKAkSMQoFcnVsZXMYAiADKAsyIi5ob2JvLmNhbGN1bGF0b3IudjEuQ29tbWVyY2lhbFJ1bGUijwIKDkNvbW1lcmNpYWxQbGFuEgoKAmlkGAEgASgJEisKCGJhbGFuY2VzGAIgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50Ei8KCWRlY2lzaW9ucxgDIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5EZWNpc2lvbhIzCgxyZXF1aXJlbWVudHMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuUHJlZGljYXRlEi4KB3RhcmlmZnMYBSADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEi4KB2Nsb3NpbmcYBiADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuUHJlZGljYXRlIoIDChFDb21tZXJjaWFsUmVxdWVzdBIQCghjdXJyZW5jeRgBIAEoCRI1CgxtZWFzdXJlbWVudHMYAiADKAsyHy5ob2JvLmNhbGN1bGF0b3IudjEuTWVhc3VyZW1lbnQSNQoJc2NlbmFyaW9zGAMgAygLMiIuaG9iby5jYWxjdWxhdG9yLnYxLk1hcmtldFNjZW5hcmlvEjEKBXBsYW5zGAQgAygLMiIuaG9iby5jYWxjdWxhdG9yLnYxLkNvbW1lcmNpYWxQbGFuEhEKCW9iamVjdGl2ZRgFIAEoCRINCgVsaW1pdBgGIAEoDRITCgZidWRnZXQYByABKAlIAIgBARIXCgpicmVhY2hfYnBzGAggASgNSAGIAQESGwoOY29uZmlkZW5jZV9icHMYCSABKA1IAogBARIUCgdvdXRjb21lGAogASgJSAOIAQFCCQoHX2J1ZGdldEINCgtfYnJlYWNoX2Jwc0IRCg9fY29uZmlkZW5jZV9icHNCCgoIX291dGNvbWViBnByb3RvMw");
 
 /**
  * @generated from message hobo.calculator.v1.MeterUsage
@@ -359,4 +359,451 @@ export type ComparisonRequest = Message<"hobo.calculator.v1.ComparisonRequest"> 
  */
 export const ComparisonRequestSchema: GenMessage<ComparisonRequest> = /*@__PURE__*/
   messageDesc(file_calculator, 8);
+
+/**
+ * @generated from message hobo.calculator.v1.Observation
+ */
+export type Observation = Message<"hobo.calculator.v1.Observation"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string value = 2;
+   */
+  value: string;
+
+  /**
+   * @generated from field: optional string key = 3;
+   */
+  key?: string | undefined;
+
+  /**
+   * @generated from field: optional string multiplier = 4;
+   */
+  multiplier?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Observation.
+ * Use `create(ObservationSchema)` to create a new message.
+ */
+export const ObservationSchema: GenMessage<Observation> = /*@__PURE__*/
+  messageDesc(file_calculator, 9);
+
+/**
+ * @generated from message hobo.calculator.v1.MarketFrame
+ */
+export type MarketFrame = Message<"hobo.calculator.v1.MarketFrame"> & {
+  /**
+   * @generated from field: uint32 at = 1;
+   */
+  at: number;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Observation samples = 2;
+   */
+  samples: Observation[];
+
+  /**
+   * @generated from field: optional string signal = 3;
+   */
+  signal?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.MarketFrame.
+ * Use `create(MarketFrameSchema)` to create a new message.
+ */
+export const MarketFrameSchema: GenMessage<MarketFrame> = /*@__PURE__*/
+  messageDesc(file_calculator, 10);
+
+/**
+ * @generated from message hobo.calculator.v1.MarketScenario
+ */
+export type MarketScenario = Message<"hobo.calculator.v1.MarketScenario"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: uint32 probability_bps = 2;
+   */
+  probabilityBps: number;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.MarketFrame frames = 3;
+   */
+  frames: MarketFrame[];
+};
+
+/**
+ * Describes the message hobo.calculator.v1.MarketScenario.
+ * Use `create(MarketScenarioSchema)` to create a new message.
+ */
+export const MarketScenarioSchema: GenMessage<MarketScenario> = /*@__PURE__*/
+  messageDesc(file_calculator, 11);
+
+/**
+ * @generated from message hobo.calculator.v1.Measurement
+ */
+export type Measurement = Message<"hobo.calculator.v1.Measurement"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string source = 2;
+   */
+  source: string;
+
+  /**
+   * @generated from field: string aggregation = 3;
+   */
+  aggregation: string;
+
+  /**
+   * @generated from field: optional uint32 seconds = 4;
+   */
+  seconds?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 percentile_bps = 5;
+   */
+  percentileBps?: number | undefined;
+
+  /**
+   * @generated from field: optional string multiple = 6;
+   */
+  multiple?: string | undefined;
+
+  /**
+   * @generated from field: optional string rounding = 7;
+   */
+  rounding?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Measurement.
+ * Use `create(MeasurementSchema)` to create a new message.
+ */
+export const MeasurementSchema: GenMessage<Measurement> = /*@__PURE__*/
+  messageDesc(file_calculator, 12);
+
+/**
+ * @generated from message hobo.calculator.v1.Predicate
+ */
+export type Predicate = Message<"hobo.calculator.v1.Predicate"> & {
+  /**
+   * @generated from field: string left = 1;
+   */
+  left: string;
+
+  /**
+   * @generated from field: string relation = 2;
+   */
+  relation: string;
+
+  /**
+   * @generated from field: string right = 3;
+   */
+  right: string;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Predicate.
+ * Use `create(PredicateSchema)` to create a new message.
+ */
+export const PredicateSchema: GenMessage<Predicate> = /*@__PURE__*/
+  messageDesc(file_calculator, 13);
+
+/**
+ * @generated from message hobo.calculator.v1.Valuation
+ */
+export type Valuation = Message<"hobo.calculator.v1.Valuation"> & {
+  /**
+   * @generated from field: string quantity = 1;
+   */
+  quantity: string;
+
+  /**
+   * @generated from field: optional string price = 2;
+   */
+  price?: string | undefined;
+
+  /**
+   * @generated from field: optional string per = 3;
+   */
+  per?: string | undefined;
+
+  /**
+   * @generated from field: optional string deduct = 4;
+   */
+  deduct?: string | undefined;
+
+  /**
+   * @generated from field: optional string maximum = 5;
+   */
+  maximum?: string | undefined;
+
+  /**
+   * @generated from field: optional string minimum = 6;
+   */
+  minimum?: string | undefined;
+
+  /**
+   * @generated from field: optional string tariff = 7;
+   */
+  tariff?: string | undefined;
+
+  /**
+   * @generated from field: optional string baseline = 8;
+   */
+  baseline?: string | undefined;
+
+  /**
+   * @generated from field: optional string multiple = 9;
+   */
+  multiple?: string | undefined;
+
+  /**
+   * @generated from field: optional string rounding = 10;
+   */
+  rounding?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Valuation.
+ * Use `create(ValuationSchema)` to create a new message.
+ */
+export const ValuationSchema: GenMessage<Valuation> = /*@__PURE__*/
+  messageDesc(file_calculator, 14);
+
+/**
+ * @generated from message hobo.calculator.v1.Posting
+ */
+export type Posting = Message<"hobo.calculator.v1.Posting"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string account = 2;
+   */
+  account: string;
+
+  /**
+   * @generated from field: hobo.calculator.v1.Valuation value = 3;
+   */
+  value?: Valuation | undefined;
+
+  /**
+   * @generated from field: optional uint32 lifetime = 4;
+   */
+  lifetime?: number | undefined;
+
+  /**
+   * @generated from field: optional string exchange = 5;
+   */
+  exchange?: string | undefined;
+
+  /**
+   * @generated from field: optional string currency = 6;
+   */
+  currency?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Posting.
+ * Use `create(PostingSchema)` to create a new message.
+ */
+export const PostingSchema: GenMessage<Posting> = /*@__PURE__*/
+  messageDesc(file_calculator, 15);
+
+/**
+ * @generated from message hobo.calculator.v1.CommercialRule
+ */
+export type CommercialRule = Message<"hobo.calculator.v1.CommercialRule"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Predicate conditions = 2;
+   */
+  conditions: Predicate[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Posting postings = 3;
+   */
+  postings: Posting[];
+
+  /**
+   * @generated from field: optional uint32 starts = 4;
+   */
+  starts?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 expires = 5;
+   */
+  expires?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 limit = 6;
+   */
+  limit?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 repeat = 7;
+   */
+  repeat?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 cycle_seconds = 8;
+   */
+  cycleSeconds?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 active_seconds = 9;
+   */
+  activeSeconds?: number | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.CommercialRule.
+ * Use `create(CommercialRuleSchema)` to create a new message.
+ */
+export const CommercialRuleSchema: GenMessage<CommercialRule> = /*@__PURE__*/
+  messageDesc(file_calculator, 16);
+
+/**
+ * @generated from message hobo.calculator.v1.Decision
+ */
+export type Decision = Message<"hobo.calculator.v1.Decision"> & {
+  /**
+   * @generated from field: string mode = 1;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.CommercialRule rules = 2;
+   */
+  rules: CommercialRule[];
+};
+
+/**
+ * Describes the message hobo.calculator.v1.Decision.
+ * Use `create(DecisionSchema)` to create a new message.
+ */
+export const DecisionSchema: GenMessage<Decision> = /*@__PURE__*/
+  messageDesc(file_calculator, 17);
+
+/**
+ * @generated from message hobo.calculator.v1.CommercialPlan
+ */
+export type CommercialPlan = Message<"hobo.calculator.v1.CommercialPlan"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Grant balances = 2;
+   */
+  balances: Grant[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Decision decisions = 3;
+   */
+  decisions: Decision[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Predicate requirements = 4;
+   */
+  requirements: Predicate[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.MeterRate tariffs = 5;
+   */
+  tariffs: MeterRate[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Predicate closing = 6;
+   */
+  closing: Predicate[];
+};
+
+/**
+ * Describes the message hobo.calculator.v1.CommercialPlan.
+ * Use `create(CommercialPlanSchema)` to create a new message.
+ */
+export const CommercialPlanSchema: GenMessage<CommercialPlan> = /*@__PURE__*/
+  messageDesc(file_calculator, 18);
+
+/**
+ * @generated from message hobo.calculator.v1.CommercialRequest
+ */
+export type CommercialRequest = Message<"hobo.calculator.v1.CommercialRequest"> & {
+  /**
+   * @generated from field: string currency = 1;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.Measurement measurements = 2;
+   */
+  measurements: Measurement[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.MarketScenario scenarios = 3;
+   */
+  scenarios: MarketScenario[];
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.CommercialPlan plans = 4;
+   */
+  plans: CommercialPlan[];
+
+  /**
+   * @generated from field: string objective = 5;
+   */
+  objective: string;
+
+  /**
+   * @generated from field: uint32 limit = 6;
+   */
+  limit: number;
+
+  /**
+   * @generated from field: optional string budget = 7;
+   */
+  budget?: string | undefined;
+
+  /**
+   * @generated from field: optional uint32 breach_bps = 8;
+   */
+  breachBps?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 confidence_bps = 9;
+   */
+  confidenceBps?: number | undefined;
+
+  /**
+   * @generated from field: optional string outcome = 10;
+   */
+  outcome?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.CommercialRequest.
+ * Use `create(CommercialRequestSchema)` to create a new message.
+ */
+export const CommercialRequestSchema: GenMessage<CommercialRequest> = /*@__PURE__*/
+  messageDesc(file_calculator, 19);
 
