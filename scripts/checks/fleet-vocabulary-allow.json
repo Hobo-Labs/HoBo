@@ -70,5 +70,129 @@
 		"rule": 6,
 		"path": "packages/internal/providers/ci/gh-actions/src/runner-routing.ts",
 		"reason": "DEFAULT_RETIRED_ROUTING_VARIABLES names the retired variables so the route job can report any repository variable still set under one."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/ci/gh-actions/src/_generated/cue/ghactions/types.ts",
+		"names": [
+			"FleetReporterEnrollment",
+			"FleetReporterEnrollments",
+			"FleetReporterId",
+			"FleetReporterLabelState",
+			"FleetVerdict",
+			"FleetVerdictAllowanceUse",
+			"FleetVerdictBlock",
+			"FleetVerdictBlocked",
+			"FleetVerdictLabel",
+			"FleetVerdictLabelAllowance",
+			"FleetVerdictMode",
+			"FleetVerdictReason",
+			"FleetVerdictReport",
+			"FleetVerdictTime"
+		],
+		"reason": "Generated identifiers mirror the GitHub Actions fleet verdict and enrollment schemas."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/ci/gh-actions/src/_generated/cue/ghactions/validate.ts",
+		"names": [
+			"FleetReporterEnrollment",
+			"FleetReporterEnrollments",
+			"FleetReporterId",
+			"FleetReporterLabelState",
+			"FleetVerdict",
+			"FleetVerdictAllowanceUse",
+			"FleetVerdictBlock",
+			"FleetVerdictBlocked",
+			"FleetVerdictLabel",
+			"FleetVerdictLabelAllowance",
+			"FleetVerdictMode",
+			"FleetVerdictReason",
+			"FleetVerdictReport",
+			"FleetVerdictTime"
+		],
+		"reason": "Generated identifiers mirror the GitHub Actions fleet verdict and enrollment schemas."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/iac/alchemy/src/domain/backend-routing/FleetAssignment.aggregate.ts",
+		"names": [
+			"FleetAlreadyInitialized",
+			"FleetAssignment",
+			"FleetAssignmentInitialized",
+			"FleetAssignmentState",
+			"FleetFailoverPromoted",
+			"FleetMemberNotInRoster",
+			"FleetNotInitialized",
+			"FleetSwitchAborted",
+			"FleetSwitchAlreadyInFlight",
+			"FleetSwitchCompleted",
+			"FleetSwitchSealed"
+		],
+		"reason": "Alchemy projects the existing fleet assignment aggregate for backend routing."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/iac/alchemy/src/domain/backend-routing/ids.ts",
+		"names": [
+			"FleetId",
+			"FleetMemberName",
+			"FleetOfferTierSchema",
+			"FleetRouteDecision",
+			"FleetUsageUnitSchema"
+		],
+		"reason": "Alchemy projects the existing fleet assignment aggregate for backend routing."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/iac/alchemy/src/domain/backend-routing/index.ts",
+		"names": [
+			"FleetAlreadyInitialized",
+			"FleetAssignment",
+			"FleetAssignmentInitialized",
+			"FleetAssignmentState",
+			"FleetAssignmentView",
+			"FleetAssignmentViewState",
+			"FleetFailoverPromoted",
+			"FleetId",
+			"FleetMemberName",
+			"FleetMemberNotInRoster",
+			"FleetNotInitialized",
+			"FleetOfferTierSchema",
+			"FleetRouteDecision",
+			"FleetSwitchAborted",
+			"FleetSwitchAlreadyInFlight",
+			"FleetSwitchCompleted",
+			"FleetSwitchSealed",
+			"FleetUsageUnitSchema"
+		],
+		"reason": "Alchemy projects the existing fleet assignment aggregate for backend routing."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/iac/alchemy/src/domain/backend-routing/model.ts",
+		"names": [
+			"FleetAssignmentView",
+			"FleetAssignmentViewState"
+		],
+		"reason": "Alchemy projects the existing fleet assignment aggregate for backend routing."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/identity/fleet-signin/src/index.ts",
+		"names": [
+			"fleetSignInFactories"
+		],
+		"reason": "The identity provider supplies sign-in factories for fleet members."
+	},
+	{
+		"rule": 9,
+		"path": "packages/internal/providers/runtime/effect-cluster/src/index.ts",
+		"names": [
+			"FleetClusterPoolTarget",
+			"FleetClusterTopology",
+			"FleetClusterTopologyInput"
+		],
+		"reason": "The Effect runtime provides the existing fleet cluster topology contracts."
 	}
 ]

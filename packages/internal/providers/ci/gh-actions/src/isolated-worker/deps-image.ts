@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export function defaultDepsRoot(moduleUrl: string): string {
-	return resolve(fileURLToPath(new URL("../../../../../", moduleUrl)));
+	return resolve(fileURLToPath(new URL("../../../../../../", moduleUrl)));
 }
 
 export type DepsImageAction = "hit" | "pull" | "build";

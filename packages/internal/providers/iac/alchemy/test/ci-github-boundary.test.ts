@@ -9,7 +9,7 @@ import {
 import { importSpecifiersOf } from "../../../../../../scripts/lib/test-import-specifiers.mts";
 
 const PACKAGES_DIR = resolve(import.meta.dirname, "../../../..");
-const REPO_ROOT = resolve(PACKAGES_DIR, "..");
+const REPO_ROOT = resolve(PACKAGES_DIR, "../..");
 
 function collectTypeScriptFiles(dir: string): string[] {
 	const results: string[] = [];

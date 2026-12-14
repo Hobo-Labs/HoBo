@@ -1,3 +1,8 @@
+// MIRROR — single-sourced from packages/core/data-models/event_envelope.cue (GAPS IMPL-009).
+// Do not edit by hand: this file must stay byte-identical (comments aside) to
+// the core original. Divergence fails packages/schema-tools/test/envelope-single-source.test.ts.
+// Eventstore-specific definitions (#EventInput, #AppendRequest, #AppendResult,
+// #SnapshotRecord, #QuarantineFact) live in eventstore_port.cue.
 package data_models
 
 #PrincipalKind: "user" | "agent" | "service" | "system"

@@ -281,6 +281,38 @@ describe("fleet:vocabulary allowlist", () => {
 				rule: 6,
 				path: "packages/internal/providers/ci/gh-actions/src/runner-routing.ts",
 			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/ci/gh-actions/src/_generated/cue/ghactions/types.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/ci/gh-actions/src/_generated/cue/ghactions/validate.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/iac/alchemy/src/domain/backend-routing/FleetAssignment.aggregate.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/iac/alchemy/src/domain/backend-routing/ids.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/iac/alchemy/src/domain/backend-routing/index.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/iac/alchemy/src/domain/backend-routing/model.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/identity/fleet-signin/src/index.ts",
+			},
+			{
+				rule: 9,
+				path: "packages/internal/providers/runtime/effect-cluster/src/index.ts",
+			},
 		]);
 		for (const entry of allow) expect(entry.reason.length).toBeGreaterThan(0);
 	});
