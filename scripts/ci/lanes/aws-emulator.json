@@ -50,6 +50,7 @@
     "scripts/ci/vitest-max-workers.mts",
     ".github/workflows/aws-emulator.yml",
     ".github/actions/provider-setup/action.yml",
+    ".github/actions/provider-cache/action.yml",
     "scripts/ci/provider-push.mts",
     "scripts/ci/lanes/aws-emulator.sh",
     "scripts/ci/lanes/aws-emulator.json",

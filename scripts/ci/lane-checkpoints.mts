@@ -31,6 +31,40 @@ const POLICY = [
 ];
 const SHA = /^[0-9a-f]{40}$/u;
 
+const providerOnly = new Set([
+	".github/actions/provider-setup/action.yml",
+	".github/actions/provider-cache/action.yml",
+	"scripts/ci/provider-push.mts",
+]);
+
+function onlyPushCallers(git: Git, trusted: string): boolean {
+	const callers = git([
+		"grep",
+		"-l",
+		"-E",
+		"provider-(setup|cache)|provider-push[.]mts",
+		trusted,
+		"--",
+		".github/actions",
+		".github/workflows",
+	]);
+	if (!callers) return false;
+	const allowed = new Set([
+		".github/actions/provider-setup/action.yml",
+		".github/workflows/aws-emulator.yml",
+		".github/workflows/cloudflare-container.yml",
+		".github/workflows/cloudflare-workerd.yml",
+	]);
+	return callers
+		.trimEnd()
+		.split("\n")
+		.every(
+			(line) =>
+				line.startsWith(`${trusted}:`) &&
+				allowed.has(line.slice(trusted.length + 1)),
+		);
+}
+
 export function checkpointPolicyMatches(
 	git: Git,
 	trusted: string,
@@ -49,6 +83,7 @@ export function checkpointPolicyMatches(
 	]);
 	if (diff === undefined) return false;
 	if (diff === "") return true;
+	let pushOnly: boolean | undefined;
 	const fields = diff.split("\0");
 	if (fields.pop() !== "" || fields.length % 2 !== 0) return false;
 	for (let i = 0; i < fields.length; i += 2) {
@@ -57,6 +92,11 @@ export function checkpointPolicyMatches(
 		);
 		const path = fields[i + 1];
 		if (!change) return false;
+		if (path && providerOnly.has(path) && change[1] === "100644") {
+			pushOnly ??= onlyPushCallers(git, trusted);
+			if (!pushOnly) return false;
+			continue;
+		}
 		if (path === "scripts/ci/README.md" && change[1] === "100644") continue;
 		if (path !== "scripts/ci/lanes/pricing-models.sh" || change[1] !== "100755")
 			return false;
@@ -228,9 +268,11 @@ export function verifiedCheckpointLanes(
 			.filter(Boolean);
 		if (
 			paths?.length &&
+			paths.some((path) => !path.startsWith("docs/")) &&
 			paths.every(
 				(path) =>
 					isIntegrationTest(path) ||
+					/^docs\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.md$/u.test(path) ||
 					/^(?:apps|packages|examples)\/[a-zA-Z0-9_./-]+$/u.test(path),
 			) &&
 			mainGateScope(paths, undefined, cliRootFileReader(base)).mode ===

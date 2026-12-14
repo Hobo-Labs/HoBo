@@ -949,6 +949,22 @@ describe("workspace inputs excluded from exported builds", () => {
 				"packages/consumer/test/unrelated.test.ts": 'import "@t/cli";',
 			},
 		);
+		const helper = "apps/cli/test/support/fleet-fakes.ts";
+		const fixtureChange = extend(tree, {
+			[helper]: "export {};",
+			[changedSpec]: 'import "../support/fleet-fakes.js";',
+		});
+		const affected = scoped(planDependentTests([helper], fixtureChange));
+		assert.deepEqual(affected.full, []);
+		assert.deepEqual(affected.subsets, {
+			[cli]: ["test/subdir/changed.test.ts"],
+		});
+		for (const input of [
+			helper,
+			"apps/cli/test/support/isolated-test-files.ts",
+		]) {
+			assert.ok(scoped(planDependentTests([input], tree)).full.includes(cli));
+		}
 		const selected = scoped(planDependentTests([changedSpec], tree));
 		assert.deepEqual(selected.full, []);
 		assert.deepEqual(selected.subsets, {
@@ -2926,6 +2942,26 @@ describe("planCommands", () => {
 });
 
 describe("buildTaskConcurrency", () => {
+	it("uses the build override independently of the test budget before reading the graph", () => {
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--no-warnings",
+				"scripts/ci/dependent-tests.mts",
+				"--build-concurrency",
+			],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					HOBO_TURBO_CONCURRENCY: "1",
+					HOBO_TURBO_BUILD_CONCURRENCY: "3",
+				},
+			},
+		);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout.trim(), "3");
+	});
 	it("runs one build per CPU on a 16 GB hosted runner whose tests run one at a time", () => {
 		assert.equal(buildTaskConcurrency({ cpuCount: 4, limitMb: 16_384 }), 4);
 	});

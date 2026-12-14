@@ -82,7 +82,8 @@ for (let completed = 0; completed < 2 ** planned.length; completed++) {
 	for (const sameTree of [false, true]) {
 		for (const sameImage of [false, true]) {
 			for (const sameBase of [false, true]) {
-				for (const policyMatches of [false, true]) {
+				for (const policy of ["missing", "active", "provider", "shared-provider", "unchanged"]) {
+					const policyMatches = policy === "provider" || policy === "unchanged";
 					for (const workspaceCovered of [false, true]) {
 						const git = (args: readonly string[]) => {
 							if (args[0] === "rev-parse") {
@@ -90,7 +91,16 @@ for (let completed = 0; completed < 2 ** planned.length; completed++) {
 								return tree;
 							}
 							if (args[0] === "merge-base" && args[1] !== "--is-ancestor") return base;
-							if (args[0] === "diff" && args[1] === "--raw" && !policyMatches) return undefined;
+							if (args[0] === "grep") {
+								const provider = `${base}:.github/workflows/aws-emulator.yml`;
+								return policy === "shared-provider" ? `${provider}\n${base}:.github/workflows/hobo-ci.yml` : provider;
+							}
+							if (args[0] === "diff" && args[1] === "--raw") {
+								if (policy === "missing") return undefined;
+								if (policy === "unchanged") return "";
+								const path = policy === "active" ? "scripts/ci/ci-lanes.mts" : ".github/actions/provider-cache/action.yml";
+								return `:100644 100644 ${base} ${proven} M\0${path}\0`;
+							}
 							return "";
 						};
 						const covered = verifiedCheckpointLanes({ name, proven, tree, base: sameBase ? base : "4".repeat(40), planned, env: { ...runtime, ImageVersion: sameImage ? "version" : "different" }, git, workspaceCovered: () => workspaceCovered });

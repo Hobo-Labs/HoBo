@@ -1213,7 +1213,11 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 
 	it("builds the hobo CLI once, with read-only permissions, and publishes its digest", () => {
 		const block = job("release-hobo-cli");
-		before(block, "--filter=@hobo/cli...", "release-freight-cli.mts pack");
+		before(
+			block,
+			"scripts/ci/build-release-cli.mts",
+			"release-freight-cli.mts pack",
+		);
 		before(block, "release-freight-cli.mts pack", "name: hobo-release-cli");
 		expect(block).toContain("digest: ${{ steps.pack.outputs.digest }}");
 		expect(block).toMatch(/permissions:\n\s+contents: read\n\s+steps:/u);
@@ -1309,6 +1313,11 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(contract).not.toContain("release-freight-realize.test.ts");
 		expect(workflow).not.toMatch(/\n {2}release-realize:\n/u);
 		const realize = laneScript("release-realize");
+		before(
+			realize,
+			"build-workspace.mts --filter @hobo/cli --verify-generated",
+			"release-freight-realize.test.ts",
+		);
 		before(realize, "--filter=@hobo/cli...", "release-freight-realize.test.ts");
 		expect(realize).toContain("HOBO_RELEASE_REALIZE_REQUIRED=1 ");
 		const entry = lane("release-realize");

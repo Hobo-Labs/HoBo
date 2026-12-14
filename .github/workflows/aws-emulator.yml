@@ -45,6 +45,7 @@ on:
       - "scripts/ci/vitest-max-workers.mts"
       - ".github/workflows/aws-emulator.yml"
       - ".github/actions/provider-setup/action.yml"
+      - ".github/actions/provider-cache/action.yml"
       - "scripts/ci/provider-push.mts"
       - "scripts/ci/lanes/aws-emulator.sh"
       - "scripts/ci/lanes/aws-emulator.json"
@@ -65,6 +66,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  TURBO_RUN_SUMMARY: "true"
   HOBO_TURBO_CONCURRENCY: "1"
   HOBO_TEST_MAX_WORKERS: "1"
 
@@ -91,3 +93,6 @@ jobs:
       - name: Run Alchemy AWS simulator and budget routing
         if: steps.provider.outputs.skip != 'true'
         run: bash scripts/ci/lanes/aws-emulator.sh
+      - uses: $/.github/actions/provider-cache
+        if: steps.provider.outputs.skip != 'true' && github.event_name == 'push' && runner.environment == 'github-hosted'
+        continue-on-error: true

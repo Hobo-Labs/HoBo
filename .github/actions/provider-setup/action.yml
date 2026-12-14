@@ -25,9 +25,13 @@ runs:
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
       with:
         cold-self-hosted-cache: "true"
+      env:
+        HOBO_CI_PROVIDER: ${{ github.job }}
     - name: Restore verified Turbo build results
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
       uses: $/.github/actions/turbo-cache
       with:
+        main-build: "true"
+        main-build-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
         preferred-job: pricing-pricing
         remote-mode: remote:ro

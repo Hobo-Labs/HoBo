@@ -63,8 +63,16 @@ Fleet runners keep using the mounted layer.
 The AWS and Cloudflare checks compare the push base with the first parent
 before applying the PR planner's exception for changes to the root typecheck
 build dependencies in `turbo.json`. Other matching inputs still run the lane.
-The generated paths include the provider setup action and scope script for
-all three emulator lanes. The pricing gate uses neither file.
+The three provider lanes share the setup, cache and scope inputs. Their
+frozen installs select the lane's build roots, their transitive dependencies,
+the root tools and prepare prerequisites. The workerd type check also
+reads dispatcher source through its external routing test, so it includes
+the dispatcher dependencies even without a Turbo build filter. Hosted jobs skip the full pnpm
+store archive. A matching mounted layer still wins on the fleet.
+Successful hosted pushes to main publish new Turbo results under Fabric's
+main-build prefix, separated by platform, architecture and lock hash.
+The provider job name keeps concurrent writes distinct. PRs can read these
+seeds without publishing to the main cache.
 The action alone does not select the separate live database checks.
 Manual dispatches and failed probes run the full lane. So does any push
 whose base cannot be verified as the first parent of the checked-out head.
@@ -95,13 +103,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   independent groups. With both pricing shards selected, the emulators share
   the affected-package worker on four-shard plans that have one. Two such
   runs spent 222 seconds on pricing and emulators together and 17–23 seconds
-  on affected checks. Other broad plans keep pricing and emulators together.
+  on affected checks. On eight-shard plans with both pricing shards, AWS
+  uses the affected-package worker and Cloudflare stays with pricing.
+  If no affected-package worker exists, AWS gets its own group, joined
+  by Cloudflare on four-shard plans. Each group uses an isolated checkout.
   In four eight-shard
   runs the emulator and pricing checks together took 102–120 seconds, while
   live databases, validation and the remaining checks took 159–213 seconds.
   With both heavy checks present, the pricing worker takes the production
   build and single release integration shard (21–25 seconds combined).
-  This keeps the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
+  Plans with affected checks keep the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard shares the checks runner unless live databases
   are needed. Keep workspace work first so dependent checks can reuse its results.
@@ -131,7 +142,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
   the queue base, tree, runtime and CI policy. A v3 checkpoint can cover the affected
-  checks for an app, package or example change. It also covers private
+  checks for an app, package or example change, including accompanying
+  Markdown under docs when the plan remains affected-only. It also covers private
   `.test.ts` files in control-plane-integration, provider-conformance,
   provider-planning, rivet-composition and service-emulators. Other changes in
   `tools/` still require fresh impact validation. Older receipts cover matching
@@ -158,7 +170,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Pricing suites and provider checks probe the dependency layer before downloading
   a store. On unmounted GitHub-hosted and self-hosted workers they try the compact
   seed first and keep the full store as a fallback when the seed is missing or
-  unreadable. Provider checks prefer the pricing suite's Turbo archive.
+  unreadable. Provider checks fall back to the pricing suite's Turbo archive on a Fabric miss.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
@@ -236,6 +248,11 @@ Fabric flattens the planned buckets for PRs and merge groups and executes the
 selected lanes in the validation checkout. The separate reporting job uses its
 own relay. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
+
+Changes to the CLI CD, fleet, JSON and remote broker test fixtures select
+their importing tests through the dependency walker. Deleted fixtures and
+unclassified helpers still select the owning package. Changes to CLI source
+retain full package coverage.
 
 CLI, CD core, commands, codegen and Alchemy Rivet use Vitest file shards when
 their estimated runtime warrants it. Each shard receives a distinct `--shard`
@@ -370,6 +387,20 @@ shards and both entry points enforce the same anti-slop rules.
 
 AWS Yard declares the contract harness as a development dependency so component subprocesses can resolve the TypeScript source loader in an isolated pnpm install.
 
+The AWS and Cloudflare lanes finish their builds before starting tests. They
+use the workspace build limit (one task per available CPU, reserving 768 MiB
+and budgeting 1 GiB per task) or an explicit `HOBO_TURBO_BUILD_CONCURRENCY`.
+The test worker limit still applies when Vitest starts. Merge-group smoke
+and CLI release builds use that same build budget. The offline realize proof
+and candidate integration tests use the workspace compiler with generated-code
+verification when the planner requests a cold batch build. The CLI release uses
+Turbo's build graph for both compilation and packaging. If the runner's
+dependency layer misses, this job installs the root tools and the CLI dependency
+closure from the frozen lockfile. Other release jobs keep the full fallback.
+On a cold build it runs external packages with their declared compilers and
+batches the workspace projects through TSRS with generated-code verification.
+When internal build results are available Turbo restores them and rebuilds misses.
+
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
@@ -394,6 +425,10 @@ Provider-owned changes select their own suite. Shared pricing, runtime and
 workspace inputs select both. Each provider workflow calls its PR lane script.
 
 ## Promotion stages
+
+The CLI release bundle records the Git revision and sorted build outputs.
+Archive timestamps use the Unix epoch so rebuilding the same files with the
+same permissions on another runner preserves the bundle digest.
 
 | Environment or decision | Automatic work | Separate cadence or manual work |
 | --- | --- | --- |
@@ -472,8 +507,11 @@ same evidence before selecting dependencies. The execution step verifies it
 again against the original plan. The installer still includes dependencies for
 every outstanding lane. Secret scanning, action pin verification and impact
 validation still run.
-Two content-only edits can preserve the policy match. One is the non-executable
-`scripts/ci/README.md`. The other is `scripts/ci/lanes/pricing-models.sh` when
+Content-only edits to the provider setup and cache actions or the provider
+push probe can retain shared test receipts when the trusted workflow and
+action callers are confined to the provider path. They do not qualify for
+the promotion checkpoint. The non-executable CI README also preserves the
+match, as does `scripts/ci/lanes/pricing-models.sh` when
 the trusted lane definition lists only manual dispatch. The comparison rejects
 renames, additions, deletions, file mode changes and edits to the lane definition.
 This check only establishes eligibility. It cannot replace a matching PR receipt.

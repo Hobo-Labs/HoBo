@@ -681,6 +681,9 @@ function privatePackageInput(path: string): boolean {
 		/^(?:apps\/cli|packages\/internal\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
 			path,
 		) ||
+		/^apps\/cli\/test\/support\/(?:cd-fakes|fleet-fakes|json-fixture|remote-broker-fixtures)\.ts$/u.test(
+			path,
+		) ||
 		isIntegrationTest(path) ||
 		isProviderTestInput(path)
 	);
@@ -1517,7 +1520,7 @@ function jobMemoryLimitMb(): number {
 		: Math.floor(totalmem() / MIB);
 }
 
-function buildConcurrencyFromEnv(): string {
+export function buildConcurrencyFromEnv(): string {
 	const configured = process.env.HOBO_TURBO_BUILD_CONCURRENCY?.trim();
 	if (configured) return configured;
 	return String(
@@ -2244,8 +2247,12 @@ export function readRepo(base?: string): Repo {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const input = readStdin();
 	const args = process.argv.slice(2);
+	if (args.length === 1 && args[0] === "--build-concurrency") {
+		console.log(buildConcurrencyFromEnv());
+		process.exit(0);
+	}
+	const input = readStdin();
 	const baseArgument = args.find((arg) => arg.startsWith("--base="));
 	const repo = readRepo(baseArgument?.slice("--base=".length));
 	const shardArgs = args.filter((arg) => arg.startsWith("--shard"));

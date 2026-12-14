@@ -494,6 +494,7 @@ export async function buildWorkspace(
 	options: Readonly<{
 		root?: string;
 		packages?: readonly string[];
+		workspace?: readonly WorkspacePackage[];
 		builders?: number;
 		clean?: boolean;
 		noCheck?: boolean;
@@ -506,7 +507,8 @@ export async function buildWorkspace(
 		String(options.builders ?? availableParallelism()),
 		...(options.noCheck ? ["--noCheck"] : []),
 	];
-	const workspace = readWorkspace(root, options.verifyGenerated);
+	const workspace =
+		options.workspace ?? readWorkspace(root, options.verifyGenerated);
 	const plan = planBuild(root, selectBuild(workspace, options.packages ?? []));
 	const all = [...plan.projects.values()].flat();
 	for (const path of options.clean

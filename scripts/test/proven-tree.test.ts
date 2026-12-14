@@ -105,6 +105,28 @@ it("keeps active policy, unknown paths, mode changes and incomplete Git evidence
 		);
 	assert.ok(eligible(""));
 	assert.ok(eligible(row(doc, "100644")));
+	for (const path of [
+		".github/actions/provider-setup/action.yml",
+		".github/actions/provider-cache/action.yml",
+		"scripts/ci/provider-push.mts",
+	]) {
+		const diff = row(path, "100644");
+		const allowed = `${base}:.github/workflows/aws-emulator.yml`;
+		assert.ok(eligible(diff, allowed));
+		assert.equal(eligible(diff), false);
+		assert.equal(
+			eligible(diff, `${allowed}\n${base}:.github/workflows/hobo-ci.yml`),
+			false,
+		);
+		assert.equal(eligible(row(path, "100755")), false);
+		assert.equal(
+			eligible(
+				row(path, "100644") + row("scripts/ci/lanes/workspace-tests.sh"),
+				allowed,
+			),
+			false,
+		);
+	}
 	assert.ok(eligible(row(model) + row(doc, "100644"), manual));
 	for (const change of [
 		undefined,

@@ -115,6 +115,7 @@ function providerPaths(lane: Lane, push: boolean) {
 
 		workflow(lane),
 		".github/actions/provider-setup/action.yml",
+		".github/actions/provider-cache/action.yml",
 		"scripts/ci/provider-push.mts",
 		`scripts/ci/lanes/${lane}.sh`,
 		`scripts/ci/lanes/${lane}.json`,

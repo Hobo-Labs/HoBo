@@ -162,6 +162,8 @@ describe("pnpm store cache selection", () => {
 		assert.ok(!provider.includes("/actions/pnpm-store"));
 		assert.ok(provider.includes('cold-self-hosted-cache: "true"'));
 		assert.ok(provider.includes("preferred-job: pricing-pricing"));
+		assert.ok(provider.includes("main-build-platform:"));
+		assert.ok(provider.includes("HOBO_CI_PROVIDER: ${{ github.job }}"));
 	});
 
 	it("keeps mounted stores ahead of the optional cache", () => {

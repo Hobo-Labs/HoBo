@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import {
 	needsWorkspaceLockfile,
+	providerInstallDirs,
 	verificationInstallDirs,
 } from "../ci/verification-install-scope.mts";
 import { checkpointScope, pluginOnly } from "../ci/workflow.mts";
@@ -94,6 +95,8 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			"export {};\n",
 		);
 		git("add", ".");
+		write("docs/guides/provider.md", "Provider guide");
+		git("add", "docs");
 		git("commit", "-qm", "add provider test");
 		git("update-ref", "refs/remotes/origin/main", base);
 		const commit = git("rev-parse", "HEAD");
@@ -411,4 +414,30 @@ test("keeps the installed lockfile complete for the registered MCP launcher", ()
 	assert.equal(needsWorkspaceLockfile(plan), false);
 	plan.subsets.get(cli)?.push("test/mcp-cold-start.test.ts");
 	assert.ok(needsWorkspaceLockfile(plan));
+});
+
+test("provider installs cover every lane build filter and exclude unrelated apps", () => {
+	const packages = readWorkspace();
+	for (const lane of [
+		"aws-emulator",
+		"cloudflare-workerd",
+		"cloudflare-container",
+	]) {
+		const dirs = new Set(providerInstallDirs(lane));
+		const source = readFileSync(`scripts/ci/lanes/${lane}.sh`, "utf8");
+		const seeds = [...source.matchAll(/--filter=(\S+)/gu)].map(
+			(match) => match[1],
+		);
+		assert.ok(seeds.length > 0);
+		if (lane === "cloudflare-workerd")
+			assert.ok(dirs.has("./packages/internal/economics/dispatcher"));
+		for (const name of seeds) {
+			const pkg = packages.find((p) => p.name === name);
+			assert.ok(pkg && dirs.has(`./${pkg.dir}`), name);
+		}
+		assert.ok(
+			dirs.has(".") && !dirs.has("./apps/site") && !dirs.has("./apps/cli"),
+		);
+	}
+	assert.throws(() => providerInstallDirs("unknown"));
 });

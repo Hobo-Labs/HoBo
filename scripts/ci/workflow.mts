@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, globSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plan } from "./ci-lanes.mts";
+import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	receiptBinding,
 	validateReceipt,
@@ -45,6 +46,10 @@ function dockerLogin(): void {
 			stdio: ["pipe", "inherit", "inherit"],
 		},
 	);
+}
+
+function preferBatchBuildOnCacheMiss(): void {
+	if (turboCacheEmpty()) process.env.HOBO_CI_BATCH_BUILD = "1";
 }
 
 function runLanes(lanes: string, args: readonly string[] = []): void {
@@ -279,14 +284,7 @@ function verify(): void {
 		)
 	)
 		dockerLogin();
-	const localCache = process.env.TURBO_CACHE_DIR || ".turbo/cache";
-	if (
-		!(process.env.TURBO_CACHE ?? "")
-			.split(",")
-			.some((item) => item.startsWith("remote:")) &&
-		globSync("*.tar.zst", { cwd: localCache }).length === 0
-	)
-		process.env.HOBO_CI_BATCH_BUILD = "1";
+	preferBatchBuildOnCacheMiss();
 	process.env.HOBO_PR_ROOT_LINT =
 		event === "pull_request" && selected.planned.includes("pr-gate-validation")
 			? "1"
@@ -348,6 +346,7 @@ function verifyManual(): void {
 	) {
 		dockerLogin();
 	}
+	if (suite === "release-realize") preferBatchBuildOnCacheMiss();
 	runLanes(lanes.join(","));
 }
 
