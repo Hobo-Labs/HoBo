@@ -112,3 +112,20 @@ for (const [from, to] of [
 console.log(
 	"Frontier insertion, reverse removal, earliest minimum and completeness proved with mutation controls",
 );
+
+const globalProof =
+	script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
+deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const condition of [
+	"(le f rival) (<= (value chosen) (value f))",
+	"(feasible bestRank visits)))",
+]) {
+	const weakened = globalProof.replace(
+		condition,
+		condition.endsWith(")))") ? "true))" : "true",
+	);
+	deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+}
+console.log(
+	"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
+);
