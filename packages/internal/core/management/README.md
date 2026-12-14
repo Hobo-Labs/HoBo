@@ -40,8 +40,12 @@ block routing. A private or unverified match cannot fall through to public root.
 Use `new DomainChange(authority).review(intent)` before making a DNS change.
 The authority reads the tenant's provider records including TTL and revision,
 the TXT challenge, renewal state, current route revision and a verified HTTPS
-body probe. A manual operator can follow the displayed CNAME instructions
-after proof and ownership checks. Refresh the review after propagation.
+body probe. Show the optional `manual` instructions only after the owner
+approves the review. A blocked proposal or unchanged CNAME has no manual
+instructions. Show `recovery` for the next check. Before a manual edit,
+re-read the current review and stop if the approval digest differs, the TXT
+challenge has expired or the authoritative records have changed. Refresh the
+review after propagation.
 The approved path calls `apply(intent, digest)`. The authority must verify
 the owner decision, conditionally replace only the owned record at the
 reviewed revision, and compare the DNS and route revisions again when
@@ -49,9 +53,13 @@ committing the traffic switch. Store the original rollback record with the
 approval. A null prior record means remove only the newly created record.
 Keep the old route until HTTPS verifies. No automatic deletion runs here.
 
-Run `node model/check-domain.mts` for a successful witness and two unsatisfiable
-negations covering publication prerequisites and pairwise precedence. Eight changes to the model must each produce a counterexample.
-The model assumes authentic observations and atomic provider operations.
+Run `node model/check-domain.mts` for three successful witnesses and three
+unsatisfiable negations covering publication prerequisites, safe manual
+proposals and pairwise precedence. Twenty changes to the model must each
+produce a counterexample. The model assumes authentic observations,
+exclusive ownership states and atomic provider operations. The route tests
+compare 360 manual review combinations against an independent predicate.
+Manual edits require the operator to perform the final check at the provider.
 The in-process SDK exercises changed ownership, records, expiry, certificate
 failure and propagation. Existing Station wire contracts stay unchanged.
 
@@ -67,7 +75,11 @@ provider's ownership, TTL, route and revision checks independently.
 
 For a provider with no conditional writes, use `manualDomain` with the
 existing `DnsProvider.list` port, a fixed tenant, environment, delegated
-subdomain, zone and trusted ingress endpoint. The operator's independent
+subdomain, zone, trusted ingress endpoint and `gatewayHostname` from the
+operator's authenticated gateway inventory. Keep these values independent
+of the requested route. The adapter rejects a different CNAME target before
+reading DNS. Custom authorities must enforce the same check in `observe`.
+The operator's independent
 inventory must verify the complete zone and host ownership, certificate
 state and current DNS and route revisions. A truncated provider page is
 never evidence of vacancy. Missing owned records, ambiguous destinations

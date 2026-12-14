@@ -1,0 +1,219 @@
+import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import type {
+	Event,
+	Network,
+	Resource,
+} from "./_generated/cue/data_models/types.js";
+import { Program } from "./program.js";
+
+function unique(ids: string[]) {
+	if (new Set(ids).size !== ids.length)
+		throw new RangeError("duplicate routing identifier");
+}
+function parseResourceIndex(n: Network) {
+	const resources = new Map(n.resources.map((r) => [r.id, r]));
+	unique(n.resources.map((r) => r.id));
+	unique(n.demands.map((d) => d.id));
+	unique(n.events.map((e) => e.id));
+	if (
+		!n.events[0].required ||
+		n.events[0].failed?.length ||
+		n.events.reduce((sum, e) => sum + e.probabilityBps, 0) !== 10000
+	)
+		throw new RangeError(
+			"expected a required baseline and normalized event probabilities",
+		);
+	const domains = new Set(n.resources.flatMap((r) => r.domains));
+	for (const e of n.events)
+		for (const domain of e.failed ?? [])
+			if (!domains.has(domain)) throw new RangeError("unknown failure domain");
+	function get(id: string) {
+		const r = resources.get(id);
+		if (!r) throw new RangeError("unknown resource");
+		return r;
+	}
+	for (const d of n.demands) {
+		unique(d.paths.map((path) => path.id));
+		if (d.incumbent && !d.paths.some((path) => path.id === d.incumbent))
+			throw new RangeError("unknown incumbent");
+		if (d.writer && (!d.quorum || d.epoch === undefined))
+			throw new RangeError("writer requires quorum and prior epoch");
+		for (const path of d.paths) {
+			let at = d.source;
+			for (const id of path.hops) {
+				const r = get(id);
+				if (r.from !== at) throw new RangeError("disconnected path");
+				at = r.to;
+			}
+			const voters = path.voters ?? [];
+			unique(voters);
+			for (const id of voters) get(id);
+			if (d.writer && (d.quorum ?? 0) * 2 <= voters.length)
+				throw new RangeError("writer requires strict majority");
+			if (
+				d.writer &&
+				JSON.stringify([...voters].sort()) !==
+					JSON.stringify([...(d.paths[0].voters ?? [])].sort())
+			)
+				throw new RangeError("inconsistent writer membership");
+		}
+	}
+	unique(n.demands.flatMap((d) => (d.writer ? [d.writer] : [])));
+	return get;
+}
+function live(r: Resource, event: Event) {
+	return r.healthy && !r.domains.some((x) => event.failed?.includes(x));
+}
+export function compile(input: Network) {
+	const n = parseNetwork(input),
+		get = parseResourceIndex(n);
+	const p = new Program(),
+		lit = (x: number | boolean | string) => p.literal(x);
+	const checks: { rule: string; term: number }[] = [];
+	const requireRule = (rule: string, term: number) =>
+		checks.push({ rule, term });
+	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
+	const base = new Map<string, number>();
+	const stale = n.resources
+		.filter((r) => r.observedAt > n.now || n.now - r.observedAt > n.maxAge)
+		.map((r) => r.id);
+	const scenarios = n.events.map((event, index) => {
+		const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
+		const served = event.required ? lit(1) : p.input(2);
+		const moves: number[] = [];
+		const allocations = n.demands.flatMap((d) => {
+			const pick = p.input(d.paths.length);
+			if (!index) base.set(d.id, pick);
+			const initial = base.get(d.id);
+			if (initial === undefined) throw new Error("missing baseline");
+			const moved = index
+				? p.not(p.equal(initial, pick))
+				: d.incumbent
+					? p.not(
+							p.equal(
+								pick,
+								lit(d.paths.findIndex((x) => x.id === d.incumbent)),
+							),
+						)
+					: lit(0);
+			moves.push(p.all([served, moved, lit(d.movementMicros ?? 0)]));
+			return d.paths.map((path, i) => {
+				const selected = p.all([served, p.equal(pick, lit(i))]);
+				const hops = path.hops.map(get),
+					voters = (path.voters ?? []).map(get);
+				const allowed = (r: Resource) => n.regions.includes(r.region);
+				const old = d.paths.find((x) => x.id === d.incumbent);
+				const locked =
+					!index &&
+					old &&
+					old.hops.every((id) => live(get(id), event)) &&
+					(d.lockedUntil ?? 0) > n.now;
+				const eligible =
+					hops.every((r) => allowed(r) && live(r, event)) &&
+					voters.every(allowed) &&
+					voters.filter((r) => live(r, event)).length >= (d.quorum ?? 0) &&
+					(!locked || path.id === d.incumbent) &&
+					(!d.writer ||
+						(!!path.fenced &&
+							(path.epoch ?? 0) > (d.epoch ?? 0) &&
+							path.lagMs !== undefined &&
+							path.lagMs <= n.rpoMs));
+				requireRule(
+					`${event.id}/${d.id}/${path.id}: eligibility`,
+					p.within(selected, lit(eligible)),
+				);
+				for (const r of [...hops, ...voters])
+					reserve.set(r.id, p.peak(reserve.get(r.id) ?? lit(0), selected));
+				for (const r of hops)
+					load.set(
+						r.id,
+						p.plus(load.get(r.id) ?? lit(0), p.times(selected, lit(d.units))),
+					);
+				const recovery = p.sum([
+					lit(event.detectionMs),
+					...hops.map((r) => lit(r.recoveryMs)),
+				]);
+				requireRule(
+					`${event.id}/${path.id}: recovery`,
+					p.within(p.times(selected, recovery), lit(n.rtoMs)),
+				);
+				return {
+					selected,
+					demand: d.id,
+					path: path.id,
+					hops,
+					deadline: d.maxLatencyMs,
+					recovery,
+				};
+			});
+		});
+		const charges = n.resources.map((r) => {
+			const units = load.get(r.id) ?? lit(0);
+			requireRule(
+				`${event.id}/${r.id}: capacity`,
+				p.within(
+					p.times(units, lit(10000)),
+					p.times(lit(r.capacity), lit(event.capacityBps ?? 10000)),
+				),
+			);
+			return p.times(units, lit(r.unitMicros));
+		});
+		let delay = lit(0);
+		for (const a of allocations) {
+			const pathDelay = p.sum(
+				a.hops.map((r) =>
+					p.plus(
+						lit(r.latencyMs),
+						p.times(load.get(r.id) ?? lit(0), lit(r.queueMsPerUnit ?? 0)),
+					),
+				),
+			);
+			const latency = p.all([
+				pathDelay,
+				a.selected,
+				lit(event.latencyBps ?? 10000),
+			]);
+			requireRule(
+				`${event.id}/${a.path}: latency`,
+				p.within(latency, p.times(lit(a.deadline), lit(10000))),
+			);
+			delay = p.peak(delay, latency);
+		}
+		return {
+			id: event.id,
+			weight: lit(event.probabilityBps),
+			served,
+			allocations,
+			delay,
+			cash: p.sum([...charges, ...moves]),
+		};
+	});
+	const fixed = p.sum(
+		n.resources.map((r) =>
+			p.times(lit(r.fixedMicros), reserve.get(r.id) ?? lit(0)),
+		),
+	);
+	const costs = scenarios.map((s) => p.plus(s.cash, fixed));
+	for (const cost of costs)
+		requireRule("scenario budget", p.within(cost, lit(n.budgetMicros)));
+	const risk = p.sum(scenarios.map((s) => p.times(s.weight, p.not(s.served))));
+	requireRule("availability", p.within(risk, lit(10000 - n.availabilityBps)));
+	const latency = scenarios.reduce((v, s) => p.peak(v, s.delay), lit(0));
+	const cost = p.sum(
+		scenarios.map((s) => p.times(s.weight, p.plus(s.cash, fixed))),
+	);
+	const scores = { cost, latency, risk };
+	const valid = p.all(checks.map((c) => c.term));
+	return {
+		p,
+		checks,
+		valid,
+		scores,
+		scenarios,
+		costs,
+		stale,
+		reserve,
+		objective: n.objective,
+		limit: n.limit,
+	};
+}

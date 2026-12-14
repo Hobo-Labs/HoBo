@@ -241,21 +241,23 @@ function proposal(
 		throw new Error("Invalid self-referencing destination");
 	intent.desired = desired;
 	const revision = parseOperationName(current.revision);
-	const reason =
-		!(current.ownership === "owned" || current.ownership === "vacant") ||
-		(current.ownership === "vacant" && before)
-			? "Hostname occupied. Verify the owner before retrying."
-			: !Number.isSafeInteger(now) ||
-					!Number.isSafeInteger(input.challengeExpiresMs) ||
-					now >= input.challengeExpiresMs
-				? "Expired challenge. Request a fresh TXT record."
-				: current.challengeMatched !== true
-					? "Wait for TXT validation and check the authoritative name server."
-					: current.routeRevision !== intent.routeRevision
-						? "Route changed. Review the latest release."
-						: current.certificate === "renewal-failed"
-							? "Renew the certificate and verify HTTPS again."
-							: undefined;
+	const ownershipMatches = before
+		? current.ownership === "owned"
+		: current.ownership === "vacant";
+	const reason = !ownershipMatches
+		? "Hostname occupied. Verify the owner before retrying."
+		: !Number.isSafeInteger(now) ||
+				now < 0 ||
+				!Number.isSafeInteger(input.challengeExpiresMs) ||
+				now >= input.challengeExpiresMs
+			? "Expired challenge. Request a fresh TXT record."
+			: current.challengeMatched !== true
+				? "Wait for TXT validation and check the authoritative name server."
+				: current.routeRevision !== intent.routeRevision
+					? "Route changed. Review the latest release."
+					: current.certificate !== "valid" && current.certificate !== "pending"
+						? "Renew the certificate and verify HTTPS again."
+						: undefined;
 	const unchanged =
 		before?.target === desired.target &&
 		before.ttlSeconds === desired.ttlSeconds;
@@ -268,6 +270,13 @@ function proposal(
 				: current.httpsHealthy !== true
 					? "Retry the HTTPS probe and verify the response body."
 					: undefined);
+	const requirement = before
+		? `still has only the CNAME ${before.target} with TTL ${before.ttlSeconds} seconds`
+		: "still has no records";
+	const manual =
+		reason || unchanged
+			? undefined
+			: `After owner approval, verify that ${host} ${requirement}. Stop and review again if anything changed or the challenge expired. Set only the CNAME at ${host} to ${desired.target} with TTL ${desired.ttlSeconds} seconds.`;
 	const digest = createHash("sha256")
 		.update(JSON.stringify([intent, revision, current.ownership, before]))
 		.digest("hex");
@@ -278,7 +287,7 @@ function proposal(
 		after: desired,
 		digest,
 		challenge: { name: `_hobo.${host}`, type: "TXT", value: intent.proof },
-		manual: `Set only the reviewed CNAME at ${host} to ${desired.target} with TTL ${desired.ttlSeconds} seconds.`,
+		manual,
 		rollback: { host, restore: before },
 		certificate: current.certificate,
 		reason,

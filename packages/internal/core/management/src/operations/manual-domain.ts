@@ -17,6 +17,7 @@ type ManualReview = Readonly<{
 	tenant: string;
 	environment: string;
 	hostname: string;
+	gatewayHostname: string;
 	provider: Pick<DnsProvider, "list">;
 	inventory: (intent: DomainIntent) => Promise<Ownership>;
 	authorize: DomainAuthority["authorize"];
@@ -34,6 +35,7 @@ export function manualDomain(options: ManualReview) {
 	} = options;
 	const host = canonicalDomain(options.hostname),
 		zone = canonicalDomain(options.zone);
+	const gateway = canonicalDomain(options.gatewayHostname);
 	const actor = parseTenantId(tenant);
 	const destination = { ...options.endpoint };
 	if (host === zone || !host.endsWith(`.${zone}`))
@@ -53,6 +55,8 @@ export function manualDomain(options: ManualReview) {
 				canonicalDomain(intent.host) !== host
 			)
 				throw new Error("Domain outside approved scope");
+			if (canonicalDomain(intent.desired.target) !== gateway)
+				throw new Error("Destination outside the reviewed gateway");
 			const prior = await inventory(intent);
 			const records = (await provider.list(actor, zone)).filter(
 				(r) => r.name.toLowerCase().replace(/\.$/u, "") === host,

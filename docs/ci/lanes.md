@@ -170,6 +170,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A trusted PR with shared assignments joins results from all groups and
   requires proof for every suite assigned elsewhere. Its required gate checks
   both worker success and the combined evidence. A runtime mismatch disables checkpoint reuse.
+  Workspace suites count from any group, mixed or workspace-only, when that
+  group's workspace-tests lanes passed; a failed or missing workspace lane
+  gives no credit, so a planned suite that never ran still fails verification.
   Forks and merge groups run without cross-worker test credit. The checkout keeps complete commit and tree
   history. PR and queue jobs fetch current files and materialize both sides of
   every change, including intermediate commits and deletions, before planning.

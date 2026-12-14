@@ -184,6 +184,35 @@ funded placement. Actual provider admission, quote revalidation, settlement, and
 cross-process races remain the shared authority's responsibility. Provider billing
 and live-cloud behavior require separately configured adapters and acceptance evidence.
 
+## Reviewing charges after a placement
+
+Pass the authorized account’s recorded offer, measured usage, dated charges and
+final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
+Use integer currency minor units, inclusive start and exclusive end timestamps
+and opaque references. A line ID is unique per provider. Discounts and refunds
+are signed reductions. Include a discount’s inclusive creditStartsAtMs and
+exclusive creditExpiresAtMs to verify eligibility at the effective time, even
+if posted later. Replay the projection with the complete ledger after a
+correction. Never sum its reports across revisions.
+
+Statement counts and amounts must match. Each expected charge requires a
+line in the same category. Supply an explicit zero for an included service
+or an unused allowance. Unmatched lines include the reason
+and currency. A comparison needs complete nonoverlapping periods for the same
+deployment, service level, currency, duration and measured workload. A positive
+savings figure means the newer period cost less. The opt-in alert is a decision
+for the owner’s notification layer. This pure in-process projection neither
+sends messages nor changes a provider or persistent contract.
+
+Run `node model/check-placement-review.mts` with Z3 for the signed ledger
+induction step, duplicate suppression, savings guard and strict notification
+threshold. Three mutations must produce counterexamples. These obligations
+assume unique provider line identities and truthful signed amounts. The
+TypeScript projection uses the existing reconciliation input and output
+types. The consumer tests in `test/cost-reconciliation.test.ts` exercise
+two providers, the grant boundary, late lines and partial statements. The
+projection introduces no Protobuf or CUE transport change.
+
 ## Durable hosting movement
 
 `createHostingTransitionCoordinator` turns an approved placement into journaled
@@ -372,3 +401,25 @@ This workspace is internal to HoBo.
 Use `featureMatcher({ port, features })` from `@hobo/core/provider-mapping` for declarative negotiation. A provider with custom matching supplies a versioned `implementationId` such as `acme/compute/v1`. Pass installed providers to `createEventBackedRegistry({ store, streamId, implementations })`. Replay requires one matching implementation with the same provider, version and catalog definition. An unavailable or ambiguous implementation keeps the provider held. Events contain only data. Existing registrations without implementation IDs retain feature negotiation.
 
 Executable registrations retain a digest of the published documents alongside each implementation ID. A changed bundle or a missing digest leaves that provider held even if the version and ranking facts still match. Declarative providers continue to replay their recorded feature lists.
+
+## Review a Compose application
+
+Use `planCompose(text, authority)` from `@hobo/control-plane/release`. Pass a JSON export with at most 64 services and 256 KiB. Choose tenant, project and environment in the authenticated controller. Its registry and placement policy select destinations. The trusted `roleFor` inventory must confirm each name and immutable image digest as web, worker or database. Never take this decision from an uploaded file. Confirm exclusive durable storage with `acceptsVolume` for the selected destination and region. Keep planning free of shell execution, provider calls and secret resolution.
+
+The supported subset uses one published TCP port per web service and private workers and databases. Every database requires a named mount. Declare volumes with empty settings. Declare owner-store names as external secrets and reference them by name on services. Dependency conditions may require start or health. Resolve every rejected field before applying. Compare two reviews with `changedComposeResources`. An image revision changes the approval digest while the store keeps its tenant, project, environment and volume identity.
+
+The existing Bindle and deployment-plan contracts carry the graph. CUE generates the leaf validators from `data-models/release.cue`. This is an in-process transform with no additional wire or event family. Run `node model/check-release-order.mts` with Z3. The SMT obligations establish the base, extension and no-cycle steps for paths whose edges strictly increase rank. Weakening strictness admits a self-loop. The placement test checks all 64 directed, loop-free, three-service graphs against actual returned ranks. That bound does not prove the TypeScript implementation for arbitrary inputs.
+
+## Start or stop a reviewed application
+
+Use `reconcileRelease(controller, text, authority, approval, action)` from `@hobo/control-plane/release`. Save the same reviewed JSON and placement inputs for retries. Approval binds the plan digest, an immutable generation slug and the publication expected at the destination. Derive the actor and tenant from the authenticated session. The controller's authorization decision must cover the exact action, deployment, generation, plan digest and expected publication. Grant inspection separately. Keep credentials in the owner store.
+
+1. Start with `apply` and the approved generation. The release acquires a deployment lease and records a plan in an attempt-specific EventStore stream. It records intent before each private operation. Key service instances by attempt and resource. Key durable stores by their stable volume ID. Run probes in dependency order. A negative probe leaves any previous route in place.
+2. Use `readReleaseProgress` to display recorded facts. A recorded publication is historical. Read the current dispatch table for live routing. After disconnection, repeat the same apply. It reconciles an uncertain publication from the host, resumes outstanding work and checks already published resources. A changed digest or altered predecessor requires fresh review.
+3. Review `previewReleaseCleanup`. Abort an unpublished candidate with `abort`, remove a superseded generation with `retire`, or stop the active generation with `stop`. Supply the current publication each time. Stopping requires the exact generation's publication ID. Cleanup works in reverse dependency order, resumes on interruption and retains volumes and external references. Review retained charges with the provider.
+
+For a single SQLite station, `openReleaseStation(db, review, host)` returns the driver and `route(publishedPort)`. Dispatch only a non-null result to its exact attempt, service and target. Synchronous host callbacks materialize or discard local records using the same connection. Use their supplied owner and the service name for identity. Keep network calls outside transactions. The station retains each observed fencing token even after a failed effect, probes again during publication and atomically swaps all routes. Use `station.releaseLeases(journal, clock)` with a durable CQRS actor lease journal and the same advancing UTC clock that the journal uses. The host must guarantee exclusive ownership for the grant lifetime. A new epoch fences prior controllers even after restart. A clock reversal, expiry or release invalidates the current grant. Retry with the same approved generation if the 30-second grant expires. A remote driver must independently enforce fences and publication compare-and-swap, isolate pending resources from traffic and active data writes, and remove only matching inactive ownership. The local exercise establishes no cloud-provider availability.
+
+The controller reuses `deployment.Planned`, `resource.Provisioning`, `resource.Provisioned`, `deployment.Deployed`, `resource.Destroyed` and `deployment.RolledBack` with the existing event contracts. The planned event carries the prior publication in envelope metadata. Replay checks tenant, version, sequence, execution and approved plan. SQLite tables are private to this adapter. `test/reconcile-release.test.ts` exercises the controller, journal and station contracts, including every interruption in initial apply and stop. Run `node model/check-release-isolation.mts` with Z3 for inductive preparation, probe and publication safety and four counterexamples under weakened conditions. The model assumes atomic host operations and correct lease fencing.
+
+For stations with `@hobo/control-plane/recovery`, scope the volume store to the authenticated tenant. Match each retained resource's `volumeId` and region to an allocated or adopted exclusive volume with a reviewed backup policy and charge estimate. Before mounting, confirm the volume revision and supply the persistent workload identity. Keep the same volume and workload IDs on image-only changes. Refuse an overlapping writer. Perform storage operations outside the dispatch transaction and verify their results during the private probe.
