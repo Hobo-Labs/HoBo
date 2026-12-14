@@ -32,7 +32,7 @@ import type {
 	ResourceScope,
 	ResourceSharing,
 } from "./_generated/cue/sdk/types.js";
-import { grantWindow } from "./grant-window.js";
+import { dispatchWindow, grantWindow } from "./grant-window.js";
 import {
 	type AccessContext,
 	AccessDenied,
@@ -349,6 +349,13 @@ export function resourceCommands(host: ResourceCommandHost) {
 		)
 			refuse("stale");
 	};
+	const verifyExecutor = (state: AccessState, plan: OperationPlan) => {
+		const decision = state.authorize(
+			permissions[plan.request.action],
+			plan.executor,
+		);
+		if (decision.grantId !== plan.authorization) throw new AccessDenied();
+	};
 	const preview = async (request: OperationRequest): Promise<Applied> => {
 		const state = await read();
 		state.authorize("read");
@@ -374,6 +381,9 @@ export function resourceCommands(host: ResourceCommandHost) {
 		});
 		fresh(approval, before);
 		const maximumCostMicros = await quote(approval.plan);
+		const currentAccess = await read();
+		currentAccess.authorize("read");
+		if (authorization !== scopeId) verifyExecutor(currentAccess, approval.plan);
 		fresh(approval, before);
 		return { status: "proposed", ...view(approval), maximumCostMicros };
 	};
@@ -383,8 +393,10 @@ export function resourceCommands(host: ResourceCommandHost) {
 		const { operationId, request } = approval.plan;
 		state.authorize(permissions[request.action]);
 		fresh(approval, approval.plan.before);
+		verifyExecutor(state, approval.plan);
 		await quote(approval.plan);
 		fresh(approval, await current());
+		verifyExecutor(state, approval.plan);
 		const { status } = progress(state, operationId, ownerId);
 		if (status) return { status, ...view(approval) };
 		await state.append(
@@ -433,8 +445,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 		await quote(plan);
 		const fact = await current();
 		fresh(approval, fact);
-		const decision = state.authorize(permissions[request.action]);
-		if (decision.grantId !== plan.authorization) throw new AccessDenied();
+		verifyExecutor(state, plan);
 		try {
 			await state.append("operation.Started", { operationId });
 		} catch (error) {
@@ -444,22 +455,26 @@ export function resourceCommands(host: ResourceCommandHost) {
 			if (!previous.status || previous.status === "approved") throw error;
 			return { ...result, status: previous.status };
 		}
-		let attempted = false;
+		let dispatchedAtMs: number | undefined;
 		let verified = false;
 		let latest = plan.before.evidenceRef;
 		try {
-			await effect.execute(structuredClone(plan));
-			attempted = true;
+			const dispatch = structuredClone(plan);
+			verifyExecutor(await read(), plan);
+			const now = clock();
+			if (!grantWindow(fact.observedAtMs, request.expiresAtMs, now, false))
+				refuse("stale");
+			await effect.execute(dispatch);
+			dispatchedAtMs = now;
 		} catch {
-			attempted = false;
+			dispatchedAtMs = undefined;
 		}
 		try {
 			const after = await current();
 			latest = after.evidenceRef;
 			verified =
-				attempted &&
-				after.observedAtMs >= fact.observedAtMs &&
-				after.observedAtMs <= clock() &&
+				dispatchedAtMs !== undefined &&
+				dispatchWindow(dispatchedAtMs, after.observedAtMs, clock()) &&
 				after.evidenceRef !== fact.evidenceRef &&
 				after.condition === "healthy" &&
 				(await effect.verify(structuredClone(plan), after));
@@ -502,10 +517,11 @@ export function resourceCommands(host: ResourceCommandHost) {
 				return { status: "audited", grants: await access.audit() };
 			await access.authorize("read");
 			const fact = await current();
+			await access.authorize("read");
 			if (query.value.intent === "status")
 				return { status: "observed", scope, fact };
 			const time = clock();
-			if (fact.observedAtMs > time || time - fact.observedAtMs > 300000)
+			if (fact.observedAtMs > time || time - fact.observedAtMs >= 300000)
 				refuse("stale");
 			const remedy = advice(fact.condition);
 			return {
