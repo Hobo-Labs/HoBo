@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
 import { readStdin } from "../lib/read-stdin.mts";
+import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
 
 export type JobScope =
@@ -252,73 +253,10 @@ export function jobScope(
 	};
 }
 
-type Json =
-	| string
-	| number
-	| boolean
-	| null
-	| readonly Json[]
-	| { readonly [key: string]: Json };
-type JsonObject = { readonly [key: string]: Json };
-
-const tag = (value: Json | undefined): string =>
-	Object.prototype.toString.call(value);
-function isObject(value: Json | undefined): value is JsonObject {
-	return tag(value) === "[object Object]";
-}
-function isString(value: Json | undefined): value is string {
-	return tag(value) === "[object String]";
-}
-
-function dependencyNames(manifest: JsonObject): string[] {
-	return [
-		"dependencies",
-		"devDependencies",
-		"peerDependencies",
-		"optionalDependencies",
-	].flatMap((field) => {
-		const block = manifest[field];
-		return isObject(block) ? Object.keys(block) : [];
-	});
-}
-
-function directories(path: string): string[] {
-	try {
-		return readdirSync(path, { withFileTypes: true })
-			.filter((entry) => entry.isDirectory())
-			.map((entry) => posix.join(path, entry.name));
-	} catch {
-		return [];
-	}
-}
-
 export function readWorkspaces(): Workspace[] {
-	const yaml = readFileSync("pnpm-workspace.yaml", "utf8");
-	const block = /^packages:\n((?:[ \t]+-[^\n]*\n)+)/m.exec(yaml)?.[1] ?? "";
-	const patterns = [...block.matchAll(/-\s*["']?([^"'\n]+?)["']?\s*$/gm)]
-		.map((match) => match[1] ?? "")
-		.filter((pattern) => pattern !== "" && !pattern.startsWith("!"));
-	const workspaces: Workspace[] = [];
-	for (const pattern of patterns) {
-		let dirs = ["."];
-		for (const segment of pattern.split("/"))
-			dirs =
-				segment === "*"
-					? dirs.flatMap(directories)
-					: dirs.map((dir) => posix.join(dir, segment));
-		for (const dir of dirs) {
-			const path = posix.join(dir, "package.json");
-			if (!existsSync(path)) continue;
-			const manifest: Json = JSON.parse(readFileSync(path, "utf8"));
-			if (!isObject(manifest) || !isString(manifest.name)) continue;
-			workspaces.push({
-				dir,
-				name: manifest.name,
-				dependencies: dependencyNames(manifest),
-			});
-		}
-	}
-	return workspaces;
+	return readWorkspaceInventory(process.cwd()).map(
+		({ name, dir, dependencies }) => ({ dir, name, dependencies }),
+	);
 }
 
 export function diskTree(): Tree {

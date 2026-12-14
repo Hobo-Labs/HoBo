@@ -324,7 +324,11 @@ describe("job-scope", () => {
 		const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map(
 			(match) => match[1],
 		);
-		const local = ["./affected-lanes.mts", "../lib/read-stdin.mts"];
+		const local = [
+			"./affected-lanes.mts",
+			"../lib/read-stdin.mts",
+			"../lib/workspace-packages.mts",
+		];
 		assert.deepEqual(
 			imports.filter(
 				(name) => !name?.startsWith("node:") && !local.includes(name ?? ""),
@@ -334,6 +338,7 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
+			"scripts/lib/workspace-packages.mts",
 		]) {
 			const text = readFileSync(path, "utf8");
 			for (const match of text.matchAll(/^import .* from "([^"]+)";$/gm))
