@@ -149,8 +149,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
   the saved store. A miss or restore failure leaves the frozen install in place.
   Pricing suites and provider checks probe the dependency layer before downloading
-  a store. On unmounted self-hosted workers they try the compact seed first and
-  keep the full store as a fallback when the seed is missing or unreadable.
+  a store. On unmounted GitHub-hosted and self-hosted workers they try the compact
+  seed first and keep the full store as a fallback when the seed is missing or
+  unreadable. Provider checks prefer the pricing suite's Turbo archive.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
