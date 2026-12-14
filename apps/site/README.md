@@ -62,6 +62,21 @@ so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
 named `JsonValue`/`JsonObject` types, tag checks instead of `typeof`, and
 validated values at input boundaries.
 
+## Local Compose review
+
+`src/lib/examples/compose-review.ts` reads a Compose JSON export in memory.
+It accepts up to 256 KiB of UTF-8 text and 1–64 services. It never reads files,
+runs commands, parses YAML or sends data. Only service names and links between
+declared services survive as free text. Keep secrets out of service names.
+
+The reader infers roles from common names and images. Port lists group container
+targets by number across protocols. A published port can still be restricted to
+the host. Persistent mount counts include anonymous volumes. External networks,
+custom storage drivers, bind mounts, cycles and unsupported mappings need
+separate review. Check project and service blockers together before planning a
+move. A clean inventory does not establish that the app can deploy or that its
+data will transfer.
+
 ## Working on the site
 
 Site tests load native app modules and may compile TypeScript. Their bounded
