@@ -9,6 +9,7 @@ import {
 import {
 	distributionCost,
 	independentPricingGroups,
+	passedWorkspaceSuites,
 	validateReceipt,
 	validationGroups,
 	validationPart,
@@ -402,6 +403,77 @@ describe("Broad verification", () => {
 			);
 		verifyAssignments(["@hobo/a"], ["@hobo/a", "@hobo/b"]);
 		assert.throws(() => verifyAssignments(["@hobo/a"], ["@hobo/b"]));
+	});
+	it("counts workspace suites from mixed groups only when workspace lanes passed", () => {
+		const mixed = ["workspace-tests:0/1", "pr-affected"];
+		const suites = ["@hobo/a"];
+		for (const other of ["passed", "not-needed"]) {
+			const passed = passedWorkspaceSuites(
+				mixed,
+				[
+					{ id: "workspace-tests:0/1", status: "passed" },
+					{ id: "pr-affected", status: other },
+				],
+				suites,
+			);
+			assert.deepEqual(passed, suites);
+			verifyAssignments(suites, passed);
+		}
+		assert.deepEqual(
+			passedWorkspaceSuites(
+				["pr-affected", "workspace-tests:0/1"],
+				[
+					{ id: "pr-affected", status: "passed" },
+					{ id: "workspace-tests:0/1", status: "passed" },
+				],
+				suites,
+			),
+			suites,
+		);
+		const failed = passedWorkspaceSuites(
+			mixed,
+			[
+				{ id: "workspace-tests:0/1", status: "failed" },
+				{ id: "pr-affected", status: "passed" },
+			],
+			suites,
+		);
+		assert.deepEqual(failed, []);
+		assert.throws(
+			() => verifyAssignments(suites, failed),
+			/Missing completed workspace suite/u,
+		);
+		assert.deepEqual(
+			passedWorkspaceSuites(
+				mixed,
+				[{ id: "pr-affected", status: "passed" }],
+				suites,
+			),
+			[],
+		);
+		assert.throws(
+			() =>
+				verifyAssignments(
+					suites,
+					passedWorkspaceSuites(
+						mixed,
+						[
+							{ id: "workspace-tests:0/1", status: "passed" },
+							{ id: "pr-affected", status: "passed" },
+						],
+						["@hobo/b"],
+					),
+				),
+			/Missing completed workspace suite/u,
+		);
+		assert.deepEqual(
+			passedWorkspaceSuites(
+				["pr-affected"],
+				[{ id: "pr-affected", status: "passed" }],
+				suites,
+			),
+			[],
+		);
 	});
 	it("retains Turbo when a build is cached or there is a non-build edge", () => {
 		const build = {
