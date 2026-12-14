@@ -69,14 +69,17 @@ for (const filename of [
 	const rules = externalRules.parse(
 		config.default?.test?.server?.deps?.external,
 	);
-	const external = (pkg: string) =>
-		rules.some((rule) => {
-			const path = "/repo/packages/" + pkg + "/dist/index.js";
-			return typeof rule === "string" ? path.includes(rule) : rule.test(path);
-		});
-	assert.equal(external("core/commands"), false);
-	assert.equal(external("core/app-loader"), false);
-	assert.equal(external("core/kernel"), true);
+	const external = (name: string) => {
+		const dir = packages.get(name);
+		assert.ok(dir, name);
+		const path = "/repo/" + dir + "/dist/index.js";
+		return rules.some((rule) =>
+			typeof rule === "string" ? path.includes(rule) : rule.test(path),
+		);
+	};
+	assert.equal(external("@hobo/commands"), false);
+	assert.equal(external("@hobo/app-loader"), false);
+	assert.equal(external("@hobo/core"), true);
 }
 
 const runner = "packages/internal/providers/ci/gh-actions/deploy/ci-runner";

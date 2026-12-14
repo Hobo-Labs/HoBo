@@ -27,13 +27,16 @@ for filter in "${FILTERS[@]}"; do
 			;;
 	esac
 done
-units=(test:unit)
-if [[ "${EVENT_NAME:-}" == pull_request && -n "${HOBO_WORKSPACE_SUITES:-}" ]]; then
-  pnpm exec turbo run test:unit "${FILTERS[@]}" --dry=json |
-    node --no-warnings scripts/ci/affected-lanes.mts --remaining-unit-tests > "$LANE_TMP/remaining-units"
-  mapfile -t units < "$LANE_TMP/remaining-units"
+checks=(lint test:unit)
+if [[ "${EVENT_NAME:-}" == pull_request && ( "${HOBO_PR_ROOT_LINT:-}" == 1 || -n "${HOBO_WORKSPACE_SUITES:-}" ) ]]; then
+  if pnpm exec turbo run lint test:unit "${FILTERS[@]}" --dry=json |
+    node --no-warnings scripts/ci/affected-lanes.mts --remaining-checks > "$LANE_TMP/remaining-checks"; then
+    mapfile -t checks < "$LANE_TMP/remaining-checks"
+  else
+    echo "Unable to verify shared checks. Running package lint and unit tests." >&2
+  fi
 fi
-pnpm exec turbo run build typecheck lint "${units[@]}" test:schema test:contract:consumer \
+pnpm exec turbo run build typecheck "${checks[@]}" test:schema test:contract:consumer \
 	"${FILTERS[@]}" \
 	--continue=never --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}" \
 	--anon-profile="$LANE_ARTIFACTS/turbo-profile-pr-affected.json"
