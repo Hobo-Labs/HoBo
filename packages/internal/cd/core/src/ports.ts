@@ -578,7 +578,12 @@ export interface RunbookExecutor {
 
 export interface VerifyPort {
 	run(
-		input: Readonly<{ suite: string; campId: CampId; freightId: FreightId }>,
+		input: Readonly<{
+			suite: string;
+			campId: CampId;
+			freightId: FreightId;
+			idempotencyKey?: string;
+		}>,
 		ctx: CdContext,
 	): Promise<Outcome<JsonObject>>;
 }
