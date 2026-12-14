@@ -24,6 +24,7 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	"packages/internal/fleet/agent",
 	"packages/internal/fleet/nats",
 	"packages/internal/core/policy",
+	"packages/internal/economics/calculator",
 	"packages/internal/economics/pricing",
 	"packages/internal/core/redaction",
 	"packages/internal/providers/policy/cedar",
