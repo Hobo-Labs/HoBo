@@ -513,6 +513,8 @@ const specs = new Map(
 		chance: "(<= x y)",
 	}),
 );
+const fresh = holes.get("$prefix");
+ok(fresh);
 const predicates: string[] = [];
 const lines = [read("PolicyPrefix.smt2")];
 for (const [id, field] of Object.entries({
@@ -615,3 +617,21 @@ for (const [term, change] of [
 		"sat",
 		term,
 	);
+const identity = read("Information.smt2").match(
+	/^\(assert (\(= \(= node peer\).*)\)$/m,
+)?.[1];
+ok(identity);
+const history = read("History.smt2").replace("@identity", identity);
+const interning = history.replace("@fresh", emit(fresh));
+strictEqual(check(interning), "unsat\nunsat\nsat\nsat\nunsat");
+for (const [from, to] of [
+	["(store ids current node)", "(store ids earlier node)"],
+	["(ite known (select ids current)", "(ite known 0"],
+	["(edge previous signal)", "(edge previous 0)"],
+	["(edge previous signal)", "(edge 0 signal)"],
+	["(select ids current) (+ nodes 1)", "(select ids current) nodes"],
+] as const)
+	strictEqual(check(interning.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"History assignment establishes the replay identity at every prefix",
+);
