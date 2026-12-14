@@ -2385,6 +2385,10 @@ describe("planDependentTests", () => {
 			`const outside = edge.to !== "${dir}" && edge.to !== "packages/core";`,
 			"export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [",
 			`{ from: "${dir}", to: "packages/core/kernel" },`,
+			"{",
+			'from: "packages/runtime/local",',
+			`to: "${dir}",`,
+			"},",
 			"];",
 		].join("\n");
 		const rulesPlan = (extra: string, input = helper) =>

@@ -861,17 +861,19 @@ function boundaryIdentifier(
 	const start = match.index ?? 0;
 	const before = text.slice(0, start);
 	if (/edge\.to\s*!==\s*$/u.test(before)) return true;
-	const line = text
-		.slice(before.lastIndexOf("\n") + 1)
-		.split("\n", 1)[0]
-		?.trim();
-	if (line === `"${dir}",`)
-		return /const KNOWN_PACKAGE_PATHS = new Set\(\[\s*(?:"[a-z0-9/-]+",\s*)*$/u.test(
+	if (
+		/const KNOWN_PACKAGE_PATHS = new Set\(\[\s*(?:"[a-z0-9/-]+",\s*)*$/u.test(
 			before,
-		);
+		)
+	)
+		return text.startsWith(`"${dir}",`, start);
+	const edge = text.slice(
+		before.lastIndexOf("{"),
+		text.indexOf("}", start) + 1,
+	);
 	return (
-		/^\{ from: "packages\/[a-z0-9/-]+", to: "packages\/[a-z0-9/-]+" \},$/u.test(
-			line ?? "",
+		/^\{\s*from: "packages\/[a-z0-9/-]+",\s*to: "packages\/[a-z0-9/-]+",?\s*\}$/u.test(
+			edge,
 		) &&
 		before.lastIndexOf(
 			"export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [",
