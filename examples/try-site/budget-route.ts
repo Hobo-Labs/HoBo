@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import {
 	BudgetRouterError,
+	type BudgetRoutingDecision,
 	type BudgetServiceOffer,
 	selectBudgetTarget,
 } from "@hobo/economics-backend-routing";
@@ -12,9 +13,19 @@ import type { CheckoutDeployment as Deployment } from "./checkout-deployment.js"
 
 export type CheckoutDeployment = Deployment<ProviderYard>;
 
+type CheckoutAttempt = {
+	host: string;
+	status: number;
+	source: "transport" | "response";
+};
+
 interface CheckoutOffer extends BudgetServiceOffer<ProviderYard> {
 	readonly isReady: () => Promise<boolean>;
-	readonly get: () => Promise<{ status: number; body: string }>;
+	readonly get: () => Promise<{
+		status: number;
+		body: string;
+		source: CheckoutAttempt["source"];
+	}>;
 }
 
 const microsPerDollar = 1_000_000;
@@ -76,12 +87,17 @@ function checkoutOffer(
 	let health = { ready: false, validUntil: 0 };
 	const read = async () => {
 		const upstream = await request(endpoint, "GET");
-		return { status: upstream.status, body: await upstream.text() };
+		return {
+			status: upstream.status,
+			body: await upstream.text(),
+			source: "response" as const,
+		};
 	};
 	const get = async () => {
 		const result = await read().catch(() => ({
 			status: 502,
 			body: "upstream-unavailable",
+			source: "transport" as const,
 		}));
 		if (result.status >= 500) {
 			health = { ready: false, validUntil: performance.now() + healthWindowMs };
@@ -122,10 +138,59 @@ function checkoutOffer(
 
 type Budget = { readonly cap: number; readonly useCredits: boolean };
 
+type CheckoutReason =
+	| BudgetRoutingDecision["reason"]
+	| BudgetRouterError["reason"]
+	| "no-route"
+	| "budget-changed"
+	| "upstream-unavailable";
+
+function describeOffers(offers: readonly CheckoutOffer[]) {
+	return offers.map((offer, index) => {
+		const name = offer.target.name;
+		const estimateMicros = offer.estimatedMonthlyCostMicros;
+		const creditMicros = offer.remainingCreditsMicros;
+		return {
+			host:
+				name === "AWS" || name === "Cloudflare" ? name : `host-${index + 1}`,
+			healthy: offer.healthy,
+			estimateMicros,
+			creditMicros,
+			netMicros: Math.max(0, estimateMicros - creditMicros),
+		};
+	});
+}
+
+function checkoutReceipt(
+	budget: Budget | undefined,
+	offers: ReturnType<typeof describeOffers>,
+	attempts: readonly CheckoutAttempt[],
+	reason: CheckoutReason,
+	status: number,
+) {
+	const selected = attempts[0]?.host ?? null;
+	return {
+		execution: "local",
+		pricing: "demo-monthly-usd",
+		capMicros: budget ? budget.cap * microsPerDollar : null,
+		minSavingsToSwitchMicros,
+		offers,
+		reason,
+		selected,
+		heldIncumbent: reason === "incumbent-held-hysteresis" ? selected : null,
+		attempts,
+		result: { host: attempts.at(-1)?.host ?? null, status },
+	} as const;
+}
+
+export type CheckoutReceipt = ReturnType<typeof checkoutReceipt>;
+type ReceiptObserver = (receipt: CheckoutReceipt) => void;
+
 export async function withCheckoutGateway(
 	deployments: readonly CheckoutDeployment[],
 	log: (line: string) => void,
 	use: (url: URL, setBudget: (budget: Budget) => void) => Promise<void>,
+	observe?: ReceiptObserver,
 ) {
 	const offers = deployments.map((deployment) =>
 		checkoutOffer(deployment, log),
@@ -141,11 +206,23 @@ export async function withCheckoutGateway(
 			response.writeHead(405, { Allow: "GET" }).end();
 			return;
 		}
-		if (!budget) {
-			response.writeHead(503).end("no-route");
+		const activeBudget = budget;
+		let snapshot: ReturnType<typeof describeOffers> = [];
+		const attempts: CheckoutAttempt[] = [];
+		const finish = (status: number, body: string, reason: CheckoutReason) => {
+			response.writeHead(status).end(body);
+			try {
+				observe?.(
+					checkoutReceipt(activeBudget, snapshot, attempts, reason, status),
+				);
+			} catch {
+				process.emitWarning("Checkout receipt delivery failed");
+			}
+		};
+		if (!activeBudget) {
+			finish(503, "no-route", "no-route");
 			return;
 		}
-		const activeBudget = budget;
 		const { cap, useCredits } = activeBudget;
 		try {
 			const priced = await Promise.all(
@@ -157,10 +234,22 @@ export async function withCheckoutGateway(
 					`  ${offer.target.name}: $${offer.estimatedMonthlyCostMicros / microsPerDollar} estimate, $${offer.remainingCreditsMicros / microsPerDollar} credit`,
 				);
 			}
+			if (observe) snapshot = describeOffers(priced);
 			if (budget !== activeBudget) {
-				response.writeHead(503).end("budget-changed");
+				finish(503, "budget-changed", "budget-changed");
 				return;
 			}
+			const attempt = async (offer: CheckoutOffer) => {
+				const upstream = await offer.get();
+				const candidate = observe && snapshot[priced.indexOf(offer)];
+				if (candidate)
+					attempts.push({
+						host: candidate.host,
+						status: upstream.status,
+						source: upstream.source,
+					});
+				return upstream;
+			};
 			const policy = {
 				offers: priced,
 				budgetCeilingMicros: cap * microsPerDollar,
@@ -174,7 +263,7 @@ export async function withCheckoutGateway(
 				`  ${incumbent.name} at $${decision.netCostMicros / microsPerDollar} net · ${decision.reason}`,
 			);
 			log(`  Upstream ${decision.selected.endpointUrl}`);
-			let upstream = await decision.selected.get();
+			let upstream = await attempt(decision.selected);
 			if (
 				upstream.status >= 500 &&
 				decision.fallback &&
@@ -184,16 +273,16 @@ export async function withCheckoutGateway(
 				incumbent = decision.fallback.target;
 				log(`  Retry GET on ${incumbent.name}`);
 				log(`  Upstream ${decision.fallback.endpointUrl}`);
-				upstream = await decision.fallback.get();
+				upstream = await attempt(decision.fallback);
 			}
-			response.writeHead(upstream.status).end(upstream.body);
+			finish(upstream.status, upstream.body, decision.reason);
 		} catch (error) {
 			if (error instanceof BudgetRouterError) {
 				log(`  Route refused: ${error.reason}`);
-				response.writeHead(503).end(error.reason);
+				finish(503, error.reason, error.reason);
 				return;
 			}
-			response.writeHead(502).end("upstream-unavailable");
+			finish(502, "upstream-unavailable", "upstream-unavailable");
 		}
 	});
 	gateway.listen(0, "127.0.0.1");
@@ -215,18 +304,24 @@ export async function withCheckoutGateway(
 export async function routeCheckout(
 	deployments: readonly CheckoutDeployment[],
 	log: (line: string) => void = console.log,
+	observe?: ReceiptObserver,
 ) {
-	await withCheckoutGateway(deployments, log, async (url, setBudget) => {
-		for (const budget of [
-			{ cap: 5, useCredits: true },
-			{ cap: 5, useCredits: false },
-			{ cap: 2, useCredits: false },
-		]) {
-			setBudget(budget);
-			const response = await fetch(url);
-			log(`  GET /checkout -> ${response.status} ${await response.text()}`);
-		}
-	});
+	await withCheckoutGateway(
+		deployments,
+		log,
+		async (url, setBudget) => {
+			for (const budget of [
+				{ cap: 5, useCredits: true },
+				{ cap: 5, useCredits: false },
+				{ cap: 2, useCredits: false },
+			]) {
+				setBudget(budget);
+				const response = await fetch(url);
+				log(`  GET /checkout -> ${response.status} ${await response.text()}`);
+			}
+		},
+		observe,
+	);
 }
 
 if (import.meta.main) {
