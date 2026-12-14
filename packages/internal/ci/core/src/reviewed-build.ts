@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { toJson } from "@bufbuild/protobuf";
-import type { Connection } from "./_generated/ci_pb.js";
+import type { Connection, Lease } from "./_generated/ci_pb.js";
 import { PipelineSchema } from "./_generated/ci_pb.js";
 import {
 	createArtifact,
@@ -44,6 +44,8 @@ export type Delivery = Readonly<{
 	fork: boolean;
 	trigger: "push" | "workflow_dispatch";
 	actorId: number;
+	runId?: number;
+	runAttempt?: number;
 }>;
 type Builder = Readonly<{
 	location: ReviewedBranch["location"];
@@ -145,7 +147,10 @@ function accepted(
 		return "unreviewed-ref";
 	if (
 		event.trigger === "workflow_dispatch" &&
-		event.actorId !== connection.dispatcherActorId
+		(event.actorId !== connection.dispatcherActorId ||
+			!Number.isSafeInteger(event.runId) ||
+			(event.runId ?? 0) < 1 ||
+			event.runAttempt !== 1)
 	)
 		return "unapproved-rerun";
 	if (event.trigger !== "workflow_dispatch" && event.trigger !== "push")
@@ -182,6 +187,50 @@ function checkedPaths(roots: readonly string[], paths: readonly string[]) {
 	);
 }
 
+function executionFor(
+	store: LeaseStore,
+	account: string,
+	cacheKey: string,
+	trigger: Delivery["trigger"],
+) {
+	const base = `build_${cacheKey}`;
+	const grouped = new Map<string, Lease[]>();
+	for (const row of store.all()) {
+		if (row.accountId !== account || !row.pipelineId.startsWith(base)) continue;
+		const group = grouped.get(row.pipelineId) ?? [];
+		group.push(row);
+		grouped.set(row.pipelineId, group);
+	}
+	for (let attempt = 0; attempt <= grouped.size; attempt++) {
+		const id = attempt === 0 ? base : `${base}_retry${String(attempt)}`;
+		const prior = grouped.get(id);
+		if (!prior) return { id, hit: false };
+		if (
+			prior.some(
+				(row) => row.state !== "completed" && row.state !== "cancelled",
+			)
+		)
+			return undefined;
+		if (
+			prior.some(
+				(row) =>
+					row.state === "completed" && row.result?.status === "succeeded",
+			)
+		)
+			return { id, hit: true };
+		if (
+			trigger !== "workflow_dispatch" ||
+			!prior.every(
+				(row) =>
+					row.state === "cancelled" ||
+					row.result?.status === "failed" ||
+					row.result?.status === "cancelled",
+			)
+		)
+			return undefined;
+	}
+	return undefined;
+}
 export async function buildReviewedDelivery(
 	authority: BuildAuthority,
 	review: ReviewedBranch,
@@ -244,16 +293,26 @@ export async function buildReviewedDelivery(
 		pipelineInputDigest(target.pipeline),
 	] as const;
 	const cacheKey = hash(keyInputs);
-	const claimKey = hash([
-		target.accountId,
-		target.repositoryId,
-		target.environment,
-		target.ref,
-		event.commit,
-		target.configurationRevision,
-		...(event.trigger === "workflow_dispatch" ? [event.id] : []),
-	]);
+	const claimKey =
+		event.trigger === "workflow_dispatch"
+			? hash([
+					"dispatch",
+					target.installationId,
+					target.repositoryId,
+					event.runId ?? 0,
+					event.runAttempt ?? 0,
+				])
+			: hash([
+					target.accountId,
+					target.repositoryId,
+					target.environment,
+					target.ref,
+					event.commit,
+					target.configurationRevision,
+				]);
 	const receipt = {
+		runId: event.runId ?? null,
+		runAttempt: event.runAttempt ?? null,
 		deliveryId: event.id,
 		requestedBy: event.actorId,
 		trigger: event.trigger,
@@ -290,19 +349,17 @@ export async function buildReviewedDelivery(
 		return undefined;
 	});
 	if (claim) return ignore(claim);
-	const id = `build_${cacheKey}`;
+	const selected = executionFor(
+		store,
+		target.accountId,
+		cacheKey,
+		event.trigger,
+	);
+	if (!selected) return ignore("build-reconciliation-required");
+	const { id, hit } = selected;
 	const plan = parsePipeline(
 		JSON.stringify(toJson(PipelineSchema, { ...target.pipeline, id })),
 	);
-	const hit = store
-		.all()
-		.some(
-			(lease) =>
-				lease.pipelineId === id &&
-				lease.accountId === target.accountId &&
-				lease.state === "completed" &&
-				lease.result?.status === "succeeded",
-		);
 	const scheduler = new PipelineScheduler(
 		store,
 		target.accountId,
@@ -331,6 +388,7 @@ export async function buildReviewedDelivery(
 	)
 		return ignore("superseded");
 	const proof = {
+		executionId: id,
 		...receipt,
 		location: chosen.location,
 		offerId: chosen.offerId,

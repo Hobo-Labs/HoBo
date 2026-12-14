@@ -707,7 +707,9 @@ inherits only host plumbing and explicit step environments. The Worker-safe
 Before reporting a command complete, the workspace backend kills its process
 group and waits for runnable members to exit. It refuses to confirm shutdown if
 that cannot be established within the deadline; on Linux, unreaped zombies do
-not count as runnable processes.
+not count as runnable processes. The Linux check reads at most 32 kernel process
+records before yielding to the event loop. A process disappearing during the
+scan is harmless. Other read failures prevent shutdown confirmation.
 
 ## Runner routing
 
@@ -1103,3 +1105,19 @@ The scheduler only receives the selected current, compatible local, dedicated or
 Control records bind delivery, actor and commit before allocation. Replays and concurrent claims are ignored. Use a fresh dispatcher-authorized manual delivery after a failure or an interrupted claim. A manual delivery can reuse a completed matching artifact. The returned artifact digests are the delivery handoff. The operation accepts no public webhook HTTP request directly.
 
 The pipeline, configuration and control records use the existing CI protobuf and CUE contracts. Run `test/reviewed-build.test.ts` to exercise a local workspace build with the connection fixture, duplicate admission, cache invalidation, revocation and refusals. Run TLC on `proofs/ReviewedBuild.tla` with its matching configuration for a two-revision model of claim, late completion and revocation. Its safety properties assume atomic claims and authoritative head observations. It does not verify provider authentication, remote timing or the implementation of the resolver.
+
+For a manual dispatch, pass the verified GitHub run ID as `runId` and
+`runAttempt: 1`. The manual claim is unique per installation, repository,
+run and attempt. A second transport ID cannot replay the same dispatch.
+Receipts retain the transport ID, actor, run, attempt and pipeline execution
+ID. A new authorized dispatch after a failed or cancelled execution gets a
+fresh execution ID under the same cache key. A successful retry becomes
+the reusable result. A reserved, running or uncertain lease needs
+reconciliation before any further execution for that key.
+
+Run `z3 proofs/Dispatch.smt2` from this package. Three unsatisfiable
+counterexamples and a satisfiable failure witness check transport-independent
+claims and retry admission. The model assumes a partition of previous outcomes,
+atomic control-record claims, distinct keys and verified run identities.
+The scheduler tests exercise real failed, active, uncertain and successful
+leases through the SQLite store.
