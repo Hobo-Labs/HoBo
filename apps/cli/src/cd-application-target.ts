@@ -22,6 +22,7 @@ import {
 	type MachineRelease,
 	machineTarget,
 } from "./cd-machine.js";
+import { distributionTarget, publishNative } from "./cd-native.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { parseJsonValue } from "./json.js";
 
@@ -33,7 +34,7 @@ const destinations = z
 			camp: z.string().min(1),
 			bindle: z.string().min(1),
 			allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)).min(1),
-			delivery: z.union([machineTarget, hostedTarget]),
+			delivery: z.union([machineTarget, hostedTarget, distributionTarget]),
 		}),
 	)
 	.min(1);
@@ -54,21 +55,29 @@ async function deliver(
 	input: RealizeInput,
 	environment: string,
 ) {
-	if (target.delivery.type !== "machine")
-		return publishHosted(target.delivery, release, {
-			camp: input.campId,
-			environment,
-			http: host.http,
-			credentials: host.credentials,
-			mutationJournal: createDurableHostingMutationJournal({
-				store: host.scope.base.store,
-				tenantId: ctx.tenant,
-				actor: ctx.principal,
-				fenceToken: input.fence,
-				nowMs: ctx.now,
-			}),
-		});
-	return installMachine(target.delivery, release);
+	if (target.delivery.type === "machine")
+		return installMachine(target.delivery, release);
+	const binding = {
+		camp: input.campId,
+		environment,
+		http: host.http,
+		credentials: host.credentials,
+		mutationJournal: createDurableHostingMutationJournal({
+			store: host.scope.base.store,
+			tenantId: ctx.tenant,
+			actor: ctx.principal,
+			fenceToken: input.fence,
+			nowMs: ctx.now,
+		}),
+	};
+	if (
+		target.delivery.type === "testflight" ||
+		target.delivery.type === "google-play" ||
+		target.delivery.type === "desktop-update" ||
+		target.delivery.type === "desktop-feed"
+	)
+		return publishNative(target.delivery, release, binding);
+	return publishHosted(target.delivery, release, binding);
 }
 
 export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {

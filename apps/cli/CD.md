@@ -693,3 +693,45 @@ Use only an approved role and spending limits. Functions and Workers may incur
 charges and remain allocated until explicitly retired. These operations do
 not switch production traffic. An observed ready state and matching content
 digest are both required.
+
+## Desktop updates and mobile test channels
+
+Use a separate candidate Camp for each destination. Bind an approved Freight
+digest to a single desktop installer, iOS IPA or Android App Bundle. Build
+and sign the binary for the intended platform in CI first. Keep credentials
+in the owner resolver. Only the reference belongs in the private binding.
+
+| delivery.type | Additional delivery fields | Effect |
+| --- | --- | --- |
+| desktop-feed | root, sequence, publicKeyPem, credentialRef | Publish the installer under its SHA-256 name and atomically publish a signed latest.json. |
+| desktop-update | root, stateRoot, sequence, publicKeyPem, packageId | On the enrolled destination, verify the mounted feed against retained Freight, install and check the OS package version. |
+| testflight | appId, build, internalGroup, uploadHosts, credentialRef | Upload an IPA, verify processing and associate the build with one internal TestFlight group. |
+| google-play | packageName, versionCode, track, credentialRef | Submit an AAB to the internal track and look for generated APKs. |
+
+Use a dedicated existing absolute directory per application and platform.
+Expose only the installer files and index through the operator's file server.
+Pin the Ed25519 public key in SPKI PEM format. The publisher resolves an
+Ed25519 PKCS8 PEM signing key for the index. Increase the positive integer
+sequence for every change. On macOS, staple notarization before publishing a
+PKG or DMG. On Windows, provide the absolute Windows SDK signTool path for
+MSI or EXE verification. Linux feeds accept DEB, RPM and AppImage.
+
+For unattended installation, use a DEB, PKG or MSI and grant the enrolled
+host the corresponding installer permissions. Set packageId to the Debian
+package name, macOS receipt identifier or Windows uninstall key and match
+the exact installed version. Mount the feed read-only on the client. Keep
+stateRoot private, persistent and separate for each application. Resolve an
+ambiguous installation manually before approving a higher sequence. To
+restore older bytes, publish them again under a new sequence if the OS allows.
+
+Use short-lived App Store Connect and Android Publisher bearer credentials
+with access limited to the intended application. For iOS, specify the numeric
+appId, build string, internal group ID and exact Apple upload host names.
+Match the application version to CFBundleShortVersionString. For Android,
+use a numeric versionCode and set track to internal. Use a dedicated publisher
+identity because opening an edit can invalidate an existing draft. Reconcile
+again after processing. A committed internal edit and generated APKs do not
+prove installation on a device or ongoing track availability. Inspect any
+uncertain submission at the store before proceeding. Publish a corrected
+build with a new build number or version code for recovery. These targets
+do not publish to public app stores.
