@@ -154,6 +154,14 @@ function prepareMergeGroup(): void {
 		return;
 	const lanes = planVerification(event, base).planned;
 	const planned = lanes.join(",");
+	const verified = verifyImpact(base, planned);
+	const output = checkpointScope(lanes, verified, () =>
+		remainingLanes(event, base, planned),
+	);
+	if (output) appendFileSync(process.env.GITHUB_OUTPUT, output);
+}
+
+function verifyImpact(base: string, planned: string): boolean {
 	const start = performance.now();
 	const verified = execFileSync(
 		"timeout",
@@ -170,10 +178,7 @@ function prepareMergeGroup(): void {
 	console.log(
 		`PR impact checkpoint verified=${verified === "true"} elapsed=${Math.round(performance.now() - start)}ms`,
 	);
-	const output = checkpointScope(lanes, verified === "true", () =>
-		remainingLanes(event, base, planned),
-	);
-	if (output) appendFileSync(process.env.GITHUB_OUTPUT, output);
+	return verified === "true";
 }
 
 export function checkpointScope(
@@ -181,11 +186,15 @@ export function checkpointScope(
 	verifiedImpact: boolean,
 	remaining: () => string,
 ): string {
-	if (verifiedImpact)
-		return `verified-impact=true\nplugin-only=${pluginOnly(remaining())}\n`;
-	if (validationGroups(lanes).length && remaining() === lanes.join(","))
-		return "redistribute=true\n";
-	return "";
+	if (!verifiedImpact && !validationGroups(lanes).length) return "";
+	const pending = remaining();
+	if (validationGroups(pending.split(",")).length)
+		return verifiedImpact || pending !== lanes.join(",")
+			? "redistribute=true\npartial=true\n"
+			: "redistribute=true\n";
+	return verifiedImpact
+		? `verified-impact=true\nplugin-only=${pluginOnly(pending)}\n`
+		: "";
 }
 
 function distribute(): void {
@@ -215,7 +224,22 @@ function verify(): void {
 	let claimed: string[] = [];
 	const group = validationPart(selected.planned, process.env);
 	if (group) {
-		lanes = group.join(",");
+		if (event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT) {
+			const pending = new Set(lanes.split(","));
+			if (group.some((id) => !planned.split(",").includes(id)))
+				throw new Error("Validation group missing from queue plan");
+			lanes = group.filter((id) => pending.has(id)).join(",");
+			if (!lanes) return;
+			if (group.includes("pr-gate-validation")) {
+				try {
+					process.env.HOBO_CI_VERIFIED_IMPACT = String(
+						verifyImpact(base, planned),
+					);
+				} catch {
+					process.env.HOBO_CI_VERIFIED_IMPACT = "false";
+				}
+			}
+		} else lanes = group.join(",");
 		if (
 			event === "pull_request" &&
 			process.env.GITHUB_REPOSITORY &&

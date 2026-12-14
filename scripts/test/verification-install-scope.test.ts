@@ -356,7 +356,7 @@ test("includes both prepare link markers and Rivet's explicit test builds in a s
 	assert.ok(!selected.has("@hobo/site"));
 });
 
-test("only redistributes broad plans without usable checkpoint coverage", () => {
+test("redistributes only when the outstanding queue work is still broad", () => {
 	for (const count of [1, 2, 3, 4, 8]) {
 		const workspace = Array.from(
 			{ length: count },
@@ -373,10 +373,20 @@ test("only redistributes broad plans without usable checkpoint coverage", () => 
 		);
 		assert.equal(
 			checkpointScope(lanes, true, () => lanes.join(",")),
-			"verified-impact=true\nplugin-only=false\n",
+			count === 4 || count === 8
+				? "redistribute=true\npartial=true\n"
+				: "verified-impact=true\nplugin-only=false\n",
 		);
 		assert.equal(
 			checkpointScope(lanes, false, () => lanes.slice(0, -1).join(",")),
+			count === 4 || count === 8 ? "redistribute=true\npartial=true\n" : "",
+		);
+		assert.equal(
+			checkpointScope(
+				lanes,
+				false,
+				() => "pr-gate-validation,release-integration:0/1",
+			),
 			"",
 		);
 	}

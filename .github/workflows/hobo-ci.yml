@@ -48,6 +48,9 @@ jobs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
       local: ${{ steps.check.outcome }}
+      partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
+      proven-base: ${{ steps.pr-tree.outputs.proven-base }}
+      proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         env:
@@ -172,9 +175,9 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
-          PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
-          PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
+          PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || needs.validate.outputs.proven-base || '' }}
+          PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || needs.validate.outputs.proven-tree || '' }}
+          PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || needs.validate.outputs.partial-checkpoint || '' }}
         run: mise run --skip-tools --output interleave ci:verify
       - name: Upload completed validation results
         if: github.job == 'validate-parts' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -281,8 +284,8 @@ jobs:
     steps: *validation-steps
 
   relay-validation-evidence:
-    needs: [validate, validate-parts]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate-parts.result == 'success'
+    needs: [validate]
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != ''
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
     with:
@@ -290,7 +293,7 @@ jobs:
 
   validation-evidence:
     needs: [relay-validation-evidence, validate, validate-parts]
-    if: ${{ !cancelled() && needs.relay-validation-evidence.result == 'success' }}
+    if: ${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}
     runs-on: ${{ needs.relay-validation-evidence.outputs.runner }}
     timeout-minutes: 5
     permissions:
@@ -300,6 +303,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 2
+          sparse-checkout: |
+            .github/actions
+            .mise/locks
+            scripts
+            packages/internal/providers/ci/gh-actions
           persist-credentials: false
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight

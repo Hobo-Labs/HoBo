@@ -477,12 +477,13 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				),
 				at,
 			);
-			assert.ok(
-				header.includes(
-					`    if: ${gate ? gateRelayIf(relay) : relayIf(relay)}`,
-				),
-				at,
-			);
+			const condition =
+				at === "hobo-ci.yml:validation-evidence"
+					? "${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}"
+					: gate
+						? gateRelayIf(relay)
+						: relayIf(relay);
+			assert.ok(header.includes(`    if: ${condition}`), at);
 			assert.match(
 				block,
 				new RegExp(`^ {4}needs: \\[${relay}[,\\]]`, "m"),
