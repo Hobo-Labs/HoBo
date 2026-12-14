@@ -17,7 +17,6 @@ export interface BrowserWitStationHost {
 
 export interface BrowserWitStationInput {
 	readonly assetBaseUrl: string;
-	readonly expectedSourceDigest?: string;
 	readonly trial?: boolean;
 	readonly exampleId: string;
 	readonly title: string;
@@ -25,6 +24,7 @@ export interface BrowserWitStationInput {
 	readonly stationId: string;
 	readonly targetLabel: string;
 	readonly runtime: BrowserRuntimeDescriptor;
+	readonly expectedSourceDigest?: string;
 }
 
 export async function browserWitRuntimeAvailable(
@@ -168,6 +168,12 @@ export function buildBrowserWitStationHtml(
     const status = document.querySelector("#status");
     const controls = document.querySelector("#controls");
     const result = document.querySelector("#result");
+    const notice = document.querySelector("#notice");
+    if (config.trial) {
+      result.addEventListener("change", (event) => {
+        if (notice.textContent && event.target instanceof HTMLInputElement) event.target.checked = !event.target.checked;
+      });
+    }
     document.querySelector("#title").textContent = config.title;
     document.querySelector("#station").textContent = config.stationId;
     document.querySelector("#proof").textContent = "verified WIT runtime · component provenance " + config.componentDigest;
@@ -190,11 +196,12 @@ export function buildBrowserWitStationHtml(
       return element;
     }
 	    function show(response) {
+      if (config.trial && response.status < 400) return;
+      result.classList.toggle("error", response.status >= 400);
       if (config.trial) {
-        document.querySelector("#notice").textContent = response.status >= 400 ? "Couldn’t save your change. Try again." : "";
+        notice.textContent = "Couldn’t save your change. Try again.";
         return;
       }
-      result.classList.toggle("error", response.status >= 400);
       result.textContent = JSON.stringify(response.body, null, 2);
 	    }
 	    let component;
@@ -202,6 +209,7 @@ export function buildBrowserWitStationHtml(
       return config.trial ? [] : document.querySelectorAll("button");
     }
     async function call(action, body, required = false) {
+      if (config.trial) notice.textContent = "";
       const match = route(action);
       if (!match) return null;
       allButtons().forEach((item) => { item.disabled = true; });
@@ -233,7 +241,7 @@ export function buildBrowserWitStationHtml(
       checkbox.checked = item.completed;
       checkbox.addEventListener("change", async () => {
         const response = await call("toggle", { id: item.id });
-        checkbox.checked = response?.status === 200 ? response.body.completed : !checkbox.checked;
+        if (response?.status === 200) checkbox.checked = response.body.completed;
       });
       row.append(checkbox, text);
       if (!result.querySelector("label")) result.replaceChildren();
