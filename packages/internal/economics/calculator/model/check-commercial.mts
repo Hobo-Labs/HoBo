@@ -1,0 +1,259 @@
+import { deepStrictEqual, equal, throws } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+	type CommercialRequest,
+	type CommercialRule,
+	type MarketFrame,
+	type MarketScenario,
+	type Measurement,
+	optimizeCommercialPlan,
+	parseCommercialRequest,
+} from "../dist/index.js";
+
+function choice(input: CommercialRequest) {
+	const result = optimizeCommercialPlan(input);
+	if (result.status !== "optimal") throw new Error(result.status);
+	return result.choice;
+}
+function example(name: string) {
+	const pact = JSON.parse(
+		readFileSync(
+			new URL(`../contracts/pacts/${name}.pact.json`, import.meta.url),
+			"utf8",
+		),
+	).interactions[0];
+	const request = parseCommercialRequest(pact.request.body);
+	const result = choice(request);
+	equal(result.plan, pact.response.body.choice.plan);
+	deepStrictEqual(
+		JSON.parse(JSON.stringify(result.risk)),
+		pact.response.body.choice.risk,
+	);
+	return request;
+}
+const market = example("market");
+const wallet = example("wallet");
+const commitment = example("commitment");
+const paid = choice(market);
+equal(paid.risk.expected, "6.6");
+equal(paid.risk.breachBps, 2500);
+equal(paid.outcomes[0]?.cash, "5.5");
+equal(paid.outcomes[1]?.cash, "9.9");
+equal(paid.outcomes[0]?.entries.find((e) => e.rule === "welcome")?.at, 43200);
+equal(choice(wallet).risk.expected, "21");
+deepStrictEqual(choice(wallet).outcomes[0]?.remaining, {
+	shared: "4",
+	gems: "1",
+	stamp: "0",
+});
+equal(
+	choice(commitment).outcomes[0]?.entries.find((e) => e.rule === "network")
+		?.amount,
+	"0.5",
+);
+equal(choice(commitment).risk.expected, "25");
+equal(optimizeCommercialPlan({ ...market, breachBps: 0 }).status, "infeasible");
+equal(optimizeCommercialPlan({ ...market, limit: 1 }).status, "incomplete");
+throws(
+	() => choice({ ...market, scenarios: [market.scenarios[0]] }),
+	/probabilities/,
+);
+const prices: Measurement = {
+	id: "spot",
+	source: "spot",
+	aggregation: "latest",
+};
+function offer(id: string, price: string): CommercialRule {
+	return {
+		id,
+		postings: [{ kind: "charge", account: "gpu", value: { quantity: price } }],
+	};
+}
+function sample(price: number): MarketFrame {
+	return { at: 1, samples: [{ name: "spot", value: String(price) }] };
+}
+function path(
+	price: number,
+	p: number,
+	id: string,
+	visible: boolean,
+): MarketScenario {
+	return {
+		id,
+		probabilityBps: p,
+		frames: [visible ? { ...sample(price), signal: id } : sample(price)],
+	};
+}
+let cases = 0;
+for (let a = 0; a <= 4; a++)
+	for (let b = a; b <= 6; b++)
+		for (let bid = 1; bid <= 5; bid++)
+			for (const p of [1000, 2500, 5000, 8000])
+				for (const visible of [false, true]) {
+					const request: CommercialRequest = {
+						currency: "USD",
+						objective: "expected",
+						measurements: [prices],
+						limit: 8,
+						scenarios: [
+							path(a, 10000 - p, "low", visible),
+							path(b, p, "high", visible),
+						],
+						plans: [
+							{
+								id: "market",
+								decisions: [
+									{
+										mode: "one",
+										rules: [
+											offer("spot", "meter:spot"),
+											offer("fixed", String(bid)),
+										],
+									},
+								],
+							},
+						],
+						confidenceBps: 7500,
+						budget: "2",
+						breachBps: 10000,
+					};
+					const mean = (a * (10000 - p) + b * p) / 10000;
+					const fixed = !visible && mean > bid;
+					const low = visible ? Math.min(a, bid) : fixed ? bid : a;
+					const high = visible ? Math.min(b, bid) : fixed ? bid : b;
+					const { risk } = choice(request);
+					equal(risk.expected, String((low * (10000 - p) + high * p) / 10000));
+					equal(risk.worst, String(high));
+					equal(risk.percentile, String(p > 2500 ? high : low));
+					equal(
+						risk.tail,
+						String(
+							(high * Math.min(p, 2500) + low * Math.max(0, 2500 - p)) / 2500,
+						),
+					);
+					equal(risk.breachBps, (high > 2 ? p : 0) + (low > 2 ? 10000 - p : 0));
+					cases++;
+				}
+const pricesByHour = Array.from({ length: 168 }, (_, i) => i % 7);
+const timeline: CommercialRequest = {
+	currency: "USD",
+	objective: "expected",
+	limit: 1,
+	measurements: [prices],
+	scenarios: [
+		{
+			id: "week",
+			probabilityBps: 10000,
+			frames: [
+				{ ...sample(0), at: 0 },
+				...pricesByHour
+					.slice(1)
+					.map((p, i) => ({ ...sample(p), at: (i + 1) * 3600 })),
+			],
+		},
+	],
+	plans: [
+		{
+			id: "compute",
+			decisions: [
+				{
+					mode: "one",
+					rules: [
+						offer("spot", "meter:spot"),
+						offer("fixed", "3"),
+						{
+							...offer("night", "1"),
+							cycleSeconds: 86400,
+							activeSeconds: 21600,
+						},
+					],
+				},
+			],
+		},
+	],
+};
+equal(
+	choice(timeline).risk.expected,
+	String(
+		pricesByHour.reduce(
+			(sum, p, i) => sum + Math.min(p, i % 24 < 6 ? 1 : 3),
+			0,
+		),
+	),
+);
+for (let n = 1; n <= 8; n++)
+	for (let span = 1; span <= n; span++) {
+		const frames: MarketScenario["frames"] = [{ at: 0 }];
+		for (let i = 1; i <= n; i++)
+			frames.push({
+				at: i,
+				samples: [
+					{ name: "x", value: String(i), multiplier: "2", key: String(i % 3) },
+				],
+			});
+		for (const [aggregation, expected] of [
+			["peak", 2 * n],
+			["unique", Math.min(span, 3)],
+			["count", span],
+			["sum", span * (2 * n - span + 1)],
+		] as const) {
+			const request: CommercialRequest = {
+				currency: "USD",
+				objective: "expected",
+				limit: 1,
+				measurements: [{ id: "x", source: "x", aggregation, seconds: span }],
+				scenarios: [{ id: "sample", probabilityBps: 10000, frames }],
+				plans: [
+					{
+						id: "usage",
+						decisions: [
+							{
+								mode: "all",
+								rules: [{ ...offer("bill", "meter:x"), starts: n }],
+							},
+						],
+					},
+				],
+			};
+			equal(choice(request).risk.expected, String(expected));
+			cases++;
+		}
+	}
+for (let threshold = 1; threshold <= 12; threshold++) {
+	const history: CommercialRequest = {
+		currency: "USD",
+		objective: "expected",
+		limit: 8,
+		scenarios: [
+			{ id: "usage", probabilityBps: 10000, frames: [{ at: 0 }, { at: 1 }] },
+		],
+		plans: [
+			{
+				id: "contract",
+				decisions: [
+					{
+						mode: "one",
+						rules: [
+							{ ...offer("low", "0"), expires: 1 },
+							{ ...offer("high", String(threshold)), expires: 1 },
+							{ ...offer("regular", "13"), starts: 1 },
+							{
+								...offer("member", "0"),
+								starts: 1,
+								conditions: [
+									{ left: "total", relation: "ge", right: String(threshold) },
+								],
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	equal(choice(history).risk.expected, String(threshold));
+	cases++;
+}
+console.log(
+	cases,
+	"compiled market, information, risk and measurement refinements passed",
+);

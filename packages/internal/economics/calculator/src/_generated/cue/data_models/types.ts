@@ -15,6 +15,17 @@ PurchaseStage?: PurchaseStage
 Bundle?: Bundle
 ProviderOffer?: ProviderOffer
 ComparisonRequest?: ComparisonRequest
+Observation?: Observation
+MarketFrame?: MarketFrame
+MarketScenario?: MarketScenario
+Measurement?: Measurement
+Predicate?: Predicate
+Valuation?: Valuation
+Posting?: Posting
+CommercialRule?: CommercialRule
+Decision?: Decision
+CommercialPlan?: CommercialPlan
+CommercialRequest?: CommercialRequest
 }
 export interface MeterUsage {
 dimension: Name
@@ -99,4 +110,104 @@ offers: [ProviderOffer, ...(ProviderOffer)[]]
  * @minItems 1
  */
 usage: [MeterUsage, ...(MeterUsage)[]]
+}
+export interface Observation {
+key?: Name
+multiplier?: Amount
+name: Name
+value: Amount
+}
+export interface MarketFrame {
+at: number
+samples?: Observation[]
+signal?: Name
+}
+export interface MarketScenario {
+/**
+ * @minItems 1
+ */
+frames: [MarketFrame, ...(MarketFrame)[]]
+id: Name
+probabilityBps: number
+}
+export interface Measurement {
+aggregation: ("sum" | "peak" | "unique" | "count" | "percentile" | "latest")
+id: Name
+multiple?: Amount
+percentileBps?: number
+rounding?: ("ceil" | "floor" | "half-up")
+seconds?: number
+source: Name
+}
+export interface Predicate {
+left: Name
+relation: ("lt" | "le" | "eq" | "ne" | "ge" | "gt")
+right: Name
+}
+export interface Valuation {
+baseline?: Name
+deduct?: Name
+maximum?: Name
+minimum?: Name
+multiple?: Amount
+per?: Name
+price?: Name
+quantity: Name
+rounding?: ("ceil" | "floor" | "half-up")
+tariff?: Name
+}
+export interface Posting {
+account: Name
+currency?: string
+exchange?: Name
+kind: ("charge" | "refund" | "credit" | "debit" | "set")
+lifetime?: number
+value: Valuation
+}
+export interface CommercialRule {
+activeSeconds?: number
+conditions?: Predicate[]
+cycleSeconds?: number
+expires?: number
+id: Name
+limit?: number
+postings?: Posting[]
+repeat?: number
+starts?: number
+}
+export interface Decision {
+mode: ("all" | "one" | "optional")
+/**
+ * @minItems 1
+ */
+rules: [CommercialRule, ...(CommercialRule)[]]
+}
+export interface CommercialPlan {
+balances?: Grant[]
+closing?: Predicate[]
+/**
+ * @minItems 1
+ */
+decisions: [Decision, ...(Decision)[]]
+id: Name
+requirements?: Predicate[]
+tariffs?: MeterRate[]
+}
+export interface CommercialRequest {
+breachBps?: number
+budget?: Amount
+confidenceBps?: number
+currency: string
+limit: number
+measurements?: Measurement[]
+objective: ("expected" | "worst" | "percentile" | "tail" | "breach" | "unit")
+outcome?: Name
+/**
+ * @minItems 1
+ */
+plans: [CommercialPlan, ...(CommercialPlan)[]]
+/**
+ * @minItems 1
+ */
+scenarios: [MarketScenario, ...(MarketScenario)[]]
 }
