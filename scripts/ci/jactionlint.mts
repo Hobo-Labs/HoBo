@@ -14,47 +14,48 @@ import { isAbsolute, join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const ACTIONLINT_VERSION = "1.7.12";
-export const ACTIONLINT_ARGS: readonly string[] = [
-	"-oneline",
-	"-shellcheck=",
-	"-pyflakes=",
+export const JACTIONLINT_VERSION = "2.7.2";
+export const JACTIONLINT_ARGS: readonly string[] = [
+	"--oneline",
+	"--no-online",
+	"--shellcheck=",
+	"--pyflakes=",
 ];
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
-export type ActionlintArchive = Readonly<{ name: string; sha256: string }>;
-export type ActionlintArchives = Readonly<Record<string, ActionlintArchive>>;
+export type JactionlintArchive = Readonly<{ name: string; sha256: string }>;
+export type JactionlintArchives = Readonly<Record<string, JactionlintArchive>>;
 
-export const ACTIONLINT_ARCHIVES = {
+export const JACTIONLINT_ARCHIVES = {
 	"linux-x64": {
-		name: `actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz`,
-		sha256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+		name: `jactionlint_${JACTIONLINT_VERSION}_linux_amd64.tar.gz`,
+		sha256: "6b5a37621126f35ff232f1f05fe1967e737e54365f1e76dd57a6016df1dd55fa",
 	},
 	"linux-arm64": {
-		name: `actionlint_${ACTIONLINT_VERSION}_linux_arm64.tar.gz`,
-		sha256: "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6",
+		name: `jactionlint_${JACTIONLINT_VERSION}_linux_arm64.tar.gz`,
+		sha256: "f12a21e1cee09c399eb74be4f949c046efe8a4662af872e2ef95e432611eaf0f",
 	},
 	"darwin-x64": {
-		name: `actionlint_${ACTIONLINT_VERSION}_darwin_amd64.tar.gz`,
-		sha256: "5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644",
+		name: `jactionlint_${JACTIONLINT_VERSION}_darwin_amd64.tar.gz`,
+		sha256: "2e9052986882cdb738c82835ad55ae1f960099efc8c455d8bb659e6a53565742",
 	},
 	"darwin-arm64": {
-		name: `actionlint_${ACTIONLINT_VERSION}_darwin_arm64.tar.gz`,
-		sha256: "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f",
+		name: `jactionlint_${JACTIONLINT_VERSION}_darwin_arm64.tar.gz`,
+		sha256: "f7bc3de68558806d455a986b453a5c8a00181320199aff81e1888b2baddb6f08",
 	},
-} as const satisfies ActionlintArchives;
+} as const satisfies JactionlintArchives;
 
 export type FetchBytes = (url: string) => Promise<Uint8Array>;
 
-export type EnsureActionlint = Readonly<{
+export type EnsureJactionlint = Readonly<{
 	target: string;
 	cacheRoot: string;
 	fetchBytes: FetchBytes;
-	archives?: ActionlintArchives;
+	archives?: JactionlintArchives;
 	releaseUrl?: string;
 }>;
 
-export function actionlintCacheRoot(
+export function jactionlintCacheRoot(
 	env: NodeJS.ProcessEnv = process.env,
 ): string {
 	const xdg = env.XDG_CACHE_HOME;
@@ -62,20 +63,20 @@ export function actionlintCacheRoot(
 		xdg !== undefined && isAbsolute(xdg)
 			? xdg
 			: join(env.HOME ?? homedir(), ".cache");
-	return join(base, "hobo-actionlint");
+	return join(base, "hobo-jactionlint");
 }
 
-export function actionlintArchiveFor(
+export function jactionlintArchiveFor(
 	target: string,
-	archives: ActionlintArchives = ACTIONLINT_ARCHIVES,
-): ActionlintArchive {
+	archives: JactionlintArchives = JACTIONLINT_ARCHIVES,
+): JactionlintArchive {
 	const archive = Object.hasOwn(archives, target)
 		? archives[target]
 		: undefined;
 	if (archive === undefined) {
 		const supported = Object.keys(archives).sort().join(", ");
 		throw new Error(
-			`actionlint ${ACTIONLINT_VERSION} is not pinned for ${target}; supported: ${supported}`,
+			`jactionlint ${JACTIONLINT_VERSION} is not pinned for ${target}; supported: ${supported}`,
 		);
 	}
 	return archive;
@@ -85,16 +86,16 @@ export function sha256Of(bytes: Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex");
 }
 
-export async function ensureActionlint({
+export async function ensureJactionlint({
 	target,
 	cacheRoot,
 	fetchBytes,
-	archives = ACTIONLINT_ARCHIVES,
-	releaseUrl = `https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}`,
-}: EnsureActionlint): Promise<string> {
-	const archive = actionlintArchiveFor(target, archives);
+	archives = JACTIONLINT_ARCHIVES,
+	releaseUrl = `https://github.com/jdx/jactionlint/releases/download/v${JACTIONLINT_VERSION}`,
+}: EnsureJactionlint): Promise<string> {
+	const archive = jactionlintArchiveFor(target, archives);
 	const home = join(cacheRoot, archive.sha256);
-	const binary = join(home, "actionlint");
+	const binary = join(home, "jactionlint");
 	if (existsSync(binary)) return binary;
 
 	const bytes = await fetchBytes(`${releaseUrl}/${archive.name}`);
@@ -112,15 +113,15 @@ export async function ensureActionlint({
 		writeFileSync(tarball, bytes);
 		const unpacked = spawnSync(
 			"tar",
-			["-xzf", tarball, "-C", staging, "actionlint"],
+			["-xzf", tarball, "-C", staging, "jactionlint"],
 			{ encoding: "utf8" },
 		);
 		if (unpacked.status !== 0) {
 			throw new Error(
-				`could not unpack actionlint from ${archive.name}: ${unpacked.stderr.trim()}`,
+				`could not unpack jactionlint from ${archive.name}: ${unpacked.stderr.trim()}`,
 			);
 		}
-		chmodSync(join(staging, "actionlint"), 0o755);
+		chmodSync(join(staging, "jactionlint"), 0o755);
 		rmSync(tarball);
 		if (!existsSync(binary)) renameSync(staging, home);
 	} finally {
@@ -140,14 +141,14 @@ async function downloadBytes(url: string): Promise<Uint8Array> {
 }
 
 async function main(): Promise<void> {
-	const binary = await ensureActionlint({
+	const binary = await ensureJactionlint({
 		target: `${process.platform}-${process.arch}`,
-		cacheRoot: actionlintCacheRoot(),
+		cacheRoot: jactionlintCacheRoot(),
 		fetchBytes: downloadBytes,
 	});
 	const run = spawnSync(
 		binary,
-		[...ACTIONLINT_ARGS, ...process.argv.slice(2)],
+		[...JACTIONLINT_ARGS, ...process.argv.slice(2)],
 		{
 			stdio: "inherit",
 		},
@@ -158,7 +159,7 @@ async function main(): Promise<void> {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	main().catch((error: Error) => {
-		console.error(`actionlint: ${error.message}`);
+		console.error(`jactionlint: ${error.message}`);
 		process.exit(1);
 	});
 }

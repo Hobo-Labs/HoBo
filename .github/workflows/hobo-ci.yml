@@ -347,7 +347,6 @@ jobs:
           submodules: recursive
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: "false"
           tools: all
           install-toolchain: "false"
       - name: Reuse the mounted dependency layer

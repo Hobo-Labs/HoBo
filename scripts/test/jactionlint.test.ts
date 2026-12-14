@@ -14,13 +14,13 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import {
-	ACTIONLINT_ARCHIVES,
-	ACTIONLINT_VERSION,
-	actionlintArchiveFor,
-	actionlintCacheRoot,
-	ensureActionlint,
+	ensureJactionlint,
+	JACTIONLINT_ARCHIVES,
+	JACTIONLINT_VERSION,
+	jactionlintArchiveFor,
+	jactionlintCacheRoot,
 	sha256Of,
-} from "../ci/actionlint.mts";
+} from "../ci/jactionlint.mts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const TARGET = "linux-x64";
@@ -29,8 +29,8 @@ function fakeRelease(work: string): Uint8Array {
 	const contents = join(work, "contents");
 	mkdirSync(contents, { recursive: true });
 	writeFileSync(
-		join(contents, "actionlint"),
-		'#!/bin/sh\necho fake actionlint "$@"\n',
+		join(contents, "jactionlint"),
+		'#!/bin/sh\necho fake jactionlint "$@"\n',
 	);
 	writeFileSync(join(contents, "LICENSE.txt"), "MIT\n");
 	const archive = join(work, "release.tar.gz");
@@ -39,25 +39,25 @@ function fakeRelease(work: string): Uint8Array {
 		archive,
 		"-C",
 		contents,
-		"actionlint",
+		"jactionlint",
 		"LICENSE.txt",
 	]);
 	return readFileSync(archive);
 }
 
-describe("the actionlint pin", () => {
+describe("the jactionlint pin", () => {
 	it("pins one checksummed release archive per supported runner platform", () => {
-		assert.deepEqual(Object.keys(ACTIONLINT_ARCHIVES).sort(), [
+		assert.deepEqual(Object.keys(JACTIONLINT_ARCHIVES).sort(), [
 			"darwin-arm64",
 			"darwin-x64",
 			"linux-arm64",
 			"linux-x64",
 		]);
-		for (const archive of Object.values(ACTIONLINT_ARCHIVES)) {
+		for (const archive of Object.values(JACTIONLINT_ARCHIVES)) {
 			assert.match(
 				archive.name,
 				new RegExp(
-					`^actionlint_${ACTIONLINT_VERSION.replaceAll(".", "\\.")}_(linux|darwin)_(amd64|arm64)\\.tar\\.gz$`,
+					`^jactionlint_${JACTIONLINT_VERSION.replaceAll(".", "\\.")}_(linux|darwin)_(amd64|arm64)\\.tar\\.gz$`,
 				),
 			);
 			assert.match(archive.sha256, /^[0-9a-f]{64}$/);
@@ -66,29 +66,29 @@ describe("the actionlint pin", () => {
 
 	it("refuses a platform that has no pin", () => {
 		assert.throws(
-			() => actionlintArchiveFor("win32-x64"),
+			() => jactionlintArchiveFor("win32-x64"),
 			/not pinned for win32-x64/,
 		);
 	});
 
 	it("caches under XDG_CACHE_HOME when it is absolute, else ~/.cache", () => {
 		assert.equal(
-			actionlintCacheRoot({ XDG_CACHE_HOME: "/x" }),
-			"/x/hobo-actionlint",
+			jactionlintCacheRoot({ XDG_CACHE_HOME: "/x" }),
+			"/x/hobo-jactionlint",
 		);
 		assert.equal(
-			actionlintCacheRoot({ XDG_CACHE_HOME: "relative", HOME: "/h" }),
-			"/h/.cache/hobo-actionlint",
+			jactionlintCacheRoot({ XDG_CACHE_HOME: "relative", HOME: "/h" }),
+			"/h/.cache/hobo-jactionlint",
 		);
 	});
 });
 
-describe("ensureActionlint", () => {
+describe("ensureJactionlint", () => {
 	let work = "";
 	let release: Uint8Array = new Uint8Array();
 
 	before(() => {
-		work = mkdtempSync(join(tmpdir(), "hobo-actionlint-"));
+		work = mkdtempSync(join(tmpdir(), "hobo-jactionlint-"));
 		release = fakeRelease(work);
 	});
 
@@ -107,24 +107,24 @@ describe("ensureActionlint", () => {
 			return release;
 		};
 
-		const binary = await ensureActionlint({
+		const binary = await ensureJactionlint({
 			target: TARGET,
 			cacheRoot,
 			fetchBytes,
 			archives,
 			releaseUrl: "https://example.invalid/v0",
 		});
-		assert.equal(binary, join(cacheRoot, sha256Of(release), "actionlint"));
+		assert.equal(binary, join(cacheRoot, sha256Of(release), "jactionlint"));
 		assert.deepEqual(readdirSync(join(cacheRoot, sha256Of(release))), [
-			"actionlint",
+			"jactionlint",
 		]);
 		assert.equal(
 			execFileSync(binary, ["-x"], { encoding: "utf8" }),
-			"fake actionlint -x\n",
+			"fake jactionlint -x\n",
 		);
 		assert.deepEqual(asked, ["https://example.invalid/v0/release.tar.gz"]);
 
-		const again = await ensureActionlint({
+		const again = await ensureJactionlint({
 			target: TARGET,
 			cacheRoot,
 			fetchBytes,
@@ -141,7 +141,7 @@ describe("ensureActionlint", () => {
 			[TARGET]: { name: "release.tar.gz", sha256: "0".repeat(64) },
 		};
 		await assert.rejects(
-			ensureActionlint({
+			ensureJactionlint({
 				target: TARGET,
 				cacheRoot,
 				fetchBytes: async () => release,
@@ -161,7 +161,7 @@ describe("ensureActionlint", () => {
 		const bytes = readFileSync(tarball);
 		const cacheRoot = join(work, "cache-empty");
 		await assert.rejects(
-			ensureActionlint({
+			ensureJactionlint({
 				target: TARGET,
 				cacheRoot,
 				fetchBytes: async () => bytes,
@@ -169,14 +169,17 @@ describe("ensureActionlint", () => {
 					[TARGET]: { name: "empty.tar.gz", sha256: sha256Of(bytes) },
 				},
 			}),
-			/could not unpack actionlint from empty\.tar\.gz/,
+			/could not unpack jactionlint from empty\.tar\.gz/,
 		);
 		assert.deepEqual(readdirSync(cacheRoot), []);
 	});
 });
 
-describe("the actionlint configuration and gate", () => {
-	const config = readFileSync(join(ROOT, ".github", "actionlint.yaml"), "utf8");
+describe("the jactionlint configuration and gate", () => {
+	const config = readFileSync(
+		join(ROOT, ".github", "jactionlint.yaml"),
+		"utf8",
+	);
 
 	it("declares the fleet's self-hosted runner labels", () => {
 		const declared = [...config.matchAll(/^ {4}- (hobo[\w-]*)$/gmu)].map(
@@ -192,15 +195,12 @@ describe("the actionlint configuration and gate", () => {
 	});
 
 	it("limits known syntax exceptions to their workflows", () => {
-		assert.match(
-			config,
-			/ref is missing'\n {2}\.github\/workflows\/release-hobo\.yml:\n/u,
+		assert.match(config, /^profile: correctness$/mu);
+		assert.deepEqual(
+			[...config.matchAll(/^ {2}(\S+):$/gmu)].map((match) => match[1]),
+			["labels", ".github/workflows/hobo-ci.yml"],
 		);
-		assert.match(
-			config,
-			/\.github\/workflows\/merge-queue-reaper\.yml:\n {4}ignore:\n {6}- 'unexpected key "queue" for "concurrency" section\\\. expected one of "cancel-in-progress", "group"'/u,
-		);
-		assert.equal((config.match(/^ {6}- '/gmu) ?? []).length, 3);
+		assert.equal((config.match(/^ {6}- '/gmu) ?? []).length, 2);
 	});
 
 	it("runs in the CI fabric contract guard lane, which the attested plan runs", () => {
@@ -210,7 +210,7 @@ describe("the actionlint configuration and gate", () => {
 		);
 		assert.match(
 			lane,
-			/^node --experimental-strip-types --no-warnings scripts\/ci\/actionlint\.mts$/mu,
+			/^node --experimental-strip-types --no-warnings scripts\/ci\/jactionlint\.mts$/mu,
 		);
 		const plan: {
 			jobs: {
