@@ -164,3 +164,11 @@ const result = new TrailRunner({ tenant: "acme", target: "silo-a", dataDual: dua
 requests for live execution in free-text planning notes. They use keyword
 matching. The dry-run API uses its typed inputs and produces evidence for a
 separate migration decision.
+
+## Controller update recovery
+
+Use `controllerUpdateDigest` and `reconcileController` from `@hobo/trails/recovery` on the host that owns the controller. Supply the existing dry-run request, independently pinned target artifact, exact source and target schema IDs, and evidence of whether the old binary can read the new schema. Review the digest before applying it. Run with an authorized installer under the controller's exclusive maintenance lease. Its migration and switch ports must fence the expected predecessor and deduplicate by operation key. Keep the absolute checkpoint directory on reliable owner-only storage, outside the replaceable release directory.
+
+Run the same request after interruption. The checkpoint stores the reviewed dry-run digest, release versions, schema boundary and rollback artifact. A previously started migration without the expected resulting schema stops for an isolated, validated restore. An interrupted binary switch reconciles against the actual installed version. Reconnect to verify both schedules and automation. A previously disconnected controller reports their status as unknown. Use the separate rollback action only for an authorized binary rollback. The operation never restores the database or redeploys workloads. Keep checkpoints until the independent restore and audit retention periods expire.
+
+The package typecheck and `test/controller.test.ts` cover the installer contract, interrupted updates and live loopback workload reads. Checkpoints are private local filesystem receipts for the existing upgrade evidence. No provider RPC or database migration strategy is inferred.
