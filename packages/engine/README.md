@@ -90,3 +90,22 @@ then compares the actual provider arguments, receipt and action order to
 the authorized decision. This does not contact a provider. It assumes a
 trusted fleet policy produced the candidate list. Review actual provider
 enforcement and delivery separately from this per-observation certificate.
+
+### Signal safety proof
+
+The routing trace command also requires Z3. It reads the emitted actor,
+checks the mailbox sequencing and extracts its clock, admission and receipt
+guards. Mailbox.smt2 checks both time samples and every outcome, including
+a failed reserve, a failed settlement and an unconfirmed provider result.
+Each invocation starts only after its predecessor resolves or rejects.
+
+Journal.smt2 proves the initial and inductive cases of the RoutingSignals
+safety invariants with no revision or trace bound. An arbitrary revision
+can be newly issued only by a fresh reservation. Its only settlement is
+from pending. The outstanding set is exactly the pending revision or empty.
+The proof instantiates the previous invariant at the probe, incoming and
+current revisions. Stuttering preserves the invariant unchanged.
+
+This uses the journal contract for atomic admission and matching evidence,
+standard Promise sequencing, plain immutable snapshots and stable receipts.
+Provider enforcement, eventual response and clock accuracy remain assumptions.
