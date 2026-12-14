@@ -1,15 +1,19 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
-import {
-	relayIf,
-	relayRunsOn,
-} from "../../../../../../scripts/checks/lint-actions.ts";
-import { evaluateExpression } from "../../../../../../scripts/ci/attested-jobs.mts";
-import { loadLanes } from "../../../../../../scripts/ci/ci-lanes.mts";
+import { relayIf, relayRunsOn } from "../checks/lint-actions.ts";
+import { evaluateExpression } from "../ci/attested-jobs.mts";
+import { loadLanes } from "../ci/ci-lanes.mts";
 
-const root = join(import.meta.dirname, "..", "..", "..", "..", "..", "..");
+type Step = { readonly name?: string; readonly uses?: string };
+
+const root = join(import.meta.dirname, "..", "..");
+const { parse } = await import(
+	createRequire(import.meta.url).resolve("yaml", {
+		paths: [join(root, "packages/internal/providers/ci/gh-actions")],
+	})
+);
 const workflow = parse(
 	readFileSync(
 		join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
@@ -84,7 +88,7 @@ describe("CI deps image push scope", () => {
 		);
 		expect(mainPlanRelay.if).not.toContain("github.event.commits");
 		expect(mainPlanRelay.if).not.toContain("merge_group");
-		const names = mainPlan.steps.map((step) => step.name);
+		const names = mainPlan.steps.map((step: Step) => step.name);
 		expect(names).toContain("Compute deps key");
 		expect(names).toContain("Promote verified deps image");
 		expect(JSON.stringify(mainPlan)).not.toContain("build-deps.sh");
@@ -106,7 +110,7 @@ describe("CI deps image push scope", () => {
 		expect(depsScript.indexOf('candidate="hobo-ci-deps:${key}"')).toBeLessThan(
 			depsScript.indexOf("build-deps.sh --no-promote"),
 		);
-		const planNames = mainPlan.steps.map((step) => step.name);
+		const planNames = mainPlan.steps.map((step: Step) => step.name);
 		expect(planNames.indexOf("Check current local deps image")).toBe(
 			planNames.indexOf("Compute deps key") + 1,
 		);
@@ -116,7 +120,9 @@ describe("CI deps image push scope", () => {
 			"Verify deps image under job mount",
 			"Promote verified deps image",
 		]) {
-			const step = mainPlan.steps.find((candidate) => candidate.name === name);
+			const step = mainPlan.steps.find(
+				(candidate: Step) => candidate.name === name,
+			);
 			expect(step.if).toContain("steps.deps-current.outputs.current != 'true'");
 		}
 	});
@@ -135,9 +141,9 @@ describe("CI deps image push scope", () => {
 	});
 
 	it("logs in to GHCR read-only before an image lane runs", () => {
-		const names = bucket.steps.map((step) => step.name);
+		const names = bucket.steps.map((step: Step) => step.name);
 		const login = bucket.steps.find(
-			(step) => step.name === "Log in to GHCR for image lanes",
+			(step: Step) => step.name === "Log in to GHCR for image lanes",
 		);
 		expect(login.if).toBe("inputs.docker");
 		expect(bucket.env.GHCR_TOKEN).toBe("${{ github.token }}");
@@ -158,9 +164,7 @@ describe("CI deps image push scope", () => {
 		expect(publisher.on.workflow_dispatch).toBeNull();
 		const job = publisher.jobs.publish;
 		const jobRelay = publisher.jobs["relay-publish"];
-		// Per job, so the worker image build is never cancelled with it. Keyed by
-		// the CI run's conclusion (finding 113): a skipped completion must not
-		// cancel a publish a green run started.
+
 		expect(publisher.concurrency).toBeUndefined();
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
 		expect(job.concurrency.group).toContain("ci-deps-publish-");
@@ -174,8 +178,7 @@ describe("CI deps image push scope", () => {
 			"cancel-in-progress": false,
 		});
 		expect(job["timeout-minutes"]).toBe(40);
-		// PR validation follows the chosen fleet or hosted runner; the publisher
-		// alone promotes the box's image after a green main run.
+
 		expect(bucket["runs-on"]).toBe(relayRunsOn("relay-lane"));
 		expect(lanesJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).toBe(relayRunsOn("relay-publish"));
@@ -211,8 +214,6 @@ describe("CI deps image push scope", () => {
 	});
 
 	it("publishes the worker image after a finished main run when GHCR lacks it", () => {
-		// Finding 113: a dropped main push's image change is built by no later
-		// push, and release jobs on ARC pull the worker from GHCR.
 		const job = publisher.jobs["runner-image"];
 		const jobRelay = publisher.jobs["relay-runner-image"];
 		expect(publisherCondition(jobRelay.if, "success")).toBe(true);
@@ -232,7 +233,7 @@ describe("CI deps image push scope", () => {
 			"github.event.workflow_run.head_sha",
 		);
 		const named = (name: string) =>
-			job.steps.find((step: { name?: string }) => step.name === name);
+			job.steps.find((step: Step) => step.name === name);
 		expect(named("Ask GHCR for this commit's worker image").run).toBe(
 			"node --no-warnings scripts/ci/ensure-ci-worker-image.mts --published-status",
 		);
@@ -240,17 +241,16 @@ describe("CI deps image push scope", () => {
 			"Build the worker image from this commit and publish it",
 		);
 		expect(build.if).toBe("steps.status.outputs.ghcr != 'true'");
-		// Never publish an image a pull request left under this tag on the box:
-		// force the untag, and stop if the tag survives.
+
 		expect(build.run).toContain('docker image rm -f "$tag"');
 		expect(build.run.indexOf("docker image rm -f")).toBeLessThan(
 			build.run.indexOf("ensure-ci-worker-image.mts"),
 		);
 		expect(build.run).toContain("Worker image tag still present");
-		// 15 of the job's 20 minutes build; the push and the GHCR check get the rest.
+
 		expect(build.env.HOBO_CI_WORKER_BUILD_BUDGET_SEC).toBe("900");
 		expect(publisher.jobs["runner-image"]["timeout-minutes"]).toBe(20);
-		// The deps build waits, so it pulls the image instead of racing build.sh.
+
 		expect(publisher.jobs.publish.needs).toEqual([
 			"relay-publish",
 			"runner-image",
@@ -297,19 +297,21 @@ describe("exact deps layer matches", () => {
 	it("skips install on a matching deps layer in every test job", () => {
 		expect(
 			mainGate.steps.filter(
-				(step) => step.uses === "$/.github/actions/deps-layer",
+				(step: Step) => step.uses === "$/.github/actions/deps-layer",
 			),
 		).toHaveLength(1);
 		for (const steps of [bucket.steps, depsLayerAction.runs.steps]) {
-			const payload = steps.find((step) => step.name === "Link deps layer");
+			const payload = steps.find(
+				(step: Step) => step.name === "Link deps layer",
+			);
 			const report = steps.find(
-				(step) => step.name === "Check deps layer match",
+				(step: Step) => step.name === "Check deps layer match",
 			);
 			const links = steps.find(
-				(step) => step.name === "Verify deps layer sibling links",
+				(step: Step) => step.name === "Verify deps layer sibling links",
 			);
 			const install = steps.find(
-				(step) => step.name === "Install dependencies",
+				(step: Step) => step.name === "Install dependencies",
 			);
 			expect(payload.run).toBe(
 				"node --experimental-strip-types scripts/ci/deps-layer.mts link",
@@ -330,7 +332,7 @@ describe("exact deps layer matches", () => {
 	it("keeps the daily scheduled Main gate as the install verifier", () => {
 		expect(workflow.on.schedule).toEqual([{ cron: "17 3 * * *" }]);
 		const depsLayer = mainGate.steps.find(
-			(step) => step.uses === "$/.github/actions/deps-layer",
+			(step: Step) => step.uses === "$/.github/actions/deps-layer",
 		);
 		expect(depsLayer.with["force-install"]).toBe(
 			"${{ github.event_name == 'schedule' }}",

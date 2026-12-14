@@ -11,7 +11,7 @@
 (declare-const start Int)
 (define-fun cycle () Int 86400)
 (declare-const duration Int)
-(assert (and (>= a 0) (>= b a) (>= c 0) (>= d c) (<= previous alternative)
+(assert (and (>= b a) (>= d c) (<= previous alternative)
  (>= discount 0) (<= discount 1) (>= at start) (> cycle 0) (>= duration 1)
  (<= duration cycle)))
 (define-fun offpeak ((t Int)) Bool (< (mod (- t start) cycle) duration))
