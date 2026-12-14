@@ -9,9 +9,10 @@ interface Props {
 	title: string;
 	description: string;
 	landing?: boolean;
+	localFont?: boolean;
 }
 
-const { title, description, landing } = Astro.props;
+const { title, description, landing, localFont } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -30,7 +31,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 			href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.svg`}
 		/>
 		<meta name="generator" content={Astro.generator} />
-		{landing ? <link rel="preload" href={chewy} as="font" type="font/woff2" crossorigin /> : (
+		{landing || localFont ? <link rel="preload" href={chewy} as="font" type="font/woff2" crossorigin /> : (
 			<>
 				<link rel="preconnect" href="https://fonts.googleapis.com" />
 				<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,7 +49,14 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 		<meta name="color-scheme" content="light dark" />
 		<script is:inline>
 			(() => {
-				const stored = localStorage.getItem("hobo-theme");
+				const readTheme = () => {
+					try {
+						return localStorage.getItem("hobo-theme");
+					} catch {
+						return null;
+					}
+				};
+				const stored = readTheme();
 				const theme =
 					stored === "light" || stored === "dark"
 						? stored
@@ -78,8 +86,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 				const root = document.documentElement;
 				const next = root.dataset.theme === "dark" ? "light" : "dark";
 				root.dataset.theme = next;
-				localStorage.setItem("hobo-theme", next);
 				syncPressed();
+				try {
+					localStorage.setItem("hobo-theme", next);
+				} catch {
+					return;
+				}
 			});
 			for (const [btn, target] of [
 				[".nav-toggle", ".site-nav"],
