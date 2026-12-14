@@ -636,3 +636,11 @@ the executable value equals the reference value and is no greater than
 the same prefix applied to a more expensive funding choice. The budget
 test uses the final adjusted amount. The empty adjustment sequence uses
 the initialized amount directly.
+
+FundingMap.smt2 checks an arbitrary wallet update at both the destination
+and a separately chosen key. The copied frontier supplies zero purchases.
+Each update retains a receipt at its recorded price and preserves the
+bounds for both previously scanned competitors and the current extension.
+Once funded, subsequent nonnegative rewards keep every deficit zero and
+subsequent payments cannot improve the bound. The proof applies to
+completed enumeration. The work limit can still return incomplete.

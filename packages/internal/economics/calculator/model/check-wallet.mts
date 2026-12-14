@@ -582,3 +582,35 @@ for (const code of [46, 48, 57]) strictEqual(keys(code), "sat\nsat\nunsat");
 console.log(
 	"Deficit vector key equality reflects component equality for arbitrary asset counts",
 );
+const update = purchase
+	.split("\n")
+	.find((line) => line.startsWith("(define-fun replaceWallet "));
+ok(update);
+const dictionary = read("FundingMap.smt2").replace("; replace", update);
+const mapProof = (body: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:40"], {
+		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
+		encoding: "utf8",
+	}).trim();
+strictEqual(
+	mapProof(dictionary),
+	`${expected}sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat`,
+);
+for (const [from, to] of [
+	["(store prices target cost)", "(store prices probe cost)"],
+	["(store receipts target incomingReceipt)", "receipts"],
+	["(store old target true)", "old"],
+	["(and queued replaceWallet)", "queued"],
+	["(and queued (not finished))", "queued"],
+	["(>= laterCash cash)", "true"],
+] as const)
+	strictEqual(
+		mapProof(dictionary.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Funding frontier preserves arbitrary competing receipts and funded-prefix pruning",
+);
