@@ -1410,7 +1410,7 @@ table.compare .no {
 	grid-template-columns: 236px minmax(0, 1fr);
 	gap: clamp(1.5rem, 4vw, 3.5rem);
 	align-items: start;
-	padding: 2rem 0 4rem;
+	padding-block: 2rem 4rem;
 }
 
 .docs.docs-no-rail {
