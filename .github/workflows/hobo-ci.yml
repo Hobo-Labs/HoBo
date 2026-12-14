@@ -354,12 +354,12 @@ jobs:
       - name: Reuse the mounted dependency layer
         if: runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
-      - name: Restore hosted pnpm store
+      - name: Select lint tools from the workspace lock
         if: runner.environment == 'github-hosted'
-        uses: $/.github/actions/pnpm-store
-      - name: Install dependencies
+        run: node --no-warnings scripts/ci/lint-tools.mts
+      - name: Install frozen lint tools at the workspace root
         if: runner.environment == 'github-hosted'
-        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
+        run: pnpm --ignore-workspace --dir .tmp/lint-tools install --frozen-lockfile --ignore-scripts --prefer-offline --modules-dir ../../node_modules
       - name: Lint cache (Biome and anti-slop)
         id: lint-cache
         continue-on-error: true

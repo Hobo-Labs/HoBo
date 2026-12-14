@@ -46,6 +46,8 @@ on:
       - "vitest.config.ts"
       - "scripts/ci/vitest-max-workers.mts"
       - ".github/workflows/cloudflare-workerd.yml"
+      - ".github/actions/provider-setup/action.yml"
+      - "scripts/ci/provider-push.mts"
       - "scripts/ci/lanes/cloudflare-workerd.sh"
       - "scripts/ci/lanes/cloudflare-workerd.json"
       - "!packages/internal/providers/cloud/aws-yard/**"
@@ -81,20 +83,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 2
           submodules: recursive
           persist-credentials: false
           clean: false
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Fetch pinned ts-autocode
-        run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-      - uses: $/.github/actions/deps-layer
-        with:
-          pnpm-store: "false"
-      - name: Restore verified Turbo build results
-        uses: $/.github/actions/turbo-cache
-        with:
-          preferred-job: pricing-gate
-          remote-mode: remote:ro
+      - uses: $/.github/actions/provider-setup
+        id: provider
       - name: Run Cloudflare storage and D1 queue in workerd
+        if: steps.provider.outputs.skip != 'true'
         run: bash scripts/ci/lanes/cloudflare-workerd.sh

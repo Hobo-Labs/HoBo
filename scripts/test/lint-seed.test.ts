@@ -12,12 +12,14 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { publishSeed, seedFiles } from "../ci/lint-cache-seed.mts";
+import { lintProject } from "../ci/lint-tools.mts";
 import {
 	type LintEngine,
 	runEngine,
 	workingTreeContentIds,
 } from "../lib/lint-cache.mts";
 import { LINT_SEED_REF, seedLintCache } from "../lib/lint-seed.mts";
+import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 
 const scratch: string[] = [];
 
@@ -41,6 +43,27 @@ it("limits cache publishing credentials to trusted main pushes", () => {
 	);
 	assert.match(publisher, /needs\.relay-lint-cache-seed\.result == 'success'/u);
 	assert.match(publisher, /contents: write/u);
+});
+
+it("selects only locked root lint tools and retains the exact registry records", () => {
+	const source = readFileSync("pnpm-lock.yaml", "utf8");
+	const root = parseLockfile(source);
+	const { manifest, lockfile } = lintProject(source);
+	const seed = parseLockfile(lockfile);
+	const versions = new Map(root.importers.get(".")?.deps);
+	const names = ["@biomejs/biome", "@oxlint/plugins", "oxlint"];
+	const expected = names.map((name) => [name, versions.get(name)]);
+	assert.deepEqual(seed.importers.get(".")?.deps, expected);
+	assert.deepEqual(JSON.parse(manifest), {
+		private: true,
+		devDependencies: Object.fromEntries(expected),
+	});
+	assert.deepEqual(seed.packages, root.packages);
+	assert.deepEqual(seed.snapshots, root.snapshots);
+	assert.throws(
+		() => lintProject(source.replace("      oxlint:", "      absent:")),
+		/oxlint/u,
+	);
 });
 
 after(() => {
