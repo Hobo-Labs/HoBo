@@ -256,7 +256,7 @@ An unregistered function or an unsupported expression fails verification.
 | Cost per outcome | Positive weighted outcomes and a common exact scale |
 
 The parser, compiler, expression translator, solver, runtime bigint operations,
-decimal normalization, control flow and external provider data remain trusted.
+native decimal parsing, general control flow and external provider data remain trusted.
 The engine adapter and native decimal serialization are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
@@ -426,3 +426,19 @@ The proof requires a finite deterministic choice tree with positive safe
 widths and an evaluator that calls the chooser synchronously in order.
 The bigint wrapper orders feasible candidates by cost. Other callers of
 minimize must supply their own strict ordering.
+
+### Decimal representation
+
+The emitted decimal matcher checks the normalization loop, arithmetic
+wrappers and rounding call sites. Normalization.smt2 checks the extracted
+base, modulus, divisor, scale decrement and arithmetic exponents. A nonzero
+coefficient is divided only on an exact multiple, where truncating and
+Euclidean division agree even for negative values. Each iteration decreases
+the nonnegative scale and preserves the rational value. A zero coefficient
+returns immediately at scale zero. At exit a nonzero coefficient has no
+removable trailing zero. Power multiplication uses the identity at exponent
+zero and the successor equation. Alignment therefore pads the shorter
+scale to the longer one. Decimal.smt2 covers the rational operations and
+Rounding.smt2 covers the signed quotient adjustment. These arguments assume
+exact host integer operations, representable scale indexes and standard
+string and bigint conversion.
