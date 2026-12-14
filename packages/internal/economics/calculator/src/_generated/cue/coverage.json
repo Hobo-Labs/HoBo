@@ -1,6 +1,6 @@
 {
-  "supported": 11,
-  "total": 11,
+  "supported": 22,
+  "total": 22,
   "definitions": [
     {
       "name": "Amount",
@@ -66,6 +66,72 @@
       "name": "ComparisonRequest",
       "file": "calculator.cue",
       "line": 48,
+      "supported": true
+    },
+    {
+      "name": "Observation",
+      "file": "calculator.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "MarketFrame",
+      "file": "calculator.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "MarketScenario",
+      "file": "calculator.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "Measurement",
+      "file": "calculator.cue",
+      "line": 71,
+      "supported": true
+    },
+    {
+      "name": "Predicate",
+      "file": "calculator.cue",
+      "line": 80,
+      "supported": true
+    },
+    {
+      "name": "Valuation",
+      "file": "calculator.cue",
+      "line": 85,
+      "supported": true
+    },
+    {
+      "name": "Posting",
+      "file": "calculator.cue",
+      "line": 97,
+      "supported": true
+    },
+    {
+      "name": "CommercialRule",
+      "file": "calculator.cue",
+      "line": 105,
+      "supported": true
+    },
+    {
+      "name": "Decision",
+      "file": "calculator.cue",
+      "line": 116,
+      "supported": true
+    },
+    {
+      "name": "CommercialPlan",
+      "file": "calculator.cue",
+      "line": 120,
+      "supported": true
+    },
+    {
+      "name": "CommercialRequest",
+      "file": "calculator.cue",
+      "line": 128,
       "supported": true
     }
   ]
