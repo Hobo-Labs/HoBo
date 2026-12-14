@@ -486,23 +486,17 @@ overwriting the tag.
 
 ## SDK release artifacts
 
-SDK staging validates the runtime workspace dependency closure before building
-or packing. Runtime grounding and SQLite internal dependencies are transformed
-first and included with their licenses. Every remaining runtime, peer, and
-optional workspace dependency must belong to the SDK publish train; otherwise
-staging stops before producing a tarball.
-`@hobo/runtime-componentize` is in that train because the published CLI depends on it,
-so it is public; `pnpm run ship:gap-closure` accepts it while
-`deploy/release/npm-scope-map.json` gives it a published name.
+The release build selects workspaces from `sdk-package-list.mts`. The distribution
+map defines the nine tarballs and their exports. A workspace without its own npm
+package can contribute code to multiple distributions. Staging rewrites imports
+to a relative path inside the same tarball or a versioned dependency on an earlier
+distribution. The pack workers run with lifecycle scripts disabled and preserve the
+manifest order. The OCI overlay never replaces a private workspace.
 
-Packages stage and pack in up to four isolated workers, with a serial fallback
-when a package declares a pack or prepare lifecycle script. The manifest keeps
-the SDK allowlist order, and the clean-install acceptance verifier still runs
-before the artifacts are accepted.
+The offline verifier supplies EventSource 4 for RivetKit and pins Effect to the
+workspace version for Distilled Cloud's narrower peer range. That override is
+local to the test consumer. npm can report the upstream peer mismatch to users.
 
-Published SDK package manifests use public package names, and staged SDK imports
-are rewritten to match. OCI app staging provides workspace-name links for app
-packages that still use workspace names.
 The clean-install acceptance compares scaffold and codegen files from the
 packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on
 both sides, so the intended scope rewrite is not reported as drift.
@@ -596,7 +590,7 @@ public IaC SDK and requires the mapper to emit one Alchemy
 `Rivet.DurableObject`. The consumer imports core by its published package name and checks
 missing-pricing denial, a supplied model with a held SQLite budget reservation,
 and denial when another reservation exceeds the budget using the staged broker
-and pricing packages. Its allow proof binds the quote digest, as live admission
+and pricing exports of the engine. Its allow proof binds the quote digest, as live admission
 requires. It also checks the reported admission path and provider
 model coverage. Failure removes the
 manifest so a previous or incomplete run cannot

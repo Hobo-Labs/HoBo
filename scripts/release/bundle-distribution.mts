@@ -10,6 +10,7 @@ import {
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
+import { z } from "zod";
 import { packageDirsByName } from "../lib/workspace-packages.mts";
 import { packageName, WORKER_ENTRIES } from "./bundle-workspace-app.mts";
 import { type Distribution, distributions } from "./distributions.mts";
@@ -17,13 +18,27 @@ import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 type Table = Record<string, string>;
 type Export = { types: string; default: string };
-type Package = {
-	name: string;
-	exports: Record<string, (Export & { import?: string }) | string>;
-	bin?: Table;
-	dependencies?: Table;
-	peerDependencies?: Table;
-};
+const exportTarget = z.union([
+	z.string().transform((path) => ({ types: path, default: path })),
+	z
+		.object({
+			types: z.string().optional(),
+			default: z.string().optional(),
+			import: z.string().optional(),
+		})
+		.transform((value) => ({
+			types: value.types,
+			default: value.default ?? value.import,
+		})),
+]);
+const stringTable = z.record(z.string(), z.string());
+const workspaceManifest = z.object({
+	name: z.string(),
+	exports: z.record(z.string(), exportTarget),
+	bin: stringTable.optional(),
+	peerDependencies: stringTable.optional(),
+});
+type Package = z.infer<typeof workspaceManifest>;
 type Origin = { path: string; license: string };
 const hash = (bytes: string | Buffer) =>
 	createHash("sha256").update(bytes).digest("hex");
@@ -54,7 +69,9 @@ export function bundleDistributions(
 		if (!manifests.has(name))
 			manifests.set(
 				name,
-				JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")),
+				workspaceManifest.parse(
+					JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")),
+				),
 			);
 		const pkg = manifests.get(name);
 		if (!pkg || pkg.name !== name)
@@ -92,12 +109,7 @@ export function bundleDistributions(
 			const sub = "." + spec.slice(owner.length);
 			const entry = pkg.exports?.[sub];
 			if (!entry) throw new Error("Missing workspace export " + spec);
-			const target =
-				typeof entry === "string"
-					? entry
-					: types
-						? entry.types
-						: (entry.default ?? entry.import);
+			const target = types ? entry.types : entry.default;
 			if (!target) throw new Error("Missing workspace target " + spec);
 			return { owner, path: join(dir, target) };
 		}

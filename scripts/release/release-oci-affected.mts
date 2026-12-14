@@ -254,7 +254,6 @@ export type ImageInputs = {
 
 const sdkListPaths = [
 	"scripts/release/sdk-package-list.mts",
-	"scripts/release/distributions.mts",
 	"scripts/ci/sdk-package-list.mts",
 	"scripts/ci/stage-sdk-artifacts.mts",
 ] as const;

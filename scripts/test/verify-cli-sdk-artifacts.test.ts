@@ -279,6 +279,7 @@ test("offline dependency packing never runs package lifecycle scripts", async ()
 			join(source, "package.json"),
 			JSON.stringify({
 				name: "unsafe-lifecycle-fixture",
+				devEngines: { packageManager: { name: "pnpm", onFail: "error" } },
 				version: "1.0.0",
 				scripts: {
 					prepare: "node -e \"throw new Error('lifecycle executed')\"",
@@ -296,6 +297,7 @@ test("offline dependency packing never runs package lifecycle scripts", async ()
 			}),
 		);
 		assert.equal(packed.scripts, undefined);
+		assert.equal(packed.devEngines, undefined);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

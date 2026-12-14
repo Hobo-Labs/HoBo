@@ -319,6 +319,7 @@ export async function packOfflineDependency(
 		JSON.parse(await readFile(join(source, "package.json"), "utf8")),
 	);
 	delete manifest.scripts;
+	delete manifest.devEngines;
 	await writeFile(join(source, "package.json"), JSON.stringify(manifest));
 	const userConfig = join(dir, "user.npmrc");
 	const globalConfig = join(dir, "global.npmrc");
@@ -627,6 +628,7 @@ export async function verifyCliSdkArtifacts(
 					"@types/react@19.2.2",
 					"@types/node@24.19.5",
 					"eventsource@4.1.1",
+					"vitest@5.1.2",
 					`@bufbuild/protobuf@${protobufRange}`,
 				],
 				{

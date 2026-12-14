@@ -52,7 +52,7 @@ const sdk = await import(["@hobo-labs", "sdk"].join("/"));
 const primitives = await import(["@hobo-labs", "sdk", "primitives"].join("/"));
 assert.equal(primitives.bindle, sdk.bindle);
 for (const key of ["bindle", "camp", "junction", "station", "yard"])
-	assert.equal(typeof primitives[key], "function", key);
+	assert.ok(primitives[key] instanceof Function, key);
 for (const adapter of ["hono", "wasp", "convex"])
 	await import(["@hobo-labs", "sdk", "adapters", adapter].join("/"));
 const { reactEntrypoint } = await import(
