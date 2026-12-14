@@ -588,3 +588,19 @@ Normalization.smt2 checks the sign multiplier, decimal split and padding
 using the emitted constants, and the successor equation for extending a
 fraction by a digit. Native bigint conversion of digit strings and string
 slicing retain their standard ECMAScript meanings.
+
+### Purchase witnesses
+
+Purchase.smt2 checks the purchase loop at an arbitrary legal count.
+The next stage becomes active at its inclusive threshold. Each advance
+shortens the remaining stage list. The cumulative payment uses the
+compiled discount scale and adds a nonnegative amount no larger than
+the undiscounted price. The two work checks stop at the first overrun.
+
+The retained cost must equal the receipt total of the retained history.
+For any asset, its residual need must match the competing extension's
+need. The step starts with a cheaper or equal representative of the
+prior deficit vector and permits either a fresh entry or a competing
+entry in the next frontier. When purchases stop at coverage, nonnegative
+later payments cannot improve that prefix. These properties use a common
+active schedule for wallets evaluated at the same purchase count.
