@@ -94,6 +94,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
+  The PR coordinator uses the same native Node as range materialization to
+  plan before tool setup. A split plan checks runner binding and delegates
+  tool setup to the workers. Local PRs, retries and every matrix worker keep
+  full preflight. Merge groups preflight before checking runtime-bound receipts.
+  The evidence job loads preflight and its pinned sjq installer from the sparse
+  checkout of the tested merge so it can avoid a second repository download.
   The planner still groups lanes for callers that use bucket jobs.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,

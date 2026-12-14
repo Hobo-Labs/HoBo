@@ -115,8 +115,9 @@ jobs:
           fi
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
+        if: github.event_name != 'pull_request'
         with:
-          tools: ${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}
+          tools: betterleaks
           install-toolchain: "false"
       - name: Verify PR coverage before restoring dependencies
         id: scope
@@ -132,6 +133,17 @@ jobs:
         id: distribute
         if: github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
         run: node --no-warnings scripts/ci/workflow.mts distribute
+      - name: Check the planning runner binding
+        if: github.event_name == 'pull_request' && steps.distribute.outputs.groups != '' && runner.environment == 'self-hosted'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/runner-binding.sh
+      - uses: $/.github/actions/ci-runner-preflight
+        if: github.event_name == 'pull_request' && steps.distribute.outputs.groups == ''
+        with:
+          tools: all
+          install-toolchain: "false"
       - name: Reconstruct the plan before installing packages
         if: github.job == 'validate-parts'
         run: node --no-warnings scripts/ci/workflow.mts plan-part
@@ -308,8 +320,7 @@ jobs:
             scripts
             packages/internal/providers/ci/gh-actions
           persist-credentials: false
-      - uses: $/.github/actions/install-sjq
-      - uses: $/.github/actions/ci-runner-preflight
+      - uses: ./.github/actions/ci-runner-preflight
         with:
           install-toolchain: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
