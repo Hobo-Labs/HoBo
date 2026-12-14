@@ -240,3 +240,94 @@ it("agrees with the incident visibility model across scope, sequence, health and
 	}
 	expect(observed).toBe(2);
 });
+
+it("does not report a healthy or fixed workload from stale or conflicting evidence", () => {
+	const current = { ...release(1, "one", patched), at: 8 };
+	const status = (...events: OperationalFact[]) =>
+		projectOperations(scope, grant, [current, ...events], 16).services.find(
+			(s) => s.id === "web",
+		);
+	const prior = { ...probe(2, "web", true), at: 7 };
+	const bad = { ...probe(2, "web", false), at: 12 };
+	expect(status(prior)?.health).toBe("unknown");
+	expect(status(bad, { ...probe(3, "web", true), at: 10 })?.health).toBe(
+		"failed",
+	);
+	expect(status(bad, { ...probe(3, "web", true), at: 12 })?.health).not.toBe(
+		"healthy",
+	);
+	const notice = {
+		...scope,
+		kind: "notice" as const,
+		at: 12,
+		seq: 3,
+		notice: {
+			advisory: "incident",
+			verified: true,
+			affected: [patched],
+			fixed: [],
+		},
+	};
+	const late = {
+		...notice,
+		seq: 4,
+		at: 10,
+		notice: { ...notice.notice, affected: [], fixed: [patched] },
+	};
+	const ok = { ...probe(2, "web", true), at: 11 };
+	expect(status(ok, notice, late)?.notices[0]?.status).toBe("affected");
+	expect(
+		status(ok, notice, {
+			...late,
+			at: 13,
+			notice: { ...late.notice, verified: false },
+		})?.notices[0]?.status,
+	).toBe("affected");
+	expect(() => status(release(2, "one", patched))).toThrow(/revision/);
+	expect(
+		projectOperations(
+			scope,
+			grant,
+			[current, release(4, "two", patched)],
+			16,
+			3,
+		).partial,
+	).toBe(true);
+	if (current.kind !== "release") throw new Error("Missing release");
+	for (const node of current.release.topology.nodes)
+		node.lifecycle = "destroyed";
+	expect(status(ok)?.health).toBe("unknown");
+});
+
+it("keeps delivery results visible after cursor resume and returns independent event values", async () => {
+	const receipt = Promise.withResolvers<void>();
+	const stream = new IncidentStream(scope, {
+		async send() {
+			await receipt.promise;
+			return { status: "rejected", code: "capacity" };
+		},
+	});
+	const entry = {
+		...scope,
+		revision: "one",
+		service: "web",
+		request: "private",
+		status: 500,
+		durationMs: 5,
+		at: 40,
+	};
+	await stream.append({ ...entry, ordinal: 1 });
+	await stream.append({ ...entry, ordinal: 2 });
+	const pending = stream.append({ ...entry, ordinal: 3 });
+	const before = stream.read(grant, 0, "one");
+	expect(before.alerts[0]?.status).toBe("pending");
+	const first = before.events[0];
+	if (!first) throw new Error("Expected event");
+	first.status = 200;
+	expect(stream.read(grant, 0, "one").failures).toBe(3);
+	receipt.resolve();
+	await pending;
+	const resumed = stream.read(grant, before.cursor, "one");
+	expect(resumed.events).toEqual([]);
+	expect(resumed.alerts[0]?.status).toBe("failed");
+});

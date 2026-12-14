@@ -98,6 +98,8 @@ export function projectOperations(
 	}
 	const rows = [...facts.values()].sort((a, b) => a.seq - b.seq);
 	let release: Release | undefined;
+	let releasedAt = 0;
+	const revisionIds = new Set<string>();
 	let readable = true;
 	const probes = new Map<string, Probe & { at: number }>();
 	const feed = new Map<string, Notice & { at: number }>();
@@ -134,6 +136,10 @@ export function projectOperations(
 		}
 		if (event.kind === "release") {
 			release = event.release;
+			if (revisionIds.has(release.revision))
+				throw new Error("Ambiguous revision history");
+			revisionIds.add(release.revision);
+			releasedAt = event.at;
 			if (
 				release.deployment.deploymentId !== release.topology.deploymentId ||
 				release.deployment.bindleHash !== release.topology.bindleHash
@@ -147,17 +153,55 @@ export function projectOperations(
 			probes.clear();
 			track(event.at);
 		} else if (event.kind === "probe") {
-			if (event.probe.revision === release?.revision)
-				probes.set(event.probe.node, { ...event.probe, at: event.at });
+			const { probe } = event;
+			if (
+				probe.revision !== release?.revision ||
+				!fresh(releasedAt, event.at, Number.MAX_SAFE_INTEGER)
+			)
+				continue;
+			const previous = probes.get(probe.node);
+			if (previous && previous.at > event.at) continue;
+			const conflict =
+				previous?.at === event.at &&
+				(!previous.verified || previous.healthy !== probe.healthy);
+			probes.set(probe.node, {
+				...probe,
+				verified: probe.verified && !conflict,
+				at: event.at,
+			});
 		} else {
 			const key = name(event.notice.advisory);
-
-			feed.set(key, { ...event.notice, at: event.at });
+			const previous = feed.get(key);
+			if (
+				previous?.verified &&
+				(!event.notice.verified || event.at < previous.at)
+			)
+				continue;
+			const conflict =
+				previous?.at === event.at &&
+				previous.verified &&
+				(JSON.stringify(previous.fixed) !==
+					JSON.stringify(event.notice.fixed) ||
+					JSON.stringify(previous.affected) !==
+						JSON.stringify(event.notice.affected));
+			if (conflict) {
+				feed.set(key, {
+					advisory: key,
+					at: event.at,
+					verified: true,
+					affected: [
+						...new Set([...previous.affected, ...event.notice.affected]),
+					],
+					fixed: [],
+				});
+			} else feed.set(key, { ...event.notice, at: event.at });
 			track(event.at);
 		}
 	}
 	const seq = rows.at(-1)?.seq ?? 0;
-	const gap = rows.some((r, i) => r.seq !== i + 1);
+	const gap =
+		rows.some((r, i) => r.seq !== i + 1) ||
+		(through !== Number.MAX_SAFE_INTEGER && seq !== through);
 	const partial = !release || !readable || gap;
 	const active = release;
 	const inventory = active?.services ?? [];
@@ -178,7 +222,15 @@ export function projectOperations(
 		const verified =
 			!partial &&
 			active?.deployment.status === "deployed" &&
-			topology?.nodes.some((n) => n.id === id && n.kind === "resource") &&
+			topology?.nodes.some((n) => {
+				if (n.id !== id || n.kind !== "resource") return false;
+				const state = active.deployment.resources[n.label];
+				if (state !== undefined && state !== "provisioned") return false;
+				return (
+					n.lifecycle === "provisioned" ||
+					(n.lifecycle === undefined && !id.startsWith("resource:"))
+				);
+			}) &&
 			probe?.verified &&
 			fresh(probe.at, now, 60_000);
 		const health = !verified
@@ -380,13 +432,16 @@ export class IncidentStream {
 				gaps.push({ from: expected, to: row.ordinal - 1 });
 			expected = row.ordinal + 1;
 		}
-		const events = rows.filter(
+		const matching = this.events.filter(
 			(row) =>
 				row.revision === revision && (!service || row.service === service),
 		);
+		const events = matching
+			.filter((r) => r.ordinal > after)
+			.map((r) => ({ ...r }));
 		const alerts = [
 			...new Map(
-				events.map((row) => {
+				matching.map((row) => {
 					const key = JSON.stringify([
 						row.revision,
 						row.service,

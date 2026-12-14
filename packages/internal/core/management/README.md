@@ -158,3 +158,48 @@ supply the identities. `node model/check-incidents.mts` checks a success witness
 three unsatisfiable claims covering freshness and scope, retention and
 monotone ordinals, and cursor gaps. Seven changes to the model must each produce a counterexample. The API must authenticate every read,
 including exports. No probe, notification or refresh authorizes a deployment.
+
+## Read a project from a durable Yard
+
+Pass `readYardProject` from `@hobo/management/operations` the authenticated
+project scope, a current grant callback, a Yard event store, observations,
+an incident stream bound to that scope and server time in milliseconds. Resolve
+the tenant, environment, permitted deployment IDs and service labels from
+the server's verified inventory. Never use URL parameters to establish a grant.
+
+For each release retain the expected bindle hash and the deployment stream
+version at observation. Use the topology's `resource:<name>` IDs for services
+and probe targets. The reader folds the event prefix through that version with
+the same deployment and topology projections as the gateway. A missing stream,
+foreign record, sequence gap, mismatched bindle or incomplete resource set makes
+the view partial. A newer head invalidates current health until the inventory
+is refreshed. The reader rechecks access before returning any results.
+
+A control API session reader can use this directly.
+
+```ts
+const projects = async (request, project) => {
+  const source = await authorizedYard(request, project)
+  return source && readYardProject(source)
+}
+```
+
+The caller owns the store lifetime. Supply an immutable bounded history per
+request. At most 100,000 observations, journal rows and cumulative fold steps
+are accepted per read. Exceeding any limit fails closed.
+
+Run `z3 model/yard-checkpoint.smt2` for two satisfiable states (current
+and stale) followed by five unsatisfiable counterexample queries. These
+cover scope and revocation, evidence requirements, head equality, bounded
+work and cursor progress. The model assumes an authoritative grant callback
+and immutable stream prefixes. The test exercises all 512 combinations of
+nine independent guards in the executable reader and checks durable SQLite
+restart separately.
+
+Do not reuse a revision ID across two releases. Replay requires the entire
+sequence up to the requested cut. A probe older than its release or the
+last accepted observation cannot turn a service green. Conflicting probe
+results at one time require a new reading. A Yard resource must have a
+provisioned lifecycle. A delayed or unsigned notice cannot supersede a
+newer signed one. Cursor resume returns only new request samples and the
+current delivery state for alerts in the retained window.
