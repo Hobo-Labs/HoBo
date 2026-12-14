@@ -5,6 +5,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { z } from "zod";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 
@@ -270,6 +271,131 @@ test("registry closes an archive response when packing fails", async () => {
 		await assert.rejects(fetch(`${server.url}tar/fixture@1.0.0`));
 	} finally {
 		await server.close();
+	}
+});
+
+test("prepares only required, unambiguous runtime dependencies once and shares the result", async () => {
+	const entry = (name: string, version = "1.0.0") => ({
+		manifest: { name, version },
+		root: name,
+	});
+	const a = entry("a"),
+		b = entry("b");
+	const index: Parameters<typeof registry>[0] = new Map();
+	index.set(
+		"a",
+		new Map([
+			[
+				"1.0.0",
+				{
+					...a,
+					manifest: {
+						...a.manifest,
+						dependencies: { b: "*", optional: "*", multiple: "*" },
+						optionalDependencies: { optional: "*" },
+					},
+				},
+			],
+		]),
+	);
+	index.set(
+		"b",
+		new Map([
+			[
+				"1.0.0",
+				{ ...b, manifest: { ...b.manifest, dependencies: { a: "*" } } },
+			],
+		]),
+	);
+	index.set("optional", new Map([["1.0.0", entry("optional")]]));
+	index.set(
+		"multiple",
+		new Map([
+			["1.0.0", entry("multiple")],
+			["2.0.0", entry("multiple", "2.0.0")],
+		]),
+	);
+	const calls: string[] = [];
+	const server = await registry(
+		index,
+		"/unused",
+		"/unused",
+		async (root) => {
+			calls.push(root);
+			return Buffer.from(root);
+		},
+		["a", "a"],
+	);
+	try {
+		assert.deepEqual(calls, ["a", "b"]);
+		const response = await fetch(`${server.url}tar/b@1.0.0`);
+		assert.equal(await response.text(), "b");
+		assert.deepEqual(calls, ["a", "b"]);
+	} finally {
+		await server.close();
+	}
+});
+
+test("offline registry maps simultaneous versions to the same bytes as isolated npm packs", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hobo-batch-"));
+	const cache = join(root, "cache");
+	try {
+		await mkdir(cache);
+		const name = "@test/fixture";
+		const versions = new Map<
+			string,
+			{ root: string; manifest: { name: string; version: string } }
+		>();
+		for (const version of ["1.0.0", "2.0.0"]) {
+			const source = join(root, version);
+			await mkdir(source);
+			const manifest = { name, version };
+			await writeFile(join(source, "package.json"), JSON.stringify(manifest));
+			await writeFile(join(source, ".env.local"), "excluded");
+			await writeFile(join(source, "index.js"), version);
+			versions.set(version, { root: source, manifest });
+		}
+		const server = await registry(new Map([[name, versions]]), root, cache);
+		try {
+			const response = await fetch(server.url + encodeURIComponent(name));
+			assert.equal(response.status, 200);
+			const metadata = z
+				.object({
+					versions: z.record(
+						z.string(),
+						z.object({
+							dist: z.object({ integrity: z.string(), tarball: z.string() }),
+						}),
+					),
+				})
+				.parse(await response.json());
+			for (const [version, item] of versions) {
+				const dist = metadata.versions[version]?.dist;
+				assert.ok(dist);
+				const bytes = Buffer.from(
+					await (await fetch(dist.tarball)).arrayBuffer(),
+				);
+				assert.deepEqual(
+					bytes,
+					await packOfflineDependency(item.root, root, cache),
+				);
+				assert.equal(
+					dist.integrity,
+					`sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+				);
+				assert.doesNotMatch(
+					execFileSync("tar", ["-tzf", "-"], {
+						input: bytes,
+						encoding: "utf8",
+					}),
+					/[.]env/,
+				);
+			}
+		} finally {
+			await server.close();
+		}
+	} finally {
+		await rm(root, { recursive: true, force: true });
 	}
 });
 
@@ -581,7 +707,7 @@ const user = value("--userconfig");
 const global = value("--globalconfig");
 if (!user || !global || user === global || fs.readFileSync(user, "utf8") !== "" || fs.readFileSync(global, "utf8") !== "" || !args.includes("--offline")) process.exit(32);
 fs.writeFileSync(path.join(value("--pack-destination"), "fixture.tgz"), "archive");
-process.stdout.write(JSON.stringify([{ filename: "fixture.tgz" }]));
+process.stdout.write(JSON.stringify([{ id:"fixture@1.0.0",filename: "fixture.tgz" }]));
 `,
 		);
 		await chmod(fakeNpm, 0o755);
