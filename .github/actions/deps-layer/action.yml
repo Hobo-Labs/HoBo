@@ -55,6 +55,8 @@ runs:
         fi
     - name: Link deps layer
       if: inputs.mode == 'lane'
+      env:
+        HOBO_CI_DEPS_EXPECTED_KEY: ${{ inputs.expected-key }}
       shell: bash
       run: node --experimental-strip-types scripts/ci/deps-layer.mts link
     - name: Check deps layer match
@@ -68,7 +70,8 @@ runs:
       if: inputs.mode == 'lane' && steps.deps-layer.outputs.match == 'true'
       shell: bash
       run: node scripts/dev/ensure-ts-autocode-links.mts
-    - if: inputs.pnpm-store == 'true' && inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
+    - id: store
+      if: inputs.pnpm-store == 'true' && inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
       uses: $/.github/actions/pnpm-store
       with:
         cold-self-hosted-cache: ${{ inputs.cold-self-hosted-cache }}
@@ -77,3 +80,26 @@ runs:
       if: inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
       shell: bash
       run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+
+    - name: Stage complete small packages from the main install
+      id: stage
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.store.outputs.stage-store != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        SOURCE_STORE: ${{ steps.store.outputs.stage-store }}
+      run: |
+        node --input-type=module <<'NODE'
+        import { compactPnpmStore } from "./scripts/ci/prewarm-runner-store.mts";
+        import { join } from "node:path";
+        const count = compactPnpmStore(process.env.SOURCE_STORE, join(process.env.RUNNER_TEMP, "hobo-pnpm"));
+        if (!count) throw new Error("Empty compact seed");
+        console.log(`Staged ${count} packages from the frozen main install`);
+        NODE
+    - name: Seed the runner cache from main
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.stage.outcome == 'success'
+      continue-on-error: true
+      uses: $/.github/actions/pnpm-store
+      with:
+        mode: save
+        compact: "true"

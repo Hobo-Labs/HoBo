@@ -24,6 +24,10 @@ inputs:
     description: Allow an Actions cache restore when no shared store is mounted
     required: false
     default: "false"
+outputs:
+  stage-store:
+    description: Isolated cold main store to compact after a successful frozen install
+    value: ${{ steps.cold.outputs.store }}
 runs:
   using: composite
   steps:
@@ -72,7 +76,12 @@ runs:
           echo "use-cache=false" >> "$GITHUB_OUTPUT"
           echo "pnpm store is the node's shared store (${HOBO_CI_PNPM_STORE_DIR}); skipping actions/cache"
         elif [ "${RUNNER_ENVIRONMENT}" != "github-hosted" ]; then
-          if [ "${COMPACT:-false}" = "true" ]; then
+          if [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] &&
+            [ "${GITHUB_WORKFLOW:-}" = "HoBo CI Fabric" ] && [ "$CACHE_MODE" = restore ] &&
+            [ "${COLD_SELF_HOSTED_CACHE}" != true ] && [ -z "${npm_config_store_dir:-}" ]; then
+            echo "stage=true" >> "$GITHUB_OUTPUT"
+            echo "compact=true" >> "$GITHUB_OUTPUT"
+          elif [ "${COMPACT:-false}" = "true" ]; then
             echo "compact=true" >> "$GITHUB_OUTPUT"
           fi
           if [ "${COLD_SELF_HOSTED_CACHE}" = "true" ] && [ "${CACHE_MODE}" = "restore" ]; then
@@ -102,6 +111,16 @@ runs:
         lookup-only: ${{ inputs.mode == 'prewarm' }}
         path: ${{ runner.temp }}/hobo-pnpm
         key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+    - name: Isolate the main install on a compact miss
+      id: cold
+      if: steps.store.outputs.stage == 'true' && steps.small.outcome == 'success' && steps.small.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -e "$RUNNER_TEMP/hobo-pnpm" || -L "$RUNNER_TEMP/hobo-pnpm" ]]; then exit 0; fi
+        store="$(mktemp -d "$RUNNER_TEMP/main-pnpm-XXXXXXXX")"
+        echo "npm_config_store_dir=$store" >> "$GITHUB_ENV"
+        echo "store=$store" >> "$GITHUB_OUTPUT"
     - name: Select exact pnpm store hit
       if: steps.small.outputs.cache-hit == 'true' && inputs.mode == 'restore'
       shell: bash
