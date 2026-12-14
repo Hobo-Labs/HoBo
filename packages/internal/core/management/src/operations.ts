@@ -1,3 +1,4 @@
+export * from "./operations/domains.js";
 export {
 	assessHost,
 	HostController,
