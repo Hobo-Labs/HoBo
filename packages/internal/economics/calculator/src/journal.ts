@@ -9,6 +9,7 @@ import type {
 import {
 	addDecimal as add,
 	compareDecimal as cmp,
+	convertedCash,
 	type Decimal,
 	divideDecimal,
 	formatDecimal as fmt,
@@ -20,6 +21,7 @@ import {
 	DECIMAL_ZERO as zero,
 } from "./decimal.js";
 import { accrue, active, amounts } from "./funding.js";
+import { rebateDue, validAt } from "./kernel.js";
 import { bounded, quantize } from "./measurement.js";
 import { amount, incrementalRate } from "./rates.js";
 
@@ -33,7 +35,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 	const lots = (plan.balances ?? []).map((grant) => ({
 		account: grant.asset,
 		starts: grant.starts ?? 0,
-		expires: grant.expires ?? Infinity,
+		expires: grant.expires ?? Number.MAX_SAFE_INTEGER,
 		remaining: amount(grant.amount),
 	}));
 	if (lots.some((lot) => lot.expires <= lot.starts))
@@ -63,7 +65,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 	function balances() {
 		const assets = new Map<string, Decimal>();
 		for (const lot of lots)
-			if (lot.starts <= at && at < lot.expires)
+			if (validAt(BigInt(at), BigInt(lot.starts), BigInt(lot.expires)))
 				accrue(assets, lot.account, lot.remaining);
 		return assets;
 	}
@@ -110,6 +112,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 
 	function value(spec: Valuation) {
 		let result = read(spec.quantity);
+		let delta = 0n;
 		if (spec.tariff !== undefined) {
 			const rate = tariffs.get(spec.tariff);
 			if (!rate || rate.adjustments?.length)
@@ -128,6 +131,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 				},
 				result,
 			);
+			delta = result.coefficient;
 		} else if (spec.baseline !== undefined)
 			throw new RangeError("baseline requires a tariff");
 		if (spec.price !== undefined)
@@ -148,12 +152,17 @@ export function journal(plan: CommercialPlan, currency: string) {
 				throw new RangeError("inverted valuation limits");
 			result = min(result, hi);
 		}
-		return quantize(result, spec);
+		return { amount: quantize(result, spec), delta };
 	}
 
 	function post(rule: string, posting: Posting) {
-		const { account, kind, exchange, lifetime } = posting;
-		const quantity = value(posting.value);
+		const { account, exchange, lifetime } = posting;
+		const assessed = value(posting.value);
+		const reverse =
+			posting.kind === "charge" &&
+			rebateDue(assessed.delta, assessed.amount.coefficient);
+		const kind = reverse ? "refund" : posting.kind;
+		const quantity = reverse ? negateDecimal(assessed.amount) : assessed.amount;
 		if (quantity.coefficient < 0n && kind !== "set")
 			throw new RangeError(
 				"negative posting requires an explicit reverse flow",
@@ -172,7 +181,8 @@ export function journal(plan: CommercialPlan, currency: string) {
 			lots.push({
 				account,
 				starts: at,
-				expires: lifetime === undefined ? Infinity : at + lifetime,
+				expires:
+					lifetime === undefined ? Number.MAX_SAFE_INTEGER : at + lifetime,
 				remaining: quantity,
 			});
 		} else if (kind === "debit") {
@@ -180,7 +190,10 @@ export function journal(plan: CommercialPlan, currency: string) {
 			for (const lot of lots.sort((a, b) =>
 				a.expires === b.expires ? 0 : a.expires - b.expires,
 			)) {
-				if (lot.account !== account || lot.starts > at || lot.expires <= at)
+				if (
+					lot.account !== account ||
+					!validAt(BigInt(at), BigInt(lot.starts), BigInt(lot.expires))
+				)
 					continue;
 				const spent = min(lot.remaining, due);
 				lot.remaining = sub(lot.remaining, spent);
@@ -194,9 +207,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 				throw new RangeError("require exchange exactly for foreign currency");
 			const fx = read(exchange ?? "1");
 			if (fx.coefficient <= 0n) throw new RangeError("invalid FX rate");
-			const cash = bounded(
-				mul(kind === "charge" ? quantity : negateDecimal(quantity), fx),
-			);
+			const cash = bounded(convertedCash(quantity, fx, kind));
 			total = bounded(add(total, cash));
 			subtotal = bounded(add(subtotal, cash));
 			accrue(lines, account, cash);

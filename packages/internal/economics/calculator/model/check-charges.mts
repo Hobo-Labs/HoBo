@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import {
 	allocationQuote,
 	type ComparisonRequest,
@@ -12,6 +12,7 @@ import {
 	roundDecimalToMultiple,
 	settle,
 } from "../dist/index.js";
+import { verifyCoverage } from "./coverage.mts";
 
 function prove(source: string, expected: string) {
 	equal(
@@ -22,7 +23,24 @@ function prove(source: string, expected: string) {
 		expected,
 	);
 }
+const registered = new Set([
+	"Journal",
+	"Redemption",
+	"ConfigurationSearch",
+	"Successor",
+]);
 for (const [name, term, mutation] of [
+	["Window", "(> added 0) newValue", "(> added 1) newValue"],
+	["Aggregate", "(ite (= n 0) 1 0)", "(ite (= n 0) 0 1)"],
+	["Operands", "(store vars key value)", "(store vars other value)"],
+	["Commitment", "(- due eligible)", "(+ due eligible)"],
+	["Rounding", "(+ q offset)", "(- q offset)"],
+	["Tariff", "(- after before)", "(- before after)"],
+	["Lots", "(store lots i", "(store lots j"],
+	["Pareto", "(* p t)", "(* p q)"],
+	["Information", "store a node", "store a group"],
+	["PolicyTree", "(<= a b)", "(< a b)"],
+	["Distribution", "(< prefix mass)", "(> prefix mass)"],
 	["Cycle", "(+ elapsed cycle)", "(+ elapsed 1)"],
 	["Outcome", "(mean cash other)", "(mean other cash)"],
 	["Dispatch", "at cycle", "at 86399"],
@@ -40,7 +58,8 @@ for (const [name, term, mutation] of [
 	["Settlement", "(- (hi x) start)", "(hi x)"],
 	["Composition", "(- before credit)", "(+ before credit)"],
 	["Dominance", "(>= have other)", "(<= have other)"],
-]) {
+] as const) {
+	registered.add(name);
 	const proof = readFileSync(
 		new URL(`./${name}.smt2`, import.meta.url),
 		"utf8",
@@ -48,6 +67,37 @@ for (const [name, term, mutation] of [
 	prove(proof, "sat\nunsat");
 	prove(proof.replace(term, mutation), "sat\nsat");
 }
+deepStrictEqual(
+	readdirSync(new URL(".", import.meta.url))
+		.filter((f) => f.endsWith(".smt2"))
+		.sort(),
+	Array.from(registered, (n) => `${n}.smt2`).sort(),
+);
+verifyCoverage(registered);
+const redemption = readFileSync(
+	new URL("./Redemption.smt2", import.meta.url),
+	"utf8",
+);
+prove(redemption, "unsat");
+for (const [from, to] of [
+	["(< used limit)", "(<= used limit)"],
+	["(= group 0)", "(<= group 1)"],
+	["(<= rebate net)", "true"],
+] as const)
+	prove(redemption.replace(from, to), "sat");
+const journal = readFileSync(
+	new URL("./Journal.smt2", import.meta.url),
+	"utf8",
+);
+prove(journal, "unsat");
+for (const [from, to] of [
+	["(+ expired n)", "expired"],
+	["(+ spent n)", "spent"],
+	["(- total n)", "(+ total n)"],
+	["(= uses 0)", "(<= uses 1)"],
+	["1 breached)", "1 0)"],
+] as const)
+	prove(journal.replace(from, to), "sat");
 const pact = JSON.parse(
 	readFileSync(
 		new URL("../contracts/pacts/compare.pact.json", import.meta.url),
@@ -150,6 +200,7 @@ for (let previous = 0; previous < 3; previous++)
 							bands: [{ from: "0", price: "1", flat: "0" }],
 						}) satisfies typeof meter,
 				);
+				if (!rates[0] || !rates[1]) throw new Error("missing oracle rates");
 				const asset = demand.dimension;
 				const [row] = compareProviders({
 					at,

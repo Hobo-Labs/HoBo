@@ -11,13 +11,14 @@ import {
 	DECIMAL_ZERO as zero,
 } from "./decimal.js";
 import type { journal } from "./journal.js";
+import { ratioLess, tailShare } from "./kernel.js";
 import { amount } from "./rates.js";
 
 export type ScenarioResult = ReturnType<
 	ReturnType<typeof journal>["finish"]
 > & { id: string; probabilityBps: number };
 
-function signed(text: string) {
+export function signed(text: string) {
 	const result = parseDecimal(text);
 	if (!result) throw new RangeError("invalid scenario cost");
 	return result;
@@ -56,7 +57,10 @@ export function assess(request: CommercialRequest, outcomes: ScenarioResult[]) {
 		if (cumulative <= mass) percentile = outcome.cost;
 		tail = add(
 			tail,
-			weight(outcome.cost, Math.max(0, Math.min(p, mass - cumulative))),
+			weight(
+				outcome.cost,
+				Number(tailShare(BigInt(p), BigInt(cumulative), BigInt(mass))),
+			),
 		);
 		cumulative += p;
 	}
@@ -70,12 +74,13 @@ export function assess(request: CommercialRequest, outcomes: ScenarioResult[]) {
 		tail,
 		percentile,
 		breach: integer(BigInt(breach)),
-		unit: unit ?? zero,
+		unit: expected,
 	};
 	const score = vector[request.objective];
 	return {
 		vector,
-		cost: score.coefficient * 10n ** BigInt(512 - score.scale),
+		cost: scaled(score),
+		units: scaled(units),
 		risk: {
 			expected: fmt(mul(expected, amount("0.0001"))),
 			worst: fmt(worst),
@@ -85,4 +90,21 @@ export function assess(request: CommercialRequest, outcomes: ScenarioResult[]) {
 			perOutcome: unit && fmt(unit),
 		},
 	};
+}
+
+function scaled(value: Decimal) {
+	if (value.scale > 512)
+		throw new RangeError("commercial score precision exceeded");
+	return value.coefficient * 10n ** BigInt(512 - value.scale);
+}
+type Assessment = NonNullable<ReturnType<typeof assess>>;
+export function unitLess(a: Assessment, b: Assessment) {
+	if (a.units <= 0n || b.units <= 0n)
+		throw new RangeError("unit comparison requires positive outcomes");
+	return ratioLess(
+		scaled(a.vector.expected),
+		a.units,
+		scaled(b.vector.expected),
+		b.units,
+	);
 }

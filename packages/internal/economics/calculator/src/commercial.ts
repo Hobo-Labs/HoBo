@@ -4,13 +4,13 @@ import type {
 	CommercialRequest,
 	Decision,
 } from "./_generated/cue/data_models/types.js";
-import { searchConfigurations } from "./configuration-search.js";
+import { minimize } from "./configuration-search.js";
 import { compareDecimal as cmp } from "./decimal.js";
 import { active } from "./funding.js";
 import { journal } from "./journal.js";
 import { observations } from "./measurement.js";
-import { amount } from "./rates.js";
-import { assess, type ScenarioResult } from "./risk.js";
+import type { amount } from "./rates.js";
+import { assess, type ScenarioResult, signed, unitLess } from "./risk.js";
 
 function distinct(keys: string[]) {
 	if (new Set(keys).size !== keys.length)
@@ -170,7 +170,7 @@ function simulate(
 							const isolated = journal(plan, request.currency);
 							isolated.begin(frame.at, frame.measured);
 							if (!isolated.execute(rule)) continue;
-							const cost = amount(isolated.finish().cash);
+							const cost = signed(isolated.finish().cash);
 							if (!lowest || cmp(cost, lowest) < 0) {
 								best = index;
 								lowest = cost;
@@ -216,7 +216,7 @@ function dominates(left: Candidate, right: Candidate) {
 		cmp(a.percentile, b.percentile) <= 0 &&
 		cmp(a.breach, b.breach) <= 0 &&
 		(right.risk.perOutcome === undefined ||
-			(left.risk.perOutcome !== undefined && cmp(a.unit, b.unit) <= 0))
+			(left.risk.perOutcome !== undefined && !unitLess(right, left)))
 	);
 }
 function report({ plan, risk, outcomes }: Candidate) {
@@ -232,21 +232,26 @@ export function optimizeCommercialPlan(input: CommercialRequest) {
 	const comparisons = new Map<string, Candidate>();
 	let frontier: Candidate[] = [];
 	let visits = 0;
-	const result = searchConfigurations<Candidate>(request.limit, (choose) => {
-		visits++;
-		const plan = request.plans[choose(request.plans.length)];
-		if (!plan) throw new RangeError("missing plan");
-		const value = simulate(request, plan, paths, choose);
-		if (!value) return undefined;
-		const previous = comparisons.get(plan.id);
-		if (!previous || previous.cost > value.cost)
-			comparisons.set(plan.id, value);
-		if (!frontier.some((other) => dominates(other, value))) {
-			frontier = frontier.filter((other) => !dominates(value, other));
-			frontier.push(value);
-		}
-		return { cost: value.cost, value };
-	});
+	const less = (a: Candidate, b: Candidate) =>
+		request.objective === "unit" ? unitLess(a, b) : a.cost < b.cost;
+	const result = minimize(
+		request.limit,
+		(choose) => {
+			visits++;
+			const plan = request.plans[choose(request.plans.length)];
+			if (!plan) throw new RangeError("missing plan");
+			const value = simulate(request, plan, paths, choose);
+			if (!value) return undefined;
+			const previous = comparisons.get(plan.id);
+			if (!previous || less(value, previous)) comparisons.set(plan.id, value);
+			if (!frontier.some((other) => dominates(other, value))) {
+				frontier = frontier.filter((other) => !dominates(value, other));
+				frontier.push(value);
+			}
+			return { cost: value.cost, value };
+		},
+		(a, b) => less(a.value, b.value),
+	);
 	if (result.status !== "optimal")
 		return { status: result.status, visits } as const;
 	return {

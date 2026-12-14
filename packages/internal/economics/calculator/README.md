@@ -61,7 +61,7 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 
 ## Verification boundary
 
-Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Every proof checks satisfiable premises and an unsatisfiable counterexample query. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
@@ -156,8 +156,10 @@ as the lookup key and canonical unit as the quantity convention. Supply bare
 bands and express adjustments as postings. Division uses 18-place half-up
 decimals. Set a rounding multiple when provider terms specify another precision.
 A `set` stores the result for later postings. For a tax-inclusive rate compute
-net as gross divided by one plus the tax rate, then take the difference. Model
-a refundable volume repricing as two explicit bill values and a refund.
+net as gross divided by one plus the tax rate, then take the difference. A negative
+tariff delta on a charge becomes a refund if its adjusted amount remains
+negative. A deduction alone cannot turn a positive charge into a refund.
+The journal records a positive refund quantity and a signed conversion.
 
 A `credit` issues a lot, optionally with a lifetime in seconds. A `debit`
 consumes earliest expiry first. Pair them for currency exchanges, bundle rewards
@@ -179,7 +181,8 @@ can represent delaying a job when a closing obligation guarantees completion.
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
 boundary scenario. Unit cost divides expected cash by expected final `outcome`
-and compares at 18 decimal places. Accumulate successful units across frames
+and ranks exact ratios by cross multiplication. Only the displayed ratio
+is rounded to 18 decimal places. Accumulate successful units across frames
 before reading that operand. A zero expected denominator cannot win this objective.
 A budget caps the peak cumulative net outlay after each checkpoint, including
 the initial zero. Separate charges and refunds into different frames if cash is
@@ -204,4 +207,87 @@ cost $13, a free first hour can lose. A rule reading `total` therefore triggers
 the full search. The compiled refinements vary that unlock threshold.
 `Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
-The executable solver uses the decimal division convention above.
+The executable solver compares the weighted totals before division.
+
+### State and search obligations
+
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on the path. Formal checks
+are manual. The generated CUE and protobuf contracts establish wire shape,
+and PACT examples exercise serialization. Neither establishes financial safety.
+
+- Journal.smt2 uses Horn reachability over unbounded integers at a common
+  scale. Every reachable state must conserve one fungible asset across grant,
+  expiry and spend, reconcile signed cash, preserve a one-use coupon and
+  remember budget breaches at checkpoints. Five faulty transitions must
+  reach a bad state. The abstraction accepts arbitrary refund amounts and
+  expiration amounts up to the available balance. Entitlement to those flows
+  depends on supplied terms.
+- ConfigurationSearch and PolicyTree check signed incumbent replacement,
+  left-biased composition of feasible subtree minima and leaf budgets.
+  The composition step assumes the two subtrees enumerate their leaves in
+  order. Information checks memoized actions and repeat counts given an
+  injective encoding of parent history and observation.
+- Distribution checks the sorted tail fold for an arbitrary prefix. Relative
+  to any competing allocation of tail mass, the greedy cost advantage is at
+  least the excess allocated mass times the last price. Both start at zero.
+  At full mass the excess is zero. The rank and violation-count steps use
+  positive integer weights and a distribution totaling 10,000 basis points.
+
+These claims concern the stated transitions. They assume correct input
+classification, chronological clocks, sorted samples and faithful provider
+terms. The bounded compiled comparisons exercise concrete traces.
+
+### Executable proof boundary
+
+The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
+function must have a registered domain, law and counterexample control in
+`model/check-kernel.mts`. The translator admits pure expressions over bigint
+arguments, exact arithmetic, comparisons and conditional selection. Z3
+checks the laws over the reals, which include the integer inputs. Each domain
+must be satisfiable and each faulty control must admit a counterexample.
+An unregistered function or an unsupported expression fails verification.
+
+| Compiled operations | Assumptions |
+| --- | --- |
+| Signed arithmetic, comparison, minima and maxima | Decimal coefficients aligned to the same scale for addition, subtraction and comparison |
+| Rounding offset | Signed remainder from truncation, positive denominator and an explicit mode |
+| FX cash flow, rebate direction and band membership | Positive FX quote, aligned comparisons and correctly classified source postings |
+| Expiry, rolling samples and tail weights | Ordered events, a valid window and a sorted probability distribution |
+| Cost per outcome | Positive weighted outcomes and a common exact scale |
+
+The parser, compiler, expression translator, solver, runtime bigint operations,
+decimal normalization, control flow and external provider data remain trusted.
+Allocation through floating-point APIs and the engine's adapter logic are
+outside the compiled kernel. The proof does not certify every manifest or
+establish equivalence of the entire TypeScript interpreter to the state machine.
+
+### Tracking coverage
+
+`model/coverage.mts` indexes the generated choice fields by a related proof
+obligation. New alternatives need an entry, every SMT file must be registered,
+and every compiled kernel function needs an executable law. Registration
+tracks review scope. A link to a model only implies the property described
+by that model. For example, the window and index lemmas apply to latest
+samples while choosing the last matching event still depends on input order.
+
+- Tariff verifies incremental charge and refund reconciliation, tier partition
+  and telescoping under a fixed FX rate. Rounding connects the kernel offset
+  to the final quotient using truncation and signed remainder assumptions.
+- Redemption models an arbitrary positive lifetime cap and a single exclusive
+  group that resets when time advances. Its nonnegative net invariant assumes
+  rebates are explicitly capped at the payable amount. The general journal
+  also allows net refunds. Commitment checks the minimum-spend adjustment
+  and a capped rollover when the manifest encodes those formulas.
+- Lots checks isolation of distinct indices and rejection of expired or
+  unrelated assets. Aggregate checks multiplicity and distinct counts for
+  one insertion. Operands checks named assignments and comparison predicates.
+  Pareto checks transitivity of the optional per-outcome coordinate.
+- `check-machine.mts` explores every prefix through five steps from an empty
+  journal for seven actions, stopping on rejected debits. A reference ledger
+  tracks individual tokens, cash, peak outlay, counters and a saved variable.
+  Independent three-scenario rankings expand integer weights to ten events
+  and compare each of the six objectives across ordered pairs of six offers.
+
+The executable checks use a finite alphabet and horizon. They leave arbitrary
+histories, expression composition and the translation from external contracts
+to pricing terms as separate verification problems.

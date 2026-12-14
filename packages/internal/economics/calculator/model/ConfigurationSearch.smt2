@@ -9,7 +9,7 @@
 (declare-const visits Int)
 (declare-const limit Int)
 (assert (and (>= pending 1) (>= opened 0) (>= visits 0) (< visits limit)))
-(assert (and (>= cost 0) (=> seen (and (>= best 0) (<= best prior)))))
+(assert (=> seen (<= best prior)))
 (define-fun replace () Bool (and eligible (or (not seen) (< cost best))))
 (define-fun winner () Int (ite replace cost best))
 (define-fun remaining () Int (+ (- pending 1) opened))

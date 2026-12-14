@@ -27,7 +27,10 @@ export type {
 export * from "./allocation.js";
 export { optimizeCommercialPlan } from "./commercial.js";
 export * from "./compare.js";
-export * from "./configuration-search.js";
+export {
+	type ConfigurationSearch,
+	searchConfigurations,
+} from "./configuration-search.js";
 export * from "./decimal.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
