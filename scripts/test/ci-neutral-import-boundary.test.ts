@@ -51,7 +51,7 @@ describe("ci-neutral-import-boundary", () => {
 		assert.match(
 			neutralCiCrossPackageImportViolation(
 				from,
-				"../../../../../apps/cli/src/index.js",
+				"../../../../../../apps/cli/src/index.js",
 				repoRoot,
 				allow,
 			) ?? "",

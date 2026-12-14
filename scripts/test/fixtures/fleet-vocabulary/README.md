@@ -22,7 +22,7 @@ in those files remain subject to the rule.
 exits 1 when any rule finds something and prints one line per finding
 (`rule <n>: <path>:<line>: <detail>`); `--json` also writes
 `{ "findings": [...] }` to stdout. In the pathspecs below, `<pkg>` is each
-workspace package directory: `packages/*/*`, `apps/*` or `tools/*`.
+workspace package directory: `packages/internal/*/*`, `packages/internal/providers/*/*`, `apps/*` or `tools/*`.
 
 | Rule | Finds | Pathspecs | Allowlist |
 |---|---|---|---|

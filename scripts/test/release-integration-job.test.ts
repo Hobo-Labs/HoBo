@@ -154,7 +154,7 @@ function scopeRepository(changed = "README.md") {
 	copy(
 		root,
 		"pnpm-workspace.yaml",
-		'packages:\n  - "packages/*/*"\n  - "apps/*"\n',
+		'packages:\n  - "packages/internal/*/*"\n  - "apps/*"\n',
 	);
 	copy(root, "apps/cli/package.json", '{"name":"@hobo/cli"}\n');
 	for (const path of [

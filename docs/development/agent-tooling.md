@@ -198,7 +198,7 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   `mise run test:unit`, unfiltered `turbo run test`, unfiltered
   `turbo run build test`, and unfiltered root `vitest run`) so agents run
   only tests related to their changes (`pnpm --filter <pkg> exec vitest run <file>`,
-  `pnpm --filter <pkg> test`, `pnpm exec turbo run test --filter=./packages/<family>/<member>`,
+  `pnpm --filter <pkg> test`, `pnpm exec turbo run test --filter=./packages/internal/<family>/<member>`,
   `pnpm run test:changed`, `pnpm run test:affected`, or
   `pnpm run agent:check -- --staged`). Prefixing the command with
   `HOBO_ALLOW_BROAD_TESTS=1` opts in when the user explicitly requests a full
