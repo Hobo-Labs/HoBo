@@ -77,6 +77,14 @@ export {
 	loadGeneratedProvider,
 } from "./provider-runner-execution.js";
 export {
+	type AccessContext,
+	AccessDenied,
+	type AccessInvitation,
+	type AccessPermission,
+	type AccessScope,
+	resourceAccess,
+} from "./resource-access.js";
+export {
 	executeRunbook,
 	type RunbookAction,
 	type RunbookDiagnosis,

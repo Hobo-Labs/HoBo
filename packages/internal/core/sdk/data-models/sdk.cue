@@ -141,4 +141,37 @@ package sdk
 	#GenerateProviderRequest | #RunnerDeclaration | #PluginDeclaration |
 	#OperatorExecutionFact | #RunbookDiagnosis | #RunbookExecutionResult |
 	#WaiverExecutionState | #LocalRunnerJob | #RunnerExecutionResult |
-	#GeneratedProviderReceipt
+	#GeneratedProviderReceipt | #Invitation | #ResourceGrant | #ResourceScope | #GrantReference
+
+#Identifier: string & =~"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$"
+#Digest:     string & =~"^[a-f0-9]{64}$"
+#EpochMs:    int & >=0 & <=8640000000000000
+#ResourceScope: {
+	tenant:      #Identifier
+	project:     #Identifier
+	environment: #Identifier
+	resource:    #Identifier
+}
+#Principal: {
+	kind: "user" | "agent" | "service"
+	id:   #Identifier
+}
+#Permission: "read" | "deploy" | "configure" | "restore" | "export" | "delete"
+#Invitation: {
+	recipient:   #Principal
+	role:        "viewer" | "operator" | "automation"
+	actions:     [#Permission, ...#Permission]
+	purpose:     string & =~"^[ -~]{1,180}$"
+	expiresAtMs: #EpochMs
+}
+#ResourceGrant: {
+	grantId:     #Digest
+	recipient:   #Principal
+	role:        "viewer" | "operator" | "automation"
+	actions:     [#Permission, ...#Permission]
+	issuedAtMs:  #EpochMs
+	expiresAtMs: #EpochMs
+}
+#GrantReference: {
+	grantId: #Digest
+}

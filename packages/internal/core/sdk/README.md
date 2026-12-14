@@ -164,3 +164,43 @@ parsed declarations, policy/dispatcher composition and resource/plugin contracts
 The older declaration-submission PACT file documents the authoring wire shape;
 it does not by itself implement a hosted `/v1/declarations` service. Execution
 uses the SDK APIs and operator-owned services described above.
+
+## Share one deployment
+
+Use `resourceAccess(context)` from the operators SDK. Resolve the authenticated
+principal and tenant from the session. Resolve the owner and exact project,
+environment and resource from your trusted resource inventory. The caller
+must never choose its own identity, policy pack or ownership record. Pass a
+shared durable EventStore and an authoritative UTC clock to every client.
+
+```ts
+const access = resourceAccess(ownerContext)
+const invitation: AccessInvitation = {
+  recipient: {kind: "user", id: "on-call"},
+  role: "viewer",
+  actions: ["read"],
+  purpose: "Inspect the failed rollout",
+  expiresAtMs: Date.parse(ownerContext.now()) + 3600000,
+}
+const preview = await access.preview(invitation)
+```
+
+Show the owner `preview.summary`. After confirmation call
+`access.invite(invitation, preview.grantId)`. The named recipient calls
+`resourceAccess(recipientContext).accept(preview.grantId)`. Use
+`access.audit()` to check status and `access.revoke(preview.grantId)` to end
+access. Recompute previews after any intervening write. Invite purposes enter
+the digest but stay out of the event log and audit projection.
+
+Every grant is an explicit subset. Viewers can read. Operators can also
+deploy, configure and restore. Service and agent automation can read and
+deploy. Only the resource owner can export, delete or share. Station policy
+and authenticated scope restrictions can narrow these permissions. Indirect
+jobs must authenticate in their own right. Check `authorize(action)` on each
+read. A previous decision cannot authorize a future write.
+
+The TypeScript service folds resource.Invited, resource.Accepted and
+resource.Revoked facts per exact scope on each request. Concurrent updates
+compare the stream sequence. The protobuf grant uses the CUE parser generated
+from `sdk.cue` at replay. `test/resource-access.test.ts` exercises the
+consumer and durable SQLite provider with negative and cross-client cases.

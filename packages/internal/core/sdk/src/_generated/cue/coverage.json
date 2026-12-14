@@ -1,6 +1,6 @@
 {
-  "supported": 15,
-  "total": 18,
+  "supported": 24,
+  "total": 27,
   "definitions": [
     {
       "name": "WaiverDeclaration",
@@ -133,6 +133,60 @@
           "via": "#WaiverExecutionState"
         }
       ]
+    },
+    {
+      "name": "Identifier",
+      "file": "sdk.cue",
+      "line": 146,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "sdk.cue",
+      "line": 147,
+      "supported": true
+    },
+    {
+      "name": "EpochMs",
+      "file": "sdk.cue",
+      "line": 148,
+      "supported": true
+    },
+    {
+      "name": "ResourceScope",
+      "file": "sdk.cue",
+      "line": 149,
+      "supported": true
+    },
+    {
+      "name": "Principal",
+      "file": "sdk.cue",
+      "line": 155,
+      "supported": true
+    },
+    {
+      "name": "Permission",
+      "file": "sdk.cue",
+      "line": 159,
+      "supported": true
+    },
+    {
+      "name": "Invitation",
+      "file": "sdk.cue",
+      "line": 160,
+      "supported": true
+    },
+    {
+      "name": "ResourceGrant",
+      "file": "sdk.cue",
+      "line": 167,
+      "supported": true
+    },
+    {
+      "name": "GrantReference",
+      "file": "sdk.cue",
+      "line": 175,
+      "supported": true
     }
   ]
 }
