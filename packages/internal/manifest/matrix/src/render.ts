@@ -1,6 +1,11 @@
 import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/manifest-profiles";
 
-import { CANDIDATE_BUCKETS, type CandidateBucket } from "./candidate.js";
+import {
+	CANDIDATE_BUCKETS,
+	type CandidateBucket,
+	type CandidateUnavailabilityCode,
+	type CapabilityMatrixCandidate,
+} from "./candidate.js";
 import { cellKey } from "./grid.js";
 import type {
 	CapabilityMatrix,
@@ -44,6 +49,74 @@ function identifier(value: string): string {
 		!/\bwww\./iu.test(value)
 		? value
 		: codeSpan(value);
+}
+
+const HOLD_ACTION = {
+	"evidence-absent": "Record signed trust evidence for this definition.",
+	"evidence-expired": "Renew the expired evidence and verify its signature.",
+	"evidence-aged":
+		"Rerun the evidence checks within the required freshness window.",
+	"evidence-future-dated":
+		"Check the evidence timestamp and the evaluation clock, then rerun the checks.",
+	"trust-gate-failed":
+		"Review the failed trust checks and resolve each unmet requirement.",
+	"conformance-not-passing":
+		"Fix the implementation and rerun the profile’s conformance suite.",
+	"conformance-ref-missing":
+		"Reference the profile’s conformance suite in the definition.",
+} satisfies Record<CandidateUnavailabilityCode, string>;
+
+function providerOption(candidate: CapabilityMatrixCandidate): string {
+	const status = candidate.available ? "Eligible" : "Held back";
+	const source =
+		candidate.bucket === "native" ? "provider-native" : candidate.bucket;
+	const coordinate = cellKey(candidate.primitive, candidate.runtime);
+	const option = `- **${status}** · ${coordinate} · ${source} · ${codeSpan(candidate.definitionId)} for ${codeSpan(candidate.profileId)}`;
+	const codes = new Set(candidate.unavailability.map((reason) => reason.code));
+	const actions = Array.from(
+		codes,
+		(code) => `  - \`${code}\` — ${HOLD_ACTION[code]}`,
+	);
+	return [option, ...actions].join("\n");
+}
+
+function providerBreakdown(cells: readonly CapabilityMatrixCell[]): string[] {
+	const providers = new Map<string, Set<string>>();
+	for (const cell of cells) {
+		const available = new Map(
+			CANDIDATE_BUCKETS.map((bucket) => [
+				bucket,
+				new Set(cell.buckets[bucket].available),
+			]),
+		);
+		for (const candidate of cell.candidates) {
+			if (
+				candidate.available &&
+				!available.get(candidate.bucket)?.has(candidate.definitionId)
+			)
+				continue;
+			const options = providers.get(candidate.providerId) ?? new Set<string>();
+			options.add(providerOption(candidate));
+			providers.set(candidate.providerId, options);
+		}
+	}
+	if (providers.size === 0) return [];
+	const lines = [
+		"## Provider eligibility",
+		"",
+		"Eligible definitions passed trust and conformance checks at the evaluation instant.",
+		"This report does not verify a live deployment.",
+		"",
+	];
+	for (const provider of [...providers.keys()].sort()) {
+		lines.push(
+			`### ${codeSpan(provider)}`,
+			"",
+			...(providers.get(provider) ?? []),
+			"",
+		);
+	}
+	return lines;
 }
 
 function availableSummary(cell: CapabilityMatrixCell): string {
@@ -121,6 +194,8 @@ export function renderCapabilityMatrixMarkdown(
 			lines.push("");
 		}
 	}
+
+	lines.push(...providerBreakdown(occupied));
 
 	if (matrix.excluded.length > 0) {
 		lines.push("## Excluded claims", "");

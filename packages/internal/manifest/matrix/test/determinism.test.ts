@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	capabilityMatrixDigest,
+	EMPTY_BUCKETS,
 	generateCapabilityMatrix,
 	renderCapabilityMatrixMarkdown,
 } from "../src/index.js";
-import { DAY, DEFINITIONS, matrixInput, NOW } from "./fixtures.js";
+import {
+	DAY,
+	DEFINITIONS,
+	definition,
+	matrixInput,
+	NEON,
+	NOW,
+	TEST_REQUIREMENT,
+} from "./fixtures.js";
 
 describe("determinism", () => {
 	it("produces an identical digest for the same input twice", () => {
@@ -65,6 +75,126 @@ describe("determinism", () => {
 		);
 	});
 
+	it("reports a provider's eligible and held definitions once without counting duplicate claims", () => {
+		const postgres = {
+			providerId: NEON.providerId,
+			implementsProfiles: NEON.semantics?.implementsProfiles ?? [],
+			runtimeModels: ["paas", "paas"] as const,
+		};
+		const definitions = [
+			definition({ ...postgres, id: NEON.id }),
+			definition({ ...postgres, id: "neon.pending-postgres/v1" }),
+		];
+		const matrix = generateCapabilityMatrix(matrixInput({ definitions }));
+		const original = structuredClone(matrix);
+		const report = renderCapabilityMatrixMarkdown(matrix);
+		expect(renderCapabilityMatrixMarkdown(matrix)).toBe(report);
+		expect(matrix).toEqual(original);
+		expect(capabilityMatrixDigest(matrix)).toBe(original.digest);
+		expect(report).toContain("covered<br>n1 p0 b0 h0 s0");
+		const byProvider = report.split("## Provider eligibility")[1];
+		expect(byProvider).toContain("### `neon`");
+		expect(byProvider).toContain(
+			"**Eligible** · data/paas · provider-native · `neon.claimable-postgres/v1`",
+		);
+		expect(byProvider).toContain(
+			"**Held back** · data/paas · provider-native · `neon.pending-postgres/v1`",
+		);
+		expect(byProvider).toContain(
+			"`evidence-absent` — Record signed trust evidence",
+		);
+		expect(byProvider?.match(/data\/paas/gu)).toHaveLength(2);
+		expect(byProvider).not.toContain("data/serverless_faas");
+	});
+
+	it("groups providers in stable order and preserves the classified source of each option", () => {
+		const report = renderCapabilityMatrixMarkdown(
+			generateCapabilityMatrix(matrixInput()),
+		);
+		const byProvider = report
+			.split("## Provider eligibility")[1]
+			?.split("## Excluded claims")[0];
+		expect(byProvider?.match(/^### .+$/gmu)).toEqual([
+			"### `cloudflare`",
+			"### `hobo-packs`",
+			"### `hobo-substrate`",
+			"### `neon`",
+			"### `sponsor-partner`",
+			"### `unproven`",
+			"### `upstash`",
+		]);
+		expect(byProvider).toContain("data/wasm · bridge");
+		expect(byProvider).toContain("data/oci · pack");
+		expect(byProvider).toContain("kv/vm_iaas · substrate");
+		expect(byProvider).toContain("bucket/serverless_faas · sponsor");
+		expect(byProvider).not.toContain("ghost.queue");
+	});
+
+	it("omits a candidate missing from the cell's selectable definitions", () => {
+		const matrix = generateCapabilityMatrix(
+			matrixInput({ definitions: [NEON] }),
+		);
+		const report = renderCapabilityMatrixMarkdown({
+			...matrix,
+			cells: matrix.cells.map((cell) => ({
+				...cell,
+				buckets: EMPTY_BUCKETS,
+				verdict: "uncovered",
+			})),
+		});
+		expect(report).not.toContain("**Eligible**");
+		expect(report).not.toContain(NEON.id);
+	});
+
+	it("gives a next step for every hold, including simultaneous failures", () => {
+		const failed = definition({
+			id: "failed.postgres/v1",
+			providerId: "test",
+			implementsProfiles: [
+				{
+					profileId: "data.postgres/v1",
+					versionRange: ">=1",
+					realization: "native",
+					conformance: "fail",
+					conformanceRef: "",
+				},
+			],
+			runtimeModels: ["oci"],
+		});
+		const report = [
+			{ definitions: [failed] },
+			{ nowMs: NOW - 2 * DAY },
+			{ nowMs: NOW + 3 * DAY },
+			{
+				requirement: {
+					...TEST_REQUIREMENT,
+					maximumEvidenceAgeMs: DAY / 2,
+					allowSponsor: false,
+				},
+			},
+		]
+			.map((scenario) =>
+				renderCapabilityMatrixMarkdown(
+					generateCapabilityMatrix(matrixInput(scenario)),
+				),
+			)
+			.join("\n");
+		expect(report).toContain(
+			"`conformance-not-passing` — Fix the implementation",
+		);
+		expect(report).toContain(
+			"`conformance-ref-missing` — Reference the profile",
+		);
+		expect(report).toContain("`evidence-expired` — Renew");
+		expect(report).toContain("`evidence-aged` — Rerun");
+		expect(report).toContain(
+			"`evidence-future-dated` — Check the evidence timestamp",
+		);
+		expect(report).toContain(
+			"`trust-gate-failed` — Review the failed trust checks",
+		);
+	});
+
 	it("keeps catalog identifiers inert and replaces raw exclusion details with actions", () => {
 		const unsafe = "external\n## Injected `| [link](url) <img>\u202e";
 		const matrix = generateCapabilityMatrix(matrixInput());
@@ -72,6 +202,17 @@ describe("determinism", () => {
 			...matrix,
 			cells: matrix.cells.map((cell) => ({
 				...cell,
+				candidates: cell.candidates.map((candidate) => ({
+					...candidate,
+					providerId: unsafe,
+					definitionId: unsafe,
+					profileId: unsafe,
+					conformanceRef: "restricted conformance reference",
+					unavailability: candidate.unavailability.map(({ code }) => ({
+						code,
+						detail: "restricted evidence detail",
+					})),
+				})),
 				buckets: {
 					...cell.buckets,
 					native: {
@@ -91,7 +232,7 @@ describe("determinism", () => {
 		});
 		expect(markdown).toContain("external");
 		expect(markdown).toContain("Register the profile");
-		expect(markdown).not.toContain("restricted exclusion detail");
+		expect(markdown).not.toContain("restricted");
 		expect(markdown).not.toMatch(/\n## Injected|\[link\]|<img>|\u202e|\x60\|/u);
 	});
 
@@ -101,5 +242,7 @@ describe("determinism", () => {
 		);
 		expect(markdown).toContain("No definition is registered for any cell.");
 		expect(markdown).toContain("uncovered");
+		expect(markdown).not.toContain("## Provider eligibility");
+		expect(markdown).not.toContain("**Eligible**");
 	});
 });

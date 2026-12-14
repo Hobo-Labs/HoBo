@@ -35,6 +35,28 @@ evaluation instant) and `unavailable` (registered but held back). The cell's
 provider-native coverage that could be selected right now* — bridge-only,
 substrate-only and sponsor-only cells say so in their own words.
 
+## Reading the provider report
+
+Call `renderCapabilityMatrixMarkdown(matrix)` and find the provider under
+**Provider eligibility**. For each primitive and runtime, the report names
+the implementation type, definition and profile. Every hold includes the
+reason code and a next step. A definition can qualify for one profile and
+remain held for another. Repeated identical claims appear once.
+
+This excerpt uses the mixed PostgreSQL fixture in
+[`test/determinism.test.ts`](test/determinism.test.ts). The fixture supplies
+mock trust evidence for one definition and omits it for the other.
+
+### `neon`
+
+- **Eligible** · data/paas · provider-native · `neon.claimable-postgres/v1` for `data.postgres/v1`
+- **Held back** · data/paas · provider-native · `neon.pending-postgres/v1` for `data.postgres/v1`
+  - `evidence-absent` — Record signed trust evidence for this definition.
+
+The coverage table counts one native definition for `data/paas` (`n1`).
+The fixture demonstrates selection at a fixed instant. It makes no network
+requests and provides no evidence of a live deployment.
+
 ## What is in here
 
 - `grid.ts` — the coordinate space: fifty coordinates in canonical order,
