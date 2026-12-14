@@ -166,3 +166,21 @@ also proves that stopping multiplication above the limit preserves the
 visit count and the distinction between partial and exhaustive results.
 These conclusions assume positive widths and limit, consecutive ranks and a
 normal return. The solver checks rank and visit counts before reporting.
+
+### Network compilation
+
+The compiler proof recognizes the traversal and bindings of the emitted
+compiler and translates its register expressions into Z3. The traversal
+grammar fixes the collection sources, key lookups, defaults, guards and
+iteration order. Scalar obligations cover arbitrary nonnegative inputs
+with Boolean registers restricted to zero and one. Collections.smt2 uses
+the translated expressions in induction steps over paths, hop occurrences,
+resources, checks and scenarios. An arbitrary probe key sees every selected
+hop occurrence in its load. Reservations instead accumulate a union across
+hops, voters and events. A prefix of probability mass carries that fraction
+of the shared fixed bill. Normalization therefore charges it once.
+
+These obligations assume admitted immutable data, unique identifiers,
+the standard semantics of JavaScript collections and successful allocation.
+The grammar is a trusted part of the translation. The SMT queries do not
+verify the JavaScript runtime, the schema generator or external telemetry.
