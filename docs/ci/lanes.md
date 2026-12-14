@@ -491,6 +491,11 @@ checkout includes the pinned `mise` installer version and lock sidecars so
 fallback to a fresh hosted runner can complete preflight. The release sparse
 checkout contract and `McpReleaseHandoff` model cover this dependency.
 
+The impact lane builds the CLI dependency graph and agent skills in one Turbo
+invocation when using the cache. It still bundles the plugin and checks it on
+the candidate commit. Cold validation waits for release tooling before checking
+the bundle.
+
 ## Validation runner recovery
 
 For a pull request or merge group, CI asks RelayRunner for a fresh runner once
