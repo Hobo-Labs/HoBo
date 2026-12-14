@@ -184,3 +184,54 @@ the compiler reads no clock and no ambient state.
   downgrade, and an acceptance invalidated by a changed catalog digest.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
+
+## Internal Nod server requirements
+
+The internal module `src/nod-host.ts` exposes `nodServerRequirements()`, a serializable inventory of the
+[pinned Nod stack](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/compose.yaml)
+reviewed on 2026-12-14. It lists the upstream dependencies, probes, image
+sources, networks and named volume mounts. The first target is a Linux amd64
+Docker host dedicated to one owner. Upstream also accepts a separate native
+arm64 bundle. The [server guide](https://nod.n8n.io/docs/deploy/self-host/)
+suggests starting with two cores, 8 GB memory and 50 GB disk. Browser workload
+and model choice affect sizing.
+
+The [provider matrix](../../../../docs/reference/live-provider-matrix.md)
+records fixture coverage for DigitalOcean and Hetzner. Neither entry verifies
+a live Nod deployment. A Lambda function or Cloudflare Worker alone cannot
+run the stack. Only the runtime proxy mounts the Docker socket. The workspace
+shares the firewall container's network after its readiness check. The server
+listens on host loopback by default. The optional HTTPS profile adds Caddy,
+TCP 80 and 443, UDP 443 and two volumes.
+
+[Installation](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/install.sh)
+checks file hashes and native architecture before setup, then verifies loaded
+bundle images against their IDs, platform and revision before Compose starts.
+Keep the exact bundle and original encryption key with the recovery material.
+[Updates](https://nod.n8n.io/docs/deploy/server-operations/) need a complete
+pre-update backup and the same project name. Recover a failed migration by
+restoring the matching revision into a fresh project.
+
+### Compare one candidate host
+
+Pass `missingNodHostCapabilities(available, bundleArchitecture)` a set of
+observed capabilities for **one** machine and the selected bundle's native
+architecture. The result lists every missing requirement in stable order.
+An empty list establishes host compatibility only. The caller still has to
+verify bundle availability, ownership, capacity, reachability and provider
+evidence before preparing an offer.
+
+- Report exactly one native Docker platform, `linux/amd64` or `linux/arm64`.
+  Normalize Docker's `x86_64` and `aarch64` aliases at discovery.
+- Report `docker-engine-25+` for Engine 25 or later, `docker-api-1.44+` for
+  server API 1.x with minor version at least 44, and `compose-v2` for the
+  Compose v2 command. Require `openssl` and either `sha256sum` or `shasum`.
+- Report `single-owner-host`, `private-network`, `durable-storage`,
+  `restricted-runtime` and `workspace-firewall` only with evidence for
+  dedicated tenancy, isolated networks, persistent volumes, a proxy-only
+  runtime channel and a working firewall with cloud metadata access restricted.
+
+This pure TypeScript check compares the existing Yard capability strings.
+`test/nod-host.test.ts` exercises the host decision directly. It adds no
+network calls, persistent records or changes to the recipe compiler's
+Protobuf, CUE or PACT contracts.
