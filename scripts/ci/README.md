@@ -97,6 +97,12 @@ The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
 savings.
 
+When the lockfile changes on main, [Runner cache prewarm](../../.github/workflows/runner-cache-prewarm.yml)
+fetches dependencies into the shared pnpm store. Self-hosted runners check out
+only the listed files. If you add an import to the installer or CI policy,
+run `pnpm exec vitest run scripts/test/prewarm-runner-store.test.ts` to verify
+that the entry point still loads from that checkout.
+
 The gate uses a mounted pnpm store and a verified dependency layer on
 self-hosted runners. A hosted validation job installs from the registry. It
 avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
