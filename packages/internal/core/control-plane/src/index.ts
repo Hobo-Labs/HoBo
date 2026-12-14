@@ -322,6 +322,10 @@ export {
 	type DriftReport,
 	type DriftStatus,
 } from "./projections/drift-view.js";
+export type {
+	PlacementPeriod,
+	PlacementReview,
+} from "./projections/placement-review.js";
 export {
 	type TopologyEdge,
 	type TopologyEdgeKind,
