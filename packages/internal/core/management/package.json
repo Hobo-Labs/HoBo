@@ -9,6 +9,10 @@
 		"dist"
 	],
 	"exports": {
+		"./operations": {
+			"types": "./dist/operations.d.ts",
+			"default": "./dist/operations.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
@@ -18,6 +22,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/identity-core": "workspace:*",
