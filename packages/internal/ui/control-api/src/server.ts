@@ -5,7 +5,6 @@ import {
 	type ServerResponse,
 } from "node:http";
 import { URL } from "node:url";
-
 import {
 	brokerStatus,
 	connectionAuthorize,
@@ -75,6 +74,7 @@ export type OpenApiValue =
 export type OpenApiDocument = { readonly [key: string]: OpenApiValue };
 
 export type ControlApiServerOptions = Readonly<{
+	projects?: import("./projects.js").ProjectReader;
 	hoboHome: string;
 	/** Mount the CD read API, SSE stream and delivery feed under `/v1/cd/`. */
 	cd?: CdHttpMount;
@@ -216,6 +216,9 @@ export async function createControlApiServer(
 					mergeOpenApi(
 						controlApiOpenApi(),
 						options.cd?.openapi?.(),
+						options.projects
+							? (await import("./projects.js")).projectsApi()
+							: undefined,
 					) as JsonObject,
 				);
 				return;
@@ -227,6 +230,14 @@ export async function createControlApiServer(
 				return;
 			}
 
+			if (
+				options.projects &&
+				(path.startsWith("/projects/") || path.startsWith("/v1/projects/"))
+			) {
+				const { handleProject } = await import("./projects.js");
+				await handleProject(options.projects, req, res, url);
+				return;
+			}
 			if (req.method === "GET" && path === "/v1/yard/stream") {
 				handleYardSse(res, context, q, streamIntervalMs);
 				return;
@@ -613,6 +624,13 @@ function objectAt(doc: OpenApiDocument, key: string): OpenApiDocument {
 
 /** Merge a mounted surface's paths and component schemas into the control API document. */
 function mergeOpenApi(
+	base: OpenApiDocument,
+	mounted: OpenApiDocument | undefined,
+	extra?: OpenApiDocument,
+) {
+	return mergeSurface(mergeSurface(base, mounted), extra);
+}
+function mergeSurface(
 	base: OpenApiDocument,
 	mounted: OpenApiDocument | undefined,
 ) {
