@@ -38,6 +38,7 @@ import {
 	type BrowserWitStationHost,
 	browserWitRuntimeAvailable,
 	createBrowserWitStationHost,
+	waitForStation,
 } from "./runtime/browser-station.js";
 import {
 	applyStationBrokerUrlOverride,
@@ -1566,41 +1567,6 @@ function createHostFrame(
 	for (const token of sandboxTokens) frame.sandbox.add(token);
 	frame.hidden = true;
 	return frame;
-}
-
-function waitForStation(
-	frame: HTMLIFrameElement,
-	stationId: string,
-	url: string,
-): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const timeout = window.setTimeout(
-			() => done(new Error(`station bootstrap timed out: ${stationId}`)),
-			20_000,
-		);
-		const receive = (event: MessageEvent) => {
-			if (
-				event.source !== frame.contentWindow ||
-				event.data?.source !== "hobo-browser-station" ||
-				event.data?.stationId !== stationId
-			) {
-				return;
-			}
-			done(
-				event.data.status === "ready"
-					? undefined
-					: new Error(event.data.message ?? `station failed: ${stationId}`),
-			);
-		};
-		function done(error?: Error) {
-			window.clearTimeout(timeout);
-			window.removeEventListener("message", receive);
-			if (error) reject(error);
-			else resolve();
-		}
-		window.addEventListener("message", receive);
-		frame.src = url;
-	});
 }
 
 function resetHostFrames(ui: ReturnType<typeof requiredElements>) {

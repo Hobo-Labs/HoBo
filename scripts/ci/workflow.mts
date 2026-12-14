@@ -357,7 +357,7 @@ function verify(): void {
 				claimed,
 				passed:
 					flags.includes("--distributed") &&
-					lanes.startsWith("workspace-tests:")
+					lanes.split(",").some((lane) => lane.startsWith("workspace-tests:"))
 						? JSON.parse(readFileSync(join(dir, "passed-suites.json"), "utf8"))
 						: [],
 				results,

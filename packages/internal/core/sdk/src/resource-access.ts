@@ -207,18 +207,22 @@ export function accessBoundary(options: AccessContext) {
 				time,
 				revoked.has(grant.grantId),
 			);
-		function authorize(request: Permission) {
+		function authorize(request: Permission, who: Principal = actor) {
 			const action = parsePermission(request);
-			if (owner && policy(actor, "owner", action))
+			if (
+				who.kind === "user" &&
+				who.id === ownerId &&
+				policy(who, "owner", action)
+			)
 				return { role: "owner", grantId: scopeId };
 			const time = clock();
 			for (const grant of grants.values()) {
 				if (
 					accepted.has(grant.grantId) &&
 					live(grant, time) &&
-					subject(grant.recipient) === subject(actor) &&
+					subject(grant.recipient) === subject(who) &&
 					grant.actions.includes(action) &&
-					policy(actor, grant.role, action)
+					policy(who, grant.role, action)
 				)
 					return { role: grant.role, grantId: grant.grantId };
 			}
