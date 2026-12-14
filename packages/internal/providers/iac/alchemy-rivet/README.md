@@ -83,6 +83,11 @@ starts the selected application source, and exercises topic publication and
 queue enqueue from both web and UI handlers. It checks repeated calls and rejects
 another tenant; the Alchemy provider itself is simulated in that test.
 
+The KV and bucket probes use the same local registry lifecycle and exercise
+HTTP authorization, component dispatch, revocation and journal correlation.
+Each probe supplies its own graph, mapper validation and guest operations.
+The bucket probe also checks that an undeclared delete never reaches storage.
+
 ## HTTP application with key-value storage
 
 One application can bind one named asynchronous key-value dependency to a

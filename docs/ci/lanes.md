@@ -68,7 +68,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
   preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install.
+  requirements retain the full workspace install. The registered MCP launcher
+  compares the installed lockfile to the repository lockfile, so its cold-start
+  test needs a complete install. The pricing integration build prepares the
+  SQLite test providers before running conformance without Turbo prerequisites.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
