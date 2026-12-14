@@ -36,6 +36,7 @@ export type RelevantCheckPolicyOptions = {
 	workspaceTestsCoveredExternally?: boolean;
 	promotion?: boolean;
 	pluginCheckCoveredExternally?: boolean;
+	pluginBuildCompleted?: boolean;
 	formatCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
 	workspacePackageExists?: (workspace: string) => boolean;
@@ -566,7 +567,7 @@ export function selectRelevantChecks(
 			file.startsWith("apps/ci/src/") ||
 			file === "scripts/agent/build-plugin.mts",
 	);
-	if (agentPluginBundleInputs) {
+	if (agentPluginBundleInputs && !options.pluginBuildCompleted) {
 		checks.push({
 			installWorkspaces: ["@hobo/cli"],
 			command: "pnpm",

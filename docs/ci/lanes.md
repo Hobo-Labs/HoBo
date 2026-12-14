@@ -44,9 +44,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
   the queue base, tree, runtime and CI policy. A v3 checkpoint can cover the affected
-  checks for an app, package or example change. Older receipts still cover matching
+  checks for an app, package or example change. It also covers private
+  `.test.ts` files in control-plane-integration, provider-conformance,
+  provider-planning, rivet-composition and service-emulators. Other changes in
+  `tools/` still require fresh impact validation. Older receipts cover matching
   test shards. Missing or inconsistent evidence leaves the affected checks in place.
-  The plugin is always validated against the queue commit. When only plugin validation,
+  The plugin is always validated against the queue commit. When promotion follows
+  a successful plugin build in the same job, it uses the built CLI and bundle
+  for the MCP smoke test. Missing outputs keep the prerequisite build.
+  When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
   build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
@@ -131,6 +137,10 @@ default partition. With the current estimates commands and codegen each
 receive two shards. The application build suite runs once. All five tasks
 share the existing worker pool. At four workers the fifth task waits for a
 slot, which must be counted in the critical path.
+
+The native Turbo shard tests build a temporary workspace with its own package
+names. They select Turbo inside that workspace even when the parent runner
+uses the cold batch build for HoBo.
 
 Workspace source checks use the pinned TSRS compiler. Additional contract and
 framework checks retain their own commands. For a changed Vitest file under
@@ -347,7 +357,11 @@ This check only establishes eligibility. It cannot replace a matching PR receipt
 
 Commands, app-build and codegen own their private test files. Editing a test selects
 that file and tests that directly read it. Production inputs, missing files
-and changes to shared test helpers retain broader coverage. An edit to a CLI
+and changes to unknown helpers retain broader coverage. The six shared cloud
+and resolver helpers in the conformance test directory select their readers
+when the workspace builds only source and keeps tests private. Dependent
+workspaces still check computed imports, directory reads, configuration
+and transitive references. An edit to a CLI
 adapter does not require the independent codegen suite.
 
 For changes that reach commands or codegen only through development dependencies,

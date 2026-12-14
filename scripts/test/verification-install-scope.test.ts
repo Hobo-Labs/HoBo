@@ -60,6 +60,10 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			'{"name":"@hobo/core-fixture"}\n',
 		);
 		write("tools/schema-tools/package.json", '{"name":"@hobo/schema-tools"}\n');
+		write(
+			"tools/control-plane-integration/package.json",
+			'{"name":"@hobo/control-plane-integration"}\n',
+		);
 		write("tools/unrelated/package.json", '{"name":"@hobo/unrelated"}\n');
 		write("tools/agent-skills/package.json", '{"name":"@hobo/agent-skills"}\n');
 		write("apps/cli/package.json", '{"name":"@hobo/cli"}\n');
@@ -272,6 +276,25 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		assert.deepEqual(gateScope(commit), gate);
 		write("test/dom/example.test.ts", "export {};\n");
 		assert.equal(gateScope(base), null);
+		for (const [path, expected] of [
+			["tools/control-plane-integration/test/registry.test.ts", "true"],
+			["tools/control-plane-integration/src/registry.ts", "false"],
+		] as const) {
+			write(path, "export {};\n");
+			git("add", path);
+			git("commit", "-qm", path);
+			const head = git("rev-parse", "HEAD");
+			const current = checkpointName({
+				base,
+				commit: head,
+				env,
+				planned: gatePlan,
+				results: gatePlan.map((id) => ({ id, status: "passed" })),
+				git: (args) => git(...args),
+			});
+			assert.equal(verify(current, { PROVEN_PR_BASE: head }), expected, path);
+			assert.equal(verify(gateReceipt), "false");
+		}
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

@@ -944,6 +944,27 @@ test("unrelated docs, config, or skill edits do not select the Agent Plugins gat
 	}
 });
 
+test("promotion reuses the same job's CLI build and still exercises the bundle", () => {
+	const files = ["apps/cli/src/compose.ts"];
+	const options = {
+		promotion: true,
+		pluginCheckCoveredExternally: true,
+		workspaceTestsCoveredExternally: true,
+	};
+	for (const built of [false, true]) {
+		const { checks } = plan(files, { ...options, pluginBuildCompleted: built });
+		assert.equal(
+			checks.some((c) => c.args.includes("--filter=./apps/cli")),
+			!built,
+		);
+		assert.equal(
+			checks.filter((c) => c.args.includes("test/agent-plugin-bundle.test.ts"))
+				.length,
+			1,
+		);
+	}
+});
+
 test("bundle-input changes select the plugin bundle build and smoke test", () => {
 	for (const file of [
 		"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
