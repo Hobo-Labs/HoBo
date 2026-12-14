@@ -8,7 +8,7 @@ description: Implement and validate small single-package pull requests. Stack cr
 Follow the repository rules in `AGENTS.md` for every task and harness.
 
 1. Inspect the request, relevant code, and existing tests. Identify each package and base. Keep one small independently testable change per PR, including only necessary shared files. Separate unrelated work.
-2. Implement the change directly with self-documenting names, types, and functions. Do not create plans, design documents, or session state files.
+2. Implement the change directly with self-documenting names, types, and functions. Store plans and design documents in HoBo Linear or another authorized external tool. Keep them and session state files out of the repository.
 3. Run only tests related to your changes (file-scoped, package-scoped, `pnpm run test:changed`, `pnpm run test:affected`, or `pnpm run agent:check -- --staged`), never unfiltered full-repo suites unless explicitly requested (`HOBO_ALLOW_BROAD_TESTS=1`). Fix failures before continuing.
 4. Use incremental commits. Every cross-package integration requires a PR stack. Use `gh-stack` to create one branch and PR per package layer, dependencies first. Separate commits in one PR do not satisfy this rule.
 5. Report the implemented behavior, validation, and concrete blockers. Do not merge or deploy unless the user authorized it.
