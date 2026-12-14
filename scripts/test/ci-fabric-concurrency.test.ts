@@ -50,6 +50,23 @@ describe("HoBo CI Fabric concurrency", () => {
 			asObject(asObject(jobs["relay-validate"])?.with)?.cpus,
 			undefined,
 		);
+		const route = asObject(jobs["relay-validation-evidence"]);
+		const evidence = asObject(jobs["validation-evidence"]);
+		assert.deepEqual(route?.needs, ["validate"]);
+		assert.deepEqual(evidence?.needs, [
+			"relay-validation-evidence",
+			"validate",
+			"validate-parts",
+		]);
+		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
+		assert.match(
+			String(evidence?.if),
+			/needs.validate-parts.result == 'success'/u,
+		);
+		assert.deepEqual(evidence?.permissions, {
+			contents: "read",
+			actions: "read",
+		});
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
 		for (const [id, job] of Object.entries(jobs)) {
