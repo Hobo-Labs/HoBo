@@ -307,7 +307,7 @@ jobs:
             .github/actions
             .mise/locks
             scripts
-            packages/internal/providers/ci/gh-actions/deploy/ci-runner
+            packages/internal/providers/ci/gh-actions
           persist-credentials: false
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
