@@ -7,8 +7,130 @@ Built with [Astro](https://astro.build) in static output mode — no client-side
 Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
-Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation. The `/examples/`
-ship console uses a TypeScript client and
+Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation.
+## Hosting Examples
+
+GitHub Pages serves the picker, browser runtimes and GitHub App callback. The
+desktop companion handles provider operations that require a trusted server.
+Run `pnpm --dir apps/site build` to include it in the download. Only set
+`PUBLIC_HOBO_LIVE_URL` to an HTTPS service that you control.
+
+For a protected server, run `pnpm --dir apps/site examples:edge` after building.
+Serve `build/edge/client` as static assets and route `/api/live/*` to the
+Worker entry in `build/edge/server/index.js`. Bind the static asset handler as
+`ASSETS` and provide the host's owner store session as `receipts`. Its
+`resolve("owner://HOBO_RECEIPT_KEY")` must return a stable random secret
+with at least 256 bits of entropy encoded in hex. Rotating it invalidates
+existing receipts. Restrict access to authorized users and rate-limit writes.
+The Worker accepts only the example operations and checks the page origin.
+An encrypted receipt in site storage restores each claim on reload until it
+expires. Save the private claim links before clearing site storage.
+
+Verify temporary accounts from the chosen server before enabling Cloudflare.
+When the host cannot provision an account, build with
+`HOBO_CLOUDFLARE_HANDOFF=1` to redirect that step to the desktop companion.
+
+The rules dialog offers a shared daily budget in cents for tests, model calls
+and sandbox runs. The browser reserves a run's limit or a reviewed CI quote,
+reconciles it with the returned price and holds the reservation on uncertain
+outcomes. The counter resets at midnight UTC. Clearing site storage or
+using another browser starts a separate counter. Providers determine the bill.
+
+## Running and claiming apps
+
+The `/examples/` picker waits for a destination. Selecting a browser preview
+never publishes it. Select one or more compatible clouds to open the desktop
+companion, approve each provider and publish. HoBo checks each copy before
+offering to open it. Save each provider’s private claim link before stopping
+the companion. Finish ownership transfer on that provider’s site.
+
+| App | Browser preview | Cloudflare | Netlify Drop |
+| --- | --- | --- | --- |
+| To-do list | WIT component | Worker-hosted site | Static site |
+| Welcome page | Personal greeting | Worker-hosted site | Static site |
+| Packing assistant | On-device model with the same list | Worker-hosted site, on-device inference | Static site, on-device inference |
+| Seat booking | Local workerd and two SQLite-backed objects | Shared Durable Objects | Unavailable |
+| Camp checklist | Native Linux executable | Server-rendered WebAssembly | Client-rendered WebAssembly |
+
+An optional encrypted snapshot can copy tasks to a new deployment. Its private
+list link is separate from the claim link. Booking counts and packed items can
+seed a public demo with explicit approval. These copies evolve independently.
+The booking demo is shared and anyone with its public URL can reset the seats.
+
+### Connect a repository once
+
+Open **GitHub & keys** from any example. Install the private App on one test
+repository. It needs read access to contents and write access to Actions.
+Choose a repository once and switch examples. Set preferred clouds for apps,
+then review and approve each publication. Temporary deployments and claim
+links still work without GitHub. The App never claims a cloud account.
+
+On Pages the connection lasts for this tab. To keep it across visits, start
+in the downloaded companion before registering. On your own machine,
+open **GitHub & keys → Unlock Infisical**. Use a dedicated private folder in
+your HoBo owner store and a short-lived access token restricted to that
+folder. Unlocking creates or restores the private App entry. If the folder
+is empty, connect GitHub once. The token stays in companion memory.
+Unlock the same folder on a later visit to reconnect. A Pages tab cannot
+transfer its signing key to the companion.
+
+Save model and sandbox keys under **Provider keys**. The companion checks
+the installation and repository ID again before each use. A one-time key
+overrides a saved key. Custom endpoints and hosted relays require their own
+one-time keys. Disconnect locks the session. Disable a provider to remove
+it from the shared enabled list. To revoke access, remove the installation,
+revoke provider keys and identity trust at the source, and remove saved
+entries in Infisical.
+
+### Protected GitHub Actions jobs
+
+The checkout demo needs no secrets or identity permissions. For a separate
+trusted model or sandbox job, use the companion’s `node scripts/route.mjs`
+with Node.js 22.18 or later. Pin and verify the companion before running it.
+Only allow manual dispatch from protected `main` with a reviewer on the
+`hobo-examples` environment. Grant only the trusted job `id-token: write`.
+Do not run pull request code or accept user-supplied job inputs there.
+
+1. Open **Use OIDC in GitHub Actions** on the connected repository. Use its
+   numeric scope for the job. Configure each identity provider to verify
+   GitHub’s issuer `https://token.actions.githubusercontent.com`, the exact
+   audience, immutable owner and repository IDs, environment, workflow,
+   event and ref. Enforce these restrictions in the provider’s trust policy.
+   The runner checks claims locally before exchange. The provider verifies
+   the signature and determines access.
+2. For [OpenAI](https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions),
+   map a service account to the audience `https://api.openai.com/v1`.
+   For [Anthropic](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions),
+   use `https://api.anthropic.com`. The gateway exchanges a fresh assertion
+   only when the budget and route choose that provider. A denied exchange
+   stops the job.
+3. For stored routes, configure a read-only Infisical identity with the
+   audience `https://app.infisical.com` or `https://eu.infisical.com`.
+   Restrict it to `HOBO_EX_<appId>_<installationId>_<repositoryId>_ENABLED`
+   and specific approved provider entries with the same prefix. Never give
+   jobs access to `HOBO_EXAMPLES_GITHUB_APP` or the entire folder. Keyless
+   jobs use provider trust independently of the browser session. Revoke
+   that trust separately when removing the App.
+4. Pipe one JSON object from the trusted job to standard input. Keep
+   configuration out of source control and logs. Supply `scope`, `kind`,
+   `input` and one or both of the authorization options below. The job
+   returns one result on standard output. Treat the result as private.
+
+| Field | Contents |
+| --- | --- |
+| `scope` | The numeric scope shown under Connections |
+| `kind` | `gateway` or `sandbox` |
+| Gateway `input` | `{"prompt":"Name a fruit.","preference":"economy","cents":0.2}`. Optional `policy.routes` holds ordered pairs of `tag` and model `id`. |
+| Sandbox `input` | `{"kind":"container","cents":1}`. Also accepts `vm` or `any`. |
+| Direct `oidc` | An `openai` object with `identity_provider_id` and `service_account_id`, an `anthropic` object with `organization_id`, `federation_rule_id` and `workspace_id`, or both |
+| `saved` and `store` | List of enabled provider IDs and an object with `region` (`us` or `eu`), `project`, `environment`, `folder` and machine `identity` |
+
+Use only one sign-in method for each provider. Jobs never accept a passed
+GitHub assertion or provider API key. Set provider spending limits too.
+
+## Developer console
+
+The expandable ship console uses a TypeScript client and
 build-generated browser Component Model assets. The console is a three-board
 strip: **Pool** (choose yards, inspect their imported modules in `defineStation`
 and deploy the selected stations), **Ship** (app Bindle
@@ -302,9 +424,70 @@ it to the Pages realizer. [Deploy script](../../scripts/release/deploy-site.mts)
 
 The build generates the Examples catalog and real browser WIT component assets
 from `examples/try-site/apps/` before Astro writes `apps/site/dist/`; do not hand-edit
-the generated output. The Pages happy path remains entirely static. Remote
-provider bootstrap is disabled unless a trusted out-of-browser executor is
-configured; provider credentials and claim material never enter the page.
+the generated output. The Pages build runs the app previews locally. Publishing a cloud copy uses
+the companion, which keeps provider credentials and claim material off Pages.
+
+Select the app icon to open the guide’s only Bindle picker.
+The source swaps the app, the HoBo node opens its routing controls, and the
+right-hand nodes change with the workload. Rebinding between web apps keeps
+compatible destinations. Switching clears publishing consent and one-time keys.
+The companion builds web or relay artifacts from the selected Bindle, and the
+checkout job produces the downloadable Actions workflow.
+
+Open **Edit rules** on the HoBo node to preview a policy and its cost.
+Apply rules updates the diagram. Cancel or Escape discards the changes.
+The panel never publishes a copy, sends a prompt, or starts a job.
+
+App rules permit any approved copies, one cloud at a time, or a private
+browser session. The demo has a fixed free budget. Sandbox rules can require
+a container or a virtual machine. The sandbox compares one-minute estimates
+and accepts up to four decimal places in cents. Without keys, the estimate
+uses the published price list. Execution considers connected services only.
+
+The LLM gateway routes each question to a provider and the model selected
+on its card. Anthropic uses its [Messages API](https://platform.claude.com/docs/en/api/messages/create).
+OpenAI uses its [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+Both default to their official hosts and use standard input and output rates
+from [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)
+and [OpenAI](https://developers.openai.com/api/docs/pricing) in `gateway/catalog.ts`.
+OpenRouter and Vercel AI Gateway load searchable text models and prices
+from their public catalogs. These lookups send no key or question.
+
+Select a provider, choose a model, enter a limited key and press **Use model**.
+Repeat for another provider to allow fallback. **Ask model** sends the request.
+Without keys, you can compare prices. With keys, only connected providers
+are eligible. **Edit rules** sets the preference and per-question budget.
+HoBo prices the input byte count plus 256 tokens for formatting and up to
+128 output tokens. Set account limits at the provider to cap actual spending.
+The receipt identifies the responding model and distinguishes costs calculated
+from token counts from reported charges.
+
+A clear availability rejection can trigger another eligible route. Uncertain
+responses stop the run. The browser, companion and authenticated Cloudflare
+relay use the same planner and official URLs. One-time keys clear after each run.
+Switching apps or hosts clears them too. The handoff carries only model IDs,
+rules and the budget. The provider editor also supports compatible Anthropic
+and OpenAI endpoints in the browser. Enter a trusted HTTPS URL or a loopback
+server, its model ID and rates. Custom endpoints must permit browser requests
+and cannot be passed to the companion or relay.
+
+GitHub tests on Pages use a private GitHub App. Registration and installation
+return to `examples/github/` on the current origin. Keep the original tab open.
+A dedicated worker holds the non-exportable signing key in memory. Give the
+App access to a test repository only. Disconnect clears this session. Delete
+the App on GitHub to revoke access.
+
+The free and 2¢ buttons estimate two minutes for a public repository.
+Choose GitHub only or try Blacksmith first. Check route uses the selected
+repository, runner rule and whole-cent budget.
+Save the supplied workflow on the default branch and confirm Blacksmith is
+installed for the organization before selecting it. Run test rechecks the
+file and price before dispatch. Refresh status checks the run ID and job
+label. The demo tests a sample checkout without checking out repository code.
+
+Run `pnpm --dir apps/site examples:verify-dist` after building. It holds back
+the first Linux frame to check control positions and intercepts registration
+to check both return addresses without creating an App.
 `scripts/test/build-browser-wit-componentize-integration.test.ts` runs this
 production build once `@hobo/bindles` and
 `@hobo/runtime-core` are all built, because the `examples/try-site/apps/` sources
@@ -350,3 +533,15 @@ Notes:
   bridge directly. If that station fails, the browser station remains usable.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
+
+## App directory
+
+`/HoBo/apps/index.json` serves the versioned public app directory. The build projects reviewed entries from the Examples catalog into the generated AppDirectory shape. Keep the actual application source in the Examples runtime. Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it before reading its code, topology or handlers. Legacy examples default to public. A self-hosting guide alone conveys no runtime support.
+
+The directory uses the same WIT station as the Examples guide. A directory trial starts without restored tasks. It never sends the task list to the parent page for saving. A new frame starts with empty state. Runtime redirects or a changed source digest block startup.
+
+Browser evidence in `src/lib/examples/directory-source.ts` binds one example ID, repository revision, SHA-256 of its serialized catalog entry and a browser target. Retest start, first useful interaction and reset on a fresh build before renewing a record. The trial expires after 30 UTC days, including its test date. Changes disable only the affected listing's trial. Recipe IDs indicate compatible primitives and carry no deployment guarantee.
+
+Run `z3 apps/site/model/Directory.smt2` at the repository root. Expect `sat` for a reachable launch and `unsat` for a counterexample to scope, visibility, required outcomes or expiry monotonicity under fixed evidence and a nondecreasing clock. This is an integer model. The package tests independently exercise the TypeScript decision over 512 flag combinations and four time boundaries.
+
+On a build with the browser runtime available, run `pnpm -C apps/site apps:verify-dist` to check the built `/HoBo/apps/` pages. Chromium uses the recorded test date for deterministic navigation and task checks, then moves to 2100 to check expiry. Set `PLAYWRIGHT_CHROMIUM_PATH` to a compatible binary when necessary. This fixture check cannot renew evidence. Use a fresh context at actual time to confirm both apps work before updating the evidence.
