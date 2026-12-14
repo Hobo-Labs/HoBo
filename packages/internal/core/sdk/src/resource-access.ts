@@ -249,7 +249,10 @@ export function resourceAccess(options: AccessContext) {
 			!purpose.trim() ||
 			subject(actor) === subject(recipient) ||
 			expiresAtMs <= clock() ||
-			!actions.every((action) => policy(recipient, role, action))
+			!actions.every(
+				(action) =>
+					policy(actor, "owner", action) && policy(recipient, role, action),
+			)
 		)
 			throw new AccessDenied();
 		const grantId = digest([

@@ -265,3 +265,26 @@ strictly increasing sequence and a single approved snapshot for an ID.
 SQLite tests separately exercise concurrency, revocation, edited arguments,
 probe failure and replay. Provider behavior and identity verification are
 outside that proof.
+
+The generated Protobuf and CUE records are in `data-models/access.proto`
+and `data-models/sdk.cue`. The typed `ResourceCommand` input requires an
+explicit intent, including singleton intents which a schema emitter can
+represent as defaults. `ResourceOutcome` always includes a status. Neither
+a missing intent nor an edited approval can select a write.
+
+For bounded temporal validation, run from this package's `model` directory
+with a local TLC installation.
+
+```sh
+java -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config ResourceOperation.cfg ResourceOperation.tla
+```
+
+The model covers two delivering clients and one viewer on a single
+operation. It explores acceptance, cancellation, revocation, re-invitation,
+stale facts, claim races and both health outcomes. An operation can remain
+started after a crash. There is no liveness assumption about a provider.
+The authorization instant is the successful claim. Setting
+`CompareSequence = FALSE` must violate current approval. Adding
+`INVARIANT NoRecovery` must produce a witness for the recovery path.
+The Z3 claim check separately requires a witness after removing the age
+bound on the observation.

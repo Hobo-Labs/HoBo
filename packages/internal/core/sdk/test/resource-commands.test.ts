@@ -326,3 +326,34 @@ it("does not inherit an approval across revocation and re-invitation", async () 
 		await f.close();
 	}
 });
+
+it("requires explicit intent even for a structurally complete owner approval or invitation", async () => {
+	const f = await fixture();
+	try {
+		const p = await f.owner({ intent: "propose", request });
+		if (p.status !== "proposed") throw Error("missing proposal");
+		const v = await f.owner({ intent: "preview", invitation });
+		if (v.status !== "previewed") throw Error("missing invitation");
+		for (const input of [
+			{ approval: p.approval },
+			{ request },
+			{ invitation },
+			{ invitation, grantId: v.grantId },
+		]) {
+			expect(await f.owner(input)).toEqual({
+				status: "refused",
+				reason: "invalid",
+			});
+		}
+		expect(await f.owner({ intent: "audit" })).toEqual({
+			status: "audited",
+			grants: [],
+		});
+		expect(
+			await f.owner({ intent: "execute", operationId: p.operationId }),
+		).toMatchObject({ status: "denied" });
+		expect(f.calls()).toBe(0);
+	} finally {
+		await f.close();
+	}
+});

@@ -120,6 +120,12 @@ it("refuses changed invitations, role escalation, nested jobs and policy denials
 		const { grantId } = await owner.preview(viewer);
 		await expect(owner.invite(operator, grantId)).rejects.toThrow(AccessDenied);
 		await expect(
+			resourceAccess({
+				...ctx,
+				actorScopes: ["resource.read", "resource.invite"],
+			}).preview(operator),
+		).rejects.toThrow(AccessDenied);
+		await expect(
 			owner.preview({ ...viewer, actions: ["delete"] }),
 		).rejects.toThrow(AccessDenied);
 		await expect(

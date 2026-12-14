@@ -87,7 +87,9 @@ export {
 export {
 	type DeploymentFact,
 	type DeploymentOperation,
+	type ResourceCommand,
 	type ResourceCommandHost,
+	type ResourceOutcome,
 	resourceCommands,
 } from "./resource-commands.js";
 export {

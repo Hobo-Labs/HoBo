@@ -23,6 +23,14 @@ import type {
 	OperationRequest,
 	Permission,
 	Principal,
+	ResourceAcceptance,
+	ResourceDecision,
+	ResourceExecution,
+	ResourceInvitation,
+	ResourceProposal,
+	ResourceQuery,
+	ResourceScope,
+	ResourceSharing,
 } from "./_generated/cue/sdk/types.js";
 import { grantWindow } from "./grant-window.js";
 import {
@@ -245,8 +253,37 @@ function progress(state: AccessState, id: string, ownerId: string) {
 	return { status, approval, evidenceRef, audit };
 }
 
+export type ResourceCommand =
+	| ResourceQuery
+	| Required<ResourceProposal>
+	| Required<ResourceDecision>
+	| ResourceExecution
+	| Required<ResourceInvitation>
+	| Required<ResourceSharing>
+	| ResourceAcceptance;
+type Applied = ReturnType<typeof view> & {
+	status: "proposed" | NonNullable<ReturnType<typeof progress>["status"]>;
+	maximumCostMicros?: number;
+	evidenceRef?: string | undefined;
+	audit?: ReturnType<typeof progress>["audit"];
+};
+type Grants = ReturnType<typeof resourceAccess>;
+export type ResourceOutcome =
+	| Applied
+	| { status: "audited"; grants: Awaited<ReturnType<Grants["audit"]>> }
+	| { status: "observed"; scope: ResourceScope; fact: DeploymentFact }
+	| {
+			status: "diagnosed" | "escalate";
+			scope: ResourceScope;
+			fact: DeploymentFact;
+			remedy: ReturnType<typeof advice>;
+			ownerApprovalRequired: boolean;
+	  }
+	| ({ status: "previewed" } & Awaited<ReturnType<Grants["preview"]>>)
+	| { status: "invited" | "revoked" | "accepted"; grantId: string }
+	| { status: "denied" | "refused" | "unavailable"; reason: string };
 class Refusal extends Error {}
-function refuse(reason: string) {
+function refuse(reason: string): never {
 	throw new Refusal(reason);
 }
 
@@ -312,7 +349,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 		)
 			refuse("stale");
 	};
-	const preview = async (request: OperationRequest) => {
+	const preview = async (request: OperationRequest): Promise<Applied> => {
 		const state = await read();
 		state.authorize("read");
 		const before = await current();
@@ -340,7 +377,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 		fresh(approval, before);
 		return { status: "proposed", ...view(approval), maximumCostMicros };
 	};
-	const approve = async (approval: OperationApproval) => {
+	const approve = async (approval: OperationApproval): Promise<Applied> => {
 		requireOwner("approve");
 		const state = await read();
 		const { operationId, request } = approval.plan;
@@ -363,7 +400,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 	const apply = async (
 		operationId: string,
 		intent: "cancel" | "execute" | "inspect",
-	) => {
+	): Promise<Applied> => {
 		const state = await read();
 		state.authorize("read");
 		const { status, approval, evidenceRef, audit } = progress(
@@ -456,7 +493,9 @@ export function resourceCommands(host: ResourceCommandHost) {
 			evidenceRef: latest,
 		};
 	};
-	const dispatch = async (input: JsonValue) => {
+	const dispatch = async (
+		input: JsonValue | ResourceCommand,
+	): Promise<ResourceOutcome> => {
 		const query = checkResourceQuery(input);
 		if (query.ok) {
 			if (query.value.intent === "audit")
@@ -478,20 +517,22 @@ export function resourceCommands(host: ResourceCommandHost) {
 			};
 		}
 		const proposal = checkResourceProposal(input);
-		if (proposal.ok) return preview(proposal.value.request);
+		if (proposal.ok && proposal.value.intent === "propose")
+			return preview(proposal.value.request);
 		const decision = checkResourceDecision(input);
-		if (decision.ok) return approve(decision.value.approval);
+		if (decision.ok && decision.value.intent === "approve")
+			return approve(decision.value.approval);
 		const execution = checkResourceExecution(input);
 		if (execution.ok)
 			return apply(execution.value.operationId, execution.value.intent);
 		const invite = checkResourceInvitation(input);
-		if (invite.ok)
+		if (invite.ok && invite.value.intent === "preview")
 			return {
 				status: "previewed",
 				...(await access.preview(invite.value.invitation)),
 			};
 		const sharing = checkResourceSharing(input);
-		if (sharing.ok)
+		if (sharing.ok && sharing.value.intent === "invite")
 			return {
 				status: "invited",
 				...(await access.invite(
@@ -511,7 +552,9 @@ export function resourceCommands(host: ResourceCommandHost) {
 		}
 		return refuse("invalid");
 	};
-	return async (input: JsonValue) => {
+	return async (
+		input: JsonValue | ResourceCommand,
+	): Promise<ResourceOutcome> => {
 		try {
 			return await dispatch(input);
 		} catch (error) {
