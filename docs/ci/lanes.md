@@ -387,6 +387,11 @@ shards and both entry points enforce the same anti-slop rules.
 
 AWS Yard declares the contract harness as a development dependency so component subprocesses can resolve the TypeScript source loader in an isolated pnpm install.
 
+The AWS and Cloudflare lanes finish their builds before starting tests. They
+use the workspace build limit (one task per available CPU, reserving 768 MiB
+and budgeting 1 GiB per task) or an explicit `HOBO_TURBO_BUILD_CONCURRENCY`.
+The test worker limit still applies when Vitest starts.
+
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead

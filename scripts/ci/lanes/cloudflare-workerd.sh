@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+build_workers=$(node --no-warnings scripts/ci/dependent-tests.mts --build-concurrency)
 pnpm exec turbo run build \
   --filter=@hobo/yard-cloudflare \
   --filter=@hobo/economics-broker \
   --filter=@hobo/economics-pricing \
   --filter=@hobo/bindles \
   --filter=@hobo/runtime-wit \
-  --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+  --concurrency="$build_workers"
 pnpm exec tsrs --noEmit -p packages/internal/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
 pnpm exec vitest run packages/internal/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts \
   packages/internal/providers/cloud/cloudflare-yard/test/cloudflare-flagship.test.ts \

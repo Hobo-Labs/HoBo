@@ -2942,6 +2942,26 @@ describe("planCommands", () => {
 });
 
 describe("buildTaskConcurrency", () => {
+	it("uses the build override independently of the test budget before reading the graph", () => {
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--no-warnings",
+				"scripts/ci/dependent-tests.mts",
+				"--build-concurrency",
+			],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					HOBO_TURBO_CONCURRENCY: "1",
+					HOBO_TURBO_BUILD_CONCURRENCY: "3",
+				},
+			},
+		);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout.trim(), "3");
+	});
 	it("runs one build per CPU on a 16 GB hosted runner whose tests run one at a time", () => {
 		assert.equal(buildTaskConcurrency({ cpuCount: 4, limitMb: 16_384 }), 4);
 	});

@@ -2247,8 +2247,12 @@ export function readRepo(base?: string): Repo {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const input = readStdin();
 	const args = process.argv.slice(2);
+	if (args.length === 1 && args[0] === "--build-concurrency") {
+		console.log(buildConcurrencyFromEnv());
+		process.exit(0);
+	}
+	const input = readStdin();
 	const baseArgument = args.find((arg) => arg.startsWith("--base="));
 	const repo = readRepo(baseArgument?.slice("--base=".length));
 	const shardArgs = args.filter((arg) => arg.startsWith("--shard"));
