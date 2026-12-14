@@ -1253,6 +1253,9 @@ importers:
       '@hobo/economics-broker':
         specifier: workspace:*
         version: link:../internal/economics/broker
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../internal/economics/calculator
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../internal/economics/dispatcher

@@ -24,6 +24,7 @@ export const SDK_PACKAGES = [
 	"@hobo/policy",
 	"@hobo/policy-cedar",
 	"@hobo/policy-opa",
+	"@hobo/economics-calculator",
 	"@hobo/economics-pricing",
 	"@hobo/contracts",
 	"@hobo/economics-dispatcher",
