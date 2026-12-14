@@ -19,7 +19,7 @@ import { freeLocalPort, ownedContainers } from "../src/local-runtime.js";
 import { proveLocalSafety } from "./proof.js";
 
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 // Opt-in Linux/local Docker acceptance. Every pipeline uses the actual pinned
@@ -253,7 +253,7 @@ try {
 	execFileSync(
 		process.execPath,
 		[
-			join(CI_CF_ROOT, "../../../../node_modules/typescript/bin/tsc"),
+			join(CI_CF_ROOT, "../../../../../node_modules/typescript/bin/tsc"),
 			"-p",
 			join(CI_CF_ROOT, "../core/tsconfig.json"),
 		],

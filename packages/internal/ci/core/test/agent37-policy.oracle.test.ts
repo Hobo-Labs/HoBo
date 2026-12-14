@@ -123,7 +123,7 @@ oracleProperty({
 		statement:
 			"An Agent37 pool is admitted only within its authored capacity, shape, duration, network and budget bounds; valid inclusive limits remain usable.",
 		authority:
-			"packages/ci/core/test/policy-provider-shapes.test.ts and data-models/fixtures, Agent37 provider contract",
+			"packages/internal/ci/core/test/policy-provider-shapes.test.ts and data-models/fixtures, Agent37 provider contract",
 		limits: "One otherwise valid CI policy with one Agent37 pool.",
 	},
 	histories: cases,

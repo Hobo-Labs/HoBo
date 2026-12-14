@@ -41,7 +41,7 @@ import {
 } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
 import type { CommandResult } from "@hobo/commands";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { resolveSettings } from "@hobo/ui-connect";
 import { z } from "zod";
 import { githubKeyEnvironment } from "./ci-github-keys.js";
@@ -950,7 +950,7 @@ export async function startCiServe(input: {
 				input.workerScript ??
 				fileURLToPath(
 					new URL(
-						"../../../packages/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts",
+						"../../../packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts",
 						import.meta.url,
 					),
 				);

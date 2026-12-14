@@ -43,7 +43,7 @@ import {
 } from "@hobo/cd-core/agent";
 import { observedDrift } from "@hobo/cd-core/reconcile";
 import type { CommandResult } from "@hobo/commands";
-import { parseTenantId } from "@hobo/core";
+import { parseTenantId } from "@hobo-labs/core";
 import { parseFleetId } from "@hobo/fleet-core";
 import {
 	type DeliveryModule,

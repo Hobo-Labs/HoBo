@@ -5,8 +5,8 @@ import {
 	buildCiNeutralImportAllowlist,
 	hostLayerEscapeSpecifier,
 	neutralCiCrossPackageImportViolation,
-} from "../../../../../scripts/lib/ci-neutral-import-boundary.mts";
-import { importSpecifiersOf } from "../../../../../scripts/lib/test-import-specifiers.mts";
+} from "../../../../../../scripts/lib/ci-neutral-import-boundary.mts";
+import { importSpecifiersOf } from "../../../../../../scripts/lib/test-import-specifiers.mts";
 
 const PACKAGES_DIR = resolve(import.meta.dirname, "../../../..");
 const REPO_ROOT = resolve(PACKAGES_DIR, "..");
@@ -219,7 +219,7 @@ describe("GitHub isolation boundary for non-GitHub CI packages", () => {
 		);
 		if (ciManifest.toLowerCase().includes("@hobo/ci-gh-actions")) {
 			violations.push(
-				"packages/ci/core/package.json depends on @hobo/ci-gh-actions",
+				"packages/internal/ci/core/package.json depends on @hobo/ci-gh-actions",
 			);
 		}
 

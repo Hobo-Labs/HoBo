@@ -156,7 +156,7 @@ echoes a token, JWT, or value contains none of them.
   pact against the local Infisical stand-in every unit test uses.
 
 No test contacts Infisical. The owner's one-time setup is in
-[`apps/relay/CONFIG-SERVICE.md`](../../../../apps/relay/CONFIG-SERVICE.md).
+[`apps/relay/CONFIG-SERVICE.md`](../../../../../apps/relay/CONFIG-SERVICE.md).
 
 ## Alchemy stacks
 

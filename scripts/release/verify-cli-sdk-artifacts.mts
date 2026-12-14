@@ -516,7 +516,7 @@ async function verifyArchiveBytes(
 		"@hobo-labs/sdk"
 	)
 		for (const assetRoot of ["patterns", "atoms", "vocabulary"]) {
-			const source = join(workspace, "packages/core/patterns", assetRoot);
+			const source = join(workspace, "packages/internal/core/patterns", assetRoot);
 			for (const name of await filesUnder(source))
 				expected.push(join(assetRoot, name));
 		}
@@ -524,9 +524,9 @@ async function verifyArchiveBytes(
 	if (JSON.stringify(expected.sort()) !== JSON.stringify(actual))
 		throw new Error("CLI archive asset list differs from the source");
 	for (const asset of actual) {
-		const source = join(workspace, "packages/core/patterns", asset);
+		const source = join(workspace, "packages/internal/core/patterns", asset);
 		const archived = await readFile(
-			join(pkg, "dist/packages/core/patterns", asset),
+			join(pkg, "dist/packages/internal/core/patterns", asset),
 		);
 		if (
 			!(await readFile(source)).equals(archived) ||

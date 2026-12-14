@@ -1,6 +1,6 @@
 # HoBo CI GitHub Actions
 
-For end-user setup, use [`hobo ci connect`](../../../../apps/cli/CI.md). It calls the isolated
+For end-user setup, use [`hobo ci connect`](../../../../../apps/cli/CI.md). It calls the isolated
 onboarding API; the older workflow-bridge ceremony below remains available to
 SDK callers on relays that support it. The package is publishable with its MIT
 license because the product CLI consumes the exported account client; server
@@ -9,7 +9,7 @@ The exported browser/Node account client bounds response bodies to 2 MiB and
 rejects invalid UTF-8 before protobuf decoding. Its executable consumer contract
 covers these limits and disposal of error/redirect response streams. Product CLI setup is also checked through the production
 HTTPS control plane and the relay's SQLite store in
-[`apps/cli/e2e/ci.test.ts`](../../../../apps/cli/e2e/ci.test.ts).
+[`apps/cli/e2e/ci.test.ts`](../../../../../apps/cli/e2e/ci.test.ts).
 
 `@hobo/ci-gh-actions` provides the HoBo CI relay, account API, repository
 installer and ephemeral GitHub Actions runner host. There is one relay; it is
@@ -51,7 +51,7 @@ are bounded, and reaching a limit while more work exists is treated as an
 incomplete scan. Duplicate or malformed pages fail the lookup. GitHub can
 change its listings between requests, so pagination is not an atomic snapshot
 and a changing listing can still omit an assignment. The maintained
-[runner-correlation verification skill](../../../../.agents/skills/verify-ci-runner-correlation/SKILL.md)
+[runner-correlation verification skill](../../../../../.agents/skills/verify-ci-runner-correlation/SKILL.md)
 records the checks and assumptions.
 
 The model explores 22 distinct states. This projection hides 13 internal
@@ -202,7 +202,7 @@ See [acceptance evidence](acceptance/README.md).
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
-[HoBo CI acceptance](../../../../.github/workflows/hobo-ci-acceptance.yml), with literal
+[HoBo CI acceptance](../../../../../.github/workflows/hobo-ci-acceptance.yml), with literal
 `runs-on: hobo`, a bounded runtime, pinned actions and read-only repository access.
 It requires an installed, connected relay and actual runner credentials. GitHub
 must first discover its definition on the default branch; it can then be dispatched
@@ -251,7 +251,7 @@ backends. Nothing else differs between them:
 | Host | Entry | Store | What calls the tick | Runner backends |
 | --- | --- | --- | --- | --- |
 | Node service: `hobo ci serve`, the container image | `createRelayHost` (`src/relay-host.ts`), started from `HOBO_CI_*` by `startRelayFromEnvironment` (`src/main.ts`) | `SqliteCiStore`, one file fenced by a lock file | A 5-second timer in `createRelayService` | Workflow bridge |
-| Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
+| Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
 The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
@@ -370,7 +370,7 @@ through `HostedRelayApplication.mcp`. A host that mounts none answers 404.
 `createRelaySetupMcp` (`src/relay-setup-mcp.ts`) is a second, smaller MCP
 server that a host mounts at `/mcp` only while the relay cannot start because
 its configuration is incomplete. The Vercel host does this
-([`@hobo/relay`](../../../../apps/relay/README.md#setup-mode)); every other route,
+([`@hobo/relay`](../../../../../apps/relay/README.md#setup-mode)); every other route,
 `/readyz` included, stays refused. It needs no account credential: its answers
 carry entry names and outcome codes only, which `/readyz` already reports, and
 the one tool that writes is authorized by the config service itself.
@@ -981,7 +981,7 @@ Build the package, then inspect a profile without credentials or writes:
 
 ```sh
 mkdir -p .hobo
-cp packages/providers/ci/gh-actions/examples/project/ci.json .hobo/ci.json
+cp packages/internal/providers/ci/gh-actions/examples/project/ci.json .hobo/ci.json
 pnpm --filter @hobo/ci-gh-actions build
 pnpm --filter @hobo/ci-gh-actions project inspect --environment local
 pnpm --filter @hobo/ci-gh-actions project inspect --environment integration
@@ -1079,7 +1079,7 @@ inputs stay put.
 Applying also reads the result back and returns the original unless selected
 jobs are routed and every unselected job plan is unchanged. Both are pure;
 `hobo ci init` is the command over them
-([CLI](../../../../apps/cli/CI.md#move-workflow-jobs-to-the-fleet)).
+([CLI](../../../../../apps/cli/CI.md#move-workflow-jobs-to-the-fleet)).
 
 ## Connect a repository
 
@@ -1382,7 +1382,7 @@ and the worker image is Freight that `@hobo/cd-core` discovers by polling GHCR.
 pilot-first Placement and a `PROGRESSIVE_PER_GROUP` fan-out with a failure
 budget and quorum) and `runnerFleetCampObservations` (fleet member observations as
 Camp inventory conditions and claims). Apply them with
-`hobo deploy pipeline apply --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`;
+`hobo deploy pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`;
 each host runs `hobo deploy agent run` beside its controller. Job routing is
 unchanged. What is declared, how a host enrolls and what is still refused are
 in [`deploy/runner-fleet/README.md`](deploy/runner-fleet/README.md).
@@ -1646,7 +1646,7 @@ the read paths of `HostedControlStore`, `IsolatedWorkerStore`, the MCP
 `RelayMcpStore`, and `@hobo/relay`'s sandbox lease and proxy-quota paths),
 kept as short-lived state behind `EphemeralStatePort` from `@hobo/core`. Since
 phase 4b it is the hosted relay's store: `@hobo/relay`'s stateless
-composition builds it ([The stateless relay](../../../../apps/relay/README.md#the-stateless-relay)).
+composition builds it ([The stateless relay](../../../../../apps/relay/README.md#the-stateless-relay)).
 `PostgresCiStore`, which it replaced, was removed in phase 7.
 
 ```ts
@@ -1848,7 +1848,7 @@ The ring takes seven appends on this path (one per state change, 2 commands
 each until an account's ring first fills, 3 after), so a steady-state job is 50
 (73 in phase 4a). The hosted relay's whole-composition cost for a Sandbox job,
 reads of the relay itself included, is pinned in `@hobo/relay`
-([The stateless relay](../../../../apps/relay/README.md#the-stateless-relay)). The design's
+([The stateless relay](../../../../../apps/relay/README.md#the-stateless-relay)). The design's
 estimate of about 25 assumed one command per ring append and no routing reads.
 
 ### What the cache store does not do
@@ -1906,7 +1906,7 @@ GitHub simulator.
 
 [`src/runner-adoption.ts`](src/runner-adoption.ts) brings a self-hosted
 runner that was registered before HoBo into the runner order without
-touching its machine ([ADR-0183](../../../../docs/ci/runner-order.md),
+touching its machine ([ADR-0183](../../../../../docs/ci/runner-order.md),
 gauntlet case M10).
 
 - `listAdoptableRunners` reads a private repository's own runners and its
@@ -1936,7 +1936,7 @@ built, not proven. A CLI for these operations is not yet included.
 
 `hobo ci machine connect --repo <owner/name>` makes the computer it runs on a
 machine a runner order can route jobs to (ADR-0183,
-[`docs/ci/runner-order.md`](../../../../docs/ci/runner-order.md)).
+[`docs/ci/runner-order.md`](../../../../../docs/ci/runner-order.md)).
 It needs only an installed CLI, the owner's store connected through HoBo MCP's
 `choose_secret_store`, and HoBo's GitHub App (`hobo ci app create`) installed on
 each named repository with permission to manage self-hosted runners. It reads
@@ -1989,7 +1989,7 @@ relay stores from `workflow_run` and `workflow_job` webhooks
 trace per run attempt, and sends it through the relay's existing OTLP sink
 (`relayTraceSinkFromEnv` in [`src/relay-trace.ts`](src/relay-trace.ts)). It is
 part of the runner-order work recorded in
-[ADR-0183](../../../../docs/ci/runner-order.md).
+[ADR-0183](../../../../../docs/ci/runner-order.md).
 
 | Span | From | To | Parent |
 | --- | --- | --- | --- |
@@ -2035,7 +2035,7 @@ runs are built, not proven.
 ## Read API and OpenAPI
 
 [`src/read-api.ts`](src/read-api.ts) is the relay's read API
-([ADR-0183](../../../../docs/ci/runner-order.md), gauntlet case S06): the
+([ADR-0183](../../../../../docs/ci/runner-order.md), gauntlet case S06): the
 records that `hobo ci` commands and agents read from one route table.
 
 | Path (below `/ci/accounts/self`) | Answers |
@@ -2069,7 +2069,7 @@ records that `hobo ci` commands and agents read from one route table.
 - [`schema/read-api.openapi.json`](schema/read-api.openapi.json) is the
   OpenAPI 3.1 description, generated from the route table: protobuf records
   from their descriptors, reports from the zod schemas the client parses
-  with. `node --import ../../../../scripts/lib/ts-loader.mts scripts/read-api-openapi.ts` writes it and
+  with. `node --import ../../../../../scripts/lib/ts-loader.mts scripts/read-api-openapi.ts` writes it and
   `--check` fails when it is stale; `test/read-api.test.ts` calls every path
   and checks each answer against the file.
 - [`contracts/read-api.pact.json`](contracts/read-api.pact.json) holds one
@@ -2086,7 +2086,7 @@ No deployed relay serves it yet, so the channel is built, not proven.
 ## MCP insight tools
 
 [`src/relay-mcp-insights.ts`](src/relay-mcp-insights.ts) adds the eight
-read-only insight tools of [ADR-0183](../../../../docs/ci/runner-order.md)
+read-only insight tools of [ADR-0183](../../../../../docs/ci/runner-order.md)
 to a relay MCP server: `get_runner_order`, `explain_route`,
 `list_route_decisions`, `list_machines`, `get_signals`, `get_job_times`,
 `get_run_failures` and `get_usage`. `registerRelayMcpInsightTools(server,
@@ -2113,7 +2113,7 @@ its page and the day it was read.
   prints the evidence; no model is asked.
 - Results are compact JSON. A refusal is a tool error whose first line reads
   `message (CODE)` and whose second says what to do; the codes are in
-  [`docs/ci/errors.md`](../../../../docs/ci/errors.md). On a host that keeps no
+  [`docs/ci/errors.md`](../../../../../docs/ci/errors.md). On a host that keeps no
   journal, machines or run history, the tool that needs one answers
   `HOBO_CI_MCP_NOT_STORED` and names the `hobo ci` command that reads GitHub
   instead. A port that throws answers `HOBO_CI_MCP_FAILED` and is logged as
@@ -2178,7 +2178,7 @@ and no run against GitHub's runner service is linked yet. See
 
 A routed job that failed for a reason outside its own steps is run again
 without anyone asking, under the retry policy in the runner order
-(ADR-0183, [`docs/ci/runner-order.md`](../../../../docs/ci/runner-order.md)).
+(ADR-0183, [`docs/ci/runner-order.md`](../../../../../docs/ci/runner-order.md)).
 [`src/auto-retry.ts`](src/auto-retry.ts) does it when a run attempt completes
 with a failure:
 
@@ -2267,7 +2267,7 @@ See [`src/relay-checks/RELAY-CHECKS.md`](src/relay-checks/RELAY-CHECKS.md).
 `createRelayWiring` (`src/relay-wiring.ts`) connects three earlier pieces to
 the relay's Node host (`startRelayFromEnvironment`), each behind its own flag
 and each off unless its variable is exactly `1` (ADR-0183,
-[runner order](../../../../docs/ci/runner-order.md)):
+[runner order](../../../../../docs/ci/runner-order.md)):
 
 | Flag | What it turns on |
 | --- | --- |

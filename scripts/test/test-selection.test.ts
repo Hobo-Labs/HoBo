@@ -24,7 +24,7 @@ import {
 } from "../dev/test-selection.mts";
 
 const lib: SelectionWorkspace = {
-	dir: "packages/core/lib",
+	dir: "packages/internal/core/lib",
 	name: "@t/lib",
 	testScript: "vitest run --config ../../../vitest.config.ts",
 	hasDist: true,
@@ -36,7 +36,7 @@ const app: SelectionWorkspace = {
 	hasDist: true,
 };
 const custom: SelectionWorkspace = {
-	dir: "packages/core/custom",
+	dir: "packages/internal/core/custom",
 	name: "@t/custom",
 	testScript: "node --test test/*.test.ts",
 	hasDist: false,
@@ -49,11 +49,11 @@ const rootWorkspace: SelectionWorkspace = {
 };
 
 const TESTS = [
-	"packages/core/lib/test/a.test.ts",
-	"packages/core/lib/test/b.test.ts",
+	"packages/internal/core/lib/test/a.test.ts",
+	"packages/internal/core/lib/test/b.test.ts",
 	"apps/app/test/uses-lib.test.ts",
 	"apps/app/test/slow.integration.test.ts",
-	"packages/core/custom/test/c.test.ts",
+	"packages/internal/core/custom/test/c.test.ts",
 	"scripts/test/tool.test.ts",
 ];
 
@@ -96,7 +96,7 @@ describe("test selection", () => {
 		assert.deepEqual(observed, ["scripts/test/tool.test.ts"]);
 		assert.equal(result.mode, "selected");
 		if (result.mode !== "selected") return;
-		assert.deepEqual(result.build, ["apps/app", "packages/core/lib"]);
+		assert.deepEqual(result.build, ["apps/app", "packages/internal/core/lib"]);
 		assert.throws(
 			() => withScriptTestBuilds(plan, [rootWorkspace], () => ["@t/missing"]),
 			/unknown workspace @t\/missing/u,
@@ -134,9 +134,9 @@ describe("test selection", () => {
 	});
 	it("selects only the tests whose import graph reaches the change, across packages through dist", () => {
 		const plan = planTestSelection(
-			input([modified("packages/core/lib/src/sum.ts")], {
-				"packages/core/lib/src/sum.ts": ["packages/core/lib/test/a.test.ts"],
-				"packages/core/lib/dist/sum.js": ["apps/app/test/uses-lib.test.ts"],
+			input([modified("packages/internal/core/lib/src/sum.ts")], {
+				"packages/internal/core/lib/src/sum.ts": ["packages/internal/core/lib/test/a.test.ts"],
+				"packages/internal/core/lib/dist/sum.js": ["apps/app/test/uses-lib.test.ts"],
 			}),
 		);
 		assert.equal(plan.mode, "selected");
@@ -144,11 +144,11 @@ describe("test selection", () => {
 		assert.deepEqual(
 			plan.units.map((unit) => [unit.workspace, unit.files, unit.whole]),
 			[
-				["packages/core/lib", ["test/a.test.ts"], false],
+				["packages/internal/core/lib", ["test/a.test.ts"], false],
 				["apps/app", ["test/uses-lib.test.ts"], false],
 			],
 		);
-		assert.deepEqual(plan.build, ["apps/app", "packages/core/lib"]);
+		assert.deepEqual(plan.build, ["apps/app", "packages/internal/core/lib"]);
 	});
 
 	it("never selects a file the package's own test script leaves out", () => {
@@ -198,7 +198,7 @@ describe("test selection", () => {
 
 	it("runs a whole suite when a non-code input of the workspace changes", () => {
 		const plan = planTestSelection(
-			input([modified("packages/core/lib/data-models/record.cue")]),
+			input([modified("packages/internal/core/lib/data-models/record.cue")]),
 		);
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
@@ -208,9 +208,9 @@ describe("test selection", () => {
 
 	it("runs a whole suite when a vitest config or setup file changes", () => {
 		for (const path of [
-			"packages/core/lib/vitest.config.ts",
-			"packages/core/lib/test/setup/env.ts",
-			"packages/core/lib/package.json",
+			"packages/internal/core/lib/vitest.config.ts",
+			"packages/internal/core/lib/test/setup/env.ts",
+			"packages/internal/core/lib/package.json",
 		]) {
 			const plan = planTestSelection(input([modified(path)]));
 			assert.equal(plan.mode, "selected", path);
@@ -223,7 +223,7 @@ describe("test selection", () => {
 		let seen: readonly string[] = [];
 		planTestSelection(
 			input(
-				[modified("packages/core/lib/src/new-file.ts")],
+				[modified("packages/internal/core/lib/src/new-file.ts")],
 				{},
 				{
 					workspaces: [{ ...lib, hasDist: false }, app, custom, rootWorkspace],
@@ -240,11 +240,11 @@ describe("test selection", () => {
 
 	it("treats a deleted source file as a whole-suite change for its package", () => {
 		const plan = planTestSelection(
-			input([{ path: "packages/core/lib/src/gone.ts", kind: "deleted" }]),
+			input([{ path: "packages/internal/core/lib/src/gone.ts", kind: "deleted" }]),
 		);
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
-		assert.equal(plan.units[0]?.workspace, "packages/core/lib");
+		assert.equal(plan.units[0]?.workspace, "packages/internal/core/lib");
 		assert.equal(plan.units[0]?.whole, true);
 	});
 
@@ -261,9 +261,9 @@ describe("test selection", () => {
 
 	it("runs a package whole when its test script is not a plain vitest run", () => {
 		const plan = planTestSelection(
-			input([modified("packages/core/custom/src/x.ts")], {
-				"packages/core/custom/src/x.ts": [
-					"packages/core/custom/test/c.test.ts",
+			input([modified("packages/internal/core/custom/src/x.ts")], {
+				"packages/internal/core/custom/src/x.ts": [
+					"packages/internal/core/custom/test/c.test.ts",
 				],
 			}),
 		);
@@ -293,7 +293,7 @@ describe("test selection", () => {
 
 	it("selects nothing for documentation-only changes", () => {
 		const plan = planTestSelection(
-			input([modified("packages/core/lib/README.md"), modified("docs/x.md")]),
+			input([modified("packages/internal/core/lib/README.md"), modified("docs/x.md")]),
 		);
 		assert.equal(plan.mode, "none");
 	});
@@ -301,9 +301,9 @@ describe("test selection", () => {
 	it("runs a package whole when its pretest or posttest would be skipped by a subset run", () => {
 		const plan = planTestSelection(
 			input(
-				[modified("packages/core/lib/src/sum.ts")],
+				[modified("packages/internal/core/lib/src/sum.ts")],
 				{
-					"packages/core/lib/src/sum.ts": ["packages/core/lib/test/a.test.ts"],
+					"packages/internal/core/lib/src/sum.ts": ["packages/internal/core/lib/test/a.test.ts"],
 				},
 				{
 					workspaces: [
@@ -322,7 +322,7 @@ describe("test selection", () => {
 	it("runs a package whole when a file its Vitest config imports changes", () => {
 		const plan = planTestSelection(
 			input(
-				[modified("packages/core/lib/test/support/lists.ts")],
+				[modified("packages/internal/core/lib/test/support/lists.ts")],
 				{},
 				{
 					workspaces: [
@@ -347,14 +347,14 @@ describe("test selection", () => {
 						affected: () => ({
 							files: [],
 							opaque: [
-								"packages/core/lib/test/b.test.ts",
-								"packages/core/lib/src/loader.ts",
+								"packages/internal/core/lib/test/b.test.ts",
+								"packages/internal/core/lib/src/loader.ts",
 							],
 						}),
 					},
 				),
 			);
-		const plan = opaque("packages/core/lib/src/sum.ts");
+		const plan = opaque("packages/internal/core/lib/src/sum.ts");
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
 		assert.deepEqual(plan.units[0]?.files, ["test/b.test.ts"]);
@@ -365,7 +365,7 @@ describe("test selection", () => {
 		const asked: string[] = [];
 		planTestSelection(
 			input(
-				[modified("packages/core/lib/README.md")],
+				[modified("packages/internal/core/lib/README.md")],
 				{},
 				{
 					mentioning: (path) => {
@@ -375,7 +375,7 @@ describe("test selection", () => {
 				},
 			),
 		);
-		assert.deepEqual(asked, ["packages/core/lib/README.md"]);
+		assert.deepEqual(asked, ["packages/internal/core/lib/README.md"]);
 	});
 
 	it("skips tests inside a nested package that is not a workspace member instead of running them under the root config", () => {
@@ -409,7 +409,7 @@ describe("test selection", () => {
 
 	it("always runs a changed test file", () => {
 		const plan = planTestSelection(
-			input([modified("packages/core/lib/test/b.test.ts")]),
+			input([modified("packages/internal/core/lib/test/b.test.ts")]),
 		);
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
@@ -455,15 +455,15 @@ describe("vitest script parsing", () => {
 
 	it("maps a source file to its build output", () => {
 		assert.equal(
-			distCounterpart("packages/core/lib/src/deep/x.ts", lib),
-			"packages/core/lib/dist/deep/x.js",
+			distCounterpart("packages/internal/core/lib/src/deep/x.ts", lib),
+			"packages/internal/core/lib/dist/deep/x.js",
 		);
 		assert.equal(
-			distCounterpart("packages/core/lib/src/x.mts", lib),
-			"packages/core/lib/dist/x.mjs",
+			distCounterpart("packages/internal/core/lib/src/x.mts", lib),
+			"packages/internal/core/lib/dist/x.mjs",
 		);
 		assert.equal(
-			distCounterpart("packages/core/lib/test/x.ts", lib),
+			distCounterpart("packages/internal/core/lib/test/x.ts", lib),
 			undefined,
 		);
 	});
@@ -608,7 +608,7 @@ describe("selection inputs from the repository", () => {
 					"apps/app/package.json",
 					"examples/site/app/package.json",
 					"external/vendor/package.json",
-					"packages/core/lib/node_modules/dep/package.json",
+					"packages/internal/core/lib/node_modules/dep/package.json",
 				],
 				[app, lib, rootWorkspace],
 			),
@@ -619,11 +619,11 @@ describe("selection inputs from the repository", () => {
 	it("reads Sovra errors into the files whose imports it could not see, ignoring Node builtins", () => {
 		assert.deepEqual(
 			opaqueFiles([
-				"[packages/core/lib/test/a.test.ts]\nCannot find module 'node:fs'",
-				"[packages/core/lib/test/b.test.ts]\nCannot find module '@prisma/client'",
+				"[packages/internal/core/lib/test/a.test.ts]\nCannot find module 'node:fs'",
+				"[packages/internal/core/lib/test/b.test.ts]\nCannot find module '@prisma/client'",
 				"\n  x Import call must not have dynamic template literals\n     ,-[apps/app/test/c.test.ts:298:9]\n 298 | await import(`${x}`)",
 			]),
-			["apps/app/test/c.test.ts", "packages/core/lib/test/b.test.ts"],
+			["apps/app/test/c.test.ts", "packages/internal/core/lib/test/b.test.ts"],
 		);
 	});
 

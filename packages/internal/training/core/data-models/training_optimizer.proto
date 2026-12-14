@@ -2,13 +2,6 @@ syntax = "proto3";
 
 package hobo.training;
 
-// Built-in training-engine records (ADR-0025). These
-// are the engine-side shapes: the optimizer's own configuration and the
-// OpenInference-aligned trace record it emits per OPTO step. The port
-// request/response records (OptimizeRequest, TrainingCandidate, Trajectory)
-// live in packages/core/data-models/training_engine.proto and are never
-// redefined here.
-
 // Configuration for the built-in OPTO-style optimizer. The seed is required:
 // the engine is deterministic given a seed (same seed, same request => the
 // identical proposal trajectory and winner), which is what makes training

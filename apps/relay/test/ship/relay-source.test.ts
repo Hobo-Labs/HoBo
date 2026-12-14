@@ -56,7 +56,7 @@ describe("relay source inputs", () => {
 		expect(source.commit).toBe(sha);
 		expect(paths.has("pnpm-lock.yaml")).toBe(true);
 		expect(paths.has("apps/relay/api/relay.ts")).toBe(true);
-		expect(paths.has("packages/core/kernel/src/index.ts")).toBe(true);
+		expect(paths.has("packages/internal/core/kernel/src/index.ts")).toBe(true);
 	});
 
 	it("ignores inherited repository overrides and does not pass credentials to Git", () => {

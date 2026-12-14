@@ -5,7 +5,7 @@ the composition of the recorder and registry projection, operations (key
 ceremony, rotation, backup, restore), the status feed and the witness. Its
 composition roots are `hobo-fleet-authority` and `hobo-fleet-witness`.
 
-Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
+Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 
@@ -62,7 +62,7 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   responses are `@hobo/fleet-core` records. Parse, don't validate: every request body
   is parsed into its derived type (the generated record, constrained) before a command sees it.
 - **PACT:** the HTTP API's consumer pact is
-  `packages/fleet/core/contracts/fleet-authority.pact.json`, written by
+  `packages/internal/fleet/core/contracts/fleet-authority.pact.json`, written by
   `@hobo/fleet-core/client`'s tests. This package replays it on
   the provider side in `test/contracts/fleet-authority.pact.provider.test.ts`:
   every interaction, none skipped, against the real service through

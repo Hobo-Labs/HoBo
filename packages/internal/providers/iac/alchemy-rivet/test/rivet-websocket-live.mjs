@@ -8,7 +8,7 @@ import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 const tsLoader =
 	process.env.HOBO_TEST_TS_LOADER ??
 	fileURLToPath(
-		new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+		new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 	);
 const outbound = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 await once(outbound, "listening");

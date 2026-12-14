@@ -198,7 +198,7 @@ oracleProperty({
 		statement:
 			"A configuration edit preserves each live lease's payer and execution binding. Workflow holds also retain their repository trust boundary. Independent edits, narrower admission and changes after settlement remain possible.",
 		authority:
-			"packages/ci/README.md, Persistent platform policy and Apply routing and budgets",
+			"packages/internal/ci/README.md, Persistent platform policy and Apply routing and budgets",
 		limits:
 			"One workflow or native pipeline hold on a GitHub offer, a second account and repository, and a disabled spare offer. Each edit is a valid new configuration on its own.",
 	},

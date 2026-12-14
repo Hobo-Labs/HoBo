@@ -15,5 +15,5 @@ HoBo records.
 
 | Symptom | Action |
 |---|---|
-| `codegen:check` drift | Run `pnpm run codegen --filter packages/providers/cd/kube-fleet` and commit `src/_generated/`. |
+| `codegen:check` drift | Run `pnpm run codegen --filter packages/internal/providers/cd/kube-fleet` and commit `src/_generated/`. |
 | CUE agreement test fails | A parser rule and `kube_fleet.cue` diverged; change both together. |

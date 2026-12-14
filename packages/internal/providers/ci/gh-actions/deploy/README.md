@@ -71,7 +71,7 @@ Run from the repository root:
 
 ```sh
 pnpm --filter @hobo/ci-gh-actions deploy:check
-docker build -f packages/providers/ci/gh-actions/deploy/Dockerfile -t hobo-ci-relay:local .
+docker build -f packages/internal/providers/ci/gh-actions/deploy/Dockerfile -t hobo-ci-relay:local .
 ```
 
 In a managed build environment with a TLS proxy, add
@@ -148,7 +148,7 @@ non-secret settings:
 The box's routing settings are not environment variables. The slot split (`slots`, `trunkSlots`,
 `trunkLend`), `prCapWithTrunk`, `mergeGroupLeases`, `capacityVolatilityMb`, `trunkHeadroomFleetDeferMs` and
 `jobAdmission` are committed in the `runnerRouting.box` block of `.hobo/ci.json`, which the daemon reads
-from its own checkout once at start ([ADR-0181](../../../docs/design/adr/routing-slips.md#adr-0181), decision 4).
+from its own checkout once at start ([ADR-0181](../../../../docs/design/adr/routing-slips.md#adr-0181), decision 4).
 The box's own isolated offer takes
 `runnerRouting.box.slots` as its `concurrency`, whatever `HOBO_CI_CONFIG` says. See
 [the runner queue guide](../../../../ci/core/RUNNER-QUEUE.md) for the table.
@@ -250,10 +250,10 @@ For a release, publish the tested image to your registry and replace
 tag is for building and checking these assets, not a moving production release.
 
 ```sh
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/providers/ci/gh-actions/deploy/compose.yml config --quiet
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/providers/ci/gh-actions/deploy/compose.yml up --no-build -d
+docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml config --quiet
+docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml up --no-build -d
 curl --fail http://127.0.0.1:8787/readyz
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/providers/ci/gh-actions/deploy/compose.yml logs --tail=100 relay
+docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml logs --tail=100 relay
 ```
 
 Compose publishes HTTP only on loopback. Put a certificate-managing reverse proxy
@@ -321,7 +321,7 @@ Replace the manifest's `hobo-ci-relay:local` image with your tested immutable
 registry digest before applying it:
 
 ```sh
-kubectl apply -f packages/providers/ci/gh-actions/deploy/kubernetes.yaml
+kubectl apply -f packages/internal/providers/ci/gh-actions/deploy/kubernetes.yaml
 kubectl rollout status deployment/hobo-ci
 kubectl get pods -l app=hobo-ci
 ```
@@ -445,7 +445,7 @@ claim (read and write) and, for each team the request names, the
 
 ```sh
 docker compose --env-file /abs/path/to/turbo-cache.env \
-  -f packages/providers/ci/gh-actions/deploy/turbo-cache/compose.yml up -d
+  -f packages/internal/providers/ci/gh-actions/deploy/turbo-cache/compose.yml up -d
 ```
 
 The env file sets `HOBO_CI_TURBO_CACHE_AUDIENCE` (exactly the committed
@@ -536,8 +536,8 @@ directory. Do not copy only a live database file. The shipped operations CLI use
 SQLite's consistent online backup and refuses an existing output path:
 
 ```sh
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/providers/ci/gh-actions/deploy/compose.yml exec -T relay node dist/ops.js backup --database /var/lib/hobo-ci/relay.sqlite --output /var/lib/hobo-ci/backup-20261027.sqlite
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/providers/ci/gh-actions/deploy/compose.yml cp relay:/var/lib/hobo-ci/backup-20261027.sqlite /srv/hobo-ci/backups/backup-20261027.sqlite
+docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml exec -T relay node dist/ops.js backup --database /var/lib/hobo-ci/relay.sqlite --output /var/lib/hobo-ci/backup-20261027.sqlite
+docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml cp relay:/var/lib/hobo-ci/backup-20261027.sqlite /srv/hobo-ci/backups/backup-20261027.sqlite
 ```
 
 Choose a new backup filename each time. Keep enough volume space for the snapshot,
@@ -559,7 +559,7 @@ For Compose, stop the service, create a new named volume and mount it
 into a one-shot container using the same image and nonroot identity:
 
 ```sh
-docker compose --env-file /srv/hobo-ci/deploy.env -f packages/providers/ci/gh-actions/deploy/compose.yml stop relay
+docker compose --env-file /srv/hobo-ci/deploy.env -f packages/internal/providers/ci/gh-actions/deploy/compose.yml stop relay
 docker volume create hobo-ci-restored
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --mount type=volume,src=hobo-ci-restored,dst=/var/lib/hobo-ci --mount type=bind,src=/srv/hobo-ci/backups/backup-20261027.sqlite,dst=/run/restore.sqlite,readonly --entrypoint node hobo-ci-relay:local dist/ops.js restore --database /var/lib/hobo-ci/relay.sqlite --input /run/restore.sqlite
 ```

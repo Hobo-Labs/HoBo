@@ -6,7 +6,7 @@ executor and runs `hobo fleet run`; it takes the work its owner authored and
 runs each job in a single-use sandbox (sandbox tiers).
 
 - Quick start (enrolling a machine and `hobo fleet run`):
-  [docs/runbooks/fleet/quick-start.md](../../../../docs/runbooks/fleet/quick-start.md).
+  [docs/runbooks/fleet/quick-start.md](../../../../../docs/runbooks/fleet/quick-start.md).
 - The standing description: HoBo Fleet, and its
   sandbox tiers.
 - The device agent's parts (sandbox drivers, egress proxy, key stores, service
@@ -134,5 +134,5 @@ merges would require a separately reviewed protection and trust policy bound to
 the commit being merged. See the
 [signed local runs runbook](../../../ci/core/RUNNER-QUEUE.md#signed-local-runs-ci-on-your-own-machine)
 for the exact scope, prerequisites, and limitations, and the
-[selection contract](../../../../docs/ci/local-signoff-contract.md) for edge cases
+[selection contract](../../../../../docs/ci/local-signoff-contract.md) for edge cases
 and validation evidence.

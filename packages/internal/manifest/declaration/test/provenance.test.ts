@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { EXISTING_INTENTS } from "./fixtures/existing-intents.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 
 function squash(value: string): string {
 	return value.replace(/\s+/gu, "");
@@ -27,7 +27,7 @@ describe("fixture provenance", () => {
 				"tools/control-plane-integration/test/placement.test.ts",
 				"tools/control-plane-integration/test/registry.test.ts",
 				"tools/control-plane-integration/test/control-plane-boundaries.test.ts",
-				"packages/core/control-plane/src/intent.ts",
+				"packages/internal/core/control-plane/src/intent.ts",
 			]),
 		);
 	});
@@ -46,7 +46,7 @@ describe("fixture provenance", () => {
 	it("the hello-bindle intents match the manifest fixture they are lowered from", () => {
 		const manifest = JSON.parse(
 			readFileSync(
-				`${REPO_ROOT}packages/core/control-plane/test/fixtures/hello-bindle.manifest.json`,
+				`${REPO_ROOT}packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json`,
 				"utf8",
 			),
 		) as { resources: Record<string, { bind?: string[] }> };

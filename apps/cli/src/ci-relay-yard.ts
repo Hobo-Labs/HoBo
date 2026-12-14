@@ -28,7 +28,7 @@ import {
 	refusedEnvKeyReason,
 	refusedEnvValueReason,
 } from "@hobo/cloud-vercel/vercel-env-policy";
-import { isYard, type Yard } from "@hobo/yards";
+import { isYard, type Yard } from "@hobo-labs/platform-sdk/orchestration";
 import {
 	isJsonArray,
 	isJsonObject,

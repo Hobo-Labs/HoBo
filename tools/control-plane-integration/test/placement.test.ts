@@ -419,7 +419,7 @@ describe("E19 placement: determinism + plan() integration", () => {
 			readFileSync(
 				fileURLToPath(
 					new URL(
-						`../../../packages/core/control-plane/test/fixtures/${name}`,
+						`../../../packages/internal/core/control-plane/test/fixtures/${name}`,
 						import.meta.url,
 					),
 				),

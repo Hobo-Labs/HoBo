@@ -81,40 +81,40 @@ const RULE_6 = new RegExp(
 );
 
 const RULE_7_DELETES = [
-	"packages/providers/runtime/connectivity/src/crypto/dpop.ts",
-	"packages/providers/runtime/connectivity/src/crypto/jwt-svid.ts",
-	"packages/ci/core/src/mesh/**",
-	"packages/ci/core/src/fleet-overflow.ts",
-	"packages/ci/core/scripts/fleet-docs.ts",
+	"packages/internal/providers/runtime/connectivity/src/crypto/dpop.ts",
+	"packages/internal/providers/runtime/connectivity/src/crypto/jwt-svid.ts",
+	"packages/internal/ci/core/src/mesh/**",
+	"packages/internal/ci/core/src/fleet-overflow.ts",
+	"packages/internal/ci/core/scripts/fleet-docs.ts",
 	"apps/cli/src/ci-mesh-status.ts",
 	"apps/cli/test/bare-metal-mesh.test.ts",
-	"packages/economics/backend-routing/src/assignment.ts",
-	"packages/economics/backend-routing/src/ephemeral-replica.ts",
-	"packages/economics/backend-routing/src/backend.ts",
-	"packages/economics/backend-routing/test/ephemeral-replica.test.ts",
-	"packages/economics/backend-routing/test/fixtures.ts",
-	"packages/economics/backend-routing/test/replica-pact.test.ts",
-	"packages/economics/backend-routing/test/replica-pact.ts",
-	"packages/economics/backend-routing/contracts/ephemeral-assignment-replica.pact.json",
-	"packages/data/postgres/src/fleet/policy.ts",
-	"packages/data/postgres/test/fleet-assignment.test.ts",
+	"packages/internal/economics/backend-routing/src/assignment.ts",
+	"packages/internal/economics/backend-routing/src/ephemeral-replica.ts",
+	"packages/internal/economics/backend-routing/src/backend.ts",
+	"packages/internal/economics/backend-routing/test/ephemeral-replica.test.ts",
+	"packages/internal/economics/backend-routing/test/fixtures.ts",
+	"packages/internal/economics/backend-routing/test/replica-pact.test.ts",
+	"packages/internal/economics/backend-routing/test/replica-pact.ts",
+	"packages/internal/economics/backend-routing/contracts/ephemeral-assignment-replica.pact.json",
+	"packages/internal/data/postgres/src/fleet/policy.ts",
+	"packages/internal/data/postgres/test/fleet-assignment.test.ts",
 	"scripts/ci/load-fleet-capacity.mts",
-	"packages/providers/ci/gh-actions/src/mesh-nats.ts",
-	"packages/providers/ci/gh-actions/src/mesh-records.ts",
-	"packages/providers/ci/gh-actions/src/mesh-nodes-reader.ts",
-	"packages/providers/ci/gh-actions/src/mesh-node.ts",
-	"packages/providers/ci/gh-actions/src/mesh-join.ts",
-	"packages/providers/ci/gh-actions/src/mesh-worker.ts",
-	"packages/providers/ci/gh-actions/src/fleet-state.ts",
-	"packages/providers/ci/gh-actions/src/fleet-capacity.ts",
-	"packages/providers/ci/gh-actions/src/fleet-routes.ts",
-	"packages/providers/ci/gh-actions/src/fleet-absorb.ts",
-	"packages/providers/ci/gh-actions/src/local-runner.ts",
-	"packages/providers/ci/gh-actions/scripts/local-runner.ts",
-	"packages/providers/ci/gh-actions/scripts/mesh-trust.mts",
-	"packages/providers/ci/gh-actions/scripts/mesh-demo.mts",
-	"packages/providers/ci/gh-actions/data-models/mesh.proto",
-	"packages/providers/ci/gh-actions/src/_generated/mesh_pb.ts",
+	"packages/internal/providers/ci/gh-actions/src/mesh-nats.ts",
+	"packages/internal/providers/ci/gh-actions/src/mesh-records.ts",
+	"packages/internal/providers/ci/gh-actions/src/mesh-nodes-reader.ts",
+	"packages/internal/providers/ci/gh-actions/src/mesh-node.ts",
+	"packages/internal/providers/ci/gh-actions/src/mesh-join.ts",
+	"packages/internal/providers/ci/gh-actions/src/mesh-worker.ts",
+	"packages/internal/providers/ci/gh-actions/src/fleet-state.ts",
+	"packages/internal/providers/ci/gh-actions/src/fleet-capacity.ts",
+	"packages/internal/providers/ci/gh-actions/src/fleet-routes.ts",
+	"packages/internal/providers/ci/gh-actions/src/fleet-absorb.ts",
+	"packages/internal/providers/ci/gh-actions/src/local-runner.ts",
+	"packages/internal/providers/ci/gh-actions/scripts/local-runner.ts",
+	"packages/internal/providers/ci/gh-actions/scripts/mesh-trust.mts",
+	"packages/internal/providers/ci/gh-actions/scripts/mesh-demo.mts",
+	"packages/internal/providers/ci/gh-actions/data-models/mesh.proto",
+	"packages/internal/providers/ci/gh-actions/src/_generated/mesh_pb.ts",
 ] as const;
 
 const RULE_9 = /^(?:Fleet|fleet|FLEET_)/u;
@@ -125,7 +125,7 @@ interface Rule {
 	readonly except?: readonly string[];
 }
 
-const PACKAGE_ROOTS = ["packages/*/*", "apps/*", "tools/*"] as const;
+const PACKAGE_ROOTS = ["packages/internal/*/*", "packages/internal/providers/*/*", "packages/*/*", "apps/*", "tools/*"] as const;
 
 function inPackages(...tails: readonly string[]): string[] {
 	return PACKAGE_ROOTS.flatMap((root) =>
@@ -164,7 +164,7 @@ const RULES: readonly Rule[] = [
 	{
 		rule: 9,
 		pathspecs: [...inPackages("src/**"), "scripts/**"],
-		except: ["packages/fleet/**"],
+		except: ["packages/internal/fleet/**"],
 	},
 ];
 

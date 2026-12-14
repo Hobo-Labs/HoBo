@@ -28,7 +28,7 @@ const TYPESCRIPT_LOADER = typescriptLoaderFile();
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const FAKE_OPENSESAME = fileURLToPath(
 	new URL(
-		"../../../packages/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
+		"../../../packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
 		import.meta.url,
 	),
 );

@@ -14,7 +14,7 @@ import {
 } from "../lib/model-check.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const modelDirectory = join(root, "packages/economics/pricing/model");
+const modelDirectory = join(root, "packages/internal/economics/pricing/model");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-iac-models-"));
 
 function check(name: string, directory: string, stateDirectory: string) {
@@ -35,7 +35,7 @@ function check(name: string, directory: string, stateDirectory: string) {
 }
 
 try {
-	const expectationDirectory = join(root, "packages/economics/broker/model");
+	const expectationDirectory = join(root, "packages/internal/economics/broker/model");
 	const expectationSource = readFileSync(
 		join(expectationDirectory, "IacFinancialExpectation.tla"),
 		"utf8",
@@ -133,7 +133,7 @@ try {
 	process.stdout.write(
 		"IacFinancialExpectation implicit kind: counterexample found\n",
 	);
-	const transitionDirectory = join(root, "packages/core/control-plane/model");
+	const transitionDirectory = join(root, "packages/internal/core/control-plane/model");
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),
 		"utf8",
@@ -180,7 +180,7 @@ try {
 			`IacTransitions mutation ${index + 1}: counterexample found\n`,
 		);
 	}
-	const routeDirectory = join(root, "packages/economics/dispatcher/model");
+	const routeDirectory = join(root, "packages/internal/economics/dispatcher/model");
 	const routeSource = readFileSync(
 		join(routeDirectory, "IacRouting.tla"),
 		"utf8",
@@ -360,7 +360,7 @@ try {
 		process.stderr.write(result.stderr);
 		if (result.status !== 0) throw new Error(`${name} model checking failed`);
 	}
-	const budgetDirectory = join(root, "packages/economics/broker/model");
+	const budgetDirectory = join(root, "packages/internal/economics/broker/model");
 	const zeroSource = readFileSync(
 		join(budgetDirectory, "IacZeroLiability.tla"),
 		"utf8",
@@ -677,7 +677,7 @@ try {
 		process.stdout.write(`${invariant}: witness found\n`);
 	}
 
-	const receiptDirectory = join(root, "packages/economics/broker/model");
+	const receiptDirectory = join(root, "packages/internal/economics/broker/model");
 	const receiptSource = readFileSync(
 		join(receiptDirectory, "IacPricedReceipt.tla"),
 		"utf8",
@@ -757,7 +757,7 @@ try {
 			throw new Error(`${invariant} witness was not reached`);
 		process.stdout.write(`${invariant}: witness found\n`);
 	}
-	const grantDirectory = join(root, "packages/providers/iac/alchemy/model");
+	const grantDirectory = join(root, "packages/internal/providers/iac/alchemy/model");
 	const grantSource = readFileSync(
 		join(grantDirectory, "IacGrant.tla"),
 		"utf8",
@@ -944,7 +944,7 @@ try {
 		concurrencyWitness("NoPartialConcurrentDrain"),
 		"NoPartialConcurrentDrain",
 	);
-	const sharedDirectory = join(root, "packages/providers/iac/alchemy/model");
+	const sharedDirectory = join(root, "packages/internal/providers/iac/alchemy/model");
 	const sharedSource = readFileSync(
 		join(sharedDirectory, "SharedMapping.tla"),
 		"utf8",

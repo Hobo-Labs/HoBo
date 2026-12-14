@@ -17,7 +17,7 @@ import { promisify } from "node:util";
 import {
 	TURBO_CACHE_API_PATTERN,
 	TurboCacheSchema,
-} from "../../packages/providers/ci/gh-actions/src/project-schema.ts";
+} from "../../packages/internal/providers/ci/gh-actions/src/project-schema.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { afterAll, describe, it } = await testRunner();

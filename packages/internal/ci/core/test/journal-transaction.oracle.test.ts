@@ -52,7 +52,7 @@ oracleProperty({
 		statement:
 			"A writer holds the partition before reading its budget. The revision, control record and funded lease commit or roll back together and replay to the same account. A competing writer can retry after the transaction ends.",
 		authority:
-			"packages/ci/src/store.ts, single-writer partition and atomic write transaction; packages/ci/test/configuration-store.test.ts, configuration revision and replay",
+			"packages/internal/ci/src/store.ts, single-writer partition and atomic write transaction; packages/internal/ci/test/configuration-store.test.ts, configuration revision and replay",
 		limits:
 			"Two connections to one real SQLite WAL partition. Cross-ledger transactions and external provider effects have separate laws.",
 	},

@@ -218,61 +218,20 @@ export function bundleDistributions(
 			const ref = locate(spec, types);
 			return "./" + visit(ref.owner, ref.path);
 		}
-		for (const [sub, spec] of Object.entries(distribution.entries)) {
+		const facade = ["core", "sdk", "platform-sdk", "engine"].includes(
+			distribution.name,
+		);
+		const sources = facade
+			? Object.keys(workspace(name).pkg.exports)
+					.filter((sub) => sub !== "./package.json")
+					.map((sub) => [sub, name + sub.slice(1)] as const)
+			: Object.entries(distribution.entries);
+		for (const [sub, spec] of sources) {
 			exports[sub] = { types: entry(spec, true), default: entry(spec, false) };
 		}
-		if (distribution.name === "platform-sdk") {
-			const code =
-				[
-					'export * from "' +
-						entry("@hobo/testing-conformance", false).replace("./dist/", "./") +
-						'";',
-					'export { synthesizeRoutingPlan, matchStationCapabilities } from "' +
-						entry("@hobo/stations", false).replace("./dist/", "./") +
-						'";',
-					'export { yardBoundaryViolations } from "' +
-						entry("@hobo/yards", false).replace("./dist/", "./") +
-						'";',
-				].join("\n") + "\n";
-			emit("dist/testing.js", code);
-			emit("dist/testing.d.ts", code);
-			exports["./testing"] = {
-				types: "./dist/testing.d.ts",
-				default: "./dist/testing.js",
-			};
-		}
-		if (distribution.name === "sdk") {
-			const lines = [
-				'export * from "' +
-					entry("@hobo/bindles", false).replace("./dist/", "./") +
-					'";',
-			];
-			for (const [symbol, spec] of [
-				["camp", "@hobo/camps"],
-				["yard", "@hobo/yards/catalog"],
-				["junction", "@hobo/junctions"],
-			] as const) {
-				lines.push(
-					"export { " +
-						symbol +
-						' } from "' +
-						entry(spec, false).replace("./dist/", "./") +
-						'";',
-				);
-			}
-			const station = join(workspace("@hobo/stations").dir, "dist/station");
-			visit("@hobo/stations", station + ".d.ts");
-			lines.push(
-				'export { station } from "./' +
-					visit("@hobo/stations", station + ".js").slice(5) +
-					'";',
-			);
-			emit("dist/primitives.js", lines.join("\n") + "\n");
-			emit("dist/primitives.d.ts", lines.join("\n") + "\n");
-			exports["./primitives"] = {
-				types: "./dist/primitives.d.ts",
-				default: "./dist/primitives.js",
-			};
+		for (const sub of Object.keys(distribution.entries)) {
+			if (!exports[sub])
+				throw new Error("Missing public entry point " + name + sub.slice(1));
 		}
 		const { dir, pkg } = workspace(workspaceName);
 		for (const [command, file] of Object.entries(
@@ -319,6 +278,15 @@ export function bundleDistributions(
 		}
 		for (const [sub, spec] of Object.entries(distribution.entries))
 			if (!prior.has(spec)) prior.set(spec, name + sub.slice(1));
+		for (const sub of Object.keys(exports)) {
+			const spec = name + sub.slice(1);
+			prior.set(spec, spec);
+		}
+		if (facade)
+			emit(
+				"README.md",
+				readFileSync(join(root, workspace(name).dir, "README.md")),
+			);
 		exports["./package.json"] = "./package.json";
 		const staged = {
 			name,

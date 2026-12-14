@@ -4,18 +4,18 @@ import { describe, expect, it } from "vitest";
 
 import { declaredFields, fieldNames } from "./fixtures/declared-fields.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 
 function read(relativePath: string): string {
 	return readFileSync(`${REPO_ROOT}${relativePath}`, "utf8");
 }
 
-const REQUIREMENT = read("packages/manifest/capability/src/requirement.ts");
-const CANDIDATE = read("packages/manifest/request/src/candidate.ts");
-const SELECTION = read("packages/manifest/profiles/src/selection.ts");
-const PLAN_TYPES = read("packages/manifest/plan/src/index.ts");
-const PLACEMENT = read("packages/core/control-plane/src/planner/placement.ts");
-const OWN_SOURCE = read("packages/manifest/declaration/src/index.ts");
+const REQUIREMENT = read("packages/internal/manifest/capability/src/requirement.ts");
+const CANDIDATE = read("packages/internal/manifest/request/src/candidate.ts");
+const SELECTION = read("packages/internal/manifest/profiles/src/selection.ts");
+const PLAN_TYPES = read("packages/internal/manifest/plan/src/index.ts");
+const PLACEMENT = read("packages/internal/core/control-plane/src/planner/placement.ts");
+const OWN_SOURCE = read("packages/internal/manifest/declaration/src/index.ts");
 
 describe("ResourceIntent against the capability requirement", () => {
 	it("shares not one field name with CapabilityRequirement", () => {
@@ -99,7 +99,7 @@ describe("what a projection would still have to carry", () => {
 		// SAFETY: this is the repository-owned hello-bindle manifest fixture.
 		const manifest = JSON.parse(
 			read(
-				"packages/core/control-plane/test/fixtures/hello-bindle.manifest.json",
+				"packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json",
 			),
 			// SAFETY: this fixture is the repository-owned manifest shape under test.
 		) as { resources: Record<string, { bind?: string[] }> };

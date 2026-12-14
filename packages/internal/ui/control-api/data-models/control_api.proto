@@ -23,13 +23,6 @@ message YardStreamEvent {
   string json_snapshot = 3;
 }
 
-// ── CD read API under /v1/cd/ ──────────────────────────────────────────────
-// Record payloads are owned by hobo.cd.v1 (packages/cd/data-models/cd.proto)
-// and travel as canonical protobuf JSON — referenced here, not duplicated.
-// The envelope matches the delivery feed's: {ok: true, value} | {ok: false,
-// reasons}. Contract: contracts/pacts/control-api-cd.pact.json, checked
-// against GET /v1/cd/openapi.json.
-
 // One refusal reason (same fields as hobo.cd.v1.ReasonRecord).
 message CdReason {
   string code = 1;

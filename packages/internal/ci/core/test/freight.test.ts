@@ -323,7 +323,7 @@ describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
 	const workflow = readFileSync(
 		join(
 			import.meta.dirname,
-			"../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"../../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
 		),
 		"utf8",
 	);
@@ -342,7 +342,7 @@ describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
 
 	it("runs the freight writer only on a main push, after the gate and the secret scan", () => {
 		const write = step("Write HoBo's own Freight");
-		expect(write).toContain("packages/ci/core/dist/freight-cli.js");
+		expect(write).toContain("packages/internal/ci/core/dist/freight-cli.js");
 		expect(write).toContain("--pipeline hobo-ci");
 		expect(write).toContain('--deliverable "sdk=');
 		expect(write).toContain('--deliverable "cli=');

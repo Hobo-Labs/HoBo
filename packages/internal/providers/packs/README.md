@@ -16,7 +16,7 @@ ownership migrates later rather than a provider account being transferred.
 
 ## Data models and contracts
 
-`packages/providers/packs/` is a family directory, not a package: each subdirectory owns its
+`packages/internal/providers/packs/` is a family directory, not a package: each subdirectory owns its
 own `data-models/` and `contracts/` folder, the same way every other
 `packages/<family>/<member>` package does.
 

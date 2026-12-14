@@ -97,7 +97,7 @@ describe("yard pattern application", () => {
 		if (!rendered) throw new Error("camp fragment missing");
 		const fragmentPath = join(root, "fragment.ts");
 		writeFileSync(fragmentPath, rendered.contents);
-		execFileSync(resolve(packageRoot, "../../../node_modules/.bin/tsc"), [
+		execFileSync(resolve(packageRoot, "../../../../node_modules/.bin/tsc"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",

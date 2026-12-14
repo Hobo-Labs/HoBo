@@ -88,9 +88,9 @@ one that is not.
 - **PACT:** [`contracts/one-active-choose-action.pact.json`](./contracts/README.md),
   the `chooseAction` boundary of the one-active loop, replayed by
   `test/choose-action-pact.test.ts`. The cache replica's pact moved with the
-  register to `packages/fleet/core/contracts/`.
+  register to `packages/internal/fleet/core/contracts/`.
 - **Tests:** `test/routing.test.ts`; `decideFleet`'s cases run in
-  `packages/data/postgres/test/fleet-policy.test.ts`. Both keep every test
+  `packages/internal/data/postgres/test/fleet-policy.test.ts`. Both keep every test
   title and `expect` statement they had before observations became
   `NamedObservation`s (`pnpm run fleet:moved-tests -- O17`).
 

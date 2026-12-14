@@ -11,7 +11,7 @@ console.log(catalog.bindings, providerParity());
 
 ## Deploy with an optional provider
 
-Import the configured Yard from a provider’s own package or your project module. The provider supplies an Alchemy Layer and mappings for the primitives it implements. A Station retains those executable objects through placement. [Two-provider checkout Station](../../../../examples/try-site/checkout.station.ts) · [Custom provider](../../../../examples/try-site/test/fixtures/team-yard.ts)
+Import the configured Yard from a provider’s own package or your project module. The provider supplies an Alchemy Layer and mappings for the primitives it implements. A Station retains those executable objects through placement. [Two-provider checkout Station](../../../../../examples/try-site/checkout.station.ts) · [Custom provider](../../../../../examples/try-site/test/fixtures/team-yard.ts)
 
 ## Parity: how far each namespace is proven
 

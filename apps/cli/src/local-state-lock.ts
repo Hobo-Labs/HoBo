@@ -1,5 +1,5 @@
 import { resolve as resolvePath } from "node:path";
-import { openSqlite } from "@hobo/core/sqlite";
+import { openSqlite } from "@hobo-labs/core/sqlite";
 
 export class LocalStateLockBusyError extends Error {}
 

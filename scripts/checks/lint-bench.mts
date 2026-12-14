@@ -23,7 +23,7 @@ const cacheDir = mkdtempSync(path.join(tmpdir(), "hobo-lint-bench-"));
 const env = { ...process.env, NODE_OPTIONS: "", HOBO_LINT_CACHE_DIR: cacheDir };
 const lint =
 	"node --experimental-strip-types --no-warnings scripts/checks/lint.mts";
-const probe = "packages/core/patterns/src/yard-merge.ts";
+const probe = "packages/internal/core/patterns/src/yard-merge.ts";
 const original = readFileSync(path.join(root, probe), "utf8");
 
 interface Sample {
@@ -120,7 +120,7 @@ try {
 	restore();
 	timed(lint);
 	const packageLint = measure(
-		`cd packages/core/patterns && ${lint.replace("scripts/", "../../../scripts/")} --engine=biome --here`,
+		`cd packages/internal/core/patterns && ${lint.replace("scripts/", "../../../scripts/")} --engine=biome --here`,
 	);
 	console.log(
 		JSON.stringify(

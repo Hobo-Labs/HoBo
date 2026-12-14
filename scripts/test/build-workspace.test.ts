@@ -299,7 +299,7 @@ describe("planBuild", () => {
 	const resolveFn = (path: string): ResolvedConfig =>
 		path.endsWith("tsconfig.worker.json")
 			? { ...emitting, noEmit: true }
-			: path.startsWith("/repo/packages/core/")
+			: path.startsWith("/repo/packages/internal/core/")
 				? { ...emitting, rootDirSet: false }
 				: emitting;
 	const plan = planBuild(ROOT, packages, resolveFn);

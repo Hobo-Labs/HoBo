@@ -20,7 +20,7 @@ import {
 } from "@hobo/control-plane";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
-import { MatchDecidedSchema } from "../../../packages/core/control-plane/src/_generated/cloud_pb.js";
+import { MatchDecidedSchema } from "../../../packages/internal/core/control-plane/src/_generated/cloud_pb.js";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";
@@ -30,7 +30,7 @@ function fixture(name: string): JsonValue {
 		readFileSync(
 			fileURLToPath(
 				new URL(
-					`../../../packages/core/control-plane/test/fixtures/${name}`,
+					`../../../packages/internal/core/control-plane/test/fixtures/${name}`,
 					import.meta.url,
 				),
 			),
@@ -181,7 +181,7 @@ describe("Planner: hello-bindle golden DeploymentPlan DAG", () => {
 						"#MatchDecided",
 						fileURLToPath(
 							new URL(
-								"../../../packages/core/control-plane/data-models/cloud.cue",
+								"../../../packages/internal/core/control-plane/data-models/cloud.cue",
 								import.meta.url,
 							),
 						),

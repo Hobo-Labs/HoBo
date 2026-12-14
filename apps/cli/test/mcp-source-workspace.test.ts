@@ -10,7 +10,7 @@ import {
 	SOURCE_WORKSPACE_INSTALL_ARGS,
 	sourceWorkspaceRoot,
 	type WorkspaceBuild,
-} from "../src/mcp-source-workspace.js";
+} from "@hobo/mcp/source-workspace";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SOURCE_ENTRY = new URL("../src/bin/hobo-mcp.ts", import.meta.url).href;

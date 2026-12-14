@@ -118,7 +118,7 @@ const SEVERITY_SET: ReadonlySet<string> = new Set(POSTURE_SEVERITIES);
 const EFFECT_SET: ReadonlySet<string> = new Set(POSTURE_EFFECTS);
 
 const FIX_DOC =
-	"See packages/core/policy/src/posture/README.md for the rule profile.";
+	"See packages/internal/core/policy/src/posture/README.md for the rule profile.";
 
 function fail(
 	code: string,

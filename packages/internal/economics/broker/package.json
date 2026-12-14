@@ -18,13 +18,13 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"typecheck": "tsrs -p tsconfig.type-tests.json && tsrs --noEmit -p tsconfig.receipt-types.json",
-		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.iac-tests.json && tsrs --noEmit -p tsconfig.receipt-types.json",
-		"test": "vitest run --config ../../../vitest.config.ts",
-		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --package . --source src/budget-signal-admission.ts --config vitest.oracle.config.ts --pool forks --contexts 2",
-		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer",
-		"test:contract:provider": "vitest run --config ../../../vitest.config.ts contracts/provider"
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.iac-tests.json && tsrs --noEmit -p tsconfig.receipt-types.json",
+		"test": "vitest run --config ../../../../vitest.config.ts",
+		"test:oracles": "node --experimental-strip-types ../../../../scripts/ci/check-oracles.mts --package . --source src/budget-signal-admission.ts --config vitest.oracle.config.ts --pool forks --contexts 2",
+		"test:contract:consumer": "vitest run --config ../../../../vitest.config.ts contracts/consumer",
+		"test:contract:provider": "vitest run --config ../../../../vitest.config.ts contracts/provider"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",

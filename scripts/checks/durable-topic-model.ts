@@ -14,7 +14,7 @@ import {
 } from "../lib/model-check.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const model = join(root, "packages/runtime/core/model");
+const model = join(root, "packages/internal/runtime/core/model");
 const source = readFileSync(join(model, "DurableTopic.tla"), "utf8");
 const config = readFileSync(join(model, "DurableTopic.cfg"), "utf8");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-topic-model-"));

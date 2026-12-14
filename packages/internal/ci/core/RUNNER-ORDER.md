@@ -171,7 +171,7 @@ relay is left alone.
   (`HOSTED_LIST_PRICES`) are in `src/fleet/models.ts`.
 
 What each RelayRunner claim reached is on the generated
-[parity scorecard](../../../docs/ci/parity-scorecard.md) (ADR-0183).
+[parity scorecard](../../../../docs/ci/parity-scorecard.md) (ADR-0183).
 
 ## Gates
 

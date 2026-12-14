@@ -9,7 +9,7 @@ targeted by deterministic Placement, fanned out under a failure budget, and
 failed over only as a governed saga. Rails are delivered like software (INFORM,
 then ENFORCE) and observed continuously as posture.
 
-- Runbooks: [`docs/runbooks/cd/`](../../../docs/runbooks/cd/index.md)
+- Runbooks: [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md)
 - Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
 ## Layout
@@ -98,7 +98,7 @@ transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) an
 
 ## Runbook
 
-Start with the symptom index in [`docs/runbooks/cd/`](../../../docs/runbooks/cd/index.md).
+Start with the symptom index in [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md).
 Every refusal carries a `ReasonRecord` with `code` and `remediation`; the code
 names the owning module, whose README has the detailed procedure.
 
@@ -133,7 +133,7 @@ Camps. A mandatory failure stops new starts in both normal and catch-up modes;
 already in-flight work may still finish. A slot absent from a scheduler input is
 treated as pending when checking completion, as it is when selecting candidates.
 The normal journal fold initializes a slot for every Camp. See the
-[fan-out verification skill](../../../.agents/skills/verify-cd-fanout/SKILL.md)
+[fan-out verification skill](../../../../.agents/skills/verify-cd-fanout/SKILL.md)
 for the checked models, generated cases, and their limits.
 The skill also executes four isolated implementation mutations, four TLA+
 mutations, and three induction mutations so every stated guard must produce a

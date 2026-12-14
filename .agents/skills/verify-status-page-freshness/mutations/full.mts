@@ -40,7 +40,7 @@ await fullSkillMutants({
 	cases,
 	name: ([name]) => name,
 	prepare: (temp, [name, before, after]) => ({
-		STATUS_FRESHNESS_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/observability/status-page", "status-page", "src/model.ts", (original) =>
+		STATUS_FRESHNESS_VERIFY_PACKAGE_ROOT: mutatePackage(temp, "packages/internal/observability/status-page", "status-page", "src/model.ts", (original) =>
 			replaceUnique(original, name, before, after),
 		),
 	}),

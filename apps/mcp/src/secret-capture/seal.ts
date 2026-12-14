@@ -22,7 +22,7 @@ import {
 	type KeyObject,
 } from "node:crypto";
 import { fromJson } from "@bufbuild/protobuf";
-import type { JsonValue } from "@hobo/core/json";
+import type { JsonValue } from "@hobo-labs/core/json";
 import {
 	type SecretCaptureKey,
 	type SecretCaptureSealed,

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { pactBrokerClient } from "../scripts/pact-broker.js";
 
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 const execute = promisify(execFile);

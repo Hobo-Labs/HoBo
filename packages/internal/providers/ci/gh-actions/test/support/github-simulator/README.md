@@ -1,6 +1,6 @@
 # GitHub simulator
 
-An in-memory GitHub that the relay tests and the HoBo CI parity scenarios run against. It needs no network and no GitHub account. It implements the simulator interface in [`../github-simulator-port.ts`](../github-simulator-port.ts) and is part of the relay-job work recorded in [ADR-0183](../../../../../../../docs/ci/runner-order.md).
+An in-memory GitHub that the relay tests and the HoBo CI parity scenarios run against. It needs no network and no GitHub account. It implements the simulator interface in [`../github-simulator-port.ts`](../github-simulator-port.ts) and is part of the relay-job work recorded in [ADR-0183](../../../../../../../../docs/ci/runner-order.md).
 
 ```ts
 import { GithubSimulator, SimulatedRunnerService } from "./support/github-simulator/index.js";

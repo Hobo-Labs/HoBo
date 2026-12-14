@@ -3,11 +3,11 @@
 The hosted relay keeps no database and does
 not create the GitHub App: `hobo ci` creates it through GitHub's manifest flow
 and writes its credentials to the relay's config service, which the relay only
-reads ([Config service](../../../../apps/relay/CONFIG-SERVICE.md)). The relay's
+reads ([Config service](../../../../../apps/relay/CONFIG-SERVICE.md)). The relay's
 App-creation routes answer 410. What the relay still serves is the owner's
 invitation (`POST /ci/app-bootstrap/start` with the invitation the config
 service holds, redeemed once) and the OAuth and installation flow below, all on
-its cache ([Helpers on the cache](../../../../apps/relay/README.md#helpers-on-the-cache)).
+its cache ([Helpers on the cache](../../../../../apps/relay/README.md#helpers-on-the-cache)).
 The App's manifest subscribes to `workflow_job` and `workflow_run`, requests
 organization Members read access for administrator verification, and registers
 the OAuth callback used below.
@@ -16,7 +16,7 @@ For a guided terminal flow, use `hobo ci connect github --relay <origin>` with
 an account credential. It opens the manifest flow, waits for the relay to
 confirm registration, guides the App owner through enabling Device Flow in GitHub
 settings, verifies device authorization, and waits for the account's installation
-binding. See [the CLI guide](../../../../apps/cli/CI.md) for key import, rotation boundaries
+binding. See [the CLI guide](../../../../../apps/cli/CI.md) for key import, rotation boundaries
 and the self-hosted relay.
 
 **Enable Device Flow for every HoBo CI App.** CLI and headless user authorization

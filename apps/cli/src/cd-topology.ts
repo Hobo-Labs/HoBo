@@ -9,7 +9,7 @@ import {
 	type CampTopology,
 	type TopologyReader,
 } from "@hobo/cd-core";
-import { isYard, TOPOLOGY_CONTRACT_VERSION, type Yard } from "@hobo/yards";
+import { isYard, TOPOLOGY_CONTRACT_VERSION, type Yard } from "@hobo-labs/platform-sdk/orchestration";
 import {
 	type CdTopologyCamp,
 	CdTopologyCampSchema,

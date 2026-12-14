@@ -1,5 +1,5 @@
 import type { RegistrableProvider } from "@hobo/control-plane";
-import { featureMatcher } from "@hobo/core/provider-mapping";
+import { featureMatcher } from "@hobo-labs/core/provider-mapping";
 
 export function createProviderFromPorts(
 	id: string,

@@ -60,7 +60,7 @@ describe("discoverDataModelPackages", () => {
 		try {
 			await writeWorkspaceGlobs(root, [
 				"packages/*",
-				"packages/providers/*",
+				"packages/internal/providers/*",
 				"packages/runtimes/*",
 			]);
 			const packagesRoot = join(root, "packages");
@@ -157,7 +157,7 @@ describe("discoverDataModelPackages", () => {
 		try {
 			await writeWorkspaceGlobs(root, [
 				"packages/*/*",
-				"packages/providers/*/*",
+				"packages/internal/providers/*/*",
 				"apps/*",
 				"examples/*",
 				"tools/*",

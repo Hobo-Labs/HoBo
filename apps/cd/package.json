@@ -21,28 +21,32 @@
 		"./package.json": "./package.json"
 	},
 	"dependencies": {
-		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",
-		"@hobo/bindles": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
-		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/ci": "workspace:*",
-		"@hobo/junctions": "workspace:*",
-		"@hobo/yards": "workspace:*",
 		"zod": "4.3.6",
 		"@hobo/secrets-claim-adapters": "workspace:*",
-		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/iac-alchemy-contracts": "workspace:*",
 		"effect": "4.2.1",
-		"@hobo/yard-vercel": "workspace:*",
-		"@hobo/cli-shell": "workspace:*"
+		"@hobo/cli-shell": "workspace:*",
+		"@hobo-labs/engine": "workspace:*",
+		"@hobo-labs/sdk": "workspace:*",
+		"@hobo-labs/core": "workspace:*",
+		"@hobo-labs/platform-sdk": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/identity-core": "workspace:*",
 		"@types/node": "^22.15.29",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/junctions": "workspace:*",
+		"@hobo/yard-vercel": "workspace:*",
+		"@hobo/yards": "workspace:*"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

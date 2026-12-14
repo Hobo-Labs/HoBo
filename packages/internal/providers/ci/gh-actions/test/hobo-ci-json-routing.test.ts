@@ -11,7 +11,7 @@ import {
 } from "../src/relay-routing.js";
 
 describe("committed .hobo/ci.json routing", () => {
-	const repoRoot = fileURLToPath(new URL("../../../../..", import.meta.url));
+	const repoRoot = fileURLToPath(new URL("../../../../../..", import.meta.url));
 	const raw = readFileSync(`${repoRoot}/.hobo/ci.json`, "utf8");
 	const document = CiProjectDocumentSchema.parse(JSON.parse(raw));
 	const selection = parseCiProjectSelection(document);

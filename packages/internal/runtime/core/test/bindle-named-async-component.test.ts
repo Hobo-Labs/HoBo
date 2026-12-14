@@ -80,7 +80,7 @@ console.log('named-component-ok');
 				"--experimental-wasm-stack-switching",
 				"--import",
 				fileURLToPath(
-					new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+					new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 				),
 				driver,
 			],

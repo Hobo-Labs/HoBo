@@ -48,7 +48,7 @@ oracleProperty({
 		statement:
 			"A shared runner label supports public repositories when any matching class does, and private repositories when the base or any matching class does. An opt-in base stays opt-in unless another class supports public repositories.",
 		authority:
-			"packages/ci/core/src/runner-routing/offers.ts, provider class aggregation; apps/site/src/pages/ci/fleet-balancing.md, repository eligibility",
+			"packages/internal/ci/core/src/runner-routing/offers.ts, provider class aggregation; apps/site/src/pages/ci/fleet-balancing.md, repository eligibility",
 		limits: "A base class and up to three matching classes.",
 	},
 	histories: {
@@ -149,7 +149,7 @@ oracleProperty({
 		statement:
 			"A box uses observed fleet slots, capped by its offer, and is healthy only when the fleet and circuit breaker are healthy. Held payer leases cannot be hidden by an optimistic fleet snapshot; non-box occupancy counts held leases, not completed work. Projected offers retain their binding, label, budget, evidence and available allowance.",
 		authority:
-			"packages/ci/core/test/runner-routing-offers.test.ts, fleet capacity and payer lease occupancy; apps/site/src/pages/ci/fleet-balancing.md, placement eligibility",
+			"packages/internal/ci/core/test/runner-routing-offers.test.ts, fleet capacity and payer lease occupancy; apps/site/src/pages/ci/fleet-balancing.md, placement eligibility",
 		limits:
 			"One connected offer with an exact payer and bounded nonnegative capacity and lease counts.",
 	},
@@ -196,7 +196,7 @@ oracleProperty({
 			source: h.customSource
 				? "https://example.test/terms"
 				: h.isolated
-					? "https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md"
+					? "https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/ci/core/RUNNER-QUEUE.md"
 					: "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
 			observedAt: h.observation,
 			validUntil: h.expiry,

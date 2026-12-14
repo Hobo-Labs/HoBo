@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	assertModelCheckExited,
 	runBoundedModelCheck,
-} from "../../../../../scripts/lib/model-check.mts";
+} from "../../../../../../scripts/lib/model-check.mts";
 
 const model = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(model, "RivetHttpKv.tla"), "utf8");

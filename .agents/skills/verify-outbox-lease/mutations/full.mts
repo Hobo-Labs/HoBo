@@ -34,7 +34,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, sql, weakerSql, args, weakerArgs]) => {
 		const scratch = mutatePackage(
 			temp,
-			"packages/data/eventstore-sqlite",
+			"packages/internal/data/eventstore-sqlite",
 			"storage-sqlite",
 			"src/journal.ts",
 			(original) => {

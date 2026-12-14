@@ -144,7 +144,7 @@ oracleProperty({
 		statement:
 			"Eligible runners rank by cost or included credit according to the objective. Equal prepaid quotes prefer lower observed load; otherwise exact ties keep authored order.",
 		authority:
-			"apps/site/src/pages/ci/fleet-balancing.md, Ranking admitted providers; packages/ci/core/src/runner-routing/balance.ts, prepaid-only placement",
+			"apps/site/src/pages/ci/fleet-balancing.md, Ranking admitted providers; packages/internal/ci/core/src/runner-routing/balance.ts, prepaid-only placement",
 		limits:
 			"Two eligible one-payer runners with bounded whole-minute work and a fresh prepaid balance.",
 	},

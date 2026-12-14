@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CommandModule } from "@hobo/commands";
-import { must } from "@hobo/core/total-access";
+import { must } from "@hobo-labs/core/total-access";
 import {
 	createContractAssertedReplayFixtures,
 	createReplayService,

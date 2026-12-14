@@ -132,8 +132,8 @@ until runtimes are injected):
 
 ```bash
 pnpm exec turbo run build --filter @hobo/commands
-node packages/core/commands/dist/bin/hobo.js --help
-node packages/core/commands/dist/bin/hobo.js new my-app -t starter.cli.api
+node packages/internal/core/commands/dist/bin/hobo.js --help
+node packages/internal/core/commands/dist/bin/hobo.js new my-app -t starter.cli.api
 ```
 
 Product composition (recommended for end-to-end local lane):
@@ -146,7 +146,7 @@ pnpm hobo --help          # root script: builds @hobo/cli on first use
 **Pre-release:** `@hobo/*` is **not published to npm** as a stable external
 install story yet. Prefer the monorepo workspace until publish hygiene lands.
 The composed product provides persistent self-hosted local deployments and
-explicitly selected live provider paths; see [`apps/cli/README.md`](../../../apps/cli/README.md).
+explicitly selected live provider paths; see [`apps/cli/README.md`](../../../../apps/cli/README.md).
 
 JSON helpers come from `@hobo/core/json`; the `JsonObject` and `JsonValue` types are imported from the `@hobo/core` root so the bundled CLI SDK declarations name each type once.
 

@@ -80,7 +80,7 @@ oracleProperty({
 		statement:
 			"Each demand holds the first locally eligible provider with parent funding. A definitive refusal tries the next candidate once, an indeterminate error stops, and missing authority cannot create a local hold.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission; packages/ci/README.md, Apply routing and budgets",
+			"docs/design/shared-budget-policy.md, Admission; packages/internal/ci/README.md, Apply routing and budgets",
 		limits:
 			"Two differently priced offers, one queued job and one fixed budget period. The hook supplies deterministic replies and records what CI asked it to fund.",
 	},

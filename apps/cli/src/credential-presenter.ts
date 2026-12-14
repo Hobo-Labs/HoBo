@@ -12,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { PrincipalRef } from "@hobo/core";
+import type { PrincipalRef } from "@hobo-labs/core";
 import {
 	KeyAlgorithm,
 	type PublicJwk,

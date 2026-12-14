@@ -1,5 +1,5 @@
-import type { TrustedVault } from "@hobo/core";
-import type { JsonObject, JsonValue } from "@hobo/core/json";
+import type { TrustedVault } from "@hobo-labs/core";
+import type { JsonObject, JsonValue } from "@hobo-labs/core/json";
 import type { SettingsStore } from "@hobo/ui-connect";
 import type { PreparedStoreWrite } from "./secret-stores.js";
 

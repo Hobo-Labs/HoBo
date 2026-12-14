@@ -1,6 +1,6 @@
 # Relay mode
 
-In relay mode ([ADR-0183](../../../../../../docs/ci/runner-order.md)) a check job
+In relay mode ([ADR-0183](../../../../../../../docs/ci/runner-order.md)) a check job
 made only of HoBo check steps (`checks/pr-title`, `checks/lint`) asks for the
 label `hobo-relay`, and a HoBo node claims it over the runner protocol and
 completes it with the checks' result. No runner program starts, so the job

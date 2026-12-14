@@ -67,7 +67,7 @@ oracleProperty({
 		statement:
 			"A queued workflow or pipeline may spend its held funds until the earliest authored or policy deadline. At that instant new work stops. Replayed receipts preserve the original time, and refusal leaves the parent hold intact.",
 		authority:
-			"docs/design/shared-budget-policy.md, ci.queue.duration and effect admission; packages/ci/README.md, routing and budgets",
+			"docs/design/shared-budget-policy.md, ci.queue.duration and effect admission; packages/internal/ci/README.md, routing and budgets",
 		limits:
 			"A fully funded two-minute job, independent SQLite CI and parent journals, a one-minute queue policy, a tighter explicit workflow deadline and observations a nanosecond apart.",
 	},
@@ -222,7 +222,7 @@ oracleProperty({
 		statement:
 			"An optional queue cutoff uses the earliest observed demand or authored limit. Invalid persisted receipts, malformed limits and a duration outside the supported clock cannot authorize new demand.",
 		authority:
-			"packages/ci/README.md, durable queue admission and bounded execution",
+			"packages/internal/ci/README.md, durable queue admission and bounded execution",
 		limits:
 			"One configured account or an unbound job, against an actual SQLite queue. Recovered out-of-order and unreadable queue receipts are seeded in the journal.",
 	},

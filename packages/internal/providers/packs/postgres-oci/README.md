@@ -209,7 +209,7 @@ manifest. To exercise the version, migration tools, wire protocol, SQL, and
 restart cases in a disposable Docker container and volume, run:
 
 ```sh
-HOBO_TEST_POSTGRES_OCI=1 pnpm exec vitest run packages/providers/packs/postgres-oci/test/container-conformance.test.ts
+HOBO_TEST_POSTGRES_OCI=1 pnpm exec vitest run packages/internal/providers/packs/postgres-oci/test/container-conformance.test.ts
 ```
 
 On December 8, 2026 this opt-in lane passed against the pinned `linux/amd64`

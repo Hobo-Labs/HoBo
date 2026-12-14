@@ -23,8 +23,8 @@ export type CdSlo = Readonly<{
 	description: string;
 }>;
 
-const RUNBOOK = "packages/cd/core/src/telemetry/README.md#runbook";
-const AUTHZ_RUNBOOK = "packages/cd/core/src/authz/README.md#runbook";
+const RUNBOOK = "packages/internal/cd/core/src/telemetry/README.md#runbook";
+const AUTHZ_RUNBOOK = "packages/internal/cd/core/src/authz/README.md#runbook";
 
 export const CD_ALERT_RULES: readonly CdAlertRule[] = Object.freeze([
 	{

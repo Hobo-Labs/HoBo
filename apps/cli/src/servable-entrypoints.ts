@@ -1,4 +1,4 @@
-import type { BindleDefinition } from "@hobo/bindles";
+import type { BindleDefinition } from "@hobo-labs/sdk";
 import {
 	applySessionReplayToEntrypoints,
 	type BindleSessionReplayPlan,

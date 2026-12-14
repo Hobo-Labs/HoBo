@@ -193,7 +193,7 @@ await fullSkillMutants({
 	name: ([name]) => name,
 	prepare: (temp, [name, edits]) => {
 		const scratch = copyPackage(
-			repoPath("packages/runtime/core"),
+			repoPath("packages/internal/runtime/core"),
 			path.join(temp, "runtime"),
 		);
 		for (const [filename, before, after, count, index] of edits) {

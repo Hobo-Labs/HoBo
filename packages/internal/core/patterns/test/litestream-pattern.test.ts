@@ -34,7 +34,7 @@ function withPattern(run: (root: string, source: string) => void): void {
 
 it("renders a typed SQLite store with explicit replication and restore commands", () => {
 	withPattern((root, source) => {
-		execFileSync(resolve(packageRoot, "../../../node_modules/.bin/tsc"), [
+		execFileSync(resolve(packageRoot, "../../../../node_modules/.bin/tsc"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",
@@ -45,7 +45,7 @@ it("renders a typed SQLite store with explicit replication and restore commands"
 			"--target",
 			"ES2022",
 			"--typeRoots",
-			resolve(packageRoot, "../../../node_modules/@types"),
+			resolve(packageRoot, "../../../../node_modules/@types"),
 			"--types",
 			"node",
 			source,

@@ -20,7 +20,7 @@ oracleProperty({
 		statement:
 			"Round a nonnegative exact USD invoice up once. Reject malformed or unrepresentable bounds.",
 		authority:
-			"packages/ci/README.md, Routing and budgets; packages/pricing/src/decimal.ts, decimal wire grammar",
+			"packages/internal/ci/README.md, Routing and budgets; packages/pricing/src/decimal.ts, decimal wire grammar",
 		limits: "USD decimal strings converted to safe-integer microdollars.",
 	},
 	histories: [
@@ -445,7 +445,7 @@ oracleProperty({
 		statement:
 			"A direct quote request must have a valid clock and whole positive runtime, covered in full by a provider observation. Its pricing engine cannot issue a paid invoice otherwise.",
 		authority:
-			"packages/ci/README.md, Routing and budgets; docs/design/ci-fleet-balancing.md, Placement",
+			"packages/internal/ci/README.md, Routing and budgets; docs/design/ci-fleet-balancing.md, Placement",
 		limits:
 			"One-minute evidence at whole-millisecond or native nanosecond precision and malformed request clocks and durations.",
 	},
@@ -493,7 +493,7 @@ oracleProperty({
 		statement:
 			"An oversized runner identifier cannot be converted into a pricing scenario; the boundary refuses it with the runner-model error.",
 		authority:
-			"packages/economics/pricing/src/json.ts, bounded pricing inputs; apps/site/src/pages/ci/fleet-balancing.md, price evidence",
+			"packages/internal/economics/pricing/src/json.ts, bounded pricing inputs; apps/site/src/pages/ci/fleet-balancing.md, price evidence",
 		limits:
 			"One otherwise valid quoted runner with an identifier exceeding the pricing string bound.",
 	},

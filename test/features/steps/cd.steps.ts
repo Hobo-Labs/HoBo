@@ -54,7 +54,7 @@ import {
 	runToolsetMatrix,
 	runTrafficShifterConformance,
 	type ScenarioCamp,
-} from "../../../packages/testing/conformance/src/index.js";
+} from "../../../packages/internal/testing/conformance/src/index.js";
 import {
 	type FailoverCamp,
 	FailoverModel,

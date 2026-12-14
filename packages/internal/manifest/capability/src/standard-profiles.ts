@@ -52,7 +52,7 @@ function profile(seed: ProfileSeed): CapabilityProfileDescriptor {
 		maturity: seed.maturity ?? "stable",
 		sourceRefs: seed.sourceRefs ?? [
 			hoboSource(
-				"packages/manifest/capability/README.md",
+				"packages/internal/manifest/capability/README.md",
 				"HoBo-owned semantics; no external product defines this profile",
 			),
 		],
@@ -413,7 +413,7 @@ const KV: readonly CapabilityProfileDescriptor[] = [
 		],
 		sourceRefs: [
 			hoboSource(
-				"packages/data/eventstore-sqlite/README.md",
+				"packages/internal/data/eventstore-sqlite/README.md",
 				"Actor-local journal mirrors ADR-0135 stream-head CAS; not a global EventStore",
 			),
 		],

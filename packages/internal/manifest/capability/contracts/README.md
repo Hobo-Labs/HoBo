@@ -10,8 +10,8 @@ committed PACT interaction whose request body carries this shape:
 
 | PACT | Interaction | Consumer → Provider |
 |---|---|---|
-| `packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json` | `POST /capabilities/select` | `hobo-planner` → `hobo-capability-catalog` |
-| `packages/data/postgres/contracts/pacts/postgres-conformance.pact.json` | `POST /matching/resolve` | `hobo-capability-matching` → `hobo-postgres-product` |
+| `packages/internal/manifest/profiles/contracts/pacts/catalog-selection.pact.json` | `POST /capabilities/select` | `hobo-planner` → `hobo-capability-catalog` |
+| `packages/internal/data/postgres/contracts/pacts/postgres-conformance.pact.json` | `POST /matching/resolve` | `hobo-capability-matching` → `hobo-postgres-product` |
 
 The inventory is **not prose**. `test/round-trip.test.ts` reads it, harvests the
 request body of every interaction it names, projects that body onto

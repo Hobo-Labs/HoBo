@@ -50,7 +50,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, before, after]) => {
 		const scratch = mutatePackage(
 			temp,
-			"packages/identity/core",
+			"packages/internal/identity/core",
 			"identity",
 			"src/connection.ts",
 			(original) => replaceUnique(original, name, before, after),

@@ -46,7 +46,7 @@ import {
 	type HoboManifest,
 	parseManifest,
 	serializeManifest,
-} from "@hobo/bindles";
+} from "@hobo-labs/sdk";
 import {
 	ArtifactKind,
 	type CampId,
@@ -104,8 +104,8 @@ import {
 	capability,
 	createBoundedFetchTransport,
 	type HttpTransport,
-} from "@hobo/core";
-import type { Yard } from "@hobo/yards";
+} from "@hobo-labs/core";
+import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
 import { type DeliveryModule, loadDeliveryFile } from "./cd-delivery-module.js";
 import { cdPrincipal, envCredentials } from "./cd-runtime.js";
 import { type CdStoreOpener, openCdStore } from "./cd-store.js";

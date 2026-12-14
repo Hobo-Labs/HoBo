@@ -165,7 +165,7 @@ describe("agent-docs drift gate (mirrors hobo codegen --check)", () => {
 });
 
 describe("checked-in agent-docs artifacts stay fresh", () => {
-	it("the packages/core/commands/agent-docs tree matches a fresh generation", async () => {
+	it("the packages/internal/core/commands/agent-docs tree matches a fresh generation", async () => {
 		await expect(assertAgentDocsFresh(checkedInDir)).resolves.toBeUndefined();
 	});
 

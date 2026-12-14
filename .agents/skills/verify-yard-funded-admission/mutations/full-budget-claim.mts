@@ -138,7 +138,7 @@ await loggedSkillMutants({
 	skill: ".agents/skills/verify-yard-funded-admission",
 	repo,
 	logPrefix: "hobo-yard-funded-full-mutants-",
-	packageSource: "packages/economics/broker",
+	packageSource: "packages/internal/economics/broker",
 	scratchName: "broker",
 	rootVariable: "BROKER_YARD_FUNDED_VERIFY_PACKAGE_ROOT",
 	cases: cases.map(([name, mutate, expected]) => ({

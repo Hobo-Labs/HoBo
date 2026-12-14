@@ -414,7 +414,7 @@ oracleProperty({
 		statement:
 			"Only valid scoped, numerically consistent Broker signals can update a threshold. Cycle zero initializes, and every accepted cycle has a representable positive uint32 watermark.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay; packages/ci/data-models/ci.proto, routing_signal_cycles",
+			"docs/design/shared-budget-policy.md, Signals, observations and replay; packages/internal/ci/data-models/ci.proto, routing_signal_cycles",
 		limits:
 			"The Station control loop has the expected scope, and the hosted relay also knows the active policy limit. Direct and policy-bound admission are tested at their respective boundaries.",
 	},

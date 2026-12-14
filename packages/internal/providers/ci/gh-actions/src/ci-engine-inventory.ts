@@ -40,7 +40,7 @@ async function readable(path: string): Promise<boolean> {
 export async function inventoryCiEnginesFromRepository(
 	repositoryRoot: string,
 ): Promise<readonly string[]> {
-	const packagesDir = join(repositoryRoot, "packages", "providers", "ci");
+	const packagesDir = join(repositoryRoot, "packages", "internal", "providers", "ci");
 	let entries: string[] = [];
 	if (await readable(packagesDir)) {
 		try {

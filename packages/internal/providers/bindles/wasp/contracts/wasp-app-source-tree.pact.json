@@ -107,7 +107,7 @@
 				"type": "message",
 				"body": {
 					"call": "discoverWaspEnv",
-					"root": "packages/providers/bindles/wasp/test/fixtures/project"
+					"root": "packages/internal/providers/bindles/wasp/test/fixtures/project"
 				}
 			},
 			"response": {
@@ -165,7 +165,7 @@
 				"type": "message",
 				"body": {
 					"call": "waspAnnotation",
-					"root": "packages/providers/bindles/wasp/test/fixtures/project"
+					"root": "packages/internal/providers/bindles/wasp/test/fixtures/project"
 				}
 			},
 			"response": {
@@ -174,7 +174,7 @@
 					"option": "webapp",
 					"config": {
 						"framework": "wasp",
-						"root": "packages/providers/bindles/wasp/test/fixtures/project"
+						"root": "packages/internal/providers/bindles/wasp/test/fixtures/project"
 					}
 				}
 			}

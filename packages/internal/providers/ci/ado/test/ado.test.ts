@@ -292,13 +292,13 @@ describe("local ADO command runtime", () => {
 
 it("renders the approved self-hosted pipeline and artifact task configuration", async () => {
 	const { project, pipeline } = await loadAdoProject(
-		resolve(import.meta.dirname, "../../../../.."),
-		"packages/providers/ci/ado/examples/ci.json",
+		resolve(import.meta.dirname, "../../../../../.."),
+		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	const yaml = renderAzurePipeline(
 		project,
 		pipeline,
-		"packages/providers/ci/ado/examples/ci.json",
+		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	await expect(yaml).toMatchFileSnapshot("__snapshots__/azure-pipelines.yml");
 	expect(yaml).toBe(

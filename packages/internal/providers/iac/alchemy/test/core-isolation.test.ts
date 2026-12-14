@@ -14,7 +14,7 @@ import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const repository = fileURLToPath(new URL("../../../../../", import.meta.url));
+const repository = fileURLToPath(new URL("../../../../../../", import.meta.url));
 function sharedPackages(root: string): string[] {
 	const packages = join(root, "packages");
 	const nested = readdirSync(join(packages, "core"), { withFileTypes: true })
@@ -138,7 +138,7 @@ it("keeps shared runtime, pricing and policy packages independent of Alchemy", (
 it("discovers new core packages and checks their WIT and source files", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-provider-isolation-core-"));
 	try {
-		const first = join(root, "packages/core/new-service");
+		const first = join(root, "packages/internal/core/new-service");
 		const second = join(root, "packages/example/core");
 		mkdirSync(join(first, "wit"), { recursive: true });
 		mkdirSync(join(first, "patterns"), { recursive: true });
@@ -149,8 +149,8 @@ it("discovers new core packages and checks their WIT and source files", () => {
 		writeFileSync(join(first, "patterns/template.ts"), 'import "alchemy";');
 		writeFileSync(join(second, "src/provider.ts"), 'import "alchemy";');
 		expect(references(root, sharedPackages(root))).toEqual([
-			"packages/core/new-service/patterns/template.ts",
-			"packages/core/new-service/wit/provider.wit",
+			"packages/internal/core/new-service/patterns/template.ts",
+			"packages/internal/core/new-service/wit/provider.wit",
 			"packages/example/core/src/provider.ts",
 		]);
 	} finally {
@@ -161,7 +161,7 @@ it("discovers new core packages and checks their WIT and source files", () => {
 it("detects references in package metadata and nested source files", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-provider-isolation-"));
 	try {
-		const path = join(root, "packages", "core");
+		const path = join(root, "packages", "internal", "core");
 		mkdirSync(join(path, "src", "nested"), { recursive: true });
 		writeFileSync(
 			join(path, "package.json"),
@@ -180,10 +180,10 @@ it("detects references in package metadata and nested source files", () => {
 			String.raw`import "\u0061lchemy";`,
 		);
 		expect(references(root, ["core"])).toEqual([
-			"packages/core/package.json",
-			"packages/core/src/nested/escaped.tsx",
-			"packages/core/src/nested/provider.ts",
-			"packages/core/vitest.config.ts",
+			"packages/internal/core/package.json",
+			"packages/internal/core/src/nested/escaped.tsx",
+			"packages/internal/core/src/nested/provider.ts",
+			"packages/internal/core/vitest.config.ts",
 		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -199,8 +199,8 @@ it.skipIf(process.platform === "win32")(
 			mkdirSync(join(target, "src"), { recursive: true });
 			writeFileSync(join(target, "package.json"), "{}");
 			mkdirSync(join(root, "packages"));
-			symlinkSync(target, join(root, "packages", "core"), "dir");
-			expect(references(root, ["core"])).toEqual(["packages/core"]);
+			symlinkSync(target, join(root, "packages", "internal", "core"), "dir");
+			expect(references(root, ["core"])).toEqual(["packages/internal/core"]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

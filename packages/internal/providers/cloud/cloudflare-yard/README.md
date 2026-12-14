@@ -4,7 +4,7 @@ The SDK release stages this package as `@hobo-labs/platform-sdk/providers/cloudf
 
 Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Worker modules and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
-[Configured Cloudflare Yard](../../../../examples/try-site/checkout/cloudflare-yard.ts)
+[Configured Cloudflare Yard](../../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
 ## Alchemy Cloudflare mappings and Worker runtime
 

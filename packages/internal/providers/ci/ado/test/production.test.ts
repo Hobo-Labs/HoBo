@@ -374,7 +374,7 @@ describe("deployable YAML", () => {
 			"'pnpm' 'exec' 'hobo-ci-ado' run",
 		);
 		expect(yaml.jobs[0].steps[3].bash).not.toContain(
-			"packages/providers/ci/ado",
+			"packages/internal/providers/ci/ado",
 		);
 	});
 	it("hashes maps canonically rather than depending on JSON property insertion order", async () => {

@@ -23,7 +23,7 @@ import {
 import { runnerRoutingLabels } from "../src/runner-routing.js";
 
 const REPOSITORY = "Hobo-Labs/HoBo";
-const root = fileURLToPath(new URL("../../../../..", import.meta.url));
+const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
 const POLICY = readBoxRoutingPolicy(root).policy;
 const LABELS = runnerRoutingLabels(POLICY);
 const NOW = Date.parse("2026-11-13T16:00:00.000Z");

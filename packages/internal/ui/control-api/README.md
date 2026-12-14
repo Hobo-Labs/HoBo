@@ -39,7 +39,7 @@ body (≤ 8 MiB, else 413) through; streams async-iterable bodies chunk by
 chunk; aborts the handler when the client disconnects; and merges the mount's
 OpenAPI paths and schemas into `/v1/openapi.json`. Without `cd`, `/v1/cd/` is
 a plain 404. Routes, envelopes, typed failures and the runbook:
-[`packages/cd/core/src/service/README.md`](../../cd/core/src/service/README.md). PACT:
+[`packages/internal/cd/core/src/service/README.md`](../../cd/core/src/service/README.md). PACT:
 `contracts/pacts/control-api-cd.pact.json`; envelope and view shapes: the
 `Cd*` messages in `data-models/control_api.{proto,cue}`.
 

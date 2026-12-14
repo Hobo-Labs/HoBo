@@ -2025,7 +2025,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					"--import",
 					fileURLToPath(
 						new URL(
-							"../../../../../scripts/lib/ts-loader.mts",
+							"../../../../../../scripts/lib/ts-loader.mts",
 							import.meta.url,
 						),
 					),
@@ -3047,7 +3047,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					"--import",
 					fileURLToPath(
 						new URL(
-							"../../../../../scripts/lib/ts-loader.mts",
+							"../../../../../../scripts/lib/ts-loader.mts",
 							import.meta.url,
 						),
 					),
@@ -3110,7 +3110,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					"--import",
 					fileURLToPath(
 						new URL(
-							"../../../../../scripts/lib/ts-loader.mts",
+							"../../../../../../scripts/lib/ts-loader.mts",
 							import.meta.url,
 						),
 					),
@@ -3152,7 +3152,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					"--import",
 					fileURLToPath(
 						new URL(
-							"../../../../../scripts/lib/ts-loader.mts",
+							"../../../../../../scripts/lib/ts-loader.mts",
 							import.meta.url,
 						),
 					),
@@ -3193,7 +3193,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					"--import",
 					fileURLToPath(
 						new URL(
-							"../../../../../scripts/lib/ts-loader.mts",
+							"../../../../../../scripts/lib/ts-loader.mts",
 							import.meta.url,
 						),
 					),

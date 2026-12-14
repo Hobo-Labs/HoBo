@@ -16,7 +16,7 @@ import {
 
 const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 function request(id: string): YardGenerationQuotaRequest {

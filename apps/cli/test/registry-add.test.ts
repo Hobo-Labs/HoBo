@@ -29,7 +29,7 @@ import {
 
 const MANIFEST = fileURLToPath(
 	new URL(
-		"../../../packages/manifest/provider/examples/acme-cloud.provider.yaml",
+		"../../../packages/internal/manifest/provider/examples/acme-cloud.provider.yaml",
 		import.meta.url,
 	),
 );

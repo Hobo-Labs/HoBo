@@ -8,13 +8,13 @@ import {
 	type PolicyPack,
 	type ResidencyGateVerdict,
 	type ResourcePlanRef,
-} from "@hobo/contracts";
+} from "@hobo-labs/engine/contracts";
 import {
 	evaluateResidency,
 	parseResidencyConstraint,
 	type ResidencyConstraint,
-} from "@hobo/core";
-import { evaluateResidencyPolicy } from "@hobo/policy";
+} from "@hobo-labs/core";
+import { evaluateResidencyPolicy } from "@hobo-labs/engine";
 import { isJsonString } from "./json.js";
 
 export interface VerifyResidencyDeps {

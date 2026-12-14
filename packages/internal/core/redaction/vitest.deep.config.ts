@@ -1,5 +1,5 @@
 import { mergeConfig } from "vitest/config";
-import root from "../../../vitest.config.ts";
+import root from "../../../../vitest.config.ts";
 
 // The deep tier, `test:deep`: only `*.deep.test.ts`, whose sweeps and growth
 // measurements take seconds each.

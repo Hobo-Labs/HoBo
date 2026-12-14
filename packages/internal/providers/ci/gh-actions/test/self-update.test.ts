@@ -66,7 +66,7 @@ function box(
 			if (args[0] === "rev-parse" && args[2] === `${MIDDLE}^1`)
 				return `${options.firstParentOfOldest ?? CURRENT}\n`;
 			if (args[0] === "diff")
-				return options.changed ?? "packages/providers/ci/gh-actions/src/x.ts\n";
+				return options.changed ?? "packages/internal/providers/ci/gh-actions/src/x.ts\n";
 			if (joined === "worktree list --porcelain")
 				return `worktree ${ROOT}\nHEAD ${CURRENT}\n\nworktree ${WORKTREES}/${"d".repeat(40)}\nHEAD ${"d".repeat(40)}\n`;
 			if (args[0] === "worktree" && args[1] === "add") {
@@ -226,8 +226,8 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 		expect(SELF_UPDATE_PATHS).toEqual(
 			expect.arrayContaining([
 				".hobo/ci.json",
-				"packages/providers/ci/gh-actions",
-				"packages/ci/core",
+				"packages/internal/providers/ci/gh-actions",
+				"packages/internal/ci/core",
 				"pnpm-lock.yaml",
 				"external/ts-autocode",
 			]),
@@ -237,7 +237,7 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 	});
 
 	it("watches every workspace package the daemon runs", () => {
-		const root = fileURLToPath(new URL("../../../../../", import.meta.url));
+		const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
 		const Manifest = z.object({
 			name: z.string(),
 			dependencies: z.record(z.string(), z.string()).optional(),

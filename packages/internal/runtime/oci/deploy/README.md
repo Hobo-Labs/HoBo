@@ -8,7 +8,7 @@ with `sh`, `nc`, and `sleep` (Busybox applets).
 Build and load locally:
 
 ```sh
-docker build -f packages/runtime/oci/deploy/Dockerfile -t hobo-oci-runtime:local .
+docker build -f packages/internal/runtime/oci/deploy/Dockerfile -t hobo-oci-runtime:local .
 export HOBO_OCI_RUNTIME_IMAGE=hobo-oci-runtime:local
 ```
 

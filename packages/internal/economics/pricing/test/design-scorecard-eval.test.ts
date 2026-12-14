@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parseDesignScorecard } from "../src/design-scorecard.mts";
 import { checkDesignScorecardEvidence } from "./support/design-scorecard-evidence.mts";
 
-const repoRoot = resolve(import.meta.dirname, "../../../..");
+const repoRoot = resolve(import.meta.dirname, "../../../../..");
 const rows = parseDesignScorecard(
 	readFileSync(
 		resolve(repoRoot, "docs/reference/provider-pricing-scorecard.md"),

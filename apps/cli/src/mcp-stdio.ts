@@ -21,7 +21,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
-import { initializeResult } from "./mcp-handshake.js";
+import { initializeResult } from "@hobo/mcp/handshake";
 import {
 	type ClientRequest,
 	NO_STORE_CHOICE_SUPPORT,
@@ -47,7 +47,7 @@ export {
 	HOBO_MCP_PROTOCOL_VERSION,
 	HOBO_MCP_SERVER_NAME,
 	HOBO_MCP_SERVER_VERSION,
-} from "./mcp-handshake.js";
+} from "@hobo/mcp/handshake";
 
 interface JsonRpcRequest {
 	readonly jsonrpc: "2.0";

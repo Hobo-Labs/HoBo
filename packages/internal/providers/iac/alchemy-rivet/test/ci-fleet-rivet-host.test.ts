@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import { setupTest } from "rivetkit/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hostedObjectNames } from "../../../../../test/rivet-domain-host.js";
+import { hostedObjectNames } from "../../../../../../test/rivet-domain-host.js";
 import {
 	type CiStationLeaseEvent,
 	createCiFleetRivetLayer,

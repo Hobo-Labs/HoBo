@@ -198,7 +198,7 @@ provider resources, GitHub repository access or credentials.
 
 Run `pnpm --filter @hobo/ci-cf build`, `typecheck`, `test` and `lint`.
 `typecheck` includes the Worker example against actual upstream SDK/types;
-`pnpm codegen:check -- --filter packages/providers/ci/cf` checks protobuf/CUE drift.
+`pnpm codegen:check -- --filter packages/internal/providers/ci/cf` checks protobuf/CUE drift.
 
 Native SDK 0.2.0 destroys command sandboxes after output drains, but it catches
 cleanup errors and does not expose randomized sandbox IDs through `CiContext`.

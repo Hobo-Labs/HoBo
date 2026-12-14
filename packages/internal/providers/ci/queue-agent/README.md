@@ -191,7 +191,7 @@ package's entry instead of the relay's own:
 HOBO_CI_AGENT_CONFIG=.hobo/ci.json \
 HOBO_CI_AGENT_DIR=/var/lib/hobo-ci/agent \
 ANTHROPIC_API_KEY=... \
-node packages/providers/ci/queue-agent/dist/relay-main.js
+node packages/internal/providers/ci/queue-agent/dist/relay-main.js
 ```
 
 It reads the relay's usual `HOBO_CI_*` settings. Without

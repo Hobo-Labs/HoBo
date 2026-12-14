@@ -67,8 +67,8 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 		[
 			"examples/try-site/",
 			"examples/browser-runtime/",
-			"packages/runtime/core/",
-			"packages/runtime/wasm/",
+			"packages/internal/runtime/core/",
+			"packages/internal/runtime/wasm/",
 		],
 	],
 ]);

@@ -12,7 +12,7 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
 import {
 	type LocalDeploymentLaunch,
 	LocalDeploymentLaunchSchema,

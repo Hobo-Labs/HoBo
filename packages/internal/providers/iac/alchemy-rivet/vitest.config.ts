@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { mergeConfig } from "vitest/config";
-import { capVitestWorkers } from "../../../../scripts/ci/vitest-max-workers.mts";
-import root from "../../../../vitest.config.ts";
+import { capVitestWorkers } from "../../../../../scripts/ci/vitest-max-workers.mts";
+import root from "../../../../../vitest.config.ts";
 
 export default mergeConfig(root, {
 	test: {
@@ -9,7 +9,7 @@ export default mergeConfig(root, {
 			fileURLToPath(new URL("./test/alchemy-home.setup.ts", import.meta.url)),
 			fileURLToPath(
 				new URL(
-					"../../../../test/setup/install-sqlite-provider.ts",
+					"../../../../../test/setup/install-sqlite-provider.ts",
 					import.meta.url,
 				),
 			),

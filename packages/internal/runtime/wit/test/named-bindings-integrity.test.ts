@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const loader = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 it("refuses a canonical interface that no longer matches the pinned digest", async () => {

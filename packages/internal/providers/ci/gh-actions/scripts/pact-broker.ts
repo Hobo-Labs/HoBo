@@ -16,11 +16,11 @@ import {
 } from "../contracts/local-runner-pact.js";
 
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 const execute = promisify(execFile);
-const root = fileURLToPath(new URL("../../../../..", import.meta.url));
+const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
 const versionName = z
 	.string()
 	.regex(/^[A-Za-z0-9._-]{1,160}$/)
@@ -253,7 +253,7 @@ async function main() {
 	await record(
 		"native-scenarios",
 		[join(root, "node_modules/vitest/vitest.mjs"), "run", ...nativeTests],
-		join(root, "packages/providers/ci/gh-actions"),
+		join(root, "packages/internal/providers/ci/gh-actions"),
 	);
 	const act = resolve(values.act ?? join(root, ".tools/ci/act"));
 	const corpus = z
@@ -272,7 +272,7 @@ async function main() {
 				await record("act-corpus", [
 					"--import",
 					TYPESCRIPT_LOADER,
-					"packages/providers/ci/gh-actions/scripts/act-harness.ts",
+					"packages/internal/providers/ci/gh-actions/scripts/act-harness.ts",
 					"--act",
 					act,
 					"--evidence",
@@ -283,7 +283,7 @@ async function main() {
 	await record("local-acceptance", [
 		"--import",
 		TYPESCRIPT_LOADER,
-		"packages/providers/ci/gh-actions/scripts/acceptance.ts",
+		"packages/internal/providers/ci/gh-actions/scripts/acceptance.ts",
 		"--local",
 		"--act",
 		act,
@@ -311,7 +311,7 @@ async function main() {
 			record(`fault-${fault}`, [
 				"--import",
 				TYPESCRIPT_LOADER,
-				"packages/providers/ci/gh-actions/scripts/acceptance.ts",
+				"packages/internal/providers/ci/gh-actions/scripts/acceptance.ts",
 				"--local",
 				"--act",
 				act,

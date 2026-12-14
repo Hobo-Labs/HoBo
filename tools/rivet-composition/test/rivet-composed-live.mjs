@@ -55,95 +55,95 @@ try {
 	);
 	const runtime = fileURLToPath(
 		new URL(
-			"../../../packages/providers/runtime/rivet/dist/durable-topic-actor.js",
+			"../../../packages/internal/providers/runtime/rivet/dist/durable-topic-actor.js",
 			import.meta.url,
 		),
 	);
 	const journal = fileURLToPath(
 		new URL(
-			"../../../packages/runtime/core/dist/durable-topic-journal.js",
+			"../../../packages/internal/runtime/core/dist/durable-topic-journal.js",
 			import.meta.url,
 		),
 	);
 	const reducer = fileURLToPath(
 		new URL(
-			"../../../packages/runtime/core/dist/durable-topic-reducer.js",
+			"../../../packages/internal/runtime/core/dist/durable-topic-reducer.js",
 			import.meta.url,
 		),
 	);
 	const synchronousResult = fileURLToPath(
 		new URL(
-			"../../../packages/runtime/core/dist/synchronous-result.js",
+			"../../../packages/internal/runtime/core/dist/synchronous-result.js",
 			import.meta.url,
 		),
 	);
 	const topicLog = fileURLToPath(
 		new URL(
-			"../../../packages/providers/runtime/rivet/dist/durable-topic-log.js",
+			"../../../packages/internal/providers/runtime/rivet/dist/durable-topic-log.js",
 			import.meta.url,
 		),
 	);
 	const actorSynchronousResult = fileURLToPath(
 		new URL(
-			"../../../packages/providers/runtime/rivet/dist/synchronous-result.js",
+			"../../../packages/internal/providers/runtime/rivet/dist/synchronous-result.js",
 			import.meta.url,
 		),
 	);
 	const queueRuntime = fileURLToPath(
 		new URL(
-			"../../../packages/providers/runtime/rivet/dist/durable-queue-actor.js",
+			"../../../packages/internal/providers/runtime/rivet/dist/durable-queue-actor.js",
 			import.meta.url,
 		),
 	);
 	const queueHost = fileURLToPath(
 		new URL(
-			"../../../packages/runtime/core/dist/bindle-queue-host.js",
+			"../../../packages/internal/runtime/core/dist/bindle-queue-host.js",
 			import.meta.url,
 		),
 	);
 	const localQueueHost = fileURLToPath(
 		new URL(
-			"../../../packages/runtime/core/dist/durable-queue-host.js",
+			"../../../packages/internal/runtime/core/dist/durable-queue-host.js",
 			import.meta.url,
 		),
 	);
 	const remoteQueueHost = fileURLToPath(
 		new URL(
-			"../../../packages/runtime/core/dist/remote-durable-queue-host.js",
+			"../../../packages/internal/runtime/core/dist/remote-durable-queue-host.js",
 			import.meta.url,
 		),
 	);
 	const compositionSource = fileURLToPath(
 		new URL(
-			"../../../packages/providers/iac/alchemy-rivet/dist/rivet-bindle-messaging.js",
+			"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-bindle-messaging.js",
 			import.meta.url,
 		),
 	);
 	const boundedArray = fileURLToPath(
 		new URL(
-			"../../../packages/providers/iac/alchemy-rivet/dist/rivet-bounded-array.js",
+			"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-bounded-array.js",
 			import.meta.url,
 		),
 	);
 	const documentSources = [
-		"../../../packages/providers/runtime/rivet/dist/document-actor.js",
-		"../../../packages/providers/runtime/rivet/dist/document-client.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-http-document.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-kv-record.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-bucket-record.js",
-		"../../../packages/runtime/core/dist/bindle-bucket-grants.js",
-		"../../../packages/runtime/core/dist/bindle-bucket-host.js",
-		"../../../packages/runtime/core/dist/bindle-async-component.js",
-		"../../../packages/runtime/core/dist/bindle-kv-grants.js",
-		"../../../packages/runtime/core/dist/bindle-kv-host.js",
-		"../../../packages/runtime/core/dist/durable-messaging-host.js",
-		"../../../packages/runtime/core/dist/bindle-resource-grants.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-kv.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-kv-client.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-topic-application.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-kv-runtime.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-kv-protocol.js",
-		"../../../packages/providers/iac/alchemy-rivet/dist/rivet-kv-boundary.js",
+		"../../../packages/internal/providers/runtime/rivet/dist/document-actor.js",
+		"../../../packages/internal/providers/runtime/rivet/dist/document-client.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-http-document.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-record.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-bucket-record.js",
+		"../../../packages/internal/runtime/core/dist/bindle-bucket-grants.js",
+		"../../../packages/internal/runtime/core/dist/bindle-bucket-host.js",
+		"../../../packages/internal/runtime/core/dist/bindle-async-component.js",
+		"../../../packages/internal/runtime/core/dist/bindle-kv-grants.js",
+		"../../../packages/internal/runtime/core/dist/bindle-kv-host.js",
+		"../../../packages/internal/runtime/core/dist/durable-messaging-host.js",
+		"../../../packages/internal/runtime/core/dist/bindle-resource-grants.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-client.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-topic-application.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-runtime.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-protocol.js",
+		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-boundary.js",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 	if (process.env.HOBO_TEST_COMPONENT_DIR) {
 		const collect = (directory) => {
@@ -163,8 +163,8 @@ try {
 		collect(process.env.HOBO_TEST_COMPONENT_DIR);
 	}
 	for (const path of [
-		"../../../packages/data/core/dist/",
-		"../../../packages/data/sqlite/dist/",
+		"../../../packages/internal/data/core/dist/",
+		"../../../packages/internal/data/sqlite/dist/",
 	]) {
 		const directory = fileURLToPath(new URL(path, import.meta.url));
 		for (const name of readdirSync(directory)

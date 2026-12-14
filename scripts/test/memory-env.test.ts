@@ -94,8 +94,8 @@ describe("job memory environment", () => {
 		}
 		expect(pinned).toEqual(
 			expect.arrayContaining([
-				"packages/providers/secrets/opensesame/vitest.real.config.ts",
-				"packages/core/commands/vitest.config.ts",
+				"packages/internal/providers/secrets/opensesame/vitest.real.config.ts",
+				"packages/internal/core/commands/vitest.config.ts",
 				"apps/cli/vitest.ci-e2e.config.ts",
 			]),
 		);

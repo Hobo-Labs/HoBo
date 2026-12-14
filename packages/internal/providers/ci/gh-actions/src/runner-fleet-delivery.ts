@@ -71,7 +71,7 @@ export function servedLabelClaims(
 		}),
 	);
 }
-const DEFINED_BY = "packages/providers/ci/gh-actions/deploy/runner-fleet";
+const DEFINED_BY = "packages/internal/providers/ci/gh-actions/deploy/runner-fleet";
 const HOST_ID = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const HOST_KINDS = ["box-worker", "fleet-device", "developer-device"] as const;
 const RINGS = ["pilot", "fleet"] as const;
@@ -174,7 +174,7 @@ export function parseRunnerHosts(text: string): RunnerHostsOutcome {
 }
 
 const REMEDIATION =
-	"Fix packages/providers/ci/gh-actions/deploy/runner-fleet/hosts.json: one entry per runner host with its device name in fleet hobo (lowercase), kind, the runner labels it serves and its ring, and exactly one pilot when there is more than one host.";
+	"Fix packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hosts.json: one entry per runner host with its device name in fleet hobo (lowercase), kind, the runner labels it serves and its ring, and exactly one pilot when there is more than one host.";
 
 export const campIdOf = (host: Pick<RunnerHost, "id">): string =>
 	`${RUNNER_FLEET_YARD}/${host.id}`;

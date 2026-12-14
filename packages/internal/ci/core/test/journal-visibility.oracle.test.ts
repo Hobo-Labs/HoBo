@@ -28,7 +28,7 @@ oracleProperty({
 		statement:
 			"A subscriber resumes after a global journal position and receives its own events in order with their original payloads. A newest-page request exposes whether older account events exist. A subscriber that catches up keeps its cursor.",
 		authority:
-			"packages/ci/src/observer.ts (CiObserver) and packages/ci/src/event-log.ts (EventCursor and accountEventPage)",
+			"packages/internal/ci/src/observer.ts (CiObserver) and packages/internal/ci/src/event-log.ts (EventCursor and accountEventPage)",
 		limits:
 			"Interleaved account control records in one SQLite partition, including subscribers starting at the current head.",
 	},
@@ -142,7 +142,7 @@ oracleProperty({
 		statement:
 			"A pending attempt becomes visible once even with redelivery. The write transaction returns its caller's result and commits the journal and queue together. Rolling it back restores both, and closing the store closes its SQLite connection.",
 		authority:
-			"packages/ci/src/store.ts (LeaseStore.atomic, queue, pendingJobs and close), packages/ci/src/observer.ts (last committed job state)",
+			"packages/internal/ci/src/store.ts (LeaseStore.atomic, queue, pendingJobs and close), packages/internal/ci/src/observer.ts (last committed job state)",
 		limits:
 			"One SQLite partition using an injected connection with two distinct attempts of the same workflow job.",
 	},

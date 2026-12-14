@@ -99,12 +99,12 @@ export const LOCAL_TRUST_EVIDENCE_REF =
 
 /** Repo-relative engine sources standing behind every claim in this file. */
 export const LOCAL_SOURCE_EVIDENCE_REFS: readonly string[] = Object.freeze([
-	"packages/runtime/local/src/queue.ts#createLocalQueue",
-	"packages/runtime/local/src/eventstore/eventstore.ts#createRuntimeLocalEventStore",
-	"packages/runtime/local/src/eventstore/sqlite-store.ts#defaultDbPath",
-	"packages/runtime/local/src/host.ts#createLocalRuntimeHost",
-	"packages/runtime/local/src/component-host.ts#createRuntimeLocalComponentHost",
-	"packages/core/yards/src/localhost-seed.ts#seedLocalhostYard",
+	"packages/internal/runtime/local/src/queue.ts#createLocalQueue",
+	"packages/internal/runtime/local/src/eventstore/eventstore.ts#createRuntimeLocalEventStore",
+	"packages/internal/runtime/local/src/eventstore/sqlite-store.ts#defaultDbPath",
+	"packages/internal/runtime/local/src/host.ts#createLocalRuntimeHost",
+	"packages/internal/runtime/local/src/component-host.ts#createRuntimeLocalComponentHost",
+	"packages/internal/core/yards/src/localhost-seed.ts#seedLocalhostYard",
 ]);
 
 export type LocalDefinitionOverrides = {

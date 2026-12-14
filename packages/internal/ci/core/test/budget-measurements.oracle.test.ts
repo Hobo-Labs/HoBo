@@ -43,7 +43,7 @@ oracleProperty({
 		statement:
 			"Every CI request reports its projected scoped active count, full reserved duration including required proxy time, queue age and demand attempt.",
 		authority:
-			"docs/design/shared-budget-policy.md, Extensible constraints; packages/ci/README.md, Lease stores",
+			"docs/design/shared-budget-policy.md, Extensible constraints; packages/internal/ci/README.md, Lease stores",
 		limits:
 			"Measures the CI partition and its input leases; admission and shared-ledger aggregation are separate.",
 	},
@@ -178,7 +178,7 @@ oracleProperty({
 		statement:
 			"For every queued demand the earliest explicit, pinned or policy cutoff is returned, and unrepresentable cutoffs or invalid timestamps are refused.",
 		authority:
-			"packages/ci/README.md, Apply routing and budgets; docs/design/shared-budget-policy.md, ci.queue.duration",
+			"packages/internal/ci/README.md, Apply routing and budgets; docs/design/shared-budget-policy.md, ci.queue.duration",
 		limits:
 			"One applicable queue-duration constraint. Eligibility at the cutoff is checked in the lease-store oracle.",
 	},

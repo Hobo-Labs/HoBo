@@ -139,7 +139,7 @@ describe("fleet:vocabulary rules", () => {
 
 	it("rule 7 refuses a path a lane deletes that still exists", () => {
 		expect(found("rule-7")).toEqual([
-			{ rule: 7, path: "packages/ci/core/src/mesh" },
+			{ rule: 7, path: "packages/internal/ci/core/src/mesh" },
 			{ rule: 7, path: "scripts/ci/load-fleet-capacity.mts" },
 		]);
 	});
@@ -252,25 +252,25 @@ describe("fleet:vocabulary allowlist", () => {
 				),
 			);
 		expect(allow.map(({ rule, path }) => ({ rule, path }))).toEqual([
-			{ rule: 1, path: "packages/fleet/nats/**" },
-			{ rule: 2, path: "packages/fleet/p2p/**" },
-			{ rule: 3, path: "packages/fleet/core/src/**" },
-			{ rule: 4, path: "packages/fleet/core/data-models/**" },
-			{ rule: 9, path: "packages/ci/core/src/_generated/cue/ci/types.ts" },
-			{ rule: 9, path: "packages/ci/core/src/_generated/cue/ci/validate.ts" },
-			{ rule: 9, path: "packages/economics/backend-routing/src/**" },
-			{ rule: 9, path: "packages/data/postgres/src/fleet/**" },
+			{ rule: 1, path: "packages/internal/fleet/nats/**" },
+			{ rule: 2, path: "packages/internal/fleet/p2p/**" },
+			{ rule: 3, path: "packages/internal/fleet/core/src/**" },
+			{ rule: 4, path: "packages/internal/fleet/core/data-models/**" },
+			{ rule: 9, path: "packages/internal/ci/core/src/_generated/cue/ci/types.ts" },
+			{ rule: 9, path: "packages/internal/ci/core/src/_generated/cue/ci/validate.ts" },
+			{ rule: 9, path: "packages/internal/economics/backend-routing/src/**" },
+			{ rule: 9, path: "packages/internal/data/postgres/src/fleet/**" },
 			{
 				rule: 9,
-				path: "packages/providers/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
+				path: "packages/internal/providers/ci/gh-actions/src/jit-runner-fleet-recovery.ts",
 			},
 			{ rule: 9, path: "apps/cli/src/ci-fleet-caches.ts" },
-			{ rule: 9, path: "packages/providers/iac/alchemy/src/cluster/index.ts" },
+			{ rule: 9, path: "packages/internal/providers/iac/alchemy/src/cluster/index.ts" },
 			{ rule: 9, path: "apps/cli/src/fleet-command.ts" },
 			{ rule: 9, path: "scripts/ci/route-runner.mts" },
 			{
 				rule: 6,
-				path: "packages/providers/ci/gh-actions/src/runner-routing.ts",
+				path: "packages/internal/providers/ci/gh-actions/src/runner-routing.ts",
 			},
 		]);
 		for (const entry of allow) expect(entry.reason.length).toBeGreaterThan(0);
@@ -287,10 +287,10 @@ describe("matchesGlob", () => {
 			true,
 		);
 		expect(matchesGlob("packages/c.proto", "packages/**/*.proto")).toBe(true);
-		expect(matchesGlob("packages/fleet/nats/x", "packages/fleet/**")).toBe(
+		expect(matchesGlob("packages/internal/fleet/nats/x", "packages/internal/fleet/**")).toBe(
 			true,
 		);
-		expect(matchesGlob("packages/fleet-nats/x", "packages/fleet/**")).toBe(
+		expect(matchesGlob("packages/fleet-nats/x", "packages/internal/fleet/**")).toBe(
 			false,
 		);
 	});

@@ -1,6 +1,6 @@
 import type { HoboCli } from "@hobo/commands";
-import type { JsonValue } from "@hobo/core/json";
-import { isJsonObject, isJsonString } from "@hobo/core/json-value";
+import type { JsonValue } from "@hobo-labs/core/json";
+import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import {
 	type AuthContext,

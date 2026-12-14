@@ -45,7 +45,7 @@ const CD_PROJECT = path.join(REPOSITORY, "apps", "cd");
 const CD_VERCEL = path.join(
 	REPOSITORY,
 	"packages",
-	"providers",
+	"internal", "providers",
 	"cd",
 	"vercel",
 );
@@ -254,7 +254,7 @@ describe("hobo cd up delivers CD on Vercel as a prebuilt build", () => {
 			token: "tok_test",
 			teamId: "team_abc",
 			project: "hobo-cd",
-			rootDirectory: "packages/providers/cd/vercel",
+			rootDirectory: "packages/internal/providers/cd/vercel",
 			sha: "a".repeat(40),
 			bundle: {
 				file: path.join(CD_VERCEL, "deploy", "secret-store.binding.json"),
@@ -387,7 +387,7 @@ describe("hobo cd up delivers CD on Vercel as a prebuilt build", () => {
 		expect(result.code).toBe("HOBO_CD_UP_NO_CHECKOUT");
 	});
 
-	it("refuses without packages/providers/cd/vercel instead of delivering a CD that cannot start", async () => {
+	it("refuses without packages/internal/providers/cd/vercel instead of delivering a CD that cannot start", async () => {
 		const elsewhere = path.join(REPOSITORY, "packages");
 		const up = createCdVercelUpCommand({
 			credentials: preparedVault(),

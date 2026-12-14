@@ -183,7 +183,7 @@ oracleProperty({
 		statement:
 			"The current revision and a representable successor authorize one configuration publication. Every previously observed threshold remains bound to its account and budget scope. Each Broker edge flips crossed state. A rejected snapshot changes neither the revision nor the journal.",
 		authority:
-			"packages/ci/README.md, compare-and-swap ConfigurationState; packages/ci-gh-actions/README.md, Follow HoBo platform budgets; packages/broker/src/budget-signals.ts, one cycle per crossing or recovery",
+			"packages/internal/ci/README.md, compare-and-swap ConfigurationState; packages/ci-gh-actions/README.md, Follow HoBo platform budgets; packages/broker/src/budget-signals.ts, one cycle per crossing or recovery",
 		limits:
 			"Two accounts in one real SQLite partition. The revision ceiling uses a valid journal checkpoint. Each history compares the commit and reconstructed projection.",
 	},

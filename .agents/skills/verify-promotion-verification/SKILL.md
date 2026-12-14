@@ -13,15 +13,15 @@ description: Check the promotion saga's fail-closed verification and qualificati
 
 ## Covered code
 
-- `packages/cd/core/src/promotion/service.ts`
-- `packages/cd/core/src/rollout/orchestrator.ts` and `packages/cd/core/src/verification/engine.ts`
-- `packages/cd/core/data-models/verification.cue`
-- `packages/cd/core/src/promotion/state.ts` and `packages/cd/core/src/promotion/journal.ts`
-- `packages/cd/core/data-models/promotion.cue`
-- `packages/cd/core/test/promotion/promotion.test.ts`
-- `packages/cd/core/test/promotion/verification.property.test.ts`
-- `packages/cd/core/test/promotion/request-binding.property.test.ts` and `request-binding-sqlite.test.ts`
-- `packages/cd/core/test/promotion/rollback-execution.test.ts` and `fleet-policy.test.ts`
+- `packages/internal/cd/core/src/promotion/service.ts`
+- `packages/internal/cd/core/src/rollout/orchestrator.ts` and `packages/internal/cd/core/src/verification/engine.ts`
+- `packages/internal/cd/core/data-models/verification.cue`
+- `packages/internal/cd/core/src/promotion/state.ts` and `packages/internal/cd/core/src/promotion/journal.ts`
+- `packages/internal/cd/core/data-models/promotion.cue`
+- `packages/internal/cd/core/test/promotion/promotion.test.ts`
+- `packages/internal/cd/core/test/promotion/verification.property.test.ts`
+- `packages/internal/cd/core/test/promotion/request-binding.property.test.ts` and `request-binding-sqlite.test.ts`
+- `packages/internal/cd/core/test/promotion/rollback-execution.test.ts` and `fleet-policy.test.ts`
 
 ## Run
 

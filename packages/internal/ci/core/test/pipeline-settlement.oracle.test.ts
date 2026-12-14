@@ -78,7 +78,7 @@ oracleProperty({
 		statement:
 			"A final native invoice can close only its own execution, with positive stop and usage evidence and a completion inside the reservation-to-delivery window. Retried delivery preserves one charge and the observed command result.",
 		authority:
-			"docs/design/shared-budget-policy.md, native operation reconciliation; packages/ci/README.md, pipeline result replay and usage completion times",
+			"docs/design/shared-budget-policy.md, native operation reconciliation; packages/internal/ci/README.md, pipeline result replay and usage completion times",
 		limits:
 			"One claimed GitHub pipeline and its two real SQLite journals. Amounts range from zero through overrun. The model varies the provider observation or the parent's acknowledgement.",
 	},
@@ -418,7 +418,7 @@ oracleProperty({
 		statement:
 			"The operation, provider, payer and pipeline must match the running reservation. Final minutes and micros are safe non-negative integers, and billed credits cannot exceed the held credits or total minutes. Missing, cancelled or already finalized work cannot be settled again.",
 		authority:
-			"packages/ci/src/execution.ts, PipelineUsageObservation; packages/ci/README.md, native usage and durable result replay",
+			"packages/internal/ci/src/execution.ts, PipelineUsageObservation; packages/internal/ci/README.md, native usage and durable result replay",
 		limits:
 			"One native GitHub operation and one minute of local entitlement, or a shared-budget lease reopened without its parent.",
 	},

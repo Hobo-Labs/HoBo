@@ -13,7 +13,7 @@
   "paths": [
     "version.json",
     "deploy/release/images/**",
-    "packages/providers/cloud/oci-registry/**",
+    "packages/internal/providers/cloud/oci-registry/**",
     "deploy/release/**",
     "deploy/release/mise.toml",
     "deploy/release/mise.lock",

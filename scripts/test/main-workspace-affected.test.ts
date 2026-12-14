@@ -24,7 +24,7 @@ const workflow = readFileSync(
 describe("main workspace affected-only", () => {
 	it("runs repo-wide workspace tests only when the gate widens", () => {
 		assert.deepEqual(
-			mainGateScope(["packages/core/kernel/src/x.ts"]).mode,
+			mainGateScope(["packages/internal/core/kernel/src/x.ts"]).mode,
 			"affected",
 		);
 		assert.deepEqual(mainGateScope(["pnpm-lock.yaml"]).mode, "repo-wide");
@@ -56,7 +56,7 @@ describe("main workspace affected-only", () => {
 		assert.deepEqual(selected.subsets.get("tools/redaction-test-harness"), [
 			"test/linear-time.test.ts",
 		]);
-		assert.ok(selected.subsets.has("packages/testing/conformance"));
+		assert.ok(selected.subsets.has("packages/internal/testing/conformance"));
 		assert.ok(!planUnits(selected, repo.workspaces).includes("apps/cli"));
 	});
 
@@ -84,12 +84,12 @@ describe("main workspace affected-only", () => {
 
 	it("plans one package and turbo dependents for a single-package test edit", () => {
 		const repo = readRepo();
-		const path = "packages/ci/agent/test/daemon-config.test.ts";
+		const path = "packages/internal/ci/agent/test/daemon-config.test.ts";
 		const raw = planDependentTests([path], repo);
 		assert.equal(raw.mode, "scoped");
 		if (raw.mode !== "scoped") return;
-		assert.ok(raw.full.includes("packages/ci/agent"));
-		const affected = new Set(["packages/ci/agent", "apps/cli"]);
+		assert.ok(raw.full.includes("packages/internal/ci/agent"));
+		const affected = new Set(["packages/internal/ci/agent", "apps/cli"]);
 		const aligned = intersectScopedPlanWithTurboAffected(
 			raw,
 			affected,
@@ -97,7 +97,7 @@ describe("main workspace affected-only", () => {
 		);
 		assert.deepEqual(
 			[...planUnits(aligned, repo.workspaces)].sort(),
-			["packages/ci/agent", "apps/cli"].sort(),
+			["packages/internal/ci/agent", "apps/cli"].sort(),
 		);
 	});
 

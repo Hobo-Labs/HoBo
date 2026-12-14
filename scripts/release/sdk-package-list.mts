@@ -1,4 +1,8 @@
 export const SDK_PACKAGES = [
+	"@hobo-labs/core",
+	"@hobo-labs/sdk",
+	"@hobo-labs/engine",
+	"@hobo-labs/platform-sdk",
 	"@hobo/core",
 	"@hobo/bindles",
 	"@hobo/bindles-hono",

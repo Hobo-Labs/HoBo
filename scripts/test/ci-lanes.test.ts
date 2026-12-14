@@ -55,12 +55,12 @@ describe("ci-lanes globs", () => {
 	it("matches GitHub paths-filter semantics, dotfiles included", () => {
 		assert.ok(matchesAny(".github/workflows/a.yml", [".github/**"]));
 		assert.ok(
-			matchesAny("packages/core/x/y.ts", [
-				"packages/*/core/**",
-				"packages/core/**",
+			matchesAny("packages/internal/core/x/y.ts", [
+				"packages/internal/*/core/**",
+				"packages/internal/core/**",
 			]),
 		);
-		assert.ok(!matchesAny("packages/core.ts", ["packages/*/core/**"]));
+		assert.ok(!matchesAny("packages/core.ts", ["packages/internal/*/core/**"]));
 		assert.ok(matchesAny("pnpm-workspace.yaml", ["pnpm-workspace.yaml"]));
 		assert.ok(matchesAny("apps/cli/package.json", ["apps/*/package.json"]));
 		assert.ok(
@@ -84,7 +84,7 @@ describe("ci-lanes planning", () => {
 		const lanes = loadLanes().filter(
 			(lane) => ids.includes(lane.id) || lane.id === "workspace-tests",
 		);
-		const cli = "packages/core/commands/src/agent-docs/generate.ts";
+		const cli = "packages/internal/core/commands/src/agent-docs/generate.ts";
 		const chosen = (changed: string[] | null) =>
 			plan({
 				lanes,
@@ -106,9 +106,9 @@ describe("ci-lanes planning", () => {
 			assert.ok(!docs.includes(id), id);
 			for (const changed of [
 				null,
-				[cli, "packages/core/kernel/src/index.ts"],
-				[cli, "packages/providers/iac/alchemy/src/index.ts"],
-				[cli, "packages/core/commands/package.json"],
+				[cli, "packages/internal/core/kernel/src/index.ts"],
+				[cli, "packages/internal/providers/iac/alchemy/src/index.ts"],
+				[cli, "packages/internal/core/commands/package.json"],
 			])
 				assert.ok(chosen(changed).includes(id), id);
 		}
@@ -203,7 +203,7 @@ describe("ci-lanes planning", () => {
 			lanes: [
 				lane("a"),
 				lane("b", { events: ["merge_group"] }),
-				lane("c", { paths: ["packages/economics/**"] }),
+				lane("c", { paths: ["packages/internal/economics/**"] }),
 				lane("d", { jobs: ["secret-scan"] }),
 				lane("e"),
 			],
@@ -246,26 +246,26 @@ describe("ci-lanes planning", () => {
 				cpus: 4,
 			}).planned;
 		const fixture =
-			"packages/providers/runtime/rivet/test/fixtures/durable-topic-bus-conformance.ts";
+			"packages/internal/providers/runtime/rivet/test/fixtures/durable-topic-bus-conformance.ts";
 		assert.deepEqual(selected([fixture]), ["workspace-tests"]);
 		assert.deepEqual(selected([fixture], false), ids.slice(1));
 		assert.deepEqual(
-			selected([fixture, "packages/providers/runtime/rivet/src/index.ts"]),
+			selected([fixture, "packages/internal/providers/runtime/rivet/src/index.ts"]),
 			ids,
 		);
 		assert.deepEqual(
-			selected(["packages/providers/runtime/rivet/test/deleted.test.ts"]),
+			selected(["packages/internal/providers/runtime/rivet/test/deleted.test.ts"]),
 			ids,
 		);
 		assert.deepEqual(
 			selected([
-				"packages/providers/cloud/aws-yard/test/aws-support-exports.test.ts",
+				"packages/internal/providers/cloud/aws-yard/test/aws-support-exports.test.ts",
 			]),
 			["workspace-tests", "aws-emulator"],
 		);
 		assert.deepEqual(
 			selected([
-				"packages/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts",
+				"packages/internal/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts",
 			]),
 			["workspace-tests", "cloudflare-container", "cloudflare-workerd"],
 		);

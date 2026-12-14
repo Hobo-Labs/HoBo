@@ -10,7 +10,7 @@ import {
 	registryCatalogProjection,
 	resourceDefinitionRevisionFacts,
 } from "@hobo/control-plane";
-import type { JsonValue, PrincipalRef } from "@hobo/core";
+import type { JsonValue, PrincipalRef } from "@hobo-labs/core";
 import {
 	parseProviderManifest,
 	providerFromManifest,
@@ -67,7 +67,7 @@ export async function runRegistryAdd(
 			message:
 				"hobo registry add needs a provider manifest: `hobo registry add <manifest.yaml>`.",
 			remediation: [
-				"Write a hobo.provider-manifest/v1 document (see packages/manifest/provider/README.md).",
+				"Write a hobo.provider-manifest/v1 document (see packages/internal/manifest/provider/README.md).",
 			],
 			data: { command: "registry add" },
 		};

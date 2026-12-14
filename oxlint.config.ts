@@ -65,7 +65,7 @@ export default defineConfig({
 	overrides: [
 		{
 			files: [
-				"packages/providers/data/node-sqlite/src/**",
+				"packages/internal/providers/data/node-sqlite/src/**",
 				"**/test/**",
 				"**/tests/**",
 				"**/contracts/**",
@@ -79,14 +79,14 @@ export default defineConfig({
 		},
 		{
 			files: [
-				"packages/*/*/src/domain/**/*.ts",
-				"packages/*/*/src/host/**/*.ts",
-				"packages/providers/*/*/src/domain/**/*.ts",
-				"packages/providers/*/*/src/host/**/*.ts",
+				"packages/internal/*/*/src/domain/**/*.ts",
+				"packages/internal/*/*/src/host/**/*.ts",
+				"packages/internal/providers/*/*/src/domain/**/*.ts",
+				"packages/internal/providers/*/*/src/host/**/*.ts",
 				"apps/*/src/domain/**/*.ts",
 				"apps/*/src/host/**/*.ts",
-				"packages/ci/core/src/cluster/**/*.ts",
-				"packages/providers/iac/alchemy/src/**/*.ts",
+				"packages/internal/ci/core/src/cluster/**/*.ts",
+				"packages/internal/providers/iac/alchemy/src/**/*.ts",
 			],
 			jsPlugins: [
 				{

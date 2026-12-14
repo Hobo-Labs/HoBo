@@ -69,7 +69,7 @@ await fullSkillMutants({
 	prepare: (temp, [name, relative, before, after]) => {
 		const scratch = mutatePackage(
 			temp,
-			"packages/training/core",
+			"packages/internal/training/core",
 			"training",
 			relative,
 			(original) => replaceUnique(original, name, before, after),

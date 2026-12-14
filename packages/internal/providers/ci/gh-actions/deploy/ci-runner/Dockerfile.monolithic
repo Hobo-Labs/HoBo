@@ -4,7 +4,7 @@ FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-COPY packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt /tmp/system-packages.txt
+COPY packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt /tmp/system-packages.txt
 RUN apt-get update \
   && grep -v '^#' /tmp/system-packages.txt | grep -v '^[[:space:]]*$' | xargs apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/* /tmp/system-packages.txt

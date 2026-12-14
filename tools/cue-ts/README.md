@@ -13,7 +13,7 @@ release as `mise.toml`). `hobo-codegen` builds it with the Go toolchain from
 
 ```sh
 cd tools/cue-ts
-go run . schemas ../../packages/economics/broker/data-models   # JSON per definition
+go run . schemas ../../packages/internal/economics/broker/data-models   # JSON per definition
 go run . coverage ../..                                         # repo-wide report
 go test ./...                                                   # conformance suite
 ```

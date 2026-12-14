@@ -11,13 +11,13 @@ register their external bindings before their owner, shared actors and app.
 
 ## Covered code
 
-- `packages/providers/iac/alchemy-rivet/src/rivet-external-pool-mapper.ts` and
-  `packages/providers/iac/alchemy-rivet/src/rivet-bindle-messaging-mapper.ts`
+- `packages/internal/providers/iac/alchemy-rivet/src/rivet-external-pool-mapper.ts` and
+  `packages/internal/providers/iac/alchemy-rivet/src/rivet-bindle-messaging-mapper.ts`
   capture and attest the pool and external dependencies.
-- `packages/providers/iac/alchemy-rivet/test/rivet-external-pool-mapper.test.ts`
-  and `packages/providers/iac/alchemy-rivet/test/rivet-mixed-external-pool.test.ts`
+- `packages/internal/providers/iac/alchemy-rivet/test/rivet-external-pool-mapper.test.ts`
+  and `packages/internal/providers/iac/alchemy-rivet/test/rivet-mixed-external-pool.test.ts`
   exercise the mapper and mixed-pool composition.
-- `packages/providers/iac/alchemy-rivet/test/rivet-bindle-schedule-messaging-live.test.ts`
+- `packages/internal/providers/iac/alchemy-rivet/test/rivet-bindle-schedule-messaging-live.test.ts`
   runs the composition against a Rivet engine.
 
 ## Run

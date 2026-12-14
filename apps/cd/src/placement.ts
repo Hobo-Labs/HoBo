@@ -1,11 +1,11 @@
 import { familySettings, type OpenedSecretStore } from "@hobo/ci";
-import { capability } from "@hobo/core";
+import { capability } from "@hobo-labs/core";
 import {
 	type AlchemyProviderYard,
 	configureYard,
-} from "@hobo/iac-alchemy/yard";
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/yard";
 import { existingConnection } from "@hobo/iac-alchemy-contracts/existing-connection";
-import { yard as yardCatalog } from "@hobo/yards/catalog";
+import { yard as yardCatalog } from "@hobo-labs/sdk/primitives/yards";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import {

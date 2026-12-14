@@ -8,7 +8,7 @@ const SKILL_TYPECHECK_INPUTS = new Set([
 	".agents/skills/tsconfig.json",
 	"tsconfig.base.json",
 	"vitest.config.ts",
-	"packages/core/commands/vitest.config.ts",
+	"packages/internal/core/commands/vitest.config.ts",
 	"scripts/ci/vitest-max-workers.mts",
 	"scripts/lib/model-check.mts",
 ]);
@@ -53,7 +53,7 @@ export type RelevantCheckPolicy = {
 export function workspaceFor(file: string) {
 	const normalized = file.replaceAll("\\", "/");
 	const production = normalized.match(
-		/^(packages\/providers\/[^/]+|packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
+		/^(packages\/internal\/providers\/[^/]+|packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
 	if (!production) return undefined;
 	return `${production[1]}/${production[2]}`;
@@ -91,9 +91,9 @@ const TS_AUTOCODE_SPECIFIER =
  * of them imports ts-autocode, so the import check alone would not select it.
  */
 const GROUNDING_DRIFT_INPUTS = new Set([
-	"packages/runtime/core/src/json.ts",
-	"packages/runtime/core/src/training/types.ts",
-	"packages/runtime/core/tsconfig.json",
+	"packages/internal/runtime/core/src/json.ts",
+	"packages/internal/runtime/core/src/training/types.ts",
+	"packages/internal/runtime/core/tsconfig.json",
 	"tsconfig.base.json",
 ]);
 
@@ -263,7 +263,7 @@ export function selectRelevantChecks(
 			!workspaceFor(file),
 	);
 	const uiChanged =
-		touched(["apps/web", "packages/ui", "apps/site"]) ||
+		touched(["apps/web", "packages/internal/ui", "apps/site"]) ||
 		touchedAny([
 			/\.(tsx|jsx|css|astro)$/u,
 			/^scripts\/checks\/visual-tokens\.mts$/u,
@@ -276,9 +276,9 @@ export function selectRelevantChecks(
 			/^scripts\/checks\/(?:visual-tokens\.mts|visual-token-contract\.json)$/u,
 			/^test\/visual-tokens\.test\.ts$/u,
 			/^turbo\.json$/u,
-			/^packages\/ui\/connect\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
-			/^packages\/core\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
-			/^packages\/observability\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
+			/^packages\/internal\/ui\/connect\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
+			/^apps\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
+			/^packages\/internal\/observability\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
 			/(?:^|\/)(?:palette|visual-tokens?|themes?)(?:\.[^/]+)?$/u,
 			/(?:^|\/)DESIGN\.md$/u,
 			/^apps\/site\/(src\/styles|src\/components|src\/layouts)\//u,
@@ -292,7 +292,7 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
-				!/(^|\/)packages\/core\/patterns\/patterns\//u.test(file) &&
+				!/(^|\/)packages\/internal\/core\/patterns\/patterns\//u.test(file) &&
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
@@ -389,8 +389,8 @@ export function selectRelevantChecks(
 	}
 
 	const domainModelChanged = touchedAny([
-		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/src\/domain\//u,
-		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/test\/.*-domain\.test\.ts$/u,
+		/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/src\/domain\//u,
+		/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/test\/.*-domain\.test\.ts$/u,
 		/^scripts\/(?:checks\/domain-boundaries|lib\/domain-boundaries-scan)\.mts$/u,
 	]);
 	if (domainModelChanged) {
@@ -406,7 +406,7 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				PACKAGE_TYPESCRIPT.test(file) &&
-				/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\//u.test(
+				/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\//u.test(
 					file,
 				),
 		) || files.some(isGlobalEffectInput);
@@ -425,8 +425,8 @@ export function selectRelevantChecks(
 	}
 
 	const relayChecksChanged = touchedAny([
-		/^packages\/providers\/ci\/gh-actions\/src\/relay-checks\//u,
-		/^packages\/providers\/ci\/gh-actions\/test\/relay-checks\.test\.ts$/u,
+		/^packages\/internal\/providers\/ci\/gh-actions\/src\/relay-checks\//u,
+		/^packages\/internal\/providers\/ci\/gh-actions\/test\/relay-checks\.test\.ts$/u,
 	]);
 	if (relayChecksChanged) {
 		checks.push({
@@ -796,8 +796,8 @@ export function selectRelevantChecks(
 		/^test\/features\/ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
-		/^packages\/ci\/core\/(src|test\/support)\//u,
-		/^packages\/providers\/ci\/gh-actions\/(src|test\/support)\//u,
+		/^packages\/internal\/ci\/core\/(src|test\/support)\//u,
+		/^packages\/internal\/providers\/ci\/gh-actions\/(src|test\/support)\//u,
 		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || (parityChanged && !options.promotion)) {
@@ -849,8 +849,8 @@ export function selectRelevantChecks(
 			reason: "visual/story state changed",
 		});
 	const propertyOracleChanged = touchedAny([
-		/^packages\/core\/bindles\/src\/manifest\//u,
-		/^packages\/ui\/control-api\/src\//u,
+		/^packages\/internal\/core\/bindles\/src\/manifest\//u,
+		/^packages\/internal\/ui\/control-api\/src\//u,
 	]);
 	if (propertyOracleChanged && !workspaces.includes("tools/fuzz")) {
 		checks.push({

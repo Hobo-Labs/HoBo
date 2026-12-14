@@ -123,7 +123,7 @@ API and HTTP routes, over a local SQLite file. It adds the listener, a
 5-second worker tick and, with pull admission, the same GitHub job poller the
 box worker runs. It does not have the OAuth onboarding or the delivery
 repair, which only the hosted relay runs (on its cache). See [one relay, thin
-hosts](../../packages/providers/ci/gh-actions/README.md#one-relay-thin-hosts).
+hosts](../../packages/internal/providers/ci/gh-actions/README.md#one-relay-thin-hosts).
 
 When the `local` environment (or any profile with loopback `relayOrigin` and
 `jobAdmission: "pull"`) should admit jobs without a public webhook URL, run the
@@ -154,7 +154,7 @@ that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 The relay shuts down gracefully on SIGINT/SIGTERM.
 
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
-[CI agent](../../packages/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
+[CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
 sets (`observe` writes nothing to GitHub). The agent keeps its journal and
 clones under `<HOBO_HOME>/ci/serve/agent`, and reads each model credential
@@ -174,7 +174,7 @@ needs `HOBO_CI_AUTO_RETRY=1`. **The read API** needs `HOBO_CI_READ_API=1`.
 It serves `/ci/accounts/self/` endpoints to callers with an account token and
 read access. The relay opens `<HOBO_HOME>/ci/serve/relay-wiring.sqlite` only
 when at least one of these features is enabled. See
-[the relay wiring](../../packages/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
+[the relay wiring](../../packages/internal/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
 
 Alternatively, import a self-hosted App's key and webhook secret from files:
 
@@ -222,7 +222,7 @@ with GitHub's setting. This file import does not replace credentials in the host
 encrypted vault; hosted vault rotation and automatic distribution to joined devices
 or clusters are not implemented.
 
-Remote relay deployment: [`../../packages/providers/ci/gh-actions/REMOTE-RELAY-SERVE.md`](../../packages/providers/ci/gh-actions/REMOTE-RELAY-SERVE.md).
+Remote relay deployment: [`../../packages/internal/providers/ci/gh-actions/REMOTE-RELAY-SERVE.md`](../../packages/internal/providers/ci/gh-actions/REMOTE-RELAY-SERVE.md).
 
 ```sh
 hobo ci serve --environment production --host 0.0.0.0 --port 8787 \
@@ -231,7 +231,7 @@ hobo ci serve --environment local --port 8787 --admission pull --installation-id
 hobo ci serve --print-config --environment local
 ```
 
-See [`../../packages/ci/core/RUNNER-QUEUE.md`](../../packages/ci/core/RUNNER-QUEUE.md) for NAT/pull admission setup.
+See [`../../packages/internal/ci/core/RUNNER-QUEUE.md`](../../packages/internal/ci/core/RUNNER-QUEUE.md) for NAT/pull admission setup.
 
 `enable` and `connect` run the same setup. The CLI detects the sole Git remote,
 prompts when several exist, and asks before enabling isolated runners. Subsequent
@@ -258,7 +258,7 @@ hobo ci enable --relay https://ci.example.com --remote origin \
 The relay must support isolated repository connections and have eligible provider
 capacity and an account policy. The CLI does not create provider accounts, grant
 budgets, or refresh allocation/pricing evidence. See the
-[relay onboarding guide](../../packages/providers/ci/gh-actions/ONBOARDING.md).
+[relay onboarding guide](../../packages/internal/providers/ci/gh-actions/ONBOARDING.md).
 
 After connecting, change the runner label on the desired GitHub Actions jobs:
 
@@ -482,7 +482,7 @@ or has a matrix.
 
 This writes the opt-in that works today, `runs-on: <fleet label>`. A job moved
 this way waits when the fleet is down; the fallback to another runner type is
-what a [runner order](../../packages/ci/core/RUNNER-ORDER.md) describes and no host walks yet.
+what a [runner order](../../packages/internal/ci/core/RUNNER-ORDER.md) describes and no host walks yet.
 
 ## Signals and diagnosis
 
@@ -521,7 +521,7 @@ hobo ci route --github ubuntu-24.04 --depot auto --facts facts.json --json
 ```
 
 `hobo ci route` answers one relay job against the repository's
-[runner order](../../packages/ci/core/RUNNER-ORDER.md) and shows the walk: the committed
+[runner order](../../packages/internal/ci/core/RUNNER-ORDER.md) and shows the walk: the committed
 `runnerOrder` in `.hobo/ci.json` (the default order, fleet then machines then
 GitHub-hosted, when there is none), the label the job would ask each runner
 type for, and every step passed over with its reason. It contacts nothing.
@@ -894,7 +894,7 @@ form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`). `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
-[`@hobo/mcp`](../../packages/core/mcp/README.md#secret-capture-mcp-app).
+[`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).
 
 ## Create the hosted relay's GitHub App
 

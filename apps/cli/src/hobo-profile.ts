@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PrincipalKind, PrincipalRef } from "@hobo/core";
+import type { PrincipalKind, PrincipalRef } from "@hobo-labs/core";
 import {
 	isJsonBoolean,
 	isJsonNumber,

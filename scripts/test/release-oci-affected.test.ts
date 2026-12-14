@@ -68,11 +68,11 @@ importers:
 
   external/ts-autocode/packages/grounding: {}
 
-  packages/core/kernel:
+  packages/internal/core/kernel:
     dependencies:
       ts-autocode-grounding:
         specifier: workspace:*
-        version: link:../../../external/ts-autocode/packages/grounding
+        version: link:../../../../external/ts-autocode/packages/grounding
       zod:
         specifier: ^4
         version: 4.4.3
@@ -87,7 +87,7 @@ importers:
     dependencies:
       '@hobo/core':
         specifier: workspace:*
-        version: link:../../packages/core/kernel
+        version: link:../../packages/internal/core/kernel
       ink:
         specifier: ^6
         version: 6.0.0(react@19.0.0)
@@ -192,12 +192,12 @@ const BASE = {
 	"deploy/release/oci-images.json": json(MANIFEST),
 	"mise.lock": "node 24\n",
 	"deploy/release/images/hobo-runtime/Dockerfile": "FROM scratch\n",
-	"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
 		"FROM debian\n",
-	"packages/core/kernel/package.json": pkg("@hobo/core"),
-	"packages/core/kernel/src/index.ts": "export {};\n",
-	"packages/core/kernel/test/index.test.ts": "it();\n",
-	"packages/core/kernel/README.md": "# core\n",
+	"packages/internal/core/kernel/package.json": pkg("@hobo/core"),
+	"packages/internal/core/kernel/src/index.ts": "export {};\n",
+	"packages/internal/core/kernel/test/index.test.ts": "it();\n",
+	"packages/internal/core/kernel/README.md": "# core\n",
 	"apps/cli/package.json": pkg("@hobo/cli"),
 	"apps/cli/src/index.ts": "export {};\n",
 	"tools/schema-tools/package.json": pkg("@hobo/schema-tools"),
@@ -279,13 +279,13 @@ describe("affected release OCI images", () => {
 		).toEqual([]);
 		expect(
 			affected({
-				"packages/providers/ci/gh-actions/deploy/ci-runner/README.md":
+				"packages/internal/providers/ci/gh-actions/deploy/ci-runner/README.md":
 					"# docs\n",
 			}),
 		).toEqual([]);
 		expect(
 			affected({
-				"packages/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
+				"packages/internal/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
 					"FROM debian:trixie\n",
 			}),
 		).toEqual([]);
@@ -300,7 +300,7 @@ describe("affected release OCI images", () => {
 		).toEqual([]);
 		expect(
 			isReleaseOciLayerNoise(
-				"packages/providers/ci/gh-actions/deploy/ci-runner/README.md",
+				"packages/internal/providers/ci/gh-actions/deploy/ci-runner/README.md",
 			),
 		).toBe(true);
 		expect(isReleaseOciLayerNoise("scripts/ci/deps-layer.mts")).toBe(true);
@@ -390,10 +390,10 @@ describe("affected release OCI images", () => {
 
 	it("ignores package files that are not Turbo build inputs", () => {
 		expect(
-			affected({ "packages/core/kernel/test/index.test.ts": "it(1);\n" }),
+			affected({ "packages/internal/core/kernel/test/index.test.ts": "it(1);\n" }),
 		).toEqual([]);
 		expect(
-			affected({ "packages/core/kernel/README.md": "# changed\n" }),
+			affected({ "packages/internal/core/kernel/README.md": "# changed\n" }),
 		).toEqual([]);
 	});
 

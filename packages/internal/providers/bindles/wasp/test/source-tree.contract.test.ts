@@ -82,7 +82,7 @@ function textOf(fragment: string): string {
 }
 
 const REPO_ROOT = "/tmp/hobo-wasp-pact-repo";
-const APP_ROOT = "packages/providers/bindles/wasp/test/fixtures/project";
+const APP_ROOT = "packages/internal/providers/bindles/wasp/test/fixtures/project";
 
 /** The seam: the two recorded files, keyed by name, plus a read log. */
 function readerFor(

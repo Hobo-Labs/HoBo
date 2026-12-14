@@ -22,7 +22,7 @@ import {
 const nowMs = Date.UTC(2026, 9, 26, 12);
 const timestamp = (offset: number) => new Date(nowMs + offset).toISOString();
 const now = timestamp(0);
-const ciReadme = "packages/ci/README.md, Routing and Apply routing and budgets";
+const ciReadme = "packages/internal/ci/README.md, Routing and Apply routing and budgets";
 
 function offer(
 	id: string,
@@ -504,7 +504,7 @@ const snapshot = fc.record({
 admissionLaw(
 	"settlement-watermark",
 	"For every completed lease, charge its free and paid usage until a strictly newer snapshot covers the completion.",
-	"packages/ci/test/routing.test.ts, same clock tick",
+	"packages/internal/ci/test/routing.test.ts, same clock tick",
 	"Usage and account snapshots here have the same observation time.",
 	snapshot,
 	{
@@ -710,7 +710,7 @@ oracleProperty({
 		statement:
 			"Only a complete, unique payer inventory can fund a placement, regardless of offer order or eligibility.",
 		authority:
-			"packages/ci/README.md, Routing: each provider account entitlement has one account/offer owner",
+			"packages/internal/ci/README.md, Routing: each provider account entitlement has one account/offer owner",
 		limits:
 			"The native account ID may contain colons and may match the ID of an account at another provider.",
 	},
@@ -965,7 +965,7 @@ oracleProperty({
 		statement:
 			"For every sandbox reservation, trusted pricing and a funded window cover both VMs; only uncommitted resource credits offset the full quote, and the audit reports its cost per runner minute.",
 		authority:
-			"packages/ci/README.md, sandbox evidence; packages/ci/test/sandbox-pricing.test.ts",
+			"packages/internal/ci/README.md, sandbox evidence; packages/internal/ci/test/sandbox-pricing.test.ts",
 		limits:
 			"Varies creation credits with positive unit prices and a two-minute host.",
 	},
@@ -1344,7 +1344,7 @@ oracleProperty({
 		statement:
 			"For every uncertifiable admission, the router refuses with the applicable reason code, a description and the offer for offer-specific refusals.",
 		authority:
-			"packages/ci/test/routing.test.ts and docs/design/shared-budget-policy.md, Extensible constraints",
+			"packages/internal/ci/test/routing.test.ts and docs/design/shared-budget-policy.md, Extensible constraints",
 		limits: "Only refusal classes with a structured diagnostic are asserted.",
 	},
 	histories: { enumerated: refusals.map(([fault]) => fault) },
@@ -1460,7 +1460,7 @@ oracleProperty({
 		statement:
 			"For every routed lease, looking up its pinned offer returns that exact configured offer. Removing the offer or changing its payer refuses the lookup.",
 		authority:
-			"packages/ci/README.md, 'A job stays on its selected machine until it finishes'; packages/ci-gh-actions/src/hosted-relay.ts",
+			"packages/internal/ci/README.md, 'A job stays on its selected machine until it finishes'; packages/ci-gh-actions/src/hosted-relay.ts",
 		limits:
 			"Configuration can change after reservation. Lookup checks both the offer ID and its original payer.",
 	},

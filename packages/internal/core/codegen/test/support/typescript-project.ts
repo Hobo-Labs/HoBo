@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import ts from "typescript";
-import { compileFixture } from "../../../../../test/setup/tsrs.js";
+import { compileFixture } from "../../../../../../test/setup/tsrs.js";
 import { packageTypeScriptAppArtifacts } from "../../src/typescript-project-engine.js";
 
 export async function write(

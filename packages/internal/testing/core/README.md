@@ -98,7 +98,7 @@ If startup fails after opening listeners, the in-process lane closes them before
 reporting the failure. If that cleanup also fails, the harness reports the
 cleanup error and keeps the Bindle fenced until `destroy(bindle)()` successfully
 retries the cleanup.
-The [lifecycle verification skill](../../../.agents/skills/verify-testing-harness-lifecycle/SKILL.md)
+The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/SKILL.md)
 records its tests, bounded state models, assumptions, and verification commands,
 including checks that the exposed cleanup failure retains its retry path.
 
@@ -149,7 +149,7 @@ is treated as `mocked` unless its fidelity is explicitly supplied as
 `storeFidelity`. Create a fresh shared store for each deployment.
 Inject the appropriate port into the service under test and use
 the same object to arrange inputs and inspect results. The included CI relay
-test in [`tools/service-emulators/test/service-emulators.test.ts`](../../../tools/service-emulators/test/service-emulators.test.ts)
+test in [`tools/service-emulators/test/service-emulators.test.ts`](../../../../tools/service-emulators/test/service-emulators.test.ts)
 passes a signed webhook through the real relay handler to a queue-backed test
 application, including a duplicate delivery. That application is in-memory:
 the test does not prove the relay's durable admission requirement.

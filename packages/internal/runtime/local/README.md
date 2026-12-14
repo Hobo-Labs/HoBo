@@ -1,8 +1,8 @@
 # @hobo/runtime-local
 
-> **Naming:** the `packages/runtime/*` members other than `core` are concrete
+> **Naming:** the `packages/internal/runtime/*` members other than `core` are concrete
 > **runtime backends** (this package: the local/sqlite substrate).
-> `packages/runtime/core`
+> `packages/internal/runtime/core`
 > (`@hobo/runtime-core`) is the app-facing **SDK primitives** package — a
 > different concern; see its README for the full disambiguation.
 

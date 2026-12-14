@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runTraceId as jobRunTraceId } from "../../../../../scripts/ci/ci-trace.mts";
+import { runTraceId as jobRunTraceId } from "../../../../../../scripts/ci/ci-trace.mts";
 import type { GithubTransport } from "../src/github.js";
 import { createOrphanJobTracker } from "../src/isolated-worker/orphan-jobs.js";
 import {

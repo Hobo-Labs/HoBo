@@ -121,7 +121,7 @@ oracleProperty({
 		statement:
 			"A planner can place a job only inside both concurrency limits, platform runtime and visibility, and the funded invoice. A new paid agreement requires authorization and its whole fee is due at placement.",
 		authority:
-			"docs/design/ci-fleet-balancing.md, Financial models and Balancing; packages/ci/src/fleet/models.ts, published evidence for Boat, E2B, Jog and GitHub",
+			"docs/design/ci-fleet-balancing.md, Financial models and Balancing; packages/internal/ci/src/fleet/models.ts, published evidence for Boat, E2B, Jog and GitHub",
 		limits:
 			"Four evidenced plans; full-minute jobs on private or public organization repositories with no remaining credits and no queue or machine requirements.",
 	},
@@ -262,7 +262,7 @@ oracleProperty({
 		statement:
 			"Offer terms preserve the published microdollar rate, allowance, concurrency and evidence. The planner requires valid time and unique members, and returns a priced refusal for an unusable or unrepresentable offer.",
 		authority:
-			"docs/design/ci-fleet-balancing.md, Financial models and Balancing; packages/ci/src/runner-routing/balance.ts, public balanceRunnerProviders input invariants",
+			"docs/design/ci-fleet-balancing.md, Financial models and Balancing; packages/internal/ci/src/runner-routing/balance.ts, public balanceRunnerProviders input invariants",
 		limits:
 			"One known charged Boat or Jog runner with one fully paid minute, or two identically named members. Invalid prices are malformed decimal text or outside the microdollar range.",
 	},

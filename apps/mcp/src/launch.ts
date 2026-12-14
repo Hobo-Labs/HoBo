@@ -1,12 +1,10 @@
-#!/usr/bin/env node
-import "@hobo/data-node-sqlite/install";
 import { createInterface } from "node:readline";
 import { PassThrough, Writable } from "node:stream";
 
 import { z } from "zod";
 
-import { initializeResult, OPENSESAME_CREDENTIALS } from "../mcp-handshake.js";
-import { prepareSourceWorkspace } from "../mcp-source-workspace.js";
+import { initializeResult, OPENSESAME_CREDENTIALS } from "./handshake.js";
+import { prepareSourceWorkspace } from "./source-workspace.js";
 
 // The `hobo-mcp` entry point. A host starts it and waits a fixed time (30
 // seconds in Claude Code) for the answer to `initialize`; on a machine that
@@ -47,11 +45,20 @@ const parsed = <T>(schema: z.ZodType<T>, line: string): T | undefined => {
 	}
 };
 
-async function main(): Promise<number> {
+export async function launchHoboMcp(
+	entryUrl: string,
+	load: () => Promise<{
+		runHoboMcp(): Promise<number>;
+		serveHoboMcpOn(io: {
+			input: NodeJS.ReadableStream;
+			output: NodeJS.WritableStream;
+		}): Promise<number>;
+	}>,
+): Promise<number> {
 	// Under OpenSesame the server relaunches itself with stdin passed
 	// through, so this process must not read stdin first.
 	if (process.env.HOBO_CREDENTIALS === OPENSESAME_CREDENTIALS)
-		return (await import("../mcp-serve.js")).runHoboMcp();
+		return (await load()).runHoboMcp();
 	const toServer = new PassThrough();
 	const hostGone = new AbortController();
 	let answered: string | undefined;
@@ -100,8 +107,8 @@ async function main(): Promise<number> {
 		},
 	});
 	try {
-		await prepareSourceWorkspace(import.meta.url, hostGone.signal);
-		const { serveHoboMcpOn } = await import("../mcp-serve.js");
+		await prepareSourceWorkspace(entryUrl, hostGone.signal);
+		const { serveHoboMcpOn } = await load();
 		return await serveHoboMcpOn({ input: toServer, output: fromServer });
 	} catch (error) {
 		// The host was told the server is ready: say why it is not, and end.
@@ -117,5 +124,3 @@ async function main(): Promise<number> {
 		process.stdin.destroy();
 	}
 }
-
-process.exitCode = await main();

@@ -7,8 +7,8 @@ import {
 	type SeedFidelity,
 	type SeedProvenance,
 	seedLocalhostYard,
-} from "@hobo/yards";
-import { type Yard, yard } from "@hobo/yards/catalog";
+} from "@hobo-labs/platform-sdk/orchestration";
+import { type Yard, yard } from "@hobo-labs/sdk/primitives/yards";
 import {
 	isJsonObject,
 	isJsonString,

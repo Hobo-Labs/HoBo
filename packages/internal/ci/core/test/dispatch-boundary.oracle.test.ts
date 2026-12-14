@@ -28,7 +28,7 @@ oracleProperty({
 		statement:
 			"CI returns only an offer from its approved shortlist. A dispatcher refusal leaves work unassigned, and a foreign winner raises an integration error.",
 		authority:
-			"packages/ci/src/routing.ts and packages/dispatcher/contracts/pacts/dispatch_decision.pact.json",
+			"packages/internal/ci/src/routing.ts and packages/dispatcher/contracts/pacts/dispatch_decision.pact.json",
 		limits:
 			"The real dispatcher produces its decision for a registered, empty or different candidate set. This oracle checks the CI consumer of that result.",
 	},

@@ -55,7 +55,7 @@ was traded away.
 
 ## Three places the inherited wire schema does not round-trip
 
-Each of these is a divergence from `packages/core/control-plane/data-models/cloud.proto` and
+Each of these is a divergence from `packages/internal/core/control-plane/data-models/cloud.proto` and
 `cloud.cue`, adopted deliberately here, with the measurement that forced it.
 They matter more than usual because a `DeploymentPlan` is content-addressed and
 `tools/control-plane-integration/test/planner.test.ts` pins `golden-plan.json`'s digest as a
@@ -76,7 +76,7 @@ sha256:dd25be99d37bb375bfb030788fdd20c4fd47a4f7686987dffaf3145144cfd059   after
 ```
 
 **Field:** `ResourcePlan.strategy`, `.region`, `.deploymentId`, `.productId`.
-**Fixture:** `packages/core/control-plane/test/fixtures/multi-cloud-shop-plan.json`, all five
+**Fixture:** `packages/internal/core/control-plane/test/fixtures/multi-cloud-shop-plan.json`, all five
 nodes. **What is lost:** the distinction between "not decided here" and
 "decided to be empty" — which for `productId` is load-bearing, because absent
 means a driver must fail closed rather than infer a product from the port
@@ -143,7 +143,7 @@ array is fine — absent and empty hash differently); an unknown field; an
 optional field present holding `undefined` or `null`; a duplicate resource name;
 a `schema` other than `hobo.deployment-plan/v1`; a credential-shaped
 realization-parameter key, matching `CREDENTIAL_KEY_PATTERN` in
-`packages/core/yards/src/canonical.ts` character for character; a non-finite number,
+`packages/internal/core/yards/src/canonical.ts` character for character; a non-finite number,
 a function, a `Date` or any class instance inside `realizationParameters` —
 each of those canonicalizes to something other than itself, so admitting one
 would mean the parsed value and the hashed bytes disagree.
@@ -153,7 +153,7 @@ deliberately admits" block:
 
 - **A `dependencyOrder` that is not a topological order.** The producing planner
   appends the members of a dependency cycle alphabetically rather than rejecting
-  the plan (`packages/core/control-plane/src/planner/plan.ts`, "A cycle would leave nodes
+  the plan (`packages/internal/core/control-plane/src/planner/plan.ts`, "A cycle would leave nodes
   unordered; append any stragglers deterministically"). Refusing it here would
   reject plans the system emits today. A consumer that needs acyclicity must
   check for it.

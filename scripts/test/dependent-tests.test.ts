@@ -43,7 +43,7 @@ import { gitEnvironment } from "../lib/pins-git-core.ts";
 it("installs Chromium for selected browser tests and whole browser suites", () => {
 	const plan: TestPlan = {
 		mode: "scoped",
-		full: ["packages/runtime/core"],
+		full: ["packages/internal/runtime/core"],
 		subsets: new Map(),
 		skipped: [],
 	};
@@ -67,7 +67,7 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
-			full: ["packages/providers/data/wasm-sqlite"],
+			full: ["packages/internal/providers/data/wasm-sqlite"],
 		}),
 		true,
 	);
@@ -162,7 +162,7 @@ describe("parallel workspace shards", () => {
 		const wasm = {
 			...build,
 			taskId: "@hobo/runtime-wasm#build",
-			directory: "packages/runtime/wasm",
+			directory: "packages/internal/runtime/wasm",
 		};
 		const transitive = sharedWorkspaceCommands(
 			[spec],
@@ -203,7 +203,7 @@ describe("parallel workspace shards", () => {
 		);
 	});
 	it("runs a large Alchemy Rivet subset as four native Vitest shards over one build", () => {
-		const dir = "packages/providers/iac/alchemy-rivet";
+		const dir = "packages/internal/providers/iac/alchemy-rivet";
 		const repo = readRepo();
 		const files = [...repo.files]
 			.filter(
@@ -274,8 +274,8 @@ describe("parallel workspace shards", () => {
 	});
 
 	it("reuses only completed pricing coverage and preserves consumers and their builds", () => {
-		const rivet = "packages/providers/iac/alchemy-rivet";
-		const other = "packages/providers/runtime/rivet";
+		const rivet = "packages/internal/providers/iac/alchemy-rivet";
+		const other = "packages/internal/providers/runtime/rivet";
 		const composition = "tools/rivet-composition";
 		const current: TestPlan = {
 			mode: "scoped",
@@ -789,15 +789,15 @@ const repo: Repo = {
 };
 
 describe("workspace inputs excluded from exported builds", () => {
-	const aws = "packages/providers/cloud/aws-yard";
-	const pricing = "packages/economics/pricing";
+	const aws = "packages/internal/providers/cloud/aws-yard";
+	const pricing = "packages/internal/economics/pricing";
 	const awsTest = `${aws}/test/aws-budget-emulator.test.ts`;
 	const pricingReadme = `${pricing}/README.md`;
 	const fixture: Repo = {
 		...repo,
 		laneGlobs: [
-			"packages/providers/cloud/*",
-			"packages/economics/*",
+			"packages/internal/providers/cloud/*",
+			"packages/internal/economics/*",
 			"packages/*",
 		],
 		workspaces: [
@@ -884,13 +884,13 @@ describe("workspace inputs excluded from exported builds", () => {
 	});
 
 	it("selects provider tests and shared Rivet fixture readers without pulling in unrelated live tests", () => {
-		const rivet = "packages/providers/runtime/rivet";
-		const alchemy = "packages/providers/iac/alchemy-rivet";
+		const rivet = "packages/internal/providers/runtime/rivet";
+		const alchemy = "packages/internal/providers/iac/alchemy-rivet";
 		const shared = `${rivet}/test/fixtures/durable-topic-bus-conformance.ts`;
 		const tree = extend(
 			{
 				...fixture,
-				laneGlobs: ["packages/providers/runtime/*", "packages/providers/iac/*"],
+				laneGlobs: ["packages/internal/providers/runtime/*", "packages/internal/providers/iac/*"],
 				workspaces: [
 					{ dir: rivet, name: "@t/rivet", dependencies: [] },
 					{ dir: alchemy, name: "@t/alchemy", dependencies: ["@t/rivet"] },
@@ -975,7 +975,7 @@ describe("planHasWorkspaceWork", () => {
 		assert.equal(
 			planHasWorkspaceWork({
 				mode: "scoped",
-				full: ["packages/ci/core"],
+				full: ["packages/internal/ci/core"],
 				subsets: new Map(),
 				skipped: [],
 			}),
@@ -1075,7 +1075,7 @@ describe("workspace test shards", () => {
 
 describe("workspace test shards on this repository", () => {
 	it("keeps publisher readers without treating the hosted cleanup policy as provider runtime code", () => {
-		const dir = "packages/providers/ci/gh-actions";
+		const dir = "packages/internal/providers/ci/gh-actions";
 		const publisher = `${dir}/deploy/ci-runner/deps/publish-deps.sh`;
 		const repo = readRepo();
 		const scoped = planDependentTests(
@@ -1491,7 +1491,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 });
 
 it("partitions the complete commands suite when an input package changes", () => {
-	const dir = "packages/core/commands";
+	const dir = "packages/internal/core/commands";
 	const dependency = "packages/lib/src/client.ts";
 	const source = JSON.parse(
 		readFileSync(new URL(`../../${dir}/package.json`, import.meta.url), "utf8"),
@@ -1541,7 +1541,7 @@ it("partitions the complete commands suite when an input package changes", () =>
 });
 
 it("keeps generated and computed command tests when only a test dependency changes", () => {
-	const dir = "packages/core/commands";
+	const dir = "packages/internal/core/commands";
 	const registry = "scripts/checks/test-deps-runtime-reaches.json";
 	const dependency = "packages/lib/src/client.ts";
 	const manifestPath = `${dir}/package.json`;
@@ -1610,7 +1610,7 @@ it("keeps generated and computed command tests when only a test dependency chang
 		extend(fixture, { [registry]: '{"reaches":[]}' }),
 		extend(fixture, {
 			[registry]:
-				'{"reaches":[{"from":"packages/core/commands/test/no-longer-present.test.ts"}]}',
+				'{"reaches":[{"from":"packages/internal/core/commands/test/no-longer-present.test.ts"}]}',
 		}),
 	])
 		assert.ok(
@@ -1624,7 +1624,7 @@ it("keeps generated and computed command tests when only a test dependency chang
 });
 
 it("assigns CD core file shards once without expanding an affected subset", () => {
-	const dir = "packages/cd/core";
+	const dir = "packages/internal/cd/core";
 	const manifest = readFileSync(
 		new URL(`../../${dir}/package.json`, import.meta.url),
 		"utf8",
@@ -2348,7 +2348,7 @@ describe("planDependentTests", () => {
 	});
 
 	it("limits a shared conformance helper to its readers and keeps uncertain dependents", () => {
-		const dir = "packages/testing/conformance";
+		const dir = "packages/internal/testing/conformance";
 		const helper = `${dir}/test/stack-fixture.ts`;
 		const sample = {
 			...extend(repo, {
@@ -2364,9 +2364,9 @@ describe("planDependentTests", () => {
 				"packages/app/test/linked.test.ts": 'import "./fixture.js";',
 				"packages/app/test/computed.test.ts": "await import(name);",
 				"packages/lib/test/list.test.ts":
-					'const dir="packages/testing/conformance/test/";',
+					'const dir="packages/internal/testing/conformance/test/";',
 			}),
-			laneGlobs: ["packages/testing/*", "packages/*"],
+			laneGlobs: ["packages/internal/testing/*", "packages/*"],
 			workspaces: [
 				...repo.workspaces.map((ws) =>
 					ws.dir === "packages/app"
@@ -2742,7 +2742,7 @@ describe("planCommands", () => {
 						{
 							taskId: "@t/core#build",
 							task: "build",
-							directory: "packages/core/kernel",
+							directory: "packages/internal/core/kernel",
 						},
 						{
 							taskId: "@t/lib#build",
@@ -2911,20 +2911,20 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const plan = (path: string) => scoped(planDependentTests([path], repoTree()));
 
 	it("keeps the standalone build and compiler suites out of shell-only changes", () => {
-		const selected = plan("packages/core/cli-shell/src/render.ts");
-		assert.ok(selected.full.includes("packages/core/cli-shell"));
+		const selected = plan("packages/internal/core/cli-shell/src/render.ts");
+		assert.ok(selected.full.includes("packages/internal/core/cli-shell"));
 		assert.ok(
-			selected.full.includes("packages/core/commands") ||
-				selected.subsets["packages/core/commands"]?.includes(
+			selected.full.includes("packages/internal/core/commands") ||
+				selected.subsets["packages/internal/core/commands"]?.includes(
 					"test/shell.test.ts",
 				),
 		);
 		for (const owner of [
-			"packages/core/app-build",
-			"packages/core/codegen",
-			"packages/core/app-scaffold",
-			"packages/core/app-loader",
-			"packages/core/deployment-client",
+			"packages/internal/core/app-build",
+			"packages/internal/core/codegen",
+			"packages/internal/core/app-scaffold",
+			"packages/internal/core/app-loader",
+			"packages/internal/core/deployment-client",
 		]) {
 			assert.ok(!selected.full.includes(owner));
 			assert.equal(selected.subsets[owner], undefined);
@@ -2932,27 +2932,27 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	});
 
 	it("keeps generated runtime fixtures without running unrelated CLI tests", () => {
-		const dir = "packages/core/commands";
-		const selected = plan("packages/runtime/core/src/notification-wit-host.ts");
-		const files = selected.subsets["packages/core/codegen"];
+		const dir = "packages/internal/core/commands";
+		const selected = plan("packages/internal/runtime/core/src/notification-wit-host.ts");
+		const files = selected.subsets["packages/internal/core/codegen"];
 		assert.ok(files?.includes("test/codegen-app-compilation.test.ts"));
 		assert.ok(files?.includes("test/generated-runtime-execution.test.ts"));
 		assert.ok(!selected.full.includes(dir));
-		assert.ok(!selected.full.includes("packages/core/app-build"));
+		assert.ok(!selected.full.includes("packages/internal/core/app-build"));
 		assert.ok(
-			!selected.subsets["packages/core/app-build"]?.includes(
+			!selected.subsets["packages/internal/core/app-build"]?.includes(
 				"test/build-real-componentize.test.ts",
 			),
 		);
 		assert.ok(!selected.subsets[dir]?.includes("test/shell.test.ts"));
-		assert.ok(plan("packages/core/kernel/src/index.ts").full.includes(dir));
+		assert.ok(plan("packages/internal/core/kernel/src/index.ts").full.includes(dir));
 	});
 
 	it("traces live Rivet fixtures separately from provider registration and unrelated hosts", () => {
 		const { reaches } = createWalker(repoTree());
 		const root = "tools/rivet-composition/test/";
-		const provider = "packages/providers/iac/alchemy-rivet/src/";
-		const core = "packages/runtime/core/src/";
+		const provider = "packages/internal/providers/iac/alchemy-rivet/src/";
+		const core = "packages/internal/runtime/core/src/";
 		const matrix = `${root}rivet-composed-live.test.ts`;
 		const storage = `${root}rivet-composed-storage-component.test.ts`;
 		for (const entry of [matrix, storage]) {
@@ -3006,9 +3006,9 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("keeps Alchemy execution checks off CD placement while retaining provider plans", () => {
 		const engine = plan(
-			"packages/providers/iac/alchemy/src/runtime-effect-fence.ts",
+			"packages/internal/providers/iac/alchemy/src/runtime-effect-fence.ts",
 		);
-		assert.ok(engine.full.includes("packages/providers/iac/alchemy"));
+		assert.ok(engine.full.includes("packages/internal/providers/iac/alchemy"));
 		assert.ok(!engine.full.includes("apps/cli"));
 		assert.ok(
 			!engine.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
@@ -3020,13 +3020,13 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			["cloud/cloudflare-yard", "cloudflare-container-plan"],
 			["iac/alchemy-rivet", "rivet-namespace"],
 		] as const) {
-			const path = `packages/providers/${dir}`;
+			const path = `packages/internal/providers/${dir}`;
 			assert.ok(engine.subsets[path]?.includes(`test/${file}.test.ts`), path);
 		}
 	});
 
 	it("propagates existing connection edits through CD and the CLI", () => {
-		const owner = "packages/providers/iac/alchemy-contracts";
+		const owner = "packages/internal/providers/iac/alchemy-contracts";
 		const change = plan(`${owner}/src/existing-connection.ts`);
 		assert.ok(change.full.includes(owner));
 		assert.ok(
@@ -3036,28 +3036,28 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			change.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
 		);
 		assert.ok(
-			change.subsets["packages/providers/iac/alchemy"]?.includes(
+			change.subsets["packages/internal/providers/iac/alchemy"]?.includes(
 				"test/existing-connection.test.ts",
 			),
 		);
 	});
 
 	const tiered = [
-		"packages/identity/auth-md",
-		"packages/core/claims",
-		"packages/testing/conformance",
-		"packages/providers/packs/framework",
-		"packages/core/redaction",
-		"packages/providers/cloud/aws",
-		"packages/providers/cloud/browser-wasm",
-		"packages/providers/cloud/kubernetes",
-		"packages/providers/data/neon",
-		"packages/providers/cloud/netlify",
-		"packages/providers/data/prisma-postgres",
-		"packages/providers/cloud/ttl-sh",
-		"packages/providers/data/upstash",
-		"packages/providers/cloud/vercel",
-		"packages/manifest/recipes",
+		"packages/internal/identity/auth-md",
+		"packages/internal/core/claims",
+		"packages/internal/testing/conformance",
+		"packages/internal/providers/packs/framework",
+		"packages/internal/core/redaction",
+		"packages/internal/providers/cloud/aws",
+		"packages/internal/providers/cloud/browser-wasm",
+		"packages/internal/providers/cloud/kubernetes",
+		"packages/internal/providers/data/neon",
+		"packages/internal/providers/cloud/netlify",
+		"packages/internal/providers/data/prisma-postgres",
+		"packages/internal/providers/cloud/ttl-sh",
+		"packages/internal/providers/data/upstash",
+		"packages/internal/providers/cloud/vercel",
+		"packages/internal/manifest/recipes",
 		"tools/redaction-test-harness",
 	];
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
@@ -3067,21 +3067,21 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"tools/provider-conformance",
 		"tools/provider-planning",
 		"tools/service-emulators",
-		"packages/core/commands",
-		"packages/core/codegen",
-		"packages/core/app-loader",
-		"packages/core/app-scaffold",
-		"packages/core/cli-shell",
-		"packages/core/deployment-client",
-		"packages/core/app-build",
+		"packages/internal/core/commands",
+		"packages/internal/core/codegen",
+		"packages/internal/core/app-loader",
+		"packages/internal/core/app-scaffold",
+		"packages/internal/core/cli-shell",
+		"packages/internal/core/deployment-client",
+		"packages/internal/core/app-build",
 		"apps/cli",
-		"packages/providers/cloud/aws-yard",
-		"packages/providers/cloud/cloudflare-yard",
-		"packages/providers/iac/alchemy",
-		"packages/providers/iac/alchemy-rivet",
-		"packages/providers/runners/agent37",
-		"packages/identity/secret-store-claim",
-		"packages/providers/secrets/claim-adapters",
+		"packages/internal/providers/cloud/aws-yard",
+		"packages/internal/providers/cloud/cloudflare-yard",
+		"packages/internal/providers/iac/alchemy",
+		"packages/internal/providers/iac/alchemy-rivet",
+		"packages/internal/providers/runners/agent37",
+		"packages/internal/identity/secret-store-claim",
+		"packages/internal/providers/secrets/claim-adapters",
 	];
 	for (const [path, full] of [
 		["vitest.config.ts", withTiered(...merging)],
@@ -3098,18 +3098,18 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	for (const [owner, file] of [
-		["packages/core/cli-shell", "test/shell-render.test.ts"],
-		["packages/core/app-loader", "test/http.test.ts"],
-		["packages/core/app-scaffold", "test/new.test.ts"],
+		["packages/internal/core/cli-shell", "test/shell-render.test.ts"],
+		["packages/internal/core/app-loader", "test/http.test.ts"],
+		["packages/internal/core/app-scaffold", "test/new.test.ts"],
 
-		["packages/core/commands", "test/shell.test.ts"],
-		["packages/core/codegen", "test/codegen-tree-safety.test.ts"],
-		["packages/core/app-build", "test/build-real-componentize.test.ts"],
+		["packages/internal/core/commands", "test/shell.test.ts"],
+		["packages/internal/core/codegen", "test/codegen-tree-safety.test.ts"],
+		["packages/internal/core/app-build", "test/build-real-componentize.test.ts"],
 		["tools/control-plane-integration", "test/desired-state.test.ts"],
 		["tools/provider-conformance", "test/chaos-resolver.test.ts"],
 		["tools/provider-planning", "test/sdk-kv-planning.test.ts"],
-		["packages/core/deployment-client", "test/hosting-custody.oracle.test.ts"],
-		["packages/core/deployment-client", "test/session.contract.test.ts"],
+		["packages/internal/core/deployment-client", "test/hosting-custody.oracle.test.ts"],
+		["packages/internal/core/deployment-client", "test/session.contract.test.ts"],
 	] as const)
 		it(`limits a private test edit to ${owner}/${file}`, () => {
 			const result = plan(`${owner}/${file}`);
@@ -3123,12 +3123,12 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	});
 
 	it("keeps provider boundary checks for a Vercel unit test without selecting CLI consumers", () => {
-		const dir = "packages/providers/cloud/vercel";
+		const dir = "packages/internal/providers/cloud/vercel";
 		const result = plan(`${dir}/test/vercel-promote.test.ts`);
 		assert.deepEqual(result.full, []);
 		assert.deepEqual(result.subsets, {
 			[dir]: ["test/vercel-promote.test.ts"],
-			"packages/testing/conformance": [
+			"packages/internal/testing/conformance": [
 				"test/boundaries-tier-parity.test.ts",
 				"test/boundaries.test.ts",
 			],
@@ -3145,7 +3145,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			),
 		);
 		assert.ok(
-			result.subsets["packages/manifest/declaration"]?.includes(
+			result.subsets["packages/internal/manifest/declaration"]?.includes(
 				"test/provenance.test.ts",
 			),
 		);
@@ -3153,18 +3153,18 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("runs a test that imports another package's source by relative path", () => {
 		assert.ok(
-			plan("packages/economics/broker/src/budget-signals.ts").subsets[
-				"packages/ci/core"
+			plan("packages/internal/economics/broker/src/budget-signals.ts").subsets[
+				"packages/internal/ci/core"
 			]?.includes("test/ci-routing.test.ts"),
 		);
 	});
 
 	for (const dir of [
-		"packages/core/kernel",
-		"packages/core/commands",
-		"packages/core/codegen",
-		"packages/core/app-build",
-		"packages/core/policy",
+		"packages/internal/core/kernel",
+		"packages/internal/core/commands",
+		"packages/internal/core/codegen",
+		"packages/internal/core/app-build",
+		"packages/internal/core/policy",
 	])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {
 			const repo = repoTree();
@@ -3189,7 +3189,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
-		const leaf = "packages/core/kernel/src/_generated/actor_host_port_pb.ts";
+		const leaf = "packages/internal/core/kernel/src/_generated/actor_host_port_pb.ts";
 		const repo = repoTree();
 		assert.ok(
 			repo.files.has(leaf),
@@ -3199,7 +3199,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		const through = [...repo.files]
 			.filter(
 				(file) =>
-					file.startsWith("packages/core/kernel/src/") &&
+					file.startsWith("packages/internal/core/kernel/src/") &&
 					file !== leaf &&
 					reaches(file, new Set([leaf]), true) === leaf,
 			)
@@ -3210,11 +3210,11 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			`these modules of @hobo/core reach ${leaf}: ${through.join(", ")}. If one now imports it, the file is no longer a leaf: list its importers here or use another leaf. If none does, a string literal is read as a path again (the bare \`./\` edge).`,
 		);
 		const { full, skipped } = plan(leaf);
-		assert.ok(full.includes("packages/core/kernel"));
+		assert.ok(full.includes("packages/internal/core/kernel"));
 		for (const dir of [
-			"packages/economics/broker",
-			"packages/core/contracts",
-			"packages/data/events",
+			"packages/internal/economics/broker",
+			"packages/internal/core/contracts",
+			"packages/internal/data/events",
 		])
 			assert.ok(
 				skipped.includes(dir),

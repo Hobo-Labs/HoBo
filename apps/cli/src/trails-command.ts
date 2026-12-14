@@ -5,7 +5,7 @@ import {
 	goldenIdentityHandsOff,
 	identityContinuousTrail,
 	type LocalTrailFixtures,
-} from "@hobo/trails";
+} from "@hobo-labs/sdk/trails";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString, type JsonObject } from "./json.js";

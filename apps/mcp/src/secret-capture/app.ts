@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { JsonObject, JsonValue } from "@hobo/core/json";
-import { isJsonObject, isJsonString } from "@hobo/core/json-value";
+import type { JsonObject, JsonValue } from "@hobo-labs/core/json";
+import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import {
 	type SecretCaptureCode,
 	SecretCaptureError,

@@ -15,7 +15,7 @@ await cache?.port.putIfAbsent(key, value, ttlMs);
 
 ## Why a provider package
 
-`packages/providers/provider-<vendor>` is where a hosted vendor's binding and
+`packages/internal/providers/provider-<vendor>` is where a hosted vendor's binding and
 its environment names live: `@hobo/data-upstash` holds the Upstash REST
 binding of the same port. The other SQLite packages are the wrong home.
 `@hobo/data-sqlite` is the `@hobo/data-core` engine over `node:sqlite` for user

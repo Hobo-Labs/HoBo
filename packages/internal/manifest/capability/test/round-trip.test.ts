@@ -22,7 +22,7 @@ import {
 
 const repoFile = (relative: string): string =>
 	readFileSync(
-		fileURLToPath(new URL(`../../../../${relative}`, import.meta.url)),
+		fileURLToPath(new URL(`../../../../../${relative}`, import.meta.url)),
 		"utf8",
 	);
 
@@ -112,9 +112,9 @@ const PACT_INVENTORY = JSON.parse(
 ) as { consumedBy: readonly { pact: string }[] };
 
 const FIXTURES: readonly Fixture[] = [
-	...fixturesFromJsonl("packages/manifest/profiles/test/selection.cases.jsonl"),
+	...fixturesFromJsonl("packages/internal/manifest/profiles/test/selection.cases.jsonl"),
 	...fixturesFromJsonl(
-		"packages/core/control-plane/test/profile-matching.cases.jsonl",
+		"packages/internal/core/control-plane/test/profile-matching.cases.jsonl",
 	),
 	...PACT_INVENTORY.consumedBy.flatMap((entry) => fixturesFromPact(entry.pact)),
 ];
@@ -122,38 +122,38 @@ const FIXTURES: readonly Fixture[] = [
 describe("capability requirement round trip over existing repo fixtures", () => {
 	it("harvests every requirement the four source files carry", () => {
 		expect(FIXTURES.map((fixture) => fixture.origin).sort()).toEqual([
-			"packages/core/control-plane/test/profile-matching.cases.jsonl:4 (satisfies a relational requirement through the refinement graph)",
-			"packages/data/postgres/contracts/pacts/postgres-conformance.pact.json (a relational-but-not-Postgres product is rejected rather than ranked lower)",
-			"packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json (a PostgreSQL requirement resolves to a conformant Postgres product)",
-			"packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json (a SQLite-class product never satisfies a PostgreSQL requirement)",
-			"packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json (stale conformance evidence fails closed instead of ranking lower)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:18 (rejects a missing required migration profile)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:19 (rejects a prohibited profile)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:20 (enforces required structured features)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:21 (admits a candidate that satisfies the feature)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:22 (enforces a required runtime model)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:37 (denies a native implementation the requirement excludes)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:38 (denies a pack the requirement excludes)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:4 (accepts D1 for a relational requirement)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:40 (denies a bridge the requirement excludes)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:44 (rejects a candidate that does not support the required runtime)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:45 (rejects a candidate supporting none of the allowed runtimes)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:46 (admits a candidate supporting one of several allowed runtimes)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:48 (satisfies an at-least feature at the bound)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:49 (rejects an at-least feature one below the bound)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:50 (rejects an at-least feature the candidate does not declare at all)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:51 (rejects an at-least feature whose declared value is not a number)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:52 (satisfies an at-most feature at the bound and rejects one above)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:53 (rejects an at-most feature above the bound)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:54 (satisfies a one-of feature)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:55 (rejects a one-of feature outside the set)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:56 (satisfies includes-all when the candidate declares a superset)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:57 (rejects includes-all when one member is missing)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:58 (rejects includes-all when the declared value is not a list)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:59 (ignores a feature the requirement marks optional)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:61 (rejects an unsatisfied guarantee)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:62 (admits a satisfied guarantee)",
-			"packages/manifest/profiles/test/selection.cases.jsonl:65 (rejects a candidate missing a required migration profile)",
+			"packages/internal/core/control-plane/test/profile-matching.cases.jsonl:4 (satisfies a relational requirement through the refinement graph)",
+			"packages/internal/data/postgres/contracts/pacts/postgres-conformance.pact.json (a relational-but-not-Postgres product is rejected rather than ranked lower)",
+			"packages/internal/manifest/profiles/contracts/pacts/catalog-selection.pact.json (a PostgreSQL requirement resolves to a conformant Postgres product)",
+			"packages/internal/manifest/profiles/contracts/pacts/catalog-selection.pact.json (a SQLite-class product never satisfies a PostgreSQL requirement)",
+			"packages/internal/manifest/profiles/contracts/pacts/catalog-selection.pact.json (stale conformance evidence fails closed instead of ranking lower)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:18 (rejects a missing required migration profile)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:19 (rejects a prohibited profile)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:20 (enforces required structured features)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:21 (admits a candidate that satisfies the feature)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:22 (enforces a required runtime model)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:37 (denies a native implementation the requirement excludes)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:38 (denies a pack the requirement excludes)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:4 (accepts D1 for a relational requirement)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:40 (denies a bridge the requirement excludes)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:44 (rejects a candidate that does not support the required runtime)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:45 (rejects a candidate supporting none of the allowed runtimes)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:46 (admits a candidate supporting one of several allowed runtimes)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:48 (satisfies an at-least feature at the bound)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:49 (rejects an at-least feature one below the bound)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:50 (rejects an at-least feature the candidate does not declare at all)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:51 (rejects an at-least feature whose declared value is not a number)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:52 (satisfies an at-most feature at the bound and rejects one above)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:53 (rejects an at-most feature above the bound)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:54 (satisfies a one-of feature)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:55 (rejects a one-of feature outside the set)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:56 (satisfies includes-all when the candidate declares a superset)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:57 (rejects includes-all when one member is missing)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:58 (rejects includes-all when the declared value is not a list)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:59 (ignores a feature the requirement marks optional)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:61 (rejects an unsatisfied guarantee)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:62 (admits a satisfied guarantee)",
+			"packages/internal/manifest/profiles/test/selection.cases.jsonl:65 (rejects a candidate missing a required migration profile)",
 		]);
 	});
 

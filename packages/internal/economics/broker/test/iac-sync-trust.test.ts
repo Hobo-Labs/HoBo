@@ -5,12 +5,12 @@ import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 it("denies rejected native Promise trust results without an unhandled rejection", () => {
 	const code = `
-import { captureIacUnpricedScopeTrust, captureIacPricedSettlementTrust } from './packages/economics/broker/src/budget-authority.ts';
+import { captureIacUnpricedScopeTrust, captureIacPricedSettlementTrust } from './packages/internal/economics/broker/src/budget-authority.ts';
 const failure = () => Promise.reject(new Error('verifier failed'));
 const scope = captureIacUnpricedScopeTrust({ verify: failure, isCurrent: failure, settlement: failure });
 const priced = captureIacPricedSettlementTrust({ verify: failure });
@@ -30,7 +30,7 @@ process.stdout.write('handled');
 			code,
 		],
 		{
-			cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
+			cwd: fileURLToPath(new URL("../../../../../", import.meta.url)),
 			timeout: 15_000,
 			encoding: "utf8",
 		},

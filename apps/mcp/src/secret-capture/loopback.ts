@@ -27,8 +27,8 @@ import {
 	type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { JsonValue } from "@hobo/core/json";
-import { isJsonObject, isJsonString } from "@hobo/core/json-value";
+import type { JsonValue } from "@hobo-labs/core/json";
+import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const PAGE_PATH = /^\/capture\/(cap_[A-Za-z0-9_-]{22})$/u;

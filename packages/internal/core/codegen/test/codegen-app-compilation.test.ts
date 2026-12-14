@@ -58,11 +58,11 @@ describe("generated app declarations compile", () => {
 	let projects = "";
 	beforeAll(async () => {
 		projects = await mkdtemp(join(tmpdir(), "hobo-codegen-compile-"));
-		const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+		const repo = fileURLToPath(new URL("../../../../../", import.meta.url));
 		await mkdir(join(projects, "node_modules/@hobo"), { recursive: true });
 		for (const [name, path] of [
-			["core", "packages/core/kernel"],
-			["runtime-core", "packages/runtime/core"],
+			["core", "packages/internal/core/kernel"],
+			["runtime-core", "packages/internal/runtime/core"],
 		] as const)
 			await symlink(
 				join(repo, path),

@@ -210,7 +210,7 @@ Realize/IR paths are deterministic and offline. The Management API lane is
 **credential-gated**: without `CONVEX_DEPLOY_KEY` (see
 `describeConvexTarget`) every live call throws `ConvexCredentialsError` —
 fail closed, never a stub. Registered in
-[docs/reference/live-provider-matrix.md](../../../../docs/reference/live-provider-matrix.md).
+[docs/reference/live-provider-matrix.md](../../../../../docs/reference/live-provider-matrix.md).
 
 ## Hosting budget execution
 

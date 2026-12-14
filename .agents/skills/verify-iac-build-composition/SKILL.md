@@ -11,10 +11,10 @@ mapping.
 
 ## Covered code
 
-- `packages/providers/iac/alchemy/src/bindle.ts` orders mapper builds and checks
+- `packages/internal/providers/iac/alchemy/src/bindle.ts` orders mapper builds and checks
   the completed stack inventory and binding changes.
-- `packages/providers/iac/alchemy/test/bindle-build-order.test.ts` and
-  `packages/providers/iac/alchemy/test/bindle-isolation.test.ts` exercise the
+- `packages/internal/providers/iac/alchemy/test/bindle-build-order.test.ts` and
+  `packages/internal/providers/iac/alchemy/test/bindle-isolation.test.ts` exercise the
   implementation's ordering and ownership boundaries.
 
 ## Run

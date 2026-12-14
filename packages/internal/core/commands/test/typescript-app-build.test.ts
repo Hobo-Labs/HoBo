@@ -17,11 +17,11 @@ import {
 	sha256Bytes,
 } from "@hobo/app-build";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { compileFixture } from "../../../../test/setup/tsrs.js";
+import { compileFixture } from "../../../../../test/setup/tsrs.js";
 import { createHoboCli } from "../src/index.js";
 import { slow } from "./support/slow.js";
 
-const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+const repo = fileURLToPath(new URL("../../../../../", import.meta.url));
 
 async function project(nodeTypes = false): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "hobo-node-app-build-"));

@@ -16,7 +16,7 @@ await cache?.port.putIfAbsent(key, value, ttlMs);
 
 ## Why a separate provider package
 
-`packages/providers/provider-<vendor>` is where a hosted vendor's binding and
+`packages/internal/providers/provider-<vendor>` is where a hosted vendor's binding and
 its environment names live; `@hobo/data-upstash` (Upstash REST) and
 `@hobo/data-turso` (libSQL) hold bindings of the same port.
 `@hobo/cloud-vercel` is the wrong home despite the vendor: it is the Vercel

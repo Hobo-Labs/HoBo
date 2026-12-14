@@ -4,14 +4,14 @@
   "crossesServiceBoundary": true,
   "consumedBy": [
     {
-      "pact": "packages/manifest/profiles/contracts/pacts/catalog-selection.pact.json",
+      "pact": "packages/internal/manifest/profiles/contracts/pacts/catalog-selection.pact.json",
       "consumer": "hobo-planner",
       "provider": "hobo-capability-catalog",
       "path": "POST /capabilities/select",
       "carries": "the requirement inline in the request body, alongside selection-only fields (restrictToDefinitions) that are not part of this shape"
     },
     {
-      "pact": "packages/data/postgres/contracts/pacts/postgres-conformance.pact.json",
+      "pact": "packages/internal/data/postgres/contracts/pacts/postgres-conformance.pact.json",
       "consumer": "hobo-capability-matching",
       "provider": "hobo-postgres-product",
       "path": "POST /matching/resolve",

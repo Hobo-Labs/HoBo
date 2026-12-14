@@ -14,7 +14,7 @@ import {
 
 const reference = readFileSync(
 	new URL(
-		"../../../../apps/site/src/pages/reference/errors.md",
+		"../../../../../apps/site/src/pages/reference/errors.md",
 		import.meta.url,
 	),
 	"utf8",
@@ -249,7 +249,7 @@ oracleProperty({
 		statement:
 			"The observation must exist when placement begins and remain valid through the entire reserved minute, including its final fractional second.",
 		authority:
-			"packages/ci/README.md, Routing and budgets; the published fleet.evidence refusal",
+			"packages/internal/ci/README.md, Routing and budgets; the published fleet.evidence refusal",
 		limits:
 			"One paid native runner, one fully funded minute, with the observation and its expiry one nanosecond on either side of the boundary.",
 	},
@@ -318,7 +318,7 @@ oracleProperty({
 		statement:
 			"An equivalent timestamp representation retains the same quote identity. A one-nanosecond change to the observed or expiry instant changes the evidence carried by an admitted placement.",
 		authority:
-			"docs/design/ci-fleet-balancing.md, quote evidence; packages/ci/README.md, routing and budgets",
+			"docs/design/ci-fleet-balancing.md, quote evidence; packages/internal/ci/README.md, routing and budgets",
 		limits:
 			"One USD price card, a fixed one-minute private job, unchanged payer and monthly allowance, and two fully funded windows.",
 	},

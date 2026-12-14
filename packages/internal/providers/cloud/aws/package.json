@@ -28,10 +28,10 @@
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
-		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
+		"pretest": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
-		"pretest:emulator": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
+		"pretest:emulator": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts",
 		"test:emulator": "HOBO_AWS_EMULATOR=1 vitest run test/aws-emulator.test.ts",
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},

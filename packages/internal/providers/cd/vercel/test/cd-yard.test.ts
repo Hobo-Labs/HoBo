@@ -4,7 +4,7 @@ import { capability } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { CD_TICK_SCHEDULE } from "../../../../../apps/cd/src/bindle.js";
+import { CD_TICK_SCHEDULE } from "../../../../../../apps/cd/src/bindle.js";
 import cdYard, {
 	CD_PLACEMENT,
 	CD_PLATFORM,
@@ -96,7 +96,7 @@ describe("HoBo.CD on Vercel: Yard, platform and Bindle agree", () => {
 			project: CD_PLACEMENT.project,
 			rootDirectory: CD_PLACEMENT.rootDirectory,
 		});
-		expect(CD_PLACEMENT.rootDirectory).toBe("packages/providers/cd/vercel");
+		expect(CD_PLACEMENT.rootDirectory).toBe("packages/internal/providers/cd/vercel");
 	});
 
 	it("joins the journal and config Yards, which hold their own rows", () => {

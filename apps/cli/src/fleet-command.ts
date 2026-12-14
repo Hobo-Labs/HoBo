@@ -9,7 +9,7 @@ import {
 	toJson,
 } from "@bufbuild/protobuf";
 import type { CommandModule } from "@hobo/commands";
-import { parseTenantId } from "@hobo/core";
+import { parseTenantId } from "@hobo-labs/core";
 import type { RotatableKey } from "@hobo/fleet-authority";
 import {
 	type AuditCheckpoints,

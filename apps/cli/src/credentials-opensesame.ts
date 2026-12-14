@@ -37,7 +37,7 @@ import {
 
 import type { DefaultYardRuntimeOptions } from "./compose.js";
 import { parseJsonValue } from "./json.js";
-import { OPENSESAME_CREDENTIALS } from "./mcp-handshake.js";
+import { OPENSESAME_CREDENTIALS } from "@hobo/mcp/handshake";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 import { nodeOptionsForRun } from "./relaunch-node-options.js";
 

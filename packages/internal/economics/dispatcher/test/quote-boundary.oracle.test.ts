@@ -11,7 +11,7 @@ oracleProperty({
 		statement:
 			"A pricing response is not executable unless it contains affirmative eligibility and complete comparable financial evidence; corrupted quote data cannot select a provider.",
 		authority:
-			"packages/economics/dispatcher/src/quote-evidence.ts and the quoted dispatch public contract",
+			"packages/internal/economics/dispatcher/src/quote-evidence.ts and the quoted dispatch public contract",
 		limits:
 			"One real rated USD workload. The dependency boundary corrupts only the returned eligibility after real rating succeeds.",
 	},

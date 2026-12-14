@@ -1,6 +1,6 @@
 # Runner protocol client
 
-In relay mode (ADR-0183, [`docs/ci/runner-order.md`](../../../../../../docs/ci/runner-order.md))
+In relay mode (ADR-0183, [`docs/ci/runner-order.md`](../../../../../../../docs/ci/runner-order.md))
 a HoBo node claims a check job itself: it signs in to GitHub's runner service
 as a one-job runner labelled `hobo-relay`, takes the job, runs its HoBo checks
 (see [`../relay-checks/RELAY-CHECKS.md`](../relay-checks/RELAY-CHECKS.md)) and

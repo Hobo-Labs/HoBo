@@ -1,4 +1,4 @@
-import { useProviderRegions } from "../../../../../scripts/test/fixtures/provider-region-scope.js";
+import { useProviderRegions } from "../../../../../../scripts/test/fixtures/provider-region-scope.js";
 
 useProviderRegions();
 

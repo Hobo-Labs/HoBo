@@ -51,7 +51,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 			forkPullRequests: true,
 		},
 		evidence: evidence(
-			"https://github.com/Hobo-Labs/HoBo/blob/main/packages/ci/core/RUNNER-QUEUE.md",
+			"https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/ci/core/RUNNER-QUEUE.md",
 			"Operator-owned host; a job adds no marginal charge. Slots come from the committed `runnerRouting.box.slots` in `.hobo/ci.json`, not from this model.",
 		),
 	},
@@ -74,7 +74,7 @@ export const RUNNER_FINANCIAL_MODELS = [
 			isolated: false,
 		},
 		evidence: evidence(
-			"https://github.com/Hobo-Labs/HoBo/blob/main/packages/providers/ci/gh-actions/README.md",
+			"https://github.com/Hobo-Labs/HoBo/blob/main/packages/internal/providers/ci/gh-actions/README.md",
 			"The agent's session already pays for the machine; a job adds no marginal charge. One job at a time.",
 		),
 		concurrency: 1,

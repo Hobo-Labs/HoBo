@@ -50,7 +50,7 @@ import { create, toJson } from "@bufbuild/protobuf";
 import {
 	assertNoBindleProviderSelection,
 	type BindleDefinition,
-} from "@hobo/bindles";
+} from "@hobo-labs/sdk";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
 import {
@@ -80,14 +80,14 @@ import {
 	sensitivityForField,
 	type TrustedVault,
 	validateConfigFields,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import {
 	BUNDLED_SECRET_STORE_BINDING_FILE,
 	type ParsedSecretStoreBinding,
 } from "@hobo/secrets-claim-adapters";
 import { githubActionsJwtSource } from "@hobo/secrets-infisical";
-import { relayServiceOf } from "@hobo/yard-vercel";
-import type { Yard } from "@hobo/yards";
+import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
+import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
 import {
 	type VercelGitDeploymentPlan,
 	VercelGitDeploymentPlanSchema,

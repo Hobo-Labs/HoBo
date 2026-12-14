@@ -413,7 +413,7 @@ oracleProperty({
 		statement:
 			"Each candidate needs one valid scoped pricing source; the result and event preserve its model identity and explicitly disclose that no budget check or reservation occurred.",
 		authority:
-			"packages/economics/pricing/src/availability.ts and the quoted dispatch budget disclosure contract",
+			"packages/internal/economics/pricing/src/availability.ts and the quoted dispatch budget disclosure contract",
 		limits:
 			"One provider, a complete per-minute USD model, and malformed or unavailable alternatives.",
 	},

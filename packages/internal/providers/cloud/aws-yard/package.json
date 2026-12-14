@@ -142,8 +142,8 @@
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
-		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.aws-tests.json && tsrs --noEmit -p tsconfig.aws-document-tests.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
+		"pretest": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.aws-tests.json && tsrs --noEmit -p tsconfig.aws-document-tests.json",
 		"test": "vitest run",
 		"test:aws-emulator": "node --experimental-strip-types test/run-official-aws-emulator.mts"
 	},

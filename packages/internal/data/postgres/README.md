@@ -687,7 +687,7 @@ odd count.
 The register's own interleaving tests (400 seeded interleavings of concurrent
 proposers, completers and overrides against an in-memory fleet of two to five
 backends that go down and come back) moved with it to
-`packages/fleet/core/test/assignment/register.test.ts`. Here,
+`packages/internal/fleet/core/test/assignment/register.test.ts`. Here,
 `test/fleet-replica.test.ts` runs `runReplicaConformance` of
 `@hobo/fleet-core/testing` against the SQL replica over an `SqlExecutor` double
 (`test/fleet-sql-double.ts`) and pins the `members` column;

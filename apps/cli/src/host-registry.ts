@@ -6,18 +6,18 @@ import type {
 	PrivateComponentSpec,
 	PrivateServeResult,
 	RuntimeEnsureResult,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import {
 	createCloudNativeRuntimeHost,
 	createMockCloudNativeProvider,
 } from "@hobo/runtime-cloud-native";
-import { createLocalRuntimeHost } from "@hobo/runtime-local";
-import { createOciRuntimeHost } from "@hobo/runtime-oci";
+import { createLocalRuntimeHost } from "@hobo-labs/platform-sdk/runtimes/local";
+import { createOciRuntimeHost } from "@hobo-labs/platform-sdk/runtimes/oci";
 import {
 	createWasmRuntimeHost,
 	ensureIsolatedWasmToolchain,
 	preparePrivateWasmComponent,
-} from "@hobo/runtime-wasm";
+} from "@hobo-labs/platform-sdk/runtimes/wasm";
 
 import type { ComponentHostKind } from "./bare-metal-yard.js";
 import { normalizeComponentHostKind } from "./bare-metal-yard.js";

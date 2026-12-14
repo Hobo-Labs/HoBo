@@ -5,15 +5,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromJson, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { cueBinary } from "../../../../tools/stage-gate/test/helpers/cue-binary.js";
+import { cueBinary } from "../../../../../tools/stage-gate/test/helpers/cue-binary.js";
 import { GeneratedResourcePutSchema } from "../src/_generated/project_codegen_pb.js";
 import { parseFieldSchema, serializedSchema } from "../src/schema.js";
 
-const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+const repo = fileURLToPath(new URL("../../../../../", import.meta.url));
 const cue = cueBinary(process.env);
 const schemaFile = join(
 	repo,
-	"packages/core/codegen/data-models/project_codegen.cue",
+	"packages/internal/core/codegen/data-models/project_codegen.cue",
 );
 
 describe("executed codegen Protobuf/CUE contracts", () => {

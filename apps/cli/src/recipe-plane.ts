@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { BindleDefinition } from "@hobo/bindles";
+import type { BindleDefinition } from "@hobo-labs/sdk";
 import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import type { YardRuntime } from "@hobo/commands";

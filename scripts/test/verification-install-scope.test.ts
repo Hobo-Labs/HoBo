@@ -28,7 +28,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		write("package.json", '{"name":"root","private":true}\n');
 		write(
 			"pnpm-workspace.yaml",
-			"packages:\n  - apps/*\n  - tools/*\n  - packages/core/*\n  - packages/providers/runtime/*\n",
+			"packages:\n  - apps/*\n  - tools/*\n  - packages/internal/core/*\n  - packages/internal/providers/runtime/*\n",
 		);
 		write("turbo.json", '{"tasks":{"test":{"dependsOn":["build"]}}}\n');
 		for (const id of [
@@ -56,7 +56,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			}),
 		);
 		write(
-			"packages/core/library/package.json",
+			"packages/internal/core/library/package.json",
 			'{"name":"@hobo/core-fixture"}\n',
 		);
 		write("tools/schema-tools/package.json", '{"name":"@hobo/schema-tools"}\n');
@@ -68,7 +68,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		write("tools/agent-skills/package.json", '{"name":"@hobo/agent-skills"}\n');
 		write("apps/cli/package.json", '{"name":"@hobo/cli"}\n');
 		write(
-			"packages/providers/runtime/rivet/package.json",
+			"packages/internal/providers/runtime/rivet/package.json",
 			'{"name":"@hobo/runtime-rivet"}\n',
 		);
 		write("apps/site/src/example.ts", "export const example = 1;\n");
@@ -80,7 +80,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		git("commit", "-qm", "change site");
 		const siteHead = git("rev-parse", "HEAD");
 		write(
-			"packages/providers/runtime/rivet/test/example.test.ts",
+			"packages/internal/providers/runtime/rivet/test/example.test.ts",
 			"export {};\n",
 		);
 		git("add", ".");
@@ -243,7 +243,7 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			new Set([
 				".",
 				"./apps/site",
-				"./packages/core/library",
+				"./packages/internal/core/library",
 				"./tools/schema-tools",
 			]),
 		);

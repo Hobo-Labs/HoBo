@@ -21,4 +21,4 @@
 .github
 docs
 site
-packages/providers/ci/gh-actions/deploy
+packages/internal/providers/ci/gh-actions/deploy

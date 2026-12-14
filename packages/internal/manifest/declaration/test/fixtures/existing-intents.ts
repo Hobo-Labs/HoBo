@@ -13,7 +13,7 @@ const CLOUD_REGISTRY_TEST =
 	"tools/control-plane-integration/test/registry.test.ts";
 const CLOUD_BOUNDARY_CONTRACT =
 	"tools/control-plane-integration/test/control-plane-boundaries.test.ts";
-const CLOUD_INTENT_SRC = "packages/core/control-plane/src/intent.ts";
+const CLOUD_INTENT_SRC = "packages/internal/core/control-plane/src/intent.ts";
 
 function kvIntent(overrides: Partial<ResourceIntent> = {}): ResourceIntent {
 	return {

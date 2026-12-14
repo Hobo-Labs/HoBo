@@ -163,7 +163,7 @@ oracleProperty({
 		statement:
 			"Only started native work may acquire an operation identity or publish its command outcome. Each binding is written once; exact repetitions preserve the journal and a conflicting operation, artifact or outcome cannot replace it. Workflow reservations and unrelated pipeline IDs cannot supply native evidence.",
 		authority:
-			"packages/ci/README.md, durable pipeline input, result replay and HOBO_CI freight source; docs/design/shared-budget-policy.md, Native recovery and admission",
+			"packages/internal/ci/README.md, durable pipeline input, result replay and HOBO_CI freight source; docs/design/shared-budget-policy.md, Native recovery and admission",
 		limits:
 			"Native and workflow leases, seven phases, IDs at the wire limits and durable result contents. A completed history repeats the record only after its original publication and settlement.",
 	},
@@ -300,7 +300,7 @@ oracleProperty({
 		statement:
 			"Recovery cancels an untouched native reservation, retains an interrupted native attempt as uncertain, and marks an ambiguous GitHub dispatch or claim uncertain. Repeated restarts do not change an already recovered lease or release its parent hold.",
 		authority:
-			"packages/ci/README.md, durable pipeline recovery; docs/design/shared-budget-policy.md, Admission and execution",
+			"packages/internal/ci/README.md, durable pipeline recovery; docs/design/shared-budget-policy.md, Admission and execution",
 		limits:
 			"One real SQLite parent hold, one workflow or pipeline. States before restart include live execution, uncertainty, cancellation and terminal paid usage.",
 	},
@@ -443,7 +443,7 @@ oracleProperty({
 		statement:
 			"A terminal command observation can resolve an uncertain result exactly once. Republishing the same result cannot generate another freight or charge event.",
 		authority:
-			"packages/ci/README.md, durable native execution and freight event contract",
+			"packages/internal/ci/README.md, durable native execution and freight event contract",
 		limits:
 			"A real native lease receives an ambiguous command indication followed by a success or failure with the same logical execution ID.",
 	},
@@ -525,7 +525,7 @@ oracleProperty({
 		statement:
 			"A later leased progress or estimated usage event preserves the final native result. The store rejects a conflicting callback, deletion, or host-metered settlement with its immutable-result error and preserves the recorded command, charge and journal across replay.",
 		authority:
-			"packages/ci/README.md, completed command results and replay; docs/design/shared-budget-policy.md, Admission and execution",
+			"packages/internal/ci/README.md, completed command results and replay; docs/design/shared-budget-policy.md, Admission and execution",
 		limits:
 			"The local fallback used by the native scheduler for providers without a final-usage observer, plus ordinary progress callbacks after the command has completed.",
 	},

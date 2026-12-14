@@ -14,6 +14,10 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 
 - `src/secret-capture/` — the secret-capture MCP App (below).
 
+The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
+uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
+after the handshake.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`

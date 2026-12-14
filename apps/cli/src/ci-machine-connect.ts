@@ -40,7 +40,7 @@ import {
 	pinnedMacosRunnerProgram,
 } from "@hobo/ci-gh-actions/machine-worker/macos";
 import type { CommandResult } from "@hobo/commands";
-import { openSqlite } from "@hobo/core/sqlite";
+import { openSqlite } from "@hobo-labs/core/sqlite";
 import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {

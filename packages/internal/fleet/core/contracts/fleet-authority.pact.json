@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"note": "Written by packages/fleet/core/test/client/client.pact.test.ts (L07). Bodies are protobuf JSON of the records of design §7.1; errors are FleetError with the §7.6 status. `auth` names what the request carries: none; a bare DPoP proof (`DPoP` header); or `Authorization: DPoP <token>` plus a proof whose `ath` hashes it. Header values and record contents are examples: the provider matches them by type (matchingRules), not by value."
+		"note": "Written by packages/internal/fleet/core/test/client/client.pact.test.ts (L07). Bodies are protobuf JSON of the records of design §7.1; errors are FleetError with the §7.6 status. `auth` names what the request carries: none; a bare DPoP proof (`DPoP` header); or `Authorization: DPoP <token>` plus a proof whose `ath` hashes it. Header values and record contents are examples: the provider matches them by type (matchingRules), not by value."
 	},
 	"interactions": [
 		{

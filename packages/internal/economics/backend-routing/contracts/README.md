@@ -22,5 +22,5 @@ functions themselves.
 ## Moved away
 
 The cache replica's pact (`ephemeral-assignment-replica.pact.json`) moved with
-the assignment register to `packages/fleet/core/contracts/`, and the SQL replica's
+the assignment register to `packages/internal/fleet/core/contracts/`, and the SQL replica's
 statements are pinned where it lives, in `@hobo/data-postgres`.

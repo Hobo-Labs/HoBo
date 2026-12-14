@@ -3,7 +3,7 @@
 HoBo's self-hosted GitHub Actions runner hosts (the box worker, enrolled fleet
 devices and developer devices serving `hobo`, `hobo-trunk` and `hobo-local-host`) are Camps
 that `@hobo/cd-core` manages, the same way any Bindle's Camps are
-([`hobo deploy`](../../../../../../apps/cli/CD.md)). Job routing does not change: which label
+([`hobo deploy`](../../../../../../../apps/cli/CD.md)). Job routing does not change: which label
 a job asks for and which host takes it are still decided by the route job and
 the relay ([runner queue](../../../../../ci/core/RUNNER-QUEUE.md)). CD decides which
 runner image and controller version each host runs, and moves the fleet to a
@@ -28,7 +28,7 @@ new one a host at a time.
 - **Freight source** `hobo-ci-runner-image`: an `OCI_REPOSITORY` subscription on
   `ghcr.io/hobo-labs/hobo/hobo-ci-worker`, `LEXICAL` selection of tags matching
   `^release-[0-9]{14}-v[0-9a-f]{12}$`, read with `owner://HOBO_CI_GHCR_READ_TOKEN`
-  from the owner store session on the Station. [`push-ci-runner-image-ghcr.mts`](../../../../../../scripts/ci/push-ci-runner-image-ghcr.mts)
+  from the owner store session on the Station. [`push-ci-runner-image-ghcr.mts`](../../../../../../../scripts/ci/push-ci-runner-image-ghcr.mts)
   pushes one such tag (`release-<UTC yyyymmddHHMMSS>-<content key>`) the first
   time it publishes a version, so publish order is lexical order and one
   version is one Freight. The content key alone (`v<12 hex>`) has no order.
@@ -69,7 +69,7 @@ The fleet's Bindle declares one resource, the runner controller
 (`runnerFleetDeclaration`: `runner-controller`, `{ type: "data.v1", port:
 "hobo:hobo-ci.runner-host/v1" }`), and the Station's CD runtime offers each
 runner host Camp's provider (`self-hosted`) exactly that product
-(`runnerHostPlannerProviders` in [`hobo`'s `cd-runtime.ts`](../../../../../../apps/cli/src/cd-runtime.ts),
+(`runnerHostPlannerProviders` in [`hobo`'s `cd-runtime.ts`](../../../../../../../apps/cli/src/cd-runtime.ts),
 as publication Camps are offered their resolver product). The fleet's
 Freight is discovered by its source with no declaration member, so its
 `declaration_hash` is the source definition's digest; the runtime pairs the
@@ -96,7 +96,7 @@ The Station's delivery feed, once it has accepted the report (SVID, DPoP,
 lease, fence), passes it to `CampInventory.observe` as health-source
 conditions read at the Station's clock (`runnerHostHealthConditions`, the table
 below) plus the claims (`withRunnerHostHealthIngest` in
-[`hobo`'s `cd-agent-runner-host.ts`](../../../../../../apps/cli/src/cd-agent-runner-host.ts)).
+[`hobo`'s `cd-agent-runner-host.ts`](../../../../../../../apps/cli/src/cd-agent-runner-host.ts)).
 A host that is not ready carries the `NO_PLACE` taint
 `hobo.ci/runner-host-unready` until a ready report clears it, so placement
 skips it and a fan-out defers it. A host that has never reported is not
@@ -131,10 +131,10 @@ not placed. Claims narrow, never grant.
 1. On the Station, apply the module and mint a token scoped to the Camp set.
    The module's `camps` export is the fleet's topology: `pipeline apply` reads
    it, and every later command is given it with `--yard` or
-   `HOBO_CD_TOPOLOGY=packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`
-   ([`hobo deploy`](../../../../../../apps/cli/CD.md#topology-from-the-repository)):
-   `hobo deploy pipeline apply --file packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`, then
-   `hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/<id> --yard packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`.
+   `HOBO_CD_TOPOLOGY=packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`
+   ([`hobo deploy`](../../../../../../../apps/cli/CD.md#topology-from-the-repository)):
+   `hobo deploy pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`, then
+   `hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/<id> --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`.
 2. On the host, write the token to a file only you can read and enroll:
    `hobo deploy agent enroll --token-file <file> --authority <fleet authority> --tenant <tenant> --fleet hobo --key-dir ~/.config/hobo-cd-agent`.
    It generates the agent's keys there (mode 0600; `sign.jwk.json` is the
@@ -223,6 +223,6 @@ Set, the agent converging it, the pilot qualifying and the fleet group
 starting; a failed verify restored and halting the fan-out, with each
 agent's own job ports reading a fake worker's data directory; and the built
 binary's `agent run` starting its loop on a box worker) is
-[`apps/cli/test/cd-runner-fleet-delivery.test.ts`](../../../../../../apps/cli/test/cd-runner-fleet-delivery.test.ts);
+[`apps/cli/test/cd-runner-fleet-delivery.test.ts`](../../../../../../../apps/cli/test/cd-runner-fleet-delivery.test.ts);
 the planning steps alone are
-[`apps/cli/test/cd-runtime-runner-host.test.ts`](../../../../../../apps/cli/test/cd-runtime-runner-host.test.ts).
+[`apps/cli/test/cd-runtime-runner-host.test.ts`](../../../../../../../apps/cli/test/cd-runtime-runner-host.test.ts).

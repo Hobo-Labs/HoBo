@@ -29,11 +29,9 @@
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
-		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/data-turso": "workspace:*",
 		"@hobo/data-upstash": "workspace:*",
 		"@hobo/data-vercel-blob": "workspace:*",
-		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/junctions": "workspace:*",
@@ -42,7 +40,11 @@
 		"@vercel/oidc": "4.0.0",
 		"@vercel/queue": "0.10.0",
 		"@vercel/sandbox": "3.9.0",
-		"zod": "^4.1.13"
+		"zod": "^4.1.13",
+		"@hobo-labs/core": "workspace:*",
+		"@hobo-labs/engine": "workspace:*",
+		"@hobo-labs/sdk": "workspace:*",
+		"@hobo-labs/platform-sdk": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
@@ -59,7 +61,9 @@
 		"effect": "4.2.1",
 		"esbuild": "0.28.2",
 		"jose": "6.2.4",
-		"ws": "8.23.2"
+		"ws": "8.23.2",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*"
 	},
 	"scripts": {
 		"build": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts && tsrs -p tsconfig.json",

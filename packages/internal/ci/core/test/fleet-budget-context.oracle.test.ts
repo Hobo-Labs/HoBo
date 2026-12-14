@@ -119,7 +119,7 @@ oracleProperty({
 		statement:
 			"A strict policy permits conservative planning but refuses admission without a native bound. Multiple offers for one payer share its maximum existing exposure, and each reservation must fit that payer's ceiling.",
 		authority:
-			"packages/core/kernel/src/ports/budget-policy.ts, strict native-bound enforcement; apps/site/src/pages/ci/fleet-balancing.md, policy admission",
+			"packages/internal/core/kernel/src/ports/budget-policy.ts, strict native-bound enforcement; apps/site/src/pages/ci/fleet-balancing.md, policy admission",
 		limits:
 			"Two one-minute offers for the same payer, with distinct runner identities and bounded microdollar exposure.",
 	},
@@ -171,7 +171,7 @@ oracleProperty({
 		statement:
 			"Duplicate runner identities are refused before eligibility filtering, even when both runners are disabled.",
 		authority:
-			"packages/ci/core/src/runner-routing/balance.ts, unique runner provider identities",
+			"packages/internal/ci/core/src/runner-routing/balance.ts, unique runner provider identities",
 		limits: "Two runners with the same provider identity.",
 	},
 	histories: [{ enabled: true }, { enabled: false }],

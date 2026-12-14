@@ -8,7 +8,7 @@ import {
 const guard = "if (terminal)\n";
 
 await scratchVitestMutants({
-	source: "packages/runtime/core",
+	source: "packages/internal/runtime/core",
 	scratchName: "runtime",
 	prefix: "hobo-workflow-terminal-mutant-",
 	config: repoPath(

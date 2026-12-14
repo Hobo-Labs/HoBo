@@ -58,7 +58,7 @@ oracleProperty({
 		statement:
 			"Only the originally admitted pipeline can use its hold. Its full start-up and work must fit the payer's remaining funds and the half-open funding window. Exact replays keep one hold; a different invocation cannot spend or cancel it.",
 		authority:
-			"docs/design/shared-budget-policy.md, funding windows and financial plan identity; packages/ci/README.md, durable native pipeline admission",
+			"docs/design/shared-budget-policy.md, funding windows and financial plan identity; packages/internal/ci/README.md, durable native pipeline admission",
 		limits:
 			"One pipeline, one real GitHub payer, two independent SQLite journals and a one-minute job with one minute of startup. The parent has a separate external commitment.",
 	},
@@ -428,7 +428,7 @@ oracleProperty({
 		statement:
 			"Each reservation obeys the durable account, allowed provider, requested runtime and parent. A completed or live invocation can be replayed, only a cancelled invocation can be retried, and start rechecks the current entitlement.",
 		authority:
-			"packages/ci/README.md, native pipeline admission and retry; docs/design/shared-budget-policy.md, shared parent admission and queue windows",
+			"packages/internal/ci/README.md, native pipeline admission and retry; docs/design/shared-budget-policy.md, shared parent admission and queue windows",
 		limits:
 			"SQLite holds for native GitHub jobs, with up to two payers. Provider execution is represented by recorded lifecycle transitions.",
 	},

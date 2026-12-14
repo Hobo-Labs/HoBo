@@ -65,7 +65,7 @@ oracleProperty({
 		statement:
 			"A retirement event for an existing isolated worker may request a stop, acknowledge a stop, or record removal. Each handoff has one allowed destination, requires its own prior stage and changes only the observed stage or final stop time. Other provider progress follows ordinary admission.",
 		authority:
-			"packages/ci/README.md, exported isolated-retirement transition contract; packages/ci-gh-actions/src/isolated-worker/container-controller.ts, stop request, stop acknowledgement and removal",
+			"packages/internal/ci/README.md, exported isolated-retirement transition contract; packages/ci-gh-actions/src/isolated-worker/container-controller.ts, stop request, stop acknowledgement and removal",
 		limits:
 			"All three wire event kinds. One field, time, event or phase is varied independently; the durable store suite also exercises actual reservations and parent receipts.",
 	},

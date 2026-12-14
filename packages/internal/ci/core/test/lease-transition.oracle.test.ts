@@ -94,7 +94,7 @@ oracleProperty({
 		statement:
 			"Dispatch advances a reservation from its expected phase exactly once and records the first dispatch time. A stale phase leaves no event or changed lease after replay.",
 		authority:
-			"packages/ci/data-models/README.md, Shared CI contracts; packages/ci/README.md, Sandbox composite reservation and Event cursor",
+			"packages/internal/ci/data-models/README.md, Shared CI contracts; packages/internal/ci/README.md, Sandbox composite reservation and Event cursor",
 		limits:
 			"A real local SQLite reservation on GitHub or Vercel, advanced by a phase-only progress callback. Financial edits on that callback do not compile (test/lease-progress.type-tests.ts).",
 	},
@@ -213,7 +213,7 @@ oracleProperty({
 		statement:
 			"Starting funded work claims its original parent hold with the queue age of that exact job attempt or pipeline. Reporting ambiguity records uncertainty without claiming work or setting a dispatch timestamp. A disconnected process can record ambiguity locally; it cannot start funded work.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission and execution (steps 2–5); packages/ci/README.md, Event cursor",
+			"docs/design/shared-budget-policy.md, Admission and execution (steps 2–5); packages/internal/ci/README.md, Event cursor",
 		limits:
 			"A conservative common policy on a GitHub offer, a six-second wait, an actual independent SQLite parent ledger, and, on disconnect, a second CI store on the same database without a financial binding.",
 	},
@@ -370,7 +370,7 @@ oracleProperty({
 		statement:
 			"An ordinary progress update cannot backdate or reopen posted usage. A later job must still pay for capacity after the recorded charge; unrelated provider bookkeeping may complete.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission and execution (steps 5–7); packages/ci/README.md, Apply routing and budgets",
+			"docs/design/shared-budget-policy.md, Admission and execution (steps 5–7); packages/internal/ci/README.md, Apply routing and budgets",
 		limits:
 			"An account with a ten-microdollar budget and one GitHub offer. The first job costs ten micros and exhausts it. Each proposed update is made through the public lease callback and replayed before admitting a second job. Edits to posted charges do not compile (test/lease-progress.type-tests.ts).",
 	},
@@ -493,7 +493,7 @@ oracleProperty({
 		statement:
 			"A claimed worker can retire its existing session after admission expires, even while the funding authority is unavailable. Stopping that exact session neither claims money again nor releases its liability. The retirement exception cannot switch the provider session.",
 		authority:
-			"packages/ci/README.md, isolated-retirement transition; docs/design/shared-budget-policy.md, Admission and execution (steps 4–6)",
+			"packages/internal/ci/README.md, isolated-retirement transition; docs/design/shared-budget-policy.md, Admission and execution (steps 4–6)",
 		limits:
 			"A genuine zero-price hobo-box-worker allocation with a real parent. Acknowledged and uncertain sessions retire through the SQLite adapter while funding is current or after the deadline during an authority outage.",
 	},
@@ -717,7 +717,7 @@ oracleProperty({
 		statement:
 			"Two posted leases have the same financial identity after metadata-only changes. Editing any one of the seven native resource counters changes that identity independently.",
 		authority:
-			"packages/ci/README.md, verified remaining CPU, memory, network, creation and proxy allowances; packages/ci/data-models/ci.proto, SandboxAllowance",
+			"packages/internal/ci/README.md, verified remaining CPU, memory, network, creation and proxy allowances; packages/internal/ci/data-models/ci.proto, SandboxAllowance",
 		limits:
 			"A serialized settled Vercel lease passed to the identity check shared by the SQLite and cache adapters. The native settlement and later update are additionally exercised by the relay store contract.",
 	},

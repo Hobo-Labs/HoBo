@@ -65,7 +65,7 @@ const cases: readonly (readonly [string, (text: string) => string, string])[] =
 await controlledVitestMutants({
 	repo,
 	prefix: "hobo-saga-authorization-mutants-",
-	source: "packages/economics/broker",
+	source: "packages/internal/economics/broker",
 	scratchName: "broker",
 	config: fileURLToPath(new URL("../models/vitest.config.mts", import.meta.url)),
 	assertion: true,

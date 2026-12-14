@@ -114,7 +114,7 @@ describe("worker-owned deps image ensure", () => {
 	it("defaults the deps root from the daemon module instead of its service cwd", () => {
 		expect(
 			defaultDepsRoot(
-				"file:///srv/HoBo/packages/providers/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
+				"file:///srv/HoBo/packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
 			),
 		).toBe("/srv/HoBo");
 	});
@@ -216,7 +216,7 @@ describe("worker-owned deps image ensure", () => {
 				"-n",
 				"7",
 				"bash",
-				"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
+				"packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 				"--no-promote",
 			],
 			env: { HOBO_CI_DEPS_BUILD_MEMORY_MB: "4096" },

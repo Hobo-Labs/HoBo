@@ -3,7 +3,7 @@
 HoBo CI is a sibling SDK family in the HoBo monorepo:
 
 The product CLI exposes repository setup and run commands through `hobo ci`;
-see [CLI setup and Vercel command parity](../../../apps/cli/CI.md). This package and the
+see [CLI setup and Vercel command parity](../../../../apps/cli/CI.md). This package and the
 Actions client package include public package metadata and MIT licenses so the
 published CLI can resolve its CI dependencies. No registry publication follows
 from changing that metadata.
@@ -12,7 +12,7 @@ from changing that metadata.
 | --- | --- |
 | `@hobo/ci-core` | Portable pipelines, allocation routing and durable budget reservations |
 | [`@hobo/ci-gh-actions`](../../providers/ci/gh-actions/README.md) | The relay (one core, with its Node service host for `hobo ci serve` and the container image), tenant API, repository installer and JIT-runner host |
-| [`@hobo/relay`](../../../apps/relay/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
+| [`@hobo/relay`](../../../../apps/relay/README.md) | The Vercel host of that same relay, and local execution of Vercel CI-tagged Turbo checks |
 | [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md) | Native Dagger CI checks on local/self-hosted engines and portable SDK adapter |
 | [`@hobo/ci-cf`](../../providers/ci/cf/README.md) | Implemented native Cloudflare CI adapter |
 | [`@hobo/ci-ado`](../../providers/ci/ado/README.md) | Local command checks and self-hosted Azure Pipelines configuration |
@@ -112,7 +112,7 @@ satisfies it directly; the hosted relay's
 [cache store](../../providers/ci/gh-actions/README.md#relay-cache-store) through
 `observer()`.
 
-The shared store contract (`packages/providers/ci/gh-actions/test/ci-store-contract.test.ts`)
+The shared store contract (`packages/internal/providers/ci/gh-actions/test/ci-store-contract.test.ts`)
 holds the store to this behaviour: exact pages and a cursor that stands still
 while a neighbour journals. It reads the plan of both event reads and drops
 the index to show the read fails without it.
@@ -325,8 +325,8 @@ SQLite actor and `SqliteCiStore`:
   it, and Broker budget-policy accounts are unsupported there.
 
 Validation: `pnpm --filter @hobo/ci-core build`, `pnpm --filter @hobo/ci-core test`,
-`pnpm codegen --filter packages/ci/core`, and
-`pnpm codegen:check --filter packages/ci/core`.
+`pnpm codegen --filter packages/internal/ci/core`, and
+`pnpm codegen:check --filter packages/internal/ci/core`.
 
 
 ## Local development machines
@@ -583,7 +583,7 @@ journal parses into those types first.
 A re-run is only ever called likely to pass for a runner or network failure.
 A failed test with a timing hint is `flaky` with the outlook left `unknown`.
 `hobo ci signals` and `hobo ci diagnose` print these reports from GitHub's
-own run history ([CLI](../../../apps/cli/CI.md#signals-and-diagnosis)).
+own run history ([CLI](../../../../apps/cli/CI.md#signals-and-diagnosis)).
 
 Insight timestamps are epoch milliseconds. Wait and run durations are absent
 when their required timestamps are missing and are clamped at zero when clocks
@@ -673,7 +673,7 @@ const policy = defineCiPolicy({
 }, githubCiProviders);
 ```
 
-Configured runner pools in [`.hobo/ci.json`](../../../.hobo/ci.json) participate only when policy, capacity and financial admission permit them. Paid or unclassified pool capacity requires a verified, scoped funding claim; public hosted capacity is admitted only when its public repository identity is verified. The queue and pool rules are described in [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
+Configured runner pools in [`.hobo/ci.json`](../../../../.hobo/ci.json) participate only when policy, capacity and financial admission permit them. Paid or unclassified pool capacity requires a verified, scoped funding claim; public hosted capacity is admitted only when its public repository identity is verified. The queue and pool rules are described in [RUNNER-QUEUE.md](./RUNNER-QUEUE.md).
 
 The second argument registers the adapters this Station accepts. Pass the same provider registry to the configuration parser, router and lease store; unregistered kinds fail validation.
 
@@ -776,7 +776,7 @@ sha256 before it records Freight (I15).
 
 On GitHub Actions the outputs are files. After a green push to `main`, the
 **Main full gate (finish)** job packs the SDK and the CLI and runs
-`node packages/ci/core/dist/freight-cli.js --out <dir> --deliverable sdk=<tgz>
+`node packages/internal/ci/core/dist/freight-cli.js --out <dir> --deliverable sdk=<tgz>
 --deliverable cli=<tgz> ...` (`src/freight-cli.ts`), then uploads `<dir>` as
 the `hobo-freight-<sha>` run artifact. `<dir>/ci-result.json` is the passing
 `ci.PipelineResultObserved` lease shape (`ciFreightResult`). The job uses no
@@ -788,19 +788,19 @@ source reads the `@hobo/ci-core` store.
 
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
 
-Production workflows live under [`.github/workflows/hobo-ci.yml`](../../../.github/workflows/hobo-ci.yml)
-and [`.github/workflows/examples-e2e.yml`](../../../.github/workflows/examples-e2e.yml).
+Production workflows live under [`.github/workflows/hobo-ci.yml`](../../../../.github/workflows/hobo-ci.yml)
+and [`.github/workflows/examples-e2e.yml`](../../../../.github/workflows/examples-e2e.yml).
 They run on self-hosted **`hobo`** JIT runners and declare `merge_group` for
 GitHub's native merge queue on `main`. Optional local signoff (`gh-signoff`,
 Basecamp) does not replace the authoritative CI gate. Third-party actions pin
-full commit SHAs (catalog: [`.github/action-pins.env`](../../../.github/action-pins.env);
+full commit SHAs (catalog: [`.github/action-pins.env`](../../../../.github/action-pins.env);
 enforced by `pnpm run actions:lint`).
 Changes to the relay host template or bootstrap account for its embedded
 `relay-assets.ts` output only; unrelated generated files still need their own
 source or generator change.
 Every action a workflow or in-repo composite action runs, direct or
 transitive, is also locked in
-[`.github/workflows/actions.lock`](../../../.github/workflows/actions.lock) by
+[`.github/workflows/actions.lock`](../../../../.github/workflows/actions.lock) by
 `gh actions-lock` (`gh extension install github/gh-actions-lock`). Same-repo
 actions use the self-repository `uses: $/.github/actions/<name>` form (runner
 2.336.0+), so the lockfile covers what they call; `actions:lint` accepts
@@ -809,10 +809,10 @@ entries by the same SHA with the release tag recorded as `ref`, so a run is
 pinned whether or not lockfile enforcement is on. The `actions-lock` workflow
 runs `gh actions-lock --verify` on every pull request and merge group, as a
 required status check on `main`; when it fails it uploads
-the patch the tool would write as the `actions-lock-patch` artifact. [`.github/CODEOWNERS`](../../../.github/CODEOWNERS) assigns the lockfile
+the patch the tool would write as the `actions-lock-patch` artifact. [`.github/CODEOWNERS`](../../../../.github/CODEOWNERS) assigns the lockfile
 an owner, so its changes need code-owner review when the `main` ruleset
 requires it. Dependabot
-([`.github/dependabot.yml`](../../../.github/dependabot.yml)) proposes npm, Actions
+([`.github/dependabot.yml`](../../../../.github/dependabot.yml)) proposes npm, Actions
 and Docker version updates only after a 7-day cooldown and regenerates the
 lockfile with each Actions bump. The state-machine verification job in
 `hobo-ci.yml` and the pricing model checks in `pricing-ci.yml` install Temurin
@@ -828,7 +828,7 @@ One-time org transfer steps:
 
 1. Re-register self-hosted **`hobo`** runners against **Hobo-Labs/HoBo** (runners tied to the old personal repo do not follow a transfer).
 2. Enable the merge queue on `main` branch protection and require the HoBo CI check names. **Main full gate** runs after merge (push to `main`), not on `merge_group`; to make it a required queue check, add `merge_group` back to its `if:` first, or the queue waits for a check that never reports.
-3. The workflows read `TURBO_TEAM` and `TURBO_TOKEN` (Vercel remote cache; fork PRs write read-only remotely) from a repository variable and secret when present. Agents never create them ([AGENTS.md](../../../AGENTS.md#repository-rules-for-every-agent)); without them each runner keeps its local Turbo cache.
+3. The workflows read `TURBO_TEAM` and `TURBO_TOKEN` (Vercel remote cache; fork PRs write read-only remotely) from a repository variable and secret when present. Agents never create them ([AGENTS.md](../../../../AGENTS.md#repository-rules-for-every-agent)); without them each runner keeps its local Turbo cache.
 
 If CI runs stay **`queued`** with no runner name, see **[RUNNER-QUEUE.md](./RUNNER-QUEUE.md)** (relay webhook, isolated onboarding, Sandbox host, JIT label contract).
 
@@ -838,7 +838,7 @@ Probe the production relay (default `https://hobo-ci.vercel.app`):
 node scripts/ci/verify-relay-dispatch.mts
 ```
 
-Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
+Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
 
 `#Offer` guards every `backend` comparison behind `backend != _|_`: CUE 0.14 rejects references to an absent optional field, so unguarded `if backend == …` clauses broke `cue vet` for offers without a backend.
 
@@ -848,7 +848,7 @@ The configuration parser rejects duplicate provider-account offers; this
 check also protects direct calls to the public router with unvalidated data.
 An unknown observation time cannot prove that completed local usage was
 included, so that usage remains counted. See the
-[CI budget verification skill](../../../.agents/skills/verify-ci-budget-routing/SKILL.md)
+[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/SKILL.md)
 for the model, generated tests, and assumptions.
 The skill also runs weakened models, a weakened proof, and broken scratch
 implementations, then restores and reruns the generated routing properties.
@@ -866,7 +866,7 @@ stateDiagram-v2
   ReadObservations --> Refused: highest exposure exceeds budget
 ```
 
-The [CI budget-window verification skill](../../../.agents/skills/verify-ci-budget-window/SKILL.md)
+The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/SKILL.md)
 models the post-claim time check. This projection hides 13 same-label steps
 from 24 modeled steps.
 
@@ -976,7 +976,7 @@ safe to repeat, and `--json` gives the result and the machine event as data.
 
 A runner order's two limits and its provider-health rule need measurements
 from outside the walk (ADR-0183,
-[`docs/ci/runner-order.md`](../../../docs/ci/runner-order.md)).
+[`docs/ci/runner-order.md`](../../../../docs/ci/runner-order.md)).
 These readers supply them. Each answers "unmeasured" rather than throwing when
 it cannot read, so a missing measurement never blocks a step.
 

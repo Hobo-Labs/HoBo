@@ -59,6 +59,6 @@ Generated TypeScript lives in `../src/_generated/fleet_pb.ts`. Run scoped
 generation and the drift and fixture check from the monorepo root:
 
 ```sh
-pnpm codegen --filter packages/fleet/core
-pnpm codegen:check --filter packages/fleet/core
+pnpm codegen --filter packages/internal/fleet/core
+pnpm codegen:check --filter packages/internal/fleet/core
 ```

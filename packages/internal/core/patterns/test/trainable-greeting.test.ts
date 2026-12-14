@@ -44,7 +44,7 @@ it("renders a working trainable greeting with a concrete baseline", () => {
 		writeFileSync(join(root, "package.json"), '{"type":"module"}\n');
 		const source = join(root, "api.ts");
 		writeFileSync(source, file.contents);
-		execFileSync(resolve(packageRoot, "../../../node_modules/.bin/tsc"), [
+		execFileSync(resolve(packageRoot, "../../../../node_modules/.bin/tsc"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",

@@ -9,7 +9,7 @@ import {
 	type OwnerChannel,
 	type OwnerJobs,
 } from "@hobo/ci";
-import { createTrustedVault, type TrustedVault } from "@hobo/core";
+import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import {
 	createSecretCaptureApp,
 	linkField,

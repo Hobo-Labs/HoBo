@@ -30,7 +30,7 @@ cannot load vitest.
 
 ## O2 integration
 
-`pnpm exec vitest run packages/fleet/authority/acceptance/enroll-and-run.integration.test.ts`.
+`pnpm exec vitest run packages/internal/fleet/authority/acceptance/enroll-and-run.integration.test.ts`.
 It needs `nats-server` (`HOBO_FLEET_NATS_SERVER_BIN` or on PATH), `openssl`,
 and a host where the `S1` self-test passes (D58: the agent provisions gVisor
 `runsc` into `HOBO_FLEET_SANDBOX_CACHE`, default `/var/lib/hobo-fleet` as

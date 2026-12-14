@@ -13,9 +13,9 @@ description: Verify time-window freshness and budget validation for status-page 
 
 ## Covered code and checks
 
-- `packages/observability/status-page/src/model.ts` validates `freshnessBudgetMs`, derives signal age from `evaluatedAt` and `lastSignalAt`, and applies incident and maintenance overlays. `packages/observability/status-page/data-models/status_page.cue` declares a nonnegative integer freshness budget.
-- `packages/observability/status-page/src/projection.ts` supplies the measurements used by the real-code freshness checks.
-- `packages/observability/status-page/test/freshness-window.test.ts` checks future, exact start, exact end and expired boundaries; malformed budgets; and 300 deterministic clock-offset and budget pairs from seed `0x7b10cafe`. Existing model tests exercise stale signals and incident overlays.
+- `packages/internal/observability/status-page/src/model.ts` validates `freshnessBudgetMs`, derives signal age from `evaluatedAt` and `lastSignalAt`, and applies incident and maintenance overlays. `packages/internal/observability/status-page/data-models/status_page.cue` declares a nonnegative integer freshness budget.
+- `packages/internal/observability/status-page/src/projection.ts` supplies the measurements used by the real-code freshness checks.
+- `packages/internal/observability/status-page/test/freshness-window.test.ts` checks future, exact start, exact end and expired boundaries; malformed budgets; and 300 deterministic clock-offset and budget pairs from seed `0x7b10cafe`. Existing model tests exercise stale signals and incident overlays.
 
 The related [signal-order skill](../verify-status-page-signal-order/SKILL.md) checks SLO measurement ordering and label validation.
 

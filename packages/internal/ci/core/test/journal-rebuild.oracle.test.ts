@@ -36,7 +36,7 @@ oracleProperty({
 		statement:
 			"A complete journal restores the current funding revision, price expiry, host hold, outstanding queue, and terminal assignment state. An invalid funding envelope aborts the whole rebuild and preserves the incoming projection. Rebuilding never adds journal facts.",
 		authority:
-			"packages/ci/README.md, Lease stores and Apply routing and budgets; packages/ci-gh-actions/README.md, rate reattestation",
+			"packages/internal/ci/README.md, Lease stores and Apply routing and budgets; packages/ci-gh-actions/README.md, rate reattestation",
 		limits:
 			"One private SQLite partition with a funded workflow job, a second queued job and a renewed Sandbox price. Valid stale rows are used to distinguish actual reconstruction from reading previously correct materializations.",
 	},

@@ -4,7 +4,7 @@ import {
 	type Enrolled,
 	type FleetWorld,
 	type Signer,
-} from "../../../../packages/fleet/authority/acceptance/index.js";
+} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
 
 setDefaultTimeout(60_000);
 

@@ -51,8 +51,8 @@ with its reason.
   Pinned by `contracts/pacts/github-oidc-subject.pact.json`.
 
 The CLI is `hobo ci secret-store plan|provision` in `@hobo/cli`
-([CI.md](../../../apps/cli/CI.md#choose-the-relays-secret-store-hobo-ci-secret-store));
-agents drive it through the [`hobo-deploy`](../../../.claude/skills/hobo-deploy/SKILL.md)
+([CI.md](../../../../apps/cli/CI.md#choose-the-relays-secret-store-hobo-ci-secret-store));
+agents drive it through the [`hobo-deploy`](../../../../.claude/skills/hobo-deploy/SKILL.md)
 skill.
 
 ## Bearer material

@@ -36,7 +36,7 @@ const BOX_SLOTS = 3;
 
 const PAGES = join(
 	dirname(fileURLToPath(import.meta.url)),
-	"../../../../apps/site/src/pages",
+	"../../../../../apps/site/src/pages",
 );
 
 function policy(limitMicros: number): BudgetPolicy {
@@ -393,7 +393,7 @@ export function renderRunnerRoutingDocs() {
 }
 
 const NOTICE =
-	"<!-- Generated from the runner routing code by packages/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->";
+	"<!-- Generated from the runner routing code by packages/internal/ci/core/scripts/runner-routing-docs.ts. Do not edit by hand. -->";
 
 const KEEP_NOTICE: ReadonlySet<string> = new Set([
 	"reference/errors.md",

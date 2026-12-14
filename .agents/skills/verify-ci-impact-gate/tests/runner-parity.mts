@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { SELF_UPDATE_PATHS } from "../../../../packages/providers/ci/gh-actions/src/isolated-worker/self-update.ts";
+import { SELF_UPDATE_PATHS } from "../../../../packages/internal/providers/ci/gh-actions/src/isolated-worker/self-update.ts";
 import { renderTestWorkspaceDeps } from "../../../../scripts/checks/test-workspace-deps.mts";
 import { mainGateScope } from "../../../../scripts/ci/affected-lanes.mts";
 import { planCommands } from "../../../../scripts/ci/dependent-tests.mts";
@@ -28,13 +28,13 @@ function sameInstance(name: string, owners: string[]) {
 	);
 }
 sameInstance("alchemy", [
-	"packages/providers/iac/alchemy-contracts",
-	"packages/providers/cloud/aws-yard",
-	"packages/providers/cloud/cloudflare-yard",
+	"packages/internal/providers/iac/alchemy-contracts",
+	"packages/internal/providers/cloud/aws-yard",
+	"packages/internal/providers/cloud/cloudflare-yard",
 ]);
 sameInstance("rivetkit", [
 	"tools/rivet-composition",
-	"packages/providers/iac/alchemy-rivet",
+	"packages/internal/providers/iac/alchemy-rivet",
 ]);
 
 const packages = packageDirsByName();
@@ -79,7 +79,7 @@ for (const filename of [
 	assert.equal(external("core/kernel"), true);
 }
 
-const runner = "packages/providers/ci/gh-actions/deploy/ci-runner";
+const runner = "packages/internal/providers/ci/gh-actions/deploy/ci-runner";
 const tar = read(join(runner, "build.sh")).match(
 	/tar -C "\$\{root\}" -cf - ([^\\\n]+)/u,
 );

@@ -19,7 +19,7 @@ import {
 	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
-import { createTrustedVault } from "@hobo/core";
+import { createTrustedVault } from "@hobo-labs/core";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";

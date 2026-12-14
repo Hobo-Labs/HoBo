@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	publishRunnerImageReleaseTag,
 	runnerImageReleaseTag,
-} from "../../../../../scripts/ci/push-ci-runner-image-ghcr.mts";
+} from "../../../../../../scripts/ci/push-ci-runner-image-ghcr.mts";
 import { RUNNER_IMAGE_RELEASE_TAG_PATTERN } from "../src/runner-fleet-delivery.js";
 
 const release = new RegExp(RUNNER_IMAGE_RELEASE_TAG_PATTERN, "u");

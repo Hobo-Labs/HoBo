@@ -2,12 +2,6 @@ syntax = "proto3";
 
 package hobo.provider.vercel_blob;
 
-// The Vercel Blob binding of the ephemeral-state port. The port's own records
-// (entries, leases, ring windows) are hobo.core.v1 in
-// packages/core/data-models/ephemeral_state.proto; these are what is specific
-// to keeping them as one private blob per key and to metering that against
-// Vercel Blob's billable operation classes.
-
 // The body of one key's blob, written as protobuf JSON. The version token a
 // caller sees is "<incarnation>:<revision>"; the blob's ETag is what a
 // conditional write (ifMatch) is bound to.

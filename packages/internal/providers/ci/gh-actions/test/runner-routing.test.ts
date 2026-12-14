@@ -17,7 +17,7 @@ const fixtures = (kind: "valid" | "invalid") =>
 		.filter((name) => name.startsWith("runner-routing"))
 		.sort();
 const committed = readFileSync(
-	new URL("../../../../../.hobo/ci.json", import.meta.url),
+	new URL("../../../../../../.hobo/ci.json", import.meta.url),
 	"utf8",
 );
 

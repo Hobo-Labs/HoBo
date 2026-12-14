@@ -158,7 +158,7 @@ oracleProperty({
 		statement:
 			"Foreign runner custody withdraws queued demand and cancels only this attempt's active isolated host. A retained runner, another assignment, and a stale configuration keep their original holdings. Replaying a withdrawal is idempotent.",
 		authority:
-			"packages/ci/README.md, Lease stores; packages/ci-gh-actions/src/hosted-relay.ts, yieldForeignRunnerCustody",
+			"packages/internal/ci/README.md, Lease stores; packages/ci-gh-actions/src/hosted-relay.ts, yieldForeignRunnerCustody",
 		limits:
 			"One recovered host or a queued demand in the SQLite partition. Withdrawal changes local custody; a parent release requires separate evidence.",
 	},
@@ -358,7 +358,7 @@ oracleProperty({
 		statement:
 			"Verified runner observations attribute the actual job without moving the host's costs. Pickup cancels only untouched duplicates for the same account, repository, job and attempt. A terminal Sandbox can supply late job evidence after confirmed cleanup. A delayed pickup never reopens completed demand.",
 		authority:
-			"packages/ci/README.md, Lease stores; packages/ci/test/configuration-store.test.ts, late Sandbox events",
+			"packages/internal/ci/README.md, Lease stores; packages/internal/ci/test/configuration-store.test.ts, late Sandbox events",
 		limits:
 			"Two recovered runner leases with one observation and a journal rebuild. A separate property verifies assignment version fences.",
 	},
@@ -504,7 +504,7 @@ oracleProperty({
 		statement:
 			"Every in-progress receipt renews the assignment version. A competing runner cannot take custody. Clearing requires the terminal owner, the exact job attempt and the latest version. Clearing and completion durably remove the marker once.",
 		authority:
-			"packages/ci/README.md, Lease stores; packages/ci-gh-actions/src/hosted-relay.ts, verified reassignment",
+			"packages/internal/ci/README.md, Lease stores; packages/ci-gh-actions/src/hosted-relay.ts, verified reassignment",
 		limits:
 			"Two local runner holds and two GitHub observations followed by rebuild and clear.",
 	},
@@ -650,7 +650,7 @@ oracleProperty({
 		statement:
 			"Only the original workflow job, run, attempt, repository and installation can replace a cancelled hold. An unassigned reservation can be cancelled. Isolated abort also accepts a recoverable Sandbox or box host. Successful requeue preserves the original deadline and occurs once.",
 		authority:
-			"packages/ci/README.md, Lease stores; packages/ci-gh-actions/src/hosted-relay.ts, queuedDemand; packages/ci-gh-actions/src/isolated-worker/lease-reconciler.ts, requeueJob",
+			"packages/internal/ci/README.md, Lease stores; packages/ci-gh-actions/src/hosted-relay.ts, queuedDemand; packages/ci-gh-actions/src/isolated-worker/lease-reconciler.ts, requeueJob",
 		limits:
 			"One recovered workflow hold with no parent release evidence. Separate native-pipeline and parent-ledger histories exercise shared funding.",
 	},

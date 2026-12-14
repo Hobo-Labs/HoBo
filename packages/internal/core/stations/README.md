@@ -72,7 +72,7 @@ const manifest = matchStationCapabilities({
 });
 ```
 Missing Station fails closed — run `hobo station init`. See
-[`examples/self-host-station`](../../../examples/self-host-station/README.md).
+[`examples/self-host-station`](../../../../examples/self-host-station/README.md).
 
 ## Station capability coverage (ADR-0157)
 

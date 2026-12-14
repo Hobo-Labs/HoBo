@@ -30,7 +30,7 @@ describe("TypeScript app codegen executes the compiler-inferred app contract: am
 			await mkdir(join(root, "node_modules/@types"), { recursive: true });
 			await symlink(
 				fileURLToPath(
-					new URL("../../../../node_modules/@types/node", import.meta.url),
+					new URL("../../../../../node_modules/@types/node", import.meta.url),
 				),
 				join(root, "node_modules/@types/node"),
 				"dir",

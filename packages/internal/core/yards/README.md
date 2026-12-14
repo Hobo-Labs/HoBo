@@ -15,13 +15,13 @@ import { primary, overflow } from "./deployment-targets.js";
 export default defineStation("checkout", { yards: [primary, overflow] });
 ```
 
-The fluent API accepts the same configured objects with `buildStation("checkout", station => station.yard(primary).yard(overflow))`. The runnable checkout Station imports two Yards, deploys the same Bindle to both and routes requests under a monthly budget. [Checkout Station](../../../examples/try-site/checkout.station.ts)
+The fluent API accepts the same configured objects with `buildStation("checkout", station => station.yard(primary).yard(overflow))`. The runnable checkout Station imports two Yards, deploys the same Bindle to both and routes requests under a monthly budget. [Checkout Station](../../../../examples/try-site/checkout.station.ts)
 
 ## Supply a custom Yard
 
 In your provider module, import `configureYard` from `@hobo-labs/platform-sdk/provisioning/alchemy/yard` (`@hobo/iac-alchemy/yard` in the workspace). Call it with `{ name, properties, mappings, providers }`. Each mapping’s `build` returns an Effect that declares the primary Alchemy resource, the resources it owns and the dependencies it binds. The `providers` factory supplies the Alchemy Layer that implements those resources. TypeScript checks that the Layer includes each provider service required by the mapping Effects. The returned Yard keeps the concrete types of both.
 
-The team-provider example implements an SDK Resource with `Provider.succeed`, maps the Bindle’s API primitive to that Resource and exports a configured Yard. [Team provider implementation](../../../examples/try-site/test/fixtures/team-yard.ts)
+The team-provider example implements an SDK Resource with `Provider.succeed`, maps the Bindle’s API primitive to that Resource and exports a configured Yard. [Team provider implementation](../../../../examples/try-site/test/fixtures/team-yard.ts)
 
 ## Describe provider inventory
 

@@ -32,10 +32,10 @@ import {
 	runnerHostReferenceParameter,
 } from "../src/runner-fleet-delivery.js";
 
-const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const root = join(import.meta.dirname, "..", "..", "..", "..", "..", "..");
 const deployDir = join(
 	root,
-	"packages/providers/ci/gh-actions/deploy/runner-fleet",
+	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet",
 );
 
 const HOSTS = [
@@ -63,7 +63,7 @@ function readProto(): Readonly<{
 	enums: Map<string, Set<string>>;
 }> {
 	const text = readFileSync(
-		join(root, "packages/cd/core/data-models/cd.proto"),
+		join(root, "packages/internal/cd/core/data-models/cd.proto"),
 		"utf8",
 	);
 	const messages = new Map<string, Map<string, ProtoField>>();
@@ -226,7 +226,7 @@ describe("the delivery module for the runner fleet", () => {
 			{
 				name: RUNNER_FLEET_CAMP_SET,
 				selector: { labels: { "hobo.ci/runner-fleet": "true" } },
-				definedBy: "packages/providers/ci/gh-actions/deploy/runner-fleet",
+				definedBy: "packages/internal/providers/ci/gh-actions/deploy/runner-fleet",
 			},
 		]);
 		expect(RUNNER_FLEET_BINDLE).toBe("hobo-ci-runner-fleet");

@@ -753,9 +753,9 @@ function okJsonWithUrls(
 }
 
 const testedBase = "c".repeat(40);
-const LIB = "packages/core/fixture-lib";
-const APP = "packages/ui/fixture-app";
-const OTHER = "packages/data/fixture-other";
+const LIB = "packages/internal/core/fixture-lib";
+const APP = "packages/internal/ui/fixture-app";
+const OTHER = "packages/internal/data/fixture-other";
 
 const fixtureGraph = (): WorkspaceGraph => {
 	const dependencies = new Map<string, readonly string[]>([

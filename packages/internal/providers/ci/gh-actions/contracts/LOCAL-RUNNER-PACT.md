@@ -27,7 +27,7 @@ and `PACT_BROKER_BASE_URL` together when changing the local port. To stop this
 development broker without discarding history, use:
 
 ```sh
-docker compose --project-name hobo-ci-pact -f packages/providers/ci/gh-actions/contracts/compose.pact.yml down
+docker compose --project-name hobo-ci-pact -f packages/internal/providers/ci/gh-actions/contracts/compose.pact.yml down
 ```
 
 An existing shared broker that accepts unauthenticated reads and writes can

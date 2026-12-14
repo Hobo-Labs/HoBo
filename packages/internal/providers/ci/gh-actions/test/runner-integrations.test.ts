@@ -93,7 +93,7 @@ describe("runner integrations", () => {
 
 	it("the repository config declares integrations and still parses", () => {
 		const json = readFileSync(
-			new URL("../../../../../.hobo/ci.json", import.meta.url),
+			new URL("../../../../../../.hobo/ci.json", import.meta.url),
 			"utf8",
 		);
 		expect(

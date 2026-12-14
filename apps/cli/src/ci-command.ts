@@ -24,10 +24,10 @@ import {
 	CiRelayClientError,
 	createCiRelayClient,
 } from "@hobo/ci-gh-actions/client";
-import type { KubernetesTlsMaterial } from "@hobo/cloud-kubernetes";
+import type { KubernetesTlsMaterial } from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
-import type { HttpTransport, TrustedVault } from "@hobo/core";
+import type { HttpTransport, TrustedVault } from "@hobo-labs/core";
 import type { Outcome } from "@hobo/fleet-core";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
 import type { AgentVaultRouter } from "./agent-vault-broker.js";

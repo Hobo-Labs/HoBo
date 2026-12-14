@@ -13,8 +13,8 @@ describe("Azure Pipelines YAML consumer contract", () => {
 		const expected = interaction.response[0]?.contents;
 		if (!expected) throw new Error("missing Pact response");
 		const { pipeline } = await loadAdoProject(
-			resolve(import.meta.dirname, "../../../../.."),
-			"packages/providers/ci/ado/examples/ci.json",
+			resolve(import.meta.dirname, "../../../../../.."),
+			"packages/internal/providers/ci/ado/examples/ci.json",
 		);
 		const project = parseAdoProject(
 			JSON.stringify(interaction.request.contents),
@@ -23,7 +23,7 @@ describe("Azure Pipelines YAML consumer contract", () => {
 			renderAzurePipeline(
 				project,
 				pipeline,
-				"packages/providers/ci/ado/examples/ci.json",
+				"packages/internal/providers/ci/ado/examples/ci.json",
 			),
 		);
 		for (const job of yaml.jobs) expect(job.pool).toEqual(expected.pool);

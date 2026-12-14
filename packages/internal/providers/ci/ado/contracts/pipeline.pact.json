@@ -16,7 +16,7 @@
           "demands": [
             "Agent.OS -equals Linux"
           ],
-          "pipelinePath": "packages/providers/ci/ado/examples/pipeline.json",
+          "pipelinePath": "packages/internal/providers/ci/ado/examples/pipeline.json",
           "artifactPrefix": "hobo"
         }
       },
@@ -49,7 +49,7 @@
           "demands": [
             "Agent.OS -equals Linux"
           ],
-          "pipelinePath": "packages/providers/ci/ado/examples/pipeline.json",
+          "pipelinePath": "packages/internal/providers/ci/ado/examples/pipeline.json",
           "artifactPrefix": "hobo"
         }
       },

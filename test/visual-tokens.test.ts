@@ -27,7 +27,7 @@ const site = {
 };
 const connect = {
 	path: "connect.css",
-	css: readFileSync("packages/ui/connect/src/client/styles.css", "utf8"),
+	css: readFileSync("packages/internal/ui/connect/src/client/styles.css", "utf8"),
 };
 
 function fixtureRoot(): string {
@@ -46,9 +46,9 @@ test("repository discovery checks the real site and every registered UI palette"
 		listWebUiProjects().map((project) => project.rel),
 		[
 			"apps/site",
-			"packages/core/mcp",
-			"packages/observability/status-page",
-			"packages/ui/connect",
+			"apps/mcp",
+			"packages/internal/observability/status-page",
+			"packages/internal/ui/connect",
 		],
 	);
 	assert.deepEqual(checkRepositoryVisualTokens(), []);
@@ -275,15 +275,15 @@ test("the relevant check selects source-based visual validation for UI changes",
 		"scripts/checks/visual-tokens.mts",
 		"scripts/checks/visual-token-contract.json",
 		"test/visual-tokens.test.ts",
-		"packages/ui/connect/src/client/styles.css",
-		"packages/ui/connect/test/connect-ui-design-lint.test.ts",
-		"packages/core/mcp/src/secret-capture/html.ts",
-		"packages/core/mcp/test/secret-capture-design-lint.test.ts",
-		"packages/observability/status-page/src/tokens.ts",
-		"packages/observability/status-page/test/status-page-design-lint.test.ts",
-		"packages/ui/connect/package.json",
-		"packages/core/mcp/package.json",
-		"packages/runtime/local/package.json",
+		"packages/internal/ui/connect/src/client/styles.css",
+		"packages/internal/ui/connect/test/connect-ui-design-lint.test.ts",
+		"apps/mcp/src/secret-capture/html.ts",
+		"apps/mcp/test/secret-capture-design-lint.test.ts",
+		"packages/internal/observability/status-page/src/tokens.ts",
+		"packages/internal/observability/status-page/test/status-page-design-lint.test.ts",
+		"packages/internal/ui/connect/package.json",
+		"apps/mcp/package.json",
+		"packages/internal/runtime/local/package.json",
 		"examples/custom-ui/package.json",
 		"apps/web/package.json",
 		"turbo.json",
@@ -296,7 +296,7 @@ test("the relevant check selects source-based visual validation for UI changes",
 			file,
 		);
 	assert.ok(
-		!checksFor("packages/core/kernel/src/index.ts").some(
+		!checksFor("packages/internal/core/kernel/src/index.ts").some(
 			(check) => check.args.join(" ") === "run design:lint",
 		),
 	);

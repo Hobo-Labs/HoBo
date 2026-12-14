@@ -16,7 +16,7 @@ import {
 import { cueBinary } from "./helpers/cue-binary.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = join(here, "..", "..", "..", "..", "..");
+const repoRoot = join(here, "..", "..", "..", "..", "..", "..");
 const dataModels = join(here, "..", "data-models");
 const cueBin = cueBinary(process.env);
 
@@ -166,7 +166,7 @@ describe("BetterAuthBundlePlanRecord CUE", () => {
 					[
 						join(
 							repoRoot,
-							"packages/providers/identity/better-auth-contract/data-models",
+							"packages/internal/providers/identity/better-auth-contract/data-models",
 						),
 						"auth_adapter_contract.cue",
 						"#BetterAuthConfigRecord",
@@ -269,7 +269,7 @@ describe("BetterAuthBundlePlanRecord CUE", () => {
 					[
 						join(
 							repoRoot,
-							"packages/providers/identity/better-auth-contract/data-models",
+							"packages/internal/providers/identity/better-auth-contract/data-models",
 						),
 						"auth_adapter_contract.cue",
 						"#BetterAuthConfigRecord",

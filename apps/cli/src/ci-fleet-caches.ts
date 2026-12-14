@@ -27,13 +27,13 @@ import {
 	KubernetesProviderError,
 	type KubernetesTlsMaterial,
 	parseKubeconfig,
-} from "@hobo/cloud-kubernetes";
+} from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { CommandResult } from "@hobo/commands";
 import {
 	type HttpTransport,
 	type JsonValue,
 	TransportGuardError,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import { ZodError, z } from "zod";
 
 import {

@@ -3,7 +3,7 @@
 The Registry catalog service. The catalog engine —
 provider registration/approval facts, the event-backed planner registry fold,
 and the `registry-catalog` projection — already lives in `@hobo/control-plane`
-(`packages/core/control-plane/src/registry/catalog.ts`); this package re-exposes that
+(`packages/internal/core/control-plane/src/registry/catalog.ts`); this package re-exposes that
 surface unduplicated and adds the missing thirds:
 
 - **Manifest ingest** — `ingestBundleManifest(raw)` parses an untrusted,

@@ -56,9 +56,9 @@ candidate. Two claims for the same profile are refused instead.
 ## Round-trip results
 
 The corpus is repository data, read at test time rather than invented:
-36 candidates expanded from `packages/manifest/profiles/test/selection.cases.jsonl`,
+36 candidates expanded from `packages/internal/manifest/profiles/test/selection.cases.jsonl`,
 plus the multi-element binding-profile sets and the claim vocabulary committed
-in `packages/manifest/recipes/test/golden/*.json`, plus the two real provider rows the
+in `packages/internal/manifest/recipes/test/golden/*.json`, plus the two real provider rows the
 PACT carries (`neon.claimable-postgres/v1` and
 `cloudflare.temporary-hyperdrive/v1`, transcribed from their provider
 packages — the widest row in the repository and the one that implements no
@@ -70,7 +70,7 @@ profile at all).
 - All 36 emitted records **vet clean** against the CUE schema:
   ```bash
   .tools/cue/v0.18.0/cue vet -d '#SelectionCandidateRecord' \
-    packages/manifest/request/data-models/selection_candidate.cue <record>.json
+    packages/internal/manifest/request/data-models/selection_candidate.cue <record>.json
   ```
 - Canonicalisation is **not the identity** on set-valued fields: a candidate
   authored as `["binding.postgresql/v1", "binding.neon-serverless/v1"]`

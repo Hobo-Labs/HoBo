@@ -3,8 +3,8 @@ services:
   relay:
     image: ${HOBO_CI_IMAGE:-hobo-ci-relay:local}
     build:
-      context: ../../../../..
-      dockerfile: packages/providers/ci/gh-actions/deploy/Dockerfile
+      context: ../../../../../..
+      dockerfile: packages/internal/providers/ci/gh-actions/deploy/Dockerfile
     user: "1000:1000"
     init: true
     restart: unless-stopped

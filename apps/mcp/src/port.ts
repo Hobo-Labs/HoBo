@@ -1,5 +1,5 @@
-import type { ProviderPort } from "@hobo/core";
-import { createPortDescriptor } from "@hobo/core";
+import type { ProviderPort } from "@hobo-labs/core";
+import { createPortDescriptor } from "@hobo-labs/core";
 
 // public-contract: stable exported contract literal
 export const MCP_CONTROL_SURFACE_INTERFACE = "hobo:mcp/control-surface";

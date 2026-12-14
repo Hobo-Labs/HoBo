@@ -57,8 +57,8 @@ async function loopback(sequence: readonly string[]) {
 		throw new Error("local Pact broker has no address");
 	const port = Object.getOwnPropertyDescriptor(address, "port")?.value;
 	const { project, pipeline } = await loadAdoProject(
-		new URL("../../../../..", import.meta.url).pathname,
-		"packages/providers/ci/ado/examples/ci.json",
+		new URL("../../../../../..", import.meta.url).pathname,
+		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	let connections = 0;
 	const transport: typeof fetch = async (input, init) => {

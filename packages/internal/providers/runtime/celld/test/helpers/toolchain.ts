@@ -9,7 +9,7 @@ const repoRoot = join(
 	"..",
 	"..",
 	"..",
-	"..",
+	"..", "..",
 );
 
 export const DEFAULT_CELLD_BIN = "/tmp/hobo-live/bin/celld";

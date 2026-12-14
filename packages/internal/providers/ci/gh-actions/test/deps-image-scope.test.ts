@@ -5,11 +5,11 @@ import { parse } from "yaml";
 import {
 	relayIf,
 	relayRunsOn,
-} from "../../../../../scripts/checks/lint-actions.ts";
-import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
-import { loadLanes } from "../../../../../scripts/ci/ci-lanes.mts";
+} from "../../../../../../scripts/checks/lint-actions.ts";
+import { evaluateExpression } from "../../../../../../scripts/ci/attested-jobs.mts";
+import { loadLanes } from "../../../../../../scripts/ci/ci-lanes.mts";
 
-const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const root = join(import.meta.dirname, "..", "..", "..", "..", "..", "..");
 const workflow = parse(
 	readFileSync(
 		join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
@@ -198,7 +198,7 @@ describe("CI deps image push scope", () => {
 			"github.event.workflow_run.head_sha",
 		);
 		expect(job.steps[1].run).toBe(
-			"bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
+			"bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 		);
 	});
 

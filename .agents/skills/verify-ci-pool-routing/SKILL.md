@@ -15,7 +15,7 @@ For a merge-group batch, the adapter subtracts claims from available slots and e
 
 ## Covered code
 
-- `packages/ci/core/src/pool-authorization.ts`: excludes paid and unclassified pools without a claim for the exact runner; an Oracle law and `paid-pool-requires-claim` test this boundary. The TLA models assume this filtering has already happened.
+- `packages/internal/ci/core/src/pool-authorization.ts`: excludes paid and unclassified pools without a claim for the exact runner; an Oracle law and `paid-pool-requires-claim` test this boundary. The TLA models assume this filtering has already happened.
 - `scripts/ci/pool-routing.mts` (`poolStanding`, `eligiblePools`, `ticketFor`, `ticketOwner`, `choosePool`, `drawFor`, `usableSlots`): the pure selection engine, deterministic given the draw.
 - `scripts/ci/route-runner.mts` (`selfHostedLadder`, `observeSelfHostedPools`, `decideAmongPools`, `divertSaturatedPrBatch`, `pickEqualCapacityPool`, the merge-group probe): the adapter that turns queue and runner-page reads into pool observations.
 - `scripts/ci/runner-routing.mts` (`poolHealth`, `takingJobs`, `runningJobs`, `trafficSample`): the observations the adapter feeds the engine.

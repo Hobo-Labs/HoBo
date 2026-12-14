@@ -15,9 +15,9 @@ const SHARDS = new Map<string, Shard>([
 		"1",
 		{
 			mutate: [
-				"packages/cd/core/src/fanout/schedule.ts",
-				"packages/cd/core/src/verification/evaluate.ts",
-				"packages/cd/core/src/freight/manifest.ts",
+				"packages/internal/cd/core/src/fanout/schedule.ts",
+				"packages/internal/cd/core/src/verification/evaluate.ts",
+				"packages/internal/cd/core/src/freight/manifest.ts",
 			],
 		},
 	],
@@ -25,10 +25,10 @@ const SHARDS = new Map<string, Shard>([
 		"2",
 		{
 			mutate: [
-				"packages/cd/core/src/placement/decide.ts",
-				"packages/cd/resolver-components/src/egress.ts",
-				"packages/cd/resolver-components/src/secrets.ts",
-				"packages/cd/resolver-components/src/manifest.ts",
+				"packages/internal/cd/core/src/placement/decide.ts",
+				"packages/internal/cd/resolver-components/src/egress.ts",
+				"packages/internal/cd/resolver-components/src/secrets.ts",
+				"packages/internal/cd/resolver-components/src/manifest.ts",
 			],
 		},
 	],
@@ -36,9 +36,9 @@ const SHARDS = new Map<string, Shard>([
 		"3",
 		{
 			mutate: [
-				"packages/cd/core/src/reconcile/transport.ts",
-				"packages/cd/core/src/fanout/classify.ts",
-				"packages/cd/core/src/verification/stats.ts",
+				"packages/internal/cd/core/src/reconcile/transport.ts",
+				"packages/internal/cd/core/src/fanout/classify.ts",
+				"packages/internal/cd/core/src/verification/stats.ts",
 			],
 		},
 	],

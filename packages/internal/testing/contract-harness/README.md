@@ -40,7 +40,7 @@ package-graph cycle with `@hobo/core`'s dev-time PACT usage of this harness).
 ## Commands
 
 ```bash
-pnpm exec turbo run build test --filter ./packages/testing/contract-harness
+pnpm exec turbo run build test --filter ./packages/internal/testing/contract-harness
 ```
 
 ## Data models

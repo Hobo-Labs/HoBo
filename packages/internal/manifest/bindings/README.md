@@ -119,7 +119,7 @@ most widely replicated surface in the system.
 ## HONEST SCOPE
 
 - This package is **pure records and parsers**. It resolves nothing. The
-  selection that produces a `BindingResolution` lives in `packages/core/control-plane`
+  selection that produces a `BindingResolution` lives in `packages/internal/core/control-plane`
   (`planner/profile-matching.ts`); this package owns only the shape of the
   answer and the facts that carry it, so the planner and the event log cannot
   drift apart.

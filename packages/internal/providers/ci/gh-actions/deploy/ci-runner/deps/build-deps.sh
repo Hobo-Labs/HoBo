@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../../../../../../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../../../../../../.." && pwd)"
 cd "$root"
 
 promote=1
@@ -203,7 +203,7 @@ if [[ "$base" != ghcr.io/* ]] && ! docker image inspect "$base" >/dev/null 2>&1;
     done <<< "$worker_tags"
   fi
   if [[ -z "$toolchain" ]]; then
-    echo "missing toolchain image hobo-ci-worker:${computed_toolchain} and no versioned tag on hobo-ci-worker:local; run packages/providers/ci/gh-actions/deploy/ci-runner/build.sh first" >&2
+    echo "missing toolchain image hobo-ci-worker:${computed_toolchain} and no versioned tag on hobo-ci-worker:local; run packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh first" >&2
     exit 1
   fi
   echo "Computed toolchain image hobo-ci-worker:${computed_toolchain} is missing; using ${toolchain} from hobo-ci-worker:local"
@@ -298,7 +298,7 @@ ensure_deps_build_headroom
   --build-arg "DEPS_KEY=${key}" \
   --build-arg "TOOLCHAIN_VERSION=${toolchain}" \
   --build-arg "SOURCE_DATE_EPOCH=${epoch}" \
-  -f packages/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile \
+  -f packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile \
   "${output_args[@]}" "$context"
 if [[ -n "$cache_exported_file" ]]; then
   printf 'exported\n' > "$cache_exported_file"

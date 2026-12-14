@@ -116,7 +116,7 @@ describe("decidePagesDeploy", () => {
 				`deploy: ${deployed}`,
 				ahead([
 					"apps/site/src/pages/index.astro",
-					"packages/ci/core/src/journal.ts",
+					"packages/internal/ci/core/src/journal.ts",
 				]),
 			),
 		});
@@ -139,7 +139,7 @@ describe("decidePagesDeploy", () => {
 	it.each([
 		"apps/site/src/pages/index.astro",
 		"docs/ci/performance.md",
-		"packages/core/kernel/src/index.ts",
+		"packages/internal/core/kernel/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
 		"apps/site/src/pages/index.astro",
 		"version.json",

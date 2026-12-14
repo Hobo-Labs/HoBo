@@ -80,7 +80,7 @@ oracleProperty({
 		statement:
 			"A new request has zero queue age. Requeue and replay preserve the age since the first reservation of that repository, job and attempt. The parent receives elapsed milliseconds until the exclusive deadline.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission; packages/ci/README.md, Apply routing and budgets",
+			"docs/design/shared-budget-policy.md, Admission; packages/internal/ci/README.md, Apply routing and budgets",
 		limits:
 			"SQLite workflow-job admission. One older reservation differs on exactly one job identity field. The parent records the CI queue-duration measurement and enforces its declared limit.",
 	},

@@ -35,10 +35,10 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
-		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"typecheck": "tsrs -p tsconfig.oracles.json",
-		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --package . --source src/hosting-custody.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
+		"test:oracles": "node --experimental-strip-types ../../../../scripts/ci/check-oracles.mts --package . --source src/hosting-custody.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
 	}
 }

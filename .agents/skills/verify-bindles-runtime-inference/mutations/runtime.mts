@@ -84,7 +84,7 @@ function mutate(
 
 await withScratchPackage(
 	"hobo-bindles-mutants-",
-	repoPath("packages/core/bindles"),
+	repoPath("packages/internal/core/bindles"),
 	"bindles",
 	async (scratch) => {
 		const bindlePath = path.join(scratch, "src/bindle.ts");

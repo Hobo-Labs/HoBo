@@ -137,7 +137,7 @@ oracleProperty({
 		statement:
 			"A cancelled, unclaimed hold is released once. Both journals must agree on the original scope, payer, amount, evidence and journal position before CI records a zero-cost release. Replay preserves that receipt.",
 		authority:
-			"docs/design/shared-budget-policy.md, reservation lifecycle; packages/ci/README.md, unused parent release",
+			"docs/design/shared-budget-policy.md, reservation lifecycle; packages/internal/ci/README.md, unused parent release",
 		limits:
 			"A native GitHub pipeline uses separate real SQLite journals. The driver varies the verified evidence or the acknowledgement returned across the parent boundary.",
 	},
@@ -368,7 +368,7 @@ oracleProperty({
 		statement:
 			"Cancelling the original workflow job requeues that job and keeps the parent's liability until independent unused proof arrives. Native pipelines have their own recovery lifecycle; workflow requeue cannot cancel or release their holds.",
 		authority:
-			"packages/ci/README.md, Lease stores and unused parent release; docs/design/shared-budget-policy.md, reservation lifecycle",
+			"packages/internal/ci/README.md, Lease stores and unused parent release; docs/design/shared-budget-policy.md, reservation lifecycle",
 		limits:
 			"Separate real SQLite CI and parent budget journals. The provider is GitHub for workflow cancellation and a box worker for native abort.",
 	},

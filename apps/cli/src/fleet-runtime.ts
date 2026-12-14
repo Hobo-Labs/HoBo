@@ -19,7 +19,7 @@ import {
 	type OverlayNetwork,
 	parseEventEnvelope,
 	parseTenantId,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import {
 	createEgressProxyFactory,
 	createExternalSignerKeyStore,

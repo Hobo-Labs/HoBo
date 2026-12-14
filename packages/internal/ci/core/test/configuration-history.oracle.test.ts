@@ -310,7 +310,7 @@ oracleProperty({
 		statement:
 			"Each funding authority has one current policy and period. Its revision binds immutable content, retired identities stay retired, and same-period spending and observations survive account removal and renaming. Refused writes cannot advance the journal.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission and execution, Signals, observations and replay; packages/ci/README.md, allocation snapshots",
+			"docs/design/shared-budget-policy.md, Admission and execution, Signals, observations and replay; packages/internal/ci/README.md, allocation snapshots",
 		limits:
 			"Changes durable CI configurations without outstanding leases. Settlement and release test the receipts required for an open liability.",
 	},
@@ -601,7 +601,7 @@ oracleProperty({
 		statement:
 			"Renaming a provider offer requires an observation newer than the previous snapshot and at least as recent as native work for the same payer. Delayed reconciliation cannot move the provider's actual usage time.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay; packages/ci/README.md, allocation snapshots",
+			"docs/design/shared-budget-policy.md, Signals, observations and replay; packages/internal/ci/README.md, allocation snapshots",
 		limits:
 			"A single local paid pipeline is cancelled unused or settled after completion. A different provider or provider account is an independent financial bucket.",
 	},

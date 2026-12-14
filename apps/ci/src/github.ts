@@ -5,7 +5,7 @@ import {
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
-import type { TrustedVault } from "@hobo/core";
+import type { TrustedVault } from "@hobo-labs/core";
 import {
 	DEFAULT_SECRET_STORES,
 	GITHUB_APP_FORM_ORIGIN,

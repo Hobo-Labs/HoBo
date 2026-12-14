@@ -5,7 +5,7 @@ import {
 	type IacProgram,
 	type IacProvider,
 } from "@hobo/control-plane";
-import type { EventStore } from "@hobo/core";
+import type { EventStore } from "@hobo-labs/core";
 
 import { planFromStream } from "./resolver-iac-provider.js";
 

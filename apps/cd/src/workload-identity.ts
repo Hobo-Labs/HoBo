@@ -1,6 +1,6 @@
 import type { OpenedSecretStore } from "@hobo/ci";
 import type { PreparedStep } from "@hobo/cli-shell";
-import type { TrustedVault } from "@hobo/core";
+import type { TrustedVault } from "@hobo-labs/core";
 import {
 	createInfisicalAdmin,
 	type InfisicalAdmin,

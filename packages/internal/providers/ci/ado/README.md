@@ -12,7 +12,7 @@ From the HoBo monorepo root, with Node 24, pnpm, Bash and your check tools insta
 ```sh
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec turbo run build --filter=@hobo/ci-ado --concurrency=100%
-node packages/providers/ci/ado/dist/cli.js run packages/providers/ci/ado/examples/ci.json .
+node packages/internal/providers/ci/ado/dist/cli.js run packages/internal/providers/ci/ado/examples/ci.json .
 ```
 
 Local preflight needs no Azure account, agent or token. The commands themselves
@@ -24,7 +24,7 @@ run, status or upload.
   "schemaVersion": "hobo.ci.ado/v1",
   "pool": "hobo-local",
   "demands": ["Agent.OS -equals Linux"],
-  "pipelinePath": "packages/providers/ci/ado/examples/pipeline.json",
+  "pipelinePath": "packages/internal/providers/ci/ado/examples/pipeline.json",
   "artifactPrefix": "hobo",
   "environmentRefs": {},
   "verifyArtifacts": true
@@ -94,8 +94,8 @@ operator's agent setup; check secret bindings are not passed to bootstrap.
 2. Generate and commit the YAML beside the config and command plan:
 
    ```sh
-   node packages/providers/ci/ado/dist/cli.js yaml packages/providers/ci/ado/examples/ci.json . > azure-pipelines.yml
-   node packages/providers/ci/ado/dist/cli.js yaml packages/providers/ci/ado/examples/ci.json . --check azure-pipelines.yml
+   node packages/internal/providers/ci/ado/dist/cli.js yaml packages/internal/providers/ci/ado/examples/ci.json . > azure-pipelines.yml
+   node packages/internal/providers/ci/ado/dist/cli.js yaml packages/internal/providers/ci/ado/examples/ci.json . --check azure-pipelines.yml
    ```
 
 3. Create an ADO pipeline pointing to the YAML and queue it manually. Configure
@@ -127,7 +127,7 @@ agent or malicious check process. Pipeline retention controls bundle lifetime.
 For a downloaded bundle, the equivalent local command is:
 
 ```sh
-node packages/providers/ci/ado/dist/cli.js verify /path/to/bundle --config packages/providers/ci/ado/examples/ci.json --expected-plan PLAN_SHA256 --expected-bundle PRODUCER_MANIFEST_SHA256
+node packages/internal/providers/ci/ado/dist/cli.js verify /path/to/bundle --config packages/internal/providers/ci/ado/examples/ci.json --expected-plan PLAN_SHA256 --expected-bundle PRODUCER_MANIFEST_SHA256
 ```
 
 Both digests are printed by execution or present in the generated/native output.
@@ -159,7 +159,7 @@ pipeline and pool. `authentication: "bearer"` supports an already authorized
 bearer token through the same environment reference.
 
 ```sh
-node packages/providers/ci/ado/dist/cli.js live packages/providers/ci/ado/examples/ci.json live-target.json .
+node packages/internal/providers/ci/ado/dist/cli.js live packages/internal/providers/ci/ado/examples/ci.json live-target.json .
 ```
 
 The command confirms the pool is self-hosted, pins the pipeline revision,
@@ -238,5 +238,5 @@ corepack pnpm --filter @hobo/ci-ado typecheck
 corepack pnpm --filter @hobo/ci-ado test
 corepack pnpm --filter @hobo/ci-ado test:contracts
 corepack pnpm --filter @hobo/ci-ado test:coverage
-corepack pnpm codegen:check --filter packages/providers/ci/ado
+corepack pnpm codegen:check --filter packages/internal/providers/ci/ado
 ```

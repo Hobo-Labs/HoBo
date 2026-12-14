@@ -7,7 +7,7 @@ import {
 	parseEphemeralKey,
 	parseEphemeralTtlMs,
 	parseTenantId,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import {
 	billingPeriod,
 	type FleetRoute,
@@ -15,7 +15,7 @@ import {
 	type FleetUsageUnit,
 	parseFleetUsageUnit,
 	routeFleetByBudget,
-} from "@hobo/economics-backend-routing";
+} from "@hobo-labs/engine/matching/routing";
 import {
 	ApprovalMode,
 	type AssignmentEntry,

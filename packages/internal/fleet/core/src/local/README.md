@@ -63,6 +63,6 @@ code and rule) when:
 
 ## Proof
 
-O41: `pnpm exec vitest run packages/fleet/core/test/local/local-fleet.test.ts`.
+O41: `pnpm exec vitest run packages/internal/fleet/core/test/local/local-fleet.test.ts`.
 The test fails any `fetch`, socket connect or listen, UDP socket, or file
 write outside its temporary directory.

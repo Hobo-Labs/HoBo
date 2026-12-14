@@ -163,11 +163,11 @@ for real ones. Known pins:
 - Tools come from `mise.toml` and `mise.lock` and are baked into the worker
   image. Do not add a language runtime for one tool. Canonicalize `mise.lock`
   with the CI mise version
-  (`packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt`).
+  (`packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt`).
   After a local hook run, `git checkout -- mise.lock` if the container's mise
   rewrote it.
 - System packages for runners come from one list,
-  `packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt`,
+  `packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt`,
   which the worker image installs and the hosted-runner preflight reads
   (#3688). Fix a missing library there, not in a provider dashboard.
 - Release images are assembled without `docker build` where possible. Never

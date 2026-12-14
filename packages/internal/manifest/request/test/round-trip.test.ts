@@ -44,7 +44,7 @@ function goldenBindingProfileSets(): readonly (readonly string[])[] {
 	const goldenDir = join(
 		REPO_ROOT,
 		"packages",
-		"manifest",
+		"internal", "manifest",
 		"recipes",
 		"test",
 		"golden",

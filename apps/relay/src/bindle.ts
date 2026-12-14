@@ -29,7 +29,7 @@ import {
 	continuity,
 	env,
 	secret,
-} from "@hobo/bindles";
+} from "@hobo-labs/sdk";
 import { redisCompatible } from "@hobo/data-kv";
 
 /** The Bindle resource names; each is also the name the platform sees. */

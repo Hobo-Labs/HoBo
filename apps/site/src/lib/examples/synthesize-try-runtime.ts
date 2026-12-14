@@ -1,4 +1,4 @@
-import { scanDeclaredTrainables } from "../../../../../packages/runtime/core/src/training/scan.ts";
+import { scanDeclaredTrainables } from "../../../../../packages/internal/runtime/core/src/training/scan.ts";
 
 import type {
 	ExampleRuntimeDescriptor,

@@ -12,7 +12,7 @@ import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
  */
 
 import { create } from "@bufbuild/protobuf";
-import { canonicalManifestHash } from "@hobo/bindles";
+import { canonicalManifestHash } from "@hobo-labs/sdk";
 import type { CdIssuerSigningKey } from "@hobo/cd";
 import {
 	ArtifactKind,
@@ -91,7 +91,7 @@ import {
 import { GithubPagesRefusal } from "@hobo/cloud-github";
 import { OciRegistryRefusal } from "@hobo/cloud-oci-registry";
 import type { YardDeployment } from "@hobo/commands";
-import type { PolicyPack } from "@hobo/contracts";
+import type { PolicyPack } from "@hobo-labs/engine/contracts";
 import {
 	createRegistryFromProviders,
 	createResolvedDeploymentSet,
@@ -106,9 +106,9 @@ import {
 	type HttpTransport,
 	type PrincipalRef,
 	ResolverError,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import { GITHUB_APP_CREDENTIAL_SCHEME } from "@hobo/secrets-locators/github-app";
-import type { Yard } from "@hobo/yards";
+import type { Yard } from "@hobo-labs/platform-sdk/orchestration";
 import { agentRealizer } from "./cd-agent.js";
 import {
 	createRunnerHostVerifySuite,
@@ -577,7 +577,7 @@ async function openComposedCdRuntime(
 				const bytes = await cd.artifacts.get(
 					freight.manifest?.declarationHash as `sha256:${string}`,
 				);
-				const { parseManifest } = await import("@hobo/bindles");
+				const { parseManifest } = await import("@hobo-labs/sdk");
 				if (bytes)
 					return parseManifest(JSON.parse(new TextDecoder().decode(bytes)));
 				const declared = sourceDeclaredBindle(freight, await cd.sources.list());

@@ -17,7 +17,7 @@ import { writeFixtureProject } from "../src/fixture.js";
 import { runCodegen } from "../src/run-codegen.js";
 import { checkProject } from "./support/typescript-project.js";
 
-const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+const repo = fileURLToPath(new URL("../../../../../", import.meta.url));
 
 describe("generated executable API on the existing durable runtime", () => {
 	it("compiles, persists resources, delivers subscriptions, dispatches handlers and resumes workflows after reopen", async () => {
@@ -50,9 +50,9 @@ describe("generated executable API on the existing durable runtime", () => {
 			await writeFile(join(root, "package.json"), '{"type":"module"}');
 			await mkdir(join(root, "node_modules/@hobo"), { recursive: true });
 			for (const [name, path] of [
-				["core", "packages/core/kernel"],
-				["runtime-core", "packages/runtime/core"],
-				["runtime-local", "packages/runtime/local"],
+				["core", "packages/internal/core/kernel"],
+				["runtime-core", "packages/internal/runtime/core"],
+				["runtime-local", "packages/internal/runtime/local"],
 			] as const) {
 				await symlink(
 					join(repo, path),

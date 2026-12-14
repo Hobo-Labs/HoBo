@@ -1,4 +1,4 @@
-import "@hobo/data-node-sqlite/install";
+import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { join } from "node:path";
 import { applyEgressToProcess } from "@hobo/ci";
 import { createHoboCli, type HoboCli, type parseArgv } from "@hobo/commands";

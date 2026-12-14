@@ -18,7 +18,7 @@ import { workflowDocument } from "../lib/workflow-job-steps.mts";
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
 const yamlModulePath = requireFromRepo.resolve("yaml", {
-	paths: [join(lintActionsRepoRoot, "packages/providers/ci/gh-actions")],
+	paths: [join(lintActionsRepoRoot, "packages/internal/providers/ci/gh-actions")],
 });
 const yamlMod = await import(yamlModulePath);
 const { parseDocument, isScalar, isMap, isSeq, isPair, isNode } = yamlMod;
@@ -213,7 +213,7 @@ function lintRouting(
 function lintTemplates(errors: string[], repoRoot: string): void {
 	const templates = join(
 		repoRoot,
-		"packages/providers/ci/gh-actions/templates",
+		"packages/internal/providers/ci/gh-actions/templates",
 	);
 	if (!existsSync(templates)) return;
 	for (const name of readdirSync(templates).sort()) {
@@ -224,7 +224,7 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 		);
 		lintRouting(
 			errors,
-			`packages/providers/ci/gh-actions/templates/${name}`,
+			`packages/internal/providers/ci/gh-actions/templates/${name}`,
 			text,
 			true,
 		);

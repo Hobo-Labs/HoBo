@@ -144,7 +144,7 @@ export function createDepsImageEnsurer(options: DepsImageEnsurerOptions) {
 								"-n",
 								"7",
 								"bash",
-								"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
+								"packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh",
 								"--no-promote",
 							],
 							cwd: options.root,

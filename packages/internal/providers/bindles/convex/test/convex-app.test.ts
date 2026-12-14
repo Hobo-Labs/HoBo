@@ -12,7 +12,7 @@ import {
 
 const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
-	"../../../../..",
+	"../../../../../..",
 );
 
 describe("@hobo/bindles-convex", () => {
@@ -24,7 +24,7 @@ describe("@hobo/bindles-convex", () => {
 			});
 			const web = b
 				.web(
-					convexApp("packages/providers/bindles/convex/test/fixtures/project"),
+					convexApp("packages/internal/providers/bindles/convex/test/fixtures/project"),
 				)
 				.dependsOn(backend, auth);
 			return { backend, auth, web };
@@ -33,7 +33,7 @@ describe("@hobo/bindles-convex", () => {
 			must(definition.resources.web, "definition.resources.web").annotations,
 		);
 		expect(root).toBe(
-			"packages/providers/bindles/convex/test/fixtures/project",
+			"packages/internal/providers/bindles/convex/test/fixtures/project",
 		);
 		expect(
 			definition.resources.web?.annotations.some(isConvexWebAppAnnotation),
@@ -44,7 +44,7 @@ describe("@hobo/bindles-convex", () => {
 	it("discoverConvexEnv finds the fixture’s Convex directory and WorkOS auth config", async () => {
 		const discovered = await discoverConvexEnv(
 			REPO_ROOT,
-			"packages/providers/bindles/convex/test/fixtures/project",
+			"packages/internal/providers/bindles/convex/test/fixtures/project",
 		);
 		expect(discovered.hasConvexDir).toBe(true);
 		expect(discovered.hasAuthConfig).toBe(true);

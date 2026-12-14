@@ -64,7 +64,7 @@ oracleProperty({
 		statement:
 			"The active account keeps the tightest applicable spending cap and its runtime bindings. Only a matching enabled provider explicitly allowed by the highest active threshold may execute. A shared authority may roll its period or revision but cannot be dropped or reassigned.",
 		authority:
-			"packages/ci/README.md, CI policy; packages/ci-gh-actions/README.md, budget routing",
+			"packages/internal/ci/README.md, CI policy; packages/ci-gh-actions/README.md, budget routing",
 		limits:
 			"Checks the resolved account before routing. Price ranking and provider dispatch are separate.",
 	},
@@ -257,7 +257,7 @@ oracleProperty({
 		statement:
 			"Only current CI or wildcard queue-duration constraints measured in milliseconds without a specific target bound the account queue. Zero is an immediate cutoff and all applicable limits must hold.",
 		authority:
-			"docs/design/shared-budget-policy.md, Extensible constraints; packages/ci/README.md, queue deadlines",
+			"docs/design/shared-budget-policy.md, Extensible constraints; packages/internal/ci/README.md, queue deadlines",
 		limits:
 			"Selects the applicable duration. Queue deadline pinning and admission are tested separately.",
 	},

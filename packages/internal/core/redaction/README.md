@@ -157,6 +157,6 @@ they are not generated from the proto.
 ## Commands
 
 ```bash
-pnpm exec turbo run build test --filter ./packages/core/redaction
-pnpm exec turbo run build test:deep --filter ./packages/core/redaction
+pnpm exec turbo run build test --filter ./packages/internal/core/redaction
+pnpm exec turbo run build test:deep --filter ./packages/internal/core/redaction
 ```

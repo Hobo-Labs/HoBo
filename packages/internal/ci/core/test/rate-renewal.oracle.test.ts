@@ -397,7 +397,7 @@ oracleProperty({
 		statement:
 			"A published provider observation fixes its native prices, usage, allowance, expiry and source. The operator may raise the bootstrap estimate immediately. Lowering it or replacing native evidence requires a newer observation at or before publication.",
 		authority:
-			"packages/ci/README.md, Sandbox pricing; packages/ci-gh-actions/README.md, observation freshness; LeaseStore.configure policy for the operator bootstrap estimate",
+			"packages/internal/ci/README.md, Sandbox pricing; packages/ci-gh-actions/README.md, observation freshness; LeaseStore.configure policy for the operator bootstrap estimate",
 		limits:
 			"One native payer, one configuration replacement and journal rebuild. The observation instants are one nanosecond apart, with an equivalent spelling at UTC+02:00.",
 	},
@@ -630,7 +630,7 @@ oracleProperty({
 		statement:
 			"Renewal begins at an existing positive configuration revision. Each committed revision and both journal events retain its full receipt timestamp after replay. A stale writer or exhausted counter leaves the price, revision and journal intact.",
 		authority:
-			"packages/ci/README.md, Apply routing and budgets and ConfigurationState; packages/ci/data-models/ci.cue, #ConfigurationState; CI protobuf uint32 revision",
+			"packages/internal/ci/README.md, Apply routing and budgets and ConfigurationState; packages/internal/ci/data-models/ci.cue, #ConfigurationState; CI protobuf uint32 revision",
 		limits:
 			"A fresh SQLite store or a replayed checkpoint covers initial, stale, zero, last-available and exhausted revisions while the native rate attestation itself remains valid.",
 	},

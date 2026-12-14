@@ -31,7 +31,7 @@ const CODE_OF: Readonly<Record<StoragePostgresFailure, EventStoreErrorCode>> =
 const REMEDIATION_OF: Readonly<Record<StoragePostgresFailure, string>> =
 	Object.freeze({
 		"invalid-config":
-			"Fix the named configuration field; see the defaults table in packages/data/eventstore-postgres/README.md.",
+			"Fix the named configuration field; see the defaults table in packages/internal/data/eventstore-postgres/README.md.",
 		"invalid-input":
 			"Fix the caller: the named field is outside the EventStore limits (EVENTSTORE_LIMITS) or not a valid value.",
 		"server-too-old":

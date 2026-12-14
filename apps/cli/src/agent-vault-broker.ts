@@ -5,7 +5,7 @@ import {
 	type LaunchAgentVaultProxy,
 	type OwnerAgentVault,
 } from "@hobo/ci";
-import { createBoundedFetchTransport, type HttpTransport } from "@hobo/core";
+import { createBoundedFetchTransport, type HttpTransport } from "@hobo-labs/core";
 import {
 	type AgentVaultService,
 	type AgentVaultSessionService,

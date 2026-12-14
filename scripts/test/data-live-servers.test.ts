@@ -50,7 +50,7 @@ describe("the image catalog", () => {
 			readFileSync(LIVE_ENGINE_IMAGES_PATH, "utf8"),
 		);
 		const compose = readFileSync(
-			"packages/data/core/deploy/compose.live-engines.yml",
+			"packages/internal/data/core/deploy/compose.live-engines.yml",
 			"utf8",
 		);
 		assert.ok(compose.includes(`image: ${images.postgres16}\n`));
@@ -111,7 +111,7 @@ describe("the containers", () => {
 
 	it("start locally with the same open-file limit CI gives them", () => {
 		const compose = readFileSync(
-			"packages/data/core/deploy/compose.live-engines.yml",
+			"packages/internal/data/core/deploy/compose.live-engines.yml",
 			"utf8",
 		);
 		assert.equal(
@@ -161,7 +161,7 @@ describe("the containers", () => {
 		assert.ok(argv.indexOf("--env") < argv.indexOf(MONGO));
 		assert.ok(
 			readFileSync(
-				"packages/data/core/deploy/compose.live-engines.yml",
+				"packages/internal/data/core/deploy/compose.live-engines.yml",
 				"utf8",
 			).includes("GLIBC_TUNABLES: glibc.pthread.rseq=1"),
 		);
@@ -451,7 +451,7 @@ describe("probing MongoDB", () => {
 
 	it("gives the compose healthcheck the same home", () => {
 		const compose = readFileSync(
-			"packages/data/core/deploy/compose.live-engines.yml",
+			"packages/internal/data/core/deploy/compose.live-engines.yml",
 			"utf8",
 		);
 		assert.match(
@@ -727,7 +727,7 @@ describe("the workflow lane and the script agree", () => {
 		);
 		assert.match(
 			scope,
-			/packages\/economics\/broker\/test\/budget-fleet-postgres\.test\.ts/u,
+			/packages\/internal\/economics\/broker\/test\/budget-fleet-postgres\.test\.ts/u,
 		);
 		assert.match(lane, /--filter=@hobo\/economics-broker\.\.\./u);
 	});

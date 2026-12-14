@@ -1,4 +1,4 @@
-import type { CollectionTarget } from "@hobo/bindles";
+import type { CollectionTarget } from "@hobo-labs/sdk";
 import { type DeviceClock, prepareVercelConnection } from "@hobo/cd";
 import {
 	hoboToolsDir,
@@ -9,12 +9,12 @@ import {
 	whichOnPath,
 } from "@hobo/ci";
 import { AWS_REGION_JURISDICTIONS, createAwsProvider } from "@hobo/cloud-aws";
-import { createAzureProvider } from "@hobo/cloud-azure";
+import { createAzureProvider } from "@hobo-labs/platform-sdk/providers/azure";
 import { createDigitalOceanProvider } from "@hobo/cloud-digitalocean";
-import { createGcpProvider, GCP_REGION_JURISDICTIONS } from "@hobo/cloud-gcp";
+import { createGcpProvider, GCP_REGION_JURISDICTIONS } from "@hobo-labs/platform-sdk/providers/gcp";
 import { createHetznerProvider } from "@hobo/cloud-hetzner";
 import { createHostingerProvider } from "@hobo/cloud-hostinger";
-import { createKubernetesProvider } from "@hobo/cloud-kubernetes";
+import { createKubernetesProvider } from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import { createLakebedProvider } from "@hobo/cloud-lakebed";
 import {
 	type CommandModule,
@@ -34,7 +34,7 @@ import {
 	REGION_JURISDICTIONS,
 	type RegionJurisdictionCatalog,
 	withRegionJurisdictions,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import { createBlacksmithCatalogEntry } from "@hobo/runners-blacksmith";
 import { createDepotCatalogEntry } from "@hobo/runners-depot";
 import { createGithubRunnerCatalogEntry } from "@hobo/runners-github";

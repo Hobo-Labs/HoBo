@@ -23,7 +23,7 @@ const cases: readonly (readonly [string, string, string, string, number, string]
 await controlledVitestMutants({
 	repo,
 	prefix: "hobo-json-mutants-",
-	source: "packages/economics/broker",
+	source: "packages/internal/economics/broker",
 	scratchName: "broker",
 	config: fileURLToPath(new URL("../models/vitest.config.mts", import.meta.url)),
 	cases: cases.map(([name, file, before, after, count, pattern]) => ({

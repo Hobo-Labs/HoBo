@@ -26,7 +26,7 @@ import {
 	TtlSeconds,
 	VaultAccessDenied,
 	WorkspaceAuthId,
-} from "@hobo/iac-alchemy/domain/identity";
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/domain/identity";
 import {
 	createOwnerStoreConfigLayer,
 	HOBO_AUTH_PROVIDER_NAME,
@@ -37,7 +37,7 @@ import {
 	createAuthOnboardingSqliteLayer,
 	createSignedAuthSessionMiddlewareLayer,
 	signAuthActorProof,
-} from "@hobo/iac-alchemy/host/identity/sqlite";
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/host/identity/sqlite";
 import {
 	createHoboBetterAuthLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,

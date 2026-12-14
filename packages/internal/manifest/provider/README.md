@@ -18,9 +18,9 @@ A complete worked example is
 
 ```bash
 pnpm --filter @hobo/manifest-provider run build
-node packages/manifest/provider/dist/cli.js check my-provider.yaml
-node packages/manifest/provider/dist/cli.js lower my-provider.yaml out/
-node packages/manifest/provider/dist/cli.js generate my-provider.yaml out/   # or a bare OpenAPI file
+node packages/internal/manifest/provider/dist/cli.js check my-provider.yaml
+node packages/internal/manifest/provider/dist/cli.js lower my-provider.yaml out/
+node packages/internal/manifest/provider/dist/cli.js generate my-provider.yaml out/   # or a bare OpenAPI file
 hobo registry add my-provider.yaml
 ```
 
@@ -123,7 +123,7 @@ Each flow declares exactly one variant:
 | Variant | Published type | Notes |
 |---|---|---|
 | `oauth2` | by `grant`: `authorization-code` → `oauth2-authorization-code`, `device-code` → `device-code`, `token-exchange` → `oauth2-obo`, `jwt-bearer` → `oauth2-xaa`, `client-credentials` → `oauth2-client-credentials` | Endpoints spelled out or discovered via `metadataUrl`. Authorization code is always PKCE S256. |
-| `authMd` | `auth-md` | [auth.md](../../../AUTH.md) agent registration. Discovery URLs are derived from `resource` by `@hobo/identity-auth-md`. |
+| `authMd` | `auth-md` | [auth.md](../../../../AUTH.md) agent registration. Discovery URLs are derived from `resource` by `@hobo/identity-auth-md`. |
 | `oidcFederation` | `oidc-federation` | Keyless workload federation. |
 | `apiKey` | `api-key` | A static secret; ranked last. |
 | `extension` | the declared `x-…` type | Parsed and published, marked `supported: false`, never brokered. |

@@ -64,7 +64,7 @@ const cases: readonly (readonly [
 ];
 
 await scratchVitestMutants({
-	source: "packages/runtime/core",
+	source: "packages/internal/runtime/core",
 	scratchName: "runtime",
 	prefix: "hobo-workflow-id-mutant-",
 	config: repoPath(

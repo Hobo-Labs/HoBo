@@ -7,7 +7,7 @@ import {
 	type RegistrableProvider,
 	registerProviderFact,
 } from "@hobo/control-plane";
-import { type PrincipalRef, parseProviderTerms } from "@hobo/core";
+import { type PrincipalRef, parseProviderTerms } from "@hobo-labs/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { installRuntime } from "./installed-runtimes.js";
 import { createLocalProvider } from "./local-provider.js";

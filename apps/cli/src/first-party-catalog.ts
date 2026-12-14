@@ -19,7 +19,7 @@
  *    registration only makes a product visible to that judgement.
  */
 
-import { LOCAL_DEFINITIONS } from "@hobo/cloud-local";
+import { LOCAL_DEFINITIONS } from "@hobo-labs/platform-sdk/providers/local";
 import {
 	NETLIFY_DEFINITIONS,
 	semanticsToSelectionCandidate,

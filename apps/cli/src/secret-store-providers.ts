@@ -1,5 +1,5 @@
 import type { RegistrableProvider } from "@hobo/control-plane";
-import { featureMatcher } from "@hobo/core/provider-mapping";
+import { featureMatcher } from "@hobo-labs/core/provider-mapping";
 
 // The owner's third-party secret stores as providers of the `secretRef` port:
 // `hobo add infisical`, `hobo add bitwarden`, `hobo add 1password`.

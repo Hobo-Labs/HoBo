@@ -167,7 +167,7 @@ export async function runSchedule(
 		path.join(
 			REPO,
 			"packages",
-			"providers",
+			"internal", "providers",
 			"cd",
 			"vercel",
 			"deploy",

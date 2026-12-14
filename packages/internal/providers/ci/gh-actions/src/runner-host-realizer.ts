@@ -288,7 +288,7 @@ function wired(host: RunnerHostPorts): WiredHost {
 	if (gaps.length > 0)
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`runner-host-interface-missing: this host has no ${gaps.join(", ")}; the runner-host realizer acts only through the worker's controller port (container driver or supervised process) and job ports, so wire them (packages/providers/ci/gh-actions/README.md, Runner-host realizer) or run this host's upgrades by hand`,
+			`runner-host-interface-missing: this host has no ${gaps.join(", ")}; the runner-host realizer acts only through the worker's controller port (container driver or supervised process) and job ports, so wire them (packages/internal/providers/ci/gh-actions/README.md, Runner-host realizer) or run this host's upgrades by hand`,
 			RUNNER_HOST_PRODUCT_ID,
 		);
 	// SAFETY: runnerHostInterfaceGaps checked every method of the wired ports above.

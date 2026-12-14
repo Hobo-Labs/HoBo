@@ -54,7 +54,7 @@ const cases: readonly (readonly [string, string, string])[] = [
 ];
 
 await scratchVitestMutants({
-	source: "packages/core/kernel",
+	source: "packages/internal/core/kernel",
 	scratchName: "core",
 	prefix: "hobo-shared-policy-mutant-",
 	config: repoPath(

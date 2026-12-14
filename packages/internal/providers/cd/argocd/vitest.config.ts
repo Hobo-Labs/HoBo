@@ -7,7 +7,7 @@ export default defineConfig({
 		setupFiles: [
 			fileURLToPath(
 				new URL(
-					"../../../../test/setup/install-sqlite-provider.ts",
+					"../../../../../test/setup/install-sqlite-provider.ts",
 					import.meta.url,
 				),
 			),

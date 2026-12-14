@@ -118,8 +118,8 @@ import {
 import { githubCiProviders } from "@hobo/ci-runner-catalog/provider-contracts";
 import type { FleetView, MemberId } from "@hobo/fleet-core";
 import { z } from "zod";
-import { ciRunnerImageVersion } from "../../../../../scripts/lib/ci-runner-contract.mts";
-import { depsKeyForRoot } from "../../../../../scripts/lib/deps-key.mts";
+import { ciRunnerImageVersion } from "../../../../../../scripts/lib/ci-runner-contract.mts";
+import { depsKeyForRoot } from "../../../../../../scripts/lib/deps-key.mts";
 import { loadWorkerBudgetAdapter } from "./worker-budget-adapter.mts";
 
 const exec = promisify(execFile);

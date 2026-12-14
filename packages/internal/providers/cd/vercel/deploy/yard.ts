@@ -7,7 +7,7 @@ import { project, Yard as VercelYard } from "@hobo/yard-vercel";
 export const CD_PLACEMENT = Object.freeze({
 	project: "hobo-cd",
 	repository: "Hobo-Labs/HoBo",
-	rootDirectory: "packages/providers/cd/vercel",
+	rootDirectory: "packages/internal/providers/cd/vercel",
 } as const);
 
 export const CD_PLATFORM = Object.freeze({

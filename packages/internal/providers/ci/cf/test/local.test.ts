@@ -16,7 +16,7 @@ import {
 import { assertLocalPreparation } from "../src/local-source.js";
 
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 const pipeline = parsePipeline(JSON.stringify(pipelineJson));
@@ -109,9 +109,9 @@ it("prepares a frozen Git revision without uncommitted or ignored host files", (
 				// Reproduce a launcher called by a hook in a different repository.
 				env: {
 					...process.env,
-					GIT_DIR: join(packageRoot, "../../../../.git"),
+					GIT_DIR: join(packageRoot, "../../../../../.git"),
 					GIT_WORK_TREE: resolve(packageRoot, "../../../../ci/.."),
-					GIT_INDEX_FILE: join(packageRoot, "../../../.git/index"),
+					GIT_INDEX_FILE: join(packageRoot, "../../../../.git/index"),
 				},
 			},
 		);

@@ -23,8 +23,8 @@ async function fixture(sequence: readonly string[]) {
 	const broker = createAdoPactBroker(sequence);
 	brokers.push(broker);
 	const { project, pipeline } = await loadAdoProject(
-		new URL("../../../../../..", import.meta.url).pathname,
-		"packages/providers/ci/ado/examples/ci.json",
+		new URL("../../../../../../..", import.meta.url).pathname,
+		"packages/internal/providers/ci/ado/examples/ci.json",
 	);
 	return {
 		broker,

@@ -3,7 +3,7 @@
 Production package for [HOBO-585](https://linear.app/quickdeploy-ai/issue/HOBO-585) /
 [S0-08](https://linear.app/quickdeploy-ai/issue/HOBO-585/s0-08-hoboconformance-port-suite-harness-core-with-golden-ir-capture).
 It promotes the [HOBO-5](https://linear.app/quickdeploy-ai/issue/HOBO-5) proof semantics into a
-typed, event-sourced port-suite harness under `packages/testing/conformance/`.
+typed, event-sourced port-suite harness under `packages/internal/testing/conformance/`.
 
 Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 
@@ -263,7 +263,7 @@ adapter has a leak that quietly redacting one artifact would hide.
 pnpm --filter @hobo/testing-conformance typecheck
 pnpm --filter @hobo/testing-conformance run build
 pnpm --filter @hobo/testing-conformance run test
-pnpm exec turbo run test --filter ./packages/testing/conformance
+pnpm exec turbo run test --filter ./packages/internal/testing/conformance
 ```
 
 The mandatory lanes are offline and deterministic. The live lane is opt-in and
@@ -300,7 +300,7 @@ without its record. `rule` is closed — `BOUNDARY_RULES` in `src/boundaries.ts`
 The last three rules keep migration orchestration engine-neutral (ADR-0177):
 
 - **Orchestrators import no data engine at runtime.** An orchestrator
-  (`packages/core/trails`) reaches storage through the `@hobo/data-core` ports. A
+  (`packages/internal/core/trails`) reaches storage through the `@hobo/data-core` ports. A
   data engine is any `packages/data-<engine>` package, or one of that name
   directly under an adapter tier; `data-core` and its companions are not
   engines.

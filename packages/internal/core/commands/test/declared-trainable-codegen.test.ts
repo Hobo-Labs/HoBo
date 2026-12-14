@@ -258,7 +258,7 @@ describe("ambient @trainable classes in hobo stub", () => {
 	it("compiles with declaration emit under the repository's base tsconfig", async () => {
 		await runCodegen({ projectRoot, check: false });
 		const base = fileURLToPath(
-			new URL("../../../../tsconfig.base.json", import.meta.url),
+			new URL("../../../../../tsconfig.base.json", import.meta.url),
 		);
 		const config = ts.readConfigFile(base, ts.sys.readFile);
 		const { options, errors } = ts.convertCompilerOptionsFromJson(

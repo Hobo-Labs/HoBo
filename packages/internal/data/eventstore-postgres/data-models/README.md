@@ -6,7 +6,7 @@
 - `storage_postgres.cue`: constraints and defaults for the same records. The
   defaults mirror `CD_DEFAULTS`.
 - `buf.yaml` opts the package into codegen (`pnpm run codegen --filter
-  packages/data/eventstore-postgres`), which writes `src/_generated/storage_postgres_pb.ts`.
+  packages/internal/data/eventstore-postgres`), which writes `src/_generated/storage_postgres_pb.ts`.
 
 The domain `EventEnvelope` stays in `hobo.core`. These records describe only
 this store's configuration and ledger.

@@ -45,7 +45,7 @@ function loadPact(name: string) {
 		readFileSync(
 			join(
 				packageRoot,
-				"../../../packages/core/control-plane/contracts/pacts/",
+				"../../../packages/internal/core/control-plane/contracts/pacts/",
 				name,
 			),
 			"utf8",
@@ -55,7 +55,7 @@ function loadPact(name: string) {
 
 const fixturesDir = join(
 	packageRoot,
-	"../../../packages/core/control-plane/test/fixtures",
+	"../../../packages/internal/core/control-plane/test/fixtures",
 );
 function helloBindle(): HoboManifest {
 	return parseManifest(

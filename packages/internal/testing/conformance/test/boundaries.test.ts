@@ -33,8 +33,8 @@ describe("validateBoundaryImports", () => {
 		);
 		const result = validateBoundaryImports(edges, [
 			parseWorkspaceEdge({
-				from: "packages/providers/cloud/aws",
-				to: "packages/providers/cloud/azure",
+				from: "packages/internal/providers/cloud/aws",
+				to: "packages/internal/providers/cloud/azure",
 			}),
 		]);
 
@@ -46,9 +46,9 @@ describe("validateBoundaryImports", () => {
 
 describe("provider composition packages", () => {
 	it("allows the Alchemy engine to implement its own mapper contracts in one direction", () => {
-		const engine = "packages/providers/iac/alchemy";
-		const contracts = "packages/providers/iac/alchemy-contracts";
-		const unrelated = "packages/providers/iac/pulumi";
+		const engine = "packages/internal/providers/iac/alchemy";
+		const contracts = "packages/internal/providers/iac/alchemy-contracts";
+		const unrelated = "packages/internal/providers/iac/pulumi";
 		const errors = (from: string, to: string) =>
 			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors;
 		expect(errors(engine, contracts)).toEqual([]);
@@ -64,9 +64,9 @@ describe("provider composition packages", () => {
 	});
 
 	it("allows a composition to depend on adapters without exposing it to core", () => {
-		const extension = "packages/providers/iac/alchemy-rivet";
-		const first = "packages/providers/iac/alchemy";
-		const second = "packages/providers/runtime/rivet";
+		const extension = "packages/internal/providers/iac/alchemy-rivet";
+		const first = "packages/internal/providers/iac/alchemy";
+		const second = "packages/internal/providers/runtime/rivet";
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({ from: extension, to: first }),
@@ -80,7 +80,7 @@ describe("provider composition packages", () => {
 		).toContain("adapters must not import each other");
 		expect(
 			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/core/kernel", to: extension }),
+				parseWorkspaceEdge({ from: "packages/internal/core/kernel", to: extension }),
 			]).errors.join("\n"),
 		).toContain("core must not import HoBo packages");
 		expect(
@@ -91,30 +91,30 @@ describe("provider composition packages", () => {
 	});
 
 	it("classifies the mixed iac and runtime families member by member", () => {
-		expect(classifyPackage("packages/providers/iac/alchemy-rivet")).toEqual({
+		expect(classifyPackage("packages/internal/providers/iac/alchemy-rivet")).toEqual({
 			kind: "package",
 			layer: 3,
 		});
-		expect(classifyPackage("packages/providers/iac/alchemy")).toEqual({
+		expect(classifyPackage("packages/internal/providers/iac/alchemy")).toEqual({
 			kind: "adapter",
 			layer: 2,
 		});
-		expect(classifyPackage("packages/runtime/core")).toEqual({
+		expect(classifyPackage("packages/internal/runtime/core")).toEqual({
 			kind: "package",
 			layer: 3,
 		});
-		expect(classifyPackage("packages/runtime/wasm")).toEqual({
+		expect(classifyPackage("packages/internal/runtime/wasm")).toEqual({
 			kind: "adapter",
 			layer: 2,
 		});
-		expect(classifyPackage("packages/providers/example")).toEqual({
+		expect(classifyPackage("packages/internal/providers/example")).toEqual({
 			kind: "adapter",
 			layer: 2,
 		});
 		for (const path of [
 			"packages/iac/example",
-			"packages/runtime/example",
-			"packages/data/mysql",
+			"packages/internal/runtime/example",
+			"packages/internal/data/mysql",
 			"packages/extension-example",
 			"packages/adapters/adapter-example",
 		])
@@ -126,17 +126,17 @@ describe("detectWorkspaceCycles", () => {
 	it("rejects cli/runtime circular dependencies", () => {
 		const result = detectWorkspaceCycles([
 			parseWorkspaceEdge({
-				from: "packages/core/commands",
-				to: "packages/runtime/core",
+				from: "packages/internal/core/commands",
+				to: "packages/internal/runtime/core",
 			}),
 			parseWorkspaceEdge({
-				from: "packages/runtime/core",
-				to: "packages/core/commands",
+				from: "packages/internal/runtime/core",
+				to: "packages/internal/core/commands",
 			}),
 		]);
 
 		expect(result.errors).toEqual([
-			"workspace dependency cycle: packages/core/commands -> packages/runtime/core -> packages/core/commands",
+			"workspace dependency cycle: packages/internal/core/commands -> packages/internal/runtime/core -> packages/internal/core/commands",
 		]);
 	});
 });
@@ -172,8 +172,8 @@ describe("workspace-skeleton-boundary pact", () => {
 			[],
 			[
 				parseWorkspaceEdge({
-					from: "packages/providers/cloud/aws",
-					to: "packages/providers/cloud/azure",
+					from: "packages/internal/providers/cloud/aws",
+					to: "packages/internal/providers/cloud/azure",
 				}),
 			],
 		);
@@ -187,17 +187,17 @@ describe("workspace-skeleton-boundary pact", () => {
 	it("allows both adapters to use the shared R2 protocol without importing each other", () => {
 		const edges = ["provider-cloudflare", "provider-upstash"].map((provider) =>
 			parseWorkspaceEdge({
-				from: `packages/providers/${provider}`,
-				to: "packages/providers/data/object-r2",
+				from: `packages/internal/providers/${provider}`,
+				to: "packages/internal/providers/data/object-r2",
 			}),
 		);
 		expect(validateBoundaryImports(edges).errors).toEqual([]);
 		const direct = parseWorkspaceEdge({
-			from: "packages/providers/data/upstash",
-			to: "packages/providers/cloud/cloudflare",
+			from: "packages/internal/providers/data/upstash",
+			to: "packages/internal/providers/cloud/cloudflare",
 		});
 		expect(validateBoundaryImports([direct]).errors).toContain(
-			"adapters must not import each other: packages/providers/data/upstash -> packages/providers/cloud/cloudflare",
+			"adapters must not import each other: packages/internal/providers/data/upstash -> packages/internal/providers/cloud/cloudflare",
 		);
 	});
 });
@@ -217,7 +217,7 @@ describe("every workspace package is classifiable", () => {
 	it("classifies each pnpm workspace package under packages/", async () => {
 		const { readFileSync, readdirSync, statSync } = await import("node:fs");
 		const { join } = await import("node:path");
-		const root = new URL("../../../..", import.meta.url).pathname;
+		const root = new URL("../../../../..", import.meta.url).pathname;
 
 		const yaml = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
 		const globs = yaml
@@ -269,7 +269,7 @@ describe("every workspace package is classifiable", () => {
 		expect(() =>
 			parseWorkspaceEdge({
 				from: "packages/not-a-real-package",
-				to: "packages/core/kernel",
+				to: "packages/internal/core/kernel",
 			}),
 		).toThrow(/unknown import source/u);
 	});
@@ -319,23 +319,23 @@ describe("banked edges retired into the contract-kind exemption", () => {
 	// Recovered from ed1061ca (the 18 deleted lines, one of which duplicated an
 	// entry that survives in the list today).
 	const RETIRED_BANKED_EDGES = [
-		["packages/providers/cloud/cloudflare", "packages/manifest/bindings"],
-		["packages/providers/cloud/cloudflare", "packages/manifest/profiles"],
-		["packages/providers/data/neon", "packages/manifest/bindings"],
-		["packages/providers/data/neon", "packages/manifest/profiles"],
-		["packages/providers/cloud/netlify", "packages/manifest/bindings"],
-		["packages/providers/cloud/netlify", "packages/manifest/profiles"],
-		["packages/providers/cloud/netlify", "packages/core/claims"],
-		["packages/providers/data/prisma-postgres", "packages/manifest/bindings"],
-		["packages/providers/data/prisma-postgres", "packages/manifest/profiles"],
-		["packages/providers/cloud/ttl-sh", "packages/manifest/profiles"],
-		["packages/providers/cloud/ttl-sh", "packages/core/claims"],
-		["packages/providers/data/upstash", "packages/manifest/bindings"],
-		["packages/providers/data/upstash", "packages/manifest/profiles"],
-		["packages/providers/data/upstash", "packages/data/kv"],
-		["packages/providers/cloud/vercel", "packages/manifest/bindings"],
-		["packages/providers/cloud/vercel", "packages/manifest/profiles"],
-		["packages/providers/cloud/vercel", "packages/core/claims"],
+		["packages/internal/providers/cloud/cloudflare", "packages/internal/manifest/bindings"],
+		["packages/internal/providers/cloud/cloudflare", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/data/neon", "packages/internal/manifest/bindings"],
+		["packages/internal/providers/data/neon", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/cloud/netlify", "packages/internal/manifest/bindings"],
+		["packages/internal/providers/cloud/netlify", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/cloud/netlify", "packages/internal/core/claims"],
+		["packages/internal/providers/data/prisma-postgres", "packages/internal/manifest/bindings"],
+		["packages/internal/providers/data/prisma-postgres", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/cloud/ttl-sh", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/cloud/ttl-sh", "packages/internal/core/claims"],
+		["packages/internal/providers/data/upstash", "packages/internal/manifest/bindings"],
+		["packages/internal/providers/data/upstash", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/data/upstash", "packages/internal/data/kv"],
+		["packages/internal/providers/cloud/vercel", "packages/internal/manifest/bindings"],
+		["packages/internal/providers/cloud/vercel", "packages/internal/manifest/profiles"],
+		["packages/internal/providers/cloud/vercel", "packages/internal/core/claims"],
 	] as const;
 
 	it("covers every entry the reduction deleted", () => {
@@ -369,14 +369,14 @@ describe("banked edges retired into the contract-kind exemption", () => {
  * neighbours. A third implementer adds its own line and its own case here.
  */
 describe("secrets-port implementers may import the port vocabulary and nothing else", () => {
-	const IDENTITY = "packages/identity/core";
+	const IDENTITY = "packages/internal/identity/core";
 
 	it.each([
-		"packages/providers/secrets/openbao",
-		"packages/providers/secrets/opensesame",
-		"packages/providers/secrets/infisical",
-		"packages/providers/secrets/1password",
-		"packages/providers/secrets/bitwarden",
+		"packages/internal/providers/secrets/openbao",
+		"packages/internal/providers/secrets/opensesame",
+		"packages/internal/providers/secrets/infisical",
+		"packages/internal/providers/secrets/1password",
+		"packages/internal/providers/secrets/bitwarden",
 	])("%s -> @hobo/identity-core is permitted", (from) => {
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to: IDENTITY })])
@@ -388,16 +388,16 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/providers/secrets/opensesame",
-					to: "packages/manifest/bindings",
+					from: "packages/internal/providers/secrets/opensesame",
+					to: "packages/internal/manifest/bindings",
 				}),
 			]).errors,
 		).toEqual([]);
 	});
 
 	it("the OpenSesame adapter may reach the test harness only as a dev dependency", () => {
-		const from = "packages/providers/secrets/opensesame";
-		const to = "packages/testing/contract-harness";
+		const from = "packages/internal/providers/secrets/opensesame";
+		const to = "packages/internal/testing/contract-harness";
 		expect(
 			validateBoundaryImports([parseWorkspaceEdge({ from, to, dev: true })])
 				.errors,
@@ -409,30 +409,30 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
 
 	it.each([
 		[
-			"packages/providers/secrets/opensesame",
-			"packages/providers/secrets/openbao",
+			"packages/internal/providers/secrets/opensesame",
+			"packages/internal/providers/secrets/openbao",
 		],
-		["packages/providers/secrets/opensesame", "packages/runtime/local"],
-		["packages/providers/secrets/opensesame", "apps/cli"],
+		["packages/internal/providers/secrets/opensesame", "packages/internal/runtime/local"],
+		["packages/internal/providers/secrets/opensesame", "apps/cli"],
 		[
-			"packages/providers/secrets/opensesame",
-			"packages/providers/cloud/vercel",
+			"packages/internal/providers/secrets/opensesame",
+			"packages/internal/providers/cloud/vercel",
 		],
-		["packages/providers/secrets/infisical", "apps/relay"],
-		["packages/providers/secrets/infisical", "apps/cli"],
+		["packages/internal/providers/secrets/infisical", "apps/relay"],
+		["packages/internal/providers/secrets/infisical", "apps/cli"],
 		[
-			"packages/providers/secrets/infisical",
-			"packages/providers/secrets/openbao",
+			"packages/internal/providers/secrets/infisical",
+			"packages/internal/providers/secrets/openbao",
 		],
-		["packages/providers/secrets/1password", "apps/cli"],
+		["packages/internal/providers/secrets/1password", "apps/cli"],
 		[
-			"packages/providers/secrets/1password",
-			"packages/providers/secrets/infisical",
+			"packages/internal/providers/secrets/1password",
+			"packages/internal/providers/secrets/infisical",
 		],
-		["packages/providers/secrets/bitwarden", "apps/relay"],
+		["packages/internal/providers/secrets/bitwarden", "apps/relay"],
 		[
-			"packages/providers/secrets/bitwarden",
-			"packages/providers/secrets/1password",
+			"packages/internal/providers/secrets/bitwarden",
+			"packages/internal/providers/secrets/1password",
 		],
 	])("%s -> %s is still refused", (from, to) => {
 		expect(
@@ -458,8 +458,8 @@ describe("secrets-port implementers may import the port vocabulary and nothing e
  * coincidence, and nothing tested it.
  */
 describe("dev-only marker survives only a genuinely dev-only edge", () => {
-	const from = "packages/runtime/oci";
-	const to = "packages/testing/contract-harness";
+	const from = "packages/internal/runtime/oci";
+	const to = "packages/internal/testing/contract-harness";
 	const declared = parseWorkspaceEdge({ from, to, dev: true });
 	const imported = parseWorkspaceEdge({ from, to });
 
@@ -483,7 +483,7 @@ describe("dev-only marker survives only a genuinely dev-only edge", () => {
 			expect(
 				validateBoundaryImports(mergeWorkspaceEdges(edges)).errors,
 			).toContain(
-				"adapters may import only core ports: packages/runtime/oci -> packages/testing/contract-harness",
+				"adapters may import only core ports: packages/internal/runtime/oci -> packages/internal/testing/contract-harness",
 			);
 		},
 	);
@@ -498,10 +498,10 @@ describe("dev-only marker survives only a genuinely dev-only edge", () => {
  */
 describe("manifest packages are pre-registered as contract vocabulary", () => {
 	const MANIFEST_PACKAGES = [
-		"packages/manifest/capability",
-		"packages/manifest/request",
-		"packages/manifest/declaration",
-		"packages/manifest/plan",
+		"packages/internal/manifest/capability",
+		"packages/internal/manifest/request",
+		"packages/internal/manifest/declaration",
+		"packages/internal/manifest/plan",
 	] as const;
 
 	it.each(MANIFEST_PACKAGES)("%s classifies as a layer-1 contract", (path) => {
@@ -513,10 +513,10 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 		(path) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/manifest/profiles", to: path }),
-					parseWorkspaceEdge({ from: "packages/core/control-plane", to: path }),
+					parseWorkspaceEdge({ from: "packages/internal/manifest/profiles", to: path }),
+					parseWorkspaceEdge({ from: "packages/internal/core/control-plane", to: path }),
 					parseWorkspaceEdge({
-						from: "packages/providers/cloud/vercel",
+						from: "packages/internal/providers/cloud/vercel",
 						to: path,
 					}),
 				]).errors,
@@ -529,10 +529,10 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 		(path) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: path, to: "packages/core/control-plane" }),
+					parseWorkspaceEdge({ from: path, to: "packages/internal/core/control-plane" }),
 				]).errors,
 			).toEqual([
-				`dependency points outward: ${path} -> packages/core/control-plane`,
+				`dependency points outward: ${path} -> packages/internal/core/control-plane`,
 			]);
 		},
 	);
@@ -545,10 +545,10 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
  */
 describe("data engine packages and the engine-neutral orchestrator rule", () => {
 	const DATA_PACKAGES = [
-		"packages/data/core",
-		"packages/data/sqlite",
-		"packages/data/postgres",
-		"packages/data/mongodb",
+		"packages/internal/data/core",
+		"packages/internal/data/sqlite",
+		"packages/internal/data/postgres",
+		"packages/internal/data/mongodb",
 	] as const;
 
 	it.each(DATA_PACKAGES)("%s classifies as a layer-1 contract", (path) => {
@@ -556,24 +556,24 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 	});
 
 	it("only data-<engine> packages are engines: not the contract, not the app kernel", () => {
-		expect(isDataEnginePackage("packages/data/sqlite")).toBe(true);
-		expect(isDataEnginePackage("packages/data/postgres")).toBe(true);
-		expect(isDataEnginePackage("packages/data/mongodb")).toBe(true);
-		expect(isDataEnginePackage("packages/data/core")).toBe(false);
-		expect(isDataEnginePackage("packages/data/cqrs")).toBe(false);
-		expect(isDataEnginePackage("packages/data/eventstore-sqlite")).toBe(false);
+		expect(isDataEnginePackage("packages/internal/data/sqlite")).toBe(true);
+		expect(isDataEnginePackage("packages/internal/data/postgres")).toBe(true);
+		expect(isDataEnginePackage("packages/internal/data/mongodb")).toBe(true);
+		expect(isDataEnginePackage("packages/internal/data/core")).toBe(false);
+		expect(isDataEnginePackage("packages/internal/data/cqrs")).toBe(false);
+		expect(isDataEnginePackage("packages/internal/data/eventstore-sqlite")).toBe(false);
 	});
 
 	it.each([
-		["packages/data/sqlite", true],
-		["packages/data/postgres", true],
-		["packages/data/mongodb", true],
-		["packages/data/core", false],
-		["packages/data/cqrs", false],
-		["packages/providers/data/drizzle", false],
-		["packages/data/mysql", false],
-		["packages/data/sqlite/src", false],
-		["packages/core/trails/data-models", false],
+		["packages/internal/data/sqlite", true],
+		["packages/internal/data/postgres", true],
+		["packages/internal/data/mongodb", true],
+		["packages/internal/data/core", false],
+		["packages/internal/data/cqrs", false],
+		["packages/internal/providers/data/drizzle", false],
+		["packages/internal/data/mysql", false],
+		["packages/internal/data/sqlite/src", false],
+		["packages/internal/core/trails/data-models", false],
 		["packages/data-sqlite", false],
 		["examples/data-sqlite", false],
 		["node:sqlite", false],
@@ -585,32 +585,32 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/data/core",
-					to: "packages/core/kernel",
+					from: "packages/internal/data/core",
+					to: "packages/internal/core/kernel",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/sqlite",
-					to: "packages/data/core",
+					from: "packages/internal/data/sqlite",
+					to: "packages/internal/data/core",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/postgres",
-					to: "packages/data/core",
+					from: "packages/internal/data/postgres",
+					to: "packages/internal/data/core",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/mongodb",
-					to: "packages/data/core",
+					from: "packages/internal/data/mongodb",
+					to: "packages/internal/data/core",
 				}),
 			]).errors,
 		).toEqual([]);
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/data/core",
-					to: "packages/data/cqrs",
+					from: "packages/internal/data/core",
+					to: "packages/internal/data/cqrs",
 				}),
 			]).errors,
 		).toEqual([
-			"dependency points outward: packages/data/core -> packages/data/cqrs",
+			"dependency points outward: packages/internal/data/core -> packages/internal/data/cqrs",
 		]);
 	});
 
@@ -618,22 +618,22 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/core/trails",
-					to: "packages/data/core",
+					from: "packages/internal/core/trails",
+					to: "packages/internal/data/core",
 				}),
 			]).errors,
 		).toEqual([]);
 		for (const engine of [
-			"packages/data/sqlite",
-			"packages/data/postgres",
-			"packages/data/mongodb",
+			"packages/internal/data/sqlite",
+			"packages/internal/data/postgres",
+			"packages/internal/data/mongodb",
 		]) {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/core/trails", to: engine }),
+					parseWorkspaceEdge({ from: "packages/internal/core/trails", to: engine }),
 				]).errors,
 			).toEqual([
-				`orchestrators must not import a data engine at runtime: packages/core/trails -> ${engine}`,
+				`orchestrators must not import a data engine at runtime: packages/internal/core/trails -> ${engine}`,
 			]);
 		}
 	});
@@ -642,13 +642,13 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/core/trails",
-					to: "packages/data/sqlite",
+					from: "packages/internal/core/trails",
+					to: "packages/internal/data/sqlite",
 					dev: true,
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/postgres",
-					to: "packages/data/sqlite",
+					from: "packages/internal/data/postgres",
+					to: "packages/internal/data/sqlite",
 					dev: true,
 				}),
 			]).errors,
@@ -666,13 +666,13 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 		(_name, rotate) => {
 			const sightings = [
 				parseWorkspaceEdge({
-					from: "packages/core/trails",
-					to: "packages/data/sqlite",
+					from: "packages/internal/core/trails",
+					to: "packages/internal/data/sqlite",
 					dev: true,
 				}),
 				parseWorkspaceEdge({
-					from: "packages/core/trails",
-					to: "packages/data/sqlite",
+					from: "packages/internal/core/trails",
+					to: "packages/internal/data/sqlite",
 				}),
 			];
 			const ordered = [
@@ -682,7 +682,7 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 			expect(
 				validateBoundaryImports(mergeWorkspaceEdges(ordered)).errors,
 			).toEqual([
-				"orchestrators must not import a data engine at runtime: packages/core/trails -> packages/data/sqlite",
+				"orchestrators must not import a data engine at runtime: packages/internal/core/trails -> packages/internal/data/sqlite",
 			]);
 		},
 	);
@@ -700,28 +700,28 @@ describe("orchestrators import no database driver and no engine-specific storage
 		"node:sqlite",
 		"pg",
 		"mongodb",
-		"packages/data/eventstore-sqlite",
+		"packages/internal/data/eventstore-sqlite",
 	] as const;
 
 	it.each(FORBIDDEN)(
-		"packages/core/trails -> %s is refused at runtime",
+		"packages/internal/core/trails -> %s is refused at runtime",
 		(to) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/core/trails", to }),
+					parseWorkspaceEdge({ from: "packages/internal/core/trails", to }),
 				]).errors,
 			).toEqual([
-				`orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> ${to}`,
+				`orchestrators must not import a database driver or engine-specific storage at runtime: packages/internal/core/trails -> ${to}`,
 			]);
 		},
 	);
 
 	it.each(FORBIDDEN)(
-		"packages/core/trails -> %s is allowed from tests only",
+		"packages/internal/core/trails -> %s is allowed from tests only",
 		(to) => {
 			expect(
 				validateBoundaryImports([
-					parseWorkspaceEdge({ from: "packages/core/trails", to, dev: true }),
+					parseWorkspaceEdge({ from: "packages/internal/core/trails", to, dev: true }),
 				]).errors,
 			).toEqual([]);
 		},
@@ -732,15 +732,15 @@ describe("orchestrators import no database driver and no engine-specific storage
 			validateBoundaryImports(
 				mergeWorkspaceEdges([
 					parseWorkspaceEdge({
-						from: "packages/core/trails",
+						from: "packages/internal/core/trails",
 						to: "pg",
 						dev: true,
 					}),
-					parseWorkspaceEdge({ from: "packages/core/trails", to: "pg" }),
+					parseWorkspaceEdge({ from: "packages/internal/core/trails", to: "pg" }),
 				]),
 			).errors,
 		).toEqual([
-			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> pg",
+			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/internal/core/trails -> pg",
 		]);
 	});
 
@@ -748,16 +748,16 @@ describe("orchestrators import no database driver and no engine-specific storage
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/data/eventstore-sqlite",
+					from: "packages/internal/data/eventstore-sqlite",
 					to: "node:sqlite",
 				}),
-				parseWorkspaceEdge({ from: "packages/data/sqlite", to: "node:sqlite" }),
-				parseWorkspaceEdge({ from: "packages/data/postgres", to: "pg" }),
-				parseWorkspaceEdge({ from: "packages/data/mongodb", to: "mongodb" }),
+				parseWorkspaceEdge({ from: "packages/internal/data/sqlite", to: "node:sqlite" }),
+				parseWorkspaceEdge({ from: "packages/internal/data/postgres", to: "pg" }),
+				parseWorkspaceEdge({ from: "packages/internal/data/mongodb", to: "mongodb" }),
 				parseWorkspaceEdge({ from: "apps/cli", to: "node:sqlite" }),
 				parseWorkspaceEdge({
-					from: "packages/runtime/local",
-					to: "packages/data/eventstore-sqlite",
+					from: "packages/internal/runtime/local",
+					to: "packages/internal/data/eventstore-sqlite",
 				}),
 			]).errors,
 		).toEqual([]);
@@ -767,15 +767,15 @@ describe("orchestrators import no database driver and no engine-specific storage
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/providers/runtime/rivet",
+					from: "packages/internal/providers/runtime/rivet",
 					to: "node:sqlite",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/providers/data/neon",
+					from: "packages/internal/providers/data/neon",
 					to: "pg",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/core/kernel",
+					from: "packages/internal/core/kernel",
 					to: "node:sqlite",
 				}),
 			]).errors,
@@ -819,17 +819,17 @@ describe("data engines meet only through the contract", () => {
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/data/sqlite",
-					to: "packages/data/postgres",
+					from: "packages/internal/data/sqlite",
+					to: "packages/internal/data/postgres",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/mongodb",
-					to: "packages/data/sqlite",
+					from: "packages/internal/data/mongodb",
+					to: "packages/internal/data/sqlite",
 				}),
 			]).errors,
 		).toEqual([
-			"data engines must not import each other at runtime: packages/data/sqlite -> packages/data/postgres",
-			"data engines must not import each other at runtime: packages/data/mongodb -> packages/data/sqlite",
+			"data engines must not import each other at runtime: packages/internal/data/sqlite -> packages/internal/data/postgres",
+			"data engines must not import each other at runtime: packages/internal/data/mongodb -> packages/internal/data/sqlite",
 		]);
 	});
 
@@ -837,8 +837,8 @@ describe("data engines meet only through the contract", () => {
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/data/postgres",
-					to: "packages/data/sqlite",
+					from: "packages/internal/data/postgres",
+					to: "packages/internal/data/sqlite",
 					dev: true,
 				}),
 			]).errors,
@@ -850,18 +850,18 @@ describe("data engines meet only through the contract", () => {
 			validateBoundaryImports(
 				mergeWorkspaceEdges([
 					parseWorkspaceEdge({
-						from: "packages/data/postgres",
-						to: "packages/data/sqlite",
+						from: "packages/internal/data/postgres",
+						to: "packages/internal/data/sqlite",
 					}),
 					parseWorkspaceEdge({
-						from: "packages/data/postgres",
-						to: "packages/data/sqlite",
+						from: "packages/internal/data/postgres",
+						to: "packages/internal/data/sqlite",
 						dev: true,
 					}),
 				]),
 			).errors,
 		).toEqual([
-			"data engines must not import each other at runtime: packages/data/postgres -> packages/data/sqlite",
+			"data engines must not import each other at runtime: packages/internal/data/postgres -> packages/internal/data/sqlite",
 		]);
 	});
 
@@ -869,16 +869,16 @@ describe("data engines meet only through the contract", () => {
 		expect(
 			validateBoundaryImports([
 				parseWorkspaceEdge({
-					from: "packages/data/sqlite",
-					to: "packages/data/core",
+					from: "packages/internal/data/sqlite",
+					to: "packages/internal/data/core",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/sqlite",
-					to: "packages/core/kernel",
+					from: "packages/internal/data/sqlite",
+					to: "packages/internal/core/kernel",
 				}),
 				parseWorkspaceEdge({
-					from: "packages/data/sqlite",
-					to: "packages/data/sqlite",
+					from: "packages/internal/data/sqlite",
+					to: "packages/internal/data/sqlite",
 				}),
 			]).errors,
 		).toEqual([]);
@@ -903,36 +903,36 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("an orchestrator importing an engine, a driver or engine-specific storage is recorded under its own rule", () => {
 		const result = validateBoundaryImports([
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
-				to: "packages/data/sqlite",
+				from: "packages/internal/core/trails",
+				to: "packages/internal/data/sqlite",
 			}),
-			parseWorkspaceEdge({ from: "packages/core/trails", to: "node:sqlite" }),
+			parseWorkspaceEdge({ from: "packages/internal/core/trails", to: "node:sqlite" }),
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
-				to: "packages/data/eventstore-sqlite",
+				from: "packages/internal/core/trails",
+				to: "packages/internal/data/eventstore-sqlite",
 			}),
 		]);
 
 		expect(result.errors).toEqual([
-			"orchestrators must not import a data engine at runtime: packages/core/trails -> packages/data/sqlite",
-			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> node:sqlite",
-			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> packages/data/eventstore-sqlite",
+			"orchestrators must not import a data engine at runtime: packages/internal/core/trails -> packages/internal/data/sqlite",
+			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/internal/core/trails -> node:sqlite",
+			"orchestrators must not import a database driver or engine-specific storage at runtime: packages/internal/core/trails -> packages/internal/data/eventstore-sqlite",
 		]);
 		expect(result.violations).toEqual([
 			deny(
 				"orchestrator-imports-engine",
-				"packages/core/trails",
-				"packages/data/sqlite",
+				"packages/internal/core/trails",
+				"packages/internal/data/sqlite",
 			),
 			deny(
 				"orchestrator-imports-engine-storage",
-				"packages/core/trails",
+				"packages/internal/core/trails",
 				"node:sqlite",
 			),
 			deny(
 				"orchestrator-imports-engine-storage",
-				"packages/core/trails",
-				"packages/data/eventstore-sqlite",
+				"packages/internal/core/trails",
+				"packages/internal/data/eventstore-sqlite",
 			),
 		]);
 	});
@@ -940,16 +940,16 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("an engine importing another engine is recorded under its own rule", () => {
 		const result = validateBoundaryImports([
 			parseWorkspaceEdge({
-				from: "packages/data/postgres",
-				to: "packages/data/sqlite",
+				from: "packages/internal/data/postgres",
+				to: "packages/internal/data/sqlite",
 			}),
 		]);
 
 		expect(result.violations).toEqual([
 			deny(
 				"engine-imports-engine",
-				"packages/data/postgres",
-				"packages/data/sqlite",
+				"packages/internal/data/postgres",
+				"packages/internal/data/sqlite",
 			),
 		]);
 	});
@@ -957,14 +957,14 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("a test-only edge is allowed: no line and no record", () => {
 		const result = validateBoundaryImports([
 			parseWorkspaceEdge({
-				from: "packages/core/trails",
-				to: "packages/data/sqlite",
+				from: "packages/internal/core/trails",
+				to: "packages/internal/data/sqlite",
 				dev: true,
 			}),
-			parseWorkspaceEdge({ from: "packages/core/trails", to: "pg", dev: true }),
+			parseWorkspaceEdge({ from: "packages/internal/core/trails", to: "pg", dev: true }),
 			parseWorkspaceEdge({
-				from: "packages/data/postgres",
-				to: "packages/data/sqlite",
+				from: "packages/internal/data/postgres",
+				to: "packages/internal/data/sqlite",
 				dev: true,
 			}),
 		]);
@@ -975,24 +975,24 @@ describe("every refusal is a record under the rule that raised it", () => {
 	it("a cycle is recorded as the edge that closes it, never with an empty path", () => {
 		const result = detectWorkspaceCycles([
 			parseWorkspaceEdge({
-				from: "packages/core/commands",
-				to: "packages/runtime/core",
+				from: "packages/internal/core/commands",
+				to: "packages/internal/runtime/core",
 			}),
 			parseWorkspaceEdge({
-				from: "packages/runtime/core",
-				to: "packages/core/mcp",
+				from: "packages/internal/runtime/core",
+				to: "apps/mcp",
 			}),
 			parseWorkspaceEdge({
-				from: "packages/core/mcp",
-				to: "packages/core/commands",
+				from: "apps/mcp",
+				to: "packages/internal/core/commands",
 			}),
 		]);
 
 		expect(result.errors).toEqual([
-			"workspace dependency cycle: packages/core/commands -> packages/runtime/core -> packages/core/mcp -> packages/core/commands",
+			"workspace dependency cycle: packages/internal/core/commands -> packages/internal/runtime/core -> apps/mcp -> packages/internal/core/commands",
 		]);
 		expect(result.violations).toEqual([
-			deny("workspace-cycle", "packages/core/mcp", "packages/core/commands"),
+			deny("workspace-cycle", "apps/mcp", "packages/internal/core/commands"),
 		]);
 	});
 
@@ -1001,18 +1001,18 @@ describe("every refusal is a record under the rule that raised it", () => {
 		// reports one is reached by an edge that was never parsed.
 		const unclassified: WorkspaceEdge = {
 			from: "packages/not-a-package",
-			to: "packages/core/kernel",
+			to: "packages/internal/core/kernel",
 		};
 		const edges = [
 			unclassified,
 			...[
-				["packages/core/kernel", "packages/core/commands"],
-				["packages/providers/cloud/aws", "packages/providers/cloud/azure"],
-				["packages/core/trails", "packages/data/mongodb"],
-				["packages/core/trails", "mongodb"],
-				["packages/data/mongodb", "packages/data/postgres"],
-				["packages/core/commands", "packages/runtime/core"],
-				["packages/runtime/core", "packages/core/commands"],
+				["packages/internal/core/kernel", "packages/internal/core/commands"],
+				["packages/internal/providers/cloud/aws", "packages/internal/providers/cloud/azure"],
+				["packages/internal/core/trails", "packages/internal/data/mongodb"],
+				["packages/internal/core/trails", "mongodb"],
+				["packages/internal/data/mongodb", "packages/internal/data/postgres"],
+				["packages/internal/core/commands", "packages/internal/runtime/core"],
+				["packages/internal/runtime/core", "packages/internal/core/commands"],
 			].map(([from, to]) => parseWorkspaceEdge({ from, to })),
 		];
 		const boundary = validateBoundaryImports(edges);

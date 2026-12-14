@@ -30,7 +30,7 @@ Definitions.
 
 ## Deploy a Bindle over HTTP
 
-Import `Yard` from `@hobo/yard-aws`. Pass its `http` option the Lambda entrypoint, its typed source and verification policy. The Yard supplies the AWS Alchemy provider Layer and maps the HTTP primitive to a Lambda Function and Function URL. [Configured checkout Lambda](../../../../examples/try-site/checkout/aws-yard.ts)
+Import `Yard` from `@hobo/yard-aws`. Pass its `http` option the Lambda entrypoint, its typed source and verification policy. The Yard supplies the AWS Alchemy provider Layer and maps the HTTP primitive to a Lambda Function and Function URL. [Configured checkout Lambda](../../../../../examples/try-site/checkout/aws-yard.ts)
 
 
 ## Verification

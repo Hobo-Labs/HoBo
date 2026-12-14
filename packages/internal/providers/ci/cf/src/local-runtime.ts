@@ -38,7 +38,7 @@ import {
 import { initialLocalState, transitionLocalRun } from "./local-state.js";
 
 const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 
 const WRANGLER = fileURLToPath(

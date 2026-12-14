@@ -65,7 +65,7 @@ oracleProperty({
 		statement:
 			"Publishing a policy atomically returns and records its new revision. Duplicate or stale revision writes, cross-account records, malformed desired intent, and a failed control update leave both the revision and the previous budget intact. Rebuilding from the audit history restores the same policy.",
 		authority:
-			"packages/ci-gh-actions/src/hosted-control.ts, account policy PUT and revision precondition; packages/ci/test/configuration-store.test.ts, atomic revisions and replay",
+			"packages/ci-gh-actions/src/hosted-control.ts, account policy PUT and revision precondition; packages/internal/ci/test/configuration-store.test.ts, atomic revisions and replay",
 		limits:
 			"One local SQLite partition. Provider evidence and execution use separate laws.",
 	},
@@ -243,7 +243,7 @@ oracleProperty({
 		statement:
 			"An account can journal a uniquely owned JSON object of up to one MiB in UTF-8. A malformed key, owner or body, oversize document, or attempted owner transfer never appends an event or changes the projected body.",
 		authority:
-			"packages/ci/src/store.ts, putControlRecord owned keys, JSON records and one MiB input contract",
+			"packages/internal/ci/src/store.ts, putControlRecord owned keys, JSON records and one MiB input contract",
 		limits:
 			"Opaque control documents. Desired CI policies additionally use scoped budget validation and atomic revisions.",
 	},
@@ -384,7 +384,7 @@ oracleProperty({
 		statement:
 			"A recovered policy must bind the requested account key, record owner, desired policy account, and journal publisher. A corrupt journal refuses the whole rebuild. Valid facts repair a misindexed projection.",
 		authority:
-			"packages/ci-gh-actions/src/hosted-control.ts, self policy ownership; packages/ci/src/store.ts, durable control publication and rebuild",
+			"packages/ci-gh-actions/src/hosted-control.ts, self policy ownership; packages/internal/ci/src/store.ts, durable control publication and rebuild",
 		limits:
 			"A disposable disk partition with an imported policy event or a stale SQLite projection. Other event types have separate replay laws.",
 	},

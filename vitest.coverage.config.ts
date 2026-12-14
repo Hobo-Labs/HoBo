@@ -14,32 +14,6 @@ import { defineConfig } from "vitest/config";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
-/**
- * Resolve every workspace package to its `src` entrypoint for the coverage lane.
- *
- * Without this the reported number is badly wrong — understated, not inflated.
- * Workspace packages publish `exports` pointing at `dist/`, so a cross-package
- * import executes the built JavaScript. Coverage instruments `src/**` with
- * `all: true`, which loads every un-executed source file to give it a zero
- * baseline. A file whose logic ran *via dist* never merges with its `src` entry,
- * so it lands in that zero baseline and reports ~0% despite being exercised.
- *
- * Measured on `packages/testing`: **47.2% without this alias map, 91.0% with
- * it** — identical tests, identical 142 passing assertions. `pact-chaos.ts`
- * alone went 0.7% → 92.8%.
- *
- * This matters beyond a nicer number: chasing the un-aliased figure would mean
- * writing duplicate tests for code that is already covered, which is worse than
- * doing nothing.
- *
- * Only the bare specifier is aliased, and it is matched with an anchored regex
- * rather than a string. A string alias in Vite is a *prefix* match, so
- * `"@hobo/core"` also swallows `@hobo/core/total-access` and rewrites it to
- * `packages/core/src/index.ts/total-access` — that mistake failed 301 test
- * files here before the anchor was added. Subpath imports must keep resolving
- * through the package's own `exports` map, because mapping a subpath to a
- * source file is the package's business, not this config's.
- */
 function workspaceSrcAliases(): { find: RegExp; replacement: string }[] {
 	const aliases: { find: RegExp; replacement: string }[] = [];
 	const roots = ["packages", "apps", "tools"].map((dir) =>
@@ -108,7 +82,7 @@ export default defineConfig({
 			),
 			fileURLToPath(
 				new URL(
-					"./packages/runtime/wasm/test/wasmtime-global-setup.ts",
+					"./packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
 					import.meta.url,
 				),
 			),
@@ -152,15 +126,16 @@ export default defineConfig({
 			// anywhere — so the import succeeds and the expected throw never
 			// happens. Excluded here only; it runs in every other lane, which is
 			// where that behaviour actually needs proving.
-			"packages/core/commands/test/loader.test.ts",
+			"packages/internal/core/commands/test/loader.test.ts",
 		],
 		coverage: {
 			enabled: true,
 			provider: "v8",
 			all: true,
 			include: [
-				"packages/*/*/src/**/*.ts",
-				"packages/providers/*/*/src/**/*.ts",
+				"packages/internal/*/*/src/**/*.ts",
+				"packages/{sdk,core,platform-sdk,engine}/**/index.ts",
+				"packages/internal/providers/*/*/src/**/*.ts",
 				"apps/*/src/**/*.ts",
 				"tools/*/src/**/*.ts",
 			],
@@ -254,43 +229,43 @@ export default defineConfig({
 				 */
 				"packages/{secrets/{1password,bitwarden,infisical,openbao,opensesame},identity/better-auth,data/drizzle,bindles/hono}/**":
 					{ statements: 87, branches: 85, functions: 84, lines: 89 },
-				"packages/identity/auth-md/**": {
+				"packages/internal/identity/auth-md/**": {
 					statements: 85,
 					branches: 79,
 					functions: 81,
 					lines: 86,
 				},
-				"packages/manifest/bindings/**": {
+				"packages/internal/manifest/bindings/**": {
 					statements: 94,
 					branches: 89,
 					functions: 95,
 					lines: 94,
 				},
-				"packages/core/bindles/**": {
+				"packages/internal/core/bindles/**": {
 					statements: 85,
 					branches: 79,
 					functions: 88,
 					lines: 85,
 				},
-				"packages/economics/broker/**": {
+				"packages/internal/economics/broker/**": {
 					statements: 85,
 					branches: 79,
 					functions: 89,
 					lines: 86,
 				},
-				"packages/core/camps/**": {
+				"packages/internal/core/camps/**": {
 					statements: 97,
 					branches: 96,
 					functions: 98,
 					lines: 98,
 				},
-				"packages/manifest/matrix/**": {
+				"packages/internal/manifest/matrix/**": {
 					statements: 95,
 					branches: 81,
 					functions: 95,
 					lines: 97,
 				},
-				"packages/manifest/profiles/**": {
+				"packages/internal/manifest/profiles/**": {
 					statements: 92,
 					branches: 84,
 					functions: 98,
@@ -302,37 +277,37 @@ export default defineConfig({
 					functions: 90,
 					lines: 91,
 				},
-				"packages/core/claims/**": {
+				"packages/internal/core/claims/**": {
 					statements: 87,
 					branches: 81,
 					functions: 96,
 					lines: 90,
 				},
-				"packages/core/commands/**": {
+				"packages/internal/core/commands/**": {
 					statements: 89,
 					branches: 79,
 					functions: 93,
 					lines: 89,
 				},
-				"packages/core/control-plane/**": {
+				"packages/internal/core/control-plane/**": {
 					statements: 90,
 					branches: 79,
 					functions: 92,
 					lines: 91,
 				},
-				"packages/runtime/componentize/**": {
+				"packages/internal/runtime/componentize/**": {
 					statements: 91,
 					branches: 83,
 					functions: 93,
 					lines: 91,
 				},
-				"packages/testing/conformance/**": {
+				"packages/internal/testing/conformance/**": {
 					statements: 89,
 					branches: 78,
 					functions: 92,
 					lines: 89,
 				},
-				"packages/providers/runtime/connectivity/**": {
+				"packages/internal/providers/runtime/connectivity/**": {
 					statements: 85,
 					branches: 78,
 					functions: 87,
@@ -344,61 +319,61 @@ export default defineConfig({
 					functions: 88,
 					lines: 88,
 				},
-				"packages/testing/contract-harness/**": {
+				"packages/internal/testing/contract-harness/**": {
 					statements: 86,
 					branches: 85,
 					functions: 98,
 					lines: 85,
 				},
-				"packages/core/contracts/**": {
+				"packages/internal/core/contracts/**": {
 					statements: 87,
 					branches: 79,
 					functions: 86,
 					lines: 87,
 				},
-				"packages/ui/control-api/**": {
+				"packages/internal/ui/control-api/**": {
 					statements: 94,
 					branches: 89,
 					functions: 98,
 					lines: 94,
 				},
-				"packages/providers/bindles/convex/**": {
+				"packages/internal/providers/bindles/convex/**": {
 					statements: 98,
 					branches: 94,
 					functions: 98,
 					lines: 98,
 				},
-				"packages/core/kernel/**": {
+				"packages/internal/core/kernel/**": {
 					statements: 91,
 					branches: 83,
 					functions: 95,
 					lines: 91,
 				},
-				"packages/data/cqrs/**": {
+				"packages/internal/data/cqrs/**": {
 					statements: 89,
 					branches: 84,
 					functions: 83,
 					lines: 91,
 				},
-				"packages/data/postgres/**": {
+				"packages/internal/data/postgres/**": {
 					statements: 94,
 					branches: 92,
 					functions: 95,
 					lines: 94,
 				},
-				"packages/economics/dispatcher/**": {
+				"packages/internal/economics/dispatcher/**": {
 					statements: 92,
 					branches: 85,
 					functions: 89,
 					lines: 92,
 				},
-				"packages/training/evals/**": {
+				"packages/internal/training/evals/**": {
 					statements: 90,
 					branches: 89,
 					functions: 94,
 					lines: 91,
 				},
-				"packages/data/events/**": {
+				"packages/internal/data/events/**": {
 					statements: 90,
 					branches: 80,
 					functions: 87,
@@ -416,55 +391,55 @@ export default defineConfig({
 					functions: 88,
 					lines: 88,
 				},
-				"packages/providers/iac/{alchemy,crossplane,pulumi,terraform}/**": {
+				"packages/internal/providers/iac/{alchemy,crossplane,pulumi,terraform}/**": {
 					statements: 84,
 					branches: 80,
 					functions: 88,
 					lines: 84,
 				},
-				"packages/identity/core/**": {
+				"packages/internal/identity/core/**": {
 					statements: 88,
 					branches: 79,
 					functions: 90,
 					lines: 89,
 				},
-				"packages/core/junctions/**": {
+				"packages/internal/core/junctions/**": {
 					statements: 95,
 					branches: 90,
 					functions: 98,
 					lines: 95,
 				},
-				"packages/data/kv/**": {
+				"packages/internal/data/kv/**": {
 					statements: 86,
 					branches: 78,
 					functions: 80,
 					lines: 92,
 				},
-				"packages/core/management/**": {
+				"packages/internal/core/management/**": {
 					statements: 97,
 					branches: 87,
 					functions: 94,
 					lines: 96,
 				},
-				"packages/manifest/capability/**": {
+				"packages/internal/manifest/capability/**": {
 					statements: 93,
 					branches: 89,
 					functions: 96,
 					lines: 93,
 				},
-				"packages/manifest/declaration/**": {
+				"packages/internal/manifest/declaration/**": {
 					statements: 96,
 					branches: 94,
 					functions: 98,
 					lines: 96,
 				},
-				"packages/manifest/plan/**": {
+				"packages/internal/manifest/plan/**": {
 					statements: 88,
 					branches: 84,
 					functions: 98,
 					lines: 92,
 				},
-				"packages/manifest/request/**": {
+				"packages/internal/manifest/request/**": {
 					statements: 96,
 					branches: 92,
 					functions: 98,
@@ -476,205 +451,205 @@ export default defineConfig({
 					functions: 98,
 					lines: 98,
 				},
-				"packages/core/mcp/**": {
+				"apps/mcp/**": {
 					statements: 95,
 					branches: 82,
 					functions: 96,
 					lines: 97,
 				},
-				"packages/providers/packs/**": {
+				"packages/internal/providers/packs/**": {
 					statements: 83,
 					branches: 80,
 					functions: 85,
 					lines: 83,
 				},
-				"packages/core/patterns/**": {
+				"packages/internal/core/patterns/**": {
 					statements: 88,
 					branches: 80,
 					functions: 93,
 					lines: 89,
 				},
-				"packages/core/policy/**": {
+				"packages/internal/core/policy/**": {
 					statements: 92,
 					branches: 92,
 					functions: 91,
 					lines: 92,
 				},
-				"packages/providers/cloud/aws/**": {
+				"packages/internal/providers/cloud/aws/**": {
 					statements: 91,
 					branches: 79,
 					functions: 96,
 					lines: 91,
 				},
-				"packages/providers/training/ax/**": {
+				"packages/internal/providers/training/ax/**": {
 					statements: 95,
 					branches: 79,
 					functions: 98,
 					lines: 98,
 				},
-				"packages/providers/cloud/azure/**": {
+				"packages/internal/providers/cloud/azure/**": {
 					statements: 91,
 					branches: 78,
 					functions: 97,
 					lines: 92,
 				},
-				"packages/providers/cloud/browser-wasm/**": {
+				"packages/internal/providers/cloud/browser-wasm/**": {
 					statements: 83,
 					branches: 79,
 					functions: 91,
 					lines: 84,
 				},
-				"packages/providers/cloud/cloudflare/**": {
+				"packages/internal/providers/cloud/cloudflare/**": {
 					statements: 89,
 					branches: 79,
 					functions: 92,
 					lines: 90,
 				},
-				"packages/providers/data/convex/**": {
+				"packages/internal/providers/data/convex/**": {
 					statements: 87,
 					branches: 78,
 					functions: 93,
 					lines: 87,
 				},
-				"packages/providers/cloud/digitalocean/**": {
+				"packages/internal/providers/cloud/digitalocean/**": {
 					statements: 90,
 					branches: 78,
 					functions: 96,
 					lines: 91,
 				},
-				"packages/providers/cloud/flux/**": {
+				"packages/internal/providers/cloud/flux/**": {
 					statements: 96,
 					branches: 96,
 					functions: 98,
 					lines: 96,
 				},
-				"packages/providers/cloud/gcp/**": {
+				"packages/internal/providers/cloud/gcp/**": {
 					statements: 89,
 					branches: 78,
 					functions: 94,
 					lines: 90,
 				},
-				"packages/providers/cloud/hetzner/**": {
+				"packages/internal/providers/cloud/hetzner/**": {
 					statements: 93,
 					branches: 80,
 					functions: 95,
 					lines: 93,
 				},
-				"packages/providers/cloud/hostinger/**": {
+				"packages/internal/providers/cloud/hostinger/**": {
 					statements: 88,
 					branches: 78,
 					functions: 95,
 					lines: 89,
 				},
-				"packages/providers/cloud/kafka/**": {
+				"packages/internal/providers/cloud/kafka/**": {
 					statements: 87,
 					branches: 81,
 					functions: 91,
 					lines: 88,
 				},
-				"packages/providers/cloud/kubernetes/**": {
+				"packages/internal/providers/cloud/kubernetes/**": {
 					statements: 87,
 					branches: 79,
 					functions: 94,
 					lines: 88,
 				},
-				"packages/providers/cloud/lakebed/**": {
+				"packages/internal/providers/cloud/lakebed/**": {
 					statements: 85,
 					branches: 84,
 					functions: 80,
 					lines: 85,
 				},
-				"packages/providers/data/neon/**": {
+				"packages/internal/providers/data/neon/**": {
 					statements: 87,
 					branches: 78,
 					functions: 93,
 					lines: 88,
 				},
-				"packages/providers/cloud/netlify/**": {
+				"packages/internal/providers/cloud/netlify/**": {
 					statements: 83,
 					branches: 78,
 					functions: 81,
 					lines: 83,
 				},
-				"packages/providers/data/prisma-postgres/**": {
+				"packages/internal/providers/data/prisma-postgres/**": {
 					statements: 90,
 					branches: 81,
 					functions: 96,
 					lines: 90,
 				},
-				"packages/providers/cloud/railway/**": {
+				"packages/internal/providers/cloud/railway/**": {
 					statements: 97,
 					branches: 96,
 					functions: 98,
 					lines: 96,
 				},
-				"packages/providers/cloud/ttl-sh/**": {
+				"packages/internal/providers/cloud/ttl-sh/**": {
 					statements: 91,
 					branches: 87,
 					functions: 91,
 					lines: 91,
 				},
-				"packages/providers/data/upstash/**": {
+				"packages/internal/providers/data/upstash/**": {
 					statements: 87,
 					branches: 78,
 					functions: 90,
 					lines: 88,
 				},
-				"packages/providers/cloud/vercel/**": {
+				"packages/internal/providers/cloud/vercel/**": {
 					statements: 87,
 					branches: 79,
 					functions: 89,
 					lines: 88,
 				},
-				"packages/providers/cloud/webernetes/**": {
+				"packages/internal/providers/cloud/webernetes/**": {
 					statements: 92,
 					branches: 89,
 					functions: 90,
 					lines: 94,
 				},
-				"packages/providers/runners/blacksmith/**": {
+				"packages/internal/providers/runners/blacksmith/**": {
 					statements: 88,
 					branches: 79,
 					functions: 98,
 					lines: 88,
 				},
-				"packages/providers/runners/depot/**": {
+				"packages/internal/providers/runners/depot/**": {
 					statements: 93,
 					branches: 87,
 					functions: 94,
 					lines: 93,
 				},
-				"packages/providers/runners/github/**": {
+				"packages/internal/providers/runners/github/**": {
 					statements: 87,
 					branches: 82,
 					functions: 87,
 					lines: 87,
 				},
-				"packages/manifest/recipes/**": {
+				"packages/internal/manifest/recipes/**": {
 					statements: 89,
 					branches: 82,
 					functions: 95,
 					lines: 90,
 				},
-				"packages/core/registry/**": {
+				"packages/internal/core/registry/**": {
 					statements: 93,
 					branches: 87,
 					functions: 98,
 					lines: 94,
 				},
-				"packages/observability/replay/**": {
+				"packages/internal/observability/replay/**": {
 					statements: 86,
 					branches: 80,
 					functions: 82,
 					lines: 88,
 				},
-				"packages/runtime/core/**": {
+				"packages/internal/runtime/core/**": {
 					statements: 86,
 					branches: 78,
 					functions: 85,
 					lines: 86,
 				},
-				"packages/runtime/{browser,celld,cloud-native,dapr,local,oci,rivet,wasm}/**":
+				"packages/internal/runtime/{browser,celld,cloud-native,dapr,local,oci,rivet,wasm}/**":
 					{ statements: 86, branches: 83, functions: 87, lines: 87 },
 				"tools/schema-tools/**": {
 					statements: 88,
@@ -682,7 +657,7 @@ export default defineConfig({
 					functions: 92,
 					lines: 90,
 				},
-				"packages/core/sdk/**": {
+				"packages/internal/core/sdk/**": {
 					statements: 96,
 					branches: 89,
 					functions: 98,
@@ -694,67 +669,67 @@ export default defineConfig({
 					functions: 89,
 					lines: 86,
 				},
-				"packages/core/stations/**": {
+				"packages/internal/core/stations/**": {
 					statements: 91,
 					branches: 85,
 					functions: 94,
 					lines: 91,
 				},
-				"packages/observability/status-page/**": {
+				"packages/internal/observability/status-page/**": {
 					statements: 92,
 					branches: 82,
 					functions: 91,
 					lines: 93,
 				},
-				"packages/data/eventstore-sqlite/**": {
+				"packages/internal/data/eventstore-sqlite/**": {
 					statements: 90,
 					branches: 82,
 					functions: 94,
 					lines: 91,
 				},
-				"packages/testing/core/**": {
+				"packages/internal/testing/core/**": {
 					statements: 89,
 					branches: 81,
 					functions: 94,
 					lines: 91,
 				},
-				"packages/core/trails/**": {
+				"packages/internal/core/trails/**": {
 					statements: 86,
 					branches: 78,
 					functions: 91,
 					lines: 87,
 				},
-				"packages/training/core/**": {
+				"packages/internal/training/core/**": {
 					statements: 93,
 					branches: 83,
 					functions: 98,
 					lines: 96,
 				},
-				"packages/training/pipeline/**": {
+				"packages/internal/training/pipeline/**": {
 					statements: 92,
 					branches: 85,
 					functions: 94,
 					lines: 93,
 				},
-				"packages/manifest/trust/**": {
+				"packages/internal/manifest/trust/**": {
 					statements: 89,
 					branches: 87,
 					functions: 87,
 					lines: 89,
 				},
-				"packages/providers/bindles/wasp/**": {
+				"packages/internal/providers/bindles/wasp/**": {
 					statements: 88,
 					branches: 81,
 					functions: 93,
 					lines: 90,
 				},
-				"packages/runtime/wit/**": {
+				"packages/internal/runtime/wit/**": {
 					statements: 89,
 					branches: 82,
 					functions: 92,
 					lines: 89,
 				},
-				"packages/core/yards/**": {
+				"packages/internal/core/yards/**": {
 					statements: 83,
 					branches: 84,
 					functions: 78,

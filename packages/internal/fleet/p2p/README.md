@@ -5,7 +5,7 @@ device-to-device streams dialled by Ed25519 key over QUIC (iroh), with relay
 fallback, for shells, port forwards and bulk transfer. The only package with the
 native binding.
 
-Operating it: [the fleet runbooks](../../../docs/runbooks/fleet/index.md).
+Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 
 ## Entry points
 
@@ -67,7 +67,7 @@ where the binding has no prebuild for the platform.
   parsed, authorised `SessionGrant`, and the peer's identity is a derived type:
   the endpoint id the QUIC handshake proved, never one read from a frame.
 - **PACT:** `contracts/` (a placeholder).
-- **Unit:** `pnpm exec vitest run packages/fleet/p2p/test --exclude '**/*.integration.test.ts'`:
+- **Unit:** `pnpm exec vitest run packages/internal/fleet/p2p/test --exclude '**/*.integration.test.ts'`:
   `runTransportConformance` over an in-memory endpoint (`test/support/fake-network.ts`)
   and over the real binding on loopback with direct addresses; the
   no-binding platform; malformed first frames; relay URL parsing.

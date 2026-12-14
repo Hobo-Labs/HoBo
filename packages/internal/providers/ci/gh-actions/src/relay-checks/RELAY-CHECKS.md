@@ -1,6 +1,6 @@
 # Runner-less checks
 
-A relay in relay mode ([ADR-0183](../../../../../../docs/ci/runner-order.md),
+A relay in relay mode ([ADR-0183](../../../../../../../docs/ci/runner-order.md),
 decision F9) completes a job made only of HoBo check steps itself: it passes
 or fails the job with annotations, and no runner starts, so no minute is
 billed. Relay mode is described in
@@ -11,9 +11,9 @@ holds the `checks` handler it passes to `answerRelayJob`.
 simulator, and the lint check against a fake sandbox. No check job has been
 answered from GitHub's runner service yet. Gauntlet cases C01 and C02
 run at T2 in
-[`test/features/ci-parity/checks.feature`](../../../../../../test/features/ci-parity/checks.feature);
+[`test/features/ci-parity/checks.feature`](../../../../../../../test/features/ci-parity/checks.feature);
 C01's T3 part is owed, and C01 reads `built-not-proven` in
-[`docs/ci/parity-scorecard.md`](../../../../../../docs/ci/parity-scorecard.md) until
+[`docs/ci/parity-scorecard.md`](../../../../../../../docs/ci/parity-scorecard.md) until
 it is linked. The T3 run C01 expects: the closing package of the CI parity
 work turns relay mode on for this repository alone on the deployed relay, and
 a title check job (`hobo-labs/hobo/checks/pr-title`) asked of the relay label
@@ -159,7 +159,7 @@ from the run's own job facts.
 The event is a callback, not a journal record: nothing here writes
 `check.completed` to a journal or store, because the route journal's
 `defineRunnerRouteEvent` takes only `runner.route.*` events and a new record
-type belongs in `packages/ci/core/data-models`, outside this folder. A durable
+type belongs in `packages/internal/ci/core/data-models`, outside this folder. A durable
 `check.completed` record is follow-up work for that package's owner. No test
 here yet shows the usage report counting a check job; that rests on the
 existing relay job facts.

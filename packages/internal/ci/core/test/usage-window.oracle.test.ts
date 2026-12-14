@@ -29,7 +29,7 @@ oracleProperty({
 		statement:
 			"All three timestamps are ISO instants, and admission ≤ completion ≤ report, at the precision carried by the receipt.",
 		authority:
-			"packages/ci/README.md, Apply routing and budgets, and the provider settlement contract",
+			"packages/internal/ci/README.md, Apply routing and budgets, and the provider settlement contract",
 		limits:
 			"One provider receipt. Separate store oracles check the amounts charged and the parent journal.",
 	},

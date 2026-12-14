@@ -363,7 +363,7 @@ const inventory = Catalog({ regions: ["weur"] });
 console.log(inventory.bindings);
 ```
 
-For executable deployment, import `Yard` from the same subpath. Its `primitives` configuration connects Bindle resource names with Worker modules, the source verifier and additional resources. The returned Yard carries the Cloudflare SDK provider Layer. [Configured checkout Worker](../../../../examples/try-site/checkout/cloudflare-yard.ts)
+For executable deployment, import `Yard` from the same subpath. Its `primitives` configuration connects Bindle resource names with Worker modules, the source verifier and additional resources. The returned Yard carries the Cloudflare SDK provider Layer. [Configured checkout Worker](../../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
 ## Parse, don't validate
 
@@ -447,7 +447,7 @@ DELETE and independently reads the script settings; authentication failures are
 not absence. The generic resolver was separately exercised through its actual
 registry: the Worker returned HTTP 200 and independent native GET confirmed 404
 after deletion at **2026-10-30T01:04:30Z**. The repeatable manual lane is
-[`hosting-anonymous-acceptance.mts`](../../../../scripts/ops/hosting-anonymous-acceptance.mts),
+[`hosting-anonymous-acceptance.mts`](../../../../../scripts/ops/hosting-anonymous-acceptance.mts),
 which persists no-replay intent and private account custody before Worker
 creation. The temporary account's eventual cleanup and final billing remain
 unconfirmed; a local TTL does not prove either.

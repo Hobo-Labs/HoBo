@@ -1,5 +1,5 @@
-import type { JsonValue } from "@hobo/core/json";
-import { isJsonString } from "@hobo/core/json-value";
+import type { JsonValue } from "@hobo-labs/core/json";
+import { isJsonString } from "@hobo-labs/core/json-value";
 import type {
 	AgentRebindAction,
 	IdentityMigrationEvent,

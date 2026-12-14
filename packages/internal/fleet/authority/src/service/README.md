@@ -98,7 +98,7 @@ SIGTERM. That connection's audit log appends co-signatures:
 `appendCheckpoint` and `proposeTrust` write the co-signature of a checkpoint
 or of a trust record to `fleet.audit.witness` (`publishOverAuditLog`), and
 the authority's `onWitnessed` and `onTrustWitnessed` pair them
-(`packages/fleet/nats/test/witness.integration.test.ts`).
+(`packages/internal/fleet/nats/test/witness.integration.test.ts`).
 
 ## Fallbacks
 

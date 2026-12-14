@@ -61,7 +61,7 @@ import type {
 	BindleDefinition,
 	CollectionContext,
 	CollectionTarget,
-} from "@hobo/bindles";
+} from "@hobo-labs/sdk";
 import {
 	type OpenedSecretStore,
 	ownerStore,
@@ -104,19 +104,19 @@ import {
 	type InterfaceId,
 	type ParsedComponentDescriptor,
 	type ProviderDescriptor,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
 	createPulumiAutomationAdapter,
 	createPulumiAutomationApiEngine,
 	createPulumiCliAutomationEngine,
-} from "@hobo/iac-pulumi";
+} from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import {
 	createLocalStreamer,
 	createManualClock,
 	createRuntimeLocalComponentHost,
 	createRuntimeLocalEventStore,
-} from "@hobo/runtime-local";
+} from "@hobo-labs/platform-sdk/runtimes/local";
 import { REGISTRY_STREAM } from "./add-command.js";
 import type { CloudflareFetch } from "./cloudflare-client.js";
 import {

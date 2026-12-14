@@ -2,7 +2,7 @@
 
 Signed observations, fit, one-active eligibility, ranking and claim turns,
 fleet views and verdicts, and the reliability ledger (observations, capacity and reliability). Moved
-from `packages/ci/core/src/mesh/` (`rendezvous.ts`, `reliability.ts`,
+from `packages/internal/ci/core/src/mesh/` (`rendezvous.ts`, `reliability.ts`,
 `monitor.ts`, `report.ts`); L15 deletes the originals.
 
 | Entry point | What it does |
@@ -43,13 +43,13 @@ current, active member as serving when it is `LIVE`, or `UNHEALTHY` with a
 `PRESSURE`, `STORAGE` or `DRAINING` refusal; a refusing member's slots never
 count.
 
-`packages/fleet/core/src/verdict-wire.ts` (`@hobo/fleet-core/verdict-wire`) parses the
+`packages/internal/fleet/core/src/verdict-wire.ts` (`@hobo/fleet-core/verdict-wire`) parses the
 verdict route's protobuf JSON for the route job. It has no imports and loads
 with `node --experimental-strip-types` before anything is installed; a
 missing, stale, overlong or unreadable verdict is `undefined`.
 
-Tests: `packages/fleet/core/test/observation/` (`pnpm exec vitest run
-packages/fleet/core/test/observation`). The ranking properties of
+Tests: `packages/internal/fleet/core/test/observation/` (`pnpm exec vitest run
+packages/internal/fleet/core/test/observation`). The ranking properties of
 [CI relay mesh record](https://linear.app/quickdeploy-ai/document/ci-relay-mesh-design-archived-a4670b6c0c10) "What the tests establish" hold over 6,000
 work digests in `ranking.property.test.ts`; `eligibility.test.ts` checks
 `eligibleForActive` against `decideFleet` and `routeFleetByBudget` for every

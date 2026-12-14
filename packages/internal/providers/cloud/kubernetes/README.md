@@ -133,7 +133,7 @@ The offline suite skips this case when the kubeconfig path is unset.
 ```bash
 HOBO_KUBERNETES_LIVE_KUBECONFIG=/path/to/disposable-kubeconfig \
 HOBO_KUBERNETES_LIVE_NAMESPACE=hobo-live-test \
-pnpm --dir packages/providers/cloud/kubernetes exec vitest run test/resolvers-live.test.ts
+pnpm --dir packages/internal/providers/cloud/kubernetes exec vitest run test/resolvers-live.test.ts
 ```
 
 ## What it does not do

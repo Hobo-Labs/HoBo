@@ -97,8 +97,8 @@ protected bridge ref to match the verified source.
 Run scoped generation and drift checks from the monorepo root:
 
 ```sh
-pnpm codegen --filter packages/providers/ci/gh-actions
-pnpm codegen:check --filter packages/providers/ci/gh-actions
+pnpm codegen --filter packages/internal/providers/ci/gh-actions
+pnpm codegen:check --filter packages/internal/providers/ci/gh-actions
 ```
 
 `machine_worker.proto` owns the machine worker's records (ADR-0183):

@@ -1,5 +1,5 @@
 import { mergeConfig } from "vitest/config";
-import root from "../../../vitest.config.ts";
+import root from "../../../../vitest.config.ts";
 
 // The fast tier, which `test` runs on every change: the repository's config
 // without `*.deep.test.ts`. Sweeps, growth measurements and full-size

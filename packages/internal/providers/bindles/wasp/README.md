@@ -78,7 +78,7 @@ collection engine in `@hobo/bindles` (`src/collect/`).
    components execute in resource-collection mode, the third when an author asks
    what the app's environment implies.
 2. The run appends exactly two **events**, both pinned in
-   `packages/core/bindles/data-models/collection_events.proto`:
+   `packages/internal/core/bindles/data-models/collection_events.proto`:
    `bindle.ResourcesCollected` (seq 1) carrying the resources and bind edges
    observed, then `bindle.ManifestProduced` (seq 2) carrying the canonical
    manifest hash. This package's contribution rides inside the first: the

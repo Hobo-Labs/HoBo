@@ -10,11 +10,11 @@ export const sourceLoader = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
 );
 export const scriptLoader = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 );
 export const sqliteSetup = fileURLToPath(
 	new URL(
-		"../../../../../test/setup/install-sqlite-provider.ts",
+		"../../../../../../test/setup/install-sqlite-provider.ts",
 		import.meta.url,
 	),
 );

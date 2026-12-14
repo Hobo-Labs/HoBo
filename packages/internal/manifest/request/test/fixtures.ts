@@ -22,11 +22,11 @@ import type {
 } from "../src/index.js";
 import { isJsonString } from "../src/json.js";
 
-export const REPO_ROOT = join(import.meta.dirname, "..", "..", "..", "..");
+export const REPO_ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 export const CAPABILITY_PROFILES_DIR = join(
 	REPO_ROOT,
 	"packages",
-	"manifest",
+	"internal", "manifest",
 	"profiles",
 );
 export const SELECTION_CASES_PATH = join(
@@ -66,7 +66,7 @@ export const SELECTION_TEST_PATH = join(
 export const IDS_SOURCE_PATH = join(
 	REPO_ROOT,
 	"packages",
-	"manifest",
+	"internal", "manifest",
 	"capability",
 	"src",
 	"ids.ts",

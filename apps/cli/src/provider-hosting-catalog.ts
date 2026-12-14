@@ -8,7 +8,7 @@ import {
 	AZURE_CONTAINER_APPS_PRODUCT_ID,
 	type AzureResolverOptions,
 	azureResolverRegistry,
-} from "@hobo/cloud-azure";
+} from "@hobo-labs/platform-sdk/providers/azure";
 import {
 	type CloudflareResolverOptions,
 	cloudflareResolverRegistry,
@@ -27,7 +27,7 @@ import {
 	GCP_CLOUD_RUN_PRODUCT_ID,
 	type GcpResolverOptions,
 	gcpResolverRegistry,
-} from "@hobo/cloud-gcp";
+} from "@hobo-labs/platform-sdk/providers/gcp";
 import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
@@ -46,12 +46,12 @@ import {
 import {
 	type KubernetesResolverOptions,
 	kubernetesResolverRegistry,
-} from "@hobo/cloud-kubernetes";
+} from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import {
 	type LakebedResolverOptions,
 	lakebedResolverRegistry,
 } from "@hobo/cloud-lakebed";
-import { LOCAL_PROVIDER_ID } from "@hobo/cloud-local";
+import { LOCAL_PROVIDER_ID } from "@hobo-labs/platform-sdk/providers/local";
 import {
 	NETLIFY_STATIC_DEPLOY_PRODUCT_ID,
 	type NetlifyResolverOptions,
@@ -92,7 +92,7 @@ import {
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
-} from "@hobo/core";
+} from "@hobo-labs/core";
 import { createNeonClaimableResolver } from "@hobo/data-neon";
 import { createPrismaClaimableResolver } from "@hobo/data-prisma-postgres";
 import { createUpstashTemporaryRedisResolver } from "@hobo/data-upstash";
@@ -310,13 +310,7 @@ export type ProviderTrafficCoverage =
 			readonly remediation: string;
 	  };
 
-/**
- * One row of the I14 delivery table: every package under `packages/providers`
- * resolves to a realization path plus a traffic profile, or is refused with a
- * typed reason. Provider-level detail (which products, which offerings are
- * absent) lives in each package's `<NAME>_HOSTING_COVERAGE`.
- */
-// domain-view: catalog-level I14 row; per-provider wire form is HostingCoverage in packages/providers/provider-*/data-models/hosting_coverage.proto (CUE #HostingCoverage).
+// domain-view:
 export type ProviderDeliveryCoverage =
 	| {
 			readonly packageName: string;
@@ -414,7 +408,6 @@ function refused(
 const NOT_A_TARGET =
 	"bind a hosting provider for delivery; this package is wired by its own port";
 
-/** The ADR-0182 I14 table: one row per `packages/providers/*` package. */
 export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 	Object.freeze([
 		hosting("aws", "@hobo/cloud-aws", "aws"),

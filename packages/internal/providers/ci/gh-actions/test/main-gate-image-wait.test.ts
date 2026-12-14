@@ -5,7 +5,7 @@ import { parse } from "yaml";
 const workflow = parse(
 	readFileSync(
 		new URL(
-			"../../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"../../../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
 			import.meta.url,
 		),
 		"utf8",
@@ -20,7 +20,7 @@ const mainPlan = workflow.jobs["main-gate-plan"];
 const imageInputPrefixes = [
 	"mise.toml",
 	"mise.lock",
-	"packages/providers/ci/gh-actions/deploy/ci-runner/",
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/",
 	"scripts/lib/ci-runner-contract.mts",
 	"scripts/ci/runner-preflight.mts",
 	"scripts/test/ci-runner-image-contract.test.ts",
@@ -38,7 +38,7 @@ describe("Main full gate image dependency", () => {
 		);
 		const pattern = detect.run.match(/if grep -qE \\\n\s+'([^']+)'/u)?.[1];
 		expect(pattern).toBe(
-			"^(mise\\.(toml|lock)|packages/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\\.mts|ci/runner-preflight\\.mts|test/ci-runner-image-contract\\.test\\.ts))",
+			"^(mise\\.(toml|lock)|packages/internal/providers/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\\.mts|ci/runner-preflight\\.mts|test/ci-runner-image-contract\\.test\\.ts))",
 		);
 		const detectRegex = new RegExp(pattern);
 		for (const path of imageInputPrefixes) {
@@ -73,9 +73,9 @@ describe("Main full gate image dependency", () => {
 		const versionInputs = [
 			"mise.lock",
 			"mise.toml",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		];
 		for (const input of versionInputs) {
 			expect(

@@ -21,7 +21,7 @@ The frozen entry points of [the ports](../ports.ts) live in `index.ts`. The othe
 
 ## Ported code
 
-`jose.ts`, `dpop.ts`, `dpop-verifier.ts` and `replay.ts` were ported from the delivery stack's `packages/cd/core/src/agent/`, not rewritten. They were changed in three ways:
+`jose.ts`, `dpop.ts`, `dpop-verifier.ts` and `replay.ts` were ported from the delivery stack's `packages/internal/cd/core/src/agent/`, not rewritten. They were changed in three ways:
 
 - They sign through the `Signer` port.
 - They return fleet error codes (`proof-invalid`, `proof-replayed`, `unavailable`).

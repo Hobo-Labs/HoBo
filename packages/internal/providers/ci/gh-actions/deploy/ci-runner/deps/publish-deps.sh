@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish a keyed deps image without making HoBo CI wait for GHCR.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../../../../../../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../../../../../../.." && pwd)"
 cd "$root"
 export GITHUB_TOKEN="${GITHUB_TOKEN:-${GHCR_TOKEN:-}}"
 
@@ -73,7 +73,7 @@ if ! docker image inspect "$candidate" >/dev/null 2>&1; then
     HOBO_CI_DEPS_BUILD_WAIT_MS="${HOBO_CI_DEPS_BUILD_WAIT_MS:-300000}" \
       node --experimental-strip-types --no-warnings --import ./scripts/lib/ts-source-resolve.mts scripts/ci/wait-deps-build-window.mts
     HOBO_CI_DEPS_EXPORT_BUILDCACHE=1 HOBO_CI_DEPS_BUILDCACHE_EXPORTED_FILE="$cache_export_marker" \
-      bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh
+      bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh
   fi
 fi
 
@@ -131,5 +131,5 @@ timeout --signal=TERM --kill-after=15s 120s docker buildx build \
   --build-arg "DEPS_KEY=${key}" \
   --build-arg "TOOLCHAIN_VERSION=${toolchain}" \
   --build-arg "SOURCE_DATE_EPOCH=0" \
-  -f packages/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile \
+  -f packages/internal/providers/ci/gh-actions/deploy/ci-runner/deps/Dockerfile \
   -t "$candidate" "$context"
