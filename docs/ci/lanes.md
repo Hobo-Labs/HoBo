@@ -453,3 +453,7 @@ The retry runs the same validation steps on the same commit. A failed check,
 cancelled job, or missing job record fails the gate unless validation succeeded.
 `scripts/test/pr-batch-route.test.ts` pins the gate wiring for the retry and
 `scripts/test/workflow-job-timeouts.test.ts` pins its shared timeout.
+
+The dependency image recipe digest includes repository paths. When moving the
+recipe, verify that the payload, install flags and bucket assignments are
+unchanged before refreshing only the digest in `scripts/lib/deps-key.mts`.
