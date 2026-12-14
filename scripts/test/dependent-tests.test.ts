@@ -859,6 +859,19 @@ describe("workspace inputs excluded from exported builds", () => {
 			"packages/consumer/vitest.config.ts": config,
 		});
 
+	it("runs the full yard on its own Vitest config and preserves direct readers", () => {
+		const config = `${aws}/vitest.config.ts`;
+		for (const reads of [false, true]) {
+			const tree = extend(
+				sample(reads ? JSON.stringify(config) : "await import(name);"),
+				{ [config]: "export default {};" },
+			);
+			const plan = scoped(planDependentTests([config], tree));
+			assert.ok(plan.full.includes(aws));
+			assert.equal(plan.full.includes("packages/consumer"), reads);
+		}
+	});
+
 	it("runs the changed AWS test and the pricing documentation reader", () => {
 		const selected = scoped(
 			planDependentTests([awsTest, pricingReadme], sample("export {};")),

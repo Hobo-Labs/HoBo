@@ -63,6 +63,12 @@ Fleet runners keep using the mounted layer.
 The AWS and Cloudflare checks compare the push base with the first parent
 before applying the PR planner's exception for changes to the root typecheck
 build dependencies in `turbo.json`. Other matching inputs still run the lane.
+AWS and Cloudflare yard Vitest settings run the full owning suite and
+any direct readers. Changes confined to those settings, yard READMEs,
+private provider tests and known AWS test helpers do not exercise pricing.
+A companion AWS emulator workflow edit keeps AWS validation. Production,
+shared, missing or unknown inputs retain normal routing.
+
 The three provider lanes share the setup, cache and scope inputs. Their
 frozen installs select the lane's build roots, their transitive dependencies,
 the root tools and prepare prerequisites. The workerd type check also
@@ -123,7 +129,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   build and single release integration shard (21–25 seconds combined).
   Plans with affected checks keep the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
-  A single workspace shard shares the checks runner unless live databases
+  A single workspace shard with AWS and no pricing pair can run alongside
+  emulators and other checks when the estimated saving after dispatch is at
+  least 20 seconds. With live data, the workspace also handles the affected
+  checks, production build and one release integration shard.
+  Otherwise a single workspace shard shares the checks runner unless live databases
   are needed. Keep workspace work first so dependent checks can reuse its results.
   A change to the release-only dependency recovery action alone does not
   select live databases. Shared dependency setup and data changes still do.
