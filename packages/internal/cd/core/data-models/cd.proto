@@ -1144,3 +1144,50 @@ message RailDeliveryRecord {
   RailEnrollmentRecord enrollment = 5;
   uint32 max_fanout_camps = 6;
 }
+
+message ProviderRevisionRecord {
+  string provider = 1;
+  string account = 2;
+  string project = 3;
+  string id = 4;
+}
+
+message ReleaseMemberRecord {
+  string key = 1;
+  string type = 2;
+  string os = 3;
+  string arch = 4;
+  optional string entry = 5;
+  oneof subject {
+    string content = 6;
+    ProviderRevisionRecord revision = 7;
+  }
+}
+
+message ReleaseRecord {
+  uint32 v = 1;
+  string app = 2;
+  string version = 3;
+  repeated ReleaseMemberRecord members = 4;
+}
+
+message ReleaseBindingRecord {
+  string key = 1;
+  string freight_id = 2;
+  repeated string evidence_refs = 3;
+}
+
+message ReleaseRecordedRecord {
+  string release_id = 1;
+  ReleaseRecord release = 2;
+  repeated ReleaseBindingRecord bindings = 3;
+  string recorded_at = 4;
+  string recorded_by = 5;
+}
+
+message ReleaseWithdrawnRecord {
+  string release_id = 1;
+  string reason = 2;
+  string withdrawn_at = 3;
+  string withdrawn_by = 4;
+}
