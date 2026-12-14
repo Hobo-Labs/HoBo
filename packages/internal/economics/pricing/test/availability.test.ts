@@ -1,4 +1,5 @@
 import { clone, create } from "@bufbuild/protobuf";
+import type { CommercialRequest } from "@hobo/economics-calculator";
 import { describe, expect, it } from "vitest";
 import {
 	ChargeComponentSchema,
@@ -6,6 +7,7 @@ import {
 	RateCardSchema,
 } from "../src/_generated/pricing_pb.js";
 import {
+	compareCommercialPricing,
 	developerPricing,
 	parsePricingAvailability,
 	pricingUnavailable,
@@ -445,5 +447,92 @@ describe("declared pricing availability", () => {
 			ok: false,
 			code: "STALE_OBSERVATION",
 		});
+	});
+});
+
+describe("commercial estimate scope contract", () => {
+	const request = {
+		currency: "USD",
+		scenarios: [{ id: "observed", probabilityBps: 10000, frames: [{ at: 0 }] }],
+		objective: "expected",
+		limit: 2,
+		plans: [
+			{
+				id: "contract-a",
+				decisions: [
+					{
+						mode: "one",
+						rules: [
+							{
+								id: "reserved",
+								postings: [
+									{ kind: "charge", account: "gpu", value: { quantity: "4" } },
+								],
+							},
+						],
+					},
+				],
+			},
+			{
+				id: "contract-b",
+				decisions: [
+					{
+						mode: "one",
+						rules: [
+							{
+								id: "market",
+								postings: [
+									{ kind: "charge", account: "gpu", value: { quantity: "2" } },
+								],
+							},
+						],
+					},
+				],
+			},
+		],
+	} satisfies CommercialRequest;
+	const market = {
+		...scope,
+		modelId: "contract-b",
+		providerId: "market",
+		revision: "2",
+	};
+	function compare(scopes: (typeof scope)[]) {
+		return compareCommercialPricing(
+			scope.tenantId,
+			scope.productId,
+			scopes,
+			request,
+		);
+	}
+	it("binds model identifiers independently of scope order", () => {
+		for (const bindings of [
+			[scope, market],
+			[market, scope],
+		]) {
+			const result = compare(bindings);
+			if (result.status !== "optimal") throw new Error(result.status);
+			expect(result.choice.scope).toEqual(market);
+			expect(result.comparisons.map((row) => row.scope)).toEqual([
+				scope,
+				market,
+			]);
+			expect(result.frontier.map((row) => row.scope)).toEqual([market]);
+		}
+	});
+	it("rejects incomplete, duplicate and unrelated bindings", () => {
+		for (const bindings of [
+			[scope],
+			[scope, scope],
+			[scope, market, market],
+			...[
+				{ tenantId: "other" },
+				{ productId: "other" },
+				{ modelId: "other" },
+				{ revision: "" },
+				{ providerAccountRef: "" },
+			].map((fields) => [scope, { ...market, ...fields }]),
+		])
+			expect(() => compare(bindings)).toThrow(TypeError);
 	});
 });

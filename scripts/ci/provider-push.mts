@@ -1,15 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import {
-	cliRootFileReader,
-	onlyRootTypecheckDependencies,
-	type ReadRootFile,
-} from "./affected-lanes.mts";
+import { diffRootFileReader, type ReadRootFile } from "./affected-lanes.mts";
 import {
 	changedFiles,
 	type Lane,
 	loadLanes,
 	matchesLaneInputs,
+	providerInputs,
 } from "./ci-lanes.mts";
 
 export function skipProviderPush(
@@ -18,10 +15,10 @@ export function skipProviderPush(
 	read: ReadRootFile,
 ): boolean {
 	return Boolean(
-		lane?.paths?.includes("turbo.json") &&
-			changed?.includes("turbo.json") &&
-			onlyRootTypecheckDependencies(read) &&
-			!matchesLaneInputs(lane, changed, true),
+		lane &&
+			changed &&
+			matchesLaneInputs(lane, changed) &&
+			!matchesLaneInputs(lane, changed, providerInputs(changed, read)),
 	);
 }
 
@@ -33,7 +30,7 @@ function skipCurrentPush(): boolean {
 	});
 	if (parent.status !== 0 || parent.stdout.trim() !== base) return false;
 	const lane = loadLanes().find(({ id }) => id === process.env.GITHUB_JOB);
-	return skipProviderPush(lane, changedFiles(base), cliRootFileReader(base));
+	return skipProviderPush(lane, changedFiles(base), diffRootFileReader(base));
 }
 
 if (
@@ -41,6 +38,6 @@ if (
 	process.env.GITHUB_OUTPUT &&
 	skipCurrentPush()
 ) {
-	console.log("Only root typecheck dependencies matched this provider.");
+	console.log("Only root verification inputs matched this provider.");
 	appendFileSync(process.env.GITHUB_OUTPUT, "skip=true\n");
 }

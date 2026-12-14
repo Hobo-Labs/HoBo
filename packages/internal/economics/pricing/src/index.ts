@@ -1,7 +1,11 @@
 export {
+	type CommercialPlan,
+	type CommercialRequest,
 	type ComparisonRequest,
 	compareProviders,
+	optimizeCommercialPlan,
 	type ProviderOffer,
+	parseCommercialRequest,
 	parseComparisonRequest,
 } from "@hobo/economics-calculator";
 export * from "./availability.js";

@@ -9,8 +9,12 @@ commercial terms only.
 
 - In scope: offline provider-price rating for routing. External provider quotes
   are persisted evidence. No live provider calls in a decision or replay.
-- Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
-- Not modeled: HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
+- Commercial estimates can include explicit tax, discount, migration, refund and settlement rules. These projections do not issue invoices or authorize spending.
+
+### HoBo customer billing
+
+Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
+The calculator does not manage HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
 
 ## Pricing availability and developer-supplied models
 
@@ -486,3 +490,20 @@ The [internal calculator](../calculator/README.md) owns decimal arithmetic, mete
 Use `compareProviders` for a workload estimate with dated balances, conditional discounts and staged bundles. Its rows do not authorize spending. Continue to use `quoteScenario` and the broker for provider-backed financial admission.
 
 When updating the calculator dependency, let pnpm regenerate the workspace lockfile. The CLI compares it byte for byte with the installed lockfile at startup. Reordering identical entries can trigger a reinstall.
+
+## Comparing commercial offers
+
+Use `compareCommercialPricing(tenantId, productId, scopes, request)` from
+`@hobo-labs/engine/pricing` for a capability with several possible deployments.
+Supply a [commercial request](../calculator/README.md) and one developer
+pricing scope per plan. Match each plan ID to a unique model ID. Use distinct
+IDs for competing revisions or accounts. The function validates the tenant,
+product and complete set of bindings before it asks the calculator to search.
+The chosen policy, each comparison and each frontier entry retain the provider,
+account and revision. A plan can represent a portfolio under one model owner.
+
+The result is a developer estimate based on supplied terms and observations.
+It does not grant permission to run a job, redeem a coupon or reserve funds.
+Use the existing quote and admission flow for execution. Browser consumers
+that only need anonymous cost projections can import `optimizeCommercialPlan`
+directly from `@hobo-labs/engine/calculator`.

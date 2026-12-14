@@ -1,5 +1,10 @@
 import { create, fromJson } from "@bufbuild/protobuf";
 import {
+	type CommercialRequest,
+	optimizeCommercialPlan,
+	parseCommercialRequest,
+} from "@hobo/economics-calculator";
+import {
 	type PricingAvailability,
 	PricingAvailabilitySchema,
 	type PricingModelScope,
@@ -354,4 +359,70 @@ export function quoteAvailablePricing(
 		modelId: scope.modelId,
 		revision: scope.revision,
 	};
+}
+
+type CommercialResult = ReturnType<typeof optimizeCommercialPlan>;
+type Optimal = Extract<CommercialResult, { status: "optimal" }>;
+type Scoped<T> = T & { readonly scope: DeveloperPricingScope };
+export type CommercialEstimate =
+	| Exclude<CommercialResult, Optimal>
+	| (Omit<Optimal, "choice" | "comparisons" | "frontier"> & {
+			readonly source: "developer-estimate";
+			readonly choice: Scoped<Optimal["choice"]>;
+			readonly comparisons: Scoped<Optimal["comparisons"][number]>[];
+			readonly frontier: Scoped<Optimal["frontier"][number]>[];
+	  });
+
+export function compareCommercialPricing(
+	tenantId: string,
+	productId: string,
+	scopes: readonly DeveloperPricingScope[],
+	input: CommercialRequest,
+): CommercialEstimate {
+	if (!isSupportedPricingRealm() || !isBoundedPricingInput([scopes, input]))
+		throw new TypeError("invalid or unbounded commercial pricing input");
+	const bindings = cloneData(scopes);
+	const request = parseCommercialRequest(cloneData(input));
+	if (!Array.isArray(bindings) || bindings.length !== request.plans.length)
+		throw new TypeError("each plan requires a pricing scope");
+	const models = new Map<string, DeveloperPricingScope>();
+	for (const scope of bindings) {
+		if (
+			!validDeveloperScope(scope) ||
+			![
+				scope.tenantId,
+				scope.productId,
+				scope.modelId,
+				scope.revision,
+				scope.providerId,
+				scope.providerAccountRef,
+			].every(validName) ||
+			scope.tenantId !== tenantId ||
+			scope.productId !== productId ||
+			models.has(scope.modelId)
+		)
+			throw new TypeError("invalid, duplicate or mismatched commercial scope");
+		models.set(scope.modelId, scope);
+	}
+	function binding(id: string) {
+		const scope = models.get(id);
+		if (!scope) throw new TypeError("missing commercial scope");
+		return scope;
+	}
+	for (const plan of request.plans) binding(plan.id);
+	const result = optimizeCommercialPlan(request);
+	if (result.status !== "optimal") return result;
+	return {
+		...result,
+		source: "developer-estimate",
+		choice: { ...result.choice, scope: binding(result.choice.plan) },
+		comparisons: result.comparisons.map((entry) => ({
+			...entry,
+			scope: binding(entry.plan),
+		})),
+		frontier: result.frontier.map((entry) => ({
+			...entry,
+			scope: binding(entry.plan),
+		})),
+	} as const;
 }
