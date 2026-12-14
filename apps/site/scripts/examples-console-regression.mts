@@ -105,6 +105,7 @@ async function openConsole(page: Page) {
 }
 
 async function runScenario(page: Page, browser: Browser) {
+	await page.locator("[data-advanced-console]").click();
 	log(
 		"Scenario: select Cloudflare yard → Pool Code is provider-import station authoring",
 	);

@@ -17,6 +17,7 @@ export interface BrowserWitStationHost {
 
 export interface BrowserWitStationInput {
 	readonly assetBaseUrl: string;
+	readonly trial?: boolean;
 	readonly exampleId: string;
 	readonly title: string;
 	readonly ui: "counter" | "hello" | "notes" | "todos" | "queue" | "saas";
@@ -104,6 +105,7 @@ export function buildBrowserWitStationHtml(
 	},
 ): string {
 	const config = safeJson({
+		trial: input.trial === true,
 		exampleId: input.exampleId,
 		title: input.title,
 		ui: input.ui,
@@ -123,9 +125,25 @@ export function buildBrowserWitStationHtml(
   <title>${escapeHtml(input.title)} · ${escapeHtml(input.targetLabel)}</title>
   <style>
     :root{color-scheme:dark;font:15px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background:#0b1012;color:#e8eddf}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:clamp(1rem,4vw,2.5rem);background:radial-gradient(circle at top right,#20382d 0,transparent 42%),#0b1012}main{max-width:44rem;margin:auto;border:1px solid #405047;border-radius:18px;background:#111819;padding:clamp(1rem,4vw,2rem);box-shadow:0 20px 70px #0009}.top{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.badge{border:1px solid #6ea97e;border-radius:999px;padding:.25rem .65rem;color:#a7e2b4;background:#173122}h1{font-family:ui-rounded,system-ui,sans-serif;font-size:clamp(1.4rem,6vw,2.4rem);margin:1.25rem 0 .25rem}small{color:#9eaaa3}.controls{display:flex;gap:.65rem;flex-wrap:wrap;margin:1.5rem 0}input,button{font:inherit;border-radius:9px;min-height:44px}input{flex:1;min-width:10rem;border:1px solid #526259;background:#080d0e;color:inherit;padding:.65rem .8rem}button{border:1px solid #bada88;background:#bada88;color:#132014;padding:.65rem 1rem;font-weight:700;cursor:pointer}button.secondary{background:transparent;color:#dce9d7}button:disabled{opacity:.55;cursor:wait}output{display:block;border:1px solid #35423c;border-radius:12px;background:#080d0e;padding:1rem;min-height:7rem;white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#ffaaa0}.proof{margin-top:1rem;color:#84928b;font-size:.75rem;overflow-wrap:anywhere}.panels{display:grid;gap:1rem;margin:1.25rem 0}.panel{border:1px solid #35423c;border-radius:12px;padding:.85rem}.panel h2{margin:0 0 .65rem;font:700 .95rem/1.2 ui-rounded,system-ui,sans-serif}.panel .row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem}.hidden{display:none}
+    .trial{padding:0;font:1rem/1.5 system-ui,sans-serif;color-scheme:light dark;color:CanvasText;background:Canvas}
+    .trial main{border:0;background:none;box-shadow:none;padding:.35rem}
+    .trial .top,.trial h1,.trial #station,.trial .proof{display:none}
+    .trial .controls{margin:0 0 .8rem;gap:.5rem}
+    .trial input,.trial button{border:2px solid CanvasText;background:Canvas;color:CanvasText}
+    .trial button{background:CanvasText;color:Canvas}
+    .trial input{min-width:0;font-size:16px}
+    .trial input::placeholder{color:color-mix(in srgb,CanvasText 65%,Canvas);opacity:1}
+    .trial :focus-visible{outline:2px solid CanvasText;outline-offset:2px}
+    .trial output{background:none;border:0;min-height:0;padding:0}
+    .trial output.greeting{font:700 1.5rem/1.3 system-ui,sans-serif}
+    .trial label{display:flex;align-items:center;gap:.65rem;cursor:pointer}
+    .trial label span{min-width:0;overflow-wrap:anywhere}
+    .trial input[type="checkbox"]{flex:none;width:1.25rem;margin:0;cursor:pointer}
+    .trial input:checked + span{text-decoration:line-through}
+    .trial .error{color:CanvasText}
   </style>
 </head>
-<body>
+<body class="${input.trial ? "trial" : ""}">
   <main>
     <div class="top"><span class="badge">Live · ${escapeHtml(input.targetLabel)}</span><small id="status">booting WIT component…</small></div>
     <h1 id="title"></h1>
@@ -161,12 +179,13 @@ export function buildBrowserWitStationHtml(
       return element;
     }
 	    function show(response) {
+      if (config.trial && response.status < 400) return;
       result.classList.toggle("error", response.status >= 400);
       result.textContent = JSON.stringify(response.body, null, 2);
 	    }
 	    let component;
     function allButtons() {
-      return document.querySelectorAll("button");
+      return config.trial ? [] : document.querySelectorAll("button");
     }
     async function call(action, body, required = false) {
       const match = route(action);
@@ -190,6 +209,51 @@ export function buildBrowserWitStationHtml(
       } finally {
         allButtons().forEach((item) => { item.disabled = false; });
       }
+    }
+    function appendTask(item) {
+      const row = document.createElement("label");
+      const text = document.createElement("span");
+      text.textContent = item.text;
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = item.completed;
+      checkbox.addEventListener("change", async () => {
+        const response = await call("toggle", { id: item.id });
+        if (response?.status === 200) checkbox.checked = response.body.completed;
+      });
+      row.append(checkbox, text);
+      if (!result.querySelector("label")) result.replaceChildren();
+      result.append(row);
+    }
+    async function mountTrial() {
+      const tasks = config.ui === "todos";
+      if (!tasks) result.classList.add("greeting");
+      const field = input(tasks ? "New task" : "Optional name");
+      const submit = document.createElement("button");
+      submit.textContent = tasks ? "Add" : "Greet";
+      submit.addEventListener("click", async () => {
+        const text = field.value.trim();
+        if (tasks) {
+          if (!text) return field.focus();
+          const response = await call("create", { text, completed: false });
+          if (response?.status === 201) {
+            appendTask(response.body);
+            field.value = "";
+          }
+        } else {
+          const response = await call("greet", { name: text });
+          if (response?.status === 200) result.textContent = response.body.greeting;
+        }
+        field.focus();
+      });
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) submit.click();
+      });
+      controls.append(submit);
+      const initial = await call(tasks ? "list" : "greet", {}, true);
+      if (initial?.status !== 200) throw new Error("App did not respond");
+      result.textContent = tasks ? "Your list is empty." : initial.body.greeting;
+      if (tasks) initial.body.items.forEach(appendTask);
     }
     async function mountSaasUi() {
       controls.classList.add("hidden");
@@ -270,7 +334,9 @@ export function buildBrowserWitStationHtml(
 	      component = await import(moduleUrl);
 	      await component.$init;
       if (typeof component.invoke !== "function") throw new Error("WIT invoke export missing");
-      if (config.ui === "counter") {
+      if (config.trial) {
+        await mountTrial();
+      } else if (config.ui === "counter") {
         button("Increment", "increment", () => ({ by: 1 }));
         const reset = button("Reset", "reset"); reset.classList.add("secondary");
 		await call("read", undefined, true);
@@ -306,6 +372,7 @@ export function buildBrowserWitStationHtml(
 }
 
 type BrowserWitStationHtmlConfig = {
+	readonly trial: boolean;
 	readonly exampleId: string;
 	readonly title: string;
 	readonly ui: BrowserWitStationInput["ui"];

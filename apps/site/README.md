@@ -36,6 +36,20 @@ so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
 named `JsonValue`/`JsonObject` types, tag checks instead of `typeof`, and
 validated values at input boundaries.
 
+## Try an app in your browser
+
+On `/examples/`, choose **Try Hello World** or **Try the list**. Each button opens a
+separate sandboxed browser station with the same digest-verified WebAssembly
+guest used by the deployment console. Enter a name or task, then press Enter.
+Use the checkboxes to complete tasks. Reset the app or reload the page to
+clear its memory. Retry stays in the browser even when a runtime asset is
+missing. Trials leave saved stations and cloud destinations untouched.
+
+Open **Explore the code and deployment console** to inspect the station pool,
+source and live preview. The trial and advanced console use the same catalog,
+placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
+after building to exercise the static artifact.
+
 ## Working on the site
 
 Site tests load native app modules and may compile TypeScript. Their bounded

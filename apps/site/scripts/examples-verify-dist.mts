@@ -132,6 +132,7 @@ if (STRIPPED) {
 		page.on("pageerror", (error) => pageErrors.push(error.message));
 		await page.goto(`${origin}/HoBo/examples/`, { waitUntil: "networkidle" });
 
+		await page.locator("[data-advanced-console]").click();
 		const deployStations = page.locator("[data-deploy-stations]");
 		await deployStations.waitFor({ state: "visible" });
 		await page.waitForFunction(

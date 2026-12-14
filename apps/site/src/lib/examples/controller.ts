@@ -154,7 +154,12 @@ export async function bootExamplesConsole(): Promise<void> {
 	if (!root) return;
 	const ui = requiredElements(root);
 	const base = normalizeBase(root.dataset.base);
-	const storage = globalThis.localStorage === undefined ? null : localStorage;
+	let storage: Storage | null;
+	try {
+		storage = globalThis.localStorage ?? null;
+	} catch {
+		storage = null;
+	}
 	const homeStationId = `station:browser:${crypto.randomUUID()}`;
 	const bridgeOverride =
 		new URL(window.location.href).searchParams.get("bridge") ??
@@ -174,6 +179,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	const [firstExample] = catalog;
 	if (!firstExample) throw new Error("Examples catalog is empty");
 
+	connectBrowserTrials(catalog, base);
 	const poolYards = firstExample.topology.yards;
 	let current = firstExample;
 	let registry = loadStationRegistry(storage, homeStationId);
@@ -1618,6 +1624,80 @@ function waitForStation(
 		window.addEventListener("message", receive);
 		frame.src = url;
 	});
+}
+
+export function canRunBrowserTrial(example: ExampleCatalogEntry): boolean {
+	if (example.deployKind !== "browser-wit") return false;
+	const pool = resolveStationDeployPlan(
+		example.topology.yards,
+		new Set(IN_PAGE_STATION_TARGETS),
+		"local-only",
+	);
+	return (
+		resolveDeployPlan(
+			pool.provision.map(({ target }) => target),
+			mergeBudgetPolicy(example.appPolicy, example.deploymentPolicy),
+			[...deployableYardIds(example)],
+		).provision.length === 1
+	);
+}
+
+function connectBrowserTrials(
+	catalog: readonly ExampleCatalogEntry[],
+	base: string,
+) {
+	for (const card of document.querySelectorAll<HTMLElement>("[data-trial]")) {
+		const button = card.querySelector("button");
+		const label = button?.querySelector("span");
+		const frame = card.querySelector("iframe");
+		const status = card.querySelector<HTMLElement>('[role="status"]');
+		if (!button || !label || !frame || !status) continue;
+		const example = catalog.find((item) => item.id === card.dataset.trial);
+		if (!example || !canRunBrowserTrial(example)) {
+			status.textContent = "This app is unavailable in the browser.";
+			continue;
+		}
+		button.disabled = false;
+		button.addEventListener("click", async () => {
+			if (button.ariaDisabled === "true") return;
+			button.ariaDisabled = "true";
+			const resetting = !frame.hidden;
+			frame.hidden = true;
+			frame.removeAttribute("src");
+			status.textContent = resetting ? "Resetting…" : "Starting in this tab…";
+			const stationId = `station:browser:${crypto.randomUUID()}:${example.id}`;
+			try {
+				const runtime = await createBrowserWitStationHost({
+					assetBaseUrl: `${base}examples/runtime`,
+					exampleId: example.id,
+					title: example.title,
+					ui: example.ui,
+					stationId,
+					targetLabel: "This browser",
+					runtime: example.runtime,
+					trial: true,
+				});
+				try {
+					await waitForStation(frame, stationId, runtime.url);
+				} finally {
+					runtime.revoke();
+				}
+				frame.hidden = false;
+				label.textContent =
+					example.ui === "todos" ? "Reset list" : "Reset greeting";
+				status.textContent = resetting
+					? "Reset complete."
+					: "Running in this tab.";
+			} catch {
+				frame.removeAttribute("src");
+				label.textContent = "Try again";
+				status.textContent =
+					"The app couldn’t start. Check your connection and try again.";
+			} finally {
+				button.ariaDisabled = "false";
+			}
+		});
+	}
 }
 
 function resetHostFrames(ui: ReturnType<typeof requiredElements>) {
