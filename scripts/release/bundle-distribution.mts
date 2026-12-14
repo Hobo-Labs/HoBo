@@ -207,6 +207,10 @@ export function bundleDistributions(
 					throw new Error("Invalid import range " + path);
 				result = result.slice(0, pos + 1) + target + result.slice(end + 1);
 			}
+			if (types && /\bNodeJS\.|\bBuffer\b|["']node:/u.test(result)) {
+				vendor("@types/node", owner);
+				result = '/// <reference types="node" />\n' + result;
+			}
 			emit(out, result);
 			return out;
 		}
