@@ -412,3 +412,10 @@ The field check resolves TypeScript property symbols in the independent
 model against the generated schema. It fails when a new field has no
 reference there. This detects missing bindings. Semantic guarantees come
 from the solver obligations and depend on the interpretation of those fields.
+
+## Placement cost arithmetic
+
+Run `node model/check-placement-costs.mts` with Z3 to check grant conservation,
+the extra cost of transfer usage and the recurrence for identifying sustained
+break-even. Three altered formulas must produce counterexamples. The model
+assumes nonnegative exact amounts and already established credit eligibility.
