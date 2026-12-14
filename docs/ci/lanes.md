@@ -56,7 +56,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   action-lock and secret scanning remain, dependency-layer misses install the plugin
   build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
-  The scoped pnpm install uses symlinked executables and bounded package-fetch concurrency.
+  On an unmounted self-hosted worker, same-repository PRs and merge groups try a
+  compact pnpm v10 store from main after a layer miss. The key requires an exact
+  lockfile, OS and architecture match. The prewarm workflow copies complete packages
+  up to 1 MiB from an isolated fetch. A repeat manual dispatch on main exercises
+  the saved store. A miss or restore failure leaves the frozen install in place.
+  Install logs report actual pnpm reuse and downloads separately from layer matches.
+  All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
   packages. Dependency lifecycle hooks continue to run on full installs.
   Effect diagnostics use their own tool workspace, so their native compiler is installed

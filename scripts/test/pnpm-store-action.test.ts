@@ -78,6 +78,28 @@ describe("pnpm store cache selection", () => {
 		);
 	});
 
+	it("offers the compact seed only on a cold worker, with the same exact key for save and restore", () => {
+		assert.deepEqual(resolveStore({ COMPACT: "true" }), [
+			"use-cache=false",
+			"compact=true",
+		]);
+		assert.deepEqual(
+			resolveStore({ COMPACT: "true", HOBO_CI_PNPM_STORE_DIR: "/mnt/pnpm" }),
+			["use-cache=false"],
+		);
+		assert.deepEqual(
+			resolveStore({ COMPACT: "true", RUNNER_ENVIRONMENT: "github-hosted" }),
+			cacheOutputs,
+		);
+		assert.equal(
+			action.split(
+				"key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}",
+			).length - 1,
+			2,
+		);
+		assert.match(action, /if: steps.small.outputs.cache-hit == 'true'/u);
+	});
+
 	it("keeps mounted stores ahead of the optional cache", () => {
 		for (const env of [
 			{ HOBO_CI_PNPM_STORE_MOUNTED: "1" },

@@ -28,7 +28,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - if: inputs.pnpm-store == 'true'
+    - if: inputs.pnpm-store == 'true' && inputs.mode == 'release'
       uses: $/.github/actions/pnpm-store
     - name: Link deps layer or install
       if: inputs.mode == 'release'
@@ -56,6 +56,10 @@ runs:
       if: inputs.mode == 'lane' && steps.deps-layer.outputs.match == 'true'
       shell: bash
       run: node scripts/dev/ensure-ts-autocode-links.mts
+    - if: inputs.pnpm-store == 'true' && inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
+      uses: $/.github/actions/pnpm-store
+      with:
+        compact: ${{ env.HOBO_CI_SCOPE_INSTALL == 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     - name: Install dependencies
       if: inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
       shell: bash

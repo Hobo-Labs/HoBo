@@ -120,7 +120,7 @@ jobs:
           main-build: "true"
           preferred-job: ${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
-      - name: Reuse the mounted dependency layer
+      - name: Resolve verification dependencies
         if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
         env: &verification-install

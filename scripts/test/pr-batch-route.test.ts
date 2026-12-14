@@ -1219,11 +1219,22 @@ describe("PR batch routing", () => {
 		);
 		assert.match(
 			report,
-			/^ {4}needs: \[relay-required-checks, validate, validate-retry\]$/mu,
+			/^ {4}needs: \[relay-required-checks, validate, validate-retry, validate-parts, validation-evidence\]$/mu,
 		);
-		assert.match(
-			report,
-			/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+		assert.equal(
+			report
+				.split("GATE: >-")[1]
+				?.split("run: |")[0]
+				?.trim()
+				.replace(/\s+/gu, " "),
+			[
+				"${{ needs.validate-retry.result == 'success' ||",
+				"(needs.validate.result == 'success' &&",
+				"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
+				"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
+				"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
+				"needs.validation-evidence.result == 'success')))) }}",
+			].join(" "),
 		);
 		assert.match(
 			report,
