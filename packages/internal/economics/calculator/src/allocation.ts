@@ -1,31 +1,66 @@
-function decimalParts(value: number) {
+import { parseAmount } from "./_generated/cue/data_models/parse.js";
+import {
+	addDecimal,
+	DECIMAL_ZERO,
+	type Decimal,
+	formatDecimal,
+} from "./decimal.js";
+import {
+	affordable,
+	freeRemaining,
+	midpoint,
+	payable,
+	takeAvailable,
+} from "./kernel.js";
+import { amount } from "./rates.js";
+
+function wireDecimal(value: number): Decimal {
 	if (!Number.isFinite(value) || value < 0)
 		throw new Error("invalid allocation quantity");
 	const [coefficient = "", exponentText = "0"] = value.toString().split("e");
-	const [whole = "0", fraction = ""] = coefficient.split(".");
+	const [whole = "", fraction = ""] = coefficient.split(".");
+	const scale = fraction.length - Number(exponentText);
 	return {
-		digits: BigInt(`${whole}${fraction}`),
-		scale: fraction.length - Number(exponentText),
+		coefficient:
+			BigInt(`${whole}${fraction}`) * 10n ** BigInt(Math.max(0, -scale)),
+		scale: Math.max(scale, 0),
 	};
 }
-
-function decimalAtMost(units: bigint, scale: number): number {
-	let value = Number(`${units}e-${scale}`);
-	for (;;) {
-		const parsed = decimalParts(value);
-		const larger =
-			parsed.scale <= scale
-				? parsed.digits * 10n ** BigInt(scale - parsed.scale) > units
-				: parsed.digits > units * 10n ** BigInt(parsed.scale - scale);
-		if (!larger) return value;
-		const bits = new DataView(new ArrayBuffer(8));
-		bits.setFloat64(0, value);
-		bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
-		value = bits.getFloat64(0);
-	}
+function units(value: Decimal, scale: number) {
+	return value.coefficient * 10n ** BigInt(scale - value.scale);
 }
-
-export function divideDecimalAtMost(value: number, divisor: number): number {
+function project(bound: Decimal, divisor = 1n) {
+	const view = new DataView(new ArrayBuffer(8));
+	const read = (bits: bigint) => {
+		view.setBigUint64(0, bits);
+		return view.getFloat64(0);
+	};
+	const fits = (number: number) => {
+		const value = wireDecimal(number);
+		const scale = Math.max(bound.scale, value.scale);
+		return affordable(units(value, scale), divisor, units(bound, scale));
+	};
+	if (divisor === 1n) {
+		const exact = Number(formatDecimal(bound));
+		if (Number.isFinite(exact)) {
+			const value = wireDecimal(exact);
+			const scale = Math.max(value.scale, bound.scale);
+			if (units(value, scale) === units(bound, scale)) return exact;
+		}
+	}
+	let low = 0n;
+	let high = 0x7ff0000000000000n;
+	while (high - low > 1n) {
+		const mid = midpoint(low, high);
+		if (fits(read(mid))) low = mid;
+		else high = mid;
+	}
+	const result = read(low);
+	if (!fits(result) || (high < 0x7ff0000000000000n && fits(read(high))))
+		throw new RangeError("invalid allocation projection");
+	return result;
+}
+export function divideDecimalAtMost(value: number, divisor: number) {
 	if (
 		!Number.isFinite(value) ||
 		value < 0 ||
@@ -34,24 +69,57 @@ export function divideDecimalAtMost(value: number, divisor: number): number {
 		divisor < 1
 	)
 		throw new Error("invalid allocation conversion");
-	const source = decimalParts(value);
-	let result = value / divisor;
-	for (;;) {
-		const converted = decimalParts(result);
-		const scale = Math.max(source.scale, converted.scale);
-		const sourceUnits = source.digits * 10n ** BigInt(scale - source.scale);
-		const convertedUnits =
-			converted.digits *
-			BigInt(divisor) *
-			10n ** BigInt(scale - converted.scale);
-		if (convertedUnits <= sourceUnits) return result;
-		const bits = new DataView(new ArrayBuffer(8));
-		bits.setFloat64(0, result);
-		bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
-		result = bits.getFloat64(0);
-	}
+	return project(wireDecimal(value), BigInt(divisor));
 }
 
+function allocate(
+	available: Decimal,
+	consumed: readonly Decimal[],
+	duration: Decimal,
+) {
+	const scale = consumed.reduce(
+		(max, item) => Math.max(max, item.scale),
+		Math.max(available.scale, duration.scale),
+	);
+	const used = consumed.reduce((sum, item) => sum + units(item, scale), 0n);
+	const free = freeRemaining(units(available, scale), used);
+	return {
+		free: { coefficient: free, scale },
+		reserved: {
+			coefficient: takeAvailable(free, units(duration, scale)),
+			scale,
+		},
+	};
+}
+function bill(duration: Decimal, reserved: Decimal, rate: bigint) {
+	const scale = Math.max(duration.scale, reserved.scale);
+	const divisor = 10n ** BigInt(scale);
+	return payable(units(duration, scale), units(reserved, scale), rate, divisor);
+}
+function exact(text: string) {
+	return amount(parseAmount(text));
+}
+export function allocationQuoteExact(
+	available: string,
+	consumed: readonly string[],
+	minutes: string,
+	price: string,
+) {
+	const duration = exact(minutes);
+	const rate = exact(price);
+	if (rate.scale !== 0)
+		throw new RangeError("expected an integer allocation price");
+	const { free, reserved } = allocate(
+		exact(available),
+		consumed.map(exact),
+		duration,
+	);
+	return {
+		free: formatDecimal(addDecimal(free, DECIMAL_ZERO)),
+		reservedFree: formatDecimal(addDecimal(reserved, DECIMAL_ZERO)),
+		paid: bill(duration, reserved, rate.coefficient).toString(),
+	};
+}
 export function allocationQuote(
 	available: number,
 	consumed: readonly number[],
@@ -60,33 +128,15 @@ export function allocationQuote(
 ) {
 	if (!Number.isSafeInteger(price) || price < 0)
 		throw new Error("invalid allocation price");
-	const parts = [available, minutes, ...consumed].map(decimalParts);
-	const scale = parts.reduce((max, item) => Math.max(max, item.scale), 0);
-	const denominator = 10n ** BigInt(scale);
-	const toUnits = (item: { digits: bigint; scale: number }) =>
-		item.digits * 10n ** BigInt(scale - item.scale);
-	const first = parts[0];
-	const duration = parts[1];
-	if (!first || !duration) throw new Error("missing allocation quantity");
-	const remaining = parts
-		.slice(2)
-		.reduce((sum, item) => sum - toUnits(item), toUnits(first));
-	const freeUnits = remaining > 0n ? remaining : 0n;
-	const bound = toUnits(duration);
-	const reservedUnits = freeUnits < bound ? freeUnits : bound;
-	const free = decimalAtMost(freeUnits, scale);
-	const reservedFree = decimalAtMost(reservedUnits, scale);
-
-	const persisted = decimalParts(reservedFree);
-	const chargeScale = Math.max(scale, persisted.scale);
-	const factor = 10n ** BigInt(chargeScale - scale);
-	const chargeDenominator = denominator * factor;
-	const persistedUnits =
-		persisted.digits * 10n ** BigInt(chargeScale - persisted.scale);
-	const paidNumerator = (bound * factor - persistedUnits) * BigInt(price);
-	return {
-		free,
-		reservedFree,
-		paid: Number((paidNumerator + chargeDenominator - 1n) / chargeDenominator),
-	};
+	const duration = wireDecimal(minutes);
+	const { free, reserved } = allocate(
+		wireDecimal(available),
+		consumed.map(wireDecimal),
+		duration,
+	);
+	const reservedFree = project(reserved);
+	const paid = bill(duration, wireDecimal(reservedFree), BigInt(price));
+	if (paid > BigInt(Number.MAX_SAFE_INTEGER))
+		throw new RangeError("unsafe settlement cost");
+	return { free: project(free), reservedFree, paid: Number(paid) };
 }
