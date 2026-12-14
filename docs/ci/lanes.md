@@ -516,6 +516,13 @@ same evidence before selecting dependencies. The execution step verifies it
 again against the original plan. The installer still includes dependencies for
 every outstanding lane. Secret scanning, action pin verification and impact
 validation still run.
+A single main advance confined to an existing AWS, Cloudflare or GitOps
+provider README or Vitest config can preserve the affected-check result for
+the same file types in a different provider. Both diffs must be regular
+file modifications. In a temporary Git index, undoing the advance must
+reconstruct the exact tested tree. The receipt must match the original
+base, tested commit, runtime and policy. The queue still validates the
+plugin and reruns every planned workspace and integration lane.
 Content-only edits to the provider setup and cache actions or the provider
 push probe can retain shared test receipts when the trusted workflow and
 action callers are confined to the provider path. They do not qualify for

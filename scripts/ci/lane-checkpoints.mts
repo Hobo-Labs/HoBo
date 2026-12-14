@@ -13,7 +13,10 @@ import {
 	planDependentTests,
 	readRepo,
 } from "./dependent-tests.mts";
-import { parseLaneCheckpointName } from "./pr-fabric-reuse.mts";
+import {
+	independentSettingsBase,
+	parseLaneCheckpointName,
+} from "./pr-fabric-reuse.mts";
 import { type Git, runGit } from "./proven-tree.mts";
 
 const CHECKPOINT_LANES = [
@@ -234,28 +237,35 @@ export function verifiedCheckpointLanes(
 		planned: readonly string[];
 		env: NodeJS.ProcessEnv;
 		git: Git;
+		settingsBase?: typeof independentSettingsBase;
 		workspaceCovered: (base: string, git: Git) => boolean;
 	}>,
 ): string[] {
 	const { name, proven, tree, base, planned, env, git } = input;
 	const match = parseLaneCheckpointName(name);
-	if (
-		!match ||
-		match.commit !== proven ||
-		checkpointBinding(base, proven, tree, env) !== match.binding
-	)
+	if (!match || match.commit !== proven || !SHA.test(base)) return [];
+	const impact = "pr-gate-validation";
+	const headTree = git(["rev-parse", "HEAD^{tree}"]);
+	if (!headTree) return [];
+	const exact = headTree === tree;
+	const eligibleImpact =
+		match.counts.length === 5 &&
+		planned.includes(impact) &&
+		env.HOBO_TURBO_USE_AFFECTED !== "1";
+	if (!exact && !eligibleImpact) return [];
+	const tested = exact ? base : input.settingsBase?.(base, headTree, tree);
+	if (!tested || checkpointBinding(tested, proven, tree, env) !== match.binding)
 		return [];
-	if (git(["rev-parse", "HEAD^{tree}"]) !== tree) return [];
 	if (git(["merge-base", "--is-ancestor", base, "HEAD"]) === undefined)
 		return [];
 	const trusted = git(["merge-base", "refs/remotes/origin/main", base]);
-	if (!trusted || !checkpointPolicyMatches(git, trusted, "HEAD")) return [];
-	const impact = "pr-gate-validation";
 	if (
-		match.counts.length === 5 &&
-		planned.includes(impact) &&
-		env.HOBO_TURBO_USE_AFFECTED !== "1"
-	) {
+		!trusted ||
+		(!exact && trusted !== base) ||
+		!checkpointPolicyMatches(git, trusted, "HEAD")
+	)
+		return [];
+	if (eligibleImpact) {
 		const paths = git([
 			"diff",
 			"--name-only",
@@ -280,6 +290,7 @@ export function verifiedCheckpointLanes(
 		)
 			return [impact];
 	}
+	if (!exact) return [];
 	return CHECKPOINT_LANES.flatMap((lane, index) => {
 		const count = Number(match.counts[index]);
 		if (!count || shardCount(lane, planned) !== count) return [];
@@ -339,6 +350,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 				planned,
 				env,
 				git,
+				settingsBase: independentSettingsBase,
 				workspaceCovered,
 			}),
 		);
