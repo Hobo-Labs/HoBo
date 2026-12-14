@@ -1,0 +1,268 @@
+import { deepStrictEqual, equal, throws } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import {
+	allocationQuote,
+	type ComparisonRequest,
+	compareProviders,
+	decimalFromBigInt,
+	formatDecimal,
+	roundDecimalToMultiple,
+} from "../dist/index.js";
+
+function prove(source: string, expected: string) {
+	equal(
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+			input: source,
+			encoding: "utf8",
+		}).trim(),
+		expected,
+	);
+}
+for (const [name, term, mutation] of [
+	["Frontier", "(< candidate rival)", "(> candidate rival)"],
+	["Schedule", "(< t end)", "(<= t end)"],
+	["Decimal", "(* x b)", "(* x a)"],
+	["Charges", "(+ wallet paid bonus)", "(+ wallet paid)"],
+	["Allocation", "(+ paid (- scale 1))", "paid"],
+	["Settlement", "(- (hi x) start)", "(hi x)"],
+	["Composition", "(- before credit)", "(+ before credit)"],
+	["Dominance", "(>= have other)", "(<= have other)"],
+]) {
+	const proof = readFileSync(
+		new URL(`./${name}.smt2`, import.meta.url),
+		"utf8",
+	);
+	prove(proof, "sat\nunsat");
+	prove(proof.replace(term, mutation), "sat\nsat");
+}
+const pact = JSON.parse(
+	readFileSync(
+		new URL("../contracts/pacts/compare.pact.json", import.meta.url),
+		"utf8",
+	),
+);
+for (const interaction of pact.interactions) {
+	const results = compareProviders(interaction.request.body);
+	deepStrictEqual(
+		results.map((row) => {
+			if (row.status !== "estimated") throw new Error(row.status);
+			const { id, cash, usage, remaining } = row;
+			return { id, cash, usage, remaining };
+		}),
+		interaction.response.body,
+	);
+}
+let cases = 0;
+for (let n = -20; n <= 20; n++)
+	for (let d = 1; d <= 9; d++) {
+		for (const mode of ["ceil", "floor", "half-up"] as const) {
+			const rounded = roundDecimalToMultiple(
+				decimalFromBigInt(BigInt(n)),
+				decimalFromBigInt(BigInt(d)),
+				mode,
+			);
+			if (!rounded) throw new Error("missing result");
+			const count =
+				mode === "ceil"
+					? Math.ceil(n / d)
+					: mode === "floor"
+						? Math.floor(n / d)
+						: Math.sign(n) * Math.round(Math.abs(n) / d);
+			equal(formatDecimal(rounded), String(count * d));
+			cases++;
+		}
+	}
+for (let n = 0; n <= 20; n++)
+	for (let used = 0; used <= 9; used++) {
+		const result = allocationQuote(0.6, [used / 10], n / 10, 3);
+		equal(
+			result.paid,
+			Math.ceil((3 * Math.max(0, n - Math.max(6 - used, 0))) / 10),
+		);
+		cases++;
+	}
+const sample: ComparisonRequest = pact.interactions[0].request.body;
+const [direct, prepaid] = sample.offers;
+if (!prepaid) throw new Error("missing prepaid offer");
+const meter = direct.rates[0];
+const demand = sample.usage[0];
+for (const mode of ["graduated", "volume", "package"] as const)
+	for (let baseline = 0; baseline < 8; baseline++)
+		for (let q = 0; q < 10; q++) {
+			const rate = {
+				...meter,
+				mode,
+				per: mode === "package" ? "3" : "1",
+				baseline: String(baseline),
+				bands: [
+					{ from: "0", price: "4", flat: "0" },
+					...(mode === "package" ? [] : [{ from: "4", price: "2", flat: "1" }]),
+				],
+			} satisfies typeof meter;
+			const reference = (n: number) =>
+				mode === "package"
+					? Math.ceil(n / 3) * 4
+					: mode === "volume"
+						? n < 4
+							? 4 * n
+							: 1 + 2 * n
+						: 4 * Math.min(4, n) + (n > 4 ? 1 + 2 * (n - 4) : 0);
+			const [row] = compareProviders({
+				...sample,
+				usage: [{ ...demand, quantity: String(q) }],
+				offers: [{ ...direct, rates: [rate] }],
+			});
+			if (row?.status !== "estimated") throw new Error("missing tier");
+			equal(row.cash, String(reference(baseline + q) - reference(baseline)));
+			cases++;
+		}
+const pack = prepaid.bundles?.[0];
+if (!pack) throw new Error("missing bundle");
+const grant = (asset: string, n: number) => ({ asset, amount: String(n) });
+for (let previous = 0; previous < 3; previous++)
+	for (let a = 0; a <= 14; a++)
+		for (let b = 0; b <= 8; b++)
+			for (const at of [1, 2, 3]) {
+				const usage = [
+					{ ...demand, quantity: String(a) },
+					{ ...demand, dimension: "output", quantity: String(b) },
+				] satisfies ComparisonRequest["usage"];
+				const rates = usage.map(
+					(i) =>
+						({
+							...meter,
+							dimension: i.dimension,
+							settlement: i.dimension,
+							per: "1",
+							bands: [{ from: "0", price: "1", flat: "0" }],
+						}) satisfies typeof meter,
+				);
+				const asset = demand.dimension;
+				const [row] = compareProviders({
+					at,
+					budget: "5",
+					usage,
+					offers: [
+						{
+							...prepaid,
+							rates: [rates[0], rates[1]],
+							balances: [{ ...grant(asset, 1), expires: 2 }],
+							bundles: [
+								{
+									...pack,
+									purchased: previous,
+									price: "4",
+									limit: 3,
+									stages: [
+										{
+											after: 0,
+											discountBps: 0,
+											rewards: [grant(asset, 5), grant("output", 1)],
+										},
+										{
+											after: 1,
+											discountBps: 5000,
+											rewards: [grant(asset, 3), grant("output", 2)],
+										},
+									],
+								},
+								{
+									...pack,
+									id: "mix",
+									price: "3",
+									starts: 2,
+									expires: 3,
+									stages: [
+										{
+											after: 0,
+											discountBps: 0,
+											rewards: [grant(asset, 2), grant("output", 4)],
+										},
+									],
+								},
+							],
+						},
+					],
+				});
+				let expected = Infinity;
+				for (let i = 0; i <= 3 - previous; i++)
+					for (let j = 0; j <= (at === 2 ? 2 : 0); j++) {
+						const bonus = previous === 0 && i > 0 ? 1 : 0;
+						if (
+							3 * i + bonus * 2 + 2 * j + (at === 1 ? 1 : 0) >= a &&
+							2 * i - bonus + 4 * j >= b
+						)
+							expected = Math.min(expected, 2 * i + 2 * bonus + 3 * j);
+					}
+				if (row?.status === "estimated") {
+					equal(row.cash, String(expected));
+					equal(row.withinBudget, expected <= 5);
+				} else {
+					equal(row?.status, "insufficient-credits");
+					equal(expected, Infinity);
+				}
+				cases++;
+			}
+throws(() =>
+	compareProviders({
+		...sample,
+		offers: [direct, { ...prepaid, currency: "GBP" }],
+	}),
+);
+for (const at of [9, 10, 11, 12])
+	for (let q = 0; q < 12; q++)
+		for (let limit = 0; limit <= 10; limit++) {
+			const [result] = compareProviders({
+				at,
+				budget: String(limit),
+				usage: [
+					{ ...demand, quantity: String(q) },
+					{ ...demand, dimension: "cache", quantity: "3" },
+				],
+				offers: [
+					{
+						...direct,
+						rates: [
+							{
+								...meter,
+								bands: [{ price: "2", from: "0", flat: "0" }],
+								per: "1",
+								adjustments: [
+									{
+										factor: "0.5",
+										deduction: "0",
+										minimum: "0",
+										starts: 10,
+										expires: 12,
+										dimension: "cache",
+										threshold: "3",
+									},
+									{ factor: "1.5", deduction: "1", minimum: "2", maximum: "9" },
+								],
+							},
+							{
+								...meter,
+								dimension: "cache",
+								bands: [{ price: "0.00000000000000001", from: "0", flat: "0" }],
+							},
+						],
+					},
+				],
+			});
+			if (result?.status !== "estimated")
+				throw new Error("missing adjusted estimate");
+			const integer = Math.min(
+				18,
+				Math.max(4, (at === 10 || at === 11 ? 3 : 6) * q - 2),
+			);
+			const expected = BigInt(integer) * 5n * 10n ** 22n + 3n;
+			equal(result.cash.replace(".", "").replace(/^0+/u, ""), String(expected));
+			equal(result.withinBudget, expected <= BigInt(limit) * 10n ** 23n);
+			cases++;
+		}
+
+console.log(
+	cases,
+	"compiled pricing refinements and eight symbolic models with negative controls passed",
+);
