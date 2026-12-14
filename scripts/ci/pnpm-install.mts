@@ -8,6 +8,7 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
+import { changedFiles } from "./ci-lanes.mts";
 import { validationPart } from "./validation-pool.mts";
 import {
 	providerInstallDirs,
@@ -372,7 +373,18 @@ if (
 					const selected = planVerification(event, base);
 					const planned =
 						validationPart(selected.planned, process.env) ?? selected.planned;
-					dirs = verificationInstallDirs({ planned }, base, event);
+					const lane = planned[0];
+					if (
+						event === "pull_request" &&
+						planned.length === 1 &&
+						lane?.startsWith("pricing-gate:") &&
+						process.env.HOBO_TURBO_USE_AFFECTED !== "1"
+					) {
+						const { isolatedPricingInstallDirs } = await import(
+							"./pricing-check.mts"
+						);
+						dirs = isolatedPricingInstallDirs(lane, changedFiles(base));
+					} else dirs = verificationInstallDirs({ planned }, base, event);
 				}
 				if (dirs) {
 					console.log(

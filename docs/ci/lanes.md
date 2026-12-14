@@ -69,6 +69,11 @@ private provider tests and known AWS test helpers do not exercise pricing.
 A companion AWS emulator workflow edit keeps AWS validation. Production,
 shared, missing or unknown inputs retain normal routing.
 
+An isolated pricing PR worker derives its install from the same filters
+as its Turbo invocation. Changes to IaC, package manifests, dependency
+locks and Turbo configuration keep the full install. Multi-lane workers
+continue to plan for all their checks together.
+
 The three provider lanes share the setup, cache and scope inputs. Their
 frozen installs select the lane's build roots, their transitive dependencies,
 the root tools and prepare prerequisites. The workerd type check also
