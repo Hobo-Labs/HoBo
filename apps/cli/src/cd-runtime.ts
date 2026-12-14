@@ -114,6 +114,11 @@ import {
 	createRunnerHostVerifySuite,
 	withRunnerHostHealthIngest,
 } from "./cd-agent-runner-host.js";
+import { APPLICATION_PORT } from "./cd-application.js";
+import {
+	APPLICATION_PROVIDER,
+	applicationRealizer,
+} from "./cd-application-target.js";
 import {
 	declaredRailCatalog,
 	loadDeclaredRails,
@@ -505,8 +510,25 @@ async function openComposedCdRuntime(
 	const resolvePack = options.resolvePack ?? (async () => policyPack);
 	// Camps declared on a catalogued publication provider (npm, OCI registry,
 	// GitHub Pages) are realized by that provider's shipped resolver.
+	const applicationFile = options.env.HOBO_CD_APPLICATION_TARGETS?.trim();
+	const applications = (
+		scope: ComposedContinuousDelivery["scope"],
+		fallback?: Realizer,
+	) =>
+		applicationRealizer(
+			{
+				scope,
+				file: applicationFile ?? "",
+				credentials,
+				http,
+				id: (value) => value as FreightId,
+			},
+			fallback,
+		);
 	const catalogCamps = (await declaredTopology.camps()).filter(
-		(camp) => catalogRealizedProvider(camp.provider) !== undefined,
+		(camp) =>
+			camp.provider === APPLICATION_PROVIDER ||
+			catalogRealizedProvider(camp.provider) !== undefined,
 	);
 	// One conductor per runtime: a topology that needs both the kube fleet's
 	// realizer and the catalog's is refused, never silently resolved to one.
@@ -526,14 +548,17 @@ async function openComposedCdRuntime(
 		...(!config.simulate && catalogCamps.length > 0
 			? {
 					conductor: (scope: ComposedContinuousDelivery["scope"]) =>
-						createCatalogResolverRealizer({
-							topology,
-							freight: (id) => scope.freight.get(id),
-							artifacts: scope.artifacts,
-							http,
-							credentials,
-							now,
-						}),
+						applications(
+							scope,
+							createCatalogResolverRealizer({
+								topology,
+								freight: (id) => scope.freight.get(id),
+								artifacts: scope.artifacts,
+								http,
+								credentials,
+								now,
+							}),
+						),
 				}
 			: undefined),
 		...(config.simulate
@@ -735,17 +760,29 @@ async function openComposedCdRuntime(
 				conductor: (campIds) => conductor(campIds),
 				runAgent: async ({ flags }) => {
 					const kubeRealizer = kube?.value.realizer;
-					const chosen = await agentRealizer({
-						simulate: config.simulate,
-						env: options.env,
-						cwd: options.cwd,
-						now,
-						campIds: campsOf(flags),
-						simulated: createSimulatedRealizer,
-						kube: kubeRealizer ? () => kubeRealizer(cd.scope) : undefined,
-						runnerHost: options.runnerHost,
-						sleep: options.sleep,
-					});
+					const agentCamps = campsOf(flags);
+					const onApplication =
+						applicationFile &&
+						agentCamps.length > 0 &&
+						agentCamps.every((id) =>
+							catalogCamps.some(
+								(c) => c.campId === id && c.provider === APPLICATION_PROVIDER,
+							),
+						);
+					const chosen =
+						onApplication && !config.simulate
+							? { ok: true as const, value: applications(cd.scope) }
+							: await agentRealizer({
+									simulate: config.simulate,
+									env: options.env,
+									cwd: options.cwd,
+									now,
+									campIds: campsOf(flags),
+									simulated: createSimulatedRealizer,
+									kube: kubeRealizer ? () => kubeRealizer(cd.scope) : undefined,
+									runnerHost: options.runnerHost,
+									sleep: options.sleep,
+								});
 					if (!chosen.ok) return chosen;
 					const realizer = chosen.value;
 					return runAgentProcess({
@@ -833,7 +870,10 @@ export function catalogPlannerProviders(
 ): RegistrableProvider[] {
 	const byProvider = new Map<string, Set<string>>();
 	for (const camp of camps) {
-		const id = catalogRealizedProvider(camp.provider);
+		const id =
+			camp.provider === APPLICATION_PROVIDER
+				? camp.provider
+				: catalogRealizedProvider(camp.provider);
 		if (!id) continue;
 		const regions = byProvider.get(id) ?? new Set<string>();
 		for (const region of camp.regions) regions.add(region);
@@ -844,7 +884,11 @@ export function catalogPlannerProviders(
 		.map(([id, regions]) => {
 			// SAFETY: keys come from catalogRealizedProvider above.
 			const port =
-				CATALOG_REALIZED_PRODUCTS[id as keyof typeof CATALOG_REALIZED_PRODUCTS];
+				id === APPLICATION_PROVIDER
+					? APPLICATION_PORT
+					: CATALOG_REALIZED_PRODUCTS[
+							id as keyof typeof CATALOG_REALIZED_PRODUCTS
+						];
 			return {
 				id,
 				regions: [...regions].sort(),
