@@ -176,6 +176,7 @@ export async function provisionCloudflareStationViaBroker(input: {
 	}
 	if (
 		body.stationId !== input.stationId ||
+		(body.providerId !== undefined && body.providerId !== "cloudflare") ||
 		!isJsonString(body.scriptName) ||
 		!isJsonString(body.expiresAt)
 	) {

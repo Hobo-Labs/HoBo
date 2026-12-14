@@ -124,6 +124,7 @@ export async function provisionLakebedStationViaBroker(input: {
 	if (
 		!isJsonString(body.claimUrl) ||
 		body.stationId !== input.stationId ||
+		(body.providerId !== undefined && body.providerId !== "lakebed") ||
 		!isJsonString(body.expiresAt)
 	) {
 		throw new Error(

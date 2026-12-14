@@ -69,27 +69,33 @@ describe("station-broker-client", () => {
 		);
 	});
 
-	it("discards a delayed claim response issued for another station", async () => {
-		const response = Promise.withResolvers<Response>();
-		const pending = provisionCloudflareStationViaBroker({
-			stationId: "current",
-			baseUrl: "https://broker.test",
-			fetchImpl: () => response.promise,
-		});
-		response.resolve(
-			Response.json({
-				ok: true,
-				stationId: "previous",
-				scriptName: "previous",
-				stationUrl: "https://previous.workers.dev",
-				claimUrl: "https://dash.cloudflare.com/claim/previous",
-				expiresAt: "2099-01-01T00:00:00.000Z",
-			}),
-		);
-		await expect(pending).rejects.toThrow(
-			"Missing or mismatched station details",
-		);
-	});
+	it.each([
+		{ stationId: "previous", providerId: "cloudflare" },
+		{ stationId: "current", providerId: "lakebed" },
+	])(
+		"discards a delayed claim for $stationId on $providerId",
+		async (details) => {
+			const response = Promise.withResolvers<Response>();
+			const pending = provisionCloudflareStationViaBroker({
+				stationId: "current",
+				baseUrl: "https://broker.test",
+				fetchImpl: () => response.promise,
+			});
+			response.resolve(
+				Response.json({
+					ok: true,
+					...details,
+					scriptName: "previous",
+					stationUrl: "https://previous.workers.dev",
+					claimUrl: "https://dash.cloudflare.com/claim/previous",
+					expiresAt: "2099-01-01T00:00:00.000Z",
+				}),
+			);
+			await expect(pending).rejects.toThrow(
+				"Missing or mismatched station details",
+			);
+		},
+	);
 
 	it("rejects blob stationUrl from broker", async () => {
 		await expect(

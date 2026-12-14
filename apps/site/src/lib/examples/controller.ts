@@ -376,6 +376,7 @@ export async function bootExamplesConsole(): Promise<void> {
 		);
 		renderStationSelect(ui.stationSelect, registry.stations);
 		const selectedExpiry = paintPoolClaim();
+		ui.poolClaimNote.hidden = selectedExpiry === null;
 		ui.removeStation.disabled = busy || ui.stationSelect.value === "";
 
 		if (stationsReady) {
@@ -1764,6 +1765,7 @@ function requiredElements(root: HTMLElement) {
 		shipSource: get<HTMLElement>("[data-ship-source]"),
 		claimCodes: get<HTMLElement>("[data-claim-codes]"),
 		claimUrl: externalLinkSlot(get<HTMLElement>("[data-claim-url]")),
+		poolClaimNote: get<HTMLElement>("[data-pool-claim-note]"),
 		poolClaimUrl: externalLinkSlot(get<HTMLElement>("[data-pool-claim-url]")),
 		claimMissing: get<HTMLElement>("[data-claim-missing]"),
 		stationId: get<HTMLElement>("[data-station-id]"),

@@ -166,6 +166,9 @@ if (STRIPPED) {
 			check(
 				`ship: ${app} discloses local browser terms`,
 				(await terms.isVisible()) &&
+					(await page.locator("[data-pool-claim-url]").isHidden()) &&
+					(await page.locator("[data-pool-claim-note]").isHidden()) &&
+					(await page.locator("[data-claim-codes]").isHidden()) &&
 					disclosure.includes("Browser WASM") &&
 					disclosure.includes("0 claim actions") &&
 					disclosure.includes("no sponsor") &&

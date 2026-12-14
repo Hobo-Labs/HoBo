@@ -14,8 +14,8 @@ strip: **Pool** (dropdown multi-select yards — Local merges Browser WASM +
 Webernetes; All/None; Code shows the imported Yard modules in `defineStation` for the
 station provision plan), **Ship** (app Bindle
 source), **Live** (Preview ↔ Logs + claim URLs when anonymous deploys issue
-them — no Claim CTA). Temporary/agent station stamps (zero permanent API tokens) under `astro
-dev` / preview: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
+them). Temporary/agent station stamps (zero permanent API tokens) under `astro
+dev`: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
 → same-origin `/api/anon/host/*`. Replay mocks:
@@ -43,8 +43,9 @@ Protobuf, CUE or broker contracts.
 Select a deployed station in Pool to open its current claim, even when
 the app runs on a different station. The Live link follows the active
 preview. Each new temporary provisioning request has a distinct station ID.
-Late responses for another request are rejected. Claim URLs stay out of the
-terminal, and expiry disables deployment until the owner refreshes the pool.
+Late responses for another request or destination are rejected. Claim URLs
+stay out of the terminal. Save a temporary claim link before switching hosts
+or reloading. Expiry disables deployment until the owner refreshes the pool.
 
 Site parsers and scripts share `src/lib/json-inspect.ts` for JSON I/O boundaries
 so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
