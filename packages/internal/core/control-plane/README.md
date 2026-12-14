@@ -174,6 +174,15 @@ funded placement. Actual provider admission, quote revalidation, settlement, and
 cross-process races remain the shared authority's responsibility. Provider billing
 and live-cloud behavior require separately configured adapters and acceptance evidence.
 
+## Placement reconciliation model
+
+Run `node model/check-placement-review.mts` with Z3. The signed ledger
+induction step checks that allocated charges and residuals account for every
+invoice line, including refunds and duplicates. The model also checks
+suppression of savings on incomplete evidence and the opt-in threshold.
+Three unsafe mutations must produce counterexamples. The proof assumes
+unique provider line identities and truthful amounts.
+
 ## Durable hosting movement
 
 `createHostingTransitionCoordinator` turns an approved placement into journaled
