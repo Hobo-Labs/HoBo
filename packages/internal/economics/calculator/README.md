@@ -653,3 +653,11 @@ every earlier competitor bound and keeps the first equal score. Removing
 a dominated representative transfers its covered policies to the
 incoming policy. Witnesses include equal ratios at different scales
 and negative expected cash.
+
+History.smt2 discharges the node identity used by Information.smt2. Starting
+at the root, interning an ordered pair of parent and signal preserves every
+assigned ID and keeps distinct edges separate. The emitted next ID stays
+exact because each scenario uses at least one basis point of the total
+mass and all scenarios share an array-sized clock. This relies on standard
+JSON serialization of a safe positive integer or zero followed by a string
+or null, and on ordinary Map key equality.
