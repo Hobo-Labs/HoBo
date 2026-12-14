@@ -13,7 +13,10 @@ import { it } from "node:test";
 import fc from "fast-check";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { matchesAny } from "../ci/ci-lanes.mts";
-import { integrationProjects } from "../ci/pricing-check.mts";
+import {
+	integrationProjects,
+	pricingInstallDirs,
+} from "../ci/pricing-check.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -305,6 +308,29 @@ it("covers shared product changes without redundant or retired push filters", ()
 			);
 		}
 	}
+});
+
+it("links pricing test prerequisites beyond the build graph and widens unknown filters", () => {
+	const dirs = pricingInstallDirs(
+		"--filter=@hobo/economics-pricing --filter=@hobo/testing-conformance",
+	);
+	assert.ok(dirs);
+	for (const path of [
+		".",
+		"./packages/internal/providers/data/node-sqlite",
+		"./packages/internal/runtime/wasm",
+		"./packages/internal/providers/iac/alchemy-rivet",
+		"./external/ts-autocode/packages/training",
+	])
+		assert.ok(dirs.includes(path), path);
+	assert.ok(!dirs.includes("./apps/cli"));
+	for (const filters of [
+		"",
+		"--filter=*",
+		"--filter=@hobo/unknown-suite",
+		"--filter=@hobo/core --prod",
+	])
+		assert.equal(pricingInstallDirs(filters), undefined);
 });
 
 it("keeps the pricing models manual and affected product suites automatic", () => {
@@ -779,6 +805,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"${{ needs.relay-pricing-gate.outputs.runner }}",
 	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	const dependencyStep = pricingSteps
+		?.map(asObject)
+		.find((step) => step?.uses === "$/.github/actions/deps-layer");
+	assert.equal(
+		asObject(dependencyStep?.env)?.HOBO_CI_PRICING_FILTERS,
+		"${{ matrix.filters }}",
+	);
 	const scope =
 		pricingSteps?.findIndex((step) => asObject(step)?.id === "scope") ?? -1;
 	assert.ok(pricingSteps && scope > 0);

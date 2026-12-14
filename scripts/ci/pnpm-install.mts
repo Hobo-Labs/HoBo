@@ -271,7 +271,10 @@ export async function runPnpmInstall(
 		2,
 		Math.min(8, 2 * (runOptions.parallelism ?? availableParallelism())),
 	);
-	const bounded = pluginOnly || storeEnv.HOBO_CI_SCOPE_INSTALL === "true";
+	const bounded =
+		pluginOnly ||
+		storeEnv.HOBO_CI_SCOPE_INSTALL === "true" ||
+		Boolean(storeEnv.HOBO_CI_PRICING_FILTERS);
 	const env = bounded
 		? { ...storeEnv, PNPM_MAX_WORKERS: String(workers) }
 		: storeEnv;
@@ -344,13 +347,22 @@ if (
 			);
 			args.push("--filter", ".");
 			for (const pkg of packages) args.push("--filter", `./${pkg.dir}`);
-		} else if (process.env.HOBO_CI_SCOPE_INSTALL === "true") {
+		} else if (
+			process.env.HOBO_CI_SCOPE_INSTALL === "true" ||
+			process.env.HOBO_CI_PRICING_FILTERS
+		) {
 			try {
-				const { event, base } = verificationContext();
-				const selected = planVerification(event, base);
-				const planned =
-					validationPart(selected.planned, process.env) ?? selected.planned;
-				const dirs = verificationInstallDirs({ planned }, base, event);
+				let dirs: string[] | undefined;
+				if (process.env.HOBO_CI_PRICING_FILTERS) {
+					const { pricingInstallDirs } = await import("./pricing-check.mts");
+					dirs = pricingInstallDirs(process.env.HOBO_CI_PRICING_FILTERS);
+				} else {
+					const { event, base } = verificationContext();
+					const selected = planVerification(event, base);
+					const planned =
+						validationPart(selected.planned, process.env) ?? selected.planned;
+					dirs = verificationInstallDirs({ planned }, base, event);
+				}
 				if (dirs) {
 					console.log(
 						`Installing dependencies for ${dirs.length} workspace projects`,

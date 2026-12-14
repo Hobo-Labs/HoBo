@@ -3,9 +3,10 @@ import { appendFileSync, mkdtempSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildWorkspace } from "../dev/build-workspace.mts";
+import { buildWorkspace, readWorkspace } from "../dev/build-workspace.mts";
 
 import { changedFiles, loadLanes, unrelatedCliInputs } from "./ci-lanes.mts";
+import { workspaceInstallDirs } from "./verification-install-scope.mts";
 
 export function pricingPushRequired(
 	changed: readonly string[] | null,
@@ -48,6 +49,31 @@ export function integrationProjects(filters: readonly string[]) {
 		: [];
 }
 
+function validFilters(filters: readonly string[]): boolean {
+	return (
+		filters.length > 0 &&
+		filters.every((s) => /^--filter=@hobo\/[a-z0-9-]+$/u.test(s))
+	);
+}
+
+export function pricingInstallDirs(input: string): string[] | undefined {
+	const filters = input.trim().split(/\s+/u);
+	if (!validFilters(filters)) return undefined;
+	const workspaces = readWorkspace();
+	const dirs = new Map(workspaces.map(({ name, dir }) => [name, dir]));
+	const tests = [];
+	for (const filter of filters) {
+		const dir = dirs.get(filter.slice("--filter=".length));
+		if (!dir) return undefined;
+		tests.push(dir);
+	}
+	return workspaceInstallDirs(
+		workspaces,
+		["@hobo/runtime-wasm", ...integrationProjects(filters)],
+		tests,
+	);
+}
+
 if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
@@ -62,10 +88,7 @@ if (
 		process.exit(0);
 	}
 	const filters = process.argv.slice(2);
-	if (
-		!filters.length ||
-		filters.some((s) => !/^--filter=@hobo\/[a-z0-9-]+$/u.test(s))
-	)
+	if (!validFilters(filters))
 		throw new Error("Missing or invalid pricing workspace");
 	const rivet =
 		filters.length === 1 && filters[0] === "--filter=@hobo/iac-alchemy-rivet";

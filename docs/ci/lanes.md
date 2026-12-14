@@ -285,6 +285,10 @@ four CPUs through RelayRunner. This request does not determine the memory
 limit. Preflight still caps Vitest and Turbo using the actual runner capacity.
 Short routes, planning, evidence and reporting keep the default runner size.
 
+The standalone pricing gate installs each matrix suite with its Turbo test
+prerequisites, integration builds, Wasmtime setup and workspace preparation tools.
+An unknown filter or unreadable graph selects a full frozen install.
+
 On PRs, pricing shard 1 runs the complete Alchemy Rivet provider suite.
 The pricing lane uses up to four Vitest partitions within the preflight worker
 budget. The duration weights come from the local 86-file suite. Recheck the
