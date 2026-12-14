@@ -989,3 +989,9 @@ integers. Thus an admitted clock reading converts exactly even at the
 last allowed second. The checker binds the last-hop lookups, proposal
 payload and submission receipt to the same action. External target
 bindings and provider state still require an authoritative source.
+
+The provider proof translates the emitted origin branches into SMT.
+Prior provider validity is required only for occupied fields, and command
+validity only for registration or proposal. Each of the five copy paths
+has a mutation control. Registration, proposal and promotion must each
+have a satisfiable witness.
