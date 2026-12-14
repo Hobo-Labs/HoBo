@@ -1523,6 +1523,7 @@ export function planDependentTests(
 }
 
 export type GraphTask = Readonly<{
+	cacheMiss?: boolean;
 	taskId: string;
 	task: string;
 	directory: string;
@@ -1747,6 +1748,7 @@ export function turboTestGraph(
 		tasks.push({
 			taskId: task.taskId,
 			task: task.task,
+			cacheMiss: isObject(task.cache) && task.cache.status === "MISS",
 			directory: task.directory,
 			command: isString(task.command) ? task.command : undefined,
 			dependencies:
@@ -1934,6 +1936,7 @@ export function sharedWorkspaceCommands(
 ):
 	| Readonly<{
 			build: readonly string[];
+			buildMisses: number;
 			tests: readonly (readonly WorkspaceTestCommand[])[];
 	  }>
 	| undefined {
@@ -2015,6 +2018,8 @@ export function sharedWorkspaceCommands(
 			});
 	});
 	return {
+		buildMisses: tasks.filter((task) => task.task === "build" && task.cacheMiss)
+			.length,
 		build: builds.size
 			? ["exec", "turbo", "run", ...builds, `--concurrency=${buildConcurrency}`]
 			: [],
@@ -2113,6 +2118,19 @@ function workspaceScratchParent(preferred: string): string {
 	);
 }
 
+export function batchWorkspaceBuild(
+	buildCount: number,
+	misses: number,
+	env: NodeJS.ProcessEnv,
+): boolean {
+	return (
+		buildCount > 0 &&
+		misses === buildCount &&
+		!env.TURBO_CACHE?.includes("remote:") &&
+		(env.HOBO_CI_BATCH_BUILD === "1" || Boolean(env.HOBO_CI_PART))
+	);
+}
+
 async function runWorkspaceShards(
 	plans: readonly TestPlan[],
 	shards: readonly number[],
@@ -2161,10 +2179,13 @@ async function runWorkspaceShards(
 			.slice(3, -1)
 			.map((id) => id.slice(0, -"#build".length));
 		const batch =
-			process.env.HOBO_CI_BATCH_BUILD === "1" &&
+			batchWorkspaceBuild(packages.length, shared.buildMisses, process.env) &&
 			packages.every((name) =>
 				repo.workspaces.some((pkg) => pkg.name === name),
 			);
+		console.log(
+			`Workspace prerequisites: ${shared.buildMisses}/${packages.length} build misses, engine=${batch ? "tsrs" : "turbo"}`,
+		);
 		timing({ phase: "build-start", engine: batch ? "tsrs" : "turbo" });
 		let status: number;
 		if (batch) {

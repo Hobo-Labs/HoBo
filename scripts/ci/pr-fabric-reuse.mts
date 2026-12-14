@@ -440,7 +440,9 @@ export async function decideProvenTreeDelta(
 			"no green PR Fabric run tested this pull request's current head",
 		);
 	let verifiedTree: ProvenTreeDecision | undefined;
-	let mismatch = false;
+	let differentTrees = 0;
+	let differentBases = 0;
+	let workspaceReceipts = 0;
 	for (const run of green) {
 		const artifacts = await input.reads.artifacts(run.id);
 		if (artifacts === undefined)
@@ -457,7 +459,13 @@ export async function decideProvenTreeDelta(
 		const [, proven, tree] = recorded;
 		let expectedBase = entry.base;
 		if (input.checkedOutTree !== undefined && input.checkedOutTree !== tree) {
-			mismatch = true;
+			differentTrees++;
+			const receipts = artifacts
+				.filter((a) => a.expired !== true)
+				.map((a) => parseLaneCheckpointName(a.name ?? ""))
+				.filter((receipt) => receipt?.commit === proven);
+			if (receipts.length === 1 && Number(receipts[0]?.counts[1]) > 0)
+				workspaceReceipts++;
 			if (!input.allowIndependentSettings) continue;
 			const parent = independentSettingsBase(
 				entry.base,
@@ -487,7 +495,7 @@ export async function decideProvenTreeDelta(
 		if (!SHA.test(tested))
 			return verifiedTree ?? refuse("the tested commit's base is not known");
 		if (input.checkedOutTree !== undefined && tested !== expectedBase) {
-			mismatch = true;
+			if (input.checkedOutTree === tree) differentBases++;
 			continue;
 		}
 		const contained =
@@ -521,14 +529,12 @@ export async function decideProvenTreeDelta(
 		if (laneCheckpoint) return { ...verified, laneCheckpoint };
 		verifiedTree ??= verified;
 	}
-	return (
-		verifiedTree ??
-		refuse(
-			mismatch
-				? "green PR evidence does not match the queue tree or base"
-				: "no green PR Fabric run recorded the tree it tested",
-		)
-	);
+	if (verifiedTree) return verifiedTree;
+	if (differentTrees || differentBases)
+		return refuse(
+			`checkpoint shadow: different trees=${differentTrees}, workspace receipts on different trees=${workspaceReceipts}, matching trees with different bases=${differentBases}`,
+		);
+	return refuse("no green PR Fabric run recorded the tree it tested");
 }
 
 export type FetchJson = (
