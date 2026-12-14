@@ -1736,3 +1736,50 @@ stateDiagram-v2
 ## Installing connector definitions
 
 Pass connector definitions to `createConnectorRegistry(configs, definitions)`. Each definition supplies its kind, required settings, and any HTTPS origin restrictions. The optional `@hobo/cloud-defaults/broker-connectors` catalog supplies the definitions used by the CLI. Yard generation and signal folding likewise accept explicit connector and resolver instances.
+
+### Shared pool contract
+
+`data-models/shared_capacity.proto` pins the resource and price units persisted
+by the controller. The sibling CUE definitions generate the runtime guards
+for supply and demand. Compute uses millicores, memory and disk use MiB,
+and optional hourly charges use USD micros. An absent amount means unknown.
+
+## Shared launch capacity
+
+Use `openLaunchCapacity(databasePath, providerId)` from
+`@hobo/economics-broker/capacity` on a controller with the installed SQLite
+provider. Share one durable database per physical pool across all environments
+and processes. Keep this file on local disk. Independent files cannot coordinate
+admission. The controller owns the trusted inputs and must authorize capacity
+updates, workload identity and teardown confirmation before calling these methods.
+
+1. Call `observe` with a strictly increasing provider generation, usable
+   millicores, MiB of memory and durable disk, service slots and wake capabilities.
+   A smaller pool preserves existing claims and blocks new capacity until it fits.
+2. Call `preview(demand)` on the aggregate demand of the app and its workers.
+   Use a separate workload for a competing build. Review environment totals,
+   the first binding limit and its remedy. Supply hourly compute rates in
+   millionths of a US dollar and retained costs for disk, backups and fixed
+   commitments. An unknown price is null. A zero rate must be explicit.
+3. Pass the reviewed demand and revision to `deliver(broker, receipt, demand, revision)`.
+   Set workload to the broker request ID. Every placement must use that provider.
+   The reservation commits before delivery. A refused plan never calls the broker.
+   Keep an uncertain submission reserved until its real outcome is known.
+4. For other consumers, `reserve(demand, revision)` commits admission without
+   invoking delivery. Reserve running capacity **before** wake. Record idle or
+   stopped only **after** confirming compute is quiescent. Both keep disk.
+   Drain jobs and fence writers before retiring their reservations. Use
+   `releaseConfirmed(environment, workload, revision)` only after actual teardown.
+   Re-read the preview after any conflict. A revision belongs to its pool.
+
+The SQLite journal appends protobuf supply and workload snapshots plus release
+tombstones. The latest record per key reconstructs the projection after restart.
+CUE generates the input guards. No provider control channel is added.
+
+Run `node model/check-shared-capacity.mts` with Z3 4.15.4. It proves the
+per-dimension replacement bound, rejection of a competing revision, sleep
+conditions and non-increasing use during shortages. Four negative controls
+must find counterexamples. The proof assumes atomic, monotonic revisions
+and truthful provider capacities. Vitest checks the actual delivery gate,
+the complete 64-case sleep table and randomized reservations through two
+connections. It cannot establish correctness of provider observations.
