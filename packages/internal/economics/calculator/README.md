@@ -197,3 +197,11 @@ does not estimate the distribution or certify that an external catalog is comple
 Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
 package. The proof runner checks the Z3 obligations, mutations and compiled
 refinements. The commercial pacts exercise the CUE and protobuf boundary.
+
+The dispatch shortcut accepts only time, meter and literal operands. For
+example, if spending $1 now unlocks a free second hour that would otherwise
+cost $13, a free first hour can lose. A rule reading `total` therefore triggers
+the full search. The compiled refinements vary that unlock threshold.
+`Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
+`Outcome.smt2` proves the unrounded ratio identity for positive denominators.
+The executable solver uses the decimal division convention above.

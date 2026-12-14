@@ -219,6 +219,40 @@ for (let n = 1; n <= 8; n++)
 			cases++;
 		}
 	}
+for (let threshold = 1; threshold <= 12; threshold++) {
+	const history: CommercialRequest = {
+		currency: "USD",
+		objective: "expected",
+		limit: 8,
+		scenarios: [
+			{ id: "usage", probabilityBps: 10000, frames: [{ at: 0 }, { at: 1 }] },
+		],
+		plans: [
+			{
+				id: "contract",
+				decisions: [
+					{
+						mode: "one",
+						rules: [
+							{ ...offer("low", "0"), expires: 1 },
+							{ ...offer("high", String(threshold)), expires: 1 },
+							{ ...offer("regular", "13"), starts: 1 },
+							{
+								...offer("member", "0"),
+								starts: 1,
+								conditions: [
+									{ left: "total", relation: "ge", right: String(threshold) },
+								],
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	equal(choice(history).risk.expected, String(threshold));
+	cases++;
+}
 console.log(
 	cases,
 	"compiled market, information, risk and measurement refinements passed",

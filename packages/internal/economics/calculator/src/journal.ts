@@ -1,3 +1,4 @@
+import { parseAmount } from "./_generated/cue/data_models/parse.js";
 import type {
 	CommercialPlan,
 	CommercialRule,
@@ -73,7 +74,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 		if (ref === "at") return amount(String(at));
 		const colon = ref.indexOf(":");
 		const key = ref.slice(colon + 1);
-		if (colon < 0) return amount(ref);
+		if (colon < 0) return amount(parseAmount(ref));
 		if (!key) throw new RangeError("empty reference");
 		switch (ref.slice(0, colon)) {
 			case "meter":

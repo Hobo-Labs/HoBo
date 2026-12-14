@@ -99,7 +99,7 @@ function independent(plan: CommercialPlan, request: CommercialRequest) {
 		ref === undefined ||
 		ref === "at" ||
 		ref.startsWith("meter:") ||
-		!ref.includes(":");
+		/^[0-9]/.test(ref);
 	return (
 		group.mode === "one" &&
 		group.rules.every(
