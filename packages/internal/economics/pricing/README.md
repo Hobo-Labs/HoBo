@@ -462,3 +462,27 @@ Pricing ships with the engine on the HoBo release train. Import it from `@hobo-l
 Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.
 
 The official AWS emulator routing test covers selecting a priced target while refusing an unpriced candidate. The Vercel Labs AWS emulator test rejects a selection without its financial mode before any mutation.
+
+## Whole-configuration search
+
+`searchConfigurations(limit, evaluate)` calls a synchronous evaluator with a
+`choose(count)` function. Each call chooses an index in a nonempty list. Later
+lists can depend on earlier selections. Start each evaluation from the same
+snapshot, keep option order deterministic, and perform no external effects.
+Return `undefined` to rule out a branch, or return `{cost, value}` with the
+joint incremental cost in a single common bigint unit. Enforce feasibility
+and financial bounds inside the evaluator. Missing price evidence must never
+be counted as free.
+
+Search visits leaves in index order, keeping the first equal minimum.
+An exhausted tree yields `optimal` or `infeasible` within that model. If a
+branch remains at the visit limit, the result is `incomplete` without a
+winner. Runtime can grow exponentially with the number of choices.
+
+After building this package, run `node model/check-configuration-search.mts`
+with Z3 4.15.4 on PATH. The symbolic obligations cover the minimum update
+and frontier accounting. The compiled search is checked exhaustively on
+two-level trees with two first choices, one to three continuations per
+choice, two costs or rejection at each leaf, and all positive visit limits
+through the leaf count. The evidence assumes a deterministic evaluator and
+does not certify the completeness of provider catalogs.
