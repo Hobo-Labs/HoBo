@@ -1,7 +1,6 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SAFETY: this test harness validates IPC replies from its own worker. */
 import { type ChildProcess, fork } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,16 +9,39 @@ import {
 	DURABLE_TOPIC_REDUCER_LIMITS as RIVET_DURABLE_TOPIC_BUS_LIMITS,
 } from "@hobo/runtime-core/durable-topic-reducer";
 import type { DurableMessagingConformanceHarness } from "@hobo/testing-conformance";
+import { build } from "esbuild";
 import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-client.js";
 import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
 
-const loader = createRequire(import.meta.url).resolve(
-	"@hobo/testing-contract-harness/ts-source-loader",
-);
-const workerFile = fileURLToPath(
-	new URL("./durable-topic-bus-process.mjs", import.meta.url),
-);
+let workerFile: string;
+export async function prepareProcessWorker() {
+	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-worker-"));
+	const cleanup = () => rm(directory, { recursive: true, force: true });
+	try {
+		workerFile = join(directory, "worker.mjs");
+		await build({
+			entryPoints: [
+				fileURLToPath(
+					new URL("./durable-topic-bus-process.mjs", import.meta.url),
+				),
+			],
+			outfile: workerFile,
+			bundle: true,
+			platform: "node",
+			format: "esm",
+			target: "node22",
+			banner: {
+				js: 'const require = process.getBuiltinModule("node:module").createRequire(import.meta.url);',
+			},
+		});
+		return cleanup;
+	} catch (error) {
+		await cleanup();
+		throw error;
+	}
+}
+
 const actorName = "hoboTopic";
 const semanticDigest = `sha256:${"b".repeat(64)}`;
 type WorkerReply = null | { status: number; body: string };
@@ -55,7 +77,7 @@ async function startWorker(
 	afterReady?: (pid: number) => Promise<void>,
 ): Promise<Worker> {
 	const child = fork(workerFile, [directory, String(clock)], {
-		execArgv: ["--experimental-transform-types", "--import", loader],
+		execArgv: [],
 		stdio: ["ignore", "pipe", "pipe", "ipc"],
 	});
 	const pending = new Map<number, Pending>();

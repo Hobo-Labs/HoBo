@@ -6,6 +6,16 @@ A coherent vertical: a **Deploy command** becomes past-tense **events**, the pur
 **Planner** resolves them to a content-addressed `DeploymentPlan` DAG, and a
 **materialized view** (projection) reconstructs deployment state from the log.
 
+## Persistent local volumes
+
+Use `openVolumeStore(absolutePath, authorizedTenant)` from `@hobo/control-plane/recovery` for an operator-owned SQLite blob partition on a private disk. Install the filesystem provider at the composition root. Use the authenticated tenant and a trusted local path. Keep the partition outside the replaceable workload directory. SQLite serializes owner changes and data access on a single machine. Do not place it on network storage.
+
+Call `allocate` with a stable ID, origin, region, exclusive or read-only access, backup policy ID and monthly cost in millionths of a dollar (null if unknown). Repeating the same request recovers an interrupted allocation. `mount` requires the latest retained revision and persistent compute in the same region. Pass the resulting revision and workload to `read` and `write`. Every pause, resume or detach changes the revision and fences older leases. Replace by detaching then mounting on the new workload. Teardown retains bytes and charges. Inspect `inventory()` for ongoing cost and required backup policies. This local adapter tracks adopted partitions without claiming authority over the external source.
+
+To delete a created partition, detach first, display `previewRemoval(id)` to an authorized owner, then pass the separately confirmed digest to `remove(id, confirmation)`. Compare the returned tenant inventory with the retained resources. The ID is retired permanently. This verifies logical removal, with physical erasure and existing backup retention governed separately. Close the store after use. The application-level SQLite restriction is independent of OS disk isolation.
+
+The package typecheck and `test/volume.test.ts` exercise the SQLite port and competing connections. The private tables enforce uniqueness, foreign keys and lifecycle checks without introducing a provider wire format.
+
 Commercial provider pricing catalogs use `pricingCatalogHashFromCommercialRefs` in
 `src/commercial-pricing.ts` (sorted product-ref digest) without altering resource
 definition `catalogHashOf`.
