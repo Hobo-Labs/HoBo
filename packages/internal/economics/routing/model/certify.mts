@@ -1,3 +1,4 @@
+import "./expansion.mts";
 import "./compiler.mts";
 import "./frontier.mts";
 import "./induct.mts";
