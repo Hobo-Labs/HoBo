@@ -53,3 +53,20 @@ export function inBand(low: bigint, high: bigint) {
 export function rebateDue(delta: bigint, net: bigint) {
 	return delta < 0n && net < 0n;
 }
+export function freeRemaining(a: bigint, used: bigint) {
+	return used >= a ? 0n : a - used;
+}
+export function affordable(wire: bigint, divisor: bigint, bound: bigint) {
+	return wire * divisor <= bound;
+}
+export function payable(
+	duration: bigint,
+	reserved: bigint,
+	rate: bigint,
+	scale: bigint,
+) {
+	return ((duration - reserved) * rate + scale - 1n) / scale;
+}
+export function midpoint(lo: bigint, hi: bigint) {
+	return (lo + hi) / 2n;
+}

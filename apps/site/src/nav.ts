@@ -80,7 +80,7 @@ export const nav: NavGroup[] = [
 		label: "Guide",
 		slug: "/guide/",
 		items: [
-			{ label: "What is HoBo?", slug: "/guide/" },
+			{ label: "Where to run your app", slug: "/guide/" },
 			{ label: "Getting started", slug: "/guide/getting-started/" },
 			{ label: "Core concepts", slug: "/guide/concepts/" },
 			{ label: "The hobo CLI", slug: "/guide/cli/" },

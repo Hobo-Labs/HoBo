@@ -33,6 +33,7 @@ const primitives = [
 	"DECIMAL_ZERO",
 	"addDecimal",
 	"divideDecimal",
+	"multiplyDecimal",
 	"subtractDecimal",
 	"negateDecimal",
 	"maxDecimal",
@@ -49,6 +50,9 @@ const parts = new Map([
 for (const field of registers) parts.set(`s.${field}`, `(${field} s)`);
 const binary = new Map([
 	["===", "="],
+	["!==", "distinct"],
+	[">", ">"],
+	[">=", ">="],
 	["||", "or"],
 	["&&", "and"],
 ]);
@@ -56,6 +60,7 @@ function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
 	const visit = (e: ts.Expression) => emit(e, env);
 	const text = node.getText();
 	const atom = env.get(text);
+	if (node.kind === ts.SyntaxKind.FalseKeyword) return "false";
 	if (atom !== undefined) return atom;
 	if (ts.isStringLiteral(node) && operations.includes(node.text))
 		return node.text;
@@ -108,6 +113,8 @@ function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
 			return `(- ${a})`;
 		if (args.length === 2) {
 			switch (fn.getText()) {
+				case "multiplyDecimal":
+					return `(* ${a} ${b})`;
 				case "divideDecimal":
 					return `(roundedRatio ${a} ${b})`;
 				case "addDecimal":
@@ -131,6 +138,11 @@ function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
 			const key = field.name.getText();
 			ok(!values.has(key));
 			values.set(key, visit(field.initializer));
+		}
+		if (values.has("action")) {
+			const keys = ["valid", "action", "magnitude", "units", "converted"];
+			deepStrictEqual([...values.keys()].sort(), keys.slice().sort());
+			return `(posting ${keys.map((k) => values.get(k)).join(" ")})`;
 		}
 		deepStrictEqual([...values.keys()].sort(), [...registers].sort());
 		return `(ledger ${registers.map((k) => values.get(k)).join(" ")})`;
@@ -169,6 +181,10 @@ function translate(source: string) {
 		ok(!definitions.has(name));
 		const signature = new Map([
 			["adjust", "gross divide basis deduction hasFloor low hasCap high"],
+			[
+				"lower",
+				"requested rebate quantity lifetime currency foreign exchange fx",
+			],
 			["initial", ""],
 			["transition", "s i"],
 			["settled", "s"],
@@ -184,7 +200,7 @@ function translate(source: string) {
 			if (k.startsWith("s.") && name !== "transition" && name !== "settled")
 				env.delete(k);
 		}
-		if (name === "adjust")
+		if (name === "adjust" || name === "lower")
 			for (const p of fn.parameters) env.set(p.getText(), p.getText());
 		for (const line of body.slice(0, -1)) {
 			if (name === "adjust" && ts.isIfStatement(line)) {
@@ -216,7 +232,7 @@ function translate(source: string) {
 			definitions.set(name, "fold");
 		} else definitions.set(name, emit(last.expression, env));
 	}
-	strictEqual(definitions.size, 5);
+	strictEqual(definitions.size, 6);
 	return definitions;
 }
 const source = readFileSync(
@@ -226,6 +242,8 @@ const source = readFileSync(
 const definitions = translate(source);
 const step = definitions.get("transition");
 const commands = [
+	`(push)(assert sourceDomain)(assert (distinct lowered ${definitions.get("lower")}))(check-sat)(pop)`,
+	`(push)(assert sourceDomain)(assert (distinct lowered ${translate(source.replace("multiplyDecimal(size, fx)", "addDecimal(size, fx)")).get("lower")}))(check-sat)(pop)`,
 	`(push)(assert (> basis 0))(assert (<= low high))(assert (distinct adjusted ${definitions.get("adjust")}))(check-sat)(pop)`,
 	`(push)(assert (> basis 0))(assert (> low high))(assert (not (and hasFloor hasCap)))(assert (distinct adjusted ${definitions.get("adjust")}))(check-sat)(pop)`,
 	`(push)(assert (= refTail execTail))
@@ -238,6 +256,8 @@ const commands = [
 	`(push)(assert (distinct reference ${definitions.get("transition")}))(check-sat)(pop)`,
 ];
 const expected = [
+	"unsat",
+	"sat",
 	"unsat",
 	"unsat",
 	"unsat",
@@ -265,5 +285,5 @@ const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
 });
 deepStrictEqual(output.trim().split(/\s+/), expected);
 console.log(
-	"compiled interpreter initialization, transition, settlement and ordered fold verified",
+	"compiled interpreter initialization, posting translation, adjustment, transition, settlement and ordered fold verified",
 );
