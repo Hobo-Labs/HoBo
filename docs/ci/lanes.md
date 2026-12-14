@@ -105,14 +105,21 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   worker installs for its full assignment, then independently verifies partial
   evidence against its own runtime and the whole plan before taking credit.
   A worker without matching evidence executes its full assignment. A focused
-  remainder stays local. On a same-repository PR the evidence relay runs
-  alongside the workers. The read-only collector waits for every group to
+  remainder stays local. When the two pricing shards run independently of
+  one PR gate worker, each worker checks its revision and its exact results.
+  The gate worker records only its own checkpoint. The required gate waits
+  for all matrix entries and the queue accepts artifacts only from successful
+  runs. Shared assignments, additional groups and unknown lanes keep the
+  collector. On those same-repository PRs the evidence relay runs alongside
+  the workers. The read-only collector waits for every group to
   succeed before downloading and checking receipts. Its sparse checkout includes
   the mise lock sidecars and the CI provider source used to size job memory.
   For pricing plans without workspace tests and plans with six workspace
   shards, compare the local and distributed estimates with four test workers
-  per runner. Allow 75 seconds locally or 156 seconds distributed for setup
-  and reporting. Require at least 20 seconds of projected savings. Plans
+  per runner. Budget 75 seconds for local setup and reporting and 156 seconds for
+  distributed execution. Keep this conservative threshold for dispatch. For
+  independent workers the forecast deducts 34 seconds for the avoided join
+  based on runs 49323167688 and 49329518428. Require at least 20 seconds of projected savings. Plans
   without workspace tests claim no shared workspace coverage.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
@@ -149,9 +156,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   An isolated change to that task's build dependencies does not select
   AWS or Cloudflare emulators on a PR. Other Turbo edits and any matching
   provider inputs still select those lanes.
-  A trusted PR joins results from all groups and requires proof for every
-  suite assigned elsewhere. Its required gate checks both worker success and
-  the combined evidence. A runtime mismatch disables checkpoint reuse.
+  A trusted PR with shared assignments joins results from all groups and
+  requires proof for every suite assigned elsewhere. Its required gate checks
+  both worker success and the combined evidence. A runtime mismatch disables checkpoint reuse.
   Forks and merge groups run without cross-worker test credit. The checkout keeps complete commit and tree
   history. PR and queue jobs fetch current files and materialize both sides of
   every change, including intermediate commits and deletions, before planning.

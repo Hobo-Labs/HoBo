@@ -47,6 +47,7 @@ jobs:
     outputs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
+      worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
@@ -172,6 +173,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
+          HOBO_CI_INDEXES: ${{ needs.validate.outputs.indexes }}
+          HOBO_CI_WORKER_EVIDENCE: ${{ needs.validate.outputs.worker-evidence }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || needs.validate.outputs.proven-base || '' }}
@@ -179,7 +182,7 @@ jobs:
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || needs.validate.outputs.partial-checkpoint || '' }}
         run: mise run --skip-tools --output interleave ci:verify
       - name: Upload completed validation results
-        if: github.job == 'validate-parts' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.job == 'validate-parts' && needs.validate.outputs.worker-evidence != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validation-part-${{ matrix.part }}
@@ -189,8 +192,8 @@ jobs:
           if-no-files-found: error
       - name: Record the successfully tested PR tree
         id: tested
-        if: github.job != 'validate-parts' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
-        continue-on-error: true
+        if: (github.job != 'validate-parts' || steps.check.outputs.record-worker == 'true') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
+        continue-on-error: ${{ github.job != 'validate-parts' }}
         env:
           PLANNED_LANES: ${{ steps.check.outputs.planned-lanes }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -284,7 +287,7 @@ jobs:
 
   relay-validation-evidence:
     needs: [validate]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != ''
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
     with:
@@ -451,7 +454,7 @@ jobs:
               ((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
-              needs.validation-evidence.result == 'success')))) }}
+              needs.validate.outputs.worker-evidence == 'true' || needs.validation-evidence.result == 'success')))) }}
         run: |
           set -euo pipefail
           conclusion=failure
