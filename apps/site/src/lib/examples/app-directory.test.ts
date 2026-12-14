@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import {
+	directoryMatch,
+	matchingCheck,
+	testWindow,
+	trialAvailable,
+} from "./app-directory.js";
+import { publicMetadata } from "./catalog.js";
+import { appDirectory, directoryFor } from "./directory-source.js";
+
+describe("public app directory", () => {
+	it("publishes usable and untested jobs without source, private or retired records", async () => {
+		const { directory, examples } = await appDirectory();
+		const metadata = [
+			{ id: "todo-api", visibility: "public", retired: false },
+			{ id: "hello-world", visibility: "public", retired: false },
+			{ id: "internal", visibility: "private", retired: false },
+			{ id: "retired", visibility: "public", retired: true },
+		];
+		expect(metadata.filter(publicMetadata).map((item) => item.id)).toEqual([
+			"todo-api",
+			"hello-world",
+		]);
+		expect(directory.apps.map((app) => [app.id, app.check?.target])).toEqual([
+			["todo-api", "browser-wasm"],
+			["hello-world", "browser-wasm"],
+			["nod", undefined],
+		]);
+		expect(directoryFor([...examples].reverse())).toEqual(directory);
+		expect(() => directoryFor([...examples, ...examples])).toThrow(
+			"examples.id",
+		);
+		const changed = directoryFor(
+			examples.map((app) =>
+				app.id === "todo-api" ? { ...app, source: "private-canary" } : app,
+			),
+		);
+		expect(changed.apps.map((app) => app.check?.app)).toEqual([
+			undefined,
+			"hello-world",
+			undefined,
+		]);
+		expect(JSON.stringify(changed)).not.toContain("private-canary");
+		const now = Date.parse("2026-12-15");
+		const select = (query: string) =>
+			directory.apps
+				.filter((app) => directoryMatch(app, new URLSearchParams(query), now))
+				.map((app) => app.id);
+		expect(select("job=Organize+tasks&q=LIST&trial=yes&steps=short")).toEqual([
+			"todo-api",
+		]);
+		expect(select("steps=long&storage=saved&evidence=pending")).toEqual([
+			"nod",
+		]);
+		expect(select("storage=saved&trial=yes")).toEqual([]);
+	}, 60000);
+	it("enumerates every independent publication, scope and outcome gate across the UTC freshness boundaries", async () => {
+		const { directory } = await appDirectory();
+		const app = directory.apps.find((item) => item.check);
+		if (!app?.check) throw new Error("missing checked example");
+		const start = Date.parse(app.check.checked);
+		let admitted = 0;
+		for (let mask = 0; mask < 512; mask++) {
+			const bit = (i: number) => (mask & (1 << i)) !== 0;
+			const check = {
+				...app.check,
+				app: bit(0) ? app.id : "other",
+				revision: bit(1) ? app.revision : "a".repeat(40),
+				started: bit(2),
+				firstUse: bit(3),
+				cleared: bit(4),
+			};
+			const entry = {
+				...app,
+				mode: bit(5) ? app.mode : ("self-host" as const),
+			};
+			const visible = publicMetadata({
+				visibility: bit(6) ? "public" : "private",
+				retired: !bit(7),
+			});
+			const matched = matchingCheck(
+				entry,
+				bit(8) ? check.digest : "other",
+				check,
+			);
+			for (const delta of [-1, 0, 2591999999, 2592000000]) {
+				const enabled =
+					visible &&
+					trialAvailable({ ...entry, check: matched }, start + delta);
+				if (enabled) admitted++;
+				if (enabled !== (mask === 511 && delta >= 0 && delta < 2592000000))
+					throw new Error(`unexpected decision at ${mask}/${delta}`);
+			}
+		}
+		expect(admitted).toBe(2);
+		expect(testWindow("2026-02-29", Date.parse("2026-03-02"))).toBe(false);
+	}, 60000);
+});

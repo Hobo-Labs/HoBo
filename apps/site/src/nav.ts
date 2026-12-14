@@ -10,8 +10,8 @@ export const sections: NavSection[] = [
 		groups: ["Guide", "Primitives", "Architecture", "Roles"],
 	},
 	{
-		label: "Examples",
-		slug: "/examples/",
+		label: "Apps",
+		slug: "/apps/",
 		groups: ["Examples", "Customizations", "CI/CD", "Testing"],
 	},
 	{
@@ -71,7 +71,10 @@ export const nav: NavGroup[] = [
 	{
 		label: "Examples",
 		slug: "/examples/",
-		items: [{ label: "Try HoBo", slug: "/examples/" }],
+		items: [
+			{ label: "Find an app", slug: "/apps/" },
+			{ label: "Try HoBo", slug: "/examples/" },
+		],
 	},
 	{
 		label: "Guide",

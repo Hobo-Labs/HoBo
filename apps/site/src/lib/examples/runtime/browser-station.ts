@@ -16,6 +16,7 @@ export interface BrowserWitStationHost {
 }
 
 export interface BrowserWitStationInput {
+	readonly expectedSourceDigest?: string;
 	readonly assetBaseUrl: string;
 	readonly exampleId: string;
 	readonly title: string;
@@ -53,13 +54,22 @@ export async function createBrowserWitStationHost(
 		`${input.assetBaseUrl.replace(/\/$/u, "")}/manifest.json`,
 		document.baseURI,
 	);
-	const response = await fetch(manifestUrl, { credentials: "same-origin" });
+	const response = await fetch(manifestUrl, {
+		credentials: "same-origin",
+		redirect: "error",
+		signal: AbortSignal.timeout(30000),
+	});
 	if (!response.ok) {
 		throw new Error(
 			`Browser WIT runtime manifest unavailable (${response.status})`,
 		);
 	}
 	const manifest = parseBrowserRuntimeManifest(await response.json());
+	if (
+		input.expectedSourceDigest !== undefined &&
+		manifest.sourceDigest !== input.expectedSourceDigest
+	)
+		throw new Error("Browser trial source changed");
 	const entryBytes = await fetchVerifiedAsset(
 		manifest.entryModule,
 		manifest,
@@ -111,7 +121,7 @@ export function buildBrowserWitStationHtml(
 		stationId: input.stationId,
 		targetLabel: input.targetLabel,
 		runtime: input.runtime,
-		restored: input.restored ?? [],
+		restored: input.restored,
 		componentDigest: input.manifest.componentDigest,
 		entryModuleSource: input.entryModuleSource,
 		wasmAssets: input.wasmAssets,
@@ -341,7 +351,7 @@ export function buildBrowserWitStationHtml(
         button("Greet", "greet", () => ({ name: name.value }));
         await call("greet", {}, true);
       } else if (config.ui === "todos") {
-        for(const task of config.restored)await call("create",task,true);
+        for(const task of config.restored ?? [])await call("create",task,true);
         const text = input("New task");
         text.maxLength=160;
         const saved=document.createElement("small");
@@ -433,6 +443,8 @@ async function fetchVerifiedAsset(
 	manifestUrl: URL,
 ): Promise<Uint8Array> {
 	const response = await fetch(new URL(name, manifestUrl), {
+		redirect: "error",
+		signal: AbortSignal.timeout(60000),
 		credentials: "same-origin",
 	});
 	if (!response.ok) {

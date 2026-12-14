@@ -6,8 +6,14 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
-	parseJsonTree,
 } from "../json-inspect.js";
+import {
+	composeDocument,
+	metadata,
+	supportedServiceOptions,
+	text,
+	validHostAddress,
+} from "./compose-validation.js";
 
 export const COMPOSE_REVIEW_MAX_BYTES = 256 * 1024;
 
@@ -104,7 +110,9 @@ function portTarget(value: JsonValue, published: boolean): number | undefined {
 				"name",
 				"app_protocol",
 			]) ||
-			(value.host_ip !== undefined && !isJsonString(value.host_ip)) ||
+			(value.host_ip !== undefined && !validHostAddress(value.host_ip)) ||
+			(value.name !== undefined && !text(value.name)) ||
+			(value.app_protocol !== undefined && !text(value.app_protocol)) ||
 			(value.mode !== undefined &&
 				value.mode !== "host" &&
 				value.mode !== "ingress") ||
@@ -119,14 +127,16 @@ function portTarget(value: JsonValue, published: boolean): number | undefined {
 		return portNumber(value.target);
 	}
 	if (!isJsonString(value)) return portNumber(value);
-	const short =
-		/^(?:(?:(?:(?:\d{1,3}\.){3}\d{1,3}|\[[a-fA-F0-9:]+\]):)?(\d{1,5}):)?(\d{1,5})(?:\/(?:tcp|udp|sctp))?$/.exec(
+	const parts =
+		/^(?:(?:(?:(?<ipv4>(?:\d{1,3}\.){3}\d{1,3})|\[(?<ipv6>[a-fA-F0-9:.]+)\]):)?(?<host>\d{1,5}):)?(?<target>\d{1,5})(?:\/(?:tcp|udp|sctp))?$/.exec(
 			value,
-		);
-	if (!short || (!published && value.includes(":"))) return undefined;
-	if (short[1] !== undefined && portNumber(short[1]) === undefined)
+		)?.groups;
+	if (!parts || (!published && value.includes(":"))) return undefined;
+	if (parts.host !== undefined && portNumber(parts.host) === undefined)
 		return undefined;
-	return portNumber(short[2]);
+	const address = parts.ipv4 ?? parts.ipv6;
+	if (address !== undefined && !validHostAddress(address)) return undefined;
+	return portNumber(parts.target);
 }
 
 function portsOf(
@@ -191,7 +201,13 @@ function persistentMounts(
 			(long &&
 				long.volume !== undefined &&
 				(!isJsonObject(long.volume) || Object.keys(long.volume).length > 0)) ||
-			(long && long.type !== "volume" && long.type !== "tmpfs")
+			(long && long.type !== "volume" && long.type !== "tmpfs") ||
+			(long?.type === "tmpfs" &&
+				(long.source !== undefined || long.volume !== undefined)) ||
+			(long?.tmpfs !== undefined &&
+				(long.type !== "tmpfs" ||
+					!isJsonObject(long.tmpfs) ||
+					Object.keys(long.tmpfs).length > 0))
 		) {
 			blockers.add("Review unsupported storage mounts.");
 			continue;
@@ -269,7 +285,8 @@ function plainDeclarations(value: JsonValue | undefined) {
 				(options === null ||
 					(isJsonObject(options) &&
 						!hasExtraFields(options, ["name", "labels"]) &&
-						(options.name === undefined || isJsonString(options.name)))),
+						metadata(options.labels) &&
+						(options.name === undefined || text(options.name)))),
 		)
 	);
 }
@@ -301,7 +318,10 @@ function inspectService(
 	const service = isJsonObject(value) ? value : {};
 	if (!isJsonString(service.image) || !service.image.trim())
 		blockers.add("Identify the service image before moving.");
-	if (Object.keys(service).some((key) => !serviceFields.has(key)))
+	if (
+		!supportedServiceOptions(service) ||
+		Object.keys(service).some((key) => !serviceFields.has(key))
+	)
 		blockers.add("Review unsupported service settings.");
 	if (service.privileged !== undefined && service.privileged !== false)
 		blockers.add("Remove privileged mode or arrange an isolated host.");
@@ -338,7 +358,9 @@ export function reviewComposeJson(input: string): ComposeReview {
 		};
 	let project: JsonValue;
 	try {
-		project = parseJsonTree(input);
+		const parsed = composeDocument(input);
+		if (parsed.error) return { ok: false, error: parsed.error };
+		project = parsed.project;
 	} catch {
 		return { ok: false, error: "Choose a valid Compose JSON export." };
 	}
@@ -355,6 +377,8 @@ export function reviewComposeJson(input: string): ComposeReview {
 		return { ok: false, error: "Review service names before importing." };
 	const blockers = [];
 	if (
+		(project.name !== undefined && !text(project.name)) ||
+		(project.version !== undefined && !text(project.version)) ||
 		Object.keys(project).some(
 			(key) =>
 				!["name", "version", "volumes", "networks", "services"].includes(key),
