@@ -91,10 +91,8 @@ test("keeps workflow fixtures out of trunk promotion gates", async () => {
 	const contract =
 		"node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
-	assert.doesNotMatch(
-		validation,
-		/assert-ci-contract|ci-runner-image-contract\.test/u,
-	);
+	assert.ok(validation.includes(contract));
+	assert.doesNotMatch(validation, /ci-runner-image-contract\.test/u);
 	assert.match(validation, /agent:check -- --promotion --base/u);
 	assert.match(validation, /mise run --skip-tools ci:check-wide/u);
 	assert.ok((await lane("ci-guard.sh")).includes(contract));
