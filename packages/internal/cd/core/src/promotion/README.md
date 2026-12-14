@@ -292,3 +292,95 @@ stateDiagram-v2
   s0 --> s4: claim token
   s4 --> s5: start rollback effect
 ```
+
+## Review a pull request
+
+Handle authenticated branch, build, close and cancel notifications with
+`reconcilePullRequest` from `@hobo/cd-core/promotion`. Feed it the PR number and
+an optional completed build (commit and immutable Freight ID) or failed build.
+Run a single controller for each PR and send a reconciliation after each status
+change. The host must read the current PR from the trusted repository, even on
+replay. Only a trusted open head with the recorded repository, full commit and
+`refs/pull/<number>/head` may start. The response includes the commit, Freight,
+absolute expiry, measured residual cost in micros, cleanup state and a URL only
+after promotion and provider readiness.
+
+Create a host with `createPreviewHost(store, provider, ctx)` and pass that same
+host as `previewReservations` to `createPromotionService` for the existing CD
+expiry sweep. Use a tenant-wide limit across all workers. The tenant journal
+`cd-preview-budget-<hash>` folds `preview.Reserved` and `preview.Released` on
+each operation. It retains prior allocations during replacement, refuses
+conflicting ownership and holds the full quote until teardown confirmation.
+An exhausted compare-and-append retry budget returns a conflict. Retry the
+same notification after rereading the branch.
+
+The provider owns a hard lifetime spend limit for each reservation and
+must support idempotent operations keyed by Camp. Before provisioning,
+`bindSynthetic` registers dedicated planning inputs under the allocated Camp.
+Its environment is the first DNS label of the assigned hostname. Use only
+synthetic data and credentials scoped to the assigned namespaces. The planner
+rejects inheritance for these Camps. `publishIfCurrent` must atomically check
+the live trusted head, lease, readiness and expiry and switch the route.
+`release` must return draining while any owned resources remain, even when a
+route has already disappeared. The sweep retries expired residuals after a
+restart. Reconcile a closed PR again if cleanup is outstanding.
+
+## Release the reviewed version
+
+Run `reviewArtifactRelease` first for staging, then for production. Supply a
+single-artifact SHA-256 Freight and distinct preview, staging and production
+Camps. The driver requires a verified healthy predecessor at the target.
+The route observer must independently attest the active Set and digest,
+measurement time and consecutive healthy samples. Return no evidence when
+the route cannot be measured. Preview evidence stays valid through release.
+The review lists environment differences and resource changes. Approval
+through the configured human approver covers those differences, exact prior
+Set, validated sources, compatibility decision, thresholds and deadline.
+An irreversible data change requires a separate restore decision.
+
+Submit the same review to `deliverArtifactRelease` after approval. The driver
+checks the live plan again and runs the existing driver-only canary saga.
+Keep the wait function cancellable and the route observer bounded. The first
+half of the wait budget is for the canary. The remainder allows rollback
+through the ordinary gate to the exact predecessor and a fresh route check.
+Retry with the identical review after a restart. Receipts report the approver
+and a conservative exposure bound from promotion request to observation.
+Only a measured healthy route counts as restored. A refused or unverified
+rollback requires operator attention.
+
+## Verification boundaries
+
+`review.proto` and `review.cue` own reservation and policy shapes. The
+generated TypeScript parsers reject malformed input before admission. The
+promotion tests exercise journal replay, controller retries, isolation,
+expiry, compensation and drift through the actual saga and synthetic ports.
+These package-local calls introduce no HTTP or PACT interface.
+Run TLC on `proofs/ReviewLifecycle.tla` with its sibling configuration. The
+bounded model covers two owners, three revisions, a capacity of three, atomic
+reservation and release, and a measured rollback step within three ticks.
+It checks allocation bounds, readiness before publication, at most one active
+route per owner and restoration to the prior route. It assumes atomic host
+publication and timely provider operations. It cannot attest external routing,
+provider billing or concurrent changes outside the controller.
+
+Run `z3 proofs/Portfolio.smt2` from the package root. The four unsatisfiable
+counterexamples cover admission within a limit, a stale reservation after
+another writer advances the sequence, credit only after confirmed release
+and the allocation of time between measurement and restoration. Use a wait
+budget of at least two milliseconds and representable timestamps. The last
+proof assumes bounded observation and rollback operations. It cannot promise
+that a particular deployment will meet either time limit.
+
+The provider must return `draining` until it has reclaimed all owned resources
+and permanently fenced every pending `bindSynthetic` for that Camp. Before
+returning `released`, persist a Camp tombstone that survives provider restarts
+and rejects all late writes, including work already in flight. A compensating
+call after the ledger closes cannot guarantee cleanup of a late binding.
+The ledger rechecks ownership after binding and requests cleanup of late
+results. During replacement the controller retires the displaced published
+routes independently of the new lifetime.
+
+The release driver reads the exact applied Set ID from the promotion journal
+and requires that Set, tenant, Camp, plan hash, predecessor and Freight.
+Rollback authorization and claim both bind the expected current Set.
+A different promotion using the same artifact is left untouched.

@@ -539,6 +539,7 @@ export interface PromotionService {
 			reason: string;
 			idempotencyKey: string;
 			toSetId?: SetId;
+			expectedCurrentSetId?: SetId;
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<PromotionRecord>>;
@@ -565,7 +566,10 @@ export interface PreviewEnvironments {
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<PreviewEnvironmentRecord>>;
-	expirePreviews(ctx: CdContext): Promise<readonly PreviewEnvironmentRecord[]>;
+	expirePreviews(
+		ctx: CdContext,
+		closeCampId?: CampId,
+	): Promise<readonly PreviewEnvironmentRecord[]>;
 	listPreviews(): Promise<readonly PreviewEnvironmentRecord[]>;
 }
 

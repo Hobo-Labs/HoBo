@@ -94,6 +94,7 @@ import {
 } from "./journal.js";
 import type { PlacedCamps } from "./placed.js";
 import { PROMOTION_METRIC, PROMOTION_REASON, reason } from "./reasons.js";
+import { releasePlanHash } from "./release.js";
 import {
 	type CampProgress,
 	compensatedFact,
@@ -114,6 +115,9 @@ import {
 export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
+	readonly previewReservations?: {
+		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
+	};
 	readonly trails?: TrailsMigrations;
 	readonly aggregate?: FanoutAggregateGate;
 	readonly hooks?: HookRunner;
@@ -154,6 +158,19 @@ const NO_DISPATCH: ActorLeaseHost = {
 		);
 	},
 };
+
+function matchesReview(
+	view: PromotionView,
+	prepared: Parameters<typeof releasePlanHash>[0],
+	ctx: CdContext,
+) {
+	const key = view.request.idempotencyKey;
+	if (!key.startsWith(`${DRIVER_ONLY_PREFIX}release:`)) return true;
+	const [, until, hash] = key.slice(DRIVER_ONLY_PREFIX.length).split(":");
+	return (
+		ctx.now() < Number(until) && releasePlanHash(prepared).slice(7) === hash
+	);
+}
 
 function defaultSpec(): VerificationSpecRecord {
 	return create(VerificationSpecRecordSchema, {
@@ -715,6 +732,18 @@ export function createPromotionService(
 			resolveInput.sourceCampId = asCamp(view.request.sourceCampId);
 		const resolved = await d.resolver.resolve(resolveInput, ctx);
 		if (!resolved.ok) return resolved;
+		if (!matchesReview(view, resolved.value, ctx))
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.resolutionChanged,
+						"The approved release changed or expired",
+						"Review the current Delta again.",
+						campId,
+					),
+				],
+			};
 		const delta = create(DeltaRecordSchema, {
 			...resolved.value.delta,
 			deltaId: scopedDeltaId(
@@ -1021,6 +1050,15 @@ export function createPromotionService(
 		if (!has(STEP.applied)) {
 			const candidate = await candidateFor(view, campId, freight, deltaId, ctx);
 			if (!candidate.ok) return fail(candidate.reasons);
+			if (!matchesReview(view, candidate.value, ctx))
+				return fail([
+					reason(
+						PROMOTION_REASON.resolutionChanged,
+						"The approved release changed or expired",
+						"Review the current Delta again.",
+						campId,
+					),
+				]);
 			verdict ??= await gate(view, candidate.value, freight, node, ctx);
 			if (verdict.effect === "deny") {
 				if (!rail)
@@ -2046,12 +2084,19 @@ export function createPromotionService(
 					],
 				};
 			const rollbackId = rollbackIdFor(d.tenant, request.idempotencyKey);
+			const rollbackScope = {
+				campId: request.campId,
+				reason: request.reason,
+				toSetId: request.toSetId ?? "",
+			};
+			if (request.expectedCurrentSetId !== undefined)
+				Object.assign(rollbackScope, {
+					expectedCurrentSetId: request.expectedCurrentSetId,
+				});
 			const fingerprint = `sha256:${sha256Hex(
 				canonicalJson({
 					version: 1,
-					campId: request.campId,
-					reason: request.reason,
-					toSetId: request.toSetId ?? "",
+					...rollbackScope,
 				}),
 			)}`;
 			const differentRequest = (): Outcome<PromotionRecord> => ({
@@ -2073,9 +2118,7 @@ export function createPromotionService(
 			const authz = await d.authorizer.authorize(
 				"rollback",
 				{
-					campId: request.campId,
-					reason: request.reason,
-					toSetId: request.toSetId ?? "",
+					...rollbackScope,
 				},
 				ctx,
 			);
@@ -2094,6 +2137,23 @@ export function createPromotionService(
 				};
 			const claimStream = `cd-rollback-claim-${rollbackId}`;
 			const initial = await d.desired.current(request.campId);
+			if (
+				request.expectedCurrentSetId !== undefined &&
+				(request.expectedCurrentSetId !== initial?.setId ||
+					initial.tenant !== d.tenant ||
+					initial.campId !== request.campId)
+			)
+				return {
+					ok: false,
+					reasons: [
+						reason(
+							PROMOTION_REASON.journalConflict,
+							"The reviewed rollback base changed",
+							"Review the active Set before requesting another rollback.",
+							request.campId,
+						),
+					],
+				};
 			try {
 				await d.store.append(
 					claimStream,
@@ -2579,14 +2639,29 @@ export function createPromotionService(
 			return { ok: true, value: persisted.view.preview };
 		},
 
-		async expirePreviews(ctx) {
+		async expirePreviews(ctx, closeCampId) {
 			const expired: PreviewEnvironmentRecord[] = [];
 			for (const view of await views()) {
 				const preview = view.preview;
 				if (!preview || view.previewExpired) continue;
-				if ((msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now())
-					continue;
 				const campId = asCamp(preview.campId);
+				if (closeCampId !== undefined) {
+					if (closeCampId !== campId || ctx.tenant !== d.tenant) continue;
+					const grant = await d.authorizer.authorize(
+						"preview.create",
+						{
+							freightId: preview.freightId,
+							targets: [campId],
+							sourceCampId: preview.sourceCampId,
+							intent: "down",
+						},
+						ctx,
+					);
+					if (!grant.ok || grant.value.proposalOnly) continue;
+				} else if (
+					(msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now()
+				)
+					continue;
 				const progress = view.camps.get(campId);
 				if (progress && progress.terminal === undefined)
 					await appendOutcome(
@@ -2625,6 +2700,10 @@ export function createPromotionService(
 					source: preview.sourceCampId,
 				});
 				expired.push(preview);
+			}
+			if (closeCampId === undefined && d.previewReservations) {
+				const active = await service.listPreviews();
+				await d.previewReservations.sweep(new Set(active.map((p) => p.campId)));
 			}
 			return expired;
 		},

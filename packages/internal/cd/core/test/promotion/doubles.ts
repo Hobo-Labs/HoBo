@@ -66,7 +66,7 @@ import type {
 	WindowEvaluation,
 } from "../../src/ports.js";
 import { reason } from "../../src/promotion/reasons.js";
-import { T0 } from "./store.js";
+import { T0, TENANT } from "./store.js";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -328,6 +328,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 	): SetRecord {
 		const predecessor = this.currentByCamp.get(campId) ?? "";
 		const set = create(SetRecordSchema, {
+			tenant: TENANT,
 			setId: `set_${this.nextSet}`,
 			campId,
 			freightId,
