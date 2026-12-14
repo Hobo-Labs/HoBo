@@ -154,7 +154,7 @@ const source = ts.createSourceFile(
 	true,
 	ts.ScriptKind.JS,
 );
-const defs = source.statements.map((fn) => {
+export const defs = source.statements.map((fn) => {
 	ok(
 		ts.isFunctionDeclaration(fn) &&
 			fn.name &&
