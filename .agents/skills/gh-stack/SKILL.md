@@ -35,8 +35,9 @@ Bottom = closest to trunk. `up` moves away from trunk; `down` toward it.
 
 Give each layer one independently testable purpose and at most one workspace
 package. Open a PR per layer. Link the chain and review against the direct
-parent. Keep the lower layers compatible with existing consumers. The session
-limit is three unlanded PRs at a time. Land the bottom PR to make room for more.
+parent. Keep the lower layers compatible with existing consumers. Use as many
+layers as the dependency chain requires. The number of unmerged PRs in a
+session is unrestricted.
 
 Only ready PRs targeting `main` run trunk CI. After each squash, verify the
 change on `main`, retarget the next PR to `main`, merge `origin/main` into
