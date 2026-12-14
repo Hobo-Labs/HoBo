@@ -64,3 +64,35 @@ GitHub Pages never receives provider credentials.
 ## Maintenance
 
 App definitions use typed component constructors, parsed dynamic modules, explicit Node types, and decorator metadata compatible with exact optional properties.
+
+## Compare network plans locally
+
+From the repository root run the following commands with Node 24 and pnpm.
+
+```sh
+pnpm exec turbo run build --filter=@hobo/economics-backend-routing
+node examples/try-site/apps/route-lab/compare.ts
+```
+
+Optionally pass a network request JSON file as the first argument. The console
+runs locally and does not send traffic or apply infrastructure changes.
+The included fixture models checkout in Frankfurt, Amsterdam and Paris.
+Frankfurt and Amsterdam share transit. The required transit-loss scenario
+therefore needs Paris. Fixed prices cover every reserved resource even
+when its path carries no normal traffic. All prices are illustrative micros.
+
+Try `objective latency`, then `budget 150`. Inspect the selected plan marked
+with an asterisk, its alternatives, and the event-by-event traffic table.
+Try `down transit-a` and then `down paris` to remove all available paths.
+Use `up transit-a` or `reset` to recover. Change queue load with
+`demand checkout 10`, link speed with `capacity paris-link 8`, or delay
+with `latency paris-link 30`. Enter `quit` to exit.
+
+The routing library owns the network CUE, Protobuf and solver checks.
+Its Pact exercises the same planner used by the console. To certify the
+fixture after building, run the following from the repository root with
+Z3 available.
+
+```sh
+node packages/internal/economics/routing/model/prove.mts examples/try-site/apps/route-lab/network.json
+```
