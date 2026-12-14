@@ -353,3 +353,62 @@ payment ceiling. It proves the numerator is nonnegative and the divisor
 positive before interpreting bigint division as integer floor. The ordered
 search needs at most 63 bisections. The native number serializer and DataView
 remain part of the trusted runtime.
+
+### Certifying a commercial manifest
+
+After building, call `verifyCommercial(request)` in
+`model/verify-commercial.mts` with Node and Z3 on PATH. The checker runs
+the built optimizer and constructs a second interpretation from the parsed
+manifest. It shares integer choices across equal signal histories. It
+reconstructs measurements, rule guards, ledger updates, expiring lots and
+journal entries. It computes each scenario's rank from the probability of
+more expensive scenarios, resolving ties in input order.
+
+For each reported policy the solver must find one legal strategy matching
+all scenarios, postings, balances, counters, variables and risk fields.
+Separate queries exclude strictly better strategies per plan and globally,
+using exact scores before display rounding. For the frontier, each feasible
+policy must be covered and each reported vector must be undominated and
+distinct. A claim of infeasibility requires the absence of a feasible strategy.
+
+These are per-input proofs across the declared decision space. They rely on
+the schema parser, solver, translation and runtime. They cover completed
+reports, check the visit bound but exclude exact traversal order and do not certify exceptions or external
+price data. Incomplete search, solver timeout and unknown results fail the
+check. Solver cost can grow with the horizon, repeat limits and scenarios.
+
+To check a JSON request locally, run these commands from the calculator.
+
+```sh
+pnpm build
+node model/verify-manifest.mts commercial commercial.json
+node model/verify-manifest.mts comparison comparison.json
+```
+
+The comparison check represents a bundle by an integer purchase count.
+It intersects each stage with the purchase interval, including historical
+purchases, to derive rewards and cost independently of the funding search.
+It checks invoice lines, budget classification, reserves, reward balances,
+purchase history and provider order. It asks whether a cheaper wallet or
+lower final invoice exists. An insufficient balance requires an unsatisfiable
+funding problem. Missing rate and unit compatibility checks are structural
+and can finish with zero solver queries. The credit refund check uses the
+signed aggregate for each asset. The solver receives generated identifiers
+and validated numbers. The request is processed locally.
+
+Run `pnpm verify` to repeat both checks for every calculator pact request.
+The same commands accept additional customer manifests as file arguments.
+
+The symbolic checks also use arbitrary integers for the prior purchase
+count and stage boundaries. The stage intersection is empty at zero
+purchases and grows by one exactly when the next purchase falls in that
+stage. Splitting a stage preserves the count. For arbitrary probability
+intervals the tail shares telescope to the requested mass, and exactly one
+interval contains the boundary. For arbitrary score vectors, coverage is
+reflexive and transitive, and mutual coverage implies equality on all
+defined objectives.
+
+The field check resolves TypeScript property symbols in the independent
+model against the generated schema. It fails when a new field has no
+reference there. This detects missing bindings. Semantic guarantees come
+from the solver obligations and depend on the interpretation of those fields.
