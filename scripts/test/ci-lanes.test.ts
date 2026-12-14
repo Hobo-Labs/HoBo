@@ -318,6 +318,33 @@ describe("ci-lanes planning", () => {
 			}).planned;
 		const fixture =
 			"packages/internal/providers/runtime/rivet/test/fixtures/durable-topic-bus-conformance.ts";
+		const aws = "packages/internal/providers/cloud/aws-yard";
+		const cf = "packages/internal/providers/cloud/cloudflare-yard";
+		const workflow = ".github/workflows/aws-emulator.yml";
+		assert.deepEqual(selected([workflow]), ids);
+		assert.deepEqual(
+			selected([
+				workflow,
+				`${aws}/vitest.config.ts`,
+				`${aws}/README.md`,
+				`${aws}/test/deadline-clock.ts`,
+				`${aws}/test/run-official-aws-emulator.mts`,
+			]),
+			["workspace-tests", "aws-emulator"],
+		);
+		assert.deepEqual(selected([`${cf}/README.md`, `${cf}/vitest.config.ts`]), [
+			"workspace-tests",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		]);
+		assert.deepEqual(
+			selected([workflow, `${cf}/vitest.config.ts`]),
+			ids.filter((id) => id !== "pricing-gate"),
+		);
+		assert.deepEqual(
+			selected([`${cf}/vitest.config.ts`, "vitest.config.ts"]),
+			ids,
+		);
 		assert.deepEqual(selected([fixture]), ["workspace-tests"]);
 		assert.deepEqual(selected([fixture], false), ids.slice(1));
 		assert.deepEqual(

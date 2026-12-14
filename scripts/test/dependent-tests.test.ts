@@ -16,6 +16,7 @@ import * as fc from "fast-check";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
+	batchWorkspaceBuild,
 	buildTaskConcurrency,
 	createWalker,
 	exportTarget,
@@ -130,6 +131,34 @@ describe("parallel workspace shards", () => {
 			)?.tests[0]?.length,
 			0,
 		);
+	});
+	it("batches confirmed cold graphs even with unrelated local archives", () => {
+		const worker = { HOBO_CI_PART: "0" };
+		assert.ok(batchWorkspaceBuild(3, 3, worker));
+		assert.ok(batchWorkspaceBuild(3, 3, { HOBO_CI_BATCH_BUILD: "1" }));
+		assert.ok(!batchWorkspaceBuild(3, 2, worker));
+		assert.ok(
+			!batchWorkspaceBuild(3, 3, {
+				...worker,
+				TURBO_CACHE: "local:rw,remote:r",
+			}),
+		);
+		assert.ok(!batchWorkspaceBuild(3, 3, {}));
+		assert.ok(!batchWorkspaceBuild(0, 0, worker));
+	});
+	it("counts only confirmed build misses, independently of test cache state", () => {
+		for (const cacheMiss of [true, false, undefined]) {
+			const tasks: TestGraph = () =>
+				graph([]).map((t) =>
+					t.task === "test"
+						? { ...t, cacheMiss: true }
+						: cacheMiss === undefined
+							? t
+							: { ...t, cacheMiss },
+				);
+			const shared = sharedWorkspaceCommands([plan("a.test.ts")], tasks, "4");
+			assert.equal(shared?.buildMisses, cacheMiss ? 1 : 0);
+		}
 	});
 	it("builds the union once and preserves the file list of each shard", () => {
 		const commands = sharedWorkspaceCommands(
@@ -830,6 +859,19 @@ describe("workspace inputs excluded from exported builds", () => {
 			"packages/consumer/vitest.config.ts": config,
 		});
 
+	it("runs the full yard on its own Vitest config and preserves direct readers", () => {
+		const config = `${aws}/vitest.config.ts`;
+		for (const reads of [false, true]) {
+			const tree = extend(
+				sample(reads ? JSON.stringify(config) : "await import(name);"),
+				{ [config]: "export default {};" },
+			);
+			const plan = scoped(planDependentTests([config], tree));
+			assert.ok(plan.full.includes(aws));
+			assert.equal(plan.full.includes("packages/consumer"), reads);
+		}
+	});
+
 	it("runs the changed AWS test and the pricing documentation reader", () => {
 		const selected = scoped(
 			planDependentTests([awsTest, pricingReadme], sample("export {};")),
@@ -1230,6 +1272,55 @@ describe("vitest file shards of a heavy whole suite", () => {
 		subsets: new Map(),
 		skipped: [],
 	};
+
+	it("uses spare slots across paired runners without changing CLI file ownership", () => {
+		const files = Array.from(
+			{ length: 12 },
+			(_, i) => `test/h${i + 1}.test.ts`,
+		);
+		const expanded = extend(
+			heavy,
+			Object.fromEntries(files.map((file) => [`apps/cli/${file}`, ""])),
+		);
+		const fast = { defaultSeconds: 1, seconds: new Map([["apps/cli", 310]]) };
+		for (const [count, selected, expected] of [
+			[4, 12, 8],
+			[6, 7, 6],
+			[8, 5, 3],
+			[2, 12, 4],
+		] as const) {
+			const subset = {
+				...plan,
+				full: [],
+				subsets: new Map([["apps/cli", files.slice(0, selected)]]),
+			};
+			const seen = Array.from({ length: count }, (_, i) => {
+				const part = shardTestPlan(
+					subset,
+					expanded.workspaces,
+					i,
+					count,
+					fast,
+					undefined,
+					expanded,
+				);
+				assert.equal(part.mode, "scoped");
+				if (part.mode !== "scoped") return [];
+				const slice = part.vitestShards?.get("apps/cli");
+				if (!slice) return [];
+				assert.deepEqual(
+					part.subsets.get("apps/cli"),
+					files.slice(0, selected),
+				);
+				assert.equal(slice.count, expected);
+				return slice.indexes;
+			}).flat();
+			assert.deepEqual(
+				seen.sort(),
+				Array.from({ length: expected }, (_, i) => i),
+			);
+		}
+	});
 
 	it("splits the heavy suite into vitest shards carried by different shards", () => {
 		const parts = [0, 1, 2, 3].map((index) =>

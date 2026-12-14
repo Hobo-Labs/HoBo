@@ -94,6 +94,12 @@ const RIVET_MESSAGING_FIXTURE =
 
 export function isProviderTestInput(path: string): boolean {
 	return (
+		/^packages\/internal\/providers\/cloud\/(?:aws|cloudflare)-yard\/(?:README\.md|vitest\.config\.ts)$/u.test(
+			path,
+		) ||
+		/^packages\/internal\/providers\/cloud\/aws-yard\/test\/(?:deadline-clock\.ts|run-official-aws-emulator\.mts)$/u.test(
+			path,
+		) ||
 		RIVET_MESSAGING_FIXTURE.test(path) ||
 		/^packages\/internal\/providers\/(?:runtime\/rivet|iac\/alchemy-rivet|cloud\/(?:aws|cloudflare)-yard)\/test\/.*\.test\.ts$/u.test(
 			path,

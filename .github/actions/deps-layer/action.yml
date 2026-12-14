@@ -55,6 +55,8 @@ runs:
         fi
     - name: Link deps layer
       if: inputs.mode == 'lane'
+      env:
+        HOBO_CI_DEPS_EXPECTED_KEY: ${{ inputs.expected-key }}
       shell: bash
       run: node --experimental-strip-types scripts/ci/deps-layer.mts link
     - name: Check deps layer match

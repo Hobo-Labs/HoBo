@@ -11,12 +11,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { asObject } from "../ci/attestation.mts";
 import {
 	compactPnpmStore,
 	prewarmRunnerStore,
 	type StoreFetch,
 	sharedPnpmStore,
 } from "../ci/prewarm-runner-store.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -211,11 +213,29 @@ describe("runner store prewarm", () => {
 	it("runs on the relay runner for each push to main that changes the lockfile", () => {
 		assert.match(
 			workflow,
-			/push:\n\s+branches: \[main\]\n\s+paths: \[pnpm-lock\.yaml\]/u,
+			/push:\n\s+branches: \[main\]\n\s+paths:\n\s+- pnpm-lock\.yaml\n/u,
 		);
 		assert.ok(
 			workflow.includes(
 				"    needs: [relay-pnpm-store]\n    if: ${{ !cancelled() && needs.relay-pnpm-store.result == 'success' }}\n    runs-on: ${{ needs.relay-pnpm-store.outputs.runner }}\n",
+			),
+		);
+		const triggers = workflow.split("workflow_dispatch:")[0] ?? "";
+		for (const input of [
+			".github/workflows/runner-cache-prewarm.yml",
+			".github/actions/pnpm-store/action.yml",
+			"scripts/ci/prewarm-runner-store.mts",
+		])
+			assert.ok(triggers.includes(`      - ${input}\n`), input);
+		const request = (yaml: string, id: string) =>
+			asObject(asObject(workflowDocument(yaml).jobs)?.[id])?.with;
+		const fleet = request(workflow, "relay-pnpm-store");
+		assert.deepEqual(fleet, { os: "linux" });
+		assert.deepEqual(
+			fleet,
+			request(
+				readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+				"relay-validate",
 			),
 		);
 		assert.doesNotMatch(workflow, /hobo-trunk/u);

@@ -2,17 +2,56 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { estimateFabricExecution, loadLanes } from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
+
+const observedSeconds = new Map([
+	["workspace-tests", 75],
+	["pricing-gate:0/2", 145],
+	["pricing-gate:1/2", 90],
+	["aws-emulator", 75],
+	["cloudflare-container", 5],
+	["cloudflare-workerd", 10],
+	["pr-gate-validation", 30],
+	["pr-affected", 15],
+	["data-live", 60],
+	["pr-offpath", 8],
+	["release-integration:0/1", 12],
+]);
+
+export function distributionCost(
+	planned: readonly string[],
+	groups: readonly string[][],
+	workerEvidence = false,
+) {
+	const lanes = new Map(loadLanes().map((lane) => [lane.id, lane]));
+	const execute = (list: readonly string[]) =>
+		estimateFabricExecution({
+			list,
+			lanes,
+			workers: 4,
+			workspaceWorkers: 4,
+			seconds: (id) =>
+				observedSeconds.get(id) ?? observedSeconds.get(id.split(":")[0] ?? ""),
+		}).seconds;
+	const local = 75 + execute(planned);
+	const distributed =
+		(workerEvidence ? 122 : 156) + Math.max(...groups.map(execute));
+	return { local, distributed };
+}
 
 export function validationGroups(planned: readonly string[]): string[][] {
 	const workspace = planned.filter((id) => id.startsWith("workspace-tests:"));
-	const broad = workspace.length === 8 || workspace.length === 4;
-	const pricingPair =
-		workspace.length > 0 &&
-		["pricing-gate:0/2", "pricing-gate:1/2"].every((id) =>
-			planned.includes(id),
-		);
-	if (!broad && !pricingPair) return [];
+	const broad = [4, 6, 8].includes(workspace.length);
+	const pricingPair = ["pricing-gate:0/2", "pricing-gate:1/2"].every((id) =>
+		planned.includes(id),
+	);
+	const focusedAws =
+		!broad &&
+		!pricingPair &&
+		workspace.length === 1 &&
+		planned.includes("aws-emulator");
+	if (!broad && !pricingPair && !focusedAws) return [];
 	const groups: string[][] = [];
 	if (broad) {
 		const count = workspace.length;
@@ -21,7 +60,7 @@ export function validationGroups(planned: readonly string[]): string[][] {
 				`workspace-tests:${i}/${count}`,
 				`workspace-tests:${count - 1 - i}/${count}`,
 			]);
-	} else {
+	} else if (workspace.length) {
 		groups.push(
 			Array.from(
 				{ length: workspace.length },
@@ -39,7 +78,7 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		broad && pricingPair && emulators.some((lane) => remaining.has(lane));
 	const splitEmulators =
 		sharePricing &&
-		workspace.length === 4 &&
+		workspace.length <= 6 &&
 		(remaining.has("pr-affected") || remaining.has("aws-emulator"));
 	const affected = broad ? ["pr-affected"] : [];
 	if (splitEmulators) affected.push(...emulators);
@@ -65,7 +104,12 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		if (selected.length) groups.push(selected);
 	}
 	const single = groups[0];
+	if (focusedAws && single && remaining.has("data-live")) {
+		for (const id of ["pr-affected", "pr-offpath", "release-integration:0/1"])
+			if (remaining.delete(id)) single.push(id);
+	}
 	if (
+		!focusedAws &&
 		single?.length === 1 &&
 		single[0] === "workspace-tests:0/1" &&
 		!remaining.has("data-live")
@@ -77,7 +121,36 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		groups.flat().sort().join(",") !== [...planned].sort().join(",")
 	)
 		throw new Error("Invalid lane partition");
+	if (focusedAws || workspace.length === 0 || workspace.length === 6) {
+		const { local, distributed } = distributionCost(planned, groups);
+		if (distributed + 20 > local) return [];
+	}
 	return groups;
+}
+
+export function independentPricingGroups(groups: readonly string[][]): boolean {
+	const lanes = groups.flat();
+	return (
+		groups.length === 3 &&
+		new Set(lanes).size === lanes.length &&
+		["pricing-gate:0/2", "pricing-gate:1/2"].every((id) =>
+			groups.some((group) => group.length === 1 && group[0] === id),
+		) &&
+		groups.some(
+			(group) =>
+				group.includes("pr-gate-validation") &&
+				group.every((id) =>
+					[
+						"actions-lock",
+						"secret-scan",
+						"pr-gate-validation",
+						"pr-affected",
+						"data-live",
+						"pr-offpath",
+					].includes(id),
+				),
+		)
+	);
 }
 
 export function validationPart(
@@ -90,7 +163,13 @@ export function validationPart(
 		throw new Error("Missing validation group");
 	const groups = validationGroups(planned);
 	const group = groups[Number(index)];
-	if (!group || JSON.stringify(groups) !== env.HOBO_CI_GROUPS)
+	if (
+		!group ||
+		JSON.stringify(groups) !== env.HOBO_CI_GROUPS ||
+		(env.HOBO_CI_WORKER_EVIDENCE === "true" &&
+			(!independentPricingGroups(groups) ||
+				JSON.stringify([...groups.keys()]) !== env.HOBO_CI_INDEXES))
+	)
 		throw new Error("Validation plan changed between runners");
 	return group;
 }

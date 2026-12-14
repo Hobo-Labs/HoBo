@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -409,13 +410,17 @@ export function packBuckets(
 	return buckets;
 }
 
-function onlyProviderTests(files: readonly string[]): boolean {
+export function onlyProviderTests(files: readonly string[]): boolean {
 	return (
-		files.length > 0 &&
+		files.some(isProviderTestInput) &&
 		files.every((path) => {
-			if (!isProviderTestInput(path)) return false;
+			if (
+				!isProviderTestInput(path) &&
+				path !== ".github/workflows/aws-emulator.yml"
+			)
+				return false;
 			try {
-				return readFileSync(path).length > 0;
+				return lstatSync(path).isFile() && readFileSync(path).length > 0;
 			} catch {
 				return false;
 			}
@@ -607,8 +612,10 @@ export function plan(input: PlanInput): Plan {
 	) {
 		covered.add("pricing-gate");
 		if (
-			!input.changed.some((file) =>
-				file.startsWith("packages/internal/providers/cloud/aws-yard/"),
+			!input.changed.some(
+				(file) =>
+					file === ".github/workflows/aws-emulator.yml" ||
+					file.startsWith("packages/internal/providers/cloud/aws-yard/"),
 			)
 		)
 			covered.add("aws-emulator");
@@ -834,6 +841,7 @@ function workspaceBatchRuns(list: readonly string[]): string[] {
 
 export function estimateFabricExecution(
 	input: Readonly<{
+		seconds?: (run: string) => number | undefined;
 		list: readonly string[];
 		lanes: ReadonlyMap<string, Lane>;
 		workers: number;
@@ -844,7 +852,8 @@ export function estimateFabricExecution(
 	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	const serialRuns = list.filter((run) => laneFor(run)?.turbo === true);
 	const workspace = new Set(workspaceBatchRuns(serialRuns));
-	const seconds = (run: string) => laneFor(run)?.seconds ?? 0;
+	const seconds = (run: string) =>
+		input.seconds?.(run) ?? laneFor(run)?.seconds ?? 0;
 	const workerPoolSeconds = (work: readonly number[], capacity: number) => {
 		const loads = Array<number>(
 			Math.max(1, Math.min(work.length, capacity)),

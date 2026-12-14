@@ -63,6 +63,18 @@ Fleet runners keep using the mounted layer.
 The AWS and Cloudflare checks compare the push base with the first parent
 before applying the PR planner's exception for changes to the root typecheck
 build dependencies in `turbo.json`. Other matching inputs still run the lane.
+AWS and Cloudflare yard Vitest settings run the full owning suite and
+any direct readers. Changes confined to those settings, yard READMEs,
+private provider tests and known AWS test helpers do not exercise pricing.
+A companion AWS emulator workflow edit keeps AWS validation. Production,
+shared, missing or unknown inputs retain normal routing.
+
+Keep an existing scoped install, including the narrower Rivet test graph.
+When the planner would install the full workspace for an isolated pricing
+PR worker, use its Turbo targets to select the required packages. Changes
+to IaC, package manifests, dependency locks and Turbo configuration disable
+this fallback. Multi-lane workers plan for all their checks together.
+
 The three provider lanes share the setup, cache and scope inputs. Their
 frozen installs select the lane's build roots, their transitive dependencies,
 the root tools and prepare prerequisites. The workerd type check also
@@ -82,6 +94,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
+  The PR coordinator uses the same native Node as range materialization to
+  plan before tool setup. A split plan checks runner binding and delegates
+  tool setup to the workers. Local PRs, retries and every matrix worker keep
+  full preflight. Merge groups preflight before checking runtime-bound receipts.
+  The evidence job loads preflight and its pinned sjq installer from the sparse
+  checkout of the tested merge so it can avoid a second repository download.
   The planner still groups lanes for callers that use bucket jobs.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
@@ -93,20 +111,36 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   worker installs for its full assignment, then independently verifies partial
   evidence against its own runtime and the whole plan before taking credit.
   A worker without matching evidence executes its full assignment. A focused
-  remainder stays local. On a same-repository PR the evidence relay runs
-  alongside the workers. The read-only collector waits for every group to
+  remainder stays local. When the two pricing shards run independently of
+  one PR gate worker, each worker checks its revision and its exact results.
+  The gate worker records only its own checkpoint. The required gate waits
+  for all matrix entries. A failed or cancelled collector still fails the gate.
+  The queue accepts artifacts only from successful runs. Shared assignments, additional groups and unknown lanes keep the
+  collector. On those same-repository PRs the evidence relay runs alongside
+  the workers. The read-only collector waits for every group to
   succeed before downloading and checking receipts. Its sparse checkout includes
   the mise lock sidecars and the CI provider source used to size job memory.
-  For four or eight workspace shards distributed across RelayRunner
+  For pricing plans without workspace tests and plans with six workspace
+  shards, compare the local and distributed estimates with four test workers
+  per runner. Budget 75 seconds for local setup and reporting and 156 seconds for
+  distributed execution. Keep this conservative threshold for dispatch. For
+  independent workers the forecast deducts 34 seconds for the avoided join
+  based on runs 49323167688 and 49329518428. Require at least 20 seconds of projected savings. Plans
+  without workspace tests claim no shared workspace coverage.
+  For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
-  per-file weights for shard count and balancing. Other lanes run in
+  per-file weights for shard count and balancing. For expensive CLI suites
+  on paired runners, the planner compares four, six and eight slices using
+  four test slots per runner, eight seconds per extra process and a minimum
+  improvement of ten seconds. The estimate includes competing commands.
+  A single local batch retains the original cap. Other lanes run in
   independent groups. With both pricing shards selected, the emulators share
-  the affected-package worker on four-shard plans that have one. Two such
+  the affected-package worker on four- and six-shard plans that have one. Two such
   runs spent 222 seconds on pricing and emulators together and 17–23 seconds
   on affected checks. On eight-shard plans with both pricing shards, AWS
   uses the affected-package worker and Cloudflare stays with pricing.
   If no affected-package worker exists, AWS gets its own group, joined
-  by Cloudflare on four-shard plans. Each group uses an isolated checkout.
+  by Cloudflare on four- and six-shard plans. Each group uses an isolated checkout.
   In four eight-shard
   runs the emulator and pricing checks together took 102–120 seconds, while
   live databases, validation and the remaining checks took 159–213 seconds.
@@ -114,7 +148,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   build and single release integration shard (21–25 seconds combined).
   Plans with affected checks keep the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
-  A single workspace shard shares the checks runner unless live databases
+  A single workspace shard with AWS and no pricing pair can run alongside
+  emulators and other checks when the estimated saving after dispatch is at
+  least 20 seconds. With live data, the workspace also handles the affected
+  checks, production build and one release integration shard.
+  Otherwise a single workspace shard shares the checks runner unless live databases
   are needed. Keep workspace work first so dependent checks can reuse its results.
   A change to the release-only dependency recovery action alone does not
   select live databases. Shared dependency setup and data changes still do.
@@ -124,9 +162,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   An isolated change to that task's build dependencies does not select
   AWS or Cloudflare emulators on a PR. Other Turbo edits and any matching
   provider inputs still select those lanes.
-  A trusted PR joins results from all groups and requires proof for every
-  suite assigned elsewhere. Its required gate checks both worker success and
-  the combined evidence. A runtime mismatch disables checkpoint reuse.
+  A trusted PR with shared assignments joins results from all groups and
+  requires proof for every suite assigned elsewhere. Its required gate checks
+  both worker success and the combined evidence. A runtime mismatch disables checkpoint reuse.
   Forks and merge groups run without cross-worker test credit. The checkout keeps complete commit and tree
   history. PR and queue jobs fetch current files and materialize both sides of
   every change, including intermediate commits and deletions, before planning.
@@ -136,7 +174,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
-  test needs a complete install. The pricing integration build prepares the
+  test needs a complete install. Cold PR pricing runs use the push lane's
+  build graph to verify generation and compile once. Up to two Turbo test
+  tasks share the worker budget when all predecessors are builds. Test-only
+  results are uncached. A cache hit, missing cache status or another kind of
+  predecessor keeps Turbo in charge with concurrency one for both integration
+  prerequisites and validation. Alchemy-only changes retain native affected
+  selection. The pricing integration build prepares the
   SQLite test providers before running conformance without Turbo prerequisites.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
@@ -157,10 +201,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact
-  lockfile, OS and architecture match. The prewarm workflow copies complete packages
-  up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
-  the saved store. A miss or restore failure leaves the frozen install in place.
-  Lockfile pushes to main and manual prewarm runs on main also request a
+  lockfile, OS and architecture match. Mounted layers must match both the
+  checkout and the payload marker before replacing workspace links.
+  The fleet prewarm requests Linux through the same relay settings as validation
+  on changes to the lockfile or seed implementation. Routing can still choose
+  another provider. An unmounted worker copies complete packages up to 1 MiB
+  from an isolated fetch of the lockfile and its local patches. A repeat
+  manual dispatch on main exercises the saved store. A miss or restore failure
+  leaves the frozen install in place. Prewarm runs on main also request a
   GitHub-hosted runner through RelayRunner. It publishes in the cache used by
   hosted pricing and provider jobs, independently of the fleet worker.
   The pnpm store action's prewarm mode checks the exact compact key on a
@@ -401,6 +449,17 @@ On a cold build it runs external packages with their declared compilers and
 batches the workspace projects through TSRS with generated-code verification.
 When internal build results are available Turbo restores them and rebuilds misses.
 
+On a cold PR or merge-group worker, root tests and type checking read their own
+Turbo task graphs. When all internal builds miss, Turbo runs or restores
+external leaf builds with their native compilers and TSRS rechecks internal
+projects with the plugin build's incremental TSRS state. The root check itself
+always runs uncached on this path. An internal hit or unsupported graph keeps
+the full Turbo command. When both are selected, the type check runs first
+so the two builds cannot overwrite each other’s TSRS solution file.
+The cold Dagger and artifact verification prerequisites
+use the same incremental builder so they do not depend on the root check
+populating Turbo's archive cache. Warm workers keep their existing cache path.
+
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
@@ -497,6 +556,10 @@ workspace-wide inputs still run the full production build. Merge groups with
 workspace-wide inputs qualify product checks through `mise run ci:check-wide`. The PR impact gate
 owns the ts-autocode consumer checks whenever pins or consumer inputs change.
 
+Run skill typechecking and the full scripts harness during local development
+or manual verification. Neither is a product promotion prerequisite. A clean
+local skills check needs the public core declarations built first.
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
@@ -507,6 +570,13 @@ same evidence before selecting dependencies. The execution step verifies it
 again against the original plan. The installer still includes dependencies for
 every outstanding lane. Secret scanning, action pin verification and impact
 validation still run.
+A single main advance confined to an existing AWS, Cloudflare or GitOps
+provider README or Vitest config can preserve the affected-check result for
+the same file types in a different provider. Both diffs must be regular
+file modifications. In a temporary Git index, undoing the advance must
+reconstruct the exact tested tree. The receipt must match the original
+base, tested commit, runtime and policy. The queue still validates the
+plugin and reruns every planned workspace and integration lane.
 Content-only edits to the provider setup and cache actions or the provider
 push probe can retain shared test receipts when the trusted workflow and
 action callers are confined to the provider path. They do not qualify for

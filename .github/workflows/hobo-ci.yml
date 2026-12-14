@@ -47,6 +47,7 @@ jobs:
     outputs:
       groups: ${{ steps.distribute.outputs.groups }}
       indexes: ${{ steps.distribute.outputs.indexes }}
+      worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
@@ -115,8 +116,9 @@ jobs:
           fi
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
+        if: github.event_name != 'pull_request'
         with:
-          tools: ${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}
+          tools: betterleaks
           install-toolchain: "false"
       - name: Verify PR coverage before restoring dependencies
         id: scope
@@ -132,6 +134,17 @@ jobs:
         id: distribute
         if: github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
         run: node --no-warnings scripts/ci/workflow.mts distribute
+      - name: Check the planning runner binding
+        if: github.event_name == 'pull_request' && steps.distribute.outputs.groups != '' && runner.environment == 'self-hosted'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/runner-binding.sh
+      - uses: $/.github/actions/ci-runner-preflight
+        if: github.event_name == 'pull_request' && steps.distribute.outputs.groups == ''
+        with:
+          tools: all
+          install-toolchain: "false"
       - name: Reconstruct the plan before installing packages
         if: github.job == 'validate-parts'
         run: node --no-warnings scripts/ci/workflow.mts plan-part
@@ -172,6 +185,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
+          HOBO_CI_INDEXES: ${{ needs.validate.outputs.indexes }}
+          HOBO_CI_WORKER_EVIDENCE: ${{ needs.validate.outputs.worker-evidence }}
           HOBO_CI_VERIFIED_IMPACT: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || needs.validate.outputs.proven-base || '' }}
@@ -179,7 +194,7 @@ jobs:
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || needs.validate.outputs.partial-checkpoint || '' }}
         run: mise run --skip-tools --output interleave ci:verify
       - name: Upload completed validation results
-        if: github.job == 'validate-parts' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.job == 'validate-parts' && needs.validate.outputs.worker-evidence != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validation-part-${{ matrix.part }}
@@ -189,8 +204,8 @@ jobs:
           if-no-files-found: error
       - name: Record the successfully tested PR tree
         id: tested
-        if: github.job != 'validate-parts' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
-        continue-on-error: true
+        if: (github.job != 'validate-parts' || steps.check.outputs.record-worker == 'true') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
+        continue-on-error: ${{ github.job != 'validate-parts' }}
         env:
           PLANNED_LANES: ${{ steps.check.outputs.planned-lanes }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -284,7 +299,7 @@ jobs:
 
   relay-validation-evidence:
     needs: [validate]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != ''
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
     with:
@@ -308,8 +323,7 @@ jobs:
             scripts
             packages/internal/providers/ci/gh-actions
           persist-credentials: false
-      - uses: $/.github/actions/install-sjq
-      - uses: $/.github/actions/ci-runner-preflight
+      - uses: ./.github/actions/ci-runner-preflight
         with:
           install-toolchain: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -451,6 +465,7 @@ jobs:
               ((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
+              (needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||
               needs.validation-evidence.result == 'success')))) }}
         run: |
           set -euo pipefail

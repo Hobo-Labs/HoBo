@@ -8,6 +8,8 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
+import { changedFiles } from "./ci-lanes.mts";
+import { turboCacheEmpty } from "./turbo-invoke.mts";
 import { validationPart } from "./validation-pool.mts";
 import {
 	providerInstallDirs,
@@ -335,6 +337,25 @@ export async function runPnpmInstall(
 	return finalStatus;
 }
 
+export async function installWithPluginTools(
+	planned: readonly string[],
+	install: () => Promise<number>,
+	prepare: () => Promise<void> = async () => {
+		const { prepareNbgvToolchain } = await import(
+			"../release/ensure-nbgv-toolchain.mts"
+		);
+		await prepareNbgvToolchain();
+	},
+	cold = turboCacheEmpty(),
+): Promise<number> {
+	if (!cold || !planned.includes("pr-gate-validation")) return install();
+	const [packages, tools] = await Promise.allSettled([install(), prepare()]);
+	if (packages.status === "rejected") throw packages.reason;
+	if (packages.value !== 0) return packages.value;
+	if (tools.status === "rejected") throw tools.reason;
+	return 0;
+}
+
 const invokedPath = process.argv[1];
 if (
 	invokedPath &&
@@ -342,6 +363,7 @@ if (
 ) {
 	try {
 		const args = process.argv.slice(2);
+		let lanes: readonly string[] = [];
 		if (process.env.HOBO_CI_PROVIDER) {
 			const dirs = providerInstallDirs(process.env.HOBO_CI_PROVIDER);
 			console.log(
@@ -351,6 +373,8 @@ if (
 			);
 			for (const dir of dirs) args.push("--filter", dir);
 		} else if (process.env.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true") {
+			if (process.env.HOBO_CI_SCOPE_INSTALL === "true")
+				lanes = ["pr-gate-validation"];
 			const packages = selectBuild(
 				readWorkspace(),
 				PLUGIN_BUILD_PACKAGES,
@@ -372,7 +396,21 @@ if (
 					const selected = planVerification(event, base);
 					const planned =
 						validationPart(selected.planned, process.env) ?? selected.planned;
+					lanes = planned;
 					dirs = verificationInstallDirs({ planned }, base, event);
+					const lane = planned[0];
+					if (
+						!dirs &&
+						event === "pull_request" &&
+						planned.length === 1 &&
+						lane?.startsWith("pricing-gate:") &&
+						process.env.HOBO_TURBO_USE_AFFECTED !== "1"
+					) {
+						const { isolatedPricingInstallDirs } = await import(
+							"./pricing-check.mts"
+						);
+						dirs = isolatedPricingInstallDirs(lane, changedFiles(base));
+					}
 				}
 				if (dirs) {
 					console.log(
@@ -386,7 +424,9 @@ if (
 				console.warn(`Full workspace install: ${String(error)}`);
 			}
 		}
-		process.exitCode = await runPnpmInstall(args);
+		process.exitCode = await installWithPluginTools(lanes, () =>
+			runPnpmInstall(args),
+		);
 	} catch (error) {
 		console.error(
 			errorText(error instanceof Error ? error : new Error(String(error))),

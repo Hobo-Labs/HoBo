@@ -107,9 +107,32 @@ it("the current gate records successful PR evidence and consumes it from a trust
 			?.HOBO_CI_VERIFIED_IMPACT,
 		"${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}",
 	);
-	const tools =
-		"${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}";
-	assert.equal(asObject(preflight?.with)?.tools, tools);
+	assert.equal(preflight.if, "github.event_name != 'pull_request'");
+	assert.equal(asObject(preflight.with)?.tools, "betterleaks");
+	assert.ok(steps.indexOf(preflight) < steps.indexOf(scope));
+	const prTools = steps.find(
+		(step) => step?.uses === preflight.uses && step !== preflight,
+	);
+	const binding = steps.find(
+		(step) => step?.name === "Check the planning runner binding",
+	);
+	assert.ok(prTools && binding);
+	assert.equal(
+		binding.if,
+		"github.event_name == 'pull_request' && steps.distribute.outputs.groups != '' && runner.environment == 'self-hosted'",
+	);
+	assert.equal(
+		binding.run,
+		"bash .github/actions/ci-runner-preflight/runner-binding.sh",
+	);
+	assert.ok(steps.indexOf(distribute) < steps.indexOf(binding));
+	assert.ok(steps.indexOf(distribute) < steps.indexOf(prTools));
+	assert.ok(steps.indexOf(prTools) < steps.indexOf(restore));
+	assert.equal(
+		prTools.if,
+		"github.event_name == 'pull_request' && steps.distribute.outputs.groups == ''",
+	);
+	assert.equal(asObject(prTools.with)?.tools, "all");
 	const preflightAction = workflowDocument(
 		readFileSync(".github/actions/ci-runner-preflight/action.yml", "utf8"),
 	);

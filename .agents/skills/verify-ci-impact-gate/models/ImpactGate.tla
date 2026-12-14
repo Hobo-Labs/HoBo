@@ -1,9 +1,9 @@
 ----------------------------- MODULE ImpactGate -----------------------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS CheckSubset, KeepGate, UniqueShard, RequireKnownDiff
-VARIABLES queueDelta, prDelta, known, evidence, shardCount
-vars == <<queueDelta, prDelta, known, evidence, shardCount>>
+CONSTANTS CheckSubset, KeepGate, UniqueShard, RequireKnownDiff, RequireReconstruction
+VARIABLES queueDelta, prDelta, known, evidence, reconstructed, shardCount
+vars == <<queueDelta, prDelta, known, evidence, reconstructed, shardCount>>
 
 Paths == {"workspace-input", "script-input", "release-integration-input"}
 Shared == {"workspace", "scripts", "release-integration"}
@@ -20,6 +20,7 @@ Init ==
   /\ prDelta \in SUBSET Paths
   /\ known \in BOOLEAN
   /\ evidence \in BOOLEAN
+  /\ reconstructed \in BOOLEAN
   /\ shardCount \in 1..3
 Next == UNCHANGED vars
 Spec == Init /\ [][Next]_vars
@@ -41,6 +42,16 @@ Sound == Safe(Selected)
 WorkCannotGrow == Selected \subseteq Before
 MinimumWork == \A alternative \in SUBSET Checks :
                  Safe(alternative) => Selected \subseteq alternative
+
+SettingsOnly == known /\ evidence /\ queueDelta # {} /\ prDelta # {}
+                /\ queueDelta \cap prDelta = {}
+DriftCredit ==
+  IF SettingsOnly /\ (reconstructed \/ ~RequireReconstruction)
+  THEN {"affected-checks"}
+  ELSE {}
+ReconstructionSafe ==
+  /\ DriftCredit \cap Checks = {}
+  /\ DriftCredit # {} => SettingsOnly /\ reconstructed
 
 Rank(check) == CASE check = Gate -> 0
                  [] check = "scripts" -> 1

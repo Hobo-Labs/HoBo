@@ -76,7 +76,11 @@ establish whether the real workflow satisfies that budget.
 
 `ValidationPool` checks the trusted PR join. Workers can assign equivalent suites
 to another group, but validation requires all groups and evidence covering every
-assignment for this revision. Incompatible runtimes cannot produce checkpoints.
+assignment for this revision. Only independent pricing groups can validate
+receipts locally. The gate worker records its own runtime and results. A
+mutation permits shared suites to bypass collection and must fail. The model
+assumes GitHub runs each planned matrix index and reports aggregate success
+only after all workers pass. Incompatible runtimes cannot produce reusable checkpoints.
 The executable check covers both pricing lanes with and without live data,
 missing receipts, and the 3916 MB and 15701 MB budgets observed on run
 49175840545 and main run 49177458021. Use actual memory and worker counts

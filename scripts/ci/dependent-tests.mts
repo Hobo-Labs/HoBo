@@ -383,6 +383,73 @@ export function shardTestPlan(
 	return shard;
 }
 
+function balanceCliSlices(
+	units: readonly string[],
+	plan: TestPlan,
+	count: number,
+	durations: WorkspaceDurationTable,
+	repo: Repo | undefined,
+	paired: boolean,
+) {
+	const cli = "apps/cli";
+	const weights = new Map(
+		units.map((unit) => [unit, shardUnitSeconds(plan, unit, repo, durations)]),
+	);
+	const weight = (unit: string) =>
+		weights.get(unit) ?? durations.defaultSeconds;
+	const partition = (items: readonly string[]) =>
+		partitionUnitsByWeight(items, durations, count, weight);
+	let parts = partition(units);
+	if (
+		!paired ||
+		![4, 6, 8].includes(count) ||
+		!repo ||
+		!units.includes(
+			formatVitestShardUnit(cli, 0, MAX_VITEST_SHARDS_PER_PACKAGE),
+		)
+	)
+		return parts;
+	const files =
+		(plan.mode === "scoped" ? plan.subsets.get(cli)?.length : undefined) ??
+		countPackageTestFiles(repo, cli);
+	const seconds = planUnitLoadSeconds(plan, cli, repo, durations);
+	if (
+		files < 6 ||
+		seconds <= VITEST_SHARD_TARGET_SECONDS * MAX_VITEST_SHARDS_PER_PACKAGE
+	)
+		return parts;
+	const longestWorker = (shards: readonly (readonly string[])[]) =>
+		Math.max(
+			...shards
+				.slice(0, count / 2)
+				.map((part, i) =>
+					maxShardLoadSeconds(
+						[...part, ...(shards[count - 1 - i] ?? [])],
+						durations,
+						4,
+						weight,
+					),
+				),
+		);
+	const other = units.filter((unit) => parseVitestShardUnit(unit).dir !== cli);
+	let peak = longestWorker(parts);
+	for (const slices of [6, 8]) {
+		if (slices > files) continue;
+		const startup = 8 * (slices - MAX_VITEST_SHARDS_PER_PACKAGE);
+		const split = Array.from({ length: slices }, (_, i) =>
+			formatVitestShardUnit(cli, i, slices),
+		);
+		for (const unit of split) weights.set(unit, (seconds + startup) / slices);
+		const candidate = partition([...other, ...split]);
+		const next = longestWorker(candidate);
+		if (next + 10 <= peak) {
+			peak = next;
+			parts = candidate;
+		}
+	}
+	return parts;
+}
+
 function shardTestPlans(
 	plan: TestPlan,
 	workspaces: readonly Workspace[],
@@ -391,6 +458,7 @@ function shardTestPlans(
 	durations: WorkspaceDurationTable,
 	graph: TestGraph,
 	repo?: Repo,
+	paired = true,
 ): TestPlan[] {
 	if (
 		!Number.isSafeInteger(count) ||
@@ -403,15 +471,7 @@ function shardTestPlans(
 		throw new Error("invalid workspace test shard");
 	const dirs = testWorkspaceUnits(plan, workspaces, graph);
 	const units = expandShardUnits(plan, dirs, durations, repo);
-	const weights = new Map(
-		units.map((unit) => [unit, shardUnitSeconds(plan, unit, repo, durations)]),
-	);
-	const parts = partitionUnitsByWeight(
-		units,
-		durations,
-		count,
-		(unit) => weights.get(unit) ?? durations.defaultSeconds,
-	);
+	const parts = balanceCliSlices(units, plan, count, durations, repo, paired);
 	return indexes.map((index) =>
 		selectTestShard(plan, dirs, parts[index] ?? []),
 	);
@@ -1463,6 +1523,7 @@ export function planDependentTests(
 }
 
 export type GraphTask = Readonly<{
+	cacheMiss?: boolean;
 	taskId: string;
 	task: string;
 	directory: string;
@@ -1687,6 +1748,7 @@ export function turboTestGraph(
 		tasks.push({
 			taskId: task.taskId,
 			task: task.task,
+			cacheMiss: isObject(task.cache) && task.cache.status === "MISS",
 			directory: task.directory,
 			command: isString(task.command) ? task.command : undefined,
 			dependencies:
@@ -1874,6 +1936,7 @@ export function sharedWorkspaceCommands(
 ):
 	| Readonly<{
 			build: readonly string[];
+			buildMisses: number;
 			tests: readonly (readonly WorkspaceTestCommand[])[];
 	  }>
 	| undefined {
@@ -1955,6 +2018,8 @@ export function sharedWorkspaceCommands(
 			});
 	});
 	return {
+		buildMisses: tasks.filter((task) => task.task === "build" && task.cacheMiss)
+			.length,
 		build: builds.size
 			? ["exec", "turbo", "run", ...builds, `--concurrency=${buildConcurrency}`]
 			: [],
@@ -2053,6 +2118,19 @@ function workspaceScratchParent(preferred: string): string {
 	);
 }
 
+export function batchWorkspaceBuild(
+	buildCount: number,
+	misses: number,
+	env: NodeJS.ProcessEnv,
+): boolean {
+	return (
+		buildCount > 0 &&
+		misses === buildCount &&
+		!env.TURBO_CACHE?.includes("remote:") &&
+		(env.HOBO_CI_BATCH_BUILD === "1" || Boolean(env.HOBO_CI_PART))
+	);
+}
+
 async function runWorkspaceShards(
 	plans: readonly TestPlan[],
 	shards: readonly number[],
@@ -2101,10 +2179,13 @@ async function runWorkspaceShards(
 			.slice(3, -1)
 			.map((id) => id.slice(0, -"#build".length));
 		const batch =
-			process.env.HOBO_CI_BATCH_BUILD === "1" &&
+			batchWorkspaceBuild(packages.length, shared.buildMisses, process.env) &&
 			packages.every((name) =>
 				repo.workspaces.some((pkg) => pkg.name === name),
 			);
+		console.log(
+			`Workspace prerequisites: ${shared.buildMisses}/${packages.length} build misses, engine=${batch ? "tsrs" : "turbo"}`,
+		);
 		timing({ phase: "build-start", engine: batch ? "tsrs" : "turbo" });
 		let status: number;
 		if (batch) {
@@ -2343,6 +2424,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			durations,
 			turboTestGraph,
 			repo,
+			shards.length < count,
 		);
 		process.exitCode = await runWorkspaceShards(
 			plans,

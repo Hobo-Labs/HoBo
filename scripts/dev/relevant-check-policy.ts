@@ -551,6 +551,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				/^\.agents\/skills\/.+\.m?ts$/u.test(file) ||
@@ -890,24 +891,30 @@ export function selectRelevantChecks(
 				args: ["run", "test:root"],
 				reason: "root scripts/tests changed",
 			});
+		const batchRoot =
+			options.promotion &&
+			options.pluginBuildCompleted &&
+			process.env.HOBO_CI_BATCH_BUILD === "1";
 		checks.push({
-			command: "pnpm",
-			args: [
-				"exec",
-				"turbo",
-				"run",
-				"typecheck:root",
-				"--output-logs=new-only",
-				turboConcurrencyArg(),
-			],
+			command: batchRoot ? "node" : "pnpm",
+			serial: Boolean(batchRoot && !harnessOnly),
+			args: batchRoot
+				? ["--no-warnings", "scripts/ci/root-build.mts", "typecheck:root"]
+				: [
+						"exec",
+						"turbo",
+						"run",
+						"typecheck:root",
+						"--output-logs=new-only",
+						turboConcurrencyArg(),
+					],
 			reason:
-				"root scripts/tests must stay type-clean (turbo builds workspace deps first)",
+				"root scripts/tests must stay type-clean after building workspace dependencies",
 		});
 	}
 
-	// Every test under scripts/test (finding 0144). A staged commit leaves it
-	// to the pull request, and CI runs it in the required job scripts-tests.
 	if (
+		!options.promotion &&
 		touched(["scripts", "test", ".github"]) &&
 		!staged &&
 		!options.workspaceTestsCoveredExternally
@@ -916,7 +923,7 @@ export function selectRelevantChecks(
 			command: "pnpm",
 			args: ["run", "test:scripts"],
 			reason:
-				"scripts, root tests or workflows changed; the scripts lane gates pull requests",
+				"scripts, root tests or workflows changed; check the development harness locally",
 		});
 	}
 

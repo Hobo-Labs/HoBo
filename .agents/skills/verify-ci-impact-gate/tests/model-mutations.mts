@@ -25,6 +25,7 @@ try {
 			KeepGate: "Sound",
 			UniqueShard: "ExactOnce",
 			RequireKnownDiff: "Sound",
+			RequireReconstruction: "ReconstructionSafe",
 		},
 		ColdMergeGate: {
 			RequireIdentity: "TrustedScope",
@@ -36,6 +37,13 @@ try {
 			RequirePlugin: "PluginBarrier",
 			EnforceDeadline: "TimeBudget",
 		},
+		RootTypecheck: {
+			RequireCold: "ColdOnly",
+			RequireClosure: "ClosedGraph",
+			RequireNative: "Prerequisites",
+			RequireBatch: "Prerequisites",
+			RequireRoot: "FreshRoot",
+		},
 		CacheReuse: {
 			VerifyIdentity: "NoUnsafeReuse",
 			RequireSuccess: "NoUnsafeReuse",
@@ -45,6 +53,7 @@ try {
 			RequirePlan: "ExactAssignment",
 			RequireSuccess: "SuccessfulWorkers",
 			RequireCoverage: "CoveredSuites",
+			RequireIndependent: "SharedSuitesJoined",
 			RequireRevision: "SameRevision",
 			RequireRuntime: "CompatibleCheckpoint",
 		},

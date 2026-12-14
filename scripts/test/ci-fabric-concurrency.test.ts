@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { asList, asObject } from "../ci/attestation.mts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
 import {
 	coldBuildProjects,
 	pricingPushRequired,
 } from "../ci/pricing-check.mts";
 import {
+	distributionCost,
+	independentPricingGroups,
 	validateReceipt,
 	validationGroups,
 	validationPart,
@@ -60,10 +62,37 @@ describe("HoBo CI Fabric concurrency", () => {
 		]);
 		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
 		assert.match(
+			String(route?.if),
+			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
+		);
+		assert.match(
 			String(evidence?.if),
 			/needs.validate-parts.result == 'success'/u,
 		);
-		const checkout = asObject(asList(evidence?.steps)?.[0]);
+		const steps = asList(evidence?.steps)?.map(asObject) ?? [];
+		const checkout = steps[0];
+		assert.match(String(checkout?.uses), /^actions\/checkout@[0-9a-f]{40}$/u);
+		assert.equal(asObject(checkout?.with)?.ref, undefined);
+		assert.equal(steps[1]?.uses, "./.github/actions/ci-runner-preflight");
+		const preflight = workflowDocument(
+			readFileSync(
+				new URL(
+					"../../.github/actions/ci-runner-preflight/action.yml",
+					import.meta.url,
+				),
+				"utf8",
+			),
+		);
+		const probes = asList(asObject(preflight.runs)?.steps)?.map(asObject) ?? [];
+		assert.ok(
+			probes.length > 0 &&
+				probes.every((step) => step?.uses === undefined && asText(step?.run)),
+		);
+		assert.ok(
+			probes.some((step) =>
+				asText(step?.run)?.includes("install-pinned-sjq.sh"),
+			),
+		);
 		const paths = String(asObject(checkout?.with)?.["sparse-checkout"])
 			.trim()
 			.split("\n");
@@ -150,6 +179,66 @@ describe("Broad verification", () => {
 		assert.throws(() =>
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
 		);
+	});
+	it("separates slow AWS work only when it repays dispatch and keeps every check", () => {
+		const work = [
+			"workspace-tests:0/1",
+			"pr-affected",
+			"pr-gate-validation",
+			"pr-offpath",
+			"release-integration:0/1",
+		];
+		assert.deepEqual(
+			validationGroups([...work, "cloudflare-workerd", "cloudflare-container"]),
+			[],
+		);
+		assert.deepEqual(
+			validationGroups(["workspace-tests:0/1", "aws-emulator"]),
+			[],
+		);
+		for (const extra of [
+			[],
+			[
+				"data-live",
+				"cloudflare-container",
+				"cloudflare-workerd",
+				"release-contract",
+			],
+		]) {
+			const planned = [...work, "aws-emulator", ...extra];
+			const groups = validationGroups(planned);
+			assert.equal(groups.length, 3);
+			assert.deepEqual(groups.flat().sort(), [...planned].sort());
+			const cost = distributionCost(planned, groups);
+			assert.ok(cost.distributed + 20 <= cost.local);
+		}
+	});
+	it("charges for distribution before splitting the serial pricing and six-shard queue paths", () => {
+		const pricing = ["pricing-gate:0/2", "pricing-gate:1/2"];
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const checks = ["pr-gate-validation", "release-integration:0/1"];
+		assert.deepEqual(validationGroups(pricing), []);
+		assert.deepEqual(validationGroups(six), []);
+		for (const planned of [
+			[...pricing, "aws-emulator", "data-live", ...checks],
+			[...six, ...checks],
+		]) {
+			const groups = validationGroups(planned);
+			assert.equal(groups.length, 4);
+			assert.deepEqual(groups.flat().sort(), [...planned].sort());
+			const cost = distributionCost(planned, groups);
+			assert.ok(cost.local - cost.distributed >= 20);
+			groups.forEach((group, i) => {
+				assert.ok(group.length);
+				assert.deepEqual(
+					validationPart(planned, {
+						HOBO_CI_GROUPS: JSON.stringify(groups),
+						HOBO_CI_PART: String(i),
+					}),
+					group,
+				);
+			});
+		}
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {
 		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
@@ -249,6 +338,51 @@ describe("Broad verification", () => {
 		assert.throws(() => validationPart(shards, env));
 	});
 
+	it("keeps the collector unless both pricing shards and the gate are independent", () => {
+		const gate = [
+			"actions-lock",
+			"pr-affected",
+			"pr-gate-validation",
+			"secret-scan",
+		];
+		const parts = [["pricing-gate:1/2"], ["pricing-gate:0/2"]];
+		const groups = validationGroups([...parts.flat(), ...gate]);
+		assert.ok(independentPricingGroups(groups));
+		for (const indexes of ["", "[0,1]", "[0,1,1]", "[1,2]"]) {
+			assert.throws(() =>
+				validationPart(groups.flat(), {
+					HOBO_CI_GROUPS: JSON.stringify(groups),
+					HOBO_CI_PART: "1",
+					HOBO_CI_INDEXES: indexes,
+					HOBO_CI_WORKER_EVIDENCE: "true",
+				}),
+			);
+		}
+		for (const extra of [
+			"unknown",
+			"workspace-tests:0/1",
+			"pr-affected",
+			"release-integration:0/1",
+		]) {
+			assert.equal(
+				independentPricingGroups([...parts, [...gate, extra]]),
+				false,
+			);
+		}
+		assert.equal(independentPricingGroups([...parts, ["secret-scan"]]), false);
+		assert.equal(
+			independentPricingGroups([...parts, gate, ["data-live"]]),
+			false,
+		);
+		assert.equal(
+			independentPricingGroups([
+				["pricing-gate:0/2"],
+				["pricing-gate:0/2"],
+				gate,
+			]),
+			false,
+		);
+	});
 	it("rejects missing, duplicate, failed and unrelated evidence", () => {
 		const [a, b] = [
 			{ id: "a", status: "passed" },
@@ -296,6 +430,9 @@ describe("Broad verification", () => {
 
 it("skips disconnected pricing work only for proven main changes", () => {
 	const before = (path: string) => readFileSync(path, "utf8");
+	const config = "packages/internal/providers/cloud/aws-yard/vitest.config.ts";
+	assert.equal(pricingPushRequired([config], before), false);
+	assert.equal(pricingPushRequired([config, "vitest.config.ts"], before), true);
 	const cli = "apps/cli/package.json";
 	assert.equal(
 		pricingPushRequired([cli], (path) =>

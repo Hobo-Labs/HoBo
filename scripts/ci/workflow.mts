@@ -5,10 +5,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plan } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
+	distributionCost,
+	independentPricingGroups,
 	receiptBinding,
 	validateReceipt,
 	validationGroups,
 	validationPart,
+	verifyAssignments,
 } from "./validation-pool.mts";
 
 function plan(event: string, base: string): Plan {
@@ -207,11 +210,24 @@ function distribute(): void {
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
 	const selected = planVerification(event, base);
 	const groups = validationGroups(selected.planned);
-	if (groups.length)
+	const workerEvidence = Boolean(
+		event === "pull_request" &&
+			process.env.GITHUB_REPOSITORY &&
+			process.env.PR_HEAD_REPO_FULL_NAME === process.env.GITHUB_REPOSITORY &&
+			independentPricingGroups(groups),
+	);
+	if (workerEvidence)
+		appendFileSync(process.env.GITHUB_OUTPUT, "worker-evidence=true\n");
+	if (groups.length) {
+		const estimate = distributionCost(selected.planned, groups, workerEvidence);
+		console.log(
+			`Fabric distribution forecast: ${groups.length} runners, local=${estimate.local}s distributed=${estimate.distributed}s including setup and reporting`,
+		);
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
 			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\n`,
 		);
+	}
 }
 
 function verify(): void {
@@ -222,12 +238,23 @@ function verify(): void {
 	const buckets = [...selected.buckets, ...selected.privileged];
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
-	if (output) appendFileSync(output, `planned-lanes=${planned}\n`);
+	const workerEvidence = process.env.HOBO_CI_WORKER_EVIDENCE === "true";
 	let lanes = remainingLanes(event, base, planned);
 	const index = process.env.HOBO_CI_PART;
 	const flags = ["--parallel-workspace", "--stop-on-failure"];
 	let claimed: string[] = [];
 	const group = validationPart(selected.planned, process.env);
+	if (
+		workerEvidence &&
+		(!group ||
+			event !== "pull_request" ||
+			!output ||
+			!process.env.GITHUB_REPOSITORY ||
+			process.env.PR_HEAD_REPO_FULL_NAME !== process.env.GITHUB_REPOSITORY)
+	)
+		throw new Error("Missing independent PR validation group");
+	if (output)
+		appendFileSync(output, `planned-lanes=${group?.join(",") ?? planned}\n`);
 	if (group) {
 		if (event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT) {
 			const pending = new Set(lanes.split(","));
@@ -253,13 +280,19 @@ function verify(): void {
 			flags.push("--distributed");
 			const rivet = selected.planned.includes("pricing-gate:1/2");
 			if (rivet) flags.push("--rivet-owner");
-			if (group.includes("pricing-gate:0/2") || group.includes("pr-affected")) {
+			const workspaceCount = selected.planned.filter((id) =>
+				id.startsWith("workspace-tests:"),
+			).length;
+			if (
+				workspaceCount &&
+				(group.includes("pricing-gate:0/2") || group.includes("pr-affected"))
+			) {
 				const names = execFileSync(
 					process.execPath,
 					[
 						"--no-warnings",
 						"scripts/ci/dependent-tests.mts",
-						`--whole-suites=${selected.planned.filter((id) => id.startsWith("workspace-tests:")).length}`,
+						`--whole-suites=${workspaceCount}`,
 						`--base=${base}`,
 						...(rivet ? ["--rivet-owner"] : []),
 					],
@@ -291,12 +324,26 @@ function verify(): void {
 			: "";
 	const execution = performance.now();
 	runLanes(lanes, flags);
+	console.log(
+		`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
+	);
 	if (index) {
 		const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "hobo-lanes");
 		const results = validateReceipt(
 			lanes.split(","),
 			JSON.parse(readFileSync(join(dir, "results-local.json"), "utf8")),
 		);
+		if (workerEvidence) {
+			verifyAssignments(claimed, []);
+			const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+				encoding: "utf8",
+			}).trim();
+			if (revision !== process.env.GITHUB_SHA)
+				throw new Error("Wrong validation revision");
+			if (output && group?.includes("pr-gate-validation"))
+				appendFileSync(output, "record-worker=true\n");
+			return;
+		}
 		process.env.HOBO_CI_TREE = execFileSync(
 			"git",
 			["rev-parse", "HEAD^{tree}"],
@@ -317,9 +364,6 @@ function verify(): void {
 			}),
 		);
 	}
-	console.log(
-		`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
-	);
 }
 
 function verifyManual(): void {

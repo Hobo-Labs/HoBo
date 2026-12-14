@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { computeJobMemoryConfig } from "../../../../packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
-import { validationGroups, validateReceipt } from "../../../../scripts/ci/validation-pool.mts";
+import { independentPricingGroups, validationGroups, validationPart, validateReceipt } from "../../../../scripts/ci/validation-pool.mts";
 import { provenTreeBase } from "../../../../scripts/ci/proven-tree.mts";
 import { laneEnv, loadLanes } from "../../../../scripts/ci/ci-lanes.mts";
 import { checkpointName, completeLaneCounts, verifiedCheckpointLanes } from "../../../../scripts/ci/lane-checkpoints.mts";
@@ -19,12 +19,23 @@ for (const [limitMb, expected] of observedWorkersAtFourCpus) {
 	const config = computeJobMemoryConfig({ limitMb, cpuCount: 4 });
 	assert.equal(config.vitestMaxWorkers, expected);
 }
-for (const count of [1, 2, 3, 4, 8]) {
+for (const count of [0, 1, 2, 3, 4, 6, 8]) {
 	const workspace = Array.from({ length: count }, (_, i) => `workspace-tests:${i}/${count}`);
 	for (const live of [[], ["data-live"]]) {
 		const pricing = ["pricing-gate:0/2", "pricing-gate:1/2"];
 		const planned = [...workspace, ...pricing, ...live, "pr-gate-validation"];
 		const groups = validationGroups(planned);
+		assert.equal(independentPricingGroups(groups), count === 0);
+		for (const [i, group] of groups.entries()) {
+			const reconstruct = () => validationPart(planned, {
+				HOBO_CI_GROUPS: JSON.stringify(groups),
+				HOBO_CI_INDEXES: JSON.stringify([...groups.keys()]),
+				HOBO_CI_PART: String(i),
+				HOBO_CI_WORKER_EVIDENCE: "true",
+			});
+			if (count === 0) assert.deepEqual(reconstruct(), group);
+			else assert.throws(reconstruct);
+		}
 		assert.deepEqual(groups.flat().sort(), [...planned].sort());
 		for (const id of pricing) assert.deepEqual(groups.find((g) => g.includes(id)), [id]);
 		for (const group of groups) {

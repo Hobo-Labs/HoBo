@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import {
 	cp,
+	lstat,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -182,7 +183,7 @@ export async function verifyCliProvenance(
 		await checkHashes(
 			pkg,
 			{
-				[license === mainLicense ? "LICENSE" : "licenses/" + license + ".txt"]:
+				[license === mainLicense ? "LICENSE" : `licenses/${license}.txt`]:
 					license,
 			},
 			"packed license",
@@ -295,13 +296,7 @@ export function checkDependencyProtocols(manifest: Package): void {
 		}
 }
 
-export async function packOfflineDependency(
-	root: string,
-	packDir: string,
-	cacheDir: string,
-): Promise<Buffer> {
-	const dir = await mkdtemp(join(packDir, "pkg-"));
-	const source = join(dir, "source");
+async function stageOfflineDependency(root: string, source: string) {
 	await cp(root, source, {
 		recursive: true,
 		filter: (file) => {
@@ -315,55 +310,101 @@ export async function packOfflineDependency(
 			);
 		},
 	});
+	if (!(await lstat(join(source, "package.json"))).isFile())
+		throw new Error("Expected a regular package manifest");
 	const manifest = packageSchema.parse(
 		JSON.parse(await readFile(join(source, "package.json"), "utf8")),
 	);
 	delete manifest.scripts;
 	delete manifest.devEngines;
 	await writeFile(join(source, "package.json"), JSON.stringify(manifest));
-	const userConfig = join(dir, "user.npmrc");
-	const globalConfig = join(dir, "global.npmrc");
-	await writeFile(userConfig, "");
-	await writeFile(globalConfig, "");
-	const result = await exec(
-		"npm",
-		[
-			"pack",
-			"--json",
-			"--ignore-scripts",
-			"--userconfig",
-			userConfig,
-			"--globalconfig",
-			globalConfig,
-			"--offline",
-			"--cache",
-			cacheDir,
-			"--pack-destination",
-			dir,
-		],
-		{
-			cwd: source,
-			env: isolatedProcessEnv(),
-			maxBuffer: 4 * 1024 * 1024,
-		},
+	return manifest;
+}
+
+async function packOfflineBatch(
+	roots: string[],
+	packDir: string,
+	cacheDir: string,
+): Promise<Buffer[]> {
+	const dir = await mkdtemp(join(packDir, "pkg-"));
+	try {
+		const sources: string[] = [];
+		const expected: string[] = [];
+		for (const root of roots) {
+			const source = `./source-${sources.length}`;
+			const manifest = await stageOfflineDependency(root, join(dir, source));
+			expected.push(`${manifest.name}@${manifest.version}`);
+			sources.push(source);
+		}
+		const userConfig = join(dir, "user.npmrc");
+		const globalConfig = join(dir, "global.npmrc");
+		await writeFile(userConfig, "");
+		await writeFile(globalConfig, "");
+		const result = await exec(
+			"npm",
+			[
+				"pack",
+				"--json",
+				"--ignore-scripts",
+				"--userconfig",
+				userConfig,
+				"--globalconfig",
+				globalConfig,
+				"--offline",
+				"--cache",
+				cacheDir,
+				"--pack-destination",
+				dir,
+				...sources,
+			],
+			{
+				cwd: dir,
+				env: isolatedProcessEnv(),
+				maxBuffer: roots.length * 4 * 1024 * 1024,
+			},
+		);
+		const entries = z
+			.array(z.object({ id: z.string(), filename: z.string() }))
+			.length(roots.length)
+			.parse(JSON.parse(result.stdout));
+		const files = new Map(entries.map(({ id, filename }) => [id, filename]));
+		if (new Set(files.values()).size !== roots.length)
+			throw new Error("Duplicate package archive");
+		const archives: Buffer[] = [];
+		for (const id of expected) {
+			const filename = files.get(id);
+			if (!filename || !/^[a-zA-Z0-9._+-]+[.]tgz$/u.test(filename))
+				throw new Error("Invalid package archive name");
+			archives.push(await readFile(join(dir, filename)));
+		}
+		return archives;
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+
+export async function packOfflineDependency(
+	root: string,
+	packDir: string,
+	cacheDir: string,
+): Promise<Buffer> {
+	const [archive] = await packOfflineBatch([root], packDir, cacheDir);
+	if (!archive) throw new Error("Missing package archive");
+	return archive;
+}
+
+function requiredDependencies(manifest: Package) {
+	return Object.keys(manifest.dependencies ?? {}).filter(
+		(name) => !Object.hasOwn(manifest.optionalDependencies ?? {}, name),
 	);
-	const packedResult = z
-		.array(z.object({ filename: z.string() }))
-		.length(1)
-		.parse(JSON.parse(result.stdout));
-	const filename = packedResult[0]?.filename;
-	if (!filename || filename !== filename.split("/").at(-1))
-		throw new Error("Invalid package archive name");
-	const bytes = await readFile(join(dir, filename));
-	await rm(dir, { recursive: true, force: true });
-	return bytes;
 }
 
 export async function registry(
 	index: RegistryIndex,
 	packDir: string,
 	cacheDir: string,
-	pack: typeof packOfflineDependency = packOfflineDependency,
+	pack?: typeof packOfflineDependency,
+	required: readonly string[] = [],
 ): Promise<{ url: string; close: () => Promise<void> }> {
 	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
@@ -380,6 +421,28 @@ export async function registry(
 			else slots += 1;
 		}
 	};
+	let batch: { roots: string[]; result: Promise<Buffer[]> } | undefined;
+	const enqueue = async (root: string) => {
+		if (pack) return withSlot(() => pack(root, packDir, cacheDir));
+		if (!batch || batch.roots.length >= 8) {
+			const roots: string[] = [];
+			const result = Promise.resolve().then(() => {
+				if (batch?.roots === roots) batch = undefined;
+				return withSlot(() => packOfflineBatch(roots, packDir, cacheDir));
+			});
+			batch = { roots, result };
+		}
+		const current = batch;
+		const position = current.roots.push(root) - 1;
+		try {
+			const item = (await current.result)[position];
+			if (!item) throw new Error("Missing package archive");
+			return item;
+		} catch (error) {
+			if (current.roots.length === 1) throw error;
+			return withSlot(() => packOfflineDependency(root, packDir, cacheDir));
+		}
+	};
 	const packed = async (entry: RegistryPackage): Promise<Buffer> => {
 		if (entry.archive !== undefined) return entry.archive;
 		const root = entry.root;
@@ -387,11 +450,24 @@ export async function registry(
 		const key = `${entry.manifest.name}@${entry.manifest.version}`;
 		let work = archives.get(key);
 		if (!work) {
-			work = withSlot(() => pack(root, packDir, cacheDir));
+			work = enqueue(root);
 			archives.set(key, work);
 		}
 		return work;
 	};
+	const names = new Set(required);
+	const preparing: Promise<Buffer>[] = [];
+	for (const name of names) {
+		const versions = index.get(name);
+		if (versions?.size !== 1) continue;
+		for (const item of versions.values()) {
+			if (!item.root) continue;
+			for (const dependency of requiredDependencies(item.manifest))
+				names.add(dependency);
+			preparing.push(packed(item));
+		}
+	}
+	const prepared = Promise.allSettled(preparing);
 	const serve = async (
 		request: IncomingMessage,
 		response: ServerResponse,
@@ -465,6 +541,7 @@ export async function registry(
 					server.close((error) => (error ? fail(error) : done())),
 				);
 			} finally {
+				await prepared;
 				await Promise.allSettled(pending);
 				await Promise.allSettled(archives.values());
 			}
@@ -557,6 +634,7 @@ export async function verifyCliSdkArtifacts(
 	const index: RegistryIndex = new Map();
 	try {
 		const archives: string[] = [];
+		const required: string[] = [];
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
@@ -576,6 +654,7 @@ export async function verifyCliSdkArtifacts(
 			addPackage(index, { manifest, archive: await readFile(file) });
 			await verifyArchiveBytes(file, workspace, temp);
 			archives.push(file);
+			required.push(...requiredDependencies(manifest));
 			if (pkg.workspace === "@hobo/policy")
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
 		}
@@ -604,7 +683,19 @@ export async function verifyCliSdkArtifacts(
 				type: "module",
 			}),
 		);
-		const server = await registry(index, packs, cache);
+		const peers = [
+			"react@19.2.3",
+			"react-dom@19.2.3",
+			"@types/react@19.2.2",
+			"eventsource@4.1.1",
+			"@cloudflare/workers-types@5.20261117.1",
+			"drizzle-orm@1.0.0-rc.5",
+			"vitest@5.1.2",
+			`@bufbuild/protobuf@${protobufRange}`,
+		];
+		for (const spec of peers)
+			required.push(spec.slice(0, spec.lastIndexOf("@")));
+		const server = await registry(index, packs, cache, undefined, required);
 		try {
 			const npm = [
 				"--registry",
@@ -629,14 +720,7 @@ export async function verifyCliSdkArtifacts(
 					"--no-fund",
 					...npm,
 					...archives,
-					"react@19.2.3",
-					"react-dom@19.2.3",
-					"@types/react@19.2.2",
-					"eventsource@4.1.1",
-					"@cloudflare/workers-types@5.20261117.1",
-					"drizzle-orm@1.0.0-rc.5",
-					"vitest@5.1.2",
-					`@bufbuild/protobuf@${protobufRange}`,
+					...peers,
 				],
 				{
 					cwd: consumer,
