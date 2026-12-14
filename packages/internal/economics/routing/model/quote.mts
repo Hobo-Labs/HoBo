@@ -1,0 +1,46 @@
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+	type ComparisonRequest,
+	compareProviders,
+	parseComparisonRequest,
+} from "@hobo/economics-calculator";
+import { verifyComparison } from "../../calculator/model/verify-comparison.mts";
+import { type Network, parseNetwork, quoteNetwork } from "../dist/index.js";
+import { verify } from "./certify.mts";
+
+function micros(s: string) {
+	ok(/^\d+(\.\d{1,6})?$/.test(s));
+	const [whole, part = ""] = s.split(".");
+	return BigInt((whole ?? "") + part.padEnd(6, "0"));
+}
+export function verifyPrices(
+	input: { network: Network; pricing: ComparisonRequest },
+	currency: string,
+) {
+	const request = parseComparisonRequest(input.pricing);
+	const network = structuredClone(parseNetwork(input.network));
+	strictEqual(request.at, network.now);
+	if (request.budget !== undefined)
+		strictEqual(micros(request.budget), BigInt(network.budgetMicros));
+	const prices = compareProviders(request);
+	const pricing = verifyComparison(request, prices);
+	strictEqual(prices.length, network.resources.length);
+	for (const resource of network.resources) {
+		const price = prices.find((x) => x.id === resource.id);
+		ok(price?.status === "estimated");
+		strictEqual(price.currency, currency);
+		resource.fixedMicros = String(micros(price.cash));
+	}
+	deepStrictEqual(quoteNetwork(input.network, request), network);
+	return { network, pricing };
+}
+if (import.meta.main) {
+	const [file, currency] = process.argv.slice(2);
+	ok(file && currency);
+	const { network, pricing } = verifyPrices(
+		JSON.parse(readFileSync(file, "utf8")),
+		currency,
+	);
+	console.log({ pricing, routing: verify(network) });
+}
