@@ -32,6 +32,10 @@
 			"types": "./dist/store.d.ts",
 			"default": "./dist/store.js"
 		},
+		"./reviewed-build": {
+			"types": "./dist/reviewed-build.d.ts",
+			"default": "./dist/reviewed-build.js"
+		},
 		"./scheduler": {
 			"types": "./dist/scheduler.d.ts",
 			"default": "./dist/scheduler.js"
