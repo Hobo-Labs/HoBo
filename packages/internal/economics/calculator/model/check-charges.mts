@@ -3,10 +3,12 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import {
 	allocationQuote,
+	allocationQuoteExact,
 	type ComparisonRequest,
 	compareProviders,
 	convertUnits,
 	decimalFromBigInt,
+	divideDecimalAtMost,
 	formatDecimal,
 	prorate,
 	roundDecimalToMultiple,
@@ -24,12 +26,19 @@ function prove(source: string, expected: string) {
 	);
 }
 const registered = new Set([
+	"Interpreter",
 	"Journal",
 	"Redemption",
 	"ConfigurationSearch",
 	"Successor",
 ]);
 for (const [name, term, mutation] of [
+	[
+		"Projection",
+		"(fp.lt (asFloat lo) (asFloat hi))",
+		"(fp.lt (asFloat hi) (asFloat lo))",
+	],
+	["Reservation", "(ite fits high mid)", "(ite fits mid high)"],
 	["Window", "(> added 0) newValue", "(> added 1) newValue"],
 	["Aggregate", "(ite (= n 0) 1 0)", "(ite (= n 0) 0 1)"],
 	["Operands", "(store vars key value)", "(store vars other value)"],
@@ -356,3 +365,16 @@ console.log(
 	cases,
 	"compiled pricing refinements and symbolic models with negative controls passed",
 );
+deepStrictEqual(allocationQuoteExact("1.1", ["0.6", "0.1"], "0.4", "3"), {
+	free: "0.4",
+	reservedFree: "0.4",
+	paid: "0",
+});
+equal(
+	allocationQuoteExact("0", [], "9007199254740993", "3").paid,
+	"27021597764222979",
+);
+throws(() => allocationQuote(0, [], Number.MAX_SAFE_INTEGER, 3), RangeError);
+equal(divideDecimalAtMost(Number.MIN_VALUE, 2), 0);
+equal(divideDecimalAtMost(0.3, 3), 0.1);
+equal(allocationQuote(0.3, [0.1], 0.2, 123).paid, 0);
