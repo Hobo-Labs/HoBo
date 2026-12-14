@@ -209,6 +209,11 @@ const combined = [
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
 	read("Dispatch.smt2"),
 ].join("\n");
+const sections = combined.split("(define-fun safeIssue");
+strictEqual(sections.length, 2);
+const [premises] = sections;
+ok(premises);
+export const dispatchContext = premises.replaceAll("(check-sat)", "");
 strictEqual(check(combined), "unsat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(= answer successCode)", "found"],
