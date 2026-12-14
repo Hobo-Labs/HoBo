@@ -121,14 +121,10 @@ jobs:
       - name: Fetch pinned ts-autocode
         if: &required-pricing steps.scope.outputs.required != 'false'
         run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-        if: *required-pricing
-        with:
-          cold-self-hosted-cache: "true"
       - uses: $/.github/actions/deps-layer
         if: *required-pricing
         with:
-          pnpm-store: "false"
+          cold-self-hosted-cache: "true"
       - name: Check core provider boundary
         if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
