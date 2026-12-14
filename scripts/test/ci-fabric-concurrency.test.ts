@@ -151,6 +151,33 @@ describe("Broad verification", () => {
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
 		);
 	});
+	it("separates pricing from emulators on four shards without adding a worker", () => {
+		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
+		const emulators = [
+			"aws-emulator",
+			"cloudflare-workerd",
+			"cloudflare-container",
+		];
+		const shared = [
+			...four,
+			"pricing-gate:1/2",
+			"pricing-gate:0/2",
+			...emulators,
+			"pr-gate-validation",
+		];
+		const groups = validationGroups([...shared, "pr-affected"]);
+		assert.deepEqual(groups.slice(2), [
+			["pricing-gate:1/2"],
+			["pr-affected", ...emulators],
+			["pricing-gate:0/2"],
+			["pr-gate-validation"],
+		]);
+		assert.deepEqual(validationGroups(shared).slice(2), [
+			["pricing-gate:1/2"],
+			[...emulators, "pricing-gate:0/2"],
+			["pr-gate-validation"],
+		]);
+	});
 	it("shares short builds when live databases and impact validation compete for the same worker", () => {
 		const builds = ["pr-offpath", "release-integration:0/1"];
 		const pricing = ["cloudflare-workerd", "pricing-gate:0/2"];

@@ -37,7 +37,12 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	];
 	const sharePricing =
 		broad && pricingPair && emulators.some((lane) => remaining.has(lane));
-	const pricing = sharePricing ? [...emulators, "pricing-gate:0/2"] : emulators;
+	const splitEmulators =
+		sharePricing && workspace.length === 4 && remaining.has("pr-affected");
+	const affected = broad ? ["pr-affected"] : [];
+	if (splitEmulators) affected.push(...emulators);
+	const pricing = splitEmulators ? [] : [...emulators];
+	if (sharePricing) pricing.push("pricing-gate:0/2");
 	if (
 		sharePricing &&
 		workspace.length === 8 &&
@@ -49,7 +54,7 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	for (const ids of [
 		["pricing-gate:1/2"],
 		sharePricing ? [] : ["pricing-gate:0/2"],
-		broad ? ["pr-affected"] : [],
+		affected,
 		pricing,
 	]) {
 		const selected = ids.filter((id) => remaining.delete(id));

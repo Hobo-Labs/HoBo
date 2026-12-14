@@ -42,14 +42,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   For four or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
-  independent groups. On these broad runs the pricing checks share an existing
-  emulator worker when both pricing shards are selected. In four eight-shard
+  independent groups. With both pricing shards selected, the emulators share
+  the affected-package worker on four-shard plans that have one. Two such
+  runs spent 222 seconds on pricing and emulators together and 17–23 seconds
+  on affected checks. Other broad plans keep pricing and emulators together.
+  In four eight-shard
   runs the emulator and pricing checks together took 102–120 seconds, while
   live databases, validation and the remaining checks took 159–213 seconds.
   With both heavy checks present, the pricing worker takes the production
   build and single release integration shard (21–25 seconds combined).
-  This keeps the same worker count. Rivet and affected
-  package checks keep their own workers. When both pricing lanes accompany a smaller workspace
+  This keeps the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard shares the checks runner unless live databases
   are needed. Keep workspace work first so dependent checks can reuse its results.
