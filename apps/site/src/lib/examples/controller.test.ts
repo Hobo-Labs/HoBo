@@ -5,6 +5,7 @@ import {
 	allYardUiTargetIds,
 	availablePoolYards,
 	buildYardUiOptions,
+	canRunBrowserTrial,
 	composePoolDeploySource,
 	defaultPoolTargetIds,
 	defaultSelectedStationIds,
@@ -51,6 +52,29 @@ describe("Examples Home Station", () => {
 		expect(normalizeBase("/HoBo")).toBe("/HoBo/");
 		expect(normalizeBase("/HoBo/")).toBe("/HoBo/");
 		expect(normalizeBase(undefined)).toBe("/");
+	});
+
+	it("keeps browser trials within the app’s placement policy", async () => {
+		const hello = required(
+			(await loadExamplesCatalog()).find((entry) => entry.id === "hello-world"),
+			"hello-world example",
+		);
+		expect(canRunBrowserTrial(hello)).toBe(true);
+		expect(canRunBrowserTrial({ ...hello, deployKind: "local-bridge" })).toBe(
+			false,
+		);
+		expect(
+			canRunBrowserTrial({
+				...hello,
+				topology: { ...hello.topology, allowedYardIds: [] },
+			}),
+		).toBe(false);
+		expect(
+			canRunBrowserTrial({
+				...hello,
+				deploymentPolicy: { resourcePool: ["paid-remote"] },
+			}),
+		).toBe(false);
 	});
 
 	it("grants blob hosts scripts only", () => {

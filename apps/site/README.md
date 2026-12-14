@@ -77,6 +77,22 @@ separate review. Check project and service blockers together before planning a
 move. A clean inventory does not establish that the app can deploy or that its
 data will transfer.
 
+## Try an app in your browser
+
+On `/examples/`, choose **Try Hello World** or **Try the list**. Each button opens a
+separate sandboxed browser station with the same digest-verified WebAssembly
+guest used by the deployment console. Enter a name or task, then press Enter.
+Use the checkboxes to complete tasks. Reset the app or reload the page to
+clear its memory. Retry stays in the browser even when a runtime asset is
+missing. Trials leave saved stations and cloud destinations untouched.
+
+Open **Explore the code and deployment console** to inspect the station pool,
+source and live preview. The trial and advanced console use the same catalog,
+placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
+after building to exercise the static artifact. The check drives both apps by
+keyboard with browser storage blocked, retries a missing WebAssembly download
+and verifies that resetting the list preserves the separate greeting.
+
 ## Working on the site
 
 Site tests load native app modules and may compile TypeScript. Their bounded
@@ -336,8 +352,10 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
-  (catalog → pool → ship → live WIT invoke). It rejects any broker or provider
-  request or HTTP 404 in the local flow. `site:deploy` runs it before
+  (catalog → pool → ship → live WIT invoke). It simulates a failed WebAssembly
+  download, checks that no host frame remains, then retries and expects one
+  live host. It rejects any broker or provider request or HTTP 404 in the
+  local flow. `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
