@@ -41,7 +41,6 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   are needed. Keep workspace work first so dependent checks can reuse its results.
   A change to the release-only dependency recovery action alone does not
   select live databases. Shared dependency setup and data changes still do.
-  Each worker reconstructs the plan before installation and verifies its assignment before running checks.
   A trusted PR joins results from all groups and requires proof for every
   suite assigned elsewhere. A runtime mismatch disables checkpoint reuse.
   Forks and merge groups run without cross-worker test credit. The checkout keeps complete commit and tree
@@ -71,7 +70,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact
   lockfile, OS and architecture match. The prewarm workflow copies complete packages
-  up to 1 MiB from an isolated fetch. A repeat manual dispatch on main exercises
+  up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
   the saved store. A miss or restore failure leaves the frozen install in place.
   Install logs report actual pnpm reuse and downloads separately from layer matches.
   All verification installs bound fetch concurrency. Plugin-only installs use symlinked executables.

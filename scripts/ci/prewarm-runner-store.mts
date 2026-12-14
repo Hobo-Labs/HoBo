@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	copyFileSync,
+	cpSync,
 	existsSync,
 	globSync,
 	mkdirSync,
@@ -104,10 +105,11 @@ export function prewarmRunnerStore(options: PrewarmOptions = {}): number {
 	}
 	const workdir = mkdtempSync(join(tmpdir(), "hobo-store-prewarm-"));
 	try {
-		copyFileSync(
-			options.lockfile ?? "pnpm-lock.yaml",
-			join(workdir, "pnpm-lock.yaml"),
-		);
+		const lockfile = options.lockfile ?? "pnpm-lock.yaml";
+		copyFileSync(lockfile, join(workdir, "pnpm-lock.yaml"));
+		const patches = join(dirname(lockfile), "patches");
+		if (existsSync(patches))
+			cpSync(patches, join(workdir, "patches"), { recursive: true });
 		const store = shared ?? join(workdir, "store");
 		log(`runner-store-prewarm: fetching the lockfile into ${store}`);
 		const status = (options.fetch ?? pnpmFetch)(

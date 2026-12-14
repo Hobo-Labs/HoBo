@@ -98,6 +98,11 @@ describe("job-scope", () => {
 			assert.equal(jobScope([path], release, disk).run, true);
 		assert.equal(jobScope(unrelated, release.slice(1), disk).run, true);
 		assert.equal(
+			jobScope(unrelated, [...release, "apps/cli/test/other.spec.ts"], disk)
+				.run,
+			true,
+		);
+		assert.equal(
 			jobScope(unrelated, release, {
 				...disk,
 				isFile: (path) => path !== `${fleet}/hosts.json` && disk.isFile(path),

@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import { verificationInstallDirs } from "../ci/verification-install-scope.mts";
 import { pluginOnly } from "../ci/workflow.mts";
+import { readWorkspace } from "../dev/build-workspace.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -331,13 +332,18 @@ test("includes both prepare link markers and Rivet's explicit test builds in a s
 		"pull_request",
 	);
 	assert.ok(dirs);
-	for (const dir of [
-		"external/ts-autocode/packages/training",
-		"external/ts-autocode/packages/grounding",
-		"packages/runtime/core",
-		"packages/providers/iac/alchemy-rivet",
-		"packages/economics/pricing",
+	const selected = new Set(
+		readWorkspace(process.cwd())
+			.filter(({ dir }) => dirs.includes(`./${dir}`))
+			.map(({ name }) => name),
+	);
+	for (const name of [
+		"ts-autocode-training",
+		"ts-autocode-grounding",
+		"@hobo/runtime-core",
+		"@hobo/iac-alchemy-rivet",
+		"@hobo/economics-pricing",
 	])
-		assert.ok(dirs.includes(`./${dir}`), dir);
-	assert.ok(!dirs.includes("./apps/site"));
+		assert.ok(selected.has(name), name);
+	assert.ok(!selected.has("@hobo/site"));
 });

@@ -852,8 +852,12 @@ function addsPackageExportSubpaths(
 	);
 }
 
-function boundaryIdentifier(text: string, match: RegExpMatchArray): boolean {
-	if (match[1] !== "packages/testing/conformance") return false;
+function boundaryIdentifier(
+	text: string,
+	match: RegExpMatchArray,
+	dir: string,
+): boolean {
+	if (match[1] !== dir) return false;
 	const start = match.index ?? 0;
 	const before = text.slice(0, start);
 	if (/edge\.to\s*!==\s*$/u.test(before)) return true;
@@ -861,7 +865,7 @@ function boundaryIdentifier(text: string, match: RegExpMatchArray): boolean {
 		.slice(before.lastIndexOf("\n") + 1)
 		.split("\n", 1)[0]
 		?.trim();
-	if (line === '"packages/testing/conformance",')
+	if (line === `"${dir}",`)
 		return /const KNOWN_PACKAGE_PATHS = new Set\(\[\s*(?:"[a-z0-9/-]+",\s*)*$/u.test(
 			before,
 		);
@@ -1148,14 +1152,19 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		const named = new Set<string>();
 		const text = withoutComments(source);
 		const helperMetadata =
-			file === "packages/testing/conformance/src/boundaries.ts" &&
+			owner &&
+			file === `${owner.dir}/src/boundaries.ts` &&
 			changes.length > 0 &&
 			changes.every(
-				(path) => CONFORMANCE_HELPER.test(path) && isolatedTest(path),
+				(path) =>
+					ownerOf(path) === owner &&
+					CONFORMANCE_HELPER.test(path) &&
+					isolatedTest(path),
 			);
 		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		for (const match of text.matchAll(PATH_LITERAL)) {
-			if (helperMetadata && boundaryIdentifier(text, match)) continue;
+			if (helperMetadata && boundaryIdentifier(text, match, owner.dir))
+				continue;
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
 			if (bare && isStringTest(text, match)) continue;

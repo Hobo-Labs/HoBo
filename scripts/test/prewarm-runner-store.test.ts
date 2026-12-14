@@ -37,6 +37,15 @@ type FetchCall = Readonly<{
 function recordingFetch(status: number) {
 	const calls: FetchCall[] = [];
 	const fetch: StoreFetch = (args, cwd) => {
+		for (const [, path] of readFileSync(lockfile, "utf8").matchAll(
+			/^ +path: (patches\/[^\s]+)$/gmu,
+		)) {
+			assert.ok(path);
+			assert.deepEqual(
+				readFileSync(join(cwd, path)),
+				readFileSync(join(root, path)),
+			);
+		}
 		calls.push({
 			args,
 			cwd,
@@ -81,7 +90,7 @@ describe("runner store prewarm", () => {
 		);
 	});
 
-	it("runs pnpm fetch for the committed lockfile alone into the shared store", () => {
+	it("runs pnpm fetch for the committed lockfile and its patches into the shared store", () => {
 		const { fetch, calls } = recordingFetch(0);
 		const lines: string[] = [];
 		const status = prewarmRunnerStore({
@@ -205,6 +214,7 @@ describe("runner store prewarm", () => {
 		assert.match(workflow, /permissions:\n\s+contents: read\n/u);
 		assert.doesNotMatch(workflow, /secrets\.|vars\./u);
 		for (const path of [
+			"patches/",
 			"pnpm-lock.yaml",
 			"pnpm-workspace.yaml",
 			"scripts/checks/effect-tsgo.mts",

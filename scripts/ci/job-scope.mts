@@ -108,9 +108,15 @@ function deliveryFixtures(
 		!entries.includes(FLEET_TEST) ||
 		entries.some(
 			(entry) =>
-				entry.endsWith(".test.ts") &&
-				entry !== FLEET_TEST &&
-				entry !== "apps/cli/test/vercel-project.test.ts",
+				![
+					FLEET_TEST,
+					"apps/cli/test/vercel-project.test.ts",
+					"scripts/ci/lanes/release-integration.sh",
+					"scripts/ci/lanes/release-integration.scope.sh",
+					"scripts/ci/lanes/release-integration.json",
+					"apps/cli/vitest.release-integration.config.ts",
+					"apps/cli/test/support/release-integration-test-files.ts",
+				].includes(entry),
 		)
 	)
 		return undefined;
