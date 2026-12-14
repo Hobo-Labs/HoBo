@@ -201,3 +201,5 @@ paths may include them.
 The same checker verifies exact micro conversion at every admitted decimal
 scale for arbitrary coefficients, and the keyed update for a quoted price.
 Unquoted resources retain their original fixed price in quoteNetwork.
+
+Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.
