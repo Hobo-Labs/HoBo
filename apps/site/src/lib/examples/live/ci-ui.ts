@@ -8,6 +8,7 @@ import { route } from "./github/workflow.js";
 import { budgeted, dailyLimit } from "./spending.js";
 
 interface Connection {
+	projects?: Record<string, Record<string, number>>;
 	connected: boolean;
 	repositories: string[];
 	appUrl?: string;
@@ -234,7 +235,7 @@ export function githubGuide(
 		running = false;
 		state = "ready";
 	}
-	async function connect(disconnect = false) {
+	async function connect(disconnect = false, selected = repo.value) {
 		invalidate();
 		account = await call<Connection>(disconnect ? "disconnect" : "status");
 		if (disconnect) {
@@ -262,6 +263,8 @@ export function githubGuide(
 		repo.replaceChildren(
 			...account.repositories.map((name) => new Option(name, name)),
 		);
+		if (account.repositories.includes(selected)) repo.value = selected;
+		root.dispatchEvent(new Event("githubchange"));
 	}
 	function ready() {
 		estimate();
@@ -290,13 +293,13 @@ export function githubGuide(
 		];
 	}
 
-	async function run() {
+	async function run(example = "ci", stop = cancel) {
 		if (!account?.connected || !account.repositories.length) {
 			if (browser && !account?.connected) {
 				guideElement(root, "[data-message]").textContent =
 					"Complete the GitHub steps in the other tab. Keep this page open.";
 				try {
-					await browser.authorize(org, cancel, account?.installUrl);
+					await browser.authorize(org, stop, account?.installUrl);
 				} finally {
 					await connect();
 				}
@@ -309,7 +312,7 @@ export function githubGuide(
 			}
 			const data = await post<{ url: string; manifest: string }>(
 				"github/register",
-				{ organization: org },
+				{ organization: org, example },
 			);
 			const form = document.createElement("form");
 			form.action = githubURL(data.url);
@@ -389,6 +392,18 @@ export function githubGuide(
 				];
 	}
 	return {
+		account: () => account,
+		project: repo,
+		organization: () => org,
+		async authorize(example: string, name: string, stop: HTMLButtonElement) {
+			if (account?.connected) return connect();
+			if (account?.installUrl && !browser) {
+				location.assign(githubURL(account.installUrl));
+				return;
+			}
+			org = name.trim();
+			return run(example, stop);
+		},
 		configure,
 		routing,
 		invalidate,

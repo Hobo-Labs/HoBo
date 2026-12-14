@@ -197,6 +197,21 @@ if (STRIPPED) {
 						.locator("[data-story]:visible [data-target][aria-pressed=true]")
 						.count()),
 			);
+			await page.locator("[data-open-connections]").click();
+			check(
+				"guide: " +
+					id +
+					" shares GitHub setup and keeps owner sign-in off Pages",
+				(await page.locator("[data-link-github]").isVisible()) &&
+					!(await page.locator("[data-vault]").isVisible()) &&
+					new URL(
+						await page
+							.locator("[data-desktop-link]")
+							.evaluate((a) => (a as HTMLAnchorElement).href),
+					).hash ===
+						"#" + id,
+			);
+			await page.keyboard.press("Escape");
 			await pickTarget("cloudflare").click();
 			if (id !== "workerd") await pickTarget("netlify").click();
 			const handoff = new URL(
