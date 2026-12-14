@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 
-const root = new URL("../..", import.meta.url).pathname;
+const root = join(import.meta.dirname, "../..");
 const trainingMarker = join(
 	root,
 	"external/ts-autocode/packages/training/node_modules/@agentv/core/package.json",
@@ -38,12 +38,12 @@ async function fetchPins(): Promise<void> {
 	}
 }
 
-if (!(await linked())) {
+if (process.env.HOBO_TS_AUTOCODE_LINK_REPAIR !== "1" && !(await linked())) {
 	await fetchPins();
 	if (!(await linked())) {
 		const install = spawnSync("pnpm", ["install", "--frozen-lockfile"], {
 			cwd: root,
-			env: process.env,
+			env: { ...process.env, HOBO_TS_AUTOCODE_LINK_REPAIR: "1" },
 			stdio: "inherit",
 		});
 		if (install.status !== 0) {
