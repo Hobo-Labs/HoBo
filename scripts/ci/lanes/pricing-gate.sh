@@ -77,22 +77,28 @@ if [[ "${EVENT_NAME:-}" == pull_request && "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] &
     HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test build "${exclusions[@]}" --filter=@hobo/testing-conformance --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
   fi
 fi
-HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test "${affected[@]}" "${exclusions[@]}" \
-  --filter=@hobo/economics-pricing \
-  --filter=@hobo/economics-broker \
-  --filter=@hobo/control-plane \
-  --filter=@hobo/core \
-  --filter=@hobo/runtime-core \
-  --filter=@hobo/runtime-rivet \
-  --filter=@hobo/testing-conformance \
-  --filter=@hobo/runtime-wit \
-  --filter=@hobo/iac-alchemy-contracts \
-  --filter=@hobo/iac-alchemy \
-  --filter=@hobo/economics-dispatcher \
-  --filter=@hobo/data-events \
-  --filter=@hobo/manifest-provider \
-  --continue \
-  --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+targets=(
+  --filter=@hobo/economics-pricing
+  --filter=@hobo/economics-broker
+  --filter=@hobo/control-plane
+  --filter=@hobo/core
+  --filter=@hobo/runtime-core
+  --filter=@hobo/runtime-rivet
+  --filter=@hobo/testing-conformance
+  --filter=@hobo/runtime-wit
+  --filter=@hobo/iac-alchemy-contracts
+  --filter=@hobo/iac-alchemy
+  --filter=@hobo/economics-dispatcher
+  --filter=@hobo/data-events
+  --filter=@hobo/manifest-provider
+)
+if [[ "${EVENT_NAME:-}" == pull_request && "${HOBO_CI_BATCH_BUILD:-}" == 1 && ${#affected[@]} == 0 ]]; then
+  HOBO_TEST_TIMEOUT=120000 node --no-warnings scripts/ci/pricing-check.mts --validation "${targets[@]}" "${exclusions[@]}"
+  prepared=true
+else
+  HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test "${affected[@]}" "${exclusions[@]}" "${targets[@]}" \
+    --continue --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+fi
 if [[ "$prepared" != true ]]; then
   pnpm exec turbo run build "${integration[@]}" --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
 fi

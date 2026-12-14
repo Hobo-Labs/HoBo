@@ -30,14 +30,14 @@ type Task = {
 	task: string;
 	taskId: string;
 	dependencies: string[];
-	cache: { status: string };
+	cache?: { status: string };
 };
 export function coldBuildProjects(tasks: Task[]): string[] {
 	const builds = tasks.filter((t) => t.task === "build");
 	const ids = new Set(builds.map((t) => t.taskId));
 	if (
 		!builds.length ||
-		builds.some((t) => t.cache.status !== "MISS") ||
+		builds.some((t) => t.cache?.status !== "MISS") ||
 		tasks.some(
 			(t) =>
 				!["build", "test"].includes(t.task) ||
@@ -59,10 +59,15 @@ export function integrationProjects(filters: readonly string[]) {
 		: [];
 }
 
-function validFilters(filters: readonly string[]): boolean {
+function validFilters(filters: readonly string[], validation = false): boolean {
 	return (
 		filters.length > 0 &&
-		filters.every((s) => /^--filter=@hobo\/[a-z0-9-]+$/u.test(s))
+		(!validation || filters.includes("--filter=@hobo/economics-pricing")) &&
+		filters.every(
+			(s) =>
+				/^--filter=@hobo\/[a-z0-9-]+$/u.test(s) ||
+				(validation && /^--filter=!@hobo\/[a-z0-9-]+$/u.test(s)),
+		)
 	);
 }
 
@@ -96,12 +101,14 @@ if (
 		appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
 		process.exit(0);
 	}
-	const filters = process.argv.slice(2);
-	if (!validFilters(filters))
+	const validation = process.argv[2] === "--validation";
+	const filters = process.argv.slice(validation ? 3 : 2);
+	if (!validFilters(filters, validation))
 		throw new Error("Missing or invalid pricing workspace");
 	const rivet =
 		filters.length === 1 && filters[0] === "--filter=@hobo/iac-alchemy-rivet";
 	const integration = integrationProjects(filters);
+	if (validation) integration.push("@hobo/control-plane");
 	const args = ["exec", "turbo", "run", "build", "test", ...filters];
 	const { tasks } = JSON.parse(
 		execFileSync("pnpm", [...args, "--dry=json"], {
@@ -110,11 +117,18 @@ if (
 		}),
 	);
 	const packages = coldBuildProjects(tasks);
+	const workers = Math.max(
+		1,
+		Math.min(
+			availableParallelism(),
+			Number(process.env.HOBO_TEST_MAX_WORKERS) || 1,
+		),
+	);
 	console.time("Pricing build");
 	if (packages.length)
 		await buildWorkspace({
 			packages: [...packages, ...integration],
-			builders: Math.min(availableParallelism(), 4),
+			builders: Math.min(workers, 4),
 			verifyGenerated: true,
 		});
 	else if (integration.length)
@@ -125,6 +139,7 @@ if (
 				"turbo",
 				"run",
 				"build",
+				...(validation ? ["--concurrency=1"] : []),
 				...integration.map((p) => `--filter=${p}`),
 			],
 			{ stdio: "inherit" },
@@ -154,14 +169,8 @@ if (
 				...filters,
 			]
 		: args;
-	const workers = Math.max(
-		1,
-		Math.min(
-			availableParallelism(),
-			Number(process.env.HOBO_TEST_MAX_WORKERS) || 1,
-		),
-	);
-	const jobs = Math.min(2, workers, filters.length);
+	const jobs =
+		validation && !packages.length ? 1 : Math.min(2, workers, filters.length);
 	execFileSync("pnpm", [...command, "--continue", `--concurrency=${jobs}`], {
 		stdio: "inherit",
 		env: {
