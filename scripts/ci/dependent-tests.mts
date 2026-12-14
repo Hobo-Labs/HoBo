@@ -1520,7 +1520,7 @@ function jobMemoryLimitMb(): number {
 		: Math.floor(totalmem() / MIB);
 }
 
-function buildConcurrencyFromEnv(): string {
+export function buildConcurrencyFromEnv(): string {
 	const configured = process.env.HOBO_TURBO_BUILD_CONCURRENCY?.trim();
 	if (configured) return configured;
 	return String(

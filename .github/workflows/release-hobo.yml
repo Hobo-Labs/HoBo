@@ -288,9 +288,7 @@ jobs:
         with:
           mode: release
       - name: Build the hobo CLI (release Freight through hobo deploy)
-        run: >-
-          pnpm exec turbo run build --filter=@hobo/cli...
-          --output-logs=new-only --concurrency="$(node --no-warnings scripts/ci/dependent-tests.mts --build-concurrency)"
+        run: node --no-warnings scripts/ci/build-release-cli.mts
       - name: HoBo slow integration suites
         timeout-minutes: 8
         if: >-

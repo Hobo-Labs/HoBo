@@ -260,9 +260,9 @@ describe("release integration pull-request and merge-queue lane", () => {
 			entry,
 			"Pack the built hobo CLI (digest + revision)",
 		);
-		assert.match(build.run, /turbo run build --filter=@hobo\/cli\.\.\./u);
-		assert.ok(
-			build.run.includes("scripts/ci/dependent-tests.mts --build-concurrency"),
+		assert.equal(
+			build.run,
+			"node --no-warnings scripts/ci/build-release-cli.mts",
 		);
 		assert.equal(
 			suite.run,

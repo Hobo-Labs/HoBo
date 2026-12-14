@@ -1213,7 +1213,11 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 
 	it("builds the hobo CLI once, with read-only permissions, and publishes its digest", () => {
 		const block = job("release-hobo-cli");
-		before(block, "--filter=@hobo/cli...", "release-freight-cli.mts pack");
+		before(
+			block,
+			"scripts/ci/build-release-cli.mts",
+			"release-freight-cli.mts pack",
+		);
 		before(block, "release-freight-cli.mts pack", "name: hobo-release-cli");
 		expect(block).toContain("digest: ${{ steps.pack.outputs.digest }}");
 		expect(block).toMatch(/permissions:\n\s+contents: read\n\s+steps:/u);

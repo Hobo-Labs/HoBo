@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	cliBuildPlan,
 	cliBundlePlan,
 	packCliBundle,
 	restoreCliBundle,
@@ -57,6 +58,35 @@ const plan = cliBundlePlan(
 );
 
 describe("cliBundlePlan", () => {
+	it("keeps native external compilers and falls back on other internal compilers or cache hits", () => {
+		const batch = (command: string, status?: string) =>
+			cliBuildPlan(
+				JSON.stringify({
+					tasks: [
+						{
+							package: "@hobo/cli",
+							directory: "apps/cli",
+							outputs: ["dist/**"],
+							command,
+							cache: status ? { status } : undefined,
+						},
+						{
+							package: "external",
+							directory: "external/source",
+							outputs: ["dist/**"],
+							command: "tsc -p tsconfig.json",
+						},
+					],
+				}),
+			).batch;
+		expect(batch("tsrs -p tsconfig.json", "MISS")).toBe(true);
+		expect(batch("tsrs -p tsconfig.json", "HIT")).toBe(false);
+		expect(batch("tsrs -p tsconfig.json")).toBe(false);
+		expect(batch("tsc -p tsconfig.json", "MISS")).toBe(false);
+		expect(batch("tsrs -p tsconfig.json && tsc -p worker.json", "MISS")).toBe(
+			false,
+		);
+	});
 	it("reads the @hobo/cli build closure from turbo's dry run, sorted", () => {
 		expect(plan.map((entry) => entry.directory)).toEqual([
 			"apps/cli",

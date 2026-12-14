@@ -3,9 +3,25 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { resolveTurboInvoke, workspaceTurbo } from "../ci/turbo-invoke.mts";
+import {
+	resolveTurboInvoke,
+	turboCacheEmpty,
+	workspaceTurbo,
+} from "../ci/turbo-invoke.mts";
 
 describe("turbo-invoke", () => {
+	it("batches only without local results or a remote cache", (t) => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-turbo-"));
+		t.after(() => rmSync(dir, { recursive: true, force: true }));
+		const env = { TURBO_CACHE_DIR: dir };
+		assert.equal(turboCacheEmpty(env), true);
+		assert.equal(
+			turboCacheEmpty({ ...env, TURBO_CACHE: "local:rw,remote:r" }),
+			false,
+		);
+		writeFileSync(join(dir, "task.tar.zst"), "");
+		assert.equal(turboCacheEmpty(env), false);
+	});
 	it("uses mise for install-free planners", () => {
 		assert.deepEqual(resolveTurboInvoke({ HOBO_TURBO_INVOKER: "mise" }), {
 			command: "mise",

@@ -393,8 +393,11 @@ and budgeting 1 GiB per task) or an explicit `HOBO_TURBO_BUILD_CONCURRENCY`.
 The test worker limit still applies when Vitest starts. Merge-group smoke
 and CLI release builds use that same build budget. The offline realize proof
 and candidate integration tests use the workspace compiler with generated-code
-verification when the planner requests a cold batch build. The release workflow
-always uses Turbo for the CLI it packs.
+verification when the planner requests a cold batch build. The CLI release uses
+Turbo's build graph for both compilation and packaging.
+On a cold build it runs external packages with their declared compilers and
+batches the workspace projects through TSRS with generated-code verification.
+When internal build results are available Turbo restores them and rebuilds misses.
 
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
