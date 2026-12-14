@@ -10,3 +10,5 @@ export {
 
 // public-contract: the package identity consumers and tests assert.
 export const HOBO_CONTROL_API_PACKAGE = "@hobo/ui-control-api";
+
+export type { OperationsMount } from "./operations.js";

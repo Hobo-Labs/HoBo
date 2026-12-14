@@ -53,3 +53,31 @@ a plain 404. Routes, envelopes, typed failures and the runbook:
 - **413 on agent observations.** The control API caps bodies at 8 MiB; the
   feed itself caps observations at 1 MiB, so a 413 here means a misbehaving
   client.
+
+## Deployment console
+
+Mount `operations` in `createControlApiServer` to serve the same authenticated
+operations at `GET /operations` and `POST /v1/operations`. Both routes are
+disabled by default. `operations.resolve(request)` must authenticate the
+browser session or API caller and return `resourceCommands(host)` from
+`@hobo-labs/platform-sdk/operators` bound to that verified principal,
+deployment and current policy. Return undefined if authentication fails.
+Do not accept a tenant or principal merely because it appears in a header.
+When proxying, preserve Host and configure `operations.origin` with the
+public HTTPS origin. The default origin is the local loopback listener.
+Use secure, HTTP-only, same-site session cookies. Requests using cookies
+require a matching Origin for every command.
+
+The console diagnoses the deployment, shows the proposed effect, executor,
+spending cap, expiry, rollback and digest, and separates approval from the
+execution button. Share a proposal with the owner for review and use its
+operation ID to follow progress from another session. The access panel
+previews an invitation before creation. Send its ID to the named recipient,
+who must sign in and explicitly accept. An owner can inspect or revoke it.
+
+Send JSON such as `{"intent":"diagnose"}` with the authenticated API session.
+The body limit is 32 KiB. Status 403 means the gateway or service denied
+the request. Status 409 covers stale approvals, budgets and unsupported
+actions. A completed request can still report a failed health check.
+Reconcile an uncertain outcome with `inspect` before creating another plan.
+See `contracts/pacts/control-operations.pact.json` for wire examples.
