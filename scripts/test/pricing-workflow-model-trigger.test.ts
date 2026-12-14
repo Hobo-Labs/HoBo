@@ -15,7 +15,9 @@ import { asList, asObject, asText } from "../ci/attestation.mts";
 import { matchesAny } from "../ci/ci-lanes.mts";
 import {
 	integrationProjects,
+	isolatedPricingInstallDirs,
 	pricingInstallDirs,
+	validationFilters,
 } from "../ci/pricing-check.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
@@ -52,6 +54,29 @@ const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pricingLane,
 );
 
+it("scopes isolated pricing installs and falls back for unknown, shared and affected graphs", () => {
+	const files = ["scripts/ci/ci-lanes.mts"];
+	for (const id of ["pricing-gate:0/2", "pricing-gate:1/2"]) {
+		const dirs = isolatedPricingInstallDirs(id, files);
+		assert.ok(dirs);
+		assert.ok(dirs.includes("./packages/internal/providers/iac/alchemy-rivet"));
+		assert.ok(!dirs.includes("./apps/site"));
+		for (const changed of [
+			null,
+			[],
+			["packages/internal/providers/iac/alchemy/src/index.ts"],
+			["package.json"],
+			["pnpm-lock.yaml"],
+			["turbo.json"],
+		])
+			assert.equal(isolatedPricingInstallDirs(id, changed), undefined);
+	}
+	assert.equal(
+		isolatedPricingInstallDirs("pricing-gate:2/3", files),
+		undefined,
+	);
+});
+
 it("builds the broker and its dependencies before the Alchemy integration", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pricing-integration-build-"));
 	try {
@@ -59,7 +84,7 @@ it("builds the broker and its dependencies before the Alchemy integration", () =
 		for (const command of ["node", "pnpm"]) {
 			writeFileSync(
 				join(dir, command),
-				`#!/bin/bash\nprintf '%s %s\\n' '${command}' "$*" >> "$CALL_LOG"\n`,
+				`#!/bin/bash\nif [[ "$*" == *"--targets" ]]; then exec "$REAL_NODE" "$@"; fi\nprintf '%s %s\\n' '${command}' "$*" >> "$CALL_LOG"\n`,
 				{ mode: 0o755 },
 			);
 		}
@@ -69,6 +94,7 @@ it("builds the broker and its dependencies before the Alchemy integration", () =
 				...process.env,
 				PATH: `${dir}:${process.env.PATH}`,
 				CALL_LOG: log,
+				REAL_NODE: process.execPath,
 				LANE_SHARD: "0",
 				LANE_SHARDS: "2",
 				EVENT_NAME: "",
@@ -142,6 +168,7 @@ it("runs cold pricing with exact exclusions and gates integration on success", (
 				join(dir, command),
 				`#!/bin/bash
 printf '%s\\n' "$*" >> "$CALL_LOG"
+if [[ "$*" == *"--targets" ]]; then exec "$REAL_NODE" "$@"; fi
 if [[ "$*" == *"--validation"* ]]; then exit "$STATUS"; fi
 `,
 				{ mode: 0o755 },
@@ -160,6 +187,7 @@ if [[ "$*" == *"--validation"* ]]; then exit "$STATUS"; fi
 					HOBO_CI_BATCH_BUILD: "1",
 					HOBO_PRICING_EXCLUSIONS: "--filter=!@hobo/runtime-core",
 					CALL_LOG: log,
+					REAL_NODE: process.execPath,
 					STATUS: String(status),
 				},
 			});
@@ -1256,8 +1284,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		gate.script,
 		/--config=\.\.\/\.\.\/\.\.\/\.\.\/scripts\/ci\/rivet-vitest-shard\.config\.ts/u,
 	);
-	const targets = gate.script.split("targets=(")[1]?.split(")")[0];
-	assert.ok(targets);
+	assert.ok(gate.script.includes("pricing-check.mts --targets"));
+	const targets = validationFilters.join(" ");
 	const validation = gateCommands.find((command) =>
 		command.includes("pricing-check.mts --validation"),
 	);

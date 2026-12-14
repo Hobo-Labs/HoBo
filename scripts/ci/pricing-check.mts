@@ -71,6 +71,44 @@ function validFilters(filters: readonly string[], validation = false): boolean {
 	);
 }
 
+export const validationFilters = [
+	"--filter=@hobo/economics-pricing",
+	"--filter=@hobo/economics-broker",
+	"--filter=@hobo/control-plane",
+	"--filter=@hobo/core",
+	"--filter=@hobo/runtime-core",
+	"--filter=@hobo/runtime-rivet",
+	"--filter=@hobo/testing-conformance",
+	"--filter=@hobo/runtime-wit",
+	"--filter=@hobo/iac-alchemy-contracts",
+	"--filter=@hobo/iac-alchemy",
+	"--filter=@hobo/economics-dispatcher",
+	"--filter=@hobo/data-events",
+	"--filter=@hobo/manifest-provider",
+] as const;
+
+export function isolatedPricingInstallDirs(
+	lane: string,
+	files: readonly string[] | null,
+) {
+	if (
+		!files?.length ||
+		files.some(
+			(path) =>
+				path.startsWith("packages/internal/providers/iac/") ||
+				/(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json)$/u.test(
+					path,
+				),
+		)
+	)
+		return undefined;
+	if (lane === "pricing-gate:0/2")
+		return pricingInstallDirs(validationFilters.join(" "));
+	if (lane === "pricing-gate:1/2")
+		return pricingInstallDirs("--filter=@hobo/iac-alchemy-rivet");
+	return undefined;
+}
+
 export function pricingInstallDirs(input: string): string[] | undefined {
 	const filters = input.trim().split(/\s+/u);
 	if (!validFilters(filters)) return undefined;
@@ -92,6 +130,10 @@ if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+	if (process.argv[2] === "--targets") {
+		console.log(validationFilters.join(" "));
+		process.exit(0);
+	}
 	if (process.argv[2] === "--scope") {
 		const base = process.env.PUSH_BASE ?? "";
 		if (!process.env.GITHUB_OUTPUT) throw new Error("Missing scope output");

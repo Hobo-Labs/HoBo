@@ -69,6 +69,12 @@ private provider tests and known AWS test helpers do not exercise pricing.
 A companion AWS emulator workflow edit keeps AWS validation. Production,
 shared, missing or unknown inputs retain normal routing.
 
+Keep an existing scoped install, including the narrower Rivet test graph.
+When the planner would install the full workspace for an isolated pricing
+PR worker, use its Turbo targets to select the required packages. Changes
+to IaC, package manifests, dependency locks and Turbo configuration disable
+this fallback. Multi-lane workers plan for all their checks together.
+
 The three provider lanes share the setup, cache and scope inputs. Their
 frozen installs select the lane's build roots, their transitive dependencies,
 the root tools and prepare prerequisites. The workerd type check also
