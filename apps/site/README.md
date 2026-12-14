@@ -474,3 +474,11 @@ Browser evidence in `src/lib/examples/directory-source.ts` binds one example ID,
 Run `z3 apps/site/model/Directory.smt2` at the repository root. Expect `sat` for a reachable launch and `unsat` for a counterexample to scope, visibility, required outcomes or expiry monotonicity under fixed evidence and a nondecreasing clock. This is an integer model. The package tests independently exercise the TypeScript decision over 512 flag combinations and four time boundaries.
 
 On a build with the browser runtime available, run `pnpm -C apps/site apps:verify-dist` to check the built `/HoBo/apps/` pages. Chromium uses the recorded test date for deterministic navigation and task checks, then moves to 2100 to check expiry. Set `PLAYWRIGHT_CHROMIUM_PATH` to a compatible binary when necessary. This fixture check cannot renew evidence. Use a fresh context at actual time to confirm both apps work before updating the evidence.
+
+### README links
+
+Choose an app and action at `/HoBo/apps/buttons/`. The publisher generates a Markdown link and an HTML anchor with an absolute Pages URL. Both include a static, revision-pinned SVG badge hosted on Pages with an action label as alt text. The review route accepts exactly `app`, `mode`, `ref` and an optional `repo` in canonical order. The repository must be a reviewed public owner and project, and the revision must match the current entry. Recreate the link after a revision change. A deployment request ends at review. There is no sign-in, server authorization or live provisioner on this static site.
+
+The review page emits `hobo:review-counts` events on the document with numeric `opens` and `reviews` totals for that document's lifetime. Counts stay in memory. There is no collection endpoint, persistent analytics, referrer or source URL in the event. The site host still receives ordinary requests, so never put credentials in links.
+
+Run `z3 apps/site/model/Handoff.smt2` for the counter invariant. Expect `sat` for a reachable completion, then `unsat` for a violation of the one-completion-per-opening bound across a transition. The package tests independently check the actual counter on all 2,048 traces of length 11. Run `pnpm -C apps/site apps:verify-dist` after building. The check renders both snippet formats, confirms the production origin, then substitutes only the loopback origin before following the links.
