@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
 	prewarmRunnerStore,
 	type StoreFetch,
@@ -118,6 +127,33 @@ describe("runner store prewarm", () => {
 		assert.equal(calls.length, 0);
 	});
 
+	it("loads the prewarm entry point with only the self-hosted sparse checkout", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-prewarm-checkout-"));
+		try {
+			for (const match of workflow.matchAll(
+				/^ {12}(scripts\/[a-z0-9./-]+)$/gmu,
+			)) {
+				const path = match[1];
+				assert.ok(path && !path.includes(".."));
+				const dest = join(dir, path);
+				mkdirSync(dirname(dest), { recursive: true });
+				copyFileSync(join(root, path), dest);
+			}
+			execFileSync(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--input-type=module",
+					"-e",
+					'import "./scripts/ci/prewarm-runner-store.mts";',
+				],
+				{ cwd: dir },
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("runs on the relay runner for each push to main that changes the lockfile", () => {
 		assert.match(
 			workflow,
@@ -138,6 +174,7 @@ describe("runner store prewarm", () => {
 		for (const path of [
 			"pnpm-lock.yaml",
 			"pnpm-workspace.yaml",
+			"scripts/checks/effect-tsgo.mts",
 			"scripts/ci/affected-lanes.mts",
 			"scripts/ci/ci-lanes.mts",
 			"scripts/ci/dependent-tests.mts",
