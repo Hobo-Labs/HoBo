@@ -3,8 +3,12 @@
 	"measuredAt": "2026-11-20",
 	"sourceRun": "https://github.com/Hobo-Labs/HoBo/actions/runs/42951579615",
 	"defaultSeconds": 6,
-	"_queueMinimums": "Observed cold workspace command costs on the merge-queue replay of 9455a2425. These floors affect launch order only.",
+	"_queueMinimums": "Launch order only. CLI, fleet, Alchemy and stage-gate use runs 49180490456 and 49184728306. Other floors use the cold queue replay of 9455a2425.",
 	"queueMinimums": {
+		"apps/cli": 90,
+		"packages/internal/fleet/core": 82,
+		"packages/internal/providers/iac/alchemy": 31,
+		"tools/stage-gate": 46,
 		"packages/internal/core/app-build/test/build-real-componentize.test.ts": 103,
 		"packages/internal/providers/cloud/aws-yard": 101,
 		"packages/internal/providers/cloud/cloudflare-yard": 69
@@ -36,7 +40,7 @@
 	"packages/internal/providers/runtime/connectivity": 27,
 	"packages/internal/core/contracts": 30,
 	"apps/mcp": 35,
-	"packages/runtime-local": 32,
+	"packages/internal/runtime/local": 32,
 	"examples/self-host-yard": 45,
 	"test": 25
 }

@@ -295,6 +295,16 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   main's hits instead of rerunning. The restore, merge, collect and save steps continue on error,
   and `scripts/ci/attested-jobs.json` marks the `workspace_tests` ones as local skips because they
   only restore CI caches.
+- **Workspace command order.** The shared test queue uses `queueMinimums` in
+  `scripts/ci/workspace-test-durations.json` to start long commands early.
+  [Queue run 49180490456](https://github.com/Hobo-Labs/HoBo/actions/runs/49180490456)
+  and [PR run 49184728306](https://github.com/Hobo-Labs/HoBo/actions/runs/49184728306)
+  measured 82–89s for Fleet Core and 46–48s for Stage Gate. Both had the 6s
+  default. Use command wall time per slice for the CLI. Changing these floors
+  leaves test selection, shard membership and worker limits intact. Replay
+  `workspace-timings.jsonl` with the same worker count and compare the last
+  finish across all groups. The manual `dependent-tests` property check covers
+  ordering and one queue entry per command. No wire or provider contracts change.
 - **Main full gate workspace sharding.** `main-gate-plan` (runner image only; install-free mise turbo) resolves the last-green
   base and prints a duration-balanced shard matrix capped by `runnerRouting.mainWorkspaceParallelCap` (committed four
   parallel slots; the fleet capacity record it once read is retired).
