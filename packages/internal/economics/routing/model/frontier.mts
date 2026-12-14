@@ -158,3 +158,34 @@ deepStrictEqual(
 	),
 	"sat\nsat\nsat\nsat",
 );
+const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
+const insertion = prefix + read("Witness.smt2");
+deepStrictEqual(
+	run(insertion),
+	"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
+);
+for (const [original, faulty] of [
+	["(ite (removed witness) k witness)", "witness"],
+	["(ite blocked blocker k)", "k"],
+	["(and (select valid k) (not blocked))", "(not blocked)"],
+	["(not (removed r))", "true"],
+	["(not (skip (pointAt r) candidate))", "true"],
+] as const)
+	deepStrictEqual(
+		run(insertion.replace(original, faulty)).split("\n")[2],
+		"sat",
+		original,
+	);
+console.log(
+	"Arbitrary-prefix frontier soundness, witness preservation and incomparability proved",
+);
+for (const [original, faulty] of [
+	["(or seen (matchAt pos))", "seen"],
+	["(ite seen hit pos)", "pos"],
+	["(removed pos)", "(removed (+ pos 1))"],
+] as const)
+	deepStrictEqual(
+		run(insertion.replace(original, faulty)).split("\n")[6],
+		"sat",
+		original,
+	);
