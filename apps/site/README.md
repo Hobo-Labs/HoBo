@@ -31,6 +31,15 @@ Railway is not an OOB yard. Matching-honest native ports live in
 policy placement intent; they do not claim browser-side failover or state
 mirroring.
 
+The Examples console derives ownership terms from the app’s selected station
+plan. Each target must match the app’s Yard, provider and deployed station.
+Browser WASM runs for the current preview with no sponsor or claim. For
+temporary stations, each issued claim has its own expiry. Missing or expired
+terms require fresh stations. Matching a catalog recipe by resource kind
+alone cannot establish ownership or cost. The site’s TypeScript projection
+and Vitest cases use the existing station records without changing the
+Protobuf, CUE or broker contracts.
+
 Site parsers and scripts share `src/lib/json-inspect.ts` for JSON I/O boundaries
 so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
 named `JsonValue`/`JsonObject` types, tag checks instead of `typeof`, and
