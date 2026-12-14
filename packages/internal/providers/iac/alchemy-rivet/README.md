@@ -91,7 +91,7 @@ The bucket probe also checks that an undeclared delete never reaches storage.
 The bucket and key-value adapters share graph validation, immutable grant
 snapshots and DurableObject mapping. Each adapter keeps its own application
 registry and compiles its own operations. A verified application for one
-storage kind cannot authorize the other kind.
+storage kind cannot authorize the other kind. The shared SQLite fixture exercises both directions of this rejection alongside each adapter’s operation checks.
 
 ## HTTP application with key-value storage
 

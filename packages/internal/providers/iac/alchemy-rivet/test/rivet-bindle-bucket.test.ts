@@ -1,10 +1,7 @@
-/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
-
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createAlchemyIacProvider,
@@ -13,8 +10,6 @@ import {
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Effect from "effect/Effect";
-import { setup } from "rivetkit";
-import type { RawAccess } from "rivetkit/db";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -24,10 +19,7 @@ import {
 	createRivetBindleBucketApplication,
 } from "../src/rivet-bindle-bucket.js";
 import { createRivetBindleBucketMappers } from "../src/rivet-bindle-bucket-mapper.js";
-import {
-	createRivetAsyncKvActor,
-	migrateRivetAsyncKv,
-} from "../src/rivet-kv-runtime.js";
+import { createRivetBindleKvMappers } from "../src/rivet-bindle-kv-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
 import {
 	actorTarget,
@@ -35,6 +27,10 @@ import {
 	previewFinancial,
 	previewProgram,
 } from "./support/preview-fixture.js";
+import {
+	expectInvalidStoragePermissions,
+	storageFixture,
+} from "./support/storage-fixture.js";
 
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`;
 const graph = {
@@ -52,112 +48,40 @@ const graph = {
 	edges: [{ from: "web", to: "assets" }],
 };
 async function fixture() {
-	const sqlite = new DatabaseSync(":memory:");
-	const execute = async (query: string, ...args: SQLInputValue[]) =>
-		sqlite.prepare(query).all(...args);
-	const database = {
-		execute,
-		transaction: async <T>(run: (tx: RawAccess) => Promise<T>) => {
-			sqlite.exec("BEGIN IMMEDIATE");
-			try {
-				const value = await run({ execute } as RawAccess);
-				sqlite.exec("COMMIT");
-				return value;
-			} catch (error) {
-				sqlite.exec("ROLLBACK");
-				throw error;
-			}
-		},
-	} as RawAccess;
-	await migrateRivetAsyncKv(database);
-	let allowed = true;
-	let calls = 0;
-	const storage = createRivetAsyncKvActor({
-		actorName: "storage",
-		semanticDigest: digest("d"),
-		verifyIngress: ({ actorKey }) => actorKey[0] === "tenant-a",
-		authorize: () => true,
-	});
-	const application = createRivetBindleBucketApplication({
-		actorName: "web",
-		storage,
-		graph,
-		resourceName: "assets",
-		maxInFlight: 2,
-		timeoutMs: 1000,
-		verifyBucket: () => allowed,
-		transport: {
-			actorName: "storage",
-			actorId: "actor-1",
-			actorKey: ["tenant-a"],
-			semanticDigest: storage.semanticDigest,
-			verifyTransport: () => allowed,
-			fetch: async (path, init) => {
-				calls++;
-				return storage.handle(
-					{ name: "storage", key: ["tenant-a"], db: database },
-					new Request(`https://kv.test${path}`, init),
-				);
+	const state = await storageFixture((options, verify) =>
+		createRivetBindleBucketApplication({
+			...options,
+			graph,
+			resourceName: "assets",
+			maxInFlight: 2,
+			timeoutMs: 1000,
+			verifyBucket: verify,
+			application: (bucket) => async (request) => {
+				if (request.method === "POST") {
+					const body = new TextEncoder().encode("hello");
+					return Response.json(
+						await bucket.write({
+							name: "greeting",
+							contentType: "text/plain",
+							body,
+							size: body.length,
+							digest: `sha256:${createHash("sha256").update(body).digest("hex")}`,
+						}),
+					);
+				}
+				if (request.method === "DELETE")
+					return Response.json(await bucket.delete("greeting"));
+				const result = await bucket.read("greeting");
+				return result.status === "ok"
+					? Response.json({
+							status: "ok",
+							value:
+								result.value && new TextDecoder().decode(result.value.body),
+						})
+					: Response.json(result);
 			},
-		},
-		verifyScope: () => allowed,
-		authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
-		application: (bucket) => async (request) => {
-			if (request.method === "POST") {
-				const body = new TextEncoder().encode("hello");
-				return Response.json(
-					await bucket.write({
-						name: "greeting",
-						contentType: "text/plain",
-						body,
-						size: body.length,
-						digest: `sha256:${createHash("sha256").update(body).digest("hex")}`,
-					}),
-				);
-			}
-			if (request.method === "DELETE")
-				return Response.json(await bucket.delete("greeting"));
-			const result = await bucket.read("greeting");
-			return result.status === "ok"
-				? Response.json({
-						status: "ok",
-						value: result.value && new TextDecoder().decode(result.value.body),
-					})
-				: Response.json(result);
-		},
-	});
-	const registry = setup({
-		use: { web: application.application.http.actor, storage: storage.actor },
-		noWelcome: true,
-	});
-	const source = {
-		main: "/src/kv-app.ts",
-		resourceName: "web",
-		kind: "web" as const,
-		actorName: "web",
-		sourceDigest: digest("a"),
-		sourceFence: {
-			sourceDigest: digest("a"),
-			environmentDigest: storage.semanticDigest,
-			proofRef: "host:source",
-			verify: () => allowed,
-		},
-		registry,
-		binding: application.application.http,
-		verifySource: () => allowed,
-	};
-	const mapperOptions = {
-		application,
-		source,
-		poolDigest: digest("b"),
-		isolationDigest: digest("c"),
-		poolHost: {
-			deployExternal: () => Effect.void,
-			deployDockerfile: () => Effect.void,
-			deployCrate: () => Effect.void,
-		},
-		verifyPool: () => allowed,
-	};
+		}),
+	);
 	const declared = bindle("shop", (b) => {
 		const assets = b.bucket().allow("read", "write");
 		return {
@@ -168,17 +92,9 @@ async function fixture() {
 				.dependsOn(assets),
 		};
 	});
-	const definition = bindRivetBindleBucketEntrypoint(declared, application);
 	return {
-		sqlite,
-		storage,
-		application,
-		mapperOptions,
-		definition,
-		calls: () => calls,
-		revoke: () => {
-			allowed = false;
-		},
+		...state,
+		definition: bindRivetBindleBucketEntrypoint(declared, state.application),
 	};
 }
 
@@ -227,52 +143,15 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 			unsupportedOperations: ["delete"],
 		});
 		expect(support?.reason).toContain("synchronous WASI");
-		const invalidAllow = ["read", "delete"];
-		Object.defineProperty(invalidAllow, "every", { value: () => true });
-		Object.defineProperty(invalidAllow, "includes", { value: () => true });
-		const invalidInput = {
-			bindleName: "shop",
-			declaration: {
-				kind: "bucket",
-				name: "assets",
-				stableId: "bucket:assets",
-				declaredAllow: invalidAllow,
-				dependsOn: [],
-				annotations: [],
-			},
-			requirements: {},
-			entrypoint: undefined,
-			dependencyDeclarations: {},
-		};
-		expect(() => mappers.bucket.validate?.(invalidInput)).toThrow(
-			"BINDLE_GRAPH_UNSUPPORTED",
-		);
+		expectInvalidStoragePermissions(mappers.bucket, "bucket", "assets", [
+			"read",
+			"write",
+		]);
 		expect(() =>
-			mappers.bucket.build({
-				...invalidInput,
-				dependencies: {},
-				bindingDependencies: {},
-			}),
+			// @ts-expect-error
+			createRivetBindleKvMappers(f.mapperOptions),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
-		let getterCalled = false;
-		const getterAllow = ["read", "write"];
-		Object.defineProperty(getterAllow, "0", {
-			enumerable: true,
-			get() {
-				getterCalled = true;
-				return "read";
-			},
-		});
-		expect(() =>
-			mappers.bucket.validate?.({
-				...invalidInput,
-				declaration: {
-					...invalidInput.declaration,
-					declaredAllow: getterAllow,
-				},
-			}),
-		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
-		expect(getterCalled).toBe(false);
+
 		expect(() =>
 			createRivetBindleBucketMappers({
 				...f.mapperOptions,
@@ -357,4 +236,3 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 		f.sqlite.close();
 	}
 });
-/* oxlint-enable anti-slop/require-safety-comment-for-type-assertion */
