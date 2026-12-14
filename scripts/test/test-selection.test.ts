@@ -10,6 +10,7 @@ import {
 	testStepEnvironment,
 	unitSteps,
 	watchSteps,
+	withBinaryReaders,
 	withScriptTestBuilds,
 } from "../dev/run-changed-tests.mts";
 import {
@@ -22,6 +23,60 @@ import {
 	type SelectionInput,
 	type SelectionWorkspace,
 } from "../dev/test-selection.mts";
+
+describe("subprocess test selection", () => {
+	it("follows source imports to built URL and joined-path readers only in the affected workspace", () => {
+		const entry = "apps/a/src/bin/hobo.ts";
+		const sources = new Map([
+			[
+				"apps/a/test/url.test.ts",
+				'new URL("../dist/bin/hobo.js", import.meta.url)',
+			],
+			["apps/a/test/join.test.ts", 'join(root, "dist", "bin", "hobo.js")'],
+			[
+				"apps/a/test/source.test.ts",
+				'new URL("../src/bin/hobo.ts", import.meta.url)',
+			],
+			[
+				"apps/b/test/url.test.ts",
+				'new URL("../dist/bin/hobo.js", import.meta.url)',
+			],
+			[
+				"apps/a/test/mcp.test.ts",
+				'new URL("../dist/bin/hobo-mcp.js", import.meta.url)',
+			],
+		]);
+		const select = withBinaryReaders(
+			(roots) => {
+				assert.ok(roots.includes(entry));
+				return { files: [entry, "apps/a/test/import.test.ts"], opaque: [] };
+			},
+			[entry, "apps/b/src/bin/hobo.ts"],
+			(path) => sources.get(path) ?? "",
+		);
+		assert.deepEqual(
+			select([...sources.keys()], ["apps/a/src/loader.ts"]).files,
+			[
+				"apps/a/test/import.test.ts",
+				"apps/a/test/url.test.ts",
+				"apps/a/test/join.test.ts",
+				"apps/a/test/source.test.ts",
+			],
+		);
+	});
+	it("keeps direct and opaque entrypoints covered without selecting readers on unrelated edits", () => {
+		const entry = "apps/a/src/bin/hobo.ts";
+		const tests = ["apps/a/test/child.test.ts"];
+		const select = withBinaryReaders(
+			() => ({ files: [], opaque: [entry] }),
+			[entry],
+			() => "dist/bin/hobo.js",
+		);
+		assert.deepEqual(select(tests, [entry]).files, tests);
+		assert.deepEqual(select(tests, ["apps/a/src/helper.ts"]).files, tests);
+		assert.deepEqual(select(tests, ["apps/b/src/helper.ts"]).files, []);
+	});
+});
 
 const lib: SelectionWorkspace = {
 	dir: "packages/internal/core/lib",

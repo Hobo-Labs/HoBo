@@ -134,9 +134,7 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 			hasDist: existsSync(join(workspace.dir, "dist")),
 			ownConfigs: dedicatedConfigs,
 			configInputs: configInputs(workspace.dir),
-			ownedConfigInputs: dedicatedConfigs.has(RELEASE_INTEGRATION_CONFIG)
-				? RELEASE_INTEGRATION_CONFIG_INPUTS
-				: undefined,
+			ownedConfigInputs: configOwners(dedicatedConfigs),
 		};
 		if (
 			scripts.pretest &&
@@ -205,34 +203,86 @@ const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
 
 const RELEASE_INTEGRATION_TEST_LIST =
 	"test/support/release-integration-test-files.ts";
-const RELEASE_INTEGRATION_CONFIG_INPUTS = new Map([
-	[RELEASE_INTEGRATION_CONFIG, [RELEASE_INTEGRATION_CONFIG]],
-	[RELEASE_INTEGRATION_TEST_LIST, [RELEASE_INTEGRATION_CONFIG]],
-]);
+const CI_E2E_CONFIG = "vitest.ci-e2e.config.ts";
+
+function configOwners(configs: ReadonlyMap<string, readonly string[]>) {
+	const owners = new Map<string, string[]>();
+	for (const config of configs.keys()) owners.set(config, [config]);
+	if (configs.has(RELEASE_INTEGRATION_CONFIG))
+		owners.set(RELEASE_INTEGRATION_TEST_LIST, [RELEASE_INTEGRATION_CONFIG]);
+	return owners;
+}
 
 function ownConfigs(dir: string): ReadonlyMap<string, readonly string[]> {
 	const list = join(dir, RELEASE_INTEGRATION_TEST_LIST);
-	if (!existsSync(join(dir, RELEASE_INTEGRATION_CONFIG)) || !existsSync(list))
-		return new Map();
-	return new Map([
-		[
+	const configs = new Map<string, readonly string[]>();
+	if (existsSync(join(dir, RELEASE_INTEGRATION_CONFIG)) && existsSync(list))
+		configs.set(
 			RELEASE_INTEGRATION_CONFIG,
 			[...readFileSync(list, "utf8").matchAll(/"(test\/[^"]+)"/gu)].map(
 				(match) => match[1] ?? "",
 			),
-		],
-	]);
+		);
+	if (
+		existsSync(join(dir, CI_E2E_CONFIG)) &&
+		existsSync(join(dir, "e2e/ci.test.ts"))
+	)
+		configs.set(CI_E2E_CONFIG, ["e2e/ci.test.ts"]);
+	return configs;
 }
 
-function testFiles(): string[] {
-	return [
+const BINARY_SOURCE = /\/src\/bin\/[^/]+\.ts$/u;
+
+function selectionRoots() {
+	const files = [
 		...new Set([
 			...entries(git(["ls-files", "-z"])),
 			...entries(git(["ls-files", "-z", "--others", "--exclude-standard"])),
 		]),
 	].filter(
-		(path) => TEST_FILE.test(path) && !SKIPPED.test(path) && existsSync(path),
+		(path) =>
+			(TEST_FILE.test(path) || BINARY_SOURCE.test(path)) &&
+			!SKIPPED.test(path) &&
+			existsSync(path),
 	);
+	return {
+		tests: files.filter((path) => TEST_FILE.test(path)),
+		binaries: files.filter(
+			(path) => BINARY_SOURCE.test(path) && !TEST_FILE.test(path),
+		),
+	};
+}
+
+export function withBinaryReaders(
+	affected: AffectedTests,
+	binaries: readonly string[],
+	read: (path: string) => string,
+): AffectedTests {
+	return (tests, changes) => {
+		const graph = affected([...tests, ...binaries], changes);
+		const hits = new Set(graph.files);
+		for (const entry of binaries) {
+			const workspace = entry.slice(0, entry.lastIndexOf("/src/bin/") + 1);
+			const reached = hits.delete(entry);
+			if (
+				!reached &&
+				!changes.includes(entry) &&
+				!(
+					graph.opaque.includes(entry) &&
+					changes.some((path) => path.startsWith(workspace))
+				)
+			)
+				continue;
+			const source = entry.slice(workspace.length);
+			const built = source.replace(/^src\//u, "dist/").replace(/\.ts$/u, ".js");
+			for (const test of tests) {
+				if (!test.startsWith(workspace) || hits.has(test)) continue;
+				const text = read(test).replace(/["']\s*,\s*["']/gu, "/");
+				if (text.includes(built) || text.includes(source)) hits.add(test);
+			}
+		}
+		return { files: [...hits], opaque: graph.opaque };
+	};
 }
 
 export function nestedPackages(
@@ -374,7 +424,7 @@ export function selectTests(changes: readonly Change[]): SelectionPlan {
 	const affected = sovraAffected();
 	if (affected === undefined)
 		return { mode: "all", reason: "the sovra import graph is unavailable" };
-	const tests = testFiles();
+	const { tests, binaries } = selectionRoots();
 	const workspaces = selectionWorkspaces();
 	const plan = planTestSelection({
 		changes,
@@ -383,7 +433,9 @@ export function selectTests(changes: readonly Change[]): SelectionPlan {
 		runnerOf: (file) =>
 			existsSync(file) && isNodeTestFile(file) ? "node-test" : "vitest",
 		exists: existsSync,
-		affected,
+		affected: withBinaryReaders(affected, binaries, (path) =>
+			readFileSync(path, "utf8"),
+		),
 		mentioning: mentioning(tests),
 		nestedPackages: nestedPackages(
 			entries(git(["ls-files", "-z", "--", "package.json", "**/package.json"])),
