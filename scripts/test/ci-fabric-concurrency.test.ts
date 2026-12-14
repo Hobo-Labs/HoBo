@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { asList, asObject } from "../ci/attestation.mts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
 import {
 	coldBuildProjects,
 	pricingPushRequired,
@@ -69,7 +69,30 @@ describe("HoBo CI Fabric concurrency", () => {
 			String(evidence?.if),
 			/needs.validate-parts.result == 'success'/u,
 		);
-		const checkout = asObject(asList(evidence?.steps)?.[0]);
+		const steps = asList(evidence?.steps)?.map(asObject) ?? [];
+		const checkout = steps[0];
+		assert.match(String(checkout?.uses), /^actions\/checkout@[0-9a-f]{40}$/u);
+		assert.equal(asObject(checkout?.with)?.ref, undefined);
+		assert.equal(steps[1]?.uses, "./.github/actions/ci-runner-preflight");
+		const preflight = workflowDocument(
+			readFileSync(
+				new URL(
+					"../../.github/actions/ci-runner-preflight/action.yml",
+					import.meta.url,
+				),
+				"utf8",
+			),
+		);
+		const probes = asList(asObject(preflight.runs)?.steps)?.map(asObject) ?? [];
+		assert.ok(
+			probes.length > 0 &&
+				probes.every((step) => step?.uses === undefined && asText(step?.run)),
+		);
+		assert.ok(
+			probes.some((step) =>
+				asText(step?.run)?.includes("install-pinned-sjq.sh"),
+			),
+		);
 		const paths = String(asObject(checkout?.with)?.["sparse-checkout"])
 			.trim()
 			.split("\n");
