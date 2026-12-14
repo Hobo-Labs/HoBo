@@ -47,6 +47,7 @@ export {
 	RoutingMutationAmbiguous,
 	TrafficRoutingBackend,
 } from "./ProgressiveCutover.saga.js";
+export { stationRoutingPort } from "./routing-action.js";
 export {
 	BudgetMigrationProposed,
 	CompleteTrafficCutover,
