@@ -1244,6 +1244,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../internal/economics/calculator
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../internal/core/contracts

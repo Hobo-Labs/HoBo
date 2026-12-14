@@ -50,7 +50,11 @@
 			"types": "./dist/matching/routing/index.d.ts",
 			"default": "./dist/matching/routing/index.js"
 		},
-		"./package.json": "./package.json"
+		"./package.json": "./package.json",
+		"./calculator": {
+			"types": "./dist/calculator/index.d.ts",
+			"default": "./dist/calculator/index.js"
+		}
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
@@ -62,6 +66,7 @@
 		"@hobo/contracts": "workspace:*",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
+		"@hobo/economics-calculator": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/policy": "workspace:*",
