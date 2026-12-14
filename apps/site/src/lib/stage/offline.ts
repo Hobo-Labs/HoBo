@@ -1,4 +1,3 @@
-import { href } from "../url";
 import { $, all } from "./scene";
 
 async function read(path: string) {
@@ -18,7 +17,11 @@ async function embed(path: string) {
 }
 
 async function saveOffline() {
-	const html = await (await read(href("/"))).text();
+	const home = new URL(
+		import.meta.env.BASE_URL.replace(/\/?$/u, "/"),
+		location.origin,
+	);
+	const html = await (await read(home.href)).text();
 	const page = new DOMParser().parseFromString(html, "text/html");
 	for (const el of page.querySelectorAll("[data-offline],link[rel=preload]"))
 		el.remove();
@@ -52,7 +55,7 @@ async function saveOffline() {
 	const license = page.createElement("template");
 	license.id = "chewy-license";
 	license.content.textContent = await (
-		await read(href("/fonts/chewy-LICENSE.txt"))
+		await read(new URL("fonts/chewy-LICENSE.txt", home).href)
 	).text();
 	page.body.append(license);
 	const file = new Blob(["<!doctype html>", page.documentElement.outerHTML], {
