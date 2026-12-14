@@ -494,3 +494,15 @@ length is below the exact integer limit. The quotient is below 2^32,
 so correctly rounded binary64 division has error below one millionth and
 represents exact integer results exactly. The rank query allows that
 error and checks the selected index against the exact nearest-rank bounds.
+
+### Unit and settlement checks
+
+Units.smt2 uses the factors extracted from the compiled conversion table
+and independent base units for bytes, seconds and tokens. Every registered
+pair must preserve the quantity in base units for arbitrary input. Each
+factor has a failing control. The emitted settlement expressions conserve
+the available and billed amounts and clamp the current amount due. The
+allocation checks bind the search guard, branch direction, common scale
+and consumed prefix to the reservation and bigint laws. Number projection
+assumes correctly rounded, monotone decimal serialization of finite
+nonnegative binary64 values.
