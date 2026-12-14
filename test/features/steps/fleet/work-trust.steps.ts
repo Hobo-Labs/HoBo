@@ -17,13 +17,12 @@ import {
 	Role,
 	requiredSandbox,
 	SandboxTier,
-	submitJob,
 	TrustClass,
 	type WorkReceipt,
 	watchReceipts,
 } from "../../../../packages/internal/fleet/authority/acceptance/index.js";
 import { offerNamed } from "./claims.steps.js";
-import { device, fleet, world } from "./state.js";
+import { device, fleet, startAndSubmit, world } from "./state.js";
 
 const BOTH = [Role.DISPATCHER, Role.EXECUTOR];
 let receipt: WorkReceipt | undefined;
@@ -66,10 +65,9 @@ When(
 	async (command: string, id: string) => {
 		const w = world();
 		const receipts = watchReceipts(w);
-		await device().agent.start();
 		receipt = await finalReceipt(
 			receipts,
-			await submitJob(w, "alice", id, command.split(" ")),
+			await startAndSubmit("alice", id, command.split(" ")),
 			45_000,
 		);
 		fleet.notes.set("receipt-status", ReceiptStatus[receipt.status] ?? "");

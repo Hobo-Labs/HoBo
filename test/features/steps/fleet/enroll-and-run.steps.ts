@@ -20,7 +20,6 @@ import {
 	SandboxTier,
 	SessionPurpose,
 	sponsoredMemberId,
-	submitJob,
 	TENANT,
 	TokenCreateRequestSchema,
 	TrustClass,
@@ -28,7 +27,7 @@ import {
 	WORKLOAD_TOKEN,
 	watchReceipts,
 } from "../../../../packages/internal/fleet/authority/acceptance/index.js";
-import { device, fleet, startWorld, world } from "./state.js";
+import { device, fleet, startAndSubmit, startWorld, world } from "./state.js";
 
 const BOTH = [Role.DISPATCHER, Role.EXECUTOR];
 
@@ -195,8 +194,7 @@ When(
 	async (command: string, id: string) => {
 		const w = world();
 		const receipts = watchReceipts(w);
-		await device().agent.start();
-		const submitted = await submitJob(w, "dev", id, command.split(" "));
+		const submitted = await startAndSubmit("dev", id, command.split(" "));
 		const receipt = await finalReceipt(receipts, submitted, 45_000);
 		fleet.notes.set(
 			"receipt-status",
