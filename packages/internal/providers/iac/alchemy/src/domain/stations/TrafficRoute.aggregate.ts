@@ -132,6 +132,7 @@ export class ProposeBudgetMigration extends Domain.Command(
 			reason: NonEmptyReason,
 			nowMs: EpochMs,
 			preconditionsMet: Schema.Boolean,
+			expectedIncumbent: Schema.optional(CloudBackendTarget),
 		},
 		events: [BudgetMigrationProposed],
 		rejects: [
@@ -363,6 +364,56 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 	id: TrafficRouteId,
 	state: TrafficRouteState,
 	initial: INITIAL_TRAFFIC_ROUTE_STATE,
+	transitions: {
+		providerOrigin: ({ before, after, command }) => {
+			if (after._tag === "Unregistered" || after.incumbent === null)
+				return true;
+			if (command._tag === "RegisterTrafficIncumbent")
+				return sameTarget(command.incumbent, after.incumbent);
+			if (command._tag === "CompleteTrafficCutover")
+				return (
+					before._tag === "Ramping" &&
+					sameTarget(before.challenger, after.incumbent)
+				);
+			return (
+				before._tag !== "Unregistered" &&
+				before.incumbent !== null &&
+				sameTarget(before.incumbent, after.incumbent)
+			);
+		},
+		loweredBeforeRamp: ({ before, after, command }) =>
+			command._tag !== "RecordTtlLowered" ||
+			(before._tag === "TtlLowering" &&
+				after._tag === "Ramping" &&
+				command.evidence.waitedSeconds >= before.registeredTtlSeconds &&
+				after.ttlSeconds < before.registeredTtlSeconds &&
+				after.targetWeightPercent === 0),
+		increasingTraffic: ({ before, after, command }) =>
+			command._tag !== "RecordRampStep" ||
+			(before._tag === "Ramping" &&
+				after._tag === "Ramping" &&
+				after.targetWeightPercent > before.targetWeightPercent &&
+				after.targetWeightPercent === command.targetWeightPercent),
+		completedRamp: ({ before, after, command }) =>
+			command._tag !== "CompleteTrafficCutover" ||
+			(before._tag === "Ramping" &&
+				before.targetWeightPercent === 100 &&
+				after._tag === "Steady"),
+		rollback: ({ before, after, command }) =>
+			command._tag !== "RollbackTrafficCutover" ||
+			((before._tag === "Ramping" || before._tag === "TtlLowering") &&
+				after._tag === "RolledBack" &&
+				after.ttlSeconds === before.registeredTtlSeconds),
+		migrationBinding: ({ before, command, after }) =>
+			command._tag !== "ProposeBudgetMigration" ||
+			((before._tag === "Steady" || before._tag === "RolledBack") &&
+				after._tag === "TtlLowering" &&
+				command.preconditionsMet &&
+				(!command.expectedIncumbent ||
+					sameTarget(before.incumbent, command.expectedIncumbent)) &&
+				sameTarget(after.challenger, command.to) &&
+				!sameTarget(before.incumbent, command.to)),
+	},
 	keyOf: (command) => command.aggregateId,
 	commands: [
 		RegisterTrafficIncumbent,
@@ -429,7 +480,11 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 							reason: "target-matches-incumbent",
 						});
 					}
-					if (!cmd.preconditionsMet) {
+					if (
+						!cmd.preconditionsMet ||
+						(cmd.expectedIncumbent &&
+							!sameTarget(state.incumbent, cmd.expectedIncumbent))
+					) {
 						return new CutoverPreconditionRefused({
 							reason: "preconditions-failed",
 						});
@@ -484,6 +539,10 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 					reason: "ttl-not-lowered",
 				});
 			}
+			if (cmd.evidence.waitedSeconds < state.registeredTtlSeconds)
+				return new CutoverPreconditionRefused({
+					reason: "ttl-wait-insufficient",
+				});
 			if (cmd.evidence.loweredTtlSeconds >= cmd.evidence.previousTtlSeconds) {
 				return new CutoverPreconditionRefused({
 					reason: "ttl-not-lowered",
