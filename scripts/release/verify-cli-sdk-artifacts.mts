@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import {
 	cp,
+	lstat,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -18,6 +19,7 @@ import {
 } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -182,7 +184,7 @@ export async function verifyCliProvenance(
 		await checkHashes(
 			pkg,
 			{
-				[license === mainLicense ? "LICENSE" : "licenses/" + license + ".txt"]:
+				[license === mainLicense ? "LICENSE" : `licenses/${license}.txt`]:
 					license,
 			},
 			"packed license",
@@ -295,13 +297,7 @@ export function checkDependencyProtocols(manifest: Package): void {
 		}
 }
 
-export async function packOfflineDependency(
-	root: string,
-	packDir: string,
-	cacheDir: string,
-): Promise<Buffer> {
-	const dir = await mkdtemp(join(packDir, "pkg-"));
-	const source = join(dir, "source");
+async function stageOfflineDependency(root: string, source: string) {
 	await cp(root, source, {
 		recursive: true,
 		filter: (file) => {
@@ -315,55 +311,94 @@ export async function packOfflineDependency(
 			);
 		},
 	});
+	if (!(await lstat(join(source, "package.json"))).isFile())
+		throw new Error("Expected a regular package manifest");
 	const manifest = packageSchema.parse(
 		JSON.parse(await readFile(join(source, "package.json"), "utf8")),
 	);
 	delete manifest.scripts;
 	delete manifest.devEngines;
 	await writeFile(join(source, "package.json"), JSON.stringify(manifest));
-	const userConfig = join(dir, "user.npmrc");
-	const globalConfig = join(dir, "global.npmrc");
-	await writeFile(userConfig, "");
-	await writeFile(globalConfig, "");
-	const result = await exec(
-		"npm",
-		[
-			"pack",
-			"--json",
-			"--ignore-scripts",
-			"--userconfig",
-			userConfig,
-			"--globalconfig",
-			globalConfig,
-			"--offline",
-			"--cache",
-			cacheDir,
-			"--pack-destination",
-			dir,
-		],
-		{
-			cwd: source,
-			env: isolatedProcessEnv(),
-			maxBuffer: 4 * 1024 * 1024,
-		},
-	);
-	const packedResult = z
-		.array(z.object({ filename: z.string() }))
-		.length(1)
-		.parse(JSON.parse(result.stdout));
-	const filename = packedResult[0]?.filename;
-	if (!filename || filename !== filename.split("/").at(-1))
-		throw new Error("Invalid package archive name");
-	const bytes = await readFile(join(dir, filename));
-	await rm(dir, { recursive: true, force: true });
-	return bytes;
+	return manifest;
+}
+
+async function packOfflineBatch(
+	roots: string[],
+	packDir: string,
+	cacheDir: string,
+): Promise<Buffer[]> {
+	const dir = await mkdtemp(join(packDir, "pkg-"));
+	try {
+		const sources: string[] = [];
+		const expected: string[] = [];
+		for (const root of roots) {
+			const source = `./source-${sources.length}`;
+			const manifest = await stageOfflineDependency(root, join(dir, source));
+			expected.push(`${manifest.name}@${manifest.version}`);
+			sources.push(source);
+		}
+		const userConfig = join(dir, "user.npmrc");
+		const globalConfig = join(dir, "global.npmrc");
+		await writeFile(userConfig, "");
+		await writeFile(globalConfig, "");
+		const result = await exec(
+			"npm",
+			[
+				"pack",
+				"--json",
+				"--ignore-scripts",
+				"--userconfig",
+				userConfig,
+				"--globalconfig",
+				globalConfig,
+				"--offline",
+				"--cache",
+				cacheDir,
+				"--pack-destination",
+				dir,
+				...sources,
+			],
+			{
+				cwd: dir,
+				env: isolatedProcessEnv(),
+				maxBuffer: roots.length * 4 * 1024 * 1024,
+			},
+		);
+		const entries = z
+			.array(z.object({ id: z.string(), filename: z.string() }))
+			.length(roots.length)
+			.parse(JSON.parse(result.stdout));
+		const files = new Map(entries.map(({ id, filename }) => [id, filename]));
+		if (new Set(files.values()).size !== roots.length)
+			throw new Error("Duplicate package archive");
+		const archives: Buffer[] = [];
+		for (const id of expected) {
+			const filename = files.get(id);
+			if (!filename || !/^[a-zA-Z0-9._+-]+[.]tgz$/u.test(filename))
+				throw new Error("Invalid package archive name");
+			archives.push(await readFile(join(dir, filename)));
+		}
+		return archives;
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+
+export async function packOfflineDependency(
+	root: string,
+	packDir: string,
+	cacheDir: string,
+): Promise<Buffer> {
+	const [archive] = await packOfflineBatch([root], packDir, cacheDir);
+	if (!archive) throw new Error("Missing package archive");
+	return archive;
 }
 
 export async function registry(
 	index: RegistryIndex,
 	packDir: string,
 	cacheDir: string,
-	pack: typeof packOfflineDependency = packOfflineDependency,
+	pack?: typeof packOfflineDependency,
 ): Promise<{ url: string; close: () => Promise<void> }> {
 	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
@@ -380,6 +415,28 @@ export async function registry(
 			else slots += 1;
 		}
 	};
+	let batch: { roots: string[]; result: Promise<Buffer[]> } | undefined;
+	const enqueue = async (root: string) => {
+		if (pack) return withSlot(() => pack(root, packDir, cacheDir));
+		if (!batch || batch.roots.length >= 8) {
+			const roots: string[] = [];
+			const result = delay(5).then(() => {
+				if (batch?.roots === roots) batch = undefined;
+				return withSlot(() => packOfflineBatch(roots, packDir, cacheDir));
+			});
+			batch = { roots, result };
+		}
+		const current = batch;
+		const position = current.roots.push(root) - 1;
+		try {
+			const item = (await current.result)[position];
+			if (!item) throw new Error("Missing package archive");
+			return item;
+		} catch (error) {
+			if (current.roots.length === 1) throw error;
+			return withSlot(() => packOfflineDependency(root, packDir, cacheDir));
+		}
+	};
 	const packed = async (entry: RegistryPackage): Promise<Buffer> => {
 		if (entry.archive !== undefined) return entry.archive;
 		const root = entry.root;
@@ -387,7 +444,7 @@ export async function registry(
 		const key = `${entry.manifest.name}@${entry.manifest.version}`;
 		let work = archives.get(key);
 		if (!work) {
-			work = withSlot(() => pack(root, packDir, cacheDir));
+			work = enqueue(root);
 			archives.set(key, work);
 		}
 		return work;

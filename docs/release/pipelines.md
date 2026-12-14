@@ -48,6 +48,14 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 
 [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
 
+The SDK consumer verifier serves dependencies from a loopback registry.
+It groups up to eight concurrent misses over five milliseconds for each
+offline npm pack, with at most three npm processes. Each staged package
+excludes local configuration, environment files and lifecycle hooks.
+The registry matches archives by package name and version and computes
+SHA-512 integrity from the exact bytes it serves. Failed batches retry
+as individual packages under the same process limit.
+
 The [OCI overlay](../../scripts/release/stage-release-oci-app.mts) installs public tarballs under `@hobo-labs`. Deployed apps retain their granular `@hobo` workspace modules.
 
 `--explain` prints which group changed per image. `--only=` and `--exclude=` filter the result. Use `--all` to select every image for manual dispatch. The release lanes’ path filters cover release, toolchain and root inputs only.
