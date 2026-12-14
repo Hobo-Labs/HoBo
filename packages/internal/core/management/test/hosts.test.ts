@@ -50,6 +50,16 @@ it("reopens the controller without reviving revoked host leases or touching app 
 		const first = host.change(scope, plan, sample, sample);
 		if (!first) throw new Error("Registration failed");
 		expect(host.change(scope, plan, sample, sample)).toEqual(first);
+		expect(host.status(scope)).toMatchObject({
+			automation: "unavailable",
+			lastSeen: undefined,
+		});
+		expect(() => host.heartbeat({ ...scope, host: "another" }, first)).toThrow(
+			/Stale/,
+		);
+		now--;
+		expect(() => host.heartbeat(scope, first)).toThrow(/Stale/);
+		now++;
 		expect(() =>
 			host.change(scope, plan, sample, { ...sample, cpuSlots: 0 }),
 		).toThrow(/changed/);
@@ -69,6 +79,10 @@ it("reopens the controller without reviving revoked host leases or touching app 
 		approval = reconnect.digest;
 		const next = host.change(scope, reconnect, sample, sample);
 		if (!next) throw new Error("Reconnect failed");
+		expect(host.status(scope)).toMatchObject({
+			automation: "unavailable",
+			lastSeen: undefined,
+		});
 		expect(() => host.heartbeat(scope, first)).toThrow(/Stale/);
 		host.heartbeat(scope, next);
 		expect(host.status(scope).automation).toBe("available");

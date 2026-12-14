@@ -74,7 +74,7 @@ with OpenSSL 3 and Z3 installed. This manual drill issues ephemeral credentials
 in memory, binds only to loopback, checks three incorrect identities, a trust
 failure, a controller disconnect, reconnection and revocation. It closes the
 server and in-memory database. The host proof requires a reachable example,
-four unsatisfiable violations and nine distinct mutations with counterexamples.
+six unsatisfiable violations and nine distinct mutations with counterexamples.
 The solver assumes authenticated identity and correct digest comparison.
 The loopback test checks the actual TLS integration separately.
 
@@ -82,8 +82,17 @@ The generated operations CUE parser checks host samples and lease fields.
 Protobuf carries the persisted lease. Replaying an identical approved change
 returns the same generation while a new decision checks the current revision
 under a SQLite write lock. Run `z3 model/host-lease.smt2` for one satisfiable
-witness and four unsatisfiable violations of generation fencing, heartbeat,
+witness and six unsatisfiable violations of generation fencing, heartbeat,
 approval and replay rules over integers. The model assumes trusted identity
 and digest comparison. The database restart test exercises the actual code.
 The Station HTTP Pact is unchanged. Managed remote host support requires a
 verified owner channel and a live removal drill.
+
+Approval creates an enrolled, disconnected session. The agent must prove
+the tenant, host and principal and send a valid heartbeat before automation
+is available. Reconnecting clears any prior heartbeat. The observable
+last-seen value remains absent until contact. A sample before issuance,
+after expiry, or earlier than the previously accepted heartbeat is refused.
+Run `node model/check-host-channel.mts` with the repository SQLite provider
+loaded. It checks the loopback observations and six symbolic obligations
+and requires counterexamples for thirteen weakened guards.

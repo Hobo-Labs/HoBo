@@ -73,7 +73,7 @@ export function assessHost(
 }
 
 type Scope = Readonly<{ tenant: string; host: string; principal: string }>;
-type Identity = Readonly<{ tenant: string; principal: string }>;
+const lifetime = 300_000;
 type Decision = Readonly<{
 	action: "enroll" | "reconnect" | "revoke";
 	revision: number;
@@ -214,6 +214,8 @@ export class HostController {
 	) {
 		const now = this.clock();
 		const current = this.record(scope);
+		if (!Number.isSafeInteger(now) || now < 0)
+			throw new Error("Invalid host clock");
 		if (!["enroll", "reconnect", "revoke"].includes(approval.action))
 			throw new Error("Unknown host change");
 		const review = this.review(scope, approval.action, request, sample);
@@ -260,7 +262,7 @@ export class HostController {
 			host: scope.host,
 			principal: scope.principal,
 			generation: review.revision + 1,
-			expiresMs: now + 300_000,
+			expiresMs: now + lifetime,
 		});
 		this.db
 			.prepare(`INSERT INTO hobo_managed_hosts VALUES(?,?,?,?,?,?)
@@ -269,15 +271,19 @@ export class HostController {
 				...key(scope),
 				toBinary(HostLeaseSchema, create(HostLeaseSchema, lease)),
 				Number(revoke),
-				now,
+				-1,
 				approval.digest,
 			);
 		return revoke ? undefined : lease;
 	}
-	heartbeat(actor: Identity, session: ParsedHostLease) {
+	heartbeat(actor: Scope, session: ParsedHostLease) {
 		const lease = parseHostLease(session);
 		const now = this.clock();
 		if (
+			!Number.isSafeInteger(now) ||
+			now < 0 ||
+			now < lease.expiresMs - lifetime ||
+			actor.host !== lease.host ||
 			actor.tenant !== lease.tenant ||
 			actor.principal !== lease.principal ||
 			now >= lease.expiresMs
@@ -301,6 +307,10 @@ export class HostController {
 		const connected =
 			!!row &&
 			!row.revoked &&
+			Number.isSafeInteger(now) &&
+			Number.isSafeInteger(row.seen) &&
+			row.seen >= 0 &&
+			row.seen >= row.lease.expiresMs - lifetime &&
 			now >= row.seen &&
 			now - row.seen <= 30_000 &&
 			now < row.lease.expiresMs;
@@ -308,7 +318,7 @@ export class HostController {
 			automation: connected ? "available" : "unavailable",
 			workloads: "independent",
 			state: row?.revoked ? "revoked" : row ? "enrolled" : "absent",
-			lastSeen: row?.seen,
+			lastSeen: row && row.seen >= 0 ? row.seen : undefined,
 		} as const;
 	}
 }

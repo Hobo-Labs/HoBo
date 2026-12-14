@@ -83,6 +83,7 @@ try {
 		res.on("finish", () => observations.push(res.statusCode));
 	});
 	const beat = HostController.sendHeartbeat;
+	assert.equal(controller.status(scope).automation, "unavailable");
 	assert.equal(await beat(client, url, first), "accepted");
 	const last = controller.status(scope).lastSeen;
 	clock += 31000;
@@ -99,6 +100,7 @@ try {
 	assert.equal(controller.status(scope).automation, "unavailable");
 	const next = act("reconnect");
 	assert.ok(next);
+	assert.equal(controller.status(scope).automation, "unavailable");
 	assert.equal(await beat(client, url, first), "refused");
 	assert.equal(await beat(client, url, next), "accepted");
 	act("revoke");
@@ -128,12 +130,16 @@ function results(input: string) {
 		.trim()
 		.split(/\s+/u);
 	assert.equal(witness, "sat");
-	assert.equal(checks.length, 4);
+	assert.equal(checks.length, 6);
 	assert(checks.every((outcome) => ["sat", "unsat"].includes(outcome)));
 	return checks;
 }
 assert(results(program).every((r) => r === "unsat"));
 const changes = [
+	["sameHost (<= issued now)", "true (<= issued now)"],
+	["(<= issued now)", "true"],
+	["(>= seen 0)", "true"],
+	["(<= (- now seen) 30000)", "true"],
 	["sameScope (= presented g)", "true (= presented g)"],
 	["(= presented g)", "true"],
 	["(not r)", "true"],
@@ -148,5 +154,5 @@ for (const [guard, mutation] of changes) {
 	assert(results(program.replace(guard, mutation)).includes("sat"), guard);
 }
 console.log(
-	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Four obligations and nine faults checked.",
+	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Six obligations and thirteen faults checked.",
 );
