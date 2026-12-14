@@ -33,7 +33,7 @@ function grant(assets, grants, at) {
     }
 }
 function deficits(needed, assets) {
-    return Array.from(needed, ([id, n]) => fmt($deficit)).join(",");
+    return Array.from(needed, ([id, n]) => fmt($deficit)).join($separator);
 }
 function merge(left, right) {
     const sum = new Map(left);
@@ -448,6 +448,10 @@ strictEqual(inactive, "!active(step, at)");
 strictEqual(captured("leftEstimated"), 'a.status === "estimated"');
 strictEqual(captured("rightEstimated"), 'b.status === "estimated"');
 strictEqual(captured("tie"), "a.id < b.id ? -1 : a.id > b.id ? 1 : 0");
+const separator = holes.get("$separator");
+ok(separator && ts.isStringLiteral(separator));
+strictEqual(separator.text.length, 1);
+holes.delete("$separator");
 const stage = captured("upcoming");
 strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
 const scale = captured("scale");
@@ -566,4 +570,15 @@ for (const [before, after] of [
 	);
 console.log(
 	"Invoice prefix, funding handoff and ordered adjustment fold proved",
+);
+function keys(code: number) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input: read("DeficitKeys.smt2").replace("@separator", String(code)),
+		encoding: "utf8",
+	}).trim();
+}
+strictEqual(keys(separator.text.charCodeAt(0)), "sat\nunsat\nunsat");
+for (const code of [46, 48, 57]) strictEqual(keys(code), "sat\nsat\nunsat");
+console.log(
+	"Deficit vector key equality reflects component equality for arbitrary asset counts",
 );
