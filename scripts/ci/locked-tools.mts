@@ -1,9 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 
-const tools = ["@biomejs/biome", "@oxlint/plugins", "oxlint"];
+const projects = {
+	lint: ["@biomejs/biome", "@oxlint/plugins", "oxlint"],
+	examples: ["oxc-transform"],
+};
 
-export function lintProject(source: string) {
+export function toolProject(source: string, name: keyof typeof projects) {
+	const tools = projects[name];
 	const lock = parseLockfile(source);
 	const root = new Map(lock.importers.get(".")?.deps);
 	const devDependencies: Record<string, string> = {};
@@ -33,8 +37,12 @@ export function lintProject(source: string) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-	const project = lintProject(readFileSync("pnpm-lock.yaml", "utf8"));
-	mkdirSync(".tmp/lint-tools", { recursive: true });
-	writeFileSync(".tmp/lint-tools/package.json", project.manifest);
-	writeFileSync(".tmp/lint-tools/pnpm-lock.yaml", project.lockfile);
+	const name = process.argv[2];
+	if (name !== "lint" && name !== "examples")
+		throw new Error("Specify lint or examples");
+	const project = toolProject(readFileSync("pnpm-lock.yaml", "utf8"), name);
+	const dir = `.tmp/${name}-tools`;
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(`${dir}/package.json`, project.manifest);
+	writeFileSync(`${dir}/pnpm-lock.yaml`, project.lockfile);
 }

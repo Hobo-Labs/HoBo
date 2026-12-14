@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { publishSeed, seedFiles } from "../ci/lint-cache-seed.mts";
-import { lintProject } from "../ci/lint-tools.mts";
+import { toolProject } from "../ci/locked-tools.mts";
 import {
 	type LintEngine,
 	runEngine,
@@ -48,7 +48,20 @@ it("limits cache publishing credentials to trusted main pushes", () => {
 it("selects only locked root lint tools and retains the exact registry records", () => {
 	const source = readFileSync("pnpm-lock.yaml", "utf8");
 	const root = parseLockfile(source);
-	const { manifest, lockfile } = lintProject(source);
+	const { manifest, lockfile } = toolProject(source, "lint");
+	const fixture = toolProject(source, "examples");
+	const fixtureLock = parseLockfile(fixture.lockfile);
+	const expectedLoader = new Map(root.importers.get(".")?.deps).get(
+		"oxc-transform",
+	);
+	assert.deepEqual(fixtureLock.importers.get(".")?.deps, [
+		["oxc-transform", expectedLoader],
+	]);
+	assert.deepEqual(JSON.parse(fixture.manifest).devDependencies, {
+		"oxc-transform": expectedLoader,
+	});
+	assert.deepEqual(fixtureLock.packages, root.packages);
+	assert.deepEqual(fixtureLock.snapshots, root.snapshots);
 	const seed = parseLockfile(lockfile);
 	const versions = new Map(root.importers.get(".")?.deps);
 	const names = ["@biomejs/biome", "@oxlint/plugins", "oxlint"];
@@ -61,7 +74,7 @@ it("selects only locked root lint tools and retains the exact registry records",
 	assert.deepEqual(seed.packages, root.packages);
 	assert.deepEqual(seed.snapshots, root.snapshots);
 	assert.throws(
-		() => lintProject(source.replace("      oxlint:", "      absent:")),
+		() => toolProject(source.replace("      oxlint:", "      absent:"), "lint"),
 		/oxlint/u,
 	);
 });

@@ -31,11 +31,22 @@ For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
 digest in `scripts/checks/lint-actions.ts`. For action pin updates, keep the acceptance
 workflow and its installable `hobo-ci-smoke.yml` template in sync.
-Run `pnpm actions:lint` to check both the recipes and their pins.
+Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
+after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
+to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
+
+Workflow tests that exercise one recipe use `lintActionsRepository` on a
+temporary workflow directory. The full `actions:lint` command also checks
+generated paths from the repository root.
+
+The scheduled and manual Examples E2E workflow simulates the fixture with
+the TypeScript loader and its platform binding. It uses the root lockfile
+through `scripts/ci/locked-tools.mts` and skips publishing a pnpm store.
+Run the workflow manually to verify the contract, assertion and cleanup.
 
 On main pushes, the hosted lint publisher selects Biome, Oxlint and its
 plugin API from the root lockfile. The temporary project in `.tmp/lint-tools`
