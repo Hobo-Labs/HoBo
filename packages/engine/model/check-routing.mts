@@ -1,0 +1,154 @@
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+	type RoutingObservation,
+	routingActor,
+} from "../dist/matching/routing/index.js";
+
+const input: RoutingObservation = JSON.parse(
+	readFileSync(
+		new URL("../contracts/pacts/routing.pact.json", import.meta.url),
+		"utf8",
+	),
+).interactions[0].request.body;
+const modes = [
+	"optimal",
+	"infeasible",
+	"partial",
+	"unknown",
+	"stale",
+	"unfenced",
+	"wrongCurrency",
+	"wrongTime",
+	"underpriced",
+] as const;
+const deliveries = [
+	"applied",
+	"submitted",
+	"refused",
+	"mismatch",
+	"wrongRevision",
+	"timeout",
+] as const;
+let count = 0;
+for (const mode of modes)
+	for (const before of [99, 100, 119, 120])
+		for (const after of [99, 100, 119, 120])
+			for (const accepted of [false, true])
+				for (const delivery of deliveries) {
+					const signal = structuredClone(input);
+					const n = signal.network;
+					switch (mode) {
+						case "infeasible":
+							n.budgetMicros = "1";
+							signal.pricing.budget = "0.000001";
+							break;
+						case "partial":
+							n.limit = 1;
+							break;
+						case "unknown":
+							n.limit = 1;
+							n.resources[0].healthy = false;
+							break;
+						case "stale":
+							n.resources[0].observedAt = 0;
+							break;
+						case "unfenced": {
+							const d = n.demands[0];
+							d.writer = "store";
+							d.epoch = 2;
+							d.quorum = 1;
+							for (const p of d.paths) {
+								p.voters = ["east"];
+								p.epoch = 3;
+								p.lagMs = 0;
+								p.fenced = true;
+							}
+							break;
+						}
+						case "wrongCurrency":
+							for (const o of signal.pricing.offers) o.currency = "EUR";
+							break;
+						case "wrongTime":
+							signal.pricing.at++;
+							break;
+						case "underpriced":
+							signal.pricing.offers.pop();
+							break;
+					}
+					let clock = before;
+					const trace: string[] = [];
+					let evidence = "";
+					const actor = routingActor("a", "USD", {
+						now: () => clock,
+						journal: (key) => async (m) => {
+							strictEqual(key, "a");
+							strictEqual(m.revision, 1);
+							if (m.kind === "settle") {
+								strictEqual(m.evidence, evidence);
+								trace.push(m.success ? "success" : "failure");
+							} else {
+								trace.push(m.kind);
+								if (!accepted) throw new Error("rejected");
+								if (m.kind === "reserve") {
+									evidence = m.evidence;
+									clock = after;
+								}
+							}
+						},
+						apply: async (a) => {
+							trace.push("apply");
+							strictEqual(a.evidence, evidence);
+							ok(evidence.length);
+							strictEqual(a.plan.expectedMicros, "30");
+							if (delivery === "timeout") throw new Error("ambiguous");
+							return {
+								revision: delivery === "wrongRevision" ? 0 : 1,
+								evidence: delivery === "mismatch" ? "other" : a.evidence,
+								outcome:
+									delivery === "submitted"
+										? "submitted"
+										: delivery === "refused"
+											? "refused"
+											: "applied",
+							};
+						},
+					});
+					const result = await actor.receive(signal).then(
+						(r) => r.status,
+						() => "error",
+					);
+					const invalid =
+						mode === "wrongCurrency" ||
+						mode === "wrongTime" ||
+						mode === "underpriced";
+					const permitted = mode === "optimal" && before >= 100 && before < 120;
+					const sent = permitted && accepted && after >= before && after < 120;
+					const expected: string[] = [];
+					if (!invalid) expected.push(permitted ? "reserve" : "hold");
+					if (sent) expected.push("apply");
+					if (accepted && permitted && !sent) expected.push("failure");
+					if (sent && delivery === "applied") expected.push("success");
+					if (sent && delivery === "refused") expected.push("failure");
+					deepStrictEqual(
+						trace,
+						expected,
+						JSON.stringify({ mode, before, after, accepted, delivery }),
+					);
+					const expectedStatus =
+						invalid || !accepted
+							? "error"
+							: !sent
+								? "held"
+								: delivery === "submitted"
+									? "pending"
+									: delivery === "refused" || delivery === "applied"
+										? delivery
+										: "error";
+					strictEqual(result, expectedStatus);
+					count++;
+				}
+console.log(
+	count,
+	"abstract routing signal traces checked against the compiled actor",
+);
