@@ -35,6 +35,11 @@ Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
+The GitHub Actions provider shares the file partitioner used by the CLI.
+Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
+when its slow files change. The full suite weight comes from job 151403363836.
+Each slice uses the provider's normal isolated and shared projects.
+
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.

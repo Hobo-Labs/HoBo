@@ -22,7 +22,7 @@
 	"packages/internal/providers/iac/alchemy-rivet": 281,
 	"tools/rivet-composition": 104,
 	"packages/internal/providers/runtime/rivet": 191,
-	"packages/internal/providers/ci/gh-actions": 51,
+	"packages/internal/providers/ci/gh-actions": 160,
 	"tools/schema-tools": 40,
 	"apps/relay": 48,
 	"packages/internal/providers/ci/ado": 21,
