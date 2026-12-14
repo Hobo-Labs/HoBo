@@ -1309,6 +1309,11 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(contract).not.toContain("release-freight-realize.test.ts");
 		expect(workflow).not.toMatch(/\n {2}release-realize:\n/u);
 		const realize = laneScript("release-realize");
+		before(
+			realize,
+			"build-workspace.mts --filter @hobo/cli --verify-generated",
+			"release-freight-realize.test.ts",
+		);
 		before(realize, "--filter=@hobo/cli...", "release-freight-realize.test.ts");
 		expect(realize).toContain("HOBO_RELEASE_REALIZE_REQUIRED=1 ");
 		const entry = lane("release-realize");

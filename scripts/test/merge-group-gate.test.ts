@@ -1091,7 +1091,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 				stub(
 					directory,
 					"node",
-					`cat >/dev/null\nprintf '%b' ${JSON.stringify(lanesOut)}`,
+					`if [[ "$*" == *--build-concurrency ]]; then echo 3; exit; fi\ncat >/dev/null\nprintf '%b' ${JSON.stringify(lanesOut)}`,
 				);
 				stub(directory, "pnpm", `echo "pnpm $*" >> ${JSON.stringify(calls)}`);
 				const child = spawnSync("bash", [script], {
@@ -1112,7 +1112,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			assert.equal(built.status, 0);
 			assert.match(
 				built.calls,
-				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/internal\/core\/a --filter=\.\/packages\/internal\/data\/b --continue=never /mu,
+				/^pnpm exec turbo run build typecheck --filter=\.\/packages\/internal\/core\/a --filter=\.\/packages\/internal\/data\/b --continue=never --concurrency=3$/mu,
 			);
 			const inert = run(base, "");
 			assert.deepEqual(inert, { status: 0, calls: "" });

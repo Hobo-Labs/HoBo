@@ -261,6 +261,9 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"Pack the built hobo CLI (digest + revision)",
 		);
 		assert.match(build.run, /turbo run build --filter=@hobo\/cli\.\.\./u);
+		assert.ok(
+			build.run.includes("scripts/ci/dependent-tests.mts --build-concurrency"),
+		);
 		assert.equal(
 			suite.run,
 			"pnpm --filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts --project release-candidate",

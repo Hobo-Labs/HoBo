@@ -390,7 +390,11 @@ AWS Yard declares the contract harness as a development dependency so component 
 The AWS and Cloudflare lanes finish their builds before starting tests. They
 use the workspace build limit (one task per available CPU, reserving 768 MiB
 and budgeting 1 GiB per task) or an explicit `HOBO_TURBO_BUILD_CONCURRENCY`.
-The test worker limit still applies when Vitest starts.
+The test worker limit still applies when Vitest starts. Merge-group smoke
+and CLI release builds use that same build budget. The offline realize proof
+and candidate integration tests use the workspace compiler with generated-code
+verification when the planner requests a cold batch build. The release workflow
+always uses Turbo for the CLI it packs.
 
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
