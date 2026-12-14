@@ -972,3 +972,11 @@ preservation from a schema-checked command or the prior state. With no names
 in the initial state, ProviderOrigin.smt2 lifts these equalities to any
 unary predicate, including the existing trim check. Dropping either origin
 premise must yield a counterexample. Run the migration proof with Z3 on PATH.
+
+The signal checker also binds the emitted in-process journal, initial
+state, stamp schemas, decisions and event reducers to the engine journal
+proof. JournalAdmission.smt2 checks both acceptance and refusal, including
+evidence equality on settlement, before running unbounded history induction
+with the emitted guards. The TLA+ exploration checks the finite instance
+separately. These results require ordered, durable per-key event storage
+and a client that delivers the command to the intended aggregate.
