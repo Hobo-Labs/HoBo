@@ -42,12 +42,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   new computed imports and other entry points keep the conservative fallback.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
-  in that checkout. The planner alone checks queue evidence. When a checkpoint
-  covers the impact gate or any complete lane, the planner runs the remaining
-  checks locally so that workers do not repeat that work. If a checkpoint
-  covers nothing, the full plan uses the same scheduling as a missing checkpoint.
-  Each worker installs for its assigned checks without consulting the checkpoint
-  again. For four or eight workspace shards distributed across RelayRunner
+  in that checkout. Only the planner looks up queue evidence. When the work left
+  after verification is still broad, it distributes the original plan. Each
+  worker installs for its full assignment, then independently verifies partial
+  evidence against its own runtime and the whole plan before taking credit.
+  A worker without matching evidence executes its full assignment. A focused
+  remainder stays local. On a same-repository PR the evidence relay runs
+  alongside the workers. The read-only collector waits for every group to
+  succeed before downloading and checking receipts. Its sparse checkout includes
+  the mise lock sidecars and the CI provider source used to size job memory.
+  For four or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
   independent groups. On these broad runs the pricing checks share an existing
@@ -74,7 +78,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
   preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install.
+  requirements retain the full workspace install. The registered MCP launcher
+  compares the installed lockfile to the repository lockfile, so its cold-start
+  test needs a complete install. The pricing integration build prepares the
+  SQLite test providers before running conformance without Turbo prerequisites.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
@@ -463,3 +470,7 @@ The retry runs the same validation steps on the same commit. A failed check,
 cancelled job, or missing job record fails the gate unless validation succeeded.
 `scripts/test/pr-batch-route.test.ts` pins the gate wiring for the retry and
 `scripts/test/workflow-job-timeouts.test.ts` pins its shared timeout.
+
+The dependency image recipe digest includes repository paths. When moving the
+recipe, verify that the payload, install flags and bucket assignments are
+unchanged before refreshing only the digest in `scripts/lib/deps-key.mts`.

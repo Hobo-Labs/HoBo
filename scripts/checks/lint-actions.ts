@@ -973,7 +973,15 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const permissions = asObject(job.permissions);
 			const dependencies = isFabricReporter(file, targetId)
 				? []
-				: needsList(target?.needs).filter((need) => need !== id);
+				: needsList(target?.needs).filter(
+						(need) =>
+							need !== id &&
+							!(
+								file === "hobo-ci.yml" &&
+								targetId === "validation-evidence" &&
+								need === "validate-parts"
+							),
+					);
 			if (
 				target === undefined ||
 				!RELAY_USES.test(asText(job.uses) ?? "") ||

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { asObject } from "../ci/attestation.mts";
+import { asList, asObject } from "../ci/attestation.mts";
 import {
 	coldBuildProjects,
 	pricingPushRequired,
@@ -50,6 +50,34 @@ describe("HoBo CI Fabric concurrency", () => {
 			asObject(asObject(jobs["relay-validate"])?.with)?.cpus,
 			undefined,
 		);
+		const route = asObject(jobs["relay-validation-evidence"]);
+		const evidence = asObject(jobs["validation-evidence"]);
+		assert.deepEqual(route?.needs, ["validate"]);
+		assert.deepEqual(evidence?.needs, [
+			"relay-validation-evidence",
+			"validate",
+			"validate-parts",
+		]);
+		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
+		assert.match(
+			String(evidence?.if),
+			/needs.validate-parts.result == 'success'/u,
+		);
+		const checkout = asObject(asList(evidence?.steps)?.[0]);
+		const paths = String(asObject(checkout?.with)?.["sparse-checkout"])
+			.trim()
+			.split("\n");
+		for (const path of [
+			".mise/locks",
+			".github/actions",
+			"scripts",
+			"packages/internal/providers/ci/gh-actions",
+		])
+			assert.ok(paths.includes(path), path);
+		assert.deepEqual(evidence?.permissions, {
+			contents: "read",
+			actions: "read",
+		});
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
 		for (const [id, job] of Object.entries(jobs)) {

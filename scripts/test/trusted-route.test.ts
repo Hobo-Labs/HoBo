@@ -171,10 +171,21 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		"PROVEN_PR_TREE",
 		"PROVEN_LANE_CHECKPOINT",
 	]) {
-		const value = asObject(check?.env)?.[key];
+		const value = asText(asObject(steps[install]?.env)?.[key]);
 		assert.ok(value);
-		for (const idx of [install, layer])
-			assert.equal(asObject(steps[idx]?.env)?.[key], value);
+		assert.equal(asObject(steps[layer]?.env)?.[key], value);
+		const output = new Map([
+			["PROVEN_PR_BASE", "proven-base"],
+			["PROVEN_PR_TREE", "proven-tree"],
+			["PROVEN_LANE_CHECKPOINT", "partial-checkpoint"],
+		]).get(key);
+		assert.ok(!value.includes("needs.validate.outputs"));
+		assert.equal(
+			asObject(check?.env)?.[key],
+			output
+				? value.replace("|| ''", `|| needs.validate.outputs.${output} || ''`)
+				: value,
+		);
 	}
 	const command = readFileSync("scripts/ci/workflow.mts", "utf8");
 	assert.match(

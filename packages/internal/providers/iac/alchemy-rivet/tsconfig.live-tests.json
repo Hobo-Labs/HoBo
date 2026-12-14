@@ -8,6 +8,8 @@
 		]
 	},
 	"include": [
+		"test/rivet-bindle-kv-live.mts",
+		"test/rivet-bindle-bucket-live.mts",
 		"test/rivet-http-kv-live.mts",
 		"test/rivet-http-kv-live.test.ts",
 		"test/rivet-http-kv-sqlite.test.ts",
