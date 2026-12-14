@@ -394,7 +394,9 @@ The test worker limit still applies when Vitest starts. Merge-group smoke
 and CLI release builds use that same build budget. The offline realize proof
 and candidate integration tests use the workspace compiler with generated-code
 verification when the planner requests a cold batch build. The CLI release uses
-Turbo's build graph for both compilation and packaging.
+Turbo's build graph for both compilation and packaging. If the runner's
+dependency layer misses, this job installs the root tools and the CLI dependency
+closure from the frozen lockfile. Other release jobs keep the full fallback.
 On a cold build it runs external packages with their declared compilers and
 batches the workspace projects through TSRS with generated-code verification.
 When internal build results are available Turbo restores them and rebuilds misses.

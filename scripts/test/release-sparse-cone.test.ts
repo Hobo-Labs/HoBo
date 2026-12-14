@@ -390,7 +390,17 @@ describe("release-hobo affected image job", () => {
 				/- uses: \$\/\.github\/actions\/deps-layer\n(?: {8}if: [^\n]+\n(?: {10}[^\n]+\n)*)? {8}with:\n {10}mode: release\n/u,
 			);
 			expect(block).not.toContain(ROOT_PNPM_INSTALL);
+			expect(block.includes('release-workspace: "@hobo/cli"')).toBe(
+				job === "release-hobo-cli",
+			);
 		}
+		const action = readFileSync(
+			join(root, ".github/actions/deps-layer/action.yml"),
+			"utf8",
+		);
+		expect(action).toContain(
+			'pnpm --filter . --filter "${RELEASE_WORKSPACE}..." install --frozen-lockfile',
+		);
 	});
 
 	it("builds independent images serially in live rehearsal and serializes cli and mcp", () => {

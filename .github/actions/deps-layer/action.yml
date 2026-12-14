@@ -9,6 +9,10 @@ inputs:
     description: lane or release
     required: false
     default: lane
+  release-workspace:
+    description: On a release layer miss, install the root tools and this workspace with its dependencies
+    required: false
+    default: ""
   pnpm-store:
     description: Restore the shared pnpm store first
     required: false
@@ -37,11 +41,15 @@ runs:
     - name: Link deps layer or install
       if: inputs.mode == 'release'
       shell: bash
+      env:
+        RELEASE_WORKSPACE: ${{ inputs.release-workspace }}
       run: |
         set -euo pipefail
         if node --experimental-strip-types scripts/ci/deps-layer.mts link \
           && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
           echo "reusing the runner's deps layer; skip pnpm install"
+        elif [[ -n "$RELEASE_WORKSPACE" ]]; then
+          pnpm --filter . --filter "${RELEASE_WORKSPACE}..." install --frozen-lockfile --config.confirmModulesPurge=false
         else
           pnpm install --frozen-lockfile --config.confirmModulesPurge=false
         fi
