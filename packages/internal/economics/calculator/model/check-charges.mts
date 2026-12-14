@@ -1,3 +1,4 @@
+import "./check-units.mts";
 import "./check-wallet.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -36,6 +37,7 @@ const registered = new Set([
 	"Wallet",
 	"Atomic",
 	"PolicyPrefix",
+	"Units",
 ]);
 for (const [name, term, mutation] of [
 	[
