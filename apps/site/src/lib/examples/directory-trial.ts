@@ -51,11 +51,14 @@ export function connectTrial() {
 		if (button) button.textContent = label;
 	}
 	const sync = () => {
-		const current = trialAvailable(app, Date.now());
+		const pinned =
+			!location.search || location.search === `?ref=${app.revision}`;
+		const current = pinned && trialAvailable(app, Date.now());
 		if (!current) {
 			stop();
-			message.textContent =
-				"This trial needs a new check. You can still review the instructions.";
+			message.textContent = !pinned
+				? "That revision doesn’t match this app. Return to the directory to review its current version."
+				: "This trial needs a new check. You can still review the instructions.";
 		}
 		button.disabled = !current;
 		button.ariaDisabled = String(loading || !current);
