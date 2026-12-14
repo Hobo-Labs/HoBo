@@ -8,7 +8,12 @@ import {
 	mainGateScope,
 } from "./affected-lanes.mts";
 import { loadLanes, type Plan } from "./ci-lanes.mts";
-import { planDependentTests, planUnits, readRepo } from "./dependent-tests.mts";
+import {
+	planDependentTests,
+	planUnits,
+	readRepo,
+	type TestPlan,
+} from "./dependent-tests.mts";
 import { remainingLanes } from "./workflow.mts";
 
 const ROOT_CHECKS = new Set([
@@ -30,6 +35,17 @@ const ROOT_CHECKS = new Set([
 	"source:guard",
 	"standards:check",
 ]);
+
+export function needsWorkspaceLockfile(plan: TestPlan): boolean {
+	if (plan.mode === "all") return true;
+	const cli = "apps/cli";
+	return (
+		plan.full.includes(cli) ||
+		(plan.subsets.get(cli)?.includes("test/mcp-cold-start.test.ts") ??
+			plan.vitestShards?.has(cli) ??
+			false)
+	);
+}
 
 export function verificationInstallDirs(
 	plan: Pick<Plan, "planned">,
@@ -106,7 +122,7 @@ export function verificationInstallDirs(
 					)
 						return undefined;
 					const tests = planDependentTests(files, repo, readRoot);
-					if (tests.mode === "all") return undefined;
+					if (needsWorkspaceLockfile(tests)) return undefined;
 					units.push(...planUnits(tests, repo.workspaces));
 				}
 				for (const dir of units) {
