@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { Given, Then, When } from "@cucumber/cucumber";
 import {
 	enrollDevice,
@@ -10,7 +11,13 @@ import {
 	type WorkReceipt,
 	watchReceipts,
 } from "../../../../packages/fleet/authority/acceptance/index.js";
-import { device, fleet, world } from "./state.js";
+import {
+	advanceDeviceIntervals,
+	device,
+	fleet,
+	startAndSubmit,
+	world,
+} from "./state.js";
 
 let run: ReturnType<typeof heldRunner> | undefined;
 let receipts: WorkReceipt[] = [];
@@ -53,8 +60,7 @@ When(
 	"the developer submits the job {string} to {string} and the device starts running it",
 	async (command: string, id: string) => {
 		runner().hold();
-		await device().agent.start();
-		await submitJob(world(), "dev", id, [command]);
+		await startAndSubmit("dev", id, [command]);
 		await until(
 			() => runner().ran.length === 1,
 			45_000,
@@ -93,13 +99,17 @@ Then(
 );
 
 Then("the device has not started {string}", async (command: string) => {
-	await new Promise((resolve) => setTimeout(resolve, 2_000));
+	advanceDeviceIntervals();
+	await setImmediate();
+	assert.equal((await device().keys.readState()).pendingReceipts.length, 1);
+	assert.equal(succeeded().length, 0);
 	assert.deepEqual(runner().ran, [JSON.stringify(["first"])]);
 	assert.ok(!runner().ran.includes(JSON.stringify([command])));
 });
 
 When("the bus comes back", () => {
 	connector().down(false);
+	advanceDeviceIntervals();
 });
 
 Then("the pending receipt is published exactly once", async () => {
@@ -113,7 +123,9 @@ Then("the pending receipt is published exactly once", async () => {
 		10_000,
 		"the queue to drain",
 	);
-	await new Promise((resolve) => setTimeout(resolve, 2_000));
+	advanceDeviceIntervals();
+	await setImmediate();
+	assert.equal((await device().keys.readState()).pendingReceipts.length, 0);
 	const self = await device().keys.open();
 	const first = succeeded().filter(
 		(receipt) => receipt.memberId === self.memberId,

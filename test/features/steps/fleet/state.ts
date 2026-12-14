@@ -1,9 +1,11 @@
+import { mock } from "node:test";
 import { After, Before, setDefaultTimeout } from "@cucumber/cucumber";
 import {
 	createFleetWorld,
 	type Enrolled,
 	type FleetWorld,
 	type Signer,
+	submitJob,
 } from "../../../../packages/fleet/authority/acceptance/index.js";
 
 setDefaultTimeout(60_000);
@@ -45,6 +47,27 @@ export async function startWorld(): Promise<FleetWorld> {
 	return fleet.world;
 }
 
+let deviceIntervalsMocked = false;
+
+export function advanceDeviceIntervals(): void {
+	const beatMs = 10_000;
+	world().clock.advance(beatMs);
+	mock.timers.tick(beatMs);
+}
+
+export async function startAndSubmit(
+	who: "dev" | "alice",
+	id: string,
+	argv: readonly string[],
+) {
+	mock.timers.enable({ apis: ["setInterval"] });
+	deviceIntervalsMocked = true;
+	await device().agent.start();
+	const submitted = await submitJob(world(), who, id, argv);
+	advanceDeviceIntervals();
+	return submitted;
+}
+
 Before({ tags: "@fleet" }, () => {
 	fleet.world = undefined;
 	fleet.device = undefined;
@@ -55,6 +78,13 @@ Before({ tags: "@fleet" }, () => {
 });
 
 After({ tags: "@fleet" }, async () => {
-	await fleet.world?.stop();
-	fleet.world = undefined;
+	try {
+		if (deviceIntervalsMocked) await fleet.device?.agent.stop();
+	} finally {
+		if (deviceIntervalsMocked) mock.timers.reset();
+		deviceIntervalsMocked = false;
+		const active = fleet.world;
+		fleet.world = undefined;
+		await active?.stop();
+	}
 });
