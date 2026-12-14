@@ -572,3 +572,19 @@ iteration consumes one element, and a failed child prevents success.
 Iterating this argument over the finite input tree composes the local
 checks. This assumes ordinary data properties on plain JSON objects,
 standard intrinsic functions and no exception from diagnostic formatting.
+
+### Decimal text
+
+The decimal checker extracts both regular expressions from the emitted
+parser. The language checker translates their restricted syntax into
+finite automata and exhausts the reachable product with an independent
+decimal state machine. Zero, nonzero ASCII digits, minus, point and all
+other characters are the complete alphabet partition for those expressions.
+The comparison includes leading zeros, signed zero, empty fractions and
+arbitrary lengths. Unsupported syntax fails verification. Negative controls
+change the leading digit, fraction and signed-zero rules.
+
+Normalization.smt2 checks the sign multiplier, decimal split and padding
+using the emitted constants, and the successor equation for extending a
+fraction by a digit. Native bigint conversion of digit strings and string
+slicing retain their standard ECMAScript meanings.
