@@ -1,3 +1,7 @@
+import {
+	type PlacementReview,
+	reviewPlacementCosts,
+} from "./placement-review.js";
 /**
  * Estimate versus actual: the comparison nobody in the FinOps cohort makes.
  *
@@ -122,8 +126,15 @@ function total(values: Iterable<number>): number {
 }
 
 export function reconcileCost(
+	input: PlacementReview,
+): ReturnType<typeof reviewPlacementCosts>;
+export function reconcileCost(
 	input: CostReconciliationInput,
-): CostReconciliationReport {
+): CostReconciliationReport;
+export function reconcileCost(
+	input: CostReconciliationInput | PlacementReview,
+): CostReconciliationReport | ReturnType<typeof reviewPlacementCosts> {
+	if ("period" in input) return reviewPlacementCosts(input, reconcileCost);
 	const estimatedBy = sumBy(input.estimated);
 	const actualBy = sumBy(input.actual);
 	const estimatedMinorUnits = total(estimatedBy.values());
