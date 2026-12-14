@@ -119,3 +119,13 @@ Removing a demand or changing it to a writer ends its simulated history.
 Dwell expiry must fit the network timestamp range. Scenario summaries
 require all events. The checker validates percentile ranks by bounding the
 mass strictly below and at or below each answer, with outages ordered last.
+
+Run `node model/quote.mts observation.json USD` after building the calculator
+and routing packages. Use the engine observation shape with network and
+pricing fields. This manual audit requires a complete set of same-currency,
+same-instant offers, one per resource. It invokes the existing calculator
+proof, translates decimal costs to micros independently, compares every
+resource with the actual quote binding, and checks the resulting plan.
+A comparison budget, if supplied, must equal the network ceiling. The
+certificate API in model/certify.mts also accepts an external decision
+for independent auditing. None of these tools load in production.
