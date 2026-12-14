@@ -21,12 +21,10 @@ runs:
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
       shell: bash
       run: pnpm run pins:fetch ts-autocode
-    - uses: $/.github/actions/pnpm-store
-      if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
     - uses: $/.github/actions/deps-layer
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
       with:
-        pnpm-store: "false"
+        cold-self-hosted-cache: "true"
     - name: Restore verified Turbo build results
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
       uses: $/.github/actions/turbo-cache

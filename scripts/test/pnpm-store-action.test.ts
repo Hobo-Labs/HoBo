@@ -80,8 +80,8 @@ describe("pnpm store cache selection", () => {
 
 	it("offers the compact seed only on a cold worker, with the same exact key for save and restore", () => {
 		assert.deepEqual(resolveStore({ COMPACT: "true" }), [
-			"use-cache=false",
 			"compact=true",
+			"use-cache=false",
 		]);
 		assert.deepEqual(
 			resolveStore({ COMPACT: "true", HOBO_CI_PNPM_STORE_DIR: "/mnt/pnpm" }),
@@ -98,6 +98,23 @@ describe("pnpm store cache selection", () => {
 			2,
 		);
 		assert.match(action, /if: steps.small.outputs.cache-hit == 'true'/u);
+	});
+
+	it("keeps the full store available on a compact miss without restoring it twice", () => {
+		assert.deepEqual(
+			resolveStore({ COMPACT: "true", COLD_SELF_HOSTED_CACHE: "true" }),
+			["compact=true", ...cacheOutputs],
+		);
+		assert.match(
+			action,
+			/Restore pnpm store seeded by main\s+if: .*steps\.small\.outputs\.cache-hit != 'true'/u,
+		);
+		const provider = readFileSync(
+			".github/actions/provider-setup/action.yml",
+			"utf8",
+		);
+		assert.ok(!provider.includes("/actions/pnpm-store"));
+		assert.ok(provider.includes('cold-self-hosted-cache: "true"'));
 	});
 
 	it("keeps mounted stores ahead of the optional cache", () => {
