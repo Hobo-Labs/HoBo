@@ -48,7 +48,9 @@ missing. Trials leave saved stations and cloud destinations untouched.
 Open **Explore the code and deployment console** to inspect the station pool,
 source and live preview. The trial and advanced console use the same catalog,
 placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
-after building to exercise the static artifact.
+after building to exercise the static artifact. The check drives both apps by
+keyboard with browser storage blocked, retries a missing WebAssembly download
+and verifies that resetting the list preserves the separate greeting.
 
 ## Working on the site
 
