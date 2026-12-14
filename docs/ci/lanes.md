@@ -189,14 +189,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact
   lockfile, OS and architecture match. Mounted layers must match both the
-  checkout and the payload marker before replacing workspace links. On a cold
-  self-hosted Fabric push to main, a compact miss uses an isolated store for
-  the existing frozen install. A successful install can populate that runner
-  pool's cache with complete small packages. Shared stores remain untouched.
-  The prewarm workflow copies complete packages
-  up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
-  the saved store. A miss or restore failure leaves the frozen install in place.
-  Lockfile pushes to main and manual prewarm runs on main also request a
+  checkout and the payload marker before replacing workspace links.
+  The fleet prewarm requests Linux through the same relay settings as validation
+  on changes to the lockfile or seed implementation. Routing can still choose
+  another provider. An unmounted worker copies complete packages up to 1 MiB
+  from an isolated fetch of the lockfile and its local patches. A repeat
+  manual dispatch on main exercises the saved store. A miss or restore failure
+  leaves the frozen install in place. Prewarm runs on main also request a
   GitHub-hosted runner through RelayRunner. It publishes in the cache used by
   hosted pricing and provider jobs, independently of the fleet worker.
   The pnpm store action's prewarm mode checks the exact compact key on a

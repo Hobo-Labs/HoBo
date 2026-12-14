@@ -3,7 +3,11 @@ name: Runner cache prewarm
 on:
   push:
     branches: [main]
-    paths: [pnpm-lock.yaml]
+    paths:
+      - pnpm-lock.yaml
+      - .github/workflows/runner-cache-prewarm.yml
+      - .github/actions/pnpm-store/action.yml
+      - scripts/ci/prewarm-runner-store.mts
   workflow_dispatch:
 
 permissions:
@@ -13,6 +17,8 @@ jobs:
   relay-pnpm-store:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
 
   pnpm-store:
     name: Prewarm the runner's shared pnpm store

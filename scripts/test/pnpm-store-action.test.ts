@@ -78,30 +78,6 @@ describe("pnpm store cache selection", () => {
 		);
 	});
 
-	it("stages only unmounted Fabric main pushes in an isolated store", () => {
-		const main = {
-			GITHUB_EVENT_NAME: "push",
-			GITHUB_REF: "refs/heads/main",
-			GITHUB_WORKFLOW: "HoBo CI Fabric",
-		};
-		assert.deepEqual(resolveStore(main), [
-			"stage=true",
-			"compact=true",
-			"use-cache=false",
-		]);
-		for (const override of [
-			{ GITHUB_EVENT_NAME: "pull_request" },
-			{ GITHUB_EVENT_NAME: "merge_group" },
-			{ GITHUB_WORKFLOW: "release" },
-			{ GITHUB_REF: "refs/heads/feature" },
-			{ HOBO_CI_PNPM_STORE_DIR: "/mnt/pnpm" },
-			{ HOBO_CI_PNPM_STORE_MOUNTED: "1" },
-			{ npm_config_store_dir: "/custom" },
-			{ CACHE_MODE: "save" },
-			{ RUNNER_ENVIRONMENT: "github-hosted" },
-		])
-			assert.ok(!resolveStore({ ...main, ...override }).includes("stage=true"));
-	});
 	it("offers the compact seed only on a cold worker, with the same exact key for save and restore", () => {
 		assert.deepEqual(resolveStore({ COMPACT: "true" }), [
 			"compact=true",
