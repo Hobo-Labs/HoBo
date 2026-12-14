@@ -31,7 +31,9 @@ For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
 digest in `scripts/checks/lint-actions.ts`. For action pin updates, keep the acceptance
 workflow and its installable `hobo-ci-smoke.yml` template in sync.
-Run `pnpm actions:lint` to check both the recipes and their pins.
+Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
+after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
+to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
 
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
