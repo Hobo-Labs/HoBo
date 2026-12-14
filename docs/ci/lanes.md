@@ -37,6 +37,19 @@ Aim for under three minutes of workspace tests. For a CI/CD path with captured d
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
 
+On main pushes, the hosted lint publisher selects Biome, Oxlint and its
+plugin API from the root lockfile. The temporary project in `.tmp/lint-tools`
+keeps the locked package integrity hashes and dependency snapshots intact.
+A frozen pnpm install puts those tools and their platform binaries in the
+root `node_modules` for the existing lint command and cache fingerprints.
+Fleet runners keep using the mounted layer.
+
+The AWS and Cloudflare checks compare the push base with the first parent
+before applying the PR planner's exception for changes to the root typecheck
+build dependencies in `turbo.json`. Other matching inputs still run the lane.
+Manual dispatches and failed probes run the full lane. So does any push
+whose base cannot be verified as the first parent of the checked-out head.
+
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 

@@ -30,6 +30,7 @@ import {
 	runLanes,
 	shellScope,
 } from "../ci/ci-lanes.mts";
+import { skipProviderPush } from "../ci/provider-push.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -96,6 +97,37 @@ describe("ci-lanes planning", () => {
 				maxBuckets: 16,
 				cpus: 4,
 			}).planned;
+		const read = (_: string, side: string) =>
+			JSON.stringify(side === "base" ? base : head);
+		for (const lane of lanes) {
+			const turbo = ["turbo.json"];
+			assert.equal(
+				skipProviderPush(lane, [...turbo, "docs/ci/lanes.md"], read),
+				ids.includes(lane.id),
+				lane.id,
+			);
+			for (const changed of [
+				null,
+				[],
+				["docs/ci/lanes.md"],
+				[...turbo, "pnpm-lock.yaml"],
+				[...turbo, `.github/workflows/${lane.id}.yml`],
+			]) {
+				assert.equal(skipProviderPush(lane, changed, read), false, lane.id);
+			}
+			assert.equal(
+				skipProviderPush(lane, turbo, () => undefined),
+				false,
+			);
+			assert.equal(
+				skipProviderPush(lane, turbo, (_, side) =>
+					side === "base"
+						? JSON.stringify(base)
+						: JSON.stringify({ ...head, globalEnv: ["X"] }),
+				),
+				false,
+			);
+		}
 		assert.deepEqual(selected(JSON.stringify(head)), ["release-contract"]);
 		for (const result of [
 			selected(undefined),

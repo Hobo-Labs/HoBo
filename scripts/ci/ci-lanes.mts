@@ -511,6 +511,24 @@ export function unrelatedCliInputs(
 	}
 }
 
+export function matchesLaneInputs(
+	lane: Lane,
+	changed: readonly string[],
+	rootTypecheckOnly: boolean,
+): boolean {
+	return changed.some((path) => {
+		if (
+			path === "turbo.json" &&
+			rootTypecheckOnly &&
+			["aws-emulator", "cloudflare-workerd", "cloudflare-container"].includes(
+				lane.id,
+			)
+		)
+			return false;
+		return matchesAny(path, lane.paths ?? []);
+	});
+}
+
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
@@ -543,19 +561,7 @@ export function plan(input: PlanInput): Plan {
 		if (
 			input.changed &&
 			lane.paths &&
-			!input.changed.some((path) => {
-				if (
-					path === "turbo.json" &&
-					rootTypecheckOnly &&
-					[
-						"aws-emulator",
-						"cloudflare-workerd",
-						"cloudflare-container",
-					].includes(lane.id)
-				)
-					return false;
-				return matchesAny(path, lane.paths ?? []);
-			})
+			!matchesLaneInputs(lane, input.changed, rootTypecheckOnly === true)
 		) {
 			skipped.push({
 				id: lane.id,
