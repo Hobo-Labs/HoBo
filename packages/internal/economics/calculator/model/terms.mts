@@ -1,0 +1,156 @@
+import { strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import type { MeterRate, Valuation } from "../dist/index.js";
+
+export function decimal(value: string | number) {
+	const text = String(value);
+	if (!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text))
+		throw new Error("nondecimal proof operand");
+	const magnitude = text.replace(/^-/, "") + (text.includes(".") ? "" : ".0");
+	return text.startsWith("-") ? `(- ${magnitude})` : magnitude;
+}
+export function sum(values: string[]) {
+	return values.length > 0 ? `(+ 0.0 ${values.join(" ")})` : "0.0";
+}
+export function all(...conditions: string[]) {
+	return `(and true ${conditions.join(" ")})`;
+}
+export function any(conditions: string[]) {
+	return `(or false ${conditions.join(" ")})`;
+}
+export function choose(condition: string, yes: string, no = "0.0") {
+	return `(ite ${condition} ${yes} ${no})`;
+}
+export function plus(table: Map<string, string>, key: string, delta: string) {
+	table.set(key, sum([table.get(key) ?? "0.0", delta]));
+}
+export function quantize(
+	value: string,
+	rule: Pick<Valuation, "multiple" | "rounding">,
+) {
+	if (rule.multiple === undefined) return value;
+	const factor = decimal(rule.multiple);
+	const mode = rule.rounding ?? "ceil";
+	return `(* ${factor} (${mode === "half-up" ? "nearest" : mode} (/ ${value} ${factor})))`;
+}
+export function tariff(
+	rate: MeterRate,
+	quantity: string,
+	baseline = decimal(rate.baseline),
+) {
+	const size = decimal(rate.per);
+	function invoice(q: string) {
+		if (rate.mode === "package")
+			return `(* ${decimal(rate.bands[0].price)} (ceil (/ ${q} ${size})))`;
+		return sum(
+			rate.bands.map((band, index) => {
+				const start = decimal(band.from);
+				const next = rate.bands[index + 1];
+				const end = next ? decimal(next.from) : undefined;
+				const covered =
+					rate.mode === "volume"
+						? q
+						: `(- ${end ? `(smaller ${q} ${end})` : q} ${start})`;
+				const active =
+					rate.mode === "volume"
+						? all(`(>= ${q} ${start})`, end ? `(< ${q} ${end})` : "true")
+						: `(> ${covered} 0)`;
+				return choose(
+					active,
+					`(+ ${decimal(band.flat)} (* ${covered} (/ ${decimal(band.price)} ${size})))`,
+				);
+			}),
+		);
+	}
+	return `(- ${invoice(sum([quantity, baseline]))} ${invoice(baseline)})`;
+}
+
+const arithmetic = `
+(set-logic ALL)
+(define-fun smaller ((x Real)(y Real)) Real (ite (< x y) x y))
+(define-fun larger ((x Real)(y Real)) Real (ite (> x y) x y))
+(define-fun floor ((x Real)) Real (to_real (to_int x)))
+(define-fun ceil ((x Real)) Real (- (floor (- x))))
+(define-fun nearest ((x Real)) Real (ite (< x 0) (ceil (- x 0.5)) (floor (+ x 0.5))))
+(define-fun display ((x Real)) Real (/ (nearest (* x 1000000000000000000.0)) 1000000000000000000.0))
+`;
+export function problem() {
+	const lines = [arithmetic];
+	const names = new Map<string, string>();
+	const answers: string[] = [];
+	const labels: string[] = [];
+	let serial = 0;
+	function fresh(sort: string) {
+		const id = `v${serial++}`;
+		lines.push(`(declare-const ${id} ${sort})`);
+		return id;
+	}
+	function term(formula: string, sort = "Real") {
+		const id = fresh(sort);
+		lines.push(`(assert (= ${id} ${formula}))`);
+		return id;
+	}
+	function requireTerm(formula: string) {
+		lines.push(`(assert ${formula})`);
+	}
+	function choice(key: string, low: number, high: number) {
+		const prior = names.get(key);
+		if (prior) return prior;
+		const id = fresh("Int");
+		names.set(key, id);
+		requireTerm(
+			`(and (<= ${low < 0 ? `(- ${-low})` : low} ${id}) (<= ${id} ${high}))`,
+		);
+		return id;
+	}
+	function check(label: string, predicate: string, answer: "sat" | "unsat") {
+		lines.push(`(push)(assert ${predicate})(check-sat)(pop)`);
+		labels.push(label);
+		answers.push(answer);
+	}
+	function prove() {
+		const output = execFileSync(
+			process.env.HOBO_Z3 ?? "z3",
+			["-in", "-T:120"],
+			{ input: lines.join("\n"), encoding: "utf8" },
+		)
+			.trim()
+			.split(/\s+/);
+		for (const [i, expected] of answers.entries())
+			strictEqual(output[i], expected, labels[i]);
+		strictEqual(output.length, answers.length);
+		return answers.length;
+	}
+	return { term, requireTerm, choice, check, prove };
+}
+export type Solver = ReturnType<typeof problem>;
+export function equal(a: string, b: string) {
+	return `(= ${a} ${b})`;
+}
+export function implies(condition: string, result: string) {
+	return `(=> ${condition} ${result})`;
+}
+export function windowAt(
+	w: { starts?: number; expires?: number },
+	time: number,
+) {
+	return time >= (w.starts ?? 0) && time < (w.expires ?? Infinity);
+}
+export function recordMatches(
+	values: Map<string, string>,
+	reported: Record<string, string>,
+	present: Map<string, string> = new Map(),
+) {
+	const keys = new Set([...values.keys(), ...Object.keys(reported)]);
+	return all(
+		...Array.from(keys, (key) => {
+			const exists = present.get(key) ?? String(values.has(key));
+			return Object.hasOwn(reported, key)
+				? all(
+						exists,
+						equal(values.get(key) ?? "0", decimal(reported[key] ?? "")),
+					)
+				: `(not ${exists})`;
+		}),
+	);
+}

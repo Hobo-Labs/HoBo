@@ -1,0 +1,361 @@
+import type {
+	CommercialPlan,
+	CommercialRequest,
+	MarketScenario,
+	Measurement,
+	optimizeCommercialPlan,
+	Predicate,
+	Valuation,
+} from "../dist/index.js";
+import {
+	all,
+	any,
+	choose,
+	decimal,
+	equal,
+	implies,
+	quantize,
+	recordMatches,
+	type Solver,
+	sum,
+	tariff,
+	windowAt,
+} from "./terms.mts";
+
+type Best = Extract<
+	ReturnType<typeof optimizeCommercialPlan>,
+	{ status: "optimal" }
+>["choice"];
+type Outcome = Best["outcomes"][number];
+
+function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
+	const observations = s.frames
+		.filter((f) => f.at <= at && f.at > at - (m.seconds ?? 1))
+		.flatMap((f) => f.samples ?? [])
+		.filter((x) => x.name === m.source);
+	const values = observations.map((x) =>
+		p.term(
+			quantize(`(* ${decimal(x.value)} ${decimal(x.multiplier ?? "1")})`, m),
+		),
+	);
+	switch (m.aggregation) {
+		case "count":
+			return decimal(values.length);
+		case "unique":
+			return decimal(new Set(observations.map((x) => x.key)).size);
+		case "latest":
+			return values.at(-1) ?? decimal("");
+		case "peak":
+			return values.reduce((a, b) => p.term(`(larger ${a} ${b})`), "0.0");
+		case "sum":
+			return p.term(sum(values));
+		case "percentile": {
+			const rank = Math.ceil((values.length * (m.percentileBps ?? 0)) / 10000);
+			return p.term(
+				sum(
+					values.map((v, i) => {
+						const prior = sum(
+							values.map((w, j) =>
+								choose(`(${j < i ? "<=" : "<"} ${w} ${v})`, "1"),
+							),
+						);
+						return choose(equal(prior, decimal(rank - 1)), v);
+					}),
+				),
+			);
+		}
+	}
+}
+
+export function scenario(
+	p: Solver,
+	request: CommercialRequest,
+	plan: CommercialPlan,
+	s: MarketScenario,
+) {
+	let at = 0,
+		cash = "0.0",
+		exposure = "0.0",
+		subtotal = "0.0",
+		index = "0.0";
+	const meters = new Map<string, string>(),
+		paid = new Map<string, string>(),
+		line = new Map<string, string>(),
+		counts = new Map<string, string>(),
+		vars = new Map<string, string>(),
+		defined = new Map<string, string>();
+	const lots: {
+		asset: string;
+		left: string;
+		exists: string;
+		starts?: number;
+		expires?: number;
+	}[] = (plan.balances ?? []).map((g) => ({
+		...g,
+		left: decimal(g.amount),
+		exists: "true",
+	}));
+	const balances = (key: string) =>
+		lots.filter((l) => l.asset === key && windowAt(l, at));
+	const balance = (key: string) => sum(balances(key).map((l) => l.left));
+	const traces: ((o: Outcome) => string)[] = [];
+	function read(ref: string, guard: string): string {
+		if (ref === "at") return decimal(at);
+		if (ref === "total") return cash;
+		if (ref === "subtotal") return subtotal;
+		const [tag, ...rest] = ref.split(":");
+		const key = rest.join(":");
+		if (!rest.length && /^[0-9]/.test(ref)) return decimal(ref);
+		if (key)
+			switch (tag) {
+				case "meter":
+					if (meters.has(key)) return meters.get(key) ?? "0";
+					break;
+				case "balance":
+					return balance(key);
+				case "paid":
+					return paid.get(key) ?? "0.0";
+				case "line":
+					return line.get(key) ?? "0.0";
+				case "count":
+					return counts.get(key) ?? "0.0";
+				case "var":
+					p.requireTerm(implies(guard, defined.get(key) ?? "false"));
+					return vars.get(key) ?? "0.0";
+			}
+		p.requireTerm(`(not ${guard})`);
+		return "0.0";
+	}
+	function matches(tests: Predicate[] = [], guard = "true") {
+		let valid = guard;
+		for (const test of tests) {
+			const op = {
+				lt: "<",
+				le: "<=",
+				eq: "=",
+				ne: "distinct",
+				ge: ">=",
+				gt: ">",
+			}[test.relation];
+			valid = p.term(
+				all(
+					valid,
+					`(${op} ${read(test.left, valid)} ${read(test.right, valid)})`,
+				),
+				"Bool",
+			);
+		}
+		return valid;
+	}
+	function assess(spec: Valuation, guard: string) {
+		const get = (ref: string) => read(ref, guard);
+		let value = get(spec.quantity),
+			delta = "0.0";
+		if (spec.tariff !== undefined) {
+			const rate = plan.tariffs?.find((r) => r.dimension === spec.tariff);
+			if (!rate || rate.adjustments?.length) p.requireTerm(`(not ${guard})`);
+			else {
+				const baseline =
+					spec.baseline === undefined
+						? decimal(rate.baseline)
+						: get(spec.baseline);
+				p.requireTerm(
+					implies(guard, `(and (>= ${value} 0) (>= ${baseline} 0))`),
+				);
+				delta = p.term(tariff(rate, value, baseline));
+				value = delta;
+			}
+		} else if (spec.baseline !== undefined) p.requireTerm(`(not ${guard})`);
+		if (spec.price) value = `(* ${value} ${get(spec.price)})`;
+		if (spec.per) {
+			const per = get(spec.per);
+			p.requireTerm(implies(guard, `(> ${per} 0)`));
+			value = `(display (/ ${value} ${per}))`;
+		}
+		if (spec.deduct) value = `(- ${value} ${get(spec.deduct)})`;
+		if (spec.minimum) value = `(larger ${value} ${get(spec.minimum)})`;
+		if (spec.maximum) value = `(smaller ${value} ${get(spec.maximum)})`;
+		if (spec.minimum && spec.maximum)
+			p.requireTerm(
+				implies(guard, `(<= ${get(spec.minimum)} ${get(spec.maximum)})`),
+			);
+		if (spec.multiple !== undefined)
+			p.requireTerm(implies(guard, `(> ${decimal(spec.multiple)} 0)`));
+		else if (spec.rounding) p.requireTerm(`(not ${guard})`);
+		return { amount: p.term(quantize(value, spec)), delta };
+	}
+	function add(table: Map<string, string>, key: string, value: string) {
+		table.set(key, p.term(sum([table.get(key) ?? "0.0", value])));
+	}
+	const signals: (string | null)[] = [];
+	for (const frame of s.frames) {
+		at = frame.at;
+		line.clear();
+		subtotal = "0.0";
+		signals.push(frame.signal ?? null);
+		for (const m of request.measurements ?? [])
+			meters.set(m.id, measure(p, s, at, m));
+		for (const [j, group] of plan.decisions.entries()) {
+			const key = JSON.stringify([signals, j]);
+			const pick =
+				group.mode === "all"
+					? undefined
+					: p.choice(
+							key,
+							group.mode === "one" ? 0 : -1,
+							group.rules.length - 1,
+						);
+			for (const [k, rule] of group.rules.entries()) {
+				const width = rule.repeat ?? 1;
+				const times =
+					pick && width > 1 ? p.choice(`${key}/${k}`, 1, width) : "1";
+				if (
+					!windowAt(rule, at) ||
+					(rule.cycleSeconds !== undefined &&
+						(at - (rule.starts ?? 0)) % rule.cycleSeconds >=
+							(rule.activeSeconds ?? 0))
+				) {
+					if (pick) p.requireTerm(`(distinct ${pick} ${k})`);
+					continue;
+				}
+				for (let i = 0; i < width; i++) {
+					const eligible = matches(
+						rule.conditions,
+						rule.limit
+							? `(< ${counts.get(rule.id) ?? "0"} ${rule.limit})`
+							: "true",
+					);
+					const run = pick
+						? p.term(all(equal(pick, String(k)), `(> ${times} ${i})`), "Bool")
+						: eligible;
+					if (pick) p.requireTerm(implies(run, eligible));
+					for (const posting of rule.postings ?? []) {
+						const { kind, account, lifetime } = posting;
+						const { amount, delta } = assess(posting.value, run);
+						const source = posting.currency ?? request.currency;
+						const fx = read(posting.exchange ?? "1", run);
+						const monetary = kind === "charge" || kind === "refund";
+						const reverse =
+							kind === "charge"
+								? all(`(< ${delta} 0)`, `(< ${amount} 0)`)
+								: "false";
+						const size = choose(reverse, `(- ${amount})`, amount);
+						const flow = p.term(
+							`(* ${amount} ${fx} ${kind === "refund" ? "(- 1)" : "1"})`,
+						);
+						p.requireTerm(
+							implies(
+								run,
+								all(
+									String(
+										(lifetime === undefined || kind === "credit") &&
+											(monetary || (!posting.currency && !posting.exchange)) &&
+											(source !== request.currency) === !!posting.exchange,
+									),
+									`(> ${fx} 0)`,
+									kind === "set" ? "true" : `(>= ${size} 0)`,
+								),
+							),
+						);
+						const slot = index;
+						traces.push((o) =>
+							implies(
+								run,
+								any(
+									o.entries.flatMap((e, n) =>
+										e.account === account &&
+										e.at === frame.at &&
+										e.rule === rule.id &&
+										e.currency === (monetary ? source : undefined)
+											? [
+													all(
+														equal(slot, String(n)),
+														choose(
+															reverse,
+															String(e.kind === "refund"),
+															String(e.kind === kind),
+														),
+														equal(size, decimal(e.amount)),
+														monetary
+															? equal(flow, decimal(e.converted ?? ""))
+															: String(e.converted === undefined),
+													),
+												]
+											: [],
+									),
+								),
+							),
+						);
+						index = p.term(sum([index, choose(run, "1")]));
+						if (monetary) {
+							const change = p.term(choose(run, flow));
+							cash = p.term(sum([cash, change]));
+							subtotal = p.term(sum([subtotal, change]));
+							add(paid, account, change);
+							add(line, account, change);
+						} else if (kind === "credit") {
+							lots.push({
+								asset: account,
+								left: p.term(choose(run, amount)),
+								exists: run,
+								expires: lifetime ? at + lifetime : Infinity,
+							});
+						} else if (kind === "set") {
+							vars.set(
+								account,
+								p.term(choose(run, amount, vars.get(account) ?? "0.0")),
+							);
+							defined.set(
+								account,
+								p.term(any([defined.get(account) ?? "false", run]), "Bool"),
+							);
+						} else {
+							let due = p.term(choose(run, amount));
+							for (const lot of balances(account).sort(
+								(a, b) => (a.expires ?? Infinity) - (b.expires ?? Infinity),
+							)) {
+								const difference = p.term(`(- ${lot.left} ${due})`);
+								lot.left = p.term(`(larger 0 ${difference})`);
+								due = p.term(`(larger 0 (- ${difference}))`);
+							}
+							p.requireTerm(equal(due, "0"));
+						}
+					}
+					add(counts, rule.id, choose(run, "1"));
+				}
+			}
+		}
+		exposure = p.term(`(larger ${exposure} ${cash})`);
+		p.requireTerm(matches(plan.requirements));
+	}
+	p.requireTerm(matches(plan.closing));
+	const units = read(request.outcome ?? "0", "true");
+	p.requireTerm(`(>= ${units} 0)`);
+	function witness(o: Outcome) {
+		const assets = Array.from(new Set(lots.map((l) => l.asset)));
+		return all(
+			String(
+				o.id === s.id &&
+					o.probabilityBps === s.probabilityBps &&
+					o.currency === request.currency,
+			),
+			equal(cash, decimal(o.cash)),
+			equal(exposure, decimal(o.exposure)),
+			equal(units, decimal(o.units)),
+			equal(index, String(o.entries.length)),
+			recordMatches(vars, o.variables, defined),
+			recordMatches(
+				counts,
+				o.counts,
+				new Map(Array.from(counts, ([k, v]) => [k, `(> ${v} 0)`])),
+			),
+			recordMatches(
+				new Map(assets.map((k) => [k, balance(k)])),
+				o.remaining,
+				new Map(assets.map((k) => [k, any(balances(k).map((l) => l.exists))])),
+			),
+			...traces.map((fn) => fn(o)),
+		);
+	}
+	return { cash, exposure, units, weight: decimal(s.probabilityBps), witness };
+}

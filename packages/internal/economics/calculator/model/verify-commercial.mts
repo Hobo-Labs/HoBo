@@ -1,0 +1,198 @@
+import { ok, strictEqual } from "node:assert/strict";
+import {
+	type CommercialRequest,
+	optimizeCommercialPlan,
+	parseCommercialRequest,
+} from "../dist/index.js";
+import { scenario } from "./scenario.mts";
+import {
+	all,
+	any,
+	choose,
+	decimal,
+	equal,
+	implies,
+	problem,
+	type Solver,
+	sum,
+} from "./terms.mts";
+
+type Optimal = Extract<
+	ReturnType<typeof optimizeCommercialPlan>,
+	{ status: "optimal" }
+>;
+type Distribution = {
+	cash: string;
+	exposure: string;
+	units: string;
+	weight: string;
+}[];
+function scores(p: Solver, r: CommercialRequest, d: Distribution) {
+	const mass = decimal(10000 - (r.confidenceBps ?? 9500));
+	const weighted = (key: "cash" | "units") =>
+		p.term(sum(d.map((o) => `(* ${o[key]} ${o.weight})`)));
+	const expected = weighted("cash"),
+		units = weighted("units");
+	const breach = p.term(
+		sum(
+			d.map((o) =>
+				r.budget === undefined
+					? "0"
+					: choose(`(> ${o.exposure} ${decimal(r.budget)})`, o.weight),
+			),
+		),
+	);
+	const ranked = d.map((o, i) => {
+		const above = p.term(
+			sum(
+				d.map((other, j) =>
+					choose(
+						`(${j < i ? ">=" : ">"} ${other.cash} ${o.cash})`,
+						other.weight,
+					),
+				),
+			),
+		);
+		const share = `(larger 0 (smaller ${o.weight} (- ${mass} ${above})))`;
+		return {
+			loss: `(* ${share} ${o.cash})`,
+			boundary: choose(
+				`(and (<= ${above} ${mass}) (> (+ ${above} ${o.weight}) ${mass}))`,
+				o.cash,
+			),
+		};
+	});
+	const worst = d
+		.map((o) => o.cash)
+		.reduce((a, b) => p.term(`(larger ${a} ${b})`));
+	return {
+		worst,
+		expected,
+		breach,
+		units,
+		mass,
+		tail: p.term(sum(ranked.map((x) => x.loss))),
+		percentile: p.term(sum(ranked.map((x) => x.boundary))),
+		unit: p.term(choose(`(> ${units} 0)`, `(/ ${expected} ${units})`)),
+	};
+}
+type Scores = ReturnType<typeof scores>;
+function covers(a: Scores, b: Scores) {
+	return all(
+		...(["expected", "worst", "breach", "tail", "percentile"] as const).map(
+			(k) => `(<= ${a[k]} ${b[k]})`,
+		),
+		implies(
+			`(> ${b.units} 0)`,
+			`(and (> ${a.units} 0) (<= ${a.unit} ${b.unit}))`,
+		),
+	);
+}
+
+export function verifyCommercial(
+	input: CommercialRequest,
+	report = optimizeCommercialPlan(parseCommercialRequest(input)),
+) {
+	const r = parseCommercialRequest(input);
+	ok(
+		report.status === "optimal" || report.status === "infeasible",
+		"cannot certify an incomplete search",
+	);
+	if (report.status === "optimal") {
+		strictEqual(report.currency, r.currency);
+		strictEqual(report.comparisons.length, r.plans.length);
+		for (const item of [report.choice, ...report.frontier])
+			ok(r.plans.some((plan) => plan.id === item.plan));
+	}
+	let checks = 0;
+	for (const [i, plan] of r.plans.entries()) {
+		const p = problem();
+		const outcomes = r.scenarios.map((s) => scenario(p, r, plan, s));
+		const a = scores(p, r, outcomes);
+		p.requireTerm(`(<= ${a.breach} ${decimal(r.breachBps ?? 0)})`);
+		if (r.objective === "unit") p.requireTerm(`(> ${a.units} 0)`);
+		const best: Optimal["comparisons"][number] | undefined =
+			report.status === "optimal" ? report.comparisons[i] : undefined;
+		if (report.status === "optimal") strictEqual(best?.plan, plan.id);
+		if (!best || "status" in best) p.check("infeasible plan", "true", "unsat");
+		if (report.status === "optimal") {
+			for (const item of [
+				report.choice,
+				...report.frontier,
+				...(best && !("status" in best) ? [best] : []),
+			]) {
+				if (item.plan !== plan.id) continue;
+				strictEqual(item.outcomes.length, outcomes.length);
+				const risk = item.risk;
+				p.check(
+					"ledger and risk witness",
+					all(
+						...item.outcomes.map((o, j) => outcomes[j]?.witness(o) ?? "false"),
+						equal(a.worst, decimal(risk.worst)),
+						equal(a.expected, `(* 10000 ${decimal(risk.expected)})`),
+						equal(a.breach, decimal(risk.breachBps)),
+						equal(a.percentile, decimal(risk.percentile)),
+						equal(`(display (/ ${a.tail} ${a.mass}))`, decimal(risk.tail)),
+						risk.perOutcome === undefined
+							? equal(a.units, "0")
+							: all(
+									`(> ${a.units} 0)`,
+									equal(`(display ${a.unit})`, decimal(risk.perOutcome)),
+								),
+					),
+					"sat",
+				);
+			}
+			for (const item of [
+				report.choice,
+				...(best && !("status" in best) ? [best] : []),
+			]) {
+				p.check(
+					"strictly better policy",
+					`(< ${a[r.objective]} ${exact(p, r, item)[r.objective]})`,
+					"unsat",
+				);
+			}
+			const frontier = report.frontier.map((item) => exact(p, r, item));
+			p.check(
+				"unrepresented policy",
+				`(not ${any(frontier.map((b) => covers(b, a)))})`,
+				"unsat",
+			);
+			for (const b of frontier) {
+				p.check(
+					"dominated frontier member",
+					all(covers(a, b), `(not ${covers(b, a)})`),
+					"unsat",
+				);
+			}
+		}
+		checks += p.prove();
+	}
+	if (report.status === "optimal" && report.frontier.length > 1) {
+		const uniqueness = problem();
+		const vectors = report.frontier.map((item) => exact(uniqueness, r, item));
+		uniqueness.check(
+			"duplicate or dominated vector",
+			any(
+				vectors.flatMap((a, i) => vectors.slice(0, i).map((b) => covers(b, a))),
+			),
+			"unsat",
+		);
+		checks += uniqueness.prove();
+	}
+	return checks;
+}
+
+function exact(p: Solver, r: CommercialRequest, item: Optimal["choice"]) {
+	return scores(
+		p,
+		r,
+		item.outcomes.map((o) => ({
+			cash: decimal(o.cash),
+			units: decimal(o.units),
+			exposure: decimal(o.exposure),
+			weight: decimal(o.probabilityBps),
+		})),
+	);
+}

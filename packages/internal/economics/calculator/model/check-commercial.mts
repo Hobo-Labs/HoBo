@@ -9,6 +9,7 @@ import {
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
+import { verifyCommercial } from "./verify-commercial.mts";
 
 function choice(input: CommercialRequest) {
 	const result = optimizeCommercialPlan(input);
@@ -337,3 +338,69 @@ console.log(
 	"compiled market, information, risk and measurement refinements passed",
 );
 await import("./check-machine.mts");
+
+let obligations = 0;
+for (const input of [
+	market,
+	wallet,
+	commitment,
+	oneFrame,
+	volume,
+	{ ...volume, budget: "89" },
+]) {
+	obligations += verifyCommercial(input);
+}
+for (const objective of [
+	"expected",
+	"percentile",
+	"worst",
+	"tail",
+	"breach",
+	"unit",
+] as const) {
+	for (const visible of [true, false]) {
+		obligations += verifyCommercial({
+			currency: "USD",
+			limit: 8,
+			objective,
+			outcome: "1",
+			budget: "2",
+			breachBps: 10000,
+			confidenceBps: 7500,
+			scenarios: [
+				path(1, 7500, "low", visible),
+				path(6, 2500, "high", visible),
+			],
+			measurements: [prices],
+			plans: [
+				{
+					id: "market",
+					decisions: [
+						{
+							mode: "one",
+							rules: [offer("spot", "meter:spot"), offer("fixed", "3")],
+						},
+					],
+				},
+			],
+		});
+	}
+}
+const altered = optimizeCommercialPlan(oneFrame);
+if (altered.status !== "optimal") throw new Error(altered.status);
+const expensive = altered.comparisons[0];
+if (!expensive || "status" in expensive) throw new Error("missing policy");
+throws(
+	() => verifyCommercial(oneFrame, { ...altered, choice: expensive }),
+	/strictly better policy/,
+);
+throws(
+	() => verifyCommercial(oneFrame, { ...altered, frontier: [] }),
+	/unrepresented policy/,
+);
+altered.choice.outcomes[0]?.entries.splice(0, 1);
+throws(() => verifyCommercial(oneFrame, altered), /ledger and risk witness/);
+console.log(
+	obligations,
+	"commercial manifest obligations and three rejected mutations",
+);

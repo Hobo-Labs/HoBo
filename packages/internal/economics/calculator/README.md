@@ -353,3 +353,26 @@ payment ceiling. It proves the numerator is nonnegative and the divisor
 positive before interpreting bigint division as integer floor. The ordered
 search needs at most 63 bisections. The native number serializer and DataView
 remain part of the trusted runtime.
+
+### Certifying a commercial manifest
+
+After building, call `verifyCommercial(request)` in
+`model/verify-commercial.mts` with Node and Z3 on PATH. The checker runs
+the built optimizer and constructs a second interpretation from the parsed
+manifest. It shares integer choices across equal signal histories. It
+reconstructs measurements, rule guards, ledger updates, expiring lots and
+journal entries. It computes each scenario's rank from the probability of
+more expensive scenarios, resolving ties in input order.
+
+For each reported policy the solver must find one legal strategy matching
+all scenarios, postings, balances, counters, variables and risk fields.
+Separate queries exclude strictly better strategies per plan and globally,
+using exact scores before display rounding. For the frontier, each feasible
+policy must be covered and each reported vector must be undominated and
+distinct. A claim of infeasibility requires the absence of a feasible strategy.
+
+These are per-input proofs across the declared decision space. They rely on
+the schema parser, solver, translation and runtime. They cover completed
+reports, exclude search telemetry and do not certify exceptions or external
+price data. Incomplete search, solver timeout and unknown results fail the
+check. Solver cost can grow with the horizon, repeat limits and scenarios.
