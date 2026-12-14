@@ -109,6 +109,7 @@ export function problem() {
 		answers.push(answer);
 	}
 	function prove() {
+		if (answers.length === 0) return 0;
 		const output = execFileSync(
 			process.env.HOBO_Z3 ?? "z3",
 			["-in", "-T:120"],

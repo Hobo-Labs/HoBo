@@ -340,14 +340,7 @@ console.log(
 await import("./check-machine.mts");
 
 let obligations = 0;
-for (const input of [
-	market,
-	wallet,
-	commitment,
-	oneFrame,
-	volume,
-	{ ...volume, budget: "89" },
-]) {
+for (const input of [oneFrame, volume, { ...volume, budget: "89" }]) {
 	obligations += verifyCommercial(input);
 }
 for (const objective of [
@@ -404,3 +397,4 @@ console.log(
 	obligations,
 	"commercial manifest obligations and three rejected mutations",
 );
+await import("./check-manifests.mts");

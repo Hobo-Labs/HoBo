@@ -376,3 +376,25 @@ the schema parser, solver, translation and runtime. They cover completed
 reports, exclude search telemetry and do not certify exceptions or external
 price data. Incomplete search, solver timeout and unknown results fail the
 check. Solver cost can grow with the horizon, repeat limits and scenarios.
+
+To check a JSON request locally, run these commands from the calculator.
+
+```sh
+pnpm build
+node model/verify-manifest.mts commercial commercial.json
+node model/verify-manifest.mts comparison comparison.json
+```
+
+The comparison check represents a bundle by an integer purchase count.
+It intersects each stage with the purchase interval, including historical
+purchases, to derive rewards and cost independently of the funding search.
+It checks invoice lines, budget classification, reserves, reward balances,
+purchase history and provider order. It asks whether a cheaper wallet or
+lower final invoice exists. An insufficient balance requires an unsatisfiable
+funding problem. Missing rate and unit compatibility checks are structural
+and can finish with zero solver queries. The credit refund check uses the
+signed aggregate for each asset. The solver receives generated identifiers
+and validated numbers. The request is processed locally.
+
+Run `pnpm verify` to repeat both checks for every calculator pact request.
+The same commands accept additional customer manifests as file arguments.

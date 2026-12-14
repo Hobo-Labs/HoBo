@@ -1,0 +1,223 @@
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import {
+	type Adjustment,
+	type ComparisonRequest,
+	compareProviders,
+	type MeterUsage,
+	type ProviderOffer,
+	parseComparisonRequest,
+} from "../dist/index.js";
+import {
+	all,
+	any,
+	choose,
+	decimal,
+	equal,
+	plus,
+	problem,
+	recordMatches,
+	sum,
+	tariff,
+	windowAt,
+} from "./terms.mts";
+
+type Estimate = ReturnType<typeof compareProviders>[number];
+function convert(item: MeterUsage, target: string) {
+	const source = item.unit;
+	if ([source, target].some((u) => u.includes("->"))) return;
+	if (source === target) return decimal(item.quantity);
+	const ratios = new Map([
+		["GB/byte", 10 ** 9],
+		["GiB/byte", 2 ** 30],
+		["MB/byte", 10 ** 6],
+		["MiB/byte", 2 ** 20],
+		["minute/second", 60],
+		["hour/second", 3600],
+		["hour/minute", 60],
+		["MTok/token", 10 ** 6],
+		["kTok/token", 1000],
+	]);
+	if (source.includes("/") || target.includes("/")) return;
+	const key = `${source}/${target}`;
+	const factor = ratios.get(key);
+	if (factor) return `(* ${decimal(item.quantity)} ${decimal(factor)})`;
+	if (key === "GB/GiB" || key === "GiB/GB")
+		return `(/ (* ${decimal(item.quantity)} ${decimal(source === "GB" ? 10 ** 9 : 2 ** 30)}) ${decimal(target === "GB" ? 10 ** 9 : 2 ** 30)})`;
+	if (key === "token/MTok" || key === "token/kTok")
+		return `(/ ${decimal(item.quantity)} ${target === "MTok" ? 1000000 : 1000})`;
+	return;
+}
+
+function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
+	strictEqual(result.currency, o.currency);
+	const p = problem();
+	const active = (w: { starts?: number; expires?: number }) =>
+		windowAt(w, r.at);
+	function adjust(start: string, steps: Adjustment[] = []) {
+		return steps.filter(active).reduce((value, s) => {
+			const usage = r.usage.find((u) => u.dimension === s.dimension);
+			const applies =
+				s.dimension === undefined
+					? "true"
+					: `(>= ${decimal(usage?.quantity ?? "")} ${decimal(s.threshold ?? "")})`;
+			const reduced = `(larger ${decimal(s.minimum)} (- (* ${value} ${decimal(s.factor)}) ${decimal(s.deduction)}))`;
+			return p.term(
+				choose(
+					applies,
+					s.maximum ? `(smaller ${decimal(s.maximum)} ${reduced})` : reduced,
+					value,
+				),
+			);
+		}, start);
+	}
+	const lines: string[] = [];
+	const costs = [decimal(o.fixed)],
+		usage = new Map<string, string>();
+	for (const [i, item] of r.usage.entries()) {
+		const rate = o.rates.find((x) => x.dimension === item.dimension);
+		const quantity = rate && convert(item, rate.unit);
+		if (!rate || !quantity) {
+			strictEqual(result.status, "unpriced");
+			strictEqual(result.dimension, item.dimension);
+			return 0;
+		}
+		const charge = adjust(p.term(tariff(rate, quantity)), rate.adjustments);
+		if (rate.settlement === "cash") costs.push(charge);
+		else plus(usage, rate.settlement, charge);
+		if (result.status === "estimated") {
+			const line = result.lines[i];
+			strictEqual(line?.dimension, item.dimension);
+			strictEqual(line?.settlement, rate.settlement);
+			lines.push(equal(charge, decimal(line?.amount ?? "")));
+		}
+	}
+	const negative = any(Array.from(usage.values(), (x) => `(< ${x} 0)`));
+	if (result.status === "credit-refund-unsupported") {
+		p.check("credit refund", negative, "sat");
+		return p.prove();
+	}
+	ok(
+		result.status === "estimated" || result.status === "insufficient-credits",
+		"incomplete or unpriced funding",
+	);
+	p.check("unexpected credit refund", negative, "unsat");
+	const required = new Map(usage),
+		assets = new Map<string, string>(),
+		issued = new Map<string, string>();
+	for (const g of (o.reserves ?? []).filter(active))
+		plus(required, g.asset, decimal(g.amount));
+	for (const g of (o.balances ?? []).filter(active)) {
+		plus(assets, g.asset, decimal(g.amount));
+		issued.set(g.asset, "true");
+	}
+	const purchases = result.status === "estimated" ? result.purchases : [];
+	const invoices: string[] = [];
+	const seen: string[] = [];
+	for (const b of (o.bundles ?? []).filter(active)) {
+		const chosen = purchases.find((x) => x.id === b.id);
+		if (chosen) {
+			seen.push(chosen.id);
+			ok(Number.isSafeInteger(chosen.count) && chosen.count > 0);
+		}
+		const count = p.choice(b.id, 0, b.limit - b.purchased);
+		lines.push(equal(count, decimal(chosen?.count ?? 0)));
+		const rewards = new Map<string, string>(),
+			earned = new Map<string, string>();
+		const pieces = b.stages.map((stage, j) => {
+			const right = `(+ ${decimal(b.purchased)} ${count})`;
+			const next = b.stages[j + 1];
+			const end = next ? `(smaller ${right} ${decimal(next.after)})` : right;
+			const units = p.term(
+				`(larger 0 (- ${end} ${decimal(Math.max(b.purchased, stage.after))}))`,
+			);
+			for (const g of stage.rewards.filter(active)) {
+				const value = `(* ${units} ${decimal(g.amount)})`;
+				plus(rewards, g.asset, value);
+				plus(assets, g.asset, value);
+				for (const table of [issued, earned])
+					table.set(
+						g.asset,
+						any([table.get(g.asset) ?? "false", `(> ${units} 0)`]),
+					);
+			}
+			return `(* ${units} ${decimal(b.price)} (/ ${decimal(10000 - stage.discountBps)} 10000))`;
+		});
+		const price = p.term(sum(pieces));
+		invoices.push(price);
+		if (chosen)
+			lines.push(
+				equal(price, decimal(chosen.cash)),
+				recordMatches(rewards, chosen.rewards, earned),
+			);
+	}
+	deepStrictEqual(
+		seen,
+		purchases.map((x) => x.id),
+	);
+	for (const [asset, minimum] of required)
+		p.requireTerm(`(>= ${assets.get(asset) ?? "0"} ${minimum})`);
+	if (result.status !== "estimated") {
+		p.check("fundable wallet", "true", "unsat");
+		return p.prove();
+	}
+	strictEqual(result.lines.length, r.usage.length);
+	strictEqual(result.fixed, o.fixed);
+	const total = adjust(sum([...costs, ...invoices]), o.adjustments);
+	for (const [asset, value] of usage) {
+		plus(assets, asset, `(- ${value})`);
+		issued.set(asset, "true");
+	}
+	p.check(
+		"invoice and wallet witness",
+		all(
+			...lines,
+			recordMatches(usage, result.usage),
+			recordMatches(assets, result.remaining, issued),
+			equal(total, decimal(result.cash)),
+			equal(
+				String(result.withinBudget),
+				r.budget === undefined ? "true" : `(<= ${total} ${decimal(r.budget)})`,
+			),
+		),
+		"sat",
+	);
+	p.check(
+		"cheaper funding",
+		`(< ${sum(invoices)} ${sum(purchases.map((x) => decimal(x.cash)))})`,
+		"unsat",
+	);
+	p.check(
+		"lower final invoice",
+		`(< ${total} ${decimal(result.cash)})`,
+		"unsat",
+	);
+	return p.prove();
+}
+export function verifyComparison(
+	input: ComparisonRequest,
+	report = compareProviders(parseComparisonRequest(input)),
+) {
+	const r = parseComparisonRequest(input);
+	deepStrictEqual(
+		report.map((x) => x.id).sort(),
+		r.offers.map((x) => x.id).sort(),
+	);
+	let checks = 0;
+	const p = problem();
+	for (const [i, result] of report.entries()) {
+		const o = r.offers.find((x) => x.id === result.id);
+		ok(o);
+		checks += verifyOffer(r, o, result);
+		const prev = report[i - 1];
+		if (!prev) continue;
+		if (prev.status === "estimated" && result.status === "estimated") {
+			p.check(
+				"offer ordering",
+				`(${prev.id < result.id ? "<=" : "<"} ${decimal(prev.cash)} ${decimal(result.cash)})`,
+				"sat",
+			);
+		} else if (prev.status !== "estimated")
+			ok(result.status !== "estimated" && prev.id < result.id);
+	}
+	return checks + p.prove();
+}
