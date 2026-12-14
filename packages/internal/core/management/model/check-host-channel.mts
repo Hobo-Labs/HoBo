@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { X509Certificate } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { openSqlite } from "@hobo/core/sqlite";
+import { hostPact } from "../contracts/pacts/host-heartbeat.pact.mts";
+import { HostController, inspectLocalHost } from "../dist/operations.js";
+
+function credentials(role: string) {
+	const bundle = execFileSync(
+		"openssl",
+		[
+			"req",
+			"-x509",
+			"-newkey",
+			"ec",
+			"-pkeyopt",
+			"ec_paramgen_curve:prime256v1",
+			"-nodes",
+			"-keyout",
+			"-",
+			"-out",
+			"-",
+			"-days",
+			"1",
+			"-subj",
+			`/CN=${role}`,
+			"-addext",
+			"subjectAltName=IP:127.0.0.1",
+		],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+	);
+	const cert = new X509Certificate(
+		bundle.slice(bundle.indexOf("-----BEGIN CERTIFICATE-----")),
+	);
+	return {
+		cert: cert.toString(),
+		key: bundle,
+		fingerprint: cert.fingerprint256,
+	};
+}
+const cert = credentials("controller"),
+	peer = credentials("host");
+const client = { ...peer, ca: cert.cert },
+	server = { ...cert, ca: peer.cert };
+const db = openSqlite(":memory:");
+const scope = { principal: "operator", tenant: "test", host: "owned" };
+let approved = "",
+	clock = Date.now(),
+	mapped = scope;
+const controller = new HostController(
+	db,
+	(actor, request) =>
+		actor.tenant === scope.tenant && request.digest === approved,
+	() => clock,
+);
+const endpoint = controller.endpoint(server, (identity) =>
+	identity.fingerprint256 === peer.fingerprint ? mapped : undefined,
+);
+const sample = inspectLocalHost(tmpdir(), false);
+function act(action: "enroll" | "reconnect" | "revoke") {
+	const review = controller.review(scope, action, sample, sample);
+	approved = review.digest;
+	return controller.change(scope, review, sample, sample);
+}
+try {
+	endpoint.listen(0, "127.0.0.1");
+	await once(endpoint, "listening");
+	const address = endpoint.address();
+	assert.ok(address);
+	const { port } = Object(address);
+	assert(Number.isSafeInteger(port));
+	const url = new URL(`https://127.0.0.1:${port}`);
+	const first = act("enroll");
+	assert.ok(first);
+	const observations: number[] = [];
+	endpoint.on("request", (req, res) => {
+		assert.equal(req.method, hostPact.request.method);
+		assert.equal(req.url, hostPact.request.path);
+		assert.equal(req.headers["content-type"], hostPact.request.contentType);
+		res.on("finish", () => observations.push(res.statusCode));
+	});
+	const beat = HostController.sendHeartbeat;
+	assert.equal(await beat(client, url, first), "accepted");
+	const last = controller.status(scope).lastSeen;
+	clock += 31000;
+	for (const key of ["tenant", "principal", "host"] as const) {
+		mapped = { ...scope, [key]: "different" };
+		assert.equal(await beat(client, url, first), "refused");
+		assert.equal(controller.status(scope).lastSeen, last);
+	}
+	mapped = scope;
+	assert.equal(
+		await beat({ ...client, ca: peer.cert }, url, first),
+		"unavailable",
+	);
+	assert.equal(controller.status(scope).automation, "unavailable");
+	const next = act("reconnect");
+	assert.ok(next);
+	assert.equal(await beat(client, url, first), "refused");
+	assert.equal(await beat(client, url, next), "accepted");
+	act("revoke");
+	assert.equal(await beat(client, url, next), "refused");
+	assert.equal(controller.status(scope).state, "revoked");
+	assert.deepEqual(
+		observations,
+		hostPact.interactions.map((i) => i.status),
+	);
+	await new Promise<void>((resolve) => endpoint.close(() => resolve()));
+	assert.equal(await beat(client, url, next), "unavailable");
+} finally {
+	endpoint.closeAllConnections();
+	if (endpoint.listening) endpoint.close();
+	db.close();
+}
+const program = readFileSync(
+	new URL("./host-lease.smt2", import.meta.url),
+	"utf8",
+);
+function results(input: string) {
+	const [witness, ...checks] = execFileSync("z3", ["-in"], {
+		input,
+		encoding: "utf8",
+		timeout: 30000,
+	})
+		.trim()
+		.split(/\s+/u);
+	assert.equal(witness, "sat");
+	assert.equal(checks.length, 4);
+	assert(checks.every((outcome) => ["sat", "unsat"].includes(outcome)));
+	return checks;
+}
+assert(results(program).every((r) => r === "unsat"));
+const changes = [
+	["sameScope (= presented g)", "true (= presented g)"],
+	["(= presented g)", "true"],
+	["(not r)", "true"],
+	["(< now expires)", "true"],
+	["(<= lastSeen now)", "true"],
+	["owner approved sameDigest", "true approved sameDigest"],
+	["owner approved sameDigest", "owner true sameDigest"],
+	["owner approved sameDigest", "owner approved true"],
+	["(= revision generation)", "true"],
+] as const;
+for (const [guard, mutation] of changes) {
+	assert(results(program.replace(guard, mutation)).includes("sat"), guard);
+}
+console.log(
+	"Authenticated loopback, three identity mismatches, untrusted server, disconnect, reconnect and revoke verified. Four obligations and nine faults checked.",
+);

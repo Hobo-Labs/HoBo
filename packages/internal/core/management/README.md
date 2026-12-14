@@ -45,13 +45,38 @@ principal from the owner session. The callback must check the entire decision
 against an unexpired approval held outside the host. Never accept a caller's
 digest as authorization. Show `review(scope, "enroll", requirements, sample)`
 to that owner and submit the same snapshot to `change` after approval.
-Send heartbeats over the authenticated outbound channel every 15 seconds.
+Call `controller.endpoint(credentials, identify)` on the controller.
+Bind that returned HTTPS server only to the approved management network
+and close it during teardown. Both sides need a CA bundle, certificate and
+private key in memory from their own secret provider. Use different
+certificates. Resolve the client certificate to a current host, tenant and
+principal from an authorized registry on every request. Reject revoked
+identities. This endpoint accepts only TLS 1.3 with a trusted peer and a
+bounded Protobuf HostLease, and has no workload command or shell channel.
+
+From the host call
+`HostController.sendHeartbeat(credentials, controllerOrigin, lease, signal)`
+every 15 seconds with an operator-configured HTTPS origin. No inbound
+listener runs on that host. Stop on refusal and obtain a new approval.
+For an unavailable controller retry with bounded backoff within the
+current lease and keep the workload running. Close the controller server
+and retire managed client credentials when the owner revokes access.
 A lease is a generation marker, never a bearer credential. No inbound listener
 is necessary. The controller marks automation unavailable after 30 seconds
 of silence. Reconnect with a fresh approval before the five-minute lease
 expires. Review and approve `revoke` to retire the managed session. Revocation
 retains a durable tombstone to fence older generations. No installer, firewall
 mutation, data deletion or workload stop runs here.
+
+Build management, then from the workspace root run
+`node --import ./test/setup/install-sqlite-provider.ts packages/internal/core/management/model/check-host-channel.mts`
+with OpenSSL 3 and Z3 installed. This manual drill issues ephemeral credentials
+in memory, binds only to loopback, checks three incorrect identities, a trust
+failure, a controller disconnect, reconnection and revocation. It closes the
+server and in-memory database. The host proof requires a reachable example,
+four unsatisfiable violations and nine distinct mutations with counterexamples.
+The solver assumes authenticated identity and correct digest comparison.
+The loopback test checks the actual TLS integration separately.
 
 The generated operations CUE parser checks host samples and lease fields.
 Protobuf carries the persisted lease. Replaying an identical approved change

@@ -14,6 +14,7 @@ import {
 	HostLeaseSchema,
 	HostSampleSchema,
 } from "../_generated/operations_pb.js";
+import { heartbeatEndpoint, sendHeartbeat } from "./host-channel.js";
 
 export function inspectLocalHost(directory: string, privateIngress: boolean) {
 	const disk = statfsSync(directory, { bigint: true });
@@ -113,7 +114,7 @@ function key(scope: Scope) {
 	] as const;
 }
 
-function readLease(
+function decodeHostLease(
 	bytes: import("@hobo/core/sqlite").SqliteOutputValue | undefined,
 ) {
 	if (!(bytes instanceof Uint8Array)) throw new Error("Missing host lease");
@@ -125,6 +126,18 @@ function readLease(
 }
 
 export class HostController {
+	static readonly sendHeartbeat = sendHeartbeat;
+	endpoint(
+		credentials: Parameters<typeof heartbeatEndpoint>[0],
+		identify: Parameters<typeof heartbeatEndpoint>[1],
+	) {
+		return heartbeatEndpoint(
+			credentials,
+			identify,
+			decodeHostLease,
+			(actor, lease) => this.heartbeat(actor, lease),
+		);
+	}
 	constructor(
 		private readonly db: SqliteConnection,
 		private readonly authorize: Approval,
@@ -141,7 +154,7 @@ export class HostController {
 			)
 			.get(...key(scope));
 		if (!row) return;
-		const lease = readLease(row.lease);
+		const lease = decodeHostLease(row.lease);
 		if (
 			lease.tenant !== scope.tenant ||
 			lease.host !== scope.host ||
