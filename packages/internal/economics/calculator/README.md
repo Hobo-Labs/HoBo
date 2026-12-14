@@ -524,3 +524,20 @@ JSON trees under standard clone and freeze semantics. It treats the
 generated validation predicate as the admission decision. Equivalence
 between that predicate and the source CUE constraints is a separate
 obligation.
+
+### Schema correspondence
+
+The manual proof reads the source CUE definitions and the JSON schemas
+embedded in the emitted validator. It checks closed fields, required keys,
+references, array elements and lower bounds, enumerations, booleans and
+string constraints for the current CUE subset. For the anchored decimal
+and currency expressions the only permitted rewrites are noncapturing
+groups around existing grouped expressions and repeated character classes.
+Integer bounds are compared as predicates over arbitrary real numbers,
+including nonintegral inputs, with satisfiability and mutation checks.
+
+A list with only an open tail has an empty default in CUE. Its generated
+wire representation permits omission. The comparison treats that omission
+as the empty list for computation. A list with a required head must be
+present and nonempty. This check compares schema meanings and does not
+establish the control flow of each generated validator.
