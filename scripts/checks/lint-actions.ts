@@ -12,6 +12,7 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
+import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
@@ -1382,6 +1383,7 @@ export async function lintActionsRepository(
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
+	syncProviderPaths(process.cwd());
 	const result = await lintActionsRepository(process.cwd());
 	if (result.stdout) process.stdout.write(`${result.stdout}\n`);
 	if (result.stderr) process.stderr.write(`${result.stderr}\n`);

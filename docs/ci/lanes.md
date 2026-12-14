@@ -15,6 +15,12 @@ retries and reporting consume that same budget. Parallel jobs overlap on the
 clock. For example, two consecutive three-minute jobs take six minutes even
 if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 
+Edit the shared AWS, Cloudflare and pricing path lists in
+`scripts/ci/provider-paths.mts`. Run `node scripts/ci/provider-paths.mts --write`
+and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
+checks for drift. Keep pricing's push-only composition input, its different lane
+script patterns and the final model exclusions in their original order.
+
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
