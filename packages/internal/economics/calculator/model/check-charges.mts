@@ -5,9 +5,12 @@ import {
 	allocationQuote,
 	type ComparisonRequest,
 	compareProviders,
+	convertUnits,
 	decimalFromBigInt,
 	formatDecimal,
+	prorate,
 	roundDecimalToMultiple,
+	settle,
 } from "../dist/index.js";
 
 function prove(source: string, expected: string) {
@@ -21,6 +24,7 @@ function prove(source: string, expected: string) {
 }
 for (const [name, term, mutation] of [
 	["Frontier", "(< candidate rival)", "(> candidate rival)"],
+	["Coverage", "(- billed spent)", "(+ billed spent)"],
 	["Schedule", "(< t end)", "(<= t end)"],
 	["Decimal", "(* x b)", "(* x a)"],
 	["Charges", "(+ wallet paid bonus)", "(+ wallet paid)"],
@@ -262,7 +266,34 @@ for (const at of [9, 10, 11, 12])
 			cases++;
 		}
 
+for (let bill = 0; bill <= 9; bill++)
+	for (let credit = 0; credit <= 9; credit++)
+		for (let due = 0; due <= 9; due++) {
+			const units = (n: number) => decimalFromBigInt(BigInt(n));
+			const spent = Math.min(bill, credit);
+			const basis = prorate(units(spent), units(3), units(4));
+			if (!basis) throw new Error("missing basis");
+			const result = settle(
+				{ billed: units(bill), effective: units(bill), dueNow: units(due) },
+				units(credit),
+				basis,
+			);
+			equal(formatDecimal(result.billed), String(bill - spent));
+			equal(formatDecimal(result.dueNow), String(Math.max(0, due - spent)));
+			equal(formatDecimal(result.remaining), String(credit - spent));
+			equal(formatDecimal(result.effective), String(bill - spent * 0.25));
+			equal(
+				convertUnits(String(bill), "MTok", "token"),
+				String(bill * 1000000),
+			);
+			equal(
+				convertUnits(String(bill), "GiB", "byte"),
+				String(bill * 1073741824),
+			);
+			cases++;
+		}
+
 console.log(
 	cases,
-	"compiled pricing refinements and eight symbolic models with negative controls passed",
+	"compiled pricing refinements and nine symbolic models with negative controls passed",
 );

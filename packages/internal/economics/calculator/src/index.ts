@@ -15,3 +15,4 @@ export * from "./compare.js";
 export * from "./configuration-search.js";
 export * from "./decimal.js";
 export { bandCost, packageCost } from "./rates.js";
+export * from "./settlement.js";
