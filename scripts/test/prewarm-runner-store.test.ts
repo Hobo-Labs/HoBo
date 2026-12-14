@@ -196,6 +196,18 @@ describe("runner store prewarm", () => {
 		}
 	});
 
+	it("publishes the compact seed on GitHub even when the fleet prewarm uses another cache", () => {
+		const hosted = workflow.split("\n  relay-hosted-store:")[1] ?? "";
+		assert.match(hosted, /if: github\.ref == 'refs\/heads\/main'/u);
+		assert.match(hosted, /github: ubuntu-latest/u);
+		assert.ok(
+			hosted.includes(
+				"runs-on: ${{ needs.relay-hosted-store.outputs.runner }}",
+			),
+		);
+		assert.match(hosted, /actions\/pnpm-store\s+with:\s+mode: prewarm/u);
+	});
+
 	it("runs on the relay runner for each push to main that changes the lockfile", () => {
 		assert.match(
 			workflow,

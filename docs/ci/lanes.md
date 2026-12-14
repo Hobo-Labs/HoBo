@@ -148,6 +148,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   lockfile, OS and architecture match. The prewarm workflow copies complete packages
   up to 1 MiB from an isolated fetch of the lockfile and its local patches. A repeat manual dispatch on main exercises
   the saved store. A miss or restore failure leaves the frozen install in place.
+  Lockfile pushes to main and manual prewarm runs on main also request a
+  GitHub-hosted runner through RelayRunner. It publishes in the cache used by
+  hosted pricing and provider jobs, independently of the fleet worker.
+  The pnpm store action's prewarm mode checks the exact compact key on a
+  GitHub-hosted runner on main. A hit skips both the download and the fetch.
+  A miss stages complete packages from an isolated frozen fetch with scripts
+  disabled. This mode never reads or saves the full store.
   Pricing suites and provider checks probe the dependency layer before downloading
   a store. On unmounted GitHub-hosted and self-hosted workers they try the compact
   seed first and keep the full store as a fallback when the seed is missing or

@@ -318,7 +318,7 @@ describe("Actions runner policy", () => {
 			assert.notEqual(await lintJobs(relayed({ request })), 0, request);
 	});
 
-	it("requires os: linux on Fabric relays and GitHub-hosted only on the OIDC allowlist", async () => {
+	it("limits GitHub-hosted requests to the exact allowlisted workflow and relay", async () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
 		assert.equal(await lintCi(relayed({ id: "validate", request: "" })), 0);
@@ -343,17 +343,16 @@ describe("Actions runner policy", () => {
 				0,
 			);
 		}
-		const oidc = relayed({
-			id: "candidate",
-			request: "github: ubuntu-latest",
-		});
-		assert.equal(
-			await lintFile(
-				"cd-site.yml",
-				`name: fixture\non:\n  push:\njobs:\n${oidc}`,
-			),
-			0,
-		);
+		for (const [file, id] of [
+			["cd-site.yml", "candidate"],
+			["runner-cache-prewarm.yml", "hosted-store"],
+		] as const) {
+			const hosted = relayed({ id, request: "github: ubuntu-latest" });
+			const fixture = `name: fixture\non:\n  push:\njobs:\n${hosted}`;
+			assert.equal(await lintFile(file, fixture), 0);
+			assert.notEqual(await lintFile("pricing-ci.yml", fixture), 0);
+			assert.notEqual(await lintFile(file, fixture.replaceAll(id, "other")), 0);
+		}
 	});
 
 	it("rejects a relay that is not the pinned RelayRunner workflow", async () => {

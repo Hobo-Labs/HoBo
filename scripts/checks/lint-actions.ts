@@ -936,6 +936,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
+	"runner-cache-prewarm.yml:relay-hosted-store",
 ]);
 
 function allowedRelayRequest(
