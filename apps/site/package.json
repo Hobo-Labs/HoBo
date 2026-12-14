@@ -21,6 +21,7 @@
 		"landing:verify-dist": "node scripts/landing-verify-dist.mts --dist dist",
 		"examples:regression": "node scripts/examples-console-regression.mts",
 		"examples:regression:anon": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-anon-providers-regression.mts",
+		"apps:verify-dist": "node scripts/apps-verify-dist.mts",
 		"preview": "astro preview",
 		"check": "astro check",
 		"test": "pnpm run codegen:check && vitest run src/lib/examples src/lib/stage",
