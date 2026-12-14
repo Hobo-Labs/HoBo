@@ -427,6 +427,8 @@ test("provider installs cover every lane build filter and exclude unrelated apps
 			(match) => match[1],
 		);
 		assert.ok(seeds.length > 0);
+		if (lane === "cloudflare-workerd")
+			assert.ok(dirs.has("./packages/internal/economics/dispatcher"));
 		for (const name of seeds) {
 			const pkg = packages.find((p) => p.name === name);
 			assert.ok(pkg && dirs.has(`./${pkg.dir}`), name);

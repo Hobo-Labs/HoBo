@@ -65,7 +65,9 @@ before applying the PR planner's exception for changes to the root typecheck
 build dependencies in `turbo.json`. Other matching inputs still run the lane.
 The three provider lanes share the setup, cache and scope inputs. Their
 frozen installs select the lane's build roots, their transitive dependencies,
-the root tools and prepare prerequisites. Hosted jobs skip the full pnpm
+the root tools and prepare prerequisites. The workerd type check also
+reads dispatcher source through its external routing test, so it includes
+the dispatcher dependencies even without a Turbo build filter. Hosted jobs skip the full pnpm
 store archive. A matching mounted layer still wins on the fleet.
 Successful hosted pushes to main publish new Turbo results under Fabric's
 main-build prefix, separated by platform, architecture and lock hash.

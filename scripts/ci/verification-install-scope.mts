@@ -58,6 +58,7 @@ function addProvider(seeds: Set<string>, id: string) {
 			break;
 		case "cloudflare-container":
 		case "cloudflare-workerd":
+			if (id === "cloudflare-workerd") seeds.add("@hobo/economics-dispatcher");
 			seeds.add("@hobo/yard-cloudflare");
 			seeds.add("@hobo/runtime-wit");
 			break;
