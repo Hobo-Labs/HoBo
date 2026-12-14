@@ -20,6 +20,8 @@
     "tools/*/package.json",
     "examples/*/package.json",
     "external/ts-autocode",
+    "tools/pins/siblings.json",
+    "scripts/dev/ensure-ts-autocode-links.mts",
     "pnpm-workspace.yaml",
     "packages/internal/data/core/**",
     "packages/internal/data/sqlite/**",

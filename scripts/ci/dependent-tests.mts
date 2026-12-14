@@ -852,7 +852,36 @@ function addsPackageExportSubpaths(
 	);
 }
 
-export function createWalker(repo: Repo) {
+function boundaryIdentifier(
+	text: string,
+	match: RegExpMatchArray,
+	dir: string,
+): boolean {
+	if (match[1] !== dir) return false;
+	const start = match.index ?? 0;
+	const before = text.slice(0, start);
+	if (/edge\.to\s*!==\s*$/u.test(before)) return true;
+	if (
+		/const KNOWN_PACKAGE_PATHS = new Set\(\[\s*(?:"[a-z0-9/-]+",\s*)*$/u.test(
+			before,
+		)
+	)
+		return text.startsWith(`"${dir}",`, start);
+	const edge = text.slice(
+		before.lastIndexOf("{"),
+		text.indexOf("}", start) + 1,
+	);
+	return (
+		/^\{\s*from: "packages\/[a-z0-9/-]+",\s*to: "packages\/[a-z0-9/-]+",?\s*\}$/u.test(
+			edge,
+		) &&
+		before.lastIndexOf(
+			"export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [",
+		) > before.lastIndexOf("];")
+	);
+}
+
+export function createWalker(repo: Repo, changes: readonly string[] = []) {
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
 	const dirs = new Set<string>(["."]);
 	for (const file of repo.files)
@@ -1124,8 +1153,20 @@ export function createWalker(repo: Repo) {
 		const loadsWhatItNames = VITEST_CONFIGS.includes(posix.basename(file));
 		const named = new Set<string>();
 		const text = withoutComments(source);
+		const helperMetadata =
+			owner &&
+			file === `${owner.dir}/src/boundaries.ts` &&
+			changes.length > 0 &&
+			changes.every(
+				(path) =>
+					ownerOf(path) === owner &&
+					CONFORMANCE_HELPER.test(path) &&
+					isolatedTest(path),
+			);
 		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		for (const match of text.matchAll(PATH_LITERAL)) {
+			if (helperMetadata && boundaryIdentifier(text, match, owner.dir))
+				continue;
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
 			if (bare && isStringTest(text, match)) continue;
@@ -1263,7 +1304,7 @@ export function planDependentTests(
 	);
 	if (lanes.mode === "all" && (outside.length > 0 || changed.length === 0))
 		return { mode: "all", reason: lanes.reason };
-	const walker = createWalker(repo);
+	const walker = createWalker(repo, changed);
 	const changedSet = new Set(changed);
 	const changedPackages = new Set<string>();
 	const supportOwners = new Set<string>();

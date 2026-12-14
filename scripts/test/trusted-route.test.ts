@@ -92,6 +92,13 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.ok(lookup && scope && preflight && restore && store);
 	assert.ok(steps.indexOf(compare) < steps.indexOf(lookup));
 	assert.ok(steps.indexOf(lookup) < steps.indexOf(preflight));
+	const distribute = steps.find((s) => s?.id === "distribute");
+	assert.ok(distribute);
+	assert.ok(steps.indexOf(scope) < steps.indexOf(distribute));
+	assert.equal(
+		distribute.if,
+		"github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))",
+	);
 	assert.ok(steps.indexOf(scope) < steps.indexOf(restore));
 	assert.ok(steps.indexOf(scope) < steps.indexOf(store));
 	assert.equal(asObject(store.with)?.["plugin-only"], sameTree);
@@ -146,7 +153,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	}
 	assert.equal(
 		lookup?.if,
-		"github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'",
+		"github.job == 'validate' && github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'",
 	);
 	assert.match(
 		asText(lookup?.run) ?? "",

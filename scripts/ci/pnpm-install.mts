@@ -8,6 +8,7 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
+import { validationPart } from "./validation-pool.mts";
 import { verificationInstallDirs } from "./verification-install-scope.mts";
 import { planVerification, verificationContext } from "./workflow.mts";
 
@@ -167,7 +168,7 @@ async function runAttempt(
 		const capture = (stream: "stdout" | "stderr", text: string) => {
 			options.writeOutput(stream, text);
 			diagnostics = `${diagnostics}${text}`.slice(-DIAGNOSTIC_LIMIT);
-			const latest = latestProgress(text);
+			const latest = latestProgress(diagnostics);
 			if (latest !== undefined && latest !== progress && !timedOut) {
 				progress = latest;
 				cancelDeadline();
@@ -240,9 +241,15 @@ async function runAttempt(
 		}
 		armDeadline();
 	});
+	const [resolved, reused, downloaded, added] =
+		latestProgress(diagnostics)?.split(",").map(Number) ?? [];
 	options.log(
 		JSON.stringify({
 			attempt,
+			resolved,
+			reused,
+			downloaded,
+			added,
 			args: childArgs,
 			outcome: result.outcome,
 			durationMs: options.now() - startedAt,
@@ -260,17 +267,15 @@ export async function runPnpmInstall(
 		runOptions.storeWritable,
 	);
 	const pluginOnly = storeEnv.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true";
-	const scoped =
-		pluginOnly ||
-		(storeEnv.HOBO_CI_SCOPE_INSTALL === "true" && args.includes("--filter"));
 	const workers = Math.max(
 		2,
 		Math.min(8, 2 * (runOptions.parallelism ?? availableParallelism())),
 	);
-	const env = scoped
+	const bounded = pluginOnly || storeEnv.HOBO_CI_SCOPE_INSTALL === "true";
+	const env = bounded
 		? { ...storeEnv, PNPM_MAX_WORKERS: String(workers) }
 		: storeEnv;
-	const installArgs = scoped
+	const installArgs = bounded
 		? [
 				...args,
 				...(pluginOnly
@@ -343,7 +348,9 @@ if (
 			try {
 				const { event, base } = verificationContext();
 				const selected = planVerification(event, base);
-				const dirs = verificationInstallDirs(selected, base, event);
+				const planned =
+					validationPart(selected.planned, process.env) ?? selected.planned;
+				const dirs = verificationInstallDirs({ planned }, base, event);
 				if (dirs) {
 					console.log(
 						`Installing dependencies for ${dirs.length} workspace projects`,

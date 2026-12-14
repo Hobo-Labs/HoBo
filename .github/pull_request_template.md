@@ -2,6 +2,12 @@
 
 -
 
+## Package scope
+
+- Workspace path (or repository-only) and reason for any shared files:
+- Stack order and immediate base (link dependent PRs, if any):
+- [ ] This PR has one independently testable purpose and changes at most one workspace package. Cross-package features use a PR stack.
+
 ## Documentation
 
 - [ ] README/proof docs updated, or not needed because:

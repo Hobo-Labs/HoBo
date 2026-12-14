@@ -11,6 +11,11 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
+import {
+	cliRootFileReader,
+	onlyRootTypecheckDependencies,
+	type ReadRootFile,
+} from "./affected-lanes.mts";
 import { diskTree, reach } from "./job-scope.mts";
 
 export type LaneNeeds = Readonly<{
@@ -298,6 +303,7 @@ export type PlanInput = Readonly<{
 	lanes: readonly Lane[];
 	event: string;
 	changed: readonly string[] | null;
+	readRootFile?: ReadRootFile | undefined;
 	attestedJobs: readonly string[];
 	scope: ScopeRunner;
 	targetSeconds: number;
@@ -508,6 +514,11 @@ export function unrelatedCliInputs(
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
+	const rootTypecheckOnly =
+		input.event === "pull_request" &&
+		input.changed?.includes("turbo.json") &&
+		input.readRootFile &&
+		onlyRootTypecheckDependencies(input.readRootFile);
 	const unchangedMergeGroup =
 		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
@@ -532,7 +543,19 @@ export function plan(input: PlanInput): Plan {
 		if (
 			input.changed &&
 			lane.paths &&
-			!input.changed.some((f) => matchesAny(f, lane.paths ?? []))
+			!input.changed.some((path) => {
+				if (
+					path === "turbo.json" &&
+					rootTypecheckOnly &&
+					[
+						"aws-emulator",
+						"cloudflare-workerd",
+						"cloudflare-container",
+					].includes(lane.id)
+				)
+					return false;
+				return matchesAny(path, lane.paths ?? []);
+			})
 		) {
 			skipped.push({
 				id: lane.id,
@@ -731,10 +754,14 @@ function planCommand(args: readonly string[]): number {
 	const targetSeconds = Number(
 		arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
 	);
+	const changed = changedFiles(base);
 	const result = plan({
 		lanes,
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
-		changed: changedFiles(base),
+		changed,
+		readRootFile: changed?.includes("turbo.json")
+			? cliRootFileReader(base)
+			: undefined,
 		attestedJobs: attested,
 		scope: shellScope(laneDir, {
 			...process.env,

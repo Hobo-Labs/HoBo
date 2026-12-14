@@ -1,5 +1,5 @@
 import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -303,4 +303,45 @@ if (
 		process.exit(2);
 	}
 	process.exit(run.status ?? 2);
+}
+
+export function createModelCheck(scratch: string, moduleName: string) {
+	return function check(
+		name: string,
+		source: string,
+		cfg: string,
+		invariant?: string,
+	) {
+		const path = join(scratch, name);
+		writeFileSync(`${path}.tla`, source.replaceAll(moduleName, name));
+		writeFileSync(`${path}.cfg`, cfg);
+		const result = runBoundedModelCheck(
+			[
+				"-workers",
+				"1",
+				"-metadir",
+				`${path}-states`,
+				"-config",
+				`${path}.cfg`,
+				`${path}.tla`,
+			],
+			scratch,
+		);
+		assertModelCheckExited(result);
+		const output = `${result.stdout}\n${result.stderr}`;
+		if (invariant === undefined) {
+			if (result.status !== 0 || !output.includes("No error has been found"))
+				throw new Error(`${name} failed:\n${output}`);
+			process.stdout.write(
+				`${name}: ${output.match(/\d+ states generated, \d+ distinct states found/u)?.[0] ?? "checked"}\n`,
+			);
+			return;
+		}
+		if (
+			result.status === 0 ||
+			!output.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`${name} did not violate ${invariant}:\n${output}`);
+		process.stdout.write(`${name}: ${invariant} counterexample found\n`);
+	};
 }
