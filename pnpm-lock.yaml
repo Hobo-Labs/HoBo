@@ -5098,6 +5098,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   packages/internal/providers/secrets/1password:
     dependencies:

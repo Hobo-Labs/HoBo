@@ -32,7 +32,8 @@
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
-		"@types/node": ">=24.0.0"
+		"@types/node": ">=24.0.0",
+		"esbuild": "0.28.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
