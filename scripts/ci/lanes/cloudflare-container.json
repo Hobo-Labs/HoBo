@@ -51,6 +51,8 @@
     "vitest.config.ts",
     "scripts/ci/vitest-max-workers.mts",
     ".github/workflows/cloudflare-container.yml",
+    ".github/actions/provider-setup/action.yml",
+    "scripts/ci/provider-push.mts",
     "scripts/ci/lanes/cloudflare-container.sh",
     "scripts/ci/lanes/cloudflare-container.json",
     "!packages/internal/providers/cloud/aws-yard/**",

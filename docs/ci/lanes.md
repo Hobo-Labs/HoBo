@@ -47,6 +47,9 @@ Fleet runners keep using the mounted layer.
 The AWS and Cloudflare checks compare the push base with the first parent
 before applying the PR planner's exception for changes to the root typecheck
 build dependencies in `turbo.json`. Other matching inputs still run the lane.
+The generated paths include the provider setup action and scope script for
+all three emulator lanes. The pricing gate uses neither file.
+The action alone does not select the separate live database checks.
 Manual dispatches and failed probes run the full lane. So does any push
 whose base cannot be verified as the first parent of the checked-out head.
 

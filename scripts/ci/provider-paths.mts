@@ -114,6 +114,8 @@ function providerPaths(lane: Lane, push: boolean) {
 		"scripts/ci/vitest-max-workers.mts",
 
 		workflow(lane),
+		".github/actions/provider-setup/action.yml",
+		"scripts/ci/provider-push.mts",
 		`scripts/ci/lanes/${lane}.sh`,
 		`scripts/ci/lanes/${lane}.json`,
 		`!${aws ? cloudflareYard : awsYard}`,
