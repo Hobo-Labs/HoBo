@@ -3,6 +3,7 @@ import { loadExamplesCatalog } from "./catalog.js";
 import type { ExampleYard } from "./catalog-contract.js";
 import {
 	allYardUiTargetIds,
+	availablePoolYards,
 	buildYardUiOptions,
 	composePoolDeploySource,
 	defaultPoolTargetIds,
@@ -97,6 +98,38 @@ describe("Examples Home Station", () => {
 			expect(plan.policy).toEqual(resolveDemoPolicy(preset));
 			expect(plan.provision).toHaveLength(replicas);
 		}
+	});
+
+	it("offers only yards with a configured provisioning path on this host", async () => {
+		const catalog = await loadExamplesCatalog();
+		const yards = required(catalog[0], "first catalog example").topology.yards;
+		const host = {
+			temporaryApi: false,
+			localWebsite: true,
+			bridge: false,
+			broker: false,
+		};
+		const selectable = (options: Partial<typeof host>) =>
+			availablePoolYards(yards, { ...host, ...options })
+				.map(({ targetId }) => targetId)
+				.sort();
+		expect(selectable({})).toEqual(["browser-wasm"]);
+		expect(selectable({ localWebsite: false, broker: true })).toEqual([
+			"browser-wasm",
+			"cloudflare",
+		]);
+		expect(selectable({ bridge: true })).toEqual([
+			"browser-wasm",
+			"lakebed",
+			"webernetes",
+		]);
+		expect(selectable({ temporaryApi: true })).toEqual([
+			"browser-wasm",
+			"cloudflare",
+			"lakebed",
+			"netlify",
+			"webernetes",
+		]);
 	});
 
 	it("keeps the selected example visible when the WIT runtime is missing", async () => {

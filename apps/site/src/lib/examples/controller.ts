@@ -35,6 +35,8 @@ import {
 } from "./policy-planner.js";
 import {
 	isProviderTempId,
+	PROVIDER_TEMP_API_HEADER,
+	PROVIDER_TEMP_API_VERSION,
 	provisionProviderTempStation,
 } from "./provider-temp-client.js";
 import {
@@ -44,6 +46,7 @@ import {
 } from "./runtime/browser-station.js";
 import {
 	applyStationBrokerUrlOverride,
+	isLocalWebsiteHost,
 	provisionCloudflareStationViaBroker,
 } from "./station-broker-client.js";
 import {
@@ -146,22 +149,20 @@ export function preferShipExampleId(
 const packsByTarget: Readonly<Record<string, TargetCapabilityPack>> =
 	TARGET_CAPABILITY_PACKS;
 
-let witRuntimeReady: boolean | null = null;
-
 export async function bootExamplesConsole(): Promise<void> {
+	let witRuntimeReady: boolean | null = null;
 	const root = document.querySelector<HTMLElement>("[data-examples-console]");
 	if (!root) return;
 	const ui = requiredElements(root);
 	const base = normalizeBase(root.dataset.base);
 	const storage = globalThis.localStorage === undefined ? null : localStorage;
 	const homeStationId = `station:browser:${crypto.randomUUID()}`;
+	const page = new URL(window.location.href);
 	const bridgeOverride =
-		new URL(window.location.href).searchParams.get("bridge") ??
-		root.dataset.bridgeUrl ??
-		null;
+		page.searchParams.get("bridge") ?? root.dataset.bridgeUrl ?? null;
 	applyLocalBridgeUrlOverride(bridgeOverride);
 	const brokerOverride =
-		new URL(window.location.href).searchParams.get("stationBroker") ??
+		page.searchParams.get("stationBroker") ??
 		(root.dataset.stationBroker?.trim() ? root.dataset.stationBroker : null) ??
 		null;
 	applyStationBrokerUrlOverride(brokerOverride);
@@ -173,7 +174,14 @@ export async function bootExamplesConsole(): Promise<void> {
 	const [firstExample] = catalog;
 	if (!firstExample) throw new Error("Examples catalog is empty");
 
-	const poolYards = firstExample.topology.yards;
+	const poolYards = availablePoolYards(firstExample.topology.yards, {
+		temporaryApi:
+			response.headers.get(PROVIDER_TEMP_API_HEADER) ===
+			PROVIDER_TEMP_API_VERSION,
+		localWebsite: isLocalWebsiteHost(page.hostname),
+		bridge: Boolean(bridgeOverride?.trim()),
+		broker: Boolean(brokerOverride?.trim()),
+	});
 	let current = firstExample;
 	let registry = loadStationRegistry(storage, homeStationId);
 	ui.stationId.textContent = registry.homeStationId;
@@ -328,6 +336,9 @@ export async function bootExamplesConsole(): Promise<void> {
 		const stations = stationsInPool(stationPlan, registry.stations);
 		if (stations.length !== registry.stations.length) {
 			registry = { ...registry, stations };
+			ui.terminal.replaceChildren(
+				line("system", "Showing stations in the current pool."),
+			);
 			if (live.some(({ station }) => !stations.includes(station))) {
 				clearLive();
 				resetHostFrames(ui);
@@ -455,7 +466,10 @@ export async function bootExamplesConsole(): Promise<void> {
 		}
 
 		renderPolicy(ui.stationPolicy, stationPlan);
-		ui.stationPlanLine.textContent = `station plan: ${stationPlan.summary}`;
+		ui.stationPlanLine.textContent =
+			demoPreset === "local-only" && witRuntimeReady === false
+				? SHIP_RUNTIME_MISSING_LINE
+				: `station plan: ${stationPlan.summary}`;
 		ui.provisionPreview.textContent =
 			phase === "pool"
 				? "Pool stamps stations. Ship loads a Bindle. Preview lands here."
@@ -566,40 +580,6 @@ export async function bootExamplesConsole(): Promise<void> {
 			const createdAt = new Date().toISOString();
 			const nextStations: DeployedStation[] = [];
 			const failedTargetIds: string[] = [];
-			const provisionStationFallback = async (
-				target: StationTarget,
-				stationId: string,
-			): Promise<{
-				readonly endpointUrl?: string;
-				readonly claimUrl?: string;
-				readonly expiresAt?: string;
-			} | null> => {
-				const pack = packFor(target.id);
-				if (isInPageStationTarget(target.id)) return null;
-				const health = await probeLocalBridge();
-				if (!health.ok) return null;
-				try {
-					const provisioned = await provisionStationViaLocalBridge({
-						stationId,
-						targetId: target.id,
-						yardId: target.yardId,
-						homeStationId: registry.homeStationId,
-					});
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ local-bridge Environment Station ${stationId} · ${pack.label}`,
-					);
-					await writeTerminal(
-						ui.terminal,
-						"system",
-						`→ stationUrl ${provisioned.endpointUrl}`,
-					);
-					return { endpointUrl: provisioned.endpointUrl };
-				} catch {
-					return null;
-				}
-			};
 			for (const { target } of stationPlan.provision) {
 				const pack = packFor(target.id);
 				const stationId = `${registry.homeStationId}:${target.id}`;
@@ -613,9 +593,11 @@ export async function bootExamplesConsole(): Promise<void> {
 				let expiresAt: string | undefined;
 				try {
 					if (isInPageStationTarget(target.id)) {
-						witRuntimeReady ??= await browserWitRuntimeAvailable(
-							`${base}examples/runtime`,
-						);
+						if (!witRuntimeReady) {
+							witRuntimeReady = await browserWitRuntimeAvailable(
+								`${base}examples/runtime`,
+							);
+						}
 						if (!canHostStationInPage(target.id, witRuntimeReady)) {
 							throw new Error(SHIP_RUNTIME_MISSING_LINE);
 						}
@@ -623,6 +605,25 @@ export async function bootExamplesConsole(): Promise<void> {
 							ui.terminal,
 							"success",
 							`✓ in-page browser Environment Station ${stationId} · ${pack.label} (WIT runtime served by this site)`,
+						);
+					} else if (bridgeOverride?.trim() && isBridgeTarget(target.id)) {
+						const health = await probeLocalBridge();
+						if (!health.ok || !health.docker) {
+							throw new Error(
+								health.remediation ?? "Local bridge requires Docker.",
+							);
+						}
+						const provisioned = await provisionStationViaLocalBridge({
+							stationId,
+							targetId: target.id,
+							yardId: target.yardId,
+							homeStationId: registry.homeStationId,
+						});
+						endpointUrl = provisioned.endpointUrl;
+						await writeTerminal(
+							ui.terminal,
+							"success",
+							`✓ local-bridge Environment Station ${stationId} · ${pack.label}`,
 						);
 					} else if (target.id === "cloudflare") {
 						const provisioned = await provisionCloudflareStationViaBroker({
@@ -728,26 +729,16 @@ export async function bootExamplesConsole(): Promise<void> {
 							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
 						);
 					} else {
-						await writeTerminal(
-							ui.terminal,
-							"success",
-							`✓ local station ready ${stationId} · ${pack.label}`,
-						);
+						throw new Error(`No provisioning path for ${target.id}`);
 					}
 				} catch (error) {
-					const fallback = await provisionStationFallback(target, stationId);
-					if (fallback === null) {
-						failedTargetIds.push(target.id);
-						await writeTerminal(
-							ui.terminal,
-							"stderr",
-							`✗ ${target.id}: ${error instanceof Error ? error.message : String(error)}`,
-						);
-						continue;
-					}
-					endpointUrl = fallback.endpointUrl;
-					claimUrl = fallback.claimUrl;
-					expiresAt = fallback.expiresAt;
+					failedTargetIds.push(target.id);
+					await writeTerminal(
+						ui.terminal,
+						"stderr",
+						`✗ ${target.id}: ${error instanceof Error ? error.message : String(error)}`,
+					);
+					continue;
 				}
 				const nextStation: DeployedStation = {
 					id: stationId,
@@ -922,6 +913,28 @@ export async function bootExamplesConsole(): Promise<void> {
 
 	render();
 	void current;
+}
+
+function isBridgeTarget(id: string): boolean {
+	return id === "webernetes" || id === "lakebed";
+}
+
+export function availablePoolYards(
+	yards: readonly ExampleYard[],
+	host: {
+		readonly temporaryApi: boolean;
+		readonly localWebsite: boolean;
+		readonly broker: boolean;
+		readonly bridge: boolean;
+	},
+): ExampleYard[] {
+	return yards.filter(({ targetId }) => {
+		if (!targetPackCanHostNow(targetId)) return false;
+		if (isInPageStationTarget(targetId)) return true;
+		if (targetId === "cloudflare")
+			return host.broker || (host.temporaryApi && host.localWebsite);
+		return host.temporaryApi || (host.bridge && isBridgeTarget(targetId));
+	});
 }
 
 export function resolveStationDeployPlan(

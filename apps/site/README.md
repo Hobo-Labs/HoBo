@@ -28,7 +28,10 @@ Netlify `/api/provider-temp/netlify`
 → same-origin `/api/anon/host/*`. Replay mocks:
 `HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
-if Deploy returns HTML. Static GitHub Pages has no temp brokers.
+if Deploy returns HTML. The dev and preview middleware adds the
+`x-hobo-temporary-api` version header to the example catalog. Without that
+header, the picker excludes same-origin temporary APIs, even on a static
+localhost server. An explicit station broker can still provide Cloudflare.
 Vercel is not an Examples yard: it has no anonymous temporary deployment API,
 and the Examples never fall back to an authenticated CLI login. Provider requests
 keep permanent credentials out of each child or API call without deleting the
@@ -311,6 +314,8 @@ Notes:
   them through their built `dist/`.
 - To provision webernetes/lakebed stations for the Pool, start the optional
   local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`.
+  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. Choose a multi-host preset and
+  explicitly select Webernetes or Lakebed. Deployment checks the configured
+  bridge directly. If that station fails, the browser station remains usable.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
