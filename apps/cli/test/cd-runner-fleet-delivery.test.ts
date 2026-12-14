@@ -493,6 +493,7 @@ describe
 					),
 				);
 				expect(applied?.ok, applied?.message).toBe(true);
+				expect(existsSync(join(home, "runtime"))).toBe(false);
 				expect(raillessSetup?.ok, raillessSetup?.message).toBe(true);
 
 				const [decided, railless] = await Promise.all([

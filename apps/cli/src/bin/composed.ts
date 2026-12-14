@@ -2,11 +2,11 @@ import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { join } from "node:path";
 import { applyEgressToProcess } from "@hobo/ci";
 import { createHoboCli, type HoboCli, type parseArgv } from "@hobo/commands";
-import { defaultHoboHome } from "../bare-metal-yard.js";
 import { openBrowser } from "../ci-github-connect.js";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { workingDirOf } from "../credentials-opensesame.js";
 import { launchDevInDevenv } from "../dev-devenv.js";
+import { defaultHoboHome } from "../hobo-home.js";
 import { removeOwnedDirsOnSignals } from "../owned-temp-dir.js";
 import { ciUsesYard, loadOwnerKeys } from "../owner-keys.js";
 import {
@@ -111,6 +111,13 @@ export async function runComposed(
 			}).run(args),
 		);
 	}
+	removeOwnedDirsOnSignals();
+	applyEgressToProcess(process.env);
+	if (verb === "deploy") {
+		const { createDeployCommand } = await import("../deploy-command.js");
+		const cli = createHoboCli({ commands: { deploy: createDeployCommand() } });
+		return writeResult(await cli.run(args));
+	}
 	const [
 		{ createCloudflareProvider },
 		{ createBareMetalProvider },
@@ -126,8 +133,6 @@ export async function runComposed(
 		import("../cli.js"),
 		import("../compose.js"),
 	]);
-	removeOwnedDirsOnSignals();
-	applyEgressToProcess(process.env);
 	const runtime = createDefaultYardRuntime({
 		dataDir: join(defaultHoboHome(), "runtime"),
 		...options,

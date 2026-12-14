@@ -11,6 +11,10 @@ parser, registry, and command factories. Un-injected factories fall back to
 intentional stubs; this package supplies the default runtimes so lifecycle verbs
 run end to end in-process.
 
+The `hobo deploy` binary opens the CD runtime directly. It retains owner-key
+checks and process egress policy while leaving the default Yard, its provider
+registry and its local event store unopened.
+
 ```ts
 import { createComposedHoboCli } from "@hobo/cli";
 
