@@ -56,9 +56,13 @@ function replay(trace: CommercialRule[]) {
 			trace.map((a) => a.id).join(","),
 		);
 		if (allowed) {
+			const before = book.finish();
 			const succeeds = action.id !== "use" || tokens.length > 0;
 			strictEqual(book.execute(action), succeeds);
-			if (!succeeds) return false;
+			if (!succeeds) {
+				deepStrictEqual(book.finish(), before);
+				return false;
+			}
 			counts.set(action.id, (counts.get(action.id) ?? 0) + 1);
 			switch (action.id) {
 				case "buy":
@@ -106,6 +110,25 @@ function explore(prefix: CommercialRule[]) {
 	}
 }
 explore([]);
+const rollback = journal(plan, "USD");
+rollback.begin(0, new Map());
+strictEqual(rollback.execute(actions[0]), true);
+const checkpoint = rollback.finish();
+const rejected: CommercialRule = {
+	id: "bundle",
+	postings: [
+		posting("set", "11"),
+		posting("charge", "5"),
+		posting("credit", "1"),
+		posting("debit", "4"),
+	],
+};
+strictEqual(rollback.execute(rejected), false);
+deepStrictEqual(rollback.finish(), checkpoint);
+strictEqual(
+	rollback.execute({ id: "recover", postings: [posting("debit", "2")] }),
+	true,
+);
 console.log(
 	transitions,
 	"compiled journal transitions checked through depth five",

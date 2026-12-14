@@ -9,13 +9,11 @@ import {
 	compareDecimal,
 	type Decimal,
 	formatDecimal,
-	maxDecimal,
-	minDecimal,
 	multiplyDecimal,
 	parseDecimal,
-	subtractDecimal,
 } from "./decimal.js";
 import { accrue, active, amounts, fund } from "./funding.js";
+import { adjust as applyAdjustment } from "./interpreter.js";
 import { amount, incrementalRate } from "./rates.js";
 import { convertUnits } from "./settlement.js";
 
@@ -35,19 +33,19 @@ function adjust(
 		} else if (step.threshold !== undefined)
 			throw new RangeError("threshold requires a dimension");
 		const low = amount(step.minimum);
-		value = maxDecimal(
+		const high = amount(step.maximum ?? "0");
+		if (step.maximum !== undefined && compareDecimal(low, high) > 0)
+			throw new RangeError("inverted adjustment limits");
+		value = applyAdjustment(
+			multiplyDecimal(value, amount(step.factor)),
+			false,
+			amount("1"),
+			amount(step.deduction),
+			true,
 			low,
-			subtractDecimal(
-				multiplyDecimal(value, amount(step.factor)),
-				amount(step.deduction),
-			),
+			step.maximum !== undefined,
+			high,
 		);
-		if (step.maximum !== undefined) {
-			const high = amount(step.maximum);
-			if (compareDecimal(low, high) > 0)
-				throw new RangeError("inverted adjustment limits");
-			value = minDecimal(value, high);
-		}
 	}
 	return value;
 }
