@@ -108,8 +108,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   remainder stays local. When the two pricing shards run independently of
   one PR gate worker, each worker checks its revision and its exact results.
   The gate worker records only its own checkpoint. The required gate waits
-  for all matrix entries and the queue accepts artifacts only from successful
-  runs. Shared assignments, additional groups and unknown lanes keep the
+  for all matrix entries. A failed or cancelled collector still fails the gate.
+  The queue accepts artifacts only from successful runs. Shared assignments, additional groups and unknown lanes keep the
   collector. On those same-repository PRs the evidence relay runs alongside
   the workers. The read-only collector waits for every group to
   succeed before downloading and checking receipts. Its sparse checkout includes
