@@ -2,6 +2,7 @@ import type { DestinationDialog } from "../../destination.js";
 import { guideElement } from "../../guide-element.js";
 import type { RoutingRules } from "../../routing-rules.js";
 import { validBudget } from "../budget.js";
+import { remembered } from "../connection/providers.js";
 import { dailyLimit } from "../spending.js";
 import { SANDBOX_PROVIDERS, type SandboxKind } from "./providers.js";
 import { chooseSandbox } from "./route.js";
@@ -45,6 +46,17 @@ export function sandboxControls(
 	))
 		close.onclick = () => relay.close();
 
+	const stored = (id: string) => !hosted() && remembered(root, id);
+	const hasKey = (id: string) => keys.has(id) || stored(id);
+	const hasKeys = () => SANDBOX_PROVIDERS.some((p) => hasKey(p.id));
+	const saved = () =>
+		SANDBOX_PROVIDERS.filter(
+			(p) =>
+				!keys.has(p.id) &&
+				stored(p.id) &&
+				!excluded.has(p.id) &&
+				(kind === "any" || p.kind === kind),
+		).map((p) => p.id);
 	function quote(rule: string, limit: number) {
 		const eligible = SANDBOX_PROVIDERS.filter(
 			(p) => !excluded.has(p.id) && (rule === "any" || p.kind === rule),
@@ -53,8 +65,8 @@ export function sandboxControls(
 			throw Error(
 				"No enabled provider meets this rule. Select a provider to include it.",
 			);
-		const connected = eligible.filter((p) => keys.has(p.id));
-		if (keys.size && !connected.length)
+		const connected = eligible.filter((p) => hasKey(p.id));
+		if (hasKeys() && !connected.length)
 			throw Error(
 				"No provider with a key meets this rule. Add a matching key or change the rule.",
 			);
@@ -94,6 +106,9 @@ export function sandboxControls(
 			!root.hasAttribute("data-offline");
 		const { get: field, secret } = dialog;
 		include.checked = !excluded.has(id);
+		secret.placeholder = stored(id)
+			? "Using saved key · optional override"
+			: "";
 		secret.value = keys.get(id) ?? "";
 		secret.disabled = !include.checked;
 		secret.oninput = () => secret.setCustomValidity("");
@@ -191,11 +206,13 @@ export function sandboxControls(
 						? "Ran here"
 						: keys.has(p.id)
 							? "Key added"
-							: p.estimatedCents > effective
-								? "Over limit"
-								: chosen
-									? "Preview"
-									: "Set up";
+							: stored(p.id)
+								? "Saved"
+								: p.estimatedCents > effective
+									? "Over limit"
+									: chosen
+										? "Preview"
+										: "Set up";
 		}
 		return winner;
 	}
@@ -225,7 +242,7 @@ export function sandboxControls(
 	function input() {
 		const effective = dailyLimit(cents);
 		quote(kind, effective);
-		if (!keys.size) throw Error("Add a provider key first.");
+		if (!hasKeys()) throw Error("Add a provider key first.");
 		const selected: Record<string, string> = {};
 		for (const p of SANDBOX_PROVIDERS) {
 			const key = keys.get(p.id);
@@ -242,6 +259,7 @@ export function sandboxControls(
 		restore,
 		input,
 		clear: () => keys.clear(),
-		hasKeys: () => keys.size > 0,
+		hasKeys,
+		saved,
 	};
 }

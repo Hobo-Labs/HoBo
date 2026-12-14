@@ -44,6 +44,7 @@
 		"@hobo/contracts": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/sdk": "workspace:*",
+        "@hobo/secrets-infisical": "workspace:*",
 		"@hobo/economics-calculator": "workspace:*",
 		"@hobo/ci-runner-catalog": "workspace:*",
 		"@hobo/runtime-browser": "workspace:*",
