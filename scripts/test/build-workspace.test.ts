@@ -12,6 +12,7 @@ import {
 	parseBuildScript,
 	planBuild,
 	type ResolvedConfig,
+	readWorkspace,
 	resolveConfig,
 	selectBuild,
 	staleBuildInfo,
@@ -20,6 +21,7 @@ import {
 	withLifecycle,
 	wrapperPath,
 } from "../dev/build-workspace.mts";
+import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 
 const ROOT = "/repo";
 const emitting: ResolvedConfig = {
@@ -405,4 +407,47 @@ describe("parseArgs", () => {
 		assert.throws(() => parseArgs(["--builders", "0"]), /positive integer/u);
 		assert.throws(() => parseArgs(["--nope"]), /unknown argument/u);
 	});
+});
+
+it("shares discovery while keeping build-only edges out of the dependency inventory", () => {
+	const root = mkdtempSync(join(tmpdir(), "hobo-inventory-"));
+	try {
+		writeFileSync(
+			join(root, "pnpm-workspace.yaml"),
+			"packages:\n  - 'pkgs/*' # nested\n  - pkgs/a\n",
+		);
+		for (const name of ["a", "b", "c"]) {
+			const dir = join(root, "pkgs", name);
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(
+				join(dir, "package.json"),
+				JSON.stringify(
+					name === "a"
+						? {
+								name,
+								dependencies: { external: "1" },
+								devDependencies: { b: "workspace:*" },
+								peerDependencies: { b: "*" },
+								optionalDependencies: { a: "*" },
+							}
+						: { name },
+				),
+			);
+		}
+		writeFileSync(
+			join(root, "turbo.json"),
+			JSON.stringify({ tasks: { "a#build": { dependsOn: ["c#build"] } } }),
+		);
+		const packages = readWorkspaceInventory(root);
+		assert.deepEqual(
+			packages.map(({ name }) => name),
+			["a", "b", "c"],
+		);
+		assert.deepEqual(packages[0]?.dependencies, ["external", "b", "b", "a"]);
+		assert.deepEqual(readWorkspace(root)[0]?.dependencies, ["b", "c"]);
+		writeFileSync(join(root, "pkgs/b/package.json"), "{");
+		assert.throws(() => readWorkspaceInventory(root), SyntaxError);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

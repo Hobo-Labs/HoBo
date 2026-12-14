@@ -21,6 +21,12 @@ and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
 checks for drift. Keep pricing's push-only composition input, its different lane
 script patterns and the final model exclusions in their original order.
 
+CI scope and local builds read package directories and dependency fields through
+`readWorkspaceInventory` in `scripts/lib/workspace-packages.mts`. The build
+planner adds Turbo build edges and filters external and self dependencies.
+Keep test fixtures that refer to package directories as literal current paths
+so dependent-test selection can discover those references before installation.
+
 Aim for under three minutes of workspace tests. For a CI/CD path with captured delivery
 evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
 Report before-and-after wall times on comparable inputs and cache states.
