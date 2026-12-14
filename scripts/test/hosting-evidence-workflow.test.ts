@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -10,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
+import { lintActionsRepository } from "../checks/lint-actions.ts";
 import { inspectHostingEvidence } from "../ci/hosting-evidence.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
 
@@ -392,26 +391,14 @@ describe("trusted-main hosting evidence", () => {
 		);
 	});
 
-	it("the workflow linter rejects a changed hosting observation recipe", () => {
+	it("the workflow linter rejects a changed hosting observation recipe", async () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-hosting-evidence-lint-"));
 		try {
 			const dir = join(root, ".github", "workflows");
 			mkdirSync(dir, { recursive: true });
 			const file = join(dir, "hosting-evidence.yml");
-			const lint = fileURLToPath(
-				new URL("../checks/lint-actions.ts", import.meta.url),
-			);
-			const check = () =>
-				spawnSync(process.execPath, ["--experimental-strip-types", lint], {
-					cwd: root,
-					encoding: "utf8",
-					env: {
-						...process.env,
-						HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY: "1",
-					},
-				});
 			writeFileSync(file, workflow);
-			assert.equal(check().status, 0);
+			assert.equal((await lintActionsRepository(root)).exitCode, 0);
 			writeFileSync(
 				file,
 				workflow.replace(
@@ -419,8 +406,8 @@ describe("trusted-main hosting evidence", () => {
 					"Changed hosting evidence",
 				),
 			);
-			const altered = check();
-			assert.notEqual(altered.status, 0);
+			const altered = await lintActionsRepository(root);
+			assert.notEqual(altered.exitCode, 0);
 			assert.match(altered.stderr, /differs from its reviewed recipe/u);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
