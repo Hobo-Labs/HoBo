@@ -681,6 +681,9 @@ function privatePackageInput(path: string): boolean {
 		/^(?:apps\/cli|packages\/internal\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
 			path,
 		) ||
+		/^apps\/cli\/test\/support\/(?:cd-fakes|fleet-fakes|json-fixture|remote-broker-fixtures)\.ts$/u.test(
+			path,
+		) ||
 		isIntegrationTest(path) ||
 		isProviderTestInput(path)
 	);

@@ -248,6 +248,11 @@ selected lanes in the validation checkout. The separate reporting job uses its
 own relay. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
 
+Changes to the CLI CD, fleet, JSON and remote broker test fixtures select
+their importing tests through the dependency walker. Deleted fixtures and
+unclassified helpers still select the owning package. Changes to CLI source
+retain full package coverage.
+
 CLI, CD core, commands, codegen and Alchemy Rivet use Vitest file shards when
 their estimated runtime warrants it. Each shard receives a distinct `--shard`
 index. Each index receives the same selected file list. CLI, commands and

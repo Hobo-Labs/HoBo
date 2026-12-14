@@ -949,6 +949,22 @@ describe("workspace inputs excluded from exported builds", () => {
 				"packages/consumer/test/unrelated.test.ts": 'import "@t/cli";',
 			},
 		);
+		const helper = "apps/cli/test/support/fleet-fakes.ts";
+		const fixtureChange = extend(tree, {
+			[helper]: "export {};",
+			[changedSpec]: 'import "../support/fleet-fakes.js";',
+		});
+		const affected = scoped(planDependentTests([helper], fixtureChange));
+		assert.deepEqual(affected.full, []);
+		assert.deepEqual(affected.subsets, {
+			[cli]: ["test/subdir/changed.test.ts"],
+		});
+		for (const input of [
+			helper,
+			"apps/cli/test/support/isolated-test-files.ts",
+		]) {
+			assert.ok(scoped(planDependentTests([input], tree)).full.includes(cli));
+		}
 		const selected = scoped(planDependentTests([changedSpec], tree));
 		assert.deepEqual(selected.full, []);
 		assert.deepEqual(selected.subsets, {
