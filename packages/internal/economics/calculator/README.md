@@ -554,3 +554,21 @@ The query checks equivalence to the declared range on arbitrary finite
 real numbers and nonnumeric values. It must also find a valid number
 and a rejected nonnumber for every site. This local result assumes
 entry to the field guard and plain JSON data.
+
+### Nested validation
+
+The structural checker links each exported definition, scalar reference
+and array element to its validator. It recognizes the control flow for
+closed objects, missing fields, optional skips, nonempty heads, open
+tails, string patterns, enum alternatives and Boolean fields. Compiler
+temporary names are normalized. Diagnostic text is excluded from the
+acceptance claim.
+
+Validation.smt2 checks the success and error-count invariant for one
+arbitrary child, including propagation of a child failure through a
+reference. Empty lists start with a valid empty prefix. Nonempty lists
+require the first child before entering the tail. Each successful
+iteration consumes one element, and a failed child prevents success.
+Iterating this argument over the finite input tree composes the local
+checks. This assumes ordinary data properties on plain JSON objects,
+standard intrinsic functions and no exception from diagnostic formatting.

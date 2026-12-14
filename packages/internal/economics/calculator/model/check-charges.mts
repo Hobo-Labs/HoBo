@@ -40,6 +40,7 @@ const registered = new Set([
 	"PolicyPrefix",
 	"Units",
 	"Parser",
+	"Validation",
 ]);
 for (const [name, term, mutation] of [
 	[
