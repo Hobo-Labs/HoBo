@@ -4,6 +4,7 @@ import {
 	applyLocalBridgeUrlOverride,
 	LOCAL_BRIDGE_DEFAULT_URL,
 	probeLocalBridge,
+	provisionStationViaLocalBridge,
 	resolveLocalBridgeBase,
 } from "./local-bridge-client.js";
 
@@ -22,6 +23,29 @@ describe("local bridge client", () => {
 		);
 		expect(resolveLocalBridgeBase()).toBe("http://127.0.0.1:18787");
 		applyLocalBridgeUrlOverride(LOCAL_BRIDGE_DEFAULT_URL);
+	});
+
+	it("rejects a local station provisioned for another yard", async () => {
+		const station = {
+			stationId: "current",
+			targetId: "webernetes",
+			yardId: "yard:webernetes",
+			homeStationId: "home",
+		};
+		vi.stubGlobal("fetch", async () =>
+			Response.json({
+				...station,
+				yardId: "yard:lakebed",
+				endpointUrl: "http://127.0.0.1:8787/stations/current",
+			}),
+		);
+		try {
+			await expect(provisionStationViaLocalBridge(station)).rejects.toThrow(
+				"mismatched station details",
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("probes health and returns remediation when unreachable", async () => {
