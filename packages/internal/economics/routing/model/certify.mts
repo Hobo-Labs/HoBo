@@ -8,6 +8,8 @@ import {
 	parseNetwork,
 	type Resource,
 	route,
+	simulate,
+	summarize,
 } from "../dist/index.js";
 import { interpret } from "../dist/program.js";
 import { semantics } from "./instructions.mts";
@@ -265,6 +267,30 @@ function verify(input: Network, report = route(input)) {
 			strictEqual(plan.choices.length, slot);
 			strictEqual(plan.scenarios.length, events.length);
 			const values = point(plan);
+			const summary = summarize(n, plan);
+			strictEqual(summary.availabilityBps, 10000 - plan.unavailableBps);
+			for (const [rank, latency] of [
+				[9500, summary.p95Ms],
+				[9900, summary.p99Ms],
+			] as const) {
+				let below = 0,
+					atOrBelow = 0;
+				for (const [i, s] of plan.scenarios.entries()) {
+					const mass = events[i]?.weight;
+					ok(mass !== undefined);
+					if (
+						s.served &&
+						(latency === "outage" || numeric(s.latencyMs) < numeric(latency))
+					)
+						below += mass;
+					if (
+						latency === "outage" ||
+						(s.served && numeric(s.latencyMs) <= numeric(latency))
+					)
+						atOrBelow += mass;
+				}
+				ok(below < rank && rank <= atOrBelow);
+			}
 			const key = axes.map((a) => values[a]).join("/");
 			ok(!seen.has(key));
 			seen.add(key);
@@ -329,7 +355,54 @@ function mapNonEmpty<A, B>(
 	return [convert(first), ...rest.map(convert)];
 }
 const paths = process.argv.slice(2);
-if (paths.length) {
+function verifyTrace(snapshots: Network[], dwell: number) {
+	const trace = simulate(snapshots, dwell);
+	strictEqual(trace.length, snapshots.length);
+	let checks = 0;
+	for (const [i, s] of snapshots.entries()) {
+		const output = trace[i];
+		ok(output);
+		strictEqual(output.at, s.now);
+		const replay = structuredClone(s);
+		for (const d of replay.demands) {
+			if (d.writer) continue;
+			let last: string | undefined;
+			let since = 0;
+			for (let j = i - 1; j >= 0; j--) {
+				const past = snapshots[j]?.demands.find((x) => x.id === d.id);
+				if (!past || past.writer) break;
+				const step = trace[j];
+				ok(step);
+				if (step.decision.status !== "optimal") continue;
+				const path = step.decision.plan.scenarios[0]?.routes.find(
+					(r) => r.demand === d.id,
+				)?.path;
+				ok(path);
+				if (last !== undefined && path !== last) break;
+				last = path;
+				since = step.at;
+			}
+			if (last !== undefined && d.paths.some((p) => p.id === last)) {
+				d.incumbent = last;
+				d.lockedUntil = Math.max(d.lockedUntil ?? 0, since + dwell);
+			}
+		}
+		checks += verify(replay, output.decision);
+	}
+	return checks;
+}
+
+if (paths[0] === "--trace") {
+	const [, dwell, ...files] = paths;
+	ok(files.length);
+	console.log(
+		verifyTrace(
+			files.map((file) => parseNetwork(JSON.parse(readFileSync(file, "utf8")))),
+			Number(dwell),
+		),
+		"trace obligations",
+	);
+} else if (paths.length) {
 	for (const path of paths)
 		console.log(
 			path,
@@ -405,6 +478,23 @@ if (paths.length) {
 				availabilityBps: 9900,
 			},
 		];
+		const change: Network = {
+			...input,
+			objective: "latency",
+			now: input.now + 1,
+		};
+		console.log(
+			verifyTrace(
+				[
+					input,
+					change,
+					{ ...change, now: input.now + 5 },
+					{ ...change, now: input.now + 10 },
+				],
+				10,
+			),
+			"trace obligations",
+		);
 		const result = route(input);
 		ok(result.status === "optimal");
 		throws(() => verify(input, { ...result, frontier: [] }), {
