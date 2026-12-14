@@ -758,7 +758,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
-	official(
+	official.concurrent(
 		"reconciles the mapped AppConfig rollout strategy through the official AWS Emulator",
 		async () => {
 			const { endpoint, ca } = await emulatorConnection();
@@ -835,7 +835,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		30_000,
 	);
-	official(
+	official.concurrent(
 		"routes disjoint mapped topic buses through the official AWS Emulator",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -1146,7 +1146,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		120_000,
 	);
-	official(
+	official.concurrent(
 		"reconciles an explicitly mapped document table in the official AWS Emulator",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -1375,7 +1375,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		60_000,
 	);
-	official(
+	official.concurrent(
 		"provisions the mapped WebSocket API in the official AWS Emulator",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -1429,7 +1429,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		30_000,
 	);
-	official(
+	official.concurrent(
 		"provisions the mapped auth user pool in the official AWS Emulator",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -1484,7 +1484,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		30_000,
 	);
-	official(
+	official.concurrent(
 		"reconciles the mapped Secrets Manager resource through the official AWS Emulator",
 		async () => {
 			const { endpoint, ca } = await emulatorConnection();
@@ -1616,7 +1616,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		30_000,
 	);
-	official(
+	official.concurrent(
 		"precreates the mapped S3 bucket through the official AWS Emulator",
 		async () => {
 			const { endpoint, ca } = await emulatorConnection();
@@ -1700,7 +1700,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(await store.read(object.name)).toBeUndefined();
 		},
 	);
-	official(
+	official.concurrent(
 		"precreates the mapped SQS queue through the official AWS Emulator",
 		async () => {
 			const { endpoint, ca } = await emulatorConnection();
@@ -1757,7 +1757,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			]);
 		},
 	);
-	moto(
+	moto.concurrent(
 		"reconciles the mapped KMS key through Moto",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_KMS_EMULATOR ?? "");
@@ -1906,7 +1906,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		30_000,
 	);
-	official(
+	official.concurrent(
 		"reconciles the mapped SNS topic through the official AWS Emulator",
 		async () => {
 			const { endpoint, ca } = await emulatorConnection();
@@ -2704,7 +2704,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		180_000,
 	);
 
-	official(
+	official.concurrent(
 		"runs a verified bucket component on the mapped S3 bucket",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -2744,7 +2744,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		180_000,
 	);
 
-	official(
+	official.concurrent(
 		"runs a verified key-value component on the mapped DynamoDB table",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -2994,7 +2994,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		30_000,
 	);
-	official(
+	official.concurrent(
 		"runs one async component across independently mapped topic tables",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -3064,7 +3064,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		180_000,
 	);
-	official(
+	official.concurrent(
 		"runs a verified multi-topic component on the mapped shared bus",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -3126,7 +3126,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		180_000,
 	);
-	official(
+	official.concurrent(
 		"runs a verified topic component on the mapped DynamoDB table",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
@@ -3167,7 +3167,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 		},
 		180_000,
 	);
-	official(
+	official.concurrent(
 		"runs a verified queue component on the mapped DynamoDB table",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");

@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
 	closeSync,
@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import {
 	awsEmulatorRunArgs,
 	motoEmulatorEnvironment,
@@ -54,7 +55,7 @@ const command = (file: string, args: string[], timeout = 120_000) =>
 let attempted = false;
 let volumeCreated = false;
 let staging = false;
-let motoAttempted = false;
+let motoStart: Promise<Error | undefined> | undefined;
 try {
 	const cached = process.env.HOBO_AWS_EMULATOR_PACKAGE;
 	const archive =
@@ -72,6 +73,36 @@ try {
 	for await (const chunk of createReadStream(archive)) hash.update(chunk);
 	if (hash.digest("hex") !== digest)
 		throw new Error("AWS emulator package digest mismatch");
+	if (!officialOnly) {
+		motoStart = promisify(execFile)(
+			"docker",
+			[
+				"run",
+				"-d",
+				"--rm",
+				"--name",
+				motoName,
+				"--read-only",
+				"--cap-drop",
+				"ALL",
+				"--security-opt",
+				"no-new-privileges",
+				"--user",
+				"65534:65534",
+				"--tmpfs",
+				"/tmp:rw,noexec,nosuid,size=128m",
+				"--env",
+				"PYTHONDONTWRITEBYTECODE=1",
+				"--publish",
+				"127.0.0.1::5000",
+				motoImage,
+			],
+			{ timeout: 120_000 },
+		).then(
+			() => undefined,
+			(error: Error) => error,
+		);
+	}
 	let runArgs: string[];
 	if (sharedFilesystem) {
 		const unpacked = join(scratch, "package");
@@ -127,28 +158,8 @@ try {
 	}
 	let motoUrl: string | undefined;
 	if (!officialOnly) {
-		motoAttempted = true;
-		command("docker", [
-			"run",
-			"-d",
-			"--rm",
-			"--name",
-			motoName,
-			"--read-only",
-			"--cap-drop",
-			"ALL",
-			"--security-opt",
-			"no-new-privileges",
-			"--user",
-			"65534:65534",
-			"--tmpfs",
-			"/tmp:rw,noexec,nosuid,size=128m",
-			"--env",
-			"PYTHONDONTWRITEBYTECODE=1",
-			"--publish",
-			"127.0.0.1::5000",
-			motoImage,
-		]);
+		const startupError = await motoStart;
+		if (startupError) throw startupError;
 		const motoEndpoint = command("docker", ["port", motoName, "5000/tcp"]);
 		const motoPort = /^127\.0\.0\.1:(\d+)$/u.exec(motoEndpoint)?.[1];
 		if (!motoPort)
@@ -172,6 +183,8 @@ try {
 		[
 			vitest,
 			"run",
+			"--config",
+			"test/aws-emulator-vitest.ts",
 			"test/aws-container-mapper.test.ts",
 			"test/aws-container-plan.test.ts",
 			"test/aws-container-emulator.test.ts",
@@ -238,7 +251,8 @@ try {
 	if (result.error || result.status !== 0)
 		throw new Error("AWS emulator tests failed", { cause: result.error });
 } finally {
-	if (motoAttempted) {
+	if (motoStart) {
+		await motoStart;
 		try {
 			command("docker", ["rm", "-f", motoName]);
 		} catch {}
