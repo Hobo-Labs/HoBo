@@ -896,3 +896,29 @@ operations fail with `VaultError`.
 ## Yard preview tests
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
+
+### Network routing signals
+
+Use the backend-routing export's RoutingSignals model with Domain.InMemory
+for local runs or the existing SQLite Domain platform for durable receipts.
+Provide RoutingSignals.layer(Layer.empty) for the lifetime of the client. Yield
+routingJournal in that scope and bind the returned factory to one fleet ID.
+Only trusted engine code should have access to the command port. A reservation
+is permission to attempt a specific action. It does not confirm delivery.
+An ambiguous provider outcome stays pending until its revision and evidence
+are reconciled. Never release it on timeout alone. A hold consumes a revision.
+
+The command schemas use branded fields and disjoint states. Commands are
+internal to this domain and reuse Alchemy event persistence. Network payloads
+retain their routing package CUE, Protobuf and Pact contracts.
+Run the backend-routing Domain Story, tsconfig.domain-tests.json and scoped
+Effect checks. Manually run the following commands in this package with the
+repository's TLC 1.7.4 jar. The first checks induction over actual command
+code with exact safe integers and atomic commits. The second checks a finite
+model of concurrency, including abandoned reservations. Neither assumes
+eventual receipt delivery.
+
+```sh
+node --import ../../../../../scripts/lib/ts-loader.mts model/check-routing-signals.mts
+java -cp "$TLA2TOOLS" tlc2.TLC -metadir "$(mktemp -d)" model/RoutingSignals.tla
+```
