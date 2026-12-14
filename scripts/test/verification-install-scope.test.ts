@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
+import { verificationInstallDirs } from "../ci/verification-install-scope.mts";
 import { pluginOnly } from "../ci/workflow.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
@@ -321,4 +322,22 @@ test("uses plugin dependencies only when no other lane needs a workspace install
 		"pr-gate-validation,unknown",
 	])
 		assert.equal(pluginOnly(lanes), false, lanes);
+});
+
+test("includes both prepare link markers and Rivet's explicit test builds in a scoped install", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["pricing-gate:1/2"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	for (const dir of [
+		"external/ts-autocode/packages/training",
+		"external/ts-autocode/packages/grounding",
+		"packages/runtime/core",
+		"packages/providers/iac/alchemy-rivet",
+		"packages/economics/pricing",
+	])
+		assert.ok(dirs.includes(`./${dir}`), dir);
+	assert.ok(!dirs.includes("./apps/site"));
 });

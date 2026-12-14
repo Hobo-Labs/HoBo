@@ -65,6 +65,8 @@ export function verificationInstallDirs(
 			...root.optionalDependencies,
 		}).filter((name) => names.has(name)),
 	);
+	for (const prerequisite of ["ts-autocode-training", "@hobo/runtime-core"])
+		if (names.has(prerequisite)) seeds.add(prerequisite);
 	const readRoot = cliRootFileReader(base);
 	const tasks: Record<string, { dependsOn?: string[] }> =
 		JSON.parse(readFileSync("turbo.json", "utf8")).tasks ?? {};

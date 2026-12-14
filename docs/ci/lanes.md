@@ -44,7 +44,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   every change, including intermediate commits and deletions, before planning.
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
-  Unrecognized install requirements retain the full workspace install.
+  Filtered installs include the training and runtime link prerequisites so the
+  preparation hook can finish without a second install. Unrecognized install
+  requirements retain the full workspace install.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
