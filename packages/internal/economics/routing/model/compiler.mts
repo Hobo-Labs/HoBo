@@ -284,12 +284,15 @@ for (const x of new Set(names.values())) {
 for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
 	lines.push(`(assert (<= ${x} 1))`);
 }
+const declarations = lines.join("\n");
+const translated = new Map<string, string>();
 const answers: string[] = [];
 for (const [id, spec] of Object.entries(obligations)) {
 	const node = holes.get(`$${id}`);
 	ok(node, id);
 	holes.delete(`$${id}`);
 	const term = emit(node);
+	translated.set(id, term);
 	lines.push(
 		`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
 	);
@@ -299,6 +302,9 @@ for (const [id, spec] of Object.entries(obligations)) {
 	answers.push("unsat", "sat");
 }
 deepStrictEqual(holes.size, 0);
+export function pricingTerms() {
+	return { declarations, terms: new Map(translated) };
+}
 const collections = read("Collections.smt2");
 lines.push("(push)", collections, "(pop)");
 answers.push("sat", "unsat");
