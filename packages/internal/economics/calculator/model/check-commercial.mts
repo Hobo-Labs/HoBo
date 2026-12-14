@@ -336,3 +336,4 @@ console.log(
 	cases,
 	"compiled market, information, risk and measurement refinements passed",
 );
+await import("./check-machine.mts");

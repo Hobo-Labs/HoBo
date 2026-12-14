@@ -61,7 +61,7 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 
 ## Verification boundary
 
-Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Every proof checks satisfiable premises and an unsatisfiable counterexample query. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
@@ -260,3 +260,34 @@ decimal normalization, control flow and external provider data remain trusted.
 Allocation through floating-point APIs and the engine's adapter logic are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
+
+### Tracking coverage
+
+`model/coverage.mts` indexes the generated choice fields by a related proof
+obligation. New alternatives need an entry, every SMT file must be registered,
+and every compiled kernel function needs an executable law. Registration
+tracks review scope. A link to a model only implies the property described
+by that model. For example, the window and index lemmas apply to latest
+samples while choosing the last matching event still depends on input order.
+
+- Tariff verifies incremental charge and refund reconciliation, tier partition
+  and telescoping under a fixed FX rate. Rounding connects the kernel offset
+  to the final quotient using truncation and signed remainder assumptions.
+- Redemption models an arbitrary positive lifetime cap and a single exclusive
+  group that resets when time advances. Its nonnegative net invariant assumes
+  rebates are explicitly capped at the payable amount. The general journal
+  also allows net refunds. Commitment checks the minimum-spend adjustment
+  and a capped rollover when the manifest encodes those formulas.
+- Lots checks isolation of distinct indices and rejection of expired or
+  unrelated assets. Aggregate checks multiplicity and distinct counts for
+  one insertion. Operands checks named assignments and comparison predicates.
+  Pareto checks transitivity of the optional per-outcome coordinate.
+- `check-machine.mts` explores every prefix through five steps from an empty
+  journal for seven actions, stopping on rejected debits. A reference ledger
+  tracks individual tokens, cash, peak outlay, counters and a saved variable.
+  Independent three-scenario rankings expand integer weights to ten events
+  and compare each of the six objectives across ordered pairs of six offers.
+
+The executable checks use a finite alphabet and horizon. They leave arbitrary
+histories, expression composition and the translation from external contracts
+to pricing terms as separate verification problems.
