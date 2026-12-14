@@ -116,7 +116,8 @@ those host assumptions; it does not prove the implementation or provider.
 Cloudflare Worker runtime modules import only the dependency-free
 `@hobo/iac-alchemy/worker-boundary` helpers, so a bundled Worker does not
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
-a fresh Node realm import this package's `dist/`; the workerd tests load
+a fresh Node realm import this package's `dist/`. Package tests let Node load the
+installed Alchemy modules directly. The workerd tests load
 `worker-boundary` from the built `@hobo/iac-alchemy` package.
 The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
 would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
