@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { preview } from "astro";
+import { chromium, type Page } from "playwright";
+
+async function verify(page: Page, origin: string) {
+	page.setDefaultTimeout(90000);
+	const unexpected: string[] = [];
+	const errors: string[] = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	await page.route("**/*", (route) => {
+		const url = new URL(route.request().url());
+		if (url.origin === origin && route.request().method() === "GET")
+			return route.continue();
+		unexpected.push(url.origin);
+		return route.abort();
+	});
+	const base = `${origin}/HoBo/apps/`;
+	await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
+	for (const width of [390, 1440]) {
+		await page.setViewportSize({ width, height: 930 });
+		await page.goto(base);
+		const form = page.getByRole("form");
+		await form.waitFor();
+		const count = await page.evaluate(async () => {
+			const response = await fetch("/HoBo/apps/index.json");
+			return (await response.json()).apps.length;
+		});
+		assert.equal(await page.locator("article[data-app]").count(), count);
+		assert(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		);
+		const search = page.getByRole("searchbox");
+		await search.fill("no matches in this set");
+		await search.press("Enter");
+		await page.getByRole("button", { name: "Show all apps" }).press("Enter");
+		await page.getByRole("checkbox").press("Space");
+		await page.waitForURL("**/?trial=yes");
+		assert.equal(
+			await page.getByRole("link", { name: "Nod", exact: true }).count(),
+			0,
+		);
+		await page.goBack();
+		await page.getByRole("link", { name: "Nod", exact: true }).waitFor();
+		await page.goForward();
+		assert(await page.getByRole("checkbox").isChecked());
+		await page
+			.getByRole("link", { name: "To-do list", exact: true })
+			.press("Enter");
+		const start = page.getByRole("button", { name: "Start To-do list" });
+		await page.locator("button[aria-controls=trial]:enabled").waitFor();
+		await start.press("Enter");
+		const list = page.frameLocator("iframe");
+		const box = list.getByRole("textbox");
+		await box.fill("Pack the tent");
+		await box.press("Enter");
+		const task = list.getByRole("checkbox", { name: "Pack the tent" });
+		await task.press("Space");
+		assert(await task.isChecked());
+		await page.getByRole("button", { name: "Reset and close" }).press("Enter");
+		await start.press("Enter");
+		await box.waitFor();
+		assert.equal(await list.getByRole("checkbox").count(), 0);
+		assert(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		);
+		console.log(
+			width,
+			"px · directory, filtering, history, trial and reset passed",
+		);
+	}
+	await page.route("**/examples/index.json", (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.goto(`${base}hello-world/`);
+	await page.locator("button[aria-controls=trial]:enabled").waitFor();
+	await page
+		.getByRole("button", { name: "Start Personal greeting" })
+		.press("Enter");
+	await page.getByText(/Couldn’t verify/).waitFor();
+	assert(await page.locator("iframe").isHidden());
+	await page.clock.setFixedTime(new Date("2100-01-01T00:00:00Z"));
+	await page.reload();
+	await page.getByText(/needs a new check/).waitFor();
+	assert(
+		await page
+			.getByRole("button", { name: "Start Personal greeting" })
+			.isDisabled(),
+	);
+	assert.deepEqual(errors, []);
+	assert.deepEqual(unexpected, []);
+	console.log(
+		"Stale or changed versions stayed closed. No external requests or writes.",
+	);
+}
+const server = await preview({
+	server: { host: "127.0.0.1", port: 0 },
+	logLevel: "error",
+});
+try {
+	const browser = await chromium.launch({
+		executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
+	});
+	try {
+		await verify(await browser.newPage(), `http://127.0.0.1:${server.port}`);
+	} finally {
+		await browser.close();
+	}
+} finally {
+	await server.stop();
+}

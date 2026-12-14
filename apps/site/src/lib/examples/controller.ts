@@ -1600,7 +1600,7 @@ function createHostFrame(
 	return frame;
 }
 
-function waitForStation(
+export function waitForStation(
 	frame: HTMLIFrameElement,
 	stationId: string,
 	url: string,
