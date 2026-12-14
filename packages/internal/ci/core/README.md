@@ -1081,3 +1081,25 @@ yet, and no relay writes the provider-health file today. The wiring, in
 ## Fleet store decisions
 
 SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled.
+
+### Allocation consistency
+
+Runner routing, reservations and catalog conversion share the
+`@hobo/economics-pricing/allocation` implementation. The CI subpath is a
+re-export. It keeps a single rounding rule across the free-minute estimate
+and the persisted reservation. The [calculator](../../economics/calculator/README.md)
+owns the Z3 projection and integer settlement proofs. Run `pnpm build` and
+`pnpm verify` there. CI's protobuf, CUE and PACT checks cover the surrounding
+lease contracts. A charge outside the safe JSON integer range fails closed.
+
+## Review a repository build
+
+Use `buildReviewedDelivery` from `@hobo/ci-core/reviewed-build` on the authenticated side of a GitHub App integration. Enroll the repository through the CI connection flow and read its installation ID, repository ID, branch allowlist and configuration revision from the configured fleet. Keep the reviewed branch policy, pipeline and measured builder bindings server-side. Bind the immutable workspace to the measured source digest. The event must come from the authenticated installation. Never let an event supply its own policy, account, workspace, cache or resolver.
+
+Pass a resolver that reads the current branch tip and complete changed-path set from the installed App, checks out that immutable revision and independently measures the source tree, lock and settings. Return `complete: false` on truncation or uncertain evidence. The resolver runs before admission and again before return. Only consume artifacts when the result is verified. Recheck the branch tip as part of any subsequent release transaction. Reconfigure the branch to invalidate outstanding reviews, remove the connection to revoke it, or reconnect and review against the new configuration revision.
+
+The scheduler only receives the selected current, compatible local, dedicated or hosted offer. Production hosts are refused. A verified cache entry comes from a completed lease in the same account, installation, repository, environment, branch, path scope, policy revision and builder context with identical source, lock, toolchain and pipeline digests. Received bytes are hashed again. The receipt measures returned artifact bytes, elapsed milliseconds and the coordinator process high-water RSS in KiB. Source upload and provider memory require separate provider telemetry.
+
+Control records bind delivery, actor and commit before allocation. Replays and concurrent claims are ignored. Use a fresh dispatcher-authorized manual delivery after a failure or an interrupted claim. A manual delivery can reuse a completed matching artifact. The returned artifact digests are the delivery handoff. The operation accepts no public webhook HTTP request directly.
+
+The pipeline, configuration and control records use the existing CI protobuf and CUE contracts. Run `test/reviewed-build.test.ts` to exercise a local workspace build with the connection fixture, duplicate admission, cache invalidation, revocation and refusals. Run TLC on `proofs/ReviewedBuild.tla` with its matching configuration for a two-revision model of claim, late completion and revocation. Its safety properties assume atomic claims and authoritative head observations. It does not verify provider authentication, remote timing or the implementation of the resolver.

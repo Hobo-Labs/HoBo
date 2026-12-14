@@ -242,8 +242,8 @@ terms. The bounded compiled comparisons exercise concrete traces.
 The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
 function must have a registered domain, law and counterexample control in
 `model/check-kernel.mts`. The translator admits pure expressions over bigint
-arguments, exact arithmetic, comparisons and conditional selection. Z3
-checks the laws over the reals, which include the integer inputs. Each domain
+arguments, exact arithmetic, comparisons, guarded integer division and conditional selection. Z3
+checks division-free laws over the reals and bigint division over integers. Each domain
 must be satisfiable and each faulty control must admit a counterexample.
 An unregistered function or an unsupported expression fails verification.
 
@@ -257,7 +257,7 @@ An unregistered function or an unsupported expression fails verification.
 
 The parser, compiler, expression translator, solver, runtime bigint operations,
 decimal normalization, control flow and external provider data remain trusted.
-Allocation through floating-point APIs and the engine's adapter logic are
+The engine adapter and native decimal serialization are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
 
@@ -323,3 +323,92 @@ and entry log. The comparison API also uses the interpreter's adjustment
 operation. The compiler, translation checker, native map and array semantics,
 decimal representation and resolution of a manifest to instructions remain
 assumptions of the equivalence theorem. No external terms are inferred.
+
+### Allocation and posting obligations
+
+Projection.smt2 checks the increasing numerical order of nonnegative finite
+binary64 encodings. Reservation.smt2 checks bracket preservation, strict
+progress and the ceiling against a persisted reservation. A wire value means
+the exact decimal spelling that survives JSON serialization. The search
+assumes monotonic round-trip serialization and uses the infinity encoding as
+an exclusive sentinel. The numeric adapter only accepts safe integer prices
+and rejects charges above the safe integer range.
+
+The translation check for a posting takes a resolved amount, its rebate flag,
+currency metadata and an FX rate. It checks acceptance, final direction,
+magnitude, ledger units and signed invoice delta for all five posting kinds.
+It assumes a rebate is a negative tariff adjustment, a foreign denomination
+is explicit and an omitted rate defaults to one. Provider declarations and
+the mapping of real-world agreements to those inputs require external evidence.
+
+Use `allocationQuoteExact(available, consumed, minutes, price)` for decimal
+string inputs and string results. Price is an integer in the billing unit.
+For example, 1.1 free minutes less 0.6 and 0.1 leaves 0.4. A 0.4 minute job
+then costs zero. The numeric API reserves the largest representable JSON
+quantity within the exact entitlement and charges against that reservation.
+The exact API never projects through a floating-point number.
+
+The kernel checker uses integer arithmetic for the emitted midpoint and
+payment ceiling. It proves the numerator is nonnegative and the divisor
+positive before interpreting bigint division as integer floor. The ordered
+search needs at most 63 bisections. The native number serializer and DataView
+remain part of the trusted runtime.
+
+### Certifying a commercial manifest
+
+After building, call `verifyCommercial(request)` in
+`model/verify-commercial.mts` with Node and Z3 on PATH. The checker runs
+the built optimizer and constructs a second interpretation from the parsed
+manifest. It shares integer choices across equal signal histories. It
+reconstructs measurements, rule guards, ledger updates, expiring lots and
+journal entries. It computes each scenario's rank from the probability of
+more expensive scenarios, resolving ties in input order.
+
+For each reported policy the solver must find one legal strategy matching
+all scenarios, postings, balances, counters, variables and risk fields.
+Separate queries exclude strictly better strategies per plan and globally,
+using exact scores before display rounding. For the frontier, each feasible
+policy must be covered and each reported vector must be undominated and
+distinct. A claim of infeasibility requires the absence of a feasible strategy.
+
+These are per-input proofs across the declared decision space. They rely on
+the schema parser, solver, translation and runtime. They cover completed
+reports, check the visit bound but exclude exact traversal order and do not certify exceptions or external
+price data. Incomplete search, solver timeout and unknown results fail the
+check. Solver cost can grow with the horizon, repeat limits and scenarios.
+
+To check a JSON request locally, run these commands from the calculator.
+
+```sh
+pnpm build
+node model/verify-manifest.mts commercial commercial.json
+node model/verify-manifest.mts comparison comparison.json
+```
+
+The comparison check represents a bundle by an integer purchase count.
+It intersects each stage with the purchase interval, including historical
+purchases, to derive rewards and cost independently of the funding search.
+It checks invoice lines, budget classification, reserves, reward balances,
+purchase history and provider order. It asks whether a cheaper wallet or
+lower final invoice exists. An insufficient balance requires an unsatisfiable
+funding problem. Missing rate and unit compatibility checks are structural
+and can finish with zero solver queries. The credit refund check uses the
+signed aggregate for each asset. The solver receives generated identifiers
+and validated numbers. The request is processed locally.
+
+Run `pnpm verify` to repeat both checks for every calculator pact request.
+The same commands accept additional customer manifests as file arguments.
+
+The symbolic checks also use arbitrary integers for the prior purchase
+count and stage boundaries. The stage intersection is empty at zero
+purchases and grows by one exactly when the next purchase falls in that
+stage. Splitting a stage preserves the count. For arbitrary probability
+intervals the tail shares telescope to the requested mass, and exactly one
+interval contains the boundary. For arbitrary score vectors, coverage is
+reflexive and transitive, and mutual coverage implies equality on all
+defined objectives.
+
+The field check resolves TypeScript property symbols in the independent
+model against the generated schema. It fails when a new field has no
+reference there. This detects missing bindings. Semantic guarantees come
+from the solver obligations and depend on the interpretation of those fields.
