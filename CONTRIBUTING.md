@@ -133,6 +133,14 @@ Separate commits on one branch still count together. For an upper layer, set
 
 ## Pull request expectations
 
+For a reviewed stack, mark the child ready while it still targets the parent.
+After the parent merges, check out the clean, published child and run
+`node scripts/dev/advance-stack.mts PARENT CHILD` with the two PR numbers.
+The preview fetches main and verifies the squash and the unchanged child diff.
+Add `--apply` to merge main locally, run promotion, retarget if necessary and
+push the validated commit once. An overlapping edit, stale head or failed
+check requires local review. The command never force-pushes or queues a PR.
+
 Review and validate locally before marking a draft ready. Land stacks bottom
 up through the squash merge queue. After each merge, verify the change on
 `main`, retarget the next PR to `main`, merge the latest `origin/main` into
