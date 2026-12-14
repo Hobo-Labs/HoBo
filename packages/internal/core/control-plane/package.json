@@ -12,6 +12,10 @@
 			"types": "./dist/executor/ambient-credential.d.ts",
 			"default": "./dist/executor/ambient-credential.js"
 		},
+		"./release": {
+			"types": "./dist/release/index.d.ts",
+			"default": "./dist/release/index.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
