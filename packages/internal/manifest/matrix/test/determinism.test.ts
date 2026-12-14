@@ -65,6 +65,36 @@ describe("determinism", () => {
 		);
 	});
 
+	it("keeps catalog identifiers inert and replaces raw exclusion details with actions", () => {
+		const unsafe = "external\n## Injected `| [link](url) <img>\u202e";
+		const matrix = generateCapabilityMatrix(matrixInput());
+		const markdown = renderCapabilityMatrixMarkdown({
+			...matrix,
+			cells: matrix.cells.map((cell) => ({
+				...cell,
+				buckets: {
+					...cell.buckets,
+					native: {
+						available: cell.buckets.native.available.map(() => unsafe),
+						unavailable: cell.buckets.native.unavailable.map(() => unsafe),
+					},
+				},
+			})),
+			excluded: [
+				{
+					definitionId: unsafe,
+					profileId: unsafe,
+					code: "unregistered-profile",
+					detail: "restricted exclusion detail",
+				},
+			],
+		});
+		expect(markdown).toContain("external");
+		expect(markdown).toContain("Register the profile");
+		expect(markdown).not.toContain("restricted exclusion detail");
+		expect(markdown).not.toMatch(/\n## Injected|\[link\]|<img>|\u202e|\x60\|/u);
+	});
+
 	it("says so plainly when nothing is registered", () => {
 		const markdown = renderCapabilityMatrixMarkdown(
 			generateCapabilityMatrix(matrixInput({ definitions: [] })),

@@ -2,7 +2,11 @@ import { BINDLE_PRIMITIVES, BINDLE_RUNTIMES } from "@hobo/manifest-profiles";
 
 import { CANDIDATE_BUCKETS, type CandidateBucket } from "./candidate.js";
 import { cellKey } from "./grid.js";
-import type { CapabilityMatrix, CapabilityMatrixCell } from "./matrix.js";
+import type {
+	CapabilityMatrix,
+	CapabilityMatrixCell,
+	MatrixExclusionCode,
+} from "./matrix.js";
 
 const BUCKET_MARKERS: readonly (readonly [CandidateBucket, string])[] = [
 	["native", "n"],
@@ -18,6 +22,29 @@ const LEGEND = [
 	"definitions selectable at the evaluation instant; definitions held back by",
 	"evidence or conformance state are listed under Held back, never added in.",
 ].join("\n");
+
+const EXCLUSION_ACTION = {
+	"no-declared-semantics": "Declare the definition’s semantics.",
+	"unregistered-profile": "Register the profile or reference an existing one.",
+	"no-runtime-model": "Declare a runtime model for this definition.",
+	"unknown-runtime-model": "Choose a supported Bindle runtime model.",
+	"unknown-realization": "Specify a native, pack or bridge implementation.",
+} satisfies Record<MatrixExclusionCode, string>;
+
+function codeSpan(value: string): string {
+	const text = value.replace(
+		/[\p{C}\p{Zl}\p{Zp}`|<>[\]\\]/gu,
+		(character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
+	);
+	return `\`${text}\``;
+}
+
+function identifier(value: string): string {
+	return /^[a-z0-9]+(?:[./-][a-z0-9]+)*$/iu.test(value) &&
+		!/\bwww\./iu.test(value)
+		? value
+		: codeSpan(value);
+}
 
 function availableSummary(cell: CapabilityMatrixCell): string {
 	return BUCKET_MARKERS.map(
@@ -46,9 +73,9 @@ export function renderCapabilityMatrixMarkdown(
 		"This file is generated; edit the catalog, not the table.",
 		"",
 		`- Evaluation instant: \`${matrix.evaluatedAtMs}\``,
-		`- Matrix digest: \`${matrix.digest}\``,
-		`- Profile registry digest: \`${matrix.profileRegistryDigest}\``,
-		`- Trust bundle digest: \`${matrix.trustBundleDigest}\``,
+		`- Matrix digest: ${codeSpan(matrix.digest)}`,
+		`- Profile registry digest: ${codeSpan(matrix.profileRegistryDigest)}`,
+		`- Trust bundle digest: ${codeSpan(matrix.trustBundleDigest)}`,
 		"",
 		"## Coverage",
 		"",
@@ -79,10 +106,14 @@ export function renderCapabilityMatrixMarkdown(
 			for (const bucket of CANDIDATE_BUCKETS) {
 				const occupancy = cell.buckets[bucket];
 				if (occupancy.available.length === 0) continue;
-				lines.push(`- ${bucket}: ${occupancy.available.join(", ")}`);
+				lines.push(
+					`- ${bucket}: ${occupancy.available.map(identifier).join(", ")}`,
+				);
 			}
 			const heldBack = CANDIDATE_BUCKETS.flatMap((bucket) =>
-				cell.buckets[bucket].unavailable.map((id) => `${id} (${bucket})`),
+				cell.buckets[bucket].unavailable.map(
+					(id) => `${identifier(id)} (${bucket})`,
+				),
 			);
 			if (heldBack.length > 0) {
 				lines.push(`- held back: ${heldBack.join(", ")}`);
@@ -94,11 +125,13 @@ export function renderCapabilityMatrixMarkdown(
 	if (matrix.excluded.length > 0) {
 		lines.push("## Excluded claims", "");
 		for (const exclusion of matrix.excluded) {
-			const subject =
-				exclusion.profileId.length > 0
-					? `${exclusion.definitionId} → ${exclusion.profileId}`
-					: exclusion.definitionId;
-			lines.push(`- ${subject}: ${exclusion.code} — ${exclusion.detail}`);
+			const subject = [exclusion.definitionId, exclusion.profileId]
+				.filter(Boolean)
+				.map(identifier)
+				.join(" → ");
+			lines.push(
+				`- ${subject}: ${exclusion.code} — ${EXCLUSION_ACTION[exclusion.code]}`,
+			);
 		}
 		lines.push("");
 	}

@@ -48,6 +48,10 @@ substrate-only and sponsor-only cells say so in their own words.
 - `validate.ts` — structured findings; nothing throws.
 - `render.ts` — a byte-stable Markdown rendering suitable for committing.
 
+The report prints catalog identifiers as text. Each excluded claim lists the
+definition, any profile it references, the exclusion code and a corrective
+action. Raw diagnostic details stay in the matrix.
+
 ## Parse, don't validate
 
 `parseCapabilityMatrix` is the one boundary an untrusted matrix document crosses,
