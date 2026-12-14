@@ -38,7 +38,10 @@ import {
 	workspaceTestsNeedChromium,
 } from "../ci/dependent-tests.mts";
 import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
-import { isManualVerificationWorkspace } from "../lib/manual-verification-tests.mts";
+import {
+	isManualVerificationTest,
+	isManualVerificationWorkspace,
+} from "../lib/manual-verification-tests.mts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 it("installs Chromium for selected browser tests and whole browser suites", () => {
@@ -1136,7 +1139,7 @@ describe("workspace test shards", () => {
 });
 
 describe("workspace test shards on this repository", () => {
-	it("keeps publisher readers without treating the hosted cleanup policy as provider runtime code", () => {
+	it("keeps CI publishing policy manual and provider build changes in scope", () => {
 		const dir = "packages/internal/providers/ci/gh-actions";
 		const publisher = `${dir}/deploy/ci-runner/deps/publish-deps.sh`;
 		const repo = readRepo();
@@ -1147,8 +1150,11 @@ describe("workspace test shards on this repository", () => {
 		assert.equal(scoped.mode, "scoped");
 		assert.ok(!scoped.full.includes(dir));
 		assert.ok(!scoped.subsets.has("apps/cli"));
+		const readers = scoped.subsets.get(dir);
+		assert.ok(readers?.includes("test/deployment.test.ts"));
+		assert.ok(readers?.includes("test/main-gate-image-wait.test.ts"));
 		assert.ok(
-			scoped.subsets.get(dir)?.includes("test/deps-image-scope.test.ts"),
+			isManualVerificationTest("scripts/test/deps-image-scope.test.ts"),
 		);
 		const mixed = planDependentTests(
 			[publisher, publisher.replace("publish-deps", "build-deps")],

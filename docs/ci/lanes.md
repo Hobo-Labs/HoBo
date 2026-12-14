@@ -387,6 +387,10 @@ Promotion keeps root typechecking for orchestration-only edits. Changes to the
 CI planner, workflow dispatcher, validation pool, lane checkpoints and manual
 verification tests alone do not require the root product test suite. Local
 checks still cover these edits and mixed product edits retain product tests.
+Run `scripts-tests` in the manual verification workflow to check the dependency
+image publisher, its permissions, and its relay and cache policies.
+Changes to the publisher still select the provider tests that read its deployment
+files. Editing the image build script also selects the full provider suite.
 
 The private workspaces `tools/control-plane-integration`, `tools/provider-planning`,
 `tools/provider-conformance` and `tools/service-emulators` declare test dependencies
