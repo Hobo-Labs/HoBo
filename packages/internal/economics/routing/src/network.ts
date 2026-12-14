@@ -48,6 +48,8 @@ export function pathsBetween(
 		source === target
 	)
 		throw new RangeError("invalid path bounds");
+	if (new Set(resources.map((r) => r.id)).size !== resources.length)
+		throw new RangeError("duplicate resource identifier");
 	const pending = [
 		{ node: source, visited: new Set([source]), hops: [] as string[] },
 	];

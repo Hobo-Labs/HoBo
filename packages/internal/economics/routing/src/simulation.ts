@@ -6,6 +6,11 @@ import { route } from "./solver.js";
 export type RoutePlan = NonNullable<ReturnType<typeof route>["plan"]>;
 export function summarize(input: Network, plan: RoutePlan) {
 	const network = parseNetwork(input);
+	if (
+		plan.scenarios.length !== network.events.length ||
+		network.events.reduce((mass, e) => mass + e.probabilityBps, 0) !== 10000
+	)
+		throw new RangeError("incomplete probability distribution");
 	const samples = plan.scenarios.map((s, i) => {
 		const e = network.events[i];
 		if (!e || s.event !== e.id)
@@ -57,6 +62,10 @@ export function simulate(snapshots: readonly Network[], dwellSeconds: number) {
 		const n = parseNetwork(snapshot);
 		if (n.now <= last) throw new RangeError("snapshots must be chronological");
 		last = n.now;
+		const stateless = new Set(
+			n.demands.filter((d) => !d.writer).map((d) => d.id),
+		);
+		for (const id of active.keys()) if (!stateless.has(id)) active.delete(id);
 		const network = parseNetwork({
 			...n,
 			demands: n.demands.map((d) => {
@@ -73,12 +82,16 @@ export function simulate(snapshots: readonly Network[], dwellSeconds: number) {
 		const decision = route(network);
 		if (decision.status === "optimal") {
 			for (const assignment of decision.plan.scenarios[0]?.routes ?? []) {
+				if (!stateless.has(assignment.demand)) continue;
 				const prior = active.get(assignment.demand);
-				if (prior?.id !== assignment.path)
+				if (prior?.id !== assignment.path) {
+					if (n.now + dwellSeconds > 4294967295)
+						throw new RangeError("dwell expiry outside observation range");
 					active.set(assignment.demand, {
 						id: assignment.path,
 						until: n.now + dwellSeconds,
 					});
+				}
 			}
 		}
 		return { at: n.now, decision };
