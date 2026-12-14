@@ -16,4 +16,5 @@ export {
 	readReleaseProgress,
 	reconcileRelease,
 } from "./reconcile.js";
+export { openReleaseSettings, type SettingChange } from "./settings.js";
 export { openReleaseStation } from "./station.js";
