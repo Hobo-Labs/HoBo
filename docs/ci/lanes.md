@@ -350,6 +350,11 @@ inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
 mount the verified executable read-only. Emulator test files run in up to four
 workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
+After verifying the archive, the runner starts Moto while staging the official
+emulator. It waits for both before testing and drains startup before cleanup.
+Under the same memory cap, up to two cases
+with independent resource names overlap inside the resource suite. Cases
+that reuse storage or queue state still run in sequence.
 The pricing and dispatcher package suites collect their Pact consumer cases.
 Cloudflare has a separate workerd lane and main workflow. They typecheck the
 storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
