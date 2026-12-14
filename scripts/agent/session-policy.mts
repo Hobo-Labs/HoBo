@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import * as z from "zod";
 
-export const MAX_OPEN_PULL_REQUESTS_PER_SESSION = 3;
 export const PULL_REQUEST_LEDGER = "hobo-agent/pull-requests.json";
 
 const KILL_COMMANDS = new Set([
@@ -157,11 +156,6 @@ export function pullRequestRefusal(
 	if (creation.head === undefined) return undefined;
 	const head = creation.head.replace(/^[^:/]+:/u, "");
 	const workstream = workstreamOf(head);
-	const others = context.ledger
-		.open(workstream)
-		.filter((entry) => entry.head !== head);
-	if (others.length >= MAX_OPEN_PULL_REQUESTS_PER_SESSION)
-		return `Refusing a new pull request for ${head}: this session's branches (${workstream}-*) already have ${others.length} pull requests that have not landed on origin/main (${others.map((entry) => entry.head).join(", ")}). CLAUDE.md: one PR per workstream (one package layer). Land the bottom PR before opening another layer. Keep packages separate and list the workstreams before starting. The count is kept offline in the git directory's ${PULL_REQUEST_LEDGER}, where an entry clears once its head commit is on origin/main after a fetch; a pull request closed without merging is cleared by removing its entry.`;
 	const commit = context.commitOf(head);
 	context.ledger.record(
 		commit === undefined ? { head, workstream } : { head, workstream, commit },

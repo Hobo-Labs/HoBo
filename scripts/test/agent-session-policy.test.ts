@@ -12,7 +12,6 @@ import {
 	broadTestSweepIn,
 	broadTestSweepRefusal,
 	gitLedger,
-	MAX_OPEN_PULL_REQUESTS_PER_SESSION,
 	OWNER_SUBMISSION_REFUSAL,
 	PULL_REQUEST_LEDGER,
 	type PullRequestRecord,
@@ -120,7 +119,7 @@ describe("refusing to stop the process that holds an owner submission", () => {
 	});
 });
 
-describe("refusing pull requests beyond one per workstream", () => {
+describe("recording pull requests without a session limit", () => {
 	it("names a session by its branch without the last suffix", () => {
 		assert.equal(
 			workstreamOf("claude/kind-ritchie-pcw0jk-grounding"),
@@ -133,7 +132,7 @@ describe("refusing pull requests beyond one per workstream", () => {
 		assert.equal(workstreamOf("main"), "main");
 	});
 
-	it(`allows ${MAX_OPEN_PULL_REQUESTS_PER_SESSION} open pull requests per session and refuses the next`, () => {
+	it("records every MCP pull request in a multi-layer stack", () => {
 		const context = memoryContext();
 		const heads = ["grounding", "ci", "docs", "hooks"].map(
 			(suffix) => `claude/kind-ritchie-pcw0jk-${suffix}`,
@@ -146,14 +145,17 @@ describe("refusing pull requests beyond one per workstream", () => {
 				() => context,
 			),
 		);
-		assert.deepEqual(answers.slice(0, 3), [undefined, undefined, undefined]);
-		assert.match(answers[3] ?? "", /one PR per workstream/u);
-		assert.match(answers[3] ?? "", /CLAUDE\.md/u);
-		assert.match(answers[3] ?? "", /kind-ritchie-pcw0jk-grounding/u);
-		assert.equal(context.records.length, 3);
+		assert.deepEqual(
+			answers,
+			heads.map(() => undefined),
+		);
+		assert.deepEqual(
+			context.records.map((record) => record.head),
+			heads,
+		);
 	});
 
-	it("refuses gh pr create and gh api pulls POST once the session is full", () => {
+	it("allows gh pr create and gh api pulls POST beyond three layers", () => {
 		const context = memoryContext("claude/kind-ritchie-pcw0jk-fourth");
 		for (const suffix of ["a", "b", "c"])
 			context.records.push({
@@ -167,11 +169,8 @@ describe("refusing pull requests beyond one per workstream", () => {
 			"gh api repos/o/r/pulls -f title=t -f head=claude/kind-ritchie-pcw0jk-seventh -f base=main",
 			"gh api --method POST /repos/o/r/pulls --field=head=claude/kind-ritchie-pcw0jk-eighth",
 		])
-			assert.match(
-				bash(command, context) ?? "",
-				/one PR per workstream/u,
-				command,
-			);
+			assert.equal(bash(command, context), undefined, command);
+		assert.equal(context.records.length, 8);
 	});
 
 	it("allows reading pull requests, other sessions, and the same head again", () => {
@@ -195,7 +194,7 @@ describe("refusing pull requests beyond one per workstream", () => {
 		const repo = mkdtempSync(join(tmpdir(), "hobo-session-policy-"));
 		scratch.push(repo);
 		git(repo, ["init", "--quiet", "--initial-branch=main"]);
-		for (const suffix of ["a", "b", "c", "d"]) {
+		for (const suffix of ["a", "b", "c", "d", "e"]) {
 			const result = spawnSync(
 				process.execPath,
 				["--experimental-strip-types", hook, "--format=claude"],
@@ -210,7 +209,7 @@ describe("refusing pull requests beyond one per workstream", () => {
 					}),
 				},
 			);
-			assert.equal(result.status, suffix === "d" ? 2 : 0, result.stderr);
+			assert.equal(result.status, 0, result.stderr);
 		}
 		const kill = spawnSync(
 			process.execPath,
