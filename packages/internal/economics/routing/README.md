@@ -105,3 +105,17 @@ Search.smt2 checks the compiled rank extension and completion function,
 carry arithmetic, and the dominance relation used to discard an alternative.
 Transitivity preserves coverage when a front member is replaced. Pointwise
 inequalities preserve all three objective minima.
+
+Run `node model/discovery.mts network.json source target` to certify simple
+directed paths. The checker verifies each returned walk and asks Z3 for a
+missing simple walk of up to vertex count minus one edges. Parallel edges
+need distinct resource IDs. A work-limit refusal cannot certify completeness.
+This check does not add undeclared paths to a routing request.
+
+Run `node model/prove.mts --trace 10 first.json second.json` for a replay
+with a ten-second dwell. The checker reconstructs each incumbent by reading
+prior optimal outcomes backward and certifies every resulting decision.
+Removing a demand or changing it to a writer ends its simulated history.
+Dwell expiry must fit the network timestamp range. Scenario summaries
+require all events. The checker validates percentile ranks by bounding the
+mass strictly below and at or below each answer, with outages ordered last.
