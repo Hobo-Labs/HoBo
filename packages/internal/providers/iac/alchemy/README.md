@@ -980,3 +980,12 @@ evidence equality on settlement, before running unbounded history induction
 with the emitted guards. The TLA+ exploration checks the finite instance
 separately. These results require ordered, durable per-key event storage
 and a client that delivers the command to the intended aggregate.
+
+StationPort.smt2 checks both refusal guards and the conversion of seconds
+to milliseconds in the emitted station adapter. For a priced observation,
+the expiry is bounded by every resource sample plus its maximum age plus
+one. The network requires a resource, and both fields are unsigned 32-bit
+integers. Thus an admitted clock reading converts exactly even at the
+last allowed second. The checker binds the last-hop lookups, proposal
+payload and submission receipt to the same action. External target
+bindings and provider state still require an authoritative source.

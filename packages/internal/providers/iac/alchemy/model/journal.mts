@@ -1,35 +1,10 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import ts from "typescript";
 
-const read = (path: string) =>
-	readFileSync(new URL(path, import.meta.url), "utf8");
-const parse = (source: string) =>
-	ts.createSourceFile(
-		"compiled.js",
-		source,
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.JS,
-	);
-const capture = new Map<string, ts.Node>();
-function match(pattern: ts.Node, node: ts.Node) {
-	if (ts.isIdentifier(pattern) && pattern.text.startsWith("$")) {
-		ok(!capture.has(pattern.text));
-		capture.set(pattern.text, node);
-		return;
-	}
-	strictEqual(node.kind, pattern.kind, node.getText());
-	const children = node.getChildren();
-	strictEqual(children.length, pattern.getChildCount(), node.getText());
-	if (!children.length) strictEqual(node.getText(), pattern.getText());
-	for (const [i, item] of pattern.getChildren().entries()) {
-		const actual = children[i];
-		ok(actual);
-		match(item, actual);
-	}
-}
+import { matcher, parse, read, translator } from "./routing-syntax.mts";
+
+const { capture, match } = matcher();
 const folder = "../dist/domain/backend-routing/";
 match(
 	parse(`import * as Effect from "effect/Effect";
@@ -113,30 +88,7 @@ const atoms = new Map(
 		"0": "0",
 	}),
 );
-const ops = new Map(
-	Object.entries({
-		"===": "=",
-		"!==": "distinct",
-		"<=": "<=",
-		"<": "<",
-		"&&": "and",
-		"||": "or",
-	}),
-);
-function emit(n: ts.Node): string {
-	const atom = atoms.get(n.getText());
-	if (atom) return atom;
-	if (ts.isParenthesizedExpression(n)) return emit(n.expression);
-	if (
-		ts.isPrefixUnaryExpression(n) &&
-		n.operator === ts.SyntaxKind.ExclamationToken
-	)
-		return `(not ${emit(n.operand)})`;
-	ok(ts.isBinaryExpression(n));
-	const op = ops.get(n.operatorToken.getText());
-	ok(op);
-	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
-}
+const emit = translator(atoms);
 const definitions = [...capture]
 	.map(
 		([key, node]) => `(define-fun guard${key.slice(1)} () Bool ${emit(node)})`,
