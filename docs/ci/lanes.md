@@ -15,6 +15,12 @@ retries and reporting consume that same budget. Parallel jobs overlap on the
 clock. For example, two consecutive three-minute jobs take six minutes even
 if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 
+Edit the shared AWS, Cloudflare and pricing path lists in
+`scripts/ci/provider-paths.mts`. Run `node scripts/ci/provider-paths.mts --write`
+and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
+checks for drift. Keep pricing's push-only composition input, its different lane
+script patterns and the final model exclusions in their original order.
+
 CI scope and local builds read package directories and dependency fields through
 `readWorkspaceInventory` in `scripts/lib/workspace-packages.mts`. The build
 planner adds Turbo build edges and filters external and self dependencies.
