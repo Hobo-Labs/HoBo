@@ -1081,3 +1081,13 @@ yet, and no relay writes the provider-health file today. The wiring, in
 ## Fleet store decisions
 
 SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled.
+
+### Allocation consistency
+
+Runner routing, reservations and catalog conversion share the
+`@hobo/economics-pricing/allocation` implementation. The CI subpath is a
+re-export. It keeps a single rounding rule across the free-minute estimate
+and the persisted reservation. The [calculator](../../economics/calculator/README.md)
+owns the Z3 projection and integer settlement proofs. Run `pnpm build` and
+`pnpm verify` there. CI's protobuf, CUE and PACT checks cover the surrounding
+lease contracts. A charge outside the safe JSON integer range fails closed.
