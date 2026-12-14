@@ -305,6 +305,7 @@ jobs:
           fetch-depth: 2
           sparse-checkout: |
             .github/actions
+            .mise/locks
             scripts
             packages/internal/providers/ci/gh-actions/deploy/ci-runner
           persist-credentials: false
