@@ -2415,12 +2415,12 @@ importers:
 
   packages/internal/economics/pricing:
     dependencies:
-      '@hobo/economics-calculator':
-        specifier: workspace:*
-        version: link:../calculator
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
     devDependencies:
       '@hobo/testing-contract-harness':
         specifier: workspace:*
