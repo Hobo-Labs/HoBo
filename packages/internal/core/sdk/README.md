@@ -239,7 +239,7 @@ credentials, signed URLs or provider error text, in the observation.
    and digest with the owner. For a read-only requester the planned executor
    is the owner. Forward the returned approval object unchanged to the owner.
    The owner sends `{intent:"approve",approval}` in their own session. Sending
-   a digest alone grants nothing. The owner may cancel before execution.
+   a digest alone grants nothing. Approval and execution both require the exact active grant that named this executor. The owner may cancel before execution.
 4. The named executor sends `{intent:"execute",operationId}`. Use
    `{intent:"inspect",operationId}` for the audit sequence and result.
    A durable claim precedes dispatch. A concurrent delivery can observe
@@ -253,7 +253,7 @@ function and an independent postcondition. A driver must pin the resource
 and revision, enforce the budget and expiry at the provider, and use the
 operation ID as the idempotency key. The service checks the bound at
 proposal, approval and execution. After an attempt the host must take a
-new probe. Recovery requires a new healthy fact and a satisfied postcondition.
+new probe. Recovery requires a distinct healthy fact measured between dispatch and verification, inclusive, and a satisfied postcondition.
 For cleanup the probe must establish the health of the retained deployment
 or environment and the driver must verify removal of the target. Keep
 irreversible operations disabled when their safety conditions cannot be
@@ -283,8 +283,62 @@ The model covers two delivering clients and one viewer on a single
 operation. It explores acceptance, cancellation, revocation, re-invitation,
 stale facts, claim races and both health outcomes. An operation can remain
 started after a crash. There is no liveness assumption about a provider.
-The authorization instant is the successful claim. Setting
+The claim checks the exact executor grant and the service checks it again before dispatch. Setting `VerifyExecutor = FALSE` must violate `LiveExecutor`. Setting
 `CompareSequence = FALSE` must violate current approval. Adding
 `INVARIANT NoRecovery` must produce a witness for the recovery path.
 The Z3 claim check separately requires a witness after removing the age
-bound on the observation.
+bound on the observation. It also proves the recovery window on integer timestamps using the production predicate, with a negative control that permits probes acquired before dispatch.
+
+### Retry a local station release
+
+Use `stationRetryHost` with the control plane's Compose release module.
+This driver resumes a pending generation after a failed private health
+probe. It supports a local `self` catalog with explicit verified-zero
+prices and no reserved liability. Paid offers and uncertain costs fail
+closed. A missing route after cleanup, a superseded attempt or a missing
+failure signal returns an unknown condition.
+
+The deployment scope's resource must be the exact station deployment ID
+formed by joining tenant, project and environment with `:`. The release
+controller and the authenticated operation host use the same actor and
+event store. The station and release controller remain server-side.
+
+```ts
+import * as release from "@hobo/control-plane/release";
+import { resourceCommands, stationRetryHost } from "@hobo-labs/platform-sdk/operators";
+
+const review = release.planCompose(source, authority);
+const station = release.openReleaseStation(db, review, provisioner);
+const controller = {
+  actor: access.actor,
+  store,
+  leases: station.releaseLeases(store.journal(), clock),
+  driver: station.driver,
+  authorize: authorizeRelease,
+};
+const operations = stationRetryHost(access, {
+  release, controller, station, source, authority, generation,
+  previous, port, probe: readLatestVerifiedProbe,
+});
+const result = await resourceCommands(operations)({ intent: "diagnose" });
+```
+
+Supply the reviewed Compose source and trusted placement authority. Use the
+same UTC clock for the store and the lease host. Read the latest persisted
+probe for this generation. Its revision is the generation, its rollback
+reference is the previous generation or `unpublished` when `previous` is
+null. Keep its timestamp stable until another probe runs. Use the published
+port for the deployment. The provisioner must record a fresh health probe
+when checking the retried workload.
+
+The owner reviews and approves the proposed retry in a separate request.
+An approval alone cannot call the driver. The durable claim, exact executor,
+live grant, plan, catalog, expiry and controller policy must still permit
+the retry inside the release lease. Success requires all dependencies to
+pass their probes, a publication record, the expected station route and a
+fresh healthy observation. An interrupted attempt requires reconciliation.
+
+The focused station test replays recorded release progress before and
+after a failed web probe on a database, volume, worker and web deployment.
+It enumerates 576 combinations of route, publication, cleanup, two resource
+states and probe result. The consumer replay does not test provider leases.
