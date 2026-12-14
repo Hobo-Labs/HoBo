@@ -9,6 +9,7 @@ import { guideElement } from "./guide-element.js";
 import { aiGuide } from "./live/ai-ui.js";
 import { deployments, launchApp, planApp } from "./live/app-ui.js";
 import { githubGuide } from "./live/ci-ui.js";
+import { connectionPanel } from "./live/connection/ui.js";
 import { sandboxControls } from "./live/sandbox/settings.js";
 import { hasList, isApp, type Provider, type Workload } from "./live/types.js";
 import { routeNodes } from "./route-nodes.js";
@@ -80,6 +81,29 @@ export async function startGuide() {
 	let story = get("[data-story=todo]");
 	let connected = false;
 	const edge = root.hasAttribute("data-edge");
+	const connections = connectionPanel(
+		root,
+		ci,
+		root.hasAttribute("data-companion") && !edge,
+		() => kind,
+		(defaults) => {
+			clearKeys();
+			ci.invalidate();
+			if (defaults) applyDefaults(defaults);
+			if (preview.hidden) reset();
+		},
+	);
+	function applyDefaults(ids: string[]) {
+		for (const id of clouds) consent(id).checked = false;
+		for (const section of root.querySelectorAll<HTMLElement>("[data-story]")) {
+			if (!isApp(section.dataset.story)) continue;
+			for (const button of section.querySelectorAll<HTMLElement>(
+				"button[data-target]",
+			))
+				press(button, ids.includes(button.dataset.target ?? ""));
+			enforceAppRules(section);
+		}
+	}
 	const cloudflareHandoff =
 		root.hasAttribute("data-cloudflare-handoff") || !window.Worker;
 	if (edge && cloudflareHandoff) {
@@ -134,6 +158,7 @@ export async function startGuide() {
 	}
 	function busy(value: boolean) {
 		get(".guide-menu").inert = value;
+		get("[data-open-connections]").inert = value;
 
 		story.inert = value;
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
@@ -328,7 +353,7 @@ export async function startGuide() {
 			status("done", "", "");
 		} else status("ready", "", hint);
 	}
-	async function select(id: string, disconnect = false) {
+	async function select(id: string) {
 		settingsDialog.close();
 		root
 			.querySelector<HTMLDialogElement>("[data-settings-panel][open]")
@@ -372,10 +397,10 @@ export async function startGuide() {
 		ci.invalidate();
 
 		reset();
-		if (id === "ci" && ((connected && !edge) || disconnect)) {
+		if (id === "ci" && connected && !edge && ci.account()) {
 			busy(true);
 			try {
-				await ci.connect(disconnect);
+				await ci.connect();
 				reset();
 			} catch (error) {
 				failure(error instanceof Error ? error : undefined);
@@ -489,7 +514,9 @@ export async function startGuide() {
 		const id = hosted() ? copies.find(kind, "cloudflare")?.id : "";
 		if (id === undefined)
 			throw new Error("Your relay expired. Deploy a new copy.");
-		return kind === "gateway" ? ai.ask(id) : ai.calculate(id, boxes.input());
+		return kind === "gateway"
+			? ai.ask(id)
+			: ai.calculate(id, boxes.input(), boxes.saved());
 	}
 
 	busy(true);
@@ -609,11 +636,9 @@ export async function startGuide() {
 			press(button, button.dataset.host === "cloudflare");
 	}
 	reset();
-	await select(
-		new URLSearchParams(location.search).has("github")
-			? "ci"
-			: location.hash.slice(1) || "todo",
-	);
+	await select(requested || (params.has("github") ? "ci" : "todo"));
+	await connections.ready();
+	reset();
 	checking.hidden = true;
 	layout.inert = false;
 	layout.setAttribute("aria-busy", "false");
@@ -666,10 +691,6 @@ export async function startGuide() {
 			reset();
 		});
 	});
-	get("[data-disconnect]").addEventListener(
-		"click",
-		() => void select("ci", true),
-	);
 	for (const button of root.querySelectorAll<HTMLElement>(
 		"button[data-target]:not([data-node]),button[data-host]",
 	)) {
@@ -697,7 +718,7 @@ export async function startGuide() {
 		if (
 			!(event.target instanceof Element) ||
 			event.target.closest(
-				"[data-config],[data-routing],[data-policy],[data-destination]",
+				"[data-connections],[data-config],[data-routing],[data-policy],[data-destination]",
 			) ||
 			preview.contains(event.target)
 		)
