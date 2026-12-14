@@ -373,6 +373,7 @@ describe("stage-sdk-artifacts", () => {
 			expect(Object.keys(platform.entries)).toContain("./runtimes/" + name);
 		expect(engine.entries["./policy/opa"]).toBe("@hobo/policy-opa");
 		expect(engine.entries["./policy/cedar"]).toBe("@hobo/policy-cedar");
+		expect(engine.entries["./calculator"]).toBe("@hobo/economics-calculator");
 		expect(engine.entries["./pricing"]).toBe("@hobo/economics-pricing");
 	});
 });

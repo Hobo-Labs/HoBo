@@ -55,6 +55,7 @@ export const distributions = [
 			"./pricing/sync": "@hobo/economics-pricing/sync",
 			"./pricing/allocation": "@hobo/economics-pricing/allocation",
 			"./pricing": "@hobo/economics-pricing",
+			"./calculator": "@hobo/economics-calculator",
 			"./contracts": "@hobo/contracts",
 			"./matching": "@hobo/economics-dispatcher",
 			"./matching/broker": "@hobo/economics-broker",

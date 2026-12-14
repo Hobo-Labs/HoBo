@@ -9,6 +9,7 @@
 	},
 	"include": [
 		"index.ts",
+		"calculator/**/*.ts",
 		"contracts/**/*.ts",
 		"matching/**/*.ts",
 		"policy/**/*.ts",
