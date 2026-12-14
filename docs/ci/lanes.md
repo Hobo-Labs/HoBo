@@ -25,12 +25,17 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
   The planner still groups lanes for callers that use bucket jobs.
+  Release integration follows the runner fleet's delivery module and hosts file
+  through the two CLI loaders used by the release candidates. Missing fixtures,
+  new computed imports and other entry points keep the conservative fallback.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. For four or eight workspace shards without a queue checkpoint,
   each RelayRunner worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
-  independent groups. When both pricing lanes accompany a smaller workspace
+  independent groups. On these broad runs the pricing checks share an existing
+  emulator worker when both pricing shards are selected. Rivet and affected
+  package checks keep their own workers. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard shares the checks runner unless live databases
   are needed. Keep workspace work first so dependent checks can reuse its results.

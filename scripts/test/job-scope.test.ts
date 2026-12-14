@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import {
+	diskTree,
 	jobScope,
 	reach,
 	readWorkspaces,
@@ -72,6 +73,48 @@ describe("job-scope", () => {
 			"packages/core/kernel",
 			"tools/p",
 		]);
+	});
+
+	it("bounds the release candidate loaders only with their complete fleet fixtures", () => {
+		const disk = diskTree();
+		const release = [
+			"scripts/ci/lanes/release-integration.scope.sh",
+			"apps/cli/test/cd-runner-fleet-delivery.test.ts",
+			"apps/cli/test/vercel-project.test.ts",
+		];
+		const provider = disk.workspaces.find(
+			(ws) => ws.name === "@hobo/ci-gh-actions",
+		);
+		assert.ok(provider);
+		const fleet = `${provider.dir}/deploy/runner-fleet`;
+		const loader = "apps/cli/src/cd-delivery-module.ts";
+		const unrelated = ["apps/site/src/pages/index.astro"];
+		assert.equal(jobScope(unrelated, release, disk).run, false);
+		for (const path of [
+			loader,
+			`${fleet}/hobo.delivery.ts`,
+			`${fleet}/hosts.json`,
+		])
+			assert.equal(jobScope([path], release, disk).run, true);
+		assert.equal(jobScope(unrelated, release.slice(1), disk).run, true);
+		assert.equal(
+			jobScope(unrelated, release, {
+				...disk,
+				isFile: (path) => path !== `${fleet}/hosts.json` && disk.isFile(path),
+			}).run,
+			true,
+		);
+		for (const expression of ["import(other)", "import(url); import(another)"])
+			assert.equal(
+				jobScope(unrelated, release, {
+					...disk,
+					read: (path) =>
+						path === loader
+							? disk.read(path)?.replace("import(url)", expression)
+							: disk.read(path),
+				}).run,
+				true,
+			);
 	});
 
 	it("runs for any reached file or package, including dependencies", () => {

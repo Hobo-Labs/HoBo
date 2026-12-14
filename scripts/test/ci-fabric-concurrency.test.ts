@@ -77,6 +77,19 @@ describe("Broad verification", () => {
 			[four[1], four[2]],
 		]);
 		assert.deepEqual(groups.flat().sort(), ids.sort());
+		const combined = validationGroups([...ids, "cloudflare-workerd"]);
+		assert.deepEqual(
+			combined.find((group) => group.includes("cloudflare-workerd")),
+			["cloudflare-workerd", "pricing-gate:0/2"],
+		);
+		assert.deepEqual(
+			combined.find((group) => group.includes("pricing-gate:1/2")),
+			["pricing-gate:1/2"],
+		);
+		assert.deepEqual(
+			combined.flat().sort(),
+			[...ids, "cloudflare-workerd"].sort(),
+		);
 		assert.deepEqual(
 			validationGroups(["workspace-tests:0/1", "pr-affected"]),
 			[],
