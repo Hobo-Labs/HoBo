@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import "@hobo-labs/data-node-sqlite/install";
+import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { create, fromJsonString } from "@bufbuild/protobuf";
 import {
 	BudgetLedgerSnapshotSchema,
@@ -10,8 +10,8 @@ import {
 	HostingPolicyProofSchema,
 	hostingQuoteDigest,
 	IacTargetLiabilityEvidenceSchema,
-} from "@hobo-labs/economics-broker";
-import { QuoteScenarioSchema } from "@hobo-labs/economics-pricing";
+} from "@hobo-labs/engine/matching/broker";
+import { QuoteScenarioSchema } from "@hobo-labs/engine/pricing";
 
 const now = "2026-01-02T00:00:00Z";
 const end = "2026-01-31T23:59:59Z";

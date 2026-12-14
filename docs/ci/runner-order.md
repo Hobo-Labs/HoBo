@@ -10,8 +10,8 @@ tags: [hobo, design, adr, ci, relay, routing, fleet]
 **Status:** Accepted. Built: the records, the parser, the walk and its rules,
 the committed `runnerOrder` block, the insight reports, runner-less check jobs
 in relay mode, machines, limit readers, provider health, retries,
-runner-less checks, stored history, the read API, the MCP tools and the
-dashboard. Proven in production: failure diagnosis only. Relay mode stays off
+runner-less checks, stored history, the read API and MCP tools.
+Proven in production: failure diagnosis only. Relay mode stays off
 by default ("Relay-mode default" below); what is still owed is in "Not built
 or not proven".
 **Date:** 2026-11-16; revised 2026-11-17
@@ -181,9 +181,8 @@ aws-emulator:
 
 ## Not built or not proven
 
-The [parity scorecard](parity-scorecard.md) is the record; on
-2026-11-17 it shows 27 of 57 cases `pass`, two built but not proven and
-one met differently. In short:
+The [parity scorecard](parity-scorecard.md) records which scenarios pass and
+which still need production evidence.
 
 - **Owed production runs.** Relay mode (R01) and the runner-less title check
   (C01) need relay mode turned on for one repository on a deployed relay.

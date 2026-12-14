@@ -1,6 +1,6 @@
 # @hobo/policy-cedar
 
-SDK releases stage this package as `@hobo-labs/policy-cedar`.
+SDK releases expose this workspace through `@hobo-labs/engine/policy/cedar`.
 
 The Cedar policy engine behind the broker's gate-plane port, extracted from
 `@hobo/economics-broker`. The broker depends on this package and

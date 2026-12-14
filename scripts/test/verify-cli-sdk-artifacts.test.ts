@@ -5,8 +5,8 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
-import { SDK_PACKAGES } from "../release/sdk-package-list.mts";
 
 import {
 	assertCompleteSdkManifest,
@@ -24,15 +24,18 @@ test("rejects missing CLI and unsafe artifact names before installation", async 
 			join(root, "MANIFEST.json"),
 			JSON.stringify({ version: "1.0.0", packages: [] }),
 		);
-		await assert.rejects(verifyCliSdkArtifacts(root, root), /no CLI archive/);
+		await assert.rejects(
+			verifyCliSdkArtifacts(root, root),
+			/ordered SDK allowlist/,
+		);
 		await writeFile(
 			join(root, "MANIFEST.json"),
 			JSON.stringify({
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/commands",
-						public: "@hobo-labs/commands",
+						workspace: "@hobo/bindles",
+						public: "@hobo-labs/sdk",
 						file: "../bad.tgz",
 					},
 				],
@@ -56,16 +59,21 @@ test("rejects archive asset bytes that differ from the source", async () => {
 		const stage = join(root, "stage");
 		for (const name of ["patterns", "atoms", "vocabulary"])
 			await mkdir(join(source, name), { recursive: true });
-		await mkdir(join(packageDir, "patterns"), { recursive: true });
+		await mkdir(join(packageDir, "dist/packages/core/patterns/patterns"), {
+			recursive: true,
+		});
 		await mkdir(stage);
 		await writeFile(join(source, "patterns", "data.txt"), "original");
-		await writeFile(join(packageDir, "patterns", "data.txt"), "tampered");
+		await writeFile(
+			join(packageDir, "dist/packages/core/patterns/patterns", "data.txt"),
+			"tampered",
+		);
 		await writeFile(
 			join(packageDir, "package.json"),
 			JSON.stringify({
-				name: "@hobo-labs/commands",
+				name: "@hobo-labs/sdk",
 				version: "1.0.0",
-				files: ["patterns", "BUNDLE-PROVENANCE.json"],
+				files: ["dist", "BUNDLE-PROVENANCE.json"],
 			}),
 		);
 		await writeFile(
@@ -98,8 +106,8 @@ test("rejects archive asset bytes that differ from the source", async () => {
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/commands",
-						public: "@hobo-labs/commands",
+						workspace: "@hobo/bindles",
+						public: "@hobo-labs/sdk",
 						file: packed[0].filename,
 					},
 				],
@@ -271,6 +279,7 @@ test("offline dependency packing never runs package lifecycle scripts", async ()
 			join(source, "package.json"),
 			JSON.stringify({
 				name: "unsafe-lifecycle-fixture",
+				devEngines: { packageManager: { name: "pnpm", onFail: "error" } },
 				version: "1.0.0",
 				scripts: {
 					prepare: "node -e \"throw new Error('lifecycle executed')\"",
@@ -288,6 +297,7 @@ test("offline dependency packing never runs package lifecycle scripts", async ()
 			}),
 		);
 		assert.equal(packed.scripts, undefined);
+		assert.equal(packed.devEngines, undefined);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
@@ -303,7 +313,7 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 		await writeFile(
 			join(packageDir, "package.json"),
 			JSON.stringify({
-				name: "@hobo-labs/commands",
+				name: "@hobo-labs/sdk",
 				version: "1.0.0",
 				dependencies: { rogue: "https://bad.test/a.tgz" },
 			}),
@@ -328,8 +338,8 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 				version: "1.0.0",
 				packages: [
 					{
-						workspace: "@hobo/commands",
-						public: "@hobo-labs/commands",
+						workspace: "@hobo/bindles",
+						public: "@hobo-labs/sdk",
 						file: packed[0].filename,
 					},
 				],
@@ -346,7 +356,7 @@ test("rejects a direct remote dependency in the staged CLI archive", async () =>
 
 test("requires the complete SDK allowlist and public names before install", () => {
 	const map = loadNpmScopeMap();
-	const packages = SDK_PACKAGES.map((workspace, i) => ({
+	const packages = distributionNames.map((workspace, i) => ({
 		workspace,
 		public: map.packages[workspace] ?? "",
 		file: `package-${i}.tgz`,
@@ -414,7 +424,7 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 		await writeFile(join(workspace, "LICENSE"), "license");
 		await writeFile(
 			join(packageRoot, "package.json"),
-			JSON.stringify({ name: "@hobo/commands", license: "MIT" }),
+			JSON.stringify({ name: "@hobo/bindles", license: "MIT" }),
 		);
 		await writeFile(join(packageRoot, "input.ts"), "input");
 		await writeFile(
@@ -452,14 +462,14 @@ test("rejects changed source, declarations, output, license and unrecorded dist 
 				tsAutocode: git(sibling, ["rev-parse", "HEAD"]),
 			},
 			packages: {
-				"@hobo/commands": {
+				"@hobo/bindles": {
 					path: "packages/core/commands",
 					license: hash("license"),
 				},
 			},
 			sourceHashes: { "packages/core/commands/input.ts": hash("input") },
 			declarationPackages: {
-				"@hobo/commands": {
+				"@hobo/bindles": {
 					path: "packages/core/commands",
 					license: hash("license"),
 				},

@@ -1,6 +1,6 @@
 # @hobo/economics-dispatcher
 
-SDK releases stage this package as `@hobo-labs/economics-dispatcher`.
+SDK releases expose this workspace through `@hobo-labs/engine/matching`.
 
 The Dispatcher (ADR-0071): deterministic, credit/budget-aware selection across
 registered providers for placement (`match.Decided`), dispatch

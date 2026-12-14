@@ -138,7 +138,6 @@
     "test:release-integration": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/cli#test:release-integration": { "dependsOn": ["build", "@hobo/bindles-hono#build", "@hobo/training-agentv#build", "@hobo/training-ax#build", "@hobo/cloud-browser-wasm#build", "@hobo/cloud-config#build", "@hobo/data-convex#build", "@hobo/cloud-flux#build", "@hobo/data-turso#build", "@hobo/data-vercel-blob#build", "@hobo/cloud-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/runtime-core#test": { "dependsOn": ["build", "@hobo/runtime-local#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
-    "@hobo/ci-dashboard#test:unit": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "test:unit": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "test:schema": { "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "test:contract:consumer": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": ["pacts/**"] },

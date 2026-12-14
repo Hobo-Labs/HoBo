@@ -20,7 +20,6 @@ on:
           - release-realize
           - release-oci-live
           - release-pages-browser-wit-smoke
-          - pricing-release
           - dev-cold-loop-gate
           - fleet-enrollment-scorecard
 

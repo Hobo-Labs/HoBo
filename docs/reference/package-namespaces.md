@@ -32,17 +32,36 @@ The table below gives the exact workspace names. For example, the kernel is
 its implementation moved into the provider tree. The `hobo` command is the
 `bin` of `@hobo/cli`.
 
-In a project installed from npm, use the published `@hobo-labs` name. For
-example, provider packages import `configureYard` from
-`@hobo-labs/iac-alchemy/yard` to implement primitives. Station authors import
-`defineStation` from `@hobo-labs/stations/yard` and register the resulting Yard objects.
-The connectivity bundle keeps the name `@hobo-labs/fleet-connectivity`. It
-copies its provider ports into the package and takes their JSON helpers from
-`@hobo-labs/core`.
-The bundled SQLite plugin ships beside core as `@hobo-labs/data-node-sqlite`, so a
-published install opens SQLite without a separate provider package.
-The release allowlist specifies which packages ship and the scope map records
-their published names. [SDK release packages](../../scripts/release/sdk-package-list.mts) · [Public package names](../../deploy/release/npm-scope-map.json)
+## Public npm packages
+
+HoBo builds granular workspaces and combines them at release time. A package
+such as `@hobo/bindles-hono` stays internal. Consumers import the corresponding
+subpath from one of these nine packages.
+
+| Package | Use it for |
+| --- | --- |
+| `@hobo-labs/sdk` | Define a Bindle. Use `/primitives` for Camp, Yard, Junction and Station declarations, `/runtime` for application contracts, and `/adapters/hono`, `/adapters/react`, `/adapters/wasp` or `/adapters/convex` to connect a framework. |
+| `@hobo-labs/platform-sdk` | Initialize Stations and configure infrastructure. Choose `/providers/aws`, `/providers/cloudflare` or another provider, then an execution runtime under `/runtimes`. |
+| `@hobo-labs/core` | Share provider-independent contracts and utilities. |
+| `@hobo-labs/engine` | Evaluate policy through `/policy/cedar` or `/policy/opa`, match offers and read `/pricing`. |
+| `@hobo-labs/cli` | Run the `hobo` command. |
+| `@hobo-labs/mcp` | Start the `hobo-mcp` server. |
+| `@hobo-labs/ci` | Run `hobo-ci`. |
+| `@hobo-labs/cd` | Run `hobo-cd`. |
+| `@hobo-labs/relay` | Host the CI relay. |
+
+The SDK includes `/ai`, `/ai/agents`, `/ai/codegen`, `/ai/evals` and
+`/ai/optimization`. Use `sdk/testing` for applications and
+`platform-sdk/testing` for platform conformance. React rendering requires
+React and React DOM 19. Install the optional peers for the integrations you use. Training with AgentV needs `@agentv/core`, test helpers that integrate with Vitest use `vitest`, and Pulumi provisioning uses `@pulumi/pulumi`.
+
+After publication, run `npx @hobo-labs/cli@alpha --help` for the CLI.
+Avoid `npx hobo`. It resolves an unrelated package. For a checkout, follow
+the [repository instructions](../../README.md).
+
+[Export definitions](../../scripts/release/distributions.mts) · [Public names](../../deploy/release/npm-scope-map.json)
+
+## Workspace packages
 
 | Directory | Members (`@hobo` package) |
 |---|---|
@@ -60,7 +79,7 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
 | `packages/training/` | `core` (`@hobo/training-core`), `evals` (`@hobo/training-evals`), `pipeline` (`@hobo/training-pipeline`) |
 | `packages/ui/` | `connect` (`@hobo/ui-connect`), `control-api` (`@hobo/ui-control-api`) |
 | `packages/providers/agents/` | `acp` (`@hobo/agents-acp`), `claude` (`@hobo/agents-claude`), `codex` (`@hobo/agents-codex`), `copilot` (`@hobo/agents-copilot`), `cursor` (`@hobo/agents-cursor`), `firecrawl` (`@hobo/agents-firecrawl`), `gemini` (`@hobo/agents-gemini`), `grok` (`@hobo/agents-grok`), `swe-shared` (`@hobo/agents-swe-shared`) |
-| `packages/providers/bindles/` | `convex` (`@hobo/bindles-convex`), `hono` (`@hobo/bindles-hono`), `wasp` (`@hobo/bindles-wasp`) |
+| `packages/providers/bindles/` | `convex` (`@hobo/bindles-convex`), `hono` (`@hobo/bindles-hono`), `react` (`@hobo/bindles-react`), `wasp` (`@hobo/bindles-wasp`) |
 | `packages/providers/cd/` | `argocd` (`@hobo/cd-argocd`), `gitops` (`@hobo/cd-gitops`), `kube-fleet` (`@hobo/cd-kube-fleet`), `npm-signer` (`@hobo/cd-npm-signer`), `package-registries` (`@hobo/cd-package-registries`), `release` (`@hobo/cd-release`), `s3` (`@hobo/cd-s3`), `sources` (`@hobo/cd-source-adapters`), `vercel` (`@hobo/cd-vercel`) |
 | `packages/providers/ci/` | `ado` (`@hobo/ci-ado`), `cf` (`@hobo/ci-cf`), `dagger` (`@hobo/ci-dagger`), `gh-actions` (`@hobo/ci-gh-actions`), `queue-agent` (`@hobo/ci-agent`), `runner-catalog` (`@hobo/ci-runner-catalog`) |
 | `packages/providers/cloud/` | `aws` (`@hobo/cloud-aws`), `aws-sigv4` (`@hobo/aws-sigv4`), `aws-yard` (`@hobo/yard-aws`), `azure` (`@hobo/cloud-azure`), `browser-wasm` (`@hobo/cloud-browser-wasm`), `catalog` (`@hobo/cloud-catalog`), `cloudflare` (`@hobo/cloud-cloudflare`), `cloudflare-yard` (`@hobo/yard-cloudflare`), `config` (`@hobo/cloud-config`), `defaults` (`@hobo/cloud-defaults`), `digitalocean` (`@hobo/cloud-digitalocean`), `flux` (`@hobo/cloud-flux`), `gcp` (`@hobo/cloud-gcp`), `github` (`@hobo/cloud-github`), `hetzner` (`@hobo/cloud-hetzner`), `hostinger` (`@hobo/cloud-hostinger`), `kafka` (`@hobo/cloud-kafka`), `kubernetes` (`@hobo/cloud-kubernetes`), `lakebed` (`@hobo/cloud-lakebed`), `local` (`@hobo/cloud-local`), `netlify` (`@hobo/cloud-netlify`), `npm` (`@hobo/cloud-npm`), `oci-registry` (`@hobo/cloud-oci-registry`), `railway` (`@hobo/cloud-railway`), `ttl-sh` (`@hobo/cloud-ttl-sh`), `vercel` (`@hobo/cloud-vercel`), `vercel-yard` (`@hobo/yard-vercel`), `webernetes` (`@hobo/cloud-webernetes`) |
@@ -73,7 +92,7 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
 | `packages/providers/runtime/` | `celld` (`@hobo/runtime-celld`), `connectivity` (`@hobo/fleet-connectivity`), `dapr` (`@hobo/runtime-dapr`), `effect-cluster` (`@hobo/runtime-effect-cluster`), `rivet` (`@hobo/runtime-rivet`) |
 | `packages/providers/secrets/` | `1password` (`@hobo/secrets-1password`), `bitwarden` (`@hobo/secrets-bitwarden`), `camp` (`@hobo/secrets-camp`), `claim-adapters` (`@hobo/secrets-claim-adapters`), `doppler` (`@hobo/secrets-doppler`), `infisical` (`@hobo/secrets-infisical`), `locators` (`@hobo/secrets-locators`), `openbao` (`@hobo/secrets-openbao`), `opensesame` (`@hobo/secrets-opensesame`) |
 | `packages/providers/training/` | `agentv` (`@hobo/training-agentv`), `ax` (`@hobo/training-ax`) |
-| `apps/` | `cd` (`@hobo/cd`), `ci-dashboard` (`@hobo/ci-dashboard`), `ci` (`@hobo/ci`), `cli` (`@hobo/cli`), `relay` (`@hobo/relay`) |
+| `apps/` | `cd` (`@hobo/cd`), `ci` (`@hobo/ci`), `cli` (`@hobo/cli`), `relay` (`@hobo/relay`) |
 | `tools/` | `agent-skills` (`@hobo/agent-skills`), `ci-guard` (`@hobo/ci-guard`), `fuzz` (`@hobo/fuzz`), `manifest-round-trip` (`@hobo/manifest-round-trip`), `redaction-test-harness` (`@hobo/redaction-test-harness`), `schema-tools` (`@hobo/schema-tools`), `stage-gate` (`@hobo/stage-gate`) |
 
 ## Namespace Rules

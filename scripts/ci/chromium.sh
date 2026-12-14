@@ -3,23 +3,12 @@ set -euo pipefail
 
 browsers="${PLAYWRIGHT_BROWSERS_PATH:-${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright}"
 export PLAYWRIGHT_BROWSERS_PATH="$browsers"
-required_version=""
-if [[ "${1:-}" == --pinned ]]; then
-	required_version="$(node -p '
-		const playwright = require("node:module").createRequire(require.resolve("playwright"));
-		const manifest = require(playwright.resolve("playwright-core/package.json").replace(/package\.json$/, "browsers.json"));
-		manifest.browsers.find(({ name }) => name === "chromium-headless-shell").browserVersion
-	')"
-fi
 
 select_chromium() {
 	local binary version
 	for binary in "$@"; do
 		[[ "$binary" == /* && -x "$binary" ]] || continue
 		version="$("$binary" --version 2>/dev/null)" || continue
-		if [[ -n "$required_version" && " $version " != *" $required_version "* ]]; then
-			continue
-		fi
 		printf 'Using Chromium at %s (%s)\n' "$binary" "$version" >&2
 		printf '%s\n' "$binary"
 		return 0

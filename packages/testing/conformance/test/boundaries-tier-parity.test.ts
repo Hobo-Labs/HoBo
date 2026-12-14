@@ -74,7 +74,6 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/ci-agent", "packages/ci/agent", "package:3"],
 	["packages/ci-cf", "packages/providers/ci/cf", "package:3"],
 	["packages/ci-dagger", "packages/providers/ci/dagger", "package:3"],
-	["packages/ci-dashboard", "apps/ci-dashboard", "package:3"],
 	["packages/ci-gh-actions", "packages/providers/ci/gh-actions", "package:3"],
 	["packages/ci-guard", "tools/ci-guard", "tooling:5"],
 	["packages/ci-vercel", "apps/relay", "package:3"],

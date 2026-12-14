@@ -36,7 +36,6 @@ export type RelayAgent = Readonly<{
 
 export type RelayHostWiring = Readonly<{
 	onWebhook(webhook: VerifiedWebhook): void;
-	page(request: Request): Promise<Response | undefined>;
 	control(request: Request): Promise<Response | undefined>;
 }>;
 
@@ -148,7 +147,6 @@ export function createRelayHost(options: {
 					wiring.onWebhook(input);
 					return status;
 				},
-				page: (request) => wiring.page(request),
 				async control(request) {
 					return (await wiring.control(request)) ?? runtime.control(request);
 				},

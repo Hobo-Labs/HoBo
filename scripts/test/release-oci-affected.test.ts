@@ -305,7 +305,7 @@ describe("affected release OCI images", () => {
 		).toBe(true);
 		expect(isReleaseOciLayerNoise("scripts/ci/deps-layer.mts")).toBe(true);
 		expect(
-			isReleaseOciLayerNoise("scripts/release/rewrite-sdk-specifiers.mts"),
+			isReleaseOciLayerNoise("scripts/release/bundle-distribution.mts"),
 		).toBe(false);
 		expect(
 			isReleaseOciLayerNoise("scripts/release/npm-publish-scope.mts"),
@@ -369,12 +369,12 @@ describe("affected release OCI images", () => {
 		const base = {
 			...BASE,
 			"deploy/release/oci-images.json": json(manifest),
-			"scripts/release/rewrite-sdk-specifiers.mts": "old rewrite\n",
+			"scripts/release/bundle-distribution.mts": "old rewrite\n",
 			"scripts/release/npm-publish-scope.mts": "old scope\n",
 		};
 		expect(
 			affected(
-				{ "scripts/release/rewrite-sdk-specifiers.mts": "new rewrite\n" },
+				{ "scripts/release/bundle-distribution.mts": "new rewrite\n" },
 				undefined,
 				base,
 			),
@@ -545,17 +545,12 @@ describe("affected release OCI images", () => {
 			).map(({ id }) => id);
 		for (const path of [
 			"scripts/release/sdk-package-list.mts",
+			"scripts/release/distributions.mts",
 			"scripts/release/verify-cli-sdk-artifacts.mts",
 			"scripts/release/cli-sdk-acceptance-child.mts",
 			"scripts/release/financial-sdk-acceptance-child.mts",
 			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
-			"scripts/release/bundle-cli-sdk.mts",
-			"scripts/release/bundle-cli-declarations.mts",
-			"scripts/release/run-cli-sdk-bundle.mts",
-			"scripts/release/bundle-sqlite-sdk.mts",
-			"scripts/release/bundle-connectivity-sdk.mts",
-			"scripts/release/bundle-station-yard-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/release/npm-publish-scope.mts",
 			"deploy/release/npm-scope-map.json",

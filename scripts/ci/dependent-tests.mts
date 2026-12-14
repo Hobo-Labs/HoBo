@@ -1716,7 +1716,6 @@ export function planHasWorkspaceWork(plan: TestPlan): boolean {
 }
 
 const CHROMIUM_TEST_FILES = new Map([
-	["apps/ci-dashboard", ["test/dashboard.browser.test.ts"]],
 	[
 		"apps/cli",
 		[
@@ -1727,13 +1726,9 @@ const CHROMIUM_TEST_FILES = new Map([
 	["packages/providers/data/wasm-sqlite", ["test/opfs.browser.test.ts"]],
 ]);
 
-export function workspaceTestsNeedChromium(
-	plan: TestPlan,
-	workspace?: string,
-): boolean {
+export function workspaceTestsNeedChromium(plan: TestPlan): boolean {
 	if (plan.mode === "all") return true;
 	for (const [dir, files] of CHROMIUM_TEST_FILES) {
-		if (workspace && dir !== workspace) continue;
 		if (plan.full.includes(dir)) return true;
 		const selected = plan.subsets.get(dir);
 		if (selected?.some((filter) => files.some((file) => file.includes(filter))))
@@ -1747,17 +1742,10 @@ function installChromiumForWorkspaceTests(plans: readonly TestPlan[]): number {
 	if (process.env.CI !== "true" && process.env.GITHUB_ACTIONS !== "true")
 		return 0;
 	if (!plans.some((plan) => workspaceTestsNeedChromium(plan))) return 0;
-	const pinned = plans.some((plan) =>
-		workspaceTestsNeedChromium(plan, "apps/ci-dashboard"),
-	);
-	const result = spawnSync(
-		"bash",
-		["scripts/ci/chromium.sh", ...(pinned ? ["--pinned"] : [])],
-		{
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "inherit"],
-		},
-	);
+	const result = spawnSync("bash", ["scripts/ci/chromium.sh"], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "inherit"],
+	});
 	if (result.status === 0)
 		process.env.PLAYWRIGHT_CHROMIUM_PATH = result.stdout.trim();
 	return result.status ?? 1;

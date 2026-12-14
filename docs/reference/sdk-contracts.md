@@ -173,7 +173,7 @@ camp(name: string, config?: CampConfig): Camp;
 
 ### `configureYard(options)`
 
-**Signature.** `configureYard({ name, mappings, providers, properties? })` returns a `ProviderYard`. Import it from `@hobo/iac-alchemy/yard` in the workspace or `@hobo-labs/iac-alchemy/yard` in a published SDK installation.
+**Signature.** `configureYard({ name, mappings, providers, properties? })` returns a `ProviderYard`. Import it from `@hobo/iac-alchemy/yard` in the workspace or `@hobo-labs/platform-sdk/provisioning/alchemy/yard` in a published SDK installation.
 
 **Semantics.** A provider package implements Bindle primitives with Alchemy resources. Each mapping’s `build` returns an Effect declaring the primary resource, the resources it owns and the dependencies it binds. The `providers` factory returns the Alchemy Layer that supplies those resources’ provider services. A team can export its own Yard without registering a provider ID. [Team provider implementation](../../examples/try-site/test/fixtures/team-yard.ts)
 

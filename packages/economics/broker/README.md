@@ -1,6 +1,6 @@
 # @hobo/economics-broker
 
-SDK releases stage this package as `@hobo-labs/economics-broker`.
+SDK releases expose this workspace through `@hobo-labs/engine/matching/broker`.
 
 The finite TLA+ models in `model/IacBudget.tla`,
 `../dispatcher/model/IacRouting.tla`, and `../../core/control-plane/model/IacTransitions.tla`

@@ -32,7 +32,9 @@ it("distinguishes a native WebSocket binding from a mapped Bindle", () => {
 	expect(socket?.reason).toContain("No verified Rivet Bindle WebSocket mapper");
 	expect(socket?.reason).toContain("createRivetWebSocketBindleMapper");
 	expect(socket?.reason).toContain("createRivetWebSocketKvBindleMappers");
-	expect(socket?.reason).toContain("@hobo-labs/iac-alchemy-rivet");
+	expect(socket?.reason).toContain(
+		"@hobo-labs/platform-sdk/provisioning/alchemy/rivet",
+	);
 	expect(socket?.reason).toContain(
 		"outbound connections require an endpoint verifier and session replay remains unsupported",
 	);
@@ -56,10 +58,12 @@ it("identifies opt-in storage and messaging mappers without claiming they are se
 		if (!choice || !row) throw new Error("missing support row");
 		expect(row.status).toBe("unsupported");
 		expect(row.reason).toContain(choice[1]);
-		expect(row.reason).toContain("@hobo-labs/iac-alchemy-rivet");
+		expect(row.reason).toContain(
+			"@hobo-labs/platform-sdk/provisioning/alchemy/rivet",
+		);
 		if (choice[0] === "topic")
 			expect(row.reason).toContain(
-				"@hobo-labs/iac-alchemy-rivet/bindle-messaging-mapper",
+				"@hobo-labs/platform-sdk/provisioning/alchemy/rivet/bindle-messaging-mapper",
 			);
 	}
 });
@@ -75,20 +79,20 @@ it("identifies the standalone and HTTP scheduler and job mappers", () => {
 	expect(report[0]?.status).toBe("unsupported");
 	expect(report[0]?.reason).toContain("createRivetSchedulerMapper");
 	expect(report[0]?.reason).toContain(
-		"@hobo-labs/iac-alchemy-rivet/scheduler-mapper",
+		"@hobo-labs/platform-sdk/provisioning/alchemy/rivet/scheduler-mapper",
 	);
 	expect(report[0]?.reason).toContain("createRivetHttpSchedulerMappers");
 	expect(report[0]?.reason).toContain(
-		"@hobo-labs/iac-alchemy-rivet/http-scheduler-mapper",
+		"@hobo-labs/platform-sdk/provisioning/alchemy/rivet/http-scheduler-mapper",
 	);
 	expect(report[1]?.status).toBe("unsupported");
 	expect(report[1]?.reason).toContain("createRivetJobMapper");
 	expect(report[1]?.reason).toContain(
-		"@hobo-labs/iac-alchemy-rivet/job-mapper",
+		"@hobo-labs/platform-sdk/provisioning/alchemy/rivet/job-mapper",
 	);
 	expect(report[1]?.reason).toContain("createRivetHttpJobMappers");
 	expect(report[1]?.reason).toContain(
-		"@hobo-labs/iac-alchemy-rivet/http-job-mapper",
+		"@hobo-labs/platform-sdk/provisioning/alchemy/rivet/http-job-mapper",
 	);
 	expect(report[1]?.reason).toContain("job completion is not reported");
 });
@@ -107,7 +111,9 @@ it("identifies document and project mapper entry points without selecting them",
 	expect(report[0]?.reason).toContain("not query or administration");
 	expect(report[1]?.status).toBe("unsupported");
 	expect(report[1]?.reason).toContain("rivetNamespaceBindleMappers");
-	expect(report[1]?.reason).toContain("@hobo-labs/iac-alchemy-rivet/namespace");
+	expect(report[1]?.reason).toContain(
+		"@hobo-labs/platform-sdk/provisioning/alchemy/rivet/namespace",
+	);
 	expect(report[1]?.reason).toContain(
 		"does not bind ownership or resource dependencies",
 	);

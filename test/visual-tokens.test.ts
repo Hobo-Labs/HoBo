@@ -45,7 +45,6 @@ test("repository discovery checks the real site and every registered UI palette"
 	assert.deepEqual(
 		listWebUiProjects().map((project) => project.rel),
 		[
-			"apps/ci-dashboard",
 			"apps/site",
 			"packages/core/mcp",
 			"packages/observability/status-page",

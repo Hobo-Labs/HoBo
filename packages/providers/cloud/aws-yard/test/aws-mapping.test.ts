@@ -359,7 +359,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 			expect(row?.status).toBe("partial");
 			expect(row?.supportedOperations).toEqual([]);
 			expect(row?.limitations.join(" ")).toContain(
-				`@hobo-labs/yard-aws/${path}`,
+				`@hobo-labs/platform-sdk/providers/aws/${path}`,
 			);
 			expect(row?.limitations.join(" ")).toContain(`@hobo/yard-aws/${path}`);
 		}

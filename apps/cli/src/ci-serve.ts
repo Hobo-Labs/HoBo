@@ -18,7 +18,6 @@ import {
 	workloadOidcOf,
 } from "@hobo/ci";
 import { ConfigurationSchema } from "@hobo/ci-core";
-import { createDashboardRoute } from "@hobo/ci-dashboard";
 import {
 	type CiJobAdmission,
 	type CiWorkerStore,
@@ -905,12 +904,7 @@ export async function startCiServe(input: {
 			? undefined
 			: parseCiAgentBlock(await readFile(plan.configPath, "utf8"));
 		let startRelay: RelayStarter =
-			input.startRelay ??
-			((env, ports) =>
-				startRelayFromEnvironment(env, {
-					...ports,
-					dashboard: createDashboardRoute(),
-				}));
+			input.startRelay ?? startRelayFromEnvironment;
 		if (agentBlock !== undefined) {
 			relayEnv.HOBO_CI_AGENT_CONFIG = plan.configPath;
 			relayEnv.HOBO_CI_AGENT_DIR = join(stateDir, "agent");

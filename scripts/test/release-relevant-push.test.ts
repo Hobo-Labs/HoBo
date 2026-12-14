@@ -252,6 +252,8 @@ describe("as the release workflow runs it", () => {
 		const filters = loadReleasePathFilters(root);
 		for (const path of [
 			"scripts/release/sdk-package-list.mts",
+			"scripts/release/distributions.mts",
+			"scripts/release/bundle-distribution.mts",
 			"scripts/release/sdk-artifact-manifest.mts",
 			"scripts/test/build-release-oci-image-bootstrap.test.ts",
 			"scripts/lib/release-oci-disk-guard.mts",
@@ -263,15 +265,8 @@ describe("as the release workflow runs it", () => {
 			"scripts/release/financial-sdk-acceptance-child.mts",
 			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
-			"scripts/release/bundle-cli-sdk.mts",
-			"scripts/release/bundle-cli-declarations.mts",
-			"scripts/release/run-cli-sdk-bundle.mts",
-			"scripts/release/bundle-sqlite-sdk.mts",
 			"scripts/ci/vendor-runtime-grounding.mts",
-			"scripts/test/bundle-cli-sdk.test.ts",
 			"scripts/test/verify-cli-sdk-artifacts.test.ts",
-			"scripts/test/bundle-cli-declarations.test.ts",
-			"scripts/test/run-cli-sdk-bundle.test.ts",
 			".github/workflows/release-hobo.yml",
 			"scripts/ci/lanes/release-contract.sh",
 			"scripts/ci/lanes/release-realize.json",
@@ -358,11 +353,7 @@ describe("as the release workflow runs it", () => {
 			"merge_group",
 			"merge_group_reused",
 		]);
-		for (const id of [
-			"release-pages-browser-wit-smoke",
-			"release-oci-live",
-			"pricing-release",
-		])
+		for (const id of ["release-pages-browser-wit-smoke", "release-oci-live"])
 			expect(lane(id).events, id).toEqual(["workflow_dispatch"]);
 		expect(
 			lane("release-realize").privileged,

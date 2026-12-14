@@ -40,12 +40,12 @@ afterEach(() => {
 });
 
 function flags(
-	init: Partial<{ answer: boolean; autoRetry: boolean; dashboard: boolean }>,
+	init: Partial<{ answer: boolean; autoRetry: boolean; readApi: boolean }>,
 ): RelayWiringFlags {
 	return {
 		relayJobs: { answer: init.answer ?? false, label: "hobo-relay" },
 		autoRetry: init.autoRetry ?? false,
-		dashboard: init.dashboard ?? false,
+		readApi: init.readApi ?? false,
 	};
 }
 
@@ -155,7 +155,7 @@ describe("relay wiring flags", () => {
 			relayWiringFlags({
 				HOBO_CI_RELAY_JOBS_ANSWER: "true",
 				HOBO_CI_AUTO_RETRY: "yes",
-				HOBO_CI_DASHBOARD: "on",
+				HOBO_CI_READ_API: "on",
 			}),
 		).toEqual(RELAY_WIRING_OFF);
 		expect(
@@ -163,25 +163,24 @@ describe("relay wiring flags", () => {
 				HOBO_CI_RELAY_JOBS_ANSWER: "1",
 				HOBO_CI_RELAY_JOBS_LABEL: "my-relay",
 				HOBO_CI_AUTO_RETRY: "1",
-				HOBO_CI_DASHBOARD: "1",
+				HOBO_CI_READ_API: "1",
 			}),
 		).toEqual({
 			relayJobs: { answer: true, label: "my-relay" },
 			autoRetry: true,
-			dashboard: true,
+			readApi: true,
 		});
 	});
 });
 
 describe("with every flag off", () => {
-	it("opens no file, asks GitHub nothing and serves no page", async () => {
+	it("opens no file and asks GitHub nothing", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-relay-wiring-"));
 		directories.push(directory);
 		const database = join(directory, "relay-wiring.sqlite");
 		const { transport, paths } = recordingTransport();
 		const wiring = wire(undefined, RELAY_WIRING_OFF, transport, {
 			database,
-			dashboard: async () => new Response("page"),
 		});
 		expect(await wiring.afterPoll(CONNECTIONS)).toBeUndefined();
 		expect(
@@ -197,9 +196,6 @@ describe("with every flag off", () => {
 				),
 				receivedAt: new Date().toISOString(),
 			}),
-		).toBeUndefined();
-		expect(
-			await wiring.page(new Request("https://relay.example/ci/dashboard")),
 		).toBeUndefined();
 		expect(paths).toEqual([]);
 		expect(existsSync(database)).toBe(false);
@@ -330,35 +326,12 @@ describe("automatic retry on a failed workflow_run", () => {
 	});
 });
 
-describe("the dashboard", () => {
-	const dashboard = async (request: Request) =>
-		new URL(request.url).pathname === "/ci/dashboard"
-			? new Response("<!doctype html>", { status: 200 })
-			: undefined;
-
-	it("is served with its flag on", async () => {
-		const { transport } = recordingTransport();
-		const wiring = wire(undefined, flags({ dashboard: true }), transport, {
-			dashboard,
-		});
-		const page = await wiring.page(
-			new Request("https://relay.example/ci/dashboard"),
-		);
-		expect(page?.status).toBe(200);
-		expect(
-			await wiring.page(new Request("https://relay.example/elsewhere")),
-		).toBeUndefined();
-	});
-
-	it("is not served with its flag off, and neither is the read API", async () => {
+describe("the read API", () => {
+	it("is not served with its flag off", async () => {
 		const { transport } = recordingTransport();
 		const wiring = wire(undefined, flags({}), transport, {
-			dashboard,
 			authenticate: () => READER,
 		});
-		expect(
-			await wiring.page(new Request("https://relay.example/ci/dashboard")),
-		).toBeUndefined();
 		expect(
 			await wiring.control(
 				new Request(`https://relay.example/ci/accounts/self/runs`, {
@@ -373,10 +346,9 @@ describe("the dashboard", () => {
 		turnOn(sim);
 		const wiring = wire(
 			sim,
-			flags({ answer: true, dashboard: true }),
+			flags({ answer: true, readApi: true }),
 			simulatorTransport(sim),
 			{
-				dashboard,
 				authenticate: (presented) => (presented === TOKEN ? READER : undefined),
 			},
 		);

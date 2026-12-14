@@ -177,7 +177,7 @@ it("maps SDK overlay packages to the workspace packages they were built from", a
 			JSON.stringify([{ name: "@hobo-labs/core", workspace: "@hobo/core" }]),
 		);
 		const [core] = readOverlay(overlay, root);
-		assert.deepEqual(core?.names, ["@hobo-labs/core", "@hobo/core"]);
+		assert.deepEqual(core?.names, ["@hobo-labs/core"]);
 		assert.equal(core?.workspaceDir, "packages/core/core");
 		const packages = readOverlay(overlay, root);
 		assert.deepEqual(

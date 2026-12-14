@@ -154,8 +154,14 @@ const importOwners = new Map<string, string | readonly string[]>([
 	["saga", "@hobo/data-events"],
 	["subscribe", "@hobo/data-events"],
 	["camp", "@hobo/camps"],
-	["configureYard", ["@hobo/iac-alchemy/yard", "@hobo-labs/iac-alchemy/yard"]],
-	["defineStation", ["@hobo/stations/yard", "@hobo-labs/stations/yard"]],
+	[
+		"configureYard",
+		[
+			"@hobo/iac-alchemy/yard",
+			"@hobo-labs/platform-sdk/provisioning/alchemy/yard",
+		],
+	],
+	["defineStation", ["@hobo/stations/yard", "@hobo-labs/platform-sdk/yard"]],
 	["yard", "@hobo/yards/catalog"],
 	["defineYard", "@hobo/yards/catalog"],
 	["junction", "@hobo/junctions"],

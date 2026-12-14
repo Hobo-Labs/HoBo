@@ -174,7 +174,7 @@ export function readOverlay(
 		if (workspaceDir === undefined)
 			throw new Error(`overlay package ${name} has no workspace ${workspace}`);
 		return {
-			names: [name, workspace],
+			names: [name],
 			directory: realpathSync(
 				join(overlay, "node_modules", ...name.split("/")),
 			),

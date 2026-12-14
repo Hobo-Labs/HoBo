@@ -1,8 +1,8 @@
 # @hobo/iac-alchemy
 
-The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
+The SDK release stages this adapter as `@hobo-labs/platform-sdk/provisioning/alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
-corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
+corresponding `@hobo-labs/platform-sdk/provisioning/alchemy` entrypoints after a release is published.
 
 The [mapper contracts](../alchemy-contracts/README.md) own the primitive
 interfaces, error constructor, source registry and existing connections.
@@ -188,7 +188,7 @@ host, register a native Alchemy resource with a distinct type and a pinned
 implementation digest. The host supplies the Alchemy provider lifecycle.
 
 ```ts
-import { hostedAlchemyPrimitive } from "@hobo-labs/iac-alchemy/hosted-primitive";
+import { hostedAlchemyPrimitive } from "@hobo-labs/platform-sdk/provisioning/alchemy/hosted-primitive";
 import * as Provider from "alchemy/Provider";
 
 const trial = hostedAlchemyPrimitive("experiment", "Shop.Trial", {

@@ -128,8 +128,7 @@ the read scope (403), another account's repository (404) and a host that keeps
 no run history, which names the command that reads GitHub instead.
 `read-api.consumer.test.ts` drives `ReadApiClient` through every interaction
 and `read-api.provider.test.ts` answers every interaction from `createReadApi`
-over a fixture store. The dashboard's own pact against the same provider lives
-in `apps/ci-dashboard/contracts/`.
+over a fixture store.
 
 MCP insight boundary: `mcp-insights.pact.json` holds hand-authored consumer
 expectations of the eight read-only insight tools: their list, the committed

@@ -181,13 +181,6 @@ const LONG_LANE_TIMEOUTS = new Map<string, LongJob>([
 			why: "A cold self-hosted runner spent sixteen minutes installing and exhausted forty minutes while building the pricing integration cone on 2026-12-04; the lane does not run on merge groups, so sixty minutes covers cold setup and the bounded tests",
 		},
 	],
-	[
-		"pricing-release",
-		{
-			minutes: 40,
-			why: "The lane runs the former contract, build and pack jobs one after another, whose limits were 10, 20 and 10 minutes",
-		},
-	],
 ]);
 
 type LaneTimeout = Readonly<{
@@ -535,7 +528,7 @@ describe("GitHub Actions job timeouts", () => {
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.match(
 			job.block,
-			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
+			/uses: \$\/\.github\/actions\/pnpm-store\s+if: \*required-pricing\s+with:\s+cold-self-hosted-cache: "true"/u,
 		);
 		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 	});

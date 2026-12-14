@@ -48,13 +48,13 @@ import type {
 export type RelayWiringFlags = Readonly<{
 	relayJobs: RelayJobsConfig;
 	autoRetry: boolean;
-	dashboard: boolean;
+	readApi: boolean;
 }>;
 
 export const RELAY_WIRING_OFF: RelayWiringFlags = Object.freeze({
 	relayJobs: DEFAULT_RELAY_JOBS,
 	autoRetry: false,
-	dashboard: false,
+	readApi: false,
 });
 
 export function relayWiringFlags(env: NodeJS.ProcessEnv): RelayWiringFlags {
@@ -65,12 +65,12 @@ export function relayWiringFlags(env: NodeJS.ProcessEnv): RelayWiringFlags {
 			label: label ? label : DEFAULT_RELAY_JOBS.label,
 		}),
 		autoRetry: env.HOBO_CI_AUTO_RETRY === "1",
-		dashboard: env.HOBO_CI_DASHBOARD === "1",
+		readApi: env.HOBO_CI_READ_API === "1",
 	});
 }
 
 export function relayWiringOn(flags: RelayWiringFlags): boolean {
-	return flags.relayJobs.answer || flags.autoRetry || flags.dashboard;
+	return flags.relayJobs.answer || flags.autoRetry || flags.readApi;
 }
 
 export type WiredConnection = Readonly<{
@@ -97,7 +97,6 @@ export type RelayWiringOptions = Readonly<{
 	database: string;
 	authenticate?: ControlAuthenticator | undefined;
 	node: string;
-	dashboard?: ((request: Request) => Promise<Response | undefined>) | undefined;
 	runnerService?: RunnerServiceClient | undefined;
 	readJitConfig?: (encoded: string, runnerName: string) => ParsedJitConfig;
 	nowMs?: (() => number) | undefined;
@@ -110,7 +109,6 @@ export type RelayWiring = Readonly<{
 		connections: readonly RelayConnection[],
 	): Promise<RelayModePass | undefined>;
 	onWebhook(webhook: VerifiedWebhook): Promise<AutoRetryOutcome | undefined>;
-	page(request: Request): Promise<Response | undefined>;
 	control(request: Request): Promise<Response | undefined>;
 	journal: RouteJournal | undefined;
 	close(): void;
@@ -172,7 +170,7 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 	const machines = db ? new SqliteMachineRegistry(db) : undefined;
 	const ledger = db && flags.autoRetry ? new SqliteRetryLedger(db) : undefined;
 	const insights =
-		db && (flags.autoRetry || flags.dashboard)
+		db && (flags.autoRetry || flags.readApi)
 			? new SqliteInsightStore(db)
 			: undefined;
 	const ingest = insights ? new InsightIngest(insights) : undefined;
@@ -188,7 +186,7 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 		);
 
 	const readApi =
-		flags.dashboard && options.authenticate
+		flags.readApi && options.authenticate
 			? createReadApi({
 					authenticate: options.authenticate,
 					repositories: async (accountId) =>
@@ -324,10 +322,6 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 				});
 				return undefined;
 			}
-		},
-		async page(request) {
-			if (!flags.dashboard || !options.dashboard) return undefined;
-			return options.dashboard(request);
 		},
 		async control(request) {
 			return readApi ? readApi(request) : undefined;

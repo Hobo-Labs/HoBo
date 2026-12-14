@@ -12,12 +12,17 @@ it("only advertises Cloudflare mapper paths that the package exports", () => {
 	const manifest = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 	) as { exports: Record<string, { types: string; default: string }> };
-	const paths = report.flatMap(({ reason }) =>
-		Array.from(
-			reason.matchAll(/@hobo(?:-labs)?\/yard-cloudflare\/([a-z0-9-]+)/gu),
-			(match) => match[1],
-		),
-	);
+	const paths = report.flatMap(({ reason }) => {
+		const workspace = /@hobo\/yard-cloudflare\/([a-z0-9-]+)/u.exec(reason)?.[1];
+		const published =
+			/@hobo-labs\/platform-sdk\/providers\/cloudflare\/([a-z0-9-]+)/u.exec(
+				reason,
+			)?.[1];
+		expect(published).toBe(workspace);
+		if (!workspace) return [];
+		expect(reason.length).toBeLessThanOrEqual(200);
+		return [workspace];
+	});
 	expect(paths.length).toBeGreaterThan(0);
 	for (const path of paths)
 		expect(Object.hasOwn(manifest.exports, `./${path}`)).toBe(true);
@@ -36,7 +41,9 @@ it("points to optional storage mappers without claiming they are selected", () =
 		const row = report[index];
 		if (!entry || !row) throw new Error("missing support row");
 		expect(row.status).toBe(entry[2]);
-		expect(row.reason).toContain(`@hobo-labs/yard-cloudflare/${entry[1]}`);
+		expect(row.reason).toContain(
+			`@hobo-labs/platform-sdk/providers/cloudflare/${entry[1]}`,
+		);
 		expect(row.reason).toContain(`@hobo/yard-cloudflare/${entry[1]}`);
 	}
 });

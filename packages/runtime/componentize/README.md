@@ -47,4 +47,4 @@ owned by the consuming packages (`@hobo/commands`, `@hobo/stage-gate`, `@hobo/cl
 `@hobo/runtime-componentize` is monorepo-internal at `0.0.1` and **not published to npm**
 as a supported external toolchain.
 
-The published SDK package is `@hobo-labs/runtime-componentize`.
+This workspace is internal to HoBo.

@@ -334,7 +334,7 @@ answers 404.
 | `POST /ci/fleet/start-fence` | The runner pre-job hook's start fence, when the host supplies `startFence`; 503 otherwise |
 | `GET /ci/fleet/members` | The members of the fleet behind the relay, as its fleet authority signed them, for an account credential holding `policy:read`; 503 on a relay that reads no fleet. Handed to the host's control plane |
 | `/ci/accounts/self/…`, `/ci/app-registration/…` | Handed to the host's control plane |
-| `/ci/app-bootstrap/…`, `/ci/dashboard`, `/ci/internal/…` | Served by the host in front of the handler (the Vercel host's App bootstrap, queue handoff, repair tick and Sandbox quota; the dashboard page) |
+| `/ci/app-bootstrap/…`, `/ci/internal/…` | Served by the host in front of the handler (the Vercel host's App bootstrap, queue handoff, repair tick and Sandbox quota) |
 | `GET /ci/engines/{stub}/healthz`, `/readyz` | Health of an engine the host reports but this relay does not serve |
 | `/ci/engines/gh-actions/…` | The same `/ci/` routes, plus `healthz` and `readyz` |
 
@@ -2036,8 +2036,7 @@ runs are built, not proven.
 
 [`src/read-api.ts`](src/read-api.ts) is the relay's read API
 ([ADR-0183](../../../../docs/ci/runner-order.md), gauntlet case S06): the
-records the dashboard, the `hobo ci` commands and agents read, from one
-route table.
+records that `hobo ci` commands and agents read from one route table.
 
 | Path (below `/ci/accounts/self`) | Answers |
 | --- | --- |
@@ -2274,7 +2273,7 @@ and each off unless its variable is exactly `1` (ADR-0183,
 | --- | --- |
 | `HOBO_CI_RELAY_JOBS_ANSWER` (label `HOBO_CI_RELAY_JOBS_LABEL`) | Relay mode's rescue, then sweep, after each pull-admission poll. A pass still running makes the next poll skip its own, and admission never waits for one. `hobo ci serve` sets this from the project's `.hobo/ci.json` `relayJobs.answer` and clears any value from the shell |
 | `HOBO_CI_AUTO_RETRY` | Every `workflow_job` and `workflow_run` delivery the relay accepted is folded into run history, and a failed `workflow_run` goes to `autoRetryRun` with the SQLite retry ledger |
-| `HOBO_CI_DASHBOARD` | The read-only dashboard (`@hobo/ci-dashboard`) at `/ci/dashboard`, for `GET` and `HEAD` only, and the read API it reads (`GET /ci/accounts/self/{runner-order,routes,machines,runs,signals,job-times,usage}`), checked with the relay's own account tokens and read scope. Run history is kept for it from the accepted webhooks. `hobo ci serve` supplies the page route; a host that supplies none serves the read API alone |
+| `HOBO_CI_READ_API` | The authenticated read API (`GET /ci/accounts/self/{runner-order,routes,machines,runs,signals,job-times,usage}`). It checks the relay's account tokens and read scope. The relay keeps run history from accepted webhooks. |
 
 The wiring keeps its route journal, retry ledger, run history and machine
 registry in `relay-wiring.sqlite` beside the relay's journal (or
@@ -2295,14 +2294,12 @@ What is not wired, and why:
   disconnect. No route decision is journaled, so retry re-runs nothing.
 - Relay mode answers through the pull-admission poller. A relay on push
   admission runs no poller, so it does not answer relay jobs.
-- With the CI agent on, `hobo ci serve` starts the relay through the agent's
-  entry, which takes no dashboard route: the dashboard is not served then.
 
 Built, not proven. `test/relay-wiring.test.ts` drives the wiring against the
 GitHub simulator (a lost check job claimed after a poll, a failed run with no
 route decision re-run by nothing, nothing with each flag off);
 `test/relay-wiring-entry.test.ts` drives `startRelayFromEnvironment` over
-HTTP (a webhook folded into run history, the page, the read API behind its
+HTTP (a webhook folded into run history, the read API behind its
 token, and none of it with the flags off); `apps/cli/test/ci-serve.test.ts` drives `hobo ci serve` and its
 poller. No relay has run with a flag on against GitHub yet.
 

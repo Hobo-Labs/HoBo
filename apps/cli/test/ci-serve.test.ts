@@ -638,20 +638,18 @@ describe("hobo ci serve with a CI agent", () => {
 		}
 	});
 
-	it("turns relay mode on only from the project's relayJobs.answer, and the dashboard only with HOBO_CI_DASHBOARD=1", async () => {
-		for (const { project, env, answering, dashboard } of [
-			{ project: minimalProject, env: {}, answering: false, dashboard: 404 },
+	it("turns relay mode on only from the project's relayJobs.answer", async () => {
+		for (const { project, env, answering } of [
+			{ project: minimalProject, env: {}, answering: false },
 			{
 				project: minimalProject,
 				env: { HOBO_CI_RELAY_JOBS_ANSWER: "1" },
 				answering: false,
-				dashboard: 404,
 			},
 			{
 				project: { ...minimalProject, relayJobs: { answer: true } },
-				env: { HOBO_CI_DASHBOARD: "1" },
+				env: {},
 				answering: true,
-				dashboard: 200,
 			},
 		]) {
 			const { input, home } = await serveInput(project);
@@ -666,9 +664,6 @@ describe("hobo ci serve with a CI agent", () => {
 				expect(
 					await exists(join(home, "ci", "serve", "relay-wiring.sqlite")),
 				).toBe(answering);
-				const page = await fetch(`${origin}/ci/dashboard`);
-				expect(page.status).toBe(dashboard);
-				await page.body?.cancel();
 			} finally {
 				await handle.stop();
 			}

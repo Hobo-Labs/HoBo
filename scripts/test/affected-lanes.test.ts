@@ -757,23 +757,15 @@ describe("main-gate scope", () => {
 
 it("retains unproven unit tasks, browser contexts, different commands and lifecycle hooks", () => {
 	const command = "vitest run test/";
-	const tasks = ["a", "b", "c", "d", "ci-dashboard", "data-wasm-sqlite"].map(
-		(directory) => ({
-			task: "test:unit",
-			taskId: `@hobo/${directory}#test:unit`,
-			command,
-			directory,
-		}),
-	);
+	const tasks = ["a", "b", "c", "d", "data-wasm-sqlite"].map((directory) => ({
+		task: "test:unit",
+		taskId: `@hobo/${directory}#test:unit`,
+		command,
+		directory,
+	}));
 	const remaining = remainingUnitTests(
 		tasks,
-		new Set([
-			"@hobo/a",
-			"@hobo/b",
-			"@hobo/c",
-			"@hobo/ci-dashboard",
-			"@hobo/data-wasm-sqlite",
-		]),
+		new Set(["@hobo/a", "@hobo/b", "@hobo/c", "@hobo/data-wasm-sqlite"]),
 		(dir) => ({
 			test: dir === "b" ? "vitest run" : command,
 			"test:unit": command,

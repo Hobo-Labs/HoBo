@@ -145,8 +145,7 @@ The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
 promotion the release matrix, CLI and MCP jobs inspect the actual image at the
 release revision before exporting its layout. Publication requires all three
 producers to succeed. Manual lane `release-oci-live` exercises the whole image
-chain locally on a runner. The pricing train builds, packs and consumer-installs
-the tarball before publication. Select `pricing-release` for a packaging rehearsal.
+chain locally on a runner. The release train checks the engine pricing subpath in a clean npm consumer.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -487,23 +486,18 @@ overwriting the tag.
 
 ## SDK release artifacts
 
-SDK staging validates the runtime workspace dependency closure before building
-or packing. Runtime grounding and SQLite internal dependencies are transformed
-first and included with their licenses. Every remaining runtime, peer, and
-optional workspace dependency must belong to the SDK publish train; otherwise
-staging stops before producing a tarball.
-`@hobo/runtime-componentize` is in that train because the published CLI depends on it,
-so it is public; `pnpm run ship:gap-closure` accepts it while
-`deploy/release/npm-scope-map.json` gives it a published name.
+The release build selects workspaces from `sdk-package-list.mts`. The distribution
+map defines the nine tarballs and their exports. A workspace without its own npm
+package can contribute code to multiple distributions. Staging rewrites imports
+to a relative path inside the same tarball or a versioned dependency on an earlier
+distribution. The pack workers run with lifecycle scripts disabled and preserve the
+manifest order. The OCI overlay never replaces a private workspace.
 
-Packages stage and pack in up to four isolated workers, with a serial fallback
-when a package declares a pack or prepare lifecycle script. The manifest keeps
-the SDK allowlist order, and the clean-install acceptance verifier still runs
-before the artifacts are accepted.
+The offline verifier supplies EventSource 4 for RivetKit and the exact optional
+Workers and Drizzle peers requested by Alchemy Better Auth. It pins Effect to
+the workspace version for Distilled Cloud's narrower peer range. That override
+is local to the test consumer. npm can report the upstream peer mismatch to users.
 
-Published SDK package manifests use public package names, and staged SDK imports
-are rewritten to match. OCI app staging provides workspace-name links for app
-packages that still use workspace names.
 The clean-install acceptance compares scaffold and codegen files from the
 packed CLI with the workspace CLI after mapping `@hobo/` to `@hobo-labs/` on
 both sides, so the intended scope rewrite is not reported as drift.
@@ -579,32 +573,15 @@ completed build of the current branch head.
 
 ## CLI SDK bundling
 
-The [`bundle-cli-sdk.mts`](../release/bundle-cli-sdk.mts) prepares the CLI library
-bundle with public SDK imports left external. It checks the pinned training source,
-workspace import graph, computed imports, asset paths, and bundled MIT licenses before
-recording source, output, and asset hashes in `BUNDLE-PROVENANCE.json`. Starter
-`.gitignore` files are committed as `.gitignore.tpl`, so npm retains them and the
-renderer restores their intended names; the bundler refuses a starter that has a
-plain `.gitignore` or lacks its template. [`bundle-cli-sdk.test.ts`](../test/bundle-cli-sdk.test.ts)
-checks these guards and the packed asset inventory on Node 22. SDK staging invokes
-the declaration and JavaScript helpers before packing. These helpers do not change
-the protobuf, CUE, or PACT checks.
-
-The OCI image entry point reads the SDK artifact manifest without loading the
-SDK bundler, so a clean runner can install its dependencies before bundling.
-
-The CLI declaration helper copies the workspace dependency closure into an isolated
-TypeScript project. It preserves public SDK alias imports, rejects undeclared external
-imports and type references, compares exported names, and typechecks the result. Its
-generator is pinned to 9.5.1 for Node 22 compatibility. `run-cli-sdk-bundle.mts` lists
-`@hobo/identity-core` with the other vendored declaration packages because `@hobo/cd-core` exports
-types that reference it. The staging runner records declaration source and license hashes
-along with the final declaration hash, and the synchronous staging wrapper propagates
-any failure before packaging.
+The [release bundler](../release/bundle-distribution.mts) traces the runtime
+and declaration imports of each [public entry point](../release/distributions.mts).
+Granular workspaces stay independent build inputs. Each tarball carries its own
+source, asset, output and license hashes in `BUNDLE-PROVENANCE.json`.
+The OCI overlay installs only the public names.
 
 SDK staging runs `verify-cli-sdk-artifacts.mts` before returning a manifest.
 The verifier checks the exact SDK allowlist, source and license provenance,
-every shipped CLI output, and a clean consumer installed from a loopback-only
+every shipped output, and a clean consumer installed from a loopback-only
 registry. Closing that registry waits for every in-flight archive pack,
 including a pack still running after the client disconnects and packs that
 remain after one pack fails. A failed pack ends the archive response instead
@@ -614,7 +591,7 @@ public IaC SDK and requires the mapper to emit one Alchemy
 `Rivet.DurableObject`. The consumer imports core by its published package name and checks
 missing-pricing denial, a supplied model with a held SQLite budget reservation,
 and denial when another reservation exceeds the budget using the staged broker
-and pricing packages. Its allow proof binds the quote digest, as live admission
+and pricing exports of the engine. Its allow proof binds the quote digest, as live admission
 requires. It also checks the reported admission path and provider
 model coverage. Failure removes the
 manifest so a previous or incomplete run cannot

@@ -1,6 +1,6 @@
 # @hobo/policy-opa
 
-SDK releases stage this package as `@hobo-labs/policy-opa`.
+SDK releases expose this workspace through `@hobo-labs/engine/policy/opa`.
 
 The OPA/Rego policy engine behind the broker's gate-plane port, extracted
 from `@hobo/economics-broker`. The broker depends on this package

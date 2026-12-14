@@ -1,6 +1,6 @@
 # `@hobo/runtime-rivet`
 
-SDK releases stage this package as `@hobo-labs/runtime-rivet`; the workspace
+SDK releases expose this workspace through `@hobo-labs/platform-sdk/runtimes/rivet`; the workspace
 name in the examples is `@hobo/runtime-rivet`.
 
 Optional **Camp runtime** with a HoBo-owned local journal and Rivet-compatible

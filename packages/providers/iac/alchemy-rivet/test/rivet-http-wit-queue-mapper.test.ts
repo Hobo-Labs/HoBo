@@ -479,7 +479,7 @@ test("capability reporting reflects the selected WIT queue mapper", () => {
 	expect(withoutQueue.find((row) => row.kind === "queue")).toMatchObject({
 		status: "unsupported",
 		reason:
-			"No verified Rivet byte-and-attribute WIT queue mapper was supplied. Use createRivetDurableQueueMapper or createRivetHttpWitQueueMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet).",
+			"No verified Rivet byte-and-attribute WIT queue mapper was supplied. Use createRivetDurableQueueMapper or createRivetHttpWitQueueMappers from @hobo-labs/platform-sdk/provisioning/alchemy/rivet (workspace: @hobo/iac-alchemy-rivet).",
 	});
 	const withQueue = describeRivetPrimitiveSupport(
 		CATALOG,

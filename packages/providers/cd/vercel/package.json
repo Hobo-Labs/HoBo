@@ -18,7 +18,6 @@
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/cd-core": "workspace:*",
-		"@hobo/ci-dashboard": "workspace:*",
 		"@hobo/cli": "workspace:*",
 		"@hobo/ci": "workspace:*",
 		"@vercel/oidc": "4.0.0",

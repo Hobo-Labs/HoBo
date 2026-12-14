@@ -64,7 +64,6 @@
 		"@hobo/cd-release": "workspace:*",
 		"@hobo/cd-kube-fleet": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
-		"@hobo/ci-dashboard": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/claims": "workspace:*",
 		"@hobo/commands": "workspace:*",

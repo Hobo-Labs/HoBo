@@ -3,8 +3,8 @@
 Calculate how many minutes a provider's allowance covers for a particular runner size, apply its runner labels to an order, or pass its offer contracts to HoBo CI.
 
 ```ts
-import { providerFreeRunnerMinutes } from "@hobo-labs/ci-runner-catalog/provider-allocation";
-import { runnerLabelForSize } from "@hobo-labs/ci-runner-catalog/runner-order";
+import { providerFreeRunnerMinutes } from "@hobo/ci-runner-catalog/provider-allocation";
+import { runnerLabelForSize } from "@hobo/ci-runner-catalog/runner-order";
 
 const label = runnerLabelForSize("depot", 8, 1);
 if (label) {

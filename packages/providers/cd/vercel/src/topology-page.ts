@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
-import { DASHBOARD_TOKENS as token } from "@hobo/ci-dashboard";
 import type { CdHost } from "@hobo/cli/cd-platform";
 import { z } from "zod";
 
@@ -32,8 +31,8 @@ const pipeline = z.object({
 type Pipeline = z.infer<typeof pipeline>["value"];
 
 const css = `
-:root{color-scheme:light;--ink:${token.ink};--paper:${token.paper};--field:${token.cream};--quiet:${token.mute};--line:${token.borderStrong};--accent:${token.spark}}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:${token.cream};--paper:${token.nightRaised};--field:${token.nightBg};--quiet:${token.borderStrong};--line:${token.mute};--accent:${token.nightSpark}}}
+:root{color-scheme:light;--ink:#101010;--paper:#ffffff;--field:#f2f1ec;--quiet:#4a4a46;--line:#c9c8c2;--accent:#c5301c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f2f1ec;--paper:#111111;--field:#0a0a0a;--quiet:#c9c8c2;--line:#4a4a46;--accent:#ff7a63}}
 *{box-sizing:border-box}body{margin:0;padding:clamp(1rem,4vw,3rem);background:var(--field);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
 main{max-width:68rem;margin:auto}.masthead{border-bottom:3px solid var(--ink);padding-bottom:1.45rem}
 h1,h2,h3{line-height:1.18;overflow-wrap:anywhere}h1{font:700 clamp(2rem,5vw,3.65rem)/1.1 Chewy,Georgia,serif;margin:.1rem 0 1rem}

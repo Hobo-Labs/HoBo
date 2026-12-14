@@ -1,7 +1,7 @@
 # @hobo/iac-alchemy-rivet
 
-The SDK release stages this extension as `@hobo-labs/iac-alchemy-rivet` and its
-runtime as `@hobo-labs/runtime-rivet`. Examples below use workspace imports;
+The SDK release stages this extension as `@hobo-labs/platform-sdk/provisioning/alchemy/rivet` and its
+runtime as `@hobo-labs/platform-sdk/runtimes/rivet`. Examples below use workspace imports;
 external consumers use the corresponding public names after a release is published.
 
 RivetKit runs the actors. The runtime package provides the actor implementations,
@@ -1156,7 +1156,7 @@ TypeScript producer and consumer in `test/rivet-external-pool-mapper.test.ts`.
 Deploy the pool binding and application together when the contract changes.
 
 Import `verifyRivetExternalEnvironment` in the application from
-`@hobo-labs/iac-alchemy-rivet/external-environment` (workspace:
+`@hobo-labs/platform-sdk/provisioning/alchemy/rivet/external-environment` (workspace:
 `@hobo/iac-alchemy-rivet/external-environment`).
 
 ```ts

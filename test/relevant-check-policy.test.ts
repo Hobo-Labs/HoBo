@@ -785,7 +785,6 @@ test("the behavior lane builds what the parity gauntlet's steps import", () => {
 	for (const filter of [
 		"--filter=@hobo/cli^...",
 		"--filter=@hobo/ci-gh-actions^...",
-		"--filter=@hobo/ci-dashboard^...",
 	])
 		assert.ok(build?.args.includes(filter), filter);
 });
@@ -799,7 +798,6 @@ test("a stale parity scorecard fails a gate", () => {
 		"packages/ci/core/src/runner-order/answer.ts",
 		"packages/providers/ci/gh-actions/src/relay-answer/answerer.ts",
 		"packages/providers/ci/gh-actions/test/support/github-simulator/index.ts",
-		"apps/ci-dashboard/src/views.ts",
 		"apps/cli/src/ci-route.ts",
 	]) {
 		const { checks } = plan([file]);
