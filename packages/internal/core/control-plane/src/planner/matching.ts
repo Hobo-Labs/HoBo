@@ -74,6 +74,7 @@ export function matchResource(
 	placementContext?: PlacementContext,
 	hosting?: HostingPlanningPass,
 	unavailable?: ReadonlySet<string>,
+	choose?: (count: number) => number,
 ): MatchOutcome {
 	const problem = placementObjectiveProblem(
 		intent.objective,
@@ -283,7 +284,23 @@ export function matchResource(
 			},
 		};
 	}
-	const winner = ranked[0] as ResourceDefinition;
+	const first = ranked[0];
+	if (!first) throw new Error("missing eligible placement");
+	if (choose && hosting) {
+		const width = ranked.filter(
+			(d) =>
+				d.specificity === first.specificity && d.priority === first.priority,
+		).length;
+		const index = choose(width);
+		if (!Number.isSafeInteger(index) || index < 0 || index >= width)
+			throw new RangeError("invalid placement choice");
+		const selected = ranked[index];
+		if (selected && index > 0) {
+			ranked.splice(index, 1);
+			ranked.unshift(selected);
+		}
+	}
+	const winner = ranked[0] ?? first;
 	const region =
 		criteria !== undefined
 			? pickPlacementRegion(intent, winner, context)
@@ -322,7 +339,9 @@ export function matchResource(
 		tie,
 		objective: intent.objective,
 		rationale: hosting
-			? "bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id"
+			? choose
+				? "bounded budget eligibility; specificity, priority, then whole-plan expected cost after shared entitlements; stable local cost and definition-id order"
+				: "bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id"
 			: !priceQuality.claimable
 				? `cost optimum unclaimed: ${priceQuality.reason}; specificity, priority, then available catalog price; budget not evaluated; stable tiebreak=definition-id`
 				: "specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",

@@ -6,6 +6,7 @@ import {
 	parseBudgetPolicy,
 } from "@hobo/core";
 import type { JsonBag } from "@hobo/core/json";
+import { searchConfigurations } from "@hobo/economics-pricing";
 import type {
 	CapabilityProfileRegistry,
 	CapabilityRequirement,
@@ -143,6 +144,47 @@ export function plan(
 	bindle: HoboManifest,
 	config: PlanConfig,
 	registry: PlannerRegistry,
+): PlanResult {
+	if (!config.hostingBudget) return planConfiguration(bindle, config, registry);
+	let rejection: PlanRejection | undefined;
+	const result = searchConfigurations(128, (choose) => {
+		const candidate = planConfiguration(bindle, config, registry, choose);
+		if (!candidate.ok) {
+			rejection ??= candidate;
+			return undefined;
+		}
+		if (!candidate.hostingCommitment)
+			throw new Error("missing hosting commitment");
+		return {
+			value: candidate,
+			cost: BigInt(candidate.hostingCommitment.expectedMicros),
+		};
+	});
+	if (result.status === "optimal") return result.value;
+	if (result.status === "infeasible" && rejection) return rejection;
+	return {
+		ok: false,
+		deploymentId: config.deploymentId,
+		reason: "hosting configuration search incomplete",
+		remediations: [
+			{
+				resource: "*",
+				code: "budget.search-incomplete",
+				requiredPort: "*",
+				requiredFeatures: [],
+				missing: [],
+				remediation:
+					"More than 128 hosting configurations require evaluation. Narrow the placement criteria.",
+			},
+		],
+	};
+}
+
+function planConfiguration(
+	bindle: HoboManifest,
+	config: PlanConfig,
+	registry: PlannerRegistry,
+	choose?: (count: number) => number,
 ): PlanResult {
 	const unavailable: ReadonlySet<string> = new Set(
 		config.unavailableProviders ?? [],
@@ -340,9 +382,11 @@ export function plan(
 			placementContext,
 			hosting,
 			unavailable,
+			choose,
 		);
 		if (!outcome.ok) {
 			remediations.push(outcome.remediation);
+			if (choose) break;
 			continue;
 		}
 		if (!bound && outcome.definition.productId)
