@@ -271,7 +271,7 @@ export async function buildReviewedDelivery(
 			reasons: choices.map((b) => b.reason ?? "unavailable-offer"),
 		};
 	const resolved = await resolve(initial.connection, target.ref, event.commit);
-	if (!resolved.complete || !reviewed(resolved, target))
+	if (resolved.complete !== true || !reviewed(resolved, target))
 		return ignore("stale-or-incomplete-source");
 	if (event.trigger === "push" && !checkedPaths(target.paths, resolved.paths))
 		return ignore("unrelated-path");
@@ -382,7 +382,7 @@ export async function buildReviewedDelivery(
 	}
 	const current = await resolve(initial.connection, target.ref, event.commit);
 	if (
-		!current.complete ||
+		current.complete !== true ||
 		!reviewed(current, target) ||
 		!enrolled(store, target)
 	)

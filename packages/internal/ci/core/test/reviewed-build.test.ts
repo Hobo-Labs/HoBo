@@ -346,3 +346,37 @@ it("holds an authorized rerun while another lease is running or uncertain", asyn
 	});
 	expect(h.store.all()).toHaveLength(1);
 }, 30000);
+
+it("requires a literal completeness verdict before dispatch and again before returning artifacts", async () => {
+	const h = setup();
+	const sample = await h.authority.resolve();
+	for (const value of ["false", 1, { complete: false }, null, undefined]) {
+		const untyped = Object.defineProperty({ ...sample }, "complete", { value });
+		const result = await buildReviewedDelivery(
+			{ ...h.authority, resolve: async () => untyped },
+			h.target,
+			h.event,
+		);
+		expect(result).toEqual({
+			status: "ignored",
+			reason: "stale-or-incomplete-source",
+		});
+	}
+	expect(h.store.all()).toHaveLength(0);
+	let reads = 0;
+	const final = await buildReviewedDelivery(
+		{
+			...h.authority,
+			resolve: async () =>
+				++reads === 1
+					? sample
+					: Object.defineProperty({ ...sample }, "complete", {
+							value: "false",
+						}),
+		},
+		h.target,
+		h.event,
+	);
+	expect(final).toEqual({ status: "ignored", reason: "superseded" });
+	expect(h.store.all()).toHaveLength(1);
+}, 30000);
