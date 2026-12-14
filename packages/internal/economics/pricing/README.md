@@ -10,7 +10,11 @@ commercial terms only.
 - In scope: offline provider-price rating for routing. External provider quotes
   are persisted evidence. No live provider calls in a decision or replay.
 - Commercial estimates can include explicit tax, discount, migration, refund and settlement rules. These projections do not issue invoices or authorize spending.
-- HoBo subscription management, checkout, payment collection, refund processing, dunning, tax determination and revenue recognition are outside this package.
+
+### HoBo customer billing
+
+Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
+The calculator does not manage HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
 
 ## Pricing availability and developer-supplied models
 
