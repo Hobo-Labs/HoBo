@@ -164,3 +164,181 @@ parsed declarations, policy/dispatcher composition and resource/plugin contracts
 The older declaration-submission PACT file documents the authoring wire shape;
 it does not by itself implement a hosted `/v1/declarations` service. Execution
 uses the SDK APIs and operator-owned services described above.
+
+## Share one deployment
+
+Use `resourceAccess(context)` from the operators SDK. Resolve the authenticated
+principal and tenant from the session. Resolve the owner and exact project,
+environment and resource from your trusted resource inventory. The caller
+must never choose its own identity, policy pack or ownership record. Pass a
+shared durable EventStore and an authoritative UTC clock to every client.
+
+```ts
+const access = resourceAccess(ownerContext)
+const invitation: AccessInvitation = {
+  recipient: {kind: "user", id: "on-call"},
+  role: "viewer",
+  actions: ["read"],
+  purpose: "Inspect the failed rollout",
+  expiresAtMs: Date.parse(ownerContext.now()) + 3600000,
+}
+const preview = await access.preview(invitation)
+```
+
+Show the owner `preview.summary`. After confirmation call
+`access.invite(invitation, preview.grantId)`. The named recipient calls
+`resourceAccess(recipientContext).accept(preview.grantId)`. Use
+`access.audit()` to check status and `access.revoke(preview.grantId)` to end
+access. Recompute previews after any intervening write. Invite purposes enter
+the digest but stay out of the event log and audit projection.
+
+Every grant is an explicit subset. Viewers can read. Operators can also
+deploy, configure and restore. Service and agent automation can read and
+deploy. Only the resource owner can export, delete or share. Station policy
+and authenticated scope restrictions can narrow these permissions. Indirect
+jobs must authenticate in their own right. Check `authorize(action)` on each
+read. A previous decision cannot authorize a future write.
+
+The TypeScript service folds resource.Invited, resource.Accepted and
+resource.Revoked facts per exact scope on each request. Concurrent updates
+compare the stream sequence. The protobuf grant uses the CUE parser generated
+from `sdk.cue` at replay. `test/resource-access.test.ts` exercises the
+consumer and durable SQLite provider with negative and cross-client cases.
+
+Run `node --import ./scripts/lib/ts-loader.mts packages/internal/core/sdk/proof/check.mts`
+at the repository root. Z3 proves the same grant-window predicate used by
+the authorizer accepts exactly the non-revoked interval from issuance
+through the instant before expiry for arbitrary integer times. A mutation
+that ignores revocation must have a counterexample. Authentication, clock
+accuracy and store durability remain host assumptions. The invitation Pact
+is replayed against the SQLite event in the focused suite.
+
+## Operate a deployment
+
+Construct `resourceCommands(host)` in the trusted host for each authenticated
+caller. Resolve the owner and the exact deployment scope on the server.
+All callers for a deployment share a durable event store with atomic
+expected-sequence writes. Pass the effective actor scopes for restricted
+sessions. Never derive a host, grant, owner or policy from command JSON.
+The same function is the SDK client and the command handler for the other
+transports. Its input is closed JSON. For example, a reader sends
+`{"intent":"diagnose"}` to see a verified fact and proposed next step.
+An unknown incident returns a redacted escalation containing the scope,
+revision and evidence reference. Use opaque identifiers, never raw logs,
+credentials, signed URLs or provider error text, in the observation.
+
+1. Read `status` or `diagnose`. The host's observation must remain stable
+   for a given probe, including its timestamp. A new probe invalidates
+   outstanding plans. Observations and approvals have a five-minute horizon.
+2. Send `{"intent":"propose","request":{"action":"retry","target":"v1","budgetMicros":0,"expiresAtMs":1893456000000}}`
+   with a current expiry in Unix milliseconds. Retry, renew-certificate,
+   expand-volume and refresh-binding require the corresponding verified
+   incident and its revision. Promote needs a different target. Restore
+   requires the rollback reference. Cleanup targets the current revision.
+3. Review the outcome, executor, maximum charge, expiry, rollback pointer
+   and digest with the owner. For a read-only requester the planned executor
+   is the owner. Forward the returned approval object unchanged to the owner.
+   The owner sends `{intent:"approve",approval}` in their own session. Sending
+   a digest alone grants nothing. Approval and execution both require the exact active grant that named this executor. The owner may cancel before execution.
+4. The named executor sends `{intent:"execute",operationId}`. Use
+   `{intent:"inspect",operationId}` for the audit sequence and result.
+   A durable claim precedes dispatch. A concurrent delivery can observe
+   `started`. After a crash, reconcile that state with the provider using
+   the operation ID before planning a new change. Replaying a claim never
+   invokes the effect again.
+
+Register only supported drivers. Each supplies a side-effect-free upper
+bound in the deployment billing currency's millionths, an execution
+function and an independent postcondition. A driver must pin the resource
+and revision, enforce the budget and expiry at the provider, and use the
+operation ID as the idempotency key. The service checks the bound at
+proposal, approval and execution. After an attempt the host must take a
+new probe. Recovery requires a distinct healthy fact measured between dispatch and verification, inclusive, and a satisfied postcondition.
+For cleanup the probe must establish the health of the retained deployment
+or environment and the driver must verify removal of the target. Keep
+irreversible operations disabled when their safety conditions cannot be
+verified. A missing driver returns `unsupported`.
+
+The proof command also checks the approval claim model and a mutation
+that omits compare-and-swap. The model assumes a linearizable append with
+strictly increasing sequence and a single approved snapshot for an ID.
+SQLite tests separately exercise concurrency, revocation, edited arguments,
+probe failure and replay. Provider behavior and identity verification are
+outside that proof.
+
+The generated Protobuf and CUE records are in `data-models/access.proto`
+and `data-models/sdk.cue`. The typed `ResourceCommand` input requires an
+explicit intent, including singleton intents which a schema emitter can
+represent as defaults. `ResourceOutcome` always includes a status. Neither
+a missing intent nor an edited approval can select a write.
+
+For bounded temporal validation, run from this package's `model` directory
+with a local TLC installation.
+
+```sh
+java -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config ResourceOperation.cfg ResourceOperation.tla
+```
+
+The model covers two delivering clients and one viewer on a single
+operation. It explores acceptance, cancellation, revocation, re-invitation,
+stale facts, claim races and both health outcomes. An operation can remain
+started after a crash. There is no liveness assumption about a provider.
+The claim checks the exact executor grant and the service checks it again before dispatch. Setting `VerifyExecutor = FALSE` must violate `LiveExecutor`. Setting
+`CompareSequence = FALSE` must violate current approval. Adding
+`INVARIANT NoRecovery` must produce a witness for the recovery path.
+The Z3 claim check separately requires a witness after removing the age
+bound on the observation. It also proves the recovery window on integer timestamps using the production predicate, with a negative control that permits probes acquired before dispatch.
+
+### Retry a local station release
+
+Use `stationRetryHost` with the control plane's Compose release module.
+This driver resumes a pending generation after a failed private health
+probe. It supports a local `self` catalog with explicit verified-zero
+prices and no reserved liability. Paid offers and uncertain costs fail
+closed. A missing route after cleanup, a superseded attempt or a missing
+failure signal returns an unknown condition.
+
+The deployment scope's resource must be the exact station deployment ID
+formed by joining tenant, project and environment with `:`. The release
+controller and the authenticated operation host use the same actor and
+event store. The station and release controller remain server-side.
+
+```ts
+import * as release from "@hobo/control-plane/release";
+import { resourceCommands, stationRetryHost } from "@hobo-labs/platform-sdk/operators";
+
+const review = release.planCompose(source, authority);
+const station = release.openReleaseStation(db, review, provisioner);
+const controller = {
+  actor: access.actor,
+  store,
+  leases: station.releaseLeases(store.journal(), clock),
+  driver: station.driver,
+  authorize: authorizeRelease,
+};
+const operations = stationRetryHost(access, {
+  release, controller, station, source, authority, generation,
+  previous, port, probe: readLatestVerifiedProbe,
+});
+const result = await resourceCommands(operations)({ intent: "diagnose" });
+```
+
+Supply the reviewed Compose source and trusted placement authority. Use the
+same UTC clock for the store and the lease host. Read the latest persisted
+probe for this generation. Its revision is the generation, its rollback
+reference is the previous generation or `unpublished` when `previous` is
+null. Keep its timestamp stable until another probe runs. Use the published
+port for the deployment. The provisioner must record a fresh health probe
+when checking the retried workload.
+
+The owner reviews and approves the proposed retry in a separate request.
+An approval alone cannot call the driver. The durable claim, exact executor,
+live grant, plan, catalog, expiry and controller policy must still permit
+the retry inside the release lease. Success requires all dependencies to
+pass their probes, a publication record, the expected station route and a
+fresh healthy observation. An interrupted attempt requires reconciliation.
+
+The focused station test replays recorded release progress before and
+after a failed web probe on a database, volume, worker and web deployment.
+It enumerates 576 combinations of route, publication, cleanup, two resource
+states and probe result. The consumer replay does not test provider leases.

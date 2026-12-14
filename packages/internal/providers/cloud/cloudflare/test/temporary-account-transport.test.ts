@@ -467,6 +467,32 @@ describe("the Cloudflare transport", () => {
 		expect(sent.challengeToken).toBe("tok");
 	});
 
+	it("uploads unmodified Wasm bytes and creates the requested SQLite binding", async () => {
+		const c = cf([ok({}), ok({ enabled: true }), ok({ subdomain: "team" })]);
+		const binary = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 255, 254);
+		await c.api.deployWorkerScript({
+			accountId: "acc",
+			apiToken: "tok",
+			scriptName: "test-worker",
+			moduleSource: "export default {}",
+			wasmModule: binary,
+			initialSqliteObject: { binding: "SHOWS", className: "Show" },
+		});
+		const body = c.calls[0]?.init.body;
+		if (!(body instanceof FormData)) throw Error("missing form data");
+		const module = body.get("app.wasm");
+		const metadata = body.get("metadata");
+		if (!(module instanceof Blob) || !(metadata instanceof Blob))
+			throw Error("missing attachments");
+		expect(new Uint8Array(await module.arrayBuffer())).toEqual(binary);
+		expect(module.type).toBe("application/wasm");
+		const description = await metadata.text();
+		expect(description).toContain('"new_sqlite_classes":["Show"]');
+		expect(description).toContain(
+			'"type":"durable_object_namespace","name":"SHOWS","class_name":"Show"',
+		);
+	});
+
 	it("uploads the script and enables its subdomain", async () => {
 		const c = cf([ok({}), ok({ enabled: true }), ok({ subdomain: "team" })]);
 		const result = await c.api.deployWorkerScript({
