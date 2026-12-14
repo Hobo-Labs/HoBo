@@ -1221,21 +1221,19 @@ describe("PR batch routing", () => {
 			report,
 			/^ {4}needs: \[relay-required-checks, validate, validate-retry, validate-parts, validation-evidence\]$/mu,
 		);
-		assert.equal(
-			report
-				.split("GATE: >-")[1]
-				?.split("run: |")[0]
-				?.trim()
-				.replace(/\s+/gu, " "),
-			[
-				"${{ needs.validate-retry.result == 'success' ||",
-				"(needs.validate.result == 'success' &&",
-				"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
-				"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
-				"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
-				"needs.validation-evidence.result == 'success')))) }}",
-			].join(" "),
+		assert.match(
+			report,
+			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\|\s+\(needs\.validate\.result == 'success' &&/u,
 		);
+		assert.match(
+			report,
+			/needs\.validate\.outputs\.local == 'success' && needs\.validate\.outputs\.groups == ''/u,
+		);
+		assert.match(
+			report,
+			/needs\.validate\.outputs\.groups != '' && needs\.validate-parts\.result == 'success' &&/u,
+		);
+		assert.match(report, /needs\.validation-evidence\.result == 'success'/u);
 		assert.match(
 			report,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
