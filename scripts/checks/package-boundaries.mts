@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execSync } from "node:child_process";
+import { registerHooks } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageBoundariesVerdict, replayLane } from "../lib/lane-verdicts.mts";
@@ -37,6 +38,18 @@ async function main(): Promise<void> {
 		packageBoundariesVerdict,
 		async () => {
 			await import("../lib/ts-loader.mts");
+			const kernelJson = new URL(
+				"../../packages/internal/core/kernel/src/json.ts",
+				import.meta.url,
+			);
+			registerHooks({
+				resolve(specifier, context, next) {
+					return next(
+						specifier === "@hobo/core/json" ? kernelJson.href : specifier,
+						context,
+					);
+				},
+			});
 			const { validateBoundaries } = await import(
 				"../lib/package-boundaries-scan.mts"
 			);
