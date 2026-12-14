@@ -177,7 +177,7 @@ runs:
           turbo-${{ inputs.archive-platform || runner.os }}-${{ inputs.preferred-job }}-${{ hashFiles('pnpm-lock.yaml', 'mise.lock') }}-
           ${{ inputs.archive-platform == '' && format('turbo-{0}-{1}-', runner.os, inputs.preferred-job) || '' }}
     - name: Restore Turbo local cache fallback
-      if: inputs.mode == 'restore' && env.HOBO_TURBO_CACHE_SHARED != '1' && steps.shared-prerequisite.outputs.cache-hit != 'true' && steps.prerequisite.outputs.cache-hit != 'true'
+      if: inputs.mode == 'restore' && env.HOBO_TURBO_CACHE_SHARED != '1' && steps.shared-prerequisite.outputs.cache-hit != 'true' && steps.prerequisite.outputs.cache-matched-key == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .turbo/cache

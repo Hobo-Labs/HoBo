@@ -429,6 +429,22 @@ describe("turbo-cache action on the box", () => {
 		assert.doesNotMatch(fallback[1] ?? "", /env\.TURBO_TOKEN/u);
 	});
 
+	it("avoids the unpublished whole-workspace archive on Fabric", () => {
+		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		assert.ok(!fabric.includes("main-build:"));
+	});
+
+	it("publishes a pricing suite archive only when Turbo produced new entries", () => {
+		const pricing = readFileSync(".github/workflows/pricing-ci.yml", "utf8");
+		assert.ok(pricing.includes('TURBO_RUN_SUMMARY: "true"'));
+		assert.ok(pricing.includes("preferred-job: pricing-${{ matrix.suite }}"));
+		assert.ok(pricing.includes("cache-name: pricing-${{ matrix.suite }}"));
+		assert.match(
+			pricing,
+			/id: turbo-prune[\s\S]*?scripts\/ci\/turbo-cache-prune\.mts\s+- name: Save Turbo cache\s+if: .*steps\.turbo-prune\.outputs\.save == 'true'/u,
+		);
+	});
+
 	it("takes no cache address from a repository variable at any call site", () => {
 		const workflowDir = new URL("../../.github/workflows/", import.meta.url);
 		const callers = readdirSync(workflowDir)

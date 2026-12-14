@@ -139,7 +139,6 @@ jobs:
         if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
         with:
-          main-build: "true"
           preferred-job: ${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
       - name: Resolve verification dependencies
