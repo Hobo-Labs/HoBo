@@ -331,3 +331,139 @@ it("keeps delivery results visible after cursor resume and returns independent e
 	expect(resumed.events).toEqual([]);
 	expect(resumed.alerts[0]?.status).toBe("failed");
 });
+
+it("requires a synchronous grant at every project disclosure including a completed replay", () => {
+	const gate = { allowed: grant };
+	Object.assign(gate, { allowed: async () => false });
+	const stream = new IncidentStream(scope, {
+		async send() {
+			return { status: "rejected", code: "capacity" };
+		},
+	});
+	expect(() => projectOperations(scope, gate.allowed, [], 4)).toThrow(/denied/);
+	expect(() => stream.read(gate.allowed, 0, "v1")).toThrow(/denied/);
+	let allowed = true;
+	function* history() {
+		yield release(1, "v1", vulnerable);
+		allowed = false;
+	}
+	expect(() => projectOperations(scope, () => allowed, history(), 4)).toThrow(
+		/denied/,
+	);
+});
+
+it("keeps public route aliases, semantic versions and resource ids while refusing private addresses", async () => {
+	const current = release(1, "v2.0.1-rc.3", vulnerable);
+	if (current.kind !== "release") throw new Error("Expected release");
+	const service = {
+		node: "resource:web",
+		owner: "Studio",
+		storage: ["photos_2"],
+		routes: ["gallery-public"],
+	};
+	current.release.services = [service];
+	const view = () => projectOperations(scope, grant, [current], 2);
+	expect(view()).toMatchObject({
+		revision: "v2.0.1-rc.3",
+		services: [{ id: "resource:web", routes: ["gallery-public"] }],
+	});
+	for (const patch of [
+		{ owner: "vault.internal" },
+		{ storage: ["fd00::8"] },
+		{ routes: ["10.0.0.8:5432"] },
+		{ node: "resource:web.cluster.internal" },
+	]) {
+		current.release.services = [{ ...service, ...patch }];
+		expect(view).toThrow(/public alias/);
+		expect(view).not.toThrow(/internal|10\.0|fd00/);
+	}
+	expect(() =>
+		projectOperations(scope, grant, [release(1, "127.0.0.1", patched)], 2),
+	).toThrow(/public alias/);
+	const stream = new IncidentStream(scope, {
+		async send() {
+			return { status: "rejected", code: "capacity" };
+		},
+	});
+	const row = {
+		...scope,
+		at: 2,
+		ordinal: 1,
+		durationMs: 2,
+		request: "private",
+		status: 500,
+		revision: "1.0.2",
+		service: "resource:web",
+	};
+	await expect(
+		stream.append({ ...row, service: "resource:db.private" }),
+	).rejects.toThrow(/public alias/);
+	await expect(stream.append({ ...row, revision: "db:5432" })).rejects.toThrow(
+		/public alias/,
+	);
+	expect(await stream.append(row)).toBe(true);
+	expect(stream.read(grant, 0, row.revision, row.service).total).toBe(1);
+});
+
+it("processes only the changed advisory and bounds exposure work and digest storage", () => {
+	const current = release(1, "first", patched);
+	if (current.kind !== "release") throw new Error("Expected release");
+	const count = 300;
+	let lookups = 0;
+	current.release.services = current.release.services.map((service) => ({
+		...service,
+		get imageDigest() {
+			lookups++;
+			return patched;
+		},
+	}));
+	const notices = Array.from({ length: count }, (_, index) => ({
+		...scope,
+		kind: "notice" as const,
+		seq: index + 2,
+		at: index + 2,
+		notice: {
+			advisory: `issue-${String(index)}`,
+			affected: [patched],
+			fixed: [],
+			verified: true,
+		},
+	}));
+	const result = projectOperations(
+		scope,
+		grant,
+		[current, ...notices],
+		count + 2,
+	);
+	expect(result.audit).toHaveLength(count * 3);
+	expect(lookups).toBeLessThan(count * 3 * 6);
+	const changed = release(count + 2, "second", patched);
+	expect(
+		projectOperations(scope, grant, [current, ...notices, changed], count + 2)
+			.audit,
+	).toHaveLength(count * 6);
+	current.release.services = Array.from({ length: 400 }, (_, i) => ({
+		node: `w${String(i)}`,
+		owner: "team",
+		routes: [],
+		storage: [],
+	}));
+	expect(() =>
+		projectOperations(scope, grant, [current, ...notices], count + 2),
+	).toThrow(/comparison limit/);
+	const large = {
+		...scope,
+		kind: "notice" as const,
+		at: 1,
+		seq: 1,
+		notice: {
+			advisory: "huge",
+			verified: true,
+			affected: Array<string>(100001).fill(patched),
+			fixed: [],
+		},
+	};
+	expect(() => projectOperations(scope, grant, [large], 3)).toThrow(
+		/digest limit/,
+	);
+});

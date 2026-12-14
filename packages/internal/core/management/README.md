@@ -155,8 +155,9 @@ from the latest window if the source cursor moved backwards.
 The projection consumes typed in-process rows, not a new persisted command.
 The existing control-plane Protobuf records and the management CUE parser
 supply the identities. `node model/check-incidents.mts` checks a success witness and
-three unsatisfiable claims covering freshness and scope, retention and
-monotone ordinals, and cursor gaps. Seven changes to the model must each produce a counterexample. The API must authenticate every read,
+six unsatisfiable claims covering freshness, grants, retention, cursor gaps,
+duplicate checkpoints and advisory limits. Thirteen changes to the model
+must each produce a counterexample. The API must authenticate every read,
 including exports. No probe, notification or refresh authorizes a deployment.
 
 ## Read a project from a durable Yard
@@ -185,8 +186,25 @@ const projects = async (request, project) => {
 ```
 
 The caller owns the store lifetime. Supply an immutable bounded history per
-request. At most 100,000 observations, journal rows and cumulative fold steps
-are accepted per read. Exceeding any limit fails closed.
+request. Each read accepts at most 100,000 observations, 100,000 journal
+rows and 100,000 cumulative fold steps. A repeated observation counts against
+the input limit. Matching sequences with equal contents share one fold even
+if object keys are reordered. Conflicting sequences stop the read.
+
+Supply a synchronous grant callback returning the boolean `true` only when
+access is currently authorized. Promises and other values deny access.
+Use public aliases for project, environment, service, owner, advisory, route
+and storage labels. Start with an ASCII letter or digit, then use letters,
+digits, hyphens or underscores. The 96-character maximum includes an optional
+`resource:` prefix for services. Revisions may also use semantic versions such
+as `v2.0.1-rc.3`. Give the reader aliases such as `gallery-public` instead of
+hostnames or socket addresses. Keep private endpoint mappings at ingestion.
+
+A feed update checks only the changed advisory against the current inventory.
+A release checks the full advisory set. The projection accepts up to 100,000
+digest entries and 100,000 service and advisory comparisons per read. Each
+comparison adds at most one exposure record. Exceeding a limit rejects the
+read. Narrow the history at an authoritative checkpoint before retrying.
 
 Run `z3 model/yard-checkpoint.smt2` for two satisfiable states (current
 and stale) followed by five unsatisfiable counterexample queries. These

@@ -263,3 +263,78 @@ it("checks the grant, journal and inventory predicates against every combination
 		expect(view?.services[0]?.health === "healthy").toBe(mask === 511);
 	}
 });
+
+it("folds a duplicated checkpoint once and refuses conflicting sequences before opening a store", async () => {
+	const checkpoint = {
+		...release,
+		release: { ...release.release, version: 201 },
+	};
+	const { release: payload, ...rest } = checkpoint;
+	const reordered = { release: payload, ...rest };
+	let reads = 0;
+	const source: YardProject = {
+		scope,
+		stream,
+		now: 3,
+		allowed: () => true,
+		history: [
+			probe,
+			...Array.from({ length: 500 }, (_, index) =>
+				index % 2 ? checkpoint : reordered,
+			),
+		],
+		store: {
+			async *read(streamId) {
+				reads++;
+				for (let seq = 1; seq <= 201; seq++)
+					yield {
+						id: String(seq),
+						type: "deployment.Imported",
+						tenant: scope.tenant,
+						streamId,
+						actor,
+						ts: new Date(1).toISOString(),
+						seq,
+						v: 1,
+						data: { deploymentId, bindleHash, resources: ["web"] },
+					};
+			},
+		},
+	};
+	expect(await observe(source)).toMatchObject({
+		partial: false,
+		seq: 2,
+		revision: "rev-1",
+		services: [{ health: "healthy" }],
+	});
+	expect(reads).toBe(1);
+	expect(
+		await readYardProject({ ...source, history: [checkpoint, release] }),
+	).toBeUndefined();
+	expect(reads).toBe(1);
+});
+
+it("denies a mistakenly asynchronous grant before history reads and after a pending journal lookup", async () => {
+	let reads = 0;
+	const source: YardProject = {
+		scope,
+		stream,
+		now: 3,
+		history: [release],
+		allowed: () => true,
+		store: {
+			async *read() {
+				reads++;
+				yield* [];
+			},
+		},
+	};
+	Object.assign(source, { allowed: async () => false });
+	expect(await readYardProject(source)).toBeUndefined();
+	expect(reads).toBe(0);
+	Object.assign(source, {
+		allowed: () => (reads === 0 ? true : Promise.resolve(false)),
+	});
+	expect(await readYardProject(source)).toBeUndefined();
+	expect(reads).toBe(1);
+});

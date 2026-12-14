@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	deploymentStreamId,
 	deploymentViewProjection,
@@ -92,13 +93,24 @@ function fold(fact: Checkpoint, events: EventEnvelope[]): Release {
 
 export async function readYardProject(source: YardProject) {
 	const { scope, allowed, stream, now } = source;
-	if (!allowed(scope)) return undefined;
-	const ordered: Observation[] = [];
+	if (allowed(scope) !== true) return undefined;
+	const unique = new Map<number, Observation>();
+	let scanned = 0;
 	for (const fact of source.history) {
-		if (ordered.length >= 100000 || !belongs(scope, fact)) return undefined;
-		ordered.push(fact);
+		if (
+			++scanned > 100000 ||
+			!belongs(scope, fact) ||
+			!Number.isSafeInteger(fact.seq) ||
+			fact.seq < 1
+		)
+			return undefined;
+		const previous = unique.get(fact.seq);
+		if (previous && !isDeepStrictEqual(previous, fact)) return undefined;
+		if (!previous) unique.set(fact.seq, fact);
 	}
-	ordered.sort((left, right) => left.seq - right.seq);
+	const ordered = [...unique.values()].sort(
+		(left, right) => left.seq - right.seq,
+	);
 	const facts: OperationalFact[] = [];
 	const cache = new Map<string, EventEnvelope[]>();
 	let remaining = 100000;
@@ -109,7 +121,7 @@ export async function readYardProject(source: YardProject) {
 			facts.push(fact);
 			continue;
 		}
-		if (!allowed(scope)) return undefined;
+		if (allowed(scope) !== true) return undefined;
 		latest = fact;
 		const { deploymentId, version } = fact.release;
 		if (
@@ -135,7 +147,7 @@ export async function readYardProject(source: YardProject) {
 			}
 			facts.push(fold(fact, rows));
 		} catch {
-			return allowed(scope)
+			return allowed(scope) === true
 				? {
 						scope,
 						allowed,
@@ -168,6 +180,6 @@ export async function readYardProject(source: YardProject) {
 			at: now,
 		});
 	}
-	if (!allowed(scope)) return undefined;
+	if (allowed(scope) !== true) return undefined;
 	return { scope, allowed, stream, now, facts };
 }
