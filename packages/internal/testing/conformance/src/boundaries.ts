@@ -229,6 +229,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"apps/cli",
 	"packages/internal/core/policy",
 	"packages/internal/economics/pricing",
+	"packages/internal/economics/calculator",
 	"packages/internal/manifest/provider",
 	"packages/internal/data/cqrs",
 	"packages/internal/data/events",

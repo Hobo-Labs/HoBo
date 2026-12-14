@@ -89,3 +89,28 @@ jobs:
         with:
           mode: save
           compact: "true"
+
+  relay-hosted-store:
+    if: github.ref == 'refs/heads/main'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    with:
+      github: ubuntu-latest
+
+  hosted-store:
+    name: Prewarm the GitHub-hosted compact pnpm store
+    needs: [relay-hosted-store]
+    if: ${{ !cancelled() && needs.relay-hosted-store.result == 'success' }}
+    runs-on: ${{ needs.relay-hosted-store.outputs.runner }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          install-toolchain: "false"
+      - uses: $/.github/actions/pnpm-store
+        with:
+          mode: prewarm

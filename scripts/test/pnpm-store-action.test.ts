@@ -100,6 +100,36 @@ describe("pnpm store cache selection", () => {
 		assert.match(action, /if: steps.small.outputs.cache-hit == 'true'/u);
 	});
 
+	it("probes the hosted seed without restoring or publishing a full store", () => {
+		const prewarm = {
+			RUNNER_ENVIRONMENT: "github-hosted",
+			CACHE_MODE: "prewarm",
+			GITHUB_REF: "refs/heads/main",
+		};
+		assert.deepEqual(resolveStore(prewarm), [
+			"use-cache=false",
+			"prewarm=true",
+		]);
+		for (const env of [
+			{ GITHUB_REF: "refs/heads/topic" },
+			{ HOBO_CI_PNPM_STORE_MOUNTED: "1" },
+			{ RUNNER_ENVIRONMENT: "self-hosted" },
+		]) {
+			assert.deepEqual(resolveStore({ ...prewarm, ...env }), [
+				"use-cache=false",
+			]);
+		}
+		assert.ok(action.includes("lookup-only: ${{ inputs.mode == 'prewarm' }}"));
+		assert.match(
+			action,
+			/if: steps\.store\.outputs\.prewarm == 'true' && steps\.small\.outputs\.cache-hit != 'true'/u,
+		);
+		assert.match(
+			action,
+			/Save small packages from main\s+if: .*github\.ref == 'refs\/heads\/main'.*steps\.seed\.outputs\.compact == 'true'/u,
+		);
+	});
+
 	it("keeps the full store available on a compact miss without restoring it twice", () => {
 		for (const runner of ["github-hosted", "self-hosted"]) {
 			const lane = {
