@@ -77,6 +77,10 @@ timeouts fail certification. The parser, traversal, solver, observations,
 provider terms and execution environment remain trusted. These are
 per-network proofs and universal arithmetic laws.
 
+When changing routing dependencies, let pnpm format the workspace lockfile.
+Source MCP hosts compare it byte for byte with the installed lockfile and
+start a fresh install on any difference, including whitespace.
+
 The writer promotion predicate in the emitted executable is translated to
 SMT and compared with the transition model for arbitrary legal membership
 counts and epochs. Writer locks apply across contingencies unless the
