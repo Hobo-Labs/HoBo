@@ -184,6 +184,35 @@ funded placement. Actual provider admission, quote revalidation, settlement, and
 cross-process races remain the shared authority's responsibility. Provider billing
 and live-cloud behavior require separately configured adapters and acceptance evidence.
 
+## Reviewing charges after a placement
+
+Pass the authorized account’s recorded offer, measured usage, dated charges and
+final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
+Use integer currency minor units, inclusive start and exclusive end timestamps
+and opaque references. A line ID is unique per provider. Discounts and refunds
+are signed reductions. Include a discount’s inclusive creditStartsAtMs and
+exclusive creditExpiresAtMs to verify eligibility at the effective time, even
+if posted later. Replay the projection with the complete ledger after a
+correction. Never sum its reports across revisions.
+
+Statement counts and amounts must match. Each expected charge requires a
+line in the same category. Supply an explicit zero for an included service
+or an unused allowance. Unmatched lines include the reason
+and currency. A comparison needs complete nonoverlapping periods for the same
+deployment, service level, currency, duration and measured workload. A positive
+savings figure means the newer period cost less. The opt-in alert is a decision
+for the owner’s notification layer. This pure in-process projection neither
+sends messages nor changes a provider or persistent contract.
+
+Run `node model/check-placement-review.mts` with Z3 for the signed ledger
+induction step, duplicate suppression, savings guard and strict notification
+threshold. Three mutations must produce counterexamples. These obligations
+assume unique provider line identities and truthful signed amounts. The
+TypeScript projection uses the existing reconciliation input and output
+types. The consumer tests in `test/cost-reconciliation.test.ts` exercise
+two providers, the grant boundary, late lines and partial statements. The
+projection introduces no Protobuf or CUE transport change.
+
 ## Durable hosting movement
 
 `createHostingTransitionCoordinator` turns an approved placement into journaled
