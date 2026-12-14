@@ -5,7 +5,7 @@ import ts from "typescript";
 import { parse } from "./bind.mts";
 import { type RecordConstraints, verifyBranches } from "./branches.mts";
 
-type Schema = {
+export type Schema = {
 	title?: string;
 	type?: string;
 	properties?: Record<string, Schema>;
@@ -117,6 +117,7 @@ export function verifySchemas(root: URL, file: string) {
 								ranges.set(field, `(and ${emittedRange(value).join(" ")})`);
 						}
 						records.set(d.name.getText(), {
+							title,
 							fields: Object.keys(body.properties).sort(),
 							required: body.required ?? [],
 							ranges,
@@ -126,6 +127,7 @@ export function verifySchemas(root: URL, file: string) {
 					schemas.set(title, body);
 				}
 			}
+	const inventory = new Map(schemas);
 	const definitions = read(`../../../data-models/${file}`).trim().split(/^#/m);
 	strictEqual(definitions.shift()?.trim(), "package data_models");
 	const proofs: string[] = [];
@@ -171,7 +173,7 @@ export function verifySchemas(root: URL, file: string) {
 		deepStrictEqual(schema, expected);
 	}
 	strictEqual(schemas.size, 0);
-	verifyBranches(tree, records);
+	verifyBranches(tree, records, inventory);
 	ok(proofs.length);
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
 		encoding: "utf8",
