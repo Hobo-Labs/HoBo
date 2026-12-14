@@ -17,7 +17,8 @@ to see a working example without an account. HoBo is in pre-release.
 ## Try an app in this tab
 
 [Open Examples](/HoBo/examples/) in a browser with JavaScript and WebAssembly.
-Keep **Local only** selected. Choose **Deploy stations**, then **Hello World**
+In the deployment console, keep **Local only** selected. Choose
+**Deploy stations**, then **Hello World**
 and **Deploy app**. Look for the greeting in **Preview**.
 
 The tab runs the app on your device with no cloud bill. Close it to stop
