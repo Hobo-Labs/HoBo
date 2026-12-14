@@ -18,7 +18,7 @@ const repository = fileURLToPath(
 	new URL("../../../../../../", import.meta.url),
 );
 function sharedPackages(root: string): string[] {
-	const packages = join(root, "packages");
+	const packages = join(root, "packages", "internal");
 	const nested = readdirSync(join(packages, "core"), { withFileTypes: true })
 		.filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
 		.map((entry) => `core/${entry.name}`);
@@ -94,7 +94,7 @@ function references(root: string, packages: readonly string[]): string[] {
 			found.push(name);
 	};
 	for (const name of packages) {
-		const path = join(root, "packages", name);
+		const path = join(root, "packages", "internal", name);
 		const info = lstatSync(path);
 		if (info.isSymbolicLink() || !info.isDirectory()) {
 			found.push(label(path));
@@ -141,7 +141,7 @@ it("discovers new core packages and checks their WIT and source files", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-provider-isolation-core-"));
 	try {
 		const first = join(root, "packages/internal/core/new-service");
-		const second = join(root, "packages/example/core");
+		const second = join(root, "packages/internal/example/core");
 		mkdirSync(join(first, "wit"), { recursive: true });
 		mkdirSync(join(first, "patterns"), { recursive: true });
 		mkdirSync(join(second, "src"), { recursive: true });
@@ -153,7 +153,7 @@ it("discovers new core packages and checks their WIT and source files", () => {
 		expect(references(root, sharedPackages(root))).toEqual([
 			"packages/internal/core/new-service/patterns/template.ts",
 			"packages/internal/core/new-service/wit/provider.wit",
-			"packages/example/core/src/provider.ts",
+			"packages/internal/example/core/src/provider.ts",
 		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -200,7 +200,7 @@ it.skipIf(process.platform === "win32")(
 			const target = join(root, "alternate");
 			mkdirSync(join(target, "src"), { recursive: true });
 			writeFileSync(join(target, "package.json"), "{}");
-			mkdirSync(join(root, "packages"));
+			mkdirSync(join(root, "packages", "internal"), { recursive: true });
 			symlinkSync(target, join(root, "packages", "internal", "core"), "dir");
 			expect(references(root, ["core"])).toEqual(["packages/internal/core"]);
 		} finally {

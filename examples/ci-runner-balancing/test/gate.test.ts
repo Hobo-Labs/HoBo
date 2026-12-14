@@ -6,7 +6,7 @@ describe("gateSuite", () => {
 	it("mirrors the pr-gate lanes: agent:check, turbo affected, build:packages", () => {
 		const suite = gateSuite({
 			base: "origin/main",
-			changedPackageDirs: ["core/commands"],
+			changedPackageDirs: ["internal/core/commands"],
 			changedExampleDirs: ["ci-runner-balancing"],
 		});
 		expect(suite.map((gate) => gate.id)).toStrictEqual([
@@ -54,10 +54,15 @@ describe("changedDirs", () => {
 					"packages/internal/core/commands/src/index.ts",
 					"packages/internal/providers/ci/vercel/README.md",
 					"packages/internal/core/commands/test/a.test.ts",
+					"packages/sdk/adapters/hono/index.ts",
 				],
 				"packages",
 			),
-		).toStrictEqual(["core/commands", "providers/ci/vercel"]);
+		).toStrictEqual([
+			"internal/core/commands",
+			"internal/providers/ci/vercel",
+			"sdk",
+		]);
 	});
 });
 

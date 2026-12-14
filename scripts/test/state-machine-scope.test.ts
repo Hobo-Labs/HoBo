@@ -422,7 +422,7 @@ describe("state-machine-scope", () => {
 		for (const path of tree.list(".agents/skills"))
 			if (/^\.agents\/skills\/verify-[^/]+\/SKILL\.md$/u.test(path))
 				for (const match of (tree.read(path) ?? "").matchAll(
-					/`(packages\/[^/`]+(?:\/[^/`]+)?)\//gu,
+					/`((?:packages|apps)\/[^`\s]+)\//gu,
 				)) {
 					const prefix = match[1] ?? "";
 					const ws = tree.workspaces.find(

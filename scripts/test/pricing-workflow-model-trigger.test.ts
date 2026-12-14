@@ -832,7 +832,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		const scripts = asObject(asObject(manifest)?.scripts);
 		assert.equal(
 			scripts?.test,
-			"vitest run --config ../../../vitest.config.ts",
+			"vitest run --config ../../../../vitest.config.ts",
 		);
 		assert.equal(
 			scripts?.["test:contract:consumer"],

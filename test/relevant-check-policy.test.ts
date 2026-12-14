@@ -441,7 +441,7 @@ test("root schema final validation can opt into broad contract sweeps", () => {
 test("oversized workspace selections batch into one selection run instead of a global unit sweep", () => {
 	const files = Array.from({ length: 520 }, (_, index) => {
 		const slug = `very-long-package-name-${index.toString().padStart(4, "0")}-with-contract-fixtures-and-tests`;
-		return `packages/example/${slug}/test/package.test.ts`;
+		return `packages/internal/core/${slug}/test/package.test.ts`;
 	});
 	const { checks, workspaces } = plan(files, {
 		workspacePackageExists: () => true,
@@ -527,6 +527,21 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 		checks.some((check) => check.args.join(" ") === "run test:property"),
 		false,
 	);
+});
+
+test("public entry points select their owning workspace at every depth", () => {
+	const { workspaces } = plan([
+		"packages/sdk/adapters/hono/index.ts",
+		"packages/core/index.ts",
+		"packages/engine/policy/cedar/index.ts",
+		"packages/platform-sdk/providers/aws/index.ts",
+	]);
+	assert.deepEqual([...workspaces].sort(), [
+		"packages/core",
+		"packages/engine",
+		"packages/platform-sdk",
+		"packages/sdk",
+	]);
 });
 
 test("production package source changes select architecture guard and workspace tests", () => {

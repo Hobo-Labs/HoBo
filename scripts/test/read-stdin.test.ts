@@ -57,7 +57,7 @@ describe("readStdin", () => {
 		);
 		assert.equal(
 			readStdin(writer.source),
-			"docs/a.md\npackages/core/kernel/src/a.ts\n",
+			"docs/a.md\npackages/internal/core/kernel/src/a.ts\n",
 		);
 		assert.deepEqual(writer.sleeps, Array(9).fill(STDIN_RETRY_MS));
 	});

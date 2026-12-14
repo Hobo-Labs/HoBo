@@ -40,7 +40,7 @@ const SCOPES = [
 	".github",
 	"packages/internal/providers/ci",
 	"apps/ci",
-	...readdirSync(join(ROOT, "packages"))
+	...readdirSync(join(ROOT, "packages", "internal"))
 		.filter(
 			(name) =>
 				name === "ci" ||
@@ -48,7 +48,7 @@ const SCOPES = [
 				name === "fleet" ||
 				name.startsWith("fleet-"),
 		)
-		.map((name) => `packages/${name}`),
+		.map((name) => `packages/internal/${name}`),
 ];
 const SKIP_DIRECTORIES = new Set([
 	"node_modules",

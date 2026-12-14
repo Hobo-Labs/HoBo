@@ -3,6 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
+import {
+	readWorkspaceGlobs,
+	workspaceSlotFor,
+} from "../lib/workspace-packages.mts";
+
+const WORKSPACE_GLOBS = readWorkspaceGlobs().filter(
+	(glob) => !glob.startsWith("external/"),
+);
 
 const SKILL_TYPECHECK_INPUTS = new Set([
 	".agents/skills/tsconfig.json",
@@ -51,12 +59,7 @@ export type RelevantCheckPolicy = {
 };
 
 export function workspaceFor(file: string) {
-	const normalized = file.replaceAll("\\", "/");
-	const production = normalized.match(
-		/^(packages\/internal\/providers\/[^/]+|packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
-	);
-	if (!production) return undefined;
-	return `${production[1]}/${production[2]}`;
+	return workspaceSlotFor(file, WORKSPACE_GLOBS);
 }
 
 function workspaceTestRelevant(file: string) {
@@ -65,6 +68,7 @@ function workspaceTestRelevant(file: string) {
 	if (!workspace) return false;
 
 	const relative = normalized.slice(workspace.length + 1);
+	if (/(?:^|\/)index\.ts$/u.test(relative)) return true;
 	return (
 		/^(src|app|apps|test|tests|type-tests|features|contracts|simulation|scripts|data-models)\//u.test(
 			relative,

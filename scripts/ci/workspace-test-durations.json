@@ -40,7 +40,6 @@
 	"packages/internal/providers/runtime/connectivity": 27,
 	"packages/internal/core/contracts": 30,
 	"apps/mcp": 35,
-	"packages/internal/runtime/local": 32,
 	"examples/self-host-yard": 45,
 	"test": 25
 }

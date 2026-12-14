@@ -59,7 +59,7 @@ describe("deps layer linking", () => {
 				'{"name":"@hobo/ci-gh-actions","private":true}\n',
 			);
 			write(
-				join(checkout, "packages", "internal", "ci", "package.json"),
+				join(checkout, "packages", "ci", "package.json"),
 				'{"name":"@hobo/ci-core","private":true}\n',
 			);
 			write(join(payload, ".hobo-ci-deps-key"), `${key}\n`);
@@ -157,7 +157,7 @@ describe("deps layer linking", () => {
 						"ci-core",
 					),
 				),
-				join(checkout, "packages", "internal", "ci"),
+				join(checkout, "packages", "ci"),
 			);
 			const checked = run(
 				process.execPath,
@@ -280,7 +280,7 @@ describe("deps layer linking", () => {
 				'{"name":"@hobo/ci-gh-actions","private":true}\n',
 			);
 			write(
-				join(checkout, "packages", "internal", "ci", "package.json"),
+				join(checkout, "packages", "ci", "package.json"),
 				'{"name":"@hobo/ci-core","private":true}\n',
 			);
 			write(join(payload, ".hobo-ci-deps-key"), `${key}\n`);
