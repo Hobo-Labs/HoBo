@@ -372,7 +372,10 @@ Commands, app-build and codegen own their private test files. Editing a test sel
 that file and tests that directly read it. Production inputs, missing files
 and changes to unknown helpers retain broader coverage. The six shared cloud
 and resolver helpers in the conformance test directory select their readers
-when the workspace builds only source and keeps tests private. Dependent
+when the workspace builds only source and keeps tests private. For changes confined
+to these helpers, the boundary checker's package inventory, comparisons and
+canonical edges identify workspaces. Other uses of the same directory string
+still select the reader. Dependent
 workspaces still check computed imports, directory reads, configuration
 and transitive references. An edit to a CLI
 adapter does not require the independent codegen suite.
