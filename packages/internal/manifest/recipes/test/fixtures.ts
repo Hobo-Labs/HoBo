@@ -170,7 +170,7 @@ const PRODUCT_SEEDS: readonly ProductSeed[] = [
 	},
 ];
 
-function toCandidate(seed: ProductSeed): SelectionCandidate {
+export function toCandidate(seed: ProductSeed): SelectionCandidate {
 	return {
 		definitionId: seed.definitionId,
 		providerId: seed.providerId,
@@ -263,7 +263,7 @@ export const TRUST_REQUIREMENT: TrustRequirement = parseTrustRequirement({
 	allowBridge: false,
 });
 
-function evidenceFor(seed: ProductSeed): TrustEvidence {
+export function evidenceFor(seed: ProductSeed): TrustEvidence {
 	const body = {
 		schemaVersion: "hobo.trust-evidence/v1",
 		providerId: seed.providerId,

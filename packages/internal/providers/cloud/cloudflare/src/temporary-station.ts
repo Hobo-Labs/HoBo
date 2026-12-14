@@ -70,6 +70,8 @@ export type TemporaryAccountTransport = {
 		apiToken: string;
 		scriptName: string;
 		moduleSource: string;
+		initialSqliteObject?: { binding: string; className: string };
+		wasmModule?: Uint8Array;
 		compatibilityFlags?: readonly string[];
 		bindings?: Readonly<Record<string, string>>;
 	}): Promise<{ workersDevUrl: string }>;
@@ -169,12 +171,27 @@ export function createCloudflareTemporaryAccountTransport(
 		encoded.headers.forEach((value, key) => {
 			headers[key] = value;
 		});
-		const body = encoded.body === null ? undefined : await encoded.text();
-		if (body !== undefined && Buffer.byteLength(body, "utf8") > 1_048_576)
+		const binary =
+			init.body instanceof FormData && init.body.has("app.wasm")
+				? await encoded.arrayBuffer()
+				: undefined;
+		const body =
+			encoded.body === null || binary ? undefined : await encoded.text();
+		if (
+			(binary?.byteLength ?? Buffer.byteLength(body ?? "", "utf8")) > 1_048_576
+		)
 			throw new Error(
 				"Cloudflare temporary-account request exceeds its transport byte bound",
 			);
-		return dispatch({
+		const deliver = binary
+			? guardedCloudflareTransport(
+					createBoundedFetchTransport({
+						fetchImpl: (input, options) =>
+							fetchImpl(input, { ...options, body: binary }),
+					}),
+				)
+			: dispatch;
+		return deliver({
 			method: transportMethod(encoded.method),
 			url: encoded.url,
 			headers,
@@ -267,6 +284,8 @@ export function createCloudflareTemporaryAccountTransport(
 			apiToken,
 			scriptName,
 			moduleSource,
+			initialSqliteObject,
+			wasmModule,
 			compatibilityFlags,
 			bindings,
 		}) {
@@ -279,16 +298,36 @@ export function createCloudflareTemporaryAccountTransport(
 						text,
 					}))
 				: [];
-			const metadata = JSON.stringify({
+			const actor = initialSqliteObject;
+			const resources = actor
+				? [
+						...bindingList,
+						{
+							type: "durable_object_namespace",
+							name: actor.binding,
+							class_name: actor.className,
+						},
+					]
+				: bindingList;
+			const metadata = {
 				main_module: "station.js",
 				compatibility_date: "2024-11-01",
-				...(compatibilityFlags && compatibilityFlags.length > 0
-					? { compatibility_flags: [...compatibilityFlags] }
-					: undefined),
-				...(bindingList.length > 0 ? { bindings: bindingList } : undefined),
-			});
+				compatibility_flags: compatibilityFlags?.length
+					? compatibilityFlags
+					: undefined,
+				bindings: resources.length ? resources : undefined,
+				migrations: actor
+					? {
+							new_tag: "v1",
+							steps: [{ new_sqlite_classes: [actor.className] }],
+						}
+					: undefined,
+			};
 			const form = new FormData();
-			form.set("metadata", new Blob([metadata], { type: "application/json" }));
+			form.set(
+				"metadata",
+				new Blob([JSON.stringify(metadata)], { type: "application/json" }),
+			);
 			form.set(
 				"station.js",
 				new File([moduleSource], "station.js", {
@@ -296,6 +335,13 @@ export function createCloudflareTemporaryAccountTransport(
 				}),
 			);
 
+			if (wasmModule)
+				form.set(
+					"app.wasm",
+					new File([new Uint8Array(wasmModule)], "app.wasm", {
+						type: "application/wasm",
+					}),
+				);
 			const put = await send(
 				`${CF_API_BASE}/accounts/${encodeURIComponent(accountId)}/workers/scripts/${encodeURIComponent(scriptName)}`,
 				{
