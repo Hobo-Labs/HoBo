@@ -104,7 +104,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   without workspace tests claim no shared workspace coverage.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
-  per-file weights for shard count and balancing. Other lanes run in
+  per-file weights for shard count and balancing. For expensive CLI suites
+  on paired runners, the planner compares four, six and eight slices using
+  four test slots per runner, eight seconds per extra process and a minimum
+  improvement of ten seconds. The estimate includes competing commands.
+  A single local batch retains the original cap. Other lanes run in
   independent groups. With both pricing shards selected, the emulators share
   the affected-package worker on four- and six-shard plans that have one. Two such
   runs spent 222 seconds on pricing and emulators together and 17–23 seconds

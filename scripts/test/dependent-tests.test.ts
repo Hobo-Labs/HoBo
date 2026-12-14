@@ -1231,6 +1231,55 @@ describe("vitest file shards of a heavy whole suite", () => {
 		skipped: [],
 	};
 
+	it("uses spare slots across paired runners without changing CLI file ownership", () => {
+		const files = Array.from(
+			{ length: 12 },
+			(_, i) => `test/h${i + 1}.test.ts`,
+		);
+		const expanded = extend(
+			heavy,
+			Object.fromEntries(files.map((file) => [`apps/cli/${file}`, ""])),
+		);
+		const fast = { defaultSeconds: 1, seconds: new Map([["apps/cli", 310]]) };
+		for (const [count, selected, expected] of [
+			[4, 12, 8],
+			[6, 7, 6],
+			[8, 5, 3],
+			[2, 12, 4],
+		] as const) {
+			const subset = {
+				...plan,
+				full: [],
+				subsets: new Map([["apps/cli", files.slice(0, selected)]]),
+			};
+			const seen = Array.from({ length: count }, (_, i) => {
+				const part = shardTestPlan(
+					subset,
+					expanded.workspaces,
+					i,
+					count,
+					fast,
+					undefined,
+					expanded,
+				);
+				assert.equal(part.mode, "scoped");
+				if (part.mode !== "scoped") return [];
+				const slice = part.vitestShards?.get("apps/cli");
+				if (!slice) return [];
+				assert.deepEqual(
+					part.subsets.get("apps/cli"),
+					files.slice(0, selected),
+				);
+				assert.equal(slice.count, expected);
+				return slice.indexes;
+			}).flat();
+			assert.deepEqual(
+				seen.sort(),
+				Array.from({ length: expected }, (_, i) => i),
+			);
+		}
+	});
+
 	it("splits the heavy suite into vitest shards carried by different shards", () => {
 		const parts = [0, 1, 2, 3].map((index) =>
 			shardTestPlan(
