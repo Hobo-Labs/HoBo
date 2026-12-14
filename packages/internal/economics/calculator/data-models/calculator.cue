@@ -5,18 +5,29 @@ package data_models
 #MeterUsage: {dimension: #Name, unit: #Name, quantity: #Amount}
 #RateBand:   {from: #Amount, price: #Amount, flat: #Amount}
 #MeterRate: {
-	dimension:  #Name
-	unit:       #Name
-	mode:       "graduated" | "volume" | "package"
-	baseline:   #Amount
-	per:        #Amount
-	bands:      [#RateBand, ...#RateBand]
-	settlement: "cash" | "credits"
+	dimension:   #Name
+	unit:        #Name
+	mode:        "graduated" | "volume" | "package"
+	baseline:    #Amount
+	per:         #Amount
+	bands:       [#RateBand, ...#RateBand]
+	settlement:  #Name
+	adjustments: [...#Adjustment]
 }
-#PurchaseStage: {after: uint32, discountBps: uint32 & <=10000, bonus: #Amount}
-#CreditPack: {
+#Adjustment: {
+	factor:     #Amount
+	deduction:  #Amount
+	minimum:    #Amount
+	maximum?:   #Amount
+	dimension?: #Name
+	threshold?: #Amount
+	starts?:    uint32
+	expires?:   uint32
+}
+#Grant:         {asset: #Name, amount: #Amount, starts?: uint32, expires?: uint32}
+#PurchaseStage: {after: uint32, discountBps: uint32 & <=10000, rewards: [#Grant, ...#Grant]}
+#Bundle: {
 	id:        #Name
-	credits:   #Amount
 	price:     #Amount
 	purchased: uint32
 	limit:     uint32
@@ -25,12 +36,14 @@ package data_models
 	expires?:  uint32
 }
 #ProviderOffer: {
-	id:       #Name
-	currency: string & =~"^[A-Z]{3}$"
-	fixed:    #Amount
-	rates:    [#MeterRate, ...#MeterRate]
-	balance:  #Amount
-	packs:    [...#CreditPack]
+	id:          #Name
+	currency:    string & =~"^[A-Z]{3}$"
+	fixed:       #Amount
+	rates:       [#MeterRate, ...#MeterRate]
+	balances:    [...#Grant]
+	bundles:     [...#Bundle]
+	reserves:    [...#Grant]
+	adjustments: [...#Adjustment]
 }
 #ComparisonRequest: {
 	usage:   [#MeterUsage, ...#MeterUsage]

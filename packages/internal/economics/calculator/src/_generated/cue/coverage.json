@@ -1,6 +1,6 @@
 {
-  "supported": 9,
-  "total": 9,
+  "supported": 11,
+  "total": 11,
   "definitions": [
     {
       "name": "Amount",
@@ -33,27 +33,39 @@
       "supported": true
     },
     {
-      "name": "PurchaseStage",
-      "file": "calculator.cue",
-      "line": 16,
-      "supported": true
-    },
-    {
-      "name": "CreditPack",
+      "name": "Adjustment",
       "file": "calculator.cue",
       "line": 17,
       "supported": true
     },
     {
-      "name": "ProviderOffer",
+      "name": "Grant",
       "file": "calculator.cue",
       "line": 27,
       "supported": true
     },
     {
+      "name": "PurchaseStage",
+      "file": "calculator.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "Bundle",
+      "file": "calculator.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "ProviderOffer",
+      "file": "calculator.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
       "name": "ComparisonRequest",
       "file": "calculator.cue",
-      "line": 35,
+      "line": 48,
       "supported": true
     }
   ]
