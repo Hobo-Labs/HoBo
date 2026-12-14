@@ -64,6 +64,172 @@ function check(label: string, ok: boolean, detail?: string): void {
 	if (!ok) failures.push(label);
 }
 
+async function verifyTrials(browser: Browser, width: number) {
+	const page = await browser.newPage({ viewport: { width, height: 844 } });
+	page.setDefaultTimeout(180_000);
+	await page.addInitScript(() => {
+		window.addEventListener("message", (event) => {
+			if (event.data?.source === "hobo-tasks")
+				throw new Error("A temporary task left the trial frame");
+		});
+		Object.defineProperty(window, "localStorage", {
+			get() {
+				throw new DOMException("Storage is blocked", "SecurityError");
+			},
+		});
+	});
+	const unexpected: string[] = [];
+	page.on("pageerror", (error) => unexpected.push(error.message));
+	await page.route("**/*", async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (url.protocol === "blob:") return route.continue();
+		if (
+			url.origin !== origin ||
+			request.method() !== "GET" ||
+			!url.pathname.startsWith("/HoBo/") ||
+			!existsSync(join(DIST, url.pathname.slice("/HoBo/".length)))
+		) {
+			unexpected.push(url.pathname);
+			return route.abort();
+		}
+		return route.continue();
+	});
+	await page.goto(`${origin}/HoBo/examples/`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	await page.locator('[data-trial="hello-world"] button:enabled').waitFor();
+	check(
+		"trial: temporary data policy is visible",
+		await page
+			.getByText("Runs in this tab. Reset or reload to clear.")
+			.isVisible(),
+	);
+	const greeting = page.locator('[data-trial="hello-world"]');
+	await greeting
+		.getByRole("button", { name: "Try Hello World" })
+		.press("Enter");
+	const hello = greeting.frameLocator("iframe");
+	await hello.getByText("Hello World!", { exact: true }).waitFor();
+	check(
+		`trial: one action greets at ${width}px without a destination`,
+		(await page
+			.locator("[data-story] [data-target][aria-pressed=true]")
+			.count()) === 0 &&
+			!(await page
+				.locator("#console")
+				.evaluate((node) => node.hasAttribute("open"))),
+	);
+	await page.keyboard.press("Tab");
+	check(
+		"trial: tab moves from launch into the greeting",
+		await hello
+			.getByRole("textbox")
+			.evaluate((field) => field.matches(":focus")),
+	);
+	await page.keyboard.type("Bo");
+	await page.keyboard.press("Enter");
+	await hello.getByText("Hello, Bo!", { exact: true }).waitFor();
+
+	const list = page.locator('[data-trial="todo-api"]');
+	const launch = list.getByRole("button");
+	await page.route(
+		"**/examples/index.json",
+		async (route) => {
+			const response = await route.fetch();
+			const rows = await response.json();
+			await route.fulfill({ response, json: [...rows, ...rows] });
+		},
+		{ times: 1 },
+	);
+	await launch.press("Enter");
+	await list.getByText("This app is unavailable in the browser.").waitFor();
+	check(
+		"trial: ambiguous catalog cannot launch",
+		await list.locator("iframe").isHidden(),
+	);
+	await page.route("**/*.wasm", (route) => route.fulfill({ status: 404 }), {
+		times: 1,
+	});
+	await launch.press("Enter");
+	await list
+		.getByText("The app couldn’t start. Check your connection and try again.")
+		.waitFor();
+	await list.getByRole("button", { name: "Try again" }).waitFor();
+	check(
+		"trial: missing WebAssembly keeps focus on retry",
+		await launch.evaluate((button) => button.matches(":focus")),
+	);
+	await page.keyboard.press("Enter");
+	const tasks = list.frameLocator("iframe");
+	await tasks.getByText("Add your first task above.").waitFor();
+	await page.keyboard.press("Tab");
+	const taskName = `Pack the tent ${"x".repeat(80)}`;
+	await page.keyboard.insertText(taskName);
+	await page.keyboard.press("Enter");
+	const task = tasks.getByRole("checkbox", { name: taskName });
+	await task.waitFor();
+	await task.press("Space");
+	check("trial: keyboard adds and completes a task", await task.isChecked());
+	check(
+		"trial: completed task keeps keyboard focus",
+		await task.evaluate((box) => box.matches(":focus")),
+	);
+	await page.keyboard.press("Space");
+	check(
+		"trial: same key reopens the task without refocusing",
+		!(await task.isChecked()),
+	);
+	await page.keyboard.press("Space");
+	check("trial: same key completes the task again", await task.isChecked());
+	{
+		const fits = await Promise.all(
+			page
+				.frames()
+				.map((frame) =>
+					frame.evaluate(
+						() => document.documentElement.scrollWidth <= innerWidth,
+					),
+				),
+		);
+		check(`trial: page and both apps fit at ${width}px`, fits.every(Boolean));
+	}
+	const connections = page.locator("[data-open-connections]");
+	await connections.press("Enter");
+	const panel = page.locator("[data-connections]");
+	await panel.waitFor();
+	check(
+		"trial: GitHub setup stays separate from owner sign-in",
+		(await panel.locator("[data-link-github]").isVisible()) &&
+			(await panel.locator("[data-vault]").isHidden()),
+	);
+	await page.keyboard.press("Escape");
+	await panel.waitFor({ state: "hidden" });
+	check(
+		"trial: closing connections restores focus and preserves both apps",
+		(await connections.evaluate((button) => button.matches(":focus"))) &&
+			(await task.isChecked()) &&
+			(await hello.getByText("Hello, Bo!", { exact: true }).isVisible()),
+	);
+	await list.getByRole("button", { name: "Reset list" }).press("Enter");
+	await list.getByText("Reset complete.").waitFor();
+	await tasks.getByText("Add your first task above.").waitFor();
+	check(
+		"trial: reset keeps focus, clears tasks and keeps the greeting",
+		(await launch.evaluate((button) => button.matches(":focus"))) &&
+			(await task.count()) === 0 &&
+			(await hello.getByText("Hello, Bo!", { exact: true }).isVisible()),
+	);
+	await greeting.getByRole("button", { name: "Reset greeting" }).press("Enter");
+	await greeting.getByText("Reset complete.").waitFor();
+	await hello.getByText("Hello World!", { exact: true }).waitFor();
+	check(
+		"trial: no unexpected requests or page errors",
+		unexpected.length === 0,
+		unexpected.join(", "),
+	);
+	await page.close();
+}
+
 if (!existsSync(DIST)) {
 	console.error(`dist not found at ${DIST} — run the site build first`);
 	process.exit(1);
@@ -350,7 +516,11 @@ if (STRIPPED) {
 		await input.press("Enter");
 		await app.getByText("Saved on this device").waitFor();
 		const task = app.getByRole("checkbox", { name: "Try HoBo" });
-		await task.check();
+		await task.press("Space");
+		check(
+			"guide: keyboard focus follows the saved task",
+			await task.evaluate((box) => box.matches(":focus")),
+		);
 		check(
 			"guide: task added and completed in the running app",
 			await task.isChecked(),
@@ -824,17 +994,35 @@ if (STRIPPED) {
 				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")
 					?.disabled,
 		);
-		await deployApps.click();
-		await page.waitForFunction(() => {
-			const state = document.querySelector("[data-deploy-state]")?.textContent;
-			return state === "live" || state === "failed";
+		const deployApp = async () => {
+			await deployApps.click();
+			await page.waitForFunction(() => {
+				const state = document.querySelector(
+					"[data-deploy-state]",
+				)?.textContent;
+				return state === "live" || state === "failed";
+			});
+		};
+		const hosts = page.locator("[data-host-frame]");
+		await page.route("**/*.wasm", (route) => route.fulfill({ status: 503 }), {
+			times: 1,
 		});
+		await deployApp();
+		check(
+			"ship: a failed runtime download leaves no host frame",
+			(await page.locator("[data-deploy-state]").textContent()) === "failed" &&
+				(await page.locator("[data-terminal]").textContent())?.includes(
+					"503",
+				) === true &&
+				(await hosts.count()) === 0,
+		);
+		await deployApp();
 		const shipState = await page.locator("[data-deploy-state]").textContent();
 		const shipTerminal =
 			(await page.locator("[data-terminal]").textContent()) ?? "";
 		check(
-			"ship: hello-world WIT component live on the static artifact",
-			shipState === "live",
+			"ship: retry starts one live hello-world WIT component on the static artifact",
+			shipState === "live" && (await hosts.count()) === 1,
 			shipTerminal.split("\n").slice(-3).join(" · "),
 		);
 		check(
@@ -931,6 +1119,7 @@ if (STRIPPED) {
 			pageErrors.length === 0,
 			pageErrors.slice(0, 3).join(" · "),
 		);
+		for (const width of [390, 1440]) await verifyTrials(browser, width);
 	} finally {
 		await browser?.close();
 	}
