@@ -89,7 +89,7 @@ describe("pnpm store cache selection", () => {
 		);
 		assert.deepEqual(
 			resolveStore({ COMPACT: "true", RUNNER_ENVIRONMENT: "github-hosted" }),
-			cacheOutputs,
+			["compact=true", ...cacheOutputs],
 		);
 		assert.equal(
 			action.split(
@@ -101,9 +101,25 @@ describe("pnpm store cache selection", () => {
 	});
 
 	it("keeps the full store available on a compact miss without restoring it twice", () => {
+		for (const runner of ["github-hosted", "self-hosted"]) {
+			const lane = {
+				COMPACT: "true",
+				COLD_SELF_HOSTED_CACHE: "true",
+				RUNNER_ENVIRONMENT: runner,
+			};
+			assert.deepEqual(resolveStore(lane), ["compact=true", ...cacheOutputs]);
+			assert.deepEqual(
+				resolveStore({ ...lane, HOBO_CI_PNPM_STORE_MOUNTED: "1" }),
+				["use-cache=false"],
+			);
+		}
 		assert.deepEqual(
-			resolveStore({ COMPACT: "true", COLD_SELF_HOSTED_CACHE: "true" }),
-			["compact=true", ...cacheOutputs],
+			resolveStore({
+				COMPACT: "true",
+				RUNNER_ENVIRONMENT: "github-hosted",
+				CACHE_MODE: "save",
+			}),
+			cacheOutputs,
 		);
 		assert.match(
 			action,
@@ -115,6 +131,7 @@ describe("pnpm store cache selection", () => {
 		);
 		assert.ok(!provider.includes("/actions/pnpm-store"));
 		assert.ok(provider.includes('cold-self-hosted-cache: "true"'));
+		assert.ok(provider.includes("preferred-job: pricing-pricing"));
 	});
 
 	it("keeps mounted stores ahead of the optional cache", () => {
