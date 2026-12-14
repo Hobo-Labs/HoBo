@@ -76,3 +76,7 @@ assignments for infeasible reports. Unknown, partial search and solver
 timeouts fail certification. The parser, traversal, solver, observations,
 provider terms and execution environment remain trusted. These are
 per-network proofs and universal arithmetic laws.
+
+When changing routing dependencies, let pnpm format the workspace lockfile.
+Source MCP hosts compare it byte for byte with the installed lockfile and
+start a fresh install on any difference, including whitespace.
