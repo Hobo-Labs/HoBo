@@ -3,6 +3,16 @@ import { preview } from "astro";
 import { chromium, type Page } from "playwright";
 
 const canary = "private-sample-text";
+const duplicate = String.raw`{"services":{"photos":{"image":"nginx","volumes":["./${canary}:/media"],"\u0076olumes":[]}}}`;
+const malformed = JSON.stringify({
+	services: {
+		web: {
+			image: "nginx",
+			command: 42,
+			ports: [{ target: 8080, host_ip: canary }],
+		},
+	},
+});
 const valid = JSON.stringify({
 	services: {
 		records: {
@@ -87,11 +97,29 @@ async function verify(page: Page, origin: string) {
 		const blocked = (await report.textContent()) ?? "";
 		assert.match(blocked, /Resolve the warnings/);
 		assert.match(blocked, /bind mount/);
-		console.log(`ok  ${width}px keyboard samples, storage, warnings and reset`);
+		await select(page, Buffer.from(duplicate));
+		await error.waitFor();
+		assert.match((await error.textContent()) ?? "", /duplicate fields/);
+		assert.equal(await report.getByRole("heading", { level: 3 }).count(), 0);
+		assert.ok(!(await page.content()).includes(canary));
+		await select(page, Buffer.from(malformed));
+		await report.getByRole("heading", { name: /web/ }).waitFor();
+		const warnings = (await report.textContent()) ?? "";
+		assert.match(warnings, /unsupported service settings/);
+		assert.match(warnings, /unsupported port mappings/);
+		assert.doesNotMatch(warnings, /8080/);
+		assert.ok(!(await page.content()).includes(canary));
+		assert.equal(await error.textContent(), "");
+		await reset.press("Enter");
+		console.log(
+			`ok  ${width}px keyboard samples, duplicate fields, malformed ports, storage and reset`,
+		);
 	}
 
 	for (const invalid of [
 		Buffer.from(`{${canary}`),
+		Buffer.from(`{"services":{"constructor":{"image":"${canary}"}}}`),
+		Buffer.from(duplicate),
 		Buffer.alloc(256 * 1024 + 1),
 	]) {
 		await select(page, Buffer.from(valid));
