@@ -19,7 +19,6 @@ import {
 } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -394,11 +393,18 @@ export async function packOfflineDependency(
 	return archive;
 }
 
+function requiredDependencies(manifest: Package) {
+	return Object.keys(manifest.dependencies ?? {}).filter(
+		(name) => !Object.hasOwn(manifest.optionalDependencies ?? {}, name),
+	);
+}
+
 export async function registry(
 	index: RegistryIndex,
 	packDir: string,
 	cacheDir: string,
 	pack?: typeof packOfflineDependency,
+	required: readonly string[] = [],
 ): Promise<{ url: string; close: () => Promise<void> }> {
 	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
@@ -420,7 +426,7 @@ export async function registry(
 		if (pack) return withSlot(() => pack(root, packDir, cacheDir));
 		if (!batch || batch.roots.length >= 8) {
 			const roots: string[] = [];
-			const result = delay(5).then(() => {
+			const result = Promise.resolve().then(() => {
 				if (batch?.roots === roots) batch = undefined;
 				return withSlot(() => packOfflineBatch(roots, packDir, cacheDir));
 			});
@@ -449,6 +455,19 @@ export async function registry(
 		}
 		return work;
 	};
+	const names = new Set(required);
+	const preparing: Promise<Buffer>[] = [];
+	for (const name of names) {
+		const versions = index.get(name);
+		if (versions?.size !== 1) continue;
+		for (const item of versions.values()) {
+			if (!item.root) continue;
+			for (const dependency of requiredDependencies(item.manifest))
+				names.add(dependency);
+			preparing.push(packed(item));
+		}
+	}
+	const prepared = Promise.allSettled(preparing);
 	const serve = async (
 		request: IncomingMessage,
 		response: ServerResponse,
@@ -522,6 +541,7 @@ export async function registry(
 					server.close((error) => (error ? fail(error) : done())),
 				);
 			} finally {
+				await prepared;
 				await Promise.allSettled(pending);
 				await Promise.allSettled(archives.values());
 			}
@@ -614,6 +634,7 @@ export async function verifyCliSdkArtifacts(
 	const index: RegistryIndex = new Map();
 	try {
 		const archives: string[] = [];
+		const required: string[] = [];
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
@@ -633,6 +654,7 @@ export async function verifyCliSdkArtifacts(
 			addPackage(index, { manifest, archive: await readFile(file) });
 			await verifyArchiveBytes(file, workspace, temp);
 			archives.push(file);
+			required.push(...requiredDependencies(manifest));
 			if (pkg.workspace === "@hobo/policy")
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
 		}
@@ -661,7 +683,19 @@ export async function verifyCliSdkArtifacts(
 				type: "module",
 			}),
 		);
-		const server = await registry(index, packs, cache);
+		const peers = [
+			"react@19.2.3",
+			"react-dom@19.2.3",
+			"@types/react@19.2.2",
+			"eventsource@4.1.1",
+			"@cloudflare/workers-types@5.20261117.1",
+			"drizzle-orm@1.0.0-rc.5",
+			"vitest@5.1.2",
+			`@bufbuild/protobuf@${protobufRange}`,
+		];
+		for (const spec of peers)
+			required.push(spec.slice(0, spec.lastIndexOf("@")));
+		const server = await registry(index, packs, cache, undefined, required);
 		try {
 			const npm = [
 				"--registry",
@@ -686,14 +720,7 @@ export async function verifyCliSdkArtifacts(
 					"--no-fund",
 					...npm,
 					...archives,
-					"react@19.2.3",
-					"react-dom@19.2.3",
-					"@types/react@19.2.2",
-					"eventsource@4.1.1",
-					"@cloudflare/workers-types@5.20261117.1",
-					"drizzle-orm@1.0.0-rc.5",
-					"vitest@5.1.2",
-					`@bufbuild/protobuf@${protobufRange}`,
+					...peers,
 				],
 				{
 					cwd: consumer,

@@ -274,6 +274,68 @@ test("registry closes an archive response when packing fails", async () => {
 	}
 });
 
+test("prepares only required, unambiguous runtime dependencies once and shares the result", async () => {
+	const entry = (name: string, version = "1.0.0") => ({
+		manifest: { name, version },
+		root: name,
+	});
+	const a = entry("a"),
+		b = entry("b");
+	const index: Parameters<typeof registry>[0] = new Map();
+	index.set(
+		"a",
+		new Map([
+			[
+				"1.0.0",
+				{
+					...a,
+					manifest: {
+						...a.manifest,
+						dependencies: { b: "*", optional: "*", multiple: "*" },
+						optionalDependencies: { optional: "*" },
+					},
+				},
+			],
+		]),
+	);
+	index.set(
+		"b",
+		new Map([
+			[
+				"1.0.0",
+				{ ...b, manifest: { ...b.manifest, dependencies: { a: "*" } } },
+			],
+		]),
+	);
+	index.set("optional", new Map([["1.0.0", entry("optional")]]));
+	index.set(
+		"multiple",
+		new Map([
+			["1.0.0", entry("multiple")],
+			["2.0.0", entry("multiple", "2.0.0")],
+		]),
+	);
+	const calls: string[] = [];
+	const server = await registry(
+		index,
+		"/unused",
+		"/unused",
+		async (root) => {
+			calls.push(root);
+			return Buffer.from(root);
+		},
+		["a", "a"],
+	);
+	try {
+		assert.deepEqual(calls, ["a", "b"]);
+		const response = await fetch(`${server.url}tar/b@1.0.0`);
+		assert.equal(await response.text(), "b");
+		assert.deepEqual(calls, ["a", "b"]);
+	} finally {
+		await server.close();
+	}
+});
+
 test("offline registry maps simultaneous versions to the same bytes as isolated npm packs", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-batch-"));
 	const cache = join(root, "cache");
