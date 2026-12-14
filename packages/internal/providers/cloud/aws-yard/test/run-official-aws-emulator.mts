@@ -15,7 +15,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { capVitestWorkers } from "../../../../../../scripts/ci/vitest-max-workers.mts";
 import {
 	awsEmulatorRunArgs,
 	motoEmulatorEnvironment,
@@ -184,8 +183,8 @@ try {
 		[
 			vitest,
 			"run",
-			"--maxConcurrency",
-			String(capVitestWorkers(2)),
+			"--config",
+			"test/aws-emulator-vitest.ts",
 			"test/aws-container-mapper.test.ts",
 			"test/aws-container-plan.test.ts",
 			"test/aws-container-emulator.test.ts",
