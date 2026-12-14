@@ -62,6 +62,7 @@ export {
 	UnitFraction,
 	UnknownOverageAllowance,
 } from "./ids.js";
+export { routingJournal } from "./journal.js";
 export {
 	ActiveFleetView,
 	BackendRouting,
@@ -71,3 +72,4 @@ export {
 	SwitchSealedFleetView,
 	UnassignedFleetView,
 } from "./model.js";
+export * from "./RoutingSignal.aggregate.js";

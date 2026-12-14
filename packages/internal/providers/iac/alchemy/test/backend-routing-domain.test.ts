@@ -1,5 +1,7 @@
+import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 import {
 	AbortSealedSwitch,
@@ -33,6 +35,7 @@ import {
 	NoSwitchInFlight,
 	PromoteFailoverStandby,
 	ProposeBudgetSwitch,
+	routingJournal,
 	SwitchTargetMatchesActive,
 	SwitchUtilizationThresholdNotReached,
 	type TypedFleetAllowance,
@@ -368,4 +371,92 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 			),
 		);
 	});
+});
+
+import {
+	HoldRoute,
+	ObservationSecond,
+	ReserveRoute,
+	RouteApplied,
+	RouteReserved,
+	RoutingEvidence,
+	RoutingSignal,
+	RoutingSignals,
+	SettleRoute,
+	SignalRefused,
+} from "../src/domain/backend-routing/index.js";
+
+it("replays a reserved network action and only settles matching evidence", async () => {
+	const signals = Story.make(RoutingSignals);
+	const aggregateId = FleetId.make("routing");
+	const ref = RoutingSignal.ref(aggregateId);
+	const revision = decodeEpochNumber(2);
+	const evidence = RoutingEvidence.make("baseline");
+	const observed = ObservationSecond.make(60);
+	const ticket = { revision, observed, evidence };
+	await Effect.runPromise(
+		signals(
+			Story.when(new ReserveRoute({ aggregateId, ...ticket })),
+			Story.then(ref, new RouteReserved(ticket)),
+			Story.when(
+				new HoldRoute({
+					aggregateId,
+					revision: decodeEpochNumber(3),
+					observed,
+				}),
+			),
+			Story.rejected(new SignalRefused({ revision: decodeEpochNumber(3) })),
+			Story.when(
+				new SettleRoute({
+					aggregateId,
+					revision,
+					evidence: RoutingEvidence.make("other"),
+					success: true,
+				}),
+			),
+			Story.rejected(new SignalRefused({ revision })),
+			Story.when(
+				new SettleRoute({ aggregateId, revision, evidence, success: true }),
+			),
+			Story.then(ref, new RouteApplied(ticket)),
+			Story.when(new ReserveRoute({ aggregateId, ...ticket })),
+			Story.rejected(new SignalRefused({ revision })),
+		),
+	);
+});
+
+it("serializes competing engine reservations against a shared host", async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const bind = yield* routingJournal;
+			const send = bind("workers");
+			const reserve = {
+				kind: "reserve",
+				observed: 60,
+				revision: 1,
+				evidence: "west",
+			} as const;
+			yield* Effect.promise(async () => {
+				const outcomes = await Promise.allSettled([
+					send(reserve),
+					bind("workers")(reserve),
+				]);
+				expect(outcomes.filter((r) => r.status === "fulfilled")).toHaveLength(
+					1,
+				);
+				await send({
+					kind: "settle",
+					revision: 1,
+					evidence: "west",
+					success: false,
+				});
+				await send({ kind: "hold", observed: 61, revision: 2 });
+			});
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				RoutingSignals.layer(Layer.empty).pipe(Layer.provide(Domain.InMemory)),
+			),
+		),
+	);
 });
