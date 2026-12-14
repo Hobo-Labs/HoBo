@@ -13,7 +13,9 @@ run end to end in-process.
 
 The `hobo deploy` binary opens the CD runtime directly. It retains owner-key
 checks and process egress policy while leaving the default Yard, its provider
-registry and its local event store unopened.
+registry and its local event store unopened. Deployment and CI commands that
+do not need the Yard use the command shell directly, so parsing their options
+does not load the scaffolding or code generation factories.
 
 ```ts
 import { createComposedHoboCli } from "@hobo/cli";

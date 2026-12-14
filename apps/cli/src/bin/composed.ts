@@ -1,7 +1,9 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { join } from "node:path";
 import { applyEgressToProcess } from "@hobo/ci";
-import { createHoboCli, type HoboCli, type parseArgv } from "@hobo/commands";
+import type { parseArgv } from "@hobo/commands/argv";
+import type { HoboCli } from "@hobo/commands/shell";
+import { createCommandShell } from "@hobo/commands/shell";
 import { openBrowser } from "../ci-github-connect.js";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { workingDirOf } from "../credentials-opensesame.js";
@@ -97,7 +99,7 @@ export async function runComposed(
 	if (verb === "ci" && !ciUsesYard(subcommand)) {
 		const { createCiCommand } = await import("../ci-command.js");
 		return writeResult(
-			await createHoboCli({
+			await createCommandShell({
 				commands: {
 					ci: createCiCommand(
 						relayOwnerSession !== undefined
@@ -115,7 +117,9 @@ export async function runComposed(
 	applyEgressToProcess(process.env);
 	if (verb === "deploy") {
 		const { createDeployCommand } = await import("../deploy-command.js");
-		const cli = createHoboCli({ commands: { deploy: createDeployCommand() } });
+		const cli = createCommandShell({
+			commands: { deploy: createDeployCommand() },
+		});
 		return writeResult(await cli.run(args));
 	}
 	const [

@@ -7,7 +7,7 @@ import {
 	ownerStore,
 	ownerStoreSessionEnvironment,
 } from "@hobo/ci";
-import { isLifecycleAction } from "@hobo/commands";
+import { isLifecycleAction } from "@hobo/commands/shell";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 
