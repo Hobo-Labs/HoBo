@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -149,6 +150,14 @@ describe("packCliBundle + restoreCliBundle", () => {
 			out,
 		});
 		expect(packed.digest).toMatch(/^sha256:[0-9a-f]{64}$/u);
+		utimesSync(join(source, "apps/cli/dist/index.js"), 1, 1);
+		const repeat = packCliBundle({
+			root: source,
+			plan,
+			revision: REVISION,
+			out: join(source, "repeat.tgz"),
+		});
+		expect(repeat.digest).toBe(packed.digest);
 		const target = workspace();
 		spawnSync("rm", ["-rf", join(target, "apps/cli/dist")]);
 		spawnSync("rm", ["-rf", join(target, "packages/internal/cd/core/dist")]);

@@ -421,6 +421,10 @@ workspace inputs select both. Each provider workflow calls its PR lane script.
 
 ## Promotion stages
 
+The CLI release bundle records the Git revision and sorted build outputs.
+Archive timestamps use the Unix epoch so rebuilding the same files with the
+same permissions on another runner preserves the bundle digest.
+
 | Environment or decision | Automatic work | Separate cadence or manual work |
 | --- | --- | --- |
 | Integration on a ready PR or merge group | Fabric plans affected workspace, CLI behavior, dependency, consumer, action pin, trust and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
