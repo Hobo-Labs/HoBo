@@ -67,25 +67,10 @@ export function verificationInstallDirs(
 		return undefined;
 	const inventory = new Map(loadLanes().map((lane) => [lane.id, lane]));
 	const workspaces = readWorkspace(process.cwd());
-	const namesByDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
-	const root: {
-		dependencies?: Record<string, string>;
-		devDependencies?: Record<string, string>;
-		optionalDependencies?: Record<string, string>;
-	} = JSON.parse(readFileSync("package.json", "utf8"));
 	const names = new Set(workspaces.map(({ name }) => name));
-	const seeds = new Set(
-		Object.keys({
-			...root.dependencies,
-			...root.devDependencies,
-			...root.optionalDependencies,
-		}).filter((name) => names.has(name)),
-	);
-	for (const prerequisite of ["ts-autocode-training", "@hobo/runtime-core"])
-		if (names.has(prerequisite)) seeds.add(prerequisite);
+	const seeds = new Set<string>();
+	const testsByDir = new Set<string>();
 	const readRoot = cliRootFileReader(base);
-	const tasks: Record<string, { dependsOn?: string[] }> =
-		JSON.parse(readFileSync("turbo.json", "utf8")).tasks ?? {};
 	const laneIds = new Set<string>();
 	const remaining = remainingLanes(event, base, plan.planned.join(","));
 	for (const lane of remaining.split(",").filter(Boolean)) {
@@ -125,30 +110,7 @@ export function verificationInstallDirs(
 					if (needsWorkspaceLockfile(tests)) return undefined;
 					units.push(...planUnits(tests, repo.workspaces));
 				}
-				for (const dir of units) {
-					const name = namesByDir.get(dir);
-					if (!name) return undefined;
-					seeds.add(name);
-					if (name === "@hobo/site") seeds.add("@hobo/schema-tools");
-					const overrides: typeof tasks =
-						repo.read(`${dir}/turbo.json`) === undefined
-							? {}
-							: (JSON.parse(readFileSync(`${dir}/turbo.json`, "utf8")).tasks ??
-								{});
-					for (const entry of [
-						tasks.test,
-						tasks[`${name}#test`],
-						overrides.test,
-					]) {
-						for (const dep of entry?.dependsOn ?? []) {
-							if (!dep.includes("#")) continue;
-							const [workspace, task] = dep.split("#");
-							if (!workspace || !names.has(workspace) || task !== "build")
-								return undefined;
-							seeds.add(workspace);
-						}
-					}
-				}
+				for (const dir of units) testsByDir.add(dir);
 				break;
 			}
 			case "release-integration":
@@ -192,6 +154,54 @@ export function verificationInstallDirs(
 			}
 			default:
 				return undefined;
+		}
+	}
+	return workspaceInstallDirs(workspaces, seeds, testsByDir);
+}
+
+export function workspaceInstallDirs(
+	workspaces: ReturnType<typeof readWorkspace>,
+	builds: Iterable<string>,
+	testsByDir: Iterable<string>,
+): string[] | undefined {
+	const namesByDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
+	const root: {
+		dependencies?: Record<string, string>;
+		devDependencies?: Record<string, string>;
+		optionalDependencies?: Record<string, string>;
+	} = JSON.parse(readFileSync("package.json", "utf8"));
+	const names = new Set(workspaces.map(({ name }) => name));
+	const seeds = new Set(
+		Object.keys({
+			...root.dependencies,
+			...root.devDependencies,
+			...root.optionalDependencies,
+		}).filter((name) => names.has(name)),
+	);
+	for (const prerequisite of ["ts-autocode-training", "@hobo/runtime-core"])
+		if (names.has(prerequisite)) seeds.add(prerequisite);
+	const tasks: Record<string, { dependsOn?: string[] }> =
+		JSON.parse(readFileSync("turbo.json", "utf8")).tasks ?? {};
+	for (const build of builds) {
+		if (!names.has(build)) return undefined;
+		seeds.add(build);
+	}
+	for (const dir of testsByDir) {
+		const name = namesByDir.get(dir);
+		if (!name) return undefined;
+		seeds.add(name);
+		if (name === "@hobo/site") seeds.add("@hobo/schema-tools");
+		const overrides: typeof tasks = !existsSync(`${dir}/turbo.json`)
+			? {}
+			: (JSON.parse(readFileSync(`${dir}/turbo.json`, "utf8")).tasks ?? {});
+		for (const entry of [tasks.test, tasks[`${name}#test`], overrides.test]) {
+			for (const dep of entry?.dependsOn ?? []) {
+				if (!dep.includes("#")) continue;
+				const [workspace, task] = dep.split("#");
+				if (!workspace || !names.has(workspace) || task !== "build")
+					return undefined;
+				seeds.add(workspace);
+			}
 		}
 	}
 	return seeds.size === 0

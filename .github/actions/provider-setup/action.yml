@@ -29,5 +29,5 @@ runs:
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
       uses: $/.github/actions/turbo-cache
       with:
-        preferred-job: pricing-gate
+        preferred-job: pricing-pricing
         remote-mode: remote:ro
