@@ -6,6 +6,16 @@ A coherent vertical: a **Deploy command** becomes past-tense **events**, the pur
 **Planner** resolves them to a content-addressed `DeploymentPlan` DAG, and a
 **materialized view** (projection) reconstructs deployment state from the log.
 
+## Persistent local volumes
+
+Use `openVolumeStore(absolutePath, authorizedTenant)` from `@hobo/control-plane/recovery` for an operator-owned SQLite blob partition on a private disk. Install the filesystem provider at the composition root. Use the authenticated tenant and a trusted local path. Keep the partition outside the replaceable workload directory. SQLite serializes owner changes and data access on a single machine. Do not place it on network storage.
+
+Call `allocate` with a stable ID, origin, region, exclusive or read-only access, backup policy ID and monthly cost in millionths of a dollar (null if unknown). Repeating the same request recovers an interrupted allocation. `mount` requires the latest retained revision and persistent compute in the same region. Pass the resulting revision and workload to `read` and `write`. Every pause, resume or detach changes the revision and fences older leases. Replace by detaching then mounting on the new workload. Teardown retains bytes and charges. Inspect `inventory()` for ongoing cost and required backup policies. This local adapter tracks adopted partitions without claiming authority over the external source.
+
+To delete a created partition, detach first, display `previewRemoval(id)` to an authorized owner, then pass the separately confirmed digest to `remove(id, confirmation)`. Compare the returned tenant inventory with the retained resources. The ID is retired permanently. This verifies logical removal, with physical erasure and existing backup retention governed separately. Close the store after use. The application-level SQLite restriction is independent of OS disk isolation.
+
+The package typecheck and `test/volume.test.ts` exercise the SQLite port and competing connections. The private tables enforce uniqueness, foreign keys and lifecycle checks without introducing a provider wire format.
+
 Commercial provider pricing catalogs use `pricingCatalogHashFromCommercialRefs` in
 `src/commercial-pricing.ts` (sorted product-ref digest) without altering resource
 definition `catalogHashOf`.
@@ -173,6 +183,35 @@ globally optimal graph assignment. A refusal means this pass could not construct
 funded placement. Actual provider admission, quote revalidation, settlement, and
 cross-process races remain the shared authority's responsibility. Provider billing
 and live-cloud behavior require separately configured adapters and acceptance evidence.
+
+## Reviewing charges after a placement
+
+Pass the authorized account’s recorded offer, measured usage, dated charges and
+final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
+Use integer currency minor units, inclusive start and exclusive end timestamps
+and opaque references. A line ID is unique per provider. Discounts and refunds
+are signed reductions. Include a discount’s inclusive creditStartsAtMs and
+exclusive creditExpiresAtMs to verify eligibility at the effective time, even
+if posted later. Replay the projection with the complete ledger after a
+correction. Never sum its reports across revisions.
+
+Statement counts and amounts must match. Each expected charge requires a
+line in the same category. Supply an explicit zero for an included service
+or an unused allowance. Unmatched lines include the reason
+and currency. A comparison needs complete nonoverlapping periods for the same
+deployment, service level, currency, duration and measured workload. A positive
+savings figure means the newer period cost less. The opt-in alert is a decision
+for the owner’s notification layer. This pure in-process projection neither
+sends messages nor changes a provider or persistent contract.
+
+Run `node model/check-placement-review.mts` with Z3 for the signed ledger
+induction step, duplicate suppression, savings guard and strict notification
+threshold. Three mutations must produce counterexamples. These obligations
+assume unique provider line identities and truthful signed amounts. The
+TypeScript projection uses the existing reconciliation input and output
+types. The consumer tests in `test/cost-reconciliation.test.ts` exercise
+two providers, the grant boundary, late lines and partial statements. The
+projection introduces no Protobuf or CUE transport change.
 
 ## Durable hosting movement
 
@@ -362,3 +401,11 @@ This workspace is internal to HoBo.
 Use `featureMatcher({ port, features })` from `@hobo/core/provider-mapping` for declarative negotiation. A provider with custom matching supplies a versioned `implementationId` such as `acme/compute/v1`. Pass installed providers to `createEventBackedRegistry({ store, streamId, implementations })`. Replay requires one matching implementation with the same provider, version and catalog definition. An unavailable or ambiguous implementation keeps the provider held. Events contain only data. Existing registrations without implementation IDs retain feature negotiation.
 
 Executable registrations retain a digest of the published documents alongside each implementation ID. A changed bundle or a missing digest leaves that provider held even if the version and ranking facts still match. Declarative providers continue to replay their recorded feature lists.
+
+## Review a Compose application
+
+Use `planCompose(text, authority)` from `@hobo/control-plane/release`. Pass a JSON export with at most 64 services and 256 KiB. Choose tenant, project and environment in the authenticated controller. Its registry and placement policy select destinations. The trusted `roleFor` inventory must confirm each name and immutable image digest as web, worker or database. Never take this decision from an uploaded file. Confirm exclusive durable storage with `acceptsVolume` for the selected destination and region. Keep planning free of shell execution, provider calls and secret resolution.
+
+The supported subset uses one published TCP port per web service and private workers and databases. Every database requires a named mount. Declare volumes with empty settings. Declare owner-store names as external secrets and reference them by name on services. Dependency conditions may require start or health. Resolve every rejected field before applying. Compare two reviews with `changedComposeResources`. An image revision changes the approval digest while the store keeps its tenant, project, environment and volume identity.
+
+The existing Bindle and deployment-plan contracts carry the graph. CUE generates the leaf validators from `data-models/release.cue`. This is an in-process transform with no additional wire or event family. Run `node model/check-release-order.mts` with Z3. The SMT obligations establish the base, extension and no-cycle steps for paths whose edges strictly increase rank. Weakening strictness admits a self-loop. The placement test checks all 64 directed, loop-free, three-service graphs against actual returned ranks. That bound does not prove the TypeScript implementation for arbitrary inputs.
