@@ -152,6 +152,39 @@ describe("Broad verification", () => {
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
 		);
 	});
+	it("separates slow AWS work only when it repays dispatch and keeps every check", () => {
+		const work = [
+			"workspace-tests:0/1",
+			"pr-affected",
+			"pr-gate-validation",
+			"pr-offpath",
+			"release-integration:0/1",
+		];
+		assert.deepEqual(
+			validationGroups([...work, "cloudflare-workerd", "cloudflare-container"]),
+			[],
+		);
+		assert.deepEqual(
+			validationGroups(["workspace-tests:0/1", "aws-emulator"]),
+			[],
+		);
+		for (const extra of [
+			[],
+			[
+				"data-live",
+				"cloudflare-container",
+				"cloudflare-workerd",
+				"release-contract",
+			],
+		]) {
+			const planned = [...work, "aws-emulator", ...extra];
+			const groups = validationGroups(planned);
+			assert.equal(groups.length, 3);
+			assert.deepEqual(groups.flat().sort(), [...planned].sort());
+			const cost = distributionCost(planned, groups);
+			assert.ok(cost.distributed + 20 <= cost.local);
+		}
+	});
 	it("charges for distribution before splitting the serial pricing and six-shard queue paths", () => {
 		const pricing = ["pricing-gate:0/2", "pricing-gate:1/2"];
 		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
@@ -324,6 +357,9 @@ describe("Broad verification", () => {
 
 it("skips disconnected pricing work only for proven main changes", () => {
 	const before = (path: string) => readFileSync(path, "utf8");
+	const config = "packages/internal/providers/cloud/aws-yard/vitest.config.ts";
+	assert.equal(pricingPushRequired([config], before), false);
+	assert.equal(pricingPushRequired([config, "vitest.config.ts"], before), true);
 	const cli = "apps/cli/package.json";
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
