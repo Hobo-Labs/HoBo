@@ -123,10 +123,12 @@ export async function provisionLakebedStationViaBroker(input: {
 	}
 	if (
 		!isJsonString(body.claimUrl) ||
-		!isJsonString(body.stationId) ||
+		body.stationId !== input.stationId ||
 		!isJsonString(body.expiresAt)
 	) {
-		throw new Error("Lakebed broker response missing claimUrl");
+		throw new Error(
+			"Missing or mismatched station details. Deploy this station again.",
+		);
 	}
 	return {
 		ok: true,

@@ -40,6 +40,12 @@ alone cannot establish ownership or cost. The site’s TypeScript projection
 and Vitest cases use the existing station records without changing the
 Protobuf, CUE or broker contracts.
 
+Select a deployed station in Pool to open its current claim, even when
+the app runs on a different station. The Live link follows the active
+preview. Each new temporary provisioning request has a distinct station ID.
+Late responses for another request are rejected. Claim URLs stay out of the
+terminal, and expiry disables deployment until the owner refreshes the pool.
+
 Site parsers and scripts share `src/lib/json-inspect.ts` for JSON I/O boundaries
 so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
 named `JsonValue`/`JsonObject` types, tag checks instead of `typeof`, and

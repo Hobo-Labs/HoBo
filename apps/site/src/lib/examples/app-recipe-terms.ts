@@ -1,4 +1,3 @@
-import { isHttpStationUrl } from "./anon-host-client.js";
 import type { ExampleCatalogEntry, ExampleYard } from "./catalog-contract.js";
 import type { DeployPlan } from "./policy-planner.js";
 import {
@@ -7,6 +6,7 @@ import {
 	recipesForPrimitives,
 	summarizeTerms,
 } from "./recipe-terms.js";
+import { isLocalWebsiteHost } from "./station-broker-client.js";
 import type { DeployedStation } from "./station-registry.js";
 
 export type { RecipeTerm };
@@ -118,22 +118,33 @@ function blockedTerms(status: "expired" | "unavailable") {
 export function stationClaim(station: DeployedStation, now: number) {
 	if (station.targetId === "browser-wasm") return null;
 	if (
-		station.targetId === "webernetes" &&
-		station.endpointUrl &&
 		!station.claimUrl &&
-		!station.expiresAt
-	)
-		return null;
+		!station.expiresAt &&
+		(station.targetId === "webernetes" || station.targetId === "lakebed")
+	) {
+		const endpoint = URL.parse(station.endpointUrl ?? "");
+		if (
+			endpoint &&
+			(endpoint.protocol === "http:" || endpoint.protocol === "https:") &&
+			isLocalWebsiteHost(endpoint.hostname) &&
+			endpoint.pathname === `/stations/${encodeURIComponent(station.id)}`
+		)
+			return null;
+	}
 	const expiresAt = Date.parse(station.expiresAt ?? "");
+	const link = URL.parse(station.claimUrl ?? "");
 	if (
 		!Number.isFinite(expiresAt) ||
-		!station.claimUrl ||
-		!isHttpStationUrl(station.claimUrl)
+		!link ||
+		link.username ||
+		link.password ||
+		(link.protocol !== "https:" &&
+			!(link.protocol === "http:" && isLocalWebsiteHost(link.hostname)))
 	) {
 		return "unavailable";
 	}
 	if (expiresAt <= now) return "expired";
-	return { url: station.claimUrl, expiresAt };
+	return { url: link.href, expiresAt };
 }
 
 export function termsForDeployment(

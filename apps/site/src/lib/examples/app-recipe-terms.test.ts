@@ -4,6 +4,7 @@ import {
 	compareByTerms,
 	primitivesForExample,
 	recipesForExample,
+	stationClaim,
 	termsForDeployment,
 	termsRows,
 } from "./app-recipe-terms.js";
@@ -230,6 +231,27 @@ describe("the terms of the selected stations", () => {
 			/netlify|cloudflare|deadline|https:/iu,
 		);
 	});
+
+	it.each(["webernetes", "lakebed"])(
+		"matches %s bridge endpoints only to their own station",
+		(target) => {
+			const host = station(target);
+			const endpointUrl = `http://127.0.0.1:8787/stations/${encodeURIComponent(host.id)}`;
+			expect(stationClaim({ ...host, endpointUrl }, now)).toBeNull();
+			expect(
+				stationClaim({ ...host, endpointUrl: `${endpointUrl}other` }, now),
+			).toBe("unavailable");
+			expect(
+				stationClaim(
+					{
+						...host,
+						endpointUrl: endpointUrl.replace("127.0.0.1", "other.example"),
+					},
+					now,
+				),
+			).toBe("unavailable");
+		},
+	);
 
 	it("rejects stale, missing and mismatched hosts without reusing earlier terms", () => {
 		expect(terms([first, second], now + 3_600_000).status).toBe("expired");
