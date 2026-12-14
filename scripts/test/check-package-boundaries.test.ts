@@ -32,7 +32,17 @@ function scan(): BoundaryRun {
 		[
 			"--import",
 			join(root, "scripts/lib/ts-loader.mts"),
-			join(root, "scripts/checks/package-boundaries.mts"),
+			"--input-type=module",
+			"--eval",
+			`import { registerHooks } from "node:module";
+			registerHooks({
+				load(url, context, next) {
+					if (url.includes("/packages/internal/core/kernel/dist/"))
+						throw new Error("Boundary checks must run before kernel compilation");
+					return next(url, context);
+				}
+			});
+			await import("./scripts/checks/package-boundaries.mts");`,
 		],
 		{ cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
 	);

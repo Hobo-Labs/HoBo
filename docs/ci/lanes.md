@@ -364,7 +364,9 @@ TSRS build and Vitest tests and uses TypeScript for its separate check config.
 
 Fabric invokes `mise run ci:verify` for the PR and merge-group events. The same
 planner selects impact-scoped tests and the same executor batches workspace
-shards around one prerequisite build. The production package gate reuses the
+shards around one prerequisite build. Before packages compile, the boundary
+scan loads the kernel JSON helpers from source so clean and previously built
+workspaces check the same source. The production package gate reuses the
 affected Turbo build graph on package-scoped PRs. Changes to sibling pins or
 workspace-wide inputs still run the full production build. Merge groups with
 workspace-wide inputs qualify product checks through `mise run ci:check-wide`. The PR impact gate
