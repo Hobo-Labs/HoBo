@@ -591,8 +591,10 @@ tests so those checks neither touch a developer's credentials nor download tools
 control plane and the relay's SQLite store (`SqliteCiStore`, the store `hobo ci
 serve` uses). It covers consent and authentication refusal, credential-free link
 persistence, restart recovery, idempotency and a response lost after the
-connection commits. Only GitHub App identity calls are emulated; this lane does
-not launch a provider runner. With Node 24, Git and OpenSSL:
+connection commits. The local relay fixture emulates the GitHub App and owner device sign-in
+endpoints and issues a synthetic account credential. Each CLI process receives
+the explicit relay origin. The production control plane checks the credential
+against its configured digest. This lane launches no provider runner. With Node 24, Git and OpenSSL:
 
 ```sh
 pnpm exec turbo run build --filter=@hobo/cli

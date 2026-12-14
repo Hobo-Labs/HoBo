@@ -17,6 +17,11 @@ registry and its local event store unopened. Deployment and CI commands that
 do not need the Yard use the command shell directly, so parsing their options
 does not load the scaffolding or code generation factories.
 
+The binary loads the owner keys required for the selected verb. Claim storage
+and the Pulumi runtime read those keys from the same process-local vault in
+`src/owner-key-vault.ts`. Neither consumer imports the command selector or
+opens the owner's secret store to read a key.
+
 ```ts
 import { createComposedHoboCli } from "@hobo/cli";
 

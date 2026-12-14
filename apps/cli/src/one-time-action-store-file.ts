@@ -28,7 +28,7 @@ import {
 	type RedeemOneTimeActionInput,
 } from "@hobo/claims";
 
-import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-keys.js";
+import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-key-vault.js";
 
 // A one-time action that only exists in memory is a claim ceremony that cannot
 // survive the process that started it — and the ceremony is, by definition,
