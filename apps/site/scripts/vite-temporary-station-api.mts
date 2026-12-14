@@ -23,6 +23,12 @@ import {
 } from "../../../packages/internal/providers/cloud/netlify/src/temporary-station.ts";
 import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/internal/providers/cloud/webernetes/src/temporary-station.ts";
 import {
+	isProviderTempId,
+	PROVIDER_TEMP_API_HEADER,
+	PROVIDER_TEMP_IDS,
+	PROVIDER_TEMP_API_VERSION as TEMP_API_VERSION,
+} from "../src/lib/examples/provider-temp-client.js";
+import {
 	isJsonObject,
 	type JsonValue,
 	jsonStringField,
@@ -34,16 +40,7 @@ import {
 	serveAnonHostFile,
 } from "./anon-provider-host-lib.mts";
 
-/** Bumped when temp API surface changes — clients detect stale astro dev. */
-const TEMP_API_VERSION = "hobo-temp-v2" as const;
-
 const ANON_PROVIDERS = new Set<AnonProviderId>([]);
-
-const PROVIDER_TEMP_IDS = new Set([
-	"browser-wasm",
-	"webernetes",
-	"netlify",
-] as const);
 
 function netlifyTempTransport(): NetlifyAnonymousTransport {
 	if (process.env.HOBO_NETLIFY_TEMP_MOCK === "1") {
@@ -209,13 +206,11 @@ function matchProviderTemp(
 	for (const base of ["/api/provider-temp", "/HoBo/api/provider-temp"]) {
 		if (cleaned === base) return { kind: "catalog" };
 		const health = cleaned.match(new RegExp(`^${base}/([^/]+)$`, "u"));
-		// SAFETY: assertion required at this I/O boundary.
-		if (health?.[1] && PROVIDER_TEMP_IDS.has(health[1] as never)) {
+		if (health?.[1] && isProviderTempId(health[1])) {
 			return { kind: "health", providerId: health[1] };
 		}
 		const station = cleaned.match(new RegExp(`^${base}/([^/]+)/station$`, "u"));
-		// SAFETY: assertion required at this I/O boundary.
-		if (station?.[1] && PROVIDER_TEMP_IDS.has(station[1] as never)) {
+		if (station?.[1] && isProviderTempId(station[1])) {
 			return { kind: "station", providerId: station[1] };
 		}
 	}
@@ -262,6 +257,9 @@ function requestOrigin(req: Connect.IncomingMessage): string {
 function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 	return async (req, res, next) => {
 		const url = new URL(req.url ?? "/", "http://127.0.0.1");
+		if (req.method === "GET" && url.pathname.endsWith("/examples/index.json")) {
+			res.setHeader(PROVIDER_TEMP_API_HEADER, TEMP_API_VERSION);
+		}
 		const anon = matchAnon(url.pathname);
 		const cf = matchCfTemp(url.pathname);
 		const lakebed = matchLakebedTemp(url.pathname);
