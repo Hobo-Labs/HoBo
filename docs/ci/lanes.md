@@ -97,16 +97,21 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   alongside the workers. The read-only collector waits for every group to
   succeed before downloading and checking receipts. Its sparse checkout includes
   the mise lock sidecars and the CI provider source used to size job memory.
-  For four or eight workspace shards distributed across RelayRunner
+  For pricing plans without workspace tests and plans with six workspace
+  shards, compare the local and distributed estimates with four test workers
+  per runner. Allow 75 seconds locally or 156 seconds distributed for setup
+  and reporting. Require at least 20 seconds of projected savings. Plans
+  without workspace tests claim no shared workspace coverage.
+  For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
   independent groups. With both pricing shards selected, the emulators share
-  the affected-package worker on four-shard plans that have one. Two such
+  the affected-package worker on four- and six-shard plans that have one. Two such
   runs spent 222 seconds on pricing and emulators together and 17–23 seconds
   on affected checks. On eight-shard plans with both pricing shards, AWS
   uses the affected-package worker and Cloudflare stays with pricing.
   If no affected-package worker exists, AWS gets its own group, joined
-  by Cloudflare on four-shard plans. Each group uses an isolated checkout.
+  by Cloudflare on four- and six-shard plans. Each group uses an isolated checkout.
   In four eight-shard
   runs the emulator and pricing checks together took 102–120 seconds, while
   live databases, validation and the remaining checks took 159–213 seconds.

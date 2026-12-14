@@ -834,6 +834,7 @@ function workspaceBatchRuns(list: readonly string[]): string[] {
 
 export function estimateFabricExecution(
 	input: Readonly<{
+		seconds?: (run: string) => number | undefined;
 		list: readonly string[];
 		lanes: ReadonlyMap<string, Lane>;
 		workers: number;
@@ -844,7 +845,8 @@ export function estimateFabricExecution(
 	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	const serialRuns = list.filter((run) => laneFor(run)?.turbo === true);
 	const workspace = new Set(workspaceBatchRuns(serialRuns));
-	const seconds = (run: string) => laneFor(run)?.seconds ?? 0;
+	const seconds = (run: string) =>
+		input.seconds?.(run) ?? laneFor(run)?.seconds ?? 0;
 	const workerPoolSeconds = (work: readonly number[], capacity: number) => {
 		const loads = Array<number>(
 			Math.max(1, Math.min(work.length, capacity)),

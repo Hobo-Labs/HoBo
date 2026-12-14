@@ -253,13 +253,19 @@ function verify(): void {
 			flags.push("--distributed");
 			const rivet = selected.planned.includes("pricing-gate:1/2");
 			if (rivet) flags.push("--rivet-owner");
-			if (group.includes("pricing-gate:0/2") || group.includes("pr-affected")) {
+			const workspaceCount = selected.planned.filter((id) =>
+				id.startsWith("workspace-tests:"),
+			).length;
+			if (
+				workspaceCount &&
+				(group.includes("pricing-gate:0/2") || group.includes("pr-affected"))
+			) {
 				const names = execFileSync(
 					process.execPath,
 					[
 						"--no-warnings",
 						"scripts/ci/dependent-tests.mts",
-						`--whole-suites=${selected.planned.filter((id) => id.startsWith("workspace-tests:")).length}`,
+						`--whole-suites=${workspaceCount}`,
 						`--base=${base}`,
 						...(rivet ? ["--rivet-owner"] : []),
 					],
