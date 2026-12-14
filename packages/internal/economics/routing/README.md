@@ -230,3 +230,14 @@ winner feasibility must break the proof.
 The result is conditional on correct lowering of the network to those
 arrays and the frontier invariant. The per-network audit checks lowering
 against independent formulas for a supplied input.
+
+### Assignment ranks
+
+Rank.smt2 connects configuration coverage to arbitrary rank witnesses.
+The empty assignment is the sole rank in a space of size one. For any
+positive next width, the emitted appendDigit operation preserves order
+and is injective on the product. Division and remainder recover an
+in-range predecessor and digit for every rank in the enlarged space.
+Induction therefore gives a bijection for every finite list of positive
+widths, including dimensions with only one choice. A missing digit and
+a decoder that always chooses zero must each admit a counterexample.
