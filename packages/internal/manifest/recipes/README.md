@@ -76,6 +76,14 @@ Preference runs only over recipes that already passed. Fewer trustworthy
 provider and claim boundaries wins: the three-provider polyglot recipe never
 outranks a single-provider recipe that delivers the same semantics.
 
+## Compare live destinations
+
+`compareDestinations` compiles each distinct recipe once, then checks each host against the requested location, account limit, privacy, transfer, storage and live connection requirements. A provider catalog or a successful preview cannot qualify a live host. Pass previously verified observations keyed by the destination ID. Each record covers all processing and storage locations and the exact application revision, topology and catalog snapshot. Observations expire at the earlier of their deadline and the policy age limit.
+
+The result includes the preferred eligible host, the complete ranking and a reason code and next action for every refusal. An empty recommendation allocates nothing. This is an in-process selection step. The existing compiler owns trust and profile checks. The comparison neither validates external attestations nor grants deployment consent. The preference tests cover selection against compiled recipes without a live provider.
+
+For Nod, select the bundle architecture with `workload: { kind: "nod", architecture: "amd64" }`. The comparison requires a dedicated or owner-supplied VM with one server workload, the pinned Nod revision, owner-only access, persistent storage and WebSockets. It checks the host inventory even when the recipe is compatible. Preview, managed database and edge-only options cannot host the assistant. The tests use an isolated fixture product. No live destination is registered by this comparison.
+
 ## No silent widening
 
 Postgres to generic relational, native to pack, pack to bridge, one claim to
@@ -185,9 +193,9 @@ the compiler reads no clock and no ambient state.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
 
-## Internal Nod server requirements
+## Nod server requirements
 
-The internal module `src/nod-host.ts` exposes `nodServerRequirements()`, a serializable inventory of the
+The package exports `nodServerRequirements()`, a serializable inventory of the
 [pinned Nod stack](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/compose.yaml)
 reviewed on 2026-12-14. It lists the upstream dependencies, probes, image
 sources, networks and named volume mounts. The first target is a Linux amd64
