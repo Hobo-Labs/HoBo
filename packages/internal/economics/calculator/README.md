@@ -661,3 +661,11 @@ exact because each scenario uses at least one basis point of the total
 mass and all scenarios share an array-sized clock. This relies on standard
 JSON serialization of a safe positive integer or zero followed by a string
 or null, and on ordinary Map key equality.
+
+Separable.smt2 uses the emitted interpreter step and commercial cost
+comparison to check the independent single-scenario shortcut. It verifies
+the offset between an isolated frame and the same postings in the live
+ledger. Both charge and refund flows preserve that offset. A minimum
+frame cost preserves the cumulative cash and checkpoint exposure bounds
+against any rival. The checker compares the posting references read by
+the journal with the fields required to be external by the shortcut.
