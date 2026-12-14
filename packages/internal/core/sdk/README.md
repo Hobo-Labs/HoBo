@@ -239,7 +239,7 @@ credentials, signed URLs or provider error text, in the observation.
    and digest with the owner. For a read-only requester the planned executor
    is the owner. Forward the returned approval object unchanged to the owner.
    The owner sends `{intent:"approve",approval}` in their own session. Sending
-   a digest alone grants nothing. The owner may cancel before execution.
+   a digest alone grants nothing. Approval and execution both require the exact active grant that named this executor. The owner may cancel before execution.
 4. The named executor sends `{intent:"execute",operationId}`. Use
    `{intent:"inspect",operationId}` for the audit sequence and result.
    A durable claim precedes dispatch. A concurrent delivery can observe
@@ -253,7 +253,7 @@ function and an independent postcondition. A driver must pin the resource
 and revision, enforce the budget and expiry at the provider, and use the
 operation ID as the idempotency key. The service checks the bound at
 proposal, approval and execution. After an attempt the host must take a
-new probe. Recovery requires a new healthy fact and a satisfied postcondition.
+new probe. Recovery requires a distinct healthy fact measured between dispatch and verification, inclusive, and a satisfied postcondition.
 For cleanup the probe must establish the health of the retained deployment
 or environment and the driver must verify removal of the target. Keep
 irreversible operations disabled when their safety conditions cannot be
@@ -283,8 +283,8 @@ The model covers two delivering clients and one viewer on a single
 operation. It explores acceptance, cancellation, revocation, re-invitation,
 stale facts, claim races and both health outcomes. An operation can remain
 started after a crash. There is no liveness assumption about a provider.
-The authorization instant is the successful claim. Setting
+The claim checks the exact executor grant and the service checks it again before dispatch. Setting `VerifyExecutor = FALSE` must violate `LiveExecutor`. Setting
 `CompareSequence = FALSE` must violate current approval. Adding
 `INVARIANT NoRecovery` must produce a witness for the recovery path.
 The Z3 claim check separately requires a witness after removing the age
-bound on the observation.
+bound on the observation. It also proves the recovery window on integer timestamps using the production predicate, with a negative control that permits probes acquired before dispatch.
