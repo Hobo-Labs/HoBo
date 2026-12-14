@@ -33,6 +33,8 @@ export const PROVIDER_TEMP_IDS = Object.freeze([
 
 export type ProviderTempId = (typeof PROVIDER_TEMP_IDS)[number];
 
+export const PROVIDER_TEMP_API_HEADER = "x-hobo-temporary-api";
+
 export const PROVIDER_TEMP_API_VERSION = "hobo-temp-v2" as const;
 
 export const PROVIDER_TEMP_API_MISSING =
@@ -163,11 +165,12 @@ export async function provisionProviderTempStation(input: {
 	if (
 		!isJsonString(body.claimUrl) ||
 		!isJsonString(body.stationUrl) ||
-		!isJsonString(body.stationId) ||
+		body.stationId !== input.stationId ||
+		(body.providerId !== undefined && body.providerId !== input.providerId) ||
 		!isJsonString(body.expiresAt)
 	) {
 		throw new Error(
-			`${input.providerId} temp broker missing stationUrl/claimUrl`,
+			"Missing or mismatched station details. Deploy this station again.",
 		);
 	}
 	const provisioned: ProviderTempProvision = {

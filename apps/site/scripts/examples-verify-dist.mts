@@ -226,6 +226,25 @@ if (STRIPPED) {
 		const page = await browser.newPage();
 		page.setDefaultTimeout(180_000);
 		const pageErrors: string[] = [];
+		const unexpectedRequests: string[] = [];
+		await page.route("**/*", async (route) => {
+			const request = route.request();
+			const url = new URL(request.url());
+			if (
+				url.pathname.includes("/api/") ||
+				(url.origin !== origin &&
+					["fetch", "xhr"].includes(request.resourceType()))
+			) {
+				unexpectedRequests.push(url.pathname);
+				await route.abort();
+				return;
+			}
+			await route.continue();
+		});
+		page.on("response", (response) => {
+			if (response.status() === 404)
+				unexpectedRequests.push(new URL(response.url()).pathname);
+		});
 		page.on("pageerror", (error) => pageErrors.push(error.message));
 		await page.goto(`${origin}/HoBo/examples/`, { waitUntil: "networkidle" });
 
@@ -236,6 +255,12 @@ if (STRIPPED) {
 			() =>
 				!document.querySelector<HTMLButtonElement>("[data-deploy-stations]")
 					?.disabled,
+		);
+		const selected = page.locator("[data-yard-select] option:checked");
+		check(
+			"pool: Local only starts with Browser WASM alone",
+			(await selected.count()) === 1 &&
+				(await selected.first().getAttribute("value")) === "browser-wasm",
 		);
 		await deployStations.click();
 		await page.waitForFunction(() => {
@@ -256,6 +281,25 @@ if (STRIPPED) {
 				terminal.includes("local station ready"),
 		);
 
+		const appChoice = page.locator("[data-app-select]");
+		const terms = page.locator("[data-terms-fold]");
+		for (const app of ["todo-api", "hello-world"]) {
+			await appChoice.selectOption(app);
+			const disclosure = (await terms.textContent()) ?? "";
+			check(
+				`ship: ${app} discloses local browser terms`,
+				(await terms.isVisible()) &&
+					(await page.locator("[data-pool-claim-url]").isHidden()) &&
+					(await page.locator("[data-pool-claim-note]").isHidden()) &&
+					(await page.locator("[data-claim-codes]").isHidden()) &&
+					disclosure.includes("Browser WASM") &&
+					disclosure.includes("0 claim actions") &&
+					disclosure.includes("no sponsor") &&
+					disclosure.includes("Current preview") &&
+					!/Prisma|Vercel|deadline|48h/iu.test(disclosure),
+			);
+		}
+
 		const deployApps = page.locator("[data-deploy-apps]");
 		await page.waitForFunction(
 			() =>
@@ -274,6 +318,11 @@ if (STRIPPED) {
 			"ship: hello-world WIT component live on the static artifact",
 			shipState === "live",
 			shipTerminal.split("\n").slice(-3).join(" · "),
+		);
+		check(
+			"pool and ship: no provider requests, bridge probes or 404s",
+			unexpectedRequests.length === 0,
+			unexpectedRequests.join(", "),
 		);
 		check(
 			"page: no uncaught errors",

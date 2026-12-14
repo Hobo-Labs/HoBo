@@ -109,7 +109,9 @@ async function runScenario(page: Page, browser: Browser) {
 	log(
 		"Scenario: select Cloudflare yard → Pool Code is provider-import station authoring",
 	);
+	await page.selectOption("[data-demo-policy]", "cost-first-multi");
 	await page.locator("[data-yard-trigger]").click();
+	await page.locator("[data-yard-none]").click();
 	const cloudflare = page.locator('[data-yard-option="cloudflare"]');
 	if ((await cloudflare.getAttribute("aria-pressed")) !== "true") {
 		await cloudflare.click();

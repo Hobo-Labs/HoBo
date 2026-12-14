@@ -10,18 +10,28 @@ a new release.
 Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation. The `/examples/`
 ship console uses a TypeScript client and
 build-generated browser Component Model assets. The console is a three-board
-strip: **Pool** (dropdown multi-select yards — Local merges Browser WASM +
-Webernetes; All/None; Code shows the imported Yard modules in `defineStation` for the
-station provision plan), **Ship** (app Bindle
+strip: **Pool** (choose yards, inspect their imported modules in `defineStation`
+and deploy the selected stations), **Ship** (app Bindle
 source), **Live** (Preview ↔ Logs + claim URLs when anonymous deploys issue
-them — no Claim CTA). Temporary/agent station stamps (zero permanent API tokens) under `astro
-dev` / preview: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
+them).
+
+**Local only** selects Browser WASM alone. It loads the site's WIT runtime directly.
+Switching back to Local only or reloading excludes previous provider stations,
+including saved browser records with external endpoints or claim URLs. To add a
+second yard, choose Cost-first multi or Active-passive and select it explicitly.
+The preset keeps its replica limit even when you select All.
+
+Temporary/agent station stamps (zero permanent API tokens) under `astro
+dev`: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
 → same-origin `/api/anon/host/*`. Replay mocks:
 `HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
-if Deploy returns HTML. Static GitHub Pages has no temp brokers.
+if Deploy returns HTML. The Astro dev middleware adds the
+`x-hobo-temporary-api` version header to the example catalog. Static preview and Pages omit it. Without that
+header, the picker excludes same-origin temporary APIs, even on a static
+localhost server. An explicit station broker can still provide Cloudflare.
 Vercel is not an Examples yard: it has no anonymous temporary deployment API,
 and the Examples never fall back to an authenticated CLI login. Provider requests
 keep permanent credentials out of each child or API call without deleting the
@@ -30,6 +40,22 @@ Railway is not an OOB yard. Matching-honest native ports live in
 `src/lib/examples/target-capability-packs.ts`. Multi-host selections show
 policy placement intent; they do not claim browser-side failover or state
 mirroring.
+
+The Examples console derives ownership terms from the app’s selected station
+plan. Each target must match the app’s Yard, provider and deployed station.
+Browser WASM runs for the current preview with no sponsor or claim. For
+temporary stations, each issued claim has its own expiry. Missing or expired
+terms require fresh stations. Matching a catalog recipe by resource kind
+alone cannot establish ownership or cost. The site’s TypeScript projection
+and Vitest cases use the existing station records without changing the
+Protobuf, CUE or broker contracts.
+
+Select a deployed station in Pool to open its current claim, even when
+the app runs on a different station. The Live link follows the active
+preview. Each new temporary provisioning request has a distinct station ID.
+Late responses for another request or destination are rejected. Claim URLs
+stay out of the terminal. Save a temporary claim link before switching hosts
+or reloading. Expiry disables deployment until the owner refreshes the pool.
 
 Site parsers and scripts share `src/lib/json-inspect.ts` for JSON I/O boundaries
 so anti-slop oxlint (`pnpm exec oxlint --deny-warnings site`) stays green:
@@ -311,7 +337,8 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
-  (catalog → pool → ship → live WIT invoke). `site:deploy` runs it before
+  (catalog → pool → ship → live WIT invoke). It rejects any broker or provider
+  request or HTTP 404 in the local flow. `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
@@ -319,6 +346,8 @@ Notes:
   them through their built `dist/`.
 - To provision webernetes/lakebed stations for the Pool, start the optional
   local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`.
+  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. Choose a multi-host preset and
+  explicitly select Webernetes or Lakebed. Deployment checks the configured
+  bridge directly. If that station fails, the browser station remains usable.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
