@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildWorkspace, readWorkspace } from "../dev/build-workspace.mts";
 
-import { changedFiles, loadLanes, unrelatedCliInputs } from "./ci-lanes.mts";
+import {
+	changedFiles,
+	loadLanes,
+	onlyProviderTests,
+	unrelatedCliInputs,
+} from "./ci-lanes.mts";
 import { workspaceInstallDirs } from "./verification-install-scope.mts";
 
 export function pricingPushRequired(
@@ -13,7 +18,12 @@ export function pricingPushRequired(
 	readBefore: (file: string) => string,
 ) {
 	const lane = loadLanes().find((l) => l.id === "pricing-gate");
-	return !changed || !lane || !unrelatedCliInputs(lane, changed, readBefore);
+	return (
+		!changed ||
+		!lane ||
+		(!onlyProviderTests(changed) &&
+			!unrelatedCliInputs(lane, changed, readBefore))
+	);
 }
 
 type Task = {

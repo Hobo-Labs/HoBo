@@ -44,7 +44,12 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	const pricingPair = ["pricing-gate:0/2", "pricing-gate:1/2"].every((id) =>
 		planned.includes(id),
 	);
-	if (!broad && !pricingPair) return [];
+	const focusedAws =
+		!broad &&
+		!pricingPair &&
+		workspace.length === 1 &&
+		planned.includes("aws-emulator");
+	if (!broad && !pricingPair && !focusedAws) return [];
 	const groups: string[][] = [];
 	if (broad) {
 		const count = workspace.length;
@@ -97,7 +102,12 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		if (selected.length) groups.push(selected);
 	}
 	const single = groups[0];
+	if (focusedAws && single && remaining.has("data-live")) {
+		for (const id of ["pr-affected", "pr-offpath", "release-integration:0/1"])
+			if (remaining.delete(id)) single.push(id);
+	}
 	if (
+		!focusedAws &&
 		single?.length === 1 &&
 		single[0] === "workspace-tests:0/1" &&
 		!remaining.has("data-live")
@@ -109,7 +119,7 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		groups.flat().sort().join(",") !== [...planned].sort().join(",")
 	)
 		throw new Error("Invalid lane partition");
-	if (workspace.length === 0 || workspace.length === 6) {
+	if (focusedAws || workspace.length === 0 || workspace.length === 6) {
 		const { local, distributed } = distributionCost(planned, groups);
 		if (distributed + 20 > local) return [];
 	}
