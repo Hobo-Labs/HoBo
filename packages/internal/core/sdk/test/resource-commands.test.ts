@@ -357,3 +357,88 @@ it("requires explicit intent even for a structurally complete owner approval or 
 		await f.close();
 	}
 });
+
+it.each(["revoked", "expired"])(
+	"refuses an owner approval when the proposed executor's exact grant is %s",
+	async (reason) => {
+		const f = await fixture();
+		try {
+			const invite = { ...invitation, expiresAtMs: 1000 };
+			const p = await f.owner({ intent: "preview", invitation: invite });
+			if (!("grantId" in p)) throw Error("missing invitation");
+			const { grantId } = p;
+			await f.owner({ intent: "invite", invitation: invite, grantId });
+			await f.bot({ intent: "accept", grantId });
+			const proposal = await f.bot({ intent: "propose", request });
+			if (!("approval" in proposal)) throw Error("missing proposal");
+			if (reason === "revoked") await f.owner({ intent: "revoke", grantId });
+			else f.setTime(invite.expiresAtMs);
+			expect(
+				await f.owner({ intent: "approve", approval: proposal.approval }),
+			).toMatchObject({ status: "denied" });
+			expect(
+				await f.owner({ intent: "inspect", operationId: proposal.operationId }),
+			).toMatchObject({ status: "denied" });
+			expect(f.calls()).toBe(0);
+		} finally {
+			await f.close();
+		}
+	},
+);
+
+it("rejects an otherwise healthy observation captured before dispatch", async () => {
+	const f = await fixture();
+	try {
+		const proposal = await f.owner({ intent: "propose", request });
+		if (!("approval" in proposal)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: proposal.approval });
+		const stale = resourceCommands({
+			...f.host,
+			observe: async () =>
+				f.calls() === 0
+					? sample
+					: {
+							...sample,
+							condition: "healthy",
+							evidenceRef: "other",
+							observedAtMs: 199,
+						},
+		});
+		expect(
+			await stale({ intent: "execute", operationId: proposal.operationId }),
+		).toMatchObject({ status: "failed" });
+		expect(f.calls()).toBe(1);
+	} finally {
+		await f.close();
+	}
+});
+
+it("checks revocation during observation and refuses diagnosis at the freshness boundary", async () => {
+	const f = await fixture();
+	try {
+		const p = await f.owner({ intent: "preview", invitation });
+		if (!("grantId" in p)) throw Error("missing invitation");
+		const { grantId } = p;
+		await f.owner({ intent: "invite", invitation, grantId });
+		await f.bot({ intent: "accept", grantId });
+		const reader = resourceCommands({
+			...f.host,
+			actor: worker,
+			observe: async () => {
+				await f.owner({ intent: "revoke", grantId });
+				return sample;
+			},
+		});
+		expect(await reader({ intent: "diagnose" })).toEqual({
+			status: "denied",
+			reason: "resource_access",
+		});
+		f.setTime(sample.observedAtMs + 300000);
+		expect(await f.owner({ intent: "diagnose" })).toEqual({
+			status: "refused",
+			reason: "stale",
+		});
+	} finally {
+		await f.close();
+	}
+});
