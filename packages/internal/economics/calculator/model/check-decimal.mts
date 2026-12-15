@@ -187,3 +187,22 @@ for (const [from, to] of [
 	["(+ 48 (digitAt", "(+ 49 (digitAt"],
 ] as const)
 	strictEqual(check(textProof.replace(from, to)).split("\n")[1], "sat", from);
+const transfer = read("DecimalReadback.smt2");
+const boundary = transfer.indexOf("(declare-const prefix");
+ok(boundary > 0);
+export const decimalExit = transfer.slice(0, boundary);
+const readback = decimalTextContext + transfer;
+strictEqual(check(readback), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= scaleRead places)", "(= scaleRead 0)"],
+	["(* 10 consumed)", "consumed"],
+	["(printed (offset position))", "(printed position)"],
+	["(ite (= (printed 0) 45) minus plus)", "plus"],
+	["(=> (<= position zeros) (= prefix 0))", "true"],
+	["canonical (>= prefix 0)", "(>= prefix 0)"],
+	["(=> last (= afterRaw magnitude))", "true"],
+] as const)
+	strictEqual(check(readback.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Every canonical signed decimal survives padding, printing and parsing",
+);
