@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { pricingTerms } from "./compiler.mts";
 import { quoteFactors } from "./expansion.mts";
+import { solverContext } from "./frontier.mts";
 import { read } from "./syntax.mts";
 
 const { declarations, terms } = pricingTerms();
@@ -74,4 +75,95 @@ strictEqual(run(counting), "sat\nunsat\nunsat\nsat\nunsat");
 strictEqual(
 	run(counting.replace("(and absent (not here))", "absent")),
 	"sat\nunsat\nunsat\nsat\nsat",
+);
+const foldTerms = [
+	["bitSelection", term("select")],
+	["nextLoad", term("load", ["load", "occupied"], ["chosen", "bitSelection"])],
+	["finalHop", term("hop", ["load", "nextLoad"])],
+	[
+		"elapsed",
+		term(
+			"latency",
+			["chosen", "bitSelection"],
+			["pathDelay", "(+ pathDelay finalHop)"],
+		),
+	],
+	[
+		"nextDelay",
+		term("maximum", ["delay", "previousLatency"], ["latency", "elapsed"]),
+	],
+	[
+		"variable",
+		`(+ previousVariable ${term("charge", ["load", "nextLoad"])} ${term("move")})`,
+	],
+	["rental", term("fixed")],
+	["nextBill", term("scenario", ["cash", "variable"])],
+	["nextExpected", `(+ incurred ${term("expected", ["cash", "variable"])})`],
+	["nextPeak", term("peak", ["peak", "duration"], ["delay", "nextDelay"])],
+	["nextRisk", `(+ dropped ${term("risk")})`],
+	[
+		"nextPassed",
+		`(* passed (bit demandValid) ${[
+			term("admission", ["chosen", "bitSelection"]),
+			term("recover", ["chosen", "bitSelection"]),
+			term("capacity", ["load", "nextLoad"]),
+			term("deadline", ["latency", "elapsed"]),
+			term("budget", ["bill", "nextBill"]),
+		].join(" ")})`,
+	],
+	["validBit", `(* nextPassed ${term("availability", ["risk", "nextRisk"])})`],
+] as const;
+const network = `${declarations}\n${read("NetworkFold.smt2").replace("; operations", foldTerms.map(([name, body]) => `(define-fun ${name} () Int ${body})`).join("\n"))}`;
+strictEqual(run(network), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(bill nextBill)", "(bill variable)"],
+	["(risk nextRisk)", "(risk dropped)"],
+	["(delay nextDelay)", "(delay previousLatency)"],
+	["(load nextLoad)", "(load priorLoad)"],
+	["(pathDelay (+ pathDelay finalHop))", "(pathDelay pathDelay)"],
+	["(chosen bitSelection)", "(chosen served)"],
+	["(+ incurred", "(+ earlierExpected"],
+] as const)
+	strictEqual(run(network.replaceAll(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Network load, feasibility and all objective registers compose across scenario prefixes",
+);
+function rowLaw(
+	validity: string,
+	score: string[],
+	ref: string,
+	expected: string[],
+) {
+	strictEqual(score.length, 3);
+	strictEqual(expected.length, 3);
+	return `(and (= ${validity} ${ref}) ${score.map((component, i) => `(= ${component} ${expected[i]})`).join(" ")})`;
+}
+const law = rowLaw(
+	"(distinct validBit 0)",
+	["nextExpected", "nextPeak", "nextRisk"],
+	"referenceValid",
+	["referenceCost", "referencePeak", "referenceRisk"],
+);
+const prelude = network.slice(0, network.indexOf("(check-sat)"));
+strictEqual(run(`${prelude}(assert (not ${law}))(check-sat)`), "unsat");
+const instance = (id: string, name: string) =>
+	`(assert ${rowLaw(
+		`(select valid ${id})`,
+		["cash", "delay", "risk"].map((key) => `(${key} (select scores ${id}))`),
+		`${name}Valid`,
+		["Cost", "Peak", "Risk"].map((key) => name + key),
+	)})`;
+const bindings = `${instance("bestRank", "selected")}\n${instance("rank", "rival")}`;
+function ranking(rows: string) {
+	return solverContext + read("NetworkResult.smt2").replace("; rows", rows);
+}
+strictEqual(run(ranking(bindings)), "sat\nunsat\nsat\nsat\nsat");
+for (const name of ["selected", "rival"])
+	for (const field of ["Valid", "Cost", "Peak", "Risk"]) {
+		const id = name + field;
+		const altered = `(declare-const free ${field === "Valid" ? "Bool" : "Int"})${bindings.replace(id, "free")}`;
+		strictEqual(run(ranking(altered)).split("\n")[1], "sat", id);
+	}
+console.log(
+	"Network feasibility and reference objectives transfer through the checked solver invariant",
 );

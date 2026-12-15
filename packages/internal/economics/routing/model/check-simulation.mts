@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type ts from "typescript";
+import { pricingTerms } from "./compiler.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
@@ -113,7 +114,7 @@ import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
 export function project(model, choices) {
     const read = evaluate(model.p.code, choices);
-    const scaled = (key) => formatDecimal({ coefficient: read(key), scale: 4 })
+    const scaled = (key) => formatDecimal({ coefficient: read(key), scale: $scale })
         .replace(/0+$/, "")
         .replace(/\\.$/, "");
     return {
@@ -146,6 +147,9 @@ for (const [index, part] of projection.statements.entries()) {
 	ok(statement);
 	bind(part, statement, holes);
 }
+const exponent = holes.get("$scale")?.getText();
+ok(exponent && /^[0-9]$/.test(exponent));
+holes.delete("$scale");
 const values = new Map(
 	Object.entries({
 		"mass >= rank": "(>= mass rank)",
@@ -195,4 +199,41 @@ for (const { actual, mutant } of definitions)
 	strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
 console.log(
 	"Simulation dwell, percentile crossing and plan projection obligations passed",
+);
+const { terms } = pricingTerms();
+function compile(key: string) {
+	const expression = terms.get(key);
+	ok(expression);
+	return expression;
+}
+function project(key: string) {
+	const expression = holes.get(`$${key}`);
+	ok(expression);
+	const term = values.get(expression.getText());
+	ok(term);
+	return term;
+}
+const outputs = `
+(define-fun chosen () Int ${compile("select")})
+(define-fun recoveryOk () Int ${compile("recover")})
+(define-fun outage () Int ${compile("risk")})
+(define-fun availabilityOk () Int ${compile("availability")})
+(define-fun displayedRisk () Int ${project("risk")})
+(define-fun displayedRecovery () Int ${project("recovery")})
+(define-fun includeRoute () Bool ${project("selected")})
+(define-fun includeEvent () Bool ${project("served")})`;
+const plan = read("PlanProjection.smt2")
+	.replace("@scale", String(10 ** Number(exponent)))
+	.replace("; projection", outputs);
+strictEqual(run(plan), "sat\nunsat\nsat\nsat");
+for (const [term, mutation] of [
+	["scale () Int 10000", "scale () Int 1000"],
+	["(= recoveryOk 1)", "true"],
+	["(= selected chosen)", "true"],
+	["(div amount factor)", "amount"],
+	["(<= priorRisk priorMass)", "true"],
+] as const)
+	strictEqual(run(plan.replace(term, mutation)).split("\n")[1], "sat", term);
+console.log(
+	"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
 );
