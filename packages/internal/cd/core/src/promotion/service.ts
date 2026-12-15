@@ -822,7 +822,7 @@ export function createPromotionService(
 		};
 		if (
 			!freight ||
-			!(await d.freight.isUsable(asFreight(view.request.freightId)))
+			(await d.freight.isUsable(asFreight(view.request.freightId))) !== true
 		)
 			return fail([
 				reason(
@@ -1612,7 +1612,10 @@ export function createPromotionService(
 			};
 		}
 		const freight = await d.freight.get(asFreight(target.freightId));
-		if (!freight || !(await d.freight.isUsable(asFreight(target.freightId))))
+		if (
+			!freight ||
+			(await d.freight.isUsable(asFreight(target.freightId))) !== true
+		)
 			return {
 				ok: false,
 				reasons: [
@@ -1919,7 +1922,7 @@ export function createPromotionService(
 			},
 			ctx,
 		);
-		if (!authz.ok) {
+		if (authz.ok !== true) {
 			metric(PROMOTION_METRIC.refused, ctx.now(), {
 				reason: PROMOTION_REASON.unauthorized,
 			});
@@ -1932,11 +1935,11 @@ export function createPromotionService(
 						"Request the promote grant from the Station's policy pack owner.",
 						input.freightId,
 					),
-					...authz.reasons,
+					...(authz.ok === false ? authz.reasons : []),
 				],
 			};
 		}
-		if (!(await d.freight.isUsable(input.freightId)))
+		if ((await d.freight.isUsable(input.freightId)) !== true)
 			return refusal(
 				PROMOTION_REASON.freightUnusable,
 				`Freight ${input.freightId} is yanked or retired`,
@@ -1970,7 +1973,8 @@ export function createPromotionService(
 			}
 		}
 		const node = lineaged.value;
-		const proposal = input.proposal === true || authz.value.proposalOnly;
+		const proposal =
+			input.proposal === true || authz.value.proposalOnly !== false;
 		const promotion = create(PromotionRecordSchema, {
 			schemaVersion: PROMOTION_SCHEMA,
 			promotionId,
@@ -2122,8 +2126,8 @@ export function createPromotionService(
 				},
 				ctx,
 			);
-			if (!authz.ok) return authz;
-			if (authz.value.proposalOnly)
+			if (authz.ok === false) return authz;
+			if (authz.ok !== true || authz.value.proposalOnly !== false)
 				return {
 					ok: false,
 					reasons: [
@@ -2447,8 +2451,8 @@ export function createPromotionService(
 				{ promotionId },
 				ctx,
 			);
-			if (!authz.ok) return authz;
-			if (authz.value.proposalOnly)
+			if (authz.ok === false) return authz;
+			if (authz.ok !== true || authz.value.proposalOnly !== false)
 				return {
 					ok: false,
 					reasons: [
@@ -2657,7 +2661,7 @@ export function createPromotionService(
 						},
 						ctx,
 					);
-					if (!grant.ok || grant.value.proposalOnly) continue;
+					if (grant.ok !== true || grant.value.proposalOnly !== false) continue;
 				} else if (
 					(msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now()
 				)

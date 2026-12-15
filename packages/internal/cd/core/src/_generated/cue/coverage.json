@@ -1,6 +1,6 @@
 {
-  "supported": 172,
-  "total": 233,
+  "supported": 175,
+  "total": 236,
   "definitions": [
     {
       "name": "Digest",
@@ -1853,6 +1853,24 @@
       "name": "ReleasePolicy",
       "file": "review.cue",
       "line": 32,
+      "supported": true
+    },
+    {
+      "name": "PreviewHead",
+      "file": "review.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "PreviewObservation",
+      "file": "review.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "ReleaseObservation",
+      "file": "review.cue",
+      "line": 56,
       "supported": true
     },
     {

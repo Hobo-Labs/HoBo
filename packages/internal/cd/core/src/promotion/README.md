@@ -321,6 +321,14 @@ Its environment is the first DNS label of the assigned hostname. Use only
 synthetic data and credentials scoped to the assigned namespaces. The planner
 rejects inheritance for these Camps. `publishIfCurrent` must atomically check
 the live trusted head, lease, readiness and expiry and switch the route.
+A replacement requires both explicit publication and independent observation
+of a ready, published route before expiry. An inconsistent observation returns
+`publication-unconfirmed`. Retry reconciliation with the same pull number.
+The previous route remains allocated while the new publication is unconfirmed.
+Malformed head or observation records fail parsing. Send JSON booleans for
+trust and publication and a nonnegative safe integer for residual micros.
+Only a positive authorization decision with proposal mode explicitly off can
+control previews, and Freight attestation must return the boolean `true`.
 `release` must return draining while any owned resources remain, even when a
 route has already disappeared. The sweep retries expired residuals after a
 restart. Reconcile a closed PR again if cleanup is outstanding.
@@ -350,7 +358,7 @@ rollback requires operator attention.
 
 ## Verification boundaries
 
-`review.proto` and `review.cue` own reservation and policy shapes. The
+`review.proto` and `review.cue` own reservations, policies and provider observations. The
 generated TypeScript parsers reject malformed input before admission. The
 promotion tests exercise journal replay, controller retries, isolation,
 expiry, compensation and drift through the actual saga and synthetic ports.
@@ -363,13 +371,17 @@ route per owner and restoration to the prior route. It assumes atomic host
 publication and timely provider operations. It cannot attest external routing,
 provider billing or concurrent changes outside the controller.
 
-Run `z3 proofs/Portfolio.smt2` from the package root. The four unsatisfiable
+Run `z3 proofs/Portfolio.smt2` from the package root. The five unsatisfiable
 counterexamples cover admission within a limit, a stale reservation after
-another writer advances the sequence, credit only after confirmed release
-and the allocation of time between measurement and restoration. Use a wait
-budget of at least two milliseconds and representable timestamps. The last
-proof assumes bounded observation and rollback operations. It cannot promise
-that a particular deployment will meet either time limit.
+another writer advances the sequence, credit only after confirmed release,
+the allocation of time between measurement and restoration, and withholding
+the prior route's budget until both publication and teardown are confirmed
+during replacement. Only integer one represents affirmative publication
+evidence in the model. The final satisfiable query witnesses admission using
+reclaimed capacity. Use a wait budget of at least two milliseconds and
+representable timestamps. The time proof assumes bounded observation and
+rollback operations. It cannot promise that a deployment will meet either
+time limit.
 
 The provider must return `draining` until it has reclaimed all owned resources
 and permanently fenced every pending `bindSynthetic` for that Camp. Before

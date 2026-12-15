@@ -201,3 +201,88 @@ it("compensates a late synthetic binding after expiry has fenced the reservation
 	expect(s.live.size).toBe(0);
 	expect(result.previews).toHaveLength(0);
 });
+
+it("requires an explicit grant and verified Freight before reserving a preview", async () => {
+	for (const grant of [
+		{ ok: "false", value: { proposalOnly: false, decisionId: "bad" } },
+		{ ok: true, value: { decisionId: "bad" } },
+	]) {
+		const s = station();
+		Object.defineProperty(s.h.authorizer, "authorize", {
+			value: async () => grant,
+		});
+		await expect(s.push(1, "a")).rejects.toThrow("Preview control refused");
+		expect(s.live.size).toBe(0);
+	}
+	const s = station();
+	Object.defineProperty(s.h.freight, "isUsable", {
+		value: async () => "false",
+	});
+	expect((await s.push(1, "a")).reason).toBe("unverified-freight");
+	expect(s.live.size).toBe(0);
+});
+
+it("rejects malformed head or publication evidence before it can retire a preview", async () => {
+	const s = station();
+	const first = await s.push(1, "a");
+	const original = s.provider.head;
+	Object.defineProperty(s.provider, "head", {
+		value: async () => ({
+			state: "open",
+			commit: "b".repeat(40),
+			trusted: "false",
+		}),
+	});
+	await expect(s.push(1, "b")).rejects.toThrow();
+	s.provider.head = original;
+	Object.defineProperty(s.provider, "observe", {
+		value: async () => ({
+			state: "ready",
+			published: "false",
+			residualMicros: 0,
+		}),
+	});
+	await expect(s.push(1, "b")).rejects.toThrow();
+	expect([...s.links]).toEqual([first.previews[0]?.campId]);
+	expect(s.live.size).toBe(1);
+});
+
+it("reclaims an expired publication without retiring the working route", async () => {
+	const s = station();
+	const first = await s.push(1, "a");
+	s.policy.ttlMs = HOUR / 2;
+	const publish = s.provider.publishIfCurrent;
+	s.provider.publishIfCurrent = async (allocation) => {
+		const result = await publish(allocation);
+		s.h.clock.advance(HOUR / 2);
+		return result;
+	};
+	const expired = await s.push(1, "b");
+	expect(expired.reason).toBe("expired");
+	expect([...s.links]).toEqual([first.previews[0]?.campId]);
+	expect(s.live.size).toBe(1);
+});
+
+it("waits for observable publication before retiring the working predecessor", async () => {
+	const s = station();
+	const first = await s.push(1, "a");
+	const publish = s.provider.publishIfCurrent;
+	Object.defineProperty(s.provider, "publishIfCurrent", {
+		value: async () => "false",
+	});
+	expect((await s.push(1, "b")).reason).toBe("superseded");
+	s.provider.publishIfCurrent = async () => true;
+	const refused = await s.submit({ pull: 1 });
+	expect(refused.reason).toBe("publication-unconfirmed");
+	expect(refused.released).toEqual([]);
+	expect([...s.links]).toEqual([first.previews[0]?.campId]);
+	expect(refused.previews.map((row) => row.url)).toEqual([
+		first.previews[0]?.url,
+		null,
+	]);
+	s.provider.publishIfCurrent = publish;
+	const recovered = await s.submit({ pull: 1 });
+	expect(recovered.reason).toBe("ready");
+	expect(recovered.released).toEqual([first.previews[0]?.campId]);
+	expect(recovered.previews[0]?.commit).toBe("b".repeat(40));
+});

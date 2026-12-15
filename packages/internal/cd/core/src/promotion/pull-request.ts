@@ -1,10 +1,14 @@
 import { PromotionState } from "../_generated/cd_pb.js";
 import {
+	parsePreviewHead,
+	parsePreviewObservation,
 	parsePreviewPolicy,
 	parsePreviewReservation,
 } from "../_generated/cue/review/parse.js";
 import type {
 	PreviewPolicy as Policy,
+	PreviewHead,
+	PreviewObservation,
 	PreviewReservation,
 } from "../_generated/cue/review/types.js";
 import type {
@@ -31,16 +35,8 @@ export type PreviewAllocation = Readonly<
 		sourceCampId: CampId;
 	}
 >;
-type Head = Readonly<{
-	state: "open" | "closed" | "cancelled";
-	commit: string;
-	trusted: boolean;
-}>;
-type Observation = Readonly<{
-	state: "pending" | "ready" | "failed" | "draining";
-	published: boolean;
-	residualMicros: number;
-}>;
+type Head = Readonly<PreviewHead>;
+type Observation = Readonly<PreviewObservation>;
 export interface PreviewHost {
 	head(owner: Owner): Promise<Head>;
 	inventory(owner: Owner): Promise<readonly PreviewAllocation[]>;
@@ -128,7 +124,7 @@ export async function reconcilePullRequest(
 		{ ...owner, intent: "preview" },
 		ctx,
 	);
-	if (!grant.ok || grant.value.proposalOnly)
+	if (grant.ok !== true || grant.value.proposalOnly !== false)
 		throw new Error("Preview control refused");
 	const inventory = async () => {
 		const all = await host.inventory(owner);
@@ -136,6 +132,8 @@ export async function reconcilePullRequest(
 			throw new Error("Preview ownership mismatch");
 		return all;
 	};
+	const observe = async (a: PreviewAllocation) =>
+		parsePreviewObservation(await host.observe(a));
 	const cleanup: CampId[] = [];
 	const draining = new Set<CampId>();
 	const stop = async (a: PreviewAllocation) => {
@@ -148,7 +146,7 @@ export async function reconcilePullRequest(
 	const status = async (reason: string) => {
 		const rows = [];
 		for (const a of await inventory()) {
-			const seen = await host.observe(a);
+			const seen = await observe(a);
 			const promotion = await promotions.get(
 				previewPromotionIdFor(tenant, keyOf(a)),
 			);
@@ -175,9 +173,9 @@ export async function reconcilePullRequest(
 		}
 		return { reason, released: cleanup, previews: rows };
 	};
-	const head = await host.head(owner);
+	const head = parsePreviewHead(await host.head(owner));
 	for (const a of await inventory()) {
-		const seen = await host.observe(a);
+		const seen = await observe(a);
 		if (
 			head.state !== "open" ||
 			!head.trusted ||
@@ -218,7 +216,7 @@ export async function reconcilePullRequest(
 		source.repository !== repository ||
 		source.ref !== `refs/pull/${owner.pull}/head` ||
 		source.commit !== commit ||
-		!(await d.freight.isUsable(freightId))
+		(await d.freight.isUsable(freightId)) !== true
 	)
 		return status("unverified-freight");
 	const key = keyOf(candidate);
@@ -244,15 +242,15 @@ export async function reconcilePullRequest(
 			{ sourceCampId, freightId, ttlMs, idempotencyKey: key },
 			ctx,
 		);
-		if (!result.ok) {
+		if (result.ok !== true) {
 			await stop(candidate);
 			return status("promotion-refused");
 		}
 	}
 	await promotions.tick(ctx, { promotionId });
 	const promotion = await promotions.get(promotionId);
-	const observed = await host.observe(candidate);
-	const latest = await host.head(owner);
+	const observed = await observe(candidate);
+	const latest = parsePreviewHead(await host.head(owner));
 	if (
 		latest.state !== "open" ||
 		!latest.trusted ||
@@ -262,7 +260,7 @@ export async function reconcilePullRequest(
 		promotion.state >= PromotionState.ROLLED_BACK ||
 		observed.state === "failed" ||
 		observed.state === "draining" ||
-		!(await d.freight.isUsable(freightId))
+		(await d.freight.isUsable(freightId)) !== true
 	) {
 		if (
 			!observed.published ||
@@ -281,10 +279,18 @@ export async function reconcilePullRequest(
 		if (
 			a.campId !== candidate.campId &&
 			a.commit !== commit &&
-			(await host.observe(a)).published
+			(await observe(a)).published
 		)
 			predecessors.push(a);
-	if (!(await host.publishIfCurrent(candidate))) return status("superseded");
+	const granted = await host.publishIfCurrent(candidate);
+	const publication = granted === true ? await observe(candidate) : undefined;
+	if (ctx.now() >= expiresAtMs) {
+		await stop(candidate);
+		return status("expired");
+	}
+	if (!publication) return status("superseded");
+	if (!publication.published || publication.state !== "ready")
+		return status("publication-unconfirmed");
 	for (const a of predecessors) await stop(a);
 	return status("ready");
 }

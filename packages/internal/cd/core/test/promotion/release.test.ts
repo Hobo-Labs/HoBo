@@ -210,3 +210,45 @@ it("rejects a stale rollback base and route evidence from the wrong tenant", asy
 		await reviewArtifactRelease(d, policy, "staging", h.ctx()),
 	).toMatchObject({ reason: "unverified-source" });
 });
+
+it("withholds the review on a mismatched approval or invalid health evidence", async () => {
+	const { d, h, policy } = release();
+	const unbound = {
+		...d,
+		approvals: {
+			...d.approvals,
+			request: async () => ({ requestId: "other" }),
+		},
+	};
+	expect(
+		await reviewArtifactRelease(unbound, policy, "staging", h.ctx()),
+	).toMatchObject({
+		state: "held",
+		reason: "approval-mismatch",
+	});
+	const malformed = {
+		...d,
+		route: async (c: typeof policy.preview) => {
+			const proof = await d.route(c);
+			return proof && { ...proof, consecutive: 4294967296 };
+		},
+	};
+	expect(
+		await reviewArtifactRelease(malformed, policy, "staging", h.ctx()),
+	).toMatchObject({
+		state: "held",
+		reason: "unverified-source",
+	});
+});
+
+it("holds a release when the ledger returns a malformed attestation", async () => {
+	const { d, h, policy } = release();
+	Object.defineProperty(d.freight, "isUsable", { value: async () => "false" });
+	expect(
+		await reviewArtifactRelease(d, policy, "staging", h.ctx()),
+	).toMatchObject({
+		state: "held",
+		reason: "unverified-source",
+	});
+	expect(h.store.events(CD_EVENTS.EnvPromoted)).toHaveLength(0);
+});

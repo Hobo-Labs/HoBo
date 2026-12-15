@@ -124,3 +124,21 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
 - **`promotion-placement-unresolved`** — no recorded placement decision names the
   node's Camps (or a host replaced the promotion factory without the placed
   reader). Decide the placement before promoting through the node.
+
+## Bind reviewed deployments
+
+Configure `adapters.previewHost` to return the host created with
+`createPreviewHost` over the Station journal. Composition passes that same
+host to the promotion sweeper. Forward authenticated pull request events and
+build results to `cd.reconcilePullRequest(policy, change, context)`. Refresh
+on readiness changes and retry outstanding teardown after close. Use the
+returned URL only while the status is ready and the lease is current.
+
+Supply `adapters.releaseHealth` with a route observer and a bounded wait
+function. Request a review with
+`cd.reviewArtifactRelease(policy, "staging", context)`. After approval,
+pass its exact review to `cd.deliverArtifactRelease(review, context)`.
+Repeat for production. Both calls share the Station ledger, resolver,
+approvals, Freight and promotion service. Missing adapters leave their
+operations unavailable. The [promotion guide](../promotion/README.md)
+describes provider guarantees, review conditions and retry semantics.

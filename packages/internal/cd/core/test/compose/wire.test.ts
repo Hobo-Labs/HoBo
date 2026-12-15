@@ -9,12 +9,19 @@ import {
 	defaultRetention,
 	wireContinuousDelivery,
 } from "../../src/compose/wire.js";
-import { CD_DEFAULTS } from "../../src/events.js";
+import { CD_DEFAULTS, CD_EVENTS } from "../../src/events.js";
 import type {
 	CdFactories,
 	ReconcilerId,
 	ReconcilerTransport,
 } from "../../src/ports.js";
+import {
+	createPreviewHost,
+	createPromotionService,
+} from "../../src/promotion/index.js";
+import { digest, resolvedFor } from "../promotion/doubles.js";
+import { harness } from "../promotion/harness.js";
+import { APPROVER, fid, HOUR, TENANT } from "../promotion/store.js";
 import {
 	asCamp,
 	base,
@@ -143,8 +150,131 @@ describe("wireContinuousDelivery", () => {
 		expect(argsOf(calls, "createArtifactVerifier").http).toBe(providerHttp);
 	});
 
+	it("binds the preview sweeper and reviewed releases to the composed Station", async () => {
+		const h = harness();
+		const host = createPreviewHost(
+			h.store,
+			{
+				head: async () => ({
+					state: "open",
+					commit: "a".repeat(40),
+					trusted: true,
+				}),
+				observe: async () => ({
+					state: "pending",
+					published: false,
+					residualMicros: 0,
+				}),
+				publishIfCurrent: async () => false,
+				bindSynthetic: async () => {
+					throw new Error("No built Freight");
+				},
+				release: async () => "released",
+			},
+			h.ctx(),
+		);
+		const initial = input(log, calls);
+		const policy = {
+			preview: asCamp("preview"),
+			staging: asCamp("stage"),
+			production: asCamp("prod"),
+			digest: digest("b"),
+			freightId: fid("f1"),
+			compatibility: "unchanged" as const,
+			waitMs: 5000,
+			minHealthy: 2,
+			maxAgeMs: 4000,
+			deadlineMs: h.clock.now() + HOUR,
+		};
+		h.freight.add("f0", { artifactDigest: digest("a") });
+		h.freight.add("f1", { artifactDigest: policy.digest });
+		h.desired.seed("preview", "f1", resolvedFor("preview", "alpha", "f1"));
+		h.desired.seed("stage", "f0", resolvedFor("stage", "alpha", "f0"));
+		const cd = wireContinuousDelivery({
+			...initial,
+			base: { store: h.store, tenant: TENANT, now: h.clock.now },
+			factories: {
+				...initial.factories,
+				createCdAuthorizer: () => h.authorizer,
+				createFreightLedger: () => h.freight,
+				createDesiredState: () => h.desired,
+				createRolloutOrchestrator: () => h.rollouts,
+				createPipelineController: () => h.pipelines,
+				createCampPolicy: () => h.campPolicy,
+				createVerificationEngine: () => h.verification,
+				createPromotionService: (deps) => {
+					expect(deps).toHaveProperty("previewReservations", host);
+					return createPromotionService(deps);
+				},
+			},
+			adapters: {
+				...initial.adapters,
+				approvals: () => h.approvals,
+				resolver: () => h.resolver,
+				gate: () => h.gate,
+				runbooks: () => h.runbooks,
+				notify: () => h.notify,
+				suites: () => h.suites,
+				previewHost: () => host,
+				releaseHealth: ({ desired }) => ({
+					async route(c) {
+						const set = await desired.current(c);
+						if (!set) return;
+						return {
+							setId: set.setId,
+							digest: set.freightId === "f1" ? policy.digest : digest("a"),
+							observedAtMs: h.clock.now(),
+							healthy: true,
+							consecutive: 2,
+						};
+					},
+					async wait(ms) {
+						h.clock.advance(ms);
+					},
+				}),
+			},
+		});
+		if (
+			!cd.reconcilePullRequest ||
+			!cd.reviewArtifactRelease ||
+			!cd.deliverArtifactRelease
+		)
+			throw new Error("Delivery adapters unavailable");
+		const response = await cd.reconcilePullRequest(
+			{
+				tenant: TENANT,
+				repository: "acme/shop",
+				sourceCampId: asCamp("sandbox"),
+				zone: "preview.hobo.test",
+				ttlMs: HOUR,
+				limitMicros: 200,
+				maximumPerLaunchMicros: 100,
+			},
+			{ pull: 1 },
+			h.ctx(),
+		);
+		expect(response.reason).toBe("awaiting-build");
+		const reviewed = await cd.reviewArtifactRelease(policy, "staging", h.ctx());
+		if (reviewed.state !== "review") throw new Error(reviewed.reason);
+		expect(
+			(
+				await h.approvals.decide(
+					{ requestId: reviewed.requestId, approve: true },
+					h.ctx(APPROVER),
+				)
+			).ok,
+		).toBe(true);
+		expect(
+			await cd.deliverArtifactRelease(reviewed.review, h.ctx()),
+		).toMatchObject({ state: "promoted", routeDigest: policy.digest });
+		expect(h.store.events(CD_EVENTS.EnvPromoted)).toHaveLength(1);
+	});
+
 	it("exposes every ContinuousDelivery member on the facade", () => {
 		const cd = wireContinuousDelivery(input(log, calls));
+		expect(cd.reconcilePullRequest).toBeUndefined();
+		expect(cd.reviewArtifactRelease).toBeUndefined();
+		expect(cd.deliverArtifactRelease).toBeUndefined();
 		for (const key of [
 			"freight",
 			"ingest",

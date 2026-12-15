@@ -7,8 +7,14 @@ import {
 	SetOrigin,
 	type SetRecord,
 } from "../_generated/cd_pb.js";
-import { parseReleasePolicy } from "../_generated/cue/review/parse.js";
-import type { ReleasePolicy as Policy } from "../_generated/cue/review/types.js";
+import {
+	checkReleaseObservation,
+	parseReleasePolicy,
+} from "../_generated/cue/review/parse.js";
+import type {
+	ReleasePolicy as Policy,
+	ReleaseObservation,
+} from "../_generated/cue/review/types.js";
 import { approvalSubject, createApprovalLedger } from "../adapters/approval.js";
 import { CD_STREAMS } from "../events.js";
 import type {
@@ -43,16 +49,7 @@ export type ReleaseDependencies = Readonly<{
 	desired: DesiredStateReader;
 	freight: FreightLedger;
 	resolver: SetResolver;
-	route: (campId: CampId) => Promise<
-		| {
-				setId: string;
-				digest: string;
-				observedAtMs: number;
-				healthy: boolean;
-				consecutive: number;
-		  }
-		| undefined
-	>;
+	route: (campId: CampId) => Promise<Readonly<ReleaseObservation> | undefined>;
 	wait: (ms: number) => Promise<void>;
 }>;
 type Prepared = Readonly<{
@@ -95,19 +92,18 @@ async function verified(
 		!artifact ||
 		artifacts?.length !== 1 ||
 		!/^sha256:[a-f0-9]{64}$/u.test(artifact.digest) ||
-		!(await d.freight.isUsable(id))
+		(await d.freight.isUsable(id)) !== true
 	)
 		return;
-	const seen = await d.route(camp);
+	const observation = checkReleaseObservation(await d.route(camp));
+	if (!observation.ok) return;
+	const seen = observation.value;
 	const now = ctx.now();
 	if (
-		!seen ||
 		seen.setId !== set.setId ||
 		seen.digest !== artifact.digest ||
 		seen.healthy !== true ||
-		!Number.isSafeInteger(seen.consecutive) ||
 		seen.consecutive < p.minHealthy ||
-		!Number.isSafeInteger(seen.observedAtMs) ||
 		seen.observedAtMs > now ||
 		now - seen.observedAtMs > p.maxAgeMs
 	)
@@ -169,7 +165,7 @@ async function evaluate(
 		{ freight, campId: target, intent: "promote", base, sourceCampId: source },
 		ctx,
 	);
-	if (!outcome.ok) return hold("resolution-refused");
+	if (outcome.ok !== true) return hold("resolution-refused");
 	const { delta } = outcome.value;
 	const binding = releasePlanHash(outcome.value);
 	const review = {
@@ -218,7 +214,7 @@ export async function reviewArtifactRelease(
 	const checked = await evaluate(d, p, stage, ctx);
 	if (checked.state === "held") return checked;
 	const { requestId } = identity(checked.review);
-	await d.approvals.request(
+	const pending = await d.approvals.request(
 		{
 			subject: requestId,
 			expiresAtMs: p.deadlineMs,
@@ -232,6 +228,7 @@ export async function reviewArtifactRelease(
 		},
 		ctx,
 	);
+	if (pending.requestId !== requestId) return hold("approval-mismatch");
 	return { ...checked, requestId };
 }
 
@@ -297,7 +294,7 @@ export async function deliverArtifactRelease(
 			},
 			ctx,
 		);
-		if (!started.ok) return hold("promotion-refused");
+		if (started.ok !== true) return hold("promotion-refused");
 		promotion = started.value;
 	}
 	const start = Date.parse(promotion.requestedAt);
@@ -363,7 +360,7 @@ export async function deliverArtifactRelease(
 				},
 				ctx,
 			);
-			if (!restored.ok) return receipt("rollback-refused");
+			if (restored.ok !== true) return receipt("rollback-refused");
 			restoring = true;
 			continue;
 		}

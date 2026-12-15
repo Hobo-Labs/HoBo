@@ -15,6 +15,9 @@ Identity?: Identity
 PreviewReservation?: PreviewReservation
 PreviewPolicy?: PreviewPolicy
 ReleasePolicy?: ReleasePolicy
+PreviewHead?: PreviewHead
+PreviewObservation?: PreviewObservation
+ReleaseObservation?: ReleaseObservation
 }
 export interface PreviewReservation {
 campId: Camp
@@ -51,4 +54,21 @@ preview: Camp
 production: Camp
 staging: Camp
 waitMs: Positive
+}
+export interface PreviewHead {
+commit: string
+state: ("open" | "closed" | "cancelled")
+trusted: boolean
+}
+export interface PreviewObservation {
+published: boolean
+residualMicros: number
+state: ("pending" | "ready" | "failed" | "draining")
+}
+export interface ReleaseObservation {
+consecutive: number
+digest: string
+healthy: boolean
+observedAtMs: number
+setId: string
 }

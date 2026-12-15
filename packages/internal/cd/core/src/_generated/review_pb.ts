@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file review.proto.
  */
 export const file_review: GenFile = /*@__PURE__*/
-  fileDesc("CgxyZXZpZXcucHJvdG8SB2hvYm8uY2QimAIKElByZXZpZXdSZXNlcnZhdGlvbhIOCgZ0ZW5hbnQYASABKAkSEgoKcmVwb3NpdG9yeRgCIAEoCRIMCgRwdWxsGAMgASgNEhYKDnNvdXJjZV9jYW1wX2lkGAQgASgJEg8KB2NhbXBfaWQYBSABKAkSEgoKZnJlaWdodF9pZBgGIAEoCRIOCgZjb21taXQYByABKAkSEAoIaG9zdG5hbWUYCCABKAkSFgoOZGF0YV9uYW1lc3BhY2UYCSABKAkSHAoUY3JlZGVudGlhbF9uYW1lc3BhY2UYCiABKAkSDAoEc2VlZBgLIAEoCRIVCg1leHBpcmVzX2F0X21zGAwgASgBEhYKDmNlaWxpbmdfbWljcm9zGA0gASgBIqIBCg1QcmV2aWV3UG9saWN5Eg4KBnRlbmFudBgBIAEoCRISCgpyZXBvc2l0b3J5GAIgASgJEhYKDnNvdXJjZV9jYW1wX2lkGAMgASgJEgwKBHpvbmUYBCABKAkSDgoGdHRsX21zGAUgASgBEhQKDGxpbWl0X21pY3JvcxgGIAEoARIhChltYXhpbXVtX3Blcl9sYXVuY2hfbWljcm9zGAcgASgBIs8BCg1SZWxlYXNlUG9saWN5Eg8KB3ByZXZpZXcYASABKAkSDwoHc3RhZ2luZxgCIAEoCRISCgpwcm9kdWN0aW9uGAMgASgJEhIKCmZyZWlnaHRfaWQYBCABKAkSDgoGZGlnZXN0GAUgASgJEhUKDWNvbXBhdGliaWxpdHkYBiABKAkSEgoKbWF4X2FnZV9tcxgHIAEoARIPCgd3YWl0X21zGAggASgBEhMKC21pbl9oZWFsdGh5GAkgASgNEhMKC2RlYWRsaW5lX21zGAogASgBYgZwcm90bzM");
+  fileDesc("CgxyZXZpZXcucHJvdG8SB2hvYm8uY2QimAIKElByZXZpZXdSZXNlcnZhdGlvbhIOCgZ0ZW5hbnQYASABKAkSEgoKcmVwb3NpdG9yeRgCIAEoCRIMCgRwdWxsGAMgASgNEhYKDnNvdXJjZV9jYW1wX2lkGAQgASgJEg8KB2NhbXBfaWQYBSABKAkSEgoKZnJlaWdodF9pZBgGIAEoCRIOCgZjb21taXQYByABKAkSEAoIaG9zdG5hbWUYCCABKAkSFgoOZGF0YV9uYW1lc3BhY2UYCSABKAkSHAoUY3JlZGVudGlhbF9uYW1lc3BhY2UYCiABKAkSDAoEc2VlZBgLIAEoCRIVCg1leHBpcmVzX2F0X21zGAwgASgBEhYKDmNlaWxpbmdfbWljcm9zGA0gASgBIqIBCg1QcmV2aWV3UG9saWN5Eg4KBnRlbmFudBgBIAEoCRISCgpyZXBvc2l0b3J5GAIgASgJEhYKDnNvdXJjZV9jYW1wX2lkGAMgASgJEgwKBHpvbmUYBCABKAkSDgoGdHRsX21zGAUgASgBEhQKDGxpbWl0X21pY3JvcxgGIAEoARIhChltYXhpbXVtX3Blcl9sYXVuY2hfbWljcm9zGAcgASgBIs8BCg1SZWxlYXNlUG9saWN5Eg8KB3ByZXZpZXcYASABKAkSDwoHc3RhZ2luZxgCIAEoCRISCgpwcm9kdWN0aW9uGAMgASgJEhIKCmZyZWlnaHRfaWQYBCABKAkSDgoGZGlnZXN0GAUgASgJEhUKDWNvbXBhdGliaWxpdHkYBiABKAkSEgoKbWF4X2FnZV9tcxgHIAEoARIPCgd3YWl0X21zGAggASgBEhMKC21pbl9oZWFsdGh5GAkgASgNEhMKC2RlYWRsaW5lX21zGAogASgBIj0KC1ByZXZpZXdIZWFkEg0KBXN0YXRlGAEgASgJEg4KBmNvbW1pdBgCIAEoCRIPCgd0cnVzdGVkGAMgASgIIk8KElByZXZpZXdPYnNlcnZhdGlvbhINCgVzdGF0ZRgBIAEoCRIRCglwdWJsaXNoZWQYAiABKAgSFwoPcmVzaWR1YWxfbWljcm9zGAMgASgBInIKElJlbGVhc2VPYnNlcnZhdGlvbhIOCgZzZXRfaWQYASABKAkSDgoGZGlnZXN0GAIgASgJEhYKDm9ic2VydmVkX2F0X21zGAMgASgBEg8KB2hlYWx0aHkYBCABKAgSEwoLY29uc2VjdXRpdmUYBSABKA1iBnByb3RvMw");
 
 /**
  * @generated from message hobo.cd.PreviewReservation
@@ -197,4 +197,95 @@ export type ReleasePolicy = Message<"hobo.cd.ReleasePolicy"> & {
  */
 export const ReleasePolicySchema: GenMessage<ReleasePolicy> = /*@__PURE__*/
   messageDesc(file_review, 2);
+
+/**
+ * @generated from message hobo.cd.PreviewHead
+ */
+export type PreviewHead = Message<"hobo.cd.PreviewHead"> & {
+  /**
+   * @generated from field: string state = 1;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string commit = 2;
+   */
+  commit: string;
+
+  /**
+   * @generated from field: bool trusted = 3;
+   */
+  trusted: boolean;
+};
+
+/**
+ * Describes the message hobo.cd.PreviewHead.
+ * Use `create(PreviewHeadSchema)` to create a new message.
+ */
+export const PreviewHeadSchema: GenMessage<PreviewHead> = /*@__PURE__*/
+  messageDesc(file_review, 3);
+
+/**
+ * @generated from message hobo.cd.PreviewObservation
+ */
+export type PreviewObservation = Message<"hobo.cd.PreviewObservation"> & {
+  /**
+   * @generated from field: string state = 1;
+   */
+  state: string;
+
+  /**
+   * @generated from field: bool published = 2;
+   */
+  published: boolean;
+
+  /**
+   * @generated from field: double residual_micros = 3;
+   */
+  residualMicros: number;
+};
+
+/**
+ * Describes the message hobo.cd.PreviewObservation.
+ * Use `create(PreviewObservationSchema)` to create a new message.
+ */
+export const PreviewObservationSchema: GenMessage<PreviewObservation> = /*@__PURE__*/
+  messageDesc(file_review, 4);
+
+/**
+ * @generated from message hobo.cd.ReleaseObservation
+ */
+export type ReleaseObservation = Message<"hobo.cd.ReleaseObservation"> & {
+  /**
+   * @generated from field: string set_id = 1;
+   */
+  setId: string;
+
+  /**
+   * @generated from field: string digest = 2;
+   */
+  digest: string;
+
+  /**
+   * @generated from field: double observed_at_ms = 3;
+   */
+  observedAtMs: number;
+
+  /**
+   * @generated from field: bool healthy = 4;
+   */
+  healthy: boolean;
+
+  /**
+   * @generated from field: uint32 consecutive = 5;
+   */
+  consecutive: number;
+};
+
+/**
+ * Describes the message hobo.cd.ReleaseObservation.
+ * Use `create(ReleaseObservationSchema)` to create a new message.
+ */
+export const ReleaseObservationSchema: GenMessage<ReleaseObservation> = /*@__PURE__*/
+  messageDesc(file_review, 5);
 

@@ -41,3 +41,22 @@ package review
 	minHealthy!:    int & >=1 & <=4294967295
 	deadlineMs!:    #Positive
 }
+
+#PreviewHead: {
+	state!:   "open" | "closed" | "cancelled"
+	commit!:  string & =~"^([a-f0-9]{40})?$"
+	trusted!: bool
+}
+#PreviewObservation: {
+	state!:          "pending" | "ready" | "failed" | "draining"
+	published!:      bool
+	residualMicros!: int & >=0 & <=9007199254740991
+}
+
+#ReleaseObservation: {
+	setId!:        string & !=""
+	digest!:       string & =~"^sha256:[a-f0-9]{64}$"
+	observedAtMs!: int & >=0 & <=9007199254740991
+	healthy!:      bool
+	consecutive!:  int & >=0 & <=4294967295
+}

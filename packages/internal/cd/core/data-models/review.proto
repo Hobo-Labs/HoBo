@@ -39,3 +39,23 @@ message ReleasePolicy {
   uint32 min_healthy = 9;
   double deadline_ms = 10;
 }
+
+message PreviewHead {
+  string state = 1;
+  string commit = 2;
+  bool trusted = 3;
+}
+
+message PreviewObservation {
+  string state = 1;
+  bool published = 2;
+  double residual_micros = 3;
+}
+
+message ReleaseObservation {
+  string set_id = 1;
+  string digest = 2;
+  double observed_at_ms = 3;
+  bool healthy = 4;
+  uint32 consecutive = 5;
+}
