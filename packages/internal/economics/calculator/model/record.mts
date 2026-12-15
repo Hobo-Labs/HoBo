@@ -1,30 +1,104 @@
 import { ok, strictEqual } from "node:assert/strict";
+import { constants } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import type { Schema } from "./schema.mts";
+
+type PointerBound = { depth: number; length: number };
 
 export function recordsProof(schemas: ReadonlyMap<string, Schema>) {
 	const rows: string[] = [];
 	const answers: string[] = [];
 	const remaining = new Set<string>();
-	const verified = new Set<string>();
-	function visit(name: string) {
-		if (verified.has(name)) return;
+	const verified = new Map<string, PointerBound>();
+	const edges: string[] = [];
+	const digits = String(4294967294).length;
+	function visit(name: string): PointerBound {
+		const known = verified.get(name);
+		if (known) return known;
 		ok(!remaining.has(name), name);
 		remaining.add(name);
 		const schema = schemas.get(name);
 		ok(schema, name);
-		for (const field of Object.values(schema.properties ?? {})) {
+		ok(
+			schema.type !== "array" &&
+				!schema.$ref &&
+				!schema.allOf?.some((part) => part.$ref),
+			name,
+		);
+		let depth = 0,
+			length = 0;
+		const children = [];
+		for (const [key, field] of Object.entries(schema.properties ?? {})) {
+			ok(/^\w+$/.test(key));
+			const list = field.type === "array";
+			ok(
+				!field.properties && (list || !field.items) && field.type !== "object",
+			);
 			const ref = field.$ref ?? field.items?.$ref ?? field.allOf?.[0]?.$ref;
-			if (ref) visit(ref.slice("#/$defs/".length));
+			if (list)
+				ok(
+					ref &&
+						field.items?.$ref === ref &&
+						(field.prefixItems ?? []).every((item) => item.$ref === ref),
+				);
+			if (ref) ok(ref.startsWith("#/$defs/"));
+			const child = ref
+				? visit(ref.slice("#/$defs/".length))
+				: { depth: 0, length: 0 };
+			depth = Math.max(depth, child.depth + (list ? 2 : 1));
+			length = Math.max(
+				length,
+				child.length + 1 + key.length + (list ? 1 + digits : 0),
+			);
+			children.push({ list, key, child });
 		}
+		for (const { list, key, child } of children)
+			edges.push(
+				`(edge ${depth} ${length} ${child.depth} ${child.length} ${key.length} ${list})`,
+			);
 		remaining.delete(name);
-		verified.add(name);
+		verified.set(name, { depth, length });
+		return { depth, length };
 	}
 	for (const name of schemas.keys()) visit(name);
+	let maxDepth = 0,
+		maxPointer = 0;
+	for (const bound of verified.values()) {
+		maxDepth = Math.max(maxDepth, bound.depth);
+		maxPointer = Math.max(maxPointer, bound.length);
+	}
+	ok(edges.length && maxPointer <= constants.MAX_STRING_LENGTH);
 	function query(condition: string, result: "sat" | "unsat") {
 		rows.push(`(push)(assert ${condition})(check-sat)(pop)`);
 		answers.push(result);
 	}
+	rows.push(`(declare-const atDepth Int)(declare-const used Int)(declare-const index Int)
+ (declare-const decimalDigits Int)
+ (define-fun fits ((d Int)(p Int)(levels Int)(chars Int)) Bool
+  (and (<= 0 d) (<= 0 p) (<= (+ d levels) ${maxDepth}) (<= (+ p chars) ${maxPointer})))
+ (define-fun edge ((levels Int)(chars Int)(sub Int)(tail Int)(key Int)(list Bool)) Bool
+  (=> (fits atDepth used levels chars)
+   (and (> levels sub)
+    (fits (+ atDepth 1) (+ used 1 key) (ite list 1 0) (ite list (+ 1 decimalDigits) 0))
+    (fits (+ atDepth (ite list 2 1)) (+ used 1 key (ite list (+ 1 decimalDigits) 0)) sub tail))))
+ (assert (and (<= 0 index 4294967294) (<= 1 decimalDigits)
+  (< index ${10n ** BigInt(digits)})
+  (or ${Array.from({ length: digits }, (_, i) => `(and (= decimalDigits ${i + 1}) (<= ${i === 0 ? 0 : 10n ** BigInt(i)} index) (< index ${10n ** BigInt(i + 1)}))`).join(" ")})))`);
+	const traversal = `(and ${edges.join(" ")})`;
+	query(`(not ${traversal})`, "unsat");
+	query("(and (= index 4294967294) (= atDepth 0) (= used 0))", "sat");
+	query(
+		`(not ${traversal.replaceAll(/\(edge (\d+) (\d+)/g, "(edge $1 0")})`,
+		"sat",
+	);
+	query(`(not ${traversal.replaceAll(/\(edge \d+ /g, "(edge 0 ")})`, "sat");
+	console.log(
+		"Schema bounds",
+		maxDepth,
+		"path segments and",
+		maxPointer,
+		"UTF-16 code units per pointer",
+	);
 	function record(name: string, fields: string[], required: string[]) {
 		const schema = schemas.get(name);
 		ok(schema?.properties && schema.additionalProperties === false, name);
