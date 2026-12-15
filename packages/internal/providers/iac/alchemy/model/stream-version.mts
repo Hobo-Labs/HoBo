@@ -559,3 +559,148 @@ for (const [folder, ext] of [
 console.log(
 	"Catch-up pages publish only after delivery and hand off at the locked source version",
 );
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const backend = source("InMemory"),
+		kernel = source("Kernel"),
+		backfill = source("Backfill");
+	const log = field(
+		one(
+			backend,
+			ts.isVariableDeclaration,
+			(n) =>
+				n.name.getText() === "sourceRole" &&
+				compact(n).includes("instance(id).events.filter"),
+		),
+		"log",
+	);
+	const filter = one(
+		log,
+		ts.isCallExpression,
+		(n) => compact(n.expression) === "instance(id).events.filter",
+	);
+	const predicate = filter.arguments[0];
+	ok(predicate && ts.isArrowFunction(predicate));
+	strictEqual(
+		compact(log),
+		"(after,limit)=>Effect.sync(()=>instance(id).events.filter((event)=>" +
+			compact(predicate.body) +
+			").slice(0,limit))",
+	);
+	const limit = field(variable(backfill, "defaultLimits"), "page");
+	ok(ts.isNumericLiteral(limit));
+	strictEqual(compact(variable(backend, "limits")), "Backfill.defaultLimits");
+	const step = variable(backfill, "step");
+	strictEqual(
+		compact(variable(step, "routed")),
+		"yield*host.route(target,state.ref,rows)",
+	);
+	const group = one(
+		step,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "routed",
+	);
+	strictEqual(
+		compact(group),
+		"for(constrowofrouted)for(constdeliveryofrow.deliveries){constlist=byKey.get(delivery.key)??[];list.push(delivery);byKey.set(delivery.key,list);}",
+	);
+	ok(group.end < invoke(step, "net.consumer.push").pos);
+	const history = variable(kernel, "history");
+	strictEqual(compact(variable(history, "seq")), "replayer.seqOf(row)");
+	const loop = invoke(history, "Effect.forEach");
+	strictEqual(loop.arguments[0]?.getText(), "rows");
+	strictEqual(loop.arguments.length, 2);
+	const cursor = one(loop, ts.isConditionalExpression, () => true);
+	strictEqual(
+		compact(loop),
+		"Effect.forEach(rows,(row)=>{constseq=replayer.seqOf(row);returnEffect.map(replayer.replay({id,routed:Object.fromEntries(targets.map((t)=>[t," +
+			compact(cursor) +
+			"])),rows:[row],}),({deliveries})=>({seq,deliveries}));})",
+	);
+	const replay = variable(kernel, "replay");
+	const lag = invoke(replay, "targets.filter").arguments[0];
+	ok(lag && ts.isArrowFunction(lag));
+	strictEqual(
+		compact(variable(replay, "lagging")),
+		"newSet(targets.filter((target)=>" + compact(lag.body) + "))",
+	);
+	strictEqual(
+		compact(invoke(replay, "deliveries.push")),
+		"deliveries.push(...(yield*route(row,lagging)))",
+	);
+	const aggregate = variable(kernel, "aggregateKit");
+	const route = one(
+		aggregate,
+		ts.isCallExpression,
+		(n) => n.expression.getText() === "replay",
+	);
+	strictEqual(
+		compact(route).replace("(row:StoredEvent)", "(row)"),
+		"replay(targetsOf(aggregate.aggregateName),input,(row)=>row.envelope.seq,routerOf(input.id))",
+	);
+	const select = variable(kernel, "replayerOf");
+	const association = one(select, ts.isObjectLiteralExpression, (n) =>
+		compact(n).includes("aggregateKit("),
+	);
+	strictEqual(
+		compact(association).replace("(row:StoredEvent)", "(row)"),
+		"{replay:aggregateKit(aggregate,()=>Effect.void).replay,seqOf:(row)=>row.envelope.seq,}",
+	);
+	const router = variable(aggregate, "routerOf");
+	const fan = invoke(router, "fanOut");
+	strictEqual(fan.arguments[2]?.getText(), "only");
+	const output = fan.arguments[1];
+	ok(output);
+	strictEqual(
+		compact(output).replace("(row.eventas{readonly_tag:string})", "row.event"),
+		"{source:stream,seq:row.envelope.seq,origin:aggregate.aggregateName,tag:row.event._tag,event:row.event,envelope:row.envelope,history:true,}",
+	);
+	const replayLoop = one(
+		replay,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "input.rows",
+	);
+	strictEqual(
+		compact(replayLoop),
+		"for(constrowofinput.rows){constseq=seqOf(row);constlagging=" +
+			compact(variable(replay, "lagging")) +
+			";if(lagging.size===0)continue;deliveries.push(...(yield*route(row,lagging)));for(consttargetoflagging)routed[target]=seq;}",
+	);
+	const term = translator(
+		new Map([
+			["event.envelope.seq", "seq"],
+			["after", "after"],
+			["t === target", "requested"],
+			["seq", "seq"],
+			["1", "1"],
+			["Number.MAX_SAFE_INTEGER", "cap"],
+			["routed[target] ?? 0", "cursor"],
+		]),
+	);
+	const proof = read("ViewPage.smt2")
+		.replace("@limit", limit.text)
+		.replace("@cursor", term(cursor))
+		.replace("@filter", term(predicate.body))
+		.replace("@lag", term(lag.body));
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> seq after)", "(>= seq after)"],
+		["(- seq 1)", "seq"],
+		["(< cursor seq)", "(<= cursor seq)"],
+		["1) cap)", "1) 0)"],
+		["(< (prefix index) limit)", "true"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"In-memory source pages and kernel history replay preserve contiguous rows and isolate the requested target",
+);
