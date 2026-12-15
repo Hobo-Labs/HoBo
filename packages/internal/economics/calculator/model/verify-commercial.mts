@@ -18,7 +18,7 @@ import {
 	type Solver,
 	sum,
 } from "./terms.mts";
-import { verifyVisits } from "./visits.mts";
+import { replayVisits, searchError, verifyVisits } from "./visits.mts";
 
 type Optimal = Extract<
 	ReturnType<typeof optimizeCommercialPlan>,
@@ -102,7 +102,16 @@ export function certifyCommercial(
 	try {
 		actual = optimizeCommercialPlan(r);
 	} catch (error) {
-		if (supplied !== undefined || !(error instanceof RangeError)) throw error;
+		if (supplied !== undefined || !(error instanceof Error)) throw error;
+		if (searchError(error, r)) {
+			const admission = certifyAdmission(r);
+			const { visits, checks } = replayVisits(r, error);
+			return {
+				checks: admission + checks,
+				report: { status: "rejected", reason: error.message, visits } as const,
+			};
+		}
+		if (!(error instanceof RangeError)) throw error;
 		const checks = certifyAdmission(r, error.message);
 		return {
 			checks,

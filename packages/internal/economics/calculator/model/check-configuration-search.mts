@@ -127,3 +127,17 @@ for (const [term, wrong] of [
 console.log(
 	"Compiled branch, successor and stop conditions refine visit accounting",
 );
+const failure = readFileSync(
+	new URL("SearchFailure.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@continue", traversal("continue"))
+	.replaceAll("@done", traversal("done"));
+check(failure, "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< visits limit)", "(<= visits limit)"],
+	["(and run (= firstError attempt))", "(= firstError attempt)"],
+	["(not failed)", "true"],
+	["(+ leaves (- width 1))", "leaves"],
+] as const)
+	check(`${failure.split("(pop)")[0]}(pop)`.replace(from, to), "sat\nsat");

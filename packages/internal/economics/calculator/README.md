@@ -379,7 +379,7 @@ visit limit. For an incomplete report the certificate covers only the
 visit count, the existence of unexplored work and the absence of a
 published choice. A completed report additionally requires the financial
 and optimality checks above. Validation and meter rejections have a separate admission certificate.
-Execution exceptions during policy search and external price data remain
+Unrecognized execution exceptions and external price data remain
 outside this certificate. Solver timeout and unknown results fail the check.
 Solver cost can grow with the horizon, repeat limits and scenarios.
 
@@ -803,8 +803,10 @@ PostingOrder checks the compiled journal in evaluation order, inlining valuation
 
 LedgerScale interprets the compiled transition over scale bounds. For every allowed instruction amount it proves closure of all scalar registers and table cells from the zero ledger. RiskDomain transfers the 512-place invariant through integer weights, score selection and normalization, and checks that optimization and frontier comparisons only divide by positive units. Twelve mutations exercise the induction hypotheses, arithmetic and guards.
 
-Commercial certificates enforce 512 decimal places and fewer than 10^1024 units of absolute canonical coefficient on quantized samples, intermediate price products, valuations, converted cash, totals and subtotals. PrecisionBounds checks conservative decimal width propagation. When that cannot certify a term, CertificatePrecision checks the block reduction used to remove trailing fractional zeroes from its scaled integer. Active and skipped rules exercise both scale and magnitude overflow before division. These are constraints on successful witnesses. The CLI still propagates executable errors.
+Commercial certificates enforce 512 decimal places and fewer than 10^1024 units of absolute canonical coefficient on quantized samples, intermediate price products, valuations, converted cash, totals and subtotals. PrecisionBounds checks conservative decimal width propagation. When that cannot certify a term, CertificatePrecision checks the block reduction used to remove trailing fractional zeroes from its scaled integer. Active and skipped rules exercise both scale and magnitude overflow before division. These are constraints on successful witnesses. Unexpected execution errors still abort the CLI.
 
 Commercial and comparison witnesses check exact division at the permitted decimal scale for each band of a used tariff. Package tariffs instead check the single price and zero flat fee. TariffWitness links the scaled quotient to remainder zero. The first unpriced dimension now requires a certificate of earlier conversions, tariff domains and adjustment gates. All 85 manifest checks and the calculator verification suite passed.
 
 AdmissionPrefix certifies the first validation or meter failure before search. The independent check uses sorted identifiers, a common clock, probability and policy constraints, and latest sample and identity timestamps for each rolling window. The CLI reports a certified rejection with zero visits and continues through the batch. Unknown failures still abort. The mixed rejection and incomplete batch returned exit code 1 and the full calculator suite passed.
+
+SearchFailure checks termination on the first failing evaluation, including the last permitted visit. A commercial execution rejection requires independent visit replay with the compiled journal, exact error agreement, and a solver check of the visit and pending branch count. Replay now includes independent offer probes, scenario outcomes and assessment. Meter and posting errors with identical text are distinguished by visit zero versus the first failing policy. Unknown exceptions still abort. The calculator suite and mixed CLI checks passed.
