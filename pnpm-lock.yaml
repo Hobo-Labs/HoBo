@@ -896,18 +896,48 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/ci/gh-actions
+      '@hobo/ci-runner-catalog':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/ci/runner-catalog
+      '@hobo/cloud-browser-wasm':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/browser-wasm
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/cloudflare
       '@hobo/cloud-defaults':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/defaults
+      '@hobo/contracts':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/contracts
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
+      '@hobo/data-wasm-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/wasm-sqlite
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../../packages/internal/economics/calculator
       '@hobo/manifest-recipes':
         specifier: workspace:*
         version: link:../../packages/internal/manifest/recipes
+      '@hobo/runtime-browser':
+        specifier: workspace:*
+        version: link:../../packages/internal/runtime/browser
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
+      '@hobo/sdk':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/sdk
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/infisical
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../packages/internal/core/yards
@@ -921,6 +951,18 @@ importers:
       '@hobo/example-try-site':
         specifier: workspace:*
         version: link:../../examples/try-site
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@sqlite.org/sqlite-wasm':
+        specifier: 3.54.1-build1
+        version: 3.54.1-build1
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       rehype-autolink-headings:
         specifier: ^7.1.0
         version: 7.1.0
@@ -930,6 +972,9 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      unkernel:
+        specifier: 0.3.0-261211-8c60aa6
+        version: 0.3.0-261211-8c60aa6
       vite:
         specifier: ^8.4.0
         version: 8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1)
@@ -1326,6 +1371,12 @@ importers:
       sigstore:
         specifier: 5.0.1
         version: 5.0.1
+      tar:
+        specifier: 7.5.22
+        version: 7.5.22
+      yauzl:
+        specifier: 3.4.0
+        version: 3.4.0
     devDependencies:
       '@hobo/cloud-catalog':
         specifier: workspace:*
@@ -1336,9 +1387,15 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
+      '@types/yauzl':
+        specifier: 3.4.0
+        version: 3.4.0
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
 
   packages/internal/cd/resolver-components:
     dependencies:
@@ -2288,6 +2345,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/economics-routing':
+        specifier: workspace:*
+        version: link:../routing
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
@@ -2437,6 +2497,25 @@ importers:
       fast-check:
         specifier: ^4.9.0
         version: 4.9.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/internal/economics/routing:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -5709,6 +5788,12 @@ importers:
 
   packages/internal/ui/control-api:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/management':
         specifier: workspace:*
         version: link:../../core/management
@@ -13014,6 +13099,9 @@ packages:
   '@types/ws@8.5.10':
     resolution: {integrity: sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A==}
 
+  '@types/yauzl@3.4.0':
+    resolution: {integrity: sha512-NRPn5w6h8dhcnmx3YIRQcqMywY/+nND/uOkJessedcrowO3C0AssHp3tMJpxKAwOhFOo0OV1y9VtsC5hbKKBAw==}
+
   '@typescript-eslint/parser@8.67.0':
     resolution: {integrity: sha512-fUBfTuuEulWqX6V8+O3PtScV01tzYYRUDTAirHFKoRAt7nOzoGiPt0M/bB47wWNy0coOOcgEwAMUtBpykMxl6w==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -18592,6 +18680,11 @@ packages:
   universalify@2.0.1:
     resolution: {integrity: sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==}
     engines: {node: '>= 10.0.0'}
+
+  unkernel@0.3.0-261211-8c60aa6:
+    resolution: {integrity: sha512-jT9F0JIsmmdXmi2217tgIWDaE5HtquEUkrlj8mhFLBdKhTqlXebkZUqVgoavG6YUThvKMOQB9dnZreEOrpn+8g==}
+    engines: {node: '>=24.20'}
+    hasBin: true
 
   unpipe@1.0.0:
     resolution: {integrity: sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ==}
@@ -25717,6 +25810,10 @@ snapshots:
     dependencies:
       '@types/node': 24.19.5
 
+  '@types/yauzl@3.4.0':
+    dependencies:
+      '@types/node': 24.19.5
+
   '@typescript-eslint/parser@8.67.0(eslint@10.8.1(jiti@2.7.0))(typescript@6.0.3)':
     dependencies:
       '@typescript-eslint/scope-manager': 8.67.0
@@ -32517,6 +32614,8 @@ snapshots:
   universalify@0.1.2: {}
 
   universalify@2.0.1: {}
+
+  unkernel@0.3.0-261211-8c60aa6: {}
 
   unpipe@1.0.0: {}
 

@@ -357,3 +357,140 @@ it("requires explicit intent even for a structurally complete owner approval or 
 		await f.close();
 	}
 });
+
+it.each(["revoked", "expired"])(
+	"refuses an owner approval when the proposed executor's exact grant is %s",
+	async (reason) => {
+		const f = await fixture();
+		try {
+			const invite = { ...invitation, expiresAtMs: 1000 };
+			const p = await f.owner({ intent: "preview", invitation: invite });
+			if (!("grantId" in p)) throw Error("missing invitation");
+			const { grantId } = p;
+			await f.owner({ intent: "invite", invitation: invite, grantId });
+			await f.bot({ intent: "accept", grantId });
+			const proposal = await f.bot({ intent: "propose", request });
+			if (!("approval" in proposal)) throw Error("missing proposal");
+			if (reason === "revoked") await f.owner({ intent: "revoke", grantId });
+			else f.setTime(invite.expiresAtMs);
+			expect(
+				await f.owner({ intent: "approve", approval: proposal.approval }),
+			).toMatchObject({ status: "denied" });
+			expect(
+				await f.owner({ intent: "inspect", operationId: proposal.operationId }),
+			).toMatchObject({ status: "denied" });
+			expect(f.calls()).toBe(0);
+		} finally {
+			await f.close();
+		}
+	},
+);
+
+it("rejects an otherwise healthy observation captured before dispatch", async () => {
+	const f = await fixture();
+	try {
+		const proposal = await f.owner({ intent: "propose", request });
+		if (!("approval" in proposal)) throw Error("missing proposal");
+		await f.owner({ intent: "approve", approval: proposal.approval });
+		const stale = resourceCommands({
+			...f.host,
+			observe: async () =>
+				f.calls() === 0
+					? sample
+					: {
+							...sample,
+							condition: "healthy",
+							evidenceRef: "other",
+							observedAtMs: 199,
+						},
+		});
+		expect(
+			await stale({ intent: "execute", operationId: proposal.operationId }),
+		).toMatchObject({ status: "failed" });
+		expect(f.calls()).toBe(1);
+	} finally {
+		await f.close();
+	}
+});
+
+it("checks revocation during observation and refuses diagnosis at the freshness boundary", async () => {
+	const f = await fixture();
+	try {
+		const p = await f.owner({ intent: "preview", invitation });
+		if (!("grantId" in p)) throw Error("missing invitation");
+		const { grantId } = p;
+		await f.owner({ intent: "invite", invitation, grantId });
+		await f.bot({ intent: "accept", grantId });
+		const reader = resourceCommands({
+			...f.host,
+			actor: worker,
+			observe: async () => {
+				await f.owner({ intent: "revoke", grantId });
+				return sample;
+			},
+		});
+		expect(await reader({ intent: "diagnose" })).toEqual({
+			status: "denied",
+			reason: "resource_access",
+		});
+		f.setTime(sample.observedAtMs + 300000);
+		expect(await f.owner({ intent: "diagnose" })).toEqual({
+			status: "refused",
+			reason: "stale",
+		});
+	} finally {
+		await f.close();
+	}
+});
+
+it("records only literal verification success and replays every malformed verdict as failed", async () => {
+	for (const verdict of [
+		true,
+		false,
+		"false",
+		"true",
+		"",
+		1,
+		0,
+		-1,
+		NaN,
+		1n,
+		{ verified: true },
+		[true],
+		null,
+		undefined,
+		Symbol("ok"),
+	]) {
+		const f = await fixture();
+		try {
+			const driver = f.host.effects.retry;
+			if (!driver) throw Error("missing retry driver");
+			Reflect.set(driver, "verify", async () => verdict);
+			const p = await f.owner({ intent: "propose", request });
+			if (!("approval" in p)) throw Error("missing proposal");
+			expect(
+				await f.owner({ intent: "approve", approval: p.approval }),
+			).toMatchObject({ status: "approved" });
+			const command = { intent: "execute", operationId: p.operationId };
+			const status = verdict === true ? "recovered" : "failed";
+			const result = {
+				status,
+				operationId: p.operationId,
+				evidenceRef: "probe-2",
+			};
+			expect(await f.owner(command)).toMatchObject(result);
+			const reopened = resourceCommands(f.host);
+			expect(await reopened(command)).toMatchObject(result);
+			expect(await reopened({ ...command, intent: "inspect" })).toMatchObject({
+				...result,
+				audit: ["Approved", "Started", "Checked"].map((event) => ({
+					actor: actor.id,
+					event: `operation.${event}`,
+				})),
+			});
+			expect(f.calls()).toBe(1);
+		} finally {
+			await f.close();
+		}
+	}
+}, 60000);

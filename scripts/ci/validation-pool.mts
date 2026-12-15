@@ -2,7 +2,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { estimateFabricExecution, loadLanes } from "./ci-lanes.mts";
+import { isArray, isString, type Json } from "../lib/pins-json.ts";
+import {
+	estimateFabricExecution,
+	type LaneResult,
+	loadLanes,
+	NOT_NEEDED,
+} from "./ci-lanes.mts";
 import { checkpointBinding } from "./lane-checkpoints.mts";
 
 const observedSeconds = new Map([
@@ -200,6 +206,49 @@ export function verifyAssignments(claims: string[], passed: string[]) {
 		throw new Error("Missing completed workspace suite");
 }
 
+export function passedWorkspaceSuites(
+	group: readonly string[],
+	results: readonly { id: string; status: string }[],
+	passed: readonly string[],
+): string[] {
+	const workspace = group.filter((id) => id.startsWith("workspace-tests:"));
+	if (!workspace.length) return [];
+	const statusById = new Map(results.map((r) => [r.id, r.status]));
+	return workspace.every((id) => statusById.get(id) === "passed")
+		? [...passed]
+		: [];
+}
+
+function suites(input: Json | undefined) {
+	if (!isArray(input)) throw new Error("Missing workspace suite list");
+	return input.map((name) => {
+		if (!isString(name) || !/^@hobo\/[a-z0-9-]+$/u.test(name))
+			throw new Error("Invalid workspace suite name");
+		return name;
+	});
+}
+
+export function validateWorker(
+	group: readonly string[],
+	results: readonly Pick<LaneResult, "id" | "status" | "code">[],
+	completed: Json | undefined,
+	assigned: Json | undefined,
+) {
+	const verified = validateReceipt(group, results);
+	if (
+		results.some(
+			(result) => result.code !== (result.status === "passed" ? 0 : NOT_NEEDED),
+		)
+	)
+		throw new Error("Inconsistent validation exit code");
+	const passed = suites(completed);
+	return {
+		results: verified,
+		claimed: suites(assigned),
+		passed: passedWorkspaceSuites(group, verified, passed),
+	};
+}
+
 export function receiptBinding() {
 	const { CI_BASE: base, GITHUB_SHA: head } = process.env;
 	if (!base || !head) throw new Error("Missing validation revision");
@@ -228,14 +277,16 @@ if (
 		);
 		if (receipt.sha !== process.env.GITHUB_SHA)
 			throw new Error("Wrong validation revision");
-		claimed.push(...receipt.claimed);
-		if (
-			group.every((lane) => lane.startsWith("workspace-tests:")) &&
-			receipt.results.every((r: { status: string }) => r.status === "passed")
-		)
-			passed.push(...receipt.passed);
+		const worker = validateWorker(
+			group,
+			receipt.results,
+			receipt.passed,
+			receipt.claimed,
+		);
+		claimed.push(...worker.claimed);
+		passed.push(...worker.passed);
 		if (receipt.binding !== binding) compatible = false;
-		return validateReceipt(group, receipt.results);
+		return worker.results;
 	});
 	verifyAssignments(claimed, passed);
 	writeFileSync(

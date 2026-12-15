@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
 import type {
 	CdContext,
@@ -12,6 +11,7 @@ import {
 	SubscriptionKind,
 	type SubscriptionRecord,
 } from "@hobo/cd-core";
+import { httpsBase } from "@hobo/cd-core/artifacts";
 import {
 	bodyBytes,
 	type Candidate,
@@ -34,6 +34,12 @@ import {
 	upstreamInvalid,
 } from "@hobo/cd-core/sources/driver";
 import type { HttpTransport, JsonValue } from "@hobo/core";
+import {
+	type NpmContent,
+	npmNameMatches,
+	npmTarball,
+	retainNpm,
+} from "./npm.js";
 
 export const PACKAGE_ECOSYSTEMS = Object.freeze([
 	"npm",
@@ -68,7 +74,11 @@ const PURL_TYPE = {
 const HEX64 = /^[0-9a-f]{64}$/;
 const NAME = /^[A-Za-z0-9@._:/-]{1,214}$/;
 
-type Resolved = Readonly<{ digest: string; mediaType: string }>;
+type Resolved = Readonly<{
+	digest: string;
+	mediaType: string;
+	npmBytes?: Uint8Array;
+}>;
 type Listing = Readonly<{
 	versions: readonly Readonly<{
 		version: string;
@@ -99,20 +109,23 @@ export function parsePackageLocator(
 		);
 	}
 	const split = subscription.locator.split("|");
-	const base =
+	const configured =
 		split.length === 2
 			? (split[0] ?? "")
 			: PACKAGE_REGISTRY_DEFAULTS[ecosystem];
+	const base = ecosystem === "npm" ? httpsBase(configured) : configured;
 	const name = split.length === 2 ? (split[1] ?? "") : subscription.locator;
 	if (
 		split.length > 2 ||
+		!base ||
 		!safeHttpsUrl(base) ||
+		(ecosystem === "npm" && !/^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/.test(name)) ||
 		!NAME.test(name) ||
 		name.includes("..")
 	) {
 		return refuse(
 			SOURCE_REASON.invalid,
-			`locator ${JSON.stringify(subscription.locator)} is not <package> or <https base>|<package>`,
+			"locator must be <package> or <https base>|<package>",
 			"use the package name, or an https registry base URL (no credentials) and the package name joined by |",
 			`${subscription.name}.locator`,
 		);
@@ -160,18 +173,38 @@ type Fetcher = Readonly<{
 		url: string,
 		accept404?: boolean,
 	) => Promise<Outcome<string | undefined>>;
-	hash: (
-		url: string,
-		check?: (bytes: Uint8Array) => boolean,
-	) => Promise<Outcome<Resolved>>;
+	hash: (url: string) => Promise<Outcome<Resolved>>;
+	npm: (base: string, manifest: JsonValue) => Promise<Outcome<Resolved>>;
 }>;
 
 function fetcher(
 	http: HttpTransport,
 	headers: Readonly<Record<string, string>>,
 	ctx: CdContext,
+	signal: AbortSignal,
+	content: NpmContent | undefined,
 ): Fetcher {
 	return {
+		async npm(base, manifest) {
+			const bytes = await npmTarball(
+				base,
+				manifest,
+				http,
+				headers,
+				ctx,
+				signal,
+				content,
+			);
+			if (!bytes.ok) return bytes;
+			return {
+				ok: true,
+				value: {
+					digest: `sha256:${sha256Hex(bytes.value)}`,
+					mediaType: "application/octet-stream",
+					npmBytes: bytes.value,
+				},
+			};
+		},
 		async json(url) {
 			const response = await fetchSource(
 				http,
@@ -200,7 +233,7 @@ function fetcher(
 				value: response.value.status === 404 ? undefined : response.value.body,
 			};
 		},
-		async hash(url, check) {
+		async hash(url) {
 			const where = redactUrl(url);
 			const response = await fetchSource(
 				http,
@@ -214,11 +247,6 @@ function fetcher(
 			if (!response.ok) return response;
 			const bytes = bodyBytes(response.value, where);
 			if (!bytes.ok) return bytes;
-			if (check && !check(bytes.value))
-				return upstreamInvalid(
-					where,
-					"package bytes do not match the registry's integrity value",
-				);
 			return {
 				ok: true,
 				value: {
@@ -237,18 +265,6 @@ function fixed(digest: string, mediaType: string) {
 	});
 }
 
-function integrityCheck(
-	integrity: string | undefined,
-): ((bytes: Uint8Array) => boolean) | undefined {
-	const match = integrity
-		? /^sha512-([A-Za-z0-9+/=]+)$/.exec(integrity.split(/\s+/)[0] ?? "")
-		: null;
-	const expected = match?.[1];
-	if (!expected) return undefined;
-	return (bytes) =>
-		createHash("sha512").update(bytes).digest("base64") === expected;
-}
-
 async function listNpm(
 	locator: Locator,
 	fetch: Fetcher,
@@ -259,19 +275,27 @@ async function listNpm(
 	const document = await fetch.json(`${locator.base}/${encoded}`);
 	if (!document.ok) return document;
 	const versions = field(document.value, "versions");
+	const name = field(document.value, "name");
+	if (name !== undefined && name !== locator.name)
+		return upstreamInvalid(
+			locator.base,
+			"npm packument names a different package",
+		);
 	if (!isRecord(versions))
 		return upstreamInvalid(locator.base, "npm packument has no versions");
 	return {
 		ok: true,
 		value: {
-			versions: Object.entries(versions).flatMap(([version, manifest]) => {
-				const dist = field(manifest, "dist");
-				const tarball = text(dist, "tarball");
-				if (!tarball || !safeHttpsUrl(tarball)) return [];
-				const check = integrityCheck(text(dist, "integrity"));
-				if (!check) return [];
-				return [{ version, resolve: () => fetch.hash(tarball, check) }];
-			}),
+			versions: Object.entries(versions).map(([version, manifest]) => ({
+				version,
+				resolve: async () =>
+					npmNameMatches(locator.name, version, manifest)
+						? fetch.npm(locator.base, manifest)
+						: upstreamInvalid(
+								locator.base,
+								"npm package or version does not match the selected coordinate",
+							),
+			})),
 		},
 	};
 }
@@ -444,7 +468,11 @@ const LISTERS = {
 } as const satisfies Readonly<Record<PackageEcosystem, Lister>>;
 
 export function createPackageRegistryDriver(
-	d: Readonly<{ http: HttpTransport; credentials?: CredentialResolver }>,
+	d: Readonly<{
+		http: HttpTransport;
+		credentials?: CredentialResolver;
+		npmContent?: NpmContent;
+	}>,
 ): SubscriptionDriver {
 	return {
 		kind: SubscriptionKind.PACKAGE_REGISTRY,
@@ -452,12 +480,36 @@ export function createPackageRegistryDriver(
 			const { subscription } = input;
 			const locator = parsePackageLocator(subscription);
 			if (!locator.ok) return locator;
+			const { ecosystem, name, base } = locator.value;
+			const content = ecosystem === "npm" ? d.npmContent : undefined;
+			if (content && (!content.tenant || content.tenant !== ctx.tenant))
+				return refuse(
+					SOURCE_REASON.unauthorized,
+					"npm content store tenant mismatch",
+					"use the authenticated tenant's content store",
+				);
+			const signal = ctx.signal
+				? AbortSignal.any([ctx.signal, input.signal])
+				: input.signal;
+			if (signal.aborted)
+				return refuse(
+					SOURCE_REASON.unreachable,
+					"package retrieval cancelled",
+					"retry the pinned version",
+				);
 			const headers = await credentialHeaders(
 				d.credentials,
 				subscription.credentialRef,
 			);
 			if (!headers.ok) return headers;
-			const fetch = fetcher(d.http, headers.value, ctx);
+			const transport: HttpTransport = async (request) => {
+				try {
+					return await d.http(request);
+				} catch {
+					throw new Error("registry request failed");
+				}
+			};
+			const fetch = fetcher(transport, headers.value, ctx, signal, content);
 			const listing = await LISTERS[locator.value.ecosystem](
 				locator.value,
 				fetch,
@@ -479,18 +531,29 @@ export function createPackageRegistryDriver(
 				if (!resolve) continue;
 				const resolved = await resolve();
 				if (!resolved.ok) return resolved;
+				const purl = packagePurl(ecosystem, name, candidate.version);
+				const coordinate =
+					ecosystem === "npm" && base !== PACKAGE_REGISTRY_DEFAULTS.npm
+						? `${purl}?repository_url=${encodeURIComponent(base)}`
+						: purl;
 				const artifact = create(ArtifactRefSchema, {
 					name: subscription.artifactName || locator.value.name,
 					kind: subscription.artifactKind || ArtifactKind.PACKAGE,
 					digest: resolved.value.digest,
-					coordinate: packagePurl(
-						locator.value.ecosystem,
-						locator.value.name,
-						candidate.version,
-					),
+					coordinate,
 					mediaType: resolved.value.mediaType,
 					ecosystem: locator.value.ecosystem,
 				});
+				if (content && resolved.value.npmBytes) {
+					const retained = await retainNpm(
+						content,
+						resolved.value.npmBytes,
+						artifact,
+						ctx,
+						signal,
+					);
+					if (!retained.ok) return retained;
+				}
 				artifacts.push(discovered(input, { ...candidate, artifact }, ctx));
 			}
 			return { ok: true, value: { artifacts, cursor: picked.cursor } };

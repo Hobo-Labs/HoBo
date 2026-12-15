@@ -15,7 +15,9 @@ afterEach(() => {
 });
 const now = () => "2026-10-27T12:00:00Z";
 const digest = (ch: string) => `sha256:${ch.repeat(64)}`;
-function setup() {
+function setup(
+	buildCommand = "require('node:fs').writeFileSync('out','hello')",
+) {
 	const config = parseConfiguration(
 		readFileSync(
 			new URL(
@@ -75,11 +77,7 @@ function setup() {
 				steps: [
 					{
 						id: "build",
-						argv: [
-							process.execPath,
-							"-e",
-							"require('node:fs').writeFileSync('out','hello')",
-						],
+						argv: [process.execPath, "-e", buildCommand],
 						cwd: ".",
 					},
 				],
@@ -146,8 +144,16 @@ it("admits one matching push, checks artifact bytes and reuses only exact author
 		...h.event,
 		trigger: "workflow_dispatch" as const,
 		id: "again",
+		runId: 71,
+		runAttempt: 1,
 	};
 	const warm = await buildReviewedDelivery(h.authority, h.target, rerun);
+	expect(
+		await buildReviewedDelivery(h.authority, h.target, {
+			...rerun,
+			id: "redelivery",
+		}),
+	).toMatchObject({ reason: "duplicate-delivery" });
 	expect(warm).toMatchObject({
 		proof: {
 			requestedBy: rerun.actorId,
@@ -160,6 +166,7 @@ it("admits one matching push, checks artifact bytes and reuses only exact author
 	const changed = await buildReviewedDelivery(h.authority, h.target, {
 		...rerun,
 		id: "changed",
+		runId: 72,
 	});
 	expect(changed).toMatchObject({
 		proof: { cache: "cold-or-input-changed", transferredArtifactBytes: 5 },
@@ -252,5 +259,124 @@ it("withholds a superseded result and rejects a foreign account before cache loo
 		status: "ignored",
 		reason: "reconnect-or-review-configuration",
 	});
+	expect(h.store.all()).toHaveLength(1);
+}, 30000);
+
+it("starts a new authorized execution only after terminal failure and reuses its verified result", async () => {
+	const h = setup(
+		"const fs=require('node:fs');if(!fs.existsSync('attempt')){fs.writeFileSync('attempt','1');process.exit(1)}fs.writeFileSync('out','hello')",
+	);
+	expect(
+		await buildReviewedDelivery(h.authority, h.target, h.event),
+	).toMatchObject({ reason: "build-failed" });
+	const dispatch = {
+		...h.event,
+		trigger: "workflow_dispatch" as const,
+		id: "dispatch",
+		runId: 81,
+		runAttempt: 1,
+	};
+	for (const patch of [{ runId: 0 }, { runAttempt: 2 }])
+		expect(
+			await buildReviewedDelivery(h.authority, h.target, {
+				...dispatch,
+				...patch,
+			}),
+		).toMatchObject({ reason: "unapproved-rerun" });
+	const success = await buildReviewedDelivery(h.authority, h.target, dispatch);
+	if (success.status !== "verified") throw new Error(success.reason);
+	expect(success.proof).toMatchObject({
+		executionId: expect.stringMatching(/_retry1$/u),
+		runId: 81,
+		runAttempt: 1,
+		cache: "cold-or-input-changed",
+	});
+	expect(
+		await buildReviewedDelivery(h.authority, h.target, {
+			...dispatch,
+			id: "another-transport",
+		}),
+	).toMatchObject({ reason: "duplicate-delivery" });
+	expect(
+		await buildReviewedDelivery(h.authority, h.target, {
+			...dispatch,
+			id: "new-dispatch",
+			runId: 82,
+		}),
+	).toMatchObject({
+		proof: { executionId: success.proof.executionId, cache: "verified-hit" },
+	});
+	expect(h.store.all()).toHaveLength(2);
+}, 30000);
+it("holds an authorized rerun while another lease is running or uncertain", async () => {
+	const h = setup();
+	let entered: () => void;
+	let finish: () => void;
+	const started = new Promise<void>((r) => {
+		entered = r;
+	});
+	const held = new Promise<void>((r) => {
+		finish = r;
+	});
+	h.builder.backend = {
+		...h.builder.backend,
+		open: async () => {
+			entered();
+			await held;
+			throw new Error("Unknown allocation");
+		},
+	};
+	const current = buildReviewedDelivery(h.authority, h.target, h.event);
+	await started;
+	const dispatch = (runId: number) =>
+		buildReviewedDelivery(h.authority, h.target, {
+			...h.event,
+			trigger: "workflow_dispatch",
+			id: `attempt-${runId}`,
+			runId,
+			runAttempt: 1,
+		});
+	expect(await dispatch(101)).toMatchObject({
+		reason: "build-reconciliation-required",
+	});
+	finish();
+	expect(await current).toMatchObject({ reason: "build-uncertain" });
+	expect(await dispatch(102)).toMatchObject({
+		reason: "build-reconciliation-required",
+	});
+	expect(h.store.all()).toHaveLength(1);
+}, 30000);
+
+it("requires a literal completeness verdict before dispatch and again before returning artifacts", async () => {
+	const h = setup();
+	const sample = await h.authority.resolve();
+	for (const value of ["false", 1, { complete: false }, null, undefined]) {
+		const untyped = Object.defineProperty({ ...sample }, "complete", { value });
+		const result = await buildReviewedDelivery(
+			{ ...h.authority, resolve: async () => untyped },
+			h.target,
+			h.event,
+		);
+		expect(result).toEqual({
+			status: "ignored",
+			reason: "stale-or-incomplete-source",
+		});
+	}
+	expect(h.store.all()).toHaveLength(0);
+	let reads = 0;
+	const final = await buildReviewedDelivery(
+		{
+			...h.authority,
+			resolve: async () =>
+				++reads === 1
+					? sample
+					: Object.defineProperty({ ...sample }, "complete", {
+							value: "false",
+						}),
+		},
+		h.target,
+		h.event,
+	);
+	expect(final).toEqual({ status: "ignored", reason: "superseded" });
 	expect(h.store.all()).toHaveLength(1);
 }, 30000);
