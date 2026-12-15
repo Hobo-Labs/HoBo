@@ -64,7 +64,10 @@ for (let places = 0; places <= Number(precision); places++) {
 		expected.push("sat", "sat", "sat", "sat");
 	}
 }
-strictEqual(run(programs.join("\n(reset)\n")), expected.join("\n"));
+const answers = run(programs.join("\n(reset)\n")).split("\n");
+strictEqual(answers.length, expected.length);
+for (const [index, answer] of expected.entries())
+	strictEqual(answers[index], answer, `micro conversion query ${index}`);
 console.log(
 	"Exact micro conversion agrees with aligned budgets at every pricing scale",
 );

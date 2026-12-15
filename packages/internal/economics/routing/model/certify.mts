@@ -11,7 +11,7 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { interpret } from "../dist/program.js";
-import { semantics } from "./instructions.mts";
+import { semantics, verifyInstructions } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
 const and = (terms: string[]) => `(and true ${terms.join(" ")})`;
@@ -20,6 +20,7 @@ const when = (condition: string, value: string | number) =>
 	`(ite ${condition} ${value} 0)`;
 
 export function verify(input: Network, report = route(input)) {
+	verifyInstructions();
 	const n = parseNetwork(input);
 	const model = compile(n);
 	const stale = n.resources

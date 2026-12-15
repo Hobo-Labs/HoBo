@@ -126,6 +126,8 @@ pricing fields. This manual audit requires a complete set of same-currency,
 same-instant offers, one per resource. It invokes the existing calculator
 proof, translates decimal costs to micros independently, compares every
 resource with the actual quote binding, and checks the resulting plan.
+The JSON output includes the decision and status alongside the obligation counts.
+An unknown decision with stale resources has zero routing obligations.
 A comparison budget, if supplied, must equal the network ceiling. The
 certificate API in model/certify.mts also accepts an external decision
 for independent auditing. None of these tools load in production.
