@@ -1,4 +1,5 @@
 import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
+import { checkYardCapacity } from "./cd-yard-selection.js";
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: config files and CLI flags read here are untrusted JSON narrowed before use; @hobo/cd-kube-fleet parses each realizer record itself. */
 /**
  * The HoBo host's CD runtime (ADR-0182 C2): opens the journal, builds
@@ -128,6 +129,7 @@ import {
 	APPLICATION_PROVIDER,
 	readApplication,
 } from "./cd-application.js";
+import { applicationServices } from "./cd-application-services.js";
 import {
 	applicationGrant,
 	applicationRealizer,
@@ -152,8 +154,10 @@ import {
 	TopologyConflictError,
 	yardTopology,
 } from "./cd-topology.js";
+import { yardMigrationPin, yardTrails } from "./cd-yard-migration.js";
 import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
+import { yardTrafficAdapter } from "./cd-yard-traffic.js";
 import { readYardTrail, yardSource } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
@@ -665,6 +669,12 @@ async function openComposedCdRuntime(
 				const runner = createHookRunner(deps);
 				const service = createPromotionService({
 					...deps,
+					...yardTrails(
+						deps,
+						declared.routes,
+						config.stationId,
+						applicationFile,
+					),
 					hooks: {
 						async run(request, ctx) {
 							return runner.run(
@@ -767,6 +777,10 @@ async function openComposedCdRuntime(
 			registrySources,
 			...adapters,
 			...options.deliveryHooks,
+			...(declared.routes?.size && {
+				traffic: (scope) =>
+					yardTrafficAdapter(scope, declared.routes, adapters.traffic?.(scope)),
+			}),
 			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) =>
@@ -857,7 +871,7 @@ async function openComposedCdRuntime(
 			store,
 			conductor,
 			host: {
-				readYardTrail: (set) => readYardTrail(base, set),
+				readYardTrail: (set, resource) => readYardTrail(base, set, resource),
 				cd,
 				ctx,
 				cwd: options.cwd,
@@ -1300,15 +1314,19 @@ function withYardResolution(
 				if (grant.delivery.type !== "yard" || grant.bindle !== manifest.bindle)
 					throw new Error("Invalid Yard target.");
 				const app = await readApplication(manifest, scope.artifacts);
-				const { pin } = await resolveYardBinding(
-					grant.delivery,
-					route,
-					station,
-					app,
-					input.freight.freightId,
-					ctx.tenant,
-					input.campId,
-				);
+				const services = applicationServices(app);
+				if (
+					grant.delivery.products &&
+					grant.delivery.products.length !== services.length
+				)
+					throw new Error("Grant service count mismatch.");
+				if (
+					route.traffic &&
+					!services.some(
+						(s) => (s.resource ?? "application") === route.traffic?.resource,
+					)
+				)
+					throw new Error("Missing traffic service.");
 				const source = await promotionSource(input, scope.desired);
 				if (
 					input.sourceCampId &&
@@ -1324,54 +1342,90 @@ function withYardResolution(
 					(!sourceRoute || !route.members.includes(sourceRoute.yard))
 				)
 					throw new Error("The source must be a member of the same Junction.");
-				const from =
-					source && input.sourceCampId
-						? await yardSource(scope.desired, input.sourceCampId, source, pin)
-						: undefined;
-				if (from && sourceRoute) {
-					const current = await resolveYardBinding(
-						{
-							type: "yard",
-							station,
-							junction: pin.junction,
-							yard: from.yard,
-							productId: from.productId,
-						},
-						sourceRoute,
+				const migration = yardMigrationPin({
+					routes,
+					station,
+					tenant: ctx.tenant,
+					campId: input.campId,
+					sourceCampId: input.sourceCampId,
+					sourceSetId: source?.setId,
+					freight: input.freight,
+				});
+				const resources = [];
+				const matches = [];
+				for (const service of services) {
+					const name = service.resource ?? "application";
+					const { pin } = await resolveYardBinding(
+						grant.delivery,
+						route,
 						station,
-						app,
+						service,
 						input.freight.freightId,
 						ctx.tenant,
-						from.camp,
+						input.campId,
+						ctx.now(),
 					);
-					if (
-						current.pin.configurationDigest !== from.configurationDigest ||
-						current.pin.binding !== from.binding
-					)
-						throw new Error("The source binding changed.");
+					const from =
+						source && input.sourceCampId
+							? await yardSource(scope.desired, input.sourceCampId, source, pin)
+							: undefined;
+					if (from && sourceRoute) {
+						const current = await resolveYardBinding(
+							{
+								type: "yard",
+								station,
+								junction: pin.junction,
+								yard: from.yard,
+								productId: from.productId,
+							},
+							sourceRoute,
+							station,
+							service,
+							input.freight.freightId,
+							ctx.tenant,
+							from.camp,
+							ctx.now(),
+						);
+						if (
+							current.pin.configurationDigest !== from.configurationDigest ||
+							current.pin.binding !== from.binding
+						)
+							throw new Error("The source binding changed.");
+					}
+
+					resources.push({
+						...resource,
+						name,
+						deps: service.spec.dependsOn ?? [],
+						provider: pin.provider,
+						productId: pin.productId,
+						...(pin.selection?.region && { region: pin.selection.region }),
+						realizationParameters: {
+							yardBinding: pin,
+							...(from && { yardSource: from }),
+							...(resources.length === 0 && migration),
+						},
+					});
+					matches.push({
+						resource: name,
+						port: resource.port,
+						providerId: pin.provider,
+						rationale: pin.binding,
+					});
 				}
+				checkYardCapacity(
+					resources.map((r) => r.realizationParameters.yardBinding),
+				);
 				const resolved = createResolvedDeploymentSet({
 					tenant: planned.tenant,
 					environment: planned.environment,
 					campId: planned.campId,
 					plan: {
 						...planned.plan,
-						resources: [
-							{
-								...resource,
-								provider: pin.provider,
-								productId: pin.productId,
-								realizationParameters: from
-									? { yardBinding: pin, yardSource: from }
-									: { yardBinding: pin },
-							},
-						],
+						resources,
+						dependencyOrder: resources.map((r) => r.name),
 					},
-					matches: planned.matches.map((match) => ({
-						...match,
-						providerId: pin.provider,
-						rationale: pin.binding,
-					})),
+					matches,
 					gatekeeper: planned.gatekeeper,
 					secretRefs: planned.secretRefs,
 					progressive: planned.progressive,

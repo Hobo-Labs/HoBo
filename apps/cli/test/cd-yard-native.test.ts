@@ -96,6 +96,10 @@ function release(
 	};
 }
 
+function fields(value: JsonObject[string] | undefined): JsonObject {
+	if (!isJsonObject(value)) throw new Error("Missing Deployment fields.");
+	return value;
+}
 function response(body: JsonObject, status = 200) {
 	return { body: JSON.stringify(body), status, headers: {} };
 }
@@ -204,7 +208,7 @@ describe("native Yard delivery", () => {
 			live = {
 				...input,
 				metadata: {
-					...input.metadata,
+					...fields(input.metadata),
 					resourceVersion: "1",
 					uid: "aead07b7-abcd-4051-b937-987654321012",
 					generation: 1,
@@ -267,19 +271,12 @@ describe("native Yard delivery", () => {
 			changed.prepare(release(changed, transport)).observe(),
 		).rejects.toThrow(/configuration/);
 		expect(lookups.size).toBe(3);
-		if (
-			!live ||
-			!isJsonObject(live.metadata) ||
-			!isJsonObject(live.spec) ||
-			!isJsonObject(live.spec.template) ||
-			!isJsonObject(live.spec.template.spec)
-		)
-			throw new Error("No Deployment.");
+		if (!live) throw new Error("No Deployment.");
 		const original = live;
-		const spec = live.spec;
-		const template = live.spec.template;
-		const pod = live.spec.template.spec;
-		live = { ...original, metadata: { ...live.metadata, labels: {} } };
+		const spec = fields(live.spec);
+		const template = fields(spec.template);
+		const pod = fields(template.spec);
+		live = { ...original, metadata: { ...fields(live.metadata), labels: {} } };
 		await expect(operation.observe()).rejects.toThrow(/owner/);
 		live = { ...original, spec: { ...spec, replicas: 2 } };
 		await expect(operation.observe()).rejects.toThrow(/configuration/);

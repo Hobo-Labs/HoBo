@@ -32,11 +32,7 @@ import type * as Layer from "effect/Layer";
 import { MinimumLogLevel } from "effect/References";
 import type { Scope } from "effect/Scope";
 import { z } from "zod";
-import {
-	type ApplicationBundle,
-	type ApplicationSpec,
-	applicationKind,
-} from "./cd-application.js";
+import { type ApplicationBundle, applicationKind } from "./cd-application.js";
 import type {
 	YardDelivery,
 	YardObservation,
@@ -49,22 +45,14 @@ export class PrebuiltApplication extends Context.Service<
 	ApplicationBundle
 >()("hobo/cd/PrebuiltApplication") {}
 
-type ApplicationKind = ApplicationSpec["kind"];
 type LiveResources = Alchemist.Drift.DriftScan["resources"];
 type ReadAccess = Pick<YardRelease, "credentials" | "http" | "signal" | "camp">;
 
-export type AlchemyYardProduct = Readonly<{
-	productId: string;
-	primitive: string;
-	kind: ApplicationKind;
-	port?: number | undefined;
-	physicalIdAttribute?: string | undefined;
-	readback?: (
-		resources: LiveResources,
-		primaryFqn: string,
-		access: ReadAccess,
-	) => YardObservation | undefined | Promise<YardObservation | undefined>;
-}>;
+type Readback = (
+	resources: LiveResources,
+	primaryFqn: string,
+	access: ReadAccess,
+) => YardObservation | undefined | Promise<YardObservation | undefined>;
 
 type Mapping<Services> = AlchemyPrimitiveMapper<
 	unknown,
@@ -82,6 +70,11 @@ const discovery = z.object({
 	port: z.int().min(1).max(65535).optional(),
 	physicalIdAttribute: z.string().min(1).optional(),
 });
+export const alchemyYardProduct = discovery.strict().extend({
+	productId: z.string().min(1),
+	readback: z.custom<Readback>((value) => value instanceof Function).optional(),
+});
+export type AlchemyYardProduct = Readonly<z.infer<typeof alchemyYardProduct>>;
 const commands = new Set<string>([Build.Type, Dev.Type, Exec.Type]);
 
 const physicalId = z.string().min(1);
