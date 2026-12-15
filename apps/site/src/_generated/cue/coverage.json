@@ -1,6 +1,6 @@
 {
-  "supported": 5,
-  "total": 5,
+  "supported": 8,
+  "total": 8,
   "definitions": [
     {
       "name": "BrowserCheck",
@@ -30,6 +30,24 @@
       "name": "BrowserStationResponse",
       "file": "browser_station.cue",
       "line": 11,
+      "supported": true
+    },
+    {
+      "name": "JourneySafety",
+      "file": "journey.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "PilotAttempt",
+      "file": "journey.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "JourneyReview",
+      "file": "journey.cue",
+      "line": 18,
       "supported": true
     }
   ]

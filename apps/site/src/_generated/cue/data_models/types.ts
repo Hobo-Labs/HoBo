@@ -6,6 +6,9 @@ AppListing?: AppListing
 AppDirectory?: AppDirectory
 BrowserStationRequest?: BrowserStationRequest
 BrowserStationResponse?: BrowserStationResponse
+JourneySafety?: JourneySafety
+PilotAttempt?: PilotAttempt
+JourneyReview?: JourneyReview
 }
 export interface BrowserCheck {
 app: string
@@ -46,4 +49,28 @@ stationId: string
 export interface BrowserStationResponse {
 bodyJson: string
 status: number
+}
+export interface JourneySafety {
+exposed: boolean
+owned: number
+removed: number
+unexpectedCharge: boolean
+}
+export interface PilotAttempt {
+coldStartMs: number
+decisions: number
+newcomer: number
+safety: JourneySafety
+unaided: boolean
+}
+export interface JourneyReview {
+date: string
+environment: ("live" | "isolated" | "fixture")
+journey: ("publish" | "assess" | "preview" | "domain" | "rollback" | "restore" | "cost" | "export")
+negative: ("blocked" | "unsafe" | "untested")
+observed: ("passed" | "failed" | "unknown")
+pilot: PilotAttempt[]
+proof: string
+revision: string
+run: JourneySafety
 }
