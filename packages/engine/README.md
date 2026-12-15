@@ -107,7 +107,7 @@ The proof instantiates the previous invariant at the probe, incoming and
 current revisions. Stuttering preserves the invariant unchanged.
 
 This uses the journal contract for atomic admission and matching evidence,
-standard Promise sequencing, plain immutable snapshots and stable receipts.
+standard Promise sequencing and plain data snapshots at receipt delivery.
 Provider enforcement, eventual response and clock accuracy remain assumptions.
 
 ### Solver and actor composition
@@ -166,3 +166,5 @@ the count difference always equals the pending bit.
 FleetDispatch.smt2 combines the emitted backend admission predicate, actor guards and route optimality proof. A dispatched writer requires a matching target, incumbent, observation second and successor epoch with lag covering the reported loss window. A maximum epoch cannot advance. The proof assumes truthful candidate evidence and external enforcement of fencing.
 
 A dispatched writer failover must have an eligible candidate whose observed lag matches the explicit loss window. The actor checks cover absent and understated loss, evidence split across candidates, a genuine zero, and planned switches. The provider still enforces fencing.
+
+The actor reads the receipt outcome once before settlement. Mailbox.smt2 checks that an arbitrary later provider mutation cannot change the returned outcome or contradict the journal success bit. The old implementation admitted a counterexample where settlement recorded success and the caller saw refusal. The compiled actor checks exercise both mutation directions.

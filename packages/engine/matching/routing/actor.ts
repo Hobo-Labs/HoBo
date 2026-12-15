@@ -168,19 +168,20 @@ export function routingActor(
 		};
 		if (fleet) action.fleet = fleet;
 		const receipt = await ports.apply(structuredClone(action));
+		const outcome = receipt.outcome;
 		if (
 			receipt.revision !== revision ||
 			receipt.evidence !== evidence ||
-			(receipt.outcome !== "applied" &&
-				receipt.outcome !== "refused" &&
-				receipt.outcome !== "submitted")
+			(outcome !== "applied" &&
+				outcome !== "refused" &&
+				outcome !== "submitted")
 		)
 			throw new Error("unmatched routing receipt");
-		if (receipt.outcome === "submitted")
+		if (outcome === "submitted")
 			return { status: "pending", revision, evidence, decision } as const;
-		const success = receipt.outcome === "applied";
+		const success = outcome === "applied";
 		await commit({ kind: "settle", revision, evidence, success });
-		return { status: receipt.outcome, decision } as const;
+		return { status: outcome, decision } as const;
 	}
 	return {
 		receive(input: RoutingObservation) {
