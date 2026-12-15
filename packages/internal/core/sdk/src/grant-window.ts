@@ -1,9 +1,11 @@
+type TimePredicates<Time, Verdict> = {
+	readonly all: (...terms: Verdict[]) => Verdict;
+	readonly not: (term: Verdict) => Verdict;
+	readonly less: (a: Time, b: Time) => Verdict;
+};
+
 export function withinGrant<Time, Verdict>(
-	ops: {
-		readonly all: (...terms: Verdict[]) => Verdict;
-		readonly not: (term: Verdict) => Verdict;
-		readonly less: (a: Time, b: Time) => Verdict;
-	},
+	ops: TimePredicates<Time, Verdict>,
 	issued: Time,
 	expires: Time,
 	at: Time,
@@ -29,4 +31,23 @@ export function grantWindow(
 	revoked: boolean,
 ) {
 	return withinGrant(clockPredicates, issued, expires, at, revoked);
+}
+
+export function observedAfterDispatch<Time, Verdict>(
+	ops: TimePredicates<Time, Verdict>,
+	dispatched: Time,
+	measured: Time,
+	now: Time,
+) {
+	return ops.all(
+		ops.not(ops.less(measured, dispatched)),
+		ops.not(ops.less(now, measured)),
+	);
+}
+export function dispatchWindow(
+	dispatched: number,
+	measured: number,
+	now: number,
+) {
+	return observedAfterDispatch(clockPredicates, dispatched, measured, now);
 }

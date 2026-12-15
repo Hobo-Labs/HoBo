@@ -492,3 +492,26 @@ describe.concurrent("the composed binaries' own event store, on a signal", () =>
 		RUN_TIMEOUT_MS,
 	);
 });
+
+it(
+	"inspects an undeclared checkout before opening a credential provider or Yard",
+	async (context) => {
+		const { expect } = context;
+		const dirs = dirsFor(context);
+		writeFileSync(join(dirs.elsewhere, "index.html"), "<h1>Launch</h1>");
+		const record = standIn(dirs, "surrogate-delivered");
+		const run = await runBin(dirs, {
+			args: ["inspect", "source", "--json"],
+			env: { HOBO_CREDENTIALS: "opensesame" },
+			record,
+			cwd: dirs.elsewhere,
+		});
+		expect(run.status).toBe(0);
+		expect(run.command).toBeUndefined();
+		expect(JSON.parse(run.stdout)).toMatchObject({
+			data: { settings: { kind: "static" } },
+		});
+		expect(leftYards(dirs)).toEqual([]);
+	},
+	RUN_TIMEOUT_MS,
+);
