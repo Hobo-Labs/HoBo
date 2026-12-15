@@ -59,7 +59,8 @@ export type ReleaseUpgradeInput = Readonly<{
 	resolve?: (
 		freight: FreightRecord,
 	) => Promise<
-		Readonly<{ release: string; evidenceDigest: Digest }> | undefined
+		| Readonly<{ release: string; evidenceDigest: Digest; memberKey?: string }>
+		| undefined
 	>;
 }>;
 export type ReleaseReaderMode =
@@ -113,8 +114,11 @@ async function resolveMember(
 	const parsed = parseRelease(proof.release);
 	if (!parsed.ok || parsed.value.app !== manifest.bindle) return unbound;
 	const members = parsed.value.members;
-	if (members.length !== 1) return unbound;
-	const member = members[0];
+	if (proof.memberKey === undefined && members.length !== 1) return unbound;
+	const member =
+		proof.memberKey === undefined
+			? members[0]
+			: members.find((item) => item.key === proof.memberKey);
 	if (member?.subject.case !== "content") return unbound;
 	const digest = member.subject.value;
 	if (manifest.artifacts.some((a) => a.name === "application.index")) {

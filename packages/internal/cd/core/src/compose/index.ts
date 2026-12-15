@@ -7,6 +7,8 @@ export * from "./errors.js";
 export * from "./fail-closed.js";
 export * from "./late.js";
 export * from "./rails.js";
+export * from "./release-enable.js";
+export * from "./release-intake.js";
 export * from "./release-upgrade.js";
 export * from "./simulate.js";
 export * from "./wire.js";
