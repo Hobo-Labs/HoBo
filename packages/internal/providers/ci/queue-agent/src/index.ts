@@ -13,6 +13,13 @@ export {
 	improvementProposal,
 } from "./improvement.js";
 export {
+	type PilotObservation,
+	type PilotScope,
+	type PilotWindow,
+	pilotDashboard,
+	pilotPermissions,
+} from "./pilot.js";
+export {
 	createPublicationPorts,
 	type Publication,
 	type PublicationHost,
