@@ -22,12 +22,15 @@ const verify = (body: string) =>
 		input: body,
 		encoding: "utf8",
 	}).trim();
-strictEqual(verify(proof), "unsat\nsat\nsat\nsat\nsat");
+strictEqual(verify(proof), "unsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(= tick observed)", "true"],
 	["(= admitted admission)", "true"],
 	["(not impl_epoch)", "true"],
 	["(not impl_unsafeLoss)", "true"],
+	["(and measuredLagPresent reportedLossSafe)", "measuredLagPresent"],
+	["(and measuredLagPresent reportedLossSafe)", "reportedLossSafe"],
+	["(= measuredLag loss)", "true"],
 	["(not impl_lag)", "true"],
 	["(not impl_current)", "true"],
 	["(not impl_time)", "true"],
