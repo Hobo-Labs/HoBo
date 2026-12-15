@@ -7,9 +7,10 @@
   (= wire_quoteTime observed) (= wire_resources offer_offerCount)
   (= (to_real wire_bill) referenceBill) (= wire_bill selected_eventBill)
   (=> wire_hasBudget (<= (* selected_eventBill @places) (* wire_amount 1000000)))))
+@contract
 (push)
 (assert (not (and
- (=> called (and authorizedBill certifiedCall))
+ provedPrice (=> called (and authorizedBill certifiedCall))
  (=> acknowledged (and authorizedBill (= wire_revision (rev lastRow))
    (= wire_seenAt (stamp lastRow)) (= evidence (token lastRow)))))))
 (check-sat)(pop)
