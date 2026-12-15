@@ -61,8 +61,9 @@ export function pathsBetween(
 		for (const r of resources) {
 			if (r.from !== state.node || state.visited.has(r.to)) continue;
 			if (++work > limit) throw new RangeError("incomplete path discovery");
-			const hops: [string, ...string[]] = [r.id];
-			hops.unshift(...state.hops);
+			const [first, ...rest] = state.hops;
+			const hops: [string, ...string[]] =
+				first === undefined ? [r.id] : [first, ...rest, r.id];
 			if (r.to === target) paths.push({ id: JSON.stringify(hops), hops });
 			else
 				pending.push({
