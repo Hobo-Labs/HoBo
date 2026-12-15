@@ -132,5 +132,6 @@ test("agent entry points preserve the application and hosting boundary", () => {
 			file,
 		);
 		assert.ok(text.includes("hobo up"), file);
+		assert.ok(text.includes("hobo doctor"), file);
 	}
 });
