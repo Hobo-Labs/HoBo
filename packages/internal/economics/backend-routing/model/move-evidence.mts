@@ -6,7 +6,7 @@ import {
 	MoveCandidateSchema,
 	MoveSnapshotSchema,
 } from "../dist/_generated/approved_move_pb.js";
-import { body, capture, solve, tree } from "./move-binding.mts";
+import { capture, solve, tree } from "./move-binding.mts";
 
 capture(
 	`import { createHash,verify } from "node:crypto";
@@ -23,8 +23,9 @@ export function routeEndpointDigest(url){
 }`,
 	tree.statements.slice(0, 8),
 );
-capture(
-	`if(selected&&route.revision===4294967295)throw new RangeError("Route revision exhausted");
+export function transitionFields(statements: readonly ts.Statement[]) {
+	return capture(
+		`if(selected&&route.revision===4294967295)throw new RangeError("Route revision exhausted");
 const chosen=evaluated.find((item)=>item.target===selected);
 function rejection(net,credits){
  if(!chosen)return recommendation.status;
@@ -40,12 +41,13 @@ const alternatives=evaluated.map(({target,remainingCreditsMicros,net,reasons,los
 const evidence=hash(toBinary(MoveSnapshotSchema,create(MoveSnapshotSchema,{...observed,offers,required})));
 const decisionDigest=hash(JSON.stringify(["hobo.move/v1",route.workload,route.gatewayDigest,route.revision,route.changedAtMs,route.target,route.targetDigest,route.previous,route.previousDigest,evidence,intent,recommendation.status,recommendation.cause,selected?.id,alternatives,]));
 const transition=selected&&recommendation.cause?{
- workload:route.workload,gatewayDigest:route.gatewayDigest,revision:route.revision+1,
+ workload:route.workload,gatewayDigest:route.gatewayDigest,revision:$successor,
  target:selected.id,targetDigest:selected.endpointDigest,previous:route.target,previousDigest:route.targetDigest,cause:recommendation.cause,decisionDigest,
 }:undefined;
 return {transition,decisionDigest,status:recommendation.status,selected:selected?.id,cause:recommendation.cause,previous:route.target,revision:route.revision,alternatives,lastChangeMs:route.changedAtMs,holdMs:observed.holdMs,minimumSavingMicros:observed.minimumSavingMicros,budgetCeilingMicros:observed.budgetCeilingMicros,recovery:"Review the previous endpoint against current health and budget, then sign the undo proposal.",};`,
-	body("inspect").slice(15),
-);
+		statements,
+	);
+}
 const source = readFileSync(
 	new URL("../data-models/approved_move.cue", import.meta.url),
 	"utf8",
