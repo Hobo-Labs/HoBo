@@ -50,7 +50,7 @@ const jobs = new Set(apps.map(app => app.job));
 						<p>{app.custody}</p>
 						<div class="evidence">
 							<strong>{app.mode==="browser"?"Browser":"Self-hosted"}</strong>
-							<span data-result>{app.check?`Last test ${app.check.checked}`:app.mode==="self-host"?"Local setup only":"No HoBo test yet"}</span>
+							<span data-result>{app.check?`Last test ${app.check.checked}`:app.mode==="self-host"?"Reference only":"No HoBo test yet"}</span>
 						</div>
 					</article>
 				)}
