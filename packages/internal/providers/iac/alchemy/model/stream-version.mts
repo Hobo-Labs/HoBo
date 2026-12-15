@@ -111,3 +111,127 @@ for (const file of ["lib/Kernel.js", "src/Kernel.ts"]) {
 console.log(
 	"Alchemy command context, event sequence and accepted stream version agree across both package entry points",
 );
+const compact = (n: ts.Node) =>
+	n.getText().replaceAll(/\s/g, "").replaceAll(",)", ")");
+for (const [dir, extension] of [
+	["lib", "js"],
+	["src", "ts"],
+] as const) {
+	const load = (name: string) => {
+		const path = `${dir}/${name}.${extension}`;
+		return ts.createSourceFile(
+			path,
+			read("../node_modules/@alchemy.run/domain/" + path),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	};
+	const batch = variable(load("Kernel"), "applyBatch");
+	strictEqual(
+		compact(variable(batch, "current")),
+		"codec&&snapshot.state!==null?codec.decode(snapshot.state):null",
+	);
+	strictEqual(
+		compact(variable(batch, "checkpoints")),
+		"{...snapshot.checkpoints}",
+	);
+	strictEqual(compact(variable(batch, "lastFact")), "snapshot.last");
+	const loop = one(
+		batch,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "batch",
+	);
+	strictEqual(loop.initializer.getText(), "const delivery");
+	ok(ts.isBlock(loop.statement));
+	const [sent, old, future, duplicate] = loop.statement.statements;
+	ok(
+		sent &&
+			old &&
+			future &&
+			duplicate &&
+			ts.isIfStatement(old) &&
+			ts.isIfStatement(future) &&
+			ts.isIfStatement(duplicate),
+	);
+	strictEqual(compact(sent), "constsent=delivery.target.generation??0;");
+	ok(
+		ts.isContinueStatement(old.thenStatement) &&
+			ts.isContinueStatement(duplicate.thenStatement),
+	);
+	ok(!old.elseStatement && !future.elseStatement && !duplicate.elseStatement);
+	ok(compact(future.thenStatement).startsWith("{returnyield*Effect.die("));
+	const assignment = (key: string) =>
+		one(
+			loop,
+			ts.isBinaryExpression,
+			(n) =>
+				n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+				compact(n.left) === key,
+		);
+	const save = assignment("checkpoints[delivery.source]");
+	const last = assignment("lastFact");
+	const update = assignment("current");
+	strictEqual(save.parent.parent, loop.statement);
+	strictEqual(last.parent.parent, loop.statement);
+	ok(duplicate.end < save.pos && save.end < last.pos && last.end < update.pos);
+	strictEqual(field(last.right, "stream").getText(), "delivery.source");
+	strictEqual(
+		compact(variable(loop, "before")),
+		"stateful?(current??def.initial):null",
+	);
+	strictEqual(
+		compact(variable(loop, "evolveFn")),
+		"stateful?pick(evolve,delivery.tag,delivery.origin,route):undefined",
+	);
+	strictEqual(compact(update.right), "evolveFn(before,event,context)??null");
+	const next = variable(batch, "next");
+	strictEqual(compact(field(next, "state")), "encodeState(current)");
+	ok(
+		compact(next).includes(
+			",checkpoints,seq,...(generation>0?{generation}:{}),...(lastFact===undefined?{}:{last:lastFact}),",
+		),
+	);
+	const snapshot = one(load("Model"), ts.isObjectLiteralExpression, (n) =>
+		n.properties.some(
+			(p) =>
+				ts.isPropertyAssignment(p) &&
+				p.name.getText() === "position" &&
+				p.initializer.getText().includes("snapshot."),
+		),
+	);
+	strictEqual(
+		compact(field(snapshot, "state")),
+		"Option.getOrNull(decodeSnapshot(kernel,view,snapshot))",
+	);
+	strictEqual(compact(field(snapshot, "cursor")), "snapshot.seq");
+	strictEqual(compact(field(snapshot, "position")), "snapshot.last??null");
+	const translate = translator(
+		new Map([
+			["sent", "deliveryGen"],
+			["generation", "consumerGen"],
+			["checkpoints[delivery.source] ?? 0", "checkpoint"],
+			["delivery.seq", "seq"],
+		]),
+	);
+	const projection = read("ViewPosition.smt2")
+		.replace("@old", translate(old.expression))
+		.replace("@new", translate(future.expression))
+		.replace("@skip", translate(duplicate.expression))
+		.replace("@seq", translate(field(last.right, "seq")))
+		.replace("@checkpoint", translate(save.right))
+		.replace("@observed", "nextPosition");
+	strictEqual(run(projection), "unsat\nsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(>= checkpoint seq)", "(> checkpoint seq)"],
+		["(< deliveryGen consumerGen)", "false"],
+		["(> deliveryGen consumerGen)", "false"],
+		["(ite applied seq position)", "position"],
+		["(ite applied seq checkpoint)", "checkpoint"],
+		["(evolve state seq)", "state"],
+		["observed () Int nextPosition", "observed () Int nextCursor"],
+	] as const)
+		strictEqual(run(projection.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Single-source view snapshots preserve the last applied sequence across retries, stale generations and ordered updates",
+);
