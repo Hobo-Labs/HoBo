@@ -60,6 +60,7 @@ const registered = new Set([
 	"CommercialOrder",
 	"CommercialFrontier",
 	"ShortcutAdmission",
+	"ShortcutChoice",
 	"CommercialWinner",
 	"VisitCertificate",
 	"PendingForest",
