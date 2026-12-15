@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { searchConfigurations } from "../dist/index.js";
+import { traversal } from "./traversal.mts";
 
 const proof = readFileSync(
 	new URL("ConfigurationSearch.smt2", import.meta.url),
 	"utf8",
-);
+).replace("(< cost best)", traversal("less"));
 function check(program: string, expected: string) {
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in"], {
 		input: program,
@@ -20,10 +21,27 @@ const successor = readFileSync(
 	new URL("Successor.smt2", import.meta.url),
 	"utf8",
 );
-check(successor, "sat\nunsat");
+const emitted = successor
+	.replace("(< (+ index 1) width)", traversal("open"))
+	.replace("(< latest 0)", traversal("done"))
+	.replace(
+		"newLength () Int (+ depth 1)",
+		`newLength () Int ${traversal("length")}`,
+	)
+	.replace(
+		"nextDigit () Int (+ index 1)",
+		`nextDigit () Int ${traversal("successor")}`,
+	);
+check(emitted, "sat\nunsat\nsat\nunsat");
+for (const [term, mutant] of [
+	["(< latest 0)", "(<= latest 0)"],
+	["(+ depth 1)", "depth"],
+	["nextDigit () Int (+ index 1)", "nextDigit () Int (+ index 2)"],
+] as const)
+	check(emitted.replace(term, mutant), "sat\nunsat\nsat\nsat");
 check(
-	successor.replace("(< (+ index 1) width)", "(<= (+ index 1) width)"),
-	"sat\nsat",
+	emitted.replace("(< (+ index 1) width)", "(<= (+ index 1) width)"),
+	"sat\nsat\nsat\nsat",
 );
 let cases = 0;
 for (let left = 1; left <= 3; left++)
