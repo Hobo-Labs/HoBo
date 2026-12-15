@@ -394,3 +394,11 @@ HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qw
 
 With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
 well, the same run also makes a pass against that GitHub repository.
+
+## Advisory publication
+
+`reviewPublications` and `readinessPublication` construct comment intents from redacted review output or a readiness assessment. Render the complete proposed body for approval. The trusted host must verify current installation, bot ID, repository visibility, PR author, head and base, changed-line evidence, applicable grants, opt-out, cooldown and policy. Only explicitly allowed actions in suggest mode can write. Legacy apply grants no rights here.
+
+Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `createPublicationPorts` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
+
+Current policy is checked again after minting the write token. GitHub does not support an atomic PR-head precondition on general issue comments. The visible summary includes its revision and inline comments pin the reviewed commit. Resolved or moved findings never get re-opened automatically. The default relay does not enable these ports.
