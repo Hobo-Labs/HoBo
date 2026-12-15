@@ -424,7 +424,7 @@ export function scenario(
 				o.remaining,
 				new Map(assets.map((k) => [k, any(balances(k).map((l) => l.exists))])),
 			),
-			...traces.map((fn) => fn(o)),
+			traces.map((fn) => fn(o)),
 		);
 	}
 	return { cash, exposure, units, weight: decimal(s.probabilityBps), witness };

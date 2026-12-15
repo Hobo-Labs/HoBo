@@ -159,7 +159,7 @@ export function certifyCommercial(
 				p.check(
 					"ledger and risk witness",
 					all(
-						...item.outcomes.map((o, j) => outcomes[j]?.witness(o) ?? "false"),
+						item.outcomes.map((o, j) => outcomes[j]?.witness(o) ?? "false"),
 						equal(a.worst, decimal(risk.worst)),
 						equal(a.expected, `(* 10000 ${decimal(risk.expected)})`),
 						equal(a.breach, decimal(risk.breachBps)),
