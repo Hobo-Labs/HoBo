@@ -14,6 +14,7 @@ import { isJsonString } from "@hobo-labs/core/json-value";
 import {
 	type CapabilityScope,
 	MCP_TOOL_SURFACE,
+	matchesDispatchScope,
 	type ToolDescriptor,
 } from "./tool-surface.js";
 
@@ -102,7 +103,11 @@ export function authorizedToolNames(
 	surface: readonly ToolDescriptor[] = MCP_TOOL_SURFACE,
 ): readonly string[] {
 	return surface
-		.filter((tool) => scopeAuthorizesCapability(auth.scope, tool.capability))
+		.filter(
+			(tool) =>
+				matchesDispatchScope(tool) &&
+				scopeAuthorizesCapability(auth.scope, tool.capability),
+		)
 		.map((tool) => tool.name);
 }
 
@@ -114,11 +119,15 @@ export function decideToolCall(input: {
 	now?: string;
 }): ToolDecision {
 	const { auth, tool } = input;
-	const allowed = scopeAuthorizesCapability(auth.scope, tool.capability);
+	const matches = matchesDispatchScope(tool);
+	const allowed =
+		matches && scopeAuthorizesCapability(auth.scope, tool.capability);
 	const effect: ToolDecisionEffect = allowed ? "allow" : "deny";
-	const reason = allowed
-		? `svid scope authorizes ${tool.capability.resource}`
-		: `svid scope does not grant ${tool.capability.verb} on ${tool.capability.resource}`;
+	const reason = !matches
+		? "tool name, dispatch verb and capability do not match"
+		: allowed
+			? `svid scope authorizes ${tool.capability.resource}`
+			: `svid scope does not grant ${tool.capability.verb} on ${tool.capability.resource}`;
 	const time = input.now ?? new Date().toISOString();
 	const event: AuthDecisionEvent = {
 		id: `evt-mcp-decided-${tool.name}-${input.seq}`,

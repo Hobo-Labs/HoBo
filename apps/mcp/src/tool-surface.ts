@@ -57,6 +57,16 @@ export function deriveToolSurface(
 
 export const MCP_TOOL_SURFACE: readonly ToolDescriptor[] = deriveToolSurface();
 
+export function matchesDispatchScope(tool: ToolDescriptor): boolean {
+	const required = capabilityForTool(tool.verb);
+	return (
+		tool.name === tool.verb &&
+		tool.capability.port === required.port &&
+		tool.capability.resource === required.resource &&
+		tool.capability.verb === required.verb
+	);
+}
+
 export function findTool(
 	name: string,
 	surface: readonly ToolDescriptor[] = MCP_TOOL_SURFACE,
@@ -84,7 +94,12 @@ export function assertToolSurfaceParity(
 	const extra = toolVerbs.filter((verb) => !canonicalSet.has(verb));
 	const sameLength = toolVerbs.length === canonicalVerbs.length;
 	return {
-		ok: missing.length === 0 && extra.length === 0 && sameLength,
+		ok:
+			missing.length === 0 &&
+			extra.length === 0 &&
+			sameLength &&
+			toolSet.size === toolVerbs.length &&
+			surface.every(matchesDispatchScope),
 		toolVerbs,
 		canonicalVerbs,
 		missing,
