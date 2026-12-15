@@ -232,3 +232,33 @@ capture(
 strictEqual(price.name?.text, "price");
 strictEqual(price.parameters.map((p) => p.getText()).join(","), "input,terms");
 ok(!price.modifiers && !price.asteriskToken);
+for (const minorDigits of [0, 1, 2, 3, 4]) {
+	for (const starts of [0, 100, 101, 129, 130, 189, 190]) {
+		const candidate = {
+			...move,
+			serviceDay: "0.000000000000000000000000000000000001",
+			transferGib: "0.000025",
+			credit: { asset: "USD", amount: "2.50001", starts, expires: starts + 29 },
+		};
+		verifyPlacement({
+			...request,
+			minorDigits,
+			terms: [
+				incumbent,
+				candidate,
+				{ ...candidate, id: "paused", choice: "pause" },
+			],
+		});
+	}
+}
+verifyPlacement({
+	...request,
+	startDay: 4294967294,
+	terms: [
+		{
+			...incumbent,
+			validUntilDay: 4294967295,
+			credit: { asset: "USD", amount: "99", expires: 4294967295 },
+		},
+	],
+});

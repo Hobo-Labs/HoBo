@@ -79,7 +79,7 @@ export function verifyPlacement(q: PlacementComparison) {
 			const { totals, serving, breakEvenByDay90, ...view } = r;
 			deepStrictEqual(view, admission(q, t));
 			equal(serving, t.choice !== "pause");
-			equal(/^[0-9]+(\.[0-9]+)?$/.test(totals.day90), true);
+			deepStrictEqual(totals, forecast(q, t).totals);
 			if (t.choice !== "move") equal(breakEvenByDay90, null);
 		} else deepStrictEqual(r, admission(q, t));
 	}
@@ -89,5 +89,86 @@ export function verifyPlacement(q: PlacementComparison) {
 		)
 	)
 		deepStrictEqual(lowestEstimated90DayIds, []);
-	equal(q.minorDigits <= 4, true);
+}
+const scale = 10n ** 36n;
+const base = scale * scale;
+function value(amount = "0") {
+	const [whole = "0", fraction = ""] = amount.split(".");
+	return BigInt(whole) * scale + BigInt(fraction.padEnd(36, "0"));
+}
+function text(amount: bigint) {
+	const fraction = (amount % base)
+		.toString()
+		.padStart(72, "0")
+		.replace(/0+$/, "");
+	return fraction ? `${amount / base}.${fraction}` : String(amount / base);
+}
+function forecast(q: PlacementComparison, t: PlacementTerms) {
+	const unit = base / 10n ** BigInt(q.minorDigits);
+	const rounded = (amount: bigint) =>
+		((2n * amount + unit) / (2n * unit)) * unit;
+	const hosting = value(t.serviceDay) * BigInt(q.services) * scale;
+	const disk = value(t.diskGibDay) * value(q.retainedGib);
+	const backups = value(t.backupGibDay) * value(q.backupGib);
+	const network =
+		t.choice === "pause" ? 0n : value(t.egressGib) * value(q.dailyEgressGib);
+	const builds =
+		t.choice === "pause"
+			? 0n
+			: value(t.buildMinute) * value(q.dailyBuildMinutes);
+	const daily = hosting + disk + backups + network + builds;
+	const transfer =
+		t.choice === "move" ? value(t.transferGib) * value(q.migrationGib) : 0n;
+	const overlap = t.choice === "move" ? value(t.overlap) * scale : 0n;
+	const grant = value(t.credit?.amount) * scale;
+	const eligible = (day: number) =>
+		t.credit && (t.credit.starts ?? 0) <= day && day < t.credit.expires;
+	let balance = grant;
+	let due = transfer + overlap;
+	let month = 0n;
+	const costs: bigint[] = [];
+	for (let offset = 0; offset < 90; offset++) {
+		const debit = eligible(q.startDay + offset)
+			? daily > balance
+				? balance
+				: daily
+			: 0n;
+		balance -= debit;
+		due += daily - debit;
+		costs.push(rounded(due));
+		if (offset === 29) month = grant - balance;
+	}
+	const today = costs[0],
+		day30 = costs[29],
+		day90 = costs[89];
+	if (today === undefined || day30 === undefined || day90 === undefined)
+		throw Error("forecast horizon");
+	return {
+		costs,
+		day90,
+		totals: {
+			dailyAfterCreditExpiry: text(rounded(daily)),
+			today: text(today),
+			day30: text(day30),
+			day90: text(day90),
+			day90DoubleTransfer: text(rounded(due + transfer)),
+			transfer: text(transfer),
+			overlap: text(overlap),
+			daily: {
+				hosting: text(hosting),
+				disk: text(disk),
+				backups: text(backups),
+				network: text(network),
+				builds: text(builds),
+			},
+			credit: t.credit
+				? {
+						available: eligible(q.startDay) ? text(grant) : "0",
+						expires: t.credit.expires,
+						applied30: text(month),
+						applied90: text(grant - balance),
+					}
+				: null,
+		},
+	};
 }
