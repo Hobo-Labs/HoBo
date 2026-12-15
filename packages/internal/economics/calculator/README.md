@@ -81,6 +81,8 @@ Use `optimizeCommercialPlan` for a sequence of bills or decisions. Import it and
 The solver is synchronous and deterministic. Use a worker for large inputs.
 It has no clock, live feeds, checkout, persisted wallet or spending authority.
 
+`Unicode.smt2` checks both generated parsers’ UTF-16 filters against a decoder for arbitrary finite code-unit sequences, including field names. The induction delays high-surrogate lookahead until the next unit and rejects a pending high surrogate at end of input. Each of the four emitted ranges has a negative control.
+
 Three complete JSON requests with synthetic prices are in the executable pacts.
 
 | Request | Meaning |
@@ -698,5 +700,3 @@ solver compares acceptance with the schema conjunction and checks every
 single-field omission and child failure for reachability. The checker
 rejects cycles in the current schema graph so that child equivalence
 can be applied from scalar leaves up to the exported request records.
-
-`Unicode.smt2` checks both generated parsers’ UTF-16 filters against a decoder for arbitrary finite code-unit sequences, including field names. The induction delays high-surrogate lookahead until the next unit and rejects a pending high surrogate at end of input. Each of the four emitted ranges has a negative control.
