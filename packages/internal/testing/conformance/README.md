@@ -350,3 +350,10 @@ duplicate suite IDs rejected. It continues to validate descriptors on
 registration and returns suites in suite-ID order.
 
 Provider packages run `test/resolver-conformance.ts` and `test/yard-event-fold.ts` with their own fixtures. Recorded resolver outcomes, native signal names and stable identifiers come from each test suite.
+
+The calculator and network routing packages share layer 1 with backend
+routing. Providers can express tariffs and network paths against these
+contracts. The calculator has no workspace dependencies. The network
+planner consumes calculator quotes and returns decisions. Provider I/O,
+health collection, and lease enforcement belong outside these libraries.
+The outward dependency check also applies to both libraries.

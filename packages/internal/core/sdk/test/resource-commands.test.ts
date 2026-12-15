@@ -442,3 +442,55 @@ it("checks revocation during observation and refuses diagnosis at the freshness 
 		await f.close();
 	}
 });
+
+it("records only literal verification success and replays every malformed verdict as failed", async () => {
+	for (const verdict of [
+		true,
+		false,
+		"false",
+		"true",
+		"",
+		1,
+		0,
+		-1,
+		NaN,
+		1n,
+		{ verified: true },
+		[true],
+		null,
+		undefined,
+		Symbol("ok"),
+	]) {
+		const f = await fixture();
+		try {
+			const driver = f.host.effects.retry;
+			if (!driver) throw Error("missing retry driver");
+			Reflect.set(driver, "verify", async () => verdict);
+			const p = await f.owner({ intent: "propose", request });
+			if (!("approval" in p)) throw Error("missing proposal");
+			expect(
+				await f.owner({ intent: "approve", approval: p.approval }),
+			).toMatchObject({ status: "approved" });
+			const command = { intent: "execute", operationId: p.operationId };
+			const status = verdict === true ? "recovered" : "failed";
+			const result = {
+				status,
+				operationId: p.operationId,
+				evidenceRef: "probe-2",
+			};
+			expect(await f.owner(command)).toMatchObject(result);
+			const reopened = resourceCommands(f.host);
+			expect(await reopened(command)).toMatchObject(result);
+			expect(await reopened({ ...command, intent: "inspect" })).toMatchObject({
+				...result,
+				audit: ["Approved", "Started", "Checked"].map((event) => ({
+					actor: actor.id,
+					event: `operation.${event}`,
+				})),
+			});
+			expect(f.calls()).toBe(1);
+		} finally {
+			await f.close();
+		}
+	}
+}, 60000);

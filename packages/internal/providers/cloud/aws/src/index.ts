@@ -35,6 +35,15 @@ export {
 	type IacResource,
 } from "./iac-program.js";
 export {
+	executeLambdaRelease,
+	type LambdaAliasSnapshot,
+	type LambdaReleaseArtifact,
+	type LambdaReleaseOutcome,
+	type LambdaReleaseStep,
+	type LambdaReleaseTarget,
+	lambdaReleaseCapabilities,
+} from "./lambda-release.js";
+export {
 	AUTH_SCHEMA,
 	AWS_PROVIDER_ID,
 	type AwsManifestInput,
