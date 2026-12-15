@@ -386,6 +386,27 @@ for (const [from, to] of [
 console.log(
 	"Canonical route text restores the exact cost and latency coefficients",
 );
+const rankSource = read("BaselineRank.smt2");
+const rankProof = rankSource.replace("@operations", defs.join("\n"));
+strictEqual(run(rankProof), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(appendDigit 0 paths firstDigit)", "0"],
+	["(appendDigit prefixRank nextWidth nextDigit)", "prefixRank"],
+	["(* suffixSize nextWidth)", "suffixSize"],
+	["(appendDigit tailRank nextWidth nextDigit)", "tailRank"],
+	["(< rank (* (+ choice 1) stride))", "(<= rank (* (+ choice 1) stride))"],
+	["(div rank stride)", "(mod rank stride)"],
+	["(+ (* digit stride) rest)", "(* digit stride)"],
+] as const)
+	strictEqual(run(rankProof.replace(from, to)).split("\n")[1], "sat", from);
+export const baselineRank = rankSource.slice(
+	rankSource.indexOf("(define-fun encodeFirst"),
+	rankSource.indexOf("(define-fun initial"),
+);
+ok(baselineRank.includes("(define-fun winningSlot"));
+console.log(
+	"Winning rank recovers the first baseline choice through arbitrary suffix digits",
+);
 export const baselineProjection = read("BaselineProjection.smt2")
 	.replace("@baseline", baselineGuard)
 	.replace("@chosen", compile("select"))
@@ -411,25 +432,4 @@ for (const [from, to] of [
 	);
 console.log(
 	"Every admitted baseline projects one demand and its exact selected path per allocation group",
-);
-const rankSource = read("BaselineRank.smt2");
-const rankProof = rankSource.replace("@operations", defs.join("\n"));
-strictEqual(run(rankProof), "sat\nunsat\nsat\nsat\nsat");
-for (const [from, to] of [
-	["(appendDigit 0 paths firstDigit)", "0"],
-	["(appendDigit prefixRank nextWidth nextDigit)", "prefixRank"],
-	["(* suffixSize nextWidth)", "suffixSize"],
-	["(appendDigit tailRank nextWidth nextDigit)", "tailRank"],
-	["(< rank (* (+ choice 1) stride))", "(<= rank (* (+ choice 1) stride))"],
-	["(div rank stride)", "(mod rank stride)"],
-	["(+ (* digit stride) rest)", "(* digit stride)"],
-] as const)
-	strictEqual(run(rankProof.replace(from, to)).split("\n")[1], "sat", from);
-export const baselineRank = rankSource.slice(
-	rankSource.indexOf("(define-fun encodeFirst"),
-	rankSource.indexOf("(define-fun initial"),
-);
-ok(baselineRank.includes("(define-fun winningSlot"));
-console.log(
-	"Winning rank recovers the first baseline choice through arbitrary suffix digits",
 );

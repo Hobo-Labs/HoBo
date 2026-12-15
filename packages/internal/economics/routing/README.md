@@ -389,6 +389,6 @@ FrontierOrder connects a reverse scan of dense array slots to the original spars
 
 ProjectionText connects the calculator decimal formatter and the route projection to the certificate reader. For any nonnegative coefficient at the emitted scale, the unique maximal zero suffix and optional point removal preserve the whole prefix and produce canonical digits. Padding recovers the exact coefficient and agrees with the plan divisor. The induction pairs the reader accumulator with successive native decimal quotients from the empty prefix to the last whole digit. It checks all five legal suffix lengths. This uses native base-ten BigInt conversion and the standard semantics of the two anchored replacements.
 
-BaselineProjection uses the emitted baseline rejection guard, path choice and projection predicates. Across every prefix of an admitted demand group it proves the first retained demand and path match the selected index and the completed group contains exactly one assignment. Witnesses include the first and last possible pick at maximum array length.
-
 BaselineRank follows the first choice through every appended mixed-radix digit. In an admitted network the first event is required, so its first demand supplies the first choice slot. Dividing the winning rank by the product of the remaining widths recovers the selected path index, including an omitted zero digit.
+
+BaselineProjection uses the emitted baseline rejection guard, path choice and projection predicates. Across every prefix of an admitted demand group it proves the first retained demand and path match the selected index and the completed group contains exactly one assignment. Witnesses include the first and last possible pick at maximum array length.
