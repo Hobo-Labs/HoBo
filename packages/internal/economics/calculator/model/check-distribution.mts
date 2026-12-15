@@ -135,7 +135,7 @@ function measure(spec, samples) {
         case "sum":
             return values.reduce(add, zero);
         case "latest": {
-            const result = values.at(-1);
+            const result = values.at($latest);
             if (!result)
                 throw new RangeError(\`missing market observation: \${spec.source}\`);
             return result;
@@ -189,7 +189,7 @@ import { journal } from "./journal.js";
 import { observations } from "./measurement.js";
 import { assess, signed, unitLess } from "./risk.js";
 function distinct(keys) {
-    if (new Set(keys).size !== keys.length)
+    if ($distinctKeys)
         throw new RangeError("duplicate commercial identifier");
 }
 function validate(request) {
@@ -200,16 +200,15 @@ function validate(request) {
     let mass = 0;
     for (const scenario of request.scenarios) {
         mass += scenario.probabilityBps;
-        if (scenario.frames.length !== grid.length ||
-            scenario.frames.some((f, i) => f.at !== grid[i]?.at))
+        if ($width ||
+            scenario.frames.some((f, i) => $differentTime))
             throw new RangeError("scenarios require a common decision clock");
     }
-    if (mass !== 10000)
+    if ($badMass)
         throw new RangeError("scenario probabilities must sum to 10000");
-    if (request.budget === undefined &&
-        (request.breachBps !== undefined || request.objective === "breach"))
+    if ($riskGuard)
         throw new RangeError("breach risk requires a budget");
-    if (request.objective === "unit" && !request.outcome)
+    if ($outcomeGuard)
         throw new RangeError("unit objective requires an outcome measure");
     for (const plan of request.plans) {
         const rules = plan.decisions.flatMap((group) => group.rules);
@@ -217,9 +216,7 @@ function validate(request) {
         distinct((plan.tariffs ?? []).map((t) => t.dimension));
         for (const rule of rules) {
             active(rule, 0);
-            if ((rule.cycleSeconds === undefined) !==
-                (rule.activeSeconds === undefined) ||
-                (rule.activeSeconds ?? 0) > (rule.cycleSeconds ?? 0))
+            if ($badWindow)
                 throw new RangeError("invalid repeating window");
         }
     }
@@ -613,6 +610,38 @@ for (const [key, spec] of Object.entries({
 	decision = decision.replaceAll(`@${key}`, term);
 	if (key !== "repeat") holes.delete(`$${key}`);
 }
+for (const [name, term] of Object.entries({
+	"new Set(keys).size": "seen",
+	"keys.length": "size",
+	"scenario.frames.length": "frames",
+	"grid.length": "width",
+	"f.at": "actual",
+	"grid[i]?.at": "required",
+	"request.budget === undefined": "(not hasBudget)",
+	"request.breachBps !== undefined": "boundedRisk",
+	'request.objective === "breach"': "breach",
+	'request.objective === "unit"': "unit",
+	"!request.outcome": "(not outcome)",
+	"rule.cycleSeconds === undefined": "(not cycle)",
+	"rule.activeSeconds === undefined": "(not duration)",
+	"rule.activeSeconds ?? 0": "active",
+	"rule.cycleSeconds ?? 0": "length",
+}))
+	atoms.set(name, term);
+operators.set("!==", "distinct");
+const admission = read("CommercialAdmission.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const key = `$${name}`;
+		const node = holes.get(key);
+		ok(node, key);
+		holes.delete(key);
+		return emit(node);
+	},
+);
+const latest = holes.get("$latest");
+ok(latest);
+holes.delete("$latest");
 const index = holes.get("$rank");
 ok(index);
 strictEqual(holes.size, 1);
@@ -832,3 +861,32 @@ for (const [before, after] of [
 		"sat",
 		before,
 	);
+strictEqual(check(admission), "sat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(distinct seen size)", "false"],
+	["(distinct actual required)", "false"],
+	["(distinct frames width)", "false"],
+	["(distinct mass 10000)", "(> mass 10000)"],
+	["(> active length)", "(>= active length)"],
+	["(not outcome)", "outcome"],
+	["(not hasBudget)", "hasBudget"],
+] as const)
+	strictEqual(check(admission.replace(from, to)).split("\n")[1], "sat", from);
+const peak = kernelTerms.get("peakAfter");
+const addAligned = kernelTerms.get("addAligned");
+ok(peak && addAligned);
+const meter = read("MeterFold.smt2")
+	.replace("@latest", emit(latest))
+	.replace("@peak", peak)
+	.replace("@sum", addAligned)
+	.replace("@aggregate", riskTerm("aggregate"));
+strictEqual(check(meter), "sat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	[peak, "a"],
+	[addAligned, "(- a b)"],
+	["(+ (+ size 1) (- 1))", "0"],
+	["(store seen id true)", "seen"],
+	["(ite (select seen id) 0 1)", "1"],
+	["(store prior size sample)", "prior"],
+] as const)
+	strictEqual(check(meter.replace(from, to)).split("\n")[1], "sat", from);
