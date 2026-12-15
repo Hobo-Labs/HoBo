@@ -721,3 +721,57 @@ for (const name of ["account", "__proto__", "toString", "constructor", "0"]) {
 	] as const)
 		strictEqual(check(model.replace(from, to)), "sat\nsat", from);
 }
+const scenarioModule = parse(read("scenario.mts"));
+const scenarioBody = scenarioModule.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "scenario",
+);
+ok(scenarioBody && ts.isFunctionDeclaration(scenarioBody) && scenarioBody.body);
+const lookupBody = scenarioBody.body.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "read",
+);
+const lookupPattern = parse(`function read(ref:string,guard:string):string {
+if(ref==="at")return decimal(at);
+if(ref==="total")return cash;
+if(ref==="subtotal")return subtotal;
+const [tag,...rest]=ref.split(":");
+const key=rest.join(":");
+if(!rest.length&&checkAmount(ref).ok)return decimal(ref);
+if(key)switch(tag){
+case "meter":if(meters.has(key))return meters.get(key)??"0";break;
+case "balance":return balance(key);
+case "paid":return paid.get(key)??"0.0";
+case "line":return line.get(key)??"0.0";
+case "count":return counts.get(key)??"0.0";
+case "var":p.requireTerm(implies(guard,defined.get(key)??"false"));return vars.get(key)??"0.0";
+}
+p.requireTerm(\`(not \${guard})\`);
+return "0.0";
+}`).statements[0];
+ok(lookupBody && lookupPattern);
+bind(lookupPattern, lookupBody, new Map());
+const replayProof = read("ReferenceReplay.smt2")
+	.replace("@split", reference)
+	.replace("@operand", resolution);
+strictEqual(
+	check(replayProof),
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to, index] of [
+	["(ite separator 1 0)", "0", 5],
+	['(ite separator ":" token)', '""', 5],
+	["(> parts 0)", "(> parts 1)", 5],
+	["(str.++ first token)", "first", 5],
+	["(or (not guard) typed", "(or false typed", 11],
+	["(ite named row 0.0)", "0.0", 11],
+	["(and scalar valid) literalValue", "(and scalar valid) timestamp", 11],
+	["(not (or (= index 1) (= index 6)))", "(not (= index 1))", 11],
+	['(and (distinct key "") (> index 0))', "(> index 0)", 11],
+] as const)
+	strictEqual(
+		check(replayProof.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Reference replay preserves guarded values and definedness across every namespace and separator",
+);
