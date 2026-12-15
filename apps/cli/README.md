@@ -36,6 +36,48 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
+## Deployment operations
+
+Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
+selected by the authenticated host. The MCP tool is `access` with the same
+two arguments, `operate` and the JSON command. Both return the service
+result in `data`. A missing host returns `unsupported`. A project directory,
+camp or caller-supplied identity cannot select another deployment.
+Pass operation arguments inside the JSON. The CLI refuses deployment flags
+such as `--target`, `--check` or `--force` on this command.
+
+Pass a verified `ResourceCommandHost` from `@hobo-labs/platform-sdk/operators`
+to `createComposedHoboCli({ operations })`. To mount the console and API in
+`hobo serve control`, use `createComposedHoboCli({controlMounts:{operations: mount}})`
+with a per-request resolver as described by `@hobo/ui-control-api`. The server
+owns its listener and home settings. Mounts cannot override them.
+
+Configure `composeHoboMcp({ operations, ... })` with
+a function resolving a fresh host for the authenticated principal on every
+call. The CLI owner session is never reused as an agent grant.
+For signed workload access, use `createAgentOperationSession(host, identity, source)`
+with the existing identity service and an in-memory SVID reader. It rechecks the
+signature, audience, tenant, agent subject and tool capability on every CLI
+call. MCP callers can supply the verified SVID subject from `resolveAuthContext`.
+Direct caller IDs must match the authenticated subject. An agent may also
+use its exact gateway subject as the principal ID, or its short ID if that
+subject names the same tenant and agent. The binding rejects delegation.
+The consumer test exhausts 128 combinations of tenant, principal kind,
+subject and identity aliases for the owner and an agent.
+
+Review the returned action and rollback before forwarding a proposal's
+approval object to the owner. Approval and execution are separate requests.
+The SDK reference documents the allowed actions, five-minute expiry,
+spending cap in millionths and audit lookup. Use `inspect` with the original
+operation ID after any interrupted delivery.
+
+The TypeScript command handler shares the SDK’s generated Protobuf and CUE
+parser. `test/operations.test.ts` replays one decision through the SDK,
+CLI, MCP, console and API. It checks concurrent delivery and refusal paths
+alongside the SDK, MCP and control API PACT fixtures. Set
+`PLAYWRIGHT_CHROMIUM_PATH` to run the narrow-screen browser case on a
+machine without a Playwright browser installation.
+
 Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dist/bin/hobo.js` for a verb) and `dist/bin/hobo-mcp.js`; the `hobo-cli` image bundles all three.
 `createDefaultYardRuntime()` without a `dataDir` keeps its throwaway event store in a
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
@@ -56,6 +98,8 @@ crash are out of reach.
 Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/commands/src/shell/verbs.ts`).
 
 ### Owner store session over MCP
+
+Setup refusals check and audit the caller’s tool authorization before returning handoff or argument guidance. These checks never invoke the CLI.
 
 `hobo-mcp`'s `choose_secret_store` connects the owner's secret store when an agent
 connects (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
@@ -202,14 +246,43 @@ stateDiagram-v2
   s4 --> s5: return the approved Camp
 ```
 
-The embedded zero-fee policy authorizes local-process work only. A Bindle that
-requires an OCI or Wasm execution host needs separate authorization, even when
-the caller requests a local provider. Declared runtimes and runtimes implied by
-resources are both checked for installation and rechecked through placement.
-Other nonlocal runtime declarations cannot use this local-process proof. This
-proof covers the HoBo service fee, not machine infrastructure or third-party
-charges; execution after placement still depends on the caller preserving the
-approved workload.
+The embedded local-process proof covers HoBo service fees for process
+hosting only. An OCI or Wasm workload needs separate authorization. The broker
+checks both declared and inferred requirements, including during admission.
+Machine costs and third-party charges remain the owner's responsibility.
+
+### Approved local container Bindles
+
+On Linux, a container-only Bindle can use Docker Engine and Compose v2 through
+the same `hobo up` and `hobo down` lifecycle. Run `hobo doctor` in the project
+to check local readiness. The embedded broker requires a distinct zero-fee
+proof bound to the request, graph, project snapshot and private approval.
+A local `container` declaration alone grants no Docker access.
+
+Declare each service with `b.container`, declare its dependencies with
+`.dependsOn`, and expose one HTTP endpoint. Provide `local.compose.json`
+with the same services, images and dependencies, a health check for every
+service and one matching port on 127.0.0.1. All private networks must be
+internal or disabled. Review the full project, including all image sources,
+before preparing an approval on a dedicated local host.
+
+Keep the owner-only approval under
+`$HOBO_HOME/local-containers/<sha256-of-canonical-project-path>.json`
+outside the project. Its schema is `hobo.local-containers/v1`. It pins
+the canonical project path, Compose digest, local image IDs, mounted file
+digests, optional external assets and owner entry encodings. Relative file
+mounts are read-only and served from the approved snapshot. A Docker socket
+mount requires explicit approval of one private service. Even a read-only
+socket mount gives that service control over the daemon. Treat that image
+and every file it executes as trusted host code.
+
+The worker launches without pulling or building images. HoBo generates
+credentials in the selected CD owner store and refuses to replace missing
+keys when data volumes exist. Container administrators can read the service
+environment. Reapplying the same Bindle checks the authenticated lease,
+container identities, health and HTTP response. Stop with `hobo down`
+before changing the approved deployment. Named volumes and owner entries
+survive shutdown. Keep backups of both.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -576,6 +649,13 @@ with `data-models/cd_topology.proto` (`src/cd-topology.ts`); `pipeline apply
 when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `test/cd-md-examples.test.ts` runs
 every CD.md example against `dist/bin/hobo.js`.
 
+For [prebuilt applications](CD.md#delivering-through-registered-yards), register
+the Station, Junction and provider Yards in one trusted module. CD resolves each
+service against the destination Camp grant before the first write. Inspect
+`trails` in the JSON deployment logs to follow each service through promotion
+and rollback. Progressive traffic and data handover require their own registered
+Station routing and fenced Trails connections.
+
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
 3.0 GB for a production install of this package); see [CD.md](CD.md) for how it
@@ -806,6 +886,17 @@ by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
+### Local hosting
+
+Run `hobo up` from the application project to deploy its Bindle. For local
+hosting, HoBo configures the local Yard, starts the embedded broker and prepares
+runtime tools automatically. Existing local configuration is preserved.
+
+Use `hobo doctor` to inspect local configuration, broker state and runtime
+tools without installing anything. Pass the same `--home <path>` to both
+commands to use a separate HoBo home. Use `hobo down` from the same project to
+stop the deployment.
+
 ### Runtime hosts
 
 Host runtimes are separate packages under `packages/internal/runtime/*`. The composition
@@ -834,7 +925,7 @@ runtime is not installed:
 ```bash
 hobo add runtime-wasm
 hobo add runtime-oci
-hobo yard ensure
+hobo up
 ```
 
 ### Broker targeting

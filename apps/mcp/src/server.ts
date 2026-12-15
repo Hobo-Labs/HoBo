@@ -1,12 +1,17 @@
-import type { HoboCli } from "@hobo/commands";
+import {
+	type CommandModule,
+	createHoboCli,
+	type HoboCli,
+} from "@hobo/commands";
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
+import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
+	authorizeBinding,
 	authorizedToolNames,
-	decideToolCall,
 	type InertOutputObservation,
 	MCP_EVENTS_SCHEMA_VERSION,
 	MCP_TOOL_CALL_DECIDED,
@@ -24,6 +29,7 @@ import {
 import {
 	assertToolSurfaceParity,
 	findTool,
+	listedTools,
 	MCP_TOOL_SURFACE,
 	type ParityReport,
 	type ToolDescriptor,
@@ -50,6 +56,10 @@ export interface HoboMcpServer {
 	readonly listTools: () => readonly ToolDescriptor[];
 	readonly parity: () => ParityReport;
 	readonly authorizedTools: (auth: AuthContext) => readonly string[];
+	readonly authorizeTool: (
+		name: string,
+		auth: AuthContext,
+	) => ToolCallResult | undefined;
 	readonly callTool: (
 		name: string,
 		input: ToolCallInput,
@@ -67,6 +77,9 @@ export interface HoboMcpServer {
 
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
+	readonly resolveOperations?: (
+		auth: AuthContext,
+	) => Promise<CommandModule | undefined>;
 	readonly surface?: readonly ToolDescriptor[];
 	readonly auditSink?: (event: AuthDecisionEvent) => void;
 	readonly now?: () => string;
@@ -78,7 +91,12 @@ export interface CreateHoboMcpServerOptions {
 export function createHoboMcpServer(
 	options: CreateHoboMcpServerOptions,
 ): HoboMcpServer {
-	const surface = options.surface ?? MCP_TOOL_SURFACE;
+	const surface = (options.surface ?? MCP_TOOL_SURFACE).map((tool) =>
+		Object.freeze({
+			...tool,
+			capability: Object.freeze({ ...tool.capability }),
+		}),
+	);
 	const now = options.now ?? (() => new Date().toISOString());
 	const clock = options.clock ?? (() => Date.now());
 	const limiter: RateLimiter | undefined = options.rateLimit
@@ -99,9 +117,97 @@ export function createHoboMcpServer(
 		options.rateLimitAuditSink?.(event);
 	}
 
+	function authorize(name: string, auth: AuthContext, correlationId: string) {
+		const tool = findTool(name, surface);
+		const seq = nextSeq();
+		const time = now();
+		const outcome = tool
+			? authorizeBinding({ auth, tool, correlationId, seq, now: time })
+			: {
+					decision: deniedUnknown(name, auth, correlationId, seq, time),
+					binding: undefined,
+				};
+		record(outcome.decision.event);
+		return { ...outcome, known: tool !== undefined };
+	}
+	function checkAccess(
+		name: string,
+		auth: AuthContext,
+		correlationId = `mcp:${name}:${auth.subject}`,
+	):
+		| ToolCallResult
+		| { tool: ParsedMcpToolDeclaration; decision: ToolDecision } {
+		if (limiter) {
+			const rl = limiter.check({
+				tenant: auth.tenant,
+				principal: auth.principal,
+				now: clock(),
+			});
+			if (!rl.allowed) {
+				const event = createThrottleEvent({
+					tool: name,
+					auth,
+					decision: rl,
+					correlationId,
+					seq: nextSeq(),
+					now: now(),
+				});
+				recordThrottle(event);
+				return {
+					ok: false,
+					tool: name,
+					status: "throttled",
+					code: MCP_RATE_LIMITED_CODE,
+					output: null,
+					error: {
+						code: MCP_RATE_LIMITED_CODE,
+						message: `rate limit exceeded (${rl.reason}); retry after ${rl.retryAfterMs}ms`,
+					},
+				};
+			}
+		}
+
+		const {
+			binding: tool,
+			known,
+			decision,
+		} = authorize(name, auth, correlationId);
+		if (!known) {
+			return {
+				ok: false,
+				tool: name,
+				status: "denied",
+				code: "MCP_UNKNOWN_TOOL",
+				output: null,
+				decision,
+				error: {
+					code: "MCP_UNKNOWN_TOOL",
+					message: `unknown tool "${name}"`,
+				},
+			};
+		}
+
+		if (!tool || decision.effect === "deny") {
+			return {
+				ok: false,
+				tool: name,
+				status: "denied",
+				code: "MCP_SCOPE_DENIED",
+				output: null,
+				decision,
+				error: { code: "MCP_SCOPE_DENIED", message: decision.reason },
+			};
+		}
+
+		return { tool, decision };
+	}
 	return {
+		authorizeTool(name, auth) {
+			const outcome = checkAccess(name, auth);
+			return "ok" in outcome ? outcome : undefined;
+		},
 		listTools() {
-			return surface;
+			return listedTools(surface);
 		},
 		parity() {
 			return assertToolSurfaceParity(surface);
@@ -113,84 +219,45 @@ export function createHoboMcpServer(
 			const correlationId =
 				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
 
-			if (limiter) {
-				const rl = limiter.check({
-					tenant: auth.tenant,
-					principal: auth.principal,
-					now: clock(),
-				});
-				if (!rl.allowed) {
-					const event = createThrottleEvent({
-						tool: name,
-						auth,
-						decision: rl,
-						correlationId,
-						seq: nextSeq(),
-						now: now(),
-					});
-					recordThrottle(event);
-					return {
-						ok: false,
-						tool: name,
-						status: "throttled",
-						code: MCP_RATE_LIMITED_CODE,
-						output: null,
-						error: {
-							code: MCP_RATE_LIMITED_CODE,
-							message: `rate limit exceeded (${rl.reason}); retry after ${rl.retryAfterMs}ms`,
-						},
-					};
-				}
-			}
-
-			const tool = findTool(name, surface);
-			if (!tool) {
-				const decision = deniedUnknown(
-					name,
-					auth,
-					correlationId,
-					nextSeq(),
-					now(),
-				);
-				record(decision.event);
-				return {
-					ok: false,
-					tool: name,
-					status: "denied",
-					code: "MCP_UNKNOWN_TOOL",
-					output: null,
-					decision,
-					error: {
-						code: "MCP_UNKNOWN_TOOL",
-						message: `unknown tool "${name}"`,
-					},
-				};
-			}
-
-			const decision = decideToolCall({
-				auth,
-				tool,
-				correlationId,
-				seq: nextSeq(),
-				now: now(),
-			});
-			record(decision.event);
-
-			if (decision.effect === "deny") {
-				return {
-					ok: false,
-					tool: tool.name,
-					status: "denied",
-					code: "MCP_SCOPE_DENIED",
-					output: null,
-					decision,
-					error: { code: "MCP_SCOPE_DENIED", message: decision.reason },
-				};
-			}
-
+			const outcome = checkAccess(name, auth, correlationId);
+			if ("ok" in outcome) return outcome;
+			const { tool, decision } = outcome;
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
-			const run = await options.cli.run(argv, runOptions);
+			let cli = options.cli;
+			if (
+				tool.verb === "access" &&
+				(options.resolveOperations || input.args?.includes("operate"))
+			) {
+				const reject = (status: string, reason: string) => {
+					const code = `HOBO_OPERATION_${status.toUpperCase()}`;
+					return {
+						ok: false,
+						tool: tool.name,
+						status,
+						code,
+						output: { ok: false, status, code, data: { status, reason } },
+						decision,
+					};
+				};
+				if (
+					input.camp !== undefined ||
+					input.cwd !== undefined ||
+					input.args?.[0] !== "operate" ||
+					input.args.length !== 2 ||
+					!operationEnvelope(input.args[1])
+				)
+					return reject("refused", "invalid");
+				if (!options.resolveOperations) return reject("refused", "unsupported");
+				try {
+					const access = await options.resolveOperations(auth);
+					if (!access) return reject("denied", "resource_access");
+					cli = createHoboCli({ commands: { access } });
+				} catch {
+					return reject("unavailable", "refresh_before_retry");
+				}
+			}
+			const run = await cli.run(argv, runOptions);
 			const envelope = parseEnvelope(run.stdout);
 
 			return {
@@ -212,6 +279,15 @@ export function createHoboMcpServer(
 			return [...rateLimitEvents];
 		},
 	};
+}
+
+function operationEnvelope(value: string | undefined) {
+	if (!value || Buffer.byteLength(value) > 32768) return false;
+	try {
+		return isJsonObject(JSON.parse(value));
+	} catch {
+		return false;
+	}
 }
 
 function buildArgv(verb: string, input: ToolCallInput): string[] {
