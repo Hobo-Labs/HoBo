@@ -995,3 +995,13 @@ Prior provider validity is required only for occupied fields, and command
 validity only for registration or proposal. Each of the five copy paths
 has a mutation control. Registration, proposal and promotion must each
 have a satisfiable witness.
+
+StationArithmetic.smt2 checks the cooldown and swap-window computations
+in the compiled proposal and completion handlers. A cooldown beyond
+the largest safe epoch refuses the proposal before addition. At an
+exactly representable deadline the cooldown has elapsed. The proposal
+reducer records the same decayed window used at admission, including on
+replay. This prevents an earlier completion timestamp from restoring an
+expired count. The swapCapacity invariant keeps room for one completed
+swap during TTL lowering and ramping. The clock supplied by the caller
+still determines when an observation occurred.

@@ -1,3 +1,4 @@
+import "./station-arithmetic.mts";
 import "./provider.mts";
 import "./station-port.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
@@ -15,6 +16,7 @@ const report = await Effect.runPromise(
 	}).pipe(Effect.provide(NodeServices.layer)),
 );
 console.log(Prove.render(report));
+ok(report.invariants.some((i) => i.name === "swapCapacity"));
 strictEqual(report.agreement.uncompared, 0);
 ok(report.agreement.compared > 0);
 deepStrictEqual(report.agreement.differs, []);
