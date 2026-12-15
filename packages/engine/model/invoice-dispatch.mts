@@ -33,17 +33,30 @@ const [intake, invoice] = source.split("; invoice");
 ok(intake);
 ok(invoice);
 const gates = [dispatchContext, quoteContext, intake].join("\n");
-strictEqual(check(gates), "unsat\nsat\nsat");
+strictEqual(check(gates), "unsat\nsat\nunsat\nsat\nsat");
 for (const [from, to] of [
 	["(and comparisonReturned (= quote_batch 0))", "(= quote_batch 0)"],
 	["(= quote_batch 0)", "(= quote_item 0)"],
 	["(= quote_batch 0)", "(= quote_result 0)"],
-	["(and quoted dispatch)", "dispatch"],
+
 	["(> quote_scale 6)", "false"],
 	["(< coefficient 0)", "false"],
 	["(>= micros quote_limit)", "false"],
 ] as const)
-	strictEqual(check(gates.replace(from, to)).split("\n")[0], "sat", from);
+	strictEqual(check(gates.replace(from, to)).split("\n")[2], "sat", from);
+for (const [before, after] of [
+	["(and routed dispatch)", "(and quoted dispatch)"],
+	["(and routed (not reject))", "(not reject)"],
+	["(and routed (or held reserve settled))", "(or held reserve settled)"],
+	["(ite (= firstError 0) laterError firstError)", "firstError"],
+	["(ite (= previousError 0) semanticError previousError)", "semanticError"],
+	["(= routeError 0)", "true"],
+] as const)
+	strictEqual(
+		check(gates.replace(before, after)).split("\n")[0],
+		"sat",
+		before,
+	);
 for (const scale of quoteFactors.keys()) {
 	const script = [
 		dispatchContext,
