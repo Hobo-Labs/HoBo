@@ -229,6 +229,18 @@ describe("the stall watch", () => {
 });
 
 describe("writing the slip", () => {
+	it("returns a timeout result without sending a cancelled write", async () => {
+		const api = gitApi();
+		await expect(
+			writeRoutingSlipCommit(api.transport, {
+				installationId: 7,
+				repository: REPOSITORY,
+				message: "{}",
+				signal: AbortSignal.abort(),
+			}),
+		).resolves.toMatchObject({ ok: false, status: 598, step: "tree" });
+		expect(api.calls).toEqual([]);
+	});
 	it("makes the tree once, a parentless commit, then creates or moves the ref", async () => {
 		const api = gitApi();
 		const first = await writeRoutingSlipCommit(api.transport, {

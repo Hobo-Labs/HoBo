@@ -236,7 +236,7 @@ export async function writeRoutingSlipCommit(
 		repository: string;
 		message: string;
 		treeSha?: string | undefined;
-		signal?: AbortSignal;
+		signal?: AbortSignal | undefined;
 		requestTimeoutMs?: number | undefined;
 	}>,
 ): Promise<RoutingSlipWriteResult> {
@@ -252,7 +252,7 @@ export async function writeRoutingSlipCommit(
 		const signal = target.signal
 			? AbortSignal.any([target.signal, timeout])
 			: timeout;
-		signal.throwIfAborted();
+		if (signal.aborted) return new Response(null, { status: 598 });
 		const timedOut = new Promise<Response>((resolve) =>
 			signal.addEventListener(
 				"abort",
@@ -273,7 +273,7 @@ export async function writeRoutingSlipCommit(
 				timedOut,
 			]);
 		} catch {
-			return new Response(null, { status: 599 });
+			return new Response(null, { status: signal.aborted ? 598 : 599 });
 		}
 	};
 	let treeSha = target.treeSha;
