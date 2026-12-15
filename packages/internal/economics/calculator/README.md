@@ -135,6 +135,8 @@ rewards in each scenario. Set a variable from a counter to model a streak or a
 guaranteed reward after unsuccessful attempts. Supply actual observations for
 provider resets, spot interruption losses, referrals or negotiated changes.
 
+Reference.smt2 verifies first delimiter splitting across arbitrary prefixes and the validity guard for missing keys and invalid literals. The symbolic interpreter uses the generated amount checker before constructing a decimal term. A skipped posting therefore tolerates an unreadable literal, while a selected posting requires a valid amount.
+
 | Operand | Value when the posting runs |
 | --- | --- |
 | Decimal string, `at` | Literal or checkpoint time |
@@ -754,5 +756,3 @@ RuleEligibility.smt2 distinguishes a failed condition from a reference error at 
 DecimalText.smt2 checks sign, scale and each digit position across formatting and parsing. It shares the compiled normalization parameters and assumes native bigint conversion yields canonical base ten digits and accepts leading zero padding. Seven mutations exercise sign, point, padding and index errors.
 
 ChoiceSnapshot.smt2 checks required and optional group eligibility before any chosen rule changes the ledger. The symbolic interpreter now reads each initial predicate at group entry and guards subsequent reads with the selected repetition. This fixes a false rejection when choosing one offer would activate a later predicate with an unavailable variable.
-
-Reference.smt2 verifies first delimiter splitting across arbitrary prefixes and the validity guard for missing keys and invalid literals. The symbolic interpreter uses the generated amount checker before constructing a decimal term. A skipped posting therefore tolerates an unreadable literal, while a selected posting requires a valid amount.
