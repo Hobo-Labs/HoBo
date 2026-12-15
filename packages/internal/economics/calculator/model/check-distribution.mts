@@ -1460,3 +1460,64 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+function replaySeparator(file: string, group: string) {
+	const source = ts.createSourceFile(
+		file,
+		read(file),
+		ts.ScriptTarget.ESNext,
+		true,
+	);
+	const fields = new Map<string, ts.TemplateExpression>();
+	function visitSlot(node: ts.Node) {
+		if (
+			ts.isVariableDeclaration(node) &&
+			["key", "slot"].includes(node.name.getText())
+		) {
+			const value = node.initializer;
+			ok(value && ts.isTemplateExpression(value) && value.head.text === "");
+			ok(!fields.has(node.name.getText()));
+			fields.set(node.name.getText(), value);
+		}
+		ts.forEachChild(node, visitSlot);
+	}
+	visitSlot(source);
+	const key = fields.get("key"),
+		slot = fields.get("slot");
+	ok(key && slot);
+	strictEqual(key.templateSpans.length, 2);
+	strictEqual(slot.templateSpans.length, 1);
+	const [prefix, index] = key.templateSpans;
+	const suffix = slot.templateSpans[0];
+	ok(prefix && index && suffix);
+	strictEqual(prefix.expression.getText(), "frame.prefix");
+	strictEqual(index.expression.getText(), group);
+	strictEqual(index.literal.text, "");
+	strictEqual(suffix.expression.getText(), "key");
+	strictEqual(suffix.literal.text, "/quantity");
+	return prefix.literal.text;
+}
+const coordinates = read("PolicyKeys.smt2");
+for (const separator of new Set([
+	replaySeparator("../dist/commercial.js", "j"),
+	replaySeparator("visits.mts", "groupIndex"),
+	":",
+])) {
+	const proof = coordinates
+		.replace("@separator", JSON.stringify(separator))
+		.replace("@suffix", '"/"');
+	strictEqual(check(proof), "sat\nunsat\nunsat\nsat\nsat\nsat\nunsat\nsat");
+}
+for (const [separator, suffix, line] of [
+	['""', '"/"', 1],
+	['"1"', '"/"', 1],
+	['"/"', '""', 2],
+	['":"', '"0"', 2],
+] as const) {
+	const mutant = coordinates
+		.replace("@separator", separator)
+		.replace("@suffix", suffix);
+	strictEqual(check(mutant).split("\n")[line], "sat");
+}
+console.log(
+	"Runtime and verifier policy keys distinguish every prefix, decision and quantity slot",
+);

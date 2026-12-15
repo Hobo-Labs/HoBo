@@ -52,6 +52,8 @@ FundingExtension and FundingTransfer derive the competing purchase condition in 
 
 ProviderOrder checks the compiled comparison and budget predicates for arbitrary signed totals and distinct identifiers. With ECMAScript sorting, every estimate precedes every unresolved offer, equal prices follow identifier order and affordable estimates form a prefix. Seven mutations produced counterexamples.
 
+PolicyKeys checks the decision keys used by the compiled optimizer, visit replay and symbolic scenarios. Prefix, group and repeat slots remain distinct even with different separators. Normalized positive probabilities bound the number of histories below the safe integer limit for every array length. The proof uses native decimal integer formatting. Four invalid separators produced collisions.
+
 ## Commercial references
 
 | Published terms | Representation |
