@@ -4,9 +4,12 @@ import ts from "typescript";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-const holes = new Map<string, ts.Node>();
-bind(
-	parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+let verified = false;
+export function verifyCompiler() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 function unique(ids) {
@@ -173,153 +176,151 @@ const latency = $latency;
     };
 }
 `),
-	parse(read("../dist/compile.js")),
-	holes,
-);
-const names = new Map(
-	Object.entries({
-		"r.observedAt": "observed",
-		"n.now": "now",
-		"n.maxAge": "age",
-		initial: "initial",
-		pick: "pick",
-		"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
-		served: "served",
-		"s.served": "served",
-		moved: "moved",
-		"d.movementMicros ?? 0": "fee",
-		i: "position",
-		selected: "chosen",
-		"a.selected": "chosen",
-		eligible: "eligible",
-		"reserve.get(r.id) ?? lit(0)": "reserved",
-		"load.get(r.id) ?? lit(0)": "load",
-		"d.units": "amount",
-		recovery: "recovery",
-		"n.rtoMs": "rto",
-		units: "load",
-		"r.capacity": "capacity",
-		"event.capacityBps ?? 10000": "derating",
-		"r.unitMicros": "rate",
-		"r.latencyMs": "baseDelay",
-		"r.queueMsPerUnit ?? 0": "queue",
-		pathDelay: "pathDelay",
-		"event.latencyBps ?? 10000": "slowdown",
-		latency: "latency",
-		"a.deadline": "deadline",
-		delay: "delay",
-		"r.fixedMicros": "rent",
-		"s.cash": "cash",
-		fixed: "fixed",
-		cost: "bill",
-		"n.budgetMicros": "budget",
-		"s.weight": "weight",
-		risk: "risk",
-		"n.availabilityBps": "availability",
-		v: "peak",
-		"s.delay": "delay",
-	}),
-);
-const binary = new Map([
-	["||", "or"],
-	["-", "-"],
-	[">", ">"],
-]);
-const ops = new Map(Object.entries(semantics));
-function emit(n: ts.Node): string {
-	const key = n.getText();
-	const name = names.get(key);
-	if (name) return name;
-	if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
-	if (ts.isBinaryExpression(n)) {
-		const op = binary.get(n.operatorToken.getText());
-		ok(op, key);
-		return `(${op} ${emit(n.left)} ${emit(n.right)})`;
-	}
-	ok(ts.isCallExpression(n), key);
-	const [a, b] = n.arguments;
-	ok(a);
-	const op = n.expression.getText();
-	if (op === "lit" || op === "p.not" || op === "p.all") {
-		deepStrictEqual(n.arguments.length, 1);
-		if (op === "lit") return emit(a);
-		if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
-		ok(ts.isArrayLiteralExpression(a));
-		return `(* 1 ${a.elements.map(emit).join(" ")})`;
-	}
-	ok(b && n.arguments.length === 2 && op.startsWith("p."));
-	const meaning = ops.get(op.slice(2));
-	ok(meaning, key);
-	return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
-}
-
-const obligations = {
-	stale: "(not (and (<= observed now) (<= now (+ observed age))))",
-	change: "(ite (= pick initial) 0 1)",
-	switch: "(ite (= incumbent pick) 0 1)",
-	move: "(ite (and (= served 1) (= moved 1)) fee 0)",
-	select: "(ite (and (= served 1) (= position pick)) 1 0)",
-	admission: "(ite (and (= chosen 1) (= eligible 0)) 0 1)",
-	reserve: "(ite (or (= chosen 1) (= reserved 1)) 1 0)",
-	load: "(ite (= chosen 1) (+ load amount) load)",
-	recover: "(ite (or (= chosen 0) (<= recovery rto)) 1 0)",
-	capacity: "(ite (<= (* 10000 load) (* derating capacity)) 1 0)",
-	charge: "(* rate load)",
-	hop: "(+ (* queue load) baseDelay)",
-	latency: "(ite (= chosen 1) (* slowdown pathDelay) 0)",
-	deadline: "(ite (<= latency (* 10000 deadline)) 1 0)",
-	maximum: "(ite (>= delay latency) delay latency)",
-	fixed: "(ite (= reserved 1) rent 0)",
-	scenario: "(+ fixed cash)",
-	budget: "(ite (<= bill budget) 1 0)",
-	risk: "(ite (= served 1) 0 weight)",
-	availability: "(ite (<= (+ risk availability) 10000) 1 0)",
-	peak: "(ite (>= peak delay) peak delay)",
-	expected: "(+ (* fixed weight) (* weight cash))",
-};
-const lines = ["(set-logic ALL)"];
-for (const x of new Set(names.values())) {
-	lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
-}
-for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
-	lines.push(`(assert (<= ${x} 1))`);
-}
-const answers: string[] = [];
-for (const [id, spec] of Object.entries(obligations)) {
-	const node = holes.get(`$${id}`);
-	ok(node, id);
-	holes.delete(`$${id}`);
-	const term = emit(node);
-	lines.push(
-		`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
+		parse(read("../dist/compile.js")),
+		holes,
 	);
-	const mutant = id === "stale" ? `(not ${term})` : `(+ 1 ${term})`;
-	lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
+	const names = new Map(
+		Object.entries({
+			"r.observedAt": "observed",
+			"n.now": "now",
+			"n.maxAge": "age",
+			initial: "initial",
+			pick: "pick",
+			"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
+			served: "served",
+			"s.served": "served",
+			moved: "moved",
+			"d.movementMicros ?? 0": "fee",
+			i: "position",
+			selected: "chosen",
+			"a.selected": "chosen",
+			eligible: "eligible",
+			"reserve.get(r.id) ?? lit(0)": "reserved",
+			"load.get(r.id) ?? lit(0)": "load",
+			"d.units": "amount",
+			recovery: "recovery",
+			"n.rtoMs": "rto",
+			units: "load",
+			"r.capacity": "capacity",
+			"event.capacityBps ?? 10000": "derating",
+			"r.unitMicros": "rate",
+			"r.latencyMs": "baseDelay",
+			"r.queueMsPerUnit ?? 0": "queue",
+			pathDelay: "pathDelay",
+			"event.latencyBps ?? 10000": "slowdown",
+			latency: "latency",
+			"a.deadline": "deadline",
+			delay: "delay",
+			"r.fixedMicros": "rent",
+			"s.cash": "cash",
+			fixed: "fixed",
+			cost: "bill",
+			"n.budgetMicros": "budget",
+			"s.weight": "weight",
+			risk: "risk",
+			"n.availabilityBps": "availability",
+			v: "peak",
+			"s.delay": "delay",
+		}),
+	);
+	const binary = new Map([
+		["||", "or"],
+		["-", "-"],
+		[">", ">"],
+	]);
+	const ops = new Map(Object.entries(semantics));
+	function emit(n: ts.Node): string {
+		const key = n.getText();
+		const name = names.get(key);
+		if (name) return name;
+		if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
+		if (ts.isBinaryExpression(n)) {
+			const op = binary.get(n.operatorToken.getText());
+			ok(op, key);
+			return `(${op} ${emit(n.left)} ${emit(n.right)})`;
+		}
+		ok(ts.isCallExpression(n), key);
+		const [a, b] = n.arguments;
+		ok(a);
+		const op = n.expression.getText();
+		if (op === "lit" || op === "p.not" || op === "p.all") {
+			deepStrictEqual(n.arguments.length, 1);
+			if (op === "lit") return emit(a);
+			if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
+			ok(ts.isArrayLiteralExpression(a));
+			return `(* 1 ${a.elements.map(emit).join(" ")})`;
+		}
+		ok(b && n.arguments.length === 2 && op.startsWith("p."));
+		const meaning = ops.get(op.slice(2));
+		ok(meaning, key);
+		return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
+	}
+
+	const obligations = {
+		stale: "(not (and (<= observed now) (<= now (+ observed age))))",
+		change: "(ite (= pick initial) 0 1)",
+		switch: "(ite (= incumbent pick) 0 1)",
+		move: "(ite (and (= served 1) (= moved 1)) fee 0)",
+		select: "(ite (and (= served 1) (= position pick)) 1 0)",
+		admission: "(ite (and (= chosen 1) (= eligible 0)) 0 1)",
+		reserve: "(ite (or (= chosen 1) (= reserved 1)) 1 0)",
+		load: "(ite (= chosen 1) (+ load amount) load)",
+		recover: "(ite (or (= chosen 0) (<= recovery rto)) 1 0)",
+		capacity: "(ite (<= (* 10000 load) (* derating capacity)) 1 0)",
+		charge: "(* rate load)",
+		hop: "(+ (* queue load) baseDelay)",
+		latency: "(ite (= chosen 1) (* slowdown pathDelay) 0)",
+		deadline: "(ite (<= latency (* 10000 deadline)) 1 0)",
+		maximum: "(ite (>= delay latency) delay latency)",
+		fixed: "(ite (= reserved 1) rent 0)",
+		scenario: "(+ fixed cash)",
+		budget: "(ite (<= bill budget) 1 0)",
+		risk: "(ite (= served 1) 0 weight)",
+		availability: "(ite (<= (+ risk availability) 10000) 1 0)",
+		peak: "(ite (>= peak delay) peak delay)",
+		expected: "(+ (* fixed weight) (* weight cash))",
+	};
+	const lines = ["(set-logic ALL)"];
+	for (const x of new Set(names.values())) {
+		lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
+	}
+	for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
+		lines.push(`(assert (<= ${x} 1))`);
+	}
+	const answers: string[] = [];
+	for (const [id, spec] of Object.entries(obligations)) {
+		const node = holes.get(`$${id}`);
+		ok(node, id);
+		holes.delete(`$${id}`);
+		const term = emit(node);
+		lines.push(
+			`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
+		);
+		const mutant = id === "stale" ? `(not ${term})` : `(+ 1 ${term})`;
+		lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
 (push)(assert (distinct ${mutant} ${spec}))(check-sat)(pop)`);
-	answers.push("unsat", "sat");
+		answers.push("unsat", "sat");
+	}
+	deepStrictEqual(holes.size, 0);
+	const collections = read("Collections.smt2");
+	lines.push("(push)", collections, "(pop)");
+	answers.push("sat", "unsat");
+	for (const term of [
+		"term_select",
+		"term_load",
+		"term_reserve",
+		"term_expected",
+		"term_risk",
+		"term_peak",
+		"term_maximum",
+	]) {
+		lines.push("(push)", collections.replace(term, `(+ 1 ${term})`), "(pop)");
+		answers.push("sat", "sat");
+	}
+	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+		encoding: "utf8",
+		input: lines.join("\n"),
+	});
+	deepStrictEqual(result.trim().split(/\s+/), answers);
+	verified = true;
 }
-deepStrictEqual(holes.size, 0);
-const collections = read("Collections.smt2");
-lines.push("(push)", collections, "(pop)");
-answers.push("sat", "unsat");
-for (const term of [
-	"term_select",
-	"term_load",
-	"term_reserve",
-	"term_expected",
-	"term_risk",
-	"term_peak",
-	"term_maximum",
-]) {
-	lines.push("(push)", collections.replace(term, `(+ 1 ${term})`), "(pop)");
-	answers.push("sat", "sat");
-}
-const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
-	encoding: "utf8",
-	input: lines.join("\n"),
-});
-deepStrictEqual(result.trim().split(/\s+/), answers);
-console.log(
-	Object.keys(obligations).length,
-	"compiled routing terms and collection induction proved over arbitrary operands with mutation controls",
-);
