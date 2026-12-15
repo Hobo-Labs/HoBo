@@ -1,4 +1,8 @@
-import type { AgentEngine } from "@hobo/ci-agent-core/records";
+import { equals } from "@bufbuild/protobuf";
+import {
+	AgentConfigSchema,
+	type AgentEngine,
+} from "@hobo/ci-agent-core/records";
 import type {
 	EngineRequest,
 	ResolutionEngine,
@@ -135,6 +139,7 @@ export {
 } from "./harness-engine.js";
 
 export interface AgentEnginePorts {
+	readonly trustedConfig?: ParsedAgentConfig;
 	readonly harnessRunner?: (adapter: string) => Promise<HarnessRunner>;
 	readonly authorizeEngine?: (engine: Readonly<AgentEngine>) => boolean;
 }
@@ -151,6 +156,11 @@ export async function createConfiguredEngines(
 		credential: (reference: string) => string | undefined;
 	},
 ): Promise<readonly ResolutionEngine[]> {
+	if (
+		options.trustedConfig &&
+		!equals(AgentConfigSchema, options.trustedConfig, config)
+	)
+		throw new Error("CI agent configuration differs from trusted host profile");
 	const { authorizeEngine, harnessRunner = createAiSdkHarnessRunner } = options;
 	const configured = config.engines.map((engine) =>
 		Object.freeze({ ...engine }),
@@ -198,3 +208,11 @@ export async function createConfiguredEngines(
 		},
 	}));
 }
+
+export {
+	createHarnessRegistry,
+	type HarnessCapabilities,
+	type HarnessFactory,
+	HarnessFailure,
+	type HarnessSession,
+} from "./harness-registry.js";

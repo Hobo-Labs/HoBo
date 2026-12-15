@@ -78,6 +78,7 @@ export async function startAgentDaemonFromEnvironment(
 		throw new Error("invalid agent interval");
 	const credential = environmentCredentials(env);
 	const engines = await createConfiguredEngines(config, {
+		...(ports.trustedConfig && { trustedConfig: ports.trustedConfig }),
 		...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
 		...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
 		credential,

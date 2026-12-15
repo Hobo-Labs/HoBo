@@ -6,6 +6,7 @@ import {
 	RESOLUTION_INSTRUCTIONS,
 	resolutionPrompt,
 } from "./ai-sdk-engine.js";
+import { HarnessFailure } from "./harness-registry.js";
 
 /** One prompt to an agent runtime, and the text it answered with. */
 export interface HarnessRunner {
@@ -22,8 +23,14 @@ export const HARNESS_ANSWER_FORMAT =
 
 /** The JSON object in a runtime's reply: the whole reply, or its one fenced block. */
 export function parseHarnessAnswer(text: string) {
-	const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(text)?.[1];
-	return EngineAnswerSchema.parse(JSON.parse((fenced ?? text).trim()));
+	if (Buffer.byteLength(text) > 1_048_576)
+		throw new HarnessFailure("invalid-output");
+	try {
+		const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```/.exec(text)?.[1];
+		return EngineAnswerSchema.parse(JSON.parse((fenced ?? text).trim()));
+	} catch {
+		throw new HarnessFailure("invalid-output");
+	}
 }
 
 /**
@@ -47,17 +54,17 @@ export function createHarnessEngine(options: {
 				signal: request.signal,
 			});
 			request.signal.throwIfAborted();
-			if (Buffer.byteLength(reply.text) > 1_048_576)
-				throw new Error("CI harness output too large");
+
 			const usage = z
 				.object({
 					inputTokens: z.int().nonnegative(),
 					outputTokens: z.int().nonnegative().max(request.maxOutputTokens),
 				})
-				.parse(reply.usage);
+				.safeParse(reply.usage);
+			if (!usage.success) throw new HarnessFailure("invalid-output");
 			return {
 				regions: parseHarnessAnswer(reply.text).regions,
-				usage,
+				usage: usage.data,
 			};
 		},
 	};

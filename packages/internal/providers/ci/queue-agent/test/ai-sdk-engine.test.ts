@@ -1,6 +1,6 @@
 import type { EngineRequest } from "@hobo/ci-agent-core/resolver";
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createAiSdkEngine,
 	createConfiguredEngines,
@@ -293,5 +293,97 @@ describe("AI SDK engine", () => {
 		await expect(engine?.resolve(request())).rejects.toThrow("chain denied");
 		await expect(engine?.resolve(request())).rejects.toThrow("chain denied");
 		expect(calls).toBe(1);
+	});
+
+	it("pins mode, billing order and credential references to the trusted profile", async () => {
+		const primary = { id: "primary", kind: "harness", model: "claude-code" };
+		const fallback = {
+			id: "fallback",
+			kind: "anthropic",
+			model: "claude-sonnet-5-5",
+			credential: "env:ANTHROPIC_API_KEY",
+		};
+		const trustedConfig = config([primary, fallback]);
+		const ports = {
+			trustedConfig,
+			credential: () => "fixture",
+			harnessRunner: async () => ({
+				run: async () => {
+					throw new Error("unused");
+				},
+			}),
+		};
+		const engines = await createConfiguredEngines(
+			config([primary, fallback]),
+			ports,
+		);
+		expect(engines.map(({ id }) => id)).toEqual(["primary", "fallback"]);
+		for (const request of [
+			config([fallback, primary]),
+			config([primary, { ...fallback, credential: "env:OTHER" }]),
+			parseAgentConfig(
+				JSON.stringify({ mode: "apply", engines: [primary, fallback] }),
+			),
+			parseAgentConfig(
+				JSON.stringify({
+					mode: "observe",
+					engines: [primary, fallback],
+					budget: { maxTokensPerDay: 5000000 },
+				}),
+			),
+		])
+			await expect(createConfiguredEngines(request, ports)).rejects.toThrow(
+				"trusted host profile",
+			);
+	});
+
+	it("uses only the approved OpenAI-compatible endpoint offline", async () => {
+		const endpoint = "https://models.example/v1";
+		const calls: string[] = [];
+		const transport = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async (input) => {
+				calls.push(input instanceof Request ? input.url : String(input));
+				return Response.json({
+					id: "fixture",
+					model: "local",
+					created: 1,
+					choices: [
+						{
+							index: 0,
+							finish_reason: "stop",
+							message: {
+								role: "assistant",
+								content: JSON.stringify({
+									regions: [{ id: 0, resolution: "x", confidence: 0.95 }],
+								}),
+							},
+						},
+					],
+					usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 },
+				});
+			});
+		try {
+			const [engine] = await createConfiguredEngines(
+				config([
+					{
+						id: "local",
+						kind: "openai-compatible",
+						model: "local",
+						baseUrl: endpoint,
+					},
+				]),
+				{
+					credential: () => undefined,
+					authorizeEngine: (engine) => engine.baseUrl === endpoint,
+				},
+			);
+			expect(await engine?.resolve(request())).toMatchObject({
+				regions: [{ id: 0, resolution: "x", confidence: 0.95 }],
+			});
+			expect(calls).toEqual([`${endpoint}/chat/completions`]);
+		} finally {
+			transport.mockRestore();
+		}
 	});
 });

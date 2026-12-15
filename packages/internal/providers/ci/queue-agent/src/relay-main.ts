@@ -50,6 +50,7 @@ export async function startRelayWithAgentFromEnvironment(
 	const config = parseAgentConfig(block);
 	const credential = environmentCredentials(env);
 	const engines = await createConfiguredEngines(config, {
+		...(ports.trustedConfig && { trustedConfig: ports.trustedConfig }),
 		...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
 		...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
 		credential,
