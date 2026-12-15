@@ -324,6 +324,26 @@ operation. The compiler, translation checker, native map and array semantics,
 decimal representation and resolution of a manifest to instructions remain
 assumptions of the equivalence theorem. No external terms are inferred.
 
+### Wallet and tariff induction
+
+The wallet checker binds the comparison, rates and funding traversals to
+the emitted modules. It translates their decimal expressions and checks
+the tariff prefix difference and wallet recurrence over arbitrary exact
+values. For each asset, rewarding a wallet changes its outstanding need
+to the positive part of its former need minus the reward. Equal deficit
+vectors thus remain equal after any common suffix of rewards. The proof
+uses a fixed asset order and canonical nonnegative decimal serialization
+without commas for the deficit key.
+
+Stage selection depends on purchase history within the bundle. Once a
+bundle is complete, later bundles are independent of the chosen prefix.
+Nonnegative future payments cannot improve an already funded wallet.
+An equal or cheaper witness stays equal or cheaper under a common suffix
+and under each monotone adjustment. The optimum is for the supplied
+bundle order and schedules on successful completion. Hitting the work
+limit yields incomplete. Timing, offer availability and actual provider
+terms must be supplied by the caller.
+
 ### Allocation and posting obligations
 
 Projection.smt2 checks the increasing numerical order of nonnegative finite
@@ -442,23 +462,3 @@ scale to the longer one. Decimal.smt2 covers the rational operations and
 Rounding.smt2 covers the signed quotient adjustment. These arguments assume
 exact host integer operations, representable scale indexes and standard
 string and bigint conversion.
-
-### Wallet and tariff induction
-
-The wallet checker binds the comparison, rates and funding traversals to
-the emitted modules. It translates their decimal expressions and checks
-the tariff prefix difference and wallet recurrence over arbitrary exact
-values. For each asset, rewarding a wallet changes its outstanding need
-to the positive part of its former need minus the reward. Equal deficit
-vectors thus remain equal after any common suffix of rewards. The proof
-uses a fixed asset order and canonical nonnegative decimal serialization
-without commas for the deficit key.
-
-Stage selection depends on purchase history within the bundle. Once a
-bundle is complete, later bundles are independent of the chosen prefix.
-Nonnegative future payments cannot improve an already funded wallet.
-An equal or cheaper witness stays equal or cheaper under a common suffix
-and under each monotone adjustment. The optimum is for the supplied
-bundle order and schedules on successful completion. Hitting the work
-limit yields incomplete. Timing, offer availability and actual provider
-terms must be supplied by the caller.
