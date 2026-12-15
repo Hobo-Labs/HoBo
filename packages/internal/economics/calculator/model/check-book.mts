@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { ledgerKernel } from "./check-interpreter.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -301,3 +302,22 @@ for (const { actual, mutant } of lines)
 console.log(
 	"Compiled journal predicates, debit prefix and transaction rollback proved",
 );
+const guard = holes.get("$guard");
+ok(guard);
+const transaction =
+	ledgerKernel + read("RuleTransaction.smt2").replace("@guard", emit(guard));
+strictEqual(check(transaction), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [before, after, index] of [
+	["(store current cursor item)", "(store current probe item)", 1],
+	["(= instruction refund)", "(= instruction count)", 1],
+	["(step working count rule 0)", "working", 3],
+	["(ite rollback prior", "(ite rollback working", 3],
+	["(ite rollback checkpoint cursor)", "cursor", 3],
+	["(not committed)", "(not allPosted)", 3],
+	["(step working count rule 0)", "(step prior count rule 0)", 3],
+] as const)
+	strictEqual(
+		check(transaction.replace(before, after)).split("\n")[index],
+		"sat",
+		before,
+	);
