@@ -11,3 +11,7 @@ Pass the complete added lines for a pinned base and head to `reviewChanges` afte
 Supply unresolved IDs to suppress duplicates across rebases. IDs use repository, PR, path, category, line text and occurrence within the added lines. Retire a thread only after independently verifying the fix. Silence from a model cannot resolve it.
 
 Use `summarizeReviewQuality` on independently adjudicated outcomes, including missed reference defects. Precision and recall stay null when no predictions or reference defects respectively are available.
+
+## PR readiness
+
+Use `assessReadiness` with the current queue observation, a complete diff from the immediate parent and scope policy from the trusted base. Specify the package root without a trailing slash and list required shared inputs explicitly. A missing parent, stale revision or incomplete diff requires evidence refresh. The output is one advisory summary per PR with the most urgent next step first. Queue age and prior reminder count are available for tracking latency and notification volume. No result authorizes a merge or changes the queue.

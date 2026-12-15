@@ -54,6 +54,7 @@ export {
 	overlappingPairs,
 	planQueue,
 } from "./planner.js";
+export { assessReadiness, type ReadinessObservation } from "./readiness.js";
 export {
 	type ConflictFile,
 	type EngineAnswer,
