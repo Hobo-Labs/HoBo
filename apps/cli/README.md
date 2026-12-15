@@ -848,15 +848,16 @@ by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
-### Local Yard operations
+### Local hosting
 
-A Yard implements the resources in an application's Bindle. Use `hobo yard init`
-to configure the local Yard, `hobo yard ensure` to prepare host tools, and
-`hobo yard status` or `hobo yard doctor` to inspect it. Running `hobo yard`
-alone shows its status.
+Run `hobo up` from the application project to deploy its Bindle. For local
+hosting, HoBo configures the local Yard, starts the embedded broker and prepares
+runtime tools automatically. Existing local configuration is preserved.
 
-Run `hobo up` from the application project to deploy its Bindle to a Camp.
-Use `hobo down` from the same project to stop the deployment.
+Use `hobo doctor` to inspect local configuration, broker state and runtime
+tools without installing anything. Pass the same `--home <path>` to both
+commands to use a separate HoBo home. Use `hobo down` from the same project to
+stop the deployment.
 
 ### Runtime hosts
 
@@ -886,7 +887,7 @@ runtime is not installed:
 ```bash
 hobo add runtime-wasm
 hobo add runtime-oci
-hobo yard ensure
+hobo up
 ```
 
 ### Broker targeting
