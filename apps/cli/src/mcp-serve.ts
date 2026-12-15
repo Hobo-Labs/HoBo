@@ -47,6 +47,10 @@ import {
 	serveMcpStdio,
 } from "./mcp-stdio.js";
 import { createStoreChoiceApp } from "./mcp-store-choice.js";
+import {
+	type OperationResolver,
+	operationBinding,
+} from "./operation-binding.js";
 import { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 import {
 	createOwnerStoreSessions,
@@ -142,6 +146,7 @@ function waitForReadOnlyPreparation<T>(
  * and store choice apps; and the session they share.
  */
 export function composeHoboMcp(options: {
+	readonly operations?: OperationResolver;
 	/** Where the server writes (its notifications go here too). */
 	readonly output: NodeJS.WritableStream;
 	/** Where the capture connector keeps its non-secret state. */
@@ -834,6 +839,9 @@ export function composeHoboMcp(options: {
 		now,
 	});
 	const server = createHoboMcpServer({
+		...(options.operations
+			? { resolveOperations: operationBinding(options.operations) }
+			: undefined),
 		cli: createComposedHoboCli({
 			ownerChannel: owner,
 			ownerSession,
