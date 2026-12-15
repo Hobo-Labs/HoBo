@@ -922,3 +922,39 @@ eventual receipt delivery.
 node --import ../../../../../scripts/lib/ts-loader.mts model/check-routing-signals.mts
 java -cp "$TLA2TOOLS" tlc2.TLC -metadir "$(mktemp -d)" model/RoutingSignals.tla
 ```
+
+### Routing an observed signal to a station
+
+Host StationRouting.layer(StationRoutingHandlers) with the existing Domain
+platform and a TrafficRoutingBackend implementation for the deployed
+resources. StationRouting includes the RoutingSignal aggregate. Obtain both
+clients from this host in the same Effect scope. Merging two independent
+model layers can shadow one command router.
+
+```ts
+const journal = yield* routingJournal
+const station = yield* stationRoutingPort
+const now = () => Math.floor(Date.now() / 1000)
+const checkout = routingActor("checkout", "USD", {
+  journal, now, apply: station("checkout", targets, now),
+})
+```
+
+Bind each terminal resource ID to a trusted CloudBackendTarget from the
+deployment outputs. This adapter submits a change for one stateless demand
+with a known incumbent. The station compares the proposed incumbent with
+its actual assignment during admission and enforces its cooldown and
+window limits. An unchanged target requires no migration and the proposal
+is refused. Writer moves require a separate fenced backend. The station
+saga controls TTL, traffic weights, health observations and rollback.
+Submission alone leaves the reservation pending. Settle against the
+matching provider operation after confirming the final target or rollback.
+Supply idempotent external operations and durable storage in production.
+
+Run the station Domain Stories and scoped Effect diagnostics. Build and run
+`node model/check-routing-migration.mts` to check the emitted station
+aggregate with Alchemy Prove. The new optional expected incumbent uses the
+existing CloudBackendTarget schema on the in-process command. The engine
+routing Pact exercises the network and pricing payloads. The proof covers
+target provenance, admission, TTL evidence, monotonic ramps, completion
+and rollback. Schema decoding still enforces provider string trimming.

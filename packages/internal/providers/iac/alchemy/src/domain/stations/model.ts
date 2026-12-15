@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { RoutingSignal } from "../backend-routing/RoutingSignal.aggregate.js";
 import {
 	CloudBackendTarget,
 	decodeEpochMs,
@@ -202,7 +203,7 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 export class StationRouting extends Domain.Model(
 	"StationRouting",
 	{
-		aggregates: [TrafficRoute],
+		aggregates: [TrafficRoute, RoutingSignal],
 		views: [TrafficRoutingView],
 		policies: [StartCutoverPolicy],
 		sagas: [ExecuteProgressiveCutover],
