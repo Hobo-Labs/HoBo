@@ -343,3 +343,5 @@ DwellHistory.smt2 tracks the last stateless cutover time across ordered snapshot
 The quote certificate uses integer divisibility with the compiled micro conversion factor. ExactMicros.smt2 compares it with decimal alignment and budget order for every scale in the pricing schema. A 300 micro budget padded to 36 places now verifies, while adding one unit in the last place fails the exactness check.
 
 Rejection.smt2 checks first occurrence under the compiled failure guards. For a search with no plan the certificate replays visited ranks, proves a first failing position for each reported rule and excludes any occurrence of an omitted rule within the prefix. Removed and reordered diagnostics fail verification. Incomplete searches retain unknown status.
+
+Witness.smt2 strengthens frontier coverage with a rank bound whenever the representative and represented point have identical scores. The routing certificate excludes earlier equal triples, requires increasing visit order, and selects the first minimum among surviving entries. A second route through the same resources exercises the equal-score substitution check.

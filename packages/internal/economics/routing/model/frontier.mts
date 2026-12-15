@@ -167,6 +167,8 @@ deepStrictEqual(
 for (const [original, faulty] of [
 	["(ite (removed witness) k witness)", "witness"],
 	["(ite blocked blocker k)", "k"],
+	["(<= w r)", "true"],
+	["(noBlockerAt witness)", "true"],
 	["(and (select valid k) (not blocked))", "(not blocked)"],
 	["(not (removed r))", "true"],
 	["(not (skip (pointAt r) candidate))", "true"],
