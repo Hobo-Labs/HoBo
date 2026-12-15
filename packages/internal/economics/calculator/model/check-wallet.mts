@@ -1948,3 +1948,15 @@ for (const [from, to] of [
 console.log(
 	"Rejection replay preserves the earliest failing offer and the exact successful prefix",
 );
+const uniqueGuard = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "unique",
+);
+ok(uniqueGuard);
+bind(
+	parse(`function unique(keys,message){
+const ids=new Map(keys.map((key,i)=>[key,i]));
+guard(message,keys.some((key,i)=>ids.get(key)!==i),keys.length<2?"false":\`(not (distinct \${keys.map((k)=>ids.get(k)).join(" ")}))\`);
+}`),
+	parse(uniqueGuard.getText()),
+	new Map(),
+);
