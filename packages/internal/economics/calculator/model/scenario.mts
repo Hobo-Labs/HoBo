@@ -1,4 +1,6 @@
+import { ok } from "node:assert/strict";
 import { checkAmount } from "../dist/_generated/cue/data_models/parse.js";
+import { compareDecimal, multiplyDecimal } from "../dist/decimal.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -9,6 +11,8 @@ import type {
 	Predicate,
 	Valuation,
 } from "../dist/index.js";
+import { quantize as concrete } from "../dist/measurement.js";
+import { amount } from "../dist/rates.js";
 import {
 	all,
 	any,
@@ -86,6 +90,29 @@ type Best = Extract<
 >["choice"];
 type Outcome = Best["outcomes"][number];
 
+export function rankBit(x: string, y: string, earlier: boolean) {
+	return choose(precedes(x, y, earlier, false), "1", "0");
+}
+export function atRank(prior: string, rank: string) {
+	return equal(prior, `(- ${rank} 1)`);
+}
+export function verifyRank(
+	p: Solver,
+	values: string[],
+	rank: number,
+	index: number,
+) {
+	ok(Number.isSafeInteger(rank) && rank > 0 && rank <= values.length);
+	const value = values[index];
+	ok(value);
+	const prior = sum(values.map((w, j) => rankBit(w, value, j < index)));
+	p.check(
+		"percentile sample rank",
+		`(not ${atRank(prior, String(rank))})`,
+		"unsat",
+	);
+	return value;
+}
 function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
 	const observations = s.frames
 		.filter((f) => f.at <= at && f.at > at - (m.seconds ?? 1))
@@ -111,16 +138,19 @@ function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
 			const rank = Number(
 				(BigInt(values.length) * BigInt(m.percentileBps ?? 0) + 9999n) / 10000n,
 			);
-			return p.term(
-				sum(
-					values.map((v, i) => {
-						const prior = sum(
-							values.map((w, j) => choose(precedes(w, v, j < i, false), "1")),
-						);
-						return choose(equal(prior, decimal(rank - 1)), v);
-					}),
+			const ordered = observations.map((x, index) => ({
+				index,
+				value: concrete(
+					multiplyDecimal(amount(x.value), amount(x.multiplier ?? "1")),
+					m,
 				),
+			}));
+			ordered.sort(
+				(a, b) => compareDecimal(a.value, b.value) || a.index - b.index,
 			);
+			const sample = ordered[rank - 1];
+			ok(sample);
+			return verifyRank(p, values, rank, sample.index);
 		}
 	}
 }

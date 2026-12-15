@@ -10,11 +10,13 @@ import {
 } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import {
+	atRank,
 	chosenIteration,
 	debitDifference,
 	debitRemainder,
 	debitShortfall,
 	framePeak,
+	rankBit,
 	requiresEligibility,
 	reverses,
 	signedFlow,
@@ -1429,3 +1431,26 @@ for (const [from, to] of [
 	["(ite (= found 0) (+ size 1) found)", "(+ size 1)"],
 ] as const)
 	strictEqual(check(indexProof.replace(from, to)).split("\n")[1], "sat", from);
+const meterWitness = read("MeterWitness.smt2")
+	.replace("@earlier", precedes("a", "b", true, false))
+	.replace("@later", precedes("a", "b", false, false))
+	.replace(
+		"@bit",
+		`(ite (< u v) ${rankBit("a", "b", true)} ${rankBit("a", "b", false)})`,
+	)
+	.replaceAll("@leftRank", atRank("left", "rank"))
+	.replaceAll("@rightRank", atRank("right", "rank"));
+strictEqual(check(meterWitness), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite (<= a b) 1 0)", "(ite (< a b) 1 0)"],
+	["(ite (< a b) 1 0)", "(ite (<= a b) 1 0)"],
+	["(+ left (bit z k x i))", "(+ left 1)"],
+	["(+ right (bit z k y j))", "right"],
+	["(+ a (seen n))", "a"],
+	["(= left (- rank 1))", "(= left (- rank 2))"],
+] as const)
+	strictEqual(
+		check(meterWitness.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
