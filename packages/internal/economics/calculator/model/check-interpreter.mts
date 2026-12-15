@@ -245,6 +245,9 @@ ok(adjustmentTerm);
 const step = definitions.get("transition");
 ok(step);
 export const ledgerKernel = `${spec.slice(0, spec.indexOf("(declare-const s State)"))}(define-fun step ((s State)(op Op)(k Key)(n Real)) State ${step})`;
+export const postingKernel = `${spec}
+(define-fun step ((s State)(op Op)(k Key)(n Real)) State ${step})
+(define-fun resolved () Resolved ${definitions.get("lower")})`;
 const commands = [
 	`(push)(assert sourceDomain)(assert (distinct lowered ${definitions.get("lower")}))(check-sat)(pop)`,
 	`(push)(assert sourceDomain)(assert (distinct lowered ${translate(source.replace("multiplyDecimal(size, fx)", "addDecimal(size, fx)")).get("lower")}))(check-sat)(pop)`,

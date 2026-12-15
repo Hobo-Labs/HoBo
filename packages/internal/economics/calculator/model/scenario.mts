@@ -24,6 +24,12 @@ import {
 	windowAt,
 } from "./terms.mts";
 
+export const reverses = (delta: string, amount: string) =>
+	all(`(< ${delta} 0)`, `(< ${amount} 0)`);
+export const signedFlow = (amount: string, fx: string, refund: boolean) =>
+	`(* ${amount} ${fx} ${refund ? "(- 1)" : "1"})`;
+export const framePeak = (peak: string, total: string) =>
+	`(larger ${peak} ${total})`;
 export const debitDifference = (balance: string, due: string) =>
 	`(- ${balance} ${due})`;
 export const debitRemainder = (difference: string) =>
@@ -282,13 +288,9 @@ export function scenario(
 						const fx = read(posting.exchange ?? "1", run);
 						const monetary = kind === "charge" || kind === "refund";
 						const reverse =
-							kind === "charge"
-								? all(`(< ${delta} 0)`, `(< ${amount} 0)`)
-								: "false";
+							kind === "charge" ? reverses(delta, amount) : "false";
 						const size = choose(reverse, `(- ${amount})`, amount);
-						const flow = p.term(
-							`(* ${amount} ${fx} ${kind === "refund" ? "(- 1)" : "1"})`,
-						);
+						const flow = p.term(signedFlow(amount, fx, kind === "refund"));
 						p.requireTerm(
 							implies(
 								run,
@@ -371,7 +373,7 @@ export function scenario(
 				}
 			}
 		}
-		exposure = p.term(`(larger ${exposure} ${cash})`);
+		exposure = p.term(framePeak(exposure, cash));
 		p.requireTerm(matches(plan.requirements));
 	}
 	p.requireTerm(matches(plan.closing));

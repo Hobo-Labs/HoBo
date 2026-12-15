@@ -3,16 +3,19 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
-import { ledgerKernel } from "./check-interpreter.mts";
+import { ledgerKernel, postingKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import {
 	chosenIteration,
 	debitDifference,
 	debitRemainder,
 	debitShortfall,
+	framePeak,
 	requiresEligibility,
+	reverses,
+	signedFlow,
 } from "./scenario.mts";
-import { arithmetic, choose } from "./terms.mts";
+import { any, arithmetic, choose, sum } from "./terms.mts";
 import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
@@ -1033,3 +1036,52 @@ for (const [from, to] of [
 	["(ite issue 1 0)", "1"],
 ] as const)
 	strictEqual(check(lot.replace(from, to)).split("\n")[7], "sat", from);
+const rebate = kernelTerms.get("rebateDue");
+ok(rebate);
+const mapping = new Map(
+	Object.entries({
+		reverse: reverses("delta", "quantity"),
+		magnitude: choose("reverse", "(- quantity)", "quantity"),
+		refund: signedFlow("quantity", "fx", true),
+		charge: signedFlow("quantity", "fx", false),
+		change: choose("run", "amountRef"),
+		rebate,
+		total: sum(["(total s)", "change"]),
+		subtotal: sum(["(subtotal s)", "change"]),
+		paid: sum(["(readAt (paid s) probe)", "local"]),
+		lines: sum(["(readAt (lines s) probe)", "local"]),
+		variable: choose("writes", "quantity", "previous"),
+		defined: any(["hadValue", "writes"]),
+		counter: sum(["priorCount", choose("selected", "1")]),
+		peak: framePeak("(peak s)", "(total s)"),
+		index: sum(["entryCount", choose("run", "1")]),
+	}),
+);
+const ledger = (mutant?: string, wrong?: string) =>
+	postingKernel +
+	arithmetic.replace("(set-logic ALL)", "") +
+	read("LedgerRefinement.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const term = key === mutant ? wrong : mapping.get(key);
+		ok(term, key);
+		return term;
+	});
+strictEqual(check(ledger()), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [key, wrong] of [
+	["reverse", "false"],
+	["magnitude", "quantity"],
+	["refund", "0.0"],
+	["charge", "0.0"],
+	["change", "amountRef"],
+	["rebate", "false"],
+	["total", "(total s)"],
+	["subtotal", "(subtotal s)"],
+	["paid", "(readAt (paid s) probe)"],
+	["lines", "(readAt (lines s) probe)"],
+	["variable", "previous"],
+	["defined", "hadValue"],
+	["counter", "priorCount"],
+	["peak", "(peak s)"],
+	["index", "entryCount"],
+] as const) {
+	strictEqual(check(ledger(key, wrong)).split("\n")[1], "sat", key);
+}
