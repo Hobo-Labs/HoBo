@@ -1,3 +1,3 @@
-Follow the repository-wide rules in `AGENTS.md`. Preserve comments used as
-training inputs and track genuinely unfinished work in Linear before removing
-its marker or planning document.
+Follow the repository-wide rules in `AGENTS.md`. Preserve training input comments.
+Track outstanding work in HoBo Linear. Keep planning and design documents
+outside the repository in HoBo Linear or another authorized external tool.
