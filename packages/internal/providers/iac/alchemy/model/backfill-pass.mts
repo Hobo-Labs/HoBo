@@ -326,3 +326,57 @@ for (const [from, to] of [
 	["(ite single start", "(ite single scan"],
 ] as const)
 	strictEqual(check(transfer.replace(from, to)).split("\n")[0], "sat", from);
+const scannerScan =
+	parse(`const api={scan:(target,ref,waitMillis)=>Effect.gen(function*(){
+const state=yield* init(target,ref);
+if(state.scanned)return true;
+return yield* scanUntil(target,(yield* Clock.currentTimeMillis)+waitMillis);
+})}`);
+function scanProperty(root: ts.Node) {
+	return unique(
+		root,
+		(n) =>
+			ts.isPropertyAssignment(n) &&
+			n.name.getText() === "scan" &&
+			n.getText().includes("scanUntil"),
+	);
+}
+matcher().match(scanProperty(scannerScan), scanProperty(backfill));
+export function verifyDiscovery(barrier: string) {
+	function context(input: string) {
+		const end = input.indexOf("(push)");
+		ok(end > 0);
+		return input.slice(0, end).replace(/\(set-logic \w+\)/, "");
+	}
+	const pass = context(model).replaceAll(/\b(listed|marked|ready)\b/g, (key) =>
+		key === "listed"
+			? "passListed"
+			: key === "marked"
+				? "passMarked"
+				: "passReady",
+	);
+	const relayContext = context(transfer)
+		.replace("(declare-const single Bool)", "")
+		.replaceAll(/\binitialized\b/g, "initializedByReply")
+		.replaceAll(/\blisted\b/g, "pathListed")
+		.replaceAll(/\bkeep\b/g, "keepChunk");
+	const joined = [
+		"(set-logic QF_LIRA)",
+		pass,
+		relayContext,
+		context(barrier),
+		read("BackfillDiscovery.smt2"),
+	].join("\n");
+	strictEqual(check(joined), "unsat" + "\nsat".repeat(8));
+	for (const [from, to] of [
+		["(= discover (not passReady))", "true"],
+		["(< created completedAt)", "true"],
+		["(ite response 1 0)", "1"],
+		["(proofAt i)", "true"],
+		["(ite mark 3 (ite quiet 2 0))", "3"],
+		["(< completedAt transitionedAt marked)", "true"],
+		["(ite direct handle path)", "true"],
+		["(and initialized (< marked observed))", "false"],
+	] as const)
+		strictEqual(check(joined.replace(from, to)).split("\n")[0], "sat", from);
+}
