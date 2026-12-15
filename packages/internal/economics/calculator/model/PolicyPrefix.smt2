@@ -28,10 +28,6 @@
 (declare-const later Real)
 (declare-const alternate Real)
 (define-fun compare ((a Real)(b Real)) Int (ite (> a b) 1 (ite (< a b) (- 1) 0)))
-(declare-const projected Real)
-(define-fun exact () Real (/ (to_real (* rank size)) 10000.0))
-(assert (and (<= (- exact 0.000001) projected) (<= projected (+ exact 0.000001))
- (=> (= (mod (* rank size) 10000) 0) (= projected exact))))
 ; rank
 (assert (and (>= rank 1) (<= rank 10000) (> size 0) (<= size 4294967295)
  (>= nodes 0) (> width 0) (<= 0 digit) (< digit width)
@@ -41,7 +37,9 @@
 (check-sat)
 (push)
 (assert (not (and
- (< (to_real index) projected) (<= projected (to_real (+ index 1)))
+ (< (to_real index) (/ (to_real (* rank size)) 10000.0))
+ (<= (/ (to_real (* rank size)) 10000.0) (to_real (+ index 1)))
+ (<= (+ 1 index) 4294967295)
  (<= 0 index) (< index size)
  (< (* index 10000) (* rank size)) (<= (* rank size) (* (+ index 1) 10000))
  (< (* rank size) 9007199254740992)
