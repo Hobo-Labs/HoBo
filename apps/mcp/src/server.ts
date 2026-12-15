@@ -1,4 +1,8 @@
-import type { HoboCli } from "@hobo/commands";
+import {
+	type CommandModule,
+	createHoboCli,
+	type HoboCli,
+} from "@hobo/commands";
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
@@ -67,6 +71,9 @@ export interface HoboMcpServer {
 
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
+	readonly resolveOperations?: (
+		auth: AuthContext,
+	) => Promise<CommandModule | undefined>;
 	readonly surface?: readonly ToolDescriptor[];
 	readonly auditSink?: (event: AuthDecisionEvent) => void;
 	readonly now?: () => string;
@@ -190,7 +197,40 @@ export function createHoboMcpServer(
 
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
-			const run = await options.cli.run(argv, runOptions);
+			let cli = options.cli;
+			if (
+				tool.verb === "access" &&
+				(options.resolveOperations || input.args?.includes("operate"))
+			) {
+				const reject = (status: string, reason: string) => {
+					const code = `HOBO_OPERATION_${status.toUpperCase()}`;
+					return {
+						ok: false,
+						tool: tool.name,
+						status,
+						code,
+						output: { ok: false, status, code, data: { status, reason } },
+						decision,
+					};
+				};
+				if (
+					input.camp !== undefined ||
+					input.cwd !== undefined ||
+					input.args?.[0] !== "operate" ||
+					input.args.length !== 2 ||
+					!operationEnvelope(input.args[1])
+				)
+					return reject("refused", "invalid");
+				if (!options.resolveOperations) return reject("refused", "unsupported");
+				try {
+					const access = await options.resolveOperations(auth);
+					if (!access) return reject("denied", "resource_access");
+					cli = createHoboCli({ commands: { access } });
+				} catch {
+					return reject("unavailable", "refresh_before_retry");
+				}
+			}
+			const run = await cli.run(argv, runOptions);
 			const envelope = parseEnvelope(run.stdout);
 
 			return {
@@ -212,6 +252,15 @@ export function createHoboMcpServer(
 			return [...rateLimitEvents];
 		},
 	};
+}
+
+function operationEnvelope(value: string | undefined) {
+	if (!value || Buffer.byteLength(value) > 32768) return false;
+	try {
+		return isJsonObject(JSON.parse(value));
+	} catch {
+		return false;
+	}
 }
 
 function buildArgv(verb: string, input: ToolCallInput): string[] {
