@@ -1,3 +1,4 @@
+import "./route-traversal.mts";
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import type ts from "typescript";
