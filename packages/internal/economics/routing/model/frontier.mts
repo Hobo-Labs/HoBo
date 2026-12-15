@@ -315,3 +315,29 @@ for (const [from, to] of [
 console.log(
 	"Sparse assignments recover every digit and use at most one entry per unit of visited rank",
 );
+const routeLimit = read("../data-models/routing.cue").match(
+	/^\s*limit:\s+uint32 & >0 & <=([0-9]+)$/m,
+)?.[1];
+ok(routeLimit && BigInt(routeLimit) <= 4294967295n);
+const packed =
+	prefix +
+	read("Witness.smt2").split("(push)")[0] +
+	read("FrontierOrder.smt2").replaceAll("@limit", routeLimit);
+deepStrictEqual(run(packed), "unsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(> s cursor)", "(< s cursor)", 0],
+	["(>= s cursor)", "(> s cursor)", 0],
+	["(<= slot cursor)", "(< slot cursor)", 0],
+	["(= firstSlot cursor)", "true", 0],
+	["(removePoint candidate (pointAt row))", "false", 0],
+	["(+ compacted 1)", "compacted", 3],
+	["(and insertCandidate (= r k))", "false", 3],
+] as const)
+	deepStrictEqual(
+		run(packed.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Reverse splicing preserves the order of surviving ranks, their membership and the next scan position",
+);
