@@ -1,3 +1,4 @@
+import "./frontier-pair.mts";
 import "./choice-isolation.mts";
 import "./division-domain.mts";
 import "./rejection-phase.mts";
@@ -514,6 +515,14 @@ throws(
 throws(
 	() => verifyCommercial(oneFrame, { ...altered, frontier: [] }),
 	/unrepresented policy/,
+);
+throws(
+	() =>
+		verifyCommercial(oneFrame, {
+			...altered,
+			frontier: [altered.choice, altered.choice],
+		}),
+	/duplicate or dominated vector/,
 );
 altered.choice.outcomes[0]?.entries.splice(0, 1);
 throws(() => verifyCommercial(oneFrame, altered), /ledger and risk witness/);

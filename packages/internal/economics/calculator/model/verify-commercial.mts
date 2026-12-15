@@ -79,6 +79,36 @@ export function covers(a: Scores, b: Scores) {
 	);
 }
 
+export function frontierRow(
+	slot: string,
+	index: string,
+	chosen: string,
+	actual: string,
+) {
+	return implies(equal(slot, index), equal(chosen, actual));
+}
+export function earlierPair(left: string, right: string, length: string) {
+	return `(and (<= 0 ${left}) (< ${left} ${right}) (< ${right} ${length}))`;
+}
+function frontierVector(p: Solver, vectors: Scores[], slot: string): Scores {
+	function field(key: keyof Scores) {
+		const chosen = p.fresh("Real");
+		for (const [index, row] of vectors.entries())
+			p.requireTerm(frontierRow(slot, String(index), chosen, row[key]));
+		return chosen;
+	}
+	return {
+		worst: field("worst"),
+		expected: field("expected"),
+		breach: field("breach"),
+		tail: field("tail"),
+		percentile: field("percentile"),
+		units: field("units"),
+		unit: field("unit"),
+		mass: field("mass"),
+	};
+}
+
 export function verifyCommercial(
 	input: CommercialRequest,
 	supplied?: ReturnType<typeof optimizeCommercialPlan>,
@@ -208,11 +238,15 @@ export function certifyCommercial(
 	if (report.status === "optimal" && report.frontier.length > 1) {
 		const uniqueness = problem();
 		const vectors = report.frontier.map((item) => exact(uniqueness, r, item));
+		const left = uniqueness.fresh("Int"),
+			right = uniqueness.fresh("Int");
+		uniqueness.requireTerm(earlierPair(left, right, String(vectors.length)));
+		const first = frontierVector(uniqueness, vectors, left);
+		const second = frontierVector(uniqueness, vectors, right);
+		uniqueness.check("frontier pair has a witness", "true", "sat");
 		uniqueness.check(
 			"duplicate or dominated vector",
-			any(
-				vectors.flatMap((a, i) => vectors.slice(0, i).map((b) => covers(b, a))),
-			),
+			covers(first, second),
 			"unsat",
 		);
 		checks += uniqueness.prove();

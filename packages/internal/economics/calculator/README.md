@@ -104,6 +104,8 @@ CommercialLookup.smt2 checks the compiled plan, path, rule and worst outcome sub
 
 The certificate previously combined every source into one array before filtering. MeterProjection.smt2 now checks per-frame filtering and stable projection at arbitrary positions, including combined sizes past the array and exact integer limits. The check binds the revised certificate and assumes successful runtime history allocation for each individual source.
 
+The former certificate exhausted array indices at 92,683 frontier rows. Two symbolic indices now range over every earlier and later pair. FrontierPair.smt2 proves range and score projection by prefix induction. The checker binds all score fields and requires a satisfiable pair before checking for violations. The encoding grows linearly with row count. Solver time and host memory remain external resources.
+
 ## Commercial references
 
 | Published terms | Representation |
