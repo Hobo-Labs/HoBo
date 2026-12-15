@@ -62,23 +62,11 @@ if($writer)
 if($veto)
             return hold("fleet veto");
         const plan = decision.plan;
-        const evidence = JSON.stringify([
-            fleetId,
-            revision,
-            network.now,
-            validUntil,
-            currency,
-            network.budgetMicros,
-            plan,
-            network.demands.map((d) => [
-                d.id,
-                d.incumbent,
-                d.writer,
-                d.epoch,
-                d.paths.map((p) => [p.id, p.hops, p.epoch]),
-            ]),
-        ]);
-        await commit({ ...stamp, kind: "reserve", evidence });
+        const payload = $payload;
+if ($hasFleet)
+ payload.fleet = $authorization;
+const evidence = JSON.stringify(payload);
+await commit({ ...stamp, kind: "reserve", evidence });
 if($expired) {
             await commit({ kind: "settle", revision, evidence, success: false });
             return {
@@ -87,18 +75,8 @@ if($expired) {
                 decision,
             };
         }
-        const action = {
-            fleetId,
-            revision,
-            evidence,
-            expires: validUntil,
-            currency,
-            network,
-            plan,
-        };
-        if (fleet)
-            action.fleet = fleet;
-        const receipt = await ports.apply(structuredClone(action));
+        const action = { ...payload, evidence };
+const receipt = await ports.apply(structuredClone(action));
         const outcome = receipt.outcome;
 if($mismatch)
             throw new Error("unmatched routing receipt");
@@ -283,6 +261,56 @@ for (const [from, to] of [
 console.log(
 	"Sequential mailbox admission and rejection recovery proved for arbitrary queue prefixes",
 );
+const fields = observationField("payload");
+ok(ts.isObjectLiteralExpression(fields));
+const projection = new Map<string, string>();
+const terms = new Map(
+	Object.entries({
+		fleetId: "fleetId",
+		revision: "revisionNumber",
+		validUntil: "validUntil",
+		currency: "currencyId",
+		network: "quoted",
+		plan: "winner",
+		fleet: "fleet",
+	}),
+);
+for (const field of fields.properties) {
+	ok(ts.isShorthandPropertyAssignment(field) || ts.isPropertyAssignment(field));
+	const key = field.name.getText();
+	ok(!projection.has(key));
+	const expression = ts.isShorthandPropertyAssignment(field)
+		? key
+		: field.initializer.getText();
+	const term = terms.get(expression);
+	ok(term, expression);
+	projection.set(key, term);
+}
+const present = observationField("hasFleet").getText();
+ok(present === "fleet" || present === "!fleet");
+projection.set("present", present === "fleet" ? "supplied" : "(not supplied)");
+const authorization = terms.get(observationField("authorization").getText());
+ok(authorization);
+ok(!projection.has("fleet"));
+projection.set("fleet", authorization);
+strictEqual(projection.size, 8);
+function checkProjection(fault?: string) {
+	return check(
+		read("ActionEvidence.smt2").replace(/@(\w+)/g, (_, key: string) => {
+			const term = projection.get(key);
+			ok(term, key);
+			if (fault === key) return key === "present" ? "false" : "0";
+			return term;
+		}),
+	);
+}
+strictEqual(checkProjection(), "sat\nunsat\nsat\nsat\nsat");
+for (const field of projection.keys())
+	strictEqual(checkProjection(field).split("\n")[1], "sat", field);
+console.log(
+	"Reservation binds the emitted route action including fleet and quoted network",
+);
+
 const reported = observationField("reported").getText();
 ok(reported === "outcome" || reported === "receipt.outcome");
 const definitions = [...holes].map(([id, node]) => {

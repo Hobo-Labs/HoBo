@@ -2,7 +2,7 @@ import type { RoutingReceipt } from "../dist/matching/routing/actor.js";
 import "./fleet-dispatch.mts";
 import "./invoice-dispatch.mts";
 import "./mailbox.mts";
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	type RoutingObservation,
@@ -103,7 +103,8 @@ for (const mode of modes)
 						apply: async (a) => {
 							trace.push("apply");
 							strictEqual(a.evidence, evidence);
-							ok(evidence.length);
+							const { evidence: token, ...payload } = a;
+							strictEqual(token, JSON.stringify(payload));
 							strictEqual(a.plan.expectedMicros, "30");
 							if (delivery === "timeout") throw new Error("ambiguous");
 							return {
@@ -208,3 +209,21 @@ deepStrictEqual(
 	["rejected", "applied", "applied"],
 );
 deepStrictEqual(events, [1, -1, 2, 3]);
+
+let previousEvidence = "";
+const evidenceActor = routingActor("a", "USD", {
+	now: () => 100,
+	journal: () => async (message) => {
+		if (message.kind === "settle") throw new Error("unexpected settlement");
+	},
+	apply: async (action) => {
+		const evidence = previousEvidence || action.evidence;
+		previousEvidence = action.evidence;
+		return { revision: action.revision, evidence, outcome: "submitted" };
+	},
+});
+strictEqual((await evidenceActor.receive(input)).status, "pending");
+const changed = structuredClone(input);
+changed.network.maxAge++;
+await rejects(evidenceActor.receive(changed), /unmatched routing receipt/);
+console.log("Reused receipt for a different network freshness policy refused");

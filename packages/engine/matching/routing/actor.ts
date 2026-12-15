@@ -132,22 +132,16 @@ export function routingActor(
 		)
 			return hold("fleet veto");
 		const plan = decision.plan;
-		const evidence = JSON.stringify([
+		const payload: Omit<RoutingAction, "evidence"> = {
 			fleetId,
 			revision,
-			network.now,
-			validUntil,
+			expires: validUntil,
 			currency,
-			network.budgetMicros,
+			network,
 			plan,
-			network.demands.map((d) => [
-				d.id,
-				d.incumbent,
-				d.writer,
-				d.epoch,
-				d.paths.map((p) => [p.id, p.hops, p.epoch]),
-			]),
-		]);
+		};
+		if (fleet) payload.fleet = fleet;
+		const evidence = JSON.stringify(payload);
 		await commit({ ...stamp, kind: "reserve", evidence });
 		if (current(checked) === undefined) {
 			await commit({ kind: "settle", revision, evidence, success: false });
@@ -157,16 +151,7 @@ export function routingActor(
 				decision,
 			} as const;
 		}
-		const action: RoutingAction = {
-			fleetId,
-			revision,
-			evidence,
-			expires: validUntil,
-			currency,
-			network,
-			plan,
-		};
-		if (fleet) action.fleet = fleet;
+		const action: RoutingAction = { ...payload, evidence };
 		const receipt = await ports.apply(structuredClone(action));
 		const outcome = receipt.outcome;
 		if (
