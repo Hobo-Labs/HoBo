@@ -24,7 +24,16 @@ import {
 	valuationTerms,
 	withinRank,
 } from "./scenario.mts";
-import { any, arithmetic, choose, precedes, sum } from "./terms.mts";
+import {
+	all,
+	any,
+	arithmetic,
+	choose,
+	equal,
+	implies,
+	precedes,
+	sum,
+} from "./terms.mts";
 import { traversal } from "./traversal.mts";
 import { tailInterval } from "./verify-commercial.mts";
 
@@ -2495,3 +2504,140 @@ for (const [from, to] of [
 	["(* prior width) i", "(* prior width) (+ i 1)"],
 ] as const)
 	strictEqual(check(clockProof.replace(from, to)).split("\n")[0], "sat", from);
+const scenarioFn = meterCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "scenario",
+);
+ok(scenarioFn && ts.isFunctionDeclaration(scenarioFn) && scenarioFn.body);
+const flowPattern = parse(`
+function add(table,key,value){table.set(key,p.term(sum([table.get(key)??"0.0",value])));}
+let prefix=0n;
+for(const [position,frame] of s.frames.entries()){
+ at=frame.at;
+ line.clear();
+ subtotal="0.0";
+ prefix=p.extendHistory(prefix,frame.signal??null);
+ for(const m of request.measurements??[]){
+ const value=readings?.[position]?.get(m.id);ok(value);meters.set(m.id,value);
+ }
+ for(const [j,group] of plan.decisions.entries()){
+ const key=\`\${prefix}:\${j}\`;
+ const pick=group.mode==="all"?undefined:p.choice(key,group.mode==="one"?0:-1,group.rules.length-1);
+ const entry=pick?group.rules.map((rule)=>active(rule)?eligible(rule,"true"):"false"):[];
+ for(const [k,rule] of group.rules.entries()){
+ const width=rule.repeat??1;
+ const times=pick&&width>1?p.choice(\`\${key}/\${k}\`,1,width):"1";
+ if(!active(rule)){
+ if(pick)p.requireTerm(\`(distinct \${pick} \${k})\`);
+ continue;
+ }
+ for(let i=0;i<width;i++){
+ const run=pick?p.term(chosenIteration(pick,String(k),times,String(i)),"Bool"):eligible(rule,"true");
+ if(pick)p.requireTerm(requiresEligibility(run,entry[k]??"false",i===0?"false":eligible(rule,run),String(i===0)));
+ for(const posting of rule.postings??[]){
+ const kind=posting.kind,account=posting.account,lifetime=posting.lifetime;
+ const {amount,delta}=assess(posting.value,run);
+ const source=posting.currency??request.currency;
+ const fx=read(posting.exchange??"1",run);
+ const monetary=kind==="charge"||kind==="refund";
+ const reverse=kind==="charge"?reverses(delta,amount):"false";
+ const size=choose(reverse,\`(- \${amount})\`,amount);
+ const flow=p.term(signedFlow(amount,fx,kind==="refund"));
+ p.requireTerm(implies(run,all(String((lifetime===undefined||kind==="credit")&&(monetary||(!posting.currency&&!posting.exchange))&&(source!==request.currency)===!!posting.exchange),\`(> \${fx} 0)\`,kind==="set"?"true":\`(>= \${size} 0)\`)));
+ const slot=index;
+ traces=append(traces,(o)=>{
+ let n=0n;
+ let matched="false";
+ for(const e of journalEntries(o.entries)){
+ if(e.account===account&&e.at===frame.at&&e.rule===rule.id&&e.currency===(monetary?source:undefined)){
+ const same=all(equal(slot,String(n)),choose(reverse,String(e.kind==="refund"),String(e.kind===kind)),equal(size,decimal(e.amount)),monetary?equal(flow,decimal(e.converted??"")):String(e.converted===undefined));
+ matched=p.term(any([matched,same]),"Bool");
+ }
+ n++;
+ }
+ return implies(run,matched);
+ });
+ index=p.term(sum([index,choose(run,"1")]));
+ if(monetary){
+ const change=p.bounded(choose(run,flow));
+ cash=p.bounded(sum([cash,change]));
+ subtotal=p.bounded(sum([subtotal,change]));
+ add(paid,account,change);add(line,account,change);
+ }else if(kind==="credit"){
+ lots=append(lots,{asset:account,left:p.term(choose(run,amount)),exists:run,expires:lifetime?at+lifetime:unboundedExpiry,});
+ }else if(kind==="set"){
+ vars.set(account,p.term(choose(run,amount,vars.get(account)??"0.0")));
+ defined.set(account,p.term(any([defined.get(account)??"false",run]),"Bool"));
+ }else{
+ let due=p.term(choose(run,amount));
+ for(const lot of records(lots,(a,b)=>(a.expires??unboundedExpiry)-(b.expires??unboundedExpiry))){
+ if(lot.asset!==account||!windowAt(lot,at))continue;
+ const difference=p.term(debitDifference(lot.left,due));
+ lot.left=p.term(debitRemainder(difference));
+ due=p.term(debitShortfall(difference));
+ }
+ p.requireTerm(equal(due,"0"));
+ }
+ }
+ add(counts,rule.id,choose(run,"1"));
+ }
+ }
+ }
+ exposure=p.term(framePeak(exposure,cash));
+ p.requireTerm(matches(plan.requirements));
+}
+p.requireTerm(matches(plan.closing));
+const units=read(request.outcome??"0","true");
+p.requireTerm(\`(>= \${units} 0)\`);
+function witness(o) {
+let length=0n;
+for(const _ of journalEntries(o.entries))length++;
+let evidence="true";
+for(const check of records(traces))evidence=p.term(all(evidence,check(o)),"Bool");
+const names=new Set();
+for(const lot of records(lots))names.add(lot.asset);
+const assets=Array.from(names);
+return all(String(o.id===s.id&&o.probabilityBps===s.probabilityBps&&o.currency===request.currency),equal(cash,decimal(o.cash)),equal(exposure,decimal(o.exposure)),equal(units,decimal(o.units)),equal(index,String(length)),recordMatches(vars,o.variables,defined),recordMatches(counts,o.counts,new Map(Array.from(counts,([k,v])=>[k,\`(> \${v} 0)\`]))),recordMatches(new Map(assets.map((k)=>[k,balance(k)])),o.remaining,new Map(assets.map((k)=>[k,present(k)]))),evidence);
+}
+return {cash,exposure,units,weight:decimal(s.probabilityBps),witness};
+`);
+const bodyStatements = scenarioFn.body.statements;
+const beginFlow = bodyStatements.findIndex(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "add",
+);
+ok(beginFlow >= 0);
+for (const [i, statement] of flowPattern.statements.entries()) {
+	const actual = bodyStatements[beginFlow + i];
+	ok(actual);
+	bind(statement, actual, new Map());
+}
+const indexTerm = mapping.get("index");
+ok(indexTerm);
+const traceProof = read("ReceiptReplay.smt2")
+	.replace(
+		"@body",
+		all(
+			equal("slot", "n"),
+			choose("reverse", "seenRefund", "seenKind"),
+			"seenAmount",
+			choose("monetary", "converted", "omitted"),
+		),
+	)
+	.replace("@update", any(["matched", "body"]))
+	.replace("@guard", implies("run", "matched"))
+	.replace("@index", indexTerm)
+	.replace("@accumulated", all("prior", implies("run", "matched")))
+	.replace("@complete", all(equal("nextIndex", "length"), "evidence"));
+strictEqual(check(traceProof), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and true prior", "(and true true"],
+	["(= nextIndex length) evidence", "true evidence"],
+	["(= slot n)", "true"],
+	["(ite reverse seenRefund seenKind)", "seenKind"],
+	["(ite monetary converted omitted)", "converted"],
+	["seenAmount (ite monetary", "true (ite monetary"],
+	["(or false matched body)", "body"],
+	["(=> run matched)", "matched"],
+	["(ite run 1 0.0)", "1"],
+	["(store coverage entryCount true)", "coverage"],
+] as const)
+	strictEqual(check(traceProof.replace(from, to)).split("\n")[0], "sat", from);
