@@ -36,7 +36,12 @@ import {
 	sum,
 } from "./terms.mts";
 import { traversal } from "./traversal.mts";
-import { tailInterval } from "./verify-commercial.mts";
+import {
+	tailInterval,
+	tailPortion,
+	tailThreshold,
+	tailTotal,
+} from "./verify-commercial.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -2674,3 +2679,59 @@ for (const [from, to] of [
 	["(store coverage entryCount true)", "coverage"],
 ] as const)
 	strictEqual(check(traceProof.replace(from, to)).split("\n")[0], "sat", from);
+const replayScores = parse(read("verify-commercial.mts")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "scores",
+);
+const scoreGrammar =
+	parse(`function scores(p:Solver,r:CommercialRequest,d:Distribution){
+ const mass=decimal(10000-(r.confidenceBps??9500));
+ const weighted=(key:"cash"|"units")=>p.term(sum(d.map((o)=>\`(* \${o[key]} \${o.weight})\`)));
+ const expected=weighted("cash"),units=weighted("units");
+ const breach=p.term(sum(d.map((o)=>r.budget===undefined?"0":choose(\`(> \${o.exposure} \${decimal(r.budget)})\`,o.weight),),),);
+ const percentile=p.fresh("Real");
+ const portions=d.map((o)=>tailPortion(o.cash,o.weight,percentile));
+ const strict=p.term(sum(portions.map((x)=>x.high)));
+ const inclusive=p.term(sum(portions.map((x)=>x.covered)));
+ p.requireTerm(tailThreshold(strict,inclusive,mass));
+ const tail=p.term(tailTotal(percentile,mass,sum(portions.map((x)=>x.difference))),);
+ const worst=d.map((o)=>o.cash).reduce((a,b)=>p.term(\`(larger \${a} \${b})\`));
+ return {worst,expected,breach,units,mass,tail,percentile,unit:p.term(choose(\`(> \${units} 0)\`,\`(/ \${expected} \${units})\`)),};
+}`).statements[0];
+ok(replayScores && scoreGrammar);
+bind(scoreGrammar, replayScores, new Map());
+const portions = tailPortion("x", "prob", "pivot");
+const riskPrefix = risk.split("(assert (and (<= 1 confidence")[0];
+ok(riskPrefix?.includes("(define-fun competitor"));
+const scoreReplay =
+	riskPrefix +
+	read("ScoreReplay.smt2")
+		.replace("@boundary", tailThreshold("high", "covered", "mass"))
+		.replace("@high", portions.high)
+		.replace("@covered", portions.covered)
+		.replace("@difference", portions.difference)
+		.replace("@total", tailTotal("pivot", "taken", "premium"))
+		.replace("@mean", sum(["mean", "(* x prob)"]))
+		.replace("@units", sum(["units", "(* value prob)"]))
+		.replace(
+			"@breach",
+			sum([
+				"violations",
+				choose("budgeted", choose("(> exposure budget)", "prob")),
+			]),
+		);
+strictEqual(check(scoreReplay), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[share, "0"],
+	["replace () Bool " + riskTerm("percentile"), "replace () Bool false"],
+	[portions.difference, "0.0"],
+	["(* value prob)", "value"],
+	["(* x prob)", "x"],
+	["(> exposure budget)", "false"],
+	["(larger worst x)", "x"],
+	["(= threshold pivot)", "true"],
+	["(<= high mass)", "true"],
+] as const)
+	strictEqual(check(scoreReplay.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Compiled risk accumulation and certificate scores agree at every normalized distribution boundary",
+);
