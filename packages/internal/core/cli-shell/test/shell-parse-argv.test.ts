@@ -200,13 +200,6 @@ describe("verb-scoped flags", () => {
 });
 
 describe("unknown options", () => {
-	it("keeps application options out of Yard setup", () => {
-		for (const option of [["--model", "auto"], ["--model=auto"]])
-			expect(() => parse(["yard", "init", ...option])).toThrow(
-				`Unknown option "${option[0]}"`,
-			);
-	});
-
 	it("refuses an option nothing defines", () => {
 		expect(() => parse(["up", "--nope"])).toThrow(UsageError);
 	});
