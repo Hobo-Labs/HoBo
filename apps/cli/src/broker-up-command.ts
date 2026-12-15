@@ -33,12 +33,7 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
-import {
-	type ComponentHostKind,
-	defaultHoboHome,
-	initBareMetalYard,
-	loadBareMetalYardConfig,
-} from "./bare-metal-yard.js";
+import { type ComponentHostKind, defaultHoboHome } from "./bare-metal-yard.js";
 import {
 	type BrokerDiscoveryClient,
 	type BrokerDiscoveryDocument,
@@ -52,15 +47,13 @@ import {
 	type RemoteBrokerClient,
 	RemoteBrokerClientError,
 } from "./broker-remote-client.js";
-import {
-	ensureEmbeddedBroker,
-	resolveEmbeddedBindlePlacement,
-} from "./broker-runtime.js";
+import { resolveEmbeddedBindlePlacement } from "./broker-runtime.js";
 import { resolveBrokerTarget, wantsAnonymousMode } from "./broker-target.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
 } from "./credential-presenter.js";
+import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
 import { startLocalDeployment } from "./local-deployment.js";
 import {
@@ -614,7 +607,7 @@ export function createBrokerAwareUpCommand(
 					code: "HOBO_UP_FAILED",
 					message: `hobo up: ${message}`,
 					remediation: [
-						"Run `hobo yard ensure` if wasm tooling is missing.",
+						"Run `hobo doctor` to check local hosting and runtime tools.",
 						"Use `hobo dev` for a long-lived serve on a free port.",
 						"Re-run with --verbose for progress lines.",
 					],
@@ -671,12 +664,6 @@ async function runLocalUp(input: {
 	const { projectDir, hoboHome, emitProgress } = input;
 	if (input.budgetRequired()) return refuseBudgetFallback();
 
-	// Installed runtime always has a broker.
-	if (loadBareMetalYardConfig(hoboHome) === null) {
-		emitProgress("hobo up: no Yard yet — installing local Yard + broker");
-		initBareMetalYard({ hoboHome });
-	}
-	await ensureEmbeddedBroker({ hoboHome, emitProgress });
 	if (!(await input.inputsCurrent())) return refuseChangedInputs("before-copy");
 	if (input.budgetRequired()) return refuseBudgetFallback();
 	let executionProjectDir: string;
@@ -748,6 +735,14 @@ async function runLocalUp(input: {
 		return refuseChangedInputs("source-after-placement");
 	if (input.budgetRequired()) return refuseBudgetFallback();
 
+	if (placement.componentHost === "local") {
+		const local = await getRuntimeHost("local").ensure({
+			hoboHome,
+			emitProgress,
+		});
+		if (!local.ready)
+			throw new Error("Local runtime unavailable. Run `hobo doctor`.");
+	}
 	const port = await input.allocatePort();
 	if (!(await input.inputsCurrent()))
 		return refuseChangedInputs("source-after-port");
