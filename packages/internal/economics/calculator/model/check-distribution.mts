@@ -53,7 +53,7 @@ export function assess(request, outcomes) {
     const costs = outcomes
         .map((o) => ({ ...o, cost: signed(o.cash) }))
         .sort((a, b) => $order);
-    const worst = costs[0]?.cost;
+    const worst = costs[$lookup_worst]?.cost;
     if (!worst)
         throw new RangeError("empty distribution");
     const mass = $mass;
@@ -322,7 +322,7 @@ function simulate(request, plan, paths, choose) {
     const outcomes = [];
     for (const [i, scenario] of request.scenarios.entries()) {
         const book = journal(plan, request.currency);
-        const frames = paths[i];
+        const frames = paths[$lookup_path];
         if (!frames)
             throw new RangeError("missing scenario");
         for (const frame of frames) {
@@ -337,7 +337,7 @@ function simulate(request, plan, paths, choose) {
                         let best = -2;
                         let lowest;
                         for (const index of available) {
-                            const rule = group.rules[index];
+                            const rule = group.rules[$lookup_dispatch];
                             if (!rule)
                                 throw new RangeError("missing dispatch rule");
                             const isolated = journal(plan, request.currency);
@@ -407,7 +407,7 @@ export function optimizeCommercialPlan(input) {
     const less = (a, b) => $byUnit ? unitLess(a, b) : $byCost;
     const result = minimize(request.limit, (choose) => {
         visits++;
-        const plan = request.plans[choose(request.plans.length)];
+        const plan = request.plans[$lookup_plan];
         if (!plan)
             throw new RangeError("missing plan");
         const value = simulate(request, plan, paths, choose);
@@ -552,6 +552,15 @@ const specs = new Map(
 		chance: "(<= x y)",
 	}),
 );
+const accesses = new Map<string, ts.Node>();
+function takeLookups(terms: Map<string, ts.Node>) {
+	for (const [id, node] of terms)
+		if (id.startsWith("$lookup_")) {
+			accesses.set(id, node);
+			terms.delete(id);
+		}
+}
+takeLookups(holes);
 const exitGuards = new Map<string, ts.Node>();
 for (const key of ["$abort", "$close", "$end"]) {
 	const node = holes.get(key);
@@ -1985,13 +1994,14 @@ const leafPattern = parse(`function leaf(){
  if($replayClose)return;
  }
  if($replayEnd)return;
- const market=r.scenarios[position];ok(market);
+ const market=r.scenarios[$lookup_market];ok(market);
  outcomes.push({id:market.id,probabilityBps:market.probabilityBps,...book.finish(r.outcome),});
  }
  assess(r,outcomes);
 }`).statements[0];
 ok(runLeaf && leafPattern);
 bind(leafPattern, runLeaf, exitGuards);
+takeLookups(exitGuards);
 atoms.set("ok", "succeeded");
 atoms.set("book.close()", "closed");
 atoms.set("book.matches(plan.closing)", "matches");
@@ -2163,4 +2173,55 @@ for (const [from, to] of [
 	strictEqual(check(periods.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Every uint32 rule range and repeating window agrees with its emitted rejection certificate",
+);
+
+const requestSchema = read("../data-models/calculator.cue")
+	.split("#CommercialRequest: {")[1]
+	?.split("\n}")[0];
+ok(requestSchema);
+for (const [field, type] of [
+	["plans", "CommercialPlan"],
+	["scenarios", "MarketScenario"],
+] as const) {
+	ok(
+		requestSchema
+			.split("\n")
+			.some(
+				(line) => line.replace(/\s/g, "") === `${field}:[#${type},...#${type}]`,
+			),
+	);
+}
+const limit = requestSchema.match(/limit:\s*uint32 & >0 & <=([0-9]+)/)?.[1];
+ok(limit);
+const lookups = new Map<string, string>([
+	["choose(request.plans.length)", "digit"],
+	["i", "row"],
+	["position", "row"],
+	["index", "candidate"],
+	["0", "0"],
+]);
+const lookupProof = read("CommercialLookup.smt2")
+	.replace("@limit", limit)
+	.replace(/@(\w+)/g, (_, id: string) => {
+		const node = accesses.get(`$lookup_${id}`);
+		ok(node, id);
+		const term = lookups.get(node.getText());
+		ok(term, node.getText());
+		accesses.delete(`$lookup_${id}`);
+		return term;
+	});
+strictEqual(accesses.size, 0);
+strictEqual(check(lookupProof), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["plan () Int digit", "plan () Int (+ digit 1)"],
+	["path () Int row", "path () Int (- row 1)"],
+	["market () Int row", "market () Int 0"],
+	["dispatch () Int candidate", "dispatch () Int rules"],
+	["worst () Int 0", "worst () Int 1"],
+	["(store available selected cursor)", "(store available selected rules)"],
+	["(< visits 1000000)", "(<= visits cap)"],
+] as const)
+	strictEqual(check(lookupProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Plan, path, dispatch and worst outcome lookups stay inside the admitted collection bounds",
 );

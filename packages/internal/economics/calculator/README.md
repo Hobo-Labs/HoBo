@@ -100,6 +100,8 @@ PrefixStability.smt2 uses the emitted sparse path, carry and stop guards to prov
 
 The compiler checks the evaluator and its pricing dependencies for ambient reads, writes outside local scopes and collection mutation through shared inputs. It rejects eight changes including aliasing prior scenario arrays and indirect randomness. This static check supplements the compiled grammar checks and the deterministic replay theorem. It assumes standard unmodified built-ins and the checked parser contract.
 
+CommercialLookup.smt2 checks the compiled plan, path, rule and worst outcome subscripts and the replay scenario index. The proof uses nonempty CUE lists, the normalized scenario bound, the choice digit contract and successful completion of the scenario fold. It checks a filtered dispatch slot by induction and bounds frontier growth by the commercial visit limit.
+
 ## Commercial references
 
 | Published terms | Representation |
