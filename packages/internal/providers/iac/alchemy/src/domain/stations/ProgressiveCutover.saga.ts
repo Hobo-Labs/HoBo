@@ -173,6 +173,15 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 				return;
 			}
 
+			if (lowered.success.appliedTtlSeconds !== lowTtlSeconds) {
+				yield* Activity.make({
+					name: "flag-ttl-mismatch-before-ramp",
+					execute: flagReconciliation(
+						NonEmptyReason.make("lowered-ttl-mismatch"),
+					),
+				});
+				return;
+			}
 			yield* Activity.make({
 				name: "record-ttl-lowered",
 				error: Schema.Union([CutoverNotInProgress, CutoverPreconditionRefused]),

@@ -561,6 +561,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 
 	it.each([
 		"ttl-not-lowered",
+		"lowered-ttl-mismatch",
 		"weight-mismatch",
 		"restored-ttl-mismatch",
 		"invalid-health-time",
@@ -665,11 +666,15 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		];
 		function evidence() {
 			switch (failure) {
+				case "lowered-ttl-mismatch":
 				case "ttl-not-lowered":
 					return [
 						...lower,
 						Story.succeed(TrafficRoutingBackend.lowerTtl, {
-							appliedTtlSeconds: TTL_300,
+							appliedTtlSeconds:
+								failure === "lowered-ttl-mismatch"
+									? decodeTtlSeconds(200)
+									: TTL_300,
 							waitedSeconds: 300,
 						}),
 					];
