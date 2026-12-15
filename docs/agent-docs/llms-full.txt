@@ -289,13 +289,6 @@ Product: hobo
 - MCP tool: `broker`
 - Capability: { port: hobo:mcp, resource: tool:broker, verb: call }
 
-### yard
-- Role: control plane
-- Summary: Install and inspect the default bare-metal Yard
-- CLI: `hobo yard`
-- MCP tool: `yard`
-- Capability: { port: hobo:mcp, resource: tool:yard, verb: call }
-
 ### station
 - Role: control plane
 - Summary: Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb
