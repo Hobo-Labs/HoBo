@@ -1,7 +1,11 @@
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
 import { OwnerStoreOperationUncertainError, readOwnerTurn } from "@hobo/ci";
-import { createHoboMcpServer } from "@hobo/mcp";
+import {
+	capabilityForTool,
+	createHoboMcpServer,
+	MCP_TOOL_SURFACE,
+} from "@hobo/mcp";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createComposedHoboCli } from "../src/cli.js";
@@ -16,14 +20,14 @@ const textResult = z.object({
 	}),
 });
 
-function fixture(limited = false) {
+function fixture(limited = false, surface = MCP_TOOL_SURFACE) {
 	const cli = createComposedHoboCli();
 	const run = vi.fn(cli.run).mockResolvedValue({
 		exitCode: 0,
 		stdout: JSON.stringify({ ok: true, status: "deployed", code: "HOBO_OK" }),
 		stderr: "",
 	});
-	const serverOptions = { cli: { ...cli, run } };
+	const serverOptions = { surface, cli: { ...cli, run } };
 	const server = createHoboMcpServer(
 		limited
 			? {
@@ -58,10 +62,31 @@ function fixture(limited = false) {
 				.parse(JSON.parse(response.result.content[0]?.text ?? "null")),
 		};
 	};
-	return { run, call, owner };
+	return { run, call, owner, server };
 }
 
 describe("MCP owner setup privacy", () => {
+	it("audits a mismatched setup tool before reporting missing handoff", async () => {
+		const f = fixture(
+			false,
+			MCP_TOOL_SURFACE.map((tool) =>
+				tool.name === "ci"
+					? { ...tool, capability: capabilityForTool("plan") }
+					: tool,
+			),
+		);
+		try {
+			const result = await f.call("ci", ["up"]);
+			expect(result.body.code).toBe("MCP_SCOPE_DENIED");
+			expect(
+				f.server.getAuditEvents().map((event) => event.data),
+			).toMatchObject([{ tool: "ci", effect: "deny" }]);
+			expect(f.run).not.toHaveBeenCalled();
+		} finally {
+			await f.owner.close();
+		}
+	});
+
 	it("reports an unavailable write guard without exposing private errors", async () => {
 		const f = fixture();
 		try {

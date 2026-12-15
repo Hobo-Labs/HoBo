@@ -546,6 +546,17 @@ export async function handleMcpMessage(
 						message: "Expected only deployment operation arguments.",
 					},
 				};
+			const toolName = params.name;
+			const refuseSetup = (code: string, message: string) => {
+				const decision = server.authorizeTool(toolName, auth);
+				if (decision.effect === "deny")
+					return ownerSetupRefusal(
+						id,
+						"MCP_SCOPE_DENIED",
+						"This caller cannot run the requested command.",
+					);
+				return ownerSetupRefusal(id, code, message);
+			};
 			const family = params.name === "ci" || params.name === "cd";
 			let familyArgs: readonly string[] = [];
 			let help = false;
@@ -560,8 +571,7 @@ export async function handleMcpMessage(
 					familyArgs = parsed.args;
 					help = parsed.help;
 				} catch {
-					return ownerSetupRefusal(
-						id,
+					return refuseSetup(
 						"HOBO_MCP_INPUT_INVALID",
 						"HoBo could not parse the command arguments.",
 					);
@@ -590,28 +600,24 @@ export async function handleMcpMessage(
 					fallbackAction === "app" ||
 					fallbackAction === "secret-store")
 			)
-				return ownerSetupRefusal(
-					id,
+				return refuseSetup(
 					"HOBO_MCP_LEGACY_SETUP_BLOCKED",
 					"Use hobo ci up --hand-off through the secure owner channel.",
 				);
 			if (ownerUp && help)
-				return ownerSetupRefusal(
-					id,
+				return refuseSetup(
 					"HOBO_MCP_SETUP_HELP",
 					"Help does not run the setup ceremony.",
 				);
 			if (ownerUp) {
 				const lifecycle = parseLifecycleArgs(familyArgs.slice(1));
 				if (!lifecycle.ok)
-					return ownerSetupRefusal(
-						id,
+					return refuseSetup(
 						"HOBO_MCP_INPUT_INVALID",
 						"HoBo could not parse the setup options.",
 					);
 				if (!lifecycle.flags.handOff)
-					return ownerSetupRefusal(
-						id,
+					return refuseSetup(
 						"HOBO_MCP_HANDOFF_REQUIRED",
 						"Run setup with --hand-off through the secure owner channel.",
 					);
