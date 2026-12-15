@@ -7,6 +7,7 @@ import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
+import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -19,6 +20,10 @@ import {
 	type ToolCallInput,
 	type ToolDecision,
 } from "./auth.js";
+import {
+	createObservationReader,
+	type ObservationProjections,
+} from "./observations.js";
 import {
 	createRateLimiter,
 	createThrottleEvent,
@@ -61,7 +66,7 @@ export interface HoboMcpServer {
 		name: string,
 		input: ToolCallInput,
 		auth: AuthContext,
-		options?: { correlationId?: string },
+		options?: { correlationId?: string; signal?: AbortSignal },
 	) => Promise<ToolCallResult>;
 	readonly observeToolOutput: (input: {
 		auth: AuthContext;
@@ -74,6 +79,7 @@ export interface HoboMcpServer {
 
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
+	readonly projections?: ObservationProjections;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -109,6 +115,13 @@ export function createHoboMcpServer(
 		options.auditSink?.(event);
 	}
 
+	const observations = createObservationReader({
+		projections: options.projections,
+		clock,
+		now,
+		nextSeq,
+		record,
+	});
 	function recordThrottle(event: RateLimitEvent): void {
 		rateLimitEvents.push(event);
 		options.rateLimitAuditSink?.(event);
@@ -130,6 +143,7 @@ export function createHoboMcpServer(
 					binding: undefined,
 					request: undefined,
 				};
+		observations.remember(auth, outcome.decision.event);
 		record(outcome.decision.event);
 		if (
 			tool &&
@@ -144,6 +158,7 @@ export function createHoboMcpServer(
 				seq: nextSeq(),
 				now: now(),
 			});
+			observations.remember(auth, outcome.decision.event);
 			record(outcome.decision.event);
 		}
 		return { ...outcome, known: tool !== undefined };
@@ -237,7 +252,7 @@ export function createHoboMcpServer(
 					names.has(tool.name),
 				);
 				const actions = auth.monitoring?.actions;
-				return actions
+				const commands = actions
 					? tools.map((tool) => ({
 							...tool,
 							summary:
@@ -246,6 +261,7 @@ export function createHoboMcpServer(
 								"). Workspace and target are fixed.",
 						}))
 					: tools;
+				return [...commands, ...observations.list(auth)];
 			}
 			return listedTools(surface);
 		},
@@ -253,12 +269,24 @@ export function createHoboMcpServer(
 			return assertToolSurfaceParity(surface);
 		},
 		authorizedTools(auth) {
-			return authorizedToolNames(auth, surface);
+			return [
+				...authorizedToolNames(auth, surface),
+				...observations.list(auth).map((tool) => tool.name),
+			];
 		},
 		async callTool(name, input, auth, callOptions) {
 			const correlationId =
 				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
 
+			const source = checkObservationSource(name);
+			if (source.ok)
+				return observations.read(
+					source.value,
+					input,
+					auth,
+					correlationId,
+					callOptions?.signal,
+				);
 			const outcome = checkAccess(name, auth, correlationId, input);
 			if ("ok" in outcome) return outcome;
 			const { tool, decision } = outcome;
@@ -297,6 +325,45 @@ export function createHoboMcpServer(
 				} catch {
 					return reject("unavailable", "refresh_before_retry");
 				}
+			}
+			if (auth.monitoring) {
+				const unavailable: ToolCallResult = {
+					tool: name,
+					decision,
+					status: "unavailable",
+					code: "MCP_OBSERVATION_UNAVAILABLE",
+					ok: false,
+					output: null,
+				};
+				let summary: JsonValue | undefined;
+				try {
+					const run = await cli.run(argv, runOptions);
+					if (run.exitCode === 0 && Buffer.byteLength(run.stdout) <= 1048576) {
+						const envelope = parseEnvelope(run.stdout);
+						if (envelope.ok === true)
+							summary = monitoringSummary(name, input, envelope.data);
+					}
+				} catch {
+					summary = undefined;
+				}
+				if (!auth.monitoring.permits(auth, name)) {
+					const denied = authorize(name, auth, correlationId);
+					return {
+						...unavailable,
+						status: "denied",
+						code: "MCP_SCOPE_DENIED",
+						decision: denied.decision,
+					};
+				}
+				if (!summary) return unavailable;
+				return {
+					tool: name,
+					decision,
+					status: "ok",
+					code: "HOBO_OK",
+					ok: true,
+					output: { ok: true, status: "ok", code: "HOBO_OK", data: summary },
+				};
 			}
 			const run = await cli.run(argv, runOptions);
 			const envelope = parseEnvelope(run.stdout);
@@ -352,6 +419,37 @@ export interface CliEnvelope {
 	data?: JsonValue;
 }
 
+function monitoringSummary(
+	name: string,
+	input: ToolCallInput,
+	data: JsonValue | undefined,
+): JsonValue | undefined {
+	if (!isJsonObject(data)) return;
+	if (name === "ci") {
+		if (data.connected !== true && data.connected !== false) return;
+		return { connected: data.connected, isolated: data.isolated === true };
+	}
+	const logs = input.args?.[0] === "logs";
+	const target = logs
+		? data
+		: Array.isArray(data.camps) && data.camps.length === 1
+			? data.camps[0]
+			: undefined;
+	if (
+		!isJsonObject(target) ||
+		target.campId !== input.camp ||
+		!Array.isArray(target.promotions)
+	)
+		return;
+	const summary = {
+		simulated: data.simulated === true,
+		observed: target.observed != null,
+		promotions: target.promotions.length,
+	};
+	if (!logs) return { ...summary, desired: target.desired != null };
+	if (!Array.isArray(target.sets) || !Array.isArray(target.trails)) return;
+	return { ...summary, sets: target.sets.length, trails: target.trails.length };
+}
 function parseEnvelope(stdout: string): CliEnvelope {
 	try {
 		const parsed = JSON.parse(stdout);

@@ -14,7 +14,16 @@ function fixture(
 ) {
 	const run = vi.fn(async () => ({
 		exitCode: 0,
-		stdout: '{"ok":true}',
+		stdout: JSON.stringify({
+			ok: true,
+			data: {
+				camps: [{ campId: "prod", promotions: [] }],
+				campId: "prod",
+				promotions: [],
+				sets: [],
+				trails: [],
+			},
+		}),
 		stderr: "",
 	}));
 	const server = createHoboMcpServer({
@@ -128,4 +137,46 @@ it("fails closed if authority is unavailable or revoked before dispatch", async 
 	});
 	expect(server.listTools(auth)).toEqual([]);
 	expect(run).not.toHaveBeenCalled();
+});
+
+it("drops private CLI fields and rejects cross-Camp summaries and revoked responses", async () => {
+	const { server, auth, run, isCurrent } = fixture("sre");
+	const request = { args: ["status"] };
+	const response = (campId: string) => ({
+		exitCode: 0,
+		stderr: "private",
+		stdout: JSON.stringify({
+			ok: true,
+			code: "private",
+			status: "private",
+			message: "private",
+			data: {
+				camps: [
+					{
+						campId,
+						promotions: [{ owner: "private" }],
+						observed: { token: "private" },
+					},
+				],
+			},
+		}),
+	});
+	run.mockResolvedValueOnce(response("prod"));
+	const result = await server.callTool("deploy", request, auth);
+	expect(result.output).toMatchObject({
+		data: { observed: true, promotions: 1 },
+	});
+	expect(JSON.stringify(result)).not.toContain("private");
+	run.mockResolvedValueOnce(response("wrong"));
+	expect((await server.callTool("deploy", request, auth)).output).toBeNull();
+	run.mockImplementationOnce(async () => {
+		isCurrent.mockReturnValue(false);
+		return response("prod");
+	});
+	expect(await server.callTool("deploy", request, auth)).toMatchObject({
+		ok: false,
+		status: "denied",
+		output: null,
+		decision: { effect: "deny" },
+	});
 });

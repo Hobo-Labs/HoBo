@@ -22,6 +22,10 @@ export {
 	type InjectionVector,
 } from "./injection-corpus.js";
 export { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
+export type {
+	ObservationProjection,
+	ObservationProjections,
+} from "./observations.js";
 export {
 	MCP_CONTROL_SURFACE_INTERFACE,
 	MCP_CONTROL_SURFACE_PORT,

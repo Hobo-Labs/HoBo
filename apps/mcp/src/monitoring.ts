@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
+import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
 import {
 	type AuthContext,
 	scopeAuthorizesCapability,
@@ -19,6 +21,7 @@ export function restrictMonitoring(
 		profile: MonitoringProfile;
 		cwd: string;
 		camp: string;
+		version?: string;
 		isCurrent: () => boolean;
 	},
 ): AuthContext {
@@ -44,22 +47,32 @@ export function restrictMonitoring(
 		);
 	const ci = profile === "ci-reader" || profile === "ci-publisher";
 	const tool = ci ? "ci" : "deploy";
-	const capability = capabilityForTool(tool);
 	const validProfile =
 		ci ||
 		profile === "sre" ||
 		profile === "delivery-advisor" ||
 		profile === "governance-observer";
-	const scope =
-		validProfile && scopeAuthorizesCapability(auth.scope, capability)
-			? [
-					{
-						port: capability.port,
-						resource: capability.resource,
-						verbs: [capability.verb],
-					},
-				]
-			: [];
+	const names = new Set<string>();
+	for (const entry of auth.scope) {
+		const name = entry.resource.slice("tool:".length);
+		const domain =
+			checkObservationSource(name).ok &&
+			((profile === "governance-observer" &&
+				(name.startsWith("governance-") || name.startsWith("agent-"))) ||
+				(profile === "sre" && name.startsWith("monitoring-")));
+		if (
+			validProfile &&
+			(name === tool || domain) &&
+			scopeAuthorizesCapability([entry], capabilityForTool(name))
+		)
+			names.add(name);
+	}
+	const scope = Object.freeze(
+		Array.from(names, (name) => {
+			const { port, resource, verb } = capabilityForTool(name);
+			return Object.freeze({ port, resource, verbs: Object.freeze([verb]) });
+		}),
+	);
 	const actions = Object.freeze(
 		profile === "sre" ? ["status", "logs"] : ["status"],
 	);
@@ -72,8 +85,7 @@ export function restrictMonitoring(
 	}
 	function permits(caller: AuthContext, name: string) {
 		return (
-			name === tool &&
-			scope.length === 1 &&
+			names.has(name) &&
 			caller.tenant === tenant &&
 			caller.subject === subject &&
 			caller.principal.id === id &&
@@ -86,6 +98,9 @@ export function restrictMonitoring(
 		principal: Object.freeze({ id, kind }),
 		scope,
 		monitoring: Object.freeze({
+			cwd,
+			camp,
+			version: options.version ?? randomUUID(),
 			actions,
 			permits,
 			resolve(
@@ -94,6 +109,7 @@ export function restrictMonitoring(
 				input: ToolCallInput,
 			): ToolCallInput | undefined {
 				if (
+					name !== tool ||
 					!permits(caller, name) ||
 					Object.keys(input).some(
 						(key) => !["cwd", "camp", "args"].includes(key),

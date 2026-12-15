@@ -49,6 +49,9 @@ export interface McpPrincipal {
 // across the CLI gateway and the MCP surface.
 export interface AuthContext {
 	readonly monitoring?: {
+		readonly cwd: string;
+		readonly camp: string;
+		readonly version: string;
 		readonly actions: readonly string[];
 		readonly permits: (auth: AuthContext, name: string) => boolean;
 		readonly resolve: (
@@ -154,9 +157,26 @@ export function authorizeBinding(input: {
 			: allowed
 				? `svid scope authorizes ${binding.capability.resource}`
 				: `svid scope does not grant ${binding.capability.verb} on ${binding.capability.resource}`;
+	return {
+		decision: toolDecision({ ...input, name: tool.name, effect, reason }),
+		binding,
+		request,
+	};
+}
+
+export function toolDecision(input: {
+	auth: AuthContext;
+	name: string;
+	effect: ToolDecisionEffect;
+	reason: string;
+	seq: number;
+	correlationId: string;
+	now?: string;
+}): ToolDecision {
+	const { auth, name, effect, reason } = input;
 	const time = input.now ?? new Date().toISOString();
 	const event: AuthDecisionEvent = {
-		id: `evt-mcp-decided-${tool.name}-${input.seq}`,
+		id: `evt-mcp-decided-${name}-${input.seq}`,
 		type: MCP_TOOL_CALL_DECIDED,
 		schemaVersion: MCP_EVENTS_SCHEMA_VERSION,
 		tenant: auth.tenant,
@@ -165,17 +185,17 @@ export function authorizeBinding(input: {
 		actor: auth.principal,
 		correlationId: input.correlationId,
 		retention: CREDENTIAL_AUDIT_RETENTION,
-		data: { tool: tool.name, subject: auth.subject, effect, reason },
+		data: { tool: name, subject: auth.subject, effect, reason },
 	};
 	const decision: ToolDecision = {
 		effect,
-		tool: tool.name,
+		tool: name,
 		subject: auth.subject,
 		tenant: auth.tenant,
 		reason,
 		event,
 	};
-	return { decision, binding, request };
+	return decision;
 }
 export function decideToolCall(
 	input: Parameters<typeof authorizeBinding>[0],
