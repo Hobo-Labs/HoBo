@@ -728,3 +728,10 @@ applies backwards over any finite suffix. Thus 319 extensions suffice for
 every terminating quotient. The checker reads the emitted radix, step and
 scale limit and checks that even the largest initial scale leaves enough
 iterations. A residual remainder fails exact multiplication back to price.
+
+The module check binds the public entry point and follows imports and
+re-exports from it. The resulting set must equal the generated parser
+inputs and the emitted files referenced by readers reachable from the
+verification commands. A redirected export or dynamic runtime import
+fails verification. This checks module coverage. The individual proof
+drivers establish the properties of the expressions in those modules.
