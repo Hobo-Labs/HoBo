@@ -86,6 +86,7 @@ const registered = new Set([
 	"ComparisonFailure",
 	"TariffAdmission",
 	"TariffReplay",
+	"PackageRoundTrip",
 	"TariffWitness",
 	"ScoreOrder",
 	"SignedPrecision",
