@@ -1,3 +1,4 @@
+import "./approval-capacity.mts";
 import { execFileSync } from "node:child_process";
 
 const model = `(set-logic QF_LIA)
@@ -54,7 +55,7 @@ const model = `(set-logic QF_LIA)
 (pop)
 `;
 function check(input: string, expected: string) {
-	const output = execFileSync("z3", ["-in", "-T:15"], {
+	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
 		encoding: "utf8",
 		input,
 	}).trim();
