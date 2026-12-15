@@ -179,3 +179,32 @@ for (const initial of ["applied", "refused"] as const) {
 	strictEqual((await actor.receive(input)).status, initial);
 	strictEqual(settled, initial === "applied");
 }
+
+const events: number[] = [];
+const queued = routingActor("a", "USD", {
+	now: () => 100,
+	journal: () => async (message) => {
+		if (message.kind !== "reserve") return;
+		events.push(message.revision);
+		if (message.revision === 1) {
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			events.push(-message.revision);
+			throw new Error("first rejected");
+		}
+	},
+	apply: async (action) => ({
+		revision: action.revision,
+		evidence: action.evidence,
+		outcome: "applied",
+	}),
+});
+const results = Promise.allSettled(
+	[1, 2, 3].map((revision) => queued.receive({ ...input, revision })),
+);
+deepStrictEqual(
+	(await results).map((result) =>
+		result.status === "fulfilled" ? result.value.status : result.status,
+	),
+	["rejected", "applied", "applied"],
+);
+deepStrictEqual(events, [1, -1, 2, 3]);
