@@ -1,17 +1,11 @@
-import {
-	copyFileSync,
-	mkdirSync,
-	mkdtempSync,
-	rmSync,
-	symlinkSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const repoRoot = resolve(import.meta.dirname, "../../../..");
-export const RELAY_DIR = join(repoRoot, "apps/relay");
-
-export function createRelayProject(): string {
-	const scratch = join(repoRoot, ".tmp");
+export function createRelayProject(
+	relayDir: string,
+	linkModules: (target: string) => void,
+): string {
+	const scratch = resolve(relayDir, "../../.tmp");
 	mkdirSync(scratch, { recursive: true });
 	const project = mkdtempSync(join(scratch, "ci-relay-"));
 	try {
@@ -23,13 +17,9 @@ export function createRelayProject(): string {
 		]) {
 			const target = join(project, declaration);
 			mkdirSync(dirname(target), { recursive: true });
-			copyFileSync(join(RELAY_DIR, declaration), target);
+			copyFileSync(join(relayDir, declaration), target);
 		}
-		symlinkSync(
-			join(RELAY_DIR, "node_modules"),
-			join(project, "node_modules"),
-			"dir",
-		);
+		linkModules(join(project, "node_modules"));
 		return project;
 	} catch (error) {
 		rmSync(project, { recursive: true, force: true });

@@ -4,6 +4,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,7 +33,7 @@ import {
 	ownerStoreEntries,
 	syntheticRelayBinding,
 } from "./support/owner-store-stand-in.js";
-import { createRelayProject, RELAY_DIR } from "./support/relay-project.js";
+import { createRelayProject } from "./support/relay-project.js";
 
 // `hobo ci deploy` against the REAL relay declaration
 // (packages/ci-vercel/src/bindle.ts), through the CLI shell. The dry run is
@@ -43,12 +44,17 @@ import { createRelayProject, RELAY_DIR } from "./support/relay-project.js";
 // temporary journal. NO network, and no live Vercel call: nothing here
 // reaches api.vercel.com, and the verification probes answer from a fake.
 
+const RELAY_DIR = fileURLToPath(
+	new URL("../../../apps/relay/", import.meta.url),
+);
 const TOKEN = "synthetic-token-0123";
 /** Pact corpus uses `team_hobo`; override the committed binding team in tests. */
 const TEAM = "team_hobo";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
-const relayFixtureDir = createRelayProject();
+const linkRelayModules = (target: string) =>
+	symlinkSync(join(RELAY_DIR, "node_modules"), target, "dir");
+const relayFixtureDir = createRelayProject(RELAY_DIR, linkRelayModules);
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
 
@@ -72,7 +78,10 @@ keepInOwnerStore(
 );
 const EMPTY_OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 
-const credentialFreeFixtureDir = createRelayProject();
+const credentialFreeFixtureDir = createRelayProject(
+	RELAY_DIR,
+	linkRelayModules,
+);
 
 it("keeps independent relay deployments outside the apps workspace glob", () => {
 	expect(credentialFreeFixtureDir).not.toBe(relayFixtureDir);
