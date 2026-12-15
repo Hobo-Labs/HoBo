@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import ts from "typescript";
+import { gateScript } from "./input-gate.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const fan = parse(read("../node_modules/@alchemy.run/domain/lib/FanOut.js"));
@@ -1016,6 +1017,7 @@ const kit={get target(){return targetIdOf("view",view.viewName);}};
 		"Backfill addresses and job keys separate registered names from arbitrary object identifiers",
 	);
 }
+let tickScript: string;
 {
 	const callbacks = parse(`
 const TICK_RUNS=64;
@@ -1089,6 +1091,7 @@ for(const [key,job] of due){
 			return emit(term);
 		},
 	);
+	tickScript = problem;
 	strictEqual(check(problem), "unsat" + "\nsat".repeat(7));
 	for (const [from, to] of [
 		["(>= runs 64)", "(> runs 64)"],
@@ -1175,5 +1178,45 @@ for(const [key,job] of due){
 	}
 	console.log(
 		"Durable callback passes exclude overlap and the coordinator accounts for every child reply before exit",
+	);
+
+	function context(prefix: string, script: string) {
+		const start = script.indexOf("(push)");
+		ok(start > 0);
+		const terms = script.slice(0, start).replace("(set-logic QF_LIA)", "");
+		const names = new Set(
+			Array.from(
+				terms.matchAll(/\((?:declare-const|define-fun) (\w+)\b/g),
+				(m) => m[1],
+			),
+		);
+		return terms.replace(/\b\w+\b/g, (id) =>
+			names.has(id) ? prefix + "_" + id : id,
+		);
+	}
+	const merged = read("BackfillExclusion.smt2").replace(
+		"@contexts",
+		[
+			context("gate", gateScript),
+			context("job", jobProof),
+			context("tick", tickScript),
+			context("frame", proof),
+		].join("\n"),
+	);
+	strictEqual(check(merged), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(or (not gate_poll) (> gate_pending 0))", "true"],
+		["(= gate_holder alarm)", "true"],
+		["(= gate_holder gate_call)", "true"],
+		["(= passes (ite flag 1 0))", "true"],
+		["(= job_lateWrite (> followingWrites 0))", "true"],
+		["(=> tick_dirty (or included (> followingWrites 0)))", "true"],
+		["(= job_observed job_original)", "true"],
+	] as const) {
+		ok(merged.includes(from), from);
+		strictEqual(check(merged.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"The Rivet gate and single callback pass exclude cross-call replacement loss and dirty exit races",
 	);
 }
