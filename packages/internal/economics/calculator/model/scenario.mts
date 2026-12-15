@@ -134,8 +134,7 @@ function measure(p: Solver, s: MarketScenario, finish: number, m: Measurement) {
 	}
 	const observations = s.frames
 		.slice(start, finish + 1)
-		.flatMap((f) => f.samples ?? [])
-		.filter((x) => x.name === m.source);
+		.flatMap((f) => (f.samples ?? []).filter((x) => x.name === m.source));
 	const values = observations.map((x) =>
 		p.bounded(
 			quantize(`(* ${decimal(x.value)} ${decimal(x.multiplier ?? "1")})`, m),
