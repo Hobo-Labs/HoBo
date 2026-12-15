@@ -95,7 +95,6 @@ const registered = new Set([
 	"RoundingPhase",
 	"MeterAdmission",
 	"ComparisonAdmission",
-	"ComparisonFailure",
 	"TariffAdmission",
 	"TariffReplay",
 	"PackageRoundTrip",
