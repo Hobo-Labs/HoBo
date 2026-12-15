@@ -70,8 +70,8 @@ const replay=verifyVisits(r,report);
 let checks=admission+replay.checks+meters.checks;
 strictEqual(actual.visits,report.visits);
 strictEqual(actual.status,report.status);
-if(supplied!==undefined)deepStrictEqual(supplied,actual);
-if(report.status==="incomplete")return {checks,report};
+function certified(){if(supplied!==undefined)deepStrictEqual(supplied,actual);return {checks,report};}
+if(report.status==="incomplete")return certified();
 ok(report.status==="optimal"||report.status==="infeasible");
 if(report.status==="optimal"){
 strictEqual(report.currency,r.currency);
@@ -84,7 +84,7 @@ if(report.status==="optimal"){
 deepStrictEqual(report.choice,report.comparisons.find((x)=>x.plan===report.choice.plan),"choice differs from plan winner");
 }
 replay.confirm(report);
-return {checks,report};`);
+return certified();`);
 	const start = admission.statements.length;
 	strictEqual(statements.length, start + 2 + finish.statements.length);
 	const block = (nodes: readonly ts.Statement[]) =>
