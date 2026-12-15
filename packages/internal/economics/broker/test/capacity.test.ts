@@ -108,10 +108,90 @@ describe("shared launch capacity", () => {
 				(await a.deliver(broker, receipt, app, blocked.revision)).plan.admitted,
 			).toBe(false);
 			const revision = b.releaseConfirmed("ci", "build", blocked.revision);
-			const launched = await a.deliver(broker, receipt, app, revision);
+			const started = a.deliver(broker, receipt, app, revision);
+			const pending = b.preview(app);
+			expect(pending.pendingRevision).toBe(pending.revision);
+			expect(pending.admitted).toBe(false);
+			expect(
+				b.confirmQuiescent({ ...app, phase: "stopped" }, pending.revision)
+					.admitted,
+			).toBe(false);
+			expect(() => b.releaseConfirmed("prod", "web", pending.revision)).toThrow(
+				"pending",
+			);
+			expect(b.reserve(build, pending.revision).admitted).toBe(false);
+			const launched = await started;
+			expect(b.preview(app).pendingRevision).toBeUndefined();
+			await expect(
+				b.deliver(broker, receipt, app, launched.plan.revision),
+			).rejects.toThrow("already running");
 			expect(launched.delivery?.ticket.reconcilerMode).toBe("conductor");
 			expect(b.preview(app).used.memoryMib).toBe(512);
 		}));
+	it("keeps uncertain dispatches across restarts until the original attempt is reconciled", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-uncertain-"));
+		const path = join(dir, "journal.sqlite");
+		try {
+			const first = openLaunchCapacity(path, LOCAL_HOST_PROVIDER_ID);
+			const app = demand("web");
+			try {
+				const broker = createBroker({
+					pricingAuthority: createLocalHostPricingAuthority(),
+					stationId: "station:test",
+					railHash: `sha256:${"a".repeat(64)}`,
+					policies: defaultLocalPolicySet("broker:test"),
+					catalog: createLocalHostCatalog("machine"),
+					deliveryPlane: {
+						submit() {
+							throw new Error("Lost delivery response");
+						},
+					},
+				});
+				const { receipt } = await broker.resolve({
+					schemaVersion: "hobo.broker/v1",
+					requestId: "web",
+					scope: { bindleId: "app" },
+					requirements: [{ resourceId: "svc", port: "hobo:http-service" }],
+					spendEstimateUsd: 0,
+				});
+				if (!receipt) throw new Error("Missing broker receipt");
+				await expect(
+					first.deliver(broker, receipt, app, first.observe(supply)),
+				).rejects.toThrow("Lost delivery response");
+			} finally {
+				first.close();
+			}
+			let known = false;
+			const next = openLaunchCapacity(
+				path,
+				LOCAL_HOST_PROVIDER_ID,
+				() => known,
+			);
+			try {
+				const { pendingRevision } = next.preview(app);
+				if (pendingRevision === undefined) throw new Error("Missing dispatch");
+				expect(() =>
+					next.reconcileDelivery("prod", "web", pendingRevision),
+				).toThrow("Reconcile");
+				expect(
+					next.reserve({ ...app, phase: "stopped" }, pendingRevision).admitted,
+				).toBe(false);
+				next.observe({ ...supply, generation: 2 });
+				known = true;
+				const revision = next.reconcileDelivery("prod", "web", pendingRevision);
+				expect(() =>
+					next.reconcileDelivery("prod", "web", pendingRevision),
+				).toThrow("no longer pending");
+				expect(next.preview(app).used.memoryMib).toBe(resources.memoryMib);
+				next.releaseConfirmed("prod", "web", revision);
+				expect(next.preview(app).used.memoryMib).toBe(0);
+			} finally {
+				next.close();
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 	it("retains storage, refuses unsupported sleep and rechecks wake against live limits", () =>
 		exercise((a, b) => {
 			const app = demand("app");
@@ -121,7 +201,8 @@ describe("shared launch capacity", () => {
 			a.observe({ ...supply, generation: 2, scheduledWake: false });
 			expect(a.preview({ ...paused, scheduled: true }).canSleep).toBe(false);
 			const admitted = a.reserve(app, a.preview(app).revision);
-			const idle = a.reserve(paused, admitted.revision);
+			expect(() => a.reserve(paused, admitted.revision)).toThrow("quiescence");
+			const idle = a.confirmQuiescent(paused, admitted.revision);
 			expect(idle.proposed).toEqual({
 				...resources,
 				cpuMilli: 0,
@@ -148,8 +229,8 @@ describe("shared launch capacity", () => {
 			const wake = a.reserve(app, a.preview(app).revision);
 			expect(wake.admitted).toBe(true);
 			expect(
-				a.reserve({ ...app, phase: "stopped" }, wake.revision).usdMicrosPerHour
-					.stopped,
+				a.confirmQuiescent({ ...app, phase: "stopped" }, wake.revision)
+					.usdMicrosPerHour.stopped,
 			).toBe(20);
 		}));
 	it("checks every wake capability and workload combination on the admission path", () =>

@@ -32,6 +32,7 @@ export type Options = {
 	returnUrl?: string;
 	fetch?: typeof fetch;
 	now?: () => number;
+	remember?: (entry: string) => Promise<void>;
 };
 type Choice = NonNullable<ReturnType<typeof route>["choice"]>;
 type Plan = {
@@ -116,6 +117,9 @@ export function createFlow(
 	let install: { url: string; state: string; expires: number } | undefined;
 	let installationId: number | undefined;
 	let installedRepos: string[] = [];
+	let repositoryIds = new Map<string, number>();
+	let pendingKey: string | undefined;
+	let returnApp = "ci";
 	let approval: Approval | undefined;
 	let run: Run | undefined;
 	let problem: string | undefined;
@@ -127,6 +131,13 @@ export function createFlow(
 				"Disconnect this GitHub App before creating another.",
 			);
 		const organization = body.organization ?? "";
+		returnApp =
+			isJsonString(body.example) &&
+			/^(todo|hello|agent|workerd|native|gateway|sandbox|ci)$/u.test(
+				body.example,
+			)
+				? body.example
+				: "ci";
 		if (
 			!isJsonString(organization) ||
 			(organization && !login.test(organization))
@@ -207,6 +218,7 @@ export function createFlow(
 				"GitHub didn’t confirm this App’s owner. Check your GitHub settings.",
 			);
 		const prefix = pending.organization ? "/organizations/" + owner.login : "";
+		if (options.remember) pendingKey = pem;
 		app = {
 			ownerId: owner.id,
 			appId: id,
@@ -233,19 +245,94 @@ export function createFlow(
 		)
 			throw new FlowError("Return to this browser and retry the installation.");
 		install = undefined;
+		await verifyInstallation(app, id);
+		installationId = id;
+		problem = undefined;
+		if (pendingKey && options.remember) {
+			const entry = JSON.stringify({
+				appId: app.appId,
+				ownerId: app.ownerId,
+				slug: app.slug,
+				appUrl: app.appUrl,
+				installationId: id,
+				key: pendingKey,
+			});
+			pendingKey = undefined;
+			try {
+				await options.remember(entry);
+			} catch {
+				throw new FlowError(
+					"GitHub connected for this session. Saving the App failed. Check your folder permissions and unlock again.",
+				);
+			}
+		}
+	}
+
+	async function verifyInstallation(candidate: App, id: number) {
 		const meta = await read(
-			await app.client.appRequest("/app/installations/" + id),
+			await candidate.client.appRequest("/app/installations/" + id),
 		);
 		if (
 			meta.id !== id ||
-			meta.app_id !== app.appId ||
+			meta.app_id !== candidate.appId ||
 			meta.suspended_at !== null ||
 			!isJsonObject(meta.account) ||
-			meta.account.id !== app.ownerId
+			meta.account.id !== candidate.ownerId
 		)
 			throw new FlowError("Install this App on the account that created it.");
+	}
+
+	async function restore(entry: string) {
+		if (app || busy) throw new FlowError("Disconnect GitHub first.");
+		const data = parseJsonTree(entry);
+		if (!isJsonObject(data)) throw new FlowError("Invalid saved App.");
+		const { ownerId, appId, slug, appUrl, installationId: id, key } = data;
+		if (
+			!validId(ownerId) ||
+			!validId(appId) ||
+			!validId(id) ||
+			!isJsonString(key) ||
+			!isJsonString(slug) ||
+			!/^[-a-z0-9]{1,100}$/iu.test(slug) ||
+			!isJsonString(appUrl) ||
+			!/^https:\/\/github\.com\/(?:organizations\/[a-z0-9-]+\/)?settings\/apps\/[a-z0-9-]+$/iu.test(
+				appUrl,
+			) ||
+			!appUrl.endsWith("/" + slug)
+		)
+			throw new FlowError("Invalid saved App.");
+		const candidate = {
+			ownerId,
+			appId,
+			slug,
+			appUrl,
+			client: await transport({
+				appId: String(appId),
+				privateKey: key,
+				fetch: send,
+				now,
+			}),
+		};
+		await verifyInstallation(candidate, id);
+		app = candidate;
 		installationId = id;
+		registration = undefined;
 		problem = undefined;
+	}
+
+	async function project(repo: string) {
+		if (!app || !installationId) throw new FlowError("Connect GitHub first.");
+		await verifyInstallation(app, installationId);
+		await status();
+		const repositoryId = repositoryIds.get(repo);
+		if (!repositoryId)
+			throw new FlowError("Choose a repository this App can still access.");
+		return {
+			ownerId: app.ownerId,
+			appId: app.appId,
+			installationId,
+			repositoryId,
+		};
 	}
 
 	async function status() {
@@ -275,6 +362,7 @@ export function createFlow(
 		if (!isJsonArray(repositories))
 			throw new FlowError("Couldn’t read this App’s repositories.");
 		const names: string[] = [];
+		const ids = new Map<string, number>();
 		for (const repo of repositories) {
 			if (
 				isJsonObject(repo) &&
@@ -282,13 +370,24 @@ export function createFlow(
 				repo.owner.id === app.ownerId &&
 				isJsonString(repo.full_name) &&
 				validRepo.test(repo.full_name)
-			)
+			) {
 				names.push(repo.full_name);
+				if (validId(repo.id)) ids.set(repo.full_name, repo.id);
+			}
 		}
 		installedRepos = names;
+		repositoryIds = ids;
+		const scope = { appId: app.appId, ownerId: app.ownerId, installationId };
 		return json({
 			connected: true,
 			repositories: names,
+			error: problem,
+			projects: Object.fromEntries(
+				[...ids].map(([name, repositoryId]) => [
+					name,
+					{ ...scope, repositoryId },
+				]),
+			),
 			appUrl: app.appUrl,
 			total: total_count,
 		});
@@ -486,6 +585,7 @@ export function createFlow(
 			options.returnUrl ?? "/HoBo/examples/",
 			url.origin,
 		);
+		if (returnApp !== "ci") destination.hash = returnApp;
 		if (busy)
 			return json({ error: "Finish the current GitHub step first." }, 409);
 		busy = true;
@@ -513,6 +613,8 @@ export function createFlow(
 				case "result":
 					return await result();
 				case "disconnect":
+					pendingKey = undefined;
+					repositoryIds.clear();
 					app = undefined;
 					registration = undefined;
 					install = undefined;
@@ -541,5 +643,10 @@ export function createFlow(
 		}
 	}
 
-	return { handle };
+	return {
+		handle,
+		restore,
+		project,
+		registered: () => Boolean(app || registration),
+	};
 }

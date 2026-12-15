@@ -180,3 +180,52 @@ Use `scheduledBackups` from `@hobo/trails/recovery` with separate absolute vault
 Call `tick(capture)` from the scheduler with a millisecond clock. The callback must return one consistent point, including the database snapshot and attachment files relative to its root. Use a committed, quiesced database or a provider snapshot, never a live database without its journal. This adapter accepts up to 4,096 files in a 64 MiB frame. Monitor missed interval warnings, failed owner-store resolution and RPO/RTO misses. A due capture is sealed with AES-GCM using a fresh nonce and authenticated artifact identity. A fresh read through the application must succeed before pruning older points. A failed drill preserves the previous inventory. Monitor the vault independently after process or disk failures and retain separate immutable offline copies for disaster recovery.
 
 `inventory()` lists stored objects by point and byte count. `drill(point)` authenticates, restores into a unique directory, checks each file and calls the application verifier before removing the drill. `restore(point)` retains that verified target for a separately authorized switch. Its caller owns target cleanup. The typecheck and `test/snapshot.test.ts` exercise the binary frame, corruption refusals, key access, fake-clock scheduler, SQLite receipt reads, attachment checksums and recovery objectives. This local format carries file bytes and relative paths. It does not carry a controller or authorize provider access.
+
+## Rehearse an application move
+
+Call `assessMove` from `@hobo/trails/recovery` with the reviewed application and route SHA-256 hex digests, snapshot digest, both hosting identities, schema compatibility, resource inventory and cost limits. Compute the snapshot digest over the exact `encodeSnapshot` bytes. Egress uses decimal GB and overlap uses hours, both rounded up independently to integral millionths of a dollar. Unknown sizes or rates block approval. The estimate excludes steady-state service charges and unchanged external services.
+
+After independent owner approval, pass the digest to `rehearseMove` with the same request, backup `open(point)` callback, isolated scratch area, an application read verifier and a millisecond clock. This opens and checks a copy, runs the read and removes only that scratch target. Rehearsal leaves the source writable and makes no routing changes. The reported downtime estimate assumes the same throughput and at most one extra DNS TTL. Rehearse again if the manifest, target, route, snapshot, budget or schema changes. Abort before the first destination write if reconciliation is unavailable.
+
+The package typecheck and `test/rehearsal.test.ts` exercise three source assessments, a SQLite plus file rehearsal, cost rounding and approval invalidation. The assessment is an in-process projection over the application and backup contracts.
+
+## Local cutover with one writer
+
+Create `localMoveAuthority` from `@hobo/trails/recovery` on the operator host with separate canonical directories for the authority, source and targets. Use a private, local filesystem with exclusive creation and durable hard links. Every writer, including the scheduler, must execute through the same authority's `withWriter` and finish all writes before returning. Never cache the resolved route. Reads resolve `route()` on each request. Fail closed on a busy writer and retry the request with its idempotency key. The authority cannot fence direct filesystem access or remote hosts.
+
+Have the owner approve `confirmation(proof)` over the current paths and successful rehearsal before `cutover`. The authority fences mutations, drains the queue, captures all final bytes including the post-rehearsal delta, checks transfer and budget bounds and reconciles the target hash. Configure the read probe to exercise the target at 1%, 10% and 100% read load. Only then does an atomic activation marker direct both writing and scheduling to the new target. The result records transfer bytes, elapsed and fenced milliseconds and modeled costs. It assumes quoted rates for this local drill, with no provider invoice.
+
+A failure before activation keeps the source authoritative and verifies it. After activation or any uncertain return, reconcile the target's commits before any reverse move. A reconciliation marker blocks subsequent access through this authority. A process crash leaving a writer lock also fails closed. Isolate the previous writer, inspect activation, compare the two stores and prove continuity before an operator clears a stale lock or authorizes the next authority. The source and any staged target require independent disposal approval.
+
+The package typecheck and `test/cutover.test.ts` exercise a SQLite and attachment drill, competing writer refusals, a failed traffic probe and a failure after a destination write.
+
+## Recover an app without a controller
+
+`exportApplication` from `@hobo/trails/recovery` accepts an approved semantic version, pinned web and worker bytes and the files from a verified snapshot. Pin SHA-256 hex digests of both artifacts and the exact `encodeSnapshot` frame. Use only neutral binding labels. Resolve unsupported features before approval. This profile supports an offline SQLite snapshot with ordinary attachments and a separately supplied runtime. The whole frame must fit in 64 MiB.
+
+Supply a scanner for credentials and identifying data across the complete cleartext, an independent AES-256 key from the owner store and the registry's JWT signing implementation. The bundle contains an encrypted manifest, dependency map, manual steps, programs and data. Its separate signature covers the encrypted digest with an application-specific audience and no grants. Store the approved profile, issuer and trusted public keys independently. Keep key material outside the bundle. Renew the export before signature expiry.
+
+On a clean host call `recoverApplication` with the retained profile, evidence, current time, trusted keys and a private destination parent. Reauthorize the key and each named binding. Start the pinned artifacts in an isolated owner-approved runtime and check HTTP, worker completion and stored records in the probe. A successful call returns the target directory, version, manifest and elapsed milliseconds. Keep the original app online until a separate traffic decision. The package typecheck and `test/portable.test.ts` exercise this profile using disposable HTTP, SQLite and attachment reads, canary scanning, rejected credentials and corruption. This operation transfers neither controller ownership nor external permissions.
+
+## Serialize recovery and restart safely
+
+Provide `lease: withSqliteLease` from `@hobo/data-sqlite` on the trusted controller installer and the backup scheduler access object. Configure the filesystem SQLite provider first. The lease port must grant one callback at a time, including across processes, and hold the lock until its promise settles. Use one controller directory per installation and one canonical private vault per application. All callers must agree on these paths. Keep the lease files on local storage with working SQLite locks. Never remove or replace an open lease file. Do not run older clients concurrently.
+
+A controller update and its reversal share a dedicated lease. After an interrupted process, reacquire it, inspect the durable steps and observe the installed version and schema. A completed switch can be acknowledged without applying it twice. Keep the original operation IDs until reconciliation. If the migration outcome is unknown, verify a compatible restore in isolation before reconnecting. Releasing a local lease cannot cancel a remote operation that outlives its caller. The installer must reconcile such requests by operation ID.
+
+All ticks for one application use the same vault lease. Reserve `.pending` objects in the vault and `.scheduled-*` verification directories in scratch for the scheduler. A due snapshot remains private until successful readback and an application probe. A same-directory rename publishes the verified object and the parent directory is flushed before retention. Restart with the same vault, scratch and key reference to discard interrupted work. The previous verified point stays available. Manual recovery directories are independent. The package typecheck, contention checks in the controller and snapshot tests and `test/restart.test.ts` exercise competing calls and abrupt subprocess exits.
+
+Use absolute canonical recovery directories below the filesystem root. A
+symlinked parent, a trailing separator, an alias or a shared scratch and
+vault directory is refused. Reserve the paths for the current owner.
+
+Opening an encrypted backup takes the same per-application lease as a
+scheduled retention pass. If another operation holds the lease, retry after
+it completes. Once the archive is authenticated and copied into memory, a
+restore releases the lease before materializing files. A failed clock read
+or a backwards jump after verification removes the unclaimed plaintext
+target. A successful restore leaves the verified target with its caller.
+
+Run `pnpm exec vitest run test/retention-boundary.test.ts` in this package
+to check key resolution under contention, cleanup during clock failures,
+and path isolation.
