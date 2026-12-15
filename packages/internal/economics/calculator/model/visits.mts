@@ -9,6 +9,7 @@ import type {
 import { journal } from "../dist/journal.js";
 import { observations } from "../dist/measurement.js";
 import { assess, type ScenarioResult, signed } from "../dist/risk.js";
+import { historyIndex } from "./history-index.mts";
 import { problem } from "./terms.mts";
 
 function collapsed(r: CommercialRequest, plan: CommercialPlan) {
@@ -100,7 +101,14 @@ export function searchError(error: Error, r: CommercialRequest) {
 }
 
 export function replayVisits(r: CommercialRequest, error?: Error) {
-	const frames = r.scenarios.map((s) => observations(s, r.measurements ?? []));
+	const extend = historyIndex();
+	const frames = r.scenarios.map((s) => {
+		let prefix = 0n;
+		return observations(s, r.measurements ?? []).map((frame) => {
+			prefix = extend(prefix, frame.signal);
+			return { ...frame, prefix };
+		});
+	});
 	const shortcut = r.plans.map((plan) => collapsed(r, plan));
 	const stack: { width: number; digit: number }[] = [];
 	let pending = 0n;
@@ -126,9 +134,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 		const decisions = new Map<string, number>();
 		for (const [position, path] of frames.entries()) {
 			const book = journal(plan, r.currency);
-			const signals: (string | null)[] = [];
 			for (const frame of path) {
-				signals.push(frame.signal);
 				book.begin(frame.at, frame.measured);
 				for (const [groupIndex, group] of plan.decisions.entries()) {
 					if (group.mode === "all") {
@@ -140,7 +146,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 						}
 						continue;
 					}
-					const key = JSON.stringify([signals, groupIndex]);
+					const key = `${frame.prefix}:${groupIndex}`;
 					const options: number[] = group.mode === "optional" ? [-1] : [];
 					for (const [i, rule] of group.rules.entries())
 						if (book.eligible(rule)) options.push(i);

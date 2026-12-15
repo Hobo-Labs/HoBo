@@ -255,16 +255,16 @@ export function scenario(
 	function add(table: Map<string, string>, key: string, value: string) {
 		table.set(key, p.term(sum([table.get(key) ?? "0.0", value])));
 	}
-	const signals: (string | null)[] = [];
+	let prefix = 0n;
 	for (const frame of s.frames) {
 		at = frame.at;
 		line.clear();
 		subtotal = "0.0";
-		signals.push(frame.signal ?? null);
+		prefix = p.extendHistory(prefix, frame.signal ?? null);
 		for (const m of request.measurements ?? [])
 			meters.set(m.id, measure(p, s, at, m));
 		for (const [j, group] of plan.decisions.entries()) {
-			const key = JSON.stringify([signals, j]);
+			const key = `${prefix}:${j}`;
 			const pick =
 				group.mode === "all"
 					? undefined

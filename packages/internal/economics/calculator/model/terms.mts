@@ -10,6 +10,7 @@ import type {
 	Valuation,
 } from "../dist/index.js";
 
+import { historyIndex } from "./history-index.mts";
 import { decimalBounds, precisionPredicate } from "./precision.mts";
 
 export function decimal(value: string | number) {
@@ -172,7 +173,16 @@ export function problem() {
 		strictEqual(output.length, answers.length);
 		return answers.length;
 	}
-	return { term, requireTerm, choice, check, prove, fresh, bounded };
+	return {
+		term,
+		requireTerm,
+		choice,
+		check,
+		prove,
+		fresh,
+		bounded,
+		extendHistory: historyIndex(),
+	};
 }
 export type Solver = ReturnType<typeof problem>;
 export function equal(a: string, b: string) {
