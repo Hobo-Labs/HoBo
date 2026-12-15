@@ -59,6 +59,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 | [PlayFab](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/catalog/bundles) | One price can grant several named assets. |
 | [Higgsfield credits](https://higgsfield.ai/creator-hub/help-center/credits/top-up-credits-expire) and [auto-refill](https://higgsfield.ai/creator-hub/help-center/credits/how-does-auto-refill-work) | Separate dated subscription and purchased balances. Use one enabled refill bundle and a reserve for threshold funding at a checkpoint. A single snapshot cannot forecast a sequence of triggers or future cancellations. |
 
+### Decimal text
+
+The decimal checker extracts both regular expressions from the emitted
+parser. The language checker translates their restricted syntax into
+finite automata and exhausts the reachable product with an independent
+decimal state machine. Zero, nonzero ASCII digits, minus, point and all
+other characters are the complete alphabet partition for those expressions.
+The comparison includes leading zeros, signed zero, empty fractions and
+arbitrary lengths. Unsupported syntax fails verification. Negative controls
+change the leading digit, fraction and signed-zero rules.
+
+Normalization.smt2 checks the sign multiplier, decimal split and padding
+using the emitted constants, and the successor equation for extending a
+fraction by a digit. Native bigint conversion of digit strings and string
+slicing retain their standard ECMAScript meanings.
+
 ## Verification boundary
 
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge.
@@ -572,19 +588,3 @@ iteration consumes one element, and a failed child prevents success.
 Iterating this argument over the finite input tree composes the local
 checks. This assumes ordinary data properties on plain JSON objects,
 standard intrinsic functions and no exception from diagnostic formatting.
-
-### Decimal text
-
-The decimal checker extracts both regular expressions from the emitted
-parser. The language checker translates their restricted syntax into
-finite automata and exhausts the reachable product with an independent
-decimal state machine. Zero, nonzero ASCII digits, minus, point and all
-other characters are the complete alphabet partition for those expressions.
-The comparison includes leading zeros, signed zero, empty fractions and
-arbitrary lengths. Unsupported syntax fails verification. Negative controls
-change the leading digit, fraction and signed-zero rules.
-
-Normalization.smt2 checks the sign multiplier, decimal split and padding
-using the emitted constants, and the successor equation for extending a
-fraction by a digit. Native bigint conversion of digit strings and string
-slicing retain their standard ECMAScript meanings.
