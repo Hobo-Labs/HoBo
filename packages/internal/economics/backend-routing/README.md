@@ -75,6 +75,18 @@ standby that is provably affordable with headroom, a failover to the freshest
 standby within the recovery point, preferring an affordable one over a fresher
 one that is not.
 
+### Network admission proof
+
+Build this package and run `node model/check-admission.mts` with Z3
+available. The checker reads the emitted network and budget selectors.
+It verifies fleet admission against a matching incumbent, eligible target,
+decision time, writer epoch, lag bound and optimal baseline destination.
+It also checks health conjunction, net cost, budget, tie order and the
+incumbent savings threshold. Each translated expression has a failing
+control. This assumes a valid fleet decision, trusted candidate evidence,
+safe integer prices and a matching network snapshot. It does not certify
+that an external provider fenced a writer.
+
 ## Gates
 
 - **TypeScript:** `pnpm --filter @hobo/economics-backend-routing run build`.
@@ -132,15 +144,3 @@ issue a lease or perform a promotion. Keep the fleet assignment CAS.
 
 The network package owns the CUE and Protobuf boundary and manual Z3 proof.
 The network Pact checks offer identity and the two zone-loss contingencies.
-
-### Network admission proof
-
-Build this package and run `node model/check-admission.mts` with Z3
-available. The checker reads the emitted network and budget selectors.
-It verifies fleet admission against a matching incumbent, eligible target,
-decision time, writer epoch, lag bound and optimal baseline destination.
-It also checks health conjunction, net cost, budget, tie order and the
-incumbent savings threshold. Each translated expression has a failing
-control. This assumes a valid fleet decision, trusted candidate evidence,
-safe integer prices and a matching network snapshot. It does not certify
-that an external provider fenced a writer.
