@@ -1,6 +1,7 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { recordsProof } from "./record.mts";
 import type { Schema } from "./schema.mts";
 import { structure } from "./structure.mts";
 
@@ -101,6 +102,7 @@ export function verifyBranches(
 	inventory: Map<string, Schema>,
 ) {
 	const graph = structure(tree, inventory);
+	const acceptance = recordsProof(inventory);
 	const pending = new Set(records.keys());
 	const constraints: string[] = [];
 	let count = 0;
@@ -162,6 +164,7 @@ export function verifyBranches(
 		const [key, record] = entry;
 		pending.delete(key);
 		graph.record(fn, record.title, fields);
+		acceptance.record(record.title, [...fields.keys()], required ?? []);
 		deepStrictEqual((required ?? []).sort(), record.required);
 		for (const [field, spec] of record.ranges) {
 			const block = fields.get(field);
@@ -175,6 +178,7 @@ export function verifyBranches(
 	}
 	strictEqual(pending.size, 0);
 	graph.finish();
+	acceptance.finish();
 	ok(constraints.length);
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
 		input: [
