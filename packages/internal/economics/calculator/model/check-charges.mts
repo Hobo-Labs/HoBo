@@ -34,6 +34,7 @@ const registered = new Set([
 	"Redemption",
 	"ConfigurationSearch",
 	"Successor",
+	"TreeRank",
 	"Normalization",
 	"Wallet",
 	"Purchase",
