@@ -110,18 +110,27 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 		});
 	});
 	const shortcut = r.plans.map((plan) => collapsed(r, plan));
-	const stack: { width: number; digit: number }[] = [];
+	type Branch = {
+		width: number;
+		digit: number;
+		parent?: Branch;
+		next?: Branch;
+	};
+	const root: Branch = { width: 0, digit: 0 };
 	let pending = 0n;
 	let leaves = 1n;
-	let cursor = 0;
+	let cursor = root;
 	function select(width: number) {
 		ok(Number.isSafeInteger(width) && width > 0);
-		const prior = stack[cursor++];
+		const prior = cursor.next;
 		if (prior) {
 			strictEqual(prior.width, width, "unstable choice width");
+			cursor = prior;
 			return prior.digit;
 		}
-		stack.push({ width, digit: 0 });
+		const branch: Branch = { width, digit: 0, parent: cursor };
+		cursor.next = branch;
+		cursor = branch;
 		pending += BigInt(width - 1);
 		leaves += BigInt(width) - 1n;
 		return 0;
@@ -203,13 +212,13 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 	}
 	let visits = 0;
 	for (;;) {
-		cursor = 0;
+		cursor = root;
 		try {
 			leaf();
 		} catch (cause) {
 			if (!error || !(cause instanceof Error) || !searchError(cause, r))
 				throw cause;
-			strictEqual(cursor, stack.length);
+			strictEqual(cursor.next, undefined);
 			strictEqual(cause.constructor, error.constructor);
 			strictEqual(cause.message, error.message);
 			if (
@@ -225,15 +234,13 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 			);
 			return { visits: visits + 1, checks: proof.prove() };
 		}
-		strictEqual(cursor, stack.length);
+		strictEqual(cursor.next, undefined);
 		visits++;
 		if (pending === 0n || visits === r.limit) break;
-		let next = stack.at(-1);
-		while (next && next.digit + 1 === next.width) {
-			stack.pop();
-			next = stack.at(-1);
-		}
-		ok(next);
+		let next: Branch = cursor;
+		while (next.parent && next.digit + 1 === next.width) next = next.parent;
+		ok(next.parent);
+		delete next.next;
 		next.digit++;
 		pending--;
 	}
