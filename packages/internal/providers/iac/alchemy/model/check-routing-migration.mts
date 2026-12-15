@@ -1,3 +1,4 @@
+import "./station-clock.mts";
 import "./station-receipts.mts";
 import "./station-view.mts";
 import "./station-arithmetic.mts";

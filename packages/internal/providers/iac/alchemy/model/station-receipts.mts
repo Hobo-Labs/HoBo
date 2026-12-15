@@ -16,6 +16,8 @@ const emit = translator(
 			weightPercent: "requested",
 			"restored._tag": "restoreStatus",
 			"restored.success.restored": "restored",
+			"ttlRestored.success.restoredAtMs": "restorationTime",
+			"health.success.observedAtMs": "healthTime",
 			"ttlRestored._tag": "ttlStatus",
 			"ttlRestored.success.appliedTtlSeconds": "ttl",
 		}),
@@ -108,6 +110,7 @@ function run(body: string) {
 }
 strictEqual(run(source), "sat\nunsat\nsat\nsat\nsat");
 for (const term of [
+	"(< restorationTime healthTime)",
 	"(< waited previous)",
 	"(>= lowered previous)",
 	"(distinct actual requested)",

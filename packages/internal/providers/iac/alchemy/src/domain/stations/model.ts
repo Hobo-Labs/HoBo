@@ -5,7 +5,6 @@ import * as Schema from "effect/Schema";
 import { RoutingSignal } from "../backend-routing/RoutingSignal.aggregate.js";
 import {
 	CloudBackendTarget,
-	decodeEpochMs,
 	decodeNonNegativeCount,
 	decodeProgressiveRampPlan,
 	decodeRampWeightPercent,
@@ -47,7 +46,7 @@ export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 				rampPlan: DEFAULT_RAMP_PLAN,
 				lowTtlSeconds: DEFAULT_LOW_TTL,
 				previousTtlSeconds: event.previousTtlSeconds,
-				completedAtMs: decodeEpochMs(event.proposedAtMs + 4_000),
+				proposedAtMs: event.proposedAtMs,
 			});
 		});
 	}),

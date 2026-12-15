@@ -65,6 +65,7 @@ export class TrafficRoutingBackend extends Domain.ExternalSystem(
 			},
 			success: {
 				healthy: Schema.Boolean,
+				observedAtMs: EpochMs,
 				summary: NonEmptyReason,
 			},
 			error: [RoutingMutationAmbiguous],
@@ -85,6 +86,7 @@ export class TrafficRoutingBackend extends Domain.ExternalSystem(
 				ttlSeconds: TtlSeconds,
 			},
 			success: {
+				restoredAtMs: EpochMs,
 				appliedTtlSeconds: TtlSeconds,
 			},
 			error: [RoutingMutationAmbiguous],
@@ -101,7 +103,7 @@ export class ExecuteProgressiveCutover extends Domain.Saga(
 			rampPlan: ProgressiveRampPlan,
 			lowTtlSeconds: TtlSeconds,
 			previousTtlSeconds: TtlSeconds,
-			completedAtMs: EpochMs,
+			proposedAtMs: EpochMs,
 		},
 		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
@@ -122,7 +124,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 			rampPlan,
 			lowTtlSeconds,
 			previousTtlSeconds,
-			completedAtMs,
+			proposedAtMs,
 		}) {
 			const flagReconciliation = (reason: NonEmptyReason) =>
 				routes
@@ -205,6 +207,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 				),
 			);
 
+			let lastObserved = proposedAtMs;
 			for (const weightPercent of rampPlan) {
 				const applied = yield* Activity.make({
 					name: `apply-weight-${weightPercent}`,
@@ -253,6 +256,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					name: `observe-health-${weightPercent}`,
 					success: Schema.Struct({
 						healthy: Schema.Boolean,
+						observedAtMs: EpochMs,
 						summary: NonEmptyReason,
 					}),
 					error: RoutingMutationAmbiguous,
@@ -271,6 +275,20 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					return;
 				}
 
+				if (
+					health.success.observedAtMs < lastObserved ||
+					BigInt(health.success.observedAtMs) - BigInt(proposedAtMs) <
+						BigInt(lowered.success.waitedSeconds) * 1000n
+				) {
+					yield* Activity.make({
+						name: `flag-health-time-${weightPercent}`,
+						execute: flagReconciliation(
+							NonEmptyReason.make("invalid-health-time"),
+						),
+					});
+					return;
+				}
+				lastObserved = health.success.observedAtMs;
 				if (!health.success.healthy) {
 					const restored = yield* Activity.make({
 						name: `restore-incumbent-${weightPercent}`,
@@ -298,7 +316,10 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 
 					const ttlRestored = yield* Activity.make({
 						name: `restore-ttl-${weightPercent}`,
-						success: Schema.Struct({ appliedTtlSeconds: TtlSeconds }),
+						success: Schema.Struct({
+							appliedTtlSeconds: TtlSeconds,
+							restoredAtMs: EpochMs,
+						}),
 						error: RoutingMutationAmbiguous,
 						execute: backend.restoreTtl({
 							routeId: key,
@@ -324,6 +345,15 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						return;
 					}
 
+					if (ttlRestored.success.restoredAtMs < health.success.observedAtMs) {
+						yield* Activity.make({
+							name: `flag-restore-time-${weightPercent}`,
+							execute: flagReconciliation(
+								NonEmptyReason.make("invalid-restore-time"),
+							),
+						});
+						return;
+					}
 					yield* Activity.make({
 						name: `record-rollback-${weightPercent}`,
 						error: CutoverNotInProgress,
@@ -332,7 +362,25 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 								new RollbackTrafficCutover({
 									aggregateId: key,
 									reason: health.success.summary,
-									rolledBackAtMs: completedAtMs,
+									rolledBackAtMs: ttlRestored.success.restoredAtMs,
+								}),
+							)
+							.pipe(Effect.asVoid),
+					});
+					return;
+				}
+				if (weightPercent === 100) {
+					yield* Activity.make({
+						name: "complete-cutover",
+						error: Schema.Union([
+							CutoverNotInProgress,
+							CutoverPreconditionRefused,
+						]),
+						execute: routes
+							.send(
+								new CompleteTrafficCutover({
+									aggregateId: key,
+									completedAtMs: health.success.observedAtMs,
 								}),
 							)
 							.pipe(Effect.asVoid),
@@ -340,14 +388,6 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					return;
 				}
 			}
-
-			yield* Activity.make({
-				name: "complete-cutover",
-				error: Schema.Union([CutoverNotInProgress, CutoverPreconditionRefused]),
-				execute: routes
-					.send(new CompleteTrafficCutover({ aggregateId: key, completedAtMs }))
-					.pipe(Effect.asVoid),
-			});
 		});
 	}),
 );
