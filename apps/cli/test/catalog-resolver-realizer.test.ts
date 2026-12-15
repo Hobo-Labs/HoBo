@@ -28,16 +28,12 @@ import {
 	STATIC_SITE_TREE_CONTRACT,
 } from "@hobo/cloud-github";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
-import {
-	type JsonValue,
-	RESOLVER_ERROR_CODES,
-	type TransportRequest,
-} from "@hobo/core";
+import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
 	catalogPlannerProviders,
 	createCatalogResolverRealizer,
@@ -52,6 +48,7 @@ import {
 	gitBlobDedupeTransport,
 	CATALOG_REALIZER_LABELS as L,
 } from "../src/provider-hosting-catalog.js";
+import { netlifyPreview } from "./support/netlify-preview.js";
 
 const DIGEST = `sha256:${"c".repeat(64)}`;
 // SAFETY: a CampId is a branded topology id; this literal is a declared Camp id.
@@ -648,9 +645,7 @@ describe("createCatalogResolverRealizer", () => {
 			expect((await github.observe(input, ctx)).status).toBe(
 				ReconcileStatus.CONVERGING,
 			);
-			let title = "",
-				served = "",
-				posts = 0;
+			const preview = netlifyPreview(bytes);
 			const open = () =>
 				createCatalogResolverRealizer({
 					store,
@@ -659,58 +654,18 @@ describe("createCatalogResolverRealizer", () => {
 					artifacts: { get: async (id) => artifacts.get(id) },
 					now: ctx.now,
 					credentials: { resolve: async () => ({ token: "test" }) },
-					http: async (req) => {
-						const url = new URL(req.url);
-						const deploy = {
-							id: "deploy-1",
-							site_id: "site-1",
-							state: "ready",
-							title,
-							deploy_ssl_url: "https://deploy-1.netlify.app",
-						};
-						const reply = (value: JsonValue) => ({
-							status: 200,
-							headers: {},
-							body: JSON.stringify(value),
-						});
-						if (url.hostname === "deploy-1.netlify.app") {
-							expect(req.headers.authorization).toBeUndefined();
-							return { status: 200, headers: {}, body: served };
-						}
-						if (req.method === "POST") {
-							posts++;
-							title = url.searchParams.get("title") ?? "";
-							expect(JSON.parse(req.body ?? "").draft).toBe(true);
-							return reply({
-								...deploy,
-								title,
-								required: [createHash("sha1").update(bytes).digest("hex")],
-							});
-						}
-						if (req.method === "PUT") {
-							served = req.body ?? "";
-							return reply({});
-						}
-						if (url.pathname.endsWith("/deploys"))
-							return reply(title ? [deploy] : []);
-						if (url.pathname.endsWith("/deploy-1")) return reply(deploy);
-						return reply({
-							id: "site-1",
-							name: "example",
-							account_id: "account",
-						});
-					},
+					http: preview.http,
 				});
 			const ready = await open().converge(input, ctx);
 			expect(ready.status, JSON.stringify(ready.reasons)).toBe(
 				ReconcileStatus.CONVERGED,
 			);
-			expect(served).toBe("release one");
+			expect(preview.served).toBe("release one");
 			expect((await open().converge(input, ctx)).status).toBe(
 				ReconcileStatus.CONVERGED,
 			);
-			expect(posts).toBe(1);
-			served = "wrong";
+			expect(preview.posts).toBe(1);
+			preview.served = "wrong";
 			expect((await open().observe(input, ctx)).status).toBe(
 				ReconcileStatus.BLOCKED,
 			);
@@ -718,7 +673,7 @@ describe("createCatalogResolverRealizer", () => {
 			expect((await open().converge(input, ctx)).status).toBe(
 				ReconcileStatus.BLOCKED,
 			);
-			expect(posts).toBe(1);
+			expect(preview.posts).toBe(1);
 		} finally {
 			store.close();
 			await rm(dir, { recursive: true, force: true });
@@ -811,6 +766,7 @@ describe("openCdRuntime conductor composition", () => {
 			"../src/cd-runtime.js"
 		);
 		const home = await mkdtemp(join(tmpdir(), "cd-conductor-"));
+		onTestFinished(() => rm(home, { recursive: true, force: true }));
 		const fleet = join(home, "fleet.json");
 		await writeFile(
 			fleet,
@@ -832,6 +788,7 @@ describe("openCdRuntime conductor composition", () => {
 		);
 		const opened = await openCdRuntime({
 			env: { [CD_KUBE_FLEET_ENV]: fleet },
+			simulate: false,
 			home,
 			cwd: home,
 			topologyFiles: [
