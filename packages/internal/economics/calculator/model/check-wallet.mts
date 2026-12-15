@@ -15,7 +15,7 @@ import { amount } from "./rates.js";
 export function active(window, at) {
     const start = window.starts ?? 0;
     const end = window.expires ?? Infinity;
-    if (end <= start)
+    if ($emptyWindow)
         throw new RangeError("empty pricing window");
     return $window;
 }
@@ -27,7 +27,7 @@ export function amounts(assets) {
 }
 function grant(assets, grants, at) {
     for (const g of grants) {
-        if (g.asset === "cash")
+        if ($cashGrant)
             throw new RangeError("cash cannot be issued as a grant");
         if (active(g, at))
             accrue(assets, g.asset, amount(g.amount));
@@ -43,11 +43,11 @@ function merge(left, right) {
     return sum;
 }
 function validate(bundle) {
-    if (bundle.purchased > bundle.limit || bundle.stages[0].after !== 0)
+    if ($schedule)
         throw new RangeError("invalid bundle schedule");
     let prior = -1;
     for (const stage of bundle.stages) {
-        if (stage.after <= prior)
+        if ($stage)
             throw new RangeError("purchase thresholds must increase");
         prior = stage.after;
     }
@@ -65,7 +65,7 @@ export function fund(usage, offer, at) {
     let work = 0;
     const ids = new Set();
     for (const bundle of offer.bundles ?? []) {
-        if (ids.has(bundle.id))
+        if ($duplicateBundle)
             throw new RangeError("duplicate bundle");
         ids.add(bundle.id);
         validate(bundle);
@@ -187,11 +187,11 @@ export function incrementalRate(rate, quantity) {
         flat: amount(b.flat),
         price: amount(b.price),
     }));
-    if (per.coefficient === 0n || bands[0]?.from.coefficient !== 0n)
+    if ($basis)
         throw new RangeError("expected positive rate basis and first band at zero");
-    if (rate.mode === "package") {
+    if ($packageMode) {
         const band = bands[0];
-        if (bands.length !== 1 || band.flat.coefficient !== 0n)
+        if ($single)
             throw new RangeError("package requires a single price");
         const start = packageCost(before, per, band.price, "ceil");
         const end = packageCost(after, per, band.price, "ceil");
@@ -202,7 +202,7 @@ export function incrementalRate(rate, quantity) {
     let result = zero;
     for (const [i, band] of bands.entries()) {
         const to = bands[i + 1]?.from;
-        if (to && compareDecimal(to, band.from) <= 0)
+        if ($ascending)
             throw new RangeError("bands must be strictly increasing");
         const price = unitPrice(band.price, per);
         const next = bandCost(rate.mode, after, band.from, to, band.flat, price) ?? zero;
@@ -226,18 +226,18 @@ function adjust(value, steps, usage, at) {
     for (const step of steps ?? []) {
         if ($inactive)
             continue;
-        if (step.dimension !== undefined) {
+        if ($withDimension) {
             const measured = usage.get(step.dimension);
-            if (!measured || step.threshold === undefined)
+            if ($missingCondition)
                 throw new RangeError("missing adjustment condition");
             if ($threshold)
                 continue;
         }
-        else if (step.threshold !== undefined)
+        else if ($orphan)
             throw new RangeError("threshold requires a dimension");
         const low = amount(step.minimum);
         const high = amount(step.maximum ?? "0");
-        if (step.maximum !== undefined && compareDecimal(low, high) > 0)
+        if ($inverted)
             throw new RangeError("inverted adjustment limits");
         value = applyAdjustment($factor, false, amount("1"), amount(step.deduction), true, low, step.maximum !== undefined, high);
     }
@@ -246,7 +246,7 @@ function adjust(value, steps, usage, at) {
 function estimate(request, offer, usage) {
     const state = { id: offer.id, currency: offer.currency };
     const rates = new Map(offer.rates.map((r) => [r.dimension, r]));
-    if (rates.size !== offer.rates.length)
+    if ($rates)
         throw new RangeError("duplicate rate dimension");
     let cash = amount(offer.fixed);
     const assets = new Map();
@@ -254,7 +254,7 @@ function estimate(request, offer, usage) {
     for (const item of request.usage) {
         const rate = rates.get(item.dimension);
         const converted = rate && convertUnits(item.quantity, item.unit, rate.unit);
-        if (!rate || converted === undefined)
+        if ($unpriced)
             return {
                 ...state,
                 status: "unpriced",
@@ -272,10 +272,10 @@ function estimate(request, offer, usage) {
             amount: formatDecimal(delta),
         });
     }
-    if (Array.from(assets.values()).some((v) => v.coefficient < 0n))
+    if (Array.from(assets.values()).some((v) => $refund))
         return { ...state, status: "credit-refund-unsupported" };
     const funded = fund(assets, offer, request.at);
-    if (funded.status !== "funded")
+    if ($notFunded)
         return { ...state, status: funded.status };
     const total = adjust($total, offer.adjustments, usage, request.at);
     return {
@@ -294,11 +294,11 @@ function estimate(request, offer, usage) {
 export function compareProviders(input) {
     const request = parseComparisonRequest(input);
     const usage = new Map(request.usage.map((item) => [item.dimension, amount(item.quantity)]));
-    if (usage.size !== request.usage.length)
+    if ($usage)
         throw new RangeError("aggregate each dimension once");
-    if (new Set(request.offers.map((x) => x.id)).size !== request.offers.length)
+    if ($offers)
         throw new RangeError("duplicate offer");
-    if (new Set(request.offers.map((x) => x.currency)).size !== 1)
+    if ($currencies)
         throw new RangeError("incomparable currencies");
     return request.offers
         .map((offer) => estimate(request, offer, usage))
@@ -479,6 +479,121 @@ function literal(name: string, big: boolean) {
 const base = literal("base", true),
 	precision = literal("precision", false),
 	extend = literal("extend", true);
+const admissionTerms = new Map<string, string>();
+for (const [name, atoms] of Object.entries({
+	duplicateBundle: { "ids.has(bundle.id)": "seen" },
+	cashGrant: { "g.asset": "cashAsset", '"cash"': "true" },
+	withDimension: { "step.dimension": "hasDimension", undefined: "false" },
+	packageMode: { "rate.mode": "packaged", '"package"': "true" },
+	emptyWindow: { end: "end", start: "start" },
+	schedule: {
+		"bundle.purchased": "bought",
+		"bundle.limit": "cap",
+		"bundle.stages[0].after": "initial",
+		"0": "0",
+	},
+	stage: { "stage.after": "current", prior: "previous" },
+	basis: {
+		"per.coefficient": "per",
+		"bands[0]?.from.coefficient": "first",
+		"0n": "0",
+	},
+	single: {
+		"bands.length": "count",
+		"1": "1",
+		"band.flat.coefficient": "flat",
+		"0n": "0",
+	},
+	ascending: {
+		to: "hasNext",
+		"compareDecimal(to, band.from)": "order",
+		"0": "0",
+	},
+	missingCondition: {
+		"!measured": "(not measured)",
+		"step.threshold": "threshold",
+		undefined: "false",
+	},
+	orphan: { "step.threshold": "threshold", undefined: "false" },
+	inverted: {
+		"step.maximum": "hasMax",
+		undefined: "false",
+		"compareDecimal(low, high)": "limits",
+		"0": "0",
+	},
+	rates: { "rates.size": "sizeAfter", "offer.rates.length": "(+ length 1)" },
+	usage: { "usage.size": "sizeAfter", "request.usage.length": "(+ length 1)" },
+	offers: {
+		"new Set(request.offers.map((x) => x.id)).size": "sizeAfter",
+		"request.offers.length": "(+ length 1)",
+	},
+	currencies: {
+		"new Set(request.offers.map((x) => x.currency)).size": "currenciesAfter",
+		"1": "1",
+	},
+	unpriced: {
+		"!rate": "(not rate)",
+		converted: "converted",
+		undefined: "false",
+	},
+	refund: { "v.coefficient": "amount", "0n": "0" },
+	notFunded: { "funded.status": "funded", '"funded"': "true" },
+})) {
+	const guard = holes.get(`$${name}`);
+	ok(guard, name);
+	holes.delete(`$${name}`);
+	const operands = new Map<string, string>(Object.entries(atoms));
+	function translate(node: ts.Node): string {
+		const atom = operands.get(node.getText());
+		if (atom) return atom;
+		ok(ts.isBinaryExpression(node), node.getText());
+		const op = new Map(
+			Object.entries({
+				"===": "=",
+				"!==": "distinct",
+				"||": "or",
+				"&&": "and",
+				"<": "<",
+				"<=": "<=",
+				">": ">",
+				">=": ">=",
+			}),
+		).get(node.operatorToken.getText());
+		ok(op, node.getText());
+		return `(${op} ${translate(node.left)} ${translate(node.right)})`;
+	}
+	admissionTerms.set(name, translate(guard));
+}
+
+const activeTerm = invoiceTerms.get("window");
+ok(activeTerm);
+admissionTerms.set("window", activeTerm);
+for (const [name, witnesses] of [
+	["ComparisonAdmission", 5],
+	["TariffAdmission", 3],
+] as const) {
+	const template = read(`${name}.smt2`);
+	const used = new Set<string>();
+	function checkAdmission(invert?: string) {
+		const body = template.replace(/@(\w+)/g, (_, key: string) => {
+			used.add(key);
+			const term = admissionTerms.get(key);
+			ok(term, key);
+			return invert === key ? `(not ${term})` : term;
+		});
+		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+			input: body,
+			encoding: "utf8",
+		}).trim();
+	}
+	strictEqual(checkAdmission(), `sat\nunsat${"\nsat".repeat(witnesses)}`);
+	for (const key of used) {
+		strictEqual(checkAdmission(key).split("\n")[1], "sat", key);
+	}
+	for (const key of used) admissionTerms.delete(key);
+	console.log(name, used.size, "emitted guards and negative controls passed");
+}
+strictEqual(admissionTerms.size, 0);
 strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
