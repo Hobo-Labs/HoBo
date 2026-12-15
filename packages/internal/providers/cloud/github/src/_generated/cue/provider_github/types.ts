@@ -8,6 +8,7 @@ export type GitSha = string
 export type Owner = string
 export type Repo = string
 export type SitePath = string
+export type GithubReleaseId = string
 
 export interface CueDefinitions {
 GithubPagesPublishMode?: GithubPagesPublishMode
@@ -20,6 +21,9 @@ Repo?: Repo
 SitePath?: SitePath
 StaticSiteFile?: StaticSiteFile
 StaticSiteTree?: StaticSiteTree
+GithubReleaseId?: GithubReleaseId
+GithubReleaseAsset?: GithubReleaseAsset
+GithubReleasePin?: GithubReleasePin
 }
 export interface StaticSiteFile {
 digest: Sha256Digest
@@ -34,4 +38,21 @@ contract?: "hobo.static-site-tree/v1"
  */
 files: [StaticSiteFile, ...(StaticSiteFile)[]]
 pagesArtifactDigest?: Sha256Digest
+}
+export interface GithubReleaseAsset {
+assetId: GithubReleaseId
+draft: boolean
+immutable: boolean
+name: string
+prerelease: boolean
+publishedDigest?: Sha256Digest
+releaseId: GithubReleaseId
+repositoryId: GithubReleaseId
+size: number
+tag: string
+}
+export interface GithubReleasePin {
+asset: GithubReleaseAsset
+digest: Sha256Digest
+evidenceRef?: Sha256Digest
 }
