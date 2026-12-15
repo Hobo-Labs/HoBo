@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
 import { verifyPrices } from "../../internal/economics/routing/model/quote.mts";
@@ -19,14 +19,21 @@ async function certify(
 	let reserved = "";
 	const actor = routingActor("audit", currency, {
 		now: () => at,
-		journal: () => async (message) => {
-			strictEqual(message.revision, input.revision);
-			events.push(message.kind);
-			if (message.kind === "reserve") reserved = message.evidence;
-			else if (message.kind === "settle") {
-				ok(message.success);
-				strictEqual(message.evidence, reserved);
-			}
+		journal: (key) => {
+			strictEqual(key, "audit");
+			return async (message) => {
+				if (message.kind !== "settle")
+					strictEqual(message.observed, network.now);
+				strictEqual(message.revision, input.revision);
+				events.push(message.kind);
+				if (message.kind === "reserve") {
+					ok(message.evidence.length > 0);
+					reserved = message.evidence;
+				} else if (message.kind === "settle") {
+					ok(message.success);
+					strictEqual(message.evidence, reserved);
+				}
+			};
 		},
 		apply: async (action) => {
 			events.push("apply");
@@ -38,7 +45,13 @@ async function certify(
 			};
 		},
 	});
-	const result = await actor.receive(input);
+	let result: Awaited<ReturnType<typeof actor.receive>>;
+	try {
+		result = await actor.receive(input);
+	} catch (error) {
+		deepStrictEqual(events, []);
+		throw error;
+	}
 	const routing = verify(network, result.decision);
 	const valid = network.resources.every(
 		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
@@ -53,7 +66,8 @@ async function certify(
 			!!d.incumbent &&
 			d.incumbent !== baseline &&
 			f.target === baseline &&
-			selected?.hops.at(-1) === baseline &&
+			d.paths.every((p) => p.hops.at(-1) === p.id) &&
+			!!selected &&
 			f.decidedAtMs >= network.now * 1000 &&
 			f.decidedAtMs < (network.now + 1) * 1000 &&
 			f.candidates.some((c) => c.backend === baseline && c.eligible) &&
@@ -97,6 +111,11 @@ async function certify(
 		decision: result.decision.status,
 		dispatch: result.status,
 	});
+	return [
+		result.decision.status,
+		result.status,
+		result.status === "held" ? result.reason : undefined,
+	] as const;
 }
 const [file, currency, when] = process.argv.slice(2);
 if (file) {
@@ -109,8 +128,16 @@ if (file) {
 			"utf8",
 		),
 	).interactions[0].request.body;
-	await certify(sample, "USD", 100);
-	await certify(sample, "USD", 120);
+	deepStrictEqual(await certify(sample, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
+	deepStrictEqual(await certify(sample, "USD", 120), [
+		"optimal",
+		"held",
+		"expired",
+	]);
 	const writer = structuredClone(sample);
 	writer.network.objective = "latency";
 	const demand = writer.network.demands[0];
@@ -143,20 +170,44 @@ if (file) {
 			},
 		],
 	} as const;
-	await certify({ ...writer, fleet: move }, "USD", 100);
-	await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100);
-	await certify(
-		{
-			...sample,
-			network: { ...sample.network, budgetMicros: "1" },
-			pricing: { ...sample.pricing, budget: "0.000001" },
-		},
-		"USD",
-		100,
+	deepStrictEqual(await certify({ ...writer, fleet: move }, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
+	deepStrictEqual(
+		await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100),
+		["optimal", "held", "fleet veto"],
 	);
-	await certify(
-		{ ...sample, network: { ...sample.network, limit: 1 } },
-		"USD",
-		100,
+	const malformed = structuredClone(writer);
+	const alternative = malformed.network.demands[0].paths.find(
+		(p) => p.id === "east",
+	);
+	ok(alternative);
+	alternative.id = "alias";
+	malformed.network.demands[0].incumbent = "alias";
+	await rejects(
+		certify({ ...malformed, fleet: { ...move, writer: "alias" } }, "USD", 100),
+		{ name: "RangeError", message: "path must end at its named backend" },
+	);
+	deepStrictEqual(
+		await certify(
+			{
+				...sample,
+				network: { ...sample.network, budgetMicros: "1" },
+				pricing: { ...sample.pricing, budget: "0.000001" },
+			},
+			"USD",
+			100,
+		),
+		["infeasible", "held", "infeasible"],
+	);
+	deepStrictEqual(
+		await certify(
+			{ ...sample, network: { ...sample.network, limit: 1 } },
+			"USD",
+			100,
+		),
+		["feasible", "held", "feasible"],
 	);
 }
