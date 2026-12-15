@@ -746,3 +746,5 @@ MeterFold.smt2 follows the emitted sum and peak kernels through each
 sample. The peak is an observed value that bounds every prefix member.
 The latest index points to the appended sample. A key changes the unique
 count exactly when its prior occurrence count was zero.
+
+RuleTransaction.smt2 checks that each posting preserves counts and peak exposure and each append preserves all prior lot and journal entries. The translated ledger step and rollback predicate establish full state restoration on failure and a single count increment on commit. Seven mutations test the induction and exit conditions.
