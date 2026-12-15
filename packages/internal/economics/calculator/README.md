@@ -96,6 +96,8 @@ PendingForest.smt2 derives the visit certificate premises for every finite irreg
 
 Configuration search uses bigint depths and stores only nonzero choices. Each advance retains the earlier prefix and removes stale descendants. SparsePath.smt2 checks this against dense enumeration beyond both array and safe integer limits. The certificate traversal uses independent linked branches.
 
+CommercialFrontier.smt2 uses the emitted dominance comparisons to track an arbitrary policy through insertion and removal. Surviving entries retain their order, every discarded policy keeps a representative, and equivalent vectors keep their earliest visit even with signed costs and different outcome quantities.
+
 ## Commercial references
 
 | Published terms | Representation |
