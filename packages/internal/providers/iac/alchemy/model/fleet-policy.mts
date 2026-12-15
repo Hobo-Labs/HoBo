@@ -1,5 +1,5 @@
 import "./fleet-capacity.mts";
-import { ok, strictEqual } from "node:assert/strict";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
@@ -15,6 +15,9 @@ const emit = translator(
 			"cmd.target": "candidate",
 			"state.active": "active",
 			version: "version",
+			"cmd.expectedVersion": "wanted",
+			"state.sealedAtMs": "sealed",
+			"cmd.completedAtMs": "completed",
 			"9007199254740991": "cap",
 			"1": "1",
 			"state.decidedAtMs": "decided",
@@ -43,6 +46,7 @@ const failures = [
 	"FailoverThresholdNotReached",
 	"NoSwitchInFlight",
 	"FleetAlreadyInitialized",
+	"FleetCommandStale",
 ];
 function lower(block: ts.Block, fallback?: string): string {
 	let result = fallback;
@@ -168,3 +172,102 @@ for (const [before, after] of [
 console.log(
 	"Five emitted fleet commands respect membership, hysteresis, dwell, failure duration and rejection precedence",
 );
+const context = proof.slice(0, proof.indexOf("(check-sat)"));
+const chronology = context + read("FleetChronology.smt2");
+strictEqual(solve(chronology), "unsat\nsat\nsat\nsat\nsat\nsat");
+
+for (const [fn, condition] of [
+	["propose", "(distinct version wanted)"],
+	["promote", "(distinct version wanted)"],
+	["finish", "(distinct version wanted)"],
+	["cancel", "(distinct version wanted)"],
+	["propose", "(< now decided)"],
+	["promote", "(< now decided)"],
+	["finish", "(< completed sealed)"],
+] as const) {
+	const line = chronology
+		.split("\n")
+		.find((row) => row.startsWith(`(define-fun ${fn} ()`));
+	ok(line, fn);
+	ok(line.includes(condition), fn);
+	strictEqual(
+		solve(chronology.replace(line, line.replace(condition, "false"))).split(
+			"\n",
+		)[0],
+		"sat",
+		condition,
+	);
+}
+console.log(
+	"Fleet mutations require the inspected stream version and preserve dwell and seal chronology",
+);
+function clockContract(source: string) {
+	const file = parse(source);
+	const pending = new Map([
+		["ProposeBudgetSwitch", "nowMs"],
+		["PromoteFailoverStandby", "nowMs"],
+		["CompleteSealedSwitch", "completedAtMs"],
+		["AbortSealedSwitch", ""],
+	]);
+	const rejection = parse(
+		'export class FleetCommandStale extends Domain.Rejection("FleetCommandStale",{fleetId:FleetId,}){}',
+	).statements[0];
+	ok(rejection);
+	let checked = false;
+	for (const entry of file.statements) {
+		if (!ts.isClassDeclaration(entry) || !entry.name) continue;
+		const name = entry.name.text;
+		if (name === "FleetCommandStale") {
+			matcher().match(rejection, entry);
+			checked = true;
+		}
+		const clock = pending.get(name);
+		if (clock === undefined) continue;
+		pending.delete(name);
+		const ctor = entry.heritageClauses?.[0]?.types[0]?.expression;
+		ok(ctor && ts.isCallExpression(ctor));
+		strictEqual(ctor.expression.getText(), "Domain.Command");
+		strictEqual(ctor.arguments[0]?.getText(), JSON.stringify(name));
+		function fields(n: ts.Node | undefined) {
+			ok(n && ts.isObjectLiteralExpression(n));
+			const map = new Map<string, ts.Expression>();
+			for (const field of n.properties) {
+				ok(ts.isPropertyAssignment(field) && ts.isIdentifier(field.name));
+				ok(!map.has(field.name.text));
+				map.set(field.name.text, field.initializer);
+			}
+			return map;
+		}
+		const descriptor = fields(ctor.arguments[1]);
+		const input = fields(descriptor.get("input"));
+		strictEqual(input.get("expectedVersion")?.getText(), "EpochNumber");
+		strictEqual(input.get("aggregateId")?.getText(), "FleetId");
+		if (clock) strictEqual(input.get(clock)?.getText(), "EpochMs");
+		const refuses = descriptor.get("rejects");
+		ok(
+			refuses &&
+				ts.isArrayLiteralExpression(refuses) &&
+				refuses.elements.some((item) => item.getText() === "FleetCommandStale"),
+		);
+	}
+	ok(checked && !pending.size);
+}
+const assignment = read(
+	"../dist/domain/backend-routing/FleetAssignment.aggregate.js",
+);
+clockContract(assignment);
+for (const from of [
+	"expectedVersion: EpochNumber,",
+	"FleetCommandStale,",
+	"completedAtMs: EpochMs,",
+]) {
+	const split = assignment.indexOf("export class ProposeBudgetSwitch");
+	ok(split > 0);
+	throws(
+		() =>
+			clockContract(
+				assignment.slice(0, split) + assignment.slice(split).replace(from, ""),
+			),
+		{ code: "ERR_ASSERTION" },
+	);
+}
