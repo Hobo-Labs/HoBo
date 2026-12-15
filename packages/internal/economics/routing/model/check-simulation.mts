@@ -1,7 +1,8 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import type ts from "typescript";
+import ts from "typescript";
+import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
 import { pricingTerms } from "./compiler.mts";
 import { bind, parse } from "./syntax.mts";
 
@@ -313,3 +314,71 @@ for (const [from, to, index] of [
 	["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
 ] as const)
 	strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
+const certificate = ts.createSourceFile(
+	"certify.mts",
+	read("certify.mts"),
+	ts.ScriptTarget.ES2022,
+	true,
+	ts.ScriptKind.TS,
+);
+const certificateHoles = new Map<string, ts.Node>();
+function inspect(node: ts.Node) {
+	if (ts.isFunctionDeclaration(node) && node.name?.text === "numeric") {
+		ok(ts.isBlock(node.parent));
+		const start = node.parent.statements.indexOf(node);
+		const point = node.parent.statements[start + 1];
+		ok(point);
+		bind(
+			parse(String.raw`function numeric(value: string) {
+ match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
+ const [whole, part = ""] = value.split(".");
+ return BigInt(whole ?? "") * $multiplier + BigInt(part.padEnd(4, "0"));
+ }
+ function point(plan: RoutePlan) {
+ ok(Number.isSafeInteger(plan.unavailableBps));
+ return {
+ cost: numeric(plan.expectedMicros),
+ latency: numeric(plan.worstLatencyMs),
+ risk: BigInt(plan.unavailableBps),
+ };
+ }`),
+			parse(`${node.getText()}\n${point.getText()}`),
+			certificateHoles,
+		);
+	}
+	ts.forEachChild(node, inspect);
+}
+inspect(certificate);
+const multiplier = certificateHoles.get("$multiplier")?.getText();
+ok(multiplier && /^[0-9]+n$/.test(multiplier));
+const trimming = plan
+	.slice(
+		plan.indexOf("(define-fun keep "),
+		plan.indexOf("(define-fun trimmed "),
+	)
+	.replaceAll("amount", "c")
+	.replace("factor", "trimFactor");
+const projectionText =
+	decimalTextContext.replace("(= joint (* factor power))", "true") +
+	read("ProjectionText.smt2")
+		.replace("@exponent", exponent)
+		.replace("@trimming", trimming)
+		.replace("@multiplier", multiplier.slice(0, -1));
+strictEqual(run(projectionText), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(distinct e 0)", "false"],
+	["(* consumed 10)", "(* consumed 11)"],
+	["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
+	["(< (+ split i) end)", "(< (+ split i 1) end)"],
+	["(* whole 10000)", "(* whole 1000)"],
+	["(keep 10000)", "false"],
+	["(+ split i)) 48", "(+ split i)) 49"],
+] as const)
+	strictEqual(
+		run(projectionText.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Canonical route text restores the exact cost and latency coefficients",
+);
