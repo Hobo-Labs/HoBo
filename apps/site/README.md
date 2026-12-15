@@ -570,6 +570,8 @@ Pages freshness checks compare changes since the deployed commit against the sit
 
 ## App directory
 
+The first listing supplies the Nod feature on `/HoBo/examples/` and the first result on `/HoBo/apps/`. Keep its revision and setup steps aligned with the local recipe. The feature links to the app page. It cannot start a server or sign anyone in. The account-free browser trials stay separate and keep their own evidence.
+
 `/HoBo/apps/index.json` serves the versioned public app directory. The build projects reviewed entries from the Examples catalog into the generated AppDirectory shape. Keep the actual application source in the Examples runtime. Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it before reading its code, topology or handlers. Legacy examples default to public. A self-hosting guide alone conveys no runtime support.
 
 The directory uses the same WIT station as the Examples guide. A directory trial starts without restored tasks. It never sends the task list to the parent page for saving. A new frame starts with empty state. Runtime redirects or a changed source digest block startup.

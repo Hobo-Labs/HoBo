@@ -25,7 +25,21 @@ async function verify(page: Page, origin: string) {
 	await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
 	for (const width of [390, 1440]) {
 		await page.setViewportSize({ width, height: 930 });
+		await page.goto(`${origin}/HoBo/examples/`);
+		const feature = page.getByRole("link", { name: "Set up Nod locally" });
+		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
+		assert(
+			await page.getByRole("button", { name: "Try the list" }).isVisible(),
+		);
+		assert(
+			await page.getByRole("button", { name: "Try Hello World" }).isVisible(),
+		);
+		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
 		await page.goto(base);
+		assert.equal(
+			await page.locator("article[data-app]").first().getAttribute("data-app"),
+			"nod",
+		);
 		const form = page.getByRole("form");
 		await form.waitFor();
 		const count = await page.evaluate(async () => {
