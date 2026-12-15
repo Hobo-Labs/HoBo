@@ -127,7 +127,9 @@ const updatedAt=yield* Clock.currentTimeMillis;
 yield* storage.exclusive(storage.put({
 [stateKey(target)]:{plan:state.plan,phase,window},
 [progressKey(target)]:{...progress,phase,updatedAt},
-}));`,
+}));
+if(phase==="complete") yield* clearPrefix(\`rd:\${enc(target)}:\`);
+if($again) yield* jobs.schedule(\`drive:\${target}\`,0);`,
 );
 const run = unique(
 	backfill,
@@ -400,7 +402,23 @@ all = $after;
 after = rows[rows.length - 1][0];
 }
 });
-const handlers={past: tellWaiting,whenReady: (target, key) => storage.exclusive(Effect.gen(function* () {
+const handlers={begin: (target, plan) => storage.exclusive(Effect.gen(function* () {
+const state = yield* getState(target);
+if (state !== undefined) {
+if (!run.samePlan(state.plan, plan))
+return { status: "changed", started: state.plan };
+return {
+status: state.phase === "complete" ? "complete" : "started",
+};
+}
+yield* storage.put({
+[stateKey(target)]: { plan, phase: run.firstPhase },
+});
+yield* jobs.schedule(\`drive:\${target}\`, 0);
+return { status: "started" };
+})),
+phase: (target) => Effect.map(getState(target), (state) => state?.phase ?? "unknown"),
+past: tellWaiting,whenReady: (target, key) => storage.exclusive(Effect.gen(function* () {
 const phase = (yield* run.phase(target));
 if ($register)
 yield* storage.put({ [\`\${waitingPrefix(target)}\${enc(key)}\`]: true });
@@ -434,7 +452,7 @@ return false;
 const phase = yield* net.run
 .whenReady(target, host.key)
 .pipe(Effect.catchCause(() => Effect.void));
-if (phase === undefined)
+if ($retry)
 return yield* Effect.as(retry.later(jobId(target), RETRY_MS), true);
 yield* trace("waiting", { key: host.key, target, phase });
 if ($wait)
@@ -461,9 +479,12 @@ function property(root: ts.Node, id: string) {
 		(n) =>
 			ts.isPropertyAssignment(n) &&
 			n.name.getText() === id &&
+			(id !== "phase" || ts.isArrowFunction(n.initializer)) &&
 			(id !== "ready" || n.getText().includes("waitMillis = 0")),
 	);
 }
+for (const id of ["begin", "phase"])
+	waiting.match(property(waiterProtocol, id), property(fan, id));
 for (const id of ["whenReady", "past"])
 	waiting.match(property(waiterProtocol, id), property(backfill, id));
 for (const [template, actual] of [
@@ -521,18 +542,43 @@ const guard = translator(
 const waiter = read("BackfillWaiting.smt2").replace(
 	/@(\w+)/g,
 	(_, name: string) => {
-		const node = waiting.capture.get("$" + name);
+		const node =
+			waiting.capture.get("$" + name) ??
+			capture.get(name === "advance" ? "$complete" : "$" + name);
 		ok(node, name);
+		if (name === "advance" || name === "again") {
+			return translator(
+				new Map([
+					["state.plan.singleSource", "single"],
+					["state.phase", "phase"],
+					['"ready"', "2"],
+					["phase", "advanced"],
+					['"complete"', "3"],
+					["run.past", "true"],
+					["undefined", "false"],
+				]),
+			)(node);
+		}
+		if (name === "retry")
+			return translator(
+				new Map([
+					["phase", "received"],
+					["undefined", "false"],
+				]),
+			)(node);
 		return guard(node);
 	},
 );
-strictEqual(check(waiter), "unsat" + "\nsat".repeat(8));
+strictEqual(check(waiter), "unsat" + "\nsat".repeat(9));
 for (const [from, to] of [
 	["(distinct phase 2)", "true"],
 	[
 		"(distinct phase 2) (distinct phase 3))) current",
 		"true (distinct phase 3))) current",
 	],
+	["(distinct true false)", "false"],
+	["(ite (or single (= phase 2)) 3 2)", "2"],
+	["(= received false)", "(or (= phase 0) (not received))"],
 	["(< registered crossed)", "true"],
 	["(+ sent added suffixSent)", "(+ sent added suffix)"],
 	["(distinct phase 3)", "true"],
