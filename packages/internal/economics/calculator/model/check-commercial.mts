@@ -341,6 +341,32 @@ console.log(
 await import("./check-machine.mts");
 
 let obligations = 0;
+const clipped = { ...market, limit: 1 };
+const incomplete = optimizeCommercialPlan(clipped);
+if (incomplete.status !== "incomplete") throw new Error(incomplete.status);
+obligations += verifyCommercial(clipped, incomplete);
+throws(
+	() => verifyCommercial(clipped, { ...incomplete, status: "infeasible" }),
+	/completion status/,
+);
+throws(
+	() => verifyCommercial(clipped, { ...incomplete, visits: 0 }),
+	/declared bounds/,
+);
+throws(() =>
+	verifyCommercial(clipped, Object.assign({}, incomplete, { partial: true })),
+);
+const exactLimit = { ...market, limit: optimizeCommercialPlan(market).visits };
+obligations += verifyCommercial(exactLimit);
+throws(
+	() =>
+		verifyCommercial(exactLimit, {
+			status: "incomplete",
+			visits: exactLimit.limit,
+		}),
+	/completion status/,
+);
+
 for (const unreachable of ["1invalid", "00", "1.", "9".repeat(61), "var:"]) {
 	obligations += verifyCommercial({
 		currency: "USD",
@@ -461,6 +487,6 @@ altered.choice.outcomes[0]?.entries.splice(0, 1);
 throws(() => verifyCommercial(oneFrame, altered), /ledger and risk witness/);
 console.log(
 	obligations,
-	"commercial manifest obligations and three rejected mutations",
+	"commercial manifest obligations and rejected mutations",
 );
 await import("./check-manifests.mts");

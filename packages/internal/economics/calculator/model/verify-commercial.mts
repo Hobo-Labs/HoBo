@@ -17,6 +17,7 @@ import {
 	type Solver,
 	sum,
 } from "./terms.mts";
+import { verifyVisits } from "./visits.mts";
 
 type Optimal = Extract<
 	ReturnType<typeof optimizeCommercialPlan>,
@@ -86,26 +87,29 @@ export function covers(a: Scores, b: Scores) {
 
 export function verifyCommercial(
 	input: CommercialRequest,
-	report = optimizeCommercialPlan(parseCommercialRequest(input)),
+	supplied?: ReturnType<typeof optimizeCommercialPlan>,
 ) {
 	const r = parseCommercialRequest(input);
+	const actual = optimizeCommercialPlan(r);
+	const report = supplied ?? actual;
 	ok(
 		Number.isSafeInteger(report.visits) &&
 			report.visits > 0 &&
 			report.visits <= r.limit,
 		"search visits outside declared bounds",
 	);
-	ok(
-		report.status === "optimal" || report.status === "infeasible",
-		"cannot certify an incomplete search",
-	);
+	let checks = verifyVisits(r, report);
+	strictEqual(actual.visits, report.visits);
+	strictEqual(actual.status, report.status);
+	if (report.status === "incomplete") return checks;
+	ok(report.status === "optimal" || report.status === "infeasible");
 	if (report.status === "optimal") {
 		strictEqual(report.currency, r.currency);
 		strictEqual(report.comparisons.length, r.plans.length);
 		for (const item of [report.choice, ...report.frontier])
 			ok(r.plans.some((plan) => plan.id === item.plan));
 	}
-	let checks = 0;
+
 	for (const [i, plan] of r.plans.entries()) {
 		const p = problem();
 		const outcomes = r.scenarios.map((s) => scenario(p, r, plan, s));

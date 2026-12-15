@@ -372,10 +372,15 @@ policy must be covered and each reported vector must be undominated and
 distinct. A claim of infeasibility requires the absence of a feasible strategy.
 
 These are per-input proofs across the declared decision space. They rely on
-the schema parser, solver, translation and runtime. They cover completed
-reports, check the visit bound but exclude exact traversal order and do not certify exceptions or external
-price data. Incomplete search, solver timeout and unknown results fail the
-check. Solver cost can grow with the horizon, repeat limits and scenarios.
+the schema parser, solver, translation and runtime. The checker replays
+choice widths with the compiled journal and counts unexplored siblings.
+VisitCertificate.smt2 checks branch accounting and exhaustion at the
+visit limit. For an incomplete report the certificate covers only the
+visit count, the existence of unexplored work and the absence of a
+published choice. A completed report additionally requires the financial
+and optimality checks above. Exceptions and external price data remain
+outside this certificate. Solver timeout and unknown results fail the check.
+Solver cost can grow with the horizon, repeat limits and scenarios.
 
 To check a JSON request locally, run these commands from the calculator.
 

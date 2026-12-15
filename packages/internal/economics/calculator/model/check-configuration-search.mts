@@ -103,3 +103,18 @@ check(
 console.log(
 	"Irregular configuration tree partition, adjacent leaf ranks and exhaustion checked",
 );
+const certificate = readFileSync(
+	new URL("VisitCertificate.smt2", import.meta.url),
+	"utf8",
+);
+check(certificate, "sat\nunsat\nsat\nsat\nsat");
+for (const [term, wrong] of [
+	["(or prior (< (+ digit 1) width))", "prior"],
+	["(- width digit 1)", "(- width digit)"],
+	["(and more (= counted limit))", "(= counted limit)"],
+	[
+		"(or (not more) (>= counted limit))",
+		"(or (not more) (>= counted limit) (= limit 4))",
+	],
+] as const)
+	check(certificate.replace(term, wrong), "sat\nsat\nsat\nsat\nsat");
