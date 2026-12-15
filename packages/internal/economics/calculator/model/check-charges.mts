@@ -51,6 +51,7 @@ const registered = new Set([
 	"VisitCertificate",
 	"PendingForest",
 	"SparsePath",
+	"ReplayCarry",
 	"TailThreshold",
 	"MeterWitness",
 	"MeterCertificate",

@@ -1,3 +1,4 @@
+import "./replay-carry.mts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { searchConfigurations } from "../dist/index.js";
