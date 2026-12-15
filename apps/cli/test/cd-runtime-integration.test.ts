@@ -6,8 +6,12 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
+	type CampId,
+	type FreightId,
 	FreightManifestRecordSchema,
 	ReconcileStatus,
+	VerificationSpecRecordSchema,
+	VerificationVerdict,
 } from "@hobo/cd-core";
 import { createSimulatedRealizer } from "@hobo/cd-core/compose";
 import { STATIC_SITE_TREE_CONTRACT } from "@hobo/cloud-github";
@@ -52,6 +56,56 @@ const MERGED = siblingModulesBuilt();
 describe.skipIf(!MERGED)(
 	"composed @hobo/cd-core through the hobo host (runs once its built modules exist)",
 	() => {
+		it("runs a named app suite through the composed runtime", async () => {
+			const { openCdRuntime } = await import("../src/cd-runtime.js");
+			const home = await mkdtemp(join(tmpdir(), "cd-app-suite-"));
+			let now = Date.UTC(2026, 10, 12);
+			const ran: string[] = [];
+			const opened = await openCdRuntime({
+				env: {},
+				home,
+				cwd: home,
+				simulate: true,
+				now: () => now,
+				deliveryHooks: {
+					suites: () => ({
+						async run(input, ctx) {
+							ran.push(
+								[ctx.tenant, input.suite, input.campId, input.freightId].join(
+									"|",
+								),
+							);
+							return { ok: true, value: {} };
+						},
+					}),
+				},
+			});
+			try {
+				if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+				const { cd, ctx } = opened.value;
+				const id = await cd.verification.start(
+					{
+						spec: create(VerificationSpecRecordSchema, {
+							suites: [{ suite: "app-smoke" }],
+						}),
+						campId: "staging" as CampId,
+						freightId: "build-1" as FreightId,
+						cohortAware: false,
+					},
+					ctx,
+				);
+				now += 600000;
+				await cd.verification.tick(ctx);
+				await cd.verification.tick(ctx);
+				expect((await cd.verification.get(id))?.verdict).toBe(
+					VerificationVerdict.PASS,
+				);
+				expect(ran).toEqual([`${ctx.tenant}|app-smoke|staging|build-1`]);
+			} finally {
+				if (opened.ok) await opened.value.close();
+				await rm(home, { recursive: true, force: true });
+			}
+		});
 		it("opens the runtime with --simulate and serves read subcommands", async () => {
 			const home = await mkdtemp(join(tmpdir(), "cd-int-"));
 			onTestFinished(() => rm(home, { recursive: true, force: true }));

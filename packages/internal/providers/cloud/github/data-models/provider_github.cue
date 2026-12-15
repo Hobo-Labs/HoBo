@@ -106,3 +106,24 @@ package provider_github
 		}
 	}
 }
+
+#GithubReleaseId: =~"^[1-9][0-9]{0,15}$"
+
+#GithubReleaseAsset: {
+	repositoryId:     #GithubReleaseId
+	releaseId:        #GithubReleaseId
+	tag:              =~"^[^\\x00-\\x1f\\x7f]{1,255}$"
+	immutable:        bool
+	draft:            bool
+	prerelease:       bool
+	assetId:          #GithubReleaseId
+	name:             =~"^[^/\\\\\\x00-\\x1f\\x7f]{1,240}$" & !="." & !=".."
+	size:             int & >=0 & <=536870912
+	publishedDigest?: #Sha256Digest
+}
+
+#GithubReleasePin: {
+	asset:        #GithubReleaseAsset
+	digest:       #Sha256Digest
+	evidenceRef?: #Sha256Digest
+}

@@ -3,6 +3,7 @@ import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
 import type { Refusal } from "../ports.js";
 
 export const FREIGHT_REASON = Object.freeze({
+	releaseInvalid: "release-invalid",
 	manifestInvalid: "freight-manifest-invalid",
 	secretInRecord: "freight-secret-in-record",
 	originInvalid: "freight-origin-invalid",

@@ -1205,3 +1205,7 @@ guest behavior; they do not prove a network delivery or provider implementation.
 ## Durable topic codecs
 
 `@hobo/runtime-core/durable-topic-codec` supplies the bounded record, operation, message and delivery decoders for the atomic port and Rivet client. Each caller supplies its own invalid-value error. Attributes and payloads are copied before handoff.
+
+## Message ordering
+
+An actor processes one message at a time. A rejected handler leaves the mailbox available for later messages. A queued message checks the lease again before delivery.

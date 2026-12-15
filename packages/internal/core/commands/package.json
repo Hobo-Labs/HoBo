@@ -13,6 +13,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./inspect-source": {
+			"types": "./dist/shell/inspect-source.d.ts",
+			"default": "./dist/shell/inspect-source.js"
+		},
 		"./shell": {
 			"types": "./dist/shell/standalone.d.ts",
 			"default": "./dist/shell/standalone.js"

@@ -2,12 +2,7 @@ import {
 	isAnonSameOriginProvider,
 	provisionAnonStationViaSameOrigin,
 } from "./anon-host-client.js";
-import {
-	primitivesForExample,
-	recipesForExample,
-	summarizeTerms,
-	termsRows,
-} from "./app-recipe-terms.js";
+import { stationClaim, termsForDeployment } from "./app-recipe-terms.js";
 import {
 	type ExampleCatalogEntry,
 	type ExampleYard,
@@ -43,6 +38,7 @@ import {
 	type BrowserWitStationHost,
 	browserWitRuntimeAvailable,
 	createBrowserWitStationHost,
+	waitForStation,
 } from "./runtime/browser-station.js";
 import {
 	applyStationBrokerUrlOverride,
@@ -81,7 +77,6 @@ interface LiveHost {
 	readonly exampleTitle: string;
 	readonly runtime: StationHostRuntime;
 	readonly frame: HTMLIFrameElement;
-	readonly claimUrl?: string;
 }
 
 export const HOST_SANDBOX_TOKENS = ["allow-scripts"] as const;
@@ -155,7 +150,12 @@ export async function bootExamplesConsole(): Promise<void> {
 	if (!root) return;
 	const ui = requiredElements(root);
 	const base = normalizeBase(root.dataset.base);
-	const storage = globalThis.localStorage === undefined ? null : localStorage;
+	let storage: Storage | null;
+	try {
+		storage = globalThis.localStorage ?? null;
+	} catch {
+		storage = null;
+	}
 	const homeStationId = `station:browser:${crypto.randomUUID()}`;
 	const page = new URL(window.location.href);
 	const bridgeOverride =
@@ -198,8 +198,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	let live: LiveHost[] = [];
 	let busy = false;
 
-	const selectedAppSet = () =>
-		appSelectedId ? new Set([appSelectedId]) : new Set<string>();
+	let expiryTimer: number | undefined;
 
 	const activeStageHost = () =>
 		live.find((host) => host.stationId === stageHostId) ?? live[0] ?? null;
@@ -228,30 +227,6 @@ export async function bootExamplesConsole(): Promise<void> {
 		current = example;
 		ui.shipSourcePath.textContent = example.sourcePath;
 		ui.shipSource.textContent = example.source;
-	};
-
-	const paintClaimCodes = (host: LiveHost | null) => {
-		if (!host) {
-			ui.claimCodes.hidden = true;
-			ui.claimUrl.hidden = true;
-			ui.claimUrl.removeAttribute("href");
-			ui.claimUrl.textContent = "";
-			ui.claimMissing.hidden = true;
-			return;
-		}
-		ui.claimCodes.hidden = false;
-		const claim = host.claimUrl ?? host.station.claimUrl;
-		if (claim) {
-			ui.claimUrl.hidden = false;
-			ui.claimUrl.href = claim;
-			ui.claimUrl.textContent = claim;
-			ui.claimMissing.hidden = true;
-		} else {
-			ui.claimUrl.hidden = true;
-			ui.claimUrl.removeAttribute("href");
-			ui.claimUrl.textContent = "";
-			ui.claimMissing.hidden = false;
-		}
 	};
 
 	const setStageView = (view: "preview" | "logs") => {
@@ -307,16 +282,38 @@ export async function bootExamplesConsole(): Promise<void> {
 		}
 	};
 
-	const appsPlanSummary = () => {
-		if (registry.stations.length === 0) {
-			return "Deploy at least one station before shipping apps.";
-		}
-		if (!appSelectedId) return "Pick an app from the list.";
+	const selectedDeployment = () => {
 		const example = catalog.find((entry) => entry.id === appSelectedId);
-		if (!example) return "Pick an app from the list.";
-		const plan = resolveExampleStationPlan(example, registry.stations);
-		return `${example.title} · ${plan.provision.length} host slot(s)`;
+		if (!example) return null;
+		const stations = registry.stations;
+		const plan = resolveExampleStationPlan(example, stations);
+		const terms = termsForDeployment(example.topology.yards, plan, stations);
+		return { example, stations, plan, terms };
 	};
+
+	const paintLiveClaim = bindStationClaim(ui.claimUrl, () => {
+		const host = activeStageHost();
+		if (!host || busy || !registry.stations.includes(host.station))
+			return undefined;
+		const selected = selectedDeployment();
+		if (
+			selected?.terms.status !== "active" ||
+			host.exampleId !== selected.example.id
+		)
+			return undefined;
+		return selected.plan.provision.some(
+			({ target }) => target.id === host.station.targetId,
+		)
+			? host.station
+			: undefined;
+	});
+	const paintPoolClaim = bindStationClaim(ui.poolClaimUrl, () =>
+		busy
+			? undefined
+			: registry.stations.find(
+					(station) => station.id === ui.stationSelect.value,
+				),
+	);
 
 	const clearLive = () => {
 		for (const host of live) {
@@ -372,7 +369,7 @@ export async function bootExamplesConsole(): Promise<void> {
 					: "Preview a host";
 		paintPoolSource();
 		paintShipSource();
-		paintClaimCodes(active);
+		window.clearTimeout(expiryTimer);
 		const shipLead = root.querySelector<HTMLElement>(
 			'[data-board="ship"] .ex-board-lead',
 		);
@@ -406,6 +403,8 @@ export async function bootExamplesConsole(): Promise<void> {
 			},
 		);
 		renderStationSelect(ui.stationSelect, registry.stations);
+		const selectedExpiry = paintPoolClaim();
+		ui.poolClaimNote.hidden = selectedExpiry === null;
 		ui.removeStation.disabled = busy || ui.stationSelect.value === "";
 
 		if (stationsReady) {
@@ -426,24 +425,29 @@ export async function bootExamplesConsole(): Promise<void> {
 				paintShipSource();
 				render();
 			});
-			renderAppsPolicy(
-				ui.examplePolicy,
-				catalog,
-				selectedAppSet(),
-				registry.stations,
+			const deployment = selectedDeployment();
+			const shipSlots = deployment?.plan.provision.length ?? 0;
+			renderAppsPolicy(ui.examplePolicy, deployment?.example, shipSlots);
+			const terms = deployment?.terms;
+			renderClaimTerms(ui, terms);
+			ui.claimCodes.hidden = paintLiveClaim() === null;
+			const expiresAt = Math.min(
+				terms?.expiresAt ?? Number.POSITIVE_INFINITY,
+				selectedExpiry ?? Number.POSITIVE_INFINITY,
 			);
-			renderClaimTerms(ui, catalog, appSelectedId);
-			ui.examplePlanLine.textContent = appsPlanSummary();
-			const example = appSelectedId
-				? catalog.find((entry) => entry.id === appSelectedId)
-				: undefined;
-			const shipSlots = example
-				? resolveExampleStationPlan(example, registry.stations).provision.length
-				: 0;
-			const needsWit = example !== undefined;
-			const witMissing = needsWit && witRuntimeReady === false;
-			ui.deployApps.disabled =
-				busy || !appSelectedId || shipSlots === 0 || witMissing;
+			if (Number.isFinite(expiresAt)) {
+				expiryTimer = window.setTimeout(
+					render,
+					Math.min(expiresAt - Date.now(), 2_147_483_647),
+				);
+			}
+			ui.examplePlanLine.textContent = deployment
+				? deployment.terms.status === "active"
+					? `${deployment.example.title} · ${shipSlots} host slot(s)`
+					: deployment.terms.lead
+				: "Pick an app from the list.";
+			const witMissing = deployment !== null && witRuntimeReady === false;
+			ui.deployApps.disabled = busy || terms?.status !== "active" || witMissing;
 			ui.deployAppsLabel.textContent = witMissing
 				? SHIP_RUNTIME_MISSING_LABEL
 				: appSelectedId
@@ -459,7 +463,9 @@ export async function bootExamplesConsole(): Promise<void> {
 			placeholder.textContent = "Select an app…";
 			ui.appSelect.append(placeholder);
 			ui.examplePolicy.replaceChildren();
-			renderClaimTerms(ui, catalog, null);
+			renderClaimTerms(ui, undefined);
+			ui.claimCodes.hidden = true;
+			paintLiveClaim();
 			ui.examplePlanLine.textContent = SHIP_GATE_PLAN_LINE;
 			ui.deployApps.disabled = true;
 			ui.deployAppsLabel.textContent = SHIP_LOCKED_DEPLOY_LABEL;
@@ -475,7 +481,7 @@ export async function bootExamplesConsole(): Promise<void> {
 				? "Pool stamps stations. Ship loads a Bindle. Preview lands here."
 				: phase === "ship"
 					? "Pick an app, then Deploy onto your stations."
-					: "Toggle Preview ↔ Logs. Claim URLs show above when issued.";
+					: "Toggle Preview ↔ Logs.";
 		ui.deployStations.disabled = busy || stationPlan.provision.length === 0;
 		ui.deployStationsLabel.textContent = `Deploy stations (${stationPlan.provision.length})`;
 
@@ -494,7 +500,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	};
 
 	void browserWitRuntimeAvailable(`${base}examples/runtime`).then((ok) => {
-		witRuntimeReady = ok;
+		witRuntimeReady ??= ok;
 		render();
 	});
 
@@ -525,6 +531,7 @@ export async function bootExamplesConsole(): Promise<void> {
 		stageHostId = host.stationId;
 		render();
 	});
+	ui.stationSelect.addEventListener("change", render);
 	ui.removeStation.addEventListener("click", () => {
 		if (busy) return;
 		const id = ui.stationSelect.value;
@@ -559,6 +566,9 @@ export async function bootExamplesConsole(): Promise<void> {
 	ui.deployStations.addEventListener("click", async () => {
 		if (busy) return;
 		busy = true;
+		clearLive();
+		resetHostFrames(ui);
+		ui.terminal.replaceChildren();
 		ui.deployState.textContent = "deploying-stations";
 		setStageView("logs");
 		render();
@@ -582,7 +592,10 @@ export async function bootExamplesConsole(): Promise<void> {
 			const failedTargetIds: string[] = [];
 			for (const { target } of stationPlan.provision) {
 				const pack = packFor(target.id);
-				const stationId = `${registry.homeStationId}:${target.id}`;
+				const stationId =
+					target.id === "browser-wasm"
+						? `${registry.homeStationId}:${target.id}`
+						: `${registry.homeStationId}:${target.id}:${crypto.randomUUID()}`;
 				await writeTerminal(
 					ui.terminal,
 					"system",
@@ -642,11 +655,6 @@ export async function bootExamplesConsole(): Promise<void> {
 							"system",
 							`→ stationUrl ${endpointUrl}`,
 						);
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-						);
 					} else if (target.id === "lakebed") {
 						const provisioned = await provisionLakebedStationViaBroker({
 							stationId,
@@ -665,11 +673,6 @@ export async function bootExamplesConsole(): Promise<void> {
 							ui.terminal,
 							"system",
 							`→ stationUrl ${endpointUrl}`,
-						);
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
 						);
 					} else if (!pack.canHostNow) {
 						await writeTerminal(
@@ -698,11 +701,6 @@ export async function bootExamplesConsole(): Promise<void> {
 							"system",
 							`→ stationUrl ${endpointUrl}`,
 						);
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
-						);
 					} else if (isAnonSameOriginProvider(target.id)) {
 						const provisioned = await provisionAnonStationViaSameOrigin({
 							providerId: target.id,
@@ -722,11 +720,6 @@ export async function bootExamplesConsole(): Promise<void> {
 							ui.terminal,
 							"system",
 							`→ stationUrl ${endpointUrl}`,
-						);
-						await writeTerminal(
-							ui.terminal,
-							"system",
-							`→ claimUrl ${claimUrl} (expires ${expiresAt})`,
 						);
 					} else {
 						throw new Error(`No provisioning path for ${target.id}`);
@@ -783,7 +776,24 @@ export async function bootExamplesConsole(): Promise<void> {
 	});
 
 	ui.deployApps.addEventListener("click", async () => {
-		if (busy || registry.stations.length === 0 || !appSelectedId) return;
+		if (busy || ui.deployApps.disabled) return;
+		const deployment = selectedDeployment();
+		if (deployment?.terms.status !== "active") {
+			render();
+			return;
+		}
+		const { example, plan, stations, terms } = deployment;
+		const assertCurrent = () => {
+			if (
+				appSelectedId !== example.id ||
+				stations !== registry.stations ||
+				(terms.expiresAt !== null && terms.expiresAt <= Date.now())
+			) {
+				throw new Error(
+					"Station terms changed. Review the current deployment before trying again.",
+				);
+			}
+		};
 		busy = true;
 		clearLive();
 		resetHostFrames(ui);
@@ -793,12 +803,10 @@ export async function bootExamplesConsole(): Promise<void> {
 		render();
 		const opened: LiveHost[] = [];
 		try {
-			const example = catalog.find((entry) => entry.id === appSelectedId);
-			if (!example) throw new Error("Selected app missing from catalog");
 			if (!(await browserWitRuntimeAvailable(`${base}examples/runtime`))) {
 				throw new Error(SHIP_RUNTIME_MISSING_LINE);
 			}
-			const plan = resolveExampleStationPlan(example, registry.stations);
+			assertCurrent();
 			await writeTerminal(
 				ui.terminal,
 				"command",
@@ -817,9 +825,12 @@ export async function bootExamplesConsole(): Promise<void> {
 				plan.provision,
 				plan.policy.maxConcurrent,
 				async ({ target, role }) => {
-					const station = registry.stations.find(
+					assertCurrent();
+					const station = stations.find(
 						(entry) =>
-							entry.targetId === target.id && entry.yardId === target.yardId,
+							entry.targetId === target.id &&
+							entry.yardId === target.yardId &&
+							entry.providerId === target.providerId,
 					);
 					if (!station) {
 						throw new Error(`Selected station missing for target ${target.id}`);
@@ -831,12 +842,9 @@ export async function bootExamplesConsole(): Promise<void> {
 						`── ${example.title} · ${pack.label} (${role}) ──`,
 					);
 					const hostStationId = `${station.id}:${example.id}`;
-					let runtime: StationHostRuntime;
-					const hostClaimUrl: string | undefined = station.claimUrl;
 					const frame = createHostFrame(`${example.title} on ${pack.label}`, [
 						...HOST_SANDBOX_TOKENS,
 					]);
-					ui.junctionNote.before(frame);
 
 					await writeTerminal(
 						ui.terminal,
@@ -848,7 +856,7 @@ export async function bootExamplesConsole(): Promise<void> {
 						"system",
 						`→ component-local bindings: ${example.needs.join(", ")} · derived guest from Bindle web entrypoint`,
 					);
-					runtime = await createBrowserWitStationHost({
+					const runtime = await createBrowserWitStationHost({
 						assetBaseUrl: `${base}examples/runtime`,
 						exampleId: example.id,
 						title: example.title,
@@ -857,19 +865,6 @@ export async function bootExamplesConsole(): Promise<void> {
 						targetLabel: `${pack.label} · ${pack.environment}`,
 						runtime: example.runtime,
 					});
-					try {
-						await waitForStation(frame, hostStationId, runtime.url);
-					} catch (error) {
-						frame.remove();
-						runtime.revoke();
-						throw error;
-					}
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
-					);
-
 					const host: LiveHost = {
 						station,
 						role,
@@ -879,16 +874,24 @@ export async function bootExamplesConsole(): Promise<void> {
 						runtime,
 						frame,
 					};
-					return hostClaimUrl ? { ...host, claimUrl: hostClaimUrl } : host;
+					opened.push(host);
+					ui.junctionNote.before(frame);
+					await waitForStation(frame, hostStationId, runtime.url);
+					await writeTerminal(
+						ui.terminal,
+						"success",
+						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
+					);
+					return host;
 				},
 			);
-			opened.push(...provisioned);
-			live = opened;
+			assertCurrent();
+			live = provisioned;
 			stageHostId = live[0]?.stationId ?? null;
 			await writeTerminal(
 				ui.terminal,
 				"success",
-				`✓ ${live.length} host(s) live · Preview ↔ Logs · claim URLs above when issued`,
+				`✓ ${live.length} host(s) live · Preview ↔ Logs`,
 			);
 			ui.deployState.textContent = "live";
 			if (live[0]) setStageView("preview");
@@ -1421,11 +1424,9 @@ function renderAppSelect(
 
 function renderAppsPolicy(
 	container: HTMLElement,
-	catalog: readonly ExampleCatalogEntry[],
-	selected: ReadonlySet<string>,
-	stations: readonly DeployedStation[],
+	app: ExampleCatalogEntry | undefined,
+	slots: number,
 ) {
-	const app = catalog.find((example) => selected.has(example.id));
 	if (!app) {
 		container.replaceChildren();
 		const term = document.createElement("dt");
@@ -1435,7 +1436,6 @@ function renderAppsPolicy(
 		container.append(term, description);
 		return;
 	}
-	const slots = resolveExampleStationPlan(app, stations).provision.length;
 	const fields: Array<[string, string]> = [
 		["app", app.title],
 		["deploy", app.deployKind],
@@ -1452,52 +1452,18 @@ function renderAppsPolicy(
 	);
 }
 
-/**
- * Disclose the claim terms before the deploy button, not after.
- *
- * The terms come from the shipped recipes (`recipe-terms.json`, generated from
- * `@hobo/recipes`), matched to the app by the primitives it declares. When no
- * shipped recipe covers the app the panel says so rather than showing the
- * terms of a recipe that would deploy something else.
- */
 function renderClaimTerms(
-	ui: {
-		termsFold: HTMLElement;
-		termsSummary: HTMLElement;
-		termsLead: HTMLElement;
-		terms: HTMLElement;
-	},
-	catalog: readonly ExampleCatalogEntry[],
-	appId: string | null,
+	ui: Pick<
+		ReturnType<typeof requiredElements>,
+		"termsFold" | "termsSummary" | "termsLead" | "terms"
+	>,
+	terms: ReturnType<typeof termsForDeployment> | undefined,
 ): void {
-	const example = appId
-		? catalog.find((entry) => entry.id === appId)
-		: undefined;
-	if (!example) {
-		ui.termsFold.hidden = true;
-		ui.terms.replaceChildren();
-		ui.termsSummary.textContent = "";
-		ui.termsLead.textContent = "";
-		return;
-	}
-
-	const [best] = recipesForExample(example);
-	ui.termsFold.hidden = false;
-	if (!best) {
-		ui.termsSummary.textContent = "— no shipped recipe covers this app yet";
-		ui.termsLead.textContent = `This app needs ${primitivesForExample(
-			example,
-		).join(
-			", ",
-		)}. No recipe in the catalog places all of them, so there are no claim terms to show.`;
-		ui.terms.replaceChildren();
-		return;
-	}
-
-	ui.termsSummary.textContent = `— ${summarizeTerms(best)}`;
-	ui.termsLead.textContent = `${best.displayName}: ${best.description}`;
+	ui.termsFold.hidden = !terms;
+	ui.termsSummary.textContent = terms ? `— ${terms.summary}` : "";
+	ui.termsLead.textContent = terms?.lead ?? "";
 	ui.terms.replaceChildren(
-		...termsRows(best).flatMap(([label, value]) => {
+		...(terms?.rows ?? []).flatMap(([label, value]) => {
 			const term = document.createElement("dt");
 			term.textContent = label;
 			const description = document.createElement("dd");
@@ -1600,39 +1566,99 @@ function createHostFrame(
 	return frame;
 }
 
-function waitForStation(
-	frame: HTMLIFrameElement,
-	stationId: string,
-	url: string,
-): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const timeout = window.setTimeout(
-			() => done(new Error(`station bootstrap timed out: ${stationId}`)),
-			20_000,
-		);
-		const receive = (event: MessageEvent) => {
-			if (
-				event.source !== frame.contentWindow ||
-				event.data?.source !== "hobo-browser-station" ||
-				event.data?.stationId !== stationId
-			) {
-				return;
-			}
-			done(
-				event.data.status === "ready"
-					? undefined
-					: new Error(event.data.message ?? `station failed: ${stationId}`),
-			);
-		};
-		function done(error?: Error) {
-			window.clearTimeout(timeout);
-			window.removeEventListener("message", receive);
-			if (error) reject(error);
-			else resolve();
+export function canRunBrowserTrial(example: ExampleCatalogEntry): boolean {
+	if (
+		example.deployKind !== "browser-wit" ||
+		!(
+			(example.id === "hello-world" && example.ui === "hello") ||
+			(example.id === "todo-api" && example.ui === "todos")
+		)
+	)
+		return false;
+	const pool = resolveStationDeployPlan(
+		example.topology.yards,
+		new Set(IN_PAGE_STATION_TARGETS),
+		"local-only",
+	);
+	return (
+		resolveDeployPlan(
+			pool.provision.map(({ target }) => target),
+			mergeBudgetPolicy(example.appPolicy, example.deploymentPolicy),
+			[...deployableYardIds(example)],
+		).provision.length === 1
+	);
+}
+
+export function connectBrowserTrials(root: HTMLElement) {
+	const base = normalizeBase(root.dataset.base);
+	const expectedSourceDigest = root.dataset.sourceDigest;
+	if (!expectedSourceDigest) return;
+	for (const card of root.querySelectorAll<HTMLElement>("[data-trial]")) {
+		const button = card.querySelector("button");
+		const label = button?.querySelector("span");
+		const frame = card.querySelector("iframe");
+		const status = card.querySelector<HTMLElement>('[role="status"]');
+		if (!button || !label || !frame || !status) continue;
+		if (!globalThis.WebAssembly || !globalThis.crypto?.randomUUID) {
+			status.textContent =
+				"Use a browser with WebAssembly on a secure connection.";
+			continue;
 		}
-		window.addEventListener("message", receive);
-		frame.src = url;
-	});
+		button.disabled = false;
+		button.addEventListener("click", async () => {
+			if (button.ariaDisabled === "true") return;
+			button.ariaDisabled = "true";
+			const resetting = !frame.hidden;
+			frame.hidden = true;
+			frame.removeAttribute("src");
+			status.textContent = resetting ? "Resetting…" : "Starting in this tab…";
+			try {
+				const response = await fetch(`${base}examples/index.json`, {
+					redirect: "error",
+					signal: AbortSignal.timeout(30000),
+				});
+				if (!response.ok) throw new Error("Examples catalog unavailable");
+				const catalog = parseExamplesCatalog(await response.json());
+				const [example, duplicate] = catalog.filter(
+					(item) => item.id === card.dataset.trial,
+				);
+				if (!example || duplicate || !canRunBrowserTrial(example)) {
+					label.textContent = "Try again";
+					status.textContent = "This app is unavailable in the browser.";
+					return;
+				}
+				const stationId = `station:browser:${crypto.randomUUID()}:${example.id}`;
+				const runtime = await createBrowserWitStationHost({
+					expectedSourceDigest,
+					assetBaseUrl: `${base}examples/runtime`,
+					exampleId: example.id,
+					title: example.title,
+					ui: example.ui,
+					stationId,
+					targetLabel: "This browser",
+					runtime: example.runtime,
+				});
+				try {
+					await waitForStation(frame, stationId, runtime.url);
+				} finally {
+					runtime.revoke();
+				}
+				frame.hidden = false;
+				label.textContent =
+					example.ui === "todos" ? "Reset list" : "Reset greeting";
+				status.textContent = resetting
+					? "Reset complete."
+					: "Running in this tab.";
+			} catch {
+				frame.removeAttribute("src");
+				label.textContent = "Try again";
+				status.textContent =
+					"The app couldn’t start. Check your connection and try again.";
+			} finally {
+				button.ariaDisabled = "false";
+			}
+		});
+	}
 }
 
 function resetHostFrames(ui: ReturnType<typeof requiredElements>) {
@@ -1743,6 +1769,36 @@ function line(kind: string, text: string) {
 	return item;
 }
 
+function bindStationClaim(
+	link: HTMLAnchorElement,
+	selected: () => DeployedStation | undefined,
+) {
+	const current = () => {
+		const station = selected();
+		if (!station) return null;
+		const claim = stationClaim(station, Date.now());
+		if (!claim || claim === "expired" || claim === "unavailable") return null;
+		return { ...claim, provider: station.providerId };
+	};
+	const paint = () => {
+		const claim = current();
+		link.hidden = !claim;
+		if (claim) link.href = claim.url;
+		else link.removeAttribute("href");
+		link.textContent = claim
+			? `Claim ${claim.provider} before ${new Date(claim.expiresAt).toUTCString()}`
+			: "";
+		return claim?.expiresAt ?? null;
+	};
+	link.addEventListener("click", (event) => {
+		if (current()?.url !== link.getAttribute("href")) {
+			event.preventDefault();
+			paint();
+		}
+	});
+	return paint;
+}
+
 function externalLinkSlot(slot: HTMLElement): HTMLAnchorElement;
 function externalLinkSlot(slot: HTMLElement | null): HTMLAnchorElement | null;
 function externalLinkSlot(slot: HTMLElement | null): HTMLAnchorElement | null {
@@ -1782,6 +1838,8 @@ function requiredElements(root: HTMLElement) {
 		shipSource: get<HTMLElement>("[data-ship-source]"),
 		claimCodes: get<HTMLElement>("[data-claim-codes]"),
 		claimUrl: externalLinkSlot(get<HTMLElement>("[data-claim-url]")),
+		poolClaimNote: get<HTMLElement>("[data-pool-claim-note]"),
+		poolClaimUrl: externalLinkSlot(get<HTMLElement>("[data-pool-claim-url]")),
 		claimMissing: get<HTMLElement>("[data-claim-missing]"),
 		stationId: get<HTMLElement>("[data-station-id]"),
 		yardSelect: get<HTMLSelectElement>("[data-yard-select]"),
