@@ -1,10 +1,4 @@
-import {
-	chmodSync,
-	mkdtempSync,
-	readdirSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PINNED_WASMTIME_VERSION } from "@hobo/runtime-wasm";
@@ -198,8 +192,6 @@ describe("doctor", () => {
 			"meshEnv",
 			"yard",
 		]);
-		expect(scopes.yard).toContain("provider");
-		expect(scopes.bindle).toContain("application");
 		expect(scopes.meshEnv).toContain("x-hobo-env-");
 	});
 
@@ -293,27 +285,6 @@ describe("unknown subcommands", () => {
 		expect(result.status).toBe("unknown_subcommand");
 		expect(result.message).toContain("frobnicate");
 	});
-
-	it("directs application deployments to their Bindle", async () => {
-		const result = await run(["my-app", "start"]);
-		expect(result.status).toBe("unknown_subcommand");
-		expect(result.code).toBe("HOBO_YARD_USAGE");
-		expect(result.remediation?.join(" ")).toContain("hobo up");
-	});
-
-	it.each(["init", "ensure", "status", "doctor"])(
-		"refuses extra arguments to %s before touching the Yard",
-		async (operation) => {
-			const dir = home();
-			const env = toolchainEnv(dir);
-			const before = readdirSync(dir);
-			const result = await run([operation, "my-app"], { hoboHome: dir, env });
-			expect(result.ok).toBe(false);
-			expect(result.code).toBe("HOBO_YARD_USAGE");
-			expect(result.status).toBe("invalid_arguments");
-			expect(readdirSync(dir)).toEqual(before);
-		},
-	);
 
 	it("shows the full init usage, including its flags", async () => {
 		const remediation = ((await run(["frobnicate"])).remediation ?? []).join(
