@@ -866,3 +866,82 @@ for (const [folder, ext] of [
 console.log(
 	"View evolution receives the stored source sequence before any snapshot publication",
 );
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const store = one(
+		source("InMemory"),
+		ts.isPropertyAssignment,
+		(n) => n.name.getText() === "view" && n.getText().includes("keys.clear()"),
+	);
+	const reset = one(store, ts.isIfStatement, (n) =>
+		n.thenStatement.getText().includes("keys.clear()"),
+	);
+	strictEqual(
+		compact(reset.thenStatement),
+		"{keys.clear();stash.generation=kit.generation;}",
+	);
+	const get = variable(store, "get");
+	ok(reset.end < get.pos);
+	strictEqual(compact(variable(get, "found")), "keys.get(key)");
+	strictEqual(
+		compact(
+			one(
+				get,
+				ts.isCallExpression,
+				(n) =>
+					n.expression.getText() === "SubscriptionRef.make" &&
+					n.arguments[0]?.getText() === "emptySnapshot",
+			),
+		),
+		"SubscriptionRef.make(emptySnapshot)",
+	);
+	strictEqual(
+		compact(variable(source("Platform"), "emptySnapshot")),
+		"{state:null,version:0,checkpoints:{},seq:0,}",
+	);
+	const readGate = variable(source("Model"), "readAtLeast");
+	strictEqual(compact(variable(readGate, "read")), "store.read(id)");
+	strictEqual(compact(variable(readGate, "atLeast")), "options?.atLeast");
+	const bypass = one(readGate, ts.isIfStatement, () => true);
+	strictEqual(compact(bypass), "if(!atLeast)returnread;");
+	const poll = variable(readGate, "poll");
+	const result = one(poll, ts.isConditionalExpression, () => true);
+	strictEqual(compact(result.whenTrue), "Effect.succeed(snapshot)");
+	strictEqual(
+		compact(result.whenFalse).replace("asconst", ""),
+		'Effect.fail("stale")',
+	);
+	strictEqual(compact(invoke(readGate, "wait")), "wait(poll)");
+	const emit = translator(
+		new Map([
+			["stash.generation", "stored"],
+			["kit.generation", "deployed"],
+			["snapshot.checkpoints[atLeast.stream] ?? 0", "position"],
+			["atLeast.version", "version"],
+		]),
+	);
+	const proof = read("ViewRead.smt2")
+		.replace("@reset", emit(reset.expression))
+		.replace("@satisfied", emit(result.condition));
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(< stored deployed)", "false"],
+		["(>= position version)", "(> position version)"],
+		["(>= position version)", "true"],
+		["(= stream requested) checkpoint", "true checkpoint"],
+		["(not pinned) satisfied", "true satisfied"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Generation reset and atLeast polling bind successful reads to the requested stream prefix",
+);
