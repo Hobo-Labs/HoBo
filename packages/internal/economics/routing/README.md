@@ -319,3 +319,11 @@ The entry point check follows every emitted import and re-export. It
 compares the reachable files with the parser inputs and the modules
 read by the verification commands. The calculator dependency must resolve
 to the same workspace package that supplies the pricing proofs.
+
+HopAppend.smt2 checks every position in an extended path against an
+array update at the old length. A legal extension visits a new vertex,
+so it cannot reuse an earlier edge and there is room for one more hop
+within the resource count. The emitted operation constructs an array
+without passing one function argument per hop. The proof also checks
+the work counter through the first failing increment at the safe
+integer limit.
