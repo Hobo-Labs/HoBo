@@ -48,6 +48,7 @@ const registered = new Set([
 	"CommercialOrder",
 	"CommercialWinner",
 	"VisitCertificate",
+	"PendingForest",
 	"TailThreshold",
 	"MeterWitness",
 	"MeterCertificate",

@@ -141,3 +141,26 @@ for (const [from, to] of [
 	["(+ leaves (- width 1))", "leaves"],
 ] as const)
 	check(`${failure.split("(pop)")[0]}(pop)`.replace(from, to), "sat\nsat");
+const pendingProof = readFileSync(
+	new URL("PendingForest.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@open", traversal("open"))
+	.replace("@done", traversal("done"));
+check(pendingProof, "unsat\nsat\nsat");
+for (const [from, to] of [
+	["(tree 1)", "(tree 0)"],
+	["(< latest 0)", "(<= latest 0)"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+	["(+ pending r)", "pending"],
+	["(+ unseen (- right r))", "unseen"],
+	["(+ left before)", "before"],
+	["(+ latest 1)", "(+ latest 2)"],
+] as const)
+	check(
+		pendingProof.split("(query uneven)")[0]?.replace(from, to) ?? "",
+		"sat",
+	);
+console.log(
+	"Every finite configuration tree decomposes into visited leaves, one current leaf and the pending sibling subtrees",
+);

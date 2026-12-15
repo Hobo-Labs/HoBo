@@ -62,6 +62,8 @@ ValidatorErrors.smt2 proves by induction that a failed child contributes exactly
 
 Numeric validator proofs translate error snapshots and success flags in their branch scope. Every accepted field must assign the enclosing record result. The verifier rejects stale flags, escaped snapshots and missing result assignments before solving range equivalence.
 
+PendingForest.smt2 derives the visit certificate premises for every finite irregular choice tree. Each pending sibling contributes at least one leaf. The compiled tests for a remaining sibling and termination agree with the number of leaves after the current visit. Seven mutations expose lost siblings, wrong ranks and premature completion.
+
 ## Commercial references
 
 | Published terms | Representation |
