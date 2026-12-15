@@ -270,6 +270,7 @@ for (const [term, mutation] of [
 	["(= recoveryOk 1)", "true"],
 	["(= selected chosen)", "true"],
 	["(div amount factor)", "amount"],
+	["(distinct (mod digits 10) 0)", "true"],
 	["(<= priorRisk priorMass)", "true"],
 ] as const)
 	strictEqual(run(plan.replace(term, mutation)).split("\n")[1], "sat", term);
