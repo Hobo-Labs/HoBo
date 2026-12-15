@@ -206,3 +206,26 @@ The package typecheck and `test/cutover.test.ts` exercise a SQLite and attachmen
 Supply a scanner for credentials and identifying data across the complete cleartext, an independent AES-256 key from the owner store and the registry's JWT signing implementation. The bundle contains an encrypted manifest, dependency map, manual steps, programs and data. Its separate signature covers the encrypted digest with an application-specific audience and no grants. Store the approved profile, issuer and trusted public keys independently. Keep key material outside the bundle. Renew the export before signature expiry.
 
 On a clean host call `recoverApplication` with the retained profile, evidence, current time, trusted keys and a private destination parent. Reauthorize the key and each named binding. Start the pinned artifacts in an isolated owner-approved runtime and check HTTP, worker completion and stored records in the probe. A successful call returns the target directory, version, manifest and elapsed milliseconds. Keep the original app online until a separate traffic decision. The package typecheck and `test/portable.test.ts` exercise this profile using disposable HTTP, SQLite and attachment reads, canary scanning, rejected credentials and corruption. This operation transfers neither controller ownership nor external permissions.
+
+## Serialize recovery and restart safely
+
+Provide `lease: withSqliteLease` from `@hobo/data-sqlite` on the trusted controller installer and the backup scheduler access object. Configure the filesystem SQLite provider first. The lease port must grant one callback at a time, including across processes, and hold the lock until its promise settles. Use one controller directory per installation and one canonical private vault per application. All callers must agree on these paths. Keep the lease files on local storage with working SQLite locks. Never remove or replace an open lease file. Do not run older clients concurrently.
+
+A controller update and its reversal share a dedicated lease. After an interrupted process, reacquire it, inspect the durable steps and observe the installed version and schema. A completed switch can be acknowledged without applying it twice. Keep the original operation IDs until reconciliation. If the migration outcome is unknown, verify a compatible restore in isolation before reconnecting. Releasing a local lease cannot cancel a remote operation that outlives its caller. The installer must reconcile such requests by operation ID.
+
+All ticks for one application use the same vault lease. Reserve `.pending` objects in the vault and `.scheduled-*` verification directories in scratch for the scheduler. A due snapshot remains private until successful readback and an application probe. A same-directory rename publishes the verified object and the parent directory is flushed before retention. Restart with the same vault, scratch and key reference to discard interrupted work. The previous verified point stays available. Manual recovery directories are independent. The package typecheck, contention checks in the controller and snapshot tests and `test/restart.test.ts` exercise competing calls and abrupt subprocess exits.
+
+Use absolute canonical recovery directories below the filesystem root. A
+symlinked parent, a trailing separator, an alias or a shared scratch and
+vault directory is refused. Reserve the paths for the current owner.
+
+Opening an encrypted backup takes the same per-application lease as a
+scheduled retention pass. If another operation holds the lease, retry after
+it completes. Once the archive is authenticated and copied into memory, a
+restore releases the lease before materializing files. A failed clock read
+or a backwards jump after verification removes the unclaimed plaintext
+target. A successful restore leaves the verified target with its caller.
+
+Run `pnpm exec vitest run test/retention-boundary.test.ts` in this package
+to check key resolution under contention, cleanup during clock failures,
+and path isolation.

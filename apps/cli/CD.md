@@ -82,6 +82,17 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 | npm | `hobo.cd/npm.registry` (`npmjs`, `github-packages`, `https://` origin), `hobo.cd/npm.auth` (`token`, `oidc-trusted-publishing`, or `anonymous` for an observe-only Camp that resolves no credential), `hobo.cd/npm.provenance: required`, optional `hobo.cd/npm.dist-tag` | `PACKAGE` artifacts named `<package>@<version>`, optional `<name>.sigstore` bundle, label `hobo.cd/npm.dist-tag` |
 | oci-registry | `hobo.cd/oci.registry` (host), `hobo.cd/oci.auth-realm`, `hobo.cd/oci.username` (non-secret), optional `hobo.cd/oci.tags` | `OCI_IMAGE` artifacts with a `<host>/<repo>@<digest>` coordinate on that host (already there, or every blob in the artifact store: the realizer pushes them on a byte transport), label `hobo.cd/oci.tags`, optional `hobo.cd/oci.mount-from` (a repository on that host to cross-mount blobs from) |
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
+| netlify | `hobo.cd/netlify.account-id`, `hobo.cd/netlify.account-slug`, `hobo.cd/netlify.site-id` | one STATIC_ASSETS tree, candidate Camps only |
+
+Netlify creates a draft preview for an existing site. It accepts the same
+digest-pinned static tree as GitHub Pages with up to 256 UTF-8 files and
+one MiB total. The conductor checks the index and file hashes before sending
+credentials or creating a deployment. It reads the files from the preview
+without credentials and checks the content before reporting convergence.
+The owning account, site and credential locator belong to the Camp. The
+provider journal records the mutation against the active writer fence.
+Reapplying the same Freight adopts its matching preview. This adapter never
+switches the site's production alias.
 
 GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/release/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
 
@@ -127,6 +138,26 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
+
+An embedded CD host can supply named verification suites, runbooks and
+notification channels through the `deliveryHooks` option of `openCdRuntime`.
+The host controls the executors. A delivery module can reference them by name.
+The runner-host readiness suite still uses the agent's reports. An unknown
+suite without a configured runner fails verification.
+
+### Choosing and approving a release
+
+Use `promote origin` to select the eligible version for a named source. The
+pipeline owns the target Camps and rollout strategy. On a node with automatic
+promotion, a successful manual choice of a different version pins its origin.
+The `holds` list in `pipeline graph` identifies the slot, digest and start time.
+Promote the current automatic candidate successfully to resume that slot.
+Supply a fresh idempotency key to request a new promotion of a previously
+requested digest.
+
+A pending promotion is decided by its promotion ID. Rejecting it requires a
+reason. Quote a reason that contains spaces. A time-limited `freight approve`
+exception only covers lineage for the named Camp. It cannot approve a proposal.
 
 After a restart, any `hobo cd` subcommand given `--relay` and the relay's https
 origin (or HoBo MCP's `relay_login`) signs in to the owner's already configured CI relay with one
@@ -176,6 +207,9 @@ hobo deploy rollback --camp hobo-ci-relay/hobo-ci-relay/production --reason slo-
 hobo deploy reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/deploy/yard.ts
 hobo deploy preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo deploy preview list
+hobo deploy promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
+hobo deploy promote approve promo_example
+hobo deploy promote reject promo_example failed-smoke-check
 hobo deploy verify show verification-1
 hobo deploy metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
@@ -589,3 +623,149 @@ Remaining gaps and limits:
   exist; the remediation names the list command.
 - Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.
+
+## Recording built applications
+
+Use `hobo deploy freight record --file dist/application.json` from a trusted
+build directory. The input lists the finished files to retain. Keep credentials,
+signing material and unrelated files outside the output. For example, a static
+site with two files uses this manifest.
+
+```json
+{
+  "schemaVersion": "hobo.application/v1",
+  "bindle": "shop",
+  "version": "1.0.0",
+  "kind": "static",
+  "platform": "portable",
+  "arch": "universal",
+  "entry": "index.html",
+  "files": ["index.html", "assets/store.js"]
+}
+```
+
+Paths are relative to the manifest. Use at most 254 regular, unlinked files
+totalling 256 MiB, subject to the artifact store's own limits. Do not modify
+the build during recording. Case collisions, traversal, hidden paths and
+reserved Windows names fail validation. The release includes the canonical
+Bindle declaration, a sorted application index and each file as a separate
+SHA-256 artifact. A changed version, entry, platform or file changes Freight
+identity. The existing manifest ingestion policy applies.
+
+Use `service` for an interpreted bundle, `native` for an executable,
+`static` for a tree with index.html, or one file for `worker`, `lambda` (ZIP),
+`oci`, `desktop`, `ios` (IPA) or `android` (AAB). Platforms are `linux`,
+`darwin`, `win32`, `ios`, `android` and `portable`. Architectures are `x64`,
+`arm64` and `universal`. Recording a package does not start a process,
+verify a publisher signature or submit an app to a store.
+
+## Installing an approved application
+
+Declare the destination in a topology file passed with `--yard`. The provider
+offers one application resource. For example, use the following JSON.
+
+```json
+{"camps":[{"campId":"east/shop","yardId":"east","provider":"hobo-application","envType":"staging"}]}
+```
+
+On the operator's host set `HOBO_CD_APPLICATION_TARGETS` to the absolute path
+of an operator-owned file outside both the release and the build checkout.
+Give the deployment identity exclusive write access to a dedicated, existing
+installation directory. Keep the service identity read-only. Replace the
+example digest below with the recorded Freight ID. Allow the previous digest
+too if the Camp may roll back.
+
+```json
+[{"tenant":"local","camp":"east/shop","bindle":"shop","allowed":["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"delivery":{"type":"machine","root":"/srv/shop"}}]
+```
+
+Use the normal deploy promote and reconcile commands with that Camp and
+topology. Check the observation status. A blocked observation can accompany
+a successful reconciliation command. The operator file is read on every
+pass. An enrolled agent also needs the same declared Camp and access to the
+Station's Freight ledger and artifact store. The delivery feed alone does
+not transfer the application files.
+
+A static site or native executable is installed into a directory named for
+its Freight digest. The host reads `active.json` in the installation root
+and uses `active.entry` and `active.freight`. File installation verifies the
+retained bytes. A web server or launcher must consume the pointer.
+Old versions remain on disk for rollback. Plan disk space accordingly.
+
+To run a service or native executable, add
+`"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
+first that reads this pointer on start and reports its loaded Freight ID
+in the `X-HoBo-Freight` header on a loopback GET to `/healthz` with status 200.
+The host restarts that service through the Linux user systemd manager,
+the macOS GUI launchd domain or Windows PowerShell service control.
+A readiness failure restores the previous pointer and requests its restart.
+An interrupted switch is recovered at the next managed pass. The application
+cannot supply service commands, credentials or destination paths.
+
+## Hosted application candidates
+
+A `hobo-application` Camp with `envType` set to `candidate` can use the following
+delivery bindings instead of a machine. Give each binding a `name` and an
+owner credential locator in `credentialRef`. The agent reads it through the
+owner resolver for this Camp. Use an account reserved for candidates.
+The target must explicitly allow the Freight ID. Use the same deployment
+and observation commands as for a machine.
+
+| delivery.type | Additional delivery fields | Application input and result |
+| --- | --- | --- |
+| vercel | teamId, projectId | Portable static files in an existing static project. Reads the preview back. |
+| netlify | accountId, accountSlug, siteId | Portable static files on an existing site. Creates a draft preview. |
+| cloudflare | accountId, compatibilityDate, workersDev | A single portable Worker module in a worker package. The Worker name includes the release digest prefix. Enabling workersDev exposes the candidate on its own URL. |
+| aws-lambda | region, executionRoleArn, memoryMb, timeoutSeconds, reservedConcurrency, architecture | An oci package containing one text file with the complete ECR image coordinate pinned by SHA-256. The role, account, architecture and region must match. The function name includes the release digest prefix. |
+
+Use universal architecture and portable platform for previews and Workers.
+The static providers check UTF-8 files, up to 1 MiB total, with provider
+restrictions on paths and build instructions. A Lambda binding accepts
+`arm64` or `x86_64` and needs a structured AWS credential with accessKeyId,
+secretAccessKey and optionally sessionToken. ZIP uploads are unsupported.
+Use only an approved role and spending limits. Functions and Workers may incur
+charges and remain allocated until explicitly retired. These operations do
+not switch production traffic. An observed ready state and matching content
+digest are both required.
+
+## Desktop updates and mobile test channels
+
+Use a separate candidate Camp for each destination. Bind an approved Freight
+digest to a single desktop installer, iOS IPA or Android App Bundle. Build
+and sign the binary for the intended platform in CI first. Keep credentials
+in the owner resolver. Only the reference belongs in the private binding.
+
+| delivery.type | Additional delivery fields | Effect |
+| --- | --- | --- |
+| desktop-feed | root, sequence, publicKeyPem, credentialRef | Publish the installer under its SHA-256 name and atomically publish a signed latest.json. |
+| desktop-update | root, stateRoot, sequence, publicKeyPem, packageId | On the enrolled destination, verify the mounted feed against retained Freight, install and check the OS package version. |
+| testflight | appId, build, internalGroup, uploadHosts, credentialRef | Upload an IPA, verify processing and associate the build with one internal TestFlight group. |
+| google-play | packageName, versionCode, track, credentialRef | Submit an AAB to the internal track and look for generated APKs. |
+
+Use a dedicated existing absolute directory per application and platform.
+Expose only the installer files and index through the operator's file server.
+Pin the Ed25519 public key in SPKI PEM format. The publisher resolves an
+Ed25519 PKCS8 PEM signing key for the index. Increase the positive integer
+sequence for every change. On macOS, staple notarization before publishing a
+PKG or DMG. On Windows, provide the absolute Windows SDK signTool path for
+MSI or EXE verification. Linux feeds accept DEB, RPM and AppImage.
+
+For unattended installation, use a DEB, PKG or MSI and grant the enrolled
+host the corresponding installer permissions. Set packageId to the Debian
+package name, macOS receipt identifier or Windows uninstall key and match
+the exact installed version. Mount the feed read-only on the client. Keep
+stateRoot private, persistent and separate for each application. Resolve an
+ambiguous installation manually before approving a higher sequence. To
+restore older bytes, publish them again under a new sequence if the OS allows.
+
+Use short-lived App Store Connect and Android Publisher bearer credentials
+with access limited to the intended application. For iOS, specify the numeric
+appId, build string, internal group ID and exact Apple upload host names.
+Match the application version to CFBundleShortVersionString. For Android,
+use a numeric versionCode and set track to internal. Use a dedicated publisher
+identity because opening an edit can invalidate an existing draft. Reconcile
+again after processing. A committed internal edit and generated APKs do not
+prove installation on a device or ongoing track availability. Inspect any
+uncertain submission at the store before proceeding. Publish a corrected
+build with a new build number or version code for recovery. These targets
+do not publish to public app stores.
