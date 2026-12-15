@@ -219,11 +219,9 @@ laws supply action replay and tail mass conservation. These proofs assume
 the common decision clock and positive normalized probabilities accepted
 by the commercial validator.
 
-For nonempty JavaScript arrays the product of a basis-point rank and
-length is below the exact integer limit. The quotient is below 2^32,
-so correctly rounded binary64 division has error below one millionth and
-represents exact integer results exactly. The rank query allows that
-error and checks the selected index against the exact nearest-rank bounds.
+For each nonempty measurement series the percentile rank must be
+positive, lie within the array and satisfy both nearest-rank bounds.
+The rank proof checks these limits for every accepted basis-point value.
 
 ### State and search obligations
 
