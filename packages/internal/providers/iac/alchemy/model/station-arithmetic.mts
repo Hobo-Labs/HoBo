@@ -1,0 +1,261 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import ts from "typescript";
+import { matcher, parse, read, translator } from "./routing-syntax.mts";
+
+const { match, capture } = matcher();
+const source = parse(read("../dist/domain/stations/TrafficRoute.aggregate.js"));
+const expected = parse(`function decayFlipWindow(state, nowMs) {
+if(state.flipWindowStartMs !== null && $decay) {
+return {...state, swapsInWindow:ZERO_COUNT, flipWindowStartMs:null,};
+}
+return state;
+}
+function swapsAfterCompletion(state,completedAtMs) {
+ const decayed=decayFlipWindow(state,completedAtMs);
+ if(decayed.flipWindowStartMs===null || completedAtMs-decayed.flipWindowStartMs > decayed.policy.flipWindowMs) {
+ return {swapsInWindow:decodeNonNegativeCount(1),flipWindowStartMs:completedAtMs,};
+ }
+ return {swapsInWindow:decodeNonNegativeCount($increment),flipWindowStartMs:decayed.flipWindowStartMs,};
+}
+const handlers={
+ProposeBudgetMigration: (state, cmd) => {
+			switch (state._tag) {
+				case "Unregistered":
+					return new CutoverPreconditionRefused({
+						reason: "incumbent-not-registered",
+					});
+				case "ReconciliationRequired":
+					return new CutoverPreconditionRefused({
+						reason: "reconciliation-pending",
+					});
+				case "TtlLowering":
+				case "Ramping":
+					return new CutoverPreconditionRefused({
+						reason: "cutover-already-in-progress",
+					});
+				case "Steady":
+				case "RolledBack": {
+					const windowed = decayFlipWindow(
+						{
+							swapsInWindow: state.swapsInWindow,
+							flipWindowStartMs: state.flipWindowStartMs,
+							policy: state.policy,
+						},
+						cmd.nowMs);
+					if (sameTarget(state.incumbent, cmd.to)) {
+						return new CutoverPreconditionRefused({
+							reason: "target-matches-incumbent",
+						});
+					}
+					if (
+						!cmd.preconditionsMet ||
+						(cmd.expectedIncumbent &&
+							!sameTarget(state.incumbent, cmd.expectedIncumbent))
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
+					if (
+						state.lastCompletedAtMs !== null &&
+						$overflowCompleted
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
+					if (
+						state.lastCompletedAtMs !== null &&
+						$coolingCompleted
+					) {
+						return new CutoverCooldownActive({
+							nextAllowedAtMs: decodeEpochMs(
+								$deadlineCompleted),
+							nowMs: cmd.nowMs,
+						});
+					}
+					if (
+						state._tag === "RolledBack" &&
+						state.lastRollbackAtMs !== null &&
+						$overflowRollback
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
+					if (
+						state._tag === "RolledBack" &&
+						state.lastRollbackAtMs !== null &&
+						$coolingRollback
+					) {
+						return new CutoverCooldownActive({
+							nextAllowedAtMs: decodeEpochMs(
+								$deadlineRollback),
+							nowMs: cmd.nowMs,
+						});
+					}
+					if ($full) {
+						return new CutoverFlipLimitExceeded({
+							swapsInWindow: windowed.swapsInWindow,
+							maxSwapsPerWindow: state.policy.maxSwapsPerWindow,
+						});
+					}
+					return [
+						new BudgetMigrationProposed({
+							from: state.incumbent,
+							to: cmd.to,
+							reason: cmd.reason,
+							proposedAtMs: cmd.nowMs,
+							previousTtlSeconds: state.ttlSeconds,
+						}),
+					];
+				}
+			}
+		},
+
+BudgetMigrationProposed: (state, event) => {
+			if (state._tag !== "Steady" && state._tag !== "RolledBack") {
+				return state;
+			}
+			const windowed = decayFlipWindow(state, event.proposedAtMs);
+			return {
+				_tag: "TtlLowering",
+				incumbent: state.incumbent,
+				challenger: event.to,
+				policy: state.policy,
+				ttlSeconds: state.ttlSeconds,
+				registeredTtlSeconds: event.previousTtlSeconds,
+				swapsInWindow: windowed.swapsInWindow,
+				flipWindowStartMs: windowed.flipWindowStartMs,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+			};
+		},
+
+CompleteTrafficCutover: (state, cmd) => {
+			if (state._tag !== "Ramping") {
+				return new CutoverNotInProgress({ phase: state._tag });
+			}
+			if (state.targetWeightPercent !== 100) {
+				return new CutoverPreconditionRefused({
+					reason: "ramp-incomplete",
+				});
+			}
+			const nextWindow = swapsAfterCompletion(
+				{
+					swapsInWindow: state.swapsInWindow,
+					flipWindowStartMs: state.flipWindowStartMs,
+					policy: state.policy,
+				},
+				cmd.completedAtMs);
+			return [
+				new CutoverCompleted({
+					incumbent: state.challenger,
+					completedAtMs: cmd.completedAtMs,
+					swapsInWindow: nextWindow.swapsInWindow,
+				}),
+			];
+		},
+
+CutoverCompleted: (state, event) => {
+			if (state._tag !== "Ramping") {
+				return state;
+			}
+			const nextWindow = swapsAfterCompletion(
+				{
+					swapsInWindow: state.swapsInWindow,
+					flipWindowStartMs: state.flipWindowStartMs,
+					policy: state.policy,
+				},
+				event.completedAtMs);
+			return {
+				_tag: "Steady",
+				incumbent: event.incumbent,
+				policy: state.policy,
+				ttlSeconds: state.ttlSeconds,
+				swapsInWindow: nextWindow.swapsInWindow,
+				flipWindowStartMs: nextWindow.flipWindowStartMs,
+				lastCompletedAtMs: event.completedAtMs,
+			};
+		},
+};`);
+const patterns = new Map<string, ts.Node>();
+function declarations(node: ts.Node, pattern: boolean) {
+	if (
+		(ts.isFunctionDeclaration(node) && node.name) ||
+		ts.isPropertyAssignment(node)
+	) {
+		const key = node.name?.getText();
+		if (
+			key &&
+			[
+				"decayFlipWindow",
+				"swapsAfterCompletion",
+				"ProposeBudgetMigration",
+				"BudgetMigrationProposed",
+				"CompleteTrafficCutover",
+				"CutoverCompleted",
+			].includes(key)
+		) {
+			if (pattern) patterns.set(key, node);
+			else {
+				const rule = patterns.get(key);
+				ok(rule, key);
+				match(rule, node);
+				patterns.delete(key);
+			}
+		}
+	}
+	ts.forEachChild(node, (part) => declarations(part, pattern));
+}
+declarations(expected, true);
+strictEqual(patterns.size, 6);
+declarations(source, false);
+strictEqual(patterns.size, 0);
+const check = (script: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+		encoding: "utf8",
+		input: script,
+	}).trim();
+for (const [tag, ms] of [
+	["Completed", "cooldownMs"],
+	["Rollback", "rollbackCooldownMs"],
+] as const) {
+	const emit = translator(
+		new Map(
+			Object.entries({
+				[`state.last${tag}AtMs`]: "last",
+				[`state.policy.${ms}`]: "cooldown",
+				"cmd.nowMs": "now",
+				"9007199254740991": "cap",
+				nowMs: "t",
+				"state.flipWindowStartMs": "start",
+				"state.policy.flipWindowMs": "span",
+				"windowed.swapsInWindow": "reserved",
+				"state.policy.maxSwapsPerWindow": "limit",
+				"decayed.swapsInWindow": "effective",
+				"1": "1",
+			}),
+		),
+	);
+	const proof = read("StationArithmetic.smt2").replace(
+		/@(\w+)/g,
+		(_, key: string) => {
+			const node = capture.get(
+				`$${key}${["overflow", "cooling", "deadline"].includes(key) ? tag : ""}`,
+			);
+			ok(node, key);
+			return emit(node);
+		},
+	);
+	strictEqual(check(proof), "sat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> last (- cap cooldown))", "false"],
+		["(< now (+ last cooldown))", "(<= now (+ last cooldown))"],
+		["(ite (decay now) 0 count)", "count"],
+		["(>= reserved limit)", "(> reserved limit)"],
+		["(+ effective 1)", "(+ effective 2)"],
+		["(> (- t start) span)", "(>= (- t start) span)"],
+	] as const)
+		strictEqual(check(proof.replace(from, to)).split("\n")[1], "sat", from);
+}
