@@ -43,6 +43,7 @@ const registered = new Set([
 	"FundingMap",
 	"SettlementMap",
 	"CommercialOrder",
+	"CommercialWinner",
 	"History",
 	"Separable",
 	"Unicode",

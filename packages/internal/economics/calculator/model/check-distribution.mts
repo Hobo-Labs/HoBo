@@ -6,6 +6,7 @@ import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { chosenIteration, requiresEligibility } from "./scenario.mts";
+import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -910,3 +911,36 @@ for (const [from, to] of [
 	["(and readableAtEntry\n", "(and readableNow\n"],
 ] as const)
 	strictEqual(check(snapshot.replace(from, to)).split("\n")[1], "sat", from);
+const successor = read("Successor.smt2");
+const advanceScan = successor.slice(
+	successor.indexOf("(declare-const depth"),
+	successor.indexOf("(define-fun done"),
+);
+ok(advanceScan.includes("(define-fun latest"));
+const winner = [
+	order.slice(0, order.indexOf("(check-sat)")),
+	successor
+		.split("(check-sat)")[0]
+		?.replace("(set-logic QF_LIA)", "")
+		.replace("(< (+ index 1) width)", traversal("open")),
+	read("TreeRank.smt2").split("(check-sat)")[0],
+	advanceScan,
+	"(assert (= earlierPending (> pending 0)))",
+	read("CommercialWinner.smt2")
+		.replace("@replace", traversal("replace"))
+		.replace("@continue", traversal("continue"))
+		.replace("@done", traversal("done")),
+].join("\n");
+strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
+	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
+	["(ite replaceWinner position incumbent)", "position"],
+	["(< visits limit)", "(<= visits limit)"],
+	["(< latest 0)", "(<= latest 0)"],
+	["(ite anyFeasible 1 2)", "1"],
+	["(= earlierPending (> pending 0))", "true"],
+	["(= unvisitedBelow false)", "true"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+] as const)
+	strictEqual(check(winner.replace(from, to)).split("\n")[1], "sat", from);
