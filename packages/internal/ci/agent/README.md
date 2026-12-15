@@ -21,3 +21,11 @@ Use `assessReadiness` with the current queue observation, a complete diff from t
 `inspectWorkflow` accepts bounded workflow YAML and returns ranked advisory checks. It never expands aliases, evaluates expressions, retrieves references or executes steps. Inspect each reusable workflow separately at its pinned revision. These heuristics do not validate the full Actions grammar.
 
 Pass one workflow and job variant per call to `compareJobHistory`. Supply one observation per run attempt with routing and cost from trusted telemetry. Windows are half-open and timestamps and durations are in milliseconds. Cost is in millionths of a common currency. Matched runner, route, fallback and cache cohorts report nearest-rank percentiles. Successful attempts contribute runtime, all non-cancelled attempts contribute queue time and recorded costs. Comparisons are descriptive, with fewer than 20 successful runtime measurements per window flagged. No savings are inferred. The independent CI health workflow remains authoritative for its own signals.
+
+## Offline qualification
+
+From this package run `pnpm exec vitest run test/quality.test.ts test/review.test.ts test/readiness.test.ts test/workflows.test.ts test/resolver.test.ts test/agent.test.ts`. The v1 regression cases include seeded and clean changes, ignored repository instructions, workflow and cache anomalies, resolver conflicts and infrastructure failures. Exercise provider publication failures separately with the queue agent’s publication and improvement tests.
+
+The two scripted response paths and abstaining baseline verify threshold behavior. Their synthetic usage and timing values test aggregation only. For a live comparison reserve an independent set of clean changes and seeded defects, freeze the cohort and minimum sample policy before testing, and have reviewers blinded to provider adjudicate each case. Pass adjudications and actual role measurements to `qualifyEngineering`. Compare only represented role and provider pairs. Missing expected roles, categories or providers invalidate qualification. A within-thresholds result never authorizes publication.
+
+Stop on missing scope, lost queue protection, duplicate, stale or unauthorized writes. Disable publication, retain the operation journal and reconcile ambiguous outcomes before considering a restart.
