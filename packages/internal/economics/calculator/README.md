@@ -88,6 +88,8 @@ DecisionCache.smt2 checks a policy slot through first selection and replay. The 
 
 ReplayFlow.smt2 checks the compiled and replay exits at every decision, frame and scenario boundary. The two traversals stop on the same first failure, append outcomes in order and reach assessment together. Assessment can still classify a completed visit as infeasible. The checker also binds the replay imports, preparation and enclosing loops. DecisionMembership.smt2 proves that replay sees exactly the ordered eligible rules, so cached rule membership agrees with a fresh eligibility check.
 
+GroupAdmission.smt2 checks nested rule traversal across group boundaries, including mathematical totals beyond array length and safe integer limits. Both the calculator and certificate now check identifiers across groups before tariffs and windows without building a combined rule array. Successful allocation of the underlying collections remains a host requirement.
+
 ## Commercial references
 
 | Published terms | Representation |
