@@ -8,6 +8,13 @@ timestamp: 2026-06-30T00:00:00Z
 
 # Deploy And Release Handoff
 
+A Bindle is an application package. A Yard represents a cloud hosting
+provider. Local hosting is the only exception. Use `hobo up` to deploy a
+Bindle. Keep application names, configuration and service graphs in the
+application. Never add an application to `hobo yard`, provider selection,
+platform types or global flags. HoBo CD is optional. Include the
+Bindle, destination and HoBo deployment record in the evidence.
+
 Deploy only when the user asks for deployment or the task is explicitly release-oriented. Default repo validation must not require live downstream services.
 
 ## Deploy Rules
