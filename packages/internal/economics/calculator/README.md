@@ -237,6 +237,20 @@ These claims concern the stated transitions. They assume correct input
 classification, chronological clocks, sorted samples and faithful provider
 terms. The bounded compiled comparisons exercise concrete traces.
 
+### Traversal induction
+
+The configuration checker extracts the emitted cost comparison, sibling
+test, completion test, truncation length and next index. Successor.smt2
+checks the invariant after any prefix. The latest open depth is absent
+exactly when the sum of remaining sibling counts is zero. Advancing at
+that depth consumes one pending subtree and retains the earlier prefix.
+Newly visited levels start at zero and contribute their later siblings.
+This connects the traversal to the pending count in ConfigurationSearch.
+The proof requires a finite deterministic choice tree with positive safe
+widths and an evaluator that calls the chooser synchronously in order.
+The bigint wrapper orders feasible candidates by cost. Other callers of
+minimize must supply their own strict ordering.
+
 ### Executable proof boundary
 
 The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
