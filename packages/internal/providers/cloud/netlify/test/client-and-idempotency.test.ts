@@ -542,6 +542,15 @@ describe("completed Netlify releases", () => {
 		expect(await moved.client().stage(stage)).toEqual({ status: "conflict" });
 		expect(moved.uploads.size).toBe(0);
 	});
+	it("stops sending assets when the site changes owner during upload", async () => {
+		const site = siteFixture();
+		site.state.transferAfterUpload = true;
+		expect(site.missing.length).toBeGreaterThan(1);
+		expect(await site.client().stage(stage)).toEqual({ status: "conflict" });
+		expect(site.uploads.size).toBe(1);
+		expect(site.mutations()).toHaveLength(2);
+		expect(site.state.current).toBe("stable");
+	});
 	it("does not retransmit an uncertain publication while the alias still shows its predecessor", async () => {
 		const { client, state, mutations } = siteFixture();
 		state.drop = true;

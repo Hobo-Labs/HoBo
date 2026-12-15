@@ -200,9 +200,9 @@ export function createNetlifyReleaseClient(config: NetlifyReleaseOptions) {
 		if (deploy.title !== action.title || deploy.draft !== true) conflict();
 		if (!observe && deploy.state === "uploading") {
 			const missing = assets.missing(deploy.required);
-			await api.assertCurrent(input.expectedDeployId);
 			for (const asset of missing) {
 				await action.authorize();
+				await api.assertCurrent(input.expectedDeployId);
 				await api.send(
 					"PUT",
 					`/deploys/${id}/files/${encodedPath(asset.path)}`,

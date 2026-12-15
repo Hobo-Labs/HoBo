@@ -61,6 +61,7 @@ export function siteFixture() {
 		processing: false,
 		duplicate: false,
 		transferred: false,
+		transferAfterUpload: false,
 		missingOwner: false,
 	};
 	const calls: string[] = [];
@@ -148,6 +149,7 @@ export function siteFixture() {
 			const name = path.replace("/deploys/preview/files/", "");
 			const bytes = new Uint8Array(await req.arrayBuffer());
 			uploads.set(name, bytes);
+			if (state.transferAfterUpload) state.owner = "south";
 			required = required.filter(
 				(sha) => sha !== createHash("sha1").update(bytes).digest("hex"),
 			);
