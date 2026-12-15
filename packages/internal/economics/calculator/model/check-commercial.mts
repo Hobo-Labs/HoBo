@@ -341,6 +341,42 @@ console.log(
 await import("./check-machine.mts");
 
 let obligations = 0;
+for (const unreachable of ["1invalid", "00", "1.", "9".repeat(61), "var:"]) {
+	obligations += verifyCommercial({
+		currency: "USD",
+		objective: "expected",
+		limit: 4,
+		scenarios: [path(1, 10000, "base", false)],
+		plans: [
+			{
+				id: "keys",
+				decisions: [
+					{
+						mode: "all",
+						rules: [
+							{
+								id: "write",
+								postings: [
+									{
+										kind: "set",
+										account: "gpu::west:",
+										value: { quantity: "1" },
+									},
+								],
+							},
+							offer("read", "var:gpu::west:"),
+							{
+								...offer("skip", unreachable),
+								conditions: [{ left: "0", relation: "gt", right: "1" }],
+							},
+						],
+					},
+				],
+			},
+		],
+	});
+}
+
 for (const mode of ["one", "optional"] as const) {
 	obligations += verifyCommercial({
 		currency: "USD",
