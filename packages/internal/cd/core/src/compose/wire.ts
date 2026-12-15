@@ -73,6 +73,13 @@ import type {
 	VerifyPort,
 } from "../ports.js";
 import { placedCampsFrom } from "../promotion/placed.js";
+import type { createPreviewHost } from "../promotion/preview-ledger.js";
+import { reconcilePullRequest } from "../promotion/pull-request.js";
+import {
+	deliverArtifactRelease,
+	type ReleaseDependencies,
+	reviewArtifactRelease,
+} from "../promotion/release.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import { createJournalCiEventReader } from "./ci-bridge.js";
@@ -154,6 +161,8 @@ export type CdComposeAdapters = Readonly<{
 	suites?: Builder<VerifyPort>;
 	notify?: Builder<NotificationPort>;
 	fanoutCost?: Builder<FanoutCostAuthority>;
+	previewHost?: Builder<ReturnType<typeof createPreviewHost>>;
+	releaseHealth?: Builder<Pick<ReleaseDependencies, "route" | "wait">>;
 }>;
 
 export type CdComposeInput = Readonly<{
@@ -191,7 +200,21 @@ export type CdComposeInput = Readonly<{
 	engines?: readonly CdEngineRegistration[];
 }>;
 
+type BoundDelivery<Command> = Command extends (
+	services: infer _Services,
+	...args: infer Args
+) => infer Result
+	? (...args: Args) => Result
+	: never;
+
+type DeliveryCommands = {
+	reconcilePullRequest?: BoundDelivery<typeof reconcilePullRequest>;
+	reviewArtifactRelease?: BoundDelivery<typeof reviewArtifactRelease>;
+	deliverArtifactRelease?: BoundDelivery<typeof deliverArtifactRelease>;
+};
+
 export type ComposedContinuousDelivery = ContinuousDelivery &
+	Readonly<DeliveryCommands> &
 	Readonly<{
 		sink: TelemetrySink;
 		topology: TopologyReader;
@@ -455,9 +478,11 @@ export function wireContinuousDelivery(
 	const cost: FanoutCostAuthority =
 		a.fanoutCost?.(scope) ??
 		unconfiguredFanoutCost({ telemetry: sink, now: base.now });
+	const previewHost = a.previewHost?.(scope);
 	const promotionDeps: PromotionServiceDeps = {
 		traffic,
 		suitesConfigured: a.suites !== undefined,
+		...(previewHost ? { previewReservations: previewHost } : undefined),
 		...base,
 		freight,
 		pipelines,
@@ -490,6 +515,35 @@ export function wireContinuousDelivery(
 	};
 	const promotions = put("promotions", f.createPromotionService(promotionDeps));
 	latePromotions.bind(promotions);
+	const health = a.releaseHealth?.(scope);
+	const delivery: DeliveryCommands = {};
+	if (previewHost)
+		delivery.reconcilePullRequest = reconcilePullRequest.bind(null, {
+			host: previewHost,
+			authorizer,
+			promotions,
+			freight,
+		});
+	if (health) {
+		const release: ReleaseDependencies = {
+			tenant: base.tenant,
+			store: base.store,
+			resolver: promotionDeps.resolver,
+			pipelines,
+			desired,
+			freight,
+			approvals,
+			promotions,
+			route: (camp: CampId) => health.route(camp),
+			wait: (ms: number) => health.wait(ms),
+		};
+
+		delivery.reviewArtifactRelease = reviewArtifactRelease.bind(null, release);
+		delivery.deliverArtifactRelease = deliverArtifactRelease.bind(
+			null,
+			release,
+		);
+	}
 
 	const failover = f.createFailoverController({
 		...base,
@@ -623,6 +677,7 @@ export function wireContinuousDelivery(
 		postureSeries: posture,
 		scope,
 		engines: engineRegistry,
+		...delivery,
 	});
 }
 
