@@ -376,7 +376,7 @@ export function optimizeCommercialPlan(input) {
     const comparisons = new Map();
     let frontier = [];
     let visits = 0;
-    const less = (a, b) => request.objective === "unit" ? unitLess(a, b) : a.cost < b.cost;
+    const less = (a, b) => $byUnit ? unitLess(a, b) : $byCost;
     const result = minimize(request.limit, (choose) => {
         visits++;
         const plan = request.plans[choose(request.plans.length)];
@@ -646,6 +646,11 @@ ok(latest);
 holes.delete("$latest");
 const index = holes.get("$rank");
 ok(index);
+const byUnit = holes.get("$byUnit"),
+	byCost = holes.get("$byCost");
+ok(byUnit && byCost);
+holes.delete("$byUnit");
+holes.delete("$byCost");
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
@@ -944,3 +949,29 @@ for (const [from, to] of [
 	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
 ] as const)
 	strictEqual(check(winner.replace(from, to)).split("\n")[1], "sat", from);
+for (const key of ["a", "b", "c", "d"]) atoms.set(key, key);
+atoms.set("a.cost", "a");
+atoms.set("b.cost", "c");
+const scaledOrder = read("ScoreOrder.smt2")
+	.replace("@unit", emit(byUnit))
+	.replace("@less", emit(byCost))
+	.replace("@ratio", emit(comparison));
+strictEqual(check(scaledOrder), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite unit (<", "(ite false (<"],
+	["(< a c)", "(<= a c)"],
+	["(* a d)", "(* a b)"],
+	["(scale v)", "(scale u)"],
+	["(> factor 0)", "true"],
+] as const)
+	strictEqual(check(scaledOrder.replace(from, to)).split("\n")[1], "sat", from);
+const scaling = `(set-logic QF_LIA)
+(declare-const scale Int)
+(define-fun exponent () Int ${riskTerm("precision")})
+(assert (and (<= 0 scale) (<= scale 512)))
+(assert (or (< exponent 0) (distinct (+ scale exponent) 512)))
+(check-sat)`;
+strictEqual(check(scaling), "unsat");
+strictEqual(check(scaling.replace("(- 512 scale)", "(- 511 scale)")), "sat");
+for (let scale = 0; scale <= 512; scale++)
+	strictEqual(10n ** BigInt(scale) * 10n ** BigInt(512 - scale), 10n ** 512n);
