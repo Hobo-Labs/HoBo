@@ -1,3 +1,4 @@
+import "./move-selection.mts";
 import "./move-eligibility.mts";
 import "./approval-capacity.mts";
 import { execFileSync } from "node:child_process";
