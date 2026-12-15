@@ -677,3 +677,10 @@ the compiled tail share, weighted cost and units, quantile update, and
 breach comparisons. At each prefix the greedy tail has at least the
 advantage of the last price times its excess allocated probability.
 At equal final mass this proves maximal upper-tail cost even for refunds.
+
+TreeRank.smt2 uses leaf counts as subtree widths for a finite deterministic
+decision tree. Appending a child extends the covered interval by precisely
+its number of leaves. The first leaf of the next sibling has rank one
+greater than the last leaf of the exhausted child. Carry propagates that
+endpoint to the parent, including the single-leaf case. The emitted sibling
+test therefore identifies the final leaf even when branch depths differ.
