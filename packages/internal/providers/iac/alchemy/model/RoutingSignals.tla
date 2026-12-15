@@ -26,4 +26,6 @@ Authorized == settled \subseteq issued /\ (phase = "Applied" => revision \in set
 NoReplay == \A k \in issued : k <= revision
 Monotone == [][revision' >= revision /\ observed' >= observed]_vars
 NoDuplicate == [][issued' # issued => Cardinality(issued') = Cardinality(issued)+1 /\ revision' > revision]_vars
+Respond == \E b \in BOOLEAN : Resolve(revision,b)
+FairSettlement == WF_vars(Respond) => (\A r \in Revisions : (r \in issued) ~> (r \in settled))
 ====
