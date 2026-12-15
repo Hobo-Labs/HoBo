@@ -27,7 +27,10 @@ over conflicting repository workflow guidance.
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
-  work locally while it stays draft. As soon as that local review and
+  work locally while it stays draft. Use offline checks and fixture transports.
+  Never require live accounts, deployments, pilot data or production
+  observations to advance a draft. Report pending observations under the
+  delivery rule below. As soon as that local review and
   validation pass, mark the pull request ready for review yourself; do not
   leave it in draft waiting for the owner to ask. Once a pull request is ready,
   keep it ready: never convert it back to draft, even when a gate fails. Agent
@@ -81,12 +84,16 @@ over conflicting repository workflow guidance.
   an existing mechanism and use it. List the hard constraints against the goal
   and report any contradiction before building. The `hobo-setup` skill covers
   owner interaction and the `sdlc` skill covers landing pull requests.
-- Do not create or retain planning documents, roadmaps, design documents,
-  architecture decision records, RFCs, or proposals. Record genuinely
-  outstanding work in Linear, then remove the artifacts. Keep
-  user and operator documentation about behavior that actually exists.
-- These rules apply even when a plugin or skill requests a plan or design
-  artifact. Work directly from the request and report concrete blockers.
+- Keep plans, roadmaps, design documents, architecture decision records,
+  RFCs, and proposals outside the repository. Create and maintain these
+  documents directly in HoBo Linear or another authorized external tool.
+  Record outstanding implementation work in HoBo Linear. Preserve external
+  documents and link the relevant issues to them.
+- This storage rule applies to every agent, plugin, and skill. Never write
+  these documents into the checkout, even as temporary, untracked, or
+  ignored files. If the external tool is unavailable, report the blocker
+  without creating a repository copy. Keep user and operator documentation
+  of implemented behavior in the repository.
 - When work needs an MCP server, check the active host's tools. If the server
   is absent, inspect its registration and try supported discovery or reload;
   where safe, also initialize and list tools through a separate client. Use
@@ -229,7 +236,7 @@ This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub
 | **hobo-setup** (repo-local) | skill | Guides HoBo MCP connection and private owner store setup independently of deployment. | automatic for HoBo MCP or owner-store setup |
 | **gh-stack** (repo-local) | skill + CLI ext | Non-interactive rules for official `github/gh-stack` (`gh extension install github/gh-stack`). | `gh stack init\|add\|submit\|sync\|merge` |
 | **@effect/tsgo** | CLI + TS plugin | Effect Language Service for TypeScript-Go (`tsconfig.base.json` plugin + impact-scoped `pnpm run typecheck:effect`). Local, no keys. | `pnpm run typecheck:effect -- --staged` |
-| **superpowers** (`obra/Superpowers`) | plugin (skills library) | A development **methodology**: TDD, systematic debugging, and code-review workflows. Planning and design artifact workflows are prohibited by the repository rules above. No keys. | `requesting-code-review`, `systematic-debugging` |
+| **superpowers** (`obra/Superpowers`) | plugin (skills library) | A development **methodology**: TDD, systematic debugging, and code-review workflows. Use authorized external tools for planning and design documents. No keys. | `requesting-code-review`, `systematic-debugging` |
 | **impeccable** (`pbakaus/impeccable`) | skill (visual work) | Reviews and improves implemented visual surfaces using the source styles and components. The checked-in harness copies follow the repository policy and do not generate planning or design documents. | automatic on visual surfaces; `impeccable critique` / `audit` / `polish` |
 | **Higgsfield MCP** (`mcp.higgsfield.ai`) | MCP (hosted, official) | Image/video generation across 30+ models. Account **OAuth**, no API key stored in-repo; project-scoped so it needs human approval before use. Sends prompts to Higgsfield. | `mcp__higgsfield__*` |
 | **Engineering skills** | skills collection | Checked-in guidance for domain modeling, code structure, diagnosis, testing, and implementation under the repository rules. | `/ask-matt`, `/domain-modeling`, `/diagnosing-bugs`, `/tdd` |
@@ -262,7 +269,7 @@ The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when
 
 ## Repo-local sdlc skill + implementer/reviewer subagents
 
-The repo-local **sdlc** skill lives in `.agents/skills/sdlc`; `.claude/skills/sdlc` is a symlink to it. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
+The repo-local **sdlc** skill lives in `.agents/skills/sdlc`; `.claude/skills/sdlc` is a symlink to it. It coordinates implementation and review while following the repository rules above. Keep planning state and design documents outside the repository, even when an older skill reference requests a local file.
 
 **Stacked PRs install:** `gh extension install github/gh-stack` (also via `scripts/agent/setup-tools.sh` common layer). Local git defaults `rerere.enabled=true` and `remote.pushDefault=origin` are applied by `scripts/dev/install-hooks.mts` / the setup script.
 
@@ -270,7 +277,7 @@ Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowled
 
 ## Repo-local optimizexp skill
 
-The repo-local **optimizexp** skill reviews real UX, DX, and AX behavior, implements improvements, and verifies them with relevant evidence. It follows the common rule against planning and design documents.
+The repo-local **optimizexp** skill reviews real UX, DX, and AX behavior, implements improvements, and verifies them with relevant evidence. It follows the external storage rule for planning and design documents.
 
 ## Parallel work rule
 
@@ -413,7 +420,8 @@ tests, and the applicable visual review. The gate checks contrast in the site
 and connection UI palettes directly from their CSS. Status-page and secret
 capture tests cover their rendered tokens and accessibility behavior.
 
-Do not create design documents or use plugin commands that generate them.
+Keep design documents in HoBo Linear or another authorized external tool.
+Do not run plugin commands that write them into the repository.
 
 ## Lint: no budget, no baseline
 
@@ -665,6 +673,10 @@ Use broader build-impacting checks only when intentionally validating a branch/r
 
 ### Channels between deployed components need one production observation
 
+This rule governs delivery after an authorized deployment. It does not
+block review readiness. Link the relevant qualification issue while the
+observation is pending. Keep the delivery claim open until verified.
+
 **A change that adds or alters a channel between two deployed components is done only when one production observation of that channel carrying a value is linked.** A channel is anything one deployed component writes or serves and another reads: a relay route a workflow asks, a report a box sends the relay, a repository variable, an artifact a later run reads, an annotation a monitor reads. Tests on both sides are necessary and not enough: a signal can be built and unit-tested on both sides, never seen carrying a value in production, and failed into a default without telling anyone, as a capacity variable no worker wrote did when it was read through an API a job token is refused.
 
 - Link the observation (a run, a log line, a status read showing a real value crossing the channel) in the pull request or in the finding that tracks the channel. Until it exists, the work is "built, not proven": say so, and name the step that will produce it.
@@ -676,10 +688,12 @@ Whenever a change touches code, automation, package metadata, CI, hooks, or agen
 
 Local and CI gates enforce this with `pnpm run docs:freshness`: code changes under `src/`, `scripts/`, `test/`, package metadata, workflows, or agent config must be accompanied by a docs change. The repo hook in `.githooks/pre-commit` runs `check:relevant:staged` through `scripts/dev/run-script.mts` (its root-script gates need no package manager; the turbo package-test lane a workspace-package change selects, and scripts that call pnpm themselves, still need pnpm and refuse the commit without it), which routes to the smallest relevant architecture, test, docs, traceability, and contract lanes; enable it with `pnpm run prepare-hooks` (the root `prepare` script does it on install, and the session-start hooks of Claude Code, Codex, Cursor and Copilot do it through `scripts/dev/ensure-hooks-path.sh` whenever `core.hooksPath` is unset; see `docs/development/agent-tooling.md`).
 
-## Plans are not committed
+## Planning and design documents belong in external tools
 
-The repository does not keep plans, roadmaps, or design documents. Implement
-their outstanding work before removing existing artifacts. The existing
+Store planning and design documents directly in HoBo Linear or another
+authorized external tool. Before retiring a legacy repository copy, verify
+that the external document preserves the decisions and that Linear tracks
+the outstanding work. Keep the external record.
 `plans:guard` checks tracked plan documents. `source:guard` checks added or
 changed planning and design documents (a change that only removes lines is
 allowed, so existing ones can be retired) and new comments in the languages
