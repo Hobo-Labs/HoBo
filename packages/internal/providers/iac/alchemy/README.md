@@ -1089,3 +1089,5 @@ The station verifier checks all 48 command and phase combinations for event reac
 JournalRules.smt2 translates the compiled signal invariant and six transition rules over the engine journal update. It checks that short circuit evaluation reads only fields available on each accepted state and command and that refusals preserve the stored row. Seven mutation controls include an idle state field read and corrupted receipt data.
 
 The journal proof now matches the complete compiled RoutingSignal module and verifies FleetId and EpochNumber at their definitions. It reads decision, evolution, key and rule bodies directly from the registered aggregate. Eight mutation controls exercise schema drift, missing events, model and API registration and import redirection.
+
+JournalAccess.smt2 verifies the compiled short circuit decisions for accepted and refused reserve, hold and settle commands. Type and scope checks separate phase tags, command tags, evidence and numbers before translation. Mutation controls cover unavailable reads, illegal comparisons, unsafe arithmetic and missing command bindings.

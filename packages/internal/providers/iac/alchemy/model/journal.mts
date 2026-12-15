@@ -473,25 +473,142 @@ const reads = new Map(
 		"command.evidence": "(distinct kind 2)",
 	}),
 );
-function defined(n: ts.Node): string {
-	if (ts.isParenthesizedExpression(n)) return defined(n.expression);
-	if (ts.isConditionalExpression(n))
-		return `(and ${defined(n.condition)} (ite ${expression(n.condition)} ${defined(n.whenTrue)} ${defined(n.whenFalse)}))`;
-	if (ts.isBinaryExpression(n)) {
-		const op = n.operatorToken.getText();
-		const right = defined(n.right);
-		const left = expression(n.left);
-		const next =
-			op === "&&"
-				? `(=> ${left} ${right})`
-				: op === "||"
-					? `(=> (not ${left}) ${right})`
-					: right;
-		return `(and ${defined(n.left)} ${next})`;
+type Sort = "truth" | "number" | "phase" | "command" | "token";
+function sortOf(node: ts.Node, scope: readonly string[]): Sort {
+	if (ts.isParenthesizedExpression(node)) return sortOf(node.expression, scope);
+	if (ts.isPrefixUnaryExpression(node)) {
+		strictEqual(node.operator, ts.SyntaxKind.ExclamationToken);
+		strictEqual(sortOf(node.operand, scope), "truth");
+		return "truth";
 	}
-	ok(terms.has(n.getText()), n.getText());
-	return reads.get(n.getText()) ?? "true";
+	if (ts.isConditionalExpression(node)) {
+		strictEqual(sortOf(node.condition, scope), "truth");
+		const left = sortOf(node.whenTrue, scope);
+		strictEqual(sortOf(node.whenFalse, scope), left);
+		return left;
+	}
+	if (ts.isBinaryExpression(node)) {
+		const left = sortOf(node.left, scope);
+		strictEqual(sortOf(node.right, scope), left);
+		const op = node.operatorToken.getText();
+		if (op === "-" && node.getText() === "9007199254740991 - 1")
+			return "number";
+		if (op === "&&" || op === "||") strictEqual(left, "truth");
+		else if (["<", ">", ">=", "<="].includes(op)) strictEqual(left, "number");
+		else ok(op === "===" || op === "!==", node.getText());
+		return "truth";
+	}
+	if (ts.isNumericLiteral(node)) {
+		ok(Number.isSafeInteger(Number(node.text)));
+		return "number";
+	}
+	if (ts.isStringLiteral(node)) {
+		if (["Idle", "Held", "Pending", "Applied"].includes(node.text))
+			return "phase";
+		ok(["ReserveRoute", "HoldRoute", "SettleRoute"].includes(node.text));
+		return "command";
+	}
+	ok(
+		ts.isPropertyAccessExpression(node) &&
+			scope.includes(node.expression.getText()),
+		node.getText(),
+	);
+	switch (node.name.text) {
+		case "_tag":
+			return node.expression.getText() === "command" ? "command" : "phase";
+		case "evidence":
+			return "token";
+		case "success":
+			return "truth";
+		case "revision":
+		case "observed":
+		case "version":
+			return "number";
+		default:
+			throw new Error(node.getText());
+	}
 }
+for (const bad of [
+	"s._tag===0",
+	"s.evidence<c.evidence",
+	"s.evidence===s._tag",
+	"s.revision+1>0",
+	"before.revision===0",
+	's._tag==="HoldRoute"',
+	"c.success||c.revision",
+]) {
+	const stmt = parse(bad).statements[0];
+	ok(stmt && ts.isExpressionStatement(stmt));
+	throws(() => sortOf(stmt.expression, ["s", "c"]), { code: "ERR_ASSERTION" });
+}
+function defined(
+	root: ts.Node,
+	terms: Map<string, string>,
+	reads: Map<string, string>,
+): string {
+	const expression = translator(terms);
+	return visit(root);
+	function visit(n: ts.Node): string {
+		if (ts.isParenthesizedExpression(n)) return visit(n.expression);
+		if (ts.isConditionalExpression(n))
+			return `(and ${visit(n.condition)} (ite ${expression(n.condition)} ${visit(n.whenTrue)} ${visit(n.whenFalse)}))`;
+		if (ts.isPrefixUnaryExpression(n)) return visit(n.operand);
+		if (ts.isBinaryExpression(n)) {
+			const op = n.operatorToken.getText();
+			const right = visit(n.right);
+			const left = expression(n.left);
+			const next =
+				op === "&&"
+					? `(=> ${left} ${right})`
+					: op === "||"
+						? `(=> (not ${left}) ${right})`
+						: right;
+			return `(and ${visit(n.left)} ${next})`;
+		}
+		ok(terms.has(n.getText()), n.getText());
+		return reads.get(n.getText()) ?? "true";
+	}
+}
+const guardReads = new Map(
+	Object.entries({
+		"s.revision": "hasState",
+		"s.observed": "hasState",
+		"s.evidence": "(or (= phase 2) (= phase 3))",
+		"c.observed": "observe",
+		"c.evidence": "(distinct kind 2)",
+		"c.success": "(= kind 3)",
+	}),
+);
+const accessProof =
+	history.slice(0, boundary) +
+	read("JournalAccess.smt2").replace(/@(\w+)/g, (_, name: string) => {
+		const expr = capture.get("$" + name);
+		ok(expr);
+		strictEqual(sortOf(expr, ["s", "c", "ctx"]), "truth");
+		return defined(expr, atoms, guardReads);
+	});
+strictEqual(
+	check(accessProof),
+	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(=> (distinct phase 0)", "(=> (= phase 0)"],
+	["(or (= phase 2) (= phase 3))", "false"],
+	["(distinct kind 2)", "false"],
+	["(=> (= kind 3) (and", "(=> (= kind 2) (and"],
+	["(=> (and accepted (= kind 3))", "(=> (= kind 3)"],
+] as const)
+	strictEqual(
+		check(
+			history.slice(0, boundary) +
+				accessProof.slice(boundary).replaceAll(from, to),
+		).split("\n")[3],
+		"sat",
+		from,
+	);
+console.log(
+	"Typed routing guards access only present fields on accepted and rejected commands",
+);
 const rules = new Map<string, string>();
 const access: string[] = [];
 for (const section of ["invariants", "transitions"]) {
@@ -512,7 +629,18 @@ for (const section of ["invariants", "transitions"]) {
 		const id = rule.name.getText();
 		ok(!rules.has(id));
 		rules.set(id, expression(rule.initializer.body));
-		access.push(defined(rule.initializer.body));
+		strictEqual(
+			sortOf(
+				rule.initializer.body,
+				section === "invariants"
+					? ["s"]
+					: parameters[0] === "{before,after}"
+						? ["before", "after"]
+						: ["before", "after", "command"],
+			),
+			"truth",
+		);
+		access.push(defined(rule.initializer.body, terms, reads));
 	}
 }
 rules.set("safe", `(and ${access.join(" ")})`);
