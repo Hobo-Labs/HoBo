@@ -235,6 +235,7 @@ type Run = {
 	messages: SDKMessage[];
 	toolResult: string;
 	modelSaw: string;
+	toolAdvertised: boolean[];
 };
 
 const fieldsOf = (request: ElicitationRequest | undefined) =>
@@ -306,23 +307,43 @@ describe("the store form through a Claude Agent SDK host", () => {
 			messages,
 			toolResult: JSON.stringify(answered?.content ?? null),
 			modelSaw: model.bodies.join("\n"),
+			toolAdvertised: model.requests.map((request) =>
+				Boolean(request.tools?.some((tool) => tool.name === TOOL)),
+			),
 		};
 	}
 
 	it("shows the owner the store picker and each sign-in form, and hands the agent only a status", async () => {
-		const { forms, messages, toolResult, modelSaw } = await run((request) => {
-			const fields = fieldsOf(request);
-			if (fields.includes("store"))
-				return { action: "accept", content: { store: "bitwarden" } };
-			if (fields.includes("BITWARDEN_SERVER_URL"))
-				return { action: "accept", content: {} };
-			if (JSON.stringify(request.requestedSchema).includes("client_id"))
-				return { action: "accept", content: { value: CLIENT_ID } };
-			return { action: "decline" };
-		});
+		const { forms, messages, toolResult, modelSaw, toolAdvertised } = await run(
+			(request) => {
+				const fields = fieldsOf(request);
+				if (fields.includes("store"))
+					return { action: "accept", content: { store: "bitwarden" } };
+				if (fields.includes("BITWARDEN_SERVER_URL"))
+					return { action: "accept", content: {} };
+				if (JSON.stringify(request.requestedSchema).includes("client_id"))
+					return { action: "accept", content: { value: CLIENT_ID } };
+				return { action: "decline" };
+			},
+		);
 
 		const [picker, server, clientId, clientSecret] = forms;
-		expect(forms.length).toBeGreaterThanOrEqual(4);
+		expect(
+			forms.length,
+			JSON.stringify({
+				toolAdvertised,
+				messages: messages.map((message) => ({
+					type: message.type,
+					subtype: "subtype" in message ? message.subtype : undefined,
+					mcp:
+						message.type === "system" && message.subtype === "init"
+							? message.mcp_servers
+									.filter((server) => server.name === "hobo")
+									.map((server) => server.status)
+							: undefined,
+				})),
+			}),
+		).toBeGreaterThanOrEqual(4);
 		expect(new Set(forms.map((form) => form.serverName))).toEqual(
 			new Set(["hobo"]),
 		);
