@@ -49,6 +49,7 @@ const registered = new Set([
 	"CommercialWinner",
 	"VisitCertificate",
 	"PendingForest",
+	"SparsePath",
 	"TailThreshold",
 	"MeterWitness",
 	"MeterCertificate",

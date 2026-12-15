@@ -64,6 +64,8 @@ Numeric validator proofs translate error snapshots and success flags in their br
 
 PendingForest.smt2 derives the visit certificate premises for every finite irregular choice tree. Each pending sibling contributes at least one leaf. The compiled tests for a remaining sibling and termination agree with the number of leaves after the current visit. Seven mutations expose lost siblings, wrong ranks and premature completion.
 
+Configuration search uses bigint depths and stores only nonzero choices. Each advance retains the earlier prefix and removes stale descendants. SparsePath.smt2 checks this against dense enumeration beyond both array and safe integer limits. The certificate traversal uses independent linked branches.
+
 ## Commercial references
 
 | Published terms | Representation |
