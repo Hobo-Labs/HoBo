@@ -5,16 +5,19 @@
 (declare-const freshKey Bool)
 (define-fun prefixCovered ((n Int)(k Int)(r Int)) Bool
  (and (= n k) (= (+ r k) distinctOffers) (<= 0 k distinctOffers)))
+(define-fun reachable ((n Int)(k Int)) Bool
+ (<= distinctOffers (+ k (- wire_offers n))))
 (define-fun insertedCount () Int (+ priorKeys (ite freshKey 1 0)))
 (assert (and (<= 1 distinctOffers wire_offers)
  (= observationPassed wire_accepted)
- (=> comparisonReturned (not (duplicateOffers (- wire_offers 1) distinctOffers)))
+ (= offer_offerKeys distinctOffers) (= offer_offerCount wire_offers)
  (= size wire_resources)))
 (push)
 (assert (and (prefixCovered processedOffers priorKeys todo) (> todo 0)
- (=> (not freshKey) (< distinctOffers wire_offers))))
+ (reachable (+ processedOffers 1) (+ priorKeys (ite freshKey 1 0)))))
 (push)
 (assert (and quoted (not (and
+ freshKey
  (prefixCovered 0 0 wire_offers)
  (prefixCovered (+ processedOffers 1) insertedCount (- todo 1))
  (< (- todo 1) todo)
@@ -32,7 +35,7 @@
  (= remainder 0)
  (select seen probe)
  (= (effective probe) (select amounts probe))
- quote_bound quote_estimated wire_sameCurrency))))
+ quote_bound quote_estimated wire_sameCurrency offer_usable offer_replayReceipt))))
 (check-sat)
 (pop)
 (push)(assert (and issued (> size 1) (distinct fallback (select amounts probe))))(check-sat)(pop)
@@ -49,6 +52,10 @@
 (assert (not (and
  (= (short distinctPrefix consumed) (distinct distinctPrefix consumed))
  (<= 0 successor (+ consumed 1))
+ (reachable wire_offers distinctOffers)
+ (=> (reachable (+ consumed 1) successor) (reachable consumed distinctPrefix))
+ (=> (and comparisonReturned (reachable (+ consumed 1) successor))
+  (and (= distinctPrefix consumed) (not repeat)))
  (= (short successor (+ consumed 1)) (or repeat (short distinctPrefix consumed)))
  (=> (and (= (+ consumed 1) wire_offers) (= successor distinctOffers) comparisonReturned)
   (and (not repeat) (= distinctPrefix consumed))))))

@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import {
 	invoiceKernel,
 	offerContext,
-	offerIdentity,
 } from "../../internal/economics/calculator/model/check-wallet.mts";
 import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
 import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
@@ -162,10 +161,7 @@ const coverage = readFileSync(
 	"utf8",
 );
 const keyProof = [
-	dispatchContext,
-	quoteContext,
-	intake.split("(push)")[0],
-	offerIdentity,
+	pricedIntake,
 	table.replace("(set-logic QF_AUFLIA)", ""),
 ].join("\n");
 for (const wire of observationContexts) {
@@ -180,8 +176,15 @@ ok(firstWire);
 const coverageCase = [keyProof, firstWire, coverage].join("\n");
 for (const [from, to] of [
 	["(= observationPassed wire_accepted)", "true"],
-	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
+	["(= offer_offerKeys distinctOffers)", "true"],
+	["(= offer_offerCount wire_offers)", "true"],
+	["(= offer_preflight 0)", "true"],
 	["(= size wire_resources)", "true"],
+	["(and queued (not unpaid))", "false"],
+	[
+		"(define-fun quote_estimated () Bool offer_charge)",
+		"(define-fun quote_estimated () Bool true)",
+	],
 	["(=> quoted (prefixCovered processedOffers count 0))", "true"],
 	["(contains remainder (missing probe))", "true"],
 	["(ite (select seen k) (select amounts k) fallback)", "fallback"],
@@ -198,8 +201,13 @@ console.log(
 
 for (const [from, to] of [
 	["(ite freshKey 1 0)", "0"],
-	["(=> (not freshKey) (< distinctOffers wire_offers))", "true"],
-	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
+	[
+		"(reachable (+ processedOffers 1) (+ priorKeys (ite freshKey 1 0)))",
+		"true",
+	],
+	["(= offer_offerKeys distinctOffers)", "true"],
+	["(= offer_offerCount wire_offers)", "true"],
+	["(= offer_preflight 0)", "true"],
 	["(+ processedOffers 1)", "processedOffers"],
 	["(= (+ r k) distinctOffers)", "(= (+ 1 r k) distinctOffers)"],
 ] as const)
@@ -246,6 +254,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 }
 for (const [from, to] of [
 	["(ite repeat 0 1)", "1"],
+	["(- wire_offers n)", "(+ wire_offers n)"],
 	["(< k n)", "(<= k n)"],
 	["(= successor distinctOffers)", "true"],
 ] as const)
