@@ -58,6 +58,7 @@ const registered = new Set([
 	"FundingWork",
 	"SettlementMap",
 	"CommercialOrder",
+	"CommercialFrontier",
 	"CommercialWinner",
 	"VisitCertificate",
 	"PendingForest",
