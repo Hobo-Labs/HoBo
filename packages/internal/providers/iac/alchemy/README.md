@@ -1148,3 +1148,5 @@ Both FleetId and TrafficRouteId admitted isolated surrogates that fail during ba
 Z3 found that backfill after a host clock rollback could present event two before event one. Fleet and station views now check the next source sequence before every reducer and rebuild at view generation one. ViewGap.smt2 proves that a gap cannot yield a new snapshot, even at the safe integer boundary. Resuming after a gap requires the host to redeliver the missing prefix in order.
 
 StationSubmission.smt2 links station port admission, the compiled proposal decision and the journal step for one reserved action. A submitted proposal remains pending. A refusal can close only its own reservation. A lost acknowledgement after station acceptance cannot become a refusal or a success. External delivery and acknowledgement are independent inputs.
+
+ViewRead.smt2 checks generation reset, empty snapshots and atLeast polling against Alchemy source and distribution. For positive versions a successful pinned read includes the requested version of that stream. Unpinned reads may be stale. A minimum version is a lower bound and does not prevent a newer snapshot.
