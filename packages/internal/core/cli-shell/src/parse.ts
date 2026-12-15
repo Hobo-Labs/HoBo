@@ -51,12 +51,16 @@ export interface CliFlags {
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
 	readonly mode?: string | null;
+	readonly model?: string;
 	readonly relay?: string | null;
 	readonly subcommandOptions?: SubcommandOptions;
 }
 
 type MutableParserFlags = {
-	-readonly [Key in keyof Omit<CliFlags, "subcommandOptions">]-?: CliFlags[Key];
+	-readonly [Key in keyof Omit<
+		CliFlags,
+		"model" | "subcommandOptions"
+	>]-?: CliFlags[Key];
 };
 
 export interface CliRequest {
@@ -122,6 +126,7 @@ export function parseArgv(
 	const args: string[] = [];
 	const subcommandOptions = new Map<string, SubcommandOptionValue>();
 	let verb: string | null = null;
+	let model: string | undefined;
 
 	for (let index = 0; index < argv.length; index += 1) {
 		const token = argv[index];
@@ -136,6 +141,21 @@ export function parseArgv(
 		}
 
 		if (token.startsWith("-")) {
+			if (token === "--model" || token.startsWith("--model=")) {
+				if (verb !== "yard") throw unknownOption("--model", verb);
+				if (model !== undefined)
+					throw new UsageError('Pass "--model" only once.');
+				model =
+					token === "--model"
+						? takeValue(argv, index, token)
+						: token.slice("--model=".length);
+				if (!model.trim() || model.startsWith("-"))
+					throw new UsageError(
+						'Option "--model" requires a value. Use auto or a local GGUF file.',
+					);
+				if (token === "--model") index += 1;
+				continue;
+			}
 			if (RAW_ARG_VERBS.has(verb ?? "") && token.startsWith("--cwd=")) {
 				const value = token.slice("--cwd=".length);
 				if (!value) throw new UsageError("--cwd requires a directory.");
@@ -193,6 +213,13 @@ export function parseArgv(
 		args.push(token);
 	}
 
+	if (
+		model !== undefined &&
+		(args.length !== 2 || args[0] !== "nod" || args[1] !== "start")
+	)
+		throw new UsageError(
+			'Option "--model" is only available with "hobo yard nod start".',
+		);
 	if (flags.to && flags.rollback) {
 		throw new UsageError(
 			'--to cannot be combined with --rollback. Use one revision selector for "hobo up".',
@@ -220,6 +247,7 @@ export function parseArgv(
 		help: flags.help,
 		flags: {
 			...flags,
+			...(model === undefined ? undefined : { model }),
 			subcommandOptions: Object.freeze(Object.fromEntries(subcommandOptions)),
 		},
 	};
