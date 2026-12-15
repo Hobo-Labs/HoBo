@@ -105,6 +105,12 @@ meter, emit one event per qualifying result. Specify the canonical units in the
 manifest and convert before combining streams. Names can include account and
 region. Use a shared name only for a real shared pool.
 
+The percentile meter computes the one-based nearest rank by integer
+division after adding 9999 to the basis-point product. The checker reads
+both bigint constants from the emitted expression and proves the exact
+lower and upper bounds. The quotient fits a JavaScript array length, so
+conversion to a number and subtraction of one are exact.
+
 A measurement selects a source and aggregates its samples at the current
 checkpoint or in the trailing interval `(at - seconds, at]`. Optional event
 rounding follows multiplication. Use `sum`, `peak`, `count`, `unique` by key,
@@ -492,11 +498,11 @@ laws supply action replay and tail mass conservation. These proofs assume
 the common decision clock and positive normalized probabilities accepted
 by the commercial validator.
 
-The percentile meter computes the one-based nearest rank by integer
-division after adding 9999 to the basis-point product. The checker reads
-both bigint constants from the emitted expression and proves the exact
-lower and upper bounds. The quotient fits a JavaScript array length, so
-conversion to a number and subtraction of one are exact.
+For nonempty JavaScript arrays the product of a basis-point rank and
+length is below the exact integer limit. The quotient is below 2^32,
+so correctly rounded binary64 division has error below one millionth and
+represents exact integer results exactly. The rank query allows that
+error and checks the selected index against the exact nearest-rank bounds.
 
 ### Unit and settlement checks
 
