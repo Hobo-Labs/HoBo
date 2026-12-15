@@ -791,7 +791,8 @@ console.log(
 );
 const handoffPrefix = actorHandoff.split("(push)")[0];
 const racePart = read("JournalRaces.smt2").split("(check-sat)")[0];
-ok(handoffPrefix && racePart?.includes("(define-fun attempted"));
+ok(racePart);
+ok(handoffPrefix && racePart.includes("(define-fun attempted"));
 const interleaving = [
 	handoffPrefix
 		.replace("(assert (= committed (and released acknowledgeLast)))", "")
