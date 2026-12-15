@@ -18,27 +18,29 @@ export function minimize<T extends { cost: bigint; value: unknown }>(
 ): ({ status: "optimal" } & T) | { status: "incomplete" | "infeasible" } {
 	if (!Number.isSafeInteger(limit) || limit < 1)
 		throw new RangeError("invalid configuration limit");
-	const path: number[] = [];
+	const path = new Map<bigint, number>();
+	let required = 0n;
 	let best: T | undefined;
 	for (let visit = 0; visit < limit; visit++) {
-		let depth = 0;
-		let advance = -1;
+		let depth = 0n;
+		let advance = -1n;
 		const candidate = evaluate((count) => {
-			const index = path[depth] ?? 0;
+			const index = path.get(depth) ?? 0;
 			if (!Number.isSafeInteger(count) || index >= count)
 				throw new RangeError("invalid configuration branch");
-			path[depth] = index;
+
 			if (index + 1 < count) advance = depth;
 			depth++;
 			return index;
 		});
-		if (depth !== path.length)
+		if (depth < required)
 			throw new Error("configuration prefix changed during replay");
 		if (candidate && (!best || less(candidate, best))) best = candidate;
-		if (advance < 0)
+		if (advance < 0n)
 			return best ? { ...best, status: "optimal" } : { status: "infeasible" };
-		path.length = advance + 1;
-		path[advance] = (path[advance] ?? 0) + 1;
+		required = advance + 1n;
+		for (const key of path.keys()) if (key >= required) path.delete(key);
+		path.set(advance, (path.get(advance) ?? 0) + 1);
 	}
 	return { status: "incomplete" };
 }
