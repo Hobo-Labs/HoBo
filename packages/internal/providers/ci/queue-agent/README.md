@@ -490,8 +490,14 @@ Each grant is checked before dispatch. The scheduler grants no write
 authority. Keep publication behind separate approval, revision checks
 and durable reconciliation. A failed role cools down for its interval.
 The relay tick bounds the schedule resolution. Each pass scans five open
-pulls per due page with independent, in-memory role cursors. Restarting
-rescans from page one. Only stewardship receives incomplete or closed
+pulls per due page with independent, role cursors. Supply `journalPath` in a private host directory
+for SQLite persistence. A single scheduler owns that file. Pending hints
+survive restart. Completed delivery hashes expire after seven days and
+review digests after thirty days. Without a path all state is in memory.
+No patch text, log body, credential or raw event goes into this journal.
+For analytics, `collectWorkflowEvidence` additionally requires Actions read.
+It links jobs to one head and run attempt, retaining timings and references
+only. More than ten runs or 100 jobs per run marks evidence incomplete. Only stewardship receives incomplete or closed
 observations. Draft and cross-repository pulls skip file reads. This path
 does no checkout, workflow validation, workflow edits or model calls.
 Changed revisions discard the capture. Missing patches, sensitive-looking

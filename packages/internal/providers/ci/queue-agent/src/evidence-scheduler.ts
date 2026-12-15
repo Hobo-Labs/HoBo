@@ -6,6 +6,7 @@ import {
 	type PullEvidence,
 	repositoryPath,
 } from "./evidence.js";
+import { createEvidenceJournal } from "./evidence-journal.js";
 import type { RelayConnection } from "./relay.js";
 
 const roles = ["review", "stewardship", "analytics", "issues"] as const;
@@ -29,6 +30,7 @@ export type EvidenceScheduler = ReturnType<typeof createEvidenceScheduler>;
 
 export function createEvidenceScheduler(options: {
 	read: EvidenceRead;
+	journalPath?: string;
 	schedules: Partial<Record<Role, Schedule>>;
 	queueEnabled?: (connection: RelayConnection) => boolean;
 	events?: {
@@ -40,12 +42,8 @@ export function createEvidenceScheduler(options: {
 }) {
 	const now = options.now ?? Date.now;
 	const lifetime = new AbortController();
-	const hints = new Map<string, number>();
-	const seen = new Set<string>();
-	const cursors = new Map<string, number>();
-	const due = new Map<string, number>();
 	const failures = new Map<string, number>();
-	const completed = new Map<string, string>();
+
 	const active = new Set<string>();
 	for (const schedule of Object.values(options.schedules)) {
 		if (
@@ -56,6 +54,7 @@ export function createEvidenceScheduler(options: {
 			throw new Error("Invalid evidence interval");
 	}
 
+	const journal = createEvidenceJournal(options.journalPath ?? ":memory:");
 	function receive(event: string, body: Uint8Array, signature: string) {
 		try {
 			if (
@@ -82,11 +81,12 @@ export function createEvidenceScheduler(options: {
 				repository: payload.repository.full_name,
 			});
 			const digest = createHash("sha256").update(body).digest("hex");
-			if (seen.has(digest) || hints.size >= 1024) return false;
-			if (seen.size >= 4096) seen.clear();
-			seen.add(digest);
-			hints.set(key, payload.pull_request?.number ?? 0);
-			return true;
+			return journal.offer(
+				key,
+				payload.pull_request?.number ?? 0,
+				digest,
+				now(),
+			);
 		} catch {
 			return false;
 		}
@@ -109,11 +109,11 @@ export function createEvidenceScheduler(options: {
 	async function pass(connection: RelayConnection) {
 		const key = keyFor(connection);
 		if (lifetime.signal.aborted || active.has(key)) return;
-		const hint = hints.get(key);
+		const hints = journal.pending(key);
 		const selected = roles.filter(
 			(role) =>
 				permitted(role, connection) &&
-				((due.get(`${key}:${role}`) ?? 0) <= now() || hint !== undefined),
+				(journal.cursor(`${key}:${role}`).due <= now() || hints.length > 0),
 		);
 		if (!selected.length) return;
 		active.add(key);
@@ -126,7 +126,7 @@ export function createEvidenceScheduler(options: {
 		});
 		async function capture() {
 			const requested = new Map(
-				selected.map((role) => [role, cursors.get(`${key}:${role}`) ?? 1]),
+				selected.map((role) => [role, journal.cursor(`${key}:${role}`).page]),
 			);
 			const pages = new Set(requested.values());
 			for (const page of pages) {
@@ -135,7 +135,7 @@ export function createEvidenceScheduler(options: {
 					(role) => requested.get(role) === page,
 				);
 				const numbers = new Set<number>();
-				if (hint) numbers.add(hint);
+				for (const hint of hints) if (hint.number) numbers.add(hint.number);
 				const pulls = z
 					.array(z.object({ number: z.int().positive() }))
 					.max(5)
@@ -170,13 +170,13 @@ export function createEvidenceScheduler(options: {
 						const digest = createHash("sha256")
 							.update(JSON.stringify(evidence.review))
 							.digest("hex");
-						if (role === "review" && completed.get(revision) === digest)
+						if (role === "review" && journal.reviewed(revision, digest))
 							continue;
 						try {
 							await schedule.run(structuredClone(evidence), signal);
 							signal.throwIfAborted();
-							if (completed.size >= 4096) completed.clear();
-							if (role === "review") completed.set(revision, digest);
+
+							if (role === "review") journal.remember(revision, digest, now());
 							failures.delete(id);
 						} catch {
 							failures.set(id, now() + schedule.intervalMs);
@@ -186,14 +186,16 @@ export function createEvidenceScheduler(options: {
 				}
 				signal.throwIfAborted();
 				for (const role of scheduled)
-					cursors.set(`${key}:${role}`, pulls.length === 5 ? page + 1 : 1);
+					journal.advance(
+						`${key}:${role}`,
+						pulls.length === 5 ? page + 1 : 1,
+						now() + (options.schedules[role]?.intervalMs ?? 60000),
+					);
 			}
-			if (hints.get(key) === hint) hints.delete(key);
-			for (const role of selected)
-				due.set(
-					`${key}:${role}`,
-					now() + (options.schedules[role]?.intervalMs ?? 60000),
-				);
+			if (
+				!selected.some((role) => (failures.get(`${key}:${role}`) ?? 0) > now())
+			)
+				for (const hint of hints) journal.acknowledge(hint.digest);
 		}
 		try {
 			await Promise.race([capture(), interrupted]);
@@ -209,6 +211,11 @@ export function createEvidenceScheduler(options: {
 		receive,
 		queueEnabled: (connection: RelayConnection) =>
 			!options.queueEnabled || options.queueEnabled(connection) === true,
-		close: () => lifetime.abort(),
+		close: () => {
+			if (!lifetime.signal.aborted) {
+				lifetime.abort();
+				journal.close();
+			}
+		},
 	};
 }

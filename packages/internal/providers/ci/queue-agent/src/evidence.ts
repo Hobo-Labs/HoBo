@@ -220,41 +220,53 @@ export function githubEvidenceRead(api: GithubTransport): EvidenceRead {
 			)
 		)
 			throw new Error("Invalid evidence route");
-		signal.throwIfAborted();
-		const response = await api.request(
-			connection.installationId,
-			path,
-			"GET",
-			undefined,
-			undefined,
-			signal,
-		);
-		if (!response.ok || response.redirected || !response.body) {
-			await response.body?.cancel();
-			throw new Error("GitHub evidence unavailable");
-		}
-		const reader = response.body.getReader();
-		const chunks: Uint8Array[] = [];
-		let bytes = 0;
-		try {
-			for (;;) {
-				signal.throwIfAborted();
-				const part = await reader.read();
-				if (part.done) break;
-				bytes += part.value.byteLength;
-				if (bytes > 2_097_152) throw new Error("GitHub evidence over limit");
-				chunks.push(part.value);
-			}
-			const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-			if (path.includes("/pulls?"))
-				return z
-					.array(z.object({ number: z.int().positive() }))
-					.max(5)
-					.parse(value);
-			if (path.includes("/files?")) return z.array(file).max(50).parse(value);
-			return pull.parse(value);
-		} finally {
-			await reader.cancel();
-		}
+		const value = await readGithubPage(api, connection, path, signal);
+		if (path.includes("/pulls?"))
+			return z
+				.array(z.object({ number: z.int().positive() }))
+				.max(5)
+				.parse(value);
+		if (path.includes("/files?")) return z.array(file).max(50).parse(value);
+		return pull.parse(value);
 	};
+}
+
+export async function readGithubPage(
+	api: GithubTransport,
+	connection: RelayConnection,
+	path: string,
+	signal: AbortSignal,
+) {
+	if (!path.startsWith(`${repositoryPath(connection)}/`))
+		throw new Error("Invalid evidence route");
+	signal.throwIfAborted();
+	const response = await api.request(
+		connection.installationId,
+		path,
+		"GET",
+		undefined,
+		undefined,
+		signal,
+	);
+	if (!response.ok || response.redirected || !response.body) {
+		await response.body?.cancel();
+		throw new Error("GitHub evidence unavailable");
+	}
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let bytes = 0;
+	try {
+		for (;;) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) break;
+			bytes += part.value.byteLength;
+			if (bytes > 2_097_152) throw new Error("GitHub evidence over limit");
+			chunks.push(part.value);
+		}
+		const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		return z.json().parse(value);
+	} finally {
+		await reader.cancel();
+	}
 }

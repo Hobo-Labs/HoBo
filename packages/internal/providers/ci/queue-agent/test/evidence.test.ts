@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	collectPullEvidence,
+	collectWorkflowEvidence,
 	createEvidenceScheduler,
 	type EvidenceRead,
 	githubEvidenceRead,
@@ -228,4 +232,116 @@ describe("isolated evidence schedules", () => {
 		await pass;
 		expect(captured?.aborted).toBe(true);
 	});
+});
+
+it("resumes signed deliveries and retains review receipts across restart", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-scheduler-"));
+	const calls: number[] = [];
+	let time = 1;
+	const start = () =>
+		createEvidenceScheduler({
+			read: async (connection, path, sig) =>
+				path.includes("pulls?") ? [] : fixture(connection, path, sig),
+			journalPath: join(dir, "evidence.sqlite"),
+			events: { ownActorId: 7, verify: () => true },
+			now: () => time,
+			schedules: {
+				review: {
+					intervalMs: 10000,
+					enabled: () => true,
+					run: async (evidence) => {
+						calls.push(evidence.review.number);
+					},
+				},
+			},
+		});
+	const payload = (id: number) =>
+		Buffer.from(
+			JSON.stringify({
+				sender: { id },
+				installation: { id: 24 },
+				repository: ref.repo,
+				pull_request: { number: 3 },
+			}),
+		);
+	let scheduler = start();
+	try {
+		expect(scheduler.receive("pull_request", payload(2), "verified")).toBe(
+			true,
+		);
+		scheduler.close();
+		scheduler = start();
+		await scheduler.pass(target);
+		expect(calls).toEqual([3]);
+		scheduler.close();
+		scheduler = start();
+		time += 10001;
+		expect(scheduler.receive("pull_request", payload(2), "verified")).toBe(
+			false,
+		);
+		expect(scheduler.receive("pull_request", payload(4), "verified")).toBe(
+			true,
+		);
+		await scheduler.pass(target);
+		expect(calls).toEqual([3]);
+	} finally {
+		scheduler.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+it("pins workflow attempts and retains links without job output or runner names", async () => {
+	const evidence = await collectPullEvidence(fixture, target, 3, signal);
+	if (!evidence) throw new Error("missing fixture");
+	const head_sha = pull.head.sha;
+	const run = {
+		id: 17,
+		workflow_id: 33,
+		path: ".github/workflows/ci.yml",
+		run_attempt: 2,
+		head_sha,
+		repository: ref.repo,
+		head_repository: ref.repo,
+		status: "completed",
+		conclusion: "success",
+	};
+	const job = {
+		id: 36,
+		run_id: 17,
+		run_attempt: 2,
+		head_sha,
+		status: "completed",
+		conclusion: "success",
+		name: "canary",
+		created_at: "2026-01-01T01:00:00Z",
+		started_at: "2026-01-01T01:00:02Z",
+		completed_at: "2026-01-01T01:00:08Z",
+	};
+	const api = {
+		request: async (_: number, path: string) =>
+			Response.json(
+				path.includes("/jobs?")
+					? { total_count: 1, jobs: [job] }
+					: { total_count: 1, workflow_runs: [run] },
+			),
+	};
+	const result = await collectWorkflowEvidence(api, evidence, signal);
+	expect(result).toMatchObject({
+		complete: true,
+		runs: [
+			{
+				attempt: 2,
+				jobs: [
+					{
+						queueMs: 2000,
+						durationMs: 6000,
+						log: "https://github.com/acme/app/actions/runs/17/job/36",
+					},
+				],
+			},
+		],
+	});
+	expect(JSON.stringify(result)).not.toContain("canary");
+	job.run_attempt = 1;
+	expect(await collectWorkflowEvidence(api, evidence, signal)).toBeUndefined();
 });

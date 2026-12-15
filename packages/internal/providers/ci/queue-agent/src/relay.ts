@@ -182,3 +182,5 @@ export function reportLogEntries(
 		})),
 	];
 }
+
+export { collectWorkflowEvidence } from "./workflow-evidence.js";
