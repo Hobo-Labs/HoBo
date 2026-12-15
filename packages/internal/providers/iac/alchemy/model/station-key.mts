@@ -1,3 +1,4 @@
+import "./station-activities.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
@@ -8,6 +9,7 @@ const pattern = parse(
 	'runCutover.start(`${String(envelope.seq).padStart($width, "0")}/${source.id}`, $input)',
 ).statements[0];
 ok(pattern && ts.isExpressionStatement(pattern));
+let starts = 0;
 function inspect(node: ts.Node) {
 	if (
 		ts.isCallExpression(node) &&
@@ -15,20 +17,23 @@ function inspect(node: ts.Node) {
 	) {
 		ok(pattern && ts.isExpressionStatement(pattern));
 		match(pattern.expression, node);
+		starts++;
 		const input = capture.get("$input");
 		ok(input && ts.isObjectLiteralExpression(input));
-		const route = input.properties.find((p) => p.name?.getText() === "routeId");
-		ok(route && ts.isPropertyAssignment(route));
-		strictEqual(route.initializer.getText(), "source.id");
-		const version = input.properties.find(
-			(p) => p.name?.getText() === "proposalVersion",
-		);
-		ok(version && ts.isPropertyAssignment(version));
-		strictEqual(version.initializer.getText(), "envelope.seq");
+		const contract = parse(`const input={
+ routeId:source.id,proposalVersion:envelope.seq,to:event.to,rampPlan:DEFAULT_RAMP_PLAN,
+ lowTtlSeconds:decodeTtlSeconds(requestedTtl(event.previousTtlSeconds)),
+ previousTtlSeconds:event.previousTtlSeconds,proposedAtMs:event.proposedAtMs,};`)
+			.statements[0];
+		ok(contract && ts.isVariableStatement(contract));
+		const fields = contract.declarationList.declarations[0]?.initializer;
+		ok(fields);
+		match(fields, input);
 	}
 	ts.forEachChild(node, inspect);
 }
 inspect(parse(read("../dist/domain/stations/model.js")));
+strictEqual(starts, 1);
 const width = capture.get("$width");
 ok(width && ts.isNumericLiteral(width));
 const digits = Number(width.text);
@@ -56,12 +61,10 @@ function receiver(node: ts.Node) {
 		ok(fn && ts.isFunctionExpression(fn));
 		const payload = fn.parameters[0]?.name;
 		ok(payload && ts.isObjectBindingPattern(payload));
-		const keyBinding = payload.elements.filter(
-			(x) => x.name.getText() === "key",
+		strictEqual(
+			payload.getText().replace(/\s/g, ""),
+			"{routeId:key,proposalVersion,to,rampPlan,lowTtlSeconds,previousTtlSeconds,proposedAtMs,}",
 		);
-		strictEqual(keyBinding.length, 1);
-		strictEqual(keyBinding[0]?.propertyName?.getText(), "routeId");
-		ok(!keyBinding[0]?.initializer);
 		bound++;
 	}
 	ts.forEachChild(node, receiver);
