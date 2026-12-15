@@ -8,6 +8,7 @@ import { ledgerKernel } from "./check-interpreter.mts";
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
 const holes = new Map<string, ts.Node>();
+const journalProgram = parse(read("../dist/journal.js"));
 bind(
 	parse(`import { parseAmount } from "./_generated/cue/data_models/parse.js";
 import { compareDecimal as cmp, formatDecimal as fmt, multiplyDecimal as mul, DECIMAL_ZERO as zero, } from "./decimal.js";
@@ -228,7 +229,7 @@ export function journal(plan, currency) {
     };
 }
 `),
-	parse(read("../dist/journal.js")),
+	journalProgram,
 	holes,
 );
 const bindings = new Map(
@@ -476,4 +477,150 @@ for (const [key, term] of operands) {
 }
 console.log(
 	"Journal scalar reads and all six reference namespaces resolve or reject as specified",
+);
+
+const stages = new Map<string, [number, string]>();
+function stage(site: string, id: number, term: string) {
+	stages.set(site, [id, term]);
+}
+function valuationGuard(name: string) {
+	const term = admission.get(name);
+	ok(term, name);
+	return term;
+}
+const requested = valuationGuard("requested");
+stage("read(spec.quantity)", 1, "badQuantity");
+stage(
+	"expected a named base tariff without adjustments",
+	2,
+	`(and ${requested} ${valuationGuard("unusable")})`,
+);
+stage(
+	"negative metered usage",
+	3,
+	`(and ${requested} ${valuationGuard("negative")})`,
+);
+stage("read(spec.baseline)", 4, `(and ${requested} baseline badBaseline)`);
+stage("incrementalRate", 5, `(and ${requested} badRate)`);
+stage(
+	"baseline requires a tariff",
+	6,
+	`(and (not ${requested}) ${valuationGuard("orphan")})`,
+);
+stage("read(spec.price)", 7, "(and price badPrice)");
+stage(
+	"bounded(mul(result, read(spec.price)))",
+	8,
+	"(and price productOverflow)",
+);
+stage('read(spec.per ?? "1")', 9, "(and per badBasis)");
+stage("nonpositive denominator", 10, valuationGuard("nonpositive"));
+stage('read(spec.deduct ?? "0")', 11, "(and deduction badDeduction)");
+stage('read(spec.minimum ?? "0")', 12, "(and hasLow badLow)");
+stage('read(spec.maximum ?? "0")', 13, "(and hasHigh badHigh)");
+stage("inverted valuation limits", 14, valuationGuard("inverted"));
+stage("quantize", 15, "badQuantization");
+stage('read(exchange ?? "1")', 16, "(and exchange badExchange)");
+stage(
+	"invalid posting direction, lifetime or currency exchange",
+	17,
+	valuationGuard("invalidPosting"),
+);
+stage("return false;", 18, "(and (= action 2) shortfall)");
+const cash = "(and (not (= action 0)) (not (= action 1)) (not (= action 2)))";
+stage("bounded(resolved.converted)", 19, `(and ${cash} cashOverflow)`);
+stage("bounded(state.total)", 20, `(and ${cash} totalOverflow)`);
+stage("bounded(state.subtotal)", 21, `(and ${cash} subtotalOverflow)`);
+
+const bodies = new Map<string, ts.Block>();
+function locate(node: ts.Node) {
+	if (ts.isFunctionDeclaration(node) && node.name && node.body)
+		bodies.set(node.name.text, node.body);
+	ts.forEachChild(node, locate);
+}
+locate(journalProgram);
+const order: [number, string][] = [];
+function collect(node: ts.Node) {
+	ts.forEachChild(node, collect);
+	if (ts.isCallExpression(node) && node.expression.getText() === "value") {
+		const valuation = bodies.get("value");
+		ok(valuation);
+		collect(valuation);
+		return;
+	}
+	if (
+		!(
+			ts.isCallExpression(node) ||
+			ts.isStringLiteral(node) ||
+			ts.isReturnStatement(node)
+		)
+	)
+		return;
+	const site = ts.isStringLiteral(node) ? node.text : node.getText();
+	const item =
+		stages.get(site) ??
+		(ts.isCallExpression(node)
+			? stages.get(node.expression.getText())
+			: undefined);
+	if (item) order.push(item);
+}
+const post = bodies.get("post");
+ok(post);
+collect(post);
+strictEqual(order.length, 21);
+strictEqual(new Set(order.map(([id]) => id)).size, 21);
+const sequence = read("PostingOrder.smt2");
+function orderedResult(program: [number, string][], witnesses: boolean) {
+	const term = program.reduceRight(
+		(tail, [id, test]) => `(ite ${test} ${id} ${tail})`,
+		"0",
+	);
+	return check(
+		sequence
+			.replace("@compiled", term)
+			.replace(
+				"@witnesses",
+				witnesses
+					? Array.from(
+							{ length: 22 },
+							(_, i) => `(push)(assert (= outcome ${i}))(check-sat)(pop)`,
+						).join("\n")
+					: "",
+			),
+	);
+}
+strictEqual(orderedResult(order, true), `sat\nunsat${"\nsat".repeat(22)}`);
+for (const [id] of order)
+	strictEqual(
+		orderedResult(
+			order.filter(([i]) => i !== id),
+			false,
+		),
+		"sat\nsat",
+		String(id),
+	);
+for (const [x, y] of [
+	[1, 2],
+	[4, 5],
+	[7, 8],
+	[9, 10],
+	[11, 12],
+	[13, 14],
+	[15, 16],
+	[16, 17],
+	[19, 20],
+	[20, 21],
+] as const) {
+	const mutant = order.slice();
+	const a = order.findIndex(([id]) => id === x),
+		b = order.findIndex(([id]) => id === y);
+	const left = order[a],
+		right = order[b];
+	ok(left && right);
+	mutant[a] = right;
+	mutant[b] = left;
+	strictEqual(orderedResult(mutant, false), "sat\nsat", String(x));
+}
+console.log(
+	"Compiled valuation and posting select the earliest active failure across 21 sites",
 );
