@@ -54,6 +54,12 @@ export {
 	type DefineAgentInput,
 } from "./agent.js";
 export {
+	type AgentBudgetPolicy,
+	type AgentInferenceBudget,
+	budgetedAgentReasoning,
+	createAgentBudget,
+} from "./agent-budget.js";
+export {
 	advanceAgentCheckpoint,
 	initialAgentCheckpoint,
 } from "./agent-checkpoint.js";
@@ -69,6 +75,7 @@ export {
 	checkAgentApproval,
 	registerAgentRole,
 } from "./agent-task.js";
+export { type AgentWorkerPorts, createAgentWorker } from "./agent-worker.js";
 export {
 	type Boundary,
 	type BoundaryExample,

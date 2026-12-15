@@ -1262,3 +1262,34 @@ for one target and uses memory proportional to its confirmed keys. Restore
 the full ordered stream including outstanding reservations, verify it with
 read-only lookup and retain deduplication keys for the entire retry horizon.
 Encrypt the store and separately control retention of referenced evidence.
+
+### Single-process budget and worker controls
+
+Construct one `createAgentBudget` pool per accounting window and inject
+`budgetedAgentReasoning` as the role's reasoning port. Policy must authorize
+the exact provider and billing mode and set tenant, target, role, task and
+provider ceilings. Reserve worst-case usage. The adapter must enforce those
+bounds while executing. Settle from trusted usage reports. Missing reports
+charge the full reservation and release the worker slot. On rate limits call
+`throttle` with the provider and absolute retry time. Pools retain keys for
+the window. Drain all work before replacing one. A shared worker fleet needs
+a shared transactional quota authority.
+
+Deploy the runtime with a host-owned verifier and an outbound transport.
+Create one `createAgentWorker` per registration. The verifier must check
+the signature on a v1 delivery binding the task digest, worker, epoch and expiry,
+as well as current enrollment, tenant and lease ownership. Keep signing keys
+out of the worker. On authenticated connection set connected and advertise
+readiness. Limit queue delivery to spare capacity. Writes start disabled.
+Capture a write guard when granting a claim and compose it with operation
+authorization. Never recreate guards for older claims after a stop.
+
+On lost heartbeat set disconnected, which cancels local work and invalidates
+write guards. Require fresh signed claims and explicit write enablement on
+reconnect. On planned rotation or upgrade drain, rotate verification material
+and enrollment, then replace the process. Restore the prior compatible worker
+with the same journal for rollback. Reconcile pending operations by lookup
+before opening writes. For removal revoke enrollment, drain, revoke destination
+access and remove local credentials. Keep deterministic CI and monitoring
+outside the worker readiness check.
+
