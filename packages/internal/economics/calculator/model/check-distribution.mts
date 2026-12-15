@@ -951,11 +951,12 @@ const winner = [
 		.replace("@continue", traversal("continue"))
 		.replace("@done", traversal("done")),
 ].join("\n");
-strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat");
+strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
 	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
 	["(ite replaceWinner position incumbent)", "position"],
+	["(< probe planStart)", "(<= probe planStart)"],
 	["(< visits limit)", "(<= visits limit)"],
 	["(< latest 0)", "(<= latest 0)"],
 	["(ite anyFeasible 1 2)", "1"],

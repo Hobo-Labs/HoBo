@@ -471,6 +471,30 @@ for (const objective of [
 		});
 	}
 }
+for (const objective of [
+	"expected",
+	"worst",
+	"percentile",
+	"tail",
+	"breach",
+	"unit",
+] as const) {
+	const tied: CommercialRequest = {
+		budget: "2",
+		...oneFrame,
+		objective,
+		plans: [lower, { ...lower, id: "second" }],
+	};
+	const result = optimizeCommercialPlan(tied);
+	if (result.status !== "optimal") throw new Error(result.status);
+	const other = result.comparisons[1];
+	if (!other || "status" in other) throw new Error("missing tied plan");
+	obligations += verifyCommercial(tied, result);
+	throws(
+		() => verifyCommercial(tied, { ...result, choice: other }),
+		/earlier plan ties/,
+	);
+}
 const altered = optimizeCommercialPlan(oneFrame);
 if (altered.status !== "optimal") throw new Error(altered.status);
 const expensive = altered.comparisons[0];

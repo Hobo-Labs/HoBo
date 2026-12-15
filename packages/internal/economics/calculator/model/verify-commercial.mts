@@ -1,4 +1,4 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import {
 	type CommercialRequest,
 	optimizeCommercialPlan,
@@ -158,6 +158,14 @@ export function verifyCommercial(
 					"unsat",
 				);
 			}
+			if (i < r.plans.findIndex((x) => x.id === report.choice.plan)) {
+				const selected = exact(p, r, report.choice);
+				p.check(
+					"earlier plan ties the selected policy",
+					equal(a[r.objective], selected[r.objective]),
+					"unsat",
+				);
+			}
 			const frontier = report.frontier.map((item) => exact(p, r, item));
 			p.check(
 				"unrepresented policy",
@@ -186,6 +194,14 @@ export function verifyCommercial(
 		);
 		checks += uniqueness.prove();
 	}
+	if (report.status === "optimal") {
+		deepStrictEqual(
+			report.choice,
+			report.comparisons.find((x) => x.plan === report.choice.plan),
+			"choice differs from plan winner",
+		);
+	}
+	if (supplied) deepStrictEqual(supplied, actual);
 	return checks;
 }
 
