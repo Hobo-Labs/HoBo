@@ -25,7 +25,7 @@
 (define-fun members () (Array Int Bool) (store seen id true))
 (define-fun times () (Array Int Int) (store occurrences id (+ 1 (select occurrences id))))
 (define-fun updated () Int (+ unique (ite (select seen id) 0 1)))
-(assert (and (<= 0 size) (< size 4294967295) (= size count)
+(assert (and (<= 0 size) (= size count)
  (<= 0 i) (<= i size) (>= factor 0) (>= value 0) (>= rounded 0)
  (>= peak 0) (<= peak running) (= running target)
  (=> (< i size) (>= peak (select prior i)))

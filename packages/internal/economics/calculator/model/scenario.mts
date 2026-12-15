@@ -1,10 +1,6 @@
 import { ok } from "node:assert/strict";
 import { checkAmount } from "../dist/_generated/cue/data_models/parse.js";
-import {
-	compareDecimal,
-	formatDecimal,
-	multiplyDecimal,
-} from "../dist/decimal.js";
+import { formatDecimal } from "../dist/decimal.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -15,11 +11,8 @@ import type {
 	Predicate,
 	Valuation,
 } from "../dist/index.js";
-import {
-	quantize as concrete,
-	observations as observe,
-} from "../dist/measurement.js";
-import { amount } from "../dist/rates.js";
+import { observations as observe } from "../dist/measurement.js";
+
 import {
 	all,
 	any,
@@ -121,7 +114,16 @@ export function verifyRank(
 	);
 	return value;
 }
-function measure(p: Solver, s: MarketScenario, finish: number, m: Measurement) {
+export function withinRank(less: string, through: string, weight: string) {
+	return `(and (< (* 10000 ${less}) ${weight}) (<= ${weight} (* 10000 ${through})))`;
+}
+function measure(
+	p: Solver,
+	s: MarketScenario,
+	finish: number,
+	m: Measurement,
+	candidate: string,
+) {
 	const frame = s.frames[finish];
 	ok(frame);
 	let start = finish;
@@ -134,44 +136,57 @@ function measure(p: Solver, s: MarketScenario, finish: number, m: Measurement) {
 	}
 	const observations = s.frames
 		.slice(start, finish + 1)
-		.flatMap((f) => (f.samples ?? []).filter((x) => x.name === m.source));
-	const values = observations.map((x) =>
-		p.bounded(
-			quantize(`(* ${decimal(x.value)} ${decimal(x.multiplier ?? "1")})`, m),
-		),
-	);
-	switch (m.aggregation) {
-		case "count":
-			return decimal(values.length);
-		case "unique":
-			return decimal(new Set(observations.map((x) => x.key)).size);
-		case "latest":
-			return values.at(-1) ?? decimal("");
-		case "peak":
-			return values.reduce((a, b) => p.term(`(larger ${a} ${b})`), "0.0");
-		case "sum":
-			return p.term(sum(values));
-		case "percentile": {
-			const rank = Number(
-				(BigInt(values.length) * BigInt(m.percentileBps ?? 0) + 9999n) / 10000n,
+		.map((f) => (f.samples ?? []).filter((x) => x.name === m.source));
+	let count = 0n;
+	let unique = 0n;
+	const keys = new Set<string>();
+	let result = "0.0";
+	let less = "0";
+	let through = "0";
+	for (const batch of observations) {
+		for (const x of batch) {
+			const v = p.bounded(
+				quantize(`(* ${decimal(x.value)} ${decimal(x.multiplier ?? "1")})`, m),
 			);
-			const ordered = observations.map((x, index) => ({
-				index,
-				value: concrete(
-					multiplyDecimal(amount(x.value), amount(x.multiplier ?? "1")),
-					m,
-				),
-			}));
-			ordered.sort(
-				(a, b) => compareDecimal(a.value, b.value) || a.index - b.index,
-			);
-			const sample = ordered[rank - 1];
-			ok(sample);
-			return verifyRank(p, values, rank, sample.index);
+			count++;
+			switch (m.aggregation) {
+				case "unique":
+					ok(x.key !== undefined);
+					if (!keys.has(x.key)) {
+						unique++;
+						keys.add(x.key);
+					}
+					break;
+				case "count":
+					break;
+				case "latest":
+					result = v;
+					break;
+				case "peak":
+					result = p.term(`(larger ${result} ${v})`);
+					break;
+				case "sum":
+					result = p.term(`(+ ${result} ${v})`);
+					break;
+				case "percentile":
+					less = p.term(`(+ ${less} ${rankBit(v, candidate, false)})`, "Int");
+					through = p.term(
+						`(+ ${through} ${rankBit(v, candidate, true)})`,
+						"Int",
+					);
+					break;
+			}
 		}
 	}
+	if (m.aggregation === "percentile") {
+		const weight = count * BigInt(m.percentileBps ?? 0);
+		return withinRank(less, through, String(weight));
+	}
+	if (m.aggregation === "count") result = decimal(String(count));
+	if (m.aggregation === "unique") result = decimal(String(unique));
+	if (m.aggregation === "latest") ok(count > 0n);
+	return equal(result, candidate);
 }
-
 type Readings = ReadonlyMap<string, string>[];
 export function certifyMeters(request: CommercialRequest, run = observe) {
 	const readings = new Map<MarketScenario, Readings>();
@@ -196,7 +211,7 @@ export function certifyMeters(request: CommercialRequest, run = observe) {
 				const value = compiled.measured.get(spec.id);
 				ok(value);
 				const literal = decimal(formatDecimal(value));
-				matches.push(equal(measure(proof, market, i, spec), literal));
+				matches.push(measure(proof, market, i, spec, literal));
 				values.set(spec.id, literal);
 			}
 			rows.push(values);

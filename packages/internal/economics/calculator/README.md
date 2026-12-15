@@ -102,7 +102,7 @@ The compiler checks the evaluator and its pricing dependencies for ambient reads
 
 CommercialLookup.smt2 checks the compiled plan, path, rule and worst outcome subscripts and the replay scenario index. The proof uses nonempty CUE lists, the normalized scenario bound, the choice digit contract and successful completion of the scenario fold. It checks a filtered dispatch slot by induction and bounds frontier growth by the commercial visit limit.
 
-The certificate previously combined every source into one array before filtering. MeterProjection.smt2 now checks per-frame filtering and stable projection at arbitrary positions, including combined sizes past the array and exact integer limits. The check binds the revised certificate and assumes successful runtime history allocation for each individual source.
+MeterProjection.smt2 checks one nonempty batch per source and frame and preserves the position of every matching sample. The calculator uses bigint counts across batches. Each array fits within its input frame or the number of frames. The checks assume successful host allocation, standard collection and iterator behavior and stable decimal sorting.
 
 The former certificate exhausted array indices at 92,683 frontier rows. Two symbolic indices now range over every earlier and later pair. FrontierPair.smt2 proves range and score projection by prefix induction. The checker binds all score fields and requires a satisfiable pair before checking for violations. The encoding grows linearly with row count. Solver time and host memory remain external resources.
 
@@ -564,8 +564,8 @@ by the commercial validator.
 The percentile meter computes the one-based nearest rank by integer
 division after adding 9999 to the basis-point product. The checker reads
 both bigint constants from the emitted expression and proves the exact
-lower and upper bounds. The quotient fits a JavaScript array length, so
-conversion to a number and subtraction of one are exact.
+lower and upper bounds. The zero-based index stays a bigint throughout
+the merge, including when the rank exceeds the safe integer range.
 
 ### Unit and settlement checks
 
@@ -889,7 +889,7 @@ OfferFailure checks first-error preservation across arbitrary prefixes. The comp
 
 Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe. Five mutations and the calculator suite passed. A 30,000-frame index replay kept identical IDs across two passes over 600 million signal characters, exceeding the native limit for a single string.
 
-The commercial verifier proposes a candidate using the executable decimal helpers. Z3 independently counts the symbolic samples preceding it, including equal readings in input order. MeterWitness proves distinct stable positions have different ranks and checks the one-based conversion. The formula now uses one comparison per sample. Verification passed on 30,000 descending readings with ties, six incorrect candidate controls, six mutations and the full calculator suite.
+MeterRuns.smt2 checks each balanced split and stable merge step, including ties and exhausted inputs. PolicyPrefix proves the bigint rank for arbitrary positive sample counts. The commercial verifier independently counts observations strictly below and at or below the reported value. The percentile must fall between those counts after scaling by 10,000. MeterWitness checks stable ordering for the individual position controls.
 
 The commercial verifier previously compared every pair of scenarios for every score. TailThreshold proves that one pass over costs at a constrained threshold agrees with sorted accumulation for every normalized distribution, including ties and refunds. RiskFold checks the same crossing and fractional allocation against the compiled kernel. The calculator suite passed and six formula mutations were rejected. A 10,000-scenario spot-price certificate returned percentile 2 and tail 9 at 95% confidence.
 
