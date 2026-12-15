@@ -340,7 +340,7 @@ answers 404.
 
 The fleet verdict and reporter status routes were retired with ADR-0180's
 hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
-instead. Each Git request checks that its issuer pass is current. A pass that times out can no longer start another request, even if a delayed response arrives after a successor published. The deadline cannot undo a request already sent to GitHub.
+instead. Each Git request checks that its issuer pass is current. A pass that times out can no longer start another request, even if a delayed response arrives after a successor published. The transport rechecks cancellation after shared token acquisition and passes the signal to fetch. Cancellation cannot undo a request already accepted by GitHub.
 
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
 configures an ingress forward secret, by `X-Hobo-Ingress-Forward` from
