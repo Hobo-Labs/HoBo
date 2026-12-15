@@ -107,6 +107,7 @@ ProposeBudgetMigration: (state, cmd) => {
 							to: cmd.to,
 							reason: cmd.reason,
 							proposedAtMs: cmd.nowMs,
+							swapsInWindow: windowed.swapsInWindow,
 							previousTtlSeconds: state.ttlSeconds,
 						}),
 					];

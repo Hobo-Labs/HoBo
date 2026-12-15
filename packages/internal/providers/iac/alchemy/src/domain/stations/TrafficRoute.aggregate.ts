@@ -62,6 +62,7 @@ export class BudgetMigrationProposed extends Domain.Event(
 		to: CloudBackendTarget,
 		reason: NonEmptyReason,
 		proposedAtMs: EpochMs,
+		swapsInWindow: NonNegativeCount,
 		previousTtlSeconds: TtlSeconds,
 	},
 ) {}
@@ -560,6 +561,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 							to: cmd.to,
 							reason: cmd.reason,
 							proposedAtMs: cmd.nowMs,
+							swapsInWindow: windowed.swapsInWindow,
 							previousTtlSeconds: state.ttlSeconds,
 						}),
 					];

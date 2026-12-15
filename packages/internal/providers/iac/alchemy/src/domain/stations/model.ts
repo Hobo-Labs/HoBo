@@ -128,7 +128,7 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				incumbent: state.incumbent,
 				challenger: event.to,
 				ttlSeconds: state.ttlSeconds,
-				swapsCompleted: state.swapsCompleted,
+				swapsCompleted: event.swapsInWindow,
 			};
 		},
 		CutoverTtlLowered: (state, event) => {
