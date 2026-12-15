@@ -5,7 +5,14 @@ import {
 } from "@hobo/core";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
-import { AWS_LAMBDA_PRODUCT_ID, awsResolverRegistry } from "../src/index.js";
+import {
+	AWS_LAMBDA_PRODUCT_ID,
+	awsResolverRegistry,
+	executeLambdaRelease,
+	type LambdaReleaseStep,
+	type LambdaReleaseTarget,
+	lambdaReleaseCapabilities,
+} from "../src/index.js";
 
 const region = "us-east-1";
 const account = "123456789012";
@@ -48,7 +55,10 @@ function resolver() {
 	if (!value) throw new Error("missing Lambda hosting resolver");
 	return value;
 }
-function record(overrides: JsonObject = {}): JsonObject {
+function record(
+	overrides: JsonObject = {},
+	fields: JsonObject = {},
+): JsonObject {
 	return {
 		Configuration: {
 			FunctionName: "app",
@@ -61,6 +71,7 @@ function record(overrides: JsonObject = {}): JsonObject {
 			State: "Active",
 			LastUpdateStatus: "Successful",
 			RevisionId: "revision-1",
+			...fields,
 		},
 		Code: { ImageUri: image, ResolvedImageUri: image },
 		Concurrency: { ReservedConcurrentExecutions: 2 },
@@ -324,5 +335,409 @@ describe("Lambda container-image hosting resolver", () => {
 			/artifact/,
 		);
 		expect(fake.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+	});
+});
+
+const target: LambdaReleaseTarget = {
+	account,
+	region,
+	name: "app",
+	alias: "live",
+	ownershipRef: owner,
+	credentialRef: "owner://AWS_RELEASE",
+	executionRoleArn: role,
+	architecture: "arm64",
+	memoryMb: 512,
+	timeoutSeconds: 30,
+	reservedConcurrency: 2,
+	estimatedCostMinor: 250,
+	costCeilingMinor: 250,
+	currency: "USD",
+};
+const ecr = {
+	kind: "image",
+	digest: `sha256:${"a".repeat(64)}`,
+	imageUri: image,
+} as const;
+const oldImage = image.replace(ecr.digest, artifact);
+const prior = { ...ecr, digest: artifact, imageUri: oldImage };
+const zip = {
+	kind: "zip",
+	runtime: "nodejs22.x",
+	handler: "index.handler",
+	digest:
+		"sha256:867bce0fbcca3e6b239c96b86760ce7cd80b780c3649efebf3911543fdd4d8ea",
+} as const;
+const zipBody =
+	"UEsDBBQAAAAAAAAAIQAqWTvtIgAAACIAAAAIAAAAaW5kZXguanNleHBvcnRzLmhhbmRsZXIgPSAoKSA9PiAiZXhhbXBsZSI7UEsBAhQDFAAAAAAAAAAhACpZO+0iAAAAIgAAAAgAAAAAAAAAAAAAAIABAAAAAGluZGV4LmpzUEsFBgAAAAABAAEANgAAAEgAAAAAAA==";
+const codeHash = "hnvOD7zKPmsjnJa4Z2DOfNgLeAw2Se/r85EVQ/3U2Oo=";
+const shift = {
+	action: "shift",
+	version: "8",
+	artifact: ecr,
+	aliasRevision: "a1",
+	percent: 5,
+} as const;
+const publish = {
+	action: "deploy",
+	artifact: ecr,
+	revision: "revision-1",
+	operationId: artifact,
+} as const;
+
+function versionApi(
+	options: {
+		zip?: boolean;
+		stale?: boolean;
+		lost?: boolean;
+		invisible?: boolean;
+		lag?: boolean;
+		throttle?: boolean;
+		primary?: JsonObject;
+		candidate?: JsonObject;
+		latest?: JsonObject;
+		ownership?: string;
+		wrongImage?: boolean;
+		rejectWrite?: boolean;
+	} = {},
+) {
+	const calls: TransportRequest[] = [];
+	const writes: JsonObject[] = [];
+	const credentials: string[] = [];
+	let alias: JsonObject = {
+		AliasArn: `${functionArn}:live`,
+		Name: "live",
+		FunctionVersion: "7",
+		RevisionId: "a1",
+	};
+	let marker = "";
+	let stale = options.stale;
+	let revision = "revision-1";
+	const transport: HttpTransport = async (call) => {
+		calls.push(call);
+		const url = new URL(call.url);
+		if (options.throttle) return response({}, 429);
+		const payload = parseJsonObject(call.body ?? "{}");
+		if (call.method !== "GET") writes.push(payload);
+		if (url.pathname.endsWith("/aliases/live")) {
+			if (call.method === "PUT") {
+				if (options.rejectWrite) return response({}, 412);
+				if (!options.lag)
+					alias = { ...alias, ...payload, RevisionId: `a${writes.length + 1}` };
+			}
+			return response(alias);
+		}
+		if (url.pathname.endsWith("/versions")) {
+			if (call.method === "POST") {
+				marker = String(payload.Description);
+				if (options.lost)
+					throw new Error("lost provider reply with private diagnostic");
+				return response({ Version: "8" }, 201);
+			}
+			if (!url.searchParams.has("Marker"))
+				return response({
+					Versions: [{ Version: "$LATEST" }],
+					NextMarker: "next/page",
+				});
+			return response({
+				Versions:
+					!marker || options.invisible
+						? []
+						: [{ Version: "8", Description: marker }],
+			});
+		}
+		if (url.pathname.endsWith("/code")) {
+			stale = false;
+			revision = "revision-2";
+			return response({});
+		}
+		const version = url.searchParams.get("Qualifier");
+		const resolved =
+			version === "7" || stale || options.wrongImage ? oldImage : image;
+		return response(
+			record(
+				{
+					Tags: { "hobo:owner": options.ownership ?? owner },
+					Code: { ImageUri: image, ResolvedImageUri: resolved },
+				},
+				{
+					...(options.zip
+						? { PackageType: "Zip", Runtime: zip.runtime, Handler: zip.handler }
+						: undefined),
+					RevisionId: revision,
+					CodeSha256: stale ? "stale" : codeHash,
+					FunctionArn: version ? `${functionArn}:${version}` : functionArn,
+					Version: version ?? "$LATEST",
+					Description: marker,
+					...(version === "7"
+						? options.primary
+						: version
+							? options.candidate
+							: options.latest),
+				},
+			),
+		);
+	};
+	const run = (
+		step: LambdaReleaseStep,
+		overrides: Partial<LambdaReleaseTarget> = {},
+	) =>
+		executeLambdaRelease({ ...target, ...overrides }, step, {
+			region,
+			transport,
+			nowMs: Date.parse("2026-10-29T00:00:00Z"),
+			resolveCredential: async (ref) => {
+				credentials.push(ref);
+				return {
+					accessKeyId: "AKIAEXAMPLEKEYID12345",
+					secretAccessKey: "secret-material-never-persisted",
+				};
+			},
+		});
+	return { calls, writes, run, credentials };
+}
+
+describe("Lambda numbered versions and alias traffic", () => {
+	it("advertises supported D01 actions and adopts only verified versions without writes", async () => {
+		const f = versionApi();
+		expect(lambdaReleaseCapabilities(target, ecr, "production")).toContainEqual(
+			expect.objectContaining({
+				type: "oci",
+				operation: "shift",
+				unit: "requests",
+				percentages: [5, 25, 100],
+				recovery: "restore",
+			}),
+		);
+		expect(lambdaReleaseCapabilities(target, zip, "production")).toContainEqual(
+			expect.objectContaining({
+				type: "lambda",
+				operation: "upload",
+				runtime: zip.runtime,
+				mediaType: "application/zip",
+				assurance: "identical-bytes",
+			}),
+		);
+		expect(
+			lambdaReleaseCapabilities(target, { ...zip, handler: "" }, "production"),
+		).toEqual([]);
+		expect(
+			await f.run({ action: "adopt", version: "8", artifact: ecr }),
+		).toEqual({
+			state: "succeeded",
+			version: "8",
+			alias: { version: "7", revision: "a1" },
+		});
+		expect(f.credentials).toEqual([target.credentialRef]);
+		expect(f.writes).toEqual([]);
+		expect(
+			f.calls.every(
+				(call) =>
+					new URL(call.url).host === `lambda.${region}.amazonaws.com` &&
+					!!call.headers?.authorization,
+			),
+		).toBe(true);
+	});
+	it("stages unchanged ZIP bytes with a guard then publishes using the observed code hash", async () => {
+		const f = versionApi({ zip: true, stale: true });
+		expect(
+			await f.run({
+				action: "upload",
+				bytes: Buffer.from(zipBody, "base64"),
+				artifact: zip,
+				revision: "revision-1",
+			}),
+		).toEqual({ state: "staged", revision: "revision-2" });
+		expect(
+			await f.run({
+				...publish,
+				action: "publish",
+				artifact: zip,
+				revision: "revision-2",
+			}),
+		).toMatchObject({ state: "succeeded", version: "8" });
+		expect(f.writes).toEqual([
+			{ ZipFile: zipBody, RevisionId: "revision-1", Publish: false },
+			{
+				RevisionId: "revision-2",
+				CodeSha256: codeHash,
+				Description: `hobo:${artifact}`,
+			},
+		]);
+	});
+	it("reconciles a lost publish by receipt, including a restart and paged version listing", async () => {
+		const f = versionApi({ lost: true, stale: true });
+		expect(
+			await f.run({ action: "stage", revision: "revision-1", artifact: ecr }),
+		).toEqual({ state: "staged", revision: "revision-2" });
+		const next = { ...publish, revision: "revision-2" };
+		const result = await f.run(next);
+		expect(result).toMatchObject({ state: "succeeded", version: "8" });
+		expect(await f.run({ ...next, action: "reconcile" })).toEqual(result);
+		expect(await f.run(next)).toEqual(result);
+		expect(f.writes).toEqual([
+			{ ImageUri: image, RevisionId: "revision-1", Publish: false },
+			{
+				RevisionId: "revision-2",
+				Description: `hobo:${artifact}`,
+				CodeSha256: codeHash,
+			},
+		]);
+		expect(
+			f.calls.some((call) => call.url.includes("Marker=next%2Fpage")),
+		).toBe(true);
+	});
+	it("does not reissue an ambiguous publish without version evidence", async () => {
+		const f = versionApi({ lost: true, invisible: true });
+		const expected = { state: "uncertain", reason: "UNKNOWN_OUTCOME" };
+		expect(await f.run(publish)).toEqual(expected);
+		expect(await f.run({ ...publish, action: "reconcile" })).toEqual(expected);
+		expect(f.writes).toHaveLength(1);
+	});
+	it("observes guarded 5%, 25%, 100% shifts and restores the numbered predecessor", async () => {
+		const f = versionApi();
+		for (const [index, percent] of ([5, 25, 100] as const).entries()) {
+			const observed = await f.run({
+				...shift,
+				percent,
+				aliasRevision: `a${index + 1}`,
+			});
+			expect(observed).toEqual({
+				state: "succeeded",
+				version: "8",
+				alias: {
+					version: percent === 100 ? "8" : "7",
+					revision: `a${index + 2}`,
+					...(percent === 100
+						? undefined
+						: { split: { version: "8", percent } }),
+				},
+			});
+		}
+		const restore = {
+			action: "restore",
+			aliasRevision: "a4",
+			version: "7",
+			artifact: prior,
+		} as const;
+		expect(await f.run(restore)).toEqual({
+			state: "succeeded",
+			version: "7",
+			alias: { revision: "a5", version: "7" },
+		});
+		expect(await f.run(restore)).toEqual({
+			state: "blocked",
+			reason: "CONFLICT",
+		});
+		expect(f.writes).toEqual(
+			[0.05, 0.25, 0, 0].map((weight, index) => ({
+				FunctionVersion: index === 2 ? "8" : "7",
+				RevisionId: `a${index + 1}`,
+				RoutingConfig: {
+					AdditionalVersionWeights: weight ? { "8": weight } : {},
+				},
+			})),
+		);
+		expect(
+			f.calls
+				.filter((call) => call.method !== "GET")
+				.every((call) => new URL(call.url).pathname.endsWith("/aliases/live")),
+		).toBe(true);
+	});
+	it("refuses incompatible versions, allocation drift, mutable inputs, foreign owners and bad digests without writes", async () => {
+		for (const options of [
+			{ primary: { Role: `${role}2` } },
+			{ primary: { DeadLetterConfig: { TargetArn: "different" } } },
+			{ candidate: { Role: `${role}-other` } },
+			{ latest: { Timeout: 60 } },
+			{ ownership: artifact },
+			{ wrongImage: true },
+		]) {
+			const f = versionApi(options);
+			expect(await f.run(shift)).toMatchObject({ state: "blocked" });
+			expect(f.writes).toEqual([]);
+		}
+		const f = versionApi({ zip: true, candidate: { CodeSha256: "other" } });
+		expect(await f.run({ ...shift, artifact: zip })).toEqual({
+			state: "blocked",
+			reason: "INTEGRITY_MISMATCH",
+		});
+		expect(f.writes).toEqual([]);
+	});
+	it("rejects out-of-scope, over-budget or corrupt requests before resolving credentials", async () => {
+		const f = versionApi();
+		for (const changes of [
+			{ account: "111111111111" },
+			{ region: "us-west-1" },
+			{ credentialRef: "secret://other" },
+			{ reservedConcurrency: 0 },
+			{ executionRoleArn: role.replace(account, "000000000000") },
+			{ alias: "$LATEST" },
+		]) {
+			expect(await f.run(shift, changes)).toMatchObject({ state: "blocked" });
+		}
+		expect(await f.run(shift, { costCeilingMinor: 249 })).toEqual({
+			state: "blocked",
+			reason: "OVER_BUDGET",
+		});
+		for (const imageUri of [
+			image.replace(region, "eu-west-1"),
+			image.replace(account, "111111111111"),
+			`${image.split("@")[0]}:latest`,
+		]) {
+			expect(await f.run({ ...shift, artifact: { ...ecr, imageUri } })).toEqual(
+				{ state: "blocked", reason: "WRONG_TARGET" },
+			);
+		}
+		expect(await f.run({ ...shift, version: "$LATEST" })).toMatchObject({
+			state: "blocked",
+		});
+		expect(
+			await f.run({ ...shift, artifact: { ...zip, handler: "" } }),
+		).toEqual({ state: "blocked", reason: "INCOMPATIBLE" });
+		expect(
+			await f.run({
+				action: "upload",
+				artifact: zip,
+				bytes: Buffer.from("changed"),
+				revision: "revision-1",
+			}),
+		).toEqual({ state: "blocked", reason: "INTEGRITY_MISMATCH" });
+		expect(f.credentials).toEqual([]);
+		expect(f.calls).toEqual([]);
+	});
+	it("bounds throttling and holds pending updates without a publish or alias write", async () => {
+		const busy = versionApi({ latest: { LastUpdateStatus: "InProgress" } });
+		const throttled = versionApi({ throttle: true });
+		expect(await busy.run(publish)).toEqual({
+			state: "pending",
+			reason: "UPDATING",
+		});
+		expect(await throttled.run(shift)).toEqual({
+			state: "pending",
+			reason: "THROTTLED",
+		});
+		expect(throttled.calls).toHaveLength(1);
+		expect([...busy.writes, ...throttled.writes]).toEqual([]);
+	});
+	it("guards against unsupported weights, alias races and unconfirmed readback", async () => {
+		const f = versionApi();
+		expect(await f.run({ ...shift, aliasRevision: "stale" })).toEqual({
+			state: "blocked",
+			reason: "CONFLICT",
+		});
+		expect(await f.run({ ...shift, percent: 10 as 5 })).toEqual({
+			state: "blocked",
+			reason: "UNSUPPORTED",
+		});
+		expect(f.writes).toEqual([]);
+		expect(await versionApi({ rejectWrite: true }).run(shift)).toEqual({
+			state: "blocked",
+			reason: "CONFLICT",
+		});
+		expect(await versionApi({ lag: true }).run(shift)).toEqual({
+			state: "uncertain",
+			reason: "UNKNOWN_OUTCOME",
+		});
 	});
 });
