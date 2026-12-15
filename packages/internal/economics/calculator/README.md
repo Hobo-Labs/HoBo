@@ -451,3 +451,5 @@ a tie-handling error. This arithmetic model assumes validated rates and does
 not prove a provider quote or the decimal implementation.
 
 The calculator verification suite covers all three placement choices. It checks compiled eligibility and usage guards against independent solver obligations, runs the credit and transfer laws, and checks reason ordering and missing rates against a typed reference. Zero volume needs no quote. Only moves require overlap and only serving options consume builds and egress.
+
+The placement forecast proof checks the compiled window intersection against a one-day recurrence for every horizon from 1 through 90. It verifies credit conservation, nonnegative charges and the unrounded effect of doubling transfer. An independent ledger checks every displayed amount at 72 fractional digits before minor-unit rounding.
