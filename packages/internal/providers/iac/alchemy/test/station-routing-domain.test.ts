@@ -71,6 +71,9 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		expect(() => decodeTtlSeconds(4)).toThrow();
 		expect(() => decodeRampWeightPercent(-1)).toThrow();
 		expect(() => decodeRampWeightPercent(101)).toThrow();
+		expect(() =>
+			decodeProgressiveRampPlan([decodeRampWeightPercent(0), WEIGHT_100]),
+		).toThrow();
 		expect(() => decodePositiveSwapLimit(0)).toThrow();
 		expect(() => decodeNonNegativeMs(-1)).toThrow();
 		expect(() =>
