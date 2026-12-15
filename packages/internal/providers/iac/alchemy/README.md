@@ -1077,3 +1077,5 @@ ActivityCache.smt2 checks suffix separation for slash-free activity names and nu
 SagaRun.smt2 checks execution ID extraction for arbitrary route strings and first-write preservation under repeated starts. The verifier binds the client payload and the in-memory registration before scheduling in both Alchemy entry points. Keys are scoped to a fixed workflow and stored payloads use the original immutable event values.
 
 StationRollback.smt2 connects the compiled rollback decision to the event and reducer. The version guard takes precedence over the phase guard and timestamp check. Accepted rollbacks restore the incumbent and registered TTL, retain the reason and record the submitted timestamp. Refusals leave the route unchanged.
+
+StationTtlHistory.smt2 checks all eight emitted reducers against a common invariant. A route starting at t seconds can complete at most min(t, 31) minus 5 migrations. Completion keeps the lowered TTL. A rollback restores the saved TTL and reconciliation cannot increase the allowance. A five-second route cannot start another migration under this policy.

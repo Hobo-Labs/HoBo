@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { verifyTtlHistory } from "./station-view.mts";
 
 const { match, capture } = matcher();
 const source = parse(read("../dist/domain/stations/TrafficRoute.aggregate.js"));
@@ -466,3 +467,7 @@ for (const [a, b] of [
 console.log(
 	"Reconciliation clock and rollback cooldown preservation proved with five mutations",
 );
+
+const requested = capture.get("$target");
+ok(requested);
+verifyTtlHistory(ttlFloor, ttlTerms(requested), ttlTerms(refusal));

@@ -457,3 +457,94 @@ console.log(
 	checkedFields,
 	"station fields preserve the six tagged schemas and all eight view projections",
 );
+
+export function verifyTtlHistory(
+	floor: string,
+	target: string,
+	blocked: string,
+) {
+	const run = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	const base = read("StationTtlHistory.smt2")
+		.replace("@floor", floor)
+		.replace("@target", target)
+		.replace("@blocked", blocked);
+	const mutations = new Map<string, [string, string]>([
+		[
+			"TrafficIncumbentRegistered",
+			["nextTtl () Int ttl)", "nextTtl () Int 31)"],
+		],
+		[
+			"BudgetMigrationProposed",
+			["nextOriginal () Int priorTtl)", "nextOriginal () Int 5)"],
+		],
+		[
+			"CutoverTtlLowered",
+			["nextTtl () Int ttl)", "nextTtl () Int ttlSeconds)"],
+		],
+		[
+			"CutoverRampAdvanced",
+			["nextOriginal () Int originalTtl)", "nextOriginal () Int ttlSeconds)"],
+		],
+		[
+			"CutoverCompleted",
+			["nextTtl () Int ttlSeconds)", "nextTtl () Int originalTtl)"],
+		],
+		[
+			"CutoverRolledBack",
+			["nextTtl () Int restoredTtl)", "nextTtl () Int 31)"],
+		],
+		[
+			"CutoverReconciliationRequired",
+			["nextTtl () Int ttlSeconds)", "nextTtl () Int 31)"],
+		],
+		[
+			"CutoverReconciliationResolved",
+			["nextTtl () Int ttlSeconds)", "nextTtl () Int 31)"],
+		],
+	]);
+	for (const [name, fn] of aggregate) {
+		const { values, guard } = transition(fn);
+		const tag = values.get("_tag"),
+			live = values.get("ttlSeconds"),
+			saved = values.get("registeredTtlSeconds");
+		ok(tag && live);
+		const program = base
+			.replace("@skip", guard)
+			.replace(
+				"@allowed",
+				name === "BudgetMigrationProposed"
+					? "(not (blocked ttlSeconds))"
+					: "true",
+			)
+			.replace("@tag", emit(tag))
+			.replace("@ttl", emit(live))
+			.replace("@saved", saved ? emit(saved) : "0")
+			.replace(
+				"@completed",
+				name === "CutoverCompleted" ? "(+ count 1)" : "count",
+			);
+		strictEqual(run(program), "sat\nunsat", name);
+		const change = mutations.get(name);
+		ok(change);
+		strictEqual(run(program.replace(...change)), "sat\nsat", name);
+		mutations.delete(name);
+		if (name === "CutoverCompleted") {
+			strictEqual(
+				run(program + "\n(assert (= count 25))(check-sat)"),
+				"sat\nunsat\nsat",
+			);
+			strictEqual(
+				run(program.replace("(<= completed 26)", "(<= completed 25)")),
+				"sat\nsat",
+			);
+		}
+	}
+	strictEqual(mutations.size, 0);
+	console.log(
+		"All eight station reducers preserve the TTL bound of 26 successful migrations per registration",
+	);
+}
