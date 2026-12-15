@@ -175,3 +175,80 @@ const reversed = proof.replace(
 	"(ite reject1 2 (ite reject0 1",
 );
 solve(reversed.replace(/^\(push\).*$/gm, ""), "sat");
+const order = `(set-logic QF_LIA)
+${["x", "y", "z", "u", "v", "w", "i", "j", "k"].map((n) => `(declare-const ${n} Int)`).join("\n")}
+(declare-const scanned Int)
+(declare-const earlierCount Int)
+(declare-const keepNext Bool)
+(assert (<= 0 earlierCount scanned 4294967294))
+(define-fun survivors () Int (ite keepNext (+ earlierCount 1) earlierCount))
+(define-fun present ((n Int)) Bool (and (>= n 0) (< n earlierCount)))
+(define-fun compare ((a Int)(ca Int)(b Int)(cb Int)) Int (ite (= a b) ${score("credit")} ${score("price")}))
+(define-fun precedes ((a Int)(ca Int)(p Int)(b Int)(cb Int)(q Int)) Bool
+ (let ((d (compare a ca b cb))) (or (< d 0)(and (= d 0)(<= p q)))))
+(define-fun first () Bool (precedes x u i y v j))
+(define-fun earlier () Bool (precedes x u i z w k))
+(define-fun update () Bool (precedes y v j x u i))
+(define-fun best () Int (ite update y x))
+(define-fun balance () Int (ite update v u))
+(define-fun position () Int (ite update j i))
+(define-fun take () Bool (and keepNext (or (= earlierCount 0) update)))
+(define-fun retainedCost () Int (ite take y x))
+(define-fun retainedCredit () Int (ite take v u))
+(define-fun retainedIndex () Int (ite take earlierCount i))
+(push)(assert (and (not keepNext) (present i) (< y x) update (not take)))(check-sat)(pop)
+(push)(assert (and keepNext (= earlierCount 0) (< x y) (not update) take))(check-sat)(pop)
+(push)(assert (and keepNext (present i) (= x y) (= u v) (= j earlierCount) first (not update)))(check-sat)(pop)
+(push)(assert (and (not keepNext) (= scanned 4294967294) (present i)))(check-sat)(pop)
+(push)(assert (and update (= x y) (= u v) (< j i) earlier))(check-sat)(pop)
+(push)(assert (and first (< x y) (< u v) (> i j)))(check-sat)(pop)
+(push)(assert (and update (= x y) (> v u) (> j i)))(check-sat)(pop)
+(assert (not (and
+ (= (> survivors 0) (or (> earlierCount 0) keepNext))
+ (=> (not keepNext) (and (= retainedIndex i) (= retainedCost x) (= retainedCredit u)))
+ (=> (and keepNext (= earlierCount 0))
+  (and (= retainedIndex 0) (= retainedCost y) (= retainedCredit v)))
+ (=> (and (present i) (= j earlierCount))
+  (and (<= 0 retainedIndex) (< retainedIndex survivors)
+   (=> earlier (precedes retainedCost retainedCredit retainedIndex z w k))
+   (=> keepNext (precedes retainedCost retainedCredit retainedIndex y v j))))
+ (<= earlierCount survivors (+ scanned 1) 4294967295)
+ (=> (not keepNext) (= survivors earlierCount))
+ (=> keepNext (= survivors (+ earlierCount 1)))
+ (=> (and keepNext (present i) (= j earlierCount) (= x y) (= u v))
+ (and first (not update) (= position i) (< position survivors)))
+ (=> (and (present i) (= j earlierCount) keepNext)
+ (and (<= 0 position) (< position survivors)))
+ (precedes x u i x u i)
+ (or first update)
+ (= (and first update) (and (= x y)(= u v)(= i j)))
+ (=> (and first (precedes y v j z w k)) earlier)
+ (= first (or (< x y)(and (= x y)(or (> u v)(and (= u v)(<= i j))))))
+ (=> earlier (precedes best balance position z w k))
+ (precedes best balance position y v j)
+ (=> earlier (<= best z))
+ (<= best y))))
+(check-sat)`;
+const batch = [order];
+for (const [from, to] of [
+	["(ite keepNext (+ earlierCount 1) earlierCount)", "(+ earlierCount 1)"],
+	["(ite keepNext (+ earlierCount 1) earlierCount)", "earlierCount"],
+	[
+		"(and keepNext (or (= earlierCount 0) update))",
+		"(or (= earlierCount 0) update)",
+	],
+	["(or (= earlierCount 0) update)", "update"],
+	["(ite take earlierCount i)", "(ite take scanned i)"],
+	["(<= p q)", "(>= p q)"],
+	["(ite update y x)", "(ite update x y)"],
+	["(ite update v u)", "u"],
+	["(ite update j i)", "j"],
+] as const) {
+	const changed = order.replace(from, to);
+	ok(changed !== order);
+	batch.push(changed.replace(/^\(push\).*$/gm, ""));
+}
+solve(
+	batch.join("\n(reset)\n"),
+	"sat\n".repeat(7) + "unsat" + "\nsat".repeat(batch.length - 1),
+);
