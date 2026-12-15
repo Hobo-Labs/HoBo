@@ -99,6 +99,7 @@ export class ExecuteProgressiveCutover extends Domain.Saga(
 	{
 		key: Schema.NonEmptyString,
 		input: {
+			proposalVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
 			routeId: TrafficRouteId,
 			to: CloudBackendTarget,
 			rampPlan: ProgressiveRampPlan,
@@ -121,6 +122,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 
 		return Effect.fn(function* ({
 			routeId: key,
+			proposalVersion,
 			to,
 			rampPlan,
 			lowTtlSeconds,
@@ -221,6 +223,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					.send(
 						new RecordTtlLowered({
 							aggregateId: key,
+							expectedVersion: proposalVersion,
 							evidence: decodeLoweredTtlEvidence({
 								previousTtlSeconds,
 								loweredTtlSeconds: lowered.success.appliedTtlSeconds,
@@ -233,6 +236,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					.pipe(Effect.asVoid),
 			});
 			recorded = true;
+			let expectedVersion = proposalVersion + 1;
 			let lastObserved = proposedAtMs;
 			for (const weightPercent of rampPlan) {
 				const applied = yield* Activity.make({
@@ -272,12 +276,14 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						.send(
 							new RecordRampStep({
 								aggregateId: key,
+								expectedVersion,
 								targetWeightPercent: applied.success.appliedWeightPercent,
 							}),
 						)
 						.pipe(Effect.asVoid),
 				});
 
+				expectedVersion = expectedVersion + 1;
 				const health = yield* Activity.make({
 					name: `observe-health-${weightPercent}`,
 					success: Schema.Struct({
@@ -390,6 +396,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 							.send(
 								new RollbackTrafficCutover({
 									aggregateId: key,
+									expectedVersion,
 									reason: health.success.summary,
 									rolledBackAtMs: ttlRestored.success.restoredAtMs,
 								}),
@@ -409,6 +416,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 							.send(
 								new CompleteTrafficCutover({
 									aggregateId: key,
+									expectedVersion,
 									completedAtMs: health.success.observedAtMs,
 								}),
 							)

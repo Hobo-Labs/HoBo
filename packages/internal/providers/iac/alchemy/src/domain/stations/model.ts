@@ -46,6 +46,7 @@ export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 				`${String(envelope.seq).padStart(16, "0")}/${source.id}`,
 				{
 					routeId: source.id,
+					proposalVersion: envelope.seq,
 					to: event.to,
 					rampPlan: DEFAULT_RAMP_PLAN,
 					lowTtlSeconds: decodeTtlSeconds(

@@ -28,7 +28,11 @@ for (const name of ["RampWeightPercent", "ProgressiveRampPlan"])
 	match(declaration(spec, name), declaration(ids, name));
 capture.delete("$options");
 const handler = parse(`const command={
-RecordRampStep: (state, cmd) => {
+RecordRampStep: (state, cmd, ctx) => {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+
 if (state._tag !== "Ramping") {
 return new CutoverNotInProgress({ phase: state._tag });
 }

@@ -20,6 +20,11 @@ function inspect(node: ts.Node) {
 		const route = input.properties.find((p) => p.name?.getText() === "routeId");
 		ok(route && ts.isPropertyAssignment(route));
 		strictEqual(route.initializer.getText(), "source.id");
+		const version = input.properties.find(
+			(p) => p.name?.getText() === "proposalVersion",
+		);
+		ok(version && ts.isPropertyAssignment(version));
+		strictEqual(version.initializer.getText(), "envelope.seq");
 	}
 	ts.forEachChild(node, inspect);
 }

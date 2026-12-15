@@ -102,8 +102,8 @@ function activity(statement: ts.Statement | undefined, call: string) {
 function flow(loop: ts.ForOfStatement) {
 	ok(ts.isBlock(loop.parent) && ts.isBlock(loop.statement));
 	const outer = loop.parent.statements;
-	strictEqual(outer.length, 12);
-	strictEqual(outer[11], loop);
+	strictEqual(outer.length, 13);
+	strictEqual(outer[12], loop);
 	strictEqual(loop.expression.getText(), "rampPlan");
 	strictEqual(loop.initializer.getText(), "const weightPercent");
 	activity(
@@ -112,19 +112,24 @@ function flow(loop: ts.ForOfStatement) {
 	);
 	activity(
 		outer[8],
-		"routes.send(new RecordTtlLowered({aggregateId:key,evidence:decodeLoweredTtlEvidence({previousTtlSeconds,loweredTtlSeconds:lowered.success.appliedTtlSeconds,waitedSeconds:decodeNonNegativeSeconds(lowered.success.waitedSeconds),}),})).pipe(Effect.asVoid)",
+		"routes.send(new RecordTtlLowered({aggregateId:key,expectedVersion:proposalVersion,evidence:decodeLoweredTtlEvidence({previousTtlSeconds,loweredTtlSeconds:lowered.success.appliedTtlSeconds,waitedSeconds:decodeNonNegativeSeconds(lowered.success.waitedSeconds),}),})).pipe(Effect.asVoid)",
 	);
-	strictEqual(outer[10]?.getText(), "let lastObserved = proposedAtMs;");
+	strictEqual(outer[11]?.getText(), "let lastObserved = proposedAtMs;");
 	const body = loop.statement.statements;
-	strictEqual(body.length, 10);
+	strictEqual(body.length, 11);
 	activity(body[0], "backend.applyWeight({routeId:key,to,weightPercent,})");
 	activity(
 		body[3],
-		"routes.send(new RecordRampStep({aggregateId:key,targetWeightPercent:applied.success.appliedWeightPercent,})).pipe(Effect.asVoid)",
+		"routes.send(new RecordRampStep({aggregateId:key,expectedVersion,targetWeightPercent:applied.success.appliedWeightPercent,})).pipe(Effect.asVoid)",
 	);
-	activity(body[4], "backend.observeHealth({routeId:key,to,weightPercent,})");
+	activity(body[5], "backend.observeHealth({routeId:key,to,weightPercent,})");
+	strictEqual(
+		outer[10]?.getText(),
+		"let expectedVersion = proposalVersion + 1;",
+	);
+	strictEqual(body[4]?.getText(), "expectedVersion = expectedVersion + 1;");
 	const guards = [];
-	for (const gate of body.slice(5, 7)) {
+	for (const gate of body.slice(6, 8)) {
 		ok(
 			ts.isIfStatement(gate) &&
 				!gate.elseStatement &&
@@ -135,12 +140,12 @@ function flow(loop: ts.ForOfStatement) {
 	}
 	checks.set("probe", `(not (or ${guards.join(" ")}))`);
 	strictEqual(
-		body[7]?.getText(),
+		body[8]?.getText(),
 		"lastObserved = health.success.observedAtMs;",
 	);
 	for (const [key, index] of [
-		["unhealthy", 8],
-		["complete", 9],
+		["unhealthy", 9],
+		["complete", 10],
 	] as const) {
 		const branch = body[index];
 		ok(
@@ -156,7 +161,7 @@ function flow(loop: ts.ForOfStatement) {
 		if (key === "complete") {
 			activity(
 				steps[0],
-				"routes.send(new CompleteTrafficCutover({aggregateId:key,completedAtMs:health.success.observedAtMs,})).pipe(Effect.asVoid)",
+				"routes.send(new CompleteTrafficCutover({aggregateId:key,expectedVersion,completedAtMs:health.success.observedAtMs,})).pipe(Effect.asVoid)",
 			);
 		} else {
 			activity(
@@ -169,7 +174,7 @@ function flow(loop: ts.ForOfStatement) {
 			);
 			activity(
 				steps[6],
-				"routes.send(new RollbackTrafficCutover({aggregateId:key,reason:health.success.summary,rolledBackAtMs:ttlRestored.success.restoredAtMs,})).pipe(Effect.asVoid)",
+				"routes.send(new RollbackTrafficCutover({aggregateId:key,expectedVersion,reason:health.success.summary,rolledBackAtMs:ttlRestored.success.restoredAtMs,})).pipe(Effect.asVoid)",
 			);
 		}
 		checks.set(key, emit(branch.expression));

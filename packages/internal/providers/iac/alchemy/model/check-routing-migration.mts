@@ -1,3 +1,4 @@
+import "./station-version.mts";
 import "./station-key.mts";
 import "./station-abort.mts";
 import "./station-ramp.mts";

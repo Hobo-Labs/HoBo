@@ -65,7 +65,13 @@ CutoverReconciliationResolved: (state,event)=>{
  };
 },
 
-ProposeBudgetMigration: (state, cmd) => {
+ProposeBudgetMigration: (state, cmd, ctx) => {
+ if(ctx.version > 9007199254740991 - 103) {
+ return new CutoverPreconditionRefused({
+ reason:"preconditions-failed",
+ });
+ }
+
 			switch (state._tag) {
 				case "Unregistered":
 					return new CutoverPreconditionRefused({
@@ -181,7 +187,11 @@ BudgetMigrationProposed: (state, event) => {
 			};
 		},
 
-CompleteTrafficCutover: (state, cmd) => {
+CompleteTrafficCutover: (state, cmd, ctx) => {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+
 			if (state._tag !== "Ramping") {
 				return new CutoverNotInProgress({ phase: state._tag });
 			}

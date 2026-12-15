@@ -1038,6 +1038,18 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				Story.when(
 					new RollbackTrafficCutover({
 						aggregateId: route.id,
+						expectedVersion: 1,
+						reason: NonEmptyReason.make("older-cutover"),
+						rolledBackAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new RollbackTrafficCutover({
+						expectedVersion: 2,
+						aggregateId: route.id,
 						reason: NonEmptyReason.make("early"),
 						rolledBackAtMs: decodeEpochMs(999),
 					}),
@@ -1047,6 +1059,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new RollbackTrafficCutover({
+						expectedVersion: 2,
 						aggregateId: route.id,
 						reason: NonEmptyReason.make("canary-failed"),
 						rolledBackAtMs: decodeEpochMs(5_000),
