@@ -455,3 +455,5 @@ The calculator verification suite covers all three placement choices. It checks 
 The placement forecast proof checks the compiled window intersection against a one-day recurrence for every horizon from 1 through 90. It verifies credit conservation, nonnegative charges and the unrounded effect of doubling transfer. An independent ledger checks every displayed amount at 72 fractional digits before minor-unit rounding.
 
 The placement ranking proof checks serving eligibility, refusal on incomplete pricing, ties at the rounded minimum and the suffix after the last day with a loss. The independent ledger walks backward from day 90 and compares every eligible pair to check the returned IDs. Mutation controls cover equality, pause eligibility, missing rates and lost ties.
+
+The calculator checks half-up costs at every product scale from zero through 72 for each supported minor unit. It proves that normalized coefficients and scales agree exactly for equal minor-unit totals. This yields identical tie keys under the checked deterministic formatter and standard base-ten conversion. All five halfway mutations must fail.

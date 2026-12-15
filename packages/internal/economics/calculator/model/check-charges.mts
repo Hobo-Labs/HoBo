@@ -19,6 +19,7 @@ import "./check-placement-costs.mts";
 import "./placement-terms.mts";
 import "./placement-forecast.mts";
 import "./placement-ranking.mts";
+import "./placement-units.mts";
 
 function prove(source: string, expected: string) {
 	equal(
