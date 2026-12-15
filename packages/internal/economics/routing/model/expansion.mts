@@ -10,10 +10,10 @@ import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 export function quoteNetwork(network, request) {
 const n=parseNetwork(network);const charges=new Map();
 for(const item of compareProviders(request)){
-if(!n.resources.some((r)=>r.id===item.id))throw new RangeError("unbound price");
-if(item.status!=="estimated")throw new RangeError(\`uncertified price: \${item.status}\`);
+if($unbound)throw new RangeError("unbound price");
+if($uncertified)throw new RangeError(\`uncertified price: \${item.status}\`);
 const price=parseDecimal(item.cash);
-if(!price||price.coefficient<0n||price.scale>6)throw new RangeError("fixed price requires exact nonnegative micros");
+if($invalid)throw new RangeError("fixed price requires exact nonnegative micros");
 charges.set(item.id,String(price.coefficient*$radix**BigInt($digits-price.scale)));
 }
 return parseNetwork({...n,resources:n.resources.map((r)=>({...r,fixedMicros:charges.get(r.id)??r.fixedMicros,})),});
@@ -109,3 +109,61 @@ for (const [from, to] of [
 	["(<= probe restSize)", "(< probe restSize)"],
 ] as const)
 	strictEqual(check(append.replace(from, to)).split("\n")[1], "sat", from);
+const admissionGuards = [
+	["unbound", "!n.resources.some((r) => r.id === item.id)", "(not bound)"],
+	["uncertified", 'item.status !== "estimated"', "(not estimated)"],
+	[
+		"invalid",
+		"!price || price.coefficient < 0n || price.scale > 6",
+		"(or (not parsed) (< coefficient 0) (> scale 6))",
+	],
+] as const;
+const guards = admissionGuards.map(([id, source, meaning]) => {
+	strictEqual(expr(id), source);
+	return `(define-fun ${id} () Bool ${meaning})`;
+});
+const width = read("../data-models/routing.cue").match(
+	/^#Micros:\s+string & =~"\^\(0\|\[1-9\]\[0-9\]\{0,(\d+)\}\)\$"$/m,
+)?.[1];
+ok(width);
+ok(
+	read("../dist/_generated/cue/data_models/validate.js").includes(
+		`"pattern": "^(?:(?:0|[1-9](?:[0-9]){0,${width}}))$", "title": "Micros"`,
+	),
+);
+function atScale(term: (factor: bigint, scale: number) => string) {
+	return quoteFactors.reduceRight(
+		(otherwise, factor, scale) =>
+			`(ite (= scale ${scale}) ${term(factor, scale)} ${otherwise})`,
+		"0",
+	);
+}
+const quoteAdmission = read("QuoteAdmission.smt2").replace(
+	"; executable",
+	[
+		...guards,
+		`(define-fun limit () Int ${10n ** (BigInt(width) + 1n)})`,
+		`(define-fun micros () Int ${atScale((f) => `(* coefficient ${f})`)})`,
+		`(define-fun denominator () Int ${atScale((_, s) => String(10 ** s))})`,
+		"(define-fun aligned () Int (* coefficient 1000000))",
+		`(define-fun represented () Int ${atScale((_, s) => `(* micros ${10 ** s})`)})`,
+	].join("\n"),
+);
+strictEqual(check(quoteAdmission), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	...admissionGuards.map(([, , term]) => [term, "false"] as const),
+	["(< coefficient 0)", "(<= coefficient 0)"],
+	["(> scale 6)", "(>= scale 6)"],
+	["(>= micros limit)", "(> micros limit)"],
+	["(or previousOverflow", "(or false"],
+	["immediate previousError", "immediate immediate"],
+	["(* coefficient 1)", "(* coefficient 2)"],
+] as const)
+	strictEqual(
+		check(quoteAdmission.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Quote rejection order, exactness and routing wire bounds proved for normalized decimals",
+);
