@@ -701,3 +701,29 @@ the macOS GUI launchd domain or Windows PowerShell service control.
 A readiness failure restores the previous pointer and requests its restart.
 An interrupted switch is recovered at the next managed pass. The application
 cannot supply service commands, credentials or destination paths.
+
+## Hosted application candidates
+
+A `hobo-application` Camp with `envType` set to `candidate` can use the following
+delivery bindings instead of a machine. Give each binding a `name` and an
+owner credential locator in `credentialRef`. The agent reads it through the
+owner resolver for this Camp. Use an account reserved for candidates.
+The target must explicitly allow the Freight ID. Use the same deployment
+and observation commands as for a machine.
+
+| delivery.type | Additional delivery fields | Application input and result |
+| --- | --- | --- |
+| vercel | teamId, projectId | Portable static files in an existing static project. Reads the preview back. |
+| netlify | accountId, accountSlug, siteId | Portable static files on an existing site. Creates a draft preview. |
+| cloudflare | accountId, compatibilityDate, workersDev | A single portable Worker module in a worker package. The Worker name includes the release digest prefix. Enabling workersDev exposes the candidate on its own URL. |
+| aws-lambda | region, executionRoleArn, memoryMb, timeoutSeconds, reservedConcurrency, architecture | An oci package containing one text file with the complete ECR image coordinate pinned by SHA-256. The role, account, architecture and region must match. The function name includes the release digest prefix. |
+
+Use universal architecture and portable platform for previews and Workers.
+The static providers check UTF-8 files, up to 1 MiB total, with provider
+restrictions on paths and build instructions. A Lambda binding accepts
+`arm64` or `x86_64` and needs a structured AWS credential with accessKeyId,
+secretAccessKey and optionally sessionToken. ZIP uploads are unsupported.
+Use only an approved role and spending limits. Functions and Workers may incur
+charges and remain allocated until explicitly retired. These operations do
+not switch production traffic. An observed ready state and matching content
+digest are both required.

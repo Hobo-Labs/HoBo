@@ -16,11 +16,13 @@ import { freightIdentity } from "@hobo/cd-core/freight";
 import type { HttpTransport } from "@hobo-labs/core";
 import { z } from "zod";
 import { APPLICATION_PORT, readApplication } from "./cd-application.js";
+import { hostedTarget, publishHosted } from "./cd-hosted-application.js";
 import {
 	installMachine,
 	type MachineRelease,
 	machineTarget,
 } from "./cd-machine.js";
+import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { parseJsonValue } from "./json.js";
 
 export const APPLICATION_PROVIDER = "hobo-application";
@@ -31,7 +33,7 @@ const destinations = z
 			camp: z.string().min(1),
 			bindle: z.string().min(1),
 			allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)).min(1),
-			delivery: machineTarget,
+			delivery: z.union([machineTarget, hostedTarget]),
 		}),
 	)
 	.min(1);
@@ -44,7 +46,28 @@ type Host = Readonly<{
 	id: (value: string) => FreightId;
 }>;
 
-async function deliver(target: Destination, release: MachineRelease) {
+async function deliver(
+	target: Destination,
+	release: MachineRelease,
+	host: Host,
+	ctx: CdContext,
+	input: RealizeInput,
+	environment: string,
+) {
+	if (target.delivery.type !== "machine")
+		return publishHosted(target.delivery, release, {
+			camp: input.campId,
+			environment,
+			http: host.http,
+			credentials: host.credentials,
+			mutationJournal: createDurableHostingMutationJournal({
+				store: host.scope.base.store,
+				tenantId: ctx.tenant,
+				actor: ctx.principal,
+				fenceToken: input.fence,
+				nowMs: ctx.now,
+			}),
+		});
 	return installMachine(target.delivery, release);
 }
 
@@ -134,7 +157,14 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				write:
 					action === "converge" && camp.management === CampManagement.MANAGED,
 			};
-			const ready = await deliver(target, release);
+			const ready = await deliver(
+				target,
+				release,
+				host,
+				ctx,
+				input,
+				camp.envType,
+			);
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
 			);
