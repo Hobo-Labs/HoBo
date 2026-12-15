@@ -113,4 +113,3 @@ message AgentDelivery {
   uint32 epoch = 4;
   double lease_until = 5;
 }
-

@@ -1292,4 +1292,3 @@ with the same journal for rollback. Reconcile pending operations by lookup
 before opening writes. For removal revoke enrollment, drain, revoke destination
 access and remove local credentials. Keep deterministic CI and monitoring
 outside the worker readiness check.
-
