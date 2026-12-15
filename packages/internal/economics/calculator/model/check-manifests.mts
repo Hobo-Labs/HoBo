@@ -35,6 +35,38 @@ const baseline = parseComparisonRequest(
 );
 const prepaid = baseline.offers.find((o) => o.id === "prepaid");
 ok(prepaid);
+for (const [split, limit, expected] of [
+	[false, 50000, "insufficient-credits"],
+	[false, 50001, "incomplete"],
+	[true, 33332, "insufficient-credits"],
+	[true, 33333, "incomplete"],
+] as const) {
+	const bundle = (id: string, limit: number) => ({
+		id,
+		limit,
+		purchased: 0,
+		price: "1",
+		stages: [
+			{ after: 0, discountBps: 0, rewards: [{ asset: "extra", amount: "1" }] },
+		] as const,
+	});
+	const request = parseComparisonRequest({
+		...baseline,
+		usage: [{ dimension: "llm.input", unit: "token", quantity: "1000000" }],
+		offers: [
+			{
+				...prepaid,
+				reserves: [{ asset: "extra", amount: "1" }],
+				bundles: split
+					? [bundle("first", 1), bundle("second", limit)]
+					: [bundle("single", limit)],
+			},
+		],
+	});
+	const report = compareProviders(request);
+	ok(report[0]?.status === expected);
+	count += verifyComparison(request, report);
+}
 for (const unit of ["MTok", "unknown"]) {
 	for (const at of [99, 100, 101]) {
 		const adjustment = {

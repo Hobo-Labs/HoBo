@@ -7,6 +7,7 @@ import {
 	type ProviderOffer,
 	parseComparisonRequest,
 } from "../dist/index.js";
+import { exhausted } from "./funding-work.mts";
 import {
 	all,
 	any,
@@ -97,10 +98,20 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 		return p.prove();
 	}
 	ok(
-		result.status === "estimated" || result.status === "insufficient-credits",
-		"incomplete or unpriced funding",
+		result.status === "estimated" ||
+			result.status === "insufficient-credits" ||
+			result.status === "incomplete",
 	);
 	p.check("unexpected credit refund", negative, "unsat");
+	strictEqual(exhausted(r, o, usage, p), result.status === "incomplete");
+	if (result.status === "incomplete") {
+		deepStrictEqual(result, {
+			id: o.id,
+			currency: o.currency,
+			status: "incomplete",
+		});
+		return p.prove();
+	}
 	const required = new Map(usage),
 		assets = new Map<string, string>(),
 		issued = new Map<string, string>();
@@ -198,9 +209,11 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 }
 export function verifyComparison(
 	input: ComparisonRequest,
-	report = compareProviders(parseComparisonRequest(input)),
+	supplied?: ReturnType<typeof compareProviders>,
 ) {
 	const r = parseComparisonRequest(input);
+	const report = compareProviders(r);
+	if (supplied) deepStrictEqual(supplied, report);
 	deepStrictEqual(
 		report.map((x) => x.id).sort(),
 		r.offers.map((x) => x.id).sort(),
