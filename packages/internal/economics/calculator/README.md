@@ -536,6 +536,7 @@ limit yields incomplete. Timing, offer availability and actual provider
 terms must be supplied by the caller.
 
 ### Commercial journal induction
+nJournalBlocks.smt2 checks binary append, stable equal-expiry traversal and snapshot rollback. Initial grants and issued credits share bigint ordinals without sharing one array. The validator repeat ceiling and nested manifest dimensions imply at most 143 blocks for a scenario. The proof assumes sufficient host storage and standard iterator behavior.
 
 The commercial proof checks the emitted journal alongside the interpreter.
 Atomic.smt2 models the persistent register snapshot and an arbitrary probe

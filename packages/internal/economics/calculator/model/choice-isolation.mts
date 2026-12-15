@@ -6,6 +6,7 @@ import ts from "typescript";
 const modules = [
 	"commercial",
 	"journal",
+	"journal-log",
 	"rates",
 	"interpreter",
 	"decimal",
@@ -154,11 +155,24 @@ function audit(name: string, source: string) {
 			const fn = node.expression;
 			if (ts.isPropertyAccessExpression(fn)) {
 				const method = fn.name.text;
-				if (["push", "set", "sort"].includes(method)) {
+				if (["push", "set", "sort", "pop"].includes(method)) {
 					if (name === "funding" && scope.name?.text === "accrue")
 						strictEqual(fn.expression.getText(), "assets");
 					else fresh(fn.expression, scope);
-				} else ok(methods.has(method), `unapproved method ${method}`);
+				} else if (name === "journal-log" && method === "next") {
+					ok(ts.isIdentifier(fn.expression));
+					const def = declaration(fn.expression);
+					ok(
+						def &&
+							ts.isVariableDeclaration(def) &&
+							def.initializer &&
+							ts.isCallExpression(def.initializer) &&
+							def.initializer.expression.getText() === "orderedTree" &&
+							inside(def, scope),
+					);
+				} else if (name === "journal-log" && method === "at")
+					fresh(fn.expression, scope);
+				else ok(methods.has(method), `unapproved method ${method}`);
 			} else {
 				ok(ts.isIdentifier(fn), fn.getText());
 				const callee = declaration(fn);
@@ -171,7 +185,10 @@ function audit(name: string, source: string) {
 							ts.isImportSpecifier(callee) ||
 							ts.isFunctionDeclaration(callee) ||
 							(ts.isParameter(callee) &&
-								["pick", "repeat", "choose"].includes(fn.text)),
+								(["pick", "repeat", "choose"].includes(fn.text) ||
+									(name === "journal-log" &&
+										fn.text === "order" &&
+										scope.name?.text === "orderedTree"))),
 						`indirect call ${fn.text}`,
 					);
 				else ok(["Number", "BigInt", "String"].includes(fn.text), fn.text);
