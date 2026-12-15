@@ -104,3 +104,36 @@ for (const [from, to] of [
 	ok(memo.includes(from));
 	strictEqual(check(memo.replace(from, to)).split("\n")[0], "sat", from);
 }
+export function verifyChoiceDomain() {
+	const compatible = guard
+		.replaceAll("(select lower key)", "(lo group quantity)")
+		.replaceAll("(select upper key)", "(hi group rule quantity)")
+		.replaceAll(/\blow\b/g, "(lo otherGroup otherQuantity)")
+		.replaceAll(/\bhigh\b/g, "(hi otherGroup otherRule otherQuantity)");
+	const repeatLimit = read("../data-models/calculator.cue").match(
+		/^\s*repeat\?:\s*uint32 & >0 & <=([0-9]+)$/m,
+	)?.[1];
+	ok(repeatLimit);
+	const domain = read("ChoiceDomain.smt2")
+		.replace("@compatible", compatible)
+		.replaceAll("@repeatLimit", repeatLimit);
+	strictEqual(check(domain), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(= group otherGroup)", "true"],
+		["(= quantity otherQuantity)", "true"],
+		["(=> quantity (= rule otherRule))", "true"],
+		["(- (size g) 1)", "(size g)"],
+		["(ite q 1", "(ite q 0"],
+		["(<= 1 (size group)", "(<= 0 (size group)"],
+		[
+			"(lo otherGroup otherQuantity)",
+			"(hi otherGroup otherRule otherQuantity)",
+		],
+	] as const) {
+		ok(domain.includes(from), from);
+		strictEqual(check(domain.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Shared decision and quantity keys preserve certificate bounds in every scenario of one plan",
+	);
+}

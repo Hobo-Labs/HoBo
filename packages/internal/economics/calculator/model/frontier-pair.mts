@@ -114,6 +114,15 @@ return certified();`);
 		ts.forEachChild(node, noExit);
 	}
 	noExit(plans);
+	ok(ts.isBlock(plans.statement));
+	const scope = parse(`const p=problem();
+const outcomes=r.scenarios.map((s)=>scenario(p,r,plan,s,meters.readings.get(s)));
+const a=scores(p,r,outcomes);`);
+	bind(
+		scope,
+		block(plans.statement.statements.slice(0, scope.statements.length)),
+		new Map(),
+	);
 	const branch = statements[start + 1];
 	const pair = parse(`if(report.status==="optimal"&&report.frontier.length>1){
  const uniqueness=problem();
