@@ -287,6 +287,35 @@ function refuse(reason: string): never {
 	throw new Refusal(reason);
 }
 
+export async function requireStarted(
+	context: AccessContext,
+	plan: DeploymentOperation,
+) {
+	const { scope, scopeId, actor, clock, read } = accessBoundary(context);
+	const state = await read();
+	const { status, approval } = progress(
+		state,
+		plan.operationId,
+		context.ownerId,
+	);
+	const { authorization, executor, request, before } = plan;
+	if (
+		status !== "started" ||
+		scope.tenant !== plan.scope.tenant ||
+		scope.project !== plan.scope.project ||
+		scope.environment !== plan.scope.environment ||
+		scope.resource !== plan.scope.resource ||
+		!approval ||
+		actor.kind !== executor.kind ||
+		actor.id !== executor.id ||
+		state.authorize(permissions[request.action]).grantId !== authorization ||
+		!grantWindow(before.observedAtMs, request.expiresAtMs, clock(), false) ||
+		hashes(scopeId, executor, authorization, request, before).approvalDigest !==
+			approval.approvalDigest
+	)
+		throw new AccessDenied();
+}
+
 export function resourceCommands(host: ResourceCommandHost) {
 	const { scope, scopeId, actor, read, clock, requireOwner, owner } =
 		accessBoundary(host);
@@ -477,10 +506,15 @@ export function resourceCommands(host: ResourceCommandHost) {
 				dispatchWindow(dispatchedAtMs, after.observedAtMs, clock()) &&
 				after.evidenceRef !== fact.evidenceRef &&
 				after.condition === "healthy" &&
-				(await effect.verify(structuredClone(plan), after));
+				(await effect.verify(structuredClone(plan), after)) === true;
 		} catch {
 			verified = false;
 		}
+		const checked = parseOperationCompletion({
+			operationId,
+			verified,
+			evidenceRef: latest,
+		});
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const next = await read();
 			const existing = progress(next, operationId, ownerId);
@@ -492,11 +526,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 				};
 			if (existing.status !== "started") throw new AccessDenied();
 			try {
-				await next.append("operation.Checked", {
-					operationId,
-					verified,
-					evidenceRef: latest,
-				});
+				await next.append("operation.Checked", { ...checked });
 				break;
 			} catch (error) {
 				if (attempt === 2) throw error;
@@ -504,8 +534,8 @@ export function resourceCommands(host: ResourceCommandHost) {
 		}
 		return {
 			...result,
-			status: verified ? "recovered" : "failed",
-			evidenceRef: latest,
+			status: checked.verified ? "recovered" : "failed",
+			evidenceRef: checked.evidenceRef,
 		};
 	};
 	const dispatch = async (

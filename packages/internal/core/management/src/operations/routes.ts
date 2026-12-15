@@ -101,15 +101,15 @@ export function routeTable(
 				: tie
 					? "ambiguous"
 					: route.visibility === "private"
-						? !network.privateNetwork
+						? network.privateNetwork !== true
 							? "private-network-required"
 							: undefined
-						: !network.verifiedHosts.has(route.host)
+						: network.verifiedHosts.has(route.host) !== true
 							? "verify-domain"
 							: undefined;
 			const alternatives: string[] = [];
-			if (network.privateNetwork) alternatives.push("private");
-			if (network.tunnel) alternatives.push("tunnel");
+			if (network.privateNetwork === true) alternatives.push("private");
+			if (network.tunnel === true) alternatives.push("tunnel");
 			return {
 				...route,
 				block,
@@ -219,6 +219,14 @@ function record(value: DnsTarget | null) {
 		ttlSeconds: value.ttlSeconds,
 	};
 }
+function challengeCurrent(intent: DomainIntent, now: number) {
+	return (
+		Number.isSafeInteger(now) &&
+		now >= 0 &&
+		Number.isSafeInteger(intent.challengeExpiresMs) &&
+		now < intent.challengeExpiresMs
+	);
+}
 function proposal(
 	input: DomainIntent,
 	current: DomainObservation,
@@ -241,21 +249,20 @@ function proposal(
 		throw new Error("Invalid self-referencing destination");
 	intent.desired = desired;
 	const revision = parseOperationName(current.revision);
-	const reason =
-		!(current.ownership === "owned" || current.ownership === "vacant") ||
-		(current.ownership === "vacant" && before)
-			? "Hostname occupied. Verify the owner before retrying."
-			: !Number.isSafeInteger(now) ||
-					!Number.isSafeInteger(input.challengeExpiresMs) ||
-					now >= input.challengeExpiresMs
-				? "Expired challenge. Request a fresh TXT record."
-				: current.challengeMatched !== true
-					? "Wait for TXT validation and check the authoritative name server."
-					: current.routeRevision !== intent.routeRevision
-						? "Route changed. Review the latest release."
-						: current.certificate === "renewal-failed"
-							? "Renew the certificate and verify HTTPS again."
-							: undefined;
+	const ownershipMatches = before
+		? current.ownership === "owned"
+		: current.ownership === "vacant";
+	const reason = !ownershipMatches
+		? "Hostname occupied. Verify the owner before retrying."
+		: !challengeCurrent(intent, now)
+			? "Expired challenge. Request a fresh TXT record."
+			: current.challengeMatched !== true
+				? "Wait for TXT validation and check the authoritative name server."
+				: current.routeRevision !== intent.routeRevision
+					? "Route changed. Review the latest release."
+					: current.certificate !== "valid" && current.certificate !== "pending"
+						? "Renew the certificate and verify HTTPS again."
+						: undefined;
 	const unchanged =
 		before?.target === desired.target &&
 		before.ttlSeconds === desired.ttlSeconds;
@@ -268,6 +275,13 @@ function proposal(
 				: current.httpsHealthy !== true
 					? "Retry the HTTPS probe and verify the response body."
 					: undefined);
+	const requirement = before
+		? `still has only the CNAME ${before.target} with TTL ${before.ttlSeconds} seconds`
+		: "still has no records";
+	const manual =
+		reason || unchanged
+			? undefined
+			: `After owner approval, verify that ${host} ${requirement}. Stop and review again if anything changed or the challenge expired. Set only the CNAME at ${host} to ${desired.target} with TTL ${desired.ttlSeconds} seconds.`;
 	const digest = createHash("sha256")
 		.update(JSON.stringify([intent, revision, current.ownership, before]))
 		.digest("hex");
@@ -278,7 +292,7 @@ function proposal(
 		after: desired,
 		digest,
 		challenge: { name: `_hobo.${host}`, type: "TXT", value: intent.proof },
-		manual: `Set only the reviewed CNAME at ${host} to ${desired.target} with TTL ${desired.ttlSeconds} seconds.`,
+		manual,
 		rollback: { host, restore: before },
 		certificate: current.certificate,
 		reason,
@@ -295,41 +309,75 @@ export class DomainChange {
 	) {}
 	async review(input: DomainIntent) {
 		const intent = structuredClone(input);
-		return proposal(intent, await this.authority.observe(intent), this.now());
+		const observation = await this.authority.observe(structuredClone(intent));
+		return proposal(intent, observation, this.now());
 	}
 	async apply(input: DomainIntent, approvedDigest: string) {
 		const plan = await this.review(input);
 		if (
 			plan.reason ||
 			plan.digest !== approvedDigest ||
-			!(await this.authority.authorize(plan))
+			(await this.authority.authorize(structuredClone(plan))) !== true
 		)
 			throw new Error(plan.reason ?? "Review changed or unauthorized");
 		const current = await this.review(plan.intent);
 		if (current.reason || current.digest !== approvedDigest)
 			throw new Error("Review changed");
-		const written = current.unchanged
-			? current
-			: proposal(
-					current.intent,
-					await this.authority.replaceOwned(current),
-					this.now(),
-				);
-		const fresh = await this.authority.observe(current.intent);
-		const checked = proposal(current.intent, fresh, this.now());
-		if (
-			checked.digest !== written.digest ||
-			checked.recovery ||
-			fresh.ownership !== "owned"
-		)
-			return {
+		const hold = (action: string) =>
+			({
 				status: "held",
-				action:
-					checked.recovery ??
-					"Verify authoritative DNS and review the current record.",
+				action,
 				fallback: plan.intent.fallback,
 				rollback: plan.rollback,
-			} as const;
+			}) as const;
+		let written = current;
+		if (!current.unchanged) {
+			if (
+				(await this.authority.authorize(structuredClone(current))) !== true ||
+				!challengeCurrent(current.intent, this.now())
+			)
+				throw new Error("Approval withdrawn or challenge expired");
+			const receipt = await this.authority.replaceOwned(
+				structuredClone(current),
+			);
+			try {
+				written = proposal(current.intent, receipt, this.now());
+			} catch {
+				return hold("Verify the invalid provider receipt before continuing.");
+			}
+			if (written.reason || !written.unchanged)
+				return hold(
+					written.reason ??
+						"Verify the provider receipt and review the current record.",
+				);
+		}
+		let fresh: DomainObservation;
+		try {
+			fresh = structuredClone(
+				await this.authority.observe(structuredClone(current.intent)),
+			);
+			const checked = proposal(current.intent, fresh, this.now());
+			if (
+				checked.digest !== written.digest ||
+				checked.recovery ||
+				fresh.ownership !== "owned"
+			)
+				return hold(
+					checked.recovery ??
+						"Verify authoritative DNS and review the current record.",
+				);
+			if (
+				(await this.authority.authorize(structuredClone(current))) !== true ||
+				!challengeCurrent(current.intent, this.now())
+			)
+				return hold(
+					"Renew the owner approval and challenge before switching traffic.",
+				);
+		} catch {
+			return hold(
+				"Recheck DNS, HTTPS and owner approval before switching traffic.",
+			);
+		}
 		await this.authority.switchVerified(current, fresh);
 		return {
 			status: "active",

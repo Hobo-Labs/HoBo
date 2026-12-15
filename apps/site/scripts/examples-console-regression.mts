@@ -94,6 +94,7 @@ async function openConsole(page: Page) {
 	await page.goto(examplesUrl(), { waitUntil: "networkidle", timeout: 60_000 });
 	await page.evaluate(() => localStorage.clear());
 	await page.goto(examplesUrl(), { waitUntil: "networkidle", timeout: 60_000 });
+	await page.locator("#console > summary").click();
 	await page.waitForFunction(
 		() => {
 			const select = document.querySelector("[data-yard-select]");

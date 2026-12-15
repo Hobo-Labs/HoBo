@@ -100,6 +100,7 @@ export {
 	type RunbookExecutionOptions,
 	type RunbookExecutionResult,
 } from "./runbook-execution.js";
+export { stationRetryHost } from "./station-retry.js";
 export type * from "./waiver-chaos-execution.js";
 export {
 	createCampChaosTarget,
