@@ -620,6 +620,13 @@ with `data-models/cd_topology.proto` (`src/cd-topology.ts`); `pipeline apply
 when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `test/cd-md-examples.test.ts` runs
 every CD.md example against `dist/bin/hobo.js`.
 
+For [prebuilt applications](CD.md#delivering-through-registered-yards), register
+the Station, Junction and provider Yards in one trusted module. CD resolves each
+service against the destination Camp grant before the first write. Inspect
+`trails` in the JSON deployment logs to follow each service through promotion
+and rollback. Progressive traffic and data handover require their own registered
+Station routing and fenced Trails connections.
+
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
 3.0 GB for a production install of this package); see [CD.md](CD.md) for how it

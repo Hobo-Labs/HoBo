@@ -58,6 +58,14 @@ export async function nativeProjectionDigest(
 	throw new Error("Cannot establish the native resolver destination.");
 }
 
+export function nativeWorkload(productId: string) {
+	if (productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID) return "deployment";
+	if (productId === GCP_CLOUD_RUN_PRODUCT_ID) return "serviceId";
+	if (productId === GCP_CLOUD_RUN_JOB_PRODUCT_ID) return "jobId";
+	if (productId === AZURE_CONTAINER_APPS_PRODUCT_ID) return "containerApp";
+	return undefined;
+}
+
 function allowedRequest(
 	productId: string,
 	read: URL,
@@ -69,20 +77,19 @@ function allowedRequest(
 	if (url.href === read.href) return true;
 	const collection = read.pathname.slice(0, read.pathname.lastIndexOf("/"));
 	const name = read.pathname.slice(collection.length + 1);
-	if (productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID)
+	const workload = nativeWorkload(productId);
+	if (workload === "deployment")
 		return (
 			call.method === "POST" &&
 			url.pathname === collection &&
 			!url.search &&
 			!read.search
 		);
-	if (
-		productId === GCP_CLOUD_RUN_PRODUCT_ID ||
-		productId === GCP_CLOUD_RUN_JOB_PRODUCT_ID
-	) {
-		const id = productId === GCP_CLOUD_RUN_PRODUCT_ID ? "serviceId" : "jobId";
+	if (workload === "serviceId" || workload === "jobId") {
 		if (call.method === "POST")
-			return url.pathname === collection && url.search === `?${id}=${name}`;
+			return (
+				url.pathname === collection && url.search === `?${workload}=${name}`
+			);
 		if (call.method === "PATCH")
 			return (
 				url.pathname === read.pathname &&
@@ -97,7 +104,7 @@ function allowedRequest(
 		);
 	}
 	return (
-		productId === AZURE_CONTAINER_APPS_PRODUCT_ID &&
+		workload === "containerApp" &&
 		submitted &&
 		call.method === "GET" &&
 		url.pathname.startsWith(`${read.pathname.split("/resourceGroups/")[0]}/`) &&

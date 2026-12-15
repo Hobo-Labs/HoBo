@@ -323,9 +323,15 @@ export function parseTopologyExports(
 		}
 		const serialized = extname(options.source) === ".json";
 		const registrations = roots.filter((root) =>
-			["station", "junctions", "deliveries"].some((key) =>
-				Object.hasOwn(root, key),
-			),
+			[
+				"station",
+				"junctions",
+				"deliveries",
+				"providers",
+				"selection",
+				"migrations",
+				"traffic",
+			].some((key) => Object.hasOwn(root, key)),
 		);
 		let registered: ReturnType<typeof parseYardRoutes> | undefined;
 		if (registrations.length > 0) {
@@ -339,7 +345,7 @@ export function parseTopologyExports(
 			} catch {
 				throw new TopologyParseError(
 					"cd-topology-invalid",
-					"Export a Station, compatible Junctions and prebuilt deliveries for products bound to the same registered Yards.",
+					"Export a Station, compatible Junctions and provider settings or prebuilt deliveries for products bound to the same registered Yards.",
 				);
 			}
 			const { station } = registered;
