@@ -478,3 +478,23 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+const issueStep = journalTrace.slice(0, journalTrace.indexOf("(check-sat)"));
+ok(issueStep.includes("(define-fun issued"));
+const race =
+	issueStep.replace(
+		"(assert (= committed (and released acknowledgeLast)))",
+		"",
+	) + read("JournalRaces.smt2");
+strictEqual(check(race), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= e (token s))", "true"],
+	["(= r (rev s))", "true"],
+	["(distinct (phase s) 2)", "true"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(ite wins verdict firstResult)", "verdict"],
+	["(or consumed wins)", "wins"],
+	["(advance competing false", "(advance stored false"],
+	["(ite outcome 3 1)", "3"],
+	["(and actorWon acknowledgeLast)", "(and released acknowledgeLast)"],
+] as const)
+	strictEqual(check(race.replace(from, to)).split("\n")[1], "sat", from);
