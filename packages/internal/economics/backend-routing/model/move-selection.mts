@@ -192,12 +192,26 @@ ${["x", "y", "z", "u", "v", "w", "i", "j", "k"].map((n) => `(declare-const ${n} 
 (define-fun best () Int (ite update y x))
 (define-fun balance () Int (ite update v u))
 (define-fun position () Int (ite update j i))
+(define-fun take () Bool (and keepNext (or (= earlierCount 0) update)))
+(define-fun retainedCost () Int (ite take y x))
+(define-fun retainedCredit () Int (ite take v u))
+(define-fun retainedIndex () Int (ite take earlierCount i))
+(push)(assert (and (not keepNext) (present i) (< y x) update (not take)))(check-sat)(pop)
+(push)(assert (and keepNext (= earlierCount 0) (< x y) (not update) take))(check-sat)(pop)
 (push)(assert (and keepNext (present i) (= x y) (= u v) (= j earlierCount) first (not update)))(check-sat)(pop)
 (push)(assert (and (not keepNext) (= scanned 4294967294) (present i)))(check-sat)(pop)
 (push)(assert (and update (= x y) (= u v) (< j i) earlier))(check-sat)(pop)
 (push)(assert (and first (< x y) (< u v) (> i j)))(check-sat)(pop)
 (push)(assert (and update (= x y) (> v u) (> j i)))(check-sat)(pop)
 (assert (not (and
+ (= (> survivors 0) (or (> earlierCount 0) keepNext))
+ (=> (not keepNext) (and (= retainedIndex i) (= retainedCost x) (= retainedCredit u)))
+ (=> (and keepNext (= earlierCount 0))
+  (and (= retainedIndex 0) (= retainedCost y) (= retainedCredit v)))
+ (=> (and (present i) (= j earlierCount))
+  (and (<= 0 retainedIndex) (< retainedIndex survivors)
+   (=> earlier (precedes retainedCost retainedCredit retainedIndex z w k))
+   (=> keepNext (precedes retainedCost retainedCredit retainedIndex y v j))))
  (<= earlierCount survivors (+ scanned 1) 4294967295)
  (=> (not keepNext) (= survivors earlierCount))
  (=> keepNext (= survivors (+ earlierCount 1)))
@@ -219,6 +233,12 @@ const batch = [order];
 for (const [from, to] of [
 	["(ite keepNext (+ earlierCount 1) earlierCount)", "(+ earlierCount 1)"],
 	["(ite keepNext (+ earlierCount 1) earlierCount)", "earlierCount"],
+	[
+		"(and keepNext (or (= earlierCount 0) update))",
+		"(or (= earlierCount 0) update)",
+	],
+	["(or (= earlierCount 0) update)", "update"],
+	["(ite take earlierCount i)", "(ite take scanned i)"],
 	["(<= p q)", "(>= p q)"],
 	["(ite update y x)", "(ite update x y)"],
 	["(ite update v u)", "u"],
@@ -230,5 +250,5 @@ for (const [from, to] of [
 }
 solve(
 	batch.join("\n(reset)\n"),
-	"sat\nsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(batch.length - 1),
+	"sat\n".repeat(7) + "unsat" + "\nsat".repeat(batch.length - 1),
 );
