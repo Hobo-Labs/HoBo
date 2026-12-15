@@ -1,0 +1,145 @@
+import { ok } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { body, capture, parse, solve, translate } from "./move-binding.mts";
+
+const choose = capture(
+	`const recommend=()=>{
+ if($stateful)return {status:"migration-required"};
+ if($evidence)return {status:"incumbent-evidence-required"};
+ if($empty)return {status:"no-eligible-target"};
+ if($hold)return {status:"hold"};
+ if($undo){
+ const previous=eligible.find((x)=>$match);
+ return previous?{status:"approval-required",selected:previous.target,cause:"undo",}:{status:"recovery-unavailable"};
+ }
+ const best=selectBudgetTarget({offers:eligible,budgetCeilingMicros:observed.budgetCeilingMicros,incumbent,minSavingsToSwitchMicros:$floor,});
+ if(best.selected.target===incumbent)return {status:best.reason==="incumbent-held-hysteresis"?"minimum-saving":"stay",};
+ const cause=$cause;
+ return {status:"approval-required",selected:best.selected.target,cause,};
+};
+const recommendation=recommend();
+const selected=recommendation.selected;`,
+	body("inspect").slice(12, 15),
+);
+const budget = parse(
+	readFileSync(new URL("../dist/budget-target.js", import.meta.url), "utf8"),
+);
+const rank = capture(
+	`export function selectBudgetTarget(input){
+ requireMicros(input.budgetCeilingMicros,"budgetCeilingMicros");
+ const minSavings=input.minSavingsToSwitchMicros??0;
+ requireMicros(minSavings,"minSavingsToSwitchMicros");
+ const prices=new Map(input.offers.map((offer)=>[offer,netOfferMicros(offer)]));
+ const healthy=input.offers.filter((offer)=>offer.healthy);
+ const scored=healthy.map((offer)=>{
+ const netCostMicros=prices.get(offer);
+ if(netCostMicros===undefined)throw new RangeError("unpriced offer");
+ return {offer,netCostMicros};
+ }).filter((entry)=>entry.netCostMicros<=input.budgetCeilingMicros)
+ .sort((left,right)=>{
+ if(left.netCostMicros!==right.netCostMicros){return $price;}
+ return ($credit);
+ });
+ const best=scored[0];
+ if(best===undefined){
+ if(healthy.length===0){throw new BudgetRouterError({reason:"no-healthy-offers",message:"No hosting offer is healthy",});}
+ throw new BudgetRouterError({reason:"budget-exhausted",message:"Every healthy hosting offer exceeds the budget ceiling",});
+ }
+ const incumbent=input.incumbent!==undefined?scored.find((entry)=>entry.offer.target===input.incumbent):undefined;
+ if(incumbent!==undefined&&incumbent.offer.target!==best.offer.target&&$keep){
+ return {selected:incumbent.offer,fallback:best.offer,netCostMicros:incumbent.netCostMicros,reason:"incumbent-held-hysteresis",};
+ }
+ const fallback=scored[1];
+ return {selected:best.offer,fallback:fallback?.offer,netCostMicros:best.netCostMicros,reason:best.offer.remainingCreditsMicros>0?"credits-preferred":"lowest-cost-within-budget",};
+}
+function requireMicros(value,field){
+ if(!Number.isSafeInteger(value)||value<0)throw new TypeError(\`\${field} must be a non-negative safe integer in micros\`);
+}
+export function netOfferMicros(offer){
+ if(offer.target===null||typeof offer.target!=="object"||Array.isArray(offer.target))throw new TypeError("budget offer requires its target object");
+ requireMicros(offer.estimatedMonthlyCostMicros,"estimatedMonthlyCostMicros");
+ requireMicros(offer.remainingCreditsMicros,"remainingCreditsMicros");
+ return $net;
+}`,
+	budget.statements.slice(1),
+);
+const lift = translate({
+	"observed.stateful": "stateful",
+	"current.stale": "stale",
+	"incumbent.verified": "verified",
+	"eligible.length": "someEligible",
+	hold: "hold",
+	intent: "intent",
+	'"undo"': "1",
+	"x.target.id": "id",
+	"route.previous": "previous",
+	"x.target.endpointDigest": "endpoint",
+	"route.previousDigest": "original",
+	"observed.minimumSavingMicros": "minimum",
+	"1": "1",
+	"0": "0",
+	"incumbent.healthy": "healthy",
+	"current.missing.length": "missing",
+	"current.net": "old",
+	"observed.budgetCeilingMicros": "cap",
+	'"health"': "1",
+	'"capability"': "2",
+	'"budget"': "3",
+	'"lower-estimate"': "4",
+	"left.netCostMicros": "a",
+	"right.netCostMicros": "b",
+	"left.offer.remainingCreditsMicros": "ca",
+	"right.offer.remainingCreditsMicros": "cb",
+	"incumbent.netCostMicros": "old",
+	"best.netCostMicros": "a",
+	minSavings: "threshold",
+	"offer.estimatedMonthlyCostMicros": "gross",
+	"offer.remainingCreditsMicros": "ca",
+});
+const guard = (k: string) => lift(choose(k));
+const score = (k: string) => lift(rank(k));
+const proof = `(set-logic QF_LIA)
+${["stateful", "stale", "verified", "someEligible", "hold", "healthy", "missing", "same"].map((k) => `(declare-const ${k} Bool)`).join("\n")}
+${["intent", "id", "previous", "endpoint", "original", "minimum", "old", "cap", "a", "b", "ca", "cb", "gross"].map((k) => `(declare-const ${k} Int)(assert (<= 0 ${k} 9007199254740991))`).join("\n")}
+(assert (and (<= intent 1)(<= a cap)(<= b cap)))
+(define-fun admitted () Bool (not (or ${["stateful", "evidence", "empty", "hold"].map(guard).join(" ")})))
+(define-fun valid () Bool (and healthy (not missing) (<= old cap)))
+(define-fun threshold () Int ${guard("floor")})
+(define-fun keep () Bool ${score("keep")})
+(define-fun cause () Int ${guard("cause")})
+(define-fun undo () Bool ${guard("undo")})
+(define-fun diff () Int (ite (= a b) ${score("credit")} ${score("price")}))
+(define-fun switch () Bool (and admitted (not undo) (not same) (not (and valid keep))))
+(define-fun restore () Bool (and admitted undo ${guard("match")}))
+(assert (=> (and valid (not undo)) (<= a old)))
+(assert (=> same (and valid (= a old))))
+(push)(assert (and switch valid (= minimum (- old a))))(check-sat)(pop)
+(push)(assert (and restore hold))(check-sat)(pop)
+(push)(assert (and restore valid (> a old)))(check-sat)(pop)
+(push)(assert (and admitted valid (not same) (= old a) (= minimum 0) (not switch)))(check-sat)(pop)
+(assert (not (and
+ (= admitted (and (not stateful) verified (not stale) someEligible (not hold)))
+ (= ${score("net")} (ite (>= ca gross) 0 (- gross ca)))
+ (= (< diff 0) (or (< a b) (and (= a b) (> ca cb))))
+ (= (= diff 0) (and (= a b) (= ca cb)))
+ (<= (- 9007199254740991) diff 9007199254740991)
+ (= restore (and admitted (= intent 1) (= id previous) (= endpoint original)))
+ (= switch (and admitted (= intent 0) (or (not valid) (and (< a old) (>= (- old a) minimum)))))
+ (= (= cause 1) (not healthy))
+ (= (= cause 2) (and healthy missing))
+ (= (= cause 3) (and healthy (not missing) (> old cap)))
+ (= (= cause 4) valid))))
+(check-sat)`;
+solve(proof, "sat\nunsat\nsat\nsat\nunsat");
+for (const [term, mutant] of [
+	[score("price"), "(- b a)"],
+	[score("credit"), "(- ca cb)"],
+	[guard("match"), "(= id previous)"],
+	[guard("floor"), "minimum"],
+	[guard("cause"), "4"],
+	[score("keep"), "false"],
+] as const) {
+	const changed = proof.replace(term, mutant);
+	ok(changed !== proof);
+	solve(changed.replace(/^\(push\).*$/gm, ""), "sat");
+}
