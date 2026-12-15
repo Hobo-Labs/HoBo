@@ -8,11 +8,18 @@ import {
 import { verifyComparison } from "../../calculator/model/verify-comparison.mts";
 import { type Network, parseNetwork, quoteNetwork } from "../dist/index.js";
 import { verify } from "./certify.mts";
+import { quoteFactors } from "./expansion.mts";
 
-function micros(s: string) {
-	ok(/^\d+(\.\d{1,6})?$/.test(s));
+export function micros(s: string) {
+	ok(/^\d+(\.\d+)?$/.test(s));
 	const [whole, part = ""] = s.split(".");
-	return BigInt((whole ?? "") + part.padEnd(6, "0"));
+	ok(whole);
+	const factor = quoteFactors[0];
+	ok(factor);
+	const numerator = BigInt(whole + part) * factor;
+	const scale = 10n ** BigInt(part.length);
+	strictEqual(numerator % scale, 0n, "fractional micro");
+	return numerator / scale;
 }
 export function verifyPrices(
 	input: { network: Network; pricing: ComparisonRequest },

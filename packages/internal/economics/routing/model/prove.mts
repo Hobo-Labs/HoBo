@@ -2,6 +2,7 @@ import { ok, strictEqual, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { type Network, parseNetwork, route, simulate } from "../dist/index.js";
 import { verify } from "./certify.mts";
+import { micros } from "./quote.mts";
 
 function mapNonEmpty<A, B>(
 	[first, ...rest]: [A, ...A[]],
@@ -64,6 +65,11 @@ if (paths[0] === "--trace") {
 			verify(parseNetwork(JSON.parse(readFileSync(path, "utf8")))),
 		);
 } else {
+	strictEqual(micros("0.000300000000000000000000000000000000"), 300n);
+	throws(
+		() => micros("0.000300000000000000000000000000000001"),
+		/fractional micro/,
+	);
 	const pact = JSON.parse(
 		readFileSync(
 			new URL("../contracts/pacts/network.pact.json", import.meta.url),
