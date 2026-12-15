@@ -10,7 +10,9 @@
  (=> effect (and offer_complete offer_usable (= offer_outcome 0)
    (= offer_prior 0) offer_rate offer_converted (not offer_invalidRate) (not offer_badStep)
    (not offer_refund) (>= offer_amount 0) (= offer_funding 0)
-   offer_receipt (not offer_invalidBundle) (= offer_replayOutcome 0) (= offer_workExit 0) (not offer_finalError)))
+   offer_receipt offer_replayReceipt (not offer_invalidReplay)
+   (or offer_priorReceipt (and offer_newRow offer_paidRow offer_writeReceipt))
+   (not offer_invalidBundle) (= offer_replayOutcome 0) (= offer_workExit 0) (not offer_finalError)))
  (=> (or offer_unpriced offer_unsupported offer_short offer_incomplete offer_laterFailed
          (>= offer_stopped 0) (distinct offer_preflight 0)) (not effect)))))
 (check-sat)
@@ -28,3 +30,9 @@
 (push)(assert (and passes offer_incomplete offer_receipt (= offer_replayOutcome 2) (not effect)))(check-sat)(pop)
 (push)(assert (and passes (= offer_outcome 4) offer_receipt (not effect)))(check-sat)(pop)
 (push)(assert (and issued (= offer_work 100000) (= offer_pending 0)))(check-sat)(pop)
+
+(push)(assert (and issued (not offer_priorReceipt) offer_newRow offer_paidRow))(check-sat)(pop)
+(push)(assert (and issued offer_priorReceipt offer_paidRow (not offer_writeReceipt)))(check-sat)(pop)
+(push)(assert (and passes offer_short offer_writeReceipt (not offer_paidRow) (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_receipt (= offer_probe 2) (= offer_bundle_reference 3) (not effect)))(check-sat)(pop)
+(push)(assert (and passes offer_receipt (= offer_workExit 3) offer_credit_cashAsset (not effect)))(check-sat)(pop)
