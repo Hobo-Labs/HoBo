@@ -3,48 +3,44 @@ import { preview } from "astro";
 import { chromium, type Page } from "playwright";
 import { verifyButtons } from "./buttons-verify-dist.mts";
 
-async function verifyNod(page: Page, directory: string) {
-	await page.getByRole("link", { name: "Set up Nod locally" }).press("Enter");
+async function verifySelfHost(page: Page, directory: string) {
+	await page.getByRole("link", { name: "Explore Nod" }).press("Enter");
 	await page.waitForURL(`${directory}nod/`);
-	await page.getByRole("heading", { name: "Your day with Nod" }).waitFor();
+	await page.getByRole("heading", { name: "Nod", exact: true }).waitFor();
 	assert(await page.getByText(/Managed hosting is unavailable/).isVisible());
-	assert(await page.getByText(/HoBo turns usage sharing off/).isVisible());
+	assert(await page.getByText(/Reference only/).isVisible());
+	assert(await page.getByText(/Make that fifteen minutes/).isVisible());
 	assert.equal(await page.locator("form, input, select, iframe").count(), 0);
-	const resume = page.getByText("How do I get back to my Nod?");
-	await resume.press("Enter");
-	assert(await page.getByText(/pnpm hobo yard nod status/).isVisible());
-	await resume.press("Enter");
-	assert(await resume.evaluate((node) => document.activeElement === node));
-	await page.getByText("Sharing and permissions").press("Enter");
-	assert(await page.getByText(/conversation traces start off/).isVisible());
+	const source = page.getByRole("link", { name: "Review the Nod source" });
+	assert(await source.isVisible());
+	const sharing = page.getByText("Sharing and permissions");
+	await sharing.press("Enter");
+	assert(await page.getByText(/Privacy & data/).isVisible());
 	assert(await page.getByText(/n8n and Composio/).isVisible());
-	await page.getByText("Storage, backups and stopping").press("Enter");
-	assert(await page.getByText(/pnpm hobo yard nod stop/).isVisible());
-	await page.getByText("Prepare the computer").press("Enter");
-	const entry = page.getByRole("link", { name: /Nod version/ });
+	await sharing.press("Enter");
+	assert(await sharing.evaluate((node) => document.activeElement === node));
+	await page.getByText("Storage and access").press("Enter");
+	assert(
+		await page.getByText(/Closing the tab leaves the app running/).isVisible(),
+	);
+	await page.getByText("Model costs and privacy").press("Enter");
+	assert(
+		await page.getByText(/price, quota, region and data policy/).isVisible(),
+	);
+	await page.getByText("Version and technical details").press("Enter");
+	const entry = page.getByRole("link", { name: /n8n-io\/nod/ });
 	const pin = (await entry.getAttribute("href"))?.split("/").at(-1);
-	assert(
-		pin && (await page.getByText(/git clone/).textContent())?.endsWith(pin),
+	assert(pin && /^[a-f0-9]{40}$/.test(pin));
+	assert.equal(
+		await source.getAttribute("href"),
+		`https://github.com/n8n-io/nod/tree/${pin}`,
 	);
-	const local = page.getByText(/On this computer · recommended/);
-	await local.press("Enter");
-	const model = page.getByText(/pnpm hobo yard nod start .*--model auto/);
-	assert(await model.isVisible());
-	await page.getByText("I have a model account").press("Enter");
-	assert(await page.getByText(/Settings → Models/).isVisible());
-	assert(await model.isHidden());
-	await page.getByText("I’m not sure yet").press("Enter");
-	assert(
-		await page.getByText(/price, quota, region or data policy/).isVisible(),
-	);
-	assert(await page.getByText(/Settings → Models/).isHidden());
+	assert((await entry.textContent())?.endsWith(pin.slice(0, 9)));
 	assert(
 		await page.evaluate(
 			() => document.documentElement.scrollWidth <= innerWidth,
 		),
 	);
-	await local.press("Enter");
-	assert(await model.isVisible());
 	await page.goto(
 		`${directory}nod/?address=https://unverified.example&ready=true`,
 	);
@@ -89,7 +85,7 @@ async function verify(page: Page, origin: string) {
 	for (const width of [390, 1440]) {
 		await page.setViewportSize({ width, height: 930 });
 		await page.goto(`${origin}/HoBo/examples/`);
-		const feature = page.getByRole("link", { name: "Set up Nod locally" });
+		const feature = page.getByRole("link", { name: "Explore Nod" });
 		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
 		assert(
 			await page.getByRole("button", { name: "Try the list" }).isVisible(),
@@ -98,7 +94,7 @@ async function verify(page: Page, origin: string) {
 			await page.getByRole("button", { name: "Try Hello World" }).isVisible(),
 		);
 		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
-		await verifyNod(page, base);
+		await verifySelfHost(page, base);
 		await page.goto(base);
 		assert.equal(
 			await page.locator("article[data-app]").first().getAttribute("data-app"),
@@ -154,7 +150,7 @@ async function verify(page: Page, origin: string) {
 		);
 		console.log(
 			width,
-			"px · Nod setup, privacy, recovery, directory, filters, trial and reset passed",
+			"px · Self-hosting guide, privacy, version, directory, filters, trial and reset passed",
 		);
 	}
 	await verifyButtons(page, origin);
