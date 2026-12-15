@@ -361,3 +361,5 @@ HopFold checks arbitrary visit counts to each resource. Each selected traversal 
 Pareto combines the compiled dominance and objective comparisons with the insertion and reduction invariants. Each discarded feasible assignment has a surviving improvement or an earlier identical score vector. The winner is the earliest surviving minimum and cannot be dominated by any visited assignment. Nine missing premises produced counterexamples. A limited search can still miss a better route.
 
 EventFold.smt2 checks the empty accumulator, arbitrary prefix extension and normalized result against emitted routing terms. It holds reservation prices fixed across events and tracks expected spend, worst delay, failed probability and constraint failures independently. Witnesses include a zero-weight event over budget and a one-point availability miss.
+
+IndependentFolds.smt2 extends usage, movement, eligibility and recovery, shared rental or final latency one entry at a time. The empty relation and preservation proof cover unequal collection lengths and arbitrary interleavings of the summaries with final loads and reservations. Ten emitted term mutations must break agreement.
