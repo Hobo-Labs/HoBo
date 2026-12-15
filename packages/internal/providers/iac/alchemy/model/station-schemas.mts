@@ -194,3 +194,145 @@ function imports(file: ts.SourceFile) {
 		}
 	}
 }
+const stateNames = [
+	"Unregistered",
+	"Steady",
+	"TtlLowering",
+	"Ramping",
+	"RolledBack",
+	"ReconciliationRequired",
+];
+function schemaValue(file: ts.SourceFile, key: string) {
+	const values = file.statements.filter(
+		(s): s is ts.VariableStatement =>
+			ts.isVariableStatement(s) &&
+			s.declarationList.declarations[0]?.name.getText() === key,
+	);
+	strictEqual(values.length, 1, key);
+	const expr = values[0]?.declarationList.declarations[0]?.initializer;
+	ok(expr && ts.isCallExpression(expr), key);
+	return expr;
+}
+export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
+	const states = stateNames.map((tag) => {
+		const expr = schemaValue(file, `${tag}RouteState`);
+		strictEqual(expr.expression.getText(), "Schema.TaggedStruct");
+		strictEqual(expr.arguments[0]?.getText(), JSON.stringify(tag));
+		return receiptFields(expr.arguments[1]);
+	});
+	const union = schemaValue(file, "TrafficRouteState");
+	strictEqual(union.expression.getText(), "Schema.Union");
+	deepStrictEqual(
+		members(union.arguments[0]),
+		stateNames.map((tag) => `${tag}RouteState`),
+	);
+	function literals(name: string) {
+		const values = schemaValue(ids, name);
+		strictEqual(values.expression.getText(), "Schema.Literals");
+		return members(values.arguments[0]);
+	}
+	deepStrictEqual(
+		literals("CutoverPhase"),
+		stateNames.map((n) => JSON.stringify(n)),
+	);
+	const reasons = new Set(literals("CutoverRefusalReason"));
+	const used = new Set<string>();
+	const ttl = schemaValue(ids, "TtlObservation");
+	strictEqual(ttl.expression.getText(), "Schema.Struct");
+	const observation = receiptFields(ttl.arguments[0]);
+	const policy = schemaValue(ids, "StabilityPolicy");
+	strictEqual(policy.expression.getText(), "Schema.Struct");
+	const stable = receiptFields(policy.arguments[0]);
+	strictEqual(stable.get("maxSwapsPerWindow"), "PositiveSwapLimit");
+	const schemas = new Map([
+		["state._tag", "CutoverPhase"],
+		[
+			"state.policy.maxSwapsPerWindow",
+			"StabilityPolicy.fields.maxSwapsPerWindow",
+		],
+		["nextWindow.swapsInWindow", "NonNegativeCount"],
+		["windowed.swapsInWindow", "NonNegativeCount"],
+		[
+			"decodeEpochMs(state.lastCompletedAtMs + state.policy.cooldownMs)",
+			"EpochMs",
+		],
+		[
+			"decodeEpochMs(state.lastRollbackAtMs + state.policy.rollbackCooldownMs)",
+			"EpochMs",
+		],
+	]);
+	const accepted = new Map<string, number[]>([
+		["RegisterTrafficIncumbent", [0]],
+		["ProposeBudgetMigration", [1, 4]],
+		["RecordTtlLowered", [2]],
+		["RecordRampStep", [3]],
+		["CompleteTrafficCutover", [3]],
+		["RollbackTrafficCutover", [2, 3]],
+		["FlagCutoverReconciliation", [1, 2, 3, 4, 5]],
+		["ResolveTrafficCutoverReconciliation", [5]],
+	]);
+	let fields = 0;
+	function inspect(node: ts.Node) {
+		if (!(ts.isPropertyAssignment(node) && node.name.getText() === "decide")) {
+			ts.forEachChild(node, inspect);
+			return;
+		}
+		for (const [command, handler] of properties(node.initializer)) {
+			const phases = accepted.get(command);
+			ok(phases, command);
+			const declaration = contract(file, command, "Domain.Command");
+			const input = receiptFields(declaration.get("input"));
+			const events = new Set(members(declaration.get("events")));
+			const errors = new Set(members(declaration.get("rejects")));
+			const sent = new Set<string>(),
+				raised = new Set<string>();
+			function visit(term: ts.Node) {
+				if (!ts.isNewExpression(term)) {
+					ts.forEachChild(term, visit);
+					return;
+				}
+				const name = term.expression.getText();
+				const event = ts.isArrayLiteralExpression(term.parent);
+				(event ? sent : raised).add(name);
+				const output = contract(
+					file,
+					name,
+					event ? "Domain.Event" : "Domain.Rejection",
+				);
+				strictEqual(term.arguments?.length, 1);
+				const payload = properties(term.arguments?.[0]);
+				deepStrictEqual(new Set(payload.keys()), new Set(output.keys()));
+				for (const [key, value] of payload) {
+					const expr = value.getText();
+					const target = output.get(key)?.getText();
+					ok(target);
+					let origin = schemas.get(expr);
+					if (ts.isStringLiteral(value)) {
+						ok(reasons.has(expr), expr);
+						used.add(expr);
+						origin = "CutoverRefusalReason";
+					} else if (expr.startsWith("cmd.evidence.")) {
+						strictEqual(input.get("evidence"), "TtlObservation");
+						origin = observation.get(expr.slice("cmd.evidence.".length));
+					} else if (expr.startsWith("cmd.")) origin = input.get(expr.slice(4));
+					else if (!origin && expr.startsWith("state.")) {
+						ok(event);
+						ok(phases);
+						for (const phase of phases)
+							strictEqual(states[phase]?.get(expr.slice(6)), target, expr);
+						fields++;
+						continue;
+					}
+					strictEqual(origin, target, `${command} -> ${name}.${key}`);
+					fields++;
+				}
+			}
+			visit(handler);
+			deepStrictEqual(sent, events);
+			deepStrictEqual(raised, errors);
+		}
+	}
+	inspect(file);
+	deepStrictEqual(used, reasons);
+	return { fields, accepted };
+}

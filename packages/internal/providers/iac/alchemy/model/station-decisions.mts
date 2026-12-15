@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { verifyStationOutputs } from "./station-schemas.mts";
 
 const phases = [
 	"Unregistered",
@@ -339,4 +340,43 @@ for (const [from, to] of [
 	strictEqual(run(targets.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Migration binding preserves both provider and backend identity for every accepted proposal",
+);
+const schemas = read("../dist/domain/stations/ids.js");
+const outputCheck = verifyStationOutputs(emitted, parse(schemas));
+const reachability = tests.map((t) => t.split("(push)")[0]).join("\n");
+const checks: string[] = [];
+const answers: string[] = [];
+for (const [name, allowed] of outputCheck.accepted) {
+	for (const [index] of phases.entries()) {
+		checks.push(
+			`(push)(assert (and (= phase ${index}) (or ${["registered", "proposed", "lowered", "advanced", "completed", "restored", "flagged", "resolved"].map((tag) => `(= ${name} ${tag})`).join(" ")})))(check-sat)(pop)`,
+		);
+		answers.push(allowed.includes(index) ? "sat" : "unsat");
+	}
+}
+strictEqual(
+	run([spec, reachability, ...checks].join("\n")),
+	answers.join("\n"),
+);
+const body = emitted.getFullText();
+for (const [from, to] of [
+	["incumbent: CloudBackendTarget,", "incumbent: NonEmptyReason,"],
+	["ttlSeconds: TtlSeconds,", "ttlSeconds: EpochMs,"],
+	["events: [TrafficIncumbentRegistered]", "events: [BudgetMigrationProposed]"],
+	["rejects: [CutoverPreconditionRefused]", "rejects: []"],
+	["phase: CutoverPhase", "phase: NonEmptyReason"],
+	["reason: CutoverRefusalReason", "reason: NonEmptyReason"],
+] as const)
+	throws(() =>
+		verifyStationOutputs(parse(body.replace(from, to)), parse(schemas)),
+	);
+throws(() =>
+	verifyStationOutputs(
+		emitted,
+		parse(schemas.replace('"ramp-incomplete"', '"unexpected"')),
+	),
+);
+console.log(
+	outputCheck.fields,
+	"station payload fields checked against event and refusal declarations in every admissible phase",
 );
