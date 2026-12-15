@@ -157,6 +157,7 @@ const registered = new Set([
 	"Units",
 	"UnitLookup",
 	"Parser",
+	"ParserExit",
 	"JsonTree",
 	"JsonForest",
 	"Pointer",
