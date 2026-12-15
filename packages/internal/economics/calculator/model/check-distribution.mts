@@ -1549,3 +1549,38 @@ for (const [from, to, position] of [
 console.log(
 	"Serialized history keys agree with the nested verifier index at every insertion and replay",
 );
+const commercialFrontier =
+	order.slice(0, order.indexOf("(check-sat)")) +
+	read("CommercialFrontier.smt2");
+strictEqual(
+	check(commercialFrontier),
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(and feasible (not blocked))", "feasible"],
+	["(and feasible (not blocked))", "(not blocked)"],
+	["(not (covers a b))", "(not (covers b a))"],
+	["(ite keep b a)", "b"],
+	["(ite keep rankB rankA)", "rankA"],
+	["(<= i j)", "true"],
+	["(< i j)", "(<= i j)"],
+] as const)
+	strictEqual(
+		check(commercialFrontier.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Commercial frontier insertion preserves the earliest equivalent representative and removes exactly the dominated policies",
+);
+for (const [from, to] of [
+	["(or earlierHit (not hit))", "(not hit)"],
+	["witness seen))", "witness (+ seen 1)))"],
+	["(ite keep 1 0)", "(ite keep 0 1)"],
+	["(ite insert 1 0)", "0"],
+] as const)
+	strictEqual(
+		check(commercialFrontier.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
