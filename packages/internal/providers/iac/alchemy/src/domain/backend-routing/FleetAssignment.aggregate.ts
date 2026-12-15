@@ -14,6 +14,10 @@ import {
 	UnitFraction,
 } from "./ids.js";
 
+export class FleetCapacityExceeded extends Domain.Rejection(
+	"FleetCapacityExceeded",
+	{ fleetId: FleetId },
+) {}
 export class FleetAlreadyInitialized extends Domain.Rejection(
 	"FleetAlreadyInitialized",
 	{
@@ -155,6 +159,7 @@ export class ProposeBudgetSwitch extends Domain.Command(
 		},
 		events: [FleetSwitchSealed],
 		rejects: [
+			FleetCapacityExceeded,
 			FleetNotInitialized,
 			FleetSwitchAlreadyInFlight,
 			SwitchTargetMatchesActive,
@@ -208,6 +213,7 @@ export class PromoteFailoverStandby extends Domain.Command(
 		},
 		events: [FleetFailoverPromoted],
 		rejects: [
+			FleetCapacityExceeded,
 			FleetNotInitialized,
 			FleetSwitchAlreadyInFlight,
 			SwitchTargetMatchesActive,
@@ -293,7 +299,7 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				}),
 			];
 		},
-		ProposeBudgetSwitch: (state, cmd, { id }) => {
+		ProposeBudgetSwitch: (state, cmd, { id, version }) => {
 			if (state._tag === "Unassigned") {
 				return new FleetNotInitialized({ fleetId: id });
 			}
@@ -308,6 +314,9 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 			}
 			if (cmd.target === state.active) {
 				return new SwitchTargetMatchesActive({ member: cmd.target });
+			}
+			if (version >= 9007199254740991 - 1) {
+				return new FleetCapacityExceeded({ fleetId: id });
 			}
 			if (cmd.cause === "exhaustion") {
 				if (
@@ -330,6 +339,12 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 						requiredUtilization: state.marks.switchBackBelow,
 					});
 				}
+			}
+			if (
+				cmd.cause === "preference" &&
+				state.marks.minDwellMs > 9007199254740991 - state.decidedAtMs
+			) {
+				return new FleetCapacityExceeded({ fleetId: id });
 			}
 			if (
 				cmd.cause === "preference" &&
@@ -377,7 +392,7 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				}),
 			];
 		},
-		PromoteFailoverStandby: (state, cmd, { id }) => {
+		PromoteFailoverStandby: (state, cmd, { id, version }) => {
 			if (state._tag === "Unassigned") {
 				return new FleetNotInitialized({ fleetId: id });
 			}
@@ -392,6 +407,9 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 			}
 			if (cmd.target === state.active) {
 				return new SwitchTargetMatchesActive({ member: cmd.target });
+			}
+			if (version >= 9007199254740991) {
+				return new FleetCapacityExceeded({ fleetId: id });
 			}
 			if (cmd.failingForMs < state.marks.failoverAfterMs) {
 				return new FailoverThresholdNotReached({

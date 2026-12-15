@@ -7,6 +7,7 @@ export {
 	FleetAssignment,
 	FleetAssignmentInitialized,
 	FleetAssignmentState,
+	FleetCapacityExceeded,
 	FleetFailoverPromoted,
 	FleetMemberNotInRoster,
 	FleetNotInitialized,

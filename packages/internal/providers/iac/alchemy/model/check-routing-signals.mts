@@ -1,3 +1,4 @@
+import "./fleet-capacity.mts";
 import "./journal.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import * as Prove from "@alchemy.run/domain/Prove";
