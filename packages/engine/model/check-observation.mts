@@ -94,13 +94,28 @@ async function certify(
 		strictEqual(action.currency, currency);
 		strictEqual(action.fleetId, "audit");
 		deepStrictEqual(action.fleet, input.fleet);
-		strictEqual(
-			action.expires,
-			network.resources.reduce(
-				(v, r) => Math.min(v, 1 + network.maxAge + r.observedAt),
-				input.expires,
-			),
+		const expires = network.resources.reduce(
+			(v, r) => Math.min(v, 1 + network.maxAge + r.observedAt),
+			input.expires,
 		);
+		strictEqual(action.expires, expires);
+		const expected = JSON.stringify([
+			"audit",
+			input.revision,
+			network.now,
+			expires,
+			currency,
+			network.budgetMicros,
+			result.decision.plan,
+			network.demands.map((d) => [
+				d.id,
+				d.incumbent,
+				d.writer,
+				d.epoch,
+				d.paths.map((p) => [p.id, p.hops, p.epoch]),
+			]),
+		]);
+		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
 		deepStrictEqual(action.plan, result.decision.plan);
 		strictEqual(result.status, "applied");
@@ -110,6 +125,7 @@ async function certify(
 		routing,
 		decision: result.decision.status,
 		dispatch: result.status,
+		reason: result.status === "held" ? result.reason : undefined,
 	});
 	return [
 		result.decision.status,
