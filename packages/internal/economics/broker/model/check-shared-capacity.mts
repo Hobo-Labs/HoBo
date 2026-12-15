@@ -12,18 +12,20 @@ function check(input: string, expected: string) {
 	}).trim();
 	if (result !== expected) throw new Error(result);
 }
-const expected = "sat\nunsat\n".repeat(4).trim();
+const expected = "sat\nunsat\n".repeat(6).trim();
 check(proof, expected);
 for (const [guard, index] of [
 	["(<= projected cap)", 0],
 	["(= live snapshot)", 1],
 	["(not busy)", 2],
 	["(<= ask own)", 3],
+	["(not pending)", 4],
+	["(= acknowledged revision)", 5],
 ] as const) {
 	const mutant = expected.split("\n");
 	mutant[index * 2 + 1] = "sat";
 	check(proof.replace(guard, "true"), mutant.join("\n"));
 }
 console.log(
-	"Shared capacity: 4 satisfiable premises, 4 unsatisfiable counterexample searches, 4 mutants exposed.",
+	"Shared capacity: 6 satisfiable premises, 6 unsatisfiable counterexample searches, 6 mutants exposed.",
 );
