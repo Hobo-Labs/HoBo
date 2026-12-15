@@ -589,3 +589,38 @@ Remaining gaps and limits:
   exist; the remediation names the list command.
 - Any other code comes from the owning `@hobo/cd-core` module; its remediation is in
   the envelope and in that module's README.
+
+## Recording built applications
+
+Use `hobo deploy freight record --file dist/application.json` from a trusted
+build directory. The input lists the finished files to retain. Keep credentials,
+signing material and unrelated files outside the output. For example, a static
+site with two files uses this manifest.
+
+```json
+{
+  "schemaVersion": "hobo.application/v1",
+  "bindle": "shop",
+  "version": "1.0.0",
+  "kind": "static",
+  "platform": "portable",
+  "arch": "universal",
+  "entry": "index.html",
+  "files": ["index.html", "assets/store.js"]
+}
+```
+
+Paths are relative to the manifest. Use at most 254 regular, unlinked files
+totalling 256 MiB, subject to the artifact store's own limits. Do not modify
+the build during recording. Case collisions, traversal, hidden paths and
+reserved Windows names fail validation. The release includes the canonical
+Bindle declaration, a sorted application index and each file as a separate
+SHA-256 artifact. A changed version, entry, platform or file changes Freight
+identity. The existing manifest ingestion policy applies.
+
+Use `service` for an interpreted bundle, `native` for an executable,
+`static` for a tree with index.html, or one file for `worker`, `lambda` (ZIP),
+`oci`, `desktop`, `ios` (IPA) or `android` (AAB). Platforms are `linux`,
+`darwin`, `win32`, `ios`, `android` and `portable`. Architectures are `x64`,
+`arm64` and `universal`. Recording a package does not start a process,
+verify a publisher signature or submit an app to a store.
