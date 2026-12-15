@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
 import { baselineGuard, pricingTerms } from "./compiler.mts";
+import { defs } from "./instructions.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
@@ -364,13 +365,16 @@ const projectionText =
 		.replace("@exponent", exponent)
 		.replace("@trimming", trimming)
 		.replace("@multiplier", multiplier.slice(0, -1));
-strictEqual(run(projectionText), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat");
+strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
 for (const [from, to] of [
 	["(distinct e 0)", "false"],
 	["(* consumed 10)", "(* consumed 11)"],
 	["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
 	["(< (+ split i) end)", "(< (+ split i 1) end)"],
-	["(* whole 10000)", "(* whole 1000)"],
+	["(* parsedNext 10000)", "(* parsedNext 1000)"],
+	["(select reader 0) 0", "(select reader 0) 1"],
+	["(- (printed position) 48)", "(ite lastWhole (- (printed position) 48) 0)"],
+	["(=> (< k 4) (= e 0))", "true"],
 	["(keep 10000)", "false"],
 	["(+ split i)) 48", "(+ split i)) 49"],
 ] as const)
@@ -407,4 +411,25 @@ for (const [from, to] of [
 	);
 console.log(
 	"Every admitted baseline projects one demand and its exact selected path per allocation group",
+);
+const rankSource = read("BaselineRank.smt2");
+const rankProof = rankSource.replace("@operations", defs.join("\n"));
+strictEqual(run(rankProof), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(appendDigit 0 paths firstDigit)", "0"],
+	["(appendDigit prefixRank nextWidth nextDigit)", "prefixRank"],
+	["(* suffixSize nextWidth)", "suffixSize"],
+	["(appendDigit tailRank nextWidth nextDigit)", "tailRank"],
+	["(< rank (* (+ choice 1) stride))", "(<= rank (* (+ choice 1) stride))"],
+	["(div rank stride)", "(mod rank stride)"],
+	["(+ (* digit stride) rest)", "(* digit stride)"],
+] as const)
+	strictEqual(run(rankProof.replace(from, to)).split("\n")[1], "sat", from);
+export const baselineRank = rankSource.slice(
+	rankSource.indexOf("(define-fun encodeFirst"),
+	rankSource.indexOf("(define-fun initial"),
+);
+ok(baselineRank.includes("(define-fun winningSlot"));
+console.log(
+	"Winning rank recovers the first baseline choice through arbitrary suffix digits",
 );
