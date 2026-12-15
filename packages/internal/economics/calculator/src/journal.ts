@@ -15,7 +15,7 @@ import {
 } from "./decimal.js";
 import { accrue, active, amounts } from "./funding.js";
 import { adjust, initial, interpret, lower, settled } from "./interpreter.js";
-import { append, emptyLog, records } from "./journal-log.js";
+import { append, emptyLog, receipt, records } from "./journal-log.js";
 import { rebateDue, validAt } from "./kernel.js";
 import { bounded, quantize } from "./measurement.js";
 import { amount, incrementalRate } from "./rates.js";
@@ -56,7 +56,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 	) {
 		state = interpret(state, [{ kind, key, amount: quantity }]);
 	}
-	const entries: {
+	let entries = emptyLog<{
 		at: number;
 		rule: string;
 		kind: Posting["kind"];
@@ -64,7 +64,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 		amount: string;
 		currency?: string;
 		converted?: string;
-	}[] = [];
+	}>();
 	let at = 0;
 	let meters = new Map<string, Decimal>();
 	function balances() {
@@ -213,10 +213,14 @@ export function journal(plan: CommercialPlan, currency: string) {
 			apply(kind, account, resolved.units);
 			bounded(state.total);
 			bounded(state.subtotal);
-			entries.push({ ...entry, currency: source, converted: fmt(cash) });
+			entries = append(entries, {
+				...entry,
+				currency: source,
+				converted: fmt(cash),
+			});
 			return true;
 		}
-		entries.push(entry);
+		entries = append(entries, entry);
 		return true;
 	}
 
@@ -245,7 +249,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 		execute(rule: CommercialRule) {
 			const prior = state;
 			const savedLots = lots;
-			const length = entries.length;
+			const savedEntries = entries;
 			let committed = false;
 			try {
 				for (const posting of rule.postings ?? [])
@@ -257,7 +261,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 				if (!committed) {
 					state = prior;
 					lots = savedLots;
-					entries.length = length;
+					entries = savedEntries;
 				}
 			}
 		},
@@ -274,7 +278,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 				remaining: amounts(balances()),
 				counts: amounts(state.counts),
 				variables: amounts(state.variables),
-				entries: entries.slice(),
+				entries: receipt(entries),
 			};
 		},
 	};

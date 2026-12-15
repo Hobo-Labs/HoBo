@@ -45,6 +45,14 @@ export function* records(log,order){
  root=root?{left:root,right:block.tree}:block.tree;
  if(root)yield* orderedTree(root,order);
 }
+export function receipt(log){
+if(log.length<=$cap)return Array.from(records(log));
+return {blocks:log.blocks.map((block)=>block.tree)};
+}
+export function* journalEntries(result){
+if(Array.isArray(result)){yield* result;return;}
+for(const tree of result.blocks)yield* orderedTree(tree,undefined);
+}
 `);
 const code = read("../dist/journal-log.js");
 const holes = new Map<string, import("typescript").Node>();
@@ -114,3 +122,23 @@ strictEqual(
 console.log(
 	"Journal blocks preserve append order, rollback snapshots and stable expiry traversal",
 );
+
+const cap = holes.get("$cap")?.getText();
+ok(cap && /^[0-9]+n$/.test(cap));
+const receiptProof = read("JournalReceipt.smt2").replace(
+	"@flat",
+	`(<= n ${cap.slice(0, -1)})`,
+);
+strictEqual(check(receiptProof), "unsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= n 4294967295)", "(< n 4294967295)"],
+	["(+ offset local)", "local"],
+	["(or prior match)", "match"],
+	["(and hit (= pos slot))", "hit"],
+	["(or (not present) next)", "next"],
+] as const)
+	strictEqual(
+		check(receiptProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);

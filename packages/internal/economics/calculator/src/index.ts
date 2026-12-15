@@ -32,5 +32,6 @@ export {
 	searchConfigurations,
 } from "./configuration-search.js";
 export * from "./decimal.js";
+export { type JournalReceipt, journalEntries } from "./journal-log.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";

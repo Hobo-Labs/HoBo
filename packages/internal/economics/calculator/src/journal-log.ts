@@ -59,3 +59,19 @@ export function* records<T>(
 		root = root ? { left: root, right: block.tree } : block.tree;
 	if (root) yield* orderedTree(root, order);
 }
+export type JournalReceipt<T> = T[] | { blocks: Tree<T>[] };
+
+export function receipt<T>(log: JournalLog<T>): JournalReceipt<T> {
+	if (log.length <= 4294967295n) return Array.from(records(log));
+	return { blocks: log.blocks.map((block) => block.tree) };
+}
+
+export function* journalEntries<T>(
+	result: JournalReceipt<T>,
+): Generator<T, void> {
+	if (Array.isArray(result)) {
+		yield* result;
+		return;
+	}
+	for (const tree of result.blocks) yield* orderedTree(tree, undefined);
+}
