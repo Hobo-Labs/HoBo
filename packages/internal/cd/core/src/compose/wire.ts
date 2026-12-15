@@ -22,7 +22,14 @@ import {
 	createFanoutAggregateGate,
 	type FanoutAggregateDeps,
 } from "../adapters/gatekeeper.js";
+import { readArchive } from "../artifacts/distribution.js";
 import { CD_DEFAULTS } from "../events.js";
+import {
+	createReleaseLedger,
+	type ReleaseLedger,
+	type ReleaseSelectionVerifier,
+} from "../freight/release-journal.js";
+import { verifyApplicationContent } from "../ingest/release-normalization.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -111,6 +118,7 @@ export type CdComposeScope = Readonly<{
 	authorizer: CdAuthorizer;
 	artifacts: ArtifactStore;
 	freight: FreightLedger;
+	releases: ReleaseLedger;
 	desired: DesiredStateReader & DeltaLedger;
 	windows: ChangeWindows;
 	campPolicy: CampPolicy;
@@ -141,6 +149,7 @@ export type FanoutCostAuthority = Pick<
 >;
 
 export type CdComposeAdapters = Readonly<{
+	verifyReleaseSelection?: ReleaseSelectionVerifier;
 	diagnostics?: ReconcileDiagnostics;
 	registrySources?: RegistrySources;
 	gate: Builder<DeployGate>;
@@ -222,6 +231,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 		shadow: ShadowRecorder;
 		postureSeries: PostureSeriesReader;
 		scope: CdComposeScope;
+		releases: ReleaseLedger;
 		engines: CdEngineRegistry;
 	}>;
 
@@ -304,6 +314,20 @@ export function wireContinuousDelivery(
 			...base,
 			artifacts: artifactVerifier,
 			telemetry: sink,
+		}),
+	);
+	const releases = put(
+		"releases",
+		createReleaseLedger({
+			...base,
+			freight,
+			authorizer,
+			verifySelection: a.verifyReleaseSelection,
+			verifyNormalized: (release, key, manifest, ctx) =>
+				verifyApplicationContent(release, key, manifest, ctx, {
+					artifacts,
+					readArchive,
+				}),
 		}),
 	);
 	const publishers = f.createTrustedPublisherVerifier({
@@ -648,6 +672,7 @@ export function wireContinuousDelivery(
 
 	return Object.freeze({
 		freight,
+		releases,
 		ingest,
 		publishers,
 		sources,
