@@ -1,4 +1,5 @@
 import type {
+	ArtifactStore,
 	CdFactories,
 	CiArtifactReader,
 	CiEventReader,
@@ -12,6 +13,7 @@ import { createHttpIndexDriver } from "./http-index.js";
 import { createOciDriver } from "./oci.js";
 
 type CiReaders = {
+	artifacts?: Pick<ArtifactStore, "put" | "get">;
 	readCiEvents?: CiEventReader;
 	readCiArtifact?: CiArtifactReader;
 };
@@ -21,6 +23,7 @@ export const createSubscriptionDrivers: CdFactories["createSubscriptionDrivers"]
 	(d) => {
 		const http = { http: d.http, credentials: d.credentials };
 		const ci: CiReaders = {};
+		if (d.artifacts) ci.artifacts = d.artifacts;
 		if (d.readCiEvents) ci.readCiEvents = d.readCiEvents;
 		if (d.readCiArtifact) ci.readCiArtifact = d.readCiArtifact;
 		const rail: RailReaders = {};

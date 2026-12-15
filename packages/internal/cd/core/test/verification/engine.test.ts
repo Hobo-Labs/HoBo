@@ -1,13 +1,23 @@
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	Aggregation,
 	Cohort,
 	Comparator,
 	HealthSourceKind,
+	ReconcileObservationRecordSchema,
+	ReconcileStatus,
+	SetRecordSchema,
+	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import type { HealthSource, RolloutId, SetId } from "../../src/ports.js";
+import type {
+	DesiredStateReader,
+	HealthSource,
+	RolloutId,
+	SetId,
+} from "../../src/ports.js";
 import {
 	createVerificationEngine,
 	qualifies,
@@ -42,7 +52,11 @@ const BETTER = BASELINE.map((value) => value - 50);
 
 function harness(
 	sources: readonly HealthSource[],
-	options: { status?: number; suiteOk?: boolean } = {},
+	options: {
+		status?: number;
+		suiteOk?: boolean;
+		desired?: Pick<DesiredStateReader, "current" | "status">;
+	} = {},
 ) {
 	const store = new MemoryEventStore();
 	const time = clock();
@@ -57,6 +71,7 @@ function harness(
 			tenant: TENANT,
 			now: time.now,
 			sources,
+			...(options.desired && { desired: options.desired }),
 			suites,
 			http: http.transport,
 			telemetry,
@@ -98,6 +113,54 @@ async function expectReplayMatches(store: MemoryEventStore) {
 			expect(replay, streamId).toMatchObject({ matches: true, mismatches: [] });
 	}
 }
+
+it("checks observed readiness after restart against the exact deployed package and Set", async () => {
+	const campId = camp("camp-a");
+	const freightId = fid("sha256:f1");
+	const deployment = {
+		rolloutId: "rollout-1" as RolloutId,
+		setId: "set-1" as SetId,
+	};
+	for (const [current, observed, status, expected] of [
+		[freightId, "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.PASS],
+		[freightId, "old", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
+		["other", "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
+		[freightId, "set-1", ReconcileStatus.BLOCKED, VerificationVerdict.FAIL],
+		[freightId, "", ReconcileStatus.UNSPECIFIED, VerificationVerdict.FAIL],
+	] as const) {
+		const h = harness([], {
+			desired: {
+				async current() {
+					return create(SetRecordSchema, {
+						campId,
+						freightId: current,
+						setId: deployment.setId,
+					});
+				},
+				async status() {
+					return observed
+						? create(ReconcileObservationRecordSchema, {
+								campId,
+								status,
+								setId: observed,
+							})
+						: undefined;
+				},
+			},
+		});
+		const spec = create(VerificationSpecRecordSchema, {
+			suites: [{ suite: "hobo:observed-revision" }],
+		});
+		const id = await h.engine.start(
+			{ spec, campId, freightId, cohortAware: false, deployment },
+			h.ctx,
+		);
+		h.time.advance(10 * MINUTE);
+		await h.make().tick(h.ctx);
+		expect((await h.make().get(id))?.verdict).toBe(expected);
+		await expectReplayMatches(h.store);
+	}
+});
 
 it("isolates deployment-bound results across Sets and rollouts, including after restart", async () => {
 	const h = harness([latencySource(BETTER)]);

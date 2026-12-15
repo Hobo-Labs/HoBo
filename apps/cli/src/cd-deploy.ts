@@ -59,7 +59,13 @@ import {
 	cdUsage,
 	parseCdFormat,
 } from "./cd-render.js";
-import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
+import {
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	parseJsonValue,
+} from "./json.js";
 
 const CD_AGENT_VERSION = "1.0.0";
 
@@ -362,7 +368,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		"freight record": {
 			usage: "hobo deploy freight record --file <freight-manifest.json>",
 			summary:
-				"Record Freight from a hobo.freight-manifest/v1 manifest (principal-authenticated push)",
+				"Record Freight from a hobo.freight-manifest/v1 or hobo.application/v1 file",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["freight record"]?.usage ?? "";
 				const file = need(text(flags, "file"), "--file", usage);
@@ -374,10 +380,17 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 					typeof create<typeof FreightManifestRecordSchema>
 				>;
 				try {
-					manifest = fromJson(
-						FreightManifestRecordSchema,
-						JSON.parse(await readFile(resolve(host.cwd, file), "utf8")),
-					);
+					const path = resolve(host.cwd, file);
+					const input = parseJsonValue(await readFile(path, "utf8"));
+					if (
+						isJsonObject(input) &&
+						input.schemaVersion === "hobo.application/v1"
+					) {
+						const { packageApplication } = await import("./cd-application.js");
+						manifest = await packageApplication(input, path, host.cd, host.ctx);
+					} else {
+						manifest = fromJson(FreightManifestRecordSchema, input);
+					}
 				} catch (error) {
 					return moduleRefusal("freight record", format, {
 						code: "freight-manifest-invalid",
