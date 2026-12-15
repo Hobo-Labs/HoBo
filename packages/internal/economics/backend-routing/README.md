@@ -144,3 +144,13 @@ incumbent savings threshold. Each translated expression has a failing
 control. This assumes a valid fleet decision, trusted candidate evidence,
 safe integer prices and a matching network snapshot. It does not certify
 that an external provider fenced a writer.
+
+Network admission rejects fractional, unsafe or negative decision
+timestamps and reported loss windows. The time comparison uses integer
+milliseconds, including the last millisecond of a valid second.
+Admission.smt2 checks absent targets, paths, lag and epochs.
+FleetScan.smt2 checks eligible candidates and the unique path index
+during a scan. BudgetOrder.smt2 checks credit tie breaking, the signed
+difference range and the savings threshold against an arbitrary
+qualifying competitor. A retained incumbent stays within budget and
+its extra cost is strictly below the switching threshold.
