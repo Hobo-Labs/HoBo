@@ -79,6 +79,8 @@ function imageFixture() {
 		revoke: false,
 		seenAccess: false,
 		selector: true,
+		os: "linux",
+		arch: "amd64",
 		malformed: false,
 		duplicate: false,
 	};
@@ -107,7 +109,7 @@ function imageFixture() {
 						...(state.duplicate ? [{ name: "app", image: state.image }] : []),
 					],
 					nodeSelector: state.selector
-						? { "kubernetes.io/os": "linux", "kubernetes.io/arch": "amd64" }
+						? { "kubernetes.io/os": state.os, "kubernetes.io/arch": state.arch }
 						: null,
 				},
 			},
@@ -490,10 +492,29 @@ describe("Deployment image realizer", () => {
 		expect(patches).toHaveLength(1);
 	});
 
-	it("never forces a conflicting update and never infers unobserved platform support", async () => {
+	it.each([{ selector: false }, { os: "windows" }, { arch: "386" }])(
+		"refuses apply and restore for unsupported platform %o",
+		async (fields) => {
+			const { state, realizer, patches } = imageFixture();
+			Object.assign(state, fields);
+			expect(await realizer.propose(change, ctx)).toMatchObject({
+				actions: [],
+			});
+			await expect(realizer.apply(change, ctx)).rejects.toMatchObject({
+				code: "kube-conflict",
+			});
+			state.image = change.image;
+			await expect(realizer.restore(change, "10", ctx)).rejects.toMatchObject({
+				code: "kube-conflict",
+			});
+			expect(patches).toHaveLength(0);
+		},
+	);
+
+	it("never forces a conflicting update on a supported platform", async () => {
 		const { state, realizer, patches } = imageFixture();
-		Object.assign(state, { selector: false, conflict: true });
-		expect(await realizer.propose(change, ctx)).toMatchObject({ actions: [] });
+		state.arch = "arm64";
+		state.conflict = true;
 		await expect(realizer.apply(change, ctx)).rejects.toMatchObject({
 			code: "kube-conflict",
 		});

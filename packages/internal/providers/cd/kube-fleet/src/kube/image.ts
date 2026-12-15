@@ -315,15 +315,20 @@ async function member(
 	};
 }
 
-function actions(workload: JsonObject, approvalScope: string) {
+function imageArchitecture(workload: JsonObject) {
 	const selector = valueAtPath(workload, "spec.template.spec.nodeSelector");
 	const architecture = stringAt(selector, "kubernetes.io/arch");
 	if (
 		stringAt(selector, "kubernetes.io/os") !== "linux" ||
 		(architecture !== "amd64" && architecture !== "arm64")
 	)
-		return [];
-	const arch = architecture === "amd64" ? "x64" : "arm64";
+		return;
+	return architecture === "amd64" ? "x64" : "arm64";
+}
+
+function actions(workload: JsonObject, approvalScope: string) {
+	const arch = imageArchitecture(workload);
+	if (!arch) return [];
 	const operations = ["inspect", "deploy", "restore"] as const;
 	return operations.map(
 		(operation) =>
@@ -380,8 +385,10 @@ export function kubeImageRealizer(deps: KubeImageDeps) {
 		ctx: CdContext,
 	): Promise<WriteResult> {
 		const api = await member(deps, change, action, ctx);
-		const scope = inspect(await api.read(), change, false);
+		const workload = await api.read();
+		const scope = inspect(workload, change, false);
 		if (scope.state === "handoff") return scope;
+		if (!imageArchitecture(workload)) conflict();
 		const response = await api.write(scope.index);
 		if (
 			!response ||
