@@ -61,7 +61,7 @@ export function admitFleetTransition(network, decision) {
     if ($action)
         return false;
     if ($time ||
-        !decision.target ||
+        $noTarget ||
         !decision.candidates.some((c) => $candidate))
         return false;
     const current = "writer" in decision ? decision.writer : decision.active;
@@ -70,10 +70,11 @@ export function admitFleetTransition(network, decision) {
     if ("writer" in decision) {
         if ($writer)
             return false;
+ const loss=decision.lossWindowMs ?? 0; if($unsafeLoss)return false;
         const path = d.paths.find((p) => p.id === decision.target);
-        if (!path ||
+        if ($noPath ||
             $epoch ||
-            path.lagMs === undefined ||
+            $noLag ||
             $lag)
             return false;
     }
@@ -175,7 +176,13 @@ const names = new Map(
 		"p.healthy": "provider",
 		'decision.action !== "switch"': "(not switching)",
 		'decision.action !== "failover"': "(not failover)",
-		"Math.floor(decision.decidedAtMs / 1000)": "(div at 1000)",
+		"Number.isSafeInteger(decision.decidedAtMs)": "safeTime",
+		"decision.decidedAtMs": "at",
+		"BigInt(decision.decidedAtMs)": "at",
+		"1000n": "1000",
+		"BigInt(n.now)": "tick",
+		"0": "0",
+		"Number.isSafeInteger(loss)": "safeLoss",
 		"n.now": "tick",
 		"c.backend === decision.target": "matching",
 		"c.eligible": "eligible",
@@ -183,11 +190,15 @@ const names = new Map(
 		"current !== d.incumbent": "(not incumbent)",
 		"current === decision.target": "unchanged",
 		"d.writer": "writer",
-		"d.epoch": "epoch",
+		"d.epoch !== decision.epoch":
+			"(or (not epochPresent) (distinct epoch reported))",
 		"decision.epoch": "reported",
+		"decision.target": "targetPresent",
+		path: "pathPresent",
+		"path.lagMs === undefined": "(not lagPresent)",
 		"path.epoch": "pathEpoch",
 		"path.lagMs": "lag",
-		"decision.lossWindowMs ?? 0": "loss",
+		loss: "loss",
 		'result.status === "optimal"': "optimal",
 		"result.plan.scenarios[0]?.routes[0]?.path === decision.target": "same",
 		"offer.estimatedMonthlyCostMicros": "cost",
@@ -206,6 +217,7 @@ const names = new Map(
 );
 const ops = new Map(
 	Object.entries({
+		"/": "div",
 		"&&": "and",
 		"||": "or",
 		"!==": "distinct",
@@ -242,7 +254,10 @@ function emit(n: ts.Node): string {
 }
 const definitions = [...holes].reverse().map(([name, node]) => {
 	const integer = ["$net", "$order", "$tie"].includes(name);
-	const term = emit(node);
+	const term =
+		name === "$epoch"
+			? `(or (not successorPresent) ${emit(node)})`
+			: emit(node);
 	const define = (v: string) =>
 		`(define-fun impl_${name.slice(1)} () ${integer ? "Int" : "Bool"} ${v})`;
 	return {
@@ -254,6 +269,8 @@ const proof = read("Admission.smt2").replace(
 	"; guards",
 	definitions.map((d) => d.actual).join("\n"),
 );
+export const admissionContext = proof.split("(define-fun preferred")[0];
+ok(admissionContext?.includes("(define-fun admission"));
 const run = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
 		input,
@@ -263,3 +280,29 @@ strictEqual(run(proof), "sat\nunsat");
 for (const { actual, bad } of definitions)
 	strictEqual(run(proof.replace(actual, bad)), "sat\nsat", actual);
 console.log("Fleet admission and budget comparison obligations passed");
+const scan = `${admissionContext}\n${read("FleetScan.smt2")}`;
+strictEqual(run(scan), "sat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(or priorMatch impl_candidate)", "impl_candidate"],
+	["(ite priorFound firstIndex index)", "index"],
+	["(or priorFound hit)", "hit"],
+	["(=> hit (not priorFound))", "true"],
+] as const)
+	strictEqual(run(scan.replace(from, to)).split("\n")[1], "sat", from);
+const budget = read("BudgetOrder.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const node = holes.get(`$${name}`);
+		ok(node, name);
+		return emit(node);
+	},
+);
+strictEqual(run(budget), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(- rightCredit leftCredit)", "(- leftCredit rightCredit)"],
+	["(- first second)", "(- second first)"],
+	["(keep b a savings)", "(keep a b savings)"],
+	["(ite retain b a)", "a"],
+	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
+] as const)
+	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
