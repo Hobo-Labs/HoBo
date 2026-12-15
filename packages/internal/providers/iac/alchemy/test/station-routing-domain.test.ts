@@ -83,6 +83,13 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		expect(() =>
 			decodeLoweredTtlEvidence({
 				previousTtlSeconds: TTL_300,
+				loweredTtlSeconds: decodeTtlSeconds(200),
+				waitedSeconds: decodeNonNegativeSeconds(300),
+			}),
+		).toThrow();
+		expect(() =>
+			decodeLoweredTtlEvidence({
+				previousTtlSeconds: TTL_300,
 				loweredTtlSeconds: TTL_300,
 				waitedSeconds: decodeNonNegativeSeconds(300),
 			}),

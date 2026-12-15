@@ -90,6 +90,10 @@ export const ProgressiveRampPlan = Schema.NonEmptyArray(RampWeightPercent)
 	.pipe(Schema.brand("ProgressiveRampPlan"));
 export type ProgressiveRampPlan = typeof ProgressiveRampPlan.Type;
 
+export function requestedTtl(previousTtlSeconds: TtlSeconds) {
+	return previousTtlSeconds > 30 ? 30 : previousTtlSeconds - 1;
+}
+
 export const TtlObservation = Schema.Struct({
 	previousTtlSeconds: TtlSeconds,
 	loweredTtlSeconds: TtlSeconds,
@@ -98,12 +102,12 @@ export const TtlObservation = Schema.Struct({
 export const LoweredTtlEvidence = TtlObservation.check(
 	Schema.makeFilter(
 		(ttl) =>
-			ttl.loweredTtlSeconds < ttl.previousTtlSeconds &&
+			ttl.loweredTtlSeconds === requestedTtl(ttl.previousTtlSeconds) &&
 			ttl.waitedSeconds >= ttl.previousTtlSeconds,
 		{
 			title: "LoweredTtlEvidence",
 			description:
-				"Lowered TTL must be strictly below previous TTL after waiting at least previous TTL seconds.",
+				"The applied TTL must match the requested value after waiting at least the previous TTL.",
 		},
 	),
 ).pipe(Schema.brand("LoweredTtlEvidence"));

@@ -336,7 +336,16 @@ const ttlTerms = translator(
 	new Map(
 		Object.entries({
 			"state.ttlSeconds": "previous",
-			"event.previousTtlSeconds": "previous",
+			previousTtlSeconds: "previous",
+			"cmd.evidence.previousTtlSeconds": "reported",
+			"cmd.evidence.loweredTtlSeconds": "rival",
+			"cmd.evidence.waitedSeconds": "waited",
+			"state.registeredTtlSeconds": "previous",
+			"requestedTtl(state.registeredTtlSeconds)": "request",
+			"ttl.loweredTtlSeconds": "rival",
+			"ttl.previousTtlSeconds": "reported",
+			"ttl.waitedSeconds": "waited",
+			"requestedTtl(ttl.previousTtlSeconds)": "(target reported)",
 			"30": "30",
 			"5": "5",
 			"1": "1",
@@ -355,22 +364,71 @@ function policy(node: ts.Node) {
 		strictEqual(node.initializer.expression.getText(), "decodeTtlSeconds");
 		const value = node.initializer.arguments[0];
 		ok(value);
-		request = ttlTerms(value);
+		strictEqual(value.getText(), "requestedTtl(event.previousTtlSeconds)");
+		request = "target";
 	}
 	ts.forEachChild(node, policy);
 }
 policy(parse(read("../dist/domain/stations/model.js")));
 ok(request);
+const ids = parse(read("../dist/domain/stations/ids.js"));
+const target = ids.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "requestedTtl",
+);
+const signature = parse(
+	"export function requestedTtl(previousTtlSeconds){return $target;}",
+).statements[0];
+ok(target && signature);
+match(signature, target);
+function ttlGuards(n: ts.Node) {
+	if (
+		ts.isVariableDeclaration(n) &&
+		n.name.getText() === "LoweredTtlEvidence"
+	) {
+		const pattern = parse(
+			'const LoweredTtlEvidence=TtlObservation.check(Schema.makeFilter((ttl)=>$evidence,$metadata)).pipe(Schema.brand("LoweredTtlEvidence"));',
+		).statements[0];
+		ok(pattern && ts.isVariableStatement(pattern));
+		const decl = pattern.declarationList.declarations[0];
+		ok(decl);
+		match(decl, n);
+	}
+	if (ts.isPropertyAssignment(n) && n.name.getText() === "RecordTtlLowered") {
+		const pattern = parse(`const h=(state,cmd,ctx)=>{
+ if(ctx.version!==cmd.expectedVersion||ctx.version>=9007199254740991){return new CutoverPreconditionRefused({reason:"preconditions-failed",});}
+ if(state._tag!=="TtlLowering"){return new CutoverNotInProgress({phase:state._tag});}
+ if($priorMismatch){return new CutoverPreconditionRefused({reason:"ttl-not-lowered",});}
+ if($tooSoon)return new CutoverPreconditionRefused({reason:"ttl-wait-insufficient",});
+ if($wrongTarget){return new CutoverPreconditionRefused({reason:"ttl-not-lowered",});}
+ return [new CutoverTtlLowered({ttlSeconds:cmd.evidence.loweredTtlSeconds,}),];
+ };`).statements[0];
+		ok(pattern && ts.isVariableStatement(pattern));
+		const handler = pattern.declarationList.declarations[0]?.initializer;
+		ok(handler);
+		match(handler, n.initializer);
+	}
+	ts.forEachChild(n, ttlGuards);
+}
+ttlGuards(ids);
+ttlGuards(source);
 const ttl = read("StationTtl.smt2")
 	.replace("@floor", ttlFloor)
 	.replace("@blocked", ttlTerms(refusal))
-	.replace("@request", request);
+	.replace(/@(\w+)/g, (_, key: string) => {
+		const node = capture.get(`$${key}`);
+		ok(node, key);
+		return ttlTerms(node);
+	});
 strictEqual(check(ttl), "sat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(<= previous 5)", "false"],
 	["(- previous 1)", "previous"],
 	["(ite (> previous 30) 30", "(ite (> previous 30) 29"],
 	["(>= x 5)", "(>= x 6)"],
+	["(distinct rival request)", "(>= rival reported)"],
+	["(distinct reported previous)", "false"],
+	["(< waited previous)", "(<= waited previous)"],
+	["(= rival (target reported))", "(< rival reported)"],
 ] as const)
 	strictEqual(check(ttl.replace(from, to)).split("\n")[1], "sat", from);
 console.log(
