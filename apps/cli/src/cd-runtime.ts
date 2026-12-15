@@ -140,6 +140,7 @@ import {
 	TopologyConflictError,
 	yardTopology,
 } from "./cd-topology.js";
+import type { YardRoute } from "./cd-yard-routes.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
 	OWNER_CREDENTIAL_SCHEME,
@@ -402,14 +403,12 @@ async function openComposedCdRuntime(
 	const files = options.topologyFiles ?? [];
 	// One evaluation per module: Camps and Rails are read from the same files.
 	const importModule = memoizedImporter(defaultModuleImporter);
-	const declared =
-		files.length === 0
-			? ({ ok: true, value: [] } as const)
-			: await loadTopologyFiles(files, {
-					cwd: options.cwd,
-					stationId: config.stationId,
-					importModule,
-				});
+	const declared = await loadTopologyFiles(files, {
+		cwd: options.cwd,
+		stationId: config.stationId,
+		tenant: config.tenant,
+		importModule,
+	});
 	if (!declared.ok) {
 		const message = {
 			"cd-topology-unreadable": "A CD topology file could not be read.",
@@ -522,6 +521,8 @@ async function openComposedCdRuntime(
 			{
 				scope,
 				file: applicationFile ?? "",
+				routes: declared.routes,
+				station: config.stationId,
 				credentials,
 				http,
 				id: (value) => value as FreightId,
@@ -531,6 +532,7 @@ async function openComposedCdRuntime(
 	const catalogCamps = (await declaredTopology.camps()).filter(
 		(camp) =>
 			camp.provider === APPLICATION_PROVIDER ||
+			declared.routes?.has(camp.campId) ||
 			catalogRealizedProvider(camp.provider) !== undefined,
 	);
 	// One conductor per runtime: a topology that needs both the kube fleet's
@@ -575,7 +577,7 @@ async function openComposedCdRuntime(
 	// catalogued publication providers theirs, runner hosts the runner-host
 	// product. Nothing else is offered.
 	const plannerProviders = [
-		...catalogPlannerProviders(catalogCamps),
+		...catalogPlannerProviders(catalogCamps, declared.routes),
 		...runnerHostPlannerProviders(await declaredTopology.camps()),
 	];
 	const registry =
@@ -773,7 +775,10 @@ async function openComposedCdRuntime(
 						agentCamps.length > 0 &&
 						agentCamps.every((id) =>
 							catalogCamps.some(
-								(c) => c.campId === id && c.provider === APPLICATION_PROVIDER,
+								(c) =>
+									c.campId === id &&
+									(c.provider === APPLICATION_PROVIDER ||
+										declared.routes?.has(id)),
 							),
 						);
 					const chosen =
@@ -874,12 +879,13 @@ export function stationOriginOf(feedUrl: string): string {
  */
 export function catalogPlannerProviders(
 	camps: readonly CampTopology[],
+	routes?: ReadonlyMap<string, YardRoute>,
 ): RegistrableProvider[] {
 	const byProvider = new Map<string, Set<string>>();
 	for (const camp of camps) {
 		const id =
-			camp.provider === APPLICATION_PROVIDER
-				? camp.provider
+			camp.provider === APPLICATION_PROVIDER || routes?.has(camp.campId)
+				? APPLICATION_PROVIDER
 				: catalogRealizedProvider(camp.provider);
 		if (!id) continue;
 		const regions = byProvider.get(id) ?? new Set<string>();

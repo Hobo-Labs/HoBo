@@ -45,21 +45,22 @@ function safeName(name: string) {
 	);
 }
 const filename = z.string().refine(safeName);
+export const applicationKind = z.enum([
+	"static",
+	"service",
+	"native",
+	"oci",
+	"worker",
+	"lambda",
+	"desktop",
+	"ios",
+	"android",
+]);
 const spec = z.strictObject({
 	schemaVersion: z.literal(APPLICATION_PORT),
 	bindle: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/u),
 	version: z.string().regex(/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,79}$/u),
-	kind: z.enum([
-		"static",
-		"service",
-		"native",
-		"oci",
-		"worker",
-		"lambda",
-		"desktop",
-		"ios",
-		"android",
-	]),
+	kind: applicationKind,
 	platform: z.enum(["linux", "darwin", "win32", "android", "ios", "portable"]),
 	arch: z.enum(["arm64", "x64", "universal"]),
 	entry: filename,
