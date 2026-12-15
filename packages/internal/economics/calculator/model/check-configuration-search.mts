@@ -183,3 +183,38 @@ for (const [from, to] of [
 console.log(
 	"Sparse path truncation and successor agree with dense enumeration at arbitrary depths",
 );
+
+const commercialCap = readFileSync(
+	new URL("../data-models/calculator.cue", import.meta.url),
+	"utf8",
+).match(
+	/#CommercialRequest:\s*\{(?:[^\n]*\n[ \t]+)*?limit:\s*uint32 & >0 & <=(\d+)\s/,
+)?.[1];
+if (!commercialCap) throw new Error("missing commercial search bound");
+const sweep = readFileSync(new URL("SparseSweep.smt2", import.meta.url), "utf8")
+	.replace("@cap", commercialCap)
+	.replace("@length", traversal("length").replace("depth", "advance"))
+	.replace("@remove", traversal("remove"))
+	.replace("@successor", traversal("successor"))
+	.replace("@continue", traversal("continue"));
+check(sweep, "unsat\nunsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(>= probe needed)", "(> probe needed)", 1],
+	["(and (= key probe) (remove key))", "(remove key)", 1],
+	["(ite (remove key) retained (+ retained 1))", "retained", 1],
+	["(= (= key probe) (= cursor position))", "true", 1],
+	["(<= limit 1000000)", "true", 2],
+	["(< visits limit)", "(<= visits limit)", 2],
+	["(+ index 1)", "(+ index 2)", 2],
+] as const)
+	check(
+		sweep
+			.replace(from, to)
+			.split("(pop)")
+			.slice(0, index + 1)
+			.join("(pop)"),
+		"unsat\n".repeat(index) + "sat",
+	);
+console.log(
+	"Sparse map deletion retains exactly the prefix and stores at most one entry per commercial visit",
+);

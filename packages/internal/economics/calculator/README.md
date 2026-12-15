@@ -74,6 +74,8 @@ RoundingPhase.smt2 connects the replay classifier to the compiled rounding guard
 
 JsonForest.smt2 lifts the emitted JSON guards to arbitrary finite sequences of mixed records and arrays. A preorder specification and the short-circuit visitor agree on acceptance and the first invalid node. Container prototypes, field names and array holes take precedence over descendant errors.
 
+SparseSweep.smt2 checks an arbitrary key position during iteration over the sparse path. Deleting the current key keeps every unvisited digit available, retains exactly the prefix, and leaves at most one stored choice per visit. The commercial bound comes from the CUE request limit.
+
 ## Commercial references
 
 | Published terms | Representation |
