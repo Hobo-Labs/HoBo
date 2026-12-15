@@ -34,6 +34,11 @@
 (declare-const lagPresent Bool)
 (declare-const epochPresent Bool)
 (declare-const successorPresent Bool)
+(declare-const reportedLossSafe Bool)
+(declare-const measuredLagPresent Bool)
+(declare-const measuredLag Int)
+(define-fun confirmsLoss () Bool
+ (=> (and fenced failover) (and reportedLossSafe measuredLagPresent (= loss measuredLag))))
 ; guards
 (define-fun admission () Bool
  (and (not impl_action) (not impl_time) (not impl_noTarget) impl_candidate (not impl_current)
@@ -43,7 +48,7 @@
 (check-sat)
 (assert (not (and
  (= admission (and (or switching failover) safeTime (<=  (* tick 1000) at) (< at (* (+ tick 1) 1000))
-    matching eligible targetPresent present incumbent (not unchanged) (= writer fenced)
+    matching eligible confirmsLoss targetPresent present incumbent (not unchanged) (= writer fenced)
     (=> writer (and pathPresent lagPresent epochPresent successorPresent safeLoss (>= loss 0) (= epoch reported) (= (- pathEpoch epoch) 1) (>= lag loss)))
     optimal same))
  (= impl_healthy (and provider resource))
