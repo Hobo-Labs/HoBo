@@ -169,3 +169,47 @@ it("keeps transport private and uses the digest-pinned Node runtime", () => {
 	expect(service).not.toMatch(/\$|ports:|environment:|volumes:/u);
 	expect(() => nodInferenceService("node:24")).toThrow(/pinned/u);
 });
+
+it("disables extra reasoning for short tool-free checks and preserves chat turns and replies", async () => {
+	const incoming: Buffer[] = [];
+	const messages = [
+		{ role: "system", content: "Return JSON" },
+		{ role: "user", content: "Résumé" },
+	];
+	await trial(
+		(request, response) => {
+			request.on("data", (chunk) => incoming.push(chunk));
+			request.on("end", () => response.end("upstream"));
+		},
+		async (origin) => {
+			const send = async (body: string) => {
+				incoming.length = 0;
+				const result = await fetch(`${origin}/v1/chat/completions`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body,
+				});
+				if (result.ok) expect(await result.text()).toBe("upstream");
+				return result.status;
+			};
+			expect(await send(JSON.stringify({ messages, stream: true }))).toBe(200);
+			expect(JSON.parse(Buffer.concat(incoming).toString())).toEqual({
+				messages,
+				stream: true,
+				chat_template_kwargs: { enable_thinking: false },
+			});
+			for (const options of [
+				{ tools: [{ type: "function" }] },
+				{ messages: [...messages, { role: "assistant", content: "ok" }] },
+				{ reasoning_effort: "high" },
+				{ chat_template_kwargs: { enable_thinking: true } },
+				{ padding: ".".repeat(17000) },
+			]) {
+				const body = JSON.stringify({ messages, ...options });
+				expect(await send(body)).toBe(200);
+				expect(Buffer.concat(incoming).toString()).toBe(body);
+			}
+			expect(await send("{")).toBe(400);
+		},
+	);
+});

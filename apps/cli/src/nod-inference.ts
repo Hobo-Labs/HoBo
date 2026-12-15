@@ -15,6 +15,19 @@ function catalog(chunks) {
   return JSON.stringify(result);
 }
 
+function shortRequest(bytes) {
+  const body = JSON.parse(bytes.toString("utf8"));
+  if (!Array.isArray(body?.messages) || body.messages.length !== 2 ||
+      !["system","developer"].includes(body.messages[0]?.role) ||
+      body.messages[1]?.role !== "user" || body.tools?.length ||
+      body.chat_template_kwargs !== undefined ||
+      (body.reasoning_effort && !["none", "minimal", "low"].includes(body.reasoning_effort))) {
+    return bytes;
+  }
+  body.chat_template_kwargs = { enable_thinking: false };
+  return Buffer.from(JSON.stringify(body));
+}
+
 function serve(origin, port, host) {
   const server = http.createServer({
     headersTimeout: 10000,
@@ -87,6 +100,21 @@ function serve(origin, port, host) {
         }
       });
     });
+    if (chat && length && Number(length) <= 16384) {
+      const chunks = [];
+      client.on("data", chunk => chunks.push(chunk));
+      client.on("end", () => {
+        if (target.destroyed || !client.complete) return stop(400);
+        try {
+          const bytes = shortRequest(Buffer.concat(chunks));
+          target.setHeader("content-length", bytes.length);
+          target.end(bytes);
+        } catch {
+          stop(400);
+        }
+      });
+      return;
+    }
     let sent = 0;
     client.on("data", bytes => {
       sent += bytes.length;

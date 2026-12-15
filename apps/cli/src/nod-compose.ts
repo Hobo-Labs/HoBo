@@ -110,7 +110,7 @@ function inference(
       "--model", "/model.gguf", "--alias", ${alias},
       "--host", "0.0.0.0", "--port", "18114", "--no-ui", "--no-slots",
       "--cors-origins", "localhost", "--jinja", "--reasoning", "on",
-      "--reasoning-format", "deepseek", "--reasoning-budget", "256",
+      "--reasoning-format", "deepseek", "--reasoning-budget", "768",
       "--ctx-size", "64000", "--parallel", "1", "--threads", "3",
       "--threads-batch", "3", "--threads-http", "2", "--cache-ram", "1024",
       "--ctx-checkpoints", "6", "--flash-attn", "on", "--cache-type-k", "q8_0",
