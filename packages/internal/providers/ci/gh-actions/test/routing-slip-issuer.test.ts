@@ -406,7 +406,14 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 							if (!paused && args[1].endsWith(pauseAt)) {
 								paused = true;
 								pendingSignal = args[5];
-								await resume.promise;
+								if (args[2] === "PATCH") await resume.promise;
+								else {
+									const read = response.json.bind(response);
+									response.json = async () => {
+										await resume.promise;
+										return read();
+									};
+								}
 							}
 							return response;
 						},
