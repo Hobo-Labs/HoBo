@@ -86,6 +86,8 @@ OptionalChoice.smt2 checks skip at digit zero and every eligible rule position t
 
 DecisionCache.smt2 checks a policy slot through first selection and replay. The runtime stores a zero-based repeat digit and the verifier stores the positive count. Both consume a choice only once and leave unrelated slots alone, including when a later scenario makes a rule ineligible. DecisionCountdown.smt2 compares ascending mandatory iterations with the replay countdown through failed reads, failed postings and early exits.
 
+ReplayFlow.smt2 checks the compiled and replay exits at every decision, frame and scenario boundary. The two traversals stop on the same first failure, append outcomes in order and reach assessment together. Assessment can still classify a completed visit as infeasible. The checker also binds the replay imports, preparation and enclosing loops. DecisionMembership.smt2 proves that replay sees exactly the ordered eligible rules, so cached rule membership agrees with a fresh eligibility check.
+
 ## Commercial references
 
 | Published terms | Representation |
