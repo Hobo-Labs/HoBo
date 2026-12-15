@@ -1130,6 +1130,6 @@ ActorSubmission joins the compiled solver and mailbox predicates to the station 
 
 EndpointSubmission checks the station port for arbitrary incoming assignments, including missing paths. ActorSubmission separately checks solver optimality and journal settlement. The cloned binding map may associate distinct hops with equal provider and backend pairs. An accepted migration requires the actual incumbent at the prior endpoint and a different identity at the selected endpoint even when the reply is lost.
 
-BaselineSubmission instantiates the routing projection at the final path of the single demand accepted by the station adapter. Native find cannot miss the selected identifier at its own index. The station receives the original demand and chosen path, refuses an unbound destination and cannot accept the prior path again. Lost acknowledgements retain the reservation.
-
 The actor and station use the same winning rank, path identifiers and network membership. BaselineRank recovers the first choice from the mixed-radix suffix. BaselineSubmission checks the endpoint at that index, including nonzero later digits, against the migration proposal. The missing-path witness belongs to the independent port check.
+
+BaselineSubmission instantiates the routing projection at the final path of the single demand accepted by the station adapter. Native find cannot miss the selected identifier at its own index. The station receives the original demand and chosen path, refuses an unbound destination and cannot accept the prior path again. Lost acknowledgements retain the reservation.
