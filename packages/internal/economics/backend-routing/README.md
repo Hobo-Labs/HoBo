@@ -135,6 +135,8 @@ The network Pact checks offer identity and the two zone-loss contingencies.
 
 ### Network admission proof
 
+For a build exposing the approved gateway, the admission check also requires the gateway source, schema and emitted exports together. It follows the generated parser into the shared core runtime and checks all six move definitions and their validator references.
+
 Build this package and run `node model/check-admission.mts` with Z3
 available. The checker reads the emitted network and budget selectors.
 It verifies fleet admission against a matching incumbent, eligible target,
