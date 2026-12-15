@@ -82,6 +82,7 @@ const registered = new Set([
 	"Decision",
 	"ChoiceSnapshot",
 	"CommercialAdmission",
+	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
 	"Parser",

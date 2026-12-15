@@ -4,6 +4,7 @@ import {
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
+import { certifyAdmission } from "./commercial-admission.mts";
 import { scenario } from "./scenario.mts";
 import {
 	all,
@@ -97,7 +98,17 @@ export function certifyCommercial(
 	supplied?: ReturnType<typeof optimizeCommercialPlan>,
 ) {
 	const r = parseCommercialRequest(input);
-	const actual = optimizeCommercialPlan(r);
+	let actual: ReturnType<typeof optimizeCommercialPlan>;
+	try {
+		actual = optimizeCommercialPlan(r);
+	} catch (error) {
+		if (supplied !== undefined || !(error instanceof RangeError)) throw error;
+		const checks = certifyAdmission(r, error.message);
+		return {
+			checks,
+			report: { status: "rejected", reason: error.message, visits: 0 } as const,
+		};
+	}
 	const report = supplied ?? actual;
 	ok(
 		Number.isSafeInteger(report.visits) &&
@@ -105,7 +116,7 @@ export function certifyCommercial(
 			report.visits <= r.limit,
 		"search visits outside declared bounds",
 	);
-	let checks = verifyVisits(r, report);
+	let checks = certifyAdmission(r) + verifyVisits(r, report);
 	strictEqual(actual.visits, report.visits);
 	strictEqual(actual.status, report.status);
 	if (report.status === "incomplete") return { checks, report };

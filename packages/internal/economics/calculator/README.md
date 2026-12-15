@@ -378,7 +378,8 @@ VisitCertificate.smt2 checks branch accounting and exhaustion at the
 visit limit. For an incomplete report the certificate covers only the
 visit count, the existence of unexplored work and the absence of a
 published choice. A completed report additionally requires the financial
-and optimality checks above. Exceptions and external price data remain
+and optimality checks above. Validation and meter rejections have a separate admission certificate.
+Execution exceptions during policy search and external price data remain
 outside this certificate. Solver timeout and unknown results fail the check.
 Solver cost can grow with the horizon, repeat limits and scenarios.
 
@@ -790,7 +791,7 @@ The commercial precision guard admits up to 1024 coefficient digits and scale 51
 
 ComparisonAdmission.smt2 checks distinct keys and common currency as the input grows, first missing price and all five estimate statuses. TariffAdmission.smt2 checks rate bases, package shape, band order, window boundaries, conditional adjustments, bundle schedules and grant rejection order. The checker translates the built guards, requires reachable outcomes and detects 21 inverted guards. The status proof uses the funding and conversion results as inputs.
 
-The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. Invalid input or a failed proof still aborts verification.
+The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. A certified commercial admission rejection records the reason and zero visits. The batch continues and exits with code 1, which takes priority over incompleteness. Malformed input, unsupported execution errors and failed proofs still abort verification.
 
 ValuationAdmission.smt2 checks the order of journal rejection for a missing or adjusted tariff, negative metered usage, an orphan baseline, nonpositive divisors, inverted bounds and refused postings. It also checks grant window validity along an arbitrary prefix. The checker translates eight emitted conditions and inverts each to require a counterexample. The valuation guard theorem takes successful operand reads and arithmetic as premises.
 
@@ -805,3 +806,5 @@ LedgerScale interprets the compiled transition over scale bounds. For every allo
 Commercial certificates enforce 512 decimal places and fewer than 10^1024 units of absolute canonical coefficient on quantized samples, intermediate price products, valuations, converted cash, totals and subtotals. PrecisionBounds checks conservative decimal width propagation. When that cannot certify a term, CertificatePrecision checks the block reduction used to remove trailing fractional zeroes from its scaled integer. Active and skipped rules exercise both scale and magnitude overflow before division. These are constraints on successful witnesses. The CLI still propagates executable errors.
 
 Commercial and comparison witnesses check exact division at the permitted decimal scale for each band of a used tariff. Package tariffs instead check the single price and zero flat fee. TariffWitness links the scaled quotient to remainder zero. The first unpriced dimension now requires a certificate of earlier conversions, tariff domains and adjustment gates. All 85 manifest checks and the calculator verification suite passed.
+
+AdmissionPrefix certifies the first validation or meter failure before search. The independent check uses sorted identifiers, a common clock, probability and policy constraints, and latest sample and identity timestamps for each rolling window. The CLI reports a certified rejection with zero visits and continues through the batch. Unknown failures still abort. The mixed rejection and incomplete batch returned exit code 1 and the full calculator suite passed.

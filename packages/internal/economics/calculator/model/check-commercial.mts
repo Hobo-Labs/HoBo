@@ -11,9 +11,10 @@ import {
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
+import { certifyAdmission } from "./commercial-admission.mts";
 import { scenario } from "./scenario.mts";
 import { problem } from "./terms.mts";
-import { verifyCommercial } from "./verify-commercial.mts";
+import { certifyCommercial, verifyCommercial } from "./verify-commercial.mts";
 
 function choice(input: CommercialRequest) {
 	const result = optimizeCommercialPlan(input);
@@ -594,4 +595,27 @@ for (const [factor, repeat] of [
 			);
 		else equal(optimizeCommercialPlan(request).status, "optimal");
 	}
+}
+
+for (const [request, reason] of [
+	[
+		{ ...market, plans: [market.plans[0], market.plans[0]], objective: "unit" },
+		"duplicate commercial identifier",
+	],
+	[
+		{ ...market, scenarios: [{ ...market.scenarios[0], probabilityBps: 1 }] },
+		"scenario probabilities must sum to 10000",
+	],
+	[
+		{
+			...market,
+			measurements: [{ id: "sample", source: "absent", aggregation: "latest" }],
+		},
+		"missing market observation: absent",
+	],
+] as const) {
+	const r = parseCommercialRequest(request);
+	const result = certifyCommercial(r);
+	deepStrictEqual(result.report, { status: "rejected", reason, visits: 0 });
+	throws(() => certifyAdmission(r), /first commercial rejection/);
 }
