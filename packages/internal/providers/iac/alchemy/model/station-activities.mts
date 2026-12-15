@@ -1,3 +1,4 @@
+import "./station-cache.mts";
 import { receipts } from "./station-schemas.mts";
 import "./station-ramp.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
@@ -11,7 +12,7 @@ function inventory(program: string) {
 	const names = new Set<string>();
 	let activities = 0;
 	function register(name: string) {
-		ok(name.length > 0 && !names.has(name), name);
+		ok(name.length > 0 && !name.includes("/") && !names.has(name), name);
 		names.add(name);
 	}
 	function inspect(node: ts.Node, repeating = false) {
@@ -82,6 +83,7 @@ const size = inventory(source);
 strictEqual(size, 1409);
 for (const [from, to] of [
 	["apply-weight-", "record-ramp-"],
+	["apply-weight-", "apply/weight-"],
 	["record-ttl-lowered", "apply-weight-100"],
 	["observe-health-${weightPercent}", "observe-health"],
 	["restore-ttl-${weightPercent}", "restore-ttl-${expectedVersion}"],
