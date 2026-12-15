@@ -368,3 +368,5 @@ EventFold.smt2 checks the empty accumulator, arbitrary prefix extension and norm
 IndependentFolds.smt2 extends usage, movement, eligibility and recovery, shared rental or final latency one entry at a time. The empty relation and preservation proof cover unequal collection lengths and arbitrary interleavings of the summaries with final loads and reservations. Ten emitted term mutations must break agreement.
 
 Instructions and evaluated registers use matching bigint positions. Tape.smt2 proves termination, address uniqueness, and the read after append law by descent through base 256 digits. Separate child and value arrays permit a terminal slot and a longer path to share a digit. The verifier binds the emitted traversal, append and iteration to the register induction and checks mutations.
+
+The compiler folds checks into validity as it writes them to the register tape, visits voters and hops separately, and adds cost and timing subtotals. GroupedFolds.smt2 checks these identities and proves that at most one selected path per demand reaches projection. Only the selected paths share an output array.

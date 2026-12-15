@@ -217,10 +217,12 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		const e = events[k];
 		ok(e);
 		strictEqual(s.id, n.events[k]?.id);
-		strictEqual(s.allocations.length, e.selections.length);
+		strictEqual(s.allocations.length, n.demands.length);
+		const rows = s.allocations.flat();
+		strictEqual(rows.length, e.selections.length);
 		return [
 			`(distinct ${reg(s.served)} ${when(e.serve, 1)})`,
-			...s.allocations.flatMap((a, i) => {
+			...rows.flatMap((a, i) => {
 				const p = e.selections[i];
 				ok(p);
 				strictEqual(a.demand, p.demand);
@@ -254,9 +256,13 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
 		const first = new Map<string, bigint>();
-		const width = BigInt(model.checks.length);
+		const width = model.checks.length;
+		function* entries() {
+			let index = 0n;
+			for (const c of model.checks) yield [index++, c] as const;
+		}
 		const failures = new Map<string, string[]>();
-		for (const [i, c] of model.checks.entries()) {
+		for (const [i, c] of entries()) {
 			const group = failures.get(c.rule) ?? [];
 			group.push(
 				`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`,
@@ -275,7 +281,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			strictEqual(remaining, 0n);
 			const read = evaluate(model.p.code, choices);
 			strictEqual(read(model.valid), 0n);
-			for (const [i, c] of model.checks.entries()) {
+			for (const [i, c] of entries()) {
 				if (!first.has(c.rule) && read(c.term) === 0n)
 					first.set(c.rule, BigInt(visit) * width + BigInt(i));
 			}
