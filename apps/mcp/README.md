@@ -34,7 +34,9 @@ the CD action endpoint. Along with the SVID tool grant, require
 `cdAgentCapability(app, camp, "propose")` for the specific request.
 The release path refuses working directories and CLI fallback. A direct
 owner can still enter the existing `cd up --hand-off` flow on an unbound
-server.
+server. The owner CLI can supply its staged deployment validator for
+this hand-off. Extra arguments require a complete, validated selection.
+Delegated and release-bound sessions cannot invoke setup.
 
 Use `inspect-source` to check a failed revision, its observed metric,
 evidence timestamps and a compatible predecessor. Compare the plan digest,

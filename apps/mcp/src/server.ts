@@ -80,6 +80,7 @@ export interface HoboMcpServer {
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
 	readonly cd?: CdAgentHost;
+	readonly isStagedCdSelection?: (args: readonly string[]) => boolean;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -234,9 +235,12 @@ export function createHoboMcpServer(
 				!auth.principal.delegatedBy &&
 				input?.camp === undefined &&
 				Array.isArray(input?.args) &&
-				input.args.length === 2 &&
 				input.args[0] === "up" &&
-				input.args[1] === "--hand-off";
+				input.args[1] === "--hand-off" &&
+				(input.args.length === 2 ||
+					(input.args.length === 12 &&
+						input.args.every(isJsonString) &&
+						options.isStagedCdSelection?.(input.args.slice(2)) === true));
 			if (!ownerSetup && (tool.verb === "cd" || tool.verb === "deploy")) {
 				const result = await callCdTool(
 					tool.verb === "cd" ? options.cd : undefined,

@@ -152,6 +152,7 @@ export async function projectReleaseUpgrade(
 	const holds = [...(resume?.holds ?? [])];
 	let historyDigest = resume?.historyDigest ?? hash("hobo.release-upgrade.v1");
 	let position = resume?.position;
+	let seen = position;
 	function snapshot(): UpgradeCheckpoint {
 		const data: UpgradeProjection = {
 			schema: 1,
@@ -170,11 +171,17 @@ export async function projectReleaseUpgrade(
 		const { event } = item;
 		if (
 			event.tenant !== tenant ||
-			(position !== undefined && item.position <= position)
+			(seen !== undefined && item.position <= seen)
 		)
 			return incompatible("Non-monotonic or cross-tenant history");
-		position = item.position;
+		seen = item.position;
 		const { type, streamId, seq, v, data } = event;
+		if (
+			type === "telemetry.ReleaseCheckpoint" ||
+			type === "telemetry.ReleaseDuplicateSuppressed"
+		)
+			continue;
+		position = item.position;
 		const scope = [
 			"freight.",
 			"set.",

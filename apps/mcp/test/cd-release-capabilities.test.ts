@@ -144,6 +144,54 @@ function fixture() {
 }
 
 describe("derived CD release tools", () => {
+	it("permits only the validated staged hand-off of an unbound direct owner", async () => {
+		const cli = createHoboCli({ commands: {} });
+		const run = vi.fn(cli.run);
+		const owner: AuthContext = {
+			...auth,
+			principal: { kind: "user", id: "operator" },
+		};
+		const selection = [
+			"--staged-team",
+			"team_test",
+			"--staged-project",
+			"prj_cd",
+			"--staged-deployment",
+			"dpl_new",
+			"--staged-sha",
+			"1".repeat(40),
+			"--from",
+			"dpl_old",
+		];
+		const args = ["up", "--hand-off", ...selection];
+		const options = {
+			cli: { ...cli, run },
+			isStagedCdSelection: (values: readonly string[]) =>
+				isDeepStrictEqual(selection, values),
+		};
+		const server = createHoboMcpServer(options);
+		await server.callTool("cd", { args }, auth);
+		await server.callTool("cd", { args, camp: "prod" }, owner);
+		await server.callTool("cd", { args: [...args, "--yes"] }, owner);
+		await server.callTool(
+			"cd",
+			{ args: [...args.slice(0, -2), "--project", "/tmp"] },
+			owner,
+		);
+		await createHoboMcpServer({ cli: options.cli }).callTool(
+			"cd",
+			{ args },
+			owner,
+		);
+		await createHoboMcpServer({ ...options, cd: fixture().host() }).callTool(
+			"cd",
+			{ args },
+			owner,
+		);
+		expect(run).not.toHaveBeenCalled();
+		await server.callTool("cd", { args }, owner);
+		expect(run).toHaveBeenCalledOnce();
+	});
 	it("records a single decision per setup check or scoped call and binds a Yard-qualified Camp exactly", async () => {
 		const f = fixture();
 		const server = f.server();
