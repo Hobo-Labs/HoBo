@@ -180,6 +180,8 @@ function inspect(
 	};
 	const recommendation = recommend();
 	const selected = recommendation.selected;
+	if (selected && route.revision === 4294967295)
+		throw new RangeError("Route revision exhausted");
 	const chosen = evaluated.find((item) => item.target === selected);
 	function rejection(net: number, credits: number) {
 		if (!chosen) return recommendation.status;

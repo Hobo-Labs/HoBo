@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { missingNodHostCapabilities } from "../src/nod-host.js";
+import { nodBuildPlan, verifyNodBuildImage } from "../src/nod-build.js";
+import {
+	missingNodHostCapabilities,
+	nodServerRequirements,
+} from "../src/nod-host.js";
 
 const dedicatedHost = [
 	"single-owner-host",
@@ -67,5 +71,81 @@ describe("Nod host compatibility", () => {
 			"linux/amd64",
 			"sha256sum-or-shasum",
 		]);
+	});
+});
+
+describe("Nod source build", () => {
+	const { sourceRevision: revision } = nodServerRequirements();
+	const id = `sha256:${"a2".repeat(32)}`;
+	const revisionLabel = "org.opencontainers.image.revision";
+	const inspect = {
+		Id: id,
+		Os: "linux",
+		Architecture: "amd64",
+		Config: { Labels: { [revisionLabel]: revision } },
+		RepoTags: [`nod-server:${revision}`],
+	};
+
+	it("checks every combination of digest, OS, CPU, revision and service tag", () => {
+		for (const service of ["server", "browser", "workspace"] as const) {
+			for (let faults = 0; faults < 32; faults++) {
+				const alternative = service === "workspace" ? "server" : "workspace";
+				const observed = {
+					Id: faults & 1 ? id.slice(0, -1) : id,
+					Os: faults & 2 ? "windows" : "linux",
+					Architecture: faults & 4 ? "arm64" : "amd64",
+					Config: {
+						Labels: {
+							[revisionLabel]: faults & 8 ? revision.slice(0, 12) : revision,
+						},
+					},
+					RepoTags: [
+						"other:local",
+						`nod-${faults & 16 ? alternative : service}:${revision}`,
+					],
+				};
+				if (faults === 0) {
+					expect(verifyNodBuildImage(service, observed)).toBe(id);
+				} else {
+					expect(() => verifyNodBuildImage(service, observed)).toThrow(
+						/Nod image/,
+					);
+				}
+			}
+		}
+	});
+
+	it("refuses malformed inspect results without disclosing Docker configuration", () => {
+		const marker = "PRIVATE_DOCKER_CONFIGURATION";
+		for (const malformed of [
+			null,
+			[inspect],
+			Object.create(inspect),
+			{ ...inspect, Id: [id] },
+			{ ...inspect, Id: id.toUpperCase() },
+			{ ...inspect, Config: { Env: [marker], Labels: null } },
+			{ ...inspect, Config: { Labels: Object.create(inspect.Config.Labels) } },
+			{ ...inspect, RepoTags: inspect.RepoTags[0] },
+			{ ...inspect, RepoTags: [...inspect.RepoTags, 42] },
+			{ ...inspect, RepoTags: [`nod-server:${revision}-other`] },
+		]) {
+			expect(() => verifyNodBuildImage("server", malformed)).toThrow(
+				/^Nod image identity does not match the pinned Linux amd64 build\.$/,
+			);
+		}
+	});
+
+	it("keeps each build and its verification independent of previous callers", () => {
+		const plan = nodBuildPlan();
+		const original = nodBuildPlan();
+		const image = plan.images.find(
+			(candidate) => candidate.service === "server",
+		);
+		if (!image) throw new Error("Missing server image");
+		image.tag = "local:other";
+		plan.model.id = id;
+		plan.files[image.dockerfile] = "changed";
+		expect(nodBuildPlan()).toEqual(original);
+		expect(verifyNodBuildImage("server", inspect)).toBe(id);
 	});
 });

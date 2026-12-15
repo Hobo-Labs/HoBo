@@ -3,6 +3,21 @@
 These rules apply to every agent, plugin, skill, and harness and take precedence
 over conflicting repository workflow guidance.
 
+## Bindles and Yards
+
+A Bindle is an application package. A Yard represents a cloud hosting
+provider. Local hosting is the only exception. Use `hobo up` to deploy a
+Bindle. Keep application names, configuration and service graphs in the
+application. Never add an application to `hobo yard`, provider selection,
+platform types or global flags.
+Use the term Bindle for the complete application, even if the request calls
+it a bundle. A Station registers eligible Yards. HoBo CD is optional.
+Before claiming a deployment, verify the Bindle, the selected hosting target,
+the deployment record from HoBo and the running application. Starting the
+application directly proves only that the application runs.
+
+## Working rules
+
 - Do not create GitHub blobs directly, including through the Git Data API or
   blob-creation tools. Use local Git commits and `git push` for repository changes.
 - Write self-documenting code. Do not add explanatory comments, commented-out
@@ -24,6 +39,18 @@ over conflicting repository workflow guidance.
   stack with a branch and PR per package layer, dependencies first. Review
   each diff against its immediate parent and land bottom up. Follow
   [One package per PR](CONTRIBUTING.md#one-package-per-pr).
+- The coordinating agent has standing permission to review its own work
+  and squash-merge each assigned PR without asking again. Review each diff
+  against its immediate base, resolve actionable feedback, and wait for all
+  required checks and independent approvals. Land green layers bottom up
+  unless the user asks to hold them. This permission does not authorize
+  deployment, publication, or live trials. Each requires separate authorization.
+- Follow [PR evidence](.agents/skills/sdlc/pr-evidence.md) from draft through merge.
+  Capture acceptance and regression checks during development. Publish a sanitized
+  report for the tested commit to each PR’s Artifacts tab and link it in the body.
+  Use the documented fallback if unavailable. Refresh after fixes or restacks and
+  inspect current results before ready, approval or merge.
+
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate

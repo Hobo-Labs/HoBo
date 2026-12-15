@@ -107,8 +107,9 @@ with `cd-conductor-conflict` instead of silently using one conductor. Planning r
 declaration by `canonicalManifestHash`, the digest the build records (`hobo` build verb, D13).
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
-Every export is parsed once with the generated `cd_topology.proto` schemas
-(`data-models/`); a malformed record, a Yard export without the configured provider implementation,
+Serialized Camp and Yard records use the generated `cd_topology.proto` schemas.
+An executable module can also register a Station, Junctions and prebuilt deliveries.
+A malformed record, a Yard export without the configured provider implementation,
 a Camp declared for another Station or the same Camp declared twice refuses
 the whole command before the journal opens. Other exports of a Yard module are
 not topology and are ignored here.
@@ -701,6 +702,119 @@ the macOS GUI launchd domain or Windows PowerShell service control.
 A readiness failure restores the previous pointer and requests its restart.
 An interrupted switch is recovered at the next managed pass. The application
 cannot supply service commands, credentials or destination paths.
+
+## Delivering through registered Yards
+
+Pass a trusted operator module with `--yard` on each command, including agent
+startup. Use the same module for `pipeline apply --file` when it also exports
+the pipeline records. Keep this code, credentials and deployment state outside
+the application package. The module runs with the operator's privileges.
+JSON exports cannot register an executor.
+
+For example, these imports use two existing configured provider Yards, their
+persistent Alchemy state backend and the native resolver factory for Cloud Run.
+Import the **same Yard objects** into the Station, Junction and delivery helpers.
+
+```ts
+import { defineStation } from "@hobo-labs/platform-sdk/orchestration";
+import { junction } from "@hobo/junctions";
+import { gcpResolverRegistry } from "@hobo-labs/platform-sdk/providers/gcp";
+import { alchemyYardDeliveries, nativeYardDeliveries } from "@hobo/cli/cd-yard";
+import { north, south, state } from "./operator-config.js";
+
+const yards = [north, south];
+export const station = defineStation("team", { yards, isolation: { tenant: "acme" } });
+export const junctions = [junction("express", { yards })];
+export const deliveries = [
+  ...alchemyYardDeliveries({ yard: north, state }),
+  ...nativeYardDeliveries(south, {
+    credentialRef: "owner://GCP_DEPLOY",
+    registry: resolveCredential => gcpResolverRegistry({ projectId: "shop-prod", resolveCredential }),
+  }),
+];
+```
+
+Set `HOBO_STATION=team` and `HOBO_TENANT=acme`. Each destination must be a Camp
+of a registered Yard in one compatible Junction. The Station and Junction
+describe membership. The private `HOBO_CD_APPLICATION_TARGETS` file separately
+authorizes each destination. For example, for the production Camp of `south`
+replace the example digest with the **Freight ID**.
+
+```json
+[{"tenant":"acme","camp":"south/production","bindle":"shop","allowed":["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"delivery":{"type":"yard","station":"team","junction":"express","yard":"south"}}]
+```
+
+The planner selects a single compatible product in that Yard. Set
+`delivery.productId` to the exact bound product when several match. Include
+the previous Freight ID for rollback. For `oci`, record one file containing
+`registry.example.com/team/shop@sha256:<64 lowercase hex digits>`. The
+destination must be able to pull that image. CD verifies the retained descriptor
+and compares the observed image digest. For a single binary it checks the file
+digest. For a tree it hashes the JSON array of sorted path and file digest pairs.
+
+* For native resolvers use the product's usual binding with
+  `properties.prebuilt` containing its resource name and deployment settings.
+  For Cloud Run include `name`, `location`, `serviceAccount`, `cpu`, `memory`,
+  `minInstances`, `maxInstances` and `concurrency`. HoBo supplies the pinned
+  image, digest and owner. The default name includes the first 16 Freight
+  hex digits. Kubernetes uses the revision rule below. A provider can
+  supply a `prebuilt(binding)` projection for other input formats.
+  The resolver must support reconcile and read. Managed plans probe
+  the read through an offline transport and hash the HTTPS destination
+  with the request. Live calls must stay on the approved resource and
+  supported creation or operation paths. Use a dedicated `YardDelivery`
+  for providers whose read cannot identify a target through that transport.
+* For Alchemy container mappings use binding properties
+  `{ primitive: "container", kind: "oci", port: 8080 }`. Other mappings must
+  accept `hobo:prebuilt` and can read retained files via `PrebuiltApplication`.
+  Entrypoint builds, actions and removals are refused. Use the helper's
+  `products` option for existing bindings or provider-specific decoding.
+  Set `physicalIdAttribute` for a different ID field and implement `readback`
+  if a provider needs another read to prove digest and readiness. An AWS
+  task definition alone does not prove which image is serving traffic.
+
+For a Kubernetes Deployment, set `properties.prebuilt.name`, `namespace`
+and the Deployment `spec`. Omit `spec.selector`, Pod template labels and
+the image. Supply one named container in `spec.template.spec.containers`.
+HoBo supplies the approved OCI image and derives a separate revision name
+and `cd.hobo.run/revision` selector from the Camp owner, Freight and
+configuration. Existing Services using shared app labels therefore keep
+their previous targets. Grant read access to Deployments and permission to
+list Pods in the selected namespace. HoBo checks ownership, approved fields,
+replica readiness and admitted Pod images. A changed configuration creates
+a separate revision. A conflicting live object, an extra container or an
+init or ephemeral container blocks validation.
+
+An OCI release can move to a bare-metal Yard only with a registered
+OCI-capable delivery.
+The machine installer handles native files and services separately.
+
+The approval plan pins the Yard provider, product, SDK binding row and a
+configuration digest. Changing the binding requires a fresh promotion. A
+cross-Yard promotion with `--source-camp` requires a converged source Set for
+the same Freight in the same registered Junction. Pipeline sources also
+need verification and the required soak for that Camp. Approved hotfixes
+and direct sources can enter without an upstream Camp. When upgrading from a
+generic application Set, promote the verified Freight again to approve the
+specific binding before using that Camp as a source.
+
+Use `hobo deploy logs --camp south/production --format json` to inspect
+`trails`. Each managed Yard delivery records a HoBo Trail with the service,
+source and destination Sets, gate decision and artifact digest. Names
+flagged by secret screening appear as SHA-256 references. A
+`trail.Planned` entry records intent. A `trail.Validated` entry requires
+a ready provider observation with matching identity and digest. Rollback
+records a new transition from the replaced Set. The Trail documents package
+delivery. Data migration and public traffic cutover need separate operations.
+
+An operator can supply a `YardDelivery` for a different prebuilt product.
+Its observation must independently report the physical ID, artifact digest
+and readiness. Treat executors as trusted code and keep their observation
+path read-only. The managed reconciler journals a claim before writing.
+A lost acknowledgement requires matching readback before convergence.
+Restore visibility of the original deployment before retrying a blocked
+Set. Promotion does not grant public ingress or switch an external traffic
+alias. Configure those separately when the product requires them.
 
 ## Hosted application candidates
 

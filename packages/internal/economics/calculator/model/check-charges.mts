@@ -18,6 +18,8 @@ import { verifyCoverage } from "./coverage.mts";
 import "./check-placement-costs.mts";
 import "./placement-terms.mts";
 import "./placement-forecast.mts";
+import "./placement-ranking.mts";
+import "./placement-units.mts";
 
 function prove(source: string, expected: string) {
 	equal(
@@ -31,6 +33,7 @@ function prove(source: string, expected: string) {
 const registered = new Set([
 	"PlacementAdmission",
 	"PlacementForecast",
+	"PlacementRanking",
 	"Interpreter",
 	"Journal",
 	"Redemption",
