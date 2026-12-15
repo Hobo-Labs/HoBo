@@ -64,6 +64,10 @@ git config --local remote.pushDefault origin
 
 ## Merge Discipline
 
+Review readiness uses offline evidence. A draft never needs a live provider
+account or a deployment. For a changed channel between deployed components,
+link the qualification issue while the production observation is pending.
+
 Review and validate changes locally while the PR is a draft. Mark it ready for review
 to start GitHub Actions; do not run CI on drafts. If a gate fails, keep the PR ready and
 repair the same branch. Do not open another
