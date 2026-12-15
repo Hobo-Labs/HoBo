@@ -12,3 +12,5 @@ actual Bindle before accepting a deployment claim.
 Follow `AGENTS.md` and the user's instructions. Review the request, implementation, affected contracts, and tests. Run relevant read-only checks and assess behavior, regressions, and missing coverage. Review the diff against the immediate parent. Flag unrelated changes, multiple workspace packages or missing stack layers. Shared files must be necessary for this layer.
 
 Report actionable findings with evidence and practical impact. Do not create planning or status files, invent evidence, or require explanatory code comments.
+
+Follow [PR evidence](../../.agents/skills/sdlc/pr-evidence.md). Inspect the current report and media, replay risky cases and flag stale or missing proof.

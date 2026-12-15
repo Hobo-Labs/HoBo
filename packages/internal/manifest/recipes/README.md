@@ -82,7 +82,30 @@ outranks a single-provider recipe that delivers the same semantics.
 
 The result includes the preferred eligible host, the complete ranking and a reason code and next action for every refusal. An empty recommendation allocates nothing. This is an in-process selection step. The existing compiler owns trust and profile checks. The comparison neither validates external attestations nor grants deployment consent. The preference tests cover selection against compiled recipes without a live provider.
 
-For Nod, select the bundle architecture with `workload: { kind: "nod", architecture: "amd64" }`. The comparison requires a dedicated or owner-supplied VM with one server workload, the pinned Nod revision, owner-only access, persistent storage and WebSockets. It checks the host inventory even when the recipe is compatible. Preview, managed database and edge-only options cannot host the assistant. The tests use an isolated fixture product. No live destination is registered by this comparison.
+Pass the application revision in `workload`. For example, an application that
+needs a private network and a specific native platform can request both.
+
+```ts
+const workload = {
+  kind: "application",
+  revision: "release-12",
+  singleVm: true,
+  requiredHostCapabilities: new Set(["linux/amd64", "private-network"]),
+} as const;
+```
+
+With `singleVm`, the recipe must place one API, service or web workload in a
+Camp on one dedicated or owner-supplied VM. Host observations must establish
+every requested capability. The caller verifies and normalizes observations
+before comparison. Only report a native platform after resolving conflicting
+architecture observations. Use `privateAccess` for owner-only access and the
+deployment request's `requestedSemantics` for persistence and WebSockets.
+The Bindle and its build inputs own the application's version, image
+selection and service wiring.
+
+`test/prefer.test.ts` covers all 32 combinations of the five required host
+capabilities in its private VM example. These TypeScript inputs stay within
+the process. The compiler's Protobuf, CUE and Pact contracts stay unchanged.
 
 ## No silent widening
 
@@ -192,84 +215,3 @@ the compiler reads no clock and no ambient state.
   downgrade, and an acceptance invalidated by a changed catalog digest.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
-
-## Nod server requirements
-
-The package exports `nodServerRequirements()`, a serializable inventory of the
-[pinned Nod stack](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/compose.yaml)
-reviewed on 2026-12-14. It lists the upstream dependencies, probes, image
-sources, networks and named volume mounts. The first target is a Linux amd64
-Docker host dedicated to one owner. Upstream also accepts a separate native
-arm64 bundle. The [server guide](https://nod.n8n.io/docs/deploy/self-host/)
-suggests starting with two cores, 8 GB memory and 50 GB disk. Browser workload
-and model choice affect sizing.
-
-The [provider matrix](../../../../docs/reference/live-provider-matrix.md)
-records fixture coverage for DigitalOcean and Hetzner. Neither entry verifies
-a live Nod deployment. A Lambda function or Cloudflare Worker alone cannot
-run the stack. Only the runtime proxy mounts the Docker socket. The workspace
-shares the firewall container's network after its readiness check. The server
-listens on host loopback by default. The optional HTTPS profile adds Caddy,
-TCP 80 and 443, UDP 443 and two volumes.
-
-[Installation](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/install.sh)
-checks file hashes and native architecture before setup, then verifies loaded
-bundle images against their IDs, platform and revision before Compose starts.
-Keep the exact bundle and original encryption key with the recovery material.
-[Updates](https://nod.n8n.io/docs/deploy/server-operations/) need a complete
-pre-update backup and the same project name. Recover a failed migration by
-restoring the matching revision into a fresh project.
-
-### Compare one candidate host
-
-Pass `missingNodHostCapabilities(available, bundleArchitecture)` a set of
-observed capabilities for **one** machine and the selected bundle's native
-architecture. The result lists every missing requirement in stable order.
-An empty list establishes host compatibility only. The caller still has to
-verify bundle availability, ownership, capacity, reachability and provider
-evidence before preparing an offer.
-
-- Report exactly one native Docker platform, `linux/amd64` or `linux/arm64`.
-  Normalize Docker's `x86_64` and `aarch64` aliases at discovery.
-- Report `docker-engine-25+` for Engine 25 or later, `docker-api-1.44+` for
-  server API 1.x with minor version at least 44, and `compose-v2` for the
-  Compose v2 command. Require `openssl` and either `sha256sum` or `shasum`.
-- Report `single-owner-host`, `private-network`, `durable-storage`,
-  `restricted-runtime` and `workspace-firewall` only with evidence for
-  dedicated tenancy, isolated networks, persistent volumes, a proxy-only
-  runtime channel and a working firewall with cloud metadata access restricted.
-
-This pure TypeScript check compares the existing Yard capability strings.
-`test/nod-host.test.ts` exercises the host decision directly. It adds no
-network calls, persistent records or changes to the recipe compiler's
-Protobuf, CUE or PACT contracts.
-
-### Build Nod from the reviewed source
-
-`nodBuildPlan()` returns the Git commit, tree, deployment file checksums
-and three Docker builds for a local Linux amd64 installation. Before
-building, check the commit and tree and hash the listed files from a
-clean export of that tree. A checkout can contain ignored or untracked
-files. The file list covers the deployment inputs that need individual
-review. The Git tree binds the rest of the source.
-
-The plan also pins the size and SHA-256 of the
-[Qwen3.5-2B text model](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/f6d5376be1edb4d416d56da11e5397a961aca8ae)
-and the Linux amd64 image manifest and local image ID for
-[llama.cpp b13326](https://github.com/ggml-org/llama.cpp/tree/0da2b846c5ab3a009f8ee022e065c95a3c4f4ac4).
-These pins were checked on 2026-12-15. Mount the verified model read-only
-and keep the inference service private to Nod.
-
-For each new build, pass its service name and one decoded Docker image
-inspect object to `verifyNodBuildImage(service, inspected)`. It returns the
-image ID only for the requested full revision tag, matching OCI revision
-label, Linux amd64 platform and canonical SHA-256 ID. Compare the result
-with the ID from the trusted builder and retain it for replay. A tag or
-label can be reassigned and cannot authenticate the builder.
-
-The TypeScript plan ties each Dockerfile to a checked path.
-`test/nod-host.test.ts` enumerates all 96 cases in the five binary identity
-checks across the three services and tests malformed Docker metadata
-separately. The parser consumes Docker's own fields in memory. It
-introduces no persisted messages, network calls, events or changes to the
-recipe compiler's Protobuf, CUE and Pact contracts.
