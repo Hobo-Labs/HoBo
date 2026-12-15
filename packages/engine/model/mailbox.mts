@@ -622,3 +622,54 @@ for (const [from, to] of [
 console.log(
 	"Resumed calls preserve the original optimum, evidence, writer approval and sample freshness across intervening journal changes",
 );
+const backend = parse(
+	read("../../internal/economics/backend-routing/dist/network.js"),
+);
+const preflight = backend.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "single",
+);
+const pathPattern = parse(`function single(network){
+ const n=parseNetwork(network);
+ if(n.demands.length!==1)throw new RangeError("expected one service");
+ for(const p of n.demands[0].paths)
+ if($mismatch)throw new RangeError("path must end at its named backend");
+ return n;
+}`).statements[0];
+ok(preflight && pathPattern);
+const pathTerms = new Map<string, ts.Node>();
+bind(pathPattern, preflight, pathTerms);
+const condition = pathTerms.get("$mismatch");
+ok(condition && ts.isBinaryExpression(condition));
+strictEqual(condition.left.getText(), "p.hops.at(-1)");
+strictEqual(condition.right.getText(), "p.id");
+strictEqual(condition.operatorToken.getText(), "!==");
+const checkFleet = holes.get("$veto");
+ok(checkFleet);
+strictEqual(emit(checkFleet), "(and fleet (or (not single) (not admitted)))");
+const pathProof =
+	gates +
+	read("FleetPaths.smt2").replace(
+		"@mismatch",
+		"(distinct (select ends scanned) (select names scanned))",
+	);
+strictEqual(check(pathProof), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(distinct (select ends scanned) (select names scanned))", "false", 0],
+	["(< mismatchAt scanned) mismatched", "false mismatched", 0],
+	["(not pathsNamed)", "pathsNamed", 1],
+	["(not writerBlock)", "true", 1],
+	["fleet single (not pathsNamed)", "fleet (not pathsNamed)", 1],
+	[
+		"(not pathFailure) (and (not held) encodable)",
+		"(and (not held) encodable)",
+		1,
+	],
+] as const)
+	strictEqual(
+		check(pathProof.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Every fleet path is checked before reservation and a mismatched backend rejects without writing",
+);

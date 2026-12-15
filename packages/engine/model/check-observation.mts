@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { route } from "../../internal/economics/routing/dist/index.js";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
 import { certifyNetwork } from "../../internal/economics/routing/model/quote.mts";
 import {
@@ -63,13 +64,38 @@ async function certify(
 		return "rejected";
 	}
 	const { network, pricing } = certificate;
-	const result = await actor.receive(input);
-	const routing = verify(network, result.decision);
 	const valid = network.resources.every(
 		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
 	);
 	const f = input.fleet,
 		d = network.demands[0];
+	if (
+		f &&
+		network.demands.length === 1 &&
+		(!d.writer || "writer" in f) &&
+		valid &&
+		Number.isSafeInteger(at) &&
+		at >= network.now &&
+		at < input.expires &&
+		d.paths.some((path) => path.id !== path.hops.at(-1))
+	) {
+		const decision = route(network);
+		if (decision.status === "optimal") {
+			const routing = verify(network, decision);
+			const rejection = {
+				name: "RangeError",
+				message: "path must end at its named backend",
+			};
+			await rejects(actor.receive(input), rejection);
+			strictEqual(reads, 1);
+			deepStrictEqual(events, []);
+			deepStrictEqual(attempts, []);
+			console.log({ pricing, routing, rejection });
+			return "rejected";
+		}
+	}
+	const result = await actor.receive(input);
+	const routing = verify(network, result.decision);
 	const baseline = result.decision.plan?.scenarios[0]?.routes[0]?.path;
 	const selected = d.paths.find((p) => p.id === baseline);
 	const authorized = f
@@ -319,6 +345,18 @@ if (file) {
 	}
 	deepStrictEqual(events, []);
 	await certify({ ...writer, fleet: move }, "USD", 100);
+	const mismatched = structuredClone(writer);
+	const paths = mismatched.network.demands[0].paths;
+	paths.push({ ...paths[0], id: "other" });
+	strictEqual(
+		await certify({ ...mismatched, fleet: move }, "USD", 100),
+		"rejected",
+	);
+	strictEqual(
+		await certify({ ...mismatched, fleet: move }, "USD", 120),
+		"held",
+	);
+	strictEqual(await certify(mismatched, "USD", 100), "held");
 	for (const decidedAtMs of [99999, 100000.5, 100999, 101000, Number.NaN])
 		await certify({ ...writer, fleet: { ...move, decidedAtMs } }, "USD", 100);
 	for (const lossWindowMs of [undefined, -1, 0, 0.5, Number.NaN, 19, 21])
