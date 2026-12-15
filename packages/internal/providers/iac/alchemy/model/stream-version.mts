@@ -1,6 +1,9 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { FleetAssignmentView } from "../dist/domain/backend-routing/model.js";
+import { TrafficRoutingView } from "../dist/domain/stations/model.js";
+import { contract, properties } from "./domain-schema.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { sequenceGuard, sourceUpdate } from "./view-gap.mts";
 
@@ -987,4 +990,136 @@ for (const [folder, ext] of [
 }
 console.log(
 	"Generation reset and atLeast polling bind successful reads to the requested stream prefix",
+);
+function reducerCoverage(tags: string[], handlers: Map<string, ts.Expression>) {
+	strictEqual(new Set(tags).size, tags.length);
+	deepStrictEqual(new Set(handlers.keys()), new Set(tags));
+	for (const handler of handlers.values()) ok(ts.isArrowFunction(handler));
+}
+for (const [view, folder] of [
+	[FleetAssignmentView, "backend-routing"],
+	[TrafficRoutingView, "stations"],
+] as const) {
+	const def = view.definition;
+	strictEqual(def.from.length, 1);
+	strictEqual(def.from[0], def.key);
+	ok(def.state && def.evolve);
+	strictEqual(def.keyOf, undefined);
+	const tags = def.key.definition.events.map((e) => e.tag);
+	const produced = def.key.definition.commands.flatMap((c) =>
+		c.events.map((e) => e.tag),
+	);
+	deepStrictEqual(new Set(tags), new Set(produced));
+	deepStrictEqual(new Set(tags), new Set(Object.keys(def.evolve)));
+	const model = parse(read(`../dist/domain/${folder}/model.js`));
+	const handlers = properties(
+		contract(model, view.viewName, "Domain.View").get("evolve"),
+	);
+	reducerCoverage(tags, handlers);
+	for (const key of tags) {
+		const changed = new Map(handlers);
+		changed.delete(key);
+		throws(() => reducerCoverage(tags, changed));
+		changed.set(key, ts.factory.createObjectLiteralExpression());
+		throws(() => reducerCoverage(tags, changed));
+	}
+}
+for (const path of ["src/Kernel.ts", "lib/Kernel.js"]) {
+	const code = ts.transpileModule(
+		read("../node_modules/@alchemy.run/domain/" + path),
+		{
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+				removeComments: true,
+			},
+		},
+	).outputText;
+	const kernel = parse(code);
+	const body = (key: string) => {
+		const node = variable(kernel, key);
+		ok(ts.isArrowFunction(node), key);
+		return compact(node.body);
+	};
+	strictEqual(body("handlers"), "value");
+	strictEqual(
+		body("keyOfSource"),
+		'entry.kind==="aggregate"?entry.aggregate:entry.view.definition.key',
+	);
+	strictEqual(
+		body("consumes"),
+		"{constdef=view.definition;returnBoolean(def.evolve?.[tag]||def.evolve?.[source]||def.emit?.[tag]||def.emit?.[source]||def.events?.some((event)=>event.tag===tag));}",
+	);
+	ok(
+		body("outputTags").startsWith(
+			'{if(entry.kind==="aggregate")returncodecsOf(entry.aggregate).events;',
+		),
+	);
+	strictEqual(
+		body("subscribe"),
+		"{constbyTag=subscribers.get(source)??newMap();subscribers.set(source,byTag);constlist=byTag.get(tag)??[];byTag.set(tag,list);list.push(subscriber);}",
+	);
+	strictEqual(
+		body("pick"),
+		'{consthandler=map?.[tag]??map?.[source];if(typeofhandler==="function")returnhandler;returnhandler&&route!==undefined?handler[route]:undefined;}',
+	);
+	strictEqual(
+		body("fanOut"),
+		"{constout=[];for(constsubscriberofsubscribers.get(delivery.origin)?.get(delivery.tag)??[]){consttarget=targetOf(subscriber);if(only&&!only.has(CatchUp.targetId(target)))continue;for(const{key,routes}ofsubscriber.route(input)){out.push({...delivery,target,key,...(routes?{routes}:{}),});}}returnout;}",
+	);
+	const codec = one(
+		kernel,
+		ts.isPropertyAssignment,
+		(n) =>
+			n.name.getText() === "events" &&
+			compact(n.initializer).startsWith("newSet(def.events.map("),
+	);
+	strictEqual(compact(codec.initializer), "newSet(def.events.map((e)=>e.tag))");
+	const router = variable(kernel, "routerOf");
+	const delivered = invoke(router, "fanOut").arguments[1];
+	ok(delivered);
+	strictEqual(compact(field(delivered, "tag")), "row.event._tag");
+	strictEqual(compact(field(delivered, "origin")), "aggregate.aggregateName");
+	strictEqual(compact(field(delivered, "seq")), "row.envelope.seq");
+	const route = variable(kernel, "keyRoute");
+	strictEqual(
+		compact(variable(route, "custom")),
+		"handlers(def.keyOf)?.[tag]??handlers(def.keyOf)?.[source]",
+	);
+	const identity = one(
+		route,
+		ts.isIfStatement,
+		(n) => compact(n.expression) === "keyOfSource(upstream)===def.key",
+	);
+	strictEqual(
+		compact(identity.thenStatement),
+		"{constroute=(input)=>[{key:Aggregate.targetId(input.source)}];identityRoutes.add(route);returnroute;}",
+	);
+	const viewKit = variable(kernel, "viewKit");
+	strictEqual(compact(variable(viewKit, "evolve")), "handlers(def.evolve)");
+	strictEqual(compact(variable(viewKit, "stateful")), "def.state!==undefined");
+	const delivery = variable(viewKit, "applyBatch");
+	const routes = one(
+		delivery,
+		ts.isForOfStatement,
+		(n) => n.initializer.getText() === "const route",
+	);
+	strictEqual(
+		compact(routes.expression),
+		"covered?[]:(delivery.routes??[undefined])",
+	);
+	const sourceLoop = one(
+		kernel,
+		ts.isForOfStatement,
+		(n) =>
+			n.expression.getText() === "def.from" &&
+			n.getText().includes("subscribe("),
+	);
+	strictEqual(
+		compact(sourceLoop.statement),
+		'{constupstream=sourceEntry(view.viewName,source);if(!upstream)continue;constname=nameOf(source);for(consttagofoutputTags(upstream)){if(!consumes(view,tag,name))continue;subscribe(name,tag,{kind:"view",name:view.viewName,route:keyRoute(view.viewName,def,upstream,name,tag),});}}',
+	);
+}
+console.log(
+	"All command event tags select one direct reducer on their own aggregate key in both installed kernels",
 );
