@@ -314,3 +314,8 @@ PlanProjection.smt2 checks the scale of rendered cost and latency after
 trimming trailing fractional zeroes. It derives safe recovery and risk
 conversion from the compiled constraints and proves that filtering
 allocations yields one route per served demand and none during outage.
+
+The entry point check follows every emitted import and re-export. It
+compares the reachable files with the parser inputs and the modules
+read by the verification commands. The calculator dependency must resolve
+to the same workspace package that supplies the pricing proofs.
