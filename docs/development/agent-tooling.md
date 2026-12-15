@@ -12,6 +12,14 @@ write self-documenting code, track outstanding work in HoBo Linear, and keep
 planning and design documents outside the repository. Create and retain
 them in HoBo Linear or another authorized external tool.
 
+At session start, Codex, Claude Code, Gemini and Cursor load the Bindles
+and Yards section of [the repository rules](../../AGENTS.md#bindles-and-yards).
+The hook accepts LF and CRLF checkouts. Copilot reads the same rule in
+its repository instructions. A Bindle is an application package. A Yard
+represents a cloud hosting provider. Local hosting is the only exception.
+For a deployment claim, check the Bindle, selected Yard, deployment
+record and running application together.
+
 Agent edit hooks, the shared pre-commit hook, and CI run the
 common `source:guard` ([`scripts/checks/source-policy.mts`](../../scripts/checks/source-policy.mts)) on new
 comments (a comment whose text changed only in whitespace, as a formatter

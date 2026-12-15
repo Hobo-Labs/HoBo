@@ -15,7 +15,7 @@ import "../styles/examples-guide.css";
 
 const { directory, sourceDigest } = await appDirectory();
 const [featured] = directory.apps;
-if (featured?.id !== "nod") throw new Error("Missing Nod showcase");
+if (!featured) throw new Error("Choose a featured app in the directory");
 const trials = [
 	{ id: "hello-world", title: "Personal greeting", action: "Try Hello World", icon: "wave" },
 	{ id: "todo-api", title: "To-do list", action: "Try the list", icon: "list" },
@@ -145,10 +145,10 @@ const companion =
 		<article class="featured-app" aria-labelledby="guide-title">
 			<BoIdle size="clamp(6rem, 14vw, 12rem)" still="rest" />
 			<div>
-				<h1 id="guide-title">Plan your day with <em>{featured.title}</em></h1>
+				<h1 id="guide-title">{featured.job} with <em>{featured.title}</em></h1>
 				<p>{featured.outcome}</p>
 				<p>{featured.prerequisite}</p>
-				<a class="btn btn-primary" href={href(`/apps/${featured.id}/`)}>Set up {featured.title} locally</a>
+				<a class="btn btn-primary" href={href(`/apps/${featured.id}/`)}>Explore {featured.title}</a>
 			</div>
 		</article>
 		<div data-browser-trials data-base={import.meta.env.BASE_URL} data-source-digest={sourceDigest}>
