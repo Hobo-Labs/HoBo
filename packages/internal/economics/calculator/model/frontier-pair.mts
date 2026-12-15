@@ -46,7 +46,7 @@ function verifyProjection(code: string) {
 	);
 	ok(certificate && ts.isFunctionDeclaration(certificate) && certificate.body);
 	const statements = certificate.body.statements;
-	const branch = statements[statements.length - 4];
+	const branch = statements[statements.length - 5];
 	const pair = parse(`if(report.status==="optimal"&&report.frontier.length>1){
  const uniqueness=problem();
  const vectors=report.frontier.map((item)=>exact(uniqueness,r,item));

@@ -106,6 +106,8 @@ The certificate previously combined every source into one array before filtering
 
 The former certificate exhausted array indices at 92,683 frontier rows. Two symbolic indices now range over every earlier and later pair. FrontierPair.smt2 proves range and score projection by prefix induction. The checker binds all score fields and requires a satisfiable pair before checking for violations. The encoding grows linearly with row count. Solver time and host memory remain external resources.
 
+ReplaySelection.smt2 connects the emitted score order with an independent fold over replayed visits. Replay retains exact signed cost and unit weights to resolve ties globally and within each plan. The certificate checks the selected receipt and every comparison after the symbolic policy checks. A reversed pair of equal-price rules must fail even when its ledger is feasible and its price optimal.
+
 ## Commercial references
 
 | Published terms | Representation |

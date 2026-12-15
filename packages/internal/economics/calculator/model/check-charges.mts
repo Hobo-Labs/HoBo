@@ -118,6 +118,7 @@ const registered = new Set([
 	"CommercialLookup",
 	"MeterProjection",
 	"FrontierPair",
+	"ReplaySelection",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",

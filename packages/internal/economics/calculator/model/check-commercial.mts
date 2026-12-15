@@ -504,6 +504,26 @@ for (const objective of [
 		/earlier plan ties/,
 	);
 }
+function tiedPolicies(first: string, last: string): CommercialRequest {
+	return {
+		...oneFrame,
+		plans: [
+			{
+				id: "tied",
+				decisions: [
+					{ mode: "one", rules: [offer(first, "1"), offer(last, "1")] },
+				],
+			},
+		],
+	};
+}
+const firstReceipt = tiedPolicies("first", "last");
+const lastReceipt = optimizeCommercialPlan(tiedPolicies("last", "first"));
+if (lastReceipt.status !== "optimal") throw new Error(lastReceipt.status);
+throws(
+	() => verifyCommercial(firstReceipt, lastReceipt),
+	/wrong first optimal visit/,
+);
 const altered = optimizeCommercialPlan(oneFrame);
 if (altered.status !== "optimal") throw new Error(altered.status);
 const expensive = altered.comparisons[0];
