@@ -548,3 +548,12 @@ export function verifyTtlHistory(
 		"All eight station reducers preserve the TTL bound of 26 successful migrations per registration",
 	);
 }
+export function stationProjection(event: string) {
+	const fn = aggregate.get(event);
+	ok(fn, event);
+	const step = transition(fn);
+	return {
+		guard: step.guard,
+		fields: new Map([...step.values].map(([key, value]) => [key, emit(value)])),
+	};
+}
