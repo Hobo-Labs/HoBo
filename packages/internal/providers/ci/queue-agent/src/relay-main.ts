@@ -14,6 +14,7 @@ import {
 	environmentCredentials,
 } from "./ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "./config.js";
+import type { EvidenceScheduler } from "./evidence-scheduler.js";
 import { createRelayAgent, reportLogEntries } from "./relay.js";
 
 /**
@@ -33,7 +34,10 @@ import { createRelayAgent, reportLogEntries } from "./relay.js";
 export async function startRelayWithAgentFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
 	/** In-memory App secrets from the host's trusted vault (see the relay's own startup). */
-	ports: AgentEnginePorts & { readonly secrets?: RelaySecrets } = {},
+	ports: AgentEnginePorts & {
+		readonly evidence?: EvidenceScheduler;
+		readonly secrets?: RelaySecrets;
+	} = {},
 ): Promise<Awaited<ReturnType<typeof startRelayFromEnvironment>>> {
 	const path = env.HOBO_CI_AGENT_CONFIG;
 	const block = path
@@ -79,6 +83,7 @@ export async function startRelayWithAgentFromEnvironment(
 		github,
 		agent: ({ connections }) => {
 			const agent = createRelayAgent({
+				evidence: ports.evidence,
 				config,
 				connections,
 				token: (installationId) => github.installationToken(installationId),
@@ -105,6 +110,7 @@ export async function startRelayWithAgentFromEnvironment(
 	return {
 		...running,
 		async stop() {
+			ports.evidence?.close();
 			const result = await running.stop();
 			// A pass still running after the drain timed out owns the journal.
 			if (result.drained) close();

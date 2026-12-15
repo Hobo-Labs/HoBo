@@ -12,6 +12,7 @@ import {
 	environmentCredentials,
 } from "./ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "./config.js";
+import type { EvidenceScheduler } from "./evidence-scheduler.js";
 import {
 	createRelayAgent,
 	type RelayConnection,
@@ -50,6 +51,7 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 export async function startAgentDaemonFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
 	ports: AgentEnginePorts & {
+		readonly evidence?: EvidenceScheduler;
 		github?: AgentGithubApp;
 		fetch?: typeof fetch;
 		remoteUrl?: (repository: string) => string;
@@ -130,6 +132,7 @@ export async function startAgentDaemonFromEnvironment(
 	}
 
 	const agent = createRelayAgent({
+		evidence: ports.evidence,
 		config,
 		connections,
 		token: (installationId) => github.installationToken(installationId),
@@ -170,6 +173,7 @@ export async function startAgentDaemonFromEnvironment(
 		},
 		/** Stop scheduling, wait for a pass in flight, close the journal. */
 		async stop() {
+			ports.evidence?.close();
 			stopped = true;
 			clearInterval(timer);
 			await pass;
