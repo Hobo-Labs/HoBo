@@ -54,6 +54,7 @@ async function certify(
 			d.incumbent !== baseline &&
 			f.target === baseline &&
 			selected?.hops.at(-1) === baseline &&
+			Number.isSafeInteger(f.decidedAtMs) &&
 			f.decidedAtMs >= network.now * 1000 &&
 			f.decidedAtMs < (network.now + 1) * 1000 &&
 			f.candidates.some((c) => c.backend === baseline && c.eligible) &&
@@ -61,6 +62,8 @@ async function certify(
 				? !!d.writer &&
 					f.writer === d.incumbent &&
 					f.epoch === d.epoch &&
+					Number.isSafeInteger(f.lossWindowMs ?? 0) &&
+					(f.lossWindowMs ?? 0) >= 0 &&
 					selected?.epoch === f.epoch + 1 &&
 					(selected.lagMs ?? -1) >= (f.lossWindowMs ?? 0)
 				: !d.writer && f.active === d.incumbent)
@@ -144,6 +147,10 @@ if (file) {
 		],
 	} as const;
 	await certify({ ...writer, fleet: move }, "USD", 100);
+	for (const decidedAtMs of [99999, 100000.5, 100999, 101000, Number.NaN])
+		await certify({ ...writer, fleet: { ...move, decidedAtMs } }, "USD", 100);
+	for (const lossWindowMs of [-1, 0.5, Number.NaN, 21])
+		await certify({ ...writer, fleet: { ...move, lossWindowMs } }, "USD", 100);
 	await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100);
 	await certify(
 		{
