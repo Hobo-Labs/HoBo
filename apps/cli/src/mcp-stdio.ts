@@ -531,6 +531,21 @@ export async function handleMcpMessage(
 			const commandArgs = Array.isArray(args.args)
 				? args.args.filter((a): a is string => isJsonString(a))
 				: [];
+			if (
+				params.name === "access" &&
+				commandArgs.includes("operate") &&
+				(!Array.isArray(args.args) ||
+					args.args.length !== commandArgs.length ||
+					Object.keys(args).some((key) => key !== "args"))
+			)
+				return {
+					jsonrpc: "2.0",
+					id,
+					error: {
+						code: -32602,
+						message: "Expected only deployment operation arguments.",
+					},
+				};
 			const family = params.name === "ci" || params.name === "cd";
 			let familyArgs: readonly string[] = [];
 			let help = false;

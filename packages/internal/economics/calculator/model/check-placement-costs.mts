@@ -37,7 +37,7 @@ const proof = `(set-logic QF_LIA)
 (pop)
 `;
 function check(input: string, expected: string) {
-	const result = execFileSync("z3", ["-in", "-T:15"], {
+	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
 		encoding: "utf8",
 		input,
 	}).trim();
