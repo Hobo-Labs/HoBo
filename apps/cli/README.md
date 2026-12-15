@@ -130,6 +130,34 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+## Command session enforcement
+
+Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
+login is configured on the deployment. Until that rollout, leaving the setting
+unset preserves the existing command behavior. An unrecognized mode fails
+closed. Deployment authorization and broker checks always apply. A launcher
+setting alone cannot secure a server against clients that it does not manage.
+
+The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
+`hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
+origin. Choose only a relay you trust. Complete GitHub approval in your own
+browser. The link and code appear together on stderr. With `--json`, stdout
+contains the final result. The pending command continues once after
+approval. The relay session and its credentials live in the current process
+and end on close or expiry. A separate invocation will need its own approval.
+Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
+legacy fixture profiles by signing in again. If discovery or verification
+fails, restore issuer access before retrying. Remove the profile session
+and revoke its token at the issuer to end OIDC access.
+
+CI never waits for device approval. In required mode use a verified OIDC
+profile or the configured project store with workload identity for CI and
+CD. A failed store lookup or an unavailable relay prevents the command
+from running. Help, source inspection, diagnostics, recipe discovery,
+planning and agent token recovery remain available. Sessions grant no
+model access by themselves. The embedding host authorizes each inference
+turn separately and supplies the CI service through dependency injection.
+
 ## HoBo's relay (`.hobo/hobo.json`)
 
 `.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
