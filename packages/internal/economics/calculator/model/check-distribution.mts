@@ -1521,3 +1521,31 @@ for (const [separator, suffix, line] of [
 console.log(
 	"Runtime and verifier policy keys distinguish every prefix, decision and quantity slot",
 );
+const encodedIndex =
+	indexProof.slice(0, indexProof.indexOf("(check-sat)")) +
+	read("HistoryEncoding.smt2");
+strictEqual(check(encodedIndex), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, position] of [
+	["(decimalText (parent e))", '""', 1],
+	["(jsonScalar (label e))", '""', 1],
+	["(shorter current probe)", "true", 1],
+	[
+		"(store table (encoded current) next)",
+		"(store table (encoded probe) next)",
+		3,
+	],
+	[
+		"(store table (encoded current) next)",
+		"(store table (encoded current) size)",
+		3,
+	],
+	["(= (prior probe) (select flat probe))", "true", 3],
+] as const)
+	strictEqual(
+		check(encodedIndex.replace(from, to)).split("\n")[position],
+		"sat",
+		from,
+	);
+console.log(
+	"Serialized history keys agree with the nested verifier index at every insertion and replay",
+);
