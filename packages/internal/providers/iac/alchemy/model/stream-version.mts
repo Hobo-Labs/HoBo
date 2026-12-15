@@ -442,3 +442,120 @@ for (const [folder, ext] of [
 console.log(
 	"Live Alchemy view enqueue preserves every contiguous source prefix and withholds lagging deliveries",
 );
+for (const [folder, ext] of [
+	["lib", "js"],
+	["src", "ts"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const backfill = source("Backfill");
+	const step = variable(backfill, "step");
+	const host = one(
+		backfill,
+		ts.isVariableDeclaration,
+		(n) =>
+			n.name.getText() === "handoff" && n.getText().includes("host.markLive("),
+	);
+	const exclusive = invoke(host, "storage.exclusive");
+	const guard = one(exclusive, ts.isIfStatement, (n) =>
+		n.expression.getText().includes("host.version"),
+	);
+	strictEqual(
+		compact(guard.thenStatement).replace("asconst;", ";"),
+		'return"more";',
+	);
+	const mark = one(exclusive, ts.isIfStatement, (n) =>
+		n.thenStatement.getText().includes("host.markLive("),
+	);
+	ok(guard.end < mark.pos);
+	strictEqual(compact(mark.thenStatement), "yield*host.markLive(target);");
+	const live = one(
+		source("InMemory"),
+		ts.isPropertyAssignment,
+		(n) =>
+			n.name.getText() === "markLive" && n.getText().includes("instance(id)"),
+	);
+	const set = one(
+		live,
+		ts.isPropertyAssignment,
+		(n) => n.name.getText() === "[target]",
+	);
+	const index = variable(step, "through");
+	ok(ts.isConditionalExpression(index));
+	strictEqual(
+		compact(index.whenTrue).replace("!.", "."),
+		"routed[routed.length-1].seq",
+	);
+	const page = invoke(step, "net.source.log");
+	strictEqual(
+		compact(page),
+		"net.source.log(state.ref,state.through,limits.page)",
+	);
+	const push = invoke(step, "net.consumer.push");
+	strictEqual(compact(push), "net.consumer.push(target,key,deliveries)");
+	const publish = one(step, ts.isIfStatement, (n) =>
+		n.expression.getText().includes("latest.through"),
+	);
+	strictEqual(
+		compact(publish.thenStatement),
+		"yield*storage.put({[stateKey(target)]:{...latest,through}});",
+	);
+	const handoff = invoke(step, "net.source.handoff");
+	strictEqual(
+		compact(handoff),
+		'net.source.handoff(after.ref,target,"",after.through)',
+	);
+	ok(
+		page.end < index.pos &&
+			index.end < push.pos &&
+			push.end < publish.pos &&
+			publish.end < handoff.pos,
+	);
+	strictEqual(
+		compact(variable(step, "after")).replace(/!$/, ""),
+		"(yield*getState(target))",
+	);
+	const term = translator(
+		new Map([
+			["(yield* host.version)", "current"],
+			["yield* host.version", "current"],
+			["through", "checkpoint"],
+			["current.version", "current"],
+			["latest !== undefined", "true"],
+			["latest.through", "stored"],
+			["state.through", "readFrom"],
+			["routed.length", "rows"],
+			["0", "0"],
+			["routed !== undefined", "present"],
+			["routed[target] ?? 0", "routed"],
+		]),
+	);
+	const script = read("ViewHandoff.smt2")
+		.replace(
+			"@through",
+			`(ite ${term(index.condition)} last ${term(index.whenFalse)})`,
+		)
+		.replace("@update", term(publish.expression))
+		.replace("@more", term(guard.expression))
+		.replace("@mark", term(mark.expression))
+		.replace("@next", term(set.initializer));
+	strictEqual(run(script), "unsat\nsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["last readFrom", "readFrom readFrom"],
+		["(and done", "(and true"],
+		["(= stored readFrom)", "true"],
+		["(> current checkpoint)", "(>= current checkpoint)"],
+		["(< routed checkpoint)", "false"],
+		["(and live mark)", "mark"],
+		["current routed", "routed routed"],
+	] as const)
+		strictEqual(run(script.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Catch-up pages publish only after delivery and hand off at the locked source version",
+);
