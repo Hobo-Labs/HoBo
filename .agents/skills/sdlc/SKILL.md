@@ -15,6 +15,8 @@ HoBo deployment record and running application.
 
 Follow the repository rules in `AGENTS.md` for every task and harness.
 
+Follow [PR evidence](pr-evidence.md) during implementation and `--finish`. Capture local proof for drafts, publish a sanitized report for each layer, then refresh and verify it after changes before ready or merge.
+
 1. Inspect the request, relevant code, and existing tests. Identify each package and base. Keep one small independently testable change per PR, including only necessary shared files. Separate unrelated work.
 2. Implement the change directly with self-documenting names, types, and functions. Store plans and design documents in HoBo Linear or another authorized external tool. Keep them and session state files out of the repository.
 3. Run only tests related to your changes (file-scoped, package-scoped, `pnpm run test:changed`, `pnpm run test:affected`, or `pnpm run agent:check -- --staged`), never unfiltered full-repo suites unless explicitly requested (`HOBO_ALLOW_BROAD_TESTS=1`). Fix failures before continuing.

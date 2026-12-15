@@ -10,6 +10,7 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { interpret } from "../dist/program.js";
+import { verifyFrontier } from "./frontier.mts";
 import { verifyRegisters } from "./induct.mts";
 import { semantics, verifyInstructions } from "./instructions.mts";
 
@@ -22,6 +23,7 @@ const when = (condition: string, value: string | number) =>
 export function verify(input: Network, report = route(input)) {
 	verifyInstructions();
 	verifyRegisters();
+	verifyFrontier();
 	const n = parseNetwork(input);
 	const model = compile(n);
 	const stale = n.resources
