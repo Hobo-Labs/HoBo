@@ -13,6 +13,7 @@ import {
 	packageInvoice,
 	sum,
 } from "./terms.mts";
+import { stageCount, stageFee, stageReward } from "./verify-comparison.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -1261,4 +1262,63 @@ for (const [from, to, idx] of [
 	);
 console.log(
 	"Package counts survive normalization and half-up decimal division exactly",
+);
+const installmentLine = purchase.match(/^\(define-fun installment .*$/m)?.[0];
+ok(installmentLine);
+for (const end of ["hi", undefined]) {
+	const fundingProof: string =
+		arithmetic +
+		read("StageFunding.smt2")
+			.replace("@discount", invoiceTerm("discount"))
+			.replace("@history", invoiceTerm("history"))
+			.replace("@end", end ? "(< position hi)" : "true")
+			.replace("@active", invoiceTerm("window"))
+			.replace("@prior", stageCount("bought", "(- count 1)", "lo", end))
+			.replace("@units", stageCount("bought", "count", "lo", end))
+			.replace("@fee", stageFee("u", "price", "bps"))
+			.replace("@reward", stageReward("u", "grant"))
+			.replace("@credit", invoiceTerm("credit"))
+			.replace("@installment", installmentLine);
+	strictEqual(verifyFold(fundingProof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(- count 1)", "count"],
+		["(<= lo position)", "(< lo position)"],
+		["(* u grant)", "grant"],
+		["(* u price", "(* 1.0 price"],
+		["(> u 0)", "(>= u 0)"],
+		["(and activeGrant inStage)", "inStage"],
+	] as const)
+		strictEqual(
+			verifyFold(fundingProof.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+}
+const bundles = verifier.body.statements.find(
+	(n) => ts.isForOfStatement(n) && n.initializer.getText() === "const b",
+);
+const bundlePattern = parse(`for(const b of (o.bundles??[]).filter(active)){
+const chosen=purchases.find((x)=>x.id===b.id);
+if(chosen){seen.push(chosen.id);ok(Number.isSafeInteger(chosen.count)&&chosen.count>0);}
+const count=p.choice(b.id,0,b.limit-b.purchased);
+requireLine(equal(count,decimal(chosen?.count??0)));
+const rewards=new Map(),earned=new Map();
+const pieces=b.stages.map((stage,j)=>{
+const next=b.stages[j+1];
+const units=p.term(stageCount(decimal(b.purchased),count,decimal(stage.after),next?decimal(next.after):undefined));
+for(const g of stage.rewards.filter(active)){
+const value=stageReward(units,decimal(g.amount));
+plus(rewards,g.asset,value);
+plus(assets,g.asset,value);
+for(const table of [issued,earned])table.set(g.asset,any([table.get(g.asset)??"false",\`(> \${units} 0)\`]));
+}
+return stageFee(units,decimal(b.price),decimal(stage.discountBps));
+});
+const price=p.term(sum(pieces));invoices.push(price);
+if(chosen)requireLine(all(equal(price,decimal(chosen.cash)),recordMatches(rewards,chosen.rewards,earned)));
+}`).statements[0];
+ok(bundles && bundlePattern);
+bind(bundlePattern, bundles, new Map());
+console.log(
+	"Progressive purchase receipts preserve discounted cash, active reward balances and reward presence",
 );
