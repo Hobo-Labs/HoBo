@@ -261,9 +261,14 @@ AI agents are **first-class principals**, not scripts holding a human's API key:
 
 # The `hobo` CLI
 
-The CLI is deliberately small — a hobo carries one stick, not a toolbox. **`up` and `down` are the only lifecycle verbs**: ship, promote, roll back, migrate, and even self-host bootstrap are flags on the same convergence loop, not separate commands. Every documented example on this site sticks to this canonical surface.
+Use **`hobo up`** to deploy a Bindle, select a revision, or roll back. Use **`hobo down`** to tear down the deployment.
 
 ## Lifecycle
+
+Run `hobo up` from the Bindle directory. HoBo sets up local hosting automatically
+when the target is local. Run `hobo doctor` to check the selected target and
+local tools. If you pass `--home` to `hobo up`, use the same path with
+`hobo doctor`.
 
 ```bash
 hobo up
@@ -295,7 +300,7 @@ hobo down --camp pr-123
 | `can-deploy` | read-only | Producer/consumer compatibility matrix. |
 | `inspect` | read-only | Projections and time-travel views (`run`, `deploy`, `topology`, …). |
 | `logs` | read-only | Live-tail Camp streams. |
-| `doctor` | diagnostics | Environment, credential, connectivity, and portability hazards. |
+| `doctor` | diagnostics | Local hosting readiness, deployment target, tools, credentials, connectivity, and portability hazards. |
 | `messaging` | diagnostics | Messaging capability + delivery-guarantee readiness. |
 | `codegen` / `build` / `collect` / `stub` | authoring | Bindings, wasm components, manifest IR, contract-backed stubs. |
 | `drift` | diagnostics | Drift report + governed remediation paths. |
@@ -305,7 +310,6 @@ hobo down --camp pr-123
 | `sandbox` / `test` | test loop | Isolated lanes; out-of-scope boundaries served from contracts. |
 | `attest` / `erase` | governance | Signed evidence exports; crypto-shred with projection rebuild. |
 | `broker` | governance | Conductor resolve / config / matrix (placement plane). |
-| `yard` | control plane | Install and inspect the default bare-metal Yard. |
 | `station` | control plane | Station ops/setup (`init` \| `up` \| `down` \| `status` \| `rails *`) — not lifecycle. |
 | `serve` | control plane | Serve the local control-plane HTTP and SSE API. |
 | `replay` | observability | Session Replay list/get/open/summarize/retention/doctor. |
@@ -363,7 +367,7 @@ Ship targets stay **pre-release**: OSS public docs (this site), local-first deve
 - **Login.** `hobo login` runs a real RFC 8628 device-code grant when an issuer is configured (`HOBO_OIDC_ISSUER` → OIDC discovery → device authorization → token polling → JWKS verification), fail-closed with typed remediation; the offline fixture session remains the no-issuer default. `hobo verify` runs the ADR-0146 residency dimension from environment-supplied tenant constraints (`HOBO_RESIDENCY_ALLOW` et al) through the policy layer.
 - **Credential-gated live lanes.** Cloudflare and Vercel deploys unlock via env tokens; the real pinned Pulumi engine unlocks via `HOBO_PULUMI_LIVE=1`. These are opt-in; they are not the default offline path.
 - **HoBo CI fleet balancing.** `@hobo/ci-core` holds dated financial models for twenty-three runner machine classes (the box, a remote ARC scale set, GitHub-hosted, Jog, Boat, Lizard, Depot, Blacksmith, and the sandbox providers Agent37, Modal, Daytona, E2B, Northflank, Freestyle, Blaxel, Cloudflare Sandbox and Runloop), with documented machine limits for the providers read on 2026-11-10, prices a job through `@hobo/economics-pricing` and the Dispatcher, and admits each candidate through the shared budget policy; the box worker reports host health. Publishing the route table is **off by default, and no workflow reads it yet**; label-routed jobs are not counted against the budget; the sandbox providers are modelled **without a host driver**. See [HoBo CI](/HoBo/ci/).
-- **Examples in the repo:** `hello-bindle` (`hobo up` after adapter build), `multi-cloud-shop` (local Yard kv+queue), `durable-agent` (**tests only**, no Bindle), `self-host-yard` (in-process Yard). Pages [Examples](/HoBo/examples/) ship local-bridge apps; browser-WIT hello-world needs local `astro dev`.
+- **Examples in the repo:** `hello-bindle` (`hobo up` after adapter build), `multi-cloud-shop` (local Yard kv+queue), `durable-agent` (**tests only**, no Bindle), `self-host-yard` (in-process Yard). Pages [Examples](/HoBo/examples/) ship local-bridge apps; see [What setup takes](/HoBo/guide/setup-evidence/) for local browser measurements, requirements and limits.
 - **Not yet shipped / design-stage:** npm registry publish, full certified multi-cloud provider adapters (fly/aws/azure/gcp production apply paths), Junction package maturity toward S4, production OIDC/SPIRE defaults, and alternate EventStore engines (`runtime-postgres` / Temporal / Restate / Cloudflare DO).
 
 ## How the build is staged
@@ -1934,19 +1938,19 @@ HoBo’s vocabulary is small on purpose. Learn these nouns once; every guide and
 
 # Bindles
 
-> *A hobo's bindle is everything they own, tied to a stick. If it doesn't fit in the bindle, it doesn't come along.*
+A **Bindle** is the application package HoBo deploys. It declares the app’s services, resources, connections, permissions and deployment policies. A web interface, API and database can all belong to the same Bindle.
 
-The **Bindle** is HoBo's first primitive and the only thing HoBo ships. It's your whole application — services, resources, wiring, policies, deployment intent — packed into one **provider-agnostic** bundle. You cannot run HoBo without one, and the discipline it imposes is the whole business model: an app that fits in its bindle is an app that's cheap to move, and an app that's cheap to move is an app whose rent goes down.
+Use `hobo up` to deploy the Bindle. A [Station](/HoBo/primitives/stations/) registers eligible [Yards](/HoBo/primitives/yards/). Each Yard represents a cloud hosting provider, with one exception for local hosting. The application stays a Bindle even when you run it on your own computer.
 
-## Declaring a bindle
+## Declaring a Bindle
 
-A bindle is plain code, and this surface ships today in `hobo/bindles`: the default export of your project's `src/bindle.ts` is exactly what `hobo collect`, `hobo plan`, `hobo up`, and `hobo dev` load (a committed `hobo.bindle.json` manifest artifact wins when present). `bindle(name, build)` hands your build function a resource builder; the object you return *is* the manifest:
+Export your Bindle as the default export of `src/bindle.ts`. HoBo uses a committed `hobo.bindle.json` manifest when present. The `bindle(name, build)` function supplies a resource builder. The object you return names the resources in the manifest.
 
 ```ts
-import { bindle } from "hobo/bindles";
+import { bindle } from "@hobo/bindles";
 
-import { app as api } from "./api";
-import { app as web } from "./webapp";
+import { app as api } from "./api.js";
+import { app as web } from "./webapp.js";
 
 export default bindle("my-app", (b) => {
  const db = b.data().allow("read", "write");
@@ -1955,9 +1959,7 @@ export default bindle("my-app", (b) => {
  const uploads = b.bucket();
  const apiKey = b.secret().allow("access");
 
- const apiSvc = b
-.api(() => api.fetch)
-.dependsOn(db, jobs, cache, apiKey);
+ const apiSvc = b.api(() => api.fetch).dependsOn(db, jobs, cache, apiKey);
 
  const webSvc = b.web(() => web.fetch).dependsOn(apiSvc);
 
@@ -2003,7 +2005,7 @@ Every resource supports three chainable refinements:
 Every App Kit is annotated with platform option `session-replay` by default — **api, web, service, ui, websocket, job, wasm-component**, not only `web`. Local `hobo dev` wraps HTTP App Kits: HTML gets a privacy-first bootstrap; `/__hobo/replay/*` serves ingest/list — **no app tracker code required**.
 
 ```ts
-import { sessionReplay } from "hobo/bindles";
+import { sessionReplay } from "@hobo/bindles";
 
 // opt out one Kit
 b.api(() => handler).with(sessionReplay({ enabled: false }));
@@ -2016,8 +2018,8 @@ Details: [Session Replay](/HoBo/reference/session-replay/) · [App Kits](/HoBo/p
 Packing an existing app — the brownfield path above — is only half the story. A component can also be **declared**: a `@component` class whose `@operation` methods carry the groundings HoBo generates code from — an **intent** (what it's for, in prose), a **contract declaring the shape** (typed input and output, plus invariants and forbidden outputs — the boundary generated code may never cross; the shape is never optional), and an optional **rubric** (named scorers with promotion thresholds, enforced as policy at the gate — omit it and the gate defaults to exact-match over your contract's examples). An operation with a `stub()` body is **code to be generated**; a hand-written body is a baseline the optimizer improves.
 
 ```ts
-import { bindle } from "hobo/bindles";
-import { component, operation, param, stub } from "hobo/runtime";
+import { bindle } from "@hobo/bindles";
+import { component, operation, param, stub } from "@hobo/runtime-core";
 import { z } from "zod";
 import { Cart, Order, Photo, RankInput, submitOrder } from "./domain";
 
@@ -2085,19 +2087,19 @@ Brownfield and greenfield converge on the same artifact: one manifest, one `hobo
 ## Rules the bindle enforces
 
 - **Names come from the returned object keys.** `{ db, api }` yields stable IDs like `data:db` and `api:api`. Duplicate stable IDs are a hard error.
-- **The manifest is pure data.** Serializing a bindle yields exactly `{ name, resources, edges }` — handlers are reachable for tooling via `definition.entrypoint(name)` but never leak into the graph.
+- **The manifest is pure data.** Serializing a Bindle includes its name, resources, edges, requirements and any declared connectors. Tooling accesses handlers separately through `definition.entrypoint(name)`.
 - **Everything is frozen.** A built bindle is deeply immutable. The manifest you planned against is the manifest that ships.
 - **Provider-agnostic by construction.** Nothing in the builder surface names a cloud. Provider choices live in [Camps](/HoBo/primitives/camps/); provider *hints* live in `.with(...)` annotations, which any other provider is free to ignore.
 
 ## Why this shape matters
 
-Every classic lock-in mechanism is a thing that lives *outside* your app description: the console-clicked queue, the IAM policy in a wiki, the env var that only exists in one region. The bindle's job is to leave nothing outside. When permissions (`.allow`), wiring (`.dependsOn`), and intent are all in the bundle, **unpacking it somewhere cheaper is a mechanical operation** — which is what lets [continuous migration](/HoBo/guide/concepts/#continuous-migration) be routine rather than heroic.
+When the Bindle declares a queue, the service that needs it and the permissions that service requires, HoBo can evaluate the same requirements on another provider. That makes [continuous migration](/HoBo/guide/concepts/#continuous-migration) possible when another Yard supports the same capabilities.
 
-## Where bindles go next
+## Where Bindles run
 
-- A bindle needs a home: [Camps](/HoBo/primitives/camps/) — pitch one to pin placement, or let HoBo infer it from the code you've configured.
-- Multiple homes under one provider: [Yards](/HoBo/primitives/yards/).
-- Homes across clouds: [Junctions](/HoBo/primitives/junctions/).
+- [Camps](/HoBo/primitives/camps/) describe the environments a Bindle needs.
+- [Yards](/HoBo/primitives/yards/) provide hosting for those Camps.
+- [Junctions](/HoBo/primitives/junctions/) connect Yards that share policy or connectivity.
 
 ---
 
@@ -2253,7 +2255,9 @@ hobo up --camp prod     # converge
 
 # Yards
 
-A Yard implements application primitives for a particular host. Its provider module supplies both the functions that map a Bindle to Alchemy resources and the SDK layer that deploys them. A Station names the Yards eligible to serve the application.
+A **Yard** represents a cloud hosting provider. Local hosting is the only exception. A [Station](/HoBo/primitives/stations/) registers the Yards eligible to host an application. Each provider module maps the application’s [Bindle](/HoBo/primitives/bindles/) to Alchemy resources and supplies the SDK layer that deploys them.
+
+For a local deployment, the local Yard hosts the Bindle on your own computer. Adding another application to that computer means declaring another Bindle. Both can use the same Yard.
 
 ## Give checkout two endpoints
 
@@ -5561,7 +5565,7 @@ The `hobo` CLI is deliberately **small and stable**. The same canonical verb set
 
 | Verb | Role |
 |---|---|
-| `up` | Realize the object graph (build, plan, gate, provision, deploy) |
+| `up` | Deploy the Bindle and set up hosting automatically for local deployments |
 | `down` | Reverse |
 | `dev` | Offline local Camp / inner loop |
 | `plan` | Dry-run the up decision (approvable diff) |
@@ -5584,7 +5588,6 @@ The `hobo` CLI is deliberately **small and stable**. The same canonical verb set
 | `incident` | CD failure disposition / A2H |
 | `trails` | Continuous migration recipes (`status` \| `plan` \| `inspect`) |
 | `station` | Station **ops/setup** (not app lifecycle) |
-| `yard` | Bare-metal Yard install / inspect |
 | `broker` | Conductor config + resolve + matrix |
 | `serve` | Serve the local control-plane HTTP and SSE API |
 
@@ -5608,7 +5611,7 @@ The `hobo` CLI is deliberately **small and stable**. The same canonical verb set
 | `inspect` | Projections / time-travel (`run`, `deploy`, `topology`, …) |
 | `logs` | Live-tail Camp Streamer |
 | `replay` | **Session Replay** — `list` \| `get` \| `open` \| `summarize` \| `retention` \| `doctor` |
-| `doctor` | Environment / credential / portability hazards (incl. messaging readiness) |
+| `doctor` | Check local hosting, deployment target, tools, credentials, portability, and messaging readiness |
 | `messaging` | Inspect messaging capability and delivery-guarantee readiness |
 | `drift` | Drift + governed remediation |
 | `runbook` | Execute runbooks (writes still policy-gated) |
