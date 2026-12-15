@@ -126,6 +126,8 @@ RejectionPhase.smt2 compares the replay classifier with the emitted search excep
 
 DivisionDomain.smt2 checks the compiled guards on package rounding and pricing, journal adjustment and risk ratios. It links the CUE confidence bounds and the omitted confidence default to positive tail mass and checks the zero unit branch. Ten mutations must produce counterexamples.
 
+PrefixStability.smt2 uses the emitted sparse path, carry and stop guards to prove that every retained digit is in range and no deterministic evaluator can terminate before the carried choice. The unrestricted state and transition model permits different widths after divergence. The premise of deterministic evaluation is separate from this theorem.
+
 ## Commercial references
 
 | Published terms | Representation |
