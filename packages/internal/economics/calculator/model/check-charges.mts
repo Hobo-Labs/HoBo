@@ -112,6 +112,7 @@ const registered = new Set([
 	"CommercialAdmission",
 	"GroupAdmission",
 	"RuleWindows",
+	"RejectionPhase",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
