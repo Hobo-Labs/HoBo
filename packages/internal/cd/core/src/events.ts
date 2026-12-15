@@ -1,4 +1,7 @@
 export const CD_EVENTS = Object.freeze({
+	ReleaseRecorded: "release.Recorded",
+	ReleaseEvidenceAttached: "release.EvidenceAttached",
+	ReleaseWithdrawn: "release.Withdrawn",
 	FreightRecorded: "freight.Recorded",
 	FreightYanked: "freight.Yanked",
 	FreightQualified: "freight.Qualified",
@@ -69,6 +72,7 @@ export const CD_EVENTS = Object.freeze({
 export type CdEventType = (typeof CD_EVENTS)[keyof typeof CD_EVENTS];
 
 export const CD_STREAMS = Object.freeze({
+	release: (scopeDigest: string) => `cd-release-${scopeDigest}`,
 	freight: (freightId: string) => `cd-freight-${freightId}`,
 	source: (name: string) => `cd-source-${name}`,
 	artifact: (digest: string) => `cd-artifact-${digest}`,

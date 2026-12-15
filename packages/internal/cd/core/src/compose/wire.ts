@@ -9,7 +9,6 @@
 // host owns (gate, Matching resolver, ramp engine, traffic, realizers, drift
 // policy, approvals, hooks, policy packs) are builders over a `CdComposeScope`
 // so they can read the modules built before them.
-
 import { create } from "@bufbuild/protobuf";
 import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
@@ -23,7 +22,14 @@ import {
 	createFanoutAggregateGate,
 	type FanoutAggregateDeps,
 } from "../adapters/gatekeeper.js";
+import { readArchive } from "../artifacts/distribution.js";
 import { CD_DEFAULTS } from "../events.js";
+import {
+	createReleaseLedger,
+	type ReleaseLedger,
+	type ReleaseSelectionVerifier,
+} from "../freight/release-journal.js";
+import { verifyApplicationContent } from "../ingest/release-normalization.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -76,6 +82,7 @@ import type {
 import { placedCampsFrom } from "../promotion/placed.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+import { createJournalCiEventReader } from "./ci-bridge.js";
 import {
 	type CdEngineRegistration,
 	type CdEngineRegistry,
@@ -104,6 +111,7 @@ export type CdComposeScope = Readonly<{
 	authorizer: CdAuthorizer;
 	artifacts: ArtifactStore;
 	freight: FreightLedger;
+	releases: ReleaseLedger;
 	desired: DesiredStateReader & DeltaLedger;
 	windows: ChangeWindows;
 	campPolicy: CampPolicy;
@@ -134,6 +142,7 @@ export type FanoutCostAuthority = Pick<
 >;
 
 export type CdComposeAdapters = Readonly<{
+	verifyReleaseSelection?: ReleaseSelectionVerifier;
 	diagnostics?: ReconcileDiagnostics;
 	registrySources?: RegistrySources;
 	gate: Builder<DeployGate>;
@@ -199,6 +208,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 		shadow: ShadowRecorder;
 		postureSeries: PostureSeriesReader;
 		scope: CdComposeScope;
+		releases: ReleaseLedger;
 		engines: CdEngineRegistry;
 	}>;
 
@@ -283,6 +293,20 @@ export function wireContinuousDelivery(
 			telemetry: sink,
 		}),
 	);
+	const releases = put(
+		"releases",
+		createReleaseLedger({
+			...base,
+			freight,
+			authorizer,
+			verifySelection: a.verifyReleaseSelection,
+			verifyNormalized: (release, key, manifest, ctx) =>
+				verifyApplicationContent(release, key, manifest, ctx, {
+					artifacts,
+					readArchive,
+				}),
+		}),
+	);
 	const publishers = f.createTrustedPublisherVerifier({
 		...base,
 		http: input.http,
@@ -299,7 +323,8 @@ export function wireContinuousDelivery(
 		...registryAdapter,
 		http: input.http,
 		credentials: input.credentials,
-		...(input.readCiEvents ? { readCiEvents: input.readCiEvents } : undefined),
+		readCiEvents: input.readCiEvents ?? createJournalCiEventReader(base),
+		artifacts,
 		...(input.readCiArtifact
 			? { readCiArtifact: input.readCiArtifact }
 			: undefined),
@@ -394,6 +419,7 @@ export function wireContinuousDelivery(
 	const verification = put(
 		"verification",
 		f.createVerificationEngine({
+			desired,
 			...base,
 			sources: healthSources,
 			suites,
@@ -425,6 +451,8 @@ export function wireContinuousDelivery(
 	const pipelines = put(
 		"pipelines",
 		f.createPipelineController({
+			windows,
+			telemetry: sink,
 			...base,
 			freight,
 			promotions: latePromotions.ref,
@@ -452,6 +480,8 @@ export function wireContinuousDelivery(
 		a.fanoutCost?.(scope) ??
 		unconfiguredFanoutCost({ telemetry: sink, now: base.now });
 	const promotionDeps: PromotionServiceDeps = {
+		traffic,
+		suitesConfigured: a.suites !== undefined,
 		...base,
 		freight,
 		pipelines,
@@ -588,6 +618,7 @@ export function wireContinuousDelivery(
 
 	return Object.freeze({
 		freight,
+		releases,
 		ingest,
 		publishers,
 		sources,

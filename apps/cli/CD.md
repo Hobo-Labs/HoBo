@@ -82,6 +82,17 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 | npm | `hobo.cd/npm.registry` (`npmjs`, `github-packages`, `https://` origin), `hobo.cd/npm.auth` (`token`, `oidc-trusted-publishing`, or `anonymous` for an observe-only Camp that resolves no credential), `hobo.cd/npm.provenance: required`, optional `hobo.cd/npm.dist-tag` | `PACKAGE` artifacts named `<package>@<version>`, optional `<name>.sigstore` bundle, label `hobo.cd/npm.dist-tag` |
 | oci-registry | `hobo.cd/oci.registry` (host), `hobo.cd/oci.auth-realm`, `hobo.cd/oci.username` (non-secret), optional `hobo.cd/oci.tags` | `OCI_IMAGE` artifacts with a `<host>/<repo>@<digest>` coordinate on that host (already there, or every blob in the artifact store: the realizer pushes them on a byte transport), label `hobo.cd/oci.tags`, optional `hobo.cd/oci.mount-from` (a repository on that host to cross-mount blobs from) |
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
+| netlify | `hobo.cd/netlify.account-id`, `hobo.cd/netlify.account-slug`, `hobo.cd/netlify.site-id` | one STATIC_ASSETS tree, candidate Camps only |
+
+Netlify creates a draft preview for an existing site. It accepts the same
+digest-pinned static tree as GitHub Pages with up to 256 UTF-8 files and
+one MiB total. The conductor checks the index and file hashes before sending
+credentials or creating a deployment. It reads the files from the preview
+without credentials and checks the content before reporting convergence.
+The owning account, site and credential locator belong to the Camp. The
+provider journal records the mutation against the active writer fence.
+Reapplying the same Freight adopts its matching preview. This adapter never
+switches the site's production alias.
 
 GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/release/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
 
@@ -127,6 +138,26 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
+
+An embedded CD host can supply named verification suites, runbooks and
+notification channels through the `deliveryHooks` option of `openCdRuntime`.
+The host controls the executors. A delivery module can reference them by name.
+The runner-host readiness suite still uses the agent's reports. An unknown
+suite without a configured runner fails verification.
+
+### Choosing and approving a release
+
+Use `promote origin` to select the eligible version for a named source. The
+pipeline owns the target Camps and rollout strategy. On a node with automatic
+promotion, a successful manual choice of a different version pins its origin.
+The `holds` list in `pipeline graph` identifies the slot, digest and start time.
+Promote the current automatic candidate successfully to resume that slot.
+Supply a fresh idempotency key to request a new promotion of a previously
+requested digest.
+
+A pending promotion is decided by its promotion ID. Rejecting it requires a
+reason. Quote a reason that contains spaces. A time-limited `freight approve`
+exception only covers lineage for the named Camp. It cannot approve a proposal.
 
 After a restart, any `hobo cd` subcommand given `--relay` and the relay's https
 origin (or HoBo MCP's `relay_login`) signs in to the owner's already configured CI relay with one
@@ -176,6 +207,9 @@ hobo deploy rollback --camp hobo-ci-relay/hobo-ci-relay/production --reason slo-
 hobo deploy reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/deploy/yard.ts
 hobo deploy preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo deploy preview list
+hobo deploy promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
+hobo deploy promote approve promo_example
+hobo deploy promote reject promo_example failed-smoke-check
 hobo deploy verify show verification-1
 hobo deploy metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts

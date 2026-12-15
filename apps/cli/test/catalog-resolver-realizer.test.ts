@@ -4,7 +4,7 @@
 // reached in these tests; the end-to-end proof with recorded registry and
 // GitHub worlds is scripts/test/release-freight-realize.test.ts.
 import { createHash } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
@@ -22,8 +22,21 @@ import {
 } from "@hobo/cd-core";
 import { sanitizeObservation } from "@hobo/cd-core/reconcile";
 import { releaseDiagnostics } from "@hobo/cd-release";
+import {
+	gitBlobSha,
+	gitTreeSha,
+	STATIC_SITE_TREE_CONTRACT,
+} from "@hobo/cloud-github";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
-import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
+import {
+	type JsonValue,
+	RESOLVER_ERROR_CODES,
+	type TransportRequest,
+} from "@hobo/core";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+} from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
 import {
 	catalogPlannerProviders,
@@ -546,6 +559,171 @@ describe("createCatalogResolverRealizer", () => {
 		});
 	}
 
+	it("uses the Pages tree for a Netlify preview, verifies served bytes and adopts it after restart", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "static-cd-"));
+		const store = createRuntimeLocalEventStore({
+			dataDir: dir,
+			clock: createManualClock("2026-10-29T12:00:00Z"),
+		});
+		try {
+			const site = camp("@hobo/cloud-netlify", {
+				[L.credentialRef]: "owner://NETLIFY_TEST",
+				[L.netlifyAccountId]: "account",
+				[L.netlifyAccountSlug]: "example",
+				[L.netlifySiteId]: "site-1",
+			});
+			const bytes = Buffer.from("release one");
+			const digest = (b: Uint8Array) =>
+				`sha256:${createHash("sha256").update(b).digest("hex")}`;
+			const tree = Buffer.from(
+				JSON.stringify({
+					contract: STATIC_SITE_TREE_CONTRACT,
+					files: [
+						{
+							path: "index.html",
+							digest: digest(bytes),
+							size: bytes.byteLength,
+						},
+					],
+				}),
+			);
+			const treeDigest = digest(tree);
+			const artifacts = new Map([
+				[treeDigest, tree],
+				[digest(bytes), bytes],
+			]);
+			const record = create(FreightRecordSchema, {
+				freightId: DIGEST,
+				manifest: {
+					artifacts: [
+						{
+							name: "site",
+							kind: ArtifactKind.STATIC_ASSETS,
+							digest: treeDigest,
+						},
+					],
+				},
+			});
+			const pages = camp("@hobo/cloud-github", {
+				[L.credentialRef]: "owner://GITHUB_TEST",
+				[L.githubRepository]: "acme/web",
+				[L.githubPagesBranch]: "pages",
+			});
+			const ctx = {
+				tenant: "tenant",
+				principal: { kind: "service" as const, id: "cd" },
+				now: () => 1000,
+			};
+			const commit = "a".repeat(40);
+			let publishedTree = gitTreeSha([
+				{ path: "index.html", mode: "100644", sha: gitBlobSha(bytes) },
+			]);
+			const github = createCatalogResolverRealizer({
+				store,
+				topology: { camps: async () => [pages], camp: async () => pages },
+				freight: async () => record,
+				artifacts: { get: async (id) => artifacts.get(id) },
+				now: ctx.now,
+				credentials: { resolve: async () => ({ token: "test" }) },
+				http: async (req) => {
+					expect(req.method).toBe("GET");
+					const path = new URL(req.url).pathname;
+					const body = path.endsWith("/acme/web/pages")
+						? { source: { branch: "pages", path: "/" } }
+						: path.endsWith("/git/ref/heads/pages")
+							? { object: { type: "commit", sha: commit } }
+							: path.endsWith(commit)
+								? { tree: { sha: publishedTree } }
+								: path.endsWith("/builds/latest")
+									? { status: "built", commit }
+									: { permissions: { push: true } };
+					return { status: 200, headers: {}, body: JSON.stringify(body) };
+				},
+			});
+			const pagesResult = await github.observe(input, ctx);
+			expect(pagesResult.status, JSON.stringify(pagesResult.reasons)).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+			publishedTree = "b".repeat(40);
+			expect((await github.observe(input, ctx)).status).toBe(
+				ReconcileStatus.CONVERGING,
+			);
+			let title = "",
+				served = "",
+				posts = 0;
+			const open = () =>
+				createCatalogResolverRealizer({
+					store,
+					topology: { camps: async () => [site], camp: async () => site },
+					freight: async () => record,
+					artifacts: { get: async (id) => artifacts.get(id) },
+					now: ctx.now,
+					credentials: { resolve: async () => ({ token: "test" }) },
+					http: async (req) => {
+						const url = new URL(req.url);
+						const deploy = {
+							id: "deploy-1",
+							site_id: "site-1",
+							state: "ready",
+							title,
+							deploy_ssl_url: "https://deploy-1.netlify.app",
+						};
+						const reply = (value: JsonValue) => ({
+							status: 200,
+							headers: {},
+							body: JSON.stringify(value),
+						});
+						if (url.hostname === "deploy-1.netlify.app") {
+							expect(req.headers.authorization).toBeUndefined();
+							return { status: 200, headers: {}, body: served };
+						}
+						if (req.method === "POST") {
+							posts++;
+							title = url.searchParams.get("title") ?? "";
+							expect(JSON.parse(req.body ?? "").draft).toBe(true);
+							return reply({
+								...deploy,
+								title,
+								required: [createHash("sha1").update(bytes).digest("hex")],
+							});
+						}
+						if (req.method === "PUT") {
+							served = req.body ?? "";
+							return reply({});
+						}
+						if (url.pathname.endsWith("/deploys"))
+							return reply(title ? [deploy] : []);
+						if (url.pathname.endsWith("/deploy-1")) return reply(deploy);
+						return reply({
+							id: "site-1",
+							name: "example",
+							account_id: "account",
+						});
+					},
+				});
+			const ready = await open().converge(input, ctx);
+			expect(ready.status, JSON.stringify(ready.reasons)).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+			expect(served).toBe("release one");
+			expect((await open().converge(input, ctx)).status).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+			expect(posts).toBe(1);
+			served = "wrong";
+			expect((await open().observe(input, ctx)).status).toBe(
+				ReconcileStatus.BLOCKED,
+			);
+			artifacts.delete(digest(bytes));
+			expect((await open().converge(input, ctx)).status).toBe(
+				ReconcileStatus.BLOCKED,
+			);
+			expect(posts).toBe(1);
+		} finally {
+			store.close();
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 	it("reports a resolver refusal as BLOCKED with its typed code, never converged", async () => {
 		// SAFETY: the catalog realizer never reads the CD context.
 		const observed = await realizer().converge(input, {} as never);

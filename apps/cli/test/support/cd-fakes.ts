@@ -28,6 +28,7 @@ const LIST_METHODS = new Set([
 	"remediations",
 	"history",
 	"available",
+	"autoPromotionHolds",
 	"listPreviews",
 	"camps",
 ]);

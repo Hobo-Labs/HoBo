@@ -292,3 +292,17 @@ stateDiagram-v2
   s0 --> s4: claim token
   s4 --> s5: start rollback effect
 ```
+
+### Restarting between promotion hooks
+
+The composed runner records a successful hook as a step on the promotion
+stream before starting the next one. Each receipt is scoped to the tenant,
+promotion, Camp, Freight, point, position and hook definition. A new runner
+skips recorded steps without persisting their arguments or responses.
+
+A host can receive the same call again if it completes an external operation
+and the process stops before the journal write. Runbooks and notifications
+receive an idempotencyKey in their arguments or body. Suite runners receive
+it with the input. Use that key to deduplicate the external operation. Failed
+steps have no success receipt. The normal failure and compensation policies
+still apply and notification delivery remains best effort.
