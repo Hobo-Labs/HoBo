@@ -10,6 +10,8 @@ import type {
 	Valuation,
 } from "../dist/index.js";
 
+import { decimalBounds, precisionPredicate } from "./precision.mts";
+
 export function decimal(value: string | number) {
 	const text = String(value);
 	if (!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text))
@@ -81,6 +83,19 @@ export const arithmetic = `
 `;
 export function problem() {
 	const lines = [arithmetic];
+	let usesPrecision = false;
+	const bounds = decimalBounds();
+	function bounded(value: string, guard = "true") {
+		const id = term(value);
+		if (bounds.certified(id)) return id;
+		if (!usesPrecision) {
+			lines.push(precisionPredicate);
+			usesPrecision = true;
+		}
+
+		requireTerm(implies(guard, `(commercialPrecision ${id})`));
+		return id;
+	}
 	const names = new Map<string, string>();
 	const answers: string[] = [];
 	const labels: string[] = [];
@@ -92,6 +107,7 @@ export function problem() {
 	}
 	function term(formula: string, sort = "Real") {
 		const id = fresh(sort);
+		if (sort === "Real") bounds.record(id, formula);
 		lines.push(`(assert (= ${id} ${formula}))`);
 		return id;
 	}
@@ -127,7 +143,7 @@ export function problem() {
 		strictEqual(output.length, answers.length);
 		return answers.length;
 	}
-	return { term, requireTerm, choice, check, prove, fresh };
+	return { term, requireTerm, choice, check, prove, fresh, bounded };
 }
 export type Solver = ReturnType<typeof problem>;
 export function equal(a: string, b: string) {
