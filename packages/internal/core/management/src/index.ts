@@ -56,3 +56,5 @@ export type {
 export { toPublicConnection, toRailPublicView } from "./types.js";
 
 export const HOBO_MANAGEMENT_PACKAGE = "@hobo/management";
+
+export { createControlRecovery } from "./control-recovery.js";

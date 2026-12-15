@@ -5,6 +5,7 @@ import type {
 	Resource,
 } from "./_generated/cue/data_models/types.js";
 import { Program } from "./program.js";
+import { mayPromote } from "./recovery.js";
 
 function unique(ids: string[]) {
 	if (new Set(ids).size !== ids.length)
@@ -104,20 +105,30 @@ export function compile(input: Network) {
 				const allowed = (r: Resource) => n.regions.includes(r.region);
 				const old = d.paths.find((x) => x.id === d.incumbent);
 				const locked =
-					!index &&
+					(!index || d.writer) &&
 					old &&
 					old.hops.every((id) => live(get(id), event)) &&
 					(d.lockedUntil ?? 0) > n.now;
+				const votes = voters.filter((r) => live(r, event)).length;
 				const eligible =
 					hops.every((r) => allowed(r) && live(r, event)) &&
 					voters.every(allowed) &&
-					voters.filter((r) => live(r, event)).length >= (d.quorum ?? 0) &&
+					votes >= (d.quorum ?? 0) &&
 					(!locked || path.id === d.incumbent) &&
 					(!d.writer ||
-						(!!path.fenced &&
-							(path.epoch ?? 0) > (d.epoch ?? 0) &&
-							path.lagMs !== undefined &&
-							path.lagMs <= n.rpoMs));
+						mayPromote(
+							BigInt(votes),
+							BigInt(voters.length),
+							BigInt(path.epoch ?? 0),
+							BigInt(d.epoch ?? 0),
+							BigInt(path.lagMs ?? -1),
+							BigInt(n.rpoMs),
+							BigInt(n.now),
+							BigInt(path.id === d.incumbent ? 0 : (d.lockedUntil ?? 0)),
+							!old || old.hops.some((id) => !live(get(id), event)),
+							path.fenced === true,
+							hops.every((r) => live(r, event)),
+						));
 				requireRule(
 					`${event.id}/${d.id}/${path.id}: eligibility`,
 					p.within(selected, lit(eligible)),

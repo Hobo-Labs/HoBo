@@ -112,3 +112,23 @@ A policy library with an optional external specification (`@hobo/iac-alchemy/dom
   call `decideFleet` / `routeFleetByBudget` synchronously with the assignment
   register in `@hobo/fleet-core` or host `BackendRouting` on a `Domain.Platform`
   Layer (`Domain.InMemory`, `@hobo/data-eventstore-sqlite`, or distributed cluster).
+
+## Network-constrained decisions
+
+Import `selectNetworkTarget` from `@hobo/economics-backend-routing/network`
+for a service with one demand. Each path ID identifies its terminal resource
+and maps to a real BudgetServiceOffer. Its monthly estimate less remaining
+credits replaces the resource fixed price. Use a common monthly horizon.
+The returned selected offer is the baseline. Contingencies are conditional
+on their named event. Neither partial search nor stale measurements return
+a selected offer. Recheck live health before sending requests.
+
+Pass a proposed `decideFleet` or `routeFleetByBudget` move to
+`admitFleetTransition` with the observed network. It only admits an eligible
+target matching the optimal baseline, incumbent and observation second.
+Database moves also need the expected previous epoch, a fenced successor
+and replication lag covering the reported loss window. This check cannot
+issue a lease or perform a promotion. Keep the fleet assignment CAS.
+
+The network package owns the CUE and Protobuf boundary and manual Z3 proof.
+The network Pact checks offer identity and the two zone-loss contingencies.

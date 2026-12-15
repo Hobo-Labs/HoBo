@@ -116,6 +116,7 @@ export async function sendQuestion(
 	key: string,
 	fetcher: typeof fetch,
 	endpoints: Endpoints,
+	federated = false,
 ) {
 	const source = providers.find((p) => p.tag === route.tag);
 	if (!source) throw new Error("Choose a provider.");
@@ -129,7 +130,8 @@ export async function sendQuestion(
 		["127.0.0.1", "[::1]", "localhost"].includes(new URL(url).hostname);
 	if (!keyless) {
 		if (anthropic) {
-			headers.set("x-api-key", key);
+			if (federated) headers.set("Authorization", "Bearer " + key);
+			else headers.set("x-api-key", key);
 			headers.set("anthropic-version", "2023-06-01");
 			if (!custom && globalThis.document)
 				headers.set("anthropic-dangerous-direct-browser-access", "true");

@@ -935,6 +935,9 @@ importers:
       '@hobo/sdk':
         specifier: workspace:*
         version: link:../../packages/internal/core/sdk
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/infisical
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../packages/internal/core/yards
@@ -1368,6 +1371,12 @@ importers:
       sigstore:
         specifier: 5.0.1
         version: 5.0.1
+      tar:
+        specifier: 7.5.22
+        version: 7.5.22
+      yauzl:
+        specifier: 3.4.0
+        version: 3.4.0
     devDependencies:
       '@hobo/cloud-catalog':
         specifier: workspace:*
@@ -1378,9 +1387,15 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
+      '@types/yauzl':
+        specifier: 3.4.0
+        version: 3.4.0
       fast-check:
         specifier: ^4.3.0
         version: 4.9.0
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
 
   packages/internal/cd/resolver-components:
     dependencies:
@@ -2330,6 +2345,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/economics-routing':
+        specifier: workspace:*
+        version: link:../routing
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
@@ -13080,6 +13098,9 @@ packages:
 
   '@types/ws@8.5.10':
     resolution: {integrity: sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A==}
+
+  '@types/yauzl@3.4.0':
+    resolution: {integrity: sha512-NRPn5w6h8dhcnmx3YIRQcqMywY/+nND/uOkJessedcrowO3C0AssHp3tMJpxKAwOhFOo0OV1y9VtsC5hbKKBAw==}
 
   '@typescript-eslint/parser@8.67.0':
     resolution: {integrity: sha512-fUBfTuuEulWqX6V8+O3PtScV01tzYYRUDTAirHFKoRAt7nOzoGiPt0M/bB47wWNy0coOOcgEwAMUtBpykMxl6w==}
@@ -25786,6 +25807,10 @@ snapshots:
       '@types/node': 24.19.5
 
   '@types/ws@8.5.10':
+    dependencies:
+      '@types/node': 24.19.5
+
+  '@types/yauzl@3.4.0':
     dependencies:
       '@types/node': 24.19.5
 
