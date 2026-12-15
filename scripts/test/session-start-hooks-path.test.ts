@@ -363,7 +363,7 @@ describe("deployment guidance at session start", () => {
 			assert.match(text, /A Bindle is an application package\./u);
 			assert.match(text, /Local hosting is the only exception\./u);
 			assert.match(text, /hobo up/u);
-			assert.match(text, /Never add an application to `hobo yard`/u);
+			assert.match(text, /hobo doctor/u);
 		});
 	}
 });
