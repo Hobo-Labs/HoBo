@@ -48,6 +48,7 @@ const registered = new Set([
 	"VisitCertificate",
 	"TailThreshold",
 	"MeterWitness",
+	"MeterCertificate",
 	"HistoryIndex",
 	"OfferFailure",
 	"PolicyReplay",

@@ -5,7 +5,7 @@ import {
 	parseCommercialRequest,
 } from "../dist/index.js";
 import { certifyAdmission } from "./commercial-admission.mts";
-import { scenario } from "./scenario.mts";
+import { certifyMeters, scenario } from "./scenario.mts";
 import {
 	all,
 	any,
@@ -100,7 +100,7 @@ export function certifyCommercial(
 			const admission = certifyAdmission(r);
 			const { visits, checks } = replayVisits(r, error);
 			return {
-				checks: admission + checks,
+				checks: admission + checks + certifyMeters(r).checks,
 				report: { status: "rejected", reason: error.message, visits } as const,
 			};
 		}
@@ -118,7 +118,8 @@ export function certifyCommercial(
 			report.visits <= r.limit,
 		"search visits outside declared bounds",
 	);
-	let checks = certifyAdmission(r) + verifyVisits(r, report);
+	const meters = certifyMeters(r);
+	let checks = certifyAdmission(r) + verifyVisits(r, report) + meters.checks;
 	strictEqual(actual.visits, report.visits);
 	strictEqual(actual.status, report.status);
 	if (report.status === "incomplete") return { checks, report };
@@ -132,7 +133,9 @@ export function certifyCommercial(
 
 	for (const [i, plan] of r.plans.entries()) {
 		const p = problem();
-		const outcomes = r.scenarios.map((s) => scenario(p, r, plan, s));
+		const outcomes = r.scenarios.map((s) =>
+			scenario(p, r, plan, s, meters.readings.get(s)),
+		);
 		const a = scores(p, r, outcomes);
 		p.requireTerm(`(<= ${a.breach} ${decimal(r.breachBps ?? 0)})`);
 		if (r.objective === "unit") p.requireTerm(`(> ${a.units} 0)`);

@@ -157,3 +157,25 @@ for (const [from, to] of [
 console.log(
 	"Weighted threshold and tail sum agree with sorted risk under arbitrary adjacent swaps and reject six mutations",
 );
+const meterProof = readFileSync(
+	new URL("MeterCertificate.smt2", import.meta.url),
+	"utf8",
+);
+strictEqual(solve(meterProof), "sat\nunsat\nsat\nsat");
+for (const [before, after] of [
+	["(recent (- start 1))", "(>= (select time (- start 1)) (- now span))"],
+	["(and witness (not mismatch))", "(not mismatch)"],
+	["(or priorMismatch (distinct actual expected))", "priorMismatch"],
+	[
+		"(or priorMismatch (distinct actual expected))",
+		"(distinct actual expected)",
+	],
+] as const)
+	strictEqual(
+		solve(meterProof.replace(before, after)).split("\n")[1],
+		"sat",
+		before,
+	);
+console.log(
+	"Independent meter windows and nonvacuous equality proved for arbitrary frames",
+);
