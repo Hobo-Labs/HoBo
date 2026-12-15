@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 import {
 	type ElicitationRequest,
 	type ElicitationResult,
+	type Query,
 	query,
 	type SDKMessage,
+	type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -254,7 +256,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 		rmSync(scratch, { recursive: true, force: true });
 	});
 
-	async function run(answer: Answer): Promise<Run> {
+	async function run(answer: Answer, slowStartup = false): Promise<Run> {
 		const home = mkdtempSync(path.join(scratch, "home-"));
 		const project = path.join(home, "project");
 		mkdirSync(project);
@@ -267,8 +269,37 @@ describe("the store form through a Claude Agent SDK host", () => {
 		const forms: ElicitationRequest[] = [];
 		const messages: SDKMessage[] = [];
 		try {
+			const ready = Promise.withResolvers<Query>();
+			async function* readyPrompt(): AsyncGenerator<SDKUserMessage> {
+				const session = await ready.promise;
+				const deadline = Date.now() + 120_000;
+				while (Date.now() < deadline) {
+					const server = (await session.mcpServerStatus()).find(
+						(entry) => entry.name === "hobo",
+					);
+					if (server?.status === "connected") {
+						yield {
+							type: "user",
+							message: {
+								role: "user",
+								content: "Connect the owner's secret store.",
+							},
+							parent_tool_use_id: null,
+							session_id: "",
+						};
+						return;
+					}
+					if (
+						server &&
+						["failed", "disabled", "needs-auth"].includes(server.status)
+					)
+						throw new Error(`HoBo MCP server is ${server.status}`);
+					await new Promise((resolve) => setTimeout(resolve, 200));
+				}
+				throw new Error("HoBo MCP server did not connect within 120 seconds");
+			}
 			const session = query({
-				prompt: "Connect the owner's secret store.",
+				prompt: readyPrompt(),
 				options: {
 					cwd: project,
 					env: hostEnv(home, modelUrl),
@@ -280,7 +311,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 							command: "bash",
 							args: [
 								"-c",
-								'cd "$1" && exec node --import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo-mcp.ts',
+								`${slowStartup ? "sleep 2; " : ""}cd "$1" && exec node --import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo-mcp.ts`,
 								"hobo-mcp",
 								REPO_ROOT,
 							],
@@ -297,6 +328,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 					},
 				},
 			});
+			ready.resolve(session);
 			for await (const message of session) messages.push(message);
 		} finally {
 			await new Promise<void>((resolve) => model.server.close(() => resolve()));
@@ -325,6 +357,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 					return { action: "accept", content: { value: CLIENT_ID } };
 				return { action: "decline" };
 			},
+			true,
 		);
 
 		const [picker, server, clientId, clientSecret] = forms;
