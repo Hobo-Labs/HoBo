@@ -1007,3 +1007,5 @@ swap during TTL lowering and ramping. The clock supplied by the caller
 still determines when an observation occurred.
 
 TicketHistory.smt2 tracks the evidence and observation time issued at each revision. An accepted settlement must refer to that original pair. No subsequent reservation can overwrite an issued entry. The same translated command guards drive the unbounded journal cardinality proof. Ordered durable storage per aggregate remains an external requirement.
+
+StationEndpoints.smt2 proves that the first matching path supplies the last hop used for each target binding. Both the expected incumbent and proposed target must resolve before a proposal. Zero denotes an absent or empty key or missing binding. External bindings determine which provider resource a hop names.
