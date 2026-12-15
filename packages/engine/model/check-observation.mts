@@ -1,0 +1,229 @@
+import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { verify } from "../../internal/economics/routing/model/certify.mts";
+import { verifyPrices } from "../../internal/economics/routing/model/quote.mts";
+import {
+	type RoutingAction,
+	type RoutingObservation,
+	routingActor,
+} from "../dist/matching/routing/index.js";
+
+async function certify(
+	input: RoutingObservation,
+	currency: string,
+	at: number,
+) {
+	const { network, pricing } = verifyPrices(input, currency);
+	const events: string[] = [];
+	const attempts: RoutingAction[] = [];
+	let reserved = "";
+	const actor = routingActor("audit", currency, {
+		now: () => at,
+		journal: (key) => {
+			strictEqual(key, "audit");
+			return async (message) => {
+				if (message.kind !== "settle")
+					strictEqual(message.observed, network.now);
+				strictEqual(message.revision, input.revision);
+				events.push(message.kind);
+				if (message.kind === "reserve") {
+					ok(message.evidence.length > 0);
+					reserved = message.evidence;
+				} else if (message.kind === "settle") {
+					ok(message.success);
+					strictEqual(message.evidence, reserved);
+				}
+			};
+		},
+		apply: async (action) => {
+			events.push("apply");
+			attempts.push(action);
+			return {
+				outcome: "applied",
+				revision: action.revision,
+				evidence: action.evidence,
+			};
+		},
+	});
+	let result: Awaited<ReturnType<typeof actor.receive>>;
+	try {
+		result = await actor.receive(input);
+	} catch (error) {
+		deepStrictEqual(events, []);
+		throw error;
+	}
+	const routing = verify(network, result.decision);
+	const valid = network.resources.every(
+		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
+	);
+	const f = input.fleet,
+		d = network.demands[0];
+	const baseline = result.decision.plan?.scenarios[0]?.routes[0]?.path;
+	const selected = d.paths.find((p) => p.id === baseline);
+	const authorized = f
+		? network.demands.length === 1 &&
+			(f.action === "switch" || f.action === "failover") &&
+			!!d.incumbent &&
+			d.incumbent !== baseline &&
+			f.target === baseline &&
+			d.paths.every((p) => p.hops.at(-1) === p.id) &&
+			!!selected &&
+			f.decidedAtMs >= network.now * 1000 &&
+			f.decidedAtMs < (network.now + 1) * 1000 &&
+			f.candidates.some((c) => c.backend === baseline && c.eligible) &&
+			("writer" in f
+				? !!d.writer &&
+					f.writer === d.incumbent &&
+					f.epoch === d.epoch &&
+					selected?.epoch === f.epoch + 1 &&
+					(selected.lagMs ?? -1) >= (f.lossWindowMs ?? 0)
+				: !d.writer && f.active === d.incumbent)
+		: !network.demands.some((d) => d.writer);
+	const permit =
+		valid &&
+		at >= network.now &&
+		at < input.expires &&
+		authorized &&
+		result.decision.status === "optimal";
+	deepStrictEqual(events, permit ? ["reserve", "apply", "settle"] : ["hold"]);
+	if (permit) {
+		const action = attempts[0];
+		ok(action);
+		strictEqual(action.evidence, reserved);
+		strictEqual(action.revision, input.revision);
+		strictEqual(action.currency, currency);
+		strictEqual(action.fleetId, "audit");
+		deepStrictEqual(action.fleet, input.fleet);
+		const expires = network.resources.reduce(
+			(v, r) => Math.min(v, 1 + network.maxAge + r.observedAt),
+			input.expires,
+		);
+		strictEqual(action.expires, expires);
+		const expected = JSON.stringify([
+			"audit",
+			input.revision,
+			network.now,
+			expires,
+			currency,
+			network.budgetMicros,
+			result.decision.plan,
+			network.demands.map((d) => [
+				d.id,
+				d.incumbent,
+				d.writer,
+				d.epoch,
+				d.paths.map((p) => [p.id, p.hops, p.epoch]),
+			]),
+		]);
+		strictEqual(reserved, expected);
+		deepStrictEqual(action.network, network);
+		deepStrictEqual(action.plan, result.decision.plan);
+		strictEqual(result.status, "applied");
+	} else strictEqual(result.status, "held");
+	console.log({
+		pricing,
+		routing,
+		decision: result.decision.status,
+		dispatch: result.status,
+		reason: result.status === "held" ? result.reason : undefined,
+	});
+	return [
+		result.decision.status,
+		result.status,
+		result.status === "held" ? result.reason : undefined,
+	] as const;
+}
+const [file, currency, when] = process.argv.slice(2);
+if (file) {
+	ok(currency && when && Number.isSafeInteger(Number(when)));
+	await certify(JSON.parse(readFileSync(file, "utf8")), currency, Number(when));
+} else {
+	const sample: RoutingObservation = JSON.parse(
+		readFileSync(
+			new URL("../contracts/pacts/routing.pact.json", import.meta.url),
+			"utf8",
+		),
+	).interactions[0].request.body;
+	deepStrictEqual(await certify(sample, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
+	deepStrictEqual(await certify(sample, "USD", 120), [
+		"optimal",
+		"held",
+		"expired",
+	]);
+	const writer = structuredClone(sample);
+	writer.network.objective = "latency";
+	const demand = writer.network.demands[0];
+	demand.incumbent = "east";
+	demand.writer = "db";
+	demand.epoch = 1;
+	demand.quorum = 2;
+	for (const path of demand.paths) {
+		path.fenced = true;
+		path.voters = ["east", "west"];
+		path.lagMs = 20;
+		path.epoch = 2;
+	}
+	const move = {
+		action: "failover",
+		epoch: 1,
+		writer: "east",
+		target: "west",
+		lossWindowMs: 20,
+		reasons: [],
+		decidedAtMs: 100000,
+		candidates: [
+			{
+				backend: "west",
+				eligible: true,
+				feasibility: "feasible",
+				lagMs: 20,
+				exhaustsInMs: undefined,
+				reasons: [],
+			},
+		],
+	} as const;
+	deepStrictEqual(await certify({ ...writer, fleet: move }, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
+	deepStrictEqual(
+		await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100),
+		["optimal", "held", "fleet veto"],
+	);
+	const malformed = structuredClone(writer);
+	const alternative = malformed.network.demands[0].paths.find(
+		(p) => p.id === "east",
+	);
+	ok(alternative);
+	alternative.id = "alias";
+	malformed.network.demands[0].incumbent = "alias";
+	await rejects(
+		certify({ ...malformed, fleet: { ...move, writer: "alias" } }, "USD", 100),
+		{ name: "RangeError", message: "path must end at its named backend" },
+	);
+	deepStrictEqual(
+		await certify(
+			{
+				...sample,
+				network: { ...sample.network, budgetMicros: "1" },
+				pricing: { ...sample.pricing, budget: "0.000001" },
+			},
+			"USD",
+			100,
+		),
+		["infeasible", "held", "infeasible"],
+	);
+	deepStrictEqual(
+		await certify(
+			{ ...sample, network: { ...sample.network, limit: 1 } },
+			"USD",
+			100,
+		),
+		["feasible", "held", "feasible"],
+	);
+}
