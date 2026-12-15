@@ -1,3 +1,4 @@
+import "./check-wallet.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -39,6 +40,8 @@ const registered = new Set([
 	"Redemption",
 	"ConfigurationSearch",
 	"Successor",
+	"Normalization",
+	"Wallet",
 ]);
 for (const [name, term, mutation] of [
 	[
