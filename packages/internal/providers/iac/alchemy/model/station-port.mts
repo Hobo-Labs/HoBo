@@ -143,3 +143,33 @@ for (const [from, to, index] of [
 		"sat",
 		from,
 	);
+export function verifySubmission(decisions: string) {
+	const endpoint = script
+		.slice(script.indexOf("(declare-const"), script.indexOf("(check-sat)"))
+		.replaceAll(/\bincumbent\b/g, "hasRoute");
+	const journal = read("../../../../../engine/model/JournalPort.smt2")
+		.replaceAll(/\bphase\b/g, "journalPhase")
+		.replaceAll(/\bstamp\b/g, "journalStamp");
+	const joined = [
+		decisions,
+		endpoint,
+		journal,
+		read("StationSubmission.smt2"),
+	].join("\n");
+	strictEqual(check(joined), "unsat\nsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(and propose delivered)", "propose"],
+		["(and ran acknowledged)", "ran"],
+		["(and answered (not accepted))", "answered"],
+		["(and refused settleDelivered)", "refused"],
+		["revision now evidence false)", "revision now evidence true)"],
+		["(and released settleAck)", "released"],
+		["(= stamp millis)", "true"],
+		["(= supplied true)", "true"],
+		["(ite accepted (+ version 1) version)", "version"],
+	] as const)
+		strictEqual(check(joined.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"Compiled station admission, proposal decision and journal settlement agree across lost acknowledgements",
+	);
+}
