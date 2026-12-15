@@ -192,10 +192,13 @@ export function scheduledBackups(
 			throw new Error("Reauthorize the backup key reference");
 		return material;
 	}
-	async function open(point: number) {
-		if (!inventory().some((row) => row.point === point))
-			throw new Error("Snapshot is missing");
-		return readSealed(point, filename(point));
+	const leasePath = join(vault, `${fingerprint(app)}.lease.sqlite`);
+	function open(point: number) {
+		return access.lease(leasePath, async () => {
+			if (!inventory().some((row) => row.point === point))
+				throw new Error("Snapshot is missing");
+			return readSealed(point, filename(point));
+		});
 	}
 	async function readSealed(point: number, file: string) {
 		const material = await key();
@@ -232,16 +235,21 @@ export function scheduledBackups(
 		const start = now();
 		if (start < point) throw new Error("Snapshot clock is in the future");
 		const target = await recoverFiles(location, await read(), access.verify);
-		const elapsedMs = time(now() - start),
-			ageMs = start - point;
-		return {
-			target,
-			point,
-			elapsedMs,
-			ageMs,
-			rpoMet: ageMs <= rpoMs,
-			rtoMet: elapsedMs <= rtoMs,
-		};
+		try {
+			const elapsedMs = time(now() - start),
+				ageMs = start - point;
+			return {
+				target,
+				point,
+				elapsedMs,
+				ageMs,
+				rpoMet: ageMs <= rpoMs,
+				rtoMet: elapsedMs <= rtoMs,
+			};
+		} catch (error) {
+			rmSync(target, { recursive: true, force: true });
+			throw error;
+		}
 	}
 	async function drill(point: number) {
 		const { target, ...proof } = await restore(point);
@@ -267,9 +275,7 @@ export function scheduledBackups(
 		rmdirSync(folder);
 	}
 	async function tick(capture: () => Promise<readonly SnapshotObject[]>) {
-		return access.lease(join(vault, `${fingerprint(app)}.lease.sqlite`), () =>
-			runDue(capture),
-		);
+		return access.lease(leasePath, () => runDue(capture));
 	}
 	async function runDue(capture: () => Promise<readonly SnapshotObject[]>) {
 		clearStage();
