@@ -46,6 +46,8 @@ const registered = new Set([
 	"CommercialOrder",
 	"CommercialWinner",
 	"VisitCertificate",
+	"RiskDomain",
+	"LedgerScale",
 	"QuantizeAdmission",
 	"MeterAdmission",
 	"ComparisonAdmission",

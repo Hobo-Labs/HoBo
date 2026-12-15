@@ -73,9 +73,9 @@ export function assess(request, outcomes) {
     }
     if ($accept)
         return undefined;
-    if (request.objective === "unit" && units.coefficient === 0n)
+    if ($noUnits)
         return undefined;
-    const unit = units.coefficient === 0n ? undefined : quotient(expected, units);
+    const unit = $ratioMissing ? undefined : quotient(expected, units);
     const vector = {
         expected,
         worst,
@@ -100,12 +100,12 @@ export function assess(request, outcomes) {
     };
 }
 function scaled(value) {
-    if (value.scale > 512)
+    if ($rejectScale)
         throw new RangeError("commercial score precision exceeded");
     return value.coefficient * 10n ** BigInt($precision);
 }
 export function unitLess(a, b) {
-    if (a.units <= 0n || b.units <= 0n)
+    if ($compareFails)
         throw new RangeError("unit comparison requires positive outcomes");
     return ratioLess(scaled(a.vector.expected), a.units, scaled(b.vector.expected), b.units);
 }
@@ -379,8 +379,8 @@ function dominates(left, right) {
         $tail &&
         $risk &&
         $chance &&
-        (right.risk.perOutcome === undefined ||
-            (left.risk.perOutcome !== undefined && !unitLess(right, left))));
+        ($rightMissing ||
+            ($leftPresent && !unitLess(right, left))));
 }
 function report({ plan, risk, outcomes }) {
     return { plan, risk, outcomes };
@@ -732,6 +732,43 @@ const meterAdmission = read("MeterAdmission.smt2").replace(
 	},
 );
 atoms.set("p", "prob");
+const riskBindings = new Map(atoms);
+for (const [key, term] of Object.entries({
+	"units.coefficient": "units",
+	"a.units": "a",
+	"b.units": "b",
+	"right.risk.perOutcome": "(not (ratioMissing other))",
+	"left.risk.perOutcome": "(not (ratioMissing units))",
+}))
+	atoms.set(key, term);
+function scaleBound(term: string) {
+	const scales = new Map([
+		["mean", "previous"],
+		["x", "incoming"],
+		["units", "unitScale"],
+		["value", "outcomeScale"],
+		["prob", "0"],
+		["*", "product"],
+		["+", "align"],
+	]);
+	return term.replace(/[a-z]+|[+*]/g, (key) => {
+		const scale = scales.get(key);
+		ok(scale, key);
+		return scale;
+	});
+}
+const riskDomain = read("RiskDomain.smt2")
+	.replace("@meanScale", scaleBound(compiled.get("mean") ?? ""))
+	.replace("@weightedScale", scaleBound(compiled.get("unit") ?? ""))
+	.replace("@accept", compiled.get("accept") ?? "")
+	.replace(/@(\w+)/g, (_, key: string) => {
+		const node = holes.get(`$${key}`);
+		ok(node, key);
+		holes.delete(`$${key}`);
+		return emit(node);
+	});
+atoms.clear();
+for (const [key, value] of riskBindings) atoms.set(key, value);
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
@@ -1270,3 +1307,17 @@ for (const [from, to] of [
 console.log(
 	"Meter admission preserves first sample failure before identity and empty-window checks",
 );
+
+strictEqual(check(riskDomain), `sat\nunsat${"\nsat".repeat(4)}`);
+for (const [from, to] of [
+	["(> scale 512)", "(>= scale 512)"],
+	["(product incoming 0)", "(product incoming 1)"],
+	["(product outcomeScale 0)", "(product outcomeScale 1)"],
+	["(= units 0)", "(<= units 1)"],
+	["(<= a 0)", "(< a 0)"],
+	["(<= b 0)", "(< b 0)"],
+	["(ratioMissing other)", "(ratioMissing units)"],
+	["(distinct (not (ratioMissing units)) false)", "true"],
+] as const)
+	strictEqual(check(riskDomain.replace(from, to)).split("\n")[1], "sat", from);
+console.log("Risk fold preserves score scale and both unit comparator domains");
