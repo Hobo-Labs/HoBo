@@ -781,3 +781,5 @@ The comparison verifier checks replay demand against symbolic tariffs, then coun
 VisitCertificate.smt2 now uses the compiled branch, terminal, successor and continuation expressions. It derives the latest open depth from the prefix and current digit. Pending siblings each contribute a leaf, with arbitrary additional descendants. The solver checks that terminal progress wins over the visit limit and that advancing consumes exactly one pending sibling.
 
 The commercial certificate excludes an equal objective in every earlier plan and matches the choice to its comparison row. CommercialWinner.smt2 proves strict superiority over feasible visits before the winning plan starts. The checker rejects a substituted winner for each of the six objectives, including unit ratios before rounding.
+
+FundingWork.smt2 follows the emitted deletion predicate and key through an arbitrary prefix of the pending map. It checks that each unpaid original wallet survives even if its updated deficit coincides with another. Counting insertions against charged work bounds the frontier at 100001 entries and keeps both work additions exact for any array length.

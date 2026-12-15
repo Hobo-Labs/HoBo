@@ -105,8 +105,8 @@ export function fund(usage, offer, at) {
             for (const [key, wallet] of pending) {
                 const assets = merge(wallet.assets, rewards);
                 const state = deficits(needed, assets);
-                if (state === funded)
-                    pending.delete(key);
+                if ($finished)
+                    pending.delete($deleted);
                 const cost = $cost;
                 const best = next.get(state);
                 if ($missing || $replace)
@@ -459,6 +459,10 @@ const scale = captured("scale");
 ok(/^\d$/.test(scale));
 const missing = captured("missing");
 ok(missing === "!best" || missing === "best");
+const finished = captured("finished"),
+	deleted = captured("deleted");
+ok(finished === "state === funded" || finished === "state !== funded");
+ok(deleted === "key" || deleted === "state");
 const purchase = read("Purchase.smt2").replace(
 	"; executable",
 	`
@@ -627,6 +631,42 @@ for (const [from, to] of [
 	);
 console.log(
 	"Funding frontier preserves arbitrary competing receipts and funded-prefix pruning",
+);
+const stop = purchase
+	.split("\n")
+	.find((line) => line.startsWith("(define-fun stop "));
+ok(stop);
+const workModel = read("FundingWork.smt2")
+	.replace("; stop", stop)
+	.replace(
+		"@finished",
+		finished === "state === funded" ? "finished" : "(not finished)",
+	)
+	.replace("@deleted", deleted === "key" ? "original" : "targetId");
+strictEqual(
+	mapProof(workModel),
+	`${expected}sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
+);
+strictEqual(
+	mapProof(workModel.replace("(ite inserted 1 0)", "(ite inserted 2 0)"))
+		.slice(expected.length)
+		.split("\n")[7],
+	"sat",
+);
+for (const [from, to] of [
+	["(store activeKeys original false)", "(store activeKeys targetId false)"],
+	["(ite finished (store", "(ite (not finished) (store"],
+	["(+ kept (ite finished 0 1))", "kept"],
+	["(- remainder pending rewards)", "(- remainder pending)"],
+	["(< remainingWork 0)", "(<= remainingWork 0)"],
+] as const)
+	strictEqual(
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[3],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled pending deletion, residual multiplicity and wallet work induction passed",
 );
 const maximum = lines.find((term) => term.startsWith("(define-fun maximum "));
 ok(maximum);
