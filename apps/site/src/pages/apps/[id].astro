@@ -1,6 +1,7 @@
 ---
 import "../../styles/trail/appearance.css";
 import type {AppListing} from "../../_generated/cue/data_models/types";
+import NodSetup from "../../components/NodSetup.astro";
 import Base from "../../layouts/Base.astro";
 import {appDirectory} from "../../lib/examples/directory-source";
 import {href} from "../../lib/url";
@@ -16,6 +17,7 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 <Base localFont title={`${app.title} · HoBo apps`} description={app.outcome}>
 	<article class="container app">
 		<a href={href("/apps/")}>← All apps</a>
+		{app.id === "nod" ? <NodSetup app={app} /> : <>
 		<h1>{app.title}</h1>
 		<p class="lead">{app.outcome}</p>
 		<div class="columns">
@@ -33,7 +35,7 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 				):(
 					<>
 						<p><strong>HoBo hasn’t verified this deployment.</strong> The upstream guide covers manual installation and maintenance.</p>
-						<a href="https://nod.n8n.io/docs/deploy/self-host/">Read the Nod server guide</a>
+						<a href={source}>Read the installation guide</a>
 					</>
 				)}
 			</section>
@@ -59,12 +61,14 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 				</details>
 			</aside>
 		</div>
+		</>}
 	</article>
 </Base>
 <script>
-	import {connectTrial} from "../../lib/examples/directory-trial";
-
-	connectTrial();
+	if (document.querySelector("[data-listing]")) {
+		const { connectTrial } = await import("../../lib/examples/directory-trial");
+		connectTrial();
+	}
 </script>
 <style>
 	.app{max-width:67rem;padding-block:clamp(1.5rem,4vw,4rem) 5rem}
