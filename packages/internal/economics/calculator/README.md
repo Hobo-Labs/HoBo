@@ -98,6 +98,8 @@ Configuration search uses bigint depths and stores only nonzero choices. Each ad
 
 CommercialFrontier.smt2 uses the emitted dominance comparisons to track an arbitrary policy through insertion and removal. Surviving entries retain their order, every discarded policy keeps a representative, and equivalent vectors keep their earliest visit even with signed costs and different outcome quantities.
 
+ReplayCarry.smt2 proves by induction on branch chains that the independent replay climbs exactly the exhausted suffix, stops at the compiled search depth and consumes one pending sibling. Fully exhausted and uneven prefixes are reachable.
+
 ## Commercial references
 
 | Published terms | Representation |
