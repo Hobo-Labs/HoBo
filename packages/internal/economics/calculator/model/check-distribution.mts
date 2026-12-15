@@ -1321,3 +1321,74 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(riskDomain.replace(from, to)).split("\n")[1], "sat", from);
 console.log("Risk fold preserves score scale and both unit comparator domains");
+const repeatCount = decision.match(
+	/^\(define-fun count \(\) Int (.*)\)$/m,
+)?.[1];
+ok(repeatCount);
+const replayCounts = read("PolicyReplay.smt2")
+	.replace("@repeat", repeatCount)
+	.replace("@chosen", chosenIteration("index", "rule", "times", "i"));
+strictEqual(check(replayCounts), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[repeatCount, "digit"],
+	["(store digits here (- count 1))", "(store digits here count)"],
+	[
+		"(select (select recorded probe) rule)",
+		"(select (select recorded here) rule)",
+	],
+	["index (runCount digit)", "rule (runCount digit)"],
+	["(= width 1) 1 times", "(= width 1) 0 times"],
+	["(store assignments here index)", "(store assignments probe index)"],
+	["(> times i)", "(>= times i)"],
+] as const)
+	strictEqual(
+		check(replayCounts.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Per-rule symbolic quantities and per-decision replay digits preserve every selected iteration",
+);
+const replayBindings = new Map([
+	["key", "JSON.stringify([signals, j])"],
+	[
+		"pick",
+		'group.mode==="all"?undefined:p.choice(key,group.mode==="one"?0:-1,group.rules.length-1,)',
+	],
+	["width", "rule.repeat??1"],
+	["times", 'pick&&width>1?p.choice(`${key}/${k}`,1,width):"1"'],
+]);
+function bindReplay(node: ts.Node) {
+	if (
+		ts.isForOfStatement(node) &&
+		node.expression.getText() === "plan.decisions.entries()"
+	) {
+		strictEqual(node.initializer.getText(), "const [j, group]");
+		function visitRule(n: ts.Node) {
+			if (ts.isVariableDeclaration(n)) {
+				const id = n.name.getText(),
+					source = replayBindings.get(id);
+				if (source !== undefined) {
+					const expression = parse(source).statements[0];
+					ok(
+						n.initializer && expression && ts.isExpressionStatement(expression),
+					);
+					bind(expression.expression, n.initializer, new Map());
+					replayBindings.delete(id);
+				}
+			}
+			ts.forEachChild(n, visitRule);
+		}
+		visitRule(node.statement);
+	}
+	ts.forEachChild(node, bindReplay);
+}
+bindReplay(
+	ts.createSourceFile(
+		"scenario.mts",
+		read("scenario.mts"),
+		ts.ScriptTarget.ESNext,
+		true,
+	),
+);
+strictEqual(replayBindings.size, 0);
