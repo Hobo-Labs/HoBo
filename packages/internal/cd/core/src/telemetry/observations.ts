@@ -172,7 +172,7 @@ export function createReleaseMonitor(options: ReleaseMonitorOptions) {
 	function channel(cohort: Cohort) {
 		const identity = releaseResource(options, cohort);
 		const sink = sinkFor(exporter, identity);
-		const samples = new Map<number, number>();
+		const samples = new Map<number, Pick<Observation, "traffic" | "value">>();
 		let busy = false;
 		let latest = -1;
 		async function observe(sample: Observation, ctx: Context) {
@@ -202,7 +202,7 @@ export function createReleaseMonitor(options: ReleaseMonitorOptions) {
 			latest = atMs;
 			for (const time of samples.keys())
 				if (time <= atMs - coverage * interval) samples.delete(time);
-			samples.set(atMs, value);
+			samples.set(atMs, { value, traffic });
 			if (!sink) return exporter ? "unavailable" : "disabled";
 			if (busy) return "busy";
 			busy = true;
@@ -244,7 +244,13 @@ export function createReleaseMonitor(options: ReleaseMonitorOptions) {
 			const b = candidate.samples.get(atMs);
 			if (a === undefined || b === undefined)
 				return { status: "insufficient" } as const;
-			pairs.push({ atMs, baseline: a, candidate: b });
+			pairs.push({
+				atMs,
+				baseline: a.value,
+				candidate: b.value,
+				baselineTraffic: a.traffic,
+				candidateTraffic: b.traffic,
+			});
 		}
 		return {
 			status: "observed",

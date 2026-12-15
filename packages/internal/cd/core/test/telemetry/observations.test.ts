@@ -63,6 +63,8 @@ describe("release monitor", () => {
 		if (result.status !== "observed") return;
 		expect(result.pairs).toHaveLength(5);
 		expect(result.pairs[4]).toEqual({
+			baselineTraffic: 2,
+			candidateTraffic: 2,
 			atMs: 300000,
 			baseline: 0,
 			candidate: 0.3,

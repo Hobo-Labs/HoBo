@@ -10,6 +10,7 @@ export {
 	createCutoverTrafficShifter,
 	cutoverPlanId,
 } from "../adapters/traffic.js";
+export { createDeliveryAdvisor, createSupervisedReversal } from "./advisor.js";
 export {
 	ANALYSIS_ENDPOINTS,
 	type AnalysisWebhookDeps,
