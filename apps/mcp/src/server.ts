@@ -29,6 +29,7 @@ import {
 	assertToolSurfaceParity,
 	findTool,
 	MCP_TOOL_SURFACE,
+	matchesDispatchScope,
 	type ParityReport,
 	type ToolDescriptor,
 } from "./tool-surface.js";
@@ -54,6 +55,7 @@ export interface HoboMcpServer {
 	readonly listTools: () => readonly ToolDescriptor[];
 	readonly parity: () => ParityReport;
 	readonly authorizedTools: (auth: AuthContext) => readonly string[];
+	readonly authorizeTool: (name: string, auth: AuthContext) => ToolDecision;
 	readonly callTool: (
 		name: string,
 		input: ToolCallInput,
@@ -106,9 +108,26 @@ export function createHoboMcpServer(
 		options.rateLimitAuditSink?.(event);
 	}
 
+	function authorize(
+		name: string,
+		auth: AuthContext,
+		correlationId = `mcp:${name}:${auth.subject}`,
+	) {
+		const tool = findTool(name, surface);
+		const seq = nextSeq();
+		const time = now();
+		const decision = tool
+			? decideToolCall({ auth, tool, correlationId, seq, now: time })
+			: deniedUnknown(name, auth, correlationId, seq, time);
+		record(decision.event);
+		return { tool, decision };
+	}
 	return {
+		authorizeTool(name, auth) {
+			return authorize(name, auth).decision;
+		},
 		listTools() {
-			return surface;
+			return surface.filter(matchesDispatchScope);
 		},
 		parity() {
 			return assertToolSurfaceParity(surface);
@@ -150,16 +169,8 @@ export function createHoboMcpServer(
 				}
 			}
 
-			const tool = findTool(name, surface);
+			const { tool, decision } = authorize(name, auth, correlationId);
 			if (!tool) {
-				const decision = deniedUnknown(
-					name,
-					auth,
-					correlationId,
-					nextSeq(),
-					now(),
-				);
-				record(decision.event);
 				return {
 					ok: false,
 					tool: name,
@@ -173,15 +184,6 @@ export function createHoboMcpServer(
 					},
 				};
 			}
-
-			const decision = decideToolCall({
-				auth,
-				tool,
-				correlationId,
-				seq: nextSeq(),
-				now: now(),
-			});
-			record(decision.event);
 
 			if (decision.effect === "deny") {
 				return {
