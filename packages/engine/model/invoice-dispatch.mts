@@ -3,7 +3,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { invoiceKernel } from "../../internal/economics/calculator/model/check-wallet.mts";
 import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import { quoteFactors } from "../../internal/economics/routing/model/expansion.mts";
+import {
+	quoteContext,
+	quoteFactors,
+} from "../../internal/economics/routing/model/expansion.mts";
 import { dispatchContext } from "./mailbox.mts";
 
 const { terms } = pricingTerms();
@@ -26,19 +29,36 @@ const projected = `
 (define-fun marginal () Int ${compile("charge", "(load consumedUnits)(rate unitPrice)")})
 (define-fun invoice () Int ${compile("scenario", "(cash (+ otherCharges marginal))(fixed (+ otherFixed allocated))")})
 (define-fun budgetBit () Int ${compile("budget", "(bill invoice)(budget ceilingMicros)")})`;
-for (const [scale, multiplier] of quoteFactors.entries()) {
+const [intake, invoice] = source.split("; invoice");
+ok(intake);
+ok(invoice);
+const gates = [dispatchContext, quoteContext, intake].join("\n");
+strictEqual(check(gates), "unsat\nsat\nsat");
+for (const [from, to] of [
+	["(and comparisonReturned (= quote_batch 0))", "(= quote_batch 0)"],
+	["(= quote_batch 0)", "(= quote_item 0)"],
+	["(= quote_batch 0)", "(= quote_result 0)"],
+	["(and quoted dispatch)", "dispatch"],
+	["(> quote_scale 6)", "false"],
+	["(< coefficient 0)", "false"],
+	["(>= micros quote_limit)", "false"],
+] as const)
+	strictEqual(check(gates.replace(from, to)).split("\n")[0], "sat", from);
+for (const scale of quoteFactors.keys()) {
 	const script = [
 		dispatchContext,
+		quoteContext,
+		intake.split("(push)")[0],
 		invoiceKernel,
-		`(define-fun denominator () Int ${10 ** scale})`,
-		source.replace(
-			"; projected",
-			`(define-fun micros () Int (* coefficient ${multiplier}))\n${projected}`,
-		),
+		`(assert (= quote_scale ${scale}))`,
+		invoice
+			.replace("@decimal", String(10 ** scale))
+			.replace("; projected", projected),
 	].join("\n");
 	strictEqual(check(script), "unsat\nunsat\nsat\nsat\nsat", String(scale));
 	if (scale === 6)
 		for (const [from, to] of [
+			["(=> quote_parsed (= (* price 1000000) coefficient))", "true"],
 			["(rent micros)", "(rent 0)"],
 			["(bill invoice)", "(bill otherFixed)"],
 			["(* (ite remainingChecks 1 0) budgetBit)", "(ite remainingChecks 1 0)"],
