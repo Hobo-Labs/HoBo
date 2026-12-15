@@ -50,6 +50,7 @@ const registered = new Set([
 	"Provider",
 	"InvoiceFold",
 	"BandFold",
+	"RatePrecision",
 	"Atomic",
 	"PolicyPrefix",
 	"Decision",
