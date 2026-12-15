@@ -1,11 +1,4 @@
-import {
-	cpSync,
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,10 +22,8 @@ import {
 	ownerStoreEntries,
 	syntheticRelayBinding,
 } from "./support/owner-store-stand-in.js";
+import { createRelayProject } from "./support/relay-project.js";
 
-const RELAY_DIR = fileURLToPath(
-	new URL("../../../apps/relay/", import.meta.url),
-);
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const TOKEN = "synthetic-token-prebuilt-0123";
 const TEAM = "team_hobo";
@@ -52,18 +43,7 @@ const PINNED = [
 ];
 const PRODUCTION_ORIGIN = "https://relay.example.test";
 
-const relayFixtureDir = mkdtempSync(
-	join(RELAY_DIR, "..", ".ci-relay-prebuilt-fixture-"),
-);
-cpSync(RELAY_DIR, relayFixtureDir, {
-	recursive: true,
-	filter: (source) => !source.includes("node_modules"),
-});
-rmSync(join(relayFixtureDir, "package.json"), { force: true });
-symlinkSync(
-	join(RELAY_DIR, "node_modules"),
-	join(relayFixtureDir, "node_modules"),
-);
+const relayFixtureDir = createRelayProject();
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
 const BUNDLE = join(relayFixtureDir, "deploy", "secret-store.binding.json");

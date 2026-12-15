@@ -1,14 +1,13 @@
 import {
-	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
-	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { CredentialResolver } from "@hobo/cd-core";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
@@ -33,6 +32,7 @@ import {
 	ownerStoreEntries,
 	syntheticRelayBinding,
 } from "./support/owner-store-stand-in.js";
+import { createRelayProject, RELAY_DIR } from "./support/relay-project.js";
 
 // `hobo ci deploy` against the REAL relay declaration
 // (packages/ci-vercel/src/bindle.ts), through the CLI shell. The dry run is
@@ -43,26 +43,12 @@ import {
 // temporary journal. NO network, and no live Vercel call: nothing here
 // reaches api.vercel.com, and the verification probes answer from a fake.
 
-const RELAY_DIR = fileURLToPath(
-	new URL("../../../apps/relay/", import.meta.url),
-);
 const TOKEN = "synthetic-token-0123";
 /** Pact corpus uses `team_hobo`; override the committed binding team in tests. */
 const TEAM = "team_hobo";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
-const relayFixtureDir = mkdtempSync(
-	join(RELAY_DIR, "..", ".ci-relay-fixture-"),
-);
-cpSync(RELAY_DIR, relayFixtureDir, {
-	recursive: true,
-	filter: (source) => !source.includes("node_modules"),
-});
-rmSync(join(relayFixtureDir, "package.json"), { force: true });
-symlinkSync(
-	join(RELAY_DIR, "node_modules"),
-	join(relayFixtureDir, "node_modules"),
-);
+const relayFixtureDir = createRelayProject();
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
 
@@ -86,18 +72,15 @@ keepInOwnerStore(
 );
 const EMPTY_OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 
-const credentialFreeFixtureDir = mkdtempSync(
-	join(RELAY_DIR, "..", ".ci-relay-credential-free-fixture-"),
-);
-cpSync(RELAY_DIR, credentialFreeFixtureDir, {
-	recursive: true,
-	filter: (source) => !source.includes("node_modules"),
+const credentialFreeFixtureDir = createRelayProject();
+
+it("keeps independent relay deployments outside the apps workspace glob", () => {
+	expect(credentialFreeFixtureDir).not.toBe(relayFixtureDir);
+	for (const project of [relayFixtureDir, credentialFreeFixtureDir]) {
+		expect(dirname(project)).not.toBe(dirname(RELAY_DIR));
+		expect(existsSync(join(project, "package.json"))).toBe(false);
+	}
 });
-rmSync(join(credentialFreeFixtureDir, "package.json"), { force: true });
-symlinkSync(
-	join(RELAY_DIR, "node_modules"),
-	join(credentialFreeFixtureDir, "node_modules"),
-);
 
 const fixture = (name: string) =>
 	parseJsonObject(
