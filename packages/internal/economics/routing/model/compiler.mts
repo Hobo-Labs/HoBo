@@ -21,7 +21,10 @@ function parseResourceIndex(n) {
     unique(n.events.map((e) => e.id));
     if ($baseline)
         throw new RangeError("expected a required baseline and normalized event probabilities");
-    const domains = new Set(n.resources.flatMap((r) => r.domains));
+    const domains = new Set();
+    for (const r of n.resources)
+        for (const domain of r.domains)
+            domains.add(domain);
     for (const e of n.events)
         for (const domain of e.failed ?? [])
             if ($domain)
@@ -38,6 +41,7 @@ function parseResourceIndex(n) {
             throw new RangeError("unknown incumbent");
         if ($writer)
             throw new RangeError("writer requires quorum and prior epoch");
+        const members = new Set(d.paths[0].voters);
         for (const path of d.paths) {
             let at = d.source;
             for (const id of path.hops) {

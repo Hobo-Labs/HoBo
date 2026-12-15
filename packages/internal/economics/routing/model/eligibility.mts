@@ -18,8 +18,8 @@ const atoms = new Map(
 		"d.epoch===undefined": "(not epochGiven)",
 		"r.from": "source",
 		at: "current",
-		"JSON.stringify([...voters].sort())!==JSON.stringify([...(d.paths[0].voters??[])].sort())":
-			"differentMembers",
+		"members.size": "first",
+		"voters.some((id)=>!members.has(id))": "missed",
 		"r.healthy": "healthy",
 		"newSet(ids).size": "card",
 		"ids.length": "size",
@@ -50,6 +50,7 @@ const atoms = new Map(
 );
 const ops = new Map([
 	["&&", "and"],
+	["||", "or"],
 	["||", "or"],
 	[">=", ">="],
 	["*", "*"],
@@ -104,6 +105,22 @@ export function admissionProof(
 			input,
 			encoding: "utf8",
 		}).trim();
+	const membership = holes.get("$membership");
+	ok(membership && ts.isBinaryExpression(membership));
+	const different = emit(membership.right);
+	const sets = read("AdmissionSets.smt2").replace("@different", different);
+	deepStrictEqual(run(sets), "sat\nunsat");
+	for (const [from, to] of [
+		[different, "missed"],
+		[different, "(distinct population first)"],
+		["(or missed (not present))", "(not present)"],
+		["(store domains item true)", "domains"],
+		["(bit present)", "1"],
+	] as const)
+		deepStrictEqual(run(sets.replace(from, to)), "sat\nsat", from);
+	console.log(
+		"Nested domain union and unique voter intersection preserve exact set membership",
+	);
 	const cases = [
 		["duplicate", "(= size card)"],
 		["baseline", "(and required (not failures) (= 10000 mass))"],

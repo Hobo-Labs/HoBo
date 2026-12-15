@@ -334,7 +334,10 @@ a witness whenever a voter belongs to both live sets. Each member can
 increase the two counts by at most one in total unless it contributes
 to the intersection. Consequently two quorums of the same writer share
 at least twice the quorum threshold minus the membership size in voters.
-The proof uses the sorted membership equality and unique identifiers
+AdmissionSets.smt2 checks nested domain union and the voter intersection
+count. With unique voters, equal cardinality and no missing member imply
+equal sets. This avoids flattening the domain lists or serializing voter
+identifiers. The proof uses the membership equality and unique identifiers
 checked at compilation. Whether a voter actually enforces a fencing
 token remains a property of the provider.
 
