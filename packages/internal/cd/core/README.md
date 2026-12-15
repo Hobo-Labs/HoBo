@@ -12,6 +12,20 @@ then ENFORCE) and observed continuously as posture.
 - Runbooks: [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md)
 - Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
+## Verify a completed application archive
+
+Pass the published ZIP, tar or gzip-compressed tar bytes to `readArchive`
+from `@hobo/cd-core/artifacts`. Supply that reader to
+`normalizeApplicationRelease` from `@hobo/cd-core/ingest` together with
+the declared release member and the tenant artifact store. Keep the original
+archive digest and the normalized file index digest for later verification.
+The reader never invokes a package manager or a build command.
+
+The default limits are 512 MiB downloaded, 1 GiB expanded, 64 MiB per file,
+10,000 members, 240 bytes per path and a 100-fold expansion ratio. If the
+reader rejects a path, a link or a limit violation, correct the distribution
+upstream and publish a new immutable artifact.
+
 ## Layout
 
 Each subpath export is one module with its own `README.md` (architecture,

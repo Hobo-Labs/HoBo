@@ -82,6 +82,17 @@ Camp's labels bind where (`CATALOG_REALIZER_LABELS` in
 | npm | `hobo.cd/npm.registry` (`npmjs`, `github-packages`, `https://` origin), `hobo.cd/npm.auth` (`token`, `oidc-trusted-publishing`, or `anonymous` for an observe-only Camp that resolves no credential), `hobo.cd/npm.provenance: required`, optional `hobo.cd/npm.dist-tag` | `PACKAGE` artifacts named `<package>@<version>`, optional `<name>.sigstore` bundle, label `hobo.cd/npm.dist-tag` |
 | oci-registry | `hobo.cd/oci.registry` (host), `hobo.cd/oci.auth-realm`, `hobo.cd/oci.username` (non-secret), optional `hobo.cd/oci.tags` | `OCI_IMAGE` artifacts with a `<host>/<repo>@<digest>` coordinate on that host (already there, or every blob in the artifact store: the realizer pushes them on a byte transport), label `hobo.cd/oci.tags`, optional `hobo.cd/oci.mount-from` (a repository on that host to cross-mount blobs from) |
 | github | `hobo.cd/github.repository` (`owner/repo`), `hobo.cd/github.pages.branch`, `hobo.cd/github.pages.path` | a `STATIC_ASSETS` `hobo.static-site-tree/v1` index (its file blobs in the store), label `hobo.cd/github.commit-message` |
+| netlify | `hobo.cd/netlify.account-id`, `hobo.cd/netlify.account-slug`, `hobo.cd/netlify.site-id` | one STATIC_ASSETS tree, candidate Camps only |
+
+Netlify creates a draft preview for an existing site. It accepts the same
+digest-pinned static tree as GitHub Pages with up to 256 UTF-8 files and
+one MiB total. The conductor checks the index and file hashes before sending
+credentials or creating a deployment. It reads the files from the preview
+without credentials and checks the content before reporting convergence.
+The owning account, site and credential locator belong to the Camp. The
+provider journal records the mutation against the active writer fence.
+Reapplying the same Freight adopts its matching preview. This adapter never
+switches the site's production alias.
 
 GHCR OCI Camps allowlist `pkg-containers.githubusercontent.com` for cross-repository blob redirects. Release Freight (`scripts/release/create-github-release.mts` `openReleaseCd`) maps each camp's `github-app://<owner>/<repo>` locator to the workflow job `GITHUB_TOKEN` for that repository.
 

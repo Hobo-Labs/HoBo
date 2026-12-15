@@ -1,6 +1,6 @@
 {
-  "supported": 164,
-  "total": 225,
+  "supported": 182,
+  "total": 243,
   "definitions": [
     {
       "name": "Digest",
@@ -1805,6 +1805,114 @@
       "name": "DeltaDecisionRecord",
       "file": "sets.cue",
       "line": 64,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ReleaseId",
+      "file": "release.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "Timestamp",
+      "file": "release.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "Key",
+      "file": "release.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "Label",
+      "file": "release.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "Opaque",
+      "file": "release.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "OS",
+      "file": "release.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "Arch",
+      "file": "release.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "Entry",
+      "file": "release.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "ProviderRevisionRecord",
+      "file": "release.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
+      "name": "ReleaseFile",
+      "file": "release.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "ReleaseOCI",
+      "file": "release.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "ReleaseRevision",
+      "file": "release.cue",
+      "line": 41,
+      "supported": true
+    },
+    {
+      "name": "ReleaseMemberRecord",
+      "file": "release.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "ReleaseRecord",
+      "file": "release.cue",
+      "line": 52,
+      "supported": true
+    },
+    {
+      "name": "ReleaseBindingRecord",
+      "file": "release.cue",
+      "line": 59,
+      "supported": true
+    },
+    {
+      "name": "ReleaseRecordedRecord",
+      "file": "release.cue",
+      "line": 65,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWithdrawnRecord",
+      "file": "release.cue",
+      "line": 73,
       "supported": true
     },
     {

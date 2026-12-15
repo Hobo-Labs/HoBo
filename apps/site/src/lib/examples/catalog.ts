@@ -178,12 +178,14 @@ async function loadExamplesCatalogUncached(
 			if (error instanceof Error && isMissingFile(error)) continue;
 			throw error;
 		}
+		const metadata = parseJsonTree(metaText);
+		if (!publicMetadata(metadata)) continue;
 		const topologyText = await readFile(
 			path.join(exampleRoot, "yard.json"),
 			"utf8",
 		);
 
-		const meta = parseMeta(parseJsonTree(metaText), directory);
+		const meta = parseMeta(metadata, directory);
 		const descriptor = parseDescriptor(
 			parseJsonTree(topologyText),
 			directory,
@@ -324,6 +326,14 @@ function resolveExampleRuntime(
 
 	throw new TypeError(
 		`Example ${id}: export runtime, handlers.txt, or bindle default with b.web(Trainable)`,
+	);
+}
+
+export function publicMetadata(value: JsonValue) {
+	const meta = record(value, "meta.json");
+	return (
+		(meta.visibility === undefined || meta.visibility === "public") &&
+		(meta.retired === undefined || meta.retired === false)
 	);
 }
 
