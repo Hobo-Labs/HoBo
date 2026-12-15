@@ -109,26 +109,37 @@ function effects(text: string) {
 		}
 	return names;
 }
-export function verifyParser(root: URL, required: string[]) {
+export function verifyParser(
+	root: URL,
+	required: string[],
+	group: "data_models" | "approved_move" = "data_models",
+) {
 	const inputs = new Set<string>();
 	const read = (path: string) => {
 		const url = new URL(path, root);
 		if (path.endsWith(".js")) inputs.add(url.href);
 		return readFileSync(url, "utf8");
 	};
-	const validators = read("data_models/validate.js");
+	const validators = read(`${group}/validate.js`);
 	const names = effects(validators);
 	const coverage: {
 		total: number;
 		supported: number;
-		definitions: { name: string; supported: boolean }[];
+		definitions: { name: string; supported: boolean; file: string }[];
 	} = JSON.parse(read("../../../src/_generated/cue/coverage.json"));
-	strictEqual(coverage.total, names.length);
-	strictEqual(coverage.supported, coverage.total);
-	strictEqual(coverage.definitions.length, names.length);
-	const declared = new Set(coverage.definitions.map((entry) => entry.name));
+	strictEqual(coverage.total, coverage.definitions.length);
+	strictEqual(
+		coverage.supported,
+		coverage.definitions.filter((d) => d.supported).length,
+	);
+	const definitions =
+		group === "data_models"
+			? coverage.definitions
+			: coverage.definitions.filter((d) => d.file === `${group}.cue`);
+	strictEqual(definitions.length, names.length);
+	const declared = new Set(definitions.map((d) => d.name));
 	strictEqual(declared.size, names.length);
-	for (const entry of coverage.definitions) ok(entry.supported);
+	for (const entry of definitions) ok(entry.supported);
 	for (const name of names) ok(declared.delete(name), name);
 	for (const name of required) ok(names.includes(name), name);
 	throws(
@@ -147,10 +158,17 @@ export function verifyParser(root: URL, required: string[]) {
 		.join("\n");
 	const imports = names.map((name) => `${name} as validate${name}`).join(",");
 	const grammar = parse(
-		`import {cueParser} from "../cue.js";import {${imports}} from "./validate.js";${wrappers}`,
+		`import {cueParser} from "${group === "data_models" ? "../cue.js" : "@hobo/core/cue"}";import {${imports}} from "./validate.js";${wrappers}`,
 	);
-	bind(grammar, parse(read("data_models/parse.js")), new Map());
-	verifyRuntime(read("cue.js"));
+	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
+	if (group === "data_models") verifyRuntime(read("cue.js"));
+	else {
+		const core = JSON.parse(
+			read("../../../node_modules/@hobo/core/package.json"),
+		);
+		strictEqual(core.exports["./cue"].default, "./dist/cue.js");
+		verifyRuntime(read("../../../node_modules/@hobo/core/dist/cue.js"));
+	}
 	console.log(
 		names.length,
 		"generated parser bindings and validator write sets checked",

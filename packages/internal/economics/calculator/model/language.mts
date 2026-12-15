@@ -1,5 +1,15 @@
 import { ok, strictEqual } from "node:assert/strict";
 
+const nameSymbols = new Map(
+	Object.entries({
+		"[a-z0-9]": "01ag",
+		"[0-9a-z]": "01ag",
+		"[a-f0-9]": "01a",
+		"[0-9a-f]": "01a",
+		"[a-z0-9_-]": "01ag_-",
+		"[\\-0-9_a-z]": "01ag_-",
+	}),
+);
 type Edge = { to: number; symbol: string };
 type Fragment = { start: number; end: number };
 function machine(expression: string) {
@@ -7,13 +17,13 @@ function machine(expression: string) {
 	const text = expression
 		.slice(2, -2)
 		.replaceAll("(?:", "(")
-		.replace(/\((\[(?:0-9|A-Z)\])\)(?=\{)/g, "$1")
+		.replace(/\((\[[^\]]+\])\)(?=\{)/g, "$1")
 		.replace(
-			/(\[(?:0-9|A-Z)\])\{(\d+)(?:,(\d+))?\}/g,
+			/(\[[^\]]+\])\{(\d+)(?:,(\d+))?\}/g,
 			(_, atom: string, start: string, end?: string) => {
 				const min = Number(start),
 					max = Number(end ?? start);
-				ok(min <= max && max <= 60);
+				ok(min <= max && max <= 128);
 				return atom.repeat(min) + `${atom}?`.repeat(max - min);
 			},
 		);
@@ -38,9 +48,15 @@ function machine(expression: string) {
 				atom = choice();
 				strictEqual(text[i++], ")");
 			} else {
-				const symbol = ["[A-Z]", "[0-9]", "[1-9]", "0", "-", "\\."].find((x) =>
-					text.startsWith(x, i),
-				);
+				const symbol = [
+					...nameSymbols.keys(),
+					"[A-Z]",
+					"[0-9]",
+					"[1-9]",
+					"0",
+					"-",
+					"\\.",
+				].find((x) => text.startsWith(x, i));
 				ok(symbol, text.slice(i));
 				i += symbol.length;
 				atom = { start: state(), end: state() };
@@ -93,7 +109,7 @@ function machine(expression: string) {
 								: e.symbol === "\\."
 									? c === "."
 									: c === e.symbol;
-				if (matches) next.push(e.to);
+				if (matches || nameSymbols.get(e.symbol)?.includes(c)) next.push(e.to);
 			}
 		return closure(next);
 	}
@@ -240,4 +256,56 @@ export function verifyWireLanguage(source: string, pattern: string) {
 		strictEqual(wireCounterexample(source, pattern.replace(a, b)), true);
 		strictEqual(wireCounterexample(source.replace(a, b), pattern), true);
 	}
+}
+
+function mismatch(
+	source: string,
+	pattern: string,
+	kind: "name" | "digest" | "signature",
+) {
+	const a = machine(`/${source}/`),
+		b = machine(`/${pattern}/`);
+	const limit = kind === "name" ? 63 : kind === "digest" ? 64 : 128;
+	const pending = [{ left: a.initial, right: b.initial, n: 0 }];
+	const seen = new Set<string>();
+	for (const state of pending) {
+		const key = JSON.stringify(state);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const valid = kind === "name" ? state.n >= 1 : state.n === limit;
+		if (a.accept(state.left) !== valid || b.accept(state.right) !== valid)
+			return true;
+		for (const c of ["0", "1", "a", "g", "_", "-", "A", "other"]) {
+			const allowed =
+				kind === "name" ? (state.n === 0 ? "01ag" : "01ag_-") : "01a";
+			pending.push({
+				left: a.step(state.left, c),
+				right: b.step(state.right, c),
+				n:
+					state.n >= 0 && state.n < limit && allowed.includes(c)
+						? state.n + 1
+						: -1,
+			});
+		}
+	}
+	return false;
+}
+export function identifierPattern(source: string) {
+	const kind =
+		source === "^[a-z0-9][a-z0-9_-]{0,62}$"
+			? "name"
+			: source === "^[a-f0-9]{64}$"
+				? "digest"
+				: "signature";
+	const pattern =
+		kind === "name"
+			? "^[0-9a-z](?:[\\-0-9_a-z]){0,62}$"
+			: source.replace("[a-f0-9]", "(?:[0-9a-f])");
+	strictEqual(mismatch(source, pattern, kind), false);
+	const mutant =
+		kind === "name"
+			? pattern.replace("62", "63")
+			: pattern.replace("0-9a-f", "0-9a-z");
+	strictEqual(mismatch(source, mutant, kind), true);
+	return pattern;
 }

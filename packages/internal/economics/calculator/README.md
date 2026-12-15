@@ -537,6 +537,8 @@ obligation.
 
 ### Schema correspondence
 
+The shared parser checker also follows generated validators that import the core CUE runtime. For route approvals it checks required positive ages, safe integer bounds and the fixed recovery action. Identifier, digest and signature languages are checked by product reachability including invalid prefixes and overlong inputs.
+
 The manual proof reads the source CUE definitions and the JSON schemas
 embedded in the emitted validator. It checks closed fields, required keys,
 references, array elements and lower bounds, enumerations, booleans and

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { identifierPattern } from "./language.mts";
 import { verifyModules } from "./modules.mts";
 import { verifyParser } from "./parser.mts";
 import { verifySchemas } from "./schema.mts";
@@ -37,3 +38,9 @@ export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
 `,
 );
+for (const pattern of [
+	"^[a-z0-9][a-z0-9_-]{0,62}$",
+	"^[a-f0-9]{64}$",
+	"^[a-f0-9]{128}$",
+])
+	identifierPattern(pattern);
