@@ -205,3 +205,110 @@ for (const [from, to] of [
 	["(or obs (< r latest) (distinct tag 2))", "true"],
 ] as const)
 	strictEqual(check(replay.replace(from, to)).split("\n")[3], "sat", from);
+
+const signal = read("RoutingSignals.tla").replace(/\s+/g, " ").trim();
+const signalTransitions = String.raw`---- MODULE RoutingSignals ----
+EXTENDS Naturals, FiniteSets
+CONSTANTS MaxRevision, MaxObserved
+VARIABLES phase, revision, observed, issued, settled
+vars == <<phase,revision,observed,issued,settled>>
+Revisions == 1..MaxRevision
+Init == /\ phase = "Idle" /\ revision = 0 /\ observed = 0 /\ issued = {} /\ settled = {}
+Observe(r,t,optimal) ==
+ /\ phase @pending "Pending" /\ r @newer revision /\ t @recent observed
+ /\ revision' = r /\ observed' = t
+ /\ phase' = IF optimal THEN @issued ELSE @held
+ /\ issued' = IF @authorize THEN issued \cup {r} ELSE issued
+ /\ UNCHANGED settled
+Resolve(r,success) ==
+ /\ phase @active "Pending" /\ r @same revision
+ /\ phase' = IF success THEN @applied ELSE @failed
+ /\ settled' = settled \cup {r}
+ /\ UNCHANGED <<revision,observed,issued>>
+Next == \/ \E r \in Revisions,t \in 0..MaxObserved,b \in BOOLEAN : Observe(r,t,b)
+        \/ \E r \in Revisions,b \in BOOLEAN : Resolve(r,b)
+Spec == Init /\ [][Next]_vars`.split(/\s+/);
+const transition = signal
+	.slice(0, signal.indexOf(" SingleFlight =="))
+	.split(" ");
+strictEqual(transition.length, signalTransitions.length);
+const vocabulary = new Map(
+	Object.entries({
+		"#": "distinct",
+		"=": "=",
+		">": ">",
+		">=": ">=",
+		'"Pending"': "2",
+		'"Held"': "1",
+		'"Applied"': "3",
+		optimal: "reserve",
+	}),
+);
+const bindings = new Map<string, string>();
+for (const [i, pattern] of signalTransitions.entries()) {
+	const token = transition[i];
+	ok(token);
+	if (!pattern.startsWith("@")) {
+		strictEqual(token, pattern);
+		continue;
+	}
+	const translated = vocabulary.get(token);
+	ok(translated, token);
+	bindings.set(pattern, translated);
+}
+const clauses = new Map(
+	Object.entries({
+		observe:
+			"(and (@pending phase 2) (@newer incoming revision) (@recent stamp observed))",
+		resolve: "(and (@active phase 2) (@same incoming revision))",
+		observePhase: "(ite reserve @issued @held)",
+		resolvePhase: "(ite success @applied @failed)",
+		authorize: "@authorize",
+	}),
+);
+const relation = read("JournalInterference.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const clause = clauses.get(key);
+		ok(clause, key);
+		return clause.replace(/@\w+/g, (token) => {
+			const term = bindings.get(token);
+			ok(term, token);
+			return term;
+		});
+	},
+);
+const updates = engine.slice(
+	engine.indexOf("(define-fun add"),
+	engine.indexOf("(define-fun time"),
+);
+const interference =
+	replay.slice(0, replay.indexOf("(define-fun retired")) + updates + relation;
+strictEqual(
+	check(interference),
+	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(distinct phase 2) (> incoming revision)", "true (> incoming revision)"],
+	["(>= stamp observed)))", "(> stamp observed)))"],
+	["(ite reserve 2 1) (ite success 3 1)", "1 (ite success 3 1)"],
+	["(ite reserve 2 1) (ite success 3 1)", "(ite reserve 2 1) 1"],
+	[
+		"(and observe reserve) (store issued incoming true)",
+		"observe (store issued incoming true)",
+	],
+	["(ite observe settled (store settled incoming true))", "settled"],
+	["(ite accepted (token event) ticket)", "(token event)"],
+	[
+		"(= receipt ticket)))\n(define-fun unchanged",
+		"true))\n(define-fun unchanged",
+	],
+] as const)
+	strictEqual(
+		check(interference.replace(from, to)).split("\n")[3],
+		"sat",
+		from,
+	);
+console.log(
+	"Journal command interference refines TLA+ steps or stuttering at arbitrary trace bounds",
+);
