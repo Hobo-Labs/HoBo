@@ -140,13 +140,24 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 			yield* Effect.void.pipe(
 				ExecuteProgressiveCutover.withCompensation(() =>
 					Effect.gen(function* () {
-						yield* Activity.make({
+						const flaggedAt = yield* Activity.make({
 							name: "flag-aborted-cutover",
-							execute: flagReconciliation(
-								NonEmptyReason.make("cutover-aborted"),
-							),
+							success: Schema.Int,
+							execute: routes
+								.send(
+									new FlagCutoverReconciliation({
+										aggregateId: key,
+										reason: NonEmptyReason.make("cutover-aborted"),
+									}),
+								)
+								.pipe(
+									Effect.map((receipt) => receipt.version),
+									Effect.catchTag("CutoverPreconditionRefused", () =>
+										Effect.succeed(0),
+									),
+								),
 						});
-						if (!recorded) {
+						if (!recorded || flaggedAt - 1 !== expectedVersion) {
 							return;
 						}
 						yield* Activity.make({
