@@ -166,6 +166,20 @@ if (paths[0] === "--trace") {
 			{ ...input, limit: 1, budgetMicros: "0" },
 			{ ...input, now: 1000 },
 		);
+		const denied = { ...input, budgetMicros: "0" };
+		const refused = route(denied);
+		ok(refused.rejected && refused.rejected.length > 1);
+		throws(() => verify(denied, { ...refused, rejected: [] }), {
+			name: "AssertionError",
+		});
+		throws(
+			() =>
+				verify(denied, {
+					...refused,
+					rejected: [...refused.rejected].reverse(),
+				}),
+			{ name: "AssertionError" },
+		);
 		const damaged = structuredClone(result);
 		damaged.frontier[0]?.scenarios[0]?.routes.splice(0);
 		throws(() => verify(input, damaged), { name: "AssertionError" });

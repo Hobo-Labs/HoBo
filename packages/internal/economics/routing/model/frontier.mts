@@ -21,8 +21,8 @@ rank=appendDigit(rank,BigInt(width),BigInt(digit));return digit;
 });
 if(rank!==visits++)throw new Error("nonconsecutive search");
 const read=evaluate(m.p.code,choices);
-if(!read(m.valid)){
-for(const check of m.checks)if(!read(check.term))rejected.add(check.rule);
+if($invalid){
+for(const check of m.checks)if($failed)rejected.add(check.rule);
 return undefined;
 }
 const candidate={score:read(m.scores[m.objective]),choices,values:[read(m.scores.cost),read(m.scores.latency),read(m.scores.risk),],};
@@ -229,4 +229,33 @@ for (const [original, faulty, index] of [
 	);
 console.log(
 	"Earliest frontier minimum entails both exported optimality premises",
+);
+const rejection = read("Rejection.smt2")
+	.replace(
+		"@invalid",
+		String(
+			lookup("invalid", {
+				"!read(m.valid)": "(not valid)",
+				"read(m.valid)": "valid",
+			}),
+		),
+	)
+	.replace(
+		"@failed",
+		String(
+			lookup("failed", {
+				"!read(check.term)": "(not passed)",
+				"read(check.term)": "passed",
+			}),
+		),
+	);
+deepStrictEqual(run(rejection), "unsat\nsat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(and (not valid) (not passed))", "(not passed)"],
+	["(and failed (not (reported label)))", "failed"],
+	["(store first label cursor)", "(store first probe cursor)"],
+] as const)
+	deepStrictEqual(run(rejection.replace(from, to)).split("\n")[2], "sat");
+console.log(
+	"Emitted rejection guards preserve first occurrence and ordered diagnostics",
 );

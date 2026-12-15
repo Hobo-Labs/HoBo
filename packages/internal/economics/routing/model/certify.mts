@@ -17,7 +17,7 @@ import {
 	route,
 	summarize,
 } from "../dist/index.js";
-import { interpret } from "../dist/program.js";
+import { evaluate, interpret } from "../dist/program.js";
 import { semantics } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
@@ -239,7 +239,49 @@ export function verify(input: Network, report = route(input)) {
 		"unsat",
 	);
 	const complete = count <= BigInt(n.limit);
-	lines.push(`(assert ${and(guard)})(assert (< ${rank} ${n.limit}))`);
+	lines.push(`(assert (< ${rank} ${n.limit}))`);
+	if (!report.plan) {
+		const visits = complete ? Number(count) : n.limit;
+		const first = new Map<string, bigint>();
+		const width = BigInt(model.checks.length);
+		const failures = new Map<string, string[]>();
+		for (const [i, c] of model.checks.entries()) {
+			const group = failures.get(c.rule) ?? [];
+			group.push(
+				`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`,
+			);
+			failures.set(c.rule, group);
+		}
+		for (let visit = 0; visit < visits && first.size < failures.size; visit++) {
+			let remaining = BigInt(visit);
+			const choices = model.p.widths.map(() => 0);
+			for (let i = choices.length - 1; i >= 0; i--) {
+				const radix = model.p.widths[i];
+				ok(radix);
+				choices[i] = Number(remaining % BigInt(radix));
+				remaining /= BigInt(radix);
+			}
+			strictEqual(remaining, 0n);
+			const read = evaluate(model.p.code, choices);
+			strictEqual(read(model.valid), 0n);
+			for (const [i, c] of model.checks.entries()) {
+				if (!first.has(c.rule) && read(c.term) === 0n)
+					first.set(c.rule, BigInt(visit) * width + BigInt(i));
+			}
+		}
+		deepStrictEqual(report.rejected, [...first.keys()]);
+		lines.push("(declare-const position Int)");
+		for (const [rule, terms] of failures) {
+			const failure = or(terms);
+			const cursor = first.get(rule);
+			if (cursor === undefined) check(failure, "unsat");
+			else {
+				check(and([failure, `(= position ${cursor})`]), "sat");
+				check(and([failure, `(< position ${cursor})`]), "unsat");
+			}
+		}
+	}
+	lines.push(`(assert ${and(guard)})`);
 	if (!report.plan) {
 		strictEqual(report.status, complete ? "infeasible" : "unknown");
 		ok("rejected" in report);
