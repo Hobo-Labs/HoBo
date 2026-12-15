@@ -15,6 +15,7 @@ export {
 	type ToolDecision,
 	type ToolDecisionEffect,
 } from "./auth.js";
+export { scheduleGovernanceObserver } from "./governance.js";
 export {
 	INJECTION_CORPUS,
 	INJECTION_TARGET_TOOLS,
