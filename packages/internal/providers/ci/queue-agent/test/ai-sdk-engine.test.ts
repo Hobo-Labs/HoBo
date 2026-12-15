@@ -204,30 +204,94 @@ describe("AI SDK engine", () => {
 		).rejects.toThrow("CI agent credential is not set: env:OPENAI_KEY");
 	});
 
-	it("builds a harness engine over the runner for its adapter", async () => {
-		const harness = config([
-			{ id: "cc", kind: "harness", model: "claude-code" },
-		]);
-		const asked: string[] = [];
-		const [engine] = await createConfiguredEngines(harness, {
-			credential: () => undefined,
-			harnessRunner: async (adapter) => {
-				asked.push(adapter);
-				return {
-					run: async () => ({
-						text: JSON.stringify({
-							regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+	it.each(["claude-code", "codex", "pi", "opencode", "grok-build"])(
+		"resolves the same conflict through %s",
+		async (model) => {
+			const harness = config([{ id: "cc", kind: "harness", model }]);
+			const asked: string[] = [];
+			const [engine] = await createConfiguredEngines(harness, {
+				credential: () => undefined,
+				harnessRunner: async (adapter) => {
+					asked.push(adapter);
+					return {
+						run: async () => ({
+							text: JSON.stringify({
+								regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+							}),
+							usage: { inputTokens: 7, outputTokens: 3 },
 						}),
-						usage: { inputTokens: 7, outputTokens: 3 },
-					}),
-				};
+					};
+				},
+			});
+			expect(asked).toEqual([model]);
+			expect(engine).toMatchObject({ id: "cc", model });
+			expect(await engine?.resolve(request())).toEqual({
+				regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+				usage: { inputTokens: 7, outputTokens: 3 },
+			});
+		},
+	);
+
+	it.each([
+		{
+			id: "api",
+			kind: "anthropic",
+			model: "claude-sonnet-4-5",
+			credential: "env:API_KEY",
+		},
+		{
+			id: "elsewhere",
+			kind: "openai-compatible",
+			model: "local",
+			baseUrl: "https://elsewhere.example/v1",
+		},
+	])(
+		"rejects $id before any credential read or provider load",
+		async (fallback) => {
+			const calls: string[] = [];
+			await expect(
+				createConfiguredEngines(
+					config([{ id: "cc", kind: "harness", model: "codex" }, fallback]),
+					{
+						credential: (key) => {
+							calls.push(key);
+							return "secret";
+						},
+						harnessRunner: async (adapter) => {
+							calls.push(adapter);
+							throw new Error("unreachable");
+						},
+						authorizeEngine: (engine) =>
+							engine.kind === "harness" && engine.model === "codex",
+					},
+				),
+			).rejects.toThrow("chain denied by host policy");
+			expect(calls).toEqual([]);
+		},
+	);
+
+	it("blocks revoked work and discards in-flight results after revocation", async () => {
+		let allowed = true;
+		let calls = 0;
+		const [engine] = await createConfiguredEngines(
+			config([{ id: "cc", kind: "harness", model: "codex" }]),
+			{
+				credential: () => undefined,
+				authorizeEngine: () => allowed,
+				harnessRunner: async () => ({
+					run: async () => {
+						calls++;
+						allowed = false;
+						return {
+							text: '{"regions":[]}',
+							usage: { inputTokens: 2, outputTokens: 1 },
+						};
+					},
+				}),
 			},
-		});
-		expect(asked).toEqual(["claude-code"]);
-		expect(engine).toMatchObject({ id: "cc", model: "claude-code" });
-		expect(await engine?.resolve(request())).toEqual({
-			regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
-			usage: { inputTokens: 7, outputTokens: 3 },
-		});
+		);
+		await expect(engine?.resolve(request())).rejects.toThrow("chain denied");
+		await expect(engine?.resolve(request())).rejects.toThrow("chain denied");
+		expect(calls).toBe(1);
 	});
 });

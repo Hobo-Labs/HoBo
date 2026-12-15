@@ -41,13 +41,23 @@ export function createHarnessEngine(options: {
 		id: options.id,
 		model: options.adapter,
 		async resolve(request) {
+			request.signal.throwIfAborted();
 			const reply = await options.runner.run({
 				prompt: resolutionPrompt(request),
 				signal: request.signal,
 			});
+			request.signal.throwIfAborted();
+			if (Buffer.byteLength(reply.text) > 1_048_576)
+				throw new Error("CI harness output too large");
+			const usage = z
+				.object({
+					inputTokens: z.int().nonnegative(),
+					outputTokens: z.int().nonnegative().max(request.maxOutputTokens),
+				})
+				.parse(reply.usage);
 			return {
 				regions: parseHarnessAnswer(reply.text).regions,
-				usage: reply.usage,
+				usage,
 			};
 		},
 	};
@@ -73,6 +83,7 @@ const HarnessExport = z
  */
 export async function createAiSdkHarnessRunner(
 	adapter: string,
+	instructions = `${RESOLUTION_INSTRUCTIONS}\n${HARNESS_ANSWER_FORMAT}`,
 ): Promise<HarnessRunner> {
 	const packageName = ADAPTER_PACKAGES.get(adapter);
 	if (!packageName) throw new Error(`unknown CI agent harness: ${adapter}`);
@@ -91,23 +102,26 @@ export async function createAiSdkHarnessRunner(
 		(key) => HarnessExport.safeParse(exported[key]).success,
 	);
 	if (!name) throw new Error(`${packageName} exports no harness`);
-	const agent = new HarnessAgent({
-		// SAFETY: the export was checked to carry the harness-v1 specification marker.
-		harness: exported[name] as HarnessAgentAdapter,
-		instructions: `${RESOLUTION_INSTRUCTIONS}\n${HARNESS_ANSWER_FORMAT}`,
-		activeTools: [],
-		permissionMode: "allow-reads",
-		sandbox: createJustBashSandbox(),
-	});
 	return {
 		async run({ prompt, signal }) {
+			signal.throwIfAborted();
+			const agent = new HarnessAgent({
+				// SAFETY: the export was checked to carry the harness-v1 specification marker.
+				harness: exported[name] as HarnessAgentAdapter,
+				instructions,
+				activeTools: [],
+				permissionMode: "allow-reads",
+				sandbox: createJustBashSandbox(),
+			});
 			const session = await agent.createSession({ abortSignal: signal });
 			try {
+				signal.throwIfAborted();
 				const result = await agent.generate({
 					prompt,
 					session,
 					abortSignal: signal,
 				});
+				signal.throwIfAborted();
 				return {
 					text: result.text,
 					usage: {

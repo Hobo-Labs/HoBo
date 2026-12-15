@@ -7,6 +7,7 @@ import { createGithubAppTransport } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
 import { z } from "zod";
 import {
+	type AgentEnginePorts,
 	createConfiguredEngines,
 	environmentCredentials,
 } from "./ai-sdk-engine.js";
@@ -48,7 +49,7 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
  */
 export async function startAgentDaemonFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
-	ports: {
+	ports: AgentEnginePorts & {
 		github?: AgentGithubApp;
 		fetch?: typeof fetch;
 		remoteUrl?: (repository: string) => string;
@@ -76,7 +77,11 @@ export async function startAgentDaemonFromEnvironment(
 	if (!Number.isInteger(seconds) || seconds < 10 || seconds > 86_400)
 		throw new Error("invalid agent interval");
 	const credential = environmentCredentials(env);
-	const engines = await createConfiguredEngines(config, { credential });
+	const engines = await createConfiguredEngines(config, {
+		...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
+		...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
+		credential,
+	});
 	const structured = await configuredStructuredMerger(config);
 	const signingReference = agentPolicies(config).commit.signingKey;
 	const signingText = signingReference
