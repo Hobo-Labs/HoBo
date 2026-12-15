@@ -10,11 +10,18 @@
 (declare-const badStep Bool)
 (declare-const refund Bool)
 (declare-const amount Real)
-(declare-const funding Int)
+@workExit
+(declare-const invalidBundle Bool)
+(declare-const receipt Bool)
+(assert (or invalidBundle (distinct workExit 3)))
+(define-fun funding () Int (ite invalidBundle 3
+ (ite (and running stop) 2 (ite @noReceipt 1 0))))
+(define-fun replayFunding () Int (ite invalidBundle 3
+ (ite (or (= replayOutcome 1) (= replayOutcome 2)) 2 (ite receipt 0 1))))
 (declare-const finalError Bool)
 (assert (and (>= index 0) (<= (- 1) stopped) (< stopped index)
  (>= length 0) (<= 1 sizeAfter (+ length 1))
- (<= 0 prior 3) (<= 0 funding 3)))
+ (<= 0 prior 3)))
 (define-fun funded () Bool (= funding 0))
 (define-fun line () Int (ite (distinct prior 0) prior
  (ite @unpriced 1 (ite invalidRate 2 (ite badStep 3 0)))))
@@ -28,8 +35,8 @@
 (define-fun replay () Int (ite (< sizeAfter (+ length 1)) 1
  (ite (or (= prior 2) (and checkRate invalidRate)) 2
  (ite (or (= prior 3) (and checkRate (not invalidRate) badStep)) 3
- (ite (and checkWallet (= funding 3)) 4
- (ite (and checkWallet (= funding 0) finalError) 5 0))))))
+ (ite (and checkWallet (= replayFunding 3)) 4
+ (ite (and checkWallet (= replayFunding 0) finalError) 5 0))))))
 (define-fun first () Int (ite (>= stopped 0) stopped (ite (> outcome 0) index (- 1))))
 (define-fun prefix () Int (ite (= stopped (- 1)) (ite (= replay 0) (+ index 1) index) stopped))
 (declare-const usageCount Int)
@@ -55,6 +62,10 @@
 (check-sat)
 (push)
 (assert (not (and (= outcome replay)
+ (= funding replayFunding)
+ (= funded (and (not invalidBundle) (= replayOutcome 0) receipt))
+ (= incomplete (and complete checkWallet (not invalidBundle) (or (= replayOutcome 1) (= replayOutcome 2))))
+ (= short (and complete checkWallet (not invalidBundle) (= replayOutcome 0) (not receipt)))
  (= preflight (ite (< usageKeys usageCount) 1 (ite (< offerKeys offerCount) 2 (ite (> currenciesAfter 1) 3 0))))
  (= returned complete)
  (= estimated usable)
@@ -80,3 +91,7 @@
 (push)(assert laterFailed)(check-sat)(pop)
 (push)(assert badUsage)(check-sat)(pop)
 (push)(assert badOffers)(check-sat)(pop)
+(push)(assert (and estimated receipt (= work 100000) (= pending 0)))(check-sat)(pop)
+(push)(assert (and incomplete receipt (= replayOutcome 1)))(check-sat)(pop)
+(push)(assert (and incomplete receipt (= replayOutcome 2) (= afterRows 0)))(check-sat)(pop)
+(push)(assert (and (= outcome 4) receipt invalidBundle))(check-sat)(pop)
