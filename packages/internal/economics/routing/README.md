@@ -366,3 +366,5 @@ Pareto combines the compiled dominance and objective comparisons with the insert
 EventFold.smt2 checks the empty accumulator, arbitrary prefix extension and normalized result against emitted routing terms. It holds reservation prices fixed across events and tracks expected spend, worst delay, failed probability and constraint failures independently. Witnesses include a zero-weight event over budget and a one-point availability miss.
 
 IndependentFolds.smt2 extends usage, movement, eligibility and recovery, shared rental or final latency one entry at a time. The empty relation and preservation proof cover unequal collection lengths and arbitrary interleavings of the summaries with final loads and reservations. Ten emitted term mutations must break agreement.
+
+Instructions and evaluated registers use matching bigint positions. Tape.smt2 proves termination, address uniqueness, and the read after append law by descent through base 256 digits. Separate child and value arrays permit a terminal slot and a longer path to share a digit. The verifier binds the emitted traversal, append and iteration to the register induction and checks mutations.

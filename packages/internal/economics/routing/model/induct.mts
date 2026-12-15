@@ -1,3 +1,4 @@
+import "./tape.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
@@ -11,10 +12,11 @@ const builders = ops
 	.join("\n");
 const grammar =
 	parse(`import { equal, peak, plus, times, within } from "./kernel.js";
+import { Tape } from "./tape.js";
 const kernel={plus,times,peak,within,equal};
 export class Program {
- code=[];widths=[];
- put(i){return this.code.push(i)-1;}
+ code=new Tape();widths=[];
+ put(i){return this.code.push(i);}
  literal(x){return this.put({op:"literal",value:BigInt(x)});}
  input(width){return this.put({op:"input",width,slot:this.widths.push(width)-1});}
  ${builders}
@@ -23,9 +25,9 @@ export class Program {
  not(x){return this.$not(x,this.literal($false));}
 }
 export function interpret(code,algebra){
-const registers=[];
+const registers=new Tape();
 function read(index){
-const value=registers[index];
+const value=registers.get(index);
 if(value===undefined)throw new RangeError($readError);
 return value;
 }

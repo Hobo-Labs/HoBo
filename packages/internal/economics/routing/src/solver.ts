@@ -10,7 +10,7 @@ import { appendDigit, dominates, outcome } from "./search.js";
 type Model = ReturnType<typeof compile>;
 export function project(model: Model, choices: number[]) {
 	const read = evaluate(model.p.code, choices);
-	const scaled = (key: number) =>
+	const scaled = (key: bigint) =>
 		formatDecimal({ coefficient: read(key), scale: 4 })
 			.replace(/0+$/, "")
 			.replace(/\.$/, "");
@@ -26,7 +26,7 @@ export function project(model: Model, choices: number[]) {
 			event: s.id,
 			served: read(s.served) === 1n,
 			latencyMs: scaled(s.delay),
-			cashMicros: String(read(model.costs[i] ?? -1)),
+			cashMicros: String(read(model.costs[i] ?? -1n)),
 			routes: s.allocations
 				.filter((a) => read(a.selected) === 1n)
 				.map((a) => ({

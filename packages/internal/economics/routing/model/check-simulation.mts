@@ -129,7 +129,7 @@ export function project(model, choices) {
             event: s.id,
             served: $served,
             latencyMs: scaled(s.delay),
-            cashMicros: String(read(model.costs[i] ?? -1)),
+            cashMicros: String(read(model.costs[i] ?? -1n)),
             routes: s.allocations
                 .filter((a) => $selected)
                 .map((a) => ({

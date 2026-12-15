@@ -73,18 +73,18 @@ export function compile(input: Network) {
 		get = parseResourceIndex(n);
 	const p = new Program(),
 		lit = (x: number | boolean | string) => p.literal(x);
-	const checks: { rule: string; term: number }[] = [];
-	const requireRule = (rule: string, term: number) =>
+	const checks: { rule: string; term: bigint }[] = [];
+	const requireRule = (rule: string, term: bigint) =>
 		checks.push({ rule, term });
 	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
-	const base = new Map<string, number>();
+	const base = new Map<string, bigint>();
 	const stale = n.resources
 		.filter((r) => r.observedAt > n.now || n.now - r.observedAt > n.maxAge)
 		.map((r) => r.id);
 	const scenarios = n.events.map((event, index) => {
 		const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
 		const served = event.required ? lit(1) : p.input(2);
-		const moves: number[] = [];
+		const moves: bigint[] = [];
 		const allocations = n.demands.flatMap((d) => {
 			const pick = p.input(d.paths.length);
 			if (!index) base.set(d.id, pick);
