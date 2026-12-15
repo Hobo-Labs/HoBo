@@ -587,7 +587,7 @@ export async function resolveBindlePlacement(options: {
 			message,
 			remediation: [
 				...missingRuntimes.map((r) => `Install: hobo add runtime-${r}`),
-				"Then equip toolchains: hobo yard ensure",
+				"Run `hobo up` again to prepare the runtime.",
 				`Installed runtimes: ${installedHostKinds(hoboHome).join(", ") || "(none)"}`,
 			],
 		};
@@ -753,7 +753,7 @@ export async function resolveBindlePlacement(options: {
 			message: `broker rejected placement: ${reasons}`,
 			remediation: [
 				"Request a compatible Yard shape or register a ready Yard instance.",
-				"Run `hobo yard ensure` so local component hosts are available.",
+				"Run `hobo doctor` to check local component hosts.",
 				"Provider selection belongs on a Yard, not the Bindle.",
 			],
 		};
@@ -768,7 +768,7 @@ export async function resolveBindlePlacement(options: {
 			? "wasm"
 			: (nativeHost ?? "cloud-native");
 
-	openBareMetalYard({ hoboHome });
+	openBareMetalYard({ hoboHome }).close();
 
 	const resolution: BrokerResolution = {
 		outcome: "resolved",

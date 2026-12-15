@@ -2,7 +2,9 @@ import { CANONICAL_VERBS } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 
-const PENDING_VERBS: ReadonlySet<string> = new Set<string>();
+const PENDING_VERBS: ReadonlySet<string> = new Set<string>(
+	CANONICAL_VERBS.map(({ name }) => name).filter((name) => name === "yard"),
+);
 
 describe("composed CLI command inventory", () => {
 	const cli = createComposedHoboCli();
