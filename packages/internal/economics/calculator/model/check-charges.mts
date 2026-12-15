@@ -50,6 +50,8 @@ const registered = new Set([
 	"ShortcutAdmission",
 	"ShortcutChoice",
 	"OptionalChoice",
+	"DecisionCache",
+	"DecisionCountdown",
 	"CommercialWinner",
 	"VisitCertificate",
 	"PendingForest",

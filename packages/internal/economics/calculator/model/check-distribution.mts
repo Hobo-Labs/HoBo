@@ -1789,18 +1789,29 @@ if(index===undefined){
  decisions.set(key,index);
 }
 if(index===-1)continue;
-if(!options.includes(index))return;`);
+if(!options.includes(index))return;
+const rule=group.rules[index];
+ok(rule);
+let quantity=1;
+if(rule.repeat!==undefined){
+ const slot=\`\${key}/quantity\`;
+ quantity=decisions.get(slot)??$decoded;
+ decisions.set(slot,quantity);
+}
+for(let i=0;i<quantity;i++)
+ if(!book.eligible(rule)||!book.execute(rule))return;`);
 const firstOption = groupStatements.indexOf(choice);
 ok(firstOption >= 2);
 const optionCode = [
 	...groupStatements.slice(firstOption - 2, firstOption),
-	...groupStatements.slice(firstOption + 1, firstOption + 5),
+	...groupStatements.slice(firstOption + 1),
 ];
 strictEqual(optionCode.length, optionalPattern.statements.length);
+const cacheTerms = new Map<string, ts.Node>();
 for (const [i, item] of optionalPattern.statements.entries()) {
 	const step = optionCode[i];
 	ok(step);
-	bind(item, step, new Map());
+	bind(item, step, cacheTerms);
 }
 const optionalProof = read("OptionalChoice.smt2");
 strictEqual(check(optionalProof), "unsat\nsat\nsat\nsat\nsat");
@@ -1819,4 +1830,70 @@ for (const [from, to] of [
 	);
 console.log(
 	"Optional choices cover every eligible array index and the skip branch without extending the array",
+);
+
+const decodedCount = cacheTerms.get("$decoded");
+ok(decodedCount);
+atoms.set("select(rule.repeat)", "quantityDigit");
+const decisionCache = read("DecisionCache.smt2")
+	.replace("@translated", riskTerm("repeat").replace("digit", "runtimeDigit"))
+	.replace("@decoded", emit(decodedCount));
+strictEqual(check(decisionCache), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(+ quantityDigit 1)", "quantityDigit"],
+	["(ite known (select raw slot) quantityDigit)", "quantityDigit"],
+	[
+		"(ite known (select counts slot) (+ quantityDigit 1))",
+		"(+ quantityDigit 1)",
+	],
+	["(store picks slot chosen)", "(store picks probe chosen)"],
+	["(store raw slot runtimeDigit)", "raw"],
+	["(store counts slot replayCount)", "counts"],
+	["(= (select raw slot) (- 1))", "(<= (select raw slot) 0)"],
+	["(ite known prior", "(ite false prior"],
+	["(and optional (= digit 0))", "optional"],
+] as const)
+	strictEqual(
+		check(decisionCache.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Shared policy decisions and repeat counts agree across first visits, skips and later ineligible observations",
+);
+
+const allLoop = parse(`if(group.mode==="all"){
+ for(const rule of group.rules){
+ for(let left=rule.repeat??1;$loop;left--){
+ if($break)break;
+ if($stop)return;
+ }
+ }
+ continue;
+}`).statements[0];
+const allGroup = groupStatements[0];
+ok(allGroup && allLoop);
+strictEqual(firstOption, 4);
+const allTerms = new Map<string, ts.Node>();
+bind(allLoop, allGroup, allTerms);
+atoms.set("left", "left");
+const allReplay =
+	decision.slice(0, decision.indexOf("(check-sat)")) +
+	read("DecisionCountdown.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const node = allTerms.get(`$${key}`);
+		ok(node, key);
+		return emit(node);
+	});
+strictEqual(check(allReplay), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(> left 0)", "(> left 1)"],
+	["(not (not eligible))", "(not eligible)"],
+	["(ite (not posted) (- 1) 1)", "(ite posted (- 1) 1)"],
+	["(and probeAgain readFailure)", "readFailure"],
+	["(ite postFailure 2", "(ite false 2"],
+	["(= (- left 1)", "(= left"],
+] as const)
+	strictEqual(check(allReplay.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Mandatory group replay preserves every eligibility read, posting and early exit in countdown order",
 );
