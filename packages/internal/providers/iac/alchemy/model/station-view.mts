@@ -92,6 +92,7 @@ function fields(obj: ts.Expression) {
 }
 function stateFields(phase: string, view: boolean) {
 	const expected = new Map<string, string>();
+	if (view) expected.set("sourceVersion", "Schema.Int");
 	if (phase === "Unregistered") return expected;
 	const migrating = phase === "TtlLowering" || phase === "Ramping";
 	const reconciling = phase === "ReconciliationRequired";
@@ -135,7 +136,12 @@ function reducers(file: string) {
 	let checkedUnion = false;
 	const initial = isView ? "INITIAL_VIEW_STATE" : "INITIAL_TRAFFIC_ROUTE_STATE";
 	const required = new Map([
-		[initial, '{_tag:"Unregistered",}'],
+		[
+			initial,
+			isView
+				? '{_tag:"Unregistered",sourceVersion:0,}'
+				: '{_tag:"Unregistered",}',
+		],
 		[isView ? "ZERO_SWAPS" : "ZERO_COUNT", "decodeNonNegativeCount(0)"],
 		[
 			"ZERO_WEIGHT",
@@ -217,16 +223,21 @@ function reducers(file: string) {
 	ok(table);
 	return table;
 }
-function transition(fn: ts.Expression) {
+function transition(fn: ts.Expression, projected = false) {
 	ok(ts.isArrowFunction(fn));
 	deepStrictEqual(
 		fn.parameters.map((x) => x.getText()),
-		["state", "event"],
+		projected ? ["state", "event", "{ envelope }"] : ["state", "event"],
 	);
 	let guard = "false";
 	let value = fn.body;
 	if (ts.isBlock(value)) {
 		const statements = [...value.statements];
+		if (projected)
+			strictEqual(
+				statements.shift()?.getText(),
+				"requireNextSequence(state.sourceVersion, envelope.seq);",
+			);
 		const first = statements[0];
 		ok(first && ts.isIfStatement(first) && !first.elseStatement);
 		guard = emit(first.expression);
@@ -374,7 +385,7 @@ for (const [name, fn] of view) {
 	const source = aggregate.get(name);
 	ok(source);
 	const a = transition(source),
-		v = transition(fn);
+		v = transition(fn, true);
 	for (const [record, isView] of [
 		[a.values, false],
 		[v.values, true],
@@ -388,6 +399,8 @@ for (const [name, fn] of view) {
 			});
 		}
 	}
+	strictEqual(v.values.get("sourceVersion")?.getText(), "envelope.seq");
+	v.values.delete("sourceVersion");
 	const rule = replays.get(name);
 	ok(rule, name);
 	const [enabled, destination, updates] = rule;
