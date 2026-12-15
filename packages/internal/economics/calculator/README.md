@@ -70,6 +70,8 @@ CommercialFrontier.smt2 uses the emitted dominance comparisons to track an arbit
 
 ReplayCarry.smt2 proves by induction on branch chains that the independent replay climbs exactly the exhausted suffix, stops at the compiled search depth and consumes one pending sibling. Fully exhausted and uneven prefixes are reachable.
 
+RoundingPhase.smt2 connects the replay classifier to the compiled rounding guards and observation window. Each sampled source reaches its meter in the arrival frame. A bad meter without samples leaves valuation errors in search. The proof checks arbitrary set insertions, first failure priority and expired samples.
+
 ## Commercial references
 
 | Published terms | Representation |

@@ -1584,3 +1584,49 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+
+const classifier = parse(read("visits.mts")).statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "searchError",
+);
+ok(classifier && ts.isFunctionDeclaration(classifier));
+const firstGuard = classifier.body?.statements[0];
+const skeleton =
+	parse(`if(error.message==="invalid rounding multiple" || error.message==="rounding requires a multiple"){
+const badSources=new Set((r.measurements??[]).filter((m)=>$missing?$mode:$zero,).map((m)=>m.source),);
+if(r.scenarios.some((s)=>s.frames.some((f)=>f.samples?.some((sample)=>badSources.has(sample.name)),),))return false;
+}`).statements[0];
+ok(skeleton && firstGuard);
+const phaseHoles = new Map<string, ts.Node>();
+bind(skeleton, firstGuard, phaseHoles);
+for (const [key, value] of Object.entries({
+	"m.multiple": "multiple",
+	"m.rounding": "mode",
+	"amount(m.multiple).coefficient": "step",
+}))
+	atoms.set(key, value);
+const phase = quantization.slice(
+	quantization.indexOf("(declare-const raw"),
+	quantization.indexOf("(check-sat)"),
+);
+ok(phase.includes("define-fun actual"));
+const routing = read("RoundingPhase.smt2")
+	.replace("(declare-const probe", phase + "(declare-const probe")
+	.replace("@recent", emit(test))
+	.replace(/@(\w+)/g, (_, key: string) => {
+		const node = phaseHoles.get(`$${key}`);
+		ok(node, key);
+		return emit(node);
+	});
+strictEqual(check(routing), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= step 0)", "(= step 1)"],
+	["(distinct mode false)", "false"],
+	["(store flagged source true)", "flagged"],
+	["(or seen appended)", "appended"],
+	["(and appended current)", "false"],
+	["(or classified otherSources)", "classified"],
+] as const)
+	strictEqual(check(routing.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Meter and valuation rounding errors select the correct replay phase across arbitrary source and frame prefixes",
+);
