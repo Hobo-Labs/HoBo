@@ -9,9 +9,11 @@ import {
 	adjustedInvoice,
 	all,
 	arithmetic,
+	exactPrice,
 	invoiceBand,
 	packageInvoice,
 	recordMatches,
+	scaledPrice,
 	sum,
 } from "./terms.mts";
 import { stageCount, stageFee, stageReward } from "./verify-comparison.mts";
@@ -1755,3 +1757,97 @@ for (const [from, to] of [
 console.log(
 	"Receipt funding, reserve retention and remaining balances agree for arbitrary settlement keys",
 );
+const failureSource = parse(
+	ts.transpileModule(read("comparison-failure.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const failureVerifier = failureSource.statements.find(
+	(n) =>
+		ts.isFunctionDeclaration(n) && n.name?.text === "verifyComparisonFailure",
+);
+ok(
+	failureVerifier &&
+		ts.isFunctionDeclaration(failureVerifier) &&
+		failureVerifier.body,
+);
+const replayGuard = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "guard",
+);
+ok(replayGuard);
+bind(
+	parse(`function guard(reason,bad,condition){
+if(!bad&&seen.has(condition))return;
+seen.add(condition);
+p.check(reason,condition,bad?"sat":"unsat");
+if(bad){strictEqual(reason,error.message);throw stop;}
+}`),
+	parse(replayGuard.getText()),
+	new Map(),
+);
+const rateReplaySource = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "rateChecks",
+);
+ok(rateReplaySource);
+bind(
+	parse(`function rateChecks(rate){
+const first=rate.bands[0],per=amount(rate.per);
+guard("expected positive rate basis and first band at zero",per.coefficient===0n||amount(first.from).coefficient!==0n,\`(or (= \${decimal(rate.per)} 0) (distinct \${decimal(first.from)} 0))\`);
+if(rate.mode==="package"){
+guard("package requires a single price",rate.bands.length!==1||amount(first.flat).coefficient!==0n,\`(or (distinct \${rate.bands.length} 1) (distinct \${decimal(first.flat)} 0))\`);
+return;
+}
+for(const [i,band] of rate.bands.entries()){
+const next=rate.bands[i+1];
+if(next) guard("bands must be strictly increasing",compareDecimal(amount(next.from),amount(band.from))<=0,\`(<= \${decimal(next.from)} \${decimal(band.from)})\`);
+const price=amount(band.price);
+const scaled=price.coefficient*${base}n**BigInt(${precision}+per.scale-price.scale);
+guard("unit price needs an exact decimal representation",scaled%per.coefficient!==0n,\`(not \${exactPrice(scaledPrice(decimal(band.price),decimal(rate.per)))})\`);
+}
+}`),
+	parse(rateReplaySource.getText()),
+	new Map(),
+);
+strictEqual(
+	scaledPrice("price", "basis"),
+	`(/ (* price ${10n ** BigInt(precision)}.0) basis)`,
+);
+const rateReplay = read("RateReplay.smt2")
+	.replace("@inexact", `(not ${exactPrice("(+ quotient fraction)")})`)
+	.replace(/@(\w+)/g, (_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	});
+strictEqual(verifyFold(rateReplay), `sat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(distinct first 0)", "false"],
+	["(distinct count 1)", "false"],
+	["(<= following here)", "(< following here)"],
+	["(and hasNext (<= following here))", "(<= following here)"],
+	["(ite disorder 3 (ite inexact 4 0))", "(ite inexact 4 (ite disorder 3 0))"],
+	["(ite (= prior 0) current prior)", "current"],
+	["current 0)) priorAt index", "current 0)) index index"],
+	["(is_int (+ quotient fraction))", "true"],
+] as const)
+	strictEqual(
+		verifyFold(rateReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled rate errors and rejection replay agree on the earliest failing band and reason",
+);
+const scaleBridge = read("RateScaleBridge.smt2")
+	.replace("@quotient", scaledPrice("price", "basis"))
+	.replace("@power", `${BigInt(base) ** BigInt(precision)}.0`);
+strictEqual(verifyFold(scaleBridge), "sat\nunsat");
+for (const [a, b] of [
+	["(* coefficient padding)", "coefficient"],
+	["(* padding priceScale)", "padding"],
+	["(* basis basisScale)", "basis"],
+] as const)
+	strictEqual(verifyFold(scaleBridge.replace(a, b)), "sat\nsat", a);
