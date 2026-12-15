@@ -9,7 +9,11 @@ import {
 import { validBudget } from "./budget.js";
 import { edgeFetch } from "./edge/transport.js";
 import { providers } from "./gateway/catalog.js";
-import { pickInstalled, runGateway } from "./gateway/index.js";
+import {
+	type FederatedModels,
+	pickInstalled,
+	runGateway,
+} from "./gateway/index.js";
 import { parsePolicy } from "./gateway/policy.js";
 import { runSandbox } from "./sandbox/index.js";
 import type { Relay } from "./types.js";
@@ -35,6 +39,7 @@ export async function runWorkload(
 	kind: Relay,
 	body: JsonObject,
 	send: typeof fetch = fetch,
+	federated: FederatedModels = {},
 ) {
 	const cents = body.cents;
 	if (kind === "gateway") {
@@ -52,6 +57,8 @@ export async function runWorkload(
 				cents: Number(cents),
 			},
 			send,
+			{},
+			federated,
 		);
 	}
 	if (!isJsonNumber(cents) || !validBudget(cents))
