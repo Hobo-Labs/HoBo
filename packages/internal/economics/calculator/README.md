@@ -412,3 +412,40 @@ The field check resolves TypeScript property symbols in the independent
 model against the generated schema. It fails when a new field has no
 reference there. This detects missing bindings. Semantic guarantees come
 from the solver obligations and depend on the interpretation of those fields.
+
+## Equal-service placement terms
+
+`PlacementComparison` describes one workload and region at the start of a UTC
+epoch day. Each `PlacementTerms` record carries the source, observation day,
+exclusive validity day, payer and account. Quote each service at the requested
+CPU and memory shape. Supply the rate charged for a retained service in the
+pause option. Express daily and per-unit rates as nonnegative decimals of
+the currency, using explicit zeroes for included service. An omitted rate for
+nonzero usage means the comparison is incomplete. Use the remaining
+same-currency grant balance at the start of the window with an exclusive
+expiration day. A grant pays recurring charges only. Supply transfer and
+overlap fees separately. Protobuf and CUE generate these paired contract views.
+
+Call `comparePlacementCosts` with one incumbent and any number of moves or
+pause options. Supply the rates applicable to the requested service level
+and any privacy or durability features required by the workload. The function
+rejects ineligible tiers before pricing, reports omitted charges, and ranks
+only serving options when every eligible serving option and the incumbent
+can be priced. Pausing excludes network and build activity. It retains disk,
+backups and the quoted pause rate. It provides no live service.
+
+These are estimates assuming constant usage and rates from the dated quote.
+The totals include day-one moving costs and round once, half up, at the
+specified minor unit. Break-even is the first day the move costs no more
+than staying through the rest of the 90-day window. A separate 90-day
+projection doubles migration traffic. No feed, exchange rate, application
+model fee or provider commitment is inferred.
+
+The public entry point and refusal cases run in `test/placement-costs.test.ts`.
+An independent day-by-day ledger checks 96 combinations of transfer
+fees, grant dates, balances and service rates.
+Run `node model/check-placement-costs.mts` with Z3 to check credit conservation,
+transfer sensitivity before rounding and the sustained break-even recurrence.
+Three negative controls catch inverted credit selection, omitted transfer and
+a tie-handling error. This arithmetic model assumes validated rates and does
+not prove a provider quote or the decimal implementation.

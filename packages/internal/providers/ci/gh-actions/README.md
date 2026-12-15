@@ -2337,3 +2337,65 @@ GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
 ## Store contracts
 
 The durable and relay cache suites run the same worker lifecycle, cursor and account isolation cases from `test/worker-store-contract.ts`. Journal heads, cache generations and configuration writes stay with their respective stores.
+
+## Build a reviewed repository head
+
+Provide an idempotent durable `enqueueReviewedWorkflow` when constructing
+the hosted relay. Existing installations already subscribe to workflow runs.
+A reviewed branch needs a successful workflow on push. The normal signature,
+installation and repository checks run before inbox admission. On inbox drain
+the callback receives only immutable identifiers from a successful first
+attempt triggered by a push or explicit dispatch. A queue failure leaves the
+delivery retryable. Use the delivery ID for idempotency and keep long-running
+builds out of the relay's delivery timeout.
+
+In the queue worker call `buildReviewedWorkflow` with the GitHub App transport,
+enrolled CI build authority, the independently reviewed target and that
+delivery. Pin the workflow path and the last reviewed ancestor in `baseCommit`.
+The worker checks the authoritative run, actor, branch tip and changed paths
+including both sides of a rename. Diverged history, an unavailable tip or the
+GitHub comparison file limit stops automatic builds. Select a new reviewed
+ancestor or use a separately authorized workflow dispatch after review.
+The resolver still has to measure the pinned checkout, settings and lockfile.
+Only a verified result may supply artifact bytes and digests to delivery.
+
+The existing GitHub HTTP and CI protobuf controls remain authoritative.
+`test/reviewed-workflow.test.ts` exercises signed and rejected requests, inbox
+drain, path filtering, head changes, a local build and replay through SQLite.
+The transport is synthetic. No live App, token or paid runner is required.
+
+### Run the durable reviewed workflow worker
+
+On Node use `createReviewedWorkflowQueue` from
+`@hobo/ci-gh-actions/reviewed-queue`. Open it on a private persistent
+directory outside every checkout, mount and build workspace. It opens
+`reviewed-workflows.sqlite` as a separate partition. Keep it distinct from
+the relay journal. Pass its `enqueueReviewedWorkflow` to the relay host,
+including through the optional ports of `startRelayFromEnvironment`.
+The queue accepts trusted relay callbacks only. Never expose it as HTTP.
+
+Poll `await worker.processNext(github, review)` in the build worker. The
+review callback receives the authenticated workflow identifiers and returns
+`{ authority, target }` from the owner's enrollment and measured checkout, or
+`undefined` to refuse a delivery. Use the same durable CI lease store across
+workers. Back off on idle, retry and quarantine. The SQLite inbox retries
+exceptions with exponential delay and quarantines after eight attempts.
+Stop polling and let active work finish before calling `worker.close()`.
+
+Treat the CI tenant journal as the durable delivery source. Consume
+`ci.ControlRecordUpdated` entries for `build-result:` records using
+`eventsSince` and a persisted cursor. Match the recorded execution to the
+completed lease and verify every artifact digest before promotion. Recheck
+the current approved SHA at promotion. Deduplicate by account and receipt
+key. A queue lease expires after five minutes and a worker can exit between
+build completion and acknowledgment. Neither a duplicate queue result nor
+a stale token authorizes promotion. A lost worker with an unresolved build
+claim requires reconciliation before a separately reviewed manual dispatch.
+
+To check crash and takeover safety, run TLC from the proofs directory with
+`tlc2.TLC -workers 1 -config ReviewedQueue.cfg ReviewedQueue.tla` on the
+TLA+ tool classpath. One signed delivery can be leased three times, and an
+earlier worker can proceed after a later claim. The model checks a single
+durable dispatch, acknowledgment by the current token only, and completion
+before issuing a receipt. It assumes a stable CI claim, transaction isolation
+and unique tokens. It does not establish liveness or actual provider behavior.
