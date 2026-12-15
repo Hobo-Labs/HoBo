@@ -12,6 +12,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./network": {
+			"types": "./dist/network.d.ts",
+			"default": "./dist/network.js"
 		}
 	},
 	"publishConfig": {
@@ -20,7 +24,8 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet-core": "workspace:*"
+		"@hobo/fleet-core": "workspace:*",
+		"@hobo/economics-routing": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/data-kv": "workspace:*",
