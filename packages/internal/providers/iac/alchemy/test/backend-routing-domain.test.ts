@@ -22,6 +22,7 @@ import {
 	FleetAssignmentInitialized,
 	type FleetAssignmentState,
 	FleetAssignmentView,
+	FleetCommandStale,
 	FleetFailoverPromoted,
 	FleetId,
 	type FleetRouteDecision,
@@ -167,6 +168,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new CompleteSealedSwitch({
+						expectedVersion: decodeEpochNumber(1),
 						aggregateId: fleet.id,
 						completedAtMs: EPOCH(2_000),
 					}),
@@ -174,6 +176,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				Story.rejected(new NoSwitchInFlight({ fleetId })),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(1),
 						aggregateId: fleet.id,
 						target: BLOB,
 						cause: "preference",
@@ -185,6 +188,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				Story.rejected(new SwitchTargetMatchesActive({ member: BLOB })),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(1),
 						aggregateId: fleet.id,
 						target: UPSTASH,
 						cause: "preference",
@@ -201,6 +205,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(1),
 						aggregateId: fleet.id,
 						target: UPSTASH,
 						cause: "exhaustion",
@@ -221,6 +226,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(2),
 						aggregateId: fleet.id,
 						target: TURSO,
 						cause: "exhaustion",
@@ -233,7 +239,11 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 					new FleetSwitchAlreadyInFlight({ active: BLOB, target: UPSTASH }),
 				),
 				Story.when(
-					new AbortSealedSwitch({ aggregateId: fleet.id, reason: abortReason }),
+					new AbortSealedSwitch({
+						expectedVersion: decodeEpochNumber(2),
+						aggregateId: fleet.id,
+						reason: abortReason,
+					}),
 				),
 				Story.then(
 					fleet,
@@ -245,6 +255,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(3),
 						aggregateId: fleet.id,
 						target: UPSTASH,
 						cause: "budget-cap",
@@ -261,6 +272,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(3),
 						aggregateId: fleet.id,
 						target: UPSTASH,
 						cause: "budget-cap",
@@ -280,7 +292,11 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 					}),
 				),
 				Story.when(
-					new AbortSealedSwitch({ aggregateId: fleet.id, reason: abortReason }),
+					new AbortSealedSwitch({
+						expectedVersion: decodeEpochNumber(4),
+						aggregateId: fleet.id,
+						reason: abortReason,
+					}),
 				),
 				Story.then(
 					fleet,
@@ -292,6 +308,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new ProposeBudgetSwitch({
+						expectedVersion: decodeEpochNumber(5),
 						aggregateId: fleet.id,
 						target: UPSTASH,
 						cause: "preference",
@@ -311,7 +328,24 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 					}),
 				),
 				Story.when(
+					new AbortSealedSwitch({
+						aggregateId: fleet.id,
+						expectedVersion: decodeEpochNumber(4),
+						reason: abortReason,
+					}),
+				),
+				Story.rejected(new FleetCommandStale({ fleetId })),
+				Story.when(
 					new CompleteSealedSwitch({
+						aggregateId: fleet.id,
+						expectedVersion: decodeEpochNumber(6),
+						completedAtMs: EPOCH(3_999_999),
+					}),
+				),
+				Story.rejected(new FleetCommandStale({ fleetId })),
+				Story.when(
+					new CompleteSealedSwitch({
+						expectedVersion: decodeEpochNumber(6),
 						aggregateId: fleet.id,
 						completedAtMs: EPOCH(4_005_000),
 					}),
@@ -327,6 +361,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new PromoteFailoverStandby({
+						expectedVersion: decodeEpochNumber(7),
 						aggregateId: fleet.id,
 						target: TURSO,
 						failingForMs: MS(10_000),
@@ -343,6 +378,7 @@ describe("@hobo/iac-alchemy/domain/backend-routing BackendRouting (static invari
 				),
 				Story.when(
 					new PromoteFailoverStandby({
+						expectedVersion: decodeEpochNumber(7),
 						aggregateId: fleet.id,
 						target: TURSO,
 						failingForMs: MS(120_000),

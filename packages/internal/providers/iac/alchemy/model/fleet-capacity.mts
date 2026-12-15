@@ -38,7 +38,8 @@ const contract = parse(`const handlers={
                     target: state.target,
                 });
             }
-            if (!rosterIncludes(state.members, cmd.target)) {
+            if (version !== cmd.expectedVersion || cmd.nowMs < state.decidedAtMs) { return new FleetCommandStale({fleetId:id}); }
+if (!rosterIncludes(state.members, cmd.target)) {
                 return new FleetMemberNotInRoster({ member: cmd.target });
             }
             if (cmd.target === state.active) {
@@ -80,11 +81,12 @@ if ($early) {
                 }),
             ];
         },
-        CompleteSealedSwitch: (state, cmd, { id }) => {
+        CompleteSealedSwitch: (state, cmd, { id, version }) => {
             if (state._tag !== "SwitchSealed") {
                 return new NoSwitchInFlight({ fleetId: id });
             }
-            return [
+            if (version !== cmd.expectedVersion || cmd.completedAtMs < state.sealedAtMs) { return new FleetCommandStale({fleetId:id}); }
+return [
                 new FleetSwitchCompleted({
                     previousActive: state.active,
                     active: state.target,
@@ -93,11 +95,12 @@ if ($early) {
                 }),
             ];
         },
-        AbortSealedSwitch: (state, cmd, { id }) => {
+        AbortSealedSwitch: (state, cmd, { id, version }) => {
             if (state._tag !== "SwitchSealed") {
                 return new NoSwitchInFlight({ fleetId: id });
             }
-            return [
+            if (version !== cmd.expectedVersion) { return new FleetCommandStale({fleetId:id}); }
+return [
                 new FleetSwitchAborted({
                     active: state.active,
                     abortedTarget: state.target,
@@ -115,7 +118,8 @@ if ($early) {
                     target: state.target,
                 });
             }
-            if (!rosterIncludes(state.members, cmd.target)) {
+            if (version !== cmd.expectedVersion || cmd.nowMs < state.decidedAtMs) { return new FleetCommandStale({fleetId:id}); }
+if (!rosterIncludes(state.members, cmd.target)) {
                 return new FleetMemberNotInRoster({ member: cmd.target });
             }
             if (cmd.target === state.active) {
