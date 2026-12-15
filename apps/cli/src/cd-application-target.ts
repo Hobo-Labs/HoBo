@@ -21,6 +21,7 @@ import {
 	APPLICATION_PROVIDER,
 	readApplication,
 } from "./cd-application.js";
+import { applicationServices } from "./cd-application-services.js";
 import { hostedTarget, publishHosted } from "./cd-hosted-application.js";
 import {
 	installMachine,
@@ -28,8 +29,14 @@ import {
 	machineTarget,
 } from "./cd-machine.js";
 import { distributionTarget, publishNative } from "./cd-native.js";
-import { publishToYard, yardTarget } from "./cd-yard-release.js";
+import {
+	prepareYardRelease,
+	publishToYard,
+	yardTarget,
+} from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
+import { checkYardCapacity } from "./cd-yard-selection.js";
+import { restoreYardTraffic } from "./cd-yard-traffic.js";
 import { hasYardValidation, yardTrail } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { isJsonString, parseJsonValue } from "./json.js";
@@ -105,20 +112,74 @@ async function deliver(
 	};
 	if (target.delivery.type === "yard") {
 		if (!route) throw new Error("Missing configured Yard.");
-		return publishToYard(target.delivery, release, {
-			route,
-			camp,
-			input,
-			tenant: ctx.tenant,
-			station: host.station,
-			http: host.http,
-			credentials: host.credentials,
-			journal: binding.mutationJournal,
-			hasValidation: (id) =>
-				hasYardValidation(host.scope.base, input.desired, id),
-			startTrail: (pin) =>
-				yardTrail(host.scope.base, host.scope.desired, ctx, input, pin),
-		});
+		const services = applicationServices(release.app);
+		const { resources, dependencyOrder } = input.resolved.plan;
+		if (
+			services.length !== resources.length ||
+			services.length !== dependencyOrder.length ||
+			(target.delivery.products &&
+				target.delivery.products.length !== services.length)
+		)
+			throw new Error("Incomplete Bindle plan.");
+		const operations = [];
+		for (const [i, app] of services.entries()) {
+			const name = app.resource ?? "application";
+			const resource = resources.find((r) => r.name === name);
+			if (
+				!resource ||
+				dependencyOrder[i] !== name ||
+				JSON.stringify(resource.deps) !==
+					JSON.stringify(app.spec.dependsOn ?? [])
+			)
+				throw new Error("Service graph differs from the approved plan.");
+			const prepared = await prepareYardRelease(
+				target.delivery,
+				{ ...release, app },
+				{
+					route,
+					camp,
+					input,
+					tenant: ctx.tenant,
+					station: host.station,
+					http: host.http,
+					credentials: host.credentials,
+					now: ctx.now,
+					journal: binding.mutationJournal,
+					hasValidation: (id) =>
+						hasYardValidation(host.scope.base, input.desired, id, name),
+					startTrail: (pin) =>
+						yardTrail(host.scope.base, host.scope.desired, ctx, input, pin),
+				},
+			);
+			operations.push({ name, prepared });
+		}
+		checkYardCapacity(operations.map(({ prepared }) => prepared.pin));
+		const observed = [];
+		const identities = new Set<string>();
+		for (const { name, prepared } of operations) {
+			const physicalId = await publishToYard(prepared);
+			if (!physicalId) return;
+			const identity = JSON.stringify([prepared.pin.provider, physicalId]);
+			if (identities.has(identity))
+				throw new Error("Two services claim the same target.");
+			identities.add(identity);
+			observed.push({
+				resource: name,
+				physicalId,
+				healthy: true,
+				kind: "application",
+			});
+		}
+		if (camp.management === CampManagement.MANAGED)
+			await restoreYardTraffic(
+				host.scope,
+				route,
+				input.desired,
+				ctx,
+				input.signal,
+				release.write,
+			);
+		return observed;
 	}
 	if (
 		target.delivery.type === "testflight" ||
@@ -140,7 +201,14 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 		const { campId, desired, signal } = input;
 		const response = (
 			status: ReconcileStatus,
-			physicalId = desired.freightId,
+			observations = [
+				{
+					kind: "application",
+					resource: "application",
+					physicalId: desired.freightId,
+					healthy: true,
+				},
+			],
 		) =>
 			create(ReconcileObservationRecordSchema, {
 				campId,
@@ -149,17 +217,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				fenceToken: String(input.fence),
 				observedAt: new Date(ctx.now()).toISOString(),
 				status,
-				resources:
-					status === ReconcileStatus.CONVERGED
-						? [
-								{
-									kind: "application",
-									resource: "application",
-									physicalId,
-									healthy: true,
-								},
-							]
-						: [],
+				resources: status === ReconcileStatus.CONVERGED ? observations : [],
 				reasons:
 					status === ReconcileStatus.BLOCKED
 						? [
@@ -197,18 +255,24 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 					return blocked();
 				return fallback[action](input, ctx);
 			}
-			if (
-				input.resolved.plan.resources.length !== 1 ||
-				input.resolved.plan.resources[0]?.name !== "application" ||
-				(host.routes?.has(campId)
-					? !input.resolved.plan.resources[0]?.realizationParameters
-							?.yardBinding
-					: (input.resolved.plan.resources[0]?.productId !== undefined &&
-							input.resolved.plan.resources[0].productId !==
-								APPLICATION_PORT) ||
-						input.resolved.plan.resources[0]?.provider !== APPLICATION_PROVIDER)
-			)
-				return blocked();
+			const { resources } = input.resolved.plan;
+			if (host.routes?.has(campId)) {
+				if (
+					!resources.length ||
+					resources.some((r) => !r.realizationParameters?.yardBinding)
+				)
+					return blocked();
+			} else {
+				const [single] = resources;
+				if (
+					resources.length !== 1 ||
+					single?.name !== "application" ||
+					(single.productId !== undefined &&
+						single.productId !== APPLICATION_PORT) ||
+					single.provider !== APPLICATION_PROVIDER
+				)
+					return blocked();
+			}
 			const target = await applicationGrant(
 				host.file,
 				ctx.tenant,
@@ -225,6 +289,11 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 			)
 				return blocked();
 			const app = await readApplication(record.manifest, scope.artifacts);
+			if (
+				(app.spec.services || app.spec.requirement || app.spec.migrationId) &&
+				target.delivery.type !== "yard"
+			)
+				return blocked();
 			signal.throwIfAborted();
 			const release = {
 				app,
@@ -238,7 +307,16 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 			const ready = await deliver(target, release, host, ctx, input, camp);
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
-				isJsonString(ready) ? ready : desired.freightId,
+				Array.isArray(ready)
+					? ready
+					: [
+							{
+								kind: "application",
+								resource: "application",
+								physicalId: isJsonString(ready) ? ready : desired.freightId,
+								healthy: true,
+							},
+						],
 			);
 		} catch {
 			return blocked();

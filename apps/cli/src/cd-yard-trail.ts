@@ -27,12 +27,16 @@ function field(value: ReturnType<typeof cloneAsJson> | undefined) {
 	return value;
 }
 
-async function endpoint(desired: DesiredStateReader, set: SetRecord) {
+async function endpoint(
+	desired: DesiredStateReader,
+	set: SetRecord,
+	name: string,
+) {
 	const resolved = await desired.resolved(set);
-	const [resource] = resolved.plan.resources;
+	const resource = resolved.plan.resources.find((r) => r.name === name);
 	const row = cloneAsJson(resource?.realizationParameters?.yardBinding);
 	if (
-		resource?.provider === APPLICATION_PROVIDER &&
+		(!resource || resource.provider === APPLICATION_PROVIDER) &&
 		row === null &&
 		set.tenant === resolved.tenant &&
 		set.campId === resolved.campId
@@ -47,6 +51,7 @@ async function endpoint(desired: DesiredStateReader, set: SetRecord) {
 		!resource ||
 		!isJsonObject(row) ||
 		row.provider !== resource.provider ||
+		(row.resource ?? "application") !== resource.name ||
 		row.productId !== resource.productId ||
 		row.freight !== set.freightId ||
 		resolved.tenant !== set.tenant ||
@@ -61,6 +66,7 @@ async function endpoint(desired: DesiredStateReader, set: SetRecord) {
 		binding: field(row.binding),
 		provider: field(row.provider),
 		service: field(row.service),
+		...(isJsonString(row.resource) && { resource: field(row.resource) }),
 		artifactDigest: field(row.artifactDigest),
 		freight: field(row.freight),
 		configurationDigest: field(row.configurationDigest),
@@ -76,10 +82,11 @@ export async function yardSource(
 	set: SetRecord,
 	pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
 ) {
-	const from = await endpoint(desired, set);
+	const from = await endpoint(desired, set, pin.resource ?? "application");
 	const status = await desired.status(camp);
 	if (
 		set.campId !== camp ||
+		!("yard" in from) ||
 		!from.yard ||
 		!from.productId ||
 		from.station !== pin.station ||
@@ -94,7 +101,7 @@ export async function yardSource(
 	return from;
 }
 
-function trailLabel(name: string) {
+export function trailLabel(name: string) {
 	const { secretRefs } = toSecretFreeOutputs({
 		[name.replaceAll(" ", "-")]: name,
 	});
@@ -110,16 +117,28 @@ function trailEndpoint(fields: JsonObject): JsonObject {
 	);
 }
 
-function stream(tenant: string, setId: string) {
+function stream(tenant: string, setId: string, resource: string) {
 	return (
 		"cd-yard-trail:" +
-		sha256Digest(Buffer.from(JSON.stringify([tenant, setId])))
+		sha256Digest(
+			Buffer.from(
+				JSON.stringify(
+					resource === "application"
+						? [tenant, setId]
+						: [tenant, setId, resource],
+				),
+			),
+		)
 	);
 }
 
-export async function readYardTrail(base: CdBase, set: SetRecord) {
+export async function readYardTrail(
+	base: CdBase,
+	set: SetRecord,
+	resource = "application",
+) {
 	if (set.tenant !== base.tenant) throw new Error("Foreign deployment Set.");
-	const streamId = stream(base.tenant, set.setId);
+	const streamId = stream(base.tenant, set.setId, resource);
 	const events = [];
 	for await (const event of base.store.read(streamId)) {
 		const { data } = event;
@@ -136,6 +155,7 @@ export async function readYardTrail(base: CdBase, set: SetRecord) {
 			data.seq !== event.seq ||
 			!isJsonObject(data.data) ||
 			data.data.setId !== set.setId ||
+			(data.data.resource ?? "application") !== trailLabel(resource) ||
 			data.data.planHash !== set.planHash ||
 			data.data.gateDecisionId !== trailLabel(set.gateDecisionId)
 		)
@@ -149,8 +169,9 @@ export async function hasYardValidation(
 	base: CdBase,
 	set: SetRecord,
 	physicalId: string,
+	resource = "application",
 ) {
-	const [, validated] = await readYardTrail(base, set);
+	const [, validated] = await readYardTrail(base, set, resource);
 	return (
 		isJsonObject(validated?.data) &&
 		validated.data.physicalIdHash === sha256Digest(Buffer.from(physicalId))
@@ -165,7 +186,10 @@ export async function yardTrail(
 	pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
 ) {
 	const set = input.desired;
-	const params = input.resolved.plan.resources[0]?.realizationParameters;
+	const resource = pin.resource ?? "application";
+	const params = input.resolved.plan.resources.find(
+		(r) => r.name === resource,
+	)?.realizationParameters;
 	const source =
 		set.origin === SetOrigin.ROLLBACK ? undefined : params?.yardSource;
 	let from = isJsonObject(source) ? source : undefined;
@@ -174,14 +198,23 @@ export async function yardTrail(
 			(p) => p.setId === set.predecessorSetId,
 		);
 		if (!previous) throw new Error("Missing predecessor for Yard Trail.");
-		from = await endpoint(desired, previous);
+		from = await endpoint(desired, previous, resource);
 	}
-	const to = trailEndpoint({ ...pin, camp: set.campId });
+	const { selection, traffic, ...identity } = pin;
+	const to = trailEndpoint({
+		...identity,
+		camp: set.campId,
+		...(selection && { selection: trailEndpoint(selection) }),
+		...(traffic && { traffic: trailEndpoint(traffic) }),
+	});
 	const gateDecisionId = trailLabel(set.gateDecisionId);
 	const targetYard = field(to.yard);
 	const origin = SetOrigin[set.origin];
 	const trail = defineTrail({
-		id: "cd." + set.setId,
+		id:
+			resource === "application"
+				? "cd." + set.setId
+				: `cd.${set.setId}.${sha256Digest(Buffer.from(resource)).slice(7, 23)}`,
 		version: "1",
 		targets: [field(to.camp)],
 		description: `${origin} ${field(to.service)} to ${field(to.productId)}`,
@@ -210,6 +243,7 @@ export async function yardTrail(
 		],
 	});
 	const common = {
+		...(pin.resource && { resource: trailLabel(resource) }),
 		setId: set.setId,
 		planHash: set.planHash,
 		gateDecisionId,
@@ -217,7 +251,7 @@ export async function yardTrail(
 		origin,
 		trailHash: trail.contentHash,
 	};
-	const history = await readYardTrail(base, set);
+	const history = await readYardTrail(base, set, resource);
 	async function record(seq: 1 | 2, physicalId?: string) {
 		const data = physicalId
 			? {
@@ -239,7 +273,7 @@ export async function yardTrail(
 			seq === 1 ? TRAIL_EVENTS.Planned : TRAIL_EVENTS.Validated,
 			{
 				tenant: ctx.tenant,
-				trailRunId: set.setId,
+				trailRunId: resource === "application" ? set.setId : trail.id,
 				seq,
 				time: new Date(ctx.now()).toISOString(),
 				causationId: gateDecisionId,
@@ -248,7 +282,7 @@ export async function yardTrail(
 		);
 		input.signal.throwIfAborted();
 		await base.store.commit({
-			streamId: stream(base.tenant, set.setId),
+			streamId: stream(base.tenant, set.setId, resource),
 			append: {
 				tenant: ctx.tenant,
 				actor: ctx.principal,
