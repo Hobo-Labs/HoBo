@@ -38,27 +38,14 @@ export function selectBudgetTarget<Offer extends BudgetServiceOffer>(input: {
 	requireMicros(input.budgetCeilingMicros, "budgetCeilingMicros");
 	const minSavings = input.minSavingsToSwitchMicros ?? 0;
 	requireMicros(minSavings, "minSavingsToSwitchMicros");
-	for (const offer of input.offers) {
-		if (
-			offer.target === null ||
-			// oxlint-disable-next-line anti-slop/no-runtime-typeof
-			typeof offer.target !== "object" ||
-			Array.isArray(offer.target)
-		)
-			throw new TypeError("budget offer requires its target object");
-		requireMicros(
-			offer.estimatedMonthlyCostMicros,
-			"estimatedMonthlyCostMicros",
-		);
-		requireMicros(offer.remainingCreditsMicros, "remainingCreditsMicros");
-	}
+	const prices = new Map(
+		input.offers.map((offer) => [offer, netOfferMicros(offer)]),
+	);
 	const healthy = input.offers.filter((offer) => offer.healthy);
 	const scored = healthy
 		.map((offer) => {
-			const netCostMicros = Math.max(
-				0,
-				offer.estimatedMonthlyCostMicros - offer.remainingCreditsMicros,
-			);
+			const netCostMicros = prices.get(offer);
+			if (netCostMicros === undefined) throw new RangeError("unpriced offer");
 			return { offer, netCostMicros };
 		})
 		.filter((entry) => entry.netCostMicros <= input.budgetCeilingMicros)
@@ -119,4 +106,20 @@ function requireMicros(value: number, field: string): void {
 		throw new TypeError(
 			`${field} must be a non-negative safe integer in micros`,
 		);
+}
+
+export function netOfferMicros(offer: BudgetServiceOffer) {
+	if (
+		offer.target === null ||
+		// oxlint-disable-next-line anti-slop/no-runtime-typeof
+		typeof offer.target !== "object" ||
+		Array.isArray(offer.target)
+	)
+		throw new TypeError("budget offer requires its target object");
+	requireMicros(offer.estimatedMonthlyCostMicros, "estimatedMonthlyCostMicros");
+	requireMicros(offer.remainingCreditsMicros, "remainingCreditsMicros");
+	return Math.max(
+		0,
+		offer.estimatedMonthlyCostMicros - offer.remainingCreditsMicros,
+	);
 }
