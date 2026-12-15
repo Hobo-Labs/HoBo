@@ -120,6 +120,7 @@ ${["intent", "id", "previous", "endpoint", "original", "minimum", "old", "cap", 
 (assert (not (and
  (= admitted (and (not stateful) verified (not stale) someEligible (not hold)))
  (= ${score("net")} (ite (>= ca gross) 0 (- gross ca)))
+ ${lift.bounds()}
  (= (< diff 0) (or (< a b) (and (= a b) (> ca cb))))
  (= (= diff 0) (and (= a b) (= ca cb)))
  (<= (- 9007199254740991) diff 9007199254740991)
