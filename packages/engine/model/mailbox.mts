@@ -213,6 +213,32 @@ for (const [from, to] of [
 console.log(
 	"Evidence fields preserve finite JSON data and reject lossy serialization",
 );
+const treeProof = [
+	fieldsProof
+		.split("(check-sat)")[0]
+		?.replace("(set-logic QF_LIA)", "(set-logic ALL)"),
+	read("EvidenceTree.smt2"),
+].join("\n");
+strictEqual(check(treeProof), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [original, replacement] of [
+	["(or slot (distinct tag 0))", "true"],
+	["(distinct tag 0)", "(> tag 1)"],
+	["(store decoded key roundTrip)", "(store decoded probe roundTrip)"],
+	["(store decoded key roundTrip)", "(store decoded key jsonNull)"],
+	["(+ count (ite emitted 1 0))", "(+ count 1)"],
+	["(and (>= tag 5) childValid)", "false"],
+	["(and local (<= tag 4))", "false"],
+	["(and (= tag 0) slot)", "false"],
+	["(and prefixValid childValid)", "prefixValid"],
+] as const)
+	strictEqual(
+		check(treeProof.replace(original, replacement)).split("\n")[1],
+		"sat",
+		original,
+	);
+console.log(
+	"Evidence traversal preserves arbitrary fields and array positions with null distinct from omission",
+);
 const digits = observationField("digits").getText();
 ok(/^\d$/.test(digits));
 const scale = Number(digits);
