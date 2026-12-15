@@ -1,5 +1,7 @@
 import { CANONICAL_VERBS } from "@hobo/commands";
 
+import { checkMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
+
 type CanonicalVerb = (typeof CANONICAL_VERBS)[number];
 
 // public-contract: S3-01 — the MCP tool surface is DERIVED from @hobo/cli's CANONICAL_VERBS, not hand-maintained. Every tool maps 1:1 to a canonical CLI verb and dispatches
@@ -58,12 +60,20 @@ export function deriveToolSurface(
 export const MCP_TOOL_SURFACE: readonly ToolDescriptor[] = deriveToolSurface();
 
 export function matchesDispatchScope(tool: ToolDescriptor): boolean {
-	const required = capabilityForTool(tool.verb);
+	const descriptor = checkMcpToolDeclaration({
+		name: tool.name,
+		verb: tool.verb,
+		role: tool.role,
+		summary: tool.summary,
+		capability: tool.capability,
+		inputSchemaJson: JSON.stringify(tool.inputSchema),
+	});
+	if (!descriptor.ok) return false;
+	const { name, verb, capability } = descriptor.value;
 	return (
-		tool.name === tool.verb &&
-		tool.capability.port === required.port &&
-		tool.capability.resource === required.resource &&
-		tool.capability.verb === required.verb
+		name === verb &&
+		capability.resource === capabilityForTool(verb).resource &&
+		CANONICAL_VERBS.some((command) => command.name === verb)
 	);
 }
 

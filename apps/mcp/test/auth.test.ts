@@ -21,6 +21,27 @@ afterEach(() => closeStores());
 // S3-02 — capability-scoped, deny-by-default, with an inert-output invariant.
 
 describe("deny-by-default scope enforcement", () => {
+	it("hides and audits a non-command descriptor even with its own grant", async () => {
+		const name = "unregistered";
+		const surface = MCP_TOOL_SURFACE.filter((tool) => tool.name === "plan").map(
+			(tool) => ({
+				...tool,
+				name,
+				verb: name,
+				capability: capabilityForTool(name),
+			}),
+		);
+		const server = createHoboMcpServer({ cli: makeWiredCli(), surface });
+		const auth = authGranting([name]);
+		expect(server.listTools()).toEqual([]);
+		expect(await server.callTool(name, {}, auth)).toMatchObject({
+			code: "MCP_SCOPE_DENIED",
+		});
+		expect(server.getAuditEvents().map((event) => event.data.effect)).toEqual([
+			"deny",
+		]);
+	});
+
 	it("excludes and denies a tool wired to another verb's scope", async () => {
 		const surface = MCP_TOOL_SURFACE.map((tool) =>
 			tool.name === "up"
@@ -30,6 +51,7 @@ describe("deny-by-default scope enforcement", () => {
 		const server = createHoboMcpServer({ cli: makeWiredCli(), surface });
 		const auth = authGranting(["plan"]);
 		expect(server.parity().ok).toBe(false);
+		expect(server.listTools().some((tool) => tool.name === "up")).toBe(false);
 		expect(server.authorizedTools(auth)).toEqual(["plan"]);
 		expect(await server.callTool("up", {}, auth)).toMatchObject({
 			ok: false,

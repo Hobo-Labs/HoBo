@@ -8,7 +8,10 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 - `src/tool-surface.ts` — derives the tool list from `CANONICAL_VERBS`
   (NFR-004 parity). Each tool name, CLI verb and capability must agree.
   A mismatch fails `assertToolSurfaceParity`, removes the tool from the
-  authorized list and produces an audited denial before CLI dispatch.
+  public and authorized lists, and produces an audited denial before CLI dispatch.
+  The generated CUE parser checks the descriptor shape. The runtime checks
+  field equality and resource interpolation against the canonical command registry.
+  Use `authorizeTool()` to audit a decision without dispatching a command.
 - `src/server.ts` — `listTools()` / `callTool(name, input, auth)` dispatching
   through an injected `HoboCli` (wired to a `YardRuntime`).
 - `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
