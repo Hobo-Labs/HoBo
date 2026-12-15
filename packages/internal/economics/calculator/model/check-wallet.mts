@@ -944,3 +944,33 @@ for (const [from, to] of [
 console.log(
 	"The compiled map update covers each competing extension including prior funded prefixes",
 );
+const ordering = provider.match(
+	/\(define-fun order \(\) Real\s+([\s\S]+?)\)\n\(declare-const unusedRatio/,
+);
+ok(ordering?.[1]);
+const providerOrder =
+	provider.slice(0, provider.indexOf("(declare-const unusedRatio")) +
+	read("ProviderOrder.smt2")
+		.replace("@sort", invoiceTerm("sort"))
+		.replace("@budget", invoiceTerm("budget"))
+		.replace("@order", ordering[1]);
+strictEqual(run(providerOrder), `${expected}sat\nunsat\nsat\nsat\nsat`);
+for (const [from, to] of [
+	["(compare leftId rightId)", "(compare rightId leftId)"],
+	["(ite leftEstimated (- 1.0)", "(ite leftEstimated 1.0"],
+	["(total amount)", "(total 0.0)"],
+	["(and estimated ", "(and true "],
+	["(<= earlier 0)", "true"],
+	["(<= order 0)", "true"],
+	["(distinct leftId rightId)", "true"],
+] as const)
+	strictEqual(
+		run(providerOrder.replaceAll(from, to))
+			.slice(expected.length)
+			.split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Sorted estimates precede unresolved offers and affordable rows form a prefix with deterministic ties",
+);

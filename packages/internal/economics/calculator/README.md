@@ -50,6 +50,8 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 
 FundingExtension and FundingTransfer derive the competing purchase condition in FundingMap from equal deficits and ordered prices. A shared reward preserves equal shortfalls even with unequal surpluses. The cheaper prefix covers the same next key, preserves required reserves on funding and remains affordable whenever the competing prefix is. Fourteen mutations produced counterexamples.
 
+ProviderOrder checks the compiled comparison and budget predicates for arbitrary signed totals and distinct identifiers. With ECMAScript sorting, every estimate precedes every unresolved offer, equal prices follow identifier order and affordable estimates form a prefix. Seven mutations produced counterexamples.
+
 ## Commercial references
 
 | Published terms | Representation |
