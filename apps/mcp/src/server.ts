@@ -9,8 +9,8 @@ import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
+	authorizeBinding,
 	authorizedToolNames,
-	decideToolCall,
 	type InertOutputObservation,
 	MCP_EVENTS_SCHEMA_VERSION,
 	MCP_TOOL_CALL_DECIDED,
@@ -28,8 +28,8 @@ import {
 import {
 	assertToolSurfaceParity,
 	findTool,
+	listedTools,
 	MCP_TOOL_SURFACE,
-	matchesDispatchScope,
 	type ParityReport,
 	type ToolDescriptor,
 } from "./tool-surface.js";
@@ -87,7 +87,12 @@ export interface CreateHoboMcpServerOptions {
 export function createHoboMcpServer(
 	options: CreateHoboMcpServerOptions,
 ): HoboMcpServer {
-	const surface = options.surface ?? MCP_TOOL_SURFACE;
+	const surface = (options.surface ?? MCP_TOOL_SURFACE).map((tool) =>
+		Object.freeze({
+			...tool,
+			capability: Object.freeze({ ...tool.capability }),
+		}),
+	);
 	const now = options.now ?? (() => new Date().toISOString());
 	const clock = options.clock ?? (() => Date.now());
 	const limiter: RateLimiter | undefined = options.rateLimit
@@ -116,18 +121,21 @@ export function createHoboMcpServer(
 		const tool = findTool(name, surface);
 		const seq = nextSeq();
 		const time = now();
-		const decision = tool
-			? decideToolCall({ auth, tool, correlationId, seq, now: time })
-			: deniedUnknown(name, auth, correlationId, seq, time);
-		record(decision.event);
-		return { tool, decision };
+		const outcome = tool
+			? authorizeBinding({ auth, tool, correlationId, seq, now: time })
+			: {
+					decision: deniedUnknown(name, auth, correlationId, seq, time),
+					binding: undefined,
+				};
+		record(outcome.decision.event);
+		return { ...outcome, known: tool !== undefined };
 	}
 	return {
 		authorizeTool(name, auth) {
 			return authorize(name, auth).decision;
 		},
 		listTools() {
-			return surface.filter(matchesDispatchScope);
+			return listedTools(surface);
 		},
 		parity() {
 			return assertToolSurfaceParity(surface);
@@ -169,8 +177,12 @@ export function createHoboMcpServer(
 				}
 			}
 
-			const { tool, decision } = authorize(name, auth, correlationId);
-			if (!tool) {
+			const {
+				binding: tool,
+				known,
+				decision,
+			} = authorize(name, auth, correlationId);
+			if (!known) {
 				return {
 					ok: false,
 					tool: name,
@@ -185,10 +197,10 @@ export function createHoboMcpServer(
 				};
 			}
 
-			if (decision.effect === "deny") {
+			if (!tool || decision.effect === "deny") {
 				return {
 					ok: false,
-					tool: tool.name,
+					tool: name,
 					status: "denied",
 					code: "MCP_SCOPE_DENIED",
 					output: null,

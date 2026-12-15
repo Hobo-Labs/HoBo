@@ -21,6 +21,51 @@ afterEach(() => closeStores());
 // S3-02 — capability-scoped, deny-by-default, with an inert-output invariant.
 
 describe("deny-by-default scope enforcement", () => {
+	it("dispatches the registered binding even when an audit sink changes the caller's descriptor", async () => {
+		const original = MCP_TOOL_SURFACE.find((tool) => tool.name === "plan");
+		if (!original) throw new Error("missing plan fixture");
+		const tool = { ...original, capability: { ...original.capability } };
+		const cli = makeWiredCli();
+		const calls: string[][] = [];
+		const server = createHoboMcpServer({
+			cli: {
+				...cli,
+				run: async (argv) => {
+					calls.push([...argv]);
+					return { exitCode: 0, stdout: "{}", stderr: "" };
+				},
+			},
+			surface: [tool],
+			auditSink: () => {
+				tool.verb = "up";
+				tool.capability.resource = "tool:up";
+			},
+		});
+		await server.callTool("plan", {}, authGranting(["plan"]));
+		expect(calls).toEqual([["plan", "--json"]]);
+	});
+
+	it("refuses ambiguous names and unserializable input schemas during listing and calls", async () => {
+		const original = MCP_TOOL_SURFACE.find((tool) => tool.name === "plan");
+		if (!original) throw new Error("missing plan fixture");
+		const invalid = { ...original, capability: capabilityForTool("up") };
+		const cyclic = { ...original.inputSchema };
+		Object.assign(cyclic, { self: cyclic });
+		for (const surface of [
+			[invalid, original],
+			[original, invalid],
+			[{ ...original, inputSchema: cyclic }],
+		]) {
+			const server = createHoboMcpServer({ cli: makeWiredCli(), surface });
+			const auth = authGranting(["plan"]);
+			expect(server.listTools()).toEqual([]);
+			expect(server.authorizedTools(auth)).toEqual([]);
+			expect((await server.callTool("plan", {}, auth)).status).toBe("denied");
+			expect(server.getAuditEvents().map((event) => event.data.effect)).toEqual(
+				["deny"],
+			);
+		}
+	});
 	it("hides and audits a non-command descriptor even with its own grant", async () => {
 		const name = "unregistered";
 		const surface = MCP_TOOL_SURFACE.filter((tool) => tool.name === "plan").map(

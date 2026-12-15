@@ -81,6 +81,12 @@ describe("MCP tool surface parity with CANONICAL_VERBS", () => {
 	});
 
 	it("deriveToolSurface tracks a mutated verb list (proving derivation, not hardcoding)", () => {
+		const registry = [
+			{ name: "custom-command", role: "read-only", summary: "custom" },
+		] as const;
+		const custom = deriveToolSurface(registry);
+		expect(assertToolSurfaceParity(custom, registry).ok).toBe(true);
+		expect(assertToolSurfaceParity(custom).ok).toBe(false);
 		const surface = deriveToolSurface([
 			{ name: "plan", role: "read-only", summary: "dry-run" },
 		]);
