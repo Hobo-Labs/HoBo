@@ -78,6 +78,8 @@ SparseSweep.smt2 checks an arbitrary key position during iteration over the spar
 
 ReplayFailure.smt2 checks the actual first-failure query emitted by the replay verifier. The checker binds the catch body, visit initialization and termination. It rejects unmatched errors, stale branches and mismatched constraint details, including failures on the final allowed visit.
 
+ShortcutAdmission.smt2 compares the emitted independence predicate with the replay classifier. It checks all reference strings and optional values, matches the guarded fields to journal dependencies, and checks prefix extension through conditions, charges and rules. Both traversals agree when local decisions can skip branching.
+
 ## Commercial references
 
 | Published terms | Representation |
