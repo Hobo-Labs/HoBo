@@ -7,9 +7,10 @@ over conflicting repository workflow guidance.
 
 A Bindle is an application package. A Yard represents a cloud hosting
 provider. Local hosting is the only exception. Use `hobo up` to deploy a
-Bindle. Keep application names, configuration and service graphs in the
-application. Never add an application to `hobo yard`, provider selection,
-platform types or global flags.
+Bindle. For local deployments, `hobo up` sets up hosting automatically.
+Use `hobo doctor` to diagnose hosting issues. Keep application names,
+configuration and service graphs in the Bindle. Keep CLI commands,
+provider selection, platform types and global flags application-independent.
 Use the term Bindle for the complete application, even if the request calls
 it a bundle. A Station registers eligible Yards. HoBo CD is optional.
 Before claiming a deployment, verify the Bindle, the selected hosting target,

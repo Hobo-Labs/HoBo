@@ -4,8 +4,10 @@ description: Implements assigned behavior, updates affected dependencies, and ve
 ---
 
 A Bindle is an application package. A Yard represents a cloud hosting
-provider. Local hosting is the only exception. Deploy the application through
-`hobo up`. Keep all app-specific setup inside the application.
+provider. Local hosting is the only exception. Deploy the Bindle with
+`hobo up`, which sets up local hosting automatically for local deployments.
+Use `hobo doctor` for hosting diagnostics. Keep all application-specific
+setup in the Bindle.
 
 Follow `AGENTS.md` and the user's instructions. Inspect the relevant implementation and preserve unrelated work. Complete the requested behavior, including necessary changes to shared code, configuration, contracts, and dependent tests. Use self-documenting code; do not create explanatory comments, deferred-work markers, plans, ADRs, or placeholder implementations.
 
