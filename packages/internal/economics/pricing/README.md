@@ -507,3 +507,20 @@ It does not grant permission to run a job, redeem a coupon or reserve funds.
 Use the existing quote and admission flow for execution. Browser consumers
 that only need anonymous cost projections can import `optimizeCommercialPlan`
 directly from `@hobo-labs/engine/calculator`.
+
+### Commercial adapter verification
+
+From this package, run `pnpm build` followed by
+`node model/check-commercial.mts` with Z3 4.15.4 on the path.
+The checker reads the emitted scope rejection predicate and map insertion
+key from the commercial adapter. It checks empty-index initialization,
+acceptance, preservation of unrelated keys and order independence of
+distinct insertions. It also checks that the returned choice, comparisons
+and frontier keep their model IDs when looking up a scope. A deliberately
+miskeyed insertion must yield a counterexample.
+
+This proof assumes detached inputs, ordinary JavaScript map and array
+semantics, valid name and shape predicates, and unique plan IDs. The
+calculator CUE, protobuf and PACT checks cover the request boundary.
+The provider account and revision identify supplied terms. Neither the scope
+proof nor the calculator authenticates a price sheet or an invoice.

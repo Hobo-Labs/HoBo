@@ -109,10 +109,13 @@ export async function provisionAnonStationViaSameOrigin(input: {
 	}
 	if (
 		!isJsonString(body.claimUrl) ||
-		!isJsonString(body.stationId) ||
+		body.stationId !== input.stationId ||
+		(body.providerId !== undefined && body.providerId !== input.providerId) ||
 		!isJsonString(body.expiresAt)
 	) {
-		throw new Error("Anon host response missing claimUrl");
+		throw new Error(
+			"Missing or mismatched station details. Deploy this station again.",
+		);
 	}
 	return {
 		ok: true,

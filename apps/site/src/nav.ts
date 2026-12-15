@@ -10,8 +10,8 @@ export const sections: NavSection[] = [
 		groups: ["Guide", "Primitives", "Architecture", "Roles"],
 	},
 	{
-		label: "Examples",
-		slug: "/examples/",
+		label: "Apps",
+		slug: "/apps/",
 		groups: ["Examples", "Customizations", "CI/CD", "Testing"],
 	},
 	{
@@ -71,16 +71,20 @@ export const nav: NavGroup[] = [
 	{
 		label: "Examples",
 		slug: "/examples/",
-		items: [{ label: "Try HoBo", slug: "/examples/" }],
+		items: [
+			{ label: "Find an app", slug: "/apps/" },
+			{ label: "Try HoBo", slug: "/examples/" },
+		],
 	},
 	{
 		label: "Guide",
 		slug: "/guide/",
 		items: [
-			{ label: "What is HoBo?", slug: "/guide/" },
+			{ label: "Where to run your app", slug: "/guide/" },
 			{ label: "Getting started", slug: "/guide/getting-started/" },
 			{ label: "Core concepts", slug: "/guide/concepts/" },
 			{ label: "The hobo CLI", slug: "/guide/cli/" },
+			{ label: "What setup takes", slug: "/guide/setup-evidence/" },
 			{ label: "The trail map", slug: "/guide/status/" },
 			{ label: "Search", slug: "/search/" },
 		],

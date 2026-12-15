@@ -68,6 +68,7 @@ export function activateActor<S, M extends FoldEvent = FoldEvent>(
 	});
 
 	let passivated = false;
+	let mailbox = Promise.resolve();
 	const assertLive = () => {
 		if (passivated) {
 			throw new Error(`actor ${actorKey} has been passivated`);
@@ -90,13 +91,19 @@ export function activateActor<S, M extends FoldEvent = FoldEvent>(
 	return Object.freeze({
 		key,
 		fenceToken: lease.fenceToken,
-		async send(message: M) {
-			assertLive();
-			const handler = def.handlers[message.type];
-			if (!handler) {
-				throw new Error(`actor ${def.name} has no handler for ${message.type}`);
-			}
-			await handler(handlerContext, message);
+		send(message: M) {
+			const delivery = mailbox.then(async () => {
+				assertLive();
+				const handler = def.handlers[message.type];
+				if (!handler) {
+					throw new Error(
+						`actor ${def.name} has no handler for ${message.type}`,
+					);
+				}
+				await handler(handlerContext, message);
+			});
+			mailbox = delivery.catch(() => {});
+			return delivery;
 		},
 		state: () => stateHandle.read().state,
 		passivate() {

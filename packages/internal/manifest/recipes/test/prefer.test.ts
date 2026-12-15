@@ -6,10 +6,15 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+	type CompareDestinationsInput,
 	chooseRecipe,
+	compareDestinations,
+	compileRecipe,
+	nodServerRequirements,
 	parseDeploymentRequest,
 	parseSolutionRecipe,
 	type SolutionRecipe,
+	type VerifiedDestination,
 } from "../src/index.js";
 import { findStandardRecipe, fixtureYard } from "./catalog.js";
 import {
@@ -17,13 +22,16 @@ import {
 	CHEAP_INCOMPATIBLE_CANDIDATE,
 	capabilityFor,
 	catalogDigestOf,
+	compileInputFor,
 	connectivity,
 	EVIDENCE,
+	evidenceFor,
 	NOW,
 	policyWith,
 	registry,
 	requestForRecipe,
 	TRUST_REQUIREMENT,
+	toCandidate,
 	VERIFIER,
 } from "./fixtures.js";
 
@@ -355,4 +363,309 @@ describe("chooseRecipe", () => {
 		expect(choice.ranked).toEqual([]);
 		expect(choice.outcomes).toHaveLength(2);
 	});
+});
+
+function verifiedHost(
+	recipe: SolutionRecipe,
+	changes: Partial<VerifiedDestination> = {},
+	request = requestForRecipe(recipe),
+): VerifiedDestination {
+	const input = compileInputFor(recipe, { request });
+	const result = compileRecipe(input);
+	if (!result.ok) throw new Error(JSON.stringify(result.rejections));
+	return {
+		kind: "managed-service",
+		destinationId: "managed",
+		revision: "report-v1",
+		topologyDigest: result.topologyDigest,
+		catalogDigest: input.catalogDigest,
+		observedAtMs: NOW - DAY,
+		expiresAtMs: NOW + DAY,
+		jurisdictions: new Set(["DE"]),
+		accounts: new Set(["primary"]),
+		capabilities: new Set([
+			"private-access",
+			"durable-storage",
+			"no-data-transfer",
+		]),
+		...changes,
+	};
+}
+
+function destinationsFor(recipe: SolutionRecipe): CompareDestinationsInput {
+	return {
+		...compileInputFor(recipe),
+		destinations: new Map([["managed", { kind: "managed-service", recipe }]]),
+		verifiedLive: new Map([["managed", verifiedHost(recipe)]]),
+		workload: { kind: "application", revision: "report-v1" },
+		allowedJurisdictions: new Set(["DE"]),
+		maximumAccounts: 1,
+		privateAccess: true,
+		allowDataTransfer: false,
+	};
+}
+
+describe("compareDestinations", () => {
+	it("keeps recent, app-specific evidence separate from compatibility and preview", () => {
+		const input = destinationsFor(neonSandbox);
+		const live = verifiedHost(neonSandbox);
+		const receipts = new Map<string, Partial<VerifiedDestination>>([
+			["z", {}],
+			["a", {}],
+			["other", { destinationId: "a" }],
+			["future", { observedAtMs: NOW + 1 }],
+			["expired", { expiresAtMs: NOW }],
+			["old", { observedAtMs: NOW - 31 * DAY }],
+			["moved", { topologyDigest: "different" }],
+			["changed", { revision: "another-release" }],
+			["swapped", { catalogDigest: "different" }],
+		]);
+		const targets: CompareDestinationsInput["destinations"] = new Map([
+			["preview", { kind: "local-preview", recipe: neonSandbox }],
+			...[...receipts.keys(), "untested"].map(
+				(id) => [id, { kind: "managed-service", recipe: neonSandbox }] as const,
+			),
+		]);
+		const choice = compareDestinations({
+			...input,
+			destinations: targets,
+			verifiedLive: new Map(
+				[...receipts].map(([id, change]) => [
+					id,
+					{ ...live, destinationId: id, ...change },
+				]),
+			),
+		});
+		expect(choice.recommendation?.id).toBe("a");
+		expect(choice.ranked.map((row) => row.id)).toEqual(["a", "z"]);
+		expect(
+			choice.rejected.map((row) => [row.id, row.reasons[0]?.code]),
+		).toEqual([
+			["changed", "EVIDENCE_STALE"],
+			["expired", "EVIDENCE_STALE"],
+			["future", "EVIDENCE_STALE"],
+			["moved", "EVIDENCE_STALE"],
+			["old", "EVIDENCE_STALE"],
+			["other", "EVIDENCE_STALE"],
+			["preview", "PREVIEW_ONLY"],
+			["swapped", "EVIDENCE_STALE"],
+			["untested", "EVIDENCE_STALE"],
+		]);
+	});
+	it("explains every missing guarantee and only recommends when all hold", () => {
+		const input = destinationsFor(neonSandbox);
+		const proof = verifiedHost(neonSandbox, {
+			jurisdictions: new Set(["DE", "US"]),
+			accounts: new Set(["a", "b"]),
+			capabilities: new Set(),
+		});
+		const denied = compareDestinations({
+			...input,
+			verifiedLive: new Map([["managed", proof]]),
+		});
+		expect(
+			denied.rejected.flatMap((row) =>
+				row.reasons.map((reason) => reason.code),
+			),
+		).toEqual([
+			"LOCATION_DENIED",
+			"ACCOUNT_LIMIT",
+			"PRIVATE_ACCESS_REQUIRED",
+			"TRANSFER_DENIED",
+			"PERSISTENCE_REQUIRED",
+		]);
+		expect(denied.recommendation).toBeNull();
+		expect(denied.nextAction).toBeTruthy();
+		expect(compareDestinations(input).recommendation?.id).toBe("managed");
+	});
+	it("refuses silent loss of polling even if everything else still matches", () => {
+		const input = destinationsFor(neonSandbox);
+		const request = parseDeploymentRequest({
+			...input.request,
+			requestedSemantics: {
+				...input.request.requestedSemantics,
+				realtime: "polling",
+			},
+		});
+		expect(compareDestinations(input).recommendation?.id).toBe("managed");
+		const changed = compareDestinations({ ...input, request });
+		expect(changed.recommendation).toBeNull();
+		expect(changed.rejected[0]?.reasons).toContainEqual(
+			expect.objectContaining({
+				code: "FEATURE_UNSATISFIED",
+				action: expect.stringMatching(/updates/),
+			}),
+		);
+	});
+	it("orders verified destinations by recipe preference regardless of map insertion order", () => {
+		const input = destinationsFor(neonSandbox);
+		const sources = [
+			["a", prismaSandbox],
+			["z", neonSandbox],
+		] as const;
+		const live = new Map(
+			sources.map(([destinationId, recipe]) => [
+				destinationId,
+				verifiedHost(recipe, { destinationId }, input.request),
+			]),
+		);
+		for (const ordered of [sources, [...sources].reverse()]) {
+			const options: CompareDestinationsInput["destinations"] = new Map(
+				ordered.map(([id, recipe]) => [
+					id,
+					{ kind: "managed-service", recipe },
+				]),
+			);
+			const choice = compareDestinations({
+				...input,
+				destinations: options,
+				verifiedLive: live,
+			});
+			expect(choice.rejected).toEqual([]);
+			expect(choice.ranked.map((row) => row.id)).toEqual(["z", "a"]);
+		}
+	});
+	it("keeps provider limits and requested realtime semantics ahead of live readiness", () => {
+		const input = destinationsFor(polyglot);
+		expect(
+			compareDestinations({
+				...input,
+				policy: policyWith({ maximumProviderCount: 1, maximumClaimActions: 3 }),
+			}).rejected[0]?.reasons,
+		).toContainEqual(
+			expect.objectContaining({ code: "ARCHITECTURE_UNSUPPORTED" }),
+		);
+		const sql = destinationsFor(neonSandbox);
+		const request = parseDeploymentRequest({
+			...sql.request,
+			requestedSemantics: {
+				...sql.request.requestedSemantics,
+				realtime: "websocket",
+			},
+		});
+		expect(
+			compareDestinations({ ...sql, request }).rejected[0]?.reasons,
+		).toContainEqual(expect.objectContaining({ code: "WEBSOCKET_REQUIRED" }));
+	});
+});
+it("requires live evidence for the exact Nod server, revision and architecture", () => {
+	const server = {
+		definitionId: "fixture.nod-server/v1",
+		providerId: "fixture",
+		profiles: ["api.http/v1"],
+		runtimeModels: ["vm_iaas"],
+		producesBindingProfiles: ["binding.http/v1"],
+	} as const;
+	const host = fixtureYard("server", server.providerId, {
+		api: server.definitionId,
+	});
+	const recipe = parseSolutionRecipe({
+		schemaVersion: "hobo.solution-recipe/v1",
+		id: "recipe.test.nod/v1",
+		displayName: "Nod",
+		description: "One private server.",
+		yards: [
+			{
+				yard: host,
+				resourceOnly: false,
+				sponsored: false,
+				lease: {
+					bootstrapClass: "anonymous-claimable",
+					cleanupPolicy: "delete",
+					renewable: false,
+					claimByMsFromStart: DAY,
+				},
+			},
+		],
+		placements: [
+			{
+				placementId: "app",
+				yard: host,
+				campId: "host",
+				primitive: "api",
+				capabilityRef: "app",
+				satisfiesProfileId: "api.http/v1",
+				runtimeModel: "vm_iaas",
+				claim: {
+					mode: "resource-claim",
+					atomicity: "single-resource",
+					actionCount: 1,
+					deadlineMsFromStart: DAY,
+					creatorAuthorityAfterClaim: "rotatable",
+				},
+			},
+		],
+		edges: [],
+		delivers: {
+			...neonSandbox.delivers,
+			claimCount: 1,
+			persistence: "persistent",
+			realtime: "websocket",
+		},
+		bootstrap: { ...neonSandbox.bootstrap, sourceDisclosure: "public-source" },
+	});
+	const catalog = [toCandidate(server)];
+	const options = compileInputFor(recipe, {
+		catalog,
+		catalogDigest: catalogDigestOf(catalog),
+		evidence: [evidenceFor(server)],
+	});
+	const result = compileRecipe(options);
+	if (!result.ok) throw new Error(JSON.stringify(result.rejections));
+	const requirements = nodServerRequirements();
+	const capabilities = new Set([
+		...requirements.requiredCapabilities,
+		"linux/amd64",
+		"sha256sum",
+		"websocket",
+		"private-access",
+	]);
+	const destinations: CompareDestinationsInput["destinations"] = new Map([
+		["vm", { kind: "dedicated-vm", recipe }],
+		["owner", { kind: "existing-host", recipe }],
+		["worker", { kind: "edge", recipe }],
+		["database", { kind: "managed-service", recipe }],
+		["browser", { kind: "local-preview", recipe }],
+	]);
+	const input: CompareDestinationsInput = {
+		...options,
+		workload: { kind: "nod", architecture: "amd64" },
+		destinations,
+		privateAccess: false,
+		allowedJurisdictions: new Set(["DE"]),
+		maximumAccounts: 1,
+		allowDataTransfer: true,
+		verifiedLive: new Map(
+			[...destinations].map(([destinationId, { kind }]) => [
+				destinationId,
+				{
+					destinationId,
+					kind,
+					revision: requirements.sourceRevision,
+					topologyDigest: result.topologyDigest,
+					catalogDigest: options.catalogDigest,
+					observedAtMs: NOW,
+					expiresAtMs: NOW + DAY,
+					accounts: new Set(["owner"]),
+					jurisdictions: new Set(["DE"]),
+					capabilities,
+				},
+			]),
+		),
+	};
+	const resultForHosts = compareDestinations(input);
+	expect(resultForHosts.ranked.map((row) => row.id)).toEqual(["owner", "vm"]);
+	expect(resultForHosts.rejected.map((row) => row.id)).toEqual([
+		"browser",
+		"database",
+		"worker",
+	]);
+	expect(
+		compareDestinations({
+			...input,
+			workload: { kind: "nod", architecture: "arm64" },
+		}).recommendation,
+	).toBeNull();
+	capabilities.delete("private-access");
+	expect(compareDestinations(input).recommendation).toBeNull();
 });

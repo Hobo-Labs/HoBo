@@ -591,7 +591,12 @@ export interface RunbookExecutor {
 
 export interface VerifyPort {
 	run(
-		input: Readonly<{ suite: string; campId: CampId; freightId: FreightId }>,
+		input: Readonly<{
+			suite: string;
+			campId: CampId;
+			freightId: FreightId;
+			idempotencyKey?: string;
+		}>,
 		ctx: CdContext,
 	): Promise<Outcome<JsonObject>>;
 }
@@ -1338,6 +1343,7 @@ export interface CdFactories {
 			http: HttpTransport;
 			credentials: CredentialResolver;
 			registrySources?: RegistrySources;
+			artifacts?: Pick<ArtifactStore, "put" | "get">;
 			readCiEvents?: CiEventReader;
 			readCiArtifact?: CiArtifactReader;
 			readRailEvents?: RailEventReader;

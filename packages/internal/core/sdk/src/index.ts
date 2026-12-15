@@ -77,6 +77,22 @@ export {
 	loadGeneratedProvider,
 } from "./provider-runner-execution.js";
 export {
+	type AccessContext,
+	AccessDenied,
+	type AccessInvitation,
+	type AccessPermission,
+	type AccessScope,
+	resourceAccess,
+} from "./resource-access.js";
+export {
+	type DeploymentFact,
+	type DeploymentOperation,
+	type ResourceCommand,
+	type ResourceCommandHost,
+	type ResourceOutcome,
+	resourceCommands,
+} from "./resource-commands.js";
+export {
 	executeRunbook,
 	type RunbookAction,
 	type RunbookDiagnosis,
@@ -84,6 +100,7 @@ export {
 	type RunbookExecutionOptions,
 	type RunbookExecutionResult,
 } from "./runbook-execution.js";
+export { stationRetryHost } from "./station-retry.js";
 export type * from "./waiver-chaos-execution.js";
 export {
 	createCampChaosTarget,
