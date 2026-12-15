@@ -1,3 +1,4 @@
+import "./station-run.mts";
 import "./station-activities.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
