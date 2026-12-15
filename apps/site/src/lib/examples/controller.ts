@@ -150,7 +150,12 @@ export async function bootExamplesConsole(): Promise<void> {
 	if (!root) return;
 	const ui = requiredElements(root);
 	const base = normalizeBase(root.dataset.base);
-	const storage = globalThis.localStorage === undefined ? null : localStorage;
+	let storage: Storage | null;
+	try {
+		storage = globalThis.localStorage ?? null;
+	} catch {
+		storage = null;
+	}
 	const homeStationId = `station:browser:${crypto.randomUUID()}`;
 	const page = new URL(window.location.href);
 	const bridgeOverride =
@@ -476,7 +481,7 @@ export async function bootExamplesConsole(): Promise<void> {
 				? "Pool stamps stations. Ship loads a Bindle. Preview lands here."
 				: phase === "ship"
 					? "Pick an app, then Deploy onto your stations."
-					: "Toggle Preview ↔ Logs. Claim URLs show above when issued.";
+					: "Toggle Preview ↔ Logs.";
 		ui.deployStations.disabled = busy || stationPlan.provision.length === 0;
 		ui.deployStationsLabel.textContent = `Deploy stations (${stationPlan.provision.length})`;
 
@@ -495,7 +500,7 @@ export async function bootExamplesConsole(): Promise<void> {
 	};
 
 	void browserWitRuntimeAvailable(`${base}examples/runtime`).then((ok) => {
-		witRuntimeReady = ok;
+		witRuntimeReady ??= ok;
 		render();
 	});
 
@@ -837,11 +842,9 @@ export async function bootExamplesConsole(): Promise<void> {
 						`── ${example.title} · ${pack.label} (${role}) ──`,
 					);
 					const hostStationId = `${station.id}:${example.id}`;
-					let runtime: StationHostRuntime;
 					const frame = createHostFrame(`${example.title} on ${pack.label}`, [
 						...HOST_SANDBOX_TOKENS,
 					]);
-					ui.junctionNote.before(frame);
 
 					await writeTerminal(
 						ui.terminal,
@@ -853,7 +856,7 @@ export async function bootExamplesConsole(): Promise<void> {
 						"system",
 						`→ component-local bindings: ${example.needs.join(", ")} · derived guest from Bindle web entrypoint`,
 					);
-					runtime = await createBrowserWitStationHost({
+					const runtime = await createBrowserWitStationHost({
 						assetBaseUrl: `${base}examples/runtime`,
 						exampleId: example.id,
 						title: example.title,
@@ -862,19 +865,6 @@ export async function bootExamplesConsole(): Promise<void> {
 						targetLabel: `${pack.label} · ${pack.environment}`,
 						runtime: example.runtime,
 					});
-					try {
-						await waitForStation(frame, hostStationId, runtime.url);
-					} catch (error) {
-						frame.remove();
-						runtime.revoke();
-						throw error;
-					}
-					await writeTerminal(
-						ui.terminal,
-						"success",
-						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
-					);
-
 					const host: LiveHost = {
 						station,
 						role,
@@ -884,17 +874,24 @@ export async function bootExamplesConsole(): Promise<void> {
 						runtime,
 						frame,
 					};
+					opened.push(host);
+					ui.junctionNote.before(frame);
+					await waitForStation(frame, hostStationId, runtime.url);
+					await writeTerminal(
+						ui.terminal,
+						"success",
+						`✓ ${example.title} · ${pack.label} live · ${runtime.url}`,
+					);
 					return host;
 				},
 			);
-			opened.push(...provisioned);
 			assertCurrent();
-			live = opened;
+			live = provisioned;
 			stageHostId = live[0]?.stationId ?? null;
 			await writeTerminal(
 				ui.terminal,
 				"success",
-				`✓ ${live.length} host(s) live · Preview ↔ Logs · claim URLs above when issued`,
+				`✓ ${live.length} host(s) live · Preview ↔ Logs`,
 			);
 			ui.deployState.textContent = "live";
 			if (live[0]) setStageView("preview");
@@ -1567,6 +1564,101 @@ function createHostFrame(
 	for (const token of sandboxTokens) frame.sandbox.add(token);
 	frame.hidden = true;
 	return frame;
+}
+
+export function canRunBrowserTrial(example: ExampleCatalogEntry): boolean {
+	if (
+		example.deployKind !== "browser-wit" ||
+		!(
+			(example.id === "hello-world" && example.ui === "hello") ||
+			(example.id === "todo-api" && example.ui === "todos")
+		)
+	)
+		return false;
+	const pool = resolveStationDeployPlan(
+		example.topology.yards,
+		new Set(IN_PAGE_STATION_TARGETS),
+		"local-only",
+	);
+	return (
+		resolveDeployPlan(
+			pool.provision.map(({ target }) => target),
+			mergeBudgetPolicy(example.appPolicy, example.deploymentPolicy),
+			[...deployableYardIds(example)],
+		).provision.length === 1
+	);
+}
+
+export function connectBrowserTrials(root: HTMLElement) {
+	const base = normalizeBase(root.dataset.base);
+	const expectedSourceDigest = root.dataset.sourceDigest;
+	if (!expectedSourceDigest) return;
+	for (const card of root.querySelectorAll<HTMLElement>("[data-trial]")) {
+		const button = card.querySelector("button");
+		const label = button?.querySelector("span");
+		const frame = card.querySelector("iframe");
+		const status = card.querySelector<HTMLElement>('[role="status"]');
+		if (!button || !label || !frame || !status) continue;
+		if (!globalThis.WebAssembly || !globalThis.crypto?.randomUUID) {
+			status.textContent =
+				"Use a browser with WebAssembly on a secure connection.";
+			continue;
+		}
+		button.disabled = false;
+		button.addEventListener("click", async () => {
+			if (button.ariaDisabled === "true") return;
+			button.ariaDisabled = "true";
+			const resetting = !frame.hidden;
+			frame.hidden = true;
+			frame.removeAttribute("src");
+			status.textContent = resetting ? "Resetting…" : "Starting in this tab…";
+			try {
+				const response = await fetch(`${base}examples/index.json`, {
+					redirect: "error",
+					signal: AbortSignal.timeout(30000),
+				});
+				if (!response.ok) throw new Error("Examples catalog unavailable");
+				const catalog = parseExamplesCatalog(await response.json());
+				const [example, duplicate] = catalog.filter(
+					(item) => item.id === card.dataset.trial,
+				);
+				if (!example || duplicate || !canRunBrowserTrial(example)) {
+					label.textContent = "Try again";
+					status.textContent = "This app is unavailable in the browser.";
+					return;
+				}
+				const stationId = `station:browser:${crypto.randomUUID()}:${example.id}`;
+				const runtime = await createBrowserWitStationHost({
+					expectedSourceDigest,
+					assetBaseUrl: `${base}examples/runtime`,
+					exampleId: example.id,
+					title: example.title,
+					ui: example.ui,
+					stationId,
+					targetLabel: "This browser",
+					runtime: example.runtime,
+				});
+				try {
+					await waitForStation(frame, stationId, runtime.url);
+				} finally {
+					runtime.revoke();
+				}
+				frame.hidden = false;
+				label.textContent =
+					example.ui === "todos" ? "Reset list" : "Reset greeting";
+				status.textContent = resetting
+					? "Reset complete."
+					: "Running in this tab.";
+			} catch {
+				frame.removeAttribute("src");
+				label.textContent = "Try again";
+				status.textContent =
+					"The app couldn’t start. Check your connection and try again.";
+			} finally {
+				button.ariaDisabled = "false";
+			}
+		});
+	}
 }
 
 function resetHostFrames(ui: ReturnType<typeof requiredElements>) {

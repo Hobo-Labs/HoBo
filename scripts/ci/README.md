@@ -97,6 +97,14 @@ the planning log with elapsed workflow time, including the required reporter.
 The merge-group validation lane and the live release image contracts run when
 selected, regardless of checkpoint availability.
 
+Before counting a worker's completed suites, the collector checks each
+planned lane and its exit status. A pass must carry exit code 0. A permitted
+skip must carry code 78. Both the assigned and completed lists use the same
+workspace names as the producer. The collector rejects a missing list or
+a malformed name. The runner cache prewarm imports the planner from a
+sparse checkout before installing dependencies, so the collector uses
+the existing shared JSON readers.
+
 State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
 verification skills as a warm runner. An unresolved input still selects the

@@ -4,6 +4,11 @@ export {
 	changedComposeResources,
 	planCompose,
 } from "./compose.js";
+export { openWorkerSchedule } from "./jobs.js";
+export {
+	openPrivateDatabase,
+	privateDatabaseBindings,
+} from "./private-database.js";
 export {
 	type PrivateReleaseDriver,
 	previewReleaseCleanup,
@@ -11,4 +16,5 @@ export {
 	readReleaseProgress,
 	reconcileRelease,
 } from "./reconcile.js";
+export { openReleaseSettings, type SettingChange } from "./settings.js";
 export { openReleaseStation } from "./station.js";

@@ -935,6 +935,9 @@ importers:
       '@hobo/sdk':
         specifier: workspace:*
         version: link:../../packages/internal/core/sdk
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/secrets/infisical
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../packages/internal/core/yards
@@ -2330,6 +2333,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/economics-routing':
+        specifier: workspace:*
+        version: link:../routing
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../fleet/core
