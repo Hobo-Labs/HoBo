@@ -48,6 +48,8 @@ ok(precision);
 const factor = BigInt(captured[1]);
 ok(factor);
 const conversion = read("ExactMicros.smt2");
+const programs: string[] = [];
+const expected: string[] = [];
 for (let places = 0; places <= Number(precision); places++) {
 	const common = Math.max(places, 6);
 	const program: string = conversion
@@ -55,16 +57,14 @@ for (let places = 0; places <= Number(precision); places++) {
 		.replace("@scale", String(10n ** BigInt(places)))
 		.replace("@left", String(10n ** BigInt(common - places)))
 		.replace("@right", String(10n ** BigInt(common - 6)));
-	strictEqual(
-		run(program),
-		places > 6 ? "sat\nunsat\nsat\nsat" : "sat\nunsat\nsat\nunsat",
-	);
-	if (places > 6)
-		strictEqual(
-			run(program.replace("(and exact", "(and true")).split("\n")[1],
-			"sat",
-		);
+	programs.push(program);
+	expected.push("sat", "unsat", "sat", places > 6 ? "sat" : "unsat");
+	if (places > 6) {
+		programs.push(program.replace("(and exact", "(and true"));
+		expected.push("sat", "sat", "sat", "sat");
+	}
 }
+strictEqual(run(programs.join("\n(reset)\n")), expected.join("\n"));
 console.log(
 	"Exact micro conversion agrees with aligned budgets at every pricing scale",
 );
