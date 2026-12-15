@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
 import { solverContext } from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
@@ -43,7 +44,7 @@ export function routingActor(fleetId, currency, ports) {
     async function processObservation(signal) {
         const { network, revision, expires, fleet } = parsePricedObservation(signal, currency);
         const stamp = { revision, observed: network.now };
-        const validUntil = network.resources.reduce((until, r) => Math.min(until, r.observedAt + network.maxAge + 1), expires);
+        const validUntil = network.resources.reduce((until, r) => Math.min(until, $expiry), expires);
         function current(lower) {
             const now = ports.now();
 return $valid ? now : undefined;
@@ -165,6 +166,38 @@ function emit(node: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(node.left)} ${emit(node.right)})`;
 }
+const expression = holes.get("$expiry");
+ok(expression);
+holes.delete("$expiry");
+atoms.set("r.observedAt", "time");
+atoms.set("network.maxAge", "maxAge");
+atoms.set("1", "1");
+operators.set("+", "+");
+const bound = emit(expression);
+const shorten = `(define-fun shorten ((old Int)(time Int)) Int (ite (< old ${bound}) old ${bound}))`;
+const stale = pricingTerms().terms.get("stale");
+ok(stale);
+const invalid = `(define-fun invalid ((time Int)) Bool (let ((observed time)(now observed)(age maxAge)) ${stale}))`;
+const dispatch = read("Dispatch.smt2").replace(
+	/^\(define-fun shorten .*$/m,
+	shorten,
+);
+const premise = dispatch.match(/^ (\(<= until cutoff\).*?)\)\)$/m)?.[1];
+ok(premise);
+const expiry = read("ResourceExpiry.smt2")
+	.replace("; compiled", `${shorten}\n${invalid}`)
+	.replace("@premise", premise);
+strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[bound, "(+ time maxAge)"],
+	[stale, "false"],
+	["(or staleInput (invalid (stamp size)))", "(invalid (stamp size))"],
+	["(ite (< next until) size witness)", "witness"],
+] as const)
+	strictEqual(check(expiry.replaceAll(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"Compiled observation expiry and stale scan establish the dispatch premises",
+);
 const definitions = [...holes].map(([id, node]) => {
 	const args = id === "$valid" ? "((safe Bool)(lower Int)(clock Int))" : "()";
 	return `(define-fun ${id === "$writer" ? "writerBlock" : id.slice(1)} ${args} Bool ${emit(node)})`;
@@ -207,7 +240,7 @@ ok(gates.includes("(define-fun dispatch"));
 const combined = [
 	solverContext,
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
-	read("Dispatch.smt2"),
+	dispatch,
 ].join("\n");
 const sections = combined.split("(define-fun safeIssue");
 strictEqual(sections.length, 2);
