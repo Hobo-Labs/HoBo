@@ -42,6 +42,7 @@ const registered = new Set([
 	"Successor",
 	"Normalization",
 	"Wallet",
+	"Atomic",
 ]);
 for (const [name, term, mutation] of [
 	[
