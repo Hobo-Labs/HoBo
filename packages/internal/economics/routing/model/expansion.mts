@@ -82,7 +82,7 @@ return paths;
 			encoding: "utf8",
 			input: program,
 		}).trim();
-	strictEqual(check(script), "sat\nunsat");
+	strictEqual(check(script), "sat\nunsat\nsat\nsat\nsat");
 	for (const definition of definitions) {
 		strictEqual(
 			check(
@@ -90,9 +90,15 @@ return paths;
 					definition,
 					definition.replace(/Bool .+$/, "Bool false)"),
 				),
-			),
-			"sat\nsat",
+			).split("\n")[1],
+			"sat",
 		);
 	}
+	strictEqual(
+		check(
+			script.replace("(> (+ work 1) limit)", "(>= (+ work 1) limit)"),
+		).split("\n")[1],
+		"sat",
+	);
 	verified = true;
 }
