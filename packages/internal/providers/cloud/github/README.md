@@ -1,8 +1,8 @@
 # @hobo/cloud-github
 
-The GitHub Pages realizer for HoBo.CD:
-it realizes the **Pages site of one repository** from a static-site tree
-Freight, through the existing `ResourceResolver` port of `@hobo/core`. No
+The GitHub provider reads release assets and publishes GitHub Pages sites.
+The Pages realizer deploys a static-site tree Freight to one repository
+through the existing `ResourceResolver` port of `@hobo/core`. No
 provider port methods are added, no SDK is used, no git binary runs and no
 shell resolver runs (decision R2): every call is an HTTPS request to the
 GitHub REST API through the host's `HttpTransport`, wrapped in
@@ -16,7 +16,29 @@ GitHub REST API through the host's `HttpTransport`, wrapped in
 | `githubProductRefusal(productId)` | The typed `RESOLVER_PRODUCT_UNSUPPORTED` refusal for any other product. |
 | `parseStaticSiteTree`, `loadSiteContent`, `gitBlobSha`, `gitTreeSha`, `parseGithubApiBinding` | The parse boundaries and the local git object-id computation, exported for hosts and tests. |
 
-## Binding
+## Reading release assets
+
+`createGithubReleaseSource` binds a repository ID and a HoBo GitHub App
+installation ID. The trusted host resolves its `github-app://owner/repo`
+locator through the owner session for each authenticated request. Supply the
+installation ID, locator, contents permission and short-lived credential from
+that session and an egress-controlled fetch implementation. No credentials
+are accepted from release metadata.
+
+- `list()` returns uploaded assets. Drafts and prereleases require explicit
+  opt-in at binding. IDs in the result are decimal strings.
+- `select({ releaseId, assetId })` returns a digest pin. A tag, exact name
+  or single-star glob may filter discovery. Ambiguous matches are refused.
+  Mutable releases, drafts and assets without a published digest require
+  independent evidence from the trusted verifier. Its reference and subject
+  digest must be SHA-256 digests. The pin alone does not certify publisher trust.
+- `stream(pin, staging, signal)` checks the same release and asset again.
+  Supply a private staging sink that publishes only on close and discards
+  partial content on abort. Verification covers the byte count and SHA-256
+  digest with a 512 MiB maximum. A temporary absence raises `SOURCE_PENDING`.
+  Retry the original pin and respect `retryAfterMs` when present.
+
+## Pages binding
 
 The host binds everything a plan must not choose:
 

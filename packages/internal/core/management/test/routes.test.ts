@@ -339,3 +339,141 @@ it("only suggests a manual write for a safe, current and necessary CNAME delta",
 				}
 	expect(suggested).toBe(8);
 });
+
+it("requires explicit host and private network capability grants", () => {
+	const untrusted = {
+		...network,
+		verifiedHosts: new Set(network.verifiedHosts),
+	};
+	Object.assign(untrusted, { privateNetwork: "false", tunnel: 1 });
+	Object.assign(untrusted.verifiedHosts, { has: () => "false" });
+	const [publicRoute] = routeTable(scope, [root], untrusted);
+	expect(publicRoute).toMatchObject({
+		block: "verify-domain",
+		alternatives: [],
+	});
+	expect(
+		routeTable(scope, [{ ...root, visibility: "private" }], untrusted)[0]
+			?.block,
+	).toBe("private-network-required");
+});
+
+it("requires a live exact grant before writing and again after readback", async () => {
+	const active: DomainObservation = {
+		...initial,
+		revision: "r2",
+		record: intent.desired,
+		certificate: "valid",
+		httpsHealthy: true,
+	};
+	for (const step of [1, 2, 3]) {
+		for (const outcome of [
+			false,
+			"false",
+			{ approved: false },
+			1,
+			"expired",
+			true,
+		]) {
+			let approvals = 0,
+				writes = 0,
+				switches = 0,
+				now = 1;
+			const policy = { authorize: async () => true };
+			Object.assign(policy, {
+				authorize: async () => {
+					if (++approvals !== step) return true;
+					if (outcome !== "expired") return outcome;
+					now = intent.challengeExpiresMs;
+					return true;
+				},
+			});
+			const controller = new DomainChange(
+				{
+					...policy,
+					observe: async () => (writes ? active : initial),
+					replaceOwned: async () => {
+						writes++;
+						return active;
+					},
+					switchVerified: async () => {
+						switches++;
+					},
+				},
+				() => now,
+			);
+			const plan = await controller.review(intent);
+			const result = controller.apply(intent, plan.digest);
+			if (outcome === true) expect((await result).status).toBe("active");
+			else if (step < 3)
+				await expect(result).rejects.toThrow(/unauthorized|expired|changed/);
+			else
+				expect(await result).toMatchObject({
+					status: "held",
+					rollback: plan.rollback,
+				});
+			expect(writes).toBe(outcome === true || step === 3 ? 1 : 0);
+			expect(switches).toBe(outcome === true ? 1 : 0);
+		}
+	}
+});
+
+it("withholds publication on receipt drift and retains rollback when rechecking fails", async () => {
+	const healthy: DomainObservation = {
+		...initial,
+		revision: "r2",
+		record: intent.desired,
+		certificate: "valid",
+		httpsHealthy: true,
+	};
+	for (const fault of [
+		"challenge",
+		"route",
+		"dns",
+		"invalid",
+		"read",
+		"grant",
+	]) {
+		let written = false,
+			switches = 0;
+		const controller = new DomainChange(
+			{
+				observe: async () => {
+					if (!written) return initial;
+					if (fault === "read") throw new Error("Read unavailable");
+					return healthy;
+				},
+				authorize: async () => {
+					if (written && fault === "grant")
+						throw new Error("Decision unavailable");
+					return true;
+				},
+				replaceOwned: async () => {
+					written = true;
+					return {
+						...healthy,
+						record:
+							fault === "invalid"
+								? { ...intent.desired, ttlSeconds: -1 }
+								: intent.desired,
+						challengeMatched: fault !== "challenge",
+						routeRevision:
+							fault === "route" ? "changed" : healthy.routeRevision,
+						revision: fault === "dns" ? "changed" : healthy.revision,
+					};
+				},
+				switchVerified: async () => {
+					switches++;
+				},
+			},
+			() => 1,
+		);
+		const review = await controller.review(intent);
+		expect(await controller.apply(intent, review.digest)).toMatchObject({
+			status: "held",
+			rollback: review.rollback,
+			fallback: intent.fallback,
+		});
+		expect({ written, switches }).toEqual({ written: true, switches: 0 });
+	}
+});

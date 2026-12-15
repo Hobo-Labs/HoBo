@@ -18,6 +18,7 @@ import {
 	stringAt,
 } from "@hobo/cd-core/artifacts";
 import type { HttpTransport } from "@hobo/core";
+import { npmNameMatches } from "../npm.js";
 import {
 	type OciReference,
 	parseOciReference,
@@ -237,6 +238,8 @@ async function npm(
 		`npm has no ${fullName}@${purl.version}`,
 	);
 	if (!fetched.ok) return fetched;
+	if (!npmNameMatches(fullName, purl.version, fetched.value))
+		return { ok: false, reason: malformed(artifact.name, new URL(url).host) };
 	const dist = isJsonObject(fetched.value) ? fetched.value.dist : undefined;
 	if (!isJsonObject(dist))
 		return { ok: false, reason: malformed(artifact.name, new URL(url).host) };

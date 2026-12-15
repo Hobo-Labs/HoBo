@@ -24,17 +24,31 @@ authenticate against the owner session, resolve the authorized tenant,
 environment and project server-side, and return its `scope`, `allowed`
 function, `now` in Unix milliseconds, `facts` and `stream`. The reader
 returns undefined for a missing session or project. Never trust client
-tenant or principal headers as identity. Check the current grant in
-`allowed` at every read including download. Keep this server behind
+tenant or principal headers as identity. Return the synchronous boolean
+`true` from `allowed` only while the current grant covers this exact scope.
+The handler rejects promises, missing grants and scope changes. It rechecks
+access before reading inventory, when opening a stream and before sending
+a response, including redirects and downloads. Keep this server behind
 authenticated ingress. An absent mount serves no project data.
 
 Use `projectOperations` source facts and an `IncidentStream` per authorized
 scope from `@hobo/management/operations`. Feed only verified inventory labels
 and observations. Materialize a bounded project history before returning
 the session. The handler refuses more than 100,000 rows or conflicting
-sequences. It writes no read model or commands. Revisions replay until the
-following release and use the server clock for probe freshness. Incomplete
-history and unknown probes need verification before a traffic change.
+sequences. It writes no read model or commands.
+
+The overview and active revision use the current server clock. An archived
+revision replays events up to the next release, excluding that release.
+It evaluates freshness at the latest observation for that project during
+the revision, capped by the next release time and the server clock. The
+browser labels archived health and links to current health. An archived
+JSON snapshot carries `hobo-health-as-of` in Unix milliseconds. Request
+windows continue to show events filtered by revision and service.
+Check current probes before routing traffic. Incomplete history and
+unknown probes need verification.
+
+The browser displays UTC times. When every service uses the Yard resource
+namespace, labels omit the shared prefix. Links and exports retain exact IDs.
 
 Open `/projects/{project}` for health, advisory history and a dependency list.
 Follow a revision and service for request history. The stream pauses between
@@ -47,6 +61,16 @@ OpenAPI paths, `data-models/projects.{cue,proto}` and
 `contracts/pacts/control-api-projects.pact.json`. Unknown, forbidden and
 expired sessions have the same empty response. If access fails, verify
 the reader's scope, cursor, grant and source history before retrying.
+
+To resolve the owning change link in a route review, pass
+`Object.assign(readSession, {resolveChange})` as the project reader.
+For each authenticated request, resolve a unique change ID to its tenant,
+environment, project and release revision using the operator's change
+ledger. Return undefined for an unknown, inaccessible or ambiguous entry.
+A request to `/projects/changes/{change}` verifies the project grant, scope
+and release history again before navigating to that exact revision. A
+withdrawn grant, missing release or partial history yields an empty 404.
+The response never accepts a redirect URL from the caller.
 
 ## CD surface under `/v1/cd/`
 
@@ -84,3 +108,5 @@ a plain 404. Routes, envelopes, typed failures and the runbook:
 - **413 on agent observations.** The control API caps bodies at 8 MiB; the
   feed itself caps observations at 1 MiB, so a 413 here means a misbehaving
   client.
+
+A revision ID must identify a single release. Ambiguous revisions and gaps before the next release prevent forwarding a change link.

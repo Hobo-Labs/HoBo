@@ -59,3 +59,11 @@ export {
 } from "./traffic-routing-offerings.js";
 
 export const HOBO_PROVIDER_GITHUB_PACKAGE = "@hobo/cloud-github";
+export {
+	createGithubReleaseSource,
+	type GithubReleaseAsset,
+	type GithubReleasePin,
+	type GithubReleaseSelector,
+	type GithubReleaseSourceOptions,
+} from "./release-assets.js";
+export { GithubReleaseAssetError } from "./release-http.js";
