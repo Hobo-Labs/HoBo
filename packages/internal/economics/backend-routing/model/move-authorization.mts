@@ -98,17 +98,21 @@ const proof = `(set-logic QF_LIA)
 ${["work", "initial", "gateway", "configured", "stored", "key", "changed", "deadline", "digest", "signed", "now", "at", "expiry", "later", "version"].map((name) => `(declare-const ${name} Int)`).join("\n")}
 ${["authentic", "proposal", "hex", "owner", "commit"].map((name) => `(declare-const ${name} Bool)`).join("\n")}
 (assert (and (<= 0 version 4294967295)(=> proposal (< version 4294967295))))
-(assert (=> (= now at) (= digest later)))
-(define-fun accept () Bool (not (or ${lift(gateway("reject"))} ${lift(gateway("late"))})))
+(define-fun authorized () Bool (not ${lift(gateway("reject"))}))
+(define-fun timely () Bool (not ${lift(gateway("late"))}))
+(define-fun accept () Bool (and authorized timely))
 (define-fun replay () Bool (not ${lift(gateway("invalid"))}))
 (define-fun publish () Bool (and accept commit))
 (define-fun successor () Int (ite publish (+ 1 version) version))
 (push)(assert (and publish replay (< now at) (= successor 4294967295)))(check-sat)(pop)
 (push)(assert (and accept (not commit) (= successor version)))(check-sat)(pop)
-(push)(assert (and publish (= now at)))(check-sat)(pop)
+(push)(assert (and publish (= now at) (distinct later signed)))(check-sat)(pop)
 (assert (not (and
  (= replay (and (= initial work) (= gateway configured) (= key stored) (< changed deadline) authentic))
- (= accept (and proposal owner hex (= digest signed) (= later signed) (<= now at) (< at expiry)))
+ ${lift.bounds()}
+ (= authorized (and proposal owner hex (= digest signed) (< now expiry)))
+ (= timely (and (<= now at) (< at expiry) (or (= now at) (= later digest))))
+ (= accept (and proposal owner hex (= digest signed) (or (= now at) (= later signed)) (<= now at) (< at expiry)))
  (= (distinct successor version) publish)
  (<= version successor 4294967295)
  (=> (and publish (= changed at) (= deadline expiry) (= stored successor) (= key successor)
@@ -122,6 +126,10 @@ for (const term of [
 	"(distinct digest signed)",
 	"(< at now)",
 	"(>= at expiry)",
+	"(>= now expiry)",
+	"(distinct at now)",
+	"(not hex)",
+	"(not proposal)",
 	"(distinct later digest)",
 	"(>= changed deadline)",
 ]) {
