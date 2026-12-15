@@ -1,3 +1,4 @@
+import "./division-domain.mts";
 import "./rejection-phase.mts";
 import "./check-precision.mts";
 import "./check-distribution.mts";
