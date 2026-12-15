@@ -1709,3 +1709,53 @@ for (const [from, to] of [
 console.log(
 	"Commercial replay and emitted shortcut admission agree for all references, dependency fields and rule prefixes",
 );
+
+const shortcuts: ts.IfStatement[] = [];
+function collectChoice(node: ts.Node) {
+	if (ts.isIfStatement(node) && node.expression.getText() === "shortcut[id]")
+		shortcuts.push(node);
+	ts.forEachChild(node, collectChoice);
+}
+const replayFile = parse(read("visits.mts"));
+collectChoice(replayFile);
+strictEqual(shortcuts.length, 1);
+const pickPattern = parse(`if(shortcut[id]){
+ let winner:number|undefined;
+ let minimum:ReturnType<typeof signed>|undefined;
+ for(const candidate of options){
+ const rule=group.rules[candidate];
+ ok(rule);
+ const probe=journal(plan,r.currency);
+ probe.begin(frame.at,frame.measured);
+ if(!probe.execute(rule))continue;
+ const price=signed(probe.finish().cash);
+ if(!minimum||$lower){minimum=price;winner=candidate;}
+ }
+ if(winner===undefined)return;
+ decisions.set(key,winner);
+}`).statements[0];
+const choice = shortcuts[0];
+ok(choice && pickPattern);
+const captures = new Map<string, ts.Node>();
+bind(pickPattern, choice, captures);
+const lower = captures.get("$lower");
+ok(lower);
+atoms.set("price", "x");
+atoms.set("minimum", "y");
+operators.set("compareDecimal", "compare");
+const pickProof = read("ShortcutChoice.smt2")
+	.replace("@runtime", emit(cheaper))
+	.replace("@replay", emit(lower));
+strictEqual(check(pickProof), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< (compare x y) 0)", "(<= (compare x y) 0)"],
+	["(= best (- 2)) (< (compare x y) 0)", "(= best (- 2)) false"],
+	["(ite take cursor best)", "best"],
+	["(ite take x y)", "y"],
+	["(and available (or (not found)", "(and eligible (or (not found)"],
+	["(or (not found)", "(or found"],
+] as const)
+	strictEqual(check(pickProof.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Independent selection preserves the first feasible signed minimum at every executable and replay prefix",
+);
