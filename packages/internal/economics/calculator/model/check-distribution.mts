@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
+import { kernelTerms } from "./check-kernel.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -521,6 +522,9 @@ const specs = new Map(
 );
 const cheaper = holes.get("$less");
 ok(cheaper);
+const probe = holes.get("$probe");
+ok(probe);
+const compiled = new Map<string, string>();
 const fresh = holes.get("$prefix");
 ok(fresh);
 const predicates: string[] = [];
@@ -547,6 +551,7 @@ for (const [id, spec] of specs) {
 	ok(n, id);
 	holes.delete(`$${id}`);
 	const term = emit(n);
+	compiled.set(id, term);
 	const bool = [
 		"breach",
 		"percentile",
@@ -710,3 +715,59 @@ function guards(node: ts.Node) {
 guards(independent);
 strictEqual(guarded.size, dependencies.size);
 for (const read of dependencies) ok(guarded.has(read), read);
+const recent = parse(read("../dist/kernel.js")).statements.find(
+	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "recent",
+);
+ok(recent && ts.isFunctionDeclaration(recent));
+const recentPredicate = parse(
+	"export function recent(t,now,span){return $test;}",
+).statements[0];
+ok(recentPredicate);
+const guard = new Map<string, ts.Node>();
+bind(recentPredicate, recent, guard);
+const test = guard.get("$test");
+ok(test);
+for (const name of ["t", "now", "span"]) atoms.set(name, name);
+const scan = read("SampleWindow.smt2")
+	.replace("@recent", emit(test))
+	.replace("@probe", emit(probe));
+strictEqual(check(scan), "unsat\nunsat\nunsat\nsat\nsat\nsat\nunsat");
+for (const [from, to, index] of [
+	["(> t (- now span))", "(>= t (- now span))", 2],
+	["(- cursor 1)", "cursor", 2],
+	["(store histories source", "(store histories channel", 6],
+	["(store prior (select lengths source) now)", "(store prior i now)", 6],
+] as const)
+	strictEqual(check(scan.replace(from, to)).split("\n")[index], "sat", from);
+function riskTerm(id: string) {
+	const term = compiled.get(id);
+	ok(term, id);
+	return term;
+}
+const share = kernelTerms.get("tailShare");
+ok(share);
+const risk = read("RiskFold.smt2").replace(
+	"; risk",
+	`
+(define-fun mass () Int ${riskTerm("mass")})
+(define-fun share () Int (let ((p prob)) ${share}))
+(define-fun replace () Bool ${riskTerm("percentile")})
+(define-fun exceeded () Bool ${riskTerm("breach")})
+(define-fun nextMean () Real ${riskTerm("mean")})
+(define-fun nextUnits () Real ${riskTerm("unit")})
+(define-fun reject () Bool (let ((violations (+ violations (ite (and budgeted exceeded) prob 0)))) ${riskTerm("accept")}))`,
+);
+strictEqual(check(risk), "sat\nunsat\nsat\nsat");
+for (const [id, wrong] of [
+	["percentile", "false"],
+	["breach", "false"],
+	["unit", "units"],
+	["mean", "mean"],
+	["accept", "true"],
+] as const)
+	strictEqual(
+		check(risk.replace(riskTerm(id), wrong)).split("\n")[1],
+		"sat",
+		id,
+	);
+strictEqual(check(risk.replace(share, "0")).split("\n")[1], "sat");
