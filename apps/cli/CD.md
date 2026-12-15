@@ -139,6 +139,26 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
 
+An embedded CD host can supply named verification suites, runbooks and
+notification channels through the `deliveryHooks` option of `openCdRuntime`.
+The host controls the executors. A delivery module can reference them by name.
+The runner-host readiness suite still uses the agent's reports. An unknown
+suite without a configured runner fails verification.
+
+### Choosing and approving a release
+
+Use `promote origin` to select the eligible version for a named source. The
+pipeline owns the target Camps and rollout strategy. On a node with automatic
+promotion, a successful manual choice of a different version pins its origin.
+The `holds` list in `pipeline graph` identifies the slot, digest and start time.
+Promote the current automatic candidate successfully to resume that slot.
+Supply a fresh idempotency key to request a new promotion of a previously
+requested digest.
+
+A pending promotion is decided by its promotion ID. Rejecting it requires a
+reason. Quote a reason that contains spaces. A time-limited `freight approve`
+exception only covers lineage for the named Camp. It cannot approve a proposal.
+
 After a restart, any `hobo cd` subcommand given `--relay` and the relay's https
 origin (or HoBo MCP's `relay_login`) signs in to the owner's already configured CI relay with one
 GitHub confirmation and resolves `github-app://<owner>/<repo>` and
@@ -187,6 +207,9 @@ hobo deploy rollback --camp hobo-ci-relay/hobo-ci-relay/production --reason slo-
 hobo deploy reconcile --camp hobo-ci-relay/hobo-ci-relay/preview --yard apps/relay/deploy/yard.ts
 hobo deploy preview create hobo-ci-relay@1 --source-camp hobo-ci-relay/hobo-ci-relay/preview --ttl-ms 86400000 --pipeline hobo-ci-relay --node preview --idempotency-key preview-42
 hobo deploy preview list
+hobo deploy promote origin hobo-ci-relay --pipeline hobo-ci-relay --node preview
+hobo deploy promote approve promo_example
+hobo deploy promote reject promo_example failed-smoke-check
 hobo deploy verify show verification-1
 hobo deploy metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
@@ -635,3 +658,46 @@ Use `service` for an interpreted bundle, `native` for an executable,
 `darwin`, `win32`, `ios`, `android` and `portable`. Architectures are `x64`,
 `arm64` and `universal`. Recording a package does not start a process,
 verify a publisher signature or submit an app to a store.
+
+## Installing an approved application
+
+Declare the destination in a topology file passed with `--yard`. The provider
+offers one application resource. For example, use the following JSON.
+
+```json
+{"camps":[{"campId":"east/shop","yardId":"east","provider":"hobo-application","envType":"staging"}]}
+```
+
+On the operator's host set `HOBO_CD_APPLICATION_TARGETS` to the absolute path
+of an operator-owned file outside both the release and the build checkout.
+Give the deployment identity exclusive write access to a dedicated, existing
+installation directory. Keep the service identity read-only. Replace the
+example digest below with the recorded Freight ID. Allow the previous digest
+too if the Camp may roll back.
+
+```json
+[{"tenant":"local","camp":"east/shop","bindle":"shop","allowed":["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"delivery":{"type":"machine","root":"/srv/shop"}}]
+```
+
+Use the normal deploy promote and reconcile commands with that Camp and
+topology. Check the observation status. A blocked observation can accompany
+a successful reconciliation command. The operator file is read on every
+pass. An enrolled agent also needs the same declared Camp and access to the
+Station's Freight ledger and artifact store. The delivery feed alone does
+not transfer the application files.
+
+A static site or native executable is installed into a directory named for
+its Freight digest. The host reads `active.json` in the installation root
+and uses `active.entry` and `active.freight`. File installation verifies the
+retained bytes. A web server or launcher must consume the pointer.
+Old versions remain on disk for rollback. Plan disk space accordingly.
+
+To run a service or native executable, add
+`"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
+first that reads this pointer on start and reports its loaded Freight ID
+in the `X-HoBo-Freight` header on a loopback GET to `/healthz` with status 200.
+The host restarts that service through the Linux user systemd manager,
+the macOS GUI launchd domain or Windows PowerShell service control.
+A readiness failure restores the previous pointer and requests its restart.
+An interrupted switch is recovered at the next managed pass. The application
+cannot supply service commands, credentials or destination paths.
