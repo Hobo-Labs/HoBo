@@ -112,6 +112,7 @@ const registered = new Set([
 	"Unicode",
 	"SampleWindow",
 	"RiskFold",
+	"ScoreReplay",
 	"Provider",
 	"ProviderOrder",
 	"InvoiceFold",
