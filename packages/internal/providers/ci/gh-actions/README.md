@@ -342,6 +342,11 @@ The fleet verdict and reporter status routes were retired with ADR-0180's
 hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
 instead.
 
+Each routing pass has a deadline. After it expires, a delayed response cannot
+start another Git request. The transport checks cancellation again after
+obtaining the shared installation token and forwards the signal to fetch.
+Cancellation cannot undo a request that GitHub has already accepted.
+
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
 configures an ingress forward secret, by `X-Hobo-Ingress-Forward` from
 [`createWebhookIngressHandler`](src/webhook-ingress.ts). Both are the same
