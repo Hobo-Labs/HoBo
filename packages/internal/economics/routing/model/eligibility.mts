@@ -7,6 +7,9 @@ import { read } from "./syntax.mts";
 const atoms = new Map(
 	Object.entries({
 		"r.healthy": "healthy",
+		"newSet(ids).size": "card",
+		"ids.length": "size",
+		"2": "2",
 		"r.domains.some((x)=>event.failed?.includes(x))": "intersects",
 		index: "secondary",
 		"d.writer": "writer",
@@ -35,6 +38,9 @@ const ops = new Map([
 	["&&", "and"],
 	["||", "or"],
 	[">=", ">="],
+	["*", "*"],
+	["<=", "<="],
+	["!==", "distinct"],
 	[">", ">"],
 ]);
 function emit(n: ts.Node): string {
@@ -84,6 +90,43 @@ export function admissionProof(
 			input,
 			encoding: "utf8",
 		}).trim();
+	const premises = script.split("(push)")[0];
+	ok(premises);
+	const assumed = "(=> writer (> (* threshold 2) population))";
+	ok(premises.includes(assumed));
+	const voters =
+		premises
+			.replace(assumed, "true")
+			.replace("(>= votes 0) (<= votes population)", "true") +
+		read("VoterFold.smt2").replace(
+			/@(duplicate|minority)/g,
+			(_, name: string) => {
+				const key = `$${name}`;
+				const node = holes.get(key);
+				ok(node);
+				holes.delete(key);
+				return emit(node);
+			},
+		);
+	deepStrictEqual(run(voters), "unsat\nunsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(<= (* threshold 2) population)", "(< (* threshold 2) population)", 0],
+		["(distinct card size)", "false", 0],
+		["(= member otherMember)", "true", 0],
+		["(or priorAnyFailure (not live))", "(not live)", 0],
+		["(bit (and live peerLive))", "0", 0],
+		["(or shared (and live peerLive))", "shared", 0],
+		["(<= (+ a b) (+ n c))", "true", 1],
+		["(>= peers threshold)", "true", 1],
+	] as const)
+		deepStrictEqual(
+			run(voters.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Voter uniqueness, majority admission and cross-event quorum intersection proved",
+	);
 	deepStrictEqual(run(script), "unsat\nsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(not intersects)", "true"],
