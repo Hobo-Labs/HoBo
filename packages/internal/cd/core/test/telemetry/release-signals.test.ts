@@ -1,5 +1,6 @@
 import type { EventInput } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { projectReleaseUpgrade } from "../../src/compose/release-upgrade.js";
 import type { OtelMetricPoint } from "../../src/ports.js";
 import {
 	CD_METRICS,
@@ -117,6 +118,43 @@ describe("release signals", () => {
 		await expect(
 			signals.collect({ ...f.ctx, tenant: "other" }),
 		).rejects.toThrow("scope");
+	});
+	it("rebuilds timers and alert state across restarts without replaying counters, spans or alerts", async () => {
+		const f = fixture();
+		const restart = () =>
+			createReleaseSignals(f.base, { diagnostics: async () => true }).collect(
+				f.ctx,
+			);
+		await f.write([
+			{ type: "release.OperationIntent", data },
+			{ type: "release.OperationUncertain", data },
+		]);
+		const before = await projectReleaseUpgrade(f.base);
+		expect(counters((await restart()).points)).toEqual({
+			intent: 1,
+			uncertain: 1,
+		});
+		expect(await restart()).toEqual({ points: [], spans: [] });
+		expect(await projectReleaseUpgrade(f.base)).toEqual(before);
+		f.tick(300001);
+		expect(alerts((await restart()).points)).toEqual({ uncertain: 1 });
+		expect(await restart()).toEqual({ points: [], spans: [] });
+		await f.write([{ type: "release.OperationAccepted", data }]);
+		const cleared = await restart();
+		expect(alerts(cleared.points)).toEqual({ uncertain: 0 });
+		expect(counters(cleared.points)).toEqual({ accepted: 1 });
+		expect(
+			cleared.points.filter((p) => p.name === CD_METRICS.provider),
+		).toHaveLength(1);
+		expect(cleared.spans).toHaveLength(1);
+		expect(
+			JSON.stringify(
+				f.base.store
+					.allEvents()
+					.filter((e) => e.type === "telemetry.ReleaseCheckpoint"),
+			),
+		).not.toContain(secret);
+		expect(await restart()).toEqual({ points: [], spans: [] });
 	});
 	it("keeps histogram buckets separate and treats missing exposure as unknown", async () => {
 		const f = fixture();

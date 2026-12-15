@@ -10,7 +10,11 @@ import {
 	type ReleaseCompatibilityEvidence,
 	recheckReleaseCompatibility,
 } from "../promotion/release-compatibility.js";
-import type { ReviewedPlan } from "../promotion/release-plan.js";
+import {
+	hasReviewedIdentity,
+	planIdentity,
+	type ReviewedPlan,
+} from "../promotion/release-plan.js";
 import {
 	createReleaseOperations,
 	type OperationProvider,
@@ -145,13 +149,27 @@ export async function recoverRelease(
 	ctx: CdContext,
 ): Promise<Outcome<RecoveryResult>> {
 	const { original, failedStepId, triggerId, recovery, policy } = input;
+	const sourceDigest = original.planDigest;
+	const inverseDigest = recovery.planDigest;
+	const intact = () =>
+		original.planDigest === sourceDigest &&
+		recovery.planDigest === inverseDigest &&
+		hasReviewedIdentity(original) &&
+		hasReviewedIdentity(recovery);
+	if (!intact()) return unavailable();
 	const failed = original.assignments.find((s) => s.stepId === failedStepId);
 	const step = recovery.assignments[0];
 	if (
 		!step ||
 		!failed ||
 		recovery.assignments.length !== 1 ||
+		recovery.stepOrder.length !== 1 ||
+		recovery.stepOrder[0] !== step.stepId ||
+		step.dependencyIds.length > 0 ||
+		recovery.projectedMinor !== step.costMinor ||
+		recovery.projectedMinor > recovery.ceilingMinor ||
 		failed.targetId !== step.targetId ||
+		planIdentity(failed.target) !== planIdentity(step.target) ||
 		step.target.campId !== lease.campId ||
 		d.tenant !== ctx.tenant ||
 		original.tenant !== ctx.tenant ||
@@ -323,7 +341,9 @@ export async function recoverRelease(
 							.ok ||
 						!(await prepared()) ||
 						!(await authorized()) ||
-						!(await d.holds(lease, step, context))
+						!(await d.holds(lease, step, context)) ||
+						!intact() ||
+						step.policyVersion !== releaseStepPolicyDigest(policy)
 					)
 						throw new Error("Recovery no longer authorized");
 					return provider.send(ref, context);

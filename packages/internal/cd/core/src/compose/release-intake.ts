@@ -193,6 +193,7 @@ async function record(
 		deps.policy.required !== "producer-verified"
 	)
 		return denied();
+	const intakeStartedAt = deps.now();
 	const parsed = parseRelease(input.release);
 	if (!parsed.ok) return parsed;
 	const release = parsed.value;
@@ -390,6 +391,7 @@ async function record(
 	return deps.releases.record(
 		{ release, bindings, selection: { kind: "manifest", ref } },
 		actx,
+		intakeStartedAt,
 	);
 }
 

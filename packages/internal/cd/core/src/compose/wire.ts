@@ -90,6 +90,7 @@ import {
 } from "../promotion/release.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+import type { ReleaseSignalOptions } from "../telemetry/release-signals.js";
 import { createJournalCiEventReader } from "./ci-bridge.js";
 import {
 	type CdEngineRegistration,
@@ -106,6 +107,10 @@ import {
 } from "./fail-closed.js";
 import { lateBound } from "./late.js";
 import { createRailDeliveryReader, type RailCatalog } from "./rails.js";
+import {
+	createReleaseEnablement,
+	type ReleaseGateDeps,
+} from "./release-enable.js";
 import {
 	type ApplicationDelivery,
 	adoptApplicationDelivery,
@@ -212,6 +217,8 @@ export type CdComposeInput = Readonly<{
 	readCiArtifact?: CiArtifactReader;
 	readRailEvents?: RailEventReader;
 	telemetry?: TelemetrySink;
+	releaseSignals?: ReleaseSignalOptions;
+	releaseGate?: Omit<ReleaseGateDeps, "tenant" | "store">;
 	telemetryEndpoint?: string;
 	telemetryHeaders?: Readonly<Record<string, string>>;
 	members?: CampMembers;
@@ -243,6 +250,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 		postureSeries: PostureSeriesReader;
 		scope: CdComposeScope;
 		releases: ReleaseLedger;
+		releaseGate: ReturnType<typeof createReleaseEnablement>;
 		adoptDelivery?: (
 			delivery: ApplicationDelivery,
 			ctx: CdContext,
@@ -647,7 +655,25 @@ export function wireContinuousDelivery(
 		inventory,
 		topology: input.topology,
 	});
-	const telemetry = f.createCdTelemetry(base);
+	const releaseGate = createReleaseEnablement({
+		tenant: base.tenant,
+		store: base.store,
+		changeAuthority: async (change, ctx) =>
+			input.releaseGate?.changeAuthority(change, ctx),
+		grant: async (...args) => input.releaseGate?.grant(...args),
+		migration: async (cohort) => {
+			if (!input.releaseGate) throw new Error("Release gate unavailable");
+			return input.releaseGate.migration(cohort);
+		},
+	});
+	const telemetryDeps = {
+		...base,
+		sink,
+		...(input.releaseSignals
+			? { releaseSignals: input.releaseSignals }
+			: undefined),
+	};
+	const telemetry = f.createCdTelemetry(telemetryDeps);
 	const drift = a.drift(scope);
 
 	function createReconciler(
@@ -714,6 +740,7 @@ export function wireContinuousDelivery(
 	return Object.freeze({
 		freight,
 		releases,
+		releaseGate,
 		ingest,
 		publishers,
 		sources,
