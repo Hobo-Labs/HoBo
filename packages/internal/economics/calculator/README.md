@@ -128,6 +128,8 @@ DivisionDomain.smt2 checks the compiled guards on package rounding and pricing, 
 
 PrefixStability.smt2 uses the emitted sparse path, carry and stop guards to prove that every retained digit is in range and no deterministic evaluator can terminate before the carried choice. The unrestricted state and transition model permits different widths after divergence. The premise of deterministic evaluation is separate from this theorem.
 
+The compiler checks the evaluator and its pricing dependencies for ambient reads, writes outside local scopes and collection mutation through shared inputs. It rejects eight changes including aliasing prior scenario arrays and indirect randomness. This static check supplements the compiled grammar checks and the deterministic replay theorem. It assumes standard unmodified built-ins and the checked parser contract.
+
 ## Commercial references
 
 | Published terms | Representation |
