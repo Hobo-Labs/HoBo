@@ -53,6 +53,7 @@ const registered = new Set([
 	"SparsePath",
 	"SparseSweep",
 	"ReplayCarry",
+	"ReplayFailure",
 	"TailThreshold",
 	"MeterWitness",
 	"MeterCertificate",

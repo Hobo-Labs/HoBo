@@ -76,6 +76,8 @@ JsonForest.smt2 lifts the emitted JSON guards to arbitrary finite sequences of m
 
 SparseSweep.smt2 checks an arbitrary key position during iteration over the sparse path. Deleting the current key keeps every unvisited digit available, retains exactly the prefix, and leaves at most one stored choice per visit. The commercial bound comes from the CUE request limit.
 
+ReplayFailure.smt2 checks the actual first-failure query emitted by the replay verifier. The checker binds the catch body, visit initialization and termination. It rejects unmatched errors, stale branches and mismatched constraint details, including failures on the final allowed visit.
+
 ## Commercial references
 
 | Published terms | Representation |
