@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isPromise } from "node:util/types";
 import {
 	type IncidentStream,
 	type OperationalFact,
@@ -11,6 +12,7 @@ import {
 	parseProjectCursor,
 	parseProjectName,
 	parseProjectSnapshot,
+	parseProjectTime,
 	parseProjectWindow,
 } from "./_generated/cue/control_api/parse.js";
 import type { OpenApiDocument } from "./server.js";
@@ -22,10 +24,42 @@ type ProjectSession = Readonly<{
 	stream: IncidentStream;
 	now: number;
 }>;
-export type ProjectReader = (
+type SessionReader = (
 	request: IncomingMessage,
 	project: string,
 ) => Promise<ProjectSession | undefined>;
+
+export type ProjectReader = SessionReader &
+	Readonly<{
+		resolveChange?: (
+			request: IncomingMessage,
+			change: string,
+		) => Promise<(Project & { revision: string }) | undefined>;
+	}>;
+
+function projectScope(source: Project): Project {
+	return Object.freeze({
+		tenant: parseProjectName(source.tenant),
+		environment: parseProjectName(source.environment),
+		project: parseProjectName(source.project),
+	});
+}
+function sameProject(a: Project, b: Project) {
+	return (
+		a.tenant === b.tenant &&
+		a.environment === b.environment &&
+		a.project === b.project
+	);
+}
+function projectAccess(session: ProjectSession, scope: Project) {
+	return (candidate: Project) => {
+		if (!sameProject(candidate, scope) || !sameProject(session.scope, scope))
+			return false;
+		const grant = session.allowed(scope);
+		if (isPromise(grant)) void Promise.resolve(grant).catch(() => false);
+		return grant === true;
+	};
+}
 
 function html(value: string) {
 	return value
@@ -56,6 +90,15 @@ const home = (project: string) => `/projects/${encodeURIComponent(project)}`;
 function revisionLink(view: OperationsView, revision: string) {
 	return `${home(view.project)}/revisions/${encodeURIComponent(revision)}`;
 }
+const clock = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+	hour: "2-digit",
+	minute: "2-digit",
+	second: "2-digit",
+	timeZone: "UTC",
+});
 function stamp(time: number | null) {
 	if (
 		time === null ||
@@ -65,12 +108,15 @@ function stamp(time: number | null) {
 	)
 		return "No observation";
 	const when = new Date(time).toISOString();
-	return `<time datetime="${when}">${when}</time>`;
+	return `<time datetime="${when}">${clock.format(time)} UTC</time>`;
 }
 function serviceLinks(view: OperationsView) {
 	const base = revisionLink(view, view.revision ?? "");
+	const uniform = view.services.every(
+		(s) => s.id.startsWith("resource:") && s.id.length > 9,
+	);
 	const link = (id: string) =>
-		`<a href="${base}/services/${encodeURIComponent(id)}">${html(id)}</a>`;
+		`<a href="${base}/services/${encodeURIComponent(id)}">${html(uniform ? id.slice(9) : id)}</a>`;
 	const services = view.services
 		.map(
 			(
@@ -107,6 +153,7 @@ function documentPage(
 	logs: Signals | undefined,
 	location: string,
 	service: string | undefined,
+	archivedAt: number | undefined,
 ) {
 	const project = html(view.project);
 	const title = html(service ?? view.project);
@@ -121,6 +168,7 @@ function documentPage(
 	return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>${title} · HoBo operations</title><style>${style}</style></head><body><main>
  <header><strong>HoBo / Operations</strong><a href="${home(view.project)}">${project} overview</a></header>
  <h1>${title}</h1><p>${html(view.environment)} · ${html(view.releaseState)} · ${view.revision ? `<a href="${revisionLink(view, view.revision)}">${html(view.revision)}</a>` : "No release"}</p>
+ ${archivedAt === undefined ? "" : `<p>Archived revision · Health as of ${stamp(archivedAt)}. <a href="${home(view.project)}">Check current health</a> before taking action.</p>`}
  ${view.partial ? '<p role="alert" class="warn">Incomplete history. Check the Yard and refresh before taking action.</p>' : ""}
  ${logs ? logPage(logs, location) : `${serviceLinks(view)}<h2>Release history</h2><ol>${list}</ol><details><summary>Past exposure</summary><ul>${view.audit.map((n) => `<li>${html(n.node)} · ${html(n.advisory)} · ${html(n.revision)} · ${stamp(n.at)}</li>`).join("")}</ul></details>`}
  </main></body></html>`;
@@ -142,9 +190,21 @@ export async function handleProject(
 	res.setHeader("x-content-type-options", "nosniff");
 	const deny = () => res.writeHead(404).end();
 	try {
+		const change = /^\/projects\/changes\/([^/]+)\/?$/u.exec(url.pathname);
+		let target = url.pathname;
+		let resolved: Project | undefined;
+		if (change?.[1]) {
+			if (req.method !== "GET" || url.search || !reader.resolveChange)
+				return deny();
+			const id = parseProjectName(decodeURIComponent(change[1]));
+			const reference = await reader.resolveChange(req, id);
+			if (!reference) return deny();
+			resolved = projectScope(reference);
+			target = `${home(resolved.project)}/revisions/${encodeURIComponent(parseProjectName(reference.revision))}`;
+		}
 		const match =
 			/^\/(v1\/)?projects\/([^/]+)(?:\/revisions\/([^/]+)(?:\/services\/([^/]+))?)?\/?$/u.exec(
-				url.pathname,
+				target,
 			);
 		if (!match?.[2] || req.method !== "GET") return deny();
 		const project = parseProjectName(decodeURIComponent(match[2]));
@@ -171,25 +231,47 @@ export async function handleProject(
 		);
 		if (!Number.isSafeInteger(after)) return deny();
 		const session = await reader(req, project);
+		if (!session) return deny();
+		const scope = projectScope(session.scope);
 		if (
-			!session ||
-			session.scope.project !== project ||
-			!session.allowed(session.scope)
+			scope.project !== project ||
+			(resolved && !sameProject(resolved, scope))
 		)
 			return deny();
-		const { scope, allowed, now } = session;
+		const allowed = projectAccess(session, scope);
+		if (!allowed(scope)) return deny();
+		const now = parseProjectTime(session.now);
 		const history: OperationalFact[] = [];
+		let scanned = 0;
 		for (const fact of session.facts) {
-			if (history.length >= 100000) return deny();
-			history.push(fact);
+			if (++scanned > 100000) return deny();
+			if (sameProject(fact, scope)) history.push(fact);
 		}
+		let archivedAt: number | undefined;
 		let view = projectOperations(scope, allowed, history, now);
+		if (
+			new Set(view.revisions.map((r) => r.revision)).size !==
+			view.revisions.length
+		)
+			return deny();
 		if (revision && revision !== view.revision) {
-			const item = view.revisions.map((r) => r.revision).lastIndexOf(revision);
-			if (item < 0) return deny();
-			const following = view.revisions[item + 1];
-			if (!following) return deny();
-			view = projectOperations(scope, allowed, history, now, following.seq - 1);
+			const index = view.revisions.findIndex((r) => r.revision === revision);
+			const selected = view.revisions[index];
+			const following = view.revisions[index + 1];
+			if (!selected || !following) return deny();
+			let observed = parseProjectTime(selected.at);
+			for (const fact of history) {
+				if (
+					fact.seq >= selected.seq &&
+					fact.seq < following.seq &&
+					fact.at > observed
+				)
+					observed = parseProjectTime(fact.at);
+			}
+			archivedAt = Math.min(now, parseProjectTime(following.at), observed);
+			const through = following.seq - 1;
+			view = projectOperations(scope, allowed, history, archivedAt, through);
+			if (view.seq !== through || view.revision !== revision) return deny();
 		}
 		if (
 			service &&
@@ -199,22 +281,20 @@ export async function handleProject(
 
 		const signals =
 			service && revision
-				? session.stream.read(
-						(bound) =>
-							bound.tenant === scope.tenant &&
-							bound.environment === scope.environment &&
-							bound.project === project &&
-							allowed(bound),
-						after,
-						revision,
-						service,
-					)
+				? session.stream.read(allowed, after, revision, service)
 				: undefined;
 		const payload = signals
 			? parseProjectWindow(signals)
 			: parseProjectSnapshot(view);
 		if (!allowed(scope)) return deny();
+		if (resolved) {
+			if (view.partial || view.revision !== revision) return deny();
+			res.setHeader("location", target);
+			return res.writeHead(303).end();
+		}
 		if (match[1]) {
+			if (archivedAt !== undefined && !signals)
+				res.setHeader("hobo-health-as-of", String(archivedAt));
 			if (url.searchParams.has("export"))
 				res.setHeader(
 					"content-disposition",
@@ -224,7 +304,9 @@ export async function handleProject(
 			return res.end(JSON.stringify(payload));
 		}
 		res.setHeader("content-type", "text/html; charset=utf-8");
-		return res.end(documentPage(view, signals, url.pathname, service));
+		return res.end(
+			documentPage(view, signals, url.pathname, service, archivedAt),
+		);
 	} catch {
 		return deny();
 	}
