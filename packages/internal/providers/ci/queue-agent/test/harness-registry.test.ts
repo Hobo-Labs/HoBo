@@ -19,6 +19,10 @@ const usage = { inputTokens: 3, outputTokens: 2 };
 
 function fixture(mode = "ok") {
 	const events: string[] = [];
+	let resume: () => void = () => {};
+	const stalled = new Promise<void>((resolve) => {
+		resume = resolve;
+	});
 	const controller = new AbortController();
 	const registry = createHarnessRegistry();
 	const factory: HarnessFactory = {
@@ -35,6 +39,7 @@ function fixture(mode = "ok") {
 				async *stream() {
 					events.push("stream");
 					yield { text: "one" };
+					if (mode === "stall") await stalled;
 					if (mode === "failed") throw new Error("canary");
 					if (mode === "interrupted") controller.abort();
 					if (mode === "invalid-output") yield { text: "x".repeat(1_048_576) };
@@ -46,6 +51,7 @@ function fixture(mode = "ok") {
 				},
 				async dispose() {
 					events.push("dispose");
+					resume();
 					if (mode === "cleanup") throw new Error("canary");
 				},
 			};
@@ -88,6 +94,15 @@ describe("host harness registry", () => {
 				registry.resolve("codex", { ...profile, ...override }),
 			).toThrow("unsupported");
 		expect(events).toEqual([]);
+	});
+	it("interrupts a stalled stream before waiting for disposal", async () => {
+		const { registry, events, turn } = fixture("stall");
+		await expect(
+			registry
+				.resolve("codex", profile)
+				.run({ ...turn, signal: AbortSignal.timeout(50) }),
+		).rejects.toMatchObject({ code: "interrupted" });
+		expect(events).toEqual(["authorize", "open", "stream", "abort", "dispose"]);
 	});
 	it.each([
 		"denied",

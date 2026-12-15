@@ -62,12 +62,43 @@ async function openSession(factory: HarnessFactory, signal: AbortSignal) {
 	}
 }
 
+async function collect(session: HarnessSession, turn: Turn): Promise<Reply> {
+	const { signal } = turn;
+	let text = "";
+	let bytes = 0;
+	let usage: Reply["usage"] | undefined;
+	for await (const event of session.stream(turn)) {
+		signal.throwIfAborted();
+		if (usage) throw new HarnessFailure("invalid-output");
+		if ("text" in event) {
+			bytes += Buffer.byteLength(event.text);
+			if (bytes > 1_048_576) throw new HarnessFailure("invalid-output");
+			text += event.text;
+		} else usage = event.usage;
+	}
+	signal.throwIfAborted();
+	if (
+		!usage ||
+		!Number.isSafeInteger(usage.inputTokens) ||
+		usage.inputTokens < 0 ||
+		!Number.isSafeInteger(usage.outputTokens) ||
+		usage.outputTokens < 0
+	)
+		throw new HarnessFailure("invalid-output");
+	return { text, usage };
+}
+
 async function execute(factory: HarnessFactory, turn: Turn): Promise<Reply> {
 	const { signal } = turn;
 	const session = await openSession(factory, signal);
 	let cleanupFailed = false;
 	let reply: Reply;
+	let interrupt: () => void = () => {};
+	const interrupted = new Promise<never>((_, reject) => {
+		interrupt = () => reject(new HarnessFailure("interrupted"));
+	});
 	const abort = () => {
+		interrupt();
 		try {
 			session.abort();
 		} catch {
@@ -76,30 +107,11 @@ async function execute(factory: HarnessFactory, turn: Turn): Promise<Reply> {
 	};
 	signal.addEventListener("abort", abort, { once: true });
 	try {
-		if (signal.aborted) abort();
-		signal.throwIfAborted();
-		let text = "";
-		let bytes = 0;
-		let usage: Reply["usage"] | undefined;
-		for await (const event of session.stream(turn)) {
-			signal.throwIfAborted();
-			if (usage) throw new HarnessFailure("invalid-output");
-			if ("text" in event) {
-				bytes += Buffer.byteLength(event.text);
-				if (bytes > 1_048_576) throw new HarnessFailure("invalid-output");
-				text += event.text;
-			} else usage = event.usage;
+		if (signal.aborted) {
+			abort();
+			return await interrupted;
 		}
-		signal.throwIfAborted();
-		if (
-			!usage ||
-			!Number.isSafeInteger(usage.inputTokens) ||
-			usage.inputTokens < 0 ||
-			!Number.isSafeInteger(usage.outputTokens) ||
-			usage.outputTokens < 0
-		)
-			throw new HarnessFailure("invalid-output");
-		reply = { text, usage };
+		reply = await Promise.race([interrupted, collect(session, turn)]);
 	} catch (error) {
 		if (signal.aborted) throw new HarnessFailure("interrupted");
 		if (error instanceof HarnessFailure) throw error;

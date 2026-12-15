@@ -137,7 +137,9 @@ export async function createAiSdkHarnessRunner(
 					},
 				};
 			} finally {
-				await session.destroy().catch(() => undefined);
+				await session.destroy().catch(() => {
+					throw new HarnessFailure("cleanup");
+				});
 			}
 		},
 	};
