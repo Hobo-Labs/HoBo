@@ -178,13 +178,14 @@ for (const [asset, reason] of [
 				quantity: "1",
 			},
 		],
-		offers: [ignored, bad],
+		offers: [ignored, prepaid, bad, { ...bad, id: "later" }],
 	});
 	const cert = certifyComparison(r);
 	ok(
 		"rejection" in cert &&
 			cert.rejection.reason === reason &&
-			cert.rejection.offerId === "bad",
+			cert.rejection.offerId === "bad" &&
+			cert.prefixChecks > 0,
 	);
 	count += cert.checks;
 }

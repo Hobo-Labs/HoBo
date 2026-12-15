@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import {
 	type Adjustment,
 	type ComparisonRequest,
@@ -262,9 +262,34 @@ export function certifyComparison(
 		report = compareProviders(r);
 	} catch (error) {
 		if (!(error instanceof RangeError) || supplied !== undefined) throw error;
-		return verifyComparisonFailure(r, error);
+		const failure = verifyComparisonFailure(r, error);
+		const id = failure.rejection.offerId;
+		let prefixChecks = 0;
+		if (id !== undefined) {
+			const index = r.offers.findIndex((o) => o.id === id);
+			const first = r.offers[index];
+			ok(first);
+			if (index > 0) {
+				const prefix = parseComparisonRequest({
+					...r,
+					offers: r.offers.slice(0, index),
+				});
+				prefixChecks = verifyReport(prefix, compareProviders(prefix));
+			}
+			throws(() => compareProviders({ ...r, offers: [first] }), {
+				name: "RangeError",
+				message: failure.rejection.reason,
+			});
+		}
+		return { ...failure, prefixChecks, checks: failure.checks + prefixChecks };
 	}
 	if (supplied) deepStrictEqual(supplied, report);
+	return { checks: verifyReport(r, report), report };
+}
+function verifyReport(
+	r: ComparisonRequest,
+	report: ReturnType<typeof compareProviders>,
+) {
 	deepStrictEqual(
 		report.map((x) => x.id).sort(),
 		r.offers.map((x) => x.id).sort(),
@@ -286,7 +311,7 @@ export function certifyComparison(
 		} else if (prev.status !== "estimated")
 			ok(result.status !== "estimated" && prev.id < result.id);
 	}
-	return { checks: checks + p.prove(), report };
+	return checks + p.prove();
 }
 
 export function stageCount(
