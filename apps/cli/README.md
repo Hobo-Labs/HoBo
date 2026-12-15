@@ -36,6 +36,48 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
+## Deployment operations
+
+Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
+selected by the authenticated host. The MCP tool is `access` with the same
+two arguments, `operate` and the JSON command. Both return the service
+result in `data`. A missing host returns `unsupported`. A project directory,
+camp or caller-supplied identity cannot select another deployment.
+Pass operation arguments inside the JSON. The CLI refuses deployment flags
+such as `--target`, `--check` or `--force` on this command.
+
+Pass a verified `ResourceCommandHost` from `@hobo-labs/platform-sdk/operators`
+to `createComposedHoboCli({ operations })`. To mount the console and API in
+`hobo serve control`, use `createComposedHoboCli({controlMounts:{operations: mount}})`
+with a per-request resolver as described by `@hobo/ui-control-api`. The server
+owns its listener and home settings. Mounts cannot override them.
+
+Configure `composeHoboMcp({ operations, ... })` with
+a function resolving a fresh host for the authenticated principal on every
+call. The CLI owner session is never reused as an agent grant.
+For signed workload access, use `createAgentOperationSession(host, identity, source)`
+with the existing identity service and an in-memory SVID reader. It rechecks the
+signature, audience, tenant, agent subject and tool capability on every CLI
+call. MCP callers can supply the verified SVID subject from `resolveAuthContext`.
+Direct caller IDs must match the authenticated subject. An agent may also
+use its exact gateway subject as the principal ID, or its short ID if that
+subject names the same tenant and agent. The binding rejects delegation.
+The consumer test exhausts 128 combinations of tenant, principal kind,
+subject and identity aliases for the owner and an agent.
+
+Review the returned action and rollback before forwarding a proposal's
+approval object to the owner. Approval and execution are separate requests.
+The SDK reference documents the allowed actions, five-minute expiry,
+spending cap in millionths and audit lookup. Use `inspect` with the original
+operation ID after any interrupted delivery.
+
+The TypeScript command handler shares the SDK’s generated Protobuf and CUE
+parser. `test/operations.test.ts` replays one decision through the SDK,
+CLI, MCP, console and API. It checks concurrent delivery and refusal paths
+alongside the SDK, MCP and control API PACT fixtures. Set
+`PLAYWRIGHT_CHROMIUM_PATH` to run the narrow-screen browser case on a
+machine without a Playwright browser installation.
+
 Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dist/bin/hobo.js` for a verb) and `dist/bin/hobo-mcp.js`; the `hobo-cli` image bundles all three.
 `createDefaultYardRuntime()` without a `dataDir` keeps its throwaway event store in a
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,

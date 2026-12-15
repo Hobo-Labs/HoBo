@@ -1,11 +1,36 @@
-import type { CommandModule, CommandResult } from "@hobo/commands";
-import { createControlApiServer } from "@hobo/ui-control-api";
+import {
+	type CommandModule,
+	type CommandResult,
+	UsageError,
+} from "@hobo/commands";
+import {
+	type ControlApiServerOptions,
+	createControlApiServer,
+} from "@hobo/ui-control-api";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { cdFlagsOf } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
 
+export type ControlMounts = Pick<
+	ControlApiServerOptions,
+	Extract<keyof ControlApiServerOptions, "operations" | "projects">
+>;
+
+export async function startControlServer(
+	listener: Pick<ControlApiServerOptions, "hoboHome" | "host" | "port">,
+	mounts: ControlMounts = {},
+) {
+	const selected = { ...mounts };
+	if (Object.keys(selected).some((k) => k !== "operations" && k !== "projects"))
+		throw new UsageError("Unknown control API mount", [
+			"Only operations and project readers may be mounted.",
+		]);
+	return createControlApiServer({ ...selected, ...listener });
+}
+
 export interface ServeControlCommandDeps {
+	readonly controlMounts?: ControlMounts;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly hoboHome?: string;
 	readonly port?: number;
@@ -117,11 +142,14 @@ export function createServeControlCommand(
 						: Number(env.HOBO_CONTROL_PORT ?? 8790));
 			const host = deps.host ?? (isJsonString(f.host) ? f.host : "127.0.0.1");
 			const log = deps.log ?? ((line: string) => console.error(line));
-			const server = await createControlApiServer({
-				hoboHome,
-				host,
-				port: Number.isFinite(port) ? port : 8790,
-			});
+			const server = await startControlServer(
+				{
+					hoboHome,
+					host,
+					port: Number.isFinite(port) ? port : 8790,
+				},
+				deps.controlMounts,
+			);
 			log(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
 			);
