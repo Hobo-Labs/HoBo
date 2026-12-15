@@ -13,6 +13,10 @@ export {
 	QueueSnapshotSchema,
 	ResolutionSchema,
 } from "./_generated/agent_pb.js";
+export type {
+	ReviewCandidate,
+	ReviewEvidence,
+} from "./_generated/cue/agent/types.js";
 export {
 	type AgentTickReport,
 	type CiAgent,
@@ -59,3 +63,10 @@ export {
 	type ResolveResult,
 	resolveConflicts,
 } from "./resolver.js";
+export {
+	REVIEW_INSTRUCTIONS,
+	type ReviewJudgment,
+	type ReviewRunner,
+	reviewChanges,
+	summarizeReviewQuality,
+} from "./review.js";
