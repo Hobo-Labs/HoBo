@@ -1,0 +1,326 @@
+import { deepStrictEqual, ok } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import ts from "typescript";
+import { semantics } from "./instructions.mts";
+import { bind, parse, read } from "./syntax.mts";
+
+let verified = false;
+export function verifyCompiler() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { Program } from "./program.js";
+import { mayPromote } from "./recovery.js";
+function unique(ids) {
+    if (new Set(ids).size !== ids.length)
+        throw new RangeError("duplicate routing identifier");
+}
+function parseResourceIndex(n) {
+    const resources = new Map(n.resources.map((r) => [r.id, r]));
+    unique(n.resources.map((r) => r.id));
+    unique(n.demands.map((d) => d.id));
+    unique(n.events.map((e) => e.id));
+    if (!n.events[0].required ||
+        n.events[0].failed?.length ||
+        n.events.reduce((sum, e) => sum + e.probabilityBps, 0) !== 10000)
+        throw new RangeError("expected a required baseline and normalized event probabilities");
+    const domains = new Set(n.resources.flatMap((r) => r.domains));
+    for (const e of n.events)
+        for (const domain of e.failed ?? [])
+            if (!domains.has(domain))
+                throw new RangeError("unknown failure domain");
+    function get(id) {
+        const r = resources.get(id);
+        if (!r)
+            throw new RangeError("unknown resource");
+        return r;
+    }
+    for (const d of n.demands) {
+        unique(d.paths.map((path) => path.id));
+        if (d.incumbent && !d.paths.some((path) => path.id === d.incumbent))
+            throw new RangeError("unknown incumbent");
+        if (d.writer && (!d.quorum || d.epoch === undefined))
+            throw new RangeError("writer requires quorum and prior epoch");
+        for (const path of d.paths) {
+            let at = d.source;
+            for (const id of path.hops) {
+                const r = get(id);
+                if (r.from !== at)
+                    throw new RangeError("disconnected path");
+                at = r.to;
+            }
+            const voters = path.voters ?? [];
+            unique(voters);
+            for (const id of voters)
+                get(id);
+            if (d.writer && (d.quorum ?? 0) * 2 <= voters.length)
+                throw new RangeError("writer requires strict majority");
+            if (d.writer &&
+                JSON.stringify([...voters].sort()) !==
+                    JSON.stringify([...(d.paths[0].voters ?? [])].sort()))
+                throw new RangeError("inconsistent writer membership");
+        }
+    }
+    unique(n.demands.flatMap((d) => (d.writer ? [d.writer] : [])));
+    return get;
+}
+function live(r, event) {
+    return r.healthy && !r.domains.some((x) => event.failed?.includes(x));
+}
+export function compile(input) {
+    const n = parseNetwork(input), get = parseResourceIndex(n);
+    const p = new Program(), lit = (x) => p.literal(x);
+    const checks = [];
+    const requireRule = (rule, term) => checks.push({ rule, term });
+    const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
+    const base = new Map();
+    const stale = n.resources
+        .filter((r) => $stale)
+        .map((r) => r.id);
+    const scenarios = n.events.map((event, index) => {
+        const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
+        const served = event.required ? lit(1) : p.input(2);
+        const moves = [];
+        const allocations = n.demands.flatMap((d) => {
+            const pick = p.input(d.paths.length);
+            if (!index)
+                base.set(d.id, pick);
+            const initial = base.get(d.id);
+            if (initial === undefined)
+                throw new Error("missing baseline");
+            const moved = index
+                ? $change
+                : d.incumbent
+                    ? $switch
+                    : lit(0);
+            moves.push($move);
+            return d.paths.map((path, i) => {
+                const selected = $select;
+                const hops = path.hops.map(get), voters = (path.voters ?? []).map(get);
+                const allowed = (r) => n.regions.includes(r.region);
+                const old = d.paths.find((x) => x.id === d.incumbent);
+                const locked = (!index || d.writer) &&
+                    old &&
+                    old.hops.every((id) => live(get(id), event)) &&
+                    (d.lockedUntil ?? 0) > n.now;
+                const votes = voters.filter((r) => live(r, event)).length;
+                const eligible = hops.every((r) => allowed(r) && live(r, event)) &&
+                    voters.every(allowed) &&
+                    votes >= (d.quorum ?? 0) &&
+                    (!locked || path.id === d.incumbent) &&
+                    (!d.writer ||
+                        mayPromote(BigInt(votes), BigInt(voters.length), BigInt(path.epoch ?? 0), BigInt(d.epoch ?? 0), BigInt(path.lagMs ?? -1), BigInt(n.rpoMs), BigInt(n.now), BigInt(path.id === d.incumbent ? 0 : (d.lockedUntil ?? 0)), !old || old.hops.some((id) => !live(get(id), event)), path.fenced === true, hops.every((r) => live(r, event))));
+                requireRule(\`\${event.id}/\${d.id}/\${path.id}: eligibility\`, $admission);
+                for (const r of [...hops, ...voters])
+                    reserve.set(r.id, $reserve);
+                for (const r of hops)
+                    load.set(r.id, $load);
+                const recovery = p.sum([
+                    lit(event.detectionMs),
+                    ...hops.map((r) => lit(r.recoveryMs)),
+                ]);
+                requireRule(\`\${event.id}/\${path.id}: recovery\`, $recover);
+                return {
+                    selected,
+                    demand: d.id,
+                    path: path.id,
+                    hops,
+                    deadline: d.maxLatencyMs,
+                    recovery,
+                };
+            });
+        });
+        const charges = n.resources.map((r) => {
+            const units = load.get(r.id) ?? lit(0);
+            requireRule(\`\${event.id}/\${r.id}: capacity\`, $capacity);
+            return $charge;
+        });
+        let delay = lit(0);
+        for (const a of allocations) {
+            const pathDelay = p.sum(a.hops.map((r) => $hop));
+const latency = $latency;
+            requireRule(\`\${event.id}/\${a.path}: latency\`, $deadline);
+            delay = $maximum;
+        }
+        return {
+            id: event.id,
+            weight: lit(event.probabilityBps),
+            served,
+            allocations,
+            delay,
+            cash: p.sum([...charges, ...moves]),
+        };
+    });
+    const fixed = p.sum(n.resources.map((r) => $fixed));
+    const costs = scenarios.map((s) => $scenario);
+    for (const cost of costs)
+        requireRule("scenario budget", $budget);
+    const risk = p.sum(scenarios.map((s) => $risk));
+    requireRule("availability", $availability);
+    const latency = scenarios.reduce((v, s) => $peak, lit(0));
+    const cost = p.sum(scenarios.map((s) => $expected));
+    const scores = { cost, latency, risk };
+    const valid = p.all(checks.map((c) => c.term));
+    return {
+        p,
+        checks,
+        valid,
+        scores,
+        scenarios,
+        costs,
+        stale,
+        reserve,
+        objective: n.objective,
+        limit: n.limit,
+    };
+}
+`),
+		parse(read("../dist/compile.js")),
+		holes,
+	);
+	const names = new Map(
+		Object.entries({
+			"r.observedAt": "observed",
+			"n.now": "now",
+			"n.maxAge": "age",
+			initial: "initial",
+			pick: "pick",
+			"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
+			served: "served",
+			"s.served": "served",
+			moved: "moved",
+			"d.movementMicros ?? 0": "fee",
+			i: "position",
+			selected: "chosen",
+			"a.selected": "chosen",
+			eligible: "eligible",
+			"reserve.get(r.id) ?? lit(0)": "reserved",
+			"load.get(r.id) ?? lit(0)": "load",
+			"d.units": "amount",
+			recovery: "recovery",
+			"n.rtoMs": "rto",
+			units: "load",
+			"r.capacity": "capacity",
+			"event.capacityBps ?? 10000": "derating",
+			"r.unitMicros": "rate",
+			"r.latencyMs": "baseDelay",
+			"r.queueMsPerUnit ?? 0": "queue",
+			pathDelay: "pathDelay",
+			"event.latencyBps ?? 10000": "slowdown",
+			latency: "latency",
+			"a.deadline": "deadline",
+			delay: "delay",
+			"r.fixedMicros": "rent",
+			"s.cash": "cash",
+			fixed: "fixed",
+			cost: "bill",
+			"n.budgetMicros": "budget",
+			"s.weight": "weight",
+			risk: "risk",
+			"n.availabilityBps": "availability",
+			v: "peak",
+			"s.delay": "delay",
+		}),
+	);
+	const binary = new Map([
+		["||", "or"],
+		["-", "-"],
+		[">", ">"],
+	]);
+	const ops = new Map(Object.entries(semantics));
+	function emit(n: ts.Node): string {
+		const key = n.getText();
+		const name = names.get(key);
+		if (name) return name;
+		if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
+		if (ts.isBinaryExpression(n)) {
+			const op = binary.get(n.operatorToken.getText());
+			ok(op, key);
+			return `(${op} ${emit(n.left)} ${emit(n.right)})`;
+		}
+		ok(ts.isCallExpression(n), key);
+		const [a, b] = n.arguments;
+		ok(a);
+		const op = n.expression.getText();
+		if (op === "lit" || op === "p.not" || op === "p.all") {
+			deepStrictEqual(n.arguments.length, 1);
+			if (op === "lit") return emit(a);
+			if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
+			ok(ts.isArrayLiteralExpression(a));
+			return `(* 1 ${a.elements.map(emit).join(" ")})`;
+		}
+		ok(b && n.arguments.length === 2 && op.startsWith("p."));
+		const meaning = ops.get(op.slice(2));
+		ok(meaning, key);
+		return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
+	}
+
+	const obligations = {
+		stale: "(not (and (<= observed now) (<= now (+ observed age))))",
+		change: "(ite (= pick initial) 0 1)",
+		switch: "(ite (= incumbent pick) 0 1)",
+		move: "(ite (and (= served 1) (= moved 1)) fee 0)",
+		select: "(ite (and (= served 1) (= position pick)) 1 0)",
+		admission: "(ite (and (= chosen 1) (= eligible 0)) 0 1)",
+		reserve: "(ite (or (= chosen 1) (= reserved 1)) 1 0)",
+		load: "(ite (= chosen 1) (+ load amount) load)",
+		recover: "(ite (or (= chosen 0) (<= recovery rto)) 1 0)",
+		capacity: "(ite (<= (* 10000 load) (* derating capacity)) 1 0)",
+		charge: "(* rate load)",
+		hop: "(+ (* queue load) baseDelay)",
+		latency: "(ite (= chosen 1) (* slowdown pathDelay) 0)",
+		deadline: "(ite (<= latency (* 10000 deadline)) 1 0)",
+		maximum: "(ite (>= delay latency) delay latency)",
+		fixed: "(ite (= reserved 1) rent 0)",
+		scenario: "(+ fixed cash)",
+		budget: "(ite (<= bill budget) 1 0)",
+		risk: "(ite (= served 1) 0 weight)",
+		availability: "(ite (<= (+ risk availability) 10000) 1 0)",
+		peak: "(ite (>= peak delay) peak delay)",
+		expected: "(+ (* fixed weight) (* weight cash))",
+	};
+	const lines = ["(set-logic ALL)"];
+	for (const x of new Set(names.values())) {
+		lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
+	}
+	for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
+		lines.push(`(assert (<= ${x} 1))`);
+	}
+	const answers: string[] = [];
+	for (const [id, spec] of Object.entries(obligations)) {
+		const node = holes.get(`$${id}`);
+		ok(node, id);
+		holes.delete(`$${id}`);
+		const term = emit(node);
+		lines.push(
+			`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
+		);
+		const mutant = id === "stale" ? `(not ${term})` : `(+ 1 ${term})`;
+		lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
+(push)(assert (distinct ${mutant} ${spec}))(check-sat)(pop)`);
+		answers.push("unsat", "sat");
+	}
+	deepStrictEqual(holes.size, 0);
+	const collections = read("Collections.smt2");
+	lines.push("(push)", collections, "(pop)");
+	answers.push("sat", "unsat");
+	for (const term of [
+		"term_select",
+		"term_load",
+		"term_reserve",
+		"term_expected",
+		"term_risk",
+		"term_peak",
+		"term_maximum",
+	]) {
+		lines.push("(push)", collections.replace(term, `(+ 1 ${term})`), "(pop)");
+		answers.push("sat", "sat");
+	}
+	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+		encoding: "utf8",
+		input: lines.join("\n"),
+	});
+	deepStrictEqual(result.trim().split(/\s+/), answers);
+	verified = true;
+}
