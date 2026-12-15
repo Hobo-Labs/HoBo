@@ -273,6 +273,11 @@ samples while choosing the last matching event still depends on input order.
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
   to the final quotient using truncation and signed remainder assumptions.
+- SettlementMap.smt2 tracks the sum of lines for any settlement asset.
+  A cash line changes only the invoice. A credit line changes only its
+  own key. The sign check is applied to the aggregate, allowing an offset
+  that cancels a prior charge. A zero deficit after adding a reserve is
+  equivalent to retaining at least that reserve after usage is deducted.
 - Redemption models an arbitrary positive lifetime cap and a single exclusive
   group that resets when time advances. Its nonnegative net invariant assumes
   rebates are explicitly capped at the payable amount. The general journal
@@ -684,9 +689,3 @@ its number of leaves. The first leaf of the next sibling has rank one
 greater than the last leaf of the exhausted child. Carry propagates that
 endpoint to the parent, including the single-leaf case. The emitted sibling
 test therefore identifies the final leaf even when branch depths differ.
-
-SettlementMap.smt2 tracks the sum of lines for any settlement asset.
-A cash line changes only the invoice. A credit line changes only its
-own key. The sign check is applied to the aggregate, allowing an offset
-that cancels a prior charge. A zero deficit after adding a reserve is
-equivalent to retaining at least that reserve after usage is deducted.
