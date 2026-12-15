@@ -33,6 +33,7 @@ export const MCP_EVENTS_SCHEMA_VERSION = "hobo.mcp-events/v1";
 export const MCP_TOOL_CALL_DECIDED = "mcp.ToolCallDecided";
 
 export interface McpPrincipal {
+	readonly delegatedBy?: import("@hobo/core").PrincipalRef;
 	readonly kind: string;
 	readonly id: string;
 }
@@ -149,6 +150,22 @@ export function authorizeBinding(input: {
 	};
 	return { decision, binding };
 }
+
+export function denyToolDecision(
+	decision: ToolDecision,
+	reason: string,
+): ToolDecision {
+	return {
+		...decision,
+		effect: "deny",
+		reason,
+		event: {
+			...decision.event,
+			data: { ...decision.event.data, effect: "deny", reason },
+		},
+	};
+}
+
 export function decideToolCall(
 	input: Parameters<typeof authorizeBinding>[0],
 ): ToolDecision {

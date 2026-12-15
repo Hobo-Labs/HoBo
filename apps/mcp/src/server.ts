@@ -12,12 +12,14 @@ import {
 	type AuthDecisionEvent,
 	authorizeBinding,
 	authorizedToolNames,
+	denyToolDecision,
 	type InertOutputObservation,
 	MCP_EVENTS_SCHEMA_VERSION,
 	MCP_TOOL_CALL_DECIDED,
 	observeToolOutput,
 	type ToolDecision,
 } from "./auth.js";
+import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
 	createRateLimiter,
 	createThrottleEvent,
@@ -64,7 +66,7 @@ export interface HoboMcpServer {
 		name: string,
 		input: ToolCallInput,
 		auth: AuthContext,
-		options?: { correlationId?: string },
+		options?: { correlationId?: string; signal?: AbortSignal },
 	) => Promise<ToolCallResult>;
 	readonly observeToolOutput: (input: {
 		auth: AuthContext;
@@ -77,6 +79,7 @@ export interface HoboMcpServer {
 
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
+	readonly cd?: CdAgentHost;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -127,7 +130,7 @@ export function createHoboMcpServer(
 					decision: deniedUnknown(name, auth, correlationId, seq, time),
 					binding: undefined,
 				};
-		record(outcome.decision.event);
+		if (outcome.decision.effect === "deny") record(outcome.decision.event);
 		return { ...outcome, known: tool !== undefined };
 	}
 	function checkAccess(
@@ -204,7 +207,9 @@ export function createHoboMcpServer(
 	return {
 		authorizeTool(name, auth) {
 			const outcome = checkAccess(name, auth);
-			return "ok" in outcome ? outcome : undefined;
+			if ("ok" in outcome) return outcome;
+			record(outcome.decision.event);
+			return undefined;
 		},
 		listTools() {
 			return listedTools(surface);
@@ -222,6 +227,31 @@ export function createHoboMcpServer(
 			const outcome = checkAccess(name, auth, correlationId);
 			if ("ok" in outcome) return outcome;
 			const { tool, decision } = outcome;
+			const ownerSetup =
+				tool.verb === "cd" &&
+				!options.cd &&
+				auth.principal.kind === "user" &&
+				!auth.principal.delegatedBy &&
+				input?.camp === undefined &&
+				Array.isArray(input?.args) &&
+				input.args.length === 2 &&
+				input.args[0] === "up" &&
+				input.args[1] === "--hand-off";
+			if (!ownerSetup && (tool.verb === "cd" || tool.verb === "deploy")) {
+				const result = await callCdTool(
+					tool.verb === "cd" ? options.cd : undefined,
+					input,
+					auth,
+					clock,
+					callOptions?.signal ?? new AbortController().signal,
+				);
+				const scoped = result.ok
+					? decision
+					: denyToolDecision(decision, result.code);
+				record(scoped.event);
+				return { ...result, tool: tool.name, decision: scoped };
+			}
+			record(decision.event);
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
 			let cli = options.cli;

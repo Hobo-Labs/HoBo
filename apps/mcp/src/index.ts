@@ -16,6 +16,12 @@ export {
 	type ToolDecisionEffect,
 } from "./auth.js";
 export {
+	type CdAgentContext,
+	type CdAgentHost,
+	type CdReviewEvidence,
+	cdAgentCapability,
+} from "./cd-capabilities.js";
+export {
 	INJECTION_CORPUS,
 	INJECTION_TARGET_TOOLS,
 	type InjectionCase,

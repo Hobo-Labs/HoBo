@@ -25,6 +25,30 @@ The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake.
 
+## Inspect a failed deployment and request review
+
+The derived `cd` tool accepts `camp` and `args`. Configure the `cd` host with
+the CLI release argument parser, a current authorized evidence lookup and
+the CD action endpoint. Along with the SVID tool grant, require
+`cdAgentCapability(app, camp, "inspect-source")` or
+`cdAgentCapability(app, camp, "propose")` for the specific request.
+The release path refuses working directories and CLI fallback. A direct
+owner can still enter the existing `cd up --hand-off` flow on an unbound
+server.
+
+Use `inspect-source` to check a failed revision, its observed metric,
+evidence timestamps and a compatible predecessor. Compare the plan digest,
+target and expected version before using `propose`. The result identifies
+the independent approver role and the read command for the plan. A proposal
+does not execute the remedy. Reuse the key and arguments after a disconnect.
+A stale plan requires a new inspection and decision.
+
+Use the full `yard/environment` Camp identifier for a registered Yard.
+The CD service validates requests with its generated release action
+contract. `test/cd-release-capabilities.test.ts` replays
+`contracts/pacts/mcp-cd-review.pact.json` against the MCP server with
+an injected parser and action transport.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`
