@@ -24,6 +24,12 @@ over conflicting repository workflow guidance.
   stack with a branch and PR per package layer, dependencies first. Review
   each diff against its immediate parent and land bottom up. Follow
   [One package per PR](CONTRIBUTING.md#one-package-per-pr).
+- The coordinating agent has standing permission to review its own work
+  and squash-merge each assigned PR without asking again. Review each diff
+  against its immediate base, resolve actionable feedback, and wait for all
+  required checks and independent approvals. Land green layers bottom up
+  unless the user asks to hold them. This permission does not authorize
+  deployment, publication, or live trials. Each requires separate authorization.
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate

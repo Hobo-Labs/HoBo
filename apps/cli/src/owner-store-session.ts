@@ -12,6 +12,7 @@ import {
 	signInOwnerStore,
 	storeLabel,
 	withoutSecretEnv,
+	withStoreWriteLock,
 } from "@hobo/ci";
 import { createGithubAppTransport } from "@hobo/ci-gh-actions";
 import {
@@ -70,7 +71,11 @@ export interface OwnerStoreSessions {
 	invalidate?(cwd: string, family?: "ci" | "cd"): void;
 	status(cwd: string, family?: "ci" | "cd"): OwnerSessionStatus;
 	credentials(cwd: string, family?: "ci" | "cd"): CredentialResolver;
-	entries(cwd: string, family?: "ci" | "cd"): OwnerStoreEntries;
+	entries(
+		cwd: string,
+		family?: "ci" | "cd",
+		mode?: "initialize",
+	): OwnerStoreEntries;
 	agentVault(cwd: string, family?: "ci" | "cd"): AgentVaultRouter | undefined;
 	close(): Promise<void>;
 }
@@ -236,6 +241,18 @@ async function readMaterial(
 		read.material !== ""
 		? read.material
 		: undefined;
+}
+
+async function readForInitialization(
+	port: OpenedSecretStore["port"],
+	name: string,
+): Promise<string | undefined> {
+	const result = await port.access(name);
+	if (result.status === "denied" && result.code === "secret-not-found")
+		return undefined;
+	if (result.status !== "ok" || !result.material)
+		throw new Error("The owner entry could not be verified.");
+	return result.material;
 }
 
 async function mintInstallationToken(input: {
@@ -525,7 +542,7 @@ export function createOwnerStoreSessions(options: {
 				},
 			};
 		},
-		entries(cwd, family = "cd") {
+		entries(cwd, family = "cd", mode) {
 			const project = projectOf(cwd);
 			const opened = (name: string) => {
 				const ref = `${OWNER_CREDENTIAL_SCHEME}${entryOf(`${OWNER_CREDENTIAL_SCHEME}${name}`)}`;
@@ -537,14 +554,35 @@ export function createOwnerStoreSessions(options: {
 			return {
 				async read(name) {
 					const { current, ref } = opened(name);
-					const value = await readMaterial(current.store.port, name);
+					const read =
+						mode === "initialize" ? readForInitialization : readMaterial;
+					const value = await read(current.store.port, name);
 					if (currentFor(project, family) !== current)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 					return value;
 				},
 				async write(name, value) {
 					const { current, ref } = opened(name);
-					await current.store.port.put(name, value);
+					const { store } = current;
+					if (mode === "initialize") {
+						await withStoreWriteLock(store, async () => {
+							if (currentFor(project, family) !== current)
+								throw new OwnerCredentialUnavailable(ref, "no-session");
+							if (store.port.createOnly) {
+								if ((await store.port.createOnly(name, value)).created) return;
+							} else if (
+								store.withWriteLock &&
+								(await readForInitialization(store.port, name)) === undefined &&
+								currentFor(project, family) === current
+							) {
+								await store.port.put(name, value);
+								return;
+							}
+							throw new Error("Cannot initialize this owner entry.");
+						});
+					} else {
+						await store.port.put(name, value);
+					}
 					if (currentFor(project, family) !== current)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 				},

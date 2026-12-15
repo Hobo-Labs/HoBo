@@ -98,11 +98,17 @@ const lift = translate({
 });
 const guard = (k: string) => lift(choose(k));
 const score = (k: string) => lift(rank(k));
+const refusalNames = ["stateful", "evidence", "empty", "hold"];
+const refusals = refusalNames.map(
+	(key, i) => `(define-fun reject${i} () Bool ${guard(key)})`,
+);
 const proof = `(set-logic QF_LIA)
 ${["stateful", "stale", "verified", "someEligible", "hold", "healthy", "missing", "same"].map((k) => `(declare-const ${k} Bool)`).join("\n")}
 ${["intent", "id", "previous", "endpoint", "original", "minimum", "old", "cap", "a", "b", "ca", "cb", "gross"].map((k) => `(declare-const ${k} Int)(assert (<= 0 ${k} 9007199254740991))`).join("\n")}
 (assert (and (<= intent 1)(<= a cap)(<= b cap)))
-(define-fun admitted () Bool (not (or ${["stateful", "evidence", "empty", "hold"].map(guard).join(" ")})))
+${refusals.join("\n")}
+(define-fun refusal () Int (ite reject0 1 (ite reject1 2 (ite reject2 3 (ite reject3 4 0)))))
+(define-fun admitted () Bool (= refusal 0))
 (define-fun valid () Bool (and healthy (not missing) (<= old cap)))
 (define-fun threshold () Int ${guard("floor")})
 (define-fun keep () Bool ${score("keep")})
@@ -118,8 +124,17 @@ ${["intent", "id", "previous", "endpoint", "original", "minimum", "old", "cap", 
 (push)(assert (and restore valid (> a old)))(check-sat)(pop)
 (push)(assert (and admitted valid (not same) (= old a) (= minimum 0) (not switch)))(check-sat)(pop)
 (assert (not (and
+ (= reject0 stateful)
+ (= reject1 (or stale (not verified)))
+ (= reject2 (not someEligible))
+ (= reject3 hold)
+ (= (= refusal 1) stateful)
+ (= (= refusal 2) (and (not stateful) (or stale (not verified))))
+ (= (= refusal 3) (and (not stateful) (not stale) verified (not someEligible)))
+ (= (= refusal 4) (and (not stateful) (not stale) verified someEligible hold))
  (= admitted (and (not stateful) verified (not stale) someEligible (not hold)))
  (= ${score("net")} (ite (>= ca gross) 0 (- gross ca)))
+ ${lift.bounds()}
  (= (< diff 0) (or (< a b) (and (= a b) (> ca cb))))
  (= (= diff 0) (and (= a b) (= ca cb)))
  (<= (- 9007199254740991) diff 9007199254740991)
@@ -143,3 +158,20 @@ for (const [term, mutant] of [
 	ok(changed !== proof);
 	solve(changed.replace(/^\(push\).*$/gm, ""), "sat");
 }
+
+for (const [i, term] of refusals.entries()) {
+	const j = (i + 1) % refusals.length;
+	const other = refusals[j],
+		first = refusalNames[i],
+		second = refusalNames[j];
+	ok(other && first && second);
+	const swapped = proof
+		.replace(term, `(define-fun reject${i} () Bool ${guard(second)})`)
+		.replace(other, `(define-fun reject${j} () Bool ${guard(first)})`);
+	solve(swapped.replace(/^\(push\).*$/gm, ""), "sat");
+}
+const reversed = proof.replace(
+	"(ite reject0 1 (ite reject1 2",
+	"(ite reject1 2 (ite reject0 1",
+);
+solve(reversed.replace(/^\(push\).*$/gm, ""), "sat");
