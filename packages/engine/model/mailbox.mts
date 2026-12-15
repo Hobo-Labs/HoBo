@@ -225,6 +225,7 @@ const gatesTemplate = read("Observation.smt2").replace(
 	/@(invalid|time|different|missing)\b/g,
 	(_, key: string) => emit(observationField(key)),
 );
+export const observationContexts: string[] = [];
 for (let places = 0; places <= Number(maxFraction); places++) {
 	const align = Math.max(places, scale);
 	const problem = gatesTemplate
@@ -232,6 +233,19 @@ for (let places = 0; places <= Number(maxFraction); places++) {
 		.replaceAll("@alignRight", String(10n ** BigInt(align - scale)))
 		.replaceAll("@decimal", String(10n ** BigInt(places)));
 	strictEqual(check(problem), "sat\nunsat\nsat\nsat\nsat");
+	const prefix = problem.split("(check-sat)")[0];
+	ok(prefix);
+	const symbols = new Set(
+		Array.from(
+			prefix.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
+			(m) => m[1],
+		),
+	);
+	observationContexts.push(
+		prefix
+			.replace("(set-logic QF_LIA)", "")
+			.replace(/\b\w+\b/g, (k) => (symbols.has(k) ? `wire_${k}` : k)),
+	);
 	if (places === scale) {
 		for (const [from, to] of [
 			["(distinct quoteTime seenAt)", "false"],

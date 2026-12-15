@@ -7,7 +7,7 @@ import {
 	quoteContext,
 	quoteFactors,
 } from "../../internal/economics/routing/model/expansion.mts";
-import { dispatchContext } from "./mailbox.mts";
+import { dispatchContext, observationContexts } from "./mailbox.mts";
 
 const { terms } = pricingTerms();
 function compile(key: string, bindings: string) {
@@ -29,13 +29,15 @@ const projected = `
 (define-fun marginal () Int ${compile("charge", "(load consumedUnits)(rate unitPrice)")})
 (define-fun invoice () Int ${compile("scenario", "(cash (+ otherCharges marginal))(fixed (+ otherFixed allocated))")})
 (define-fun budgetBit () Int ${compile("budget", "(bill invoice)(budget ceilingMicros)")})`;
-const [intake, invoice] = source.split("; invoice");
+const [pricing, observation] = source.split("; observation");
+ok(pricing && observation);
+const [intake, invoice] = pricing.split("; invoice");
 ok(intake);
 ok(invoice);
 const gates = [dispatchContext, quoteContext, intake].join("\n");
 strictEqual(check(gates), "unsat\nsat\nunsat\nsat\nsat");
 for (const [from, to] of [
-	["(and comparisonReturned (= quote_batch 0))", "(= quote_batch 0)"],
+	["observationPassed comparisonReturned", "observationPassed"],
 	["(= quote_batch 0)", "(= quote_item 0)"],
 	["(= quote_batch 0)", "(= quote_result 0)"],
 
@@ -45,6 +47,18 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(gates.replace(from, to)).split("\n")[2], "sat", from);
 for (const [before, after] of [
+	[
+		"(and networkParsed pricingParsed observationPassed comparisonReturned",
+		"(and pricingParsed observationPassed comparisonReturned",
+	],
+	[
+		"(and networkParsed pricingParsed observationPassed comparisonReturned",
+		"(and networkParsed observationPassed comparisonReturned",
+	],
+	[
+		"(and networkParsed pricingParsed observationPassed comparisonReturned",
+		"(and networkParsed pricingParsed comparisonReturned",
+	],
 	["(and routed dispatch)", "(and quoted dispatch)"],
 	["(and routed (not reject))", "(not reject)"],
 	["(and routed (or held reserve settled))", "(or held reserve settled)"],
@@ -57,6 +71,12 @@ for (const [before, after] of [
 		"sat",
 		before,
 	);
+const joins = observationContexts.map((context, places) =>
+	observation
+		.replace("; compiled observation", context)
+		.replace("@places", String(10n ** BigInt(places))),
+);
+ok(joins.length > 0);
 for (const scale of quoteFactors.keys()) {
 	const script = [
 		dispatchContext,
@@ -69,7 +89,25 @@ for (const scale of quoteFactors.keys()) {
 			.replace("; projected", projected),
 	].join("\n");
 	strictEqual(check(script), "unsat\nunsat\nsat\nsat\nsat", String(scale));
-	if (scale === 6)
+	strictEqual(
+		check(`${script}\n${joins.join("\n")}`),
+		`unsat\nunsat\nsat\nsat\nsat${"\nunsat\nsat".repeat(joins.length)}`,
+	);
+	if (scale === 6) {
+		const sample = joins.at(-1);
+		ok(sample);
+		for (const link of [
+			"(= wire_micros ceilingMicros)",
+			"(= wire_seenAt observed)",
+			"(= wire_bill invoice)",
+			"(= observationPassed wire_accepted)",
+		]) {
+			strictEqual(
+				check(`${script}\n${sample.replace(link, "true")}`).split("\n")[5],
+				"sat",
+				link,
+			);
+		}
 		for (const [from, to] of [
 			["(=> quote_parsed (= (* price 1000000) coefficient))", "true"],
 			["(rent micros)", "(rent 0)"],
@@ -79,7 +117,9 @@ for (const scale of quoteFactors.keys()) {
 		] as const) {
 			strictEqual(check(script.replace(from, to)).split("\n")[1], "sat", from);
 		}
+	}
 }
 console.log(
-	"Invoice-to-dispatch budget preservation proved at every admitted scale",
+	joins.length * quoteFactors.length,
+	"invoice and observation scale pairs proved through dispatch",
 );

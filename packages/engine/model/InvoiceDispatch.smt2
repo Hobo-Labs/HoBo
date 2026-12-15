@@ -18,7 +18,10 @@
 (declare-const start Real)
 (declare-const end Real)
 (declare-const comparisonReturned Bool)
-(define-fun quoted () Bool (and comparisonReturned (= quote_batch 0)))
+(declare-const networkParsed Bool)
+(declare-const pricingParsed Bool)
+(declare-const observationPassed Bool)
+(define-fun quoted () Bool (and networkParsed pricingParsed observationPassed comparisonReturned (= quote_batch 0)))
 (declare-const previousError Int)
 (declare-const semanticError Int)
 (declare-const laterError Int)
@@ -31,7 +34,7 @@
 (define-fun issued () Bool (and routed dispatch))
 (push)
 (assert (not (and
- (= routed (and comparisonReturned (= quote_batch 0) (= previousError 0) (= semanticError 0) (= laterError 0)))
+ (= routed (and networkParsed pricingParsed observationPassed comparisonReturned (= quote_batch 0) (= previousError 0) (= semanticError 0) (= laterError 0)))
  (=> (> previousError 0) (= routeError previousError))
  (=> (and (= previousError 0) (> semanticError 0)) (= routeError semanticError))
  (=> (not routed) (not (or readClock journalWrite issued)))
@@ -102,4 +105,22 @@
 (push)
 (assert (and issued (not resourceUsed) (> (* price 1000000) ceilingMicros)))
 (check-sat)
+(pop)
+
+; observation
+(push)
+; compiled observation
+(assert (and (= wire_micros ceilingMicros) (= wire_seenAt observed)
+ (= wire_bill invoice) (= observationPassed wire_accepted)))
+(push)
+(assert (and issued (not (and networkParsed pricingParsed wire_expected
+ (= wire_quoteTime observed)
+ (= (to_real wire_bill) referenceBill)
+ (=> wire_hasBudget (<= (* wire_bill @places) (* wire_amount 1000000)))))))
+(check-sat)
+(pop)
+(push)
+(assert (and issued wire_hasBudget resourceUsed (= coefficient 1) (> wire_bill 0) (= wire_bill wire_micros)))
+(check-sat)
+(pop)
 (pop)
