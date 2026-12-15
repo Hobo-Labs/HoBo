@@ -277,7 +277,10 @@ describe("the store form through a Claude Agent SDK host", () => {
 					const server = (await session.mcpServerStatus()).find(
 						(entry) => entry.name === "hobo",
 					);
-					if (server?.status === "connected") {
+					if (
+						server?.status === "connected" &&
+						server.tools?.some((tool) => tool.name === "choose_secret_store")
+					) {
 						yield {
 							type: "user",
 							message: {
