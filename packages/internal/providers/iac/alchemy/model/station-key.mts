@@ -1,0 +1,65 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import ts from "typescript";
+import { matcher, parse, read } from "./routing-syntax.mts";
+
+const { match, capture } = matcher();
+const pattern = parse(
+	'runCutover.start(`${String(envelope.seq).padStart($width, "0")}/${source.id}`, $input)',
+).statements[0];
+ok(pattern && ts.isExpressionStatement(pattern));
+function inspect(node: ts.Node) {
+	if (
+		ts.isCallExpression(node) &&
+		node.expression.getText() === "runCutover.start"
+	) {
+		ok(pattern && ts.isExpressionStatement(pattern));
+		match(pattern.expression, node);
+		const input = capture.get("$input");
+		ok(input && ts.isObjectLiteralExpression(input));
+		const route = input.properties.find((p) => p.name?.getText() === "routeId");
+		ok(route && ts.isPropertyAssignment(route));
+		strictEqual(route.initializer.getText(), "source.id");
+	}
+	ts.forEachChild(node, inspect);
+}
+inspect(parse(read("../dist/domain/stations/model.js")));
+const width = capture.get("$width");
+ok(width && ts.isNumericLiteral(width));
+const digits = Number(width.text);
+strictEqual(digits, 16);
+function run(key: string, places = digits) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		encoding: "utf8",
+		input: read("SagaKey.smt2")
+			.replace("@key", key)
+			.replace("@bound", String(10n ** BigInt(places))),
+	}).trim();
+}
+const key = '(str.++ seq "/" route)';
+strictEqual(run(key), "sat\nunsat\nsat\nsat\nunsat");
+for (const field of ["seq", "route"])
+	strictEqual(run(field).split("\n")[1], "sat");
+strictEqual(run(key, 15).split("\n").at(-1), "sat");
+console.log(
+	"Saga keys distinguish event sequences and route identities under replay",
+);
+let bound = 0;
+function receiver(node: ts.Node) {
+	if (ts.isCallExpression(node) && node.expression.getText() === "Effect.fn") {
+		const fn = node.arguments[0];
+		ok(fn && ts.isFunctionExpression(fn));
+		const payload = fn.parameters[0]?.name;
+		ok(payload && ts.isObjectBindingPattern(payload));
+		const keyBinding = payload.elements.filter(
+			(x) => x.name.getText() === "key",
+		);
+		strictEqual(keyBinding.length, 1);
+		strictEqual(keyBinding[0]?.propertyName?.getText(), "routeId");
+		ok(!keyBinding[0]?.initializer);
+		bound++;
+	}
+	ts.forEachChild(node, receiver);
+}
+receiver(parse(read("../dist/domain/stations/ProgressiveCutover.saga.js")));
+strictEqual(bound, 1);

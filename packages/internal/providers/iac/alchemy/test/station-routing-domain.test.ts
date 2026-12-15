@@ -966,6 +966,23 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					ttlSeconds: TTL_30,
 					swapsCompleted: decodeNonNegativeCount(0),
 				}),
+				Story.call(TrafficRoutingBackend.lowerTtl, {
+					routeId,
+					ttlSeconds: decodeTtlSeconds(29),
+					previousTtlSeconds: TTL_30,
+				}),
+				Story.fail(
+					TrafficRoutingBackend.lowerTtl,
+					new RoutingMutationAmbiguous({
+						reason: NonEmptyReason.make("second-proposal-ambiguous"),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("second-proposal-ambiguous"),
+					}),
+				),
 			),
 		);
 	});
@@ -1449,7 +1466,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 									appliedTtlSeconds: TTL_300,
 								}),
 							]),
-					Story.saga(ExecuteProgressiveCutover, route, {
+					Story.saga(ExecuteProgressiveCutover, `0000000000000002/${routeId}`, {
 						_tag: "Died",
 						defect,
 					}),

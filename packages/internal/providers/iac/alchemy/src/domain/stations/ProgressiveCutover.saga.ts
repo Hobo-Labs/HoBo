@@ -97,8 +97,9 @@ export class TrafficRoutingBackend extends Domain.ExternalSystem(
 export class ExecuteProgressiveCutover extends Domain.Saga(
 	"ExecuteProgressiveCutover",
 	{
-		key: TrafficRouteId,
+		key: Schema.NonEmptyString,
 		input: {
+			routeId: TrafficRouteId,
 			to: CloudBackendTarget,
 			rampPlan: ProgressiveRampPlan,
 			lowTtlSeconds: TtlSeconds,
@@ -119,7 +120,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 		const backend = yield* TrafficRoutingBackend;
 
 		return Effect.fn(function* ({
-			key,
+			routeId: key,
 			to,
 			rampPlan,
 			lowTtlSeconds,
