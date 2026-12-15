@@ -143,3 +143,40 @@ for (const [term, mutant] of [
 	ok(changed !== proof);
 	solve(changed.replace(/^\(push\).*$/gm, ""), "sat");
 }
+
+const order = `(set-logic QF_LIA)
+${["x", "y", "z", "u", "v", "w", "i", "j", "k"].map((n) => `(declare-const ${n} Int)`).join("\n")}
+(define-fun compare ((a Int)(ca Int)(b Int)(cb Int)) Int (ite (= a b) ${score("credit")} ${score("price")}))
+(define-fun precedes ((a Int)(ca Int)(p Int)(b Int)(cb Int)(q Int)) Bool
+ (let ((d (compare a ca b cb))) (or (< d 0)(and (= d 0)(<= p q)))))
+(define-fun first () Bool (precedes x u i y v j))
+(define-fun earlier () Bool (precedes x u i z w k))
+(define-fun update () Bool (precedes y v j x u i))
+(define-fun best () Int (ite update y x))
+(define-fun balance () Int (ite update v u))
+(define-fun position () Int (ite update j i))
+(push)(assert (and update (= x y) (= u v) (< j i) earlier))(check-sat)(pop)
+(push)(assert (and first (< x y) (< u v) (> i j)))(check-sat)(pop)
+(push)(assert (and update (= x y) (> v u) (> j i)))(check-sat)(pop)
+(assert (not (and
+ (precedes x u i x u i)
+ (or first update)
+ (= (and first update) (and (= x y)(= u v)(= i j)))
+ (=> (and first (precedes y v j z w k)) earlier)
+ (= first (or (< x y)(and (= x y)(or (> u v)(and (= u v)(<= i j))))))
+ (=> earlier (precedes best balance position z w k))
+ (precedes best balance position y v j)
+ (=> earlier (<= best z))
+ (<= best y))))
+(check-sat)`;
+solve(order, "sat\nsat\nsat\nunsat");
+for (const [from, to] of [
+	["(<= p q)", "(>= p q)"],
+	["(ite update y x)", "(ite update x y)"],
+	["(ite update v u)", "u"],
+	["(ite update j i)", "j"],
+] as const) {
+	const changed = order.replace(from, to);
+	ok(changed !== order);
+	solve(changed.replace(/^\(push\).*$/gm, ""), "sat");
+}
