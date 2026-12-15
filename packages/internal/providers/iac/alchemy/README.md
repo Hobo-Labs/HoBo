@@ -1111,3 +1111,5 @@ The compiled fleet checker follows early returns through all three phases. It ch
 ViewPage.smt2 derives contiguous page bounds from the installed event log filter and slice. It checks target isolation through Kernel.history and replay at every sequence including the safe integer limit. The check follows both distribution and source through per-key grouping. This uses retained, command-produced event streams and standard ordered Effect traversal.
 
 ViewBuffer.smt2 checks the installed single-source feed when a live row arrives before its history. It derives decimal order for stored in-memory sequences under nondecreasing host milliseconds from 0 through 999999999999999. A decreasing host clock admits the reverse order even at sequences one and two.
+
+Both FleetId and TrafficRouteId admitted isolated surrogates that fail during backfill encoding. The compiled Unicode filters now require nonempty scalar sequences. RoutingKey.smt2 checks the UTF-16 step including paired surrogates and both range boundaries. The journal and migration checks bind every identifier condition reported by Alchemy to the verified schema.

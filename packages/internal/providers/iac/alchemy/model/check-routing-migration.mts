@@ -1,3 +1,4 @@
+import { keyChecks } from "./routing-key.mts";
 import "./station-decisions.mts";
 import "./station-rollback.mts";
 import "./station-version.mts";
@@ -65,11 +66,14 @@ const writes = new Set(
 			`${command} writes state.incumbent.provider, which has to be ${trim}: the prover does not read that check, so it is not proved kept`,
 	),
 );
+const keys = keyChecks("TrafficRoute");
+for (const key of keys) admitted.add(key);
 for (const condition of report.unread)
 	ok(admitted.delete(condition), condition);
 for (const condition of report.unkept) ok(writes.delete(condition), condition);
+ok(admitted.size === 0 && writes.size === 0);
 console.log(
-	report.unread.length,
+	report.unread.length - keys.length,
 	"provider conditions share the same schema and",
 	report.unkept.length,
 	"provider writes preserve its refinements by the checked origin rules",
