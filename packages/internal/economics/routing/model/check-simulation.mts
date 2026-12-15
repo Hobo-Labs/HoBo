@@ -364,13 +364,16 @@ const projectionText =
 		.replace("@exponent", exponent)
 		.replace("@trimming", trimming)
 		.replace("@multiplier", multiplier.slice(0, -1));
-strictEqual(run(projectionText), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat");
+strictEqual(run(projectionText), `sat\nunsat${"\nsat".repeat(9)}`);
 for (const [from, to] of [
 	["(distinct e 0)", "false"],
 	["(* consumed 10)", "(* consumed 11)"],
 	["(printed (+ split retained)) 46", "(printed (+ split retained)) 48"],
 	["(< (+ split i) end)", "(< (+ split i 1) end)"],
-	["(* whole 10000)", "(* whole 1000)"],
+	["(* parsedNext 10000)", "(* parsedNext 1000)"],
+	["(select reader 0) 0", "(select reader 0) 1"],
+	["(- (printed position) 48)", "(ite lastWhole (- (printed position) 48) 0)"],
+	["(=> (< k 4) (= e 0))", "true"],
 	["(keep 10000)", "false"],
 	["(+ split i)) 48", "(+ split i)) 49"],
 ] as const)
