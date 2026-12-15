@@ -28,7 +28,7 @@ const methods = new Set(
 const selection = new Map(
 	Object.entries({
 		commercial: ["simulate", "execute", "independent"],
-		funding: ["active", "accrue", "amounts"],
+		funding: ["active", "accrue", "amounts", "formatted"],
 		measurement: ["bounded", "quantize"],
 	}),
 );

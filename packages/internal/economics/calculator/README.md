@@ -520,11 +520,7 @@ the tariff prefix difference and wallet recurrence over arbitrary exact
 values. For each asset, rewarding a wallet changes its outstanding need
 to the positive part of its former need minus the reward. Equal deficit
 vectors thus remain equal after any common suffix of rewards. The proof
-uses the fixed iteration order of the needed asset map. DeficitKeys.smt2
-checks equality at the first component boundary and arbitrary offsets in
-the head and suffix. Each nonempty component strictly shortens the key
-when removed. Decimal formatting restricts nonnegative components to
-digits and the decimal point. Either used as a separator breaks the proof.
+uses the fixed order of needed assets to define a path through a shared tree of canonical deficit values. DeficitKeys.smt2 checks that every fresh child is distinct, repeated edges reuse the same node and unrelated edges remain intact. This replaces a single joined string that could overflow on wide wallets. The verifier independently reduces each residual map and indexes its coordinates with bigint identifiers. Wallet output streams the entries in asset order.
 
 Stage selection depends on purchase history within the bundle. Once a
 bundle is complete, later bundles are independent of the chosen prefix.

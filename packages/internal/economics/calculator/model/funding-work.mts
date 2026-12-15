@@ -13,6 +13,7 @@ import {
 import type { ComparisonRequest, Grant, ProviderOffer } from "../dist/index.js";
 import { amount, incrementalRate } from "../dist/rates.js";
 import { convertUnits } from "../dist/settlement.js";
+import { historyIndex } from "./history-index.mts";
 import { any, decimal, equal, type Solver, windowAt } from "./terms.mts";
 
 export function exhausted(
@@ -83,19 +84,24 @@ export function replayWallet(
 	}
 	const balances = grants(o.balances);
 	grants(o.reserves, needs);
-	const keys = [...needs.keys()];
-	function reduce(row: Decimal[], credit: Map<string, Decimal>) {
-		return row.map((v, i) => {
-			const key = keys[i];
-			ok(key !== undefined);
-			return max(zero, sub(v, credit.get(key) ?? zero));
-		});
+	const extend = historyIndex();
+	function reduce(row: Map<string, Decimal>, credit: Map<string, Decimal>) {
+		const next = new Map<string, Decimal>();
+		for (const [key, value] of row)
+			next.set(key, max(zero, sub(value, credit.get(key) ?? zero)));
+		return next;
 	}
-	function unpaid(row: Decimal[]) {
-		return row.some((v) => v.coefficient > 0n);
+	function identity(row: Map<string, Decimal>) {
+		let key = 0n;
+		for (const value of row.values()) key = extend(key, fmt(value));
+		return key;
 	}
-	const initial = reduce([...needs.values()], balances);
-	const frontier = new Map([[JSON.stringify(initial.map(fmt)), initial]]);
+	function unpaid(row: Map<string, Decimal>) {
+		for (const v of row.values()) if (v.coefficient > 0n) return true;
+		return false;
+	}
+	const initial = reduce(needs, balances);
+	const frontier = new Map([[identity(initial), initial]]);
 	let left = 100000;
 	const ids = new Set<string>();
 	for (const b of o.bundles ?? []) {
@@ -132,7 +138,7 @@ export function replayWallet(
 			pending = pending
 				.map((row) => {
 					const target = reduce(row, credits);
-					frontier.set(JSON.stringify(target.map(fmt)), target);
+					frontier.set(identity(target), target);
 					return target;
 				})
 				.filter(unpaid);
