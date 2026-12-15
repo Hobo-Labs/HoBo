@@ -57,7 +57,7 @@ export function manualDomain(options: ManualReview) {
 				throw new Error("Domain outside approved scope");
 			if (canonicalDomain(intent.desired.target) !== gateway)
 				throw new Error("Destination outside the reviewed gateway");
-			const prior = await inventory(intent);
+			const prior = { ...(await inventory(structuredClone(intent))) };
 			const records = (await provider.list(actor, zone)).filter(
 				(r) => r.name.toLowerCase().replace(/\.$/u, "") === host,
 			);
@@ -85,7 +85,7 @@ export function manualDomain(options: ManualReview) {
 					httpsHealthy: false,
 				};
 			const proof = await observeIngress(intent, destination);
-			const latest = await inventory(intent);
+			const latest = { ...(await inventory(structuredClone(intent))) };
 			if (
 				latest.revision !== prior.revision ||
 				latest.ownership !== prior.ownership ||
