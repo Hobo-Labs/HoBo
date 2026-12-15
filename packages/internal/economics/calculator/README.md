@@ -114,6 +114,8 @@ ShortcutChoice.smt2 checks the compiled price comparison and replay decision ove
 
 OptionalChoice.smt2 checks skip at digit zero and every eligible rule position through the maximum JavaScript array length. The previous implementation prepended a sentinel and could exceed that length. Search now subtracts a logical offset and replay independently maps the digit to a rule without growing the list.
 
+DecisionCache.smt2 checks a policy slot through first selection and replay. The runtime stores a zero-based repeat digit and the verifier stores the positive count. Both consume a choice only once and leave unrelated slots alone, including when a later scenario makes a rule ineligible. DecisionCountdown.smt2 compares ascending mandatory iterations with the replay countdown through failed reads, failed postings and early exits.
+
 ## Commercial references
 
 | Published terms | Representation |
