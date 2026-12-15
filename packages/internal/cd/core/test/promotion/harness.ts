@@ -35,6 +35,7 @@ import {
 
 export type HarnessOptions = Readonly<{
 	gate?: DeployGate;
+	traffic?: PromotionServiceDeps["traffic"];
 	trails?: TrailsMigrations;
 	aggregate?: FanoutAggregateGate;
 	placed?: PlacedCamps;
@@ -84,6 +85,10 @@ export function harness(options: HarnessOptions = {}) {
 			authorizer,
 			telemetry,
 		};
+		if (options.traffic) {
+			deps.traffic = options.traffic;
+			deps.suitesConfigured = false;
+		}
 		if (options.trails) deps.trails = options.trails;
 		if (options.aggregate) deps.aggregate = options.aggregate;
 		if (options.placed) deps.placed = options.placed;
