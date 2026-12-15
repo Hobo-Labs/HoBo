@@ -296,7 +296,7 @@ for (const [id, spec] of Object.entries(obligations)) {
 (push)(assert (distinct ${mutant} ${spec}))(check-sat)(pop)`);
 	answers.push("unsat", "sat");
 }
-admissionProof(holes, translated.get("admission"));
+export const baselineGuard = admissionProof(holes, translated.get("admission"));
 deepStrictEqual(holes.size, 0);
 export function pricingTerms() {
 	return { declarations, terms: new Map(translated) };

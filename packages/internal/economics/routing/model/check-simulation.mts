@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
-import { pricingTerms } from "./compiler.mts";
+import { baselineGuard, pricingTerms } from "./compiler.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
@@ -381,4 +381,30 @@ for (const [from, to] of [
 	);
 console.log(
 	"Canonical route text restores the exact cost and latency coefficients",
+);
+export const baselineProjection = read("BaselineProjection.smt2")
+	.replace("@baseline", baselineGuard)
+	.replace("@chosen", compile("select"))
+	.replace("@includeRoute", project("selected"))
+	.replace("@includeEvent", project("served"));
+strictEqual(run(baselineProjection), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[baselineGuard, "false"],
+	["(ite required 1 optional)", "optional"],
+	[compile("select"), "1"],
+	[project("selected"), "false"],
+	[project("served"), "false"],
+	["(select ids position)", "(select ids 0)"],
+	["(ite appendFirst demandKey priorDemand)", "priorDemand"],
+	["(ite appendFirst pathKey priorPath)", "pathKey"],
+	["(= priorPath picked)", "true"],
+	["(= priorDemand demandKey)", "true"],
+] as const)
+	strictEqual(
+		run(baselineProjection.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Every admitted baseline projects one demand and its exact selected path per allocation group",
 );
