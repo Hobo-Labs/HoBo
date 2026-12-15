@@ -123,6 +123,8 @@ The returned selected offer is the baseline. Contingencies are conditional
 on their named event. Neither partial search nor stale measurements return
 a selected offer. Recheck live health before sending requests.
 
+A writer failover requires a nonnegative safe integer loss window equal to the observed lag of an eligible candidate for that target. The selected path must cover that window. A planned switch can still omit the window. The proof checks the candidate scan, including a reported zero and absent or inconsistent evidence. Candidate measurements and provider fencing remain external inputs.
+
 Pass a proposed `decideFleet` or `routeFleetByBudget` move to
 `admitFleetTransition` with the observed network. It only admits an eligible
 target matching the optimal baseline, incumbent and observation second.
@@ -154,5 +156,3 @@ during a scan. BudgetOrder.smt2 checks credit tie breaking, the signed
 difference range and the savings threshold against an arbitrary
 qualifying competitor. A retained incumbent stays within budget and
 its extra cost is strictly below the switching threshold.
-
-A writer failover requires a nonnegative safe integer loss window equal to the observed lag of an eligible candidate for that target. The selected path must cover that window. A planned switch can still omit the window. The proof checks the candidate scan, including a reported zero and absent or inconsistent evidence. Candidate measurements and provider fencing remain external inputs.
