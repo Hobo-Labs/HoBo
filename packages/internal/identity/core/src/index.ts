@@ -410,3 +410,8 @@ export {
 
 // public-contract: the package id consumers assert against.
 export const HOBO_IDENTITY_PACKAGE = "@hobo/identity-core";
+export {
+	eligibleForInference,
+	type InferenceReview,
+	type InferenceUse,
+} from "./provider-eligibility.js";
