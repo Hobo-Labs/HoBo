@@ -166,7 +166,7 @@ function verifyRuntime(code: string) {
         this.violations = violations;
     }
 }
-const LONE_SURROGATE = /[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/;
+const LONE_SURROGATE = $unicode;
 function pointer(path, segment) {
     return \`\${path}/\${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}\`;
 }
@@ -257,6 +257,19 @@ export function cueParser(definition, validate) {
 		parse(code),
 		holes,
 	);
+	const pattern = holes.get("$unicode");
+	ok(pattern && ts.isRegularExpressionLiteral(pattern));
+	holes.delete("$unicode");
+	const match =
+		/^\/\[\\u([\dA-F]{4})-\\u([\dA-F]{4})\]\(\?!\[\\u([\dA-F]{4})-\\u([\dA-F]{4})\]\)\|\(\?<!\[\\u([\dA-F]{4})-\\u([\dA-F]{4})\]\)\[\\u([\dA-F]{4})-\\u([\dA-F]{4})\]\/$/.exec(
+			pattern.getText(),
+		);
+	ok(match);
+	const intervals = match.slice(1).map((v) => Number.parseInt(v, 16));
+	const ranges = ["high", "following", "preceding", "low"].map(
+		(name, i) =>
+			`(define-fun ${name} ((x Int)) Bool (and (<= ${intervals[i * 2]} x) (<= x ${intervals[i * 2 + 1]})))`,
+	);
 	const predicates = new Map([
 		["unrepresentable", "invalid"],
 		["validate(copy)", "valid"],
@@ -274,6 +287,19 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	const unicode = readFileSync(
+		new URL("Unicode.smt2", import.meta.url),
+		"utf8",
+	).replace("; ranges", ranges.join("\n"));
+	strictEqual(run(unicode), "unsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const range of ranges)
+		strictEqual(
+			run(
+				unicode.replace(range, range.replace(/Bool .*/, "Bool false)")),
+			).split("\n")[2],
+			"sat",
+			range,
+		);
 	strictEqual(run(proof), "sat\nunsat");
 	for (const rule of substitutions)
 		strictEqual(
