@@ -203,7 +203,7 @@ match(expectedImport, schemaImport);
 checkBinding(
 	ids,
 	"FleetId",
-	'export const FleetId = Schema.NonEmptyString.pipe(Schema.brand("FleetId"));',
+	'export const FleetId = Schema.NonEmptyString.check(Schema.isPattern(/^[^\\uD800-\\uDFFF]+$/u)).pipe(Schema.brand("FleetId"));',
 );
 checkBinding(
 	ids,
