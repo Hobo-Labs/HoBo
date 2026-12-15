@@ -579,6 +579,9 @@ for (const [name, atoms] of Object.entries({
 	admissionTerms.set(name, translate(guard));
 }
 
+const offersRejected = admissionTerms.get("offers");
+ok(offersRejected);
+export const offerIdentity = `(define-fun duplicateOffers ((length Int)(sizeAfter Int)) Bool ${offersRejected})`;
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
@@ -589,12 +592,14 @@ for (const [name, witnesses] of [
 	const template = read(`${name}.smt2`);
 	const used = new Set<string>();
 	function checkAdmission(invert?: string) {
-		const body = template.replace(/@(\w+)/g, (_, key: string) => {
-			used.add(key);
-			const term = admissionTerms.get(key);
-			ok(term, key);
-			return invert === key ? `(not ${term})` : term;
-		});
+		const body = template
+			.replace("@identity", offerIdentity)
+			.replace(/@(\w+)/g, (_, key: string) => {
+				used.add(key);
+				const term = admissionTerms.get(key);
+				ok(term, key);
+				return invert === key ? `(not ${term})` : term;
+			});
 		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
 			input: body,
 			encoding: "utf8",
