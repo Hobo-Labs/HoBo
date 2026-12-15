@@ -364,6 +364,11 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 	id: TrafficRouteId,
 	state: TrafficRouteState,
 	initial: INITIAL_TRAFFIC_ROUTE_STATE,
+	invariants: {
+		swapCapacity: (state) =>
+			(state._tag !== "TtlLowering" && state._tag !== "Ramping") ||
+			state.swapsInWindow < state.policy.maxSwapsPerWindow,
+	},
 	transitions: {
 		challengerOrigin: ({ before, after, command }) =>
 			(after._tag !== "TtlLowering" && after._tag !== "Ramping") ||
@@ -504,6 +509,14 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 					}
 					if (
 						state.lastCompletedAtMs !== null &&
+						state.lastCompletedAtMs > 9007199254740991 - state.policy.cooldownMs
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
+					if (
+						state.lastCompletedAtMs !== null &&
 						cmd.nowMs < state.lastCompletedAtMs + state.policy.cooldownMs
 					) {
 						return new CutoverCooldownActive({
@@ -511,6 +524,16 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 								state.lastCompletedAtMs + state.policy.cooldownMs,
 							),
 							nowMs: cmd.nowMs,
+						});
+					}
+					if (
+						state._tag === "RolledBack" &&
+						state.lastRollbackAtMs !== null &&
+						state.lastRollbackAtMs >
+							9007199254740991 - state.policy.rollbackCooldownMs
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
 						});
 					}
 					if (
@@ -675,6 +698,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 			if (state._tag !== "Steady" && state._tag !== "RolledBack") {
 				return state;
 			}
+			const windowed = decayFlipWindow(state, event.proposedAtMs);
 			return {
 				_tag: "TtlLowering" as const,
 				incumbent: state.incumbent,
@@ -682,8 +706,8 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
 				registeredTtlSeconds: event.previousTtlSeconds,
-				swapsInWindow: state.swapsInWindow,
-				flipWindowStartMs: state.flipWindowStartMs,
+				swapsInWindow: windowed.swapsInWindow,
+				flipWindowStartMs: windowed.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
 			};
 		},
