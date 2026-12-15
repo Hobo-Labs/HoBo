@@ -133,6 +133,21 @@ async function verify(page: Page, origin: string) {
 			.getByRole("button", { name: "Start Personal greeting" })
 			.isDisabled(),
 	);
+	for (const width of [390, 1440]) {
+		await page.setViewportSize({ width, height: 930 });
+		await page.goto(`${origin}/HoBo/guide/setup-evidence/`);
+		await page.getByRole("heading", { name: "What setup takes" }).waitFor();
+		assert(await page.locator("[data-claims]").isHidden());
+		assert(await page.locator("[data-withheld]").isVisible());
+		await page.getByText("Check the source and repeat the test").press("Enter");
+		await page.getByText(/different app revision/).waitFor();
+		assert(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		);
+		console.log(width, "px · setup evidence and expired claim check passed");
+	}
 	assert.deepEqual(errors, []);
 	assert.deepEqual(unexpected, []);
 	console.log(
