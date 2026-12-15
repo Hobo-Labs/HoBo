@@ -12,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { z } from "zod";
@@ -346,10 +346,21 @@ export function shippedFiles(directory: string, root = repoRoot): string[] {
 }
 
 function packageOf(file: string, root: string): string {
-	let directory = dirname(resolve(root, file));
-	while (!existsSync(join(directory, "package.json")))
-		directory = dirname(directory);
-	return relative(root, directory).split(sep).join("/");
+	const path = relative(root, dirname(resolve(root, file)));
+	const parts = path.split(sep);
+	if (!path || isAbsolute(path) || parts[0] === "..")
+		throw new Error(`no workspace package for ${file}`);
+	while (parts.length > 0) {
+		const manifest = join(root, ...parts, "package.json");
+		const entry = lstatSync(manifest, { throwIfNoEntry: false });
+		if (entry) {
+			if (!entry.isFile() || realpathSync(manifest) !== manifest)
+				throw new Error(`invalid workspace manifest for ${file}`);
+			return parts.join("/");
+		}
+		parts.pop();
+	}
+	throw new Error(`no workspace package for ${file}`);
 }
 
 function packageRootOf(resolved: string, name: string): string {
@@ -562,14 +573,21 @@ function bundleManifest(
 export async function bundleWorkspaceApp(
 	options: BundleOptions,
 ): Promise<BundleSummary> {
-	const root = options.root ?? repoRoot;
+	const root = realpathSync(options.root ?? repoRoot);
 	const { packageDir, outdir } = options;
 	rmSync(outdir, { recursive: true, force: true });
 	const closure = workspaceClosure(packageDir, root);
 	const entries = [
 		...options.entries.map((entry) => join(packageDir, entry)),
-		...WORKER_ENTRIES.filter((entry) => closure.has(packageOf(entry, root))),
-	].filter((entry) => existsSync(join(root, entry)));
+		...WORKER_ENTRIES.filter((entry) => {
+			const file = join(root, entry);
+			const worker = lstatSync(file, { throwIfNoEntry: false });
+			if (!worker) return false;
+			if (!worker.isFile() || realpathSync(file) !== file)
+				throw new Error(`invalid worker entry ${entry}`);
+			return closure.has(packageOf(entry, root));
+		}),
+	];
 	const overlayPackages =
 		options.overlay === undefined ? [] : readOverlay(options.overlay, root);
 	const plugins = [workspaceUrls(root, packageDir)];

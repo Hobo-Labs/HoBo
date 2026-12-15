@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -193,7 +194,8 @@ it("maps SDK overlay packages to the workspace packages they were built from", a
 });
 
 it("resolves aggregate SDK imports only from their verified source workspaces", async () => {
-	const root = await mkdtemp(join(tmpdir(), "hobo-sdk-"));
+	const parent = await mkdtemp(join(tmpdir(), "hobo-sdk-"));
+	const root = join(parent, "workspace");
 	try {
 		const overlay = join(root, "overlay");
 		const name = "@hobo-labs/platform-sdk";
@@ -256,16 +258,34 @@ it("resolves aggregate SDK imports only from their verified source workspaces", 
 			join(root, "apps/cli/node_modules/yaml/index.js"),
 			'export default "wrong version";',
 		);
-		await bundleWorkspaceApp({
+		const options = {
 			root,
 			packageDir: "apps/cli",
 			outdir,
 			overlay,
 			entries: ["index.js"],
-		});
+		};
+		execFileSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				"const { bundleWorkspaceApp } = await import(process.argv[1]); await bundleWorkspaceApp(JSON.parse(process.argv[2]));",
+				new URL("../release/bundle-workspace-app.mts", import.meta.url).href,
+				JSON.stringify(options),
+			],
+			{ timeout: 8_000, killSignal: "SIGKILL" },
+		);
 		const result = await import(pathToFileURL(join(outdir, "index.js")).href);
 		assert.equal(result.kube, "@hobo/cloud-kubernetes");
 		assert.equal(result.iac, "@hobo/iac-pulumi");
+		await manifest("..", "unrelated");
+		const worker = join(root, "apps/ci/dist/isolated-owner-fetch-child.js");
+		await write(worker, "export {};");
+		await assert.rejects(bundleWorkspaceApp(options), /no workspace package/u);
+		await rm(worker);
+		await symlink(join(root, "missing"), worker);
+		await assert.rejects(bundleWorkspaceApp(options), /invalid worker/u);
 		const packages = readOverlay(overlay, root);
 		assert.throws(
 			() =>
@@ -302,6 +322,6 @@ it("resolves aggregate SDK imports only from their verified source workspaces", 
 		);
 		assert.throws(() => readOverlay(overlay, root), /workspace/u);
 	} finally {
-		await rm(root, { recursive: true, force: true });
+		await rm(parent, { recursive: true, force: true });
 	}
 });
