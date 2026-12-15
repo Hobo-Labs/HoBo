@@ -101,6 +101,53 @@ export function searchError(error: Error, r: CommercialRequest) {
 	);
 }
 
+function replaySelection(r: CommercialRequest) {
+	type Candidate = {
+		numerator: bigint;
+		weight: bigint;
+		report: {
+			plan: string;
+			outcomes: ScenarioResult[];
+			risk: NonNullable<ReturnType<typeof assess>>["risk"];
+		};
+	};
+	const plans = new Map<string, Candidate>();
+	let winner: Candidate | undefined;
+	function earlier(best: Candidate | undefined, next: Candidate) {
+		if (!best) return next;
+		return next.numerator * best.weight < best.numerator * next.weight
+			? next
+			: best;
+	}
+	function record(plan: string, outcomes: ScenarioResult[]) {
+		const score = assess(r, outcomes);
+		if (!score) return;
+		const item = {
+			numerator: score.cost,
+			weight: r.objective === "unit" ? score.units : 1n,
+			report: { plan, outcomes, risk: score.risk },
+		};
+		plans.set(plan, earlier(plans.get(plan), item));
+		winner = earlier(winner, item);
+	}
+	function confirm(report: ReturnType<typeof optimizeCommercialPlan>) {
+		if (report.status === "incomplete") return;
+		if (report.status !== "optimal") {
+			strictEqual(winner, undefined);
+			return;
+		}
+		deepStrictEqual(report.choice, winner?.report, "wrong first optimal visit");
+		for (const [index, plan] of r.plans.entries()) {
+			deepStrictEqual(
+				report.comparisons[index],
+				plans.get(plan.id)?.report ?? { plan: plan.id, status: "infeasible" },
+				"wrong first optimal plan visit",
+			);
+		}
+	}
+	return { record, confirm };
+}
+
 export function replayVisits(r: CommercialRequest, error?: Error) {
 	const extend = historyIndex();
 	const frames = r.scenarios.map((s) => {
@@ -111,6 +158,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 		});
 	});
 	const shortcut = r.plans.map((plan) => collapsed(r, plan));
+	const selection = replaySelection(r);
 	type Branch = {
 		width: number;
 		digit: number;
@@ -216,7 +264,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 				...book.finish(r.outcome),
 			});
 		}
-		assess(r, outcomes);
+		selection.record(plan.id, outcomes);
 	}
 	let visits = 0;
 	for (;;) {
@@ -256,13 +304,13 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 		throw new Error(
 			"reported failure was not reached before search termination",
 		);
-	return { visits, checks: 0, pending, leaves };
+	return { visits, checks: 0, pending, leaves, selection };
 }
 export function verifyVisits(
 	r: CommercialRequest,
 	report: ReturnType<typeof optimizeCommercialPlan>,
 ) {
-	const { visits, pending, leaves } = replayVisits(r);
+	const { visits, pending, leaves, selection } = replayVisits(r);
 	ok(pending !== undefined && leaves !== undefined);
 	const incomplete = pending > 0n;
 	strictEqual(report.visits, visits, "wrong number of evaluated policies");
@@ -284,5 +332,5 @@ export function verifyVisits(
  (distinct ${report.status === "incomplete"} (> ${total} ${r.limit})))`,
 		"unsat",
 	);
-	return p.prove();
+	return { checks: p.prove(), confirm: selection.confirm };
 }
