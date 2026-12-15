@@ -263,6 +263,14 @@ establish equivalence of the entire TypeScript interpreter to the state machine.
 
 ### Tracking coverage
 
+For each emitted record specialization, record.mts composes the required
+key guard, unknown-key rejection and ordered field checks. Symbolic
+presence and validity bits range independently over every field. The
+solver compares acceptance with the schema conjunction and checks every
+single-field omission and child failure for reachability. The checker
+rejects cycles in the current schema graph so that child equivalence
+can be applied from scalar leaves up to the exported request records.
+
 `model/coverage.mts` indexes the generated choice fields by a related proof
 obligation. New alternatives need an entry, every SMT file must be registered,
 and every compiled kernel function needs an executable law. Registration
@@ -690,11 +698,3 @@ A cash line changes only the invoice. A credit line changes only its
 own key. The sign check is applied to the aggregate, allowing an offset
 that cancels a prior charge. A zero deficit after adding a reserve is
 equivalent to retaining at least that reserve after usage is deducted.
-
-For each emitted record specialization, record.mts composes the required
-key guard, unknown-key rejection and ordered field checks. Symbolic
-presence and validity bits range independently over every field. The
-solver compares acceptance with the schema conjunction and checks every
-single-field omission and child failure for reachability. The checker
-rejects cycles in the current schema graph so that child equivalence
-can be applied from scalar leaves up to the exported request records.
