@@ -270,6 +270,13 @@ tracks review scope. A link to a model only implies the property described
 by that model. For example, the window and index lemmas apply to latest
 samples while choosing the last matching event still depends on input order.
 
+- BandFold.smt2 composes the generated interval test with the emitted
+  band prices and accumulator. At each boundary the covered units equal
+  usage clipped to that boundary. The number of matching volume bands
+  equals one exactly below the boundary. The open final band therefore
+  completes the partition. The running invoice is the difference between
+  two independent tariff totals. The solver checks that graduated bills
+  cannot decrease and exhibits a volume discount that lowers the bill.
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
   to the final quotient using truncation and signed remainder assumptions.
@@ -708,11 +715,3 @@ and how repeat digits cover every permitted count. In all mode a rule
 stops on lost eligibility. A selected rule must complete its count.
 A failed posting rejects either path. Seven mutations exercise these
 distinctions and the arbitrary prefix and loop boundaries.
-
-BandFold.smt2 composes the generated interval test with the emitted
-band prices and accumulator. At each boundary the covered units equal
-usage clipped to that boundary. The number of matching volume bands
-equals one exactly below the boundary. The open final band therefore
-completes the partition. The running invoice is the difference between
-two independent tariff totals. The solver checks that graduated bills
-cannot decrease and exhibits a volume discount that lowers the bill.
