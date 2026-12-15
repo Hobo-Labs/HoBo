@@ -102,19 +102,19 @@ function activity(statement: ts.Statement | undefined, call: string) {
 function flow(loop: ts.ForOfStatement) {
 	ok(ts.isBlock(loop.parent) && ts.isBlock(loop.statement));
 	const outer = loop.parent.statements;
-	strictEqual(outer.length, 9);
-	strictEqual(outer[8], loop);
+	strictEqual(outer.length, 12);
+	strictEqual(outer[11], loop);
 	strictEqual(loop.expression.getText(), "rampPlan");
 	strictEqual(loop.initializer.getText(), "const weightPercent");
 	activity(
-		outer[1],
+		outer[3],
 		"backend.lowerTtl({routeId:key,ttlSeconds:lowTtlSeconds,previousTtlSeconds,})",
 	);
 	activity(
-		outer[6],
+		outer[8],
 		"routes.send(new RecordTtlLowered({aggregateId:key,evidence:decodeLoweredTtlEvidence({previousTtlSeconds,loweredTtlSeconds:lowered.success.appliedTtlSeconds,waitedSeconds:decodeNonNegativeSeconds(lowered.success.waitedSeconds),}),})).pipe(Effect.asVoid)",
 	);
-	strictEqual(outer[7]?.getText(), "let lastObserved = proposedAtMs;");
+	strictEqual(outer[10]?.getText(), "let lastObserved = proposedAtMs;");
 	const body = loop.statement.statements;
 	strictEqual(body.length, 10);
 	activity(body[0], "backend.applyWeight({routeId:key,to,weightPercent,})");

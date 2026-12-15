@@ -133,6 +133,37 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						Effect.catchTag("CutoverPreconditionRefused", () => Effect.void),
 						Effect.asVoid,
 					);
+			let recorded = false;
+			yield* Effect.void.pipe(
+				ExecuteProgressiveCutover.withCompensation(() =>
+					Effect.gen(function* () {
+						yield* Activity.make({
+							name: "flag-aborted-cutover",
+							execute: flagReconciliation(
+								NonEmptyReason.make("cutover-aborted"),
+							),
+						});
+						if (!recorded) {
+							return;
+						}
+						yield* Activity.make({
+							name: "compensate-restore-ttl-after-record",
+							execute: backend
+								.restoreTtl({
+									routeId: key,
+									ttlSeconds: previousTtlSeconds,
+								})
+								.pipe(
+									Effect.catchTag(
+										"RoutingMutationAmbiguous",
+										() => Effect.void,
+									),
+									Effect.asVoid,
+								),
+						});
+					}),
+				),
+			);
 			const lowered = yield* Activity.make({
 				name: "lower-dns-ttl",
 				success: Schema.Struct({
@@ -199,23 +230,8 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						}),
 					)
 					.pipe(Effect.asVoid),
-			}).pipe(
-				ExecuteProgressiveCutover.withCompensation(() =>
-					Activity.make({
-						name: "compensate-restore-ttl-after-record",
-						execute: backend
-							.restoreTtl({
-								routeId: key,
-								ttlSeconds: previousTtlSeconds,
-							})
-							.pipe(
-								Effect.catchTag("RoutingMutationAmbiguous", () => Effect.void),
-								Effect.asVoid,
-							),
-					}),
-				),
-			);
-
+			});
+			recorded = true;
 			let lastObserved = proposedAtMs;
 			for (const weightPercent of rampPlan) {
 				const applied = yield* Activity.make({
