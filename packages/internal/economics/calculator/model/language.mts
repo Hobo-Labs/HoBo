@@ -4,7 +4,19 @@ type Edge = { to: number; symbol: string };
 type Fragment = { start: number; end: number };
 function machine(expression: string) {
 	ok(expression.startsWith("/^") && expression.endsWith("$/"));
-	const text = expression.slice(2, -2);
+	const text = expression
+		.slice(2, -2)
+		.replaceAll("(?:", "(")
+		.replace(/\((\[(?:0-9|A-Z)\])\)(?=\{)/g, "$1")
+		.replace(
+			/(\[(?:0-9|A-Z)\])\{(\d+)(?:,(\d+))?\}/g,
+			(_, atom: string, start: string, end?: string) => {
+				const min = Number(start),
+					max = Number(end ?? start);
+				ok(min <= max && max <= 60);
+				return atom.repeat(min) + `${atom}?`.repeat(max - min);
+			},
+		);
 	const edges: Edge[][] = [];
 	function state() {
 		edges.push([]);
@@ -26,7 +38,7 @@ function machine(expression: string) {
 				atom = choice();
 				strictEqual(text[i++], ")");
 			} else {
-				const symbol = ["[0-9]", "[1-9]", "0", "-", "\\."].find((x) =>
+				const symbol = ["[A-Z]", "[0-9]", "[1-9]", "0", "-", "\\."].find((x) =>
 					text.startsWith(x, i),
 				);
 				ok(symbol, text.slice(i));
@@ -72,13 +84,15 @@ function machine(expression: string) {
 		for (const from of states)
 			for (const e of edges[from] ?? []) {
 				const matches =
-					e.symbol === "[0-9]"
-						? c === "0" || c === "1"
-						: e.symbol === "[1-9]"
-							? c === "1"
-							: e.symbol === "\\."
-								? c === "."
-								: c === e.symbol;
+					e.symbol === "[A-Z]"
+						? c === "A"
+						: e.symbol === "[0-9]"
+							? c === "0" || c === "1"
+							: e.symbol === "[1-9]"
+								? c === "1"
+								: e.symbol === "\\."
+									? c === "."
+									: c === e.symbol;
 				if (matches) next.push(e.to);
 			}
 		return closure(next);
@@ -138,7 +152,7 @@ function counterexample(language: string, forbidden: string) {
 			(complete && (!s.negative || s.positiveDigit))
 		)
 			return true;
-		for (const c of ["0", "1", "-", ".", "other"]) {
+		for (const c of ["0", "1", "-", ".", "A", "other"]) {
 			pending.push({
 				a: include.step(s.a, c),
 				b: exclude.step(s.b, c),
@@ -164,4 +178,66 @@ export function verifyLanguage(language: string, forbidden: string) {
 	console.log(
 		"Decimal parser language verified by exhaustive product reachability",
 	);
+}
+
+type WireState = { integer: number; zero: boolean; fraction: number };
+function wireCounterexample(source: string, pattern: string) {
+	const cue = machine(`/${source}/`);
+	const js = machine(`/${pattern}/`);
+	const currency = source.includes("[A-Z]");
+	const decimal = source.includes("\\.");
+	const invalid: WireState = { integer: -1, zero: false, fraction: -1 };
+	function transition(s: WireState, c: string): WireState {
+		if (s.integer < 0) return invalid;
+		if (currency)
+			return c === "A" && s.integer < 3
+				? { ...s, integer: s.integer + 1 }
+				: invalid;
+		if (c === "." && decimal && s.integer > 0 && s.fraction < 0)
+			return { ...s, fraction: 0 };
+		if (c !== "0" && c !== "1") return invalid;
+		if (s.fraction >= 0)
+			return s.fraction < 36 ? { ...s, fraction: s.fraction + 1 } : invalid;
+		if (s.zero || s.integer === (decimal ? 60 : 40)) return invalid;
+		return { ...s, integer: s.integer + 1, zero: s.integer === 0 && c === "0" };
+	}
+	const pending = [
+		{
+			cue: cue.initial,
+			js: js.initial,
+			state: { integer: 0, zero: false, fraction: -1 },
+		},
+	];
+	const seen = new Set<string>();
+	for (const n of pending) {
+		const key = JSON.stringify(n);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const accept = currency
+			? n.state.integer === 3
+			: n.state.integer > 0 && n.state.fraction !== 0;
+		if (cue.accept(n.cue) !== accept || js.accept(n.js) !== accept) return true;
+		for (const c of ["0", "1", "A", ".", "-", "other"])
+			pending.push({
+				cue: cue.step(n.cue, c),
+				js: js.step(n.js, c),
+				state: transition(n.state, c),
+			});
+	}
+	return false;
+}
+export function verifyWireLanguage(source: string, pattern: string) {
+	strictEqual(wireCounterexample(source, pattern), false);
+	for (const [a, b] of [
+		["{3}", "{2}"],
+		["[1-9]", "[0-9]"],
+		["0,39", "0,40"],
+		["0,59", "0,58"],
+		["1,36", "0,36"],
+		["1,36", "1,35"],
+	] as const) {
+		if (!source.includes(a)) continue;
+		strictEqual(wireCounterexample(source, pattern.replace(a, b)), true);
+		strictEqual(wireCounterexample(source.replace(a, b), pattern), true);
+	}
 }
