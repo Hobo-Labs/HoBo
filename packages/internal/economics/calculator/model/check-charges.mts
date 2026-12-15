@@ -45,6 +45,7 @@ const registered = new Set([
 	"CommercialOrder",
 	"CommercialWinner",
 	"ScoreOrder",
+	"StableRank",
 	"History",
 	"Separable",
 	"Unicode",

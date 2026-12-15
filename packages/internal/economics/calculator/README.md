@@ -766,3 +766,5 @@ RoundingRefinement.smt2 checks the translated bigint rounding offset against the
 LotRefinement.smt2 checks the symbolic debit equations against the translated ledger step for every prefix of a withdrawal. Skipped credits preserve the runtime ledger. Issued credits occupy the next runtime slot and retain insertion order for equal expiries. Twelve mutations exercise balance, shortfall, unrelated keys and slot mapping.
 
 LedgerRefinement.smt2 compares the translated posting and ledger operations with symbolic scenario terms for signed cash, conversion, rebates, account lines, variables, counts, entry indices and frame exposure. It checks an arbitrary key and includes active and skipped postings. Fifteen mutations exercise the correspondence.
+
+StableRank.smt2 checks the shared symbolic ordering of ascending meter observations and descending scenario losses. Equal values retain their input order. Adjacent swaps preserve predecessor mass and remove an inversion. In sorted order that mass equals the weight of the preceding prefix. Native sorting must honor its comparator.

@@ -15,7 +15,7 @@ import {
 	reverses,
 	signedFlow,
 } from "./scenario.mts";
-import { any, arithmetic, choose, sum } from "./terms.mts";
+import { any, arithmetic, choose, precedes, sum } from "./terms.mts";
 import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
@@ -1085,3 +1085,20 @@ for (const [key, wrong] of [
 ] as const) {
 	strictEqual(check(ledger(key, wrong)).split("\n")[1], "sat", key);
 }
+const ranks = read("StableRank.smt2")
+	.replace("@earlierCost", precedes("x", "y", true, true))
+	.replace("@laterCost", precedes("x", "y", false, true))
+	.replace("@earlierMeter", precedes("x", "y", true, false))
+	.replace("@laterMeter", precedes("x", "y", false, false));
+strictEqual(check(ranks), "sat\nunsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(>= x y)", "(> x y)", 1],
+	["(> x y)", "(>= x y)", 1],
+	["(<= x y)", "(< x y)", 1],
+	["(< x y)", "(<= x y)", 1],
+	["(precedes x i z k) w 0", "(precedes x i z k) 1 0", 3],
+	["(=> (= left right) (= i k))", "true", 3],
+	["(=> (< left right) (precedes x i z k))", "true", 3],
+	["(bit (precedes y j x i))", "0", 1],
+] as const)
+	strictEqual(check(ranks.replace(from, to)).split("\n")[index], "sat", from);
