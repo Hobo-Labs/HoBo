@@ -194,11 +194,12 @@ if (paths[0] === "--trace") {
 		const repeated = route(tied);
 		ok(repeated.status === "optimal");
 		verify(tied, repeated);
-		const alternate = repeated.plan.choices.map((x) =>
-			x === 0 ? base.paths.length : x,
-		);
+		const alternate = [
+			{ slot: "0", digit: base.paths.length },
+			...repeated.plan.choices.filter((x) => x.slot !== "0"),
+		];
 		const later = project(compile(tied), alternate);
-		ok(later.choices[0] !== repeated.plan.choices[0]);
+		ok(repeated.plan.choices.every((x) => x.slot !== "0"));
 		for (const key of [
 			"expectedMicros",
 			"worstLatencyMs",

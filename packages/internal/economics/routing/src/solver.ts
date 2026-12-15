@@ -8,7 +8,10 @@ import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
 
 type Model = ReturnType<typeof compile>;
-export function project(model: Model, choices: number[]) {
+export function project(
+	model: Model,
+	choices: { slot: string; digit: number }[],
+) {
 	const read = evaluate(model.p.code, choices);
 	const scaled = (key: bigint) =>
 		formatDecimal({ coefficient: read(key), scale: 4 })
@@ -41,7 +44,7 @@ export function project(model: Model, choices: number[]) {
 }
 
 type Candidate = {
-	choices: number[];
+	choices: { slot: string; digit: number }[];
 	score: bigint;
 	values: [bigint, bigint, bigint];
 };
@@ -54,17 +57,19 @@ export function route(network: Network) {
 	const frontier: Candidate[] = [];
 	const rejected = new Set<string>();
 	let visits = 0n;
-	const size = m.p.widths.reduce(
-		(p, w) => (p > BigInt(m.limit) ? p : p * BigInt(w)),
-		1n,
-	);
+	let size = 1n;
+	for (const width of m.p.widths)
+		if (size <= BigInt(m.limit)) size *= BigInt(width);
 	const result = searchConfigurations(m.limit, (choose) => {
 		let rank = 0n;
-		const choices = m.p.widths.map((width) => {
+		const choices: Candidate["choices"] = [];
+		let slot = 0n;
+		for (const width of m.p.widths) {
 			const digit = choose(width);
 			rank = appendDigit(rank, BigInt(width), BigInt(digit));
-			return digit;
-		});
+			if (digit > 0) choices.push({ slot: String(slot), digit });
+			slot++;
+		}
 		if (rank !== visits++) throw new Error("nonconsecutive search");
 		const read = evaluate(m.p.code, choices);
 		if (!read(m.valid)) {
