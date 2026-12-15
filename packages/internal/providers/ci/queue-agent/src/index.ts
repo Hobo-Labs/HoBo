@@ -7,6 +7,13 @@ export {
 	parseAgentConfig,
 } from "./config.js";
 export {
+	createEngineeringSchedules,
+	type EngineeringEvidence,
+	type EngineeringHost,
+	type EngineeringIntent,
+	engineeringOperationPorts,
+} from "./engineering.js";
+export {
 	createImprovementPorts,
 	type Improvement,
 	type ImprovementHost,
