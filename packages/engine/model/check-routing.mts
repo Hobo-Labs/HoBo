@@ -1,3 +1,4 @@
+import "./fleet-dispatch.mts";
 import "./invoice-dispatch.mts";
 import "./mailbox.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
