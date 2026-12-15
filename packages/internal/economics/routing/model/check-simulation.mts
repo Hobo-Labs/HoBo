@@ -34,11 +34,11 @@ export function summarize(input, plan) {
     }
     samples.sort((a, b) => a.value === undefined
         ? b.value === undefined
-            ? 0
-            : 1
+            ? $bothMissing
+            : $leftMissing
         : b.value === undefined
-            ? -1
-            : order(a.value, b.value));
+            ? $rightMissing
+            : $compareLatency);
     function percentile(rank) {
         let mass = 0;
         for (const s of samples) {
@@ -58,7 +58,7 @@ export function summarize(input, plan) {
     };
 }
 export function simulate(snapshots, dwellSeconds) {
-    if (!Number.isSafeInteger(dwellSeconds) || dwellSeconds < 0)
+    if ($invalidDwell)
         throw new RangeError("invalid dwell");
     let last = -1;
     const active = new Map();
@@ -67,15 +67,15 @@ export function simulate(snapshots, dwellSeconds) {
         if ($clock)
             throw new RangeError("snapshots must be chronological");
         last = n.now;
-        const stateless = new Set(n.demands.filter((d) => !d.writer).map((d) => d.id));
+        const stateless = new Set(n.demands.filter((d) => $stateless).map((d) => d.id));
         for (const id of active.keys())
-            if (!stateless.has(id))
+            if ($purge)
                 active.delete(id);
         const network = parseNetwork({
             ...n,
             demands: n.demands.map((d) => {
                 const prior = active.get(d.id);
-                if (d.writer || !prior || !d.paths.some((p) => p.id === prior.id))
+                if ($ignorePrior)
                     return d;
                 return {
                     ...d,
@@ -87,7 +87,7 @@ export function simulate(snapshots, dwellSeconds) {
         const decision = route(network);
         if ($admitted) {
             for (const assignment of decision.plan.scenarios[0]?.routes ?? []) {
-                if (!stateless.has(assignment.demand))
+                if ($skipAssignment)
                     continue;
                 const prior = active.get(assignment.demand);
                 if ($changed) {
@@ -168,6 +168,45 @@ const values = new Map(
 		"Number(read(a.recovery))": "recovery",
 	}),
 );
+const lifecycle = new Map([
+	[
+		"invalidDwell",
+		[
+			"!Number.isSafeInteger(dwellSeconds) || dwellSeconds < 0",
+			"(or (not safeDwell) (< dwell 0))",
+		],
+	],
+	["stateless", ["!d.writer", "(not writer)"]],
+	["purge", ["!stateless.has(id)", "(not (and existsNow stateless))"]],
+	[
+		"ignorePrior",
+		[
+			"d.writer || !prior || !d.paths.some((p) => p.id === prior.id)",
+			"(or writer (not (and known (not purge))) (not listed))",
+		],
+	],
+	[
+		"skipAssignment",
+		["!stateless.has(assignment.demand)", "(not (and existsNow stateless))"],
+	],
+] as const);
+const compiledLifecycle = Array.from(lifecycle, ([id, [expression, term]]) => {
+	const node = holes.get(`$${id}`);
+	strictEqual(node?.getText(), expression);
+	holes.delete(`$${id}`);
+	return `(define-fun ${id} () Bool ${term})`;
+});
+function comparisonArm(name: string) {
+	const key = `$${name}`;
+	const value = holes.get(key)?.getText();
+	ok(value);
+	holes.delete(key);
+	if (value === "order(a.value, b.value)")
+		return "(ite (< x y) (- 1) (ite (> x y) 1 0))";
+	ok(["-1", "0", "1"].includes(value));
+	return value === "-1" ? "(- 1)" : value;
+}
+const comparator = `(ite missingX (ite missingY ${comparisonArm("bothMissing")} ${comparisonArm("leftMissing")}) (ite missingY ${comparisonArm("rightMissing")} ${comparisonArm("compareLatency")}))`;
 const definitions = [...holes].map(([id, n]) => {
 	const expr = values.get(n.getText());
 	ok(expr, n.getText());
@@ -237,3 +276,38 @@ for (const [term, mutation] of [
 console.log(
 	"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
 );
+const history =
+	proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
+	read("DwellHistory.smt2").replace(
+		"; lifecycle",
+		compiledLifecycle.join("\n"),
+	);
+strictEqual(run(history), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(not safeDwell)", "false"],
+	["(not writer)", "true"],
+	["purge () Bool (not (and existsNow stateless))", "purge () Bool false"],
+	["(not listed)", "false"],
+	[
+		"skipAssignment () Bool (not (and existsNow stateless))",
+		"skipAssignment () Bool false",
+	],
+	["(or (not kept) impl_changed)", "impl_changed"],
+	["(ite replace now heldSince)", "now"],
+	["(and replace impl_overflow)", "impl_overflow"],
+] as const)
+	strictEqual(run(history.replace(from, to)).split("\n")[1], "sat", from);
+const latency =
+	proof.slice(0, proof.indexOf("(assert (and (<= 0 now)")) +
+	read("LatencyRank.smt2").replace("@comparator", comparator);
+strictEqual(run(latency), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(ite missingY 0 1)", "(ite missingY 0 0)", 1],
+	["(ite missingY (- 1)", "(ite missingY 1", 1],
+	["(< x y)", "(> x y)", 1],
+	["(>= mass rank)", "(> mass rank)", 3],
+	["(>= previousMass rank) below", "(>= previousMass rank) false", 3],
+	["(=> hasPrior (<= (order x y outageX outageY) 0))", "true", 3],
+	["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
+] as const)
+	strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);

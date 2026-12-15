@@ -337,3 +337,5 @@ at least twice the quorum threshold minus the membership size in voters.
 The proof uses the sorted membership equality and unique identifiers
 checked at compilation. Whether a voter actually enforces a fencing
 token remains a property of the provider.
+
+DwellHistory.smt2 tracks the last stateless cutover time across ordered snapshots. A repeated assignment preserves the deadline. Writer and absent demands drop stored state. LatencyRank.smt2 checks the compiled outage comparator and proves that a percentile is at most a given threshold exactly when cumulative weight through that threshold reaches the rank. The proof includes ties and zero weights and assumes native sorting honors the comparator.
