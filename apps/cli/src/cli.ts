@@ -98,6 +98,7 @@ import { createBrokerAwareLoginCommand } from "./login-command.js";
 import { createLogsCommand } from "./logs-command.js";
 import { createMessagingCommand } from "./messaging-command.js";
 import { createOfferCommand } from "./offer-command.js";
+import type { OperationsSession } from "./operations.js";
 import type { OwnerStoreSessions } from "./owner-store-session.js";
 import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import { createRecipesCommand } from "./recipes-command.js";
@@ -113,7 +114,10 @@ import {
 } from "./runtime-catalog.js";
 import { createSandboxCommand } from "./sandbox-command.js";
 import { createSecretStoreProvider } from "./secret-store-providers.js";
-import { createServeControlCommand } from "./serve-control-command.js";
+import {
+	type ControlMounts,
+	createServeControlCommand,
+} from "./serve-control-command.js";
 import { createStationCommand } from "./station-command.js";
 import { createTrailsCommand } from "./trails-command.js";
 import { createVerifyCommand } from "./verify-command.js";
@@ -127,6 +131,8 @@ import { createYardCommand } from "./yard-command.js";
 export { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 
 export interface ComposedHoboCliOptions {
+	readonly operations?: OperationsSession;
+	readonly controlMounts?: ControlMounts;
 	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
 	 * How a ceremony reaches an owner who is not at this machine (the HoBo MCP
@@ -582,7 +588,9 @@ export function createComposedHoboCli(
 			// Continuous migration Trails observe surface (identity hands-off + app-authored recipes).
 			trails: createTrailsCommand(),
 			// Elevated / cross-env access request + break-glass (short-lived capability).
-			access: createAccessCommand(),
+			access: createAccessCommand(
+				options.operations ? { operations: options.operations } : undefined,
+			),
 			// OpenFeature flags + canary/experiment observe (Harness ADR-0083).
 			feature: createFeatureCommand(),
 			// Continuous delivery observe / rollback (attested apply plane).
@@ -607,7 +615,11 @@ export function createComposedHoboCli(
 			station: createStationCommand(),
 			// Session Replay (DOM/session reconstruction; distinct from event-log replay).
 			replay: createReplayCommand(),
-			serve: createServeControlCommand(),
+			serve: createServeControlCommand(
+				options.controlMounts
+					? { controlMounts: options.controlMounts }
+					: undefined,
+			),
 			inspect: createInspectCommand({ runtime }),
 			drift: createDriftCommand({ runtime }),
 			attest: createAttestCommand({ runtime }),
