@@ -8,13 +8,16 @@ import type {
 } from "@hobo/cd-core";
 import { ReconcileStatus, SetOrigin } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { toSecretFreeOutputs } from "@hobo/control-plane";
 import { createTrailEvent, defineTrail, TRAIL_EVENTS } from "@hobo/trails";
 import { canonicalJson } from "@hobo-labs/core";
+import { APPLICATION_PROVIDER } from "./cd-application.js";
 import type { resolveYardBinding } from "./cd-yard-release.js";
 import {
 	cloneAsJson,
 	isJsonObject,
 	isJsonString,
+	type JsonObject,
 	parseJsonObject,
 } from "./json.js";
 
@@ -29,7 +32,7 @@ async function endpoint(desired: DesiredStateReader, set: SetRecord) {
 	const [resource] = resolved.plan.resources;
 	const row = cloneAsJson(resource?.realizationParameters?.yardBinding);
 	if (
-		resource?.provider === "hobo-application" &&
+		resource?.provider === APPLICATION_PROVIDER &&
 		row === null &&
 		set.tenant === resolved.tenant &&
 		set.campId === resolved.campId
@@ -71,7 +74,7 @@ export async function yardSource(
 	desired: DesiredStateReader,
 	camp: CampId,
 	set: SetRecord,
-	pin: ReturnType<typeof resolveYardBinding>["pin"],
+	pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
 ) {
 	const from = await endpoint(desired, set);
 	const status = await desired.status(camp);
@@ -89,6 +92,22 @@ export async function yardSource(
 	)
 		throw new Error("Unverified or disconnected Yard source.");
 	return from;
+}
+
+function trailLabel(name: string) {
+	const { secretRefs } = toSecretFreeOutputs({
+		[name.replaceAll(" ", "-")]: name,
+	});
+	return secretRefs.length ? sha256Digest(Buffer.from(name)) : name;
+}
+
+function trailEndpoint(fields: JsonObject): JsonObject {
+	return Object.fromEntries(
+		Object.entries(fields).map(([key, value]) => [
+			key,
+			isJsonString(value) ? trailLabel(value) : value,
+		]),
+	);
 }
 
 function stream(tenant: string, setId: string) {
@@ -118,7 +137,7 @@ export async function readYardTrail(base: CdBase, set: SetRecord) {
 			!isJsonObject(data.data) ||
 			data.data.setId !== set.setId ||
 			data.data.planHash !== set.planHash ||
-			data.data.gateDecisionId !== set.gateDecisionId
+			data.data.gateDecisionId !== trailLabel(set.gateDecisionId)
 		)
 			throw new Error("Invalid Yard Trail journal.");
 		events.push(data);
@@ -143,7 +162,7 @@ export async function yardTrail(
 	desired: DesiredStateReader,
 	ctx: CdContext,
 	input: RealizeInput,
-	pin: ReturnType<typeof resolveYardBinding>["pin"],
+	pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
 ) {
 	const set = input.desired;
 	const params = input.resolved.plan.resources[0]?.realizationParameters;
@@ -157,28 +176,30 @@ export async function yardTrail(
 		if (!previous) throw new Error("Missing predecessor for Yard Trail.");
 		from = await endpoint(desired, previous);
 	}
-	const to = { ...pin, camp: set.campId };
+	const to = trailEndpoint({ ...pin, camp: set.campId });
+	const gateDecisionId = trailLabel(set.gateDecisionId);
+	const targetYard = field(to.yard);
 	const origin = SetOrigin[set.origin];
 	const trail = defineTrail({
 		id: "cd." + set.setId,
 		version: "1",
-		targets: [set.campId],
-		description: origin + " " + pin.service + " to " + pin.productId,
+		targets: [field(to.camp)],
+		description: `${origin} ${field(to.service)} to ${field(to.productId)}`,
 		steps: [
-			{ id: "authorize", kind: "custom", description: set.gateDecisionId },
+			{ id: "authorize", kind: "custom", description: gateDecisionId },
 			{
 				id: "deliver",
 				kind: "custom",
 				dependsOn: ["authorize"],
-				description: pin.binding,
+				description: field(to.binding),
 				junction:
 					from && isJsonString(from.yard)
 						? {
-								required: from.yard !== to.yard,
-								sourceYard: from.yard,
-								targetYard: to.yard,
+								required: from.yard !== pin.yard,
+								sourceYard: trailLabel(from.yard),
+								targetYard,
 							}
-						: { required: false, targetYard: to.yard },
+						: { required: false, targetYard },
 			},
 			{
 				id: "verify",
@@ -191,7 +212,7 @@ export async function yardTrail(
 	const common = {
 		setId: set.setId,
 		planHash: set.planHash,
-		gateDecisionId: set.gateDecisionId,
+		gateDecisionId,
 		predecessorSetId: set.predecessorSetId,
 		origin,
 		trailHash: trail.contentHash,
@@ -204,7 +225,7 @@ export async function yardTrail(
 					physicalIdHash: sha256Digest(Buffer.from(physicalId)),
 					artifactDigest: pin.artifactDigest,
 				}
-			: { ...common, from: from ?? null, to, trail };
+			: { ...common, from: from ? trailEndpoint(from) : null, to, trail };
 		const prior = history[seq - 1];
 		if (prior) {
 			if (
@@ -221,7 +242,7 @@ export async function yardTrail(
 				trailRunId: set.setId,
 				seq,
 				time: new Date(ctx.now()).toISOString(),
-				causationId: set.gateDecisionId,
+				causationId: gateDecisionId,
 				data: parseJsonObject(JSON.stringify(data)),
 			},
 		);

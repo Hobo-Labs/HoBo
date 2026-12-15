@@ -78,11 +78,11 @@ type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 		journal: ResourceMutationJournal;
 		hasValidation: (id: string) => Promise<boolean>;
 		startTrail: (
-			pin: ReturnType<typeof resolveYardBinding>["pin"],
+			pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
 		) => Promise<(physicalId: string) => Promise<void>>;
 	}>;
 
-export function resolveYardBinding(
+export async function resolveYardBinding(
 	target: z.infer<typeof yardTarget>,
 	route: YardRoute,
 	station: string,
@@ -128,7 +128,7 @@ export function resolveYardBinding(
 		app.spec.bindle,
 		delivery.productId,
 	]);
-	const projectionDigest = delivery.projectionDigest?.({
+	const projectionDigest = await delivery.projectionDigest?.({
 		app,
 		freight,
 		owner,
@@ -164,7 +164,7 @@ export function resolveYardBinding(
 	};
 }
 
-function selectRelease(
+async function selectRelease(
 	target: z.infer<typeof yardTarget>,
 	release: MachineRelease,
 	host: Host,
@@ -174,7 +174,7 @@ function selectRelease(
 	const { desired, resolved } = input;
 	const { app, freight, fence, signal } = release;
 	const { delivery, pin, artifact, owner, projectionDigest } =
-		resolveYardBinding(
+		await resolveYardBinding(
 			target,
 			route,
 			station,
@@ -267,7 +267,7 @@ export async function publishToYard(
 	const { desired } = input;
 	const { signal, write } = release;
 	signal.throwIfAborted();
-	const { operation, owner, artifactDigest, pin } = selectRelease(
+	const { operation, owner, artifactDigest, pin } = await selectRelease(
 		target,
 		release,
 		host,

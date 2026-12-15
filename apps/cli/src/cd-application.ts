@@ -20,6 +20,7 @@ import { z } from "zod";
 import { type JsonValue, parseJsonValue } from "./json.js";
 
 export const APPLICATION_PORT = "hobo.application/v1";
+export const APPLICATION_PROVIDER = "hobo-application";
 const declaration = parseManifest({
 	schema: "hobo.manifest/v1",
 	componentHost: { kind: "application", version: "1" },

@@ -756,9 +756,14 @@ digest. For a tree it hashes the JSON array of sorted path and file digest pairs
   `properties.prebuilt` containing its resource name and deployment settings.
   For Cloud Run include `name`, `location`, `serviceAccount`, `cpu`, `memory`,
   `minInstances`, `maxInstances` and `concurrency`. HoBo supplies the pinned
-  image, digest and owner, and suffixes the resource name with the first 16
-  Freight hex digits. A provider can supply a `prebuilt(binding)` projection
-  for other input formats. The resolver must support reconcile and read.
+  image, digest and owner. The default name includes the first 16 Freight
+  hex digits. Kubernetes uses the revision rule below. A provider can
+  supply a `prebuilt(binding)` projection for other input formats.
+  The resolver must support reconcile and read. Managed plans probe
+  the read through an offline transport and hash the HTTPS destination
+  with the request. Live calls must stay on the approved resource and
+  supported creation or operation paths. Use a dedicated `YardDelivery`
+  for providers whose read cannot identify a target through that transport.
 * For Alchemy container mappings use binding properties
   `{ primitive: "container", kind: "oci", port: 8080 }`. Other mappings must
   accept `hobo:prebuilt` and can read retained files via `PrebuiltApplication`.
@@ -769,23 +774,34 @@ digest. For a tree it hashes the JSON array of sorted path and file digest pairs
   task definition alone does not prove which image is serving traffic.
 
 For a Kubernetes Deployment, set `properties.prebuilt.name`, `namespace`
-and the Deployment `spec`. Include the selector and matching pod labels.
-Put one container in `spec.template.spec.containers` and omit its `image`.
-The native bridge inserts the approved OCI digest. It rejects image overrides,
-additional containers, init containers and ephemeral containers. An OCI release
-can move to a bare-metal Yard only with a registered OCI-capable delivery.
+and the Deployment `spec`. Omit `spec.selector`, Pod template labels and
+the image. Supply one named container in `spec.template.spec.containers`.
+HoBo supplies the approved OCI image and derives a separate revision name
+and `cd.hobo.run/revision` selector from the Camp owner, Freight and
+configuration. Existing Services using shared app labels therefore keep
+their previous targets. Grant read access to Deployments and permission to
+list Pods in the selected namespace. HoBo checks ownership, approved fields,
+replica readiness and admitted Pod images. A changed configuration creates
+a separate revision. A conflicting live object, an extra container or an
+init or ephemeral container blocks validation.
+
+An OCI release can move to a bare-metal Yard only with a registered
+OCI-capable delivery.
 The machine installer handles native files and services separately.
 
 The approval plan pins the Yard provider, product, SDK binding row and a
 configuration digest. Changing the binding requires a fresh promotion. A
 cross-Yard promotion with `--source-camp` requires a converged source Set for
-the same Freight in the same registered Junction. When upgrading from a
+the same Freight in the same registered Junction. Pipeline sources also
+need verification and the required soak for that Camp. Approved hotfixes
+and direct sources can enter without an upstream Camp. When upgrading from a
 generic application Set, promote the verified Freight again to approve the
 specific binding before using that Camp as a source.
 
 Use `hobo deploy logs --camp south/production --format json` to inspect
 `trails`. Each managed Yard delivery records a HoBo Trail with the service,
-source and destination Sets, gate decision and artifact digest. A
+source and destination Sets, gate decision and artifact digest. Names
+flagged by secret screening appear as SHA-256 references. A
 `trail.Planned` entry records intent. A `trail.Validated` entry requires
 a ready provider observation with matching identity and digest. Rollback
 records a new transition from the replaced Set. The Trail documents package

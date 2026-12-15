@@ -43,7 +43,7 @@ export type YardDelivery = Readonly<{
 					YardRelease,
 					"app" | "freight" | "artifactDigest" | "image" | "owner"
 				>,
-		  ) => string)
+		  ) => string | Promise<string>)
 		| undefined;
 	yard: ProviderYard;
 	productId: string;

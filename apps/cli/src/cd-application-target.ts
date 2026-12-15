@@ -16,7 +16,11 @@ import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
 import { freightIdentity } from "@hobo/cd-core/freight";
 import type { HttpTransport } from "@hobo-labs/core";
 import { z } from "zod";
-import { APPLICATION_PORT, readApplication } from "./cd-application.js";
+import {
+	APPLICATION_PORT,
+	APPLICATION_PROVIDER,
+	readApplication,
+} from "./cd-application.js";
 import { hostedTarget, publishHosted } from "./cd-hosted-application.js";
 import {
 	installMachine,
@@ -30,7 +34,6 @@ import { hasYardValidation, yardTrail } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { isJsonString, parseJsonValue } from "./json.js";
 
-export const APPLICATION_PROVIDER = "hobo-application";
 const destinations = z
 	.array(
 		z.strictObject({

@@ -31,7 +31,7 @@ import {
 	type NativeYardOptions,
 	nativeYardDeliveries,
 } from "../src/cd-yard-native.js";
-import { isJsonString, parseJsonObject } from "../src/json.js";
+import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 
 const artifactDigest = `sha256:${"a".repeat(64)}`;
 const freight = `sha256:${"b".repeat(64)}`;
@@ -109,8 +109,7 @@ function single(deliveries: readonly YardDelivery[]) {
 
 describe("native Yard delivery", () => {
 	it("routes the pinned image into the registered Kubernetes Deployment and reads its rollout", async () => {
-		const labels = { app: "shop" };
-		const target = (container: JsonObject) =>
+		const target = (container: JsonObject, replicas = 1, shared = false) =>
 			configuredYard("kubernetes", {
 				...deployment(),
 				properties: {
@@ -118,10 +117,9 @@ describe("native Yard delivery", () => {
 						name: "app",
 						namespace: "shop",
 						spec: {
-							replicas: 1,
-							selector: { matchLabels: labels },
+							replicas,
 							template: {
-								metadata: { labels },
+								metadata: shared ? { labels: { app: "shop" } } : {},
 								spec: { containers: [container] },
 							},
 						},
@@ -136,14 +134,47 @@ describe("native Yard delivery", () => {
 					resolveCredential,
 				}),
 		};
-		const deliveries = (container: JsonObject) =>
-			single(nativeYardDeliveries(target(container), options));
+		const app = { name: "http" };
+		const deliveryFor = (container: JsonObject, replicas = 1, shared = false) =>
+			single(
+				nativeYardDeliveries(target(container, replicas, shared), options),
+			);
 		let live: JsonObject | undefined;
+		let deploymentName = "";
+		let injectPod = false;
+		const lookups = new Set<string>();
 		const transport: HttpTransport = async (req) => {
 			const path =
 				"https://cluster.example/apis/apps/v1/namespaces/shop/deployments";
 			if (req.method === "GET") {
-				expect(req.url).toBe(path + "/" + name);
+				const url = new URL(req.url);
+				if (url.pathname === "/api/v1/namespaces/shop/pods") {
+					expect(url.origin).toBe("https://cluster.example");
+					const revision = deploymentName.slice(4);
+					expect(url.searchParams.get("labelSelector")).toBe(
+						"cd.hobo.run/revision=" + revision,
+					);
+					return response({
+						metadata: {},
+						items: [
+							{
+								metadata: {
+									namespace: "shop",
+									labels: { "cd.hobo.run/revision": revision },
+								},
+								spec: {
+									containers: [{ ...app, image }],
+									...(injectPod
+										? { initContainers: [{ image: "bad" }] }
+										: undefined),
+								},
+								status: { containerStatuses: [{ name: "http", ready: true }] },
+							},
+						],
+					});
+				}
+				expect(req.url.startsWith(path + "/app-")).toBe(true);
+				lookups.add(req.url);
 				return live
 					? response(live)
 					: response({ kind: "Status", reason: "NotFound", code: 404 }, 404);
@@ -151,16 +182,29 @@ describe("native Yard delivery", () => {
 			expect(req.method).toBe("POST");
 			expect(req.url).toBe(path);
 			const input = parseJsonObject(req.body ?? "");
+			if (!isJsonObject(input.metadata) || !isJsonString(input.metadata.name))
+				throw new Error("Missing Deployment name.");
+			deploymentName = input.metadata.name;
+			expect(deploymentName).toMatch(/^app-[a-f0-9]{32}$/u);
+			const labels = { "cd.hobo.run/revision": deploymentName.slice(4) };
 			expect(input).toMatchObject({
 				kind: "Deployment",
-				metadata: { namespace: "shop", name },
-				spec: { template: { spec: { containers: [{ name: "http", image }] } } },
+				metadata: {
+					namespace: "shop",
+					labels: { "cd.hobo.run/owner": owner.slice(7, 39) },
+				},
+				spec: {
+					selector: { matchLabels: labels },
+					template: {
+						metadata: { labels },
+						spec: { containers: [{ name: "http", image }] },
+					},
+				},
 			});
 			live = {
 				...input,
 				metadata: {
-					namespace: "shop",
-					name,
+					...input.metadata,
 					resourceVersion: "1",
 					uid: "aead07b7-abcd-4051-b937-987654321012",
 					generation: 1,
@@ -175,18 +219,81 @@ describe("native Yard delivery", () => {
 			};
 			return response(live, 201);
 		};
-		const conflicting = deliveries({ name: "http", image: "unapproved" });
+		const conflicting = deliveryFor({ name: "http", image: "unapproved" });
 		expect(() => conflicting.prepare(release(conflicting, transport))).toThrow(
 			/image supplied/,
 		);
-		const delivery = deliveries({ name: "http" });
-		const operation = delivery.prepare(release(delivery, transport));
-		expect(await operation.apply()).toBe("shop/" + name);
+		const shared = deliveryFor(app, 1, true);
+		expect(() => shared.prepare(release(shared, transport))).toThrow(
+			/selector/,
+		);
+		const delivery = deliveryFor(app);
+		const input = release(delivery, transport);
+		const projectionDigest = await delivery.projectionDigest?.(input);
+		const other = single(
+			nativeYardDeliveries(target(app), {
+				credentialRef,
+				registry: (resolveCredential) =>
+					kubernetesResolverRegistry({
+						apiServerUrl: "https://other.example",
+						resolveCredential,
+					}),
+			}),
+		);
+		expect(await other.projectionDigest?.(input)).not.toBe(projectionDigest);
+		await expect(
+			other
+				.prepare({ ...release(other, noNetwork), projectionDigest })
+				.observe(),
+		).rejects.toThrow(/destination/);
+		const operation = delivery.prepare({ ...input, projectionDigest });
+		const applied = await operation.apply();
+		expect(applied).toBe("shop/" + deploymentName);
 		expect(await operation.observe()).toEqual({
-			physicalId: "shop/" + name,
+			physicalId: applied,
 			artifactDigest,
 			ready: true,
 		});
+		injectPod = true;
+		await expect(operation.observe()).rejects.toThrow(/single container/);
+		injectPod = false;
+		await expect(
+			delivery
+				.prepare({ ...input, owner: "sha256:" + "d".repeat(64) })
+				.observe(),
+		).rejects.toThrow(/owner/);
+		const changed = deliveryFor(app, 2);
+		await expect(
+			changed.prepare(release(changed, transport)).observe(),
+		).rejects.toThrow(/configuration/);
+		expect(lookups.size).toBe(3);
+		if (
+			!live ||
+			!isJsonObject(live.metadata) ||
+			!isJsonObject(live.spec) ||
+			!isJsonObject(live.spec.template) ||
+			!isJsonObject(live.spec.template.spec)
+		)
+			throw new Error("No Deployment.");
+		const original = live;
+		const spec = live.spec;
+		const template = live.spec.template;
+		const pod = live.spec.template.spec;
+		live = { ...original, metadata: { ...live.metadata, labels: {} } };
+		await expect(operation.observe()).rejects.toThrow(/owner/);
+		live = { ...original, spec: { ...spec, replicas: 2 } };
+		await expect(operation.observe()).rejects.toThrow(/configuration/);
+		live = {
+			...original,
+			spec: {
+				...spec,
+				template: {
+					...template,
+					spec: { ...pod, initContainers: [{ image: "bad" }] },
+				},
+			},
+		};
+		await expect(operation.observe()).rejects.toThrow(/single container/);
 	});
 	it("deploys and independently observes the approved digest through Cloud Run", async () => {
 		const serviceAccount = "hosting@hosting-test.iam.gserviceaccount.com";
@@ -206,13 +313,15 @@ describe("native Yard delivery", () => {
 				},
 			},
 		});
-		const delivery = single(
-			nativeYardDeliveries(target, {
-				credentialRef,
-				registry: (resolveCredential) =>
-					gcpResolverRegistry({ projectId: "hosting-test", resolveCredential }),
-			}),
-		);
+		const deployedTo = (projectId: string) =>
+			single(
+				nativeYardDeliveries(target, {
+					credentialRef,
+					registry: (resolveCredential) =>
+						gcpResolverRegistry({ projectId, resolveCredential }),
+				}),
+			);
+		const delivery = deployedTo("hosting-test");
 		const scope = "projects/hosting-test/locations/us-central1";
 		const physicalId = `${scope}/services/${name}`;
 		let observedImage = image;
@@ -236,7 +345,7 @@ describe("native Yard delivery", () => {
 				},
 			};
 		}
-		const input = release(delivery, async (call) => {
+		const original = release(delivery, async (call) => {
 			if (call.method === "POST") {
 				expect(new URL(call.url).searchParams.get("serviceId")).toBe(name);
 				expect(parseJsonObject(call.body ?? "")).toEqual(body());
@@ -254,6 +363,17 @@ describe("native Yard delivery", () => {
 						terminalCondition: { state: "CONDITION_SUCCEEDED" },
 					});
 		});
+		const projectionDigest = await delivery.projectionDigest?.(original);
+		expect(projectionDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
+		const alternative = deployedTo("other-project");
+		expect(await alternative.projectionDigest?.(original)).not.toBe(
+			projectionDigest,
+		);
+		const input = { ...original, projectionDigest };
+		await expect(alternative.prepare(input).apply()).rejects.toThrow(
+			/destination/,
+		);
+		expect(writes).toBe(0);
 		const op = delivery.prepare(input);
 		expect(await op.apply()).toBe(physicalId);
 		expect(await op.observe()).toEqual({
@@ -313,27 +433,29 @@ describe("native Yard delivery", () => {
 		};
 		let writes = 0;
 		let revision = "r1";
-		const op = delivery.prepare(
-			release(delivery, async (call) => {
-				if (call.method === "PUT") {
-					expect(parseJsonObject(call.body ?? "")).toEqual(body);
-					writes++;
-				} else expect(call.method).toBe("GET");
-				return writes === 0
-					? response({}, 404)
-					: response({
-							...body,
-							id: physicalId,
-							properties: {
-								...properties,
-								provisioningState: "Succeeded",
-								runningStatus: "Running",
-								latestRevisionName: "r2",
-								latestReadyRevisionName: revision,
-							},
-						});
-			}),
-		);
+		const input = release(delivery, async (call) => {
+			if (call.method === "PUT") {
+				expect(parseJsonObject(call.body ?? "")).toEqual(body);
+				writes++;
+			} else expect(call.method).toBe("GET");
+			return writes === 0
+				? response({}, 404)
+				: response({
+						...body,
+						id: physicalId,
+						properties: {
+							...properties,
+							provisioningState: "Succeeded",
+							runningStatus: "Running",
+							latestRevisionName: "r2",
+							latestReadyRevisionName: revision,
+						},
+					});
+		});
+		const op = delivery.prepare({
+			...input,
+			projectionDigest: await delivery.projectionDigest?.(input),
+		});
 		expect(await op.apply()).toBe(physicalId);
 		expect(await op.observe()).toEqual({
 			physicalId,
@@ -531,5 +653,64 @@ describe("native resolver capability discovery", () => {
 			}),
 		);
 		await expect(unbound.prepare(input).apply()).rejects.toThrow(/Unbound/);
+	});
+});
+
+describe("native destination approval", () => {
+	it("pins the SDK read route without credentials, writes or network and refuses a changed write route", async () => {
+		const request = {
+			url: "https://edge.example/projects/one",
+			headers: {},
+			timeoutMs: 1,
+			maxResponseBytes: 1,
+		};
+		let attempts = 0;
+		const delivery = single(
+			nativeYardDeliveries(target, {
+				credentialRef,
+				registry(resolveCredential) {
+					return createResolverRegistry([
+						{
+							...customResolver(),
+							async read(input, transport) {
+								await resolveCredential(input.credentialRef);
+								await transport({ ...request, method: "GET" });
+								return undefined;
+							},
+							async reconcile(_input, transport) {
+								attempts++;
+								await transport({
+									...request,
+									method: "PUT",
+									url: "https://edge.example/projects/two",
+								});
+								throw new Error("Unexpected write.");
+							},
+						},
+					]);
+				},
+			}),
+		);
+		let reads = 0;
+		const input = release(delivery, async (call) => {
+			expect(call.method).toBe("GET");
+			reads++;
+			return response({}, 404);
+		});
+		const projectionDigest = await delivery.projectionDigest?.(input);
+		expect(projectionDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
+		expect([reads, attempts]).toEqual([0, 0]);
+		await expect(
+			delivery.prepare({ ...input, projectionDigest }).apply(),
+		).rejects.toThrow(/approved destination/);
+		expect([reads, attempts]).toEqual([1, 1]);
+	});
+	it("refuses a resolver that cannot establish a destination", async () => {
+		const delivery = single(
+			nativeYardDeliveries(target, options(customResolver())),
+		);
+		await expect(
+			delivery.projectionDigest?.(release(delivery, noNetwork)),
+		).rejects.toThrow(/destination/);
 	});
 });

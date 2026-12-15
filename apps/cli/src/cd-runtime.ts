@@ -19,6 +19,7 @@ import {
 	type CampMembers,
 	type CampReconciler,
 	type CampTopology,
+	CD_STREAMS,
 	type CdContext,
 	type CredentialResolver,
 	type DeliveryFleet,
@@ -30,6 +31,7 @@ import {
 	type FreightRecord,
 	type FreightSourceRecord,
 	type Outcome,
+	type PromotionService,
 	type RealizeInput,
 	type Realizer,
 	type ReasonRecord,
@@ -70,6 +72,10 @@ import {
 	createPromotionService,
 	deltaIdFor,
 	diffResolvedSets,
+	foldPromotion,
+	type PromotionServiceDeps,
+	promotionIdFor,
+	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
 import { definitionDigest } from "@hobo/cd-core/sources";
@@ -117,9 +123,12 @@ import {
 	createRunnerHostVerifySuite,
 	withRunnerHostHealthIngest,
 } from "./cd-agent-runner-host.js";
-import { APPLICATION_PORT, readApplication } from "./cd-application.js";
 import {
+	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
+	readApplication,
+} from "./cd-application.js";
+import {
 	applicationGrant,
 	applicationRealizer,
 } from "./cd-application-target.js";
@@ -652,7 +661,7 @@ async function openComposedCdRuntime(
 					approvedProviders: (stationId) =>
 						railCatalog.approvedProviders(stationId),
 				}),
-			createPromotionService: (deps) => {
+			createPromotionService: (deps: PromotionServiceDeps) => {
 				const runner = createHookRunner(deps);
 				const service = createPromotionService({
 					...deps,
@@ -675,9 +684,19 @@ async function openComposedCdRuntime(
 					...service,
 					async promote(request, ctx) {
 						const { pipeline, node, freightId, targets } = request;
+						if (!pipeline || !node) return service.promote(request, ctx);
+						const prior = await service.get(
+							promotionIdFor(deps.tenant, request.idempotencyKey),
+						);
+						if (prior)
+							return service.promote(
+								prior.sourceCampId && request.sourceCampId === undefined
+									? { ...request, sourceCampId: prior.sourceCampId as CampId }
+									: request,
+								ctx,
+							);
 						const target = targets.find((id) => declared.routes?.has(id));
-						if (!target || !pipeline || !node)
-							return service.promote(request, ctx);
+						if (!target) return service.promote(request, ctx);
 						const graph = await deps.pipelines.get(pipeline);
 						const destination = graph?.nodes.find((n) => n.name === node);
 						if (!graph || !destination?.fromNodes.length)
@@ -690,27 +709,44 @@ async function openComposedCdRuntime(
 								destination.fromNodes.includes(n.name) &&
 								available?.via.includes(n.name),
 						);
-						const sources = new Set(upstream.flatMap((n) => n.campIds));
-						const candidates = catalogCamps.filter(
-							(c) =>
-								sources.has(c.campId) &&
-								declared.routes?.has(c.campId) &&
-								(!request.sourceCampId || request.sourceCampId === c.campId),
-						);
+						if (!upstream.length && !request.sourceCampId)
+							return service.promote(request, ctx);
+						const candidates = [];
+						let declaredCamps = 0;
+						for (const parent of upstream) {
+							const members = parent.placement
+								? await deps.placed?.({ pipeline, node: parent.name })
+								: parent.campIds;
+							declaredCamps += members?.length ?? 0;
+							for (const camp of catalogCamps) {
+								if (
+									members?.includes(camp.campId) &&
+									declared.routes?.has(camp.campId) &&
+									(!request.sourceCampId ||
+										request.sourceCampId === camp.campId)
+								)
+									candidates.push({ campId: camp.campId, parent: parent.name });
+							}
+						}
 						const [source] = candidates;
 						if (
 							!source ||
 							candidates.length !== 1 ||
 							(!request.sourceCampId &&
-								(sources.size !== 1 ||
-									upstream.length !== 1 ||
-									upstream[0]?.placement))
+								(upstream.length !== 1 || declaredCamps !== 1)) ||
+							!(await qualifiedYardCamp(deps, service, {
+								...source,
+								pipeline,
+								freightId,
+								soakMs: Number(destination.requiredSoakMs),
+								now: ctx.now(),
+							}))
 						)
 							return resolveRefusal(
 								target,
 								"yard-source-ambiguous",
 								"The pipeline did not identify one qualified upstream Yard Camp.",
-								"Name the qualified source Camp explicitly or use one fixed upstream Camp.",
+								"Select a Camp whose current Set has qualified and completed its soak.",
 							);
 						return service.promote(
 							{ ...request, sourceCampId: source.campId },
@@ -1117,6 +1153,67 @@ function resolveRefusal(
 	};
 }
 
+async function qualifiedYardCamp(
+	deps: PromotionServiceDeps,
+	service: PromotionService,
+	source: Readonly<{
+		campId: CampId;
+		pipeline: string;
+		parent: string;
+		freightId: FreightId;
+		soakMs: number;
+		now: number;
+	}>,
+) {
+	const { campId, pipeline, parent, freightId, soakMs, now } = source;
+	const set = await deps.desired.current(campId);
+	if (
+		!set ||
+		set.freightId !== freightId ||
+		!Number.isSafeInteger(soakMs) ||
+		soakMs < 0
+	)
+		return false;
+	const qualifications = (await deps.freight.qualifications(freightId)).filter(
+		(q) =>
+			q.freightId === freightId &&
+			q.campId === campId &&
+			q.pipeline === pipeline &&
+			q.node === parent &&
+			q.verificationId &&
+			Date.parse(q.qualifiedAt) <= now,
+	);
+	if (!qualifications.length) return false;
+	for (const record of await service.list({ campId })) {
+		if (
+			record.pipeline !== pipeline ||
+			record.node !== parent ||
+			record.freightId !== freightId
+		)
+			continue;
+		const events = [];
+		for await (const event of deps.store.read(
+			CD_STREAMS.promotion(record.promotionId),
+		)) {
+			if (event.tenant !== deps.tenant) return false;
+			events.push(event);
+		}
+		const progress = foldPromotion(record.promotionId, events)?.camps.get(
+			campId,
+		);
+		if (progress?.steps.get(STEP.applied)?.handle !== set.setId) continue;
+		const verification = progress.steps.get(STEP.qualified)?.handle;
+		return (
+			progress.terminal === "promoted" &&
+			progress.promotedAtMs !== undefined &&
+			progress.promotedAtMs > 0 &&
+			progress.promotedAtMs + soakMs <= now &&
+			qualifications.some((q) => q.verificationId === verification)
+		);
+	}
+	return false;
+}
+
 function promotionSource(
 	input: Parameters<SetResolver["resolve"]>[0],
 	desired: DesiredStateReader,
@@ -1203,7 +1300,7 @@ function withYardResolution(
 				if (grant.delivery.type !== "yard" || grant.bindle !== manifest.bindle)
 					throw new Error("Invalid Yard target.");
 				const app = await readApplication(manifest, scope.artifacts);
-				const { pin } = resolveYardBinding(
+				const { pin } = await resolveYardBinding(
 					grant.delivery,
 					route,
 					station,
@@ -1232,7 +1329,7 @@ function withYardResolution(
 						? await yardSource(scope.desired, input.sourceCampId, source, pin)
 						: undefined;
 				if (from && sourceRoute) {
-					const current = resolveYardBinding(
+					const current = await resolveYardBinding(
 						{
 							type: "yard",
 							station,
