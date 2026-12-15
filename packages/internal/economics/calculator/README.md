@@ -132,6 +132,8 @@ The compiler checks the evaluator and its pricing dependencies for ambient reads
 
 CommercialLookup.smt2 checks the compiled plan, path, rule and worst outcome subscripts and the replay scenario index. The proof uses nonempty CUE lists, the normalized scenario bound, the choice digit contract and successful completion of the scenario fold. It checks a filtered dispatch slot by induction and bounds frontier growth by the commercial visit limit.
 
+The certificate previously combined every source into one array before filtering. MeterProjection.smt2 now checks per-frame filtering and stable projection at arbitrary positions, including combined sizes past the array and exact integer limits. The check binds the revised certificate and assumes successful runtime history allocation for each individual source.
+
 ## Commercial references
 
 | Published terms | Representation |

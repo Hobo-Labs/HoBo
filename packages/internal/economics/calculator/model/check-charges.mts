@@ -130,6 +130,7 @@ const registered = new Set([
 	"RejectionPhase",
 	"DivisionDomain",
 	"CommercialLookup",
+	"MeterProjection",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
