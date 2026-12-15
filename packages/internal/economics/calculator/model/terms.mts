@@ -70,6 +70,21 @@ export function tariffDomain(rate: MeterRate) {
 		}),
 	);
 }
+export function adjustedInvoice(
+	value: string,
+	applies: string,
+	factor: string,
+	deduction: string,
+	low: string,
+	high?: string,
+) {
+	const reduced = `(larger ${low} (- (* ${value} ${factor}) ${deduction}))`;
+	return choose(
+		applies,
+		high === undefined ? reduced : `(smaller ${high} ${reduced})`,
+		value,
+	);
+}
 export function packageInvoice(q: string, price: string, size: string) {
 	return `(* ${price} (ceil (/ ${q} ${size})))`;
 }

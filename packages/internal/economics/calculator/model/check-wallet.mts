@@ -5,7 +5,14 @@ import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { adjustmentTerm } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
-import { arithmetic, invoiceBand, packageInvoice } from "./terms.mts";
+import {
+	adjustedInvoice,
+	all,
+	arithmetic,
+	invoiceBand,
+	packageInvoice,
+	sum,
+} from "./terms.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -1123,4 +1130,109 @@ for (const [from, to, index] of [
 	);
 console.log(
 	"Certificate tariff rows agree with the compiled band fold and exact package ceiling",
+);
+const folded = read("InvoiceFold.smt2").split("(assert")[0];
+ok(folded);
+const generate = (high?: string) =>
+	adjustedInvoice("reference", "applies", "factor", "deduction", "low", high);
+const invoiceReplay =
+	arithmetic +
+	invoiceKernel +
+	folded +
+	read("InvoiceReplay.smt2")
+		.replace("@capped", generate("high"))
+		.replace("@free", generate())
+		.replace("@cash", sum(["priorCash", "delta"]))
+		.replace("@total", sum(["row", "funding"]))
+		.replace("@evidence", all("prior", "matched"));
+strictEqual(verifyFold(invoiceReplay), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(smaller high", "(larger high"],
+	["(larger low", "(smaller low"],
+	["(ite applies", "(ite true"],
+	["(ite open", "(ite true"],
+	["(and true prior matched)", "matched"],
+	["(+ 0.0 row funding)", "row"],
+	["(+ 0.0 priorCash delta)", "delta"],
+] as const)
+	strictEqual(
+		verifyFold(invoiceReplay.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+const comparisonCode = parse(
+	ts.transpileModule(read("verify-comparison.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const verifier = comparisonCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyOffer",
+);
+ok(verifier && ts.isFunctionDeclaration(verifier) && verifier.body);
+const linePattern = parse(`
+strictEqual(result.currency,o.currency);
+const p=problem();
+const active=(w)=>windowAt(w,r.at);
+function adjust(start,steps=[]){
+for(const step of steps){
+p.check("nonempty adjustment window",\`(< \${step.starts ?? 0} \${step.expires ?? 4294967296})\`,"sat");
+}
+return steps.filter(active).reduce((value,s)=>{
+const usage=r.usage.find((u)=>u.dimension===s.dimension);
+strictEqual(s.threshold===undefined,s.dimension===undefined);
+const applies=s.dimension===undefined?"true":\`(>= \${decimal(usage?.quantity ?? "")} \${decimal(s.threshold ?? "")})\`;
+if(s.maximum!==undefined)p.check("active adjustment interval",implies(applies,\`(<= \${decimal(s.minimum)} \${decimal(s.maximum)})\`),"sat");
+return p.term(adjustedInvoice(value,applies,decimal(s.factor),decimal(s.deduction),decimal(s.minimum),s.maximum===undefined?undefined:decimal(s.maximum)));
+},start);
+}
+let evidence="true";
+function requireLine(condition){evidence=p.term(all(evidence,condition),"Bool");}
+let priced="true";
+strictEqual(new Set(o.rates.map((rate)=>rate.dimension)).size,o.rates.length);
+let cash=decimal(o.fixed);
+const usage=new Map();
+for(const [i,item] of r.usage.entries()){
+const rate=o.rates.find((x)=>x.dimension===item.dimension);
+const quantity=rate&&convert(item,rate.unit);
+const converted=rate&&convertUnits(item.quantity,item.unit,rate.unit);
+if(!rate||!quantity){
+strictEqual(result.status,"unpriced");
+strictEqual(result.dimension,item.dimension);
+p.check("first unpriced dimension",all(priced,String(converted===undefined)),"sat");
+return p.prove();
+}
+ok(converted!==undefined);
+priced=p.term(all(priced,tariffDomain(rate),equal(quantity,decimal(converted)),\`(>= \${quantity} 0)\`),"Bool");
+const charge=adjust(p.term(tariff(rate,quantity)),rate.adjustments);
+if(rate.settlement==="cash")cash=p.term(sum([cash,charge]));
+else plus(usage,rate.settlement,charge);
+if(result.status==="estimated"){
+const line=result.lines[i];
+strictEqual(line?.dimension,item.dimension);
+strictEqual(line?.settlement,rate.settlement);
+requireLine(equal(charge,decimal(line?.amount??"")));
+}
+}
+p.check("exact price for every used tariff",priced,"sat");
+`);
+for (const [i, stmt] of linePattern.statements.entries()) {
+	const actual = verifier.body.statements[i];
+	ok(actual);
+	bind(stmt, actual, new Map());
+}
+const finalInvoice = verifier.body.statements.find(
+	(n) =>
+		ts.isVariableStatement(n) &&
+		n.declarationList.declarations[0]?.name.getText() === "total",
+);
+const totalPattern = parse(
+	"const total=adjust(sum([cash,sum(invoices)]),o.adjustments);",
+).statements[0];
+ok(finalInvoice && totalPattern);
+bind(totalPattern, finalInvoice, new Map());
+console.log(
+	"Comparison certificate preserves every active adjustment, cash line and funding subtotal",
 );
