@@ -752,3 +752,5 @@ RuleTransaction.smt2 checks that each posting preserves counts and peak exposure
 RuleEligibility.smt2 distinguishes a failed condition from a reference error at every predicate prefix. It checks the compiled cycle and usage guards against the ledger count transition, including the last permitted execution and preservation of unrelated counts. Atomic.smt2 proves the phase calculation. The eligibility proof covers every phase.
 
 DecimalText.smt2 checks sign, scale and each digit position across formatting and parsing. It shares the compiled normalization parameters and assumes native bigint conversion yields canonical base ten digits and accepts leading zero padding. Seven mutations exercise sign, point, padding and index errors.
+
+ChoiceSnapshot.smt2 checks required and optional group eligibility before any chosen rule changes the ledger. The symbolic interpreter now reads each initial predicate at group entry and guards subsequent reads with the selected repetition. This fixes a false rejection when choosing one offer would activate a later predicate with an unavailable variable.
