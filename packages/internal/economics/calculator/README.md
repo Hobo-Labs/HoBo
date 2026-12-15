@@ -40,6 +40,18 @@ function rate(dimension: string, price: string) {
 
 The subscription costs USD 2 and standard costs USD 2.04. A UI can render the sorted rows, line items, purchases and balances. Check each status and `withinBudget` before presenting recommendations. An incomplete comparison cannot certify the cheapest provider. An estimate never purchases an offer, reserves funds or authorizes a deployment.
 
+### Invoice handoff
+
+The verification-only invoiceKernel exports the expressions translated
+from the comparison loop and interpreter. InvoiceFold.smt2 uses a signed
+sum of line charges, since moving to a lower volume tier may produce a
+negative increment. Only cash lines change that sum. Adding the selected
+funding receipt initializes the offer adjustment fold. For every prefix
+the executable value equals the reference value and is no greater than
+the same prefix applied to a more expensive funding choice. The budget
+test uses the final adjusted amount. The empty adjustment sequence uses
+the initialized amount directly.
+
 Use one dimension per disjoint measured quantity and one common currency and horizon. Aggregate multiple application resources before quoting shared meters. Use separate snapshots for separate billing periods. Supply already rounded event quantities for per-event billing. For each meter the cost is the difference between the bill with the workload and the baseline bill. A volume threshold can reduce a prior charge. Use an explicit fixed fee for already applicable standing charges.
 
 - Graduated bands charge their covered units and one flat amount per entered band. Volume uses the band containing the total. Package rounds up to whole packages. The rate basis `per` is the quantity covered by the price. Nonterminating decimal unit prices reject.
@@ -621,15 +633,3 @@ placing estimates before other statuses and using identifier order for
 ties. Identifier variables denote ranks in the native string order.
 The proof assumes successful arithmetic and a single currency. A cheaper
 estimated row does not certify an unresolved offer's eventual price.
-
-### Invoice handoff
-
-The verification-only invoiceKernel exports the expressions translated
-from the comparison loop and interpreter. InvoiceFold.smt2 uses a signed
-sum of line charges, since moving to a lower volume tier may produce a
-negative increment. Only cash lines change that sum. Adding the selected
-funding receipt initializes the offer adjustment fold. For every prefix
-the executable value equals the reference value and is no greater than
-the same prefix applied to a more expensive funding choice. The budget
-test uses the final adjusted amount. The empty adjustment sequence uses
-the initialized amount directly.
