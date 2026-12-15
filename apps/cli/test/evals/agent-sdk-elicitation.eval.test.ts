@@ -256,7 +256,11 @@ describe("the store form through a Claude Agent SDK host", () => {
 		rmSync(scratch, { recursive: true, force: true });
 	});
 
-	async function run(answer: Answer, slowStartup = false): Promise<Run> {
+	async function run(
+		answer: Answer,
+		slowStartup = false,
+		readinessMs = 120_000,
+	): Promise<Run> {
 		const home = mkdtempSync(path.join(scratch, "home-"));
 		const project = path.join(home, "project");
 		mkdirSync(project);
@@ -268,19 +272,45 @@ describe("the store form through a Claude Agent SDK host", () => {
 		const modelUrl = `http://127.0.0.1:${(model.server.address() as AddressInfo).port}`;
 		const forms: ElicitationRequest[] = [];
 		const messages: SDKMessage[] = [];
+		const started = Date.now();
+		const readiness = {
+			phase: "initializing",
+			status: "missing",
+			toolsAvailable: false,
+			toolPresent: false,
+			polls: 0,
+			deadlineExpired: false,
+		};
 		try {
 			const ready = Promise.withResolvers<Query>();
 			async function* readyPrompt(): AsyncGenerator<SDKUserMessage> {
 				const session = await ready.promise;
-				const deadline = Date.now() + 120_000;
+				const deadline = Date.now() + readinessMs;
 				while (Date.now() < deadline) {
-					const server = (await session.mcpServerStatus()).find(
-						(entry) => entry.name === "hobo",
+					readiness.phase = "requesting-status";
+					let timer: ReturnType<typeof setTimeout> | undefined;
+					const statuses = await Promise.race([
+						session.mcpServerStatus(),
+						new Promise<never>((_, reject) => {
+							timer = setTimeout(
+								() => {
+									readiness.deadlineExpired = true;
+									reject(new Error("HoBo MCP readiness deadline expired"));
+								},
+								Math.max(0, deadline - Date.now()),
+							);
+						}),
+					]).finally(() => clearTimeout(timer));
+					const server = statuses.find((entry) => entry.name === "hobo");
+					readiness.phase = "waiting-for-tool";
+					readiness.status = server?.status ?? "missing";
+					readiness.toolsAvailable = server?.tools !== undefined;
+					readiness.toolPresent = Boolean(
+						server?.tools?.some((tool) => tool.name === "choose_secret_store"),
 					);
-					if (
-						server?.status === "connected" &&
-						server.tools?.some((tool) => tool.name === "choose_secret_store")
-					) {
+					readiness.polls++;
+					if (server?.status === "connected" && readiness.toolPresent) {
+						readiness.phase = "prompt-sent";
 						yield {
 							type: "user",
 							message: {
@@ -299,7 +329,8 @@ describe("the store form through a Claude Agent SDK host", () => {
 						throw new Error(`HoBo MCP server is ${server.status}`);
 					await new Promise((resolve) => setTimeout(resolve, 200));
 				}
-				throw new Error("HoBo MCP server did not connect within 120 seconds");
+				readiness.deadlineExpired = true;
+				throw new Error("HoBo MCP readiness deadline expired");
 			}
 			const session = query({
 				prompt: readyPrompt(),
@@ -333,6 +364,12 @@ describe("the store form through a Claude Agent SDK host", () => {
 			});
 			ready.resolve(session);
 			for await (const message of session) messages.push(message);
+		} catch (error) {
+			if (readiness.phase !== "prompt-sent")
+				throw new Error(
+					`MCP readiness: ${JSON.stringify({ ...readiness, elapsedMs: Date.now() - started })}`,
+				);
+			throw error;
 		} finally {
 			await new Promise<void>((resolve) => model.server.close(() => resolve()));
 		}
@@ -409,4 +446,10 @@ describe("the store form through a Claude Agent SDK host", () => {
 		expect(fieldsOf(forms[0])).toEqual(["store"]);
 		expect(toolResult).toContain("cancel");
 	}, 240_000);
+
+	it("reports a bounded readiness deadline when the MCP server is slow", async () => {
+		await expect(run(() => ({ action: "cancel" }), true, 500)).rejects.toThrow(
+			'"deadlineExpired":true',
+		);
+	}, 30_000);
 });
