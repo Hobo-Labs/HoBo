@@ -95,6 +95,8 @@ FleetPaths.smt2 checks every final hop before fleet approval. A mismatched path 
 
 ActorCompletion.smt2 distinguishes fourteen possible outcomes after solving, including the precedence of holds and invalid paths, acknowledgement loss, unmatched receipts, expiry between reservation and application and asynchronous submission. Each outcome has a witness. The solver checks clock reads and journal attempts against the emitted mailbox guards and the single-exchange journal relation.
 
+ActorInterrupt.smt2 extends the compiled mailbox and journal step to interrupted calls. It distinguishes a failed first clock sample or fleet read before the initial write from a failed second sample or action copy after acknowledgement. The latter leave the reservation pending without contacting a provider. The proof uses one invocation without intervening writes.
+
 ### Signal safety proof
 
 The routing trace command also requires Z3. It reads the emitted actor,
