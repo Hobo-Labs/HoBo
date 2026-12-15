@@ -17,6 +17,7 @@ export {
 	pointer,
 	withAnalysisWebhooks,
 } from "./analysis.js";
+export { createCanaryRehearsal } from "./canary.js";
 export {
 	type CanaryCapacity,
 	type CanaryQuote,
