@@ -21,16 +21,22 @@ return parseNetwork({...n,resources:n.resources.map((r)=>({...r,fixedMicros:char
 export function pathsBetween(resources,source,target,limit){
 if(!Number.isSafeInteger(limit)||limit<1||!source||!target||source===target)throw new RangeError("invalid path bounds");
 if(new Set(resources.map((r)=>r.id)).size!==resources.length)throw new RangeError("duplicate resource identifier");
-const pending=[{node:source,visited:new Set([source]),hops:[]},];
+let pending={node:source,visited:new Set([source]),hops:[],previous:undefined,};
 const paths=[];let work=0;
-while(pending.length){
-const state=pending.pop();if(!state)break;
+while(pending){
+const state=pending;pending=state.previous;
 for(const r of resources){
 if($skip)continue;
 if($abort)throw new RangeError("incomplete path discovery");
 const [first,...rest]=state.hops;const hops=$empty?[r.id]:[first,...rest,r.id];
-if($finish)paths.push({id:JSON.stringify(hops),hops});
-else pending.push({node:r.to,visited:new Set([...state.visited,r.to]),hops,});
+if($finish){
+if($full)throw new RangeError("incomplete path discovery");
+try{paths.push({id:JSON.stringify(hops),hops});}
+catch(error){if(error instanceof RangeError)throw new RangeError("incomplete path discovery",{cause:error});throw error;}
+}else{
+const visited=new Set(state.visited);visited.add(r.to);
+pending={node:r.to,visited,hops,previous:pending};
+}
 }
 }
 return paths;
@@ -193,3 +199,20 @@ strictEqual(
 	check(`${quoteContext}(assert (= quote_batch 0))(check-sat)`),
 	"sat",
 );
+
+strictEqual(expr("full"), "paths.length === 4294967295");
+const stack = read("DiscoveryStack.smt2").replace(
+	"; executable",
+	["(define-fun full () Bool (= outputs 4294967295))", definitions[1]].join(
+		"\n",
+	),
+);
+strictEqual(check(stack), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= outputs 4294967295)", "(= outputs 4294967294)"],
+	["(store stack size child)", "(store stack (+ size 1) child)"],
+	["(ite pushed (+ size 1) size)", "size"],
+	["(or taken (= i slot))", "taken"],
+	["(ite completed (+ outputs 1) outputs)", "(+ outputs 1)"],
+] as const)
+	strictEqual(check(stack.replace(from, to)).split("\n")[1], "sat", from);
