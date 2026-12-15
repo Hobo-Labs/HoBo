@@ -1948,3 +1948,45 @@ for (const [from, to] of [
 console.log(
 	"Rejection replay preserves the earliest failing offer and the exact successful prefix",
 );
+const uniqueGuard = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "unique",
+);
+ok(uniqueGuard);
+bind(
+	parse(`function unique(keys,message){
+const ids=new Map(keys.map((key,i)=>[key,i]));
+guard(message,keys.some((key,i)=>ids.get(key)!==i),keys.length<2?"false":\`(not (distinct \${keys.map((k)=>ids.get(k)).join(" ")}))\`);
+}`),
+	parse(uniqueGuard.getText()),
+	new Map(),
+);
+const identityReplay = read("IdentityReplay.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const term = grantTerms.get(name);
+		ok(term, name);
+		return term;
+	},
+);
+strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(ite (= x incoming) length old)", "old"],
+	["(ite (= x incoming) length old)", "length"],
+	["(distinct (write key old) index)", "(< (write key old) index)"],
+	["(or bad seen)", "bad"],
+	["(or bad seen)", "seen"],
+	["(ite seen 0 1)", "1"],
+	["(or mismatch (distinct currency firstCurrency))", "mismatch"],
+	[
+		"(or mismatch (distinct currency firstCurrency))",
+		"(distinct currency firstCurrency)",
+	],
+] as const)
+	strictEqual(
+		verifyFold(identityReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Last positions preserve distinct keys and every earlier duplicate or currency mismatch",
+);
