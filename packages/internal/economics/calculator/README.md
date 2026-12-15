@@ -716,3 +716,15 @@ equals one exactly below the boundary. The open final band therefore
 completes the partition. The running invoice is the difference between
 two independent tariff totals. The solver checks that graduated bills
 cannot decrease and exhibits a volume discount that lowers the bill.
+
+RatePrecision.smt2 checks the unit-price loop against the amount bounds.
+The current divisor has at most 96 digits, so it is smaller than 2^319.
+For each decimal extension, cancel a factor of two or five from the
+remaining divisor and multiply the numerator by the complementary factor.
+Each cancellation at least halves the divisor while preserving the quotient
+at the new scale. Once the divisor is coprime to ten, divisibility after
+one more extension implies divisibility before it. The residue proof
+applies backwards over any finite suffix. Thus 319 extensions suffice for
+every terminating quotient. The checker reads the emitted radix, step and
+scale limit and checks that even the largest initial scale leaves enough
+iterations. A residual remainder fails exact multiplication back to price.
