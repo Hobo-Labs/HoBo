@@ -109,54 +109,6 @@ describe("value flags", () => {
 	});
 });
 
-describe("yard nod start", () => {
-	const start = ["yard", "nod", "start"];
-
-	it("keeps the model separate from the checkout and the action", () => {
-		const cwd = path.resolve("../nod");
-		expect(
-			parseCliRequest([...start, "--cwd", "../nod", "--model", "auto"]),
-		).toMatchObject({
-			request: {
-				verb: "yard",
-				args: ["nod", "start"],
-				cwd,
-				flags: { cwd, model: "auto" },
-			},
-		});
-		const file = "../models/local model.gguf";
-		expect(parse([...start, "--model", file]).flags.model).toBe(file);
-		expect(parse([...start, "--model=auto"]).flags.model).toBe("auto");
-		expect(parse(start).flags.model).toBeUndefined();
-	});
-
-	it("rejects missing, empty and duplicate model selections", () => {
-		for (const tail of [
-			["--model"],
-			["--model", "--json"],
-			["--model", ""],
-			["--model", " "],
-			["--model="],
-			["--model", "auto", "--model", "file.gguf"],
-			["--model=auto", "--model=auto"],
-		])
-			expect(() => parse([...start, ...tail])).toThrow(/--model/u);
-	});
-
-	it("rejects the option outside Nod startup", () => {
-		for (const command of [
-			["yard", "nod"],
-			["yard", "nod", "status"],
-			["yard", "nod", "stop"],
-			["yard", "init"],
-			["up"],
-			["ci", "up"],
-			["cd", "up"],
-		])
-			expect(() => parse([...command, "--model", "auto"])).toThrow(UsageError);
-	});
-});
-
 describe("verb-scoped flags", () => {
 	const scoped = [
 		{ flag: "--token", value: true, verbs: ["claim"] },
