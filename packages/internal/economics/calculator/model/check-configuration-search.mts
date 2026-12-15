@@ -106,15 +106,24 @@ console.log(
 const certificate = readFileSync(
 	new URL("VisitCertificate.smt2", import.meta.url),
 	"utf8",
-);
+)
+	.replace("@open", traversal("open").replace("index", "digit"))
+	.replace("@done", traversal("done"))
+	.replaceAll("@continue", traversal("continue").replace("visits", "counted"))
+	.replace("@successor", traversal("successor").replace("index", "digit"));
 check(certificate, "sat\nunsat\nsat\nsat\nsat");
 for (const [term, wrong] of [
-	["(or prior (< (+ digit 1) width))", "prior"],
+	["(< (+ digit 1) width)", "(<= (+ digit 1) width)"],
+	["(< latest 0)", "(<= latest 0)"],
 	["(- width digit 1)", "(- width digit)"],
-	["(and more (= counted limit))", "(= counted limit)"],
-	[
-		"(or (not more) (>= counted limit))",
-		"(or (not more) (>= counted limit) (= limit 4))",
-	],
+	["(- width (+ digit 1) 1)", "(- width (+ digit 2) 1)"],
+	["(and (not done) (not (< counted limit)))", "(not (< counted limit))"],
+	["(or done (not (< counted limit)))", "(or done (not (<= counted limit)))"],
 ] as const)
-	check(certificate.replace(term, wrong), "sat\nsat\nsat\nsat\nsat");
+	check(
+		certificate.slice(0, certificate.indexOf("(pop)")).replace(term, wrong),
+		"sat\nsat",
+	);
+console.log(
+	"Compiled branch, successor and stop conditions refine visit accounting",
+);
