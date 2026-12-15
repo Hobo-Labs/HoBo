@@ -176,4 +176,5 @@ if (paths[0] === "--trace") {
 	}
 }
 
+if (!paths.length) await import("./check-micros.mts");
 if (!paths.length) await import("./discovery.mts");

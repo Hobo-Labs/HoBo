@@ -129,3 +129,5 @@ resource with the actual quote binding, and checks the resulting plan.
 A comparison budget, if supplied, must equal the network ceiling. The
 certificate API in model/certify.mts also accepts an external decision
 for independent auditing. None of these tools load in production.
+
+ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at every schema scale. The proof reads the conversion factor from the certificate, verifies the divisibility and quotient steps, and requires a counterexample when fractional micros are silently truncated.
