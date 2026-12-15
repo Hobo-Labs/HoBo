@@ -30,6 +30,7 @@ for (const rule of [
 	"loweredBeforeRamp",
 	"increasingTraffic",
 	"proposalClock",
+	"resolutionClock",
 	"completedRamp",
 	"rollback",
 	"migrationBinding",

@@ -1054,6 +1054,74 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						nowMs: decodeEpochMs(10_000),
 					}),
 				),
+				Story.when(
+					new FlagCutoverReconciliation({
+						aggregateId: route.id,
+						reason: NonEmptyReason.make("verify-restoration"),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("verify-restoration"),
+					}),
+				),
+				Story.when(
+					new FlagCutoverReconciliation({
+						aggregateId: route.id,
+						reason: NonEmptyReason.make("repeat-verification"),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("repeat-verification"),
+					}),
+				),
+				Story.when(
+					new ResolveTrafficCutoverReconciliation({
+						aggregateId: route.id,
+						resolvedAtMs: decodeEpochMs(4999),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new ResolveTrafficCutoverReconciliation({
+						aggregateId: route.id,
+						resolvedAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationResolved({
+						incumbent: INCUMBENT_TARGET,
+						ttlSeconds: TTL_300,
+						policy,
+						resolvedAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.view(TrafficRoutingView, route, {
+					_tag: "Steady",
+					lastRollbackAtMs: decodeEpochMs(5000),
+					lastCompletedAtMs: decodeEpochMs(5000),
+				}),
+				Story.when(
+					new ProposeBudgetMigration({
+						aggregateId: route.id,
+						to: CHALLENGER_TARGET,
+						reason: NonEmptyReason.make("too-soon-after-reconciliation"),
+						nowMs: decodeEpochMs(34999),
+						preconditionsMet: true,
+					}),
+				),
+				Story.rejected(
+					new CutoverCooldownActive({
+						nextAllowedAtMs: decodeEpochMs(35000),
+						nowMs: decodeEpochMs(34999),
+					}),
+				),
 				Story.call(TrafficRoutingBackend.lowerTtl, {
 					routeId,
 					ttlSeconds: TTL_30,

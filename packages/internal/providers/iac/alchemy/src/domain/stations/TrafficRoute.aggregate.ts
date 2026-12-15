@@ -240,6 +240,7 @@ export const SteadyRouteState = Schema.TaggedStruct("Steady", {
 	swapsInWindow: NonNegativeCount,
 	flipWindowStartMs: Schema.NullOr(EpochMs),
 	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	lastRollbackAtMs: Schema.NullOr(EpochMs),
 });
 
 export const TtlLoweringRouteState = Schema.TaggedStruct("TtlLowering", {
@@ -281,12 +282,14 @@ export const RolledBackRouteState = Schema.TaggedStruct("RolledBack", {
 export const ReconciliationRequiredRouteState = Schema.TaggedStruct(
 	"ReconciliationRequired",
 	{
-		incumbent: Schema.NullOr(CloudBackendTarget),
-		policy: Schema.NullOr(StabilityPolicy),
-		ttlSeconds: Schema.NullOr(TtlSeconds),
+		incumbent: CloudBackendTarget,
+		policy: StabilityPolicy,
+		ttlSeconds: TtlSeconds,
 		swapsInWindow: NonNegativeCount,
 		flipWindowStartMs: Schema.NullOr(EpochMs),
 		lastCompletedAtMs: Schema.NullOr(EpochMs),
+		lastRollbackAtMs: Schema.NullOr(EpochMs),
+		proposedAtMs: Schema.NullOr(EpochMs),
 		reason: NonEmptyReason,
 	},
 );
@@ -307,6 +310,22 @@ const ZERO_WEIGHT = Schema.decodeSync(RampWeightPercent)(0);
 const INITIAL_TRAFFIC_ROUTE_STATE: TrafficRouteState = {
 	_tag: "Unregistered",
 };
+
+export function staleResolution(
+	state: Pick<
+		typeof ReconciliationRequiredRouteState.Type,
+		"proposedAtMs" | "lastRollbackAtMs" | "lastCompletedAtMs"
+	>,
+	resolvedAtMs: EpochMs,
+): boolean {
+	return (
+		(state.lastCompletedAtMs !== null &&
+			resolvedAtMs < state.lastCompletedAtMs) ||
+		(state.lastRollbackAtMs !== null &&
+			resolvedAtMs < state.lastRollbackAtMs) ||
+		(state.proposedAtMs !== null && resolvedAtMs < state.proposedAtMs)
+	);
+}
 
 function sameTarget(
 	left: CloudBackendTarget,
@@ -421,6 +440,13 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				? after.proposedAtMs === command.nowMs
 				: (before._tag === "TtlLowering" || before._tag === "Ramping") &&
 					after.proposedAtMs === before.proposedAtMs),
+		resolutionClock: ({ before, command, after }) =>
+			command._tag !== "ResolveTrafficCutoverReconciliation" ||
+			(before._tag === "ReconciliationRequired" &&
+				after._tag === "Steady" &&
+				!staleResolution(before, command.resolvedAtMs) &&
+				after.lastCompletedAtMs === command.resolvedAtMs &&
+				after.lastRollbackAtMs === before.lastRollbackAtMs),
 		completedRamp: ({ before, after, command }) =>
 			command._tag !== "CompleteTrafficCutover" ||
 			(before._tag === "Ramping" &&
@@ -538,7 +564,6 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 						});
 					}
 					if (
-						state._tag === "RolledBack" &&
 						state.lastRollbackAtMs !== null &&
 						state.lastRollbackAtMs >
 							9007199254740991 - state.policy.rollbackCooldownMs
@@ -548,7 +573,6 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 						});
 					}
 					if (
-						state._tag === "RolledBack" &&
 						state.lastRollbackAtMs !== null &&
 						cmd.nowMs < state.lastRollbackAtMs + state.policy.rollbackCooldownMs
 					) {
@@ -685,13 +709,9 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 					reason: "not-awaiting-reconciliation",
 				});
 			}
-			if (
-				state.incumbent === null ||
-				state.policy === null ||
-				state.ttlSeconds === null
-			) {
+			if (staleResolution(state, cmd.resolvedAtMs)) {
 				return new CutoverPreconditionRefused({
-					reason: "incumbent-not-registered",
+					reason: "preconditions-failed",
 				});
 			}
 			return [
@@ -707,6 +727,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 	evolve: {
 		TrafficIncumbentRegistered: (state, event) => ({
 			_tag: "Steady" as const,
+			lastRollbackAtMs: null,
 			incumbent: event.incumbent,
 			policy: event.policy,
 			ttlSeconds: event.ttlSeconds,
@@ -790,6 +811,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 			);
 			return {
 				_tag: "Steady" as const,
+				lastRollbackAtMs: null,
 				incumbent: event.incumbent,
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
@@ -814,48 +836,46 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				reason: event.reason,
 			};
 		},
-		CutoverReconciliationRequired: (state, event) => ({
-			_tag: "ReconciliationRequired" as const,
-			incumbent:
-				state._tag === "Unregistered"
-					? null
-					: state._tag === "ReconciliationRequired"
-						? state.incumbent
-						: state.incumbent,
-			policy:
-				state._tag === "Unregistered"
-					? null
-					: state._tag === "ReconciliationRequired"
-						? state.policy
-						: state.policy,
-			ttlSeconds:
-				state._tag === "Unregistered"
-					? null
-					: state._tag === "ReconciliationRequired"
-						? state.ttlSeconds
-						: state.ttlSeconds,
-			swapsInWindow:
-				state._tag === "Unregistered" ? ZERO_COUNT : state.swapsInWindow,
-			lastCompletedAtMs:
-				state._tag === "Unregistered" ? null : state.lastCompletedAtMs,
-			flipWindowStartMs:
-				state._tag === "Unregistered" ? null : state.flipWindowStartMs,
-			reason: event.reason,
-		}),
-		CutoverReconciliationResolved: (state, event) => ({
-			_tag: "Steady" as const,
-			incumbent: event.incumbent,
-			policy: event.policy,
-			ttlSeconds: event.ttlSeconds,
-			swapsInWindow:
-				state._tag === "ReconciliationRequired"
-					? state.swapsInWindow
-					: ZERO_COUNT,
-			flipWindowStartMs:
-				state._tag === "ReconciliationRequired"
-					? state.flipWindowStartMs
-					: null,
-			lastCompletedAtMs: event.resolvedAtMs,
-		}),
+		CutoverReconciliationRequired: (state, event) => {
+			if (state._tag === "Unregistered") {
+				return state;
+			}
+			return {
+				_tag: "ReconciliationRequired" as const,
+				incumbent: state.incumbent,
+				policy: state.policy,
+				ttlSeconds: state.ttlSeconds,
+				swapsInWindow: state.swapsInWindow,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				lastRollbackAtMs:
+					state._tag === "Ramping" || state._tag === "TtlLowering"
+						? null
+						: state.lastRollbackAtMs,
+				proposedAtMs:
+					state._tag === "Steady" || state._tag === "RolledBack"
+						? null
+						: state.proposedAtMs,
+				flipWindowStartMs: state.flipWindowStartMs,
+				reason: event.reason,
+			};
+		},
+		CutoverReconciliationResolved: (state, event) => {
+			if (
+				state._tag !== "ReconciliationRequired" ||
+				staleResolution(state, event.resolvedAtMs)
+			) {
+				return state;
+			}
+			return {
+				_tag: "Steady" as const,
+				incumbent: state.incumbent,
+				policy: state.policy,
+				ttlSeconds: state.ttlSeconds,
+				swapsInWindow: state.swapsInWindow,
+				flipWindowStartMs: state.flipWindowStartMs,
+				lastCompletedAtMs: event.resolvedAtMs,
+				lastRollbackAtMs: state.lastRollbackAtMs,
+			};
+		},
 	},
 }) {}

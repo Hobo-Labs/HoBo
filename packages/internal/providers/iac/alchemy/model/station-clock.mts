@@ -80,9 +80,18 @@ function visit(node: ts.Node) {
 }
 visit(source);
 function policy(node: ts.Node) {
-	if (ts.isPropertyAssignment(node) && node.name.getText() === "proposedAtMs") {
-		ok(!terms.has("proposal"));
-		terms.set("proposal", emit(node.initializer));
+	if (
+		ts.isCallExpression(node) &&
+		node.expression.getText() === "runCutover.start"
+	) {
+		const input = node.arguments[1];
+		ok(input && ts.isObjectLiteralExpression(input));
+		for (const field of input.properties) {
+			ok(ts.isPropertyAssignment(field));
+			if (field.name.getText() !== "proposedAtMs") continue;
+			ok(!terms.has("proposal"));
+			terms.set("proposal", emit(field.initializer));
+		}
 	}
 	ts.forEachChild(node, policy);
 }

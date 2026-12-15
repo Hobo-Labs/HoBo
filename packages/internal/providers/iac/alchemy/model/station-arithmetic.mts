@@ -18,7 +18,53 @@ function swapsAfterCompletion(state,completedAtMs) {
  }
  return {swapsInWindow:decodeNonNegativeCount($increment),flipWindowStartMs:decayed.flipWindowStartMs,};
 }
+export function staleResolution(state,resolvedAtMs) {
+ return $stale;
+}
 const handlers={
+ResolveTrafficCutoverReconciliation: (state, cmd) => {
+ if(state._tag!=="ReconciliationRequired"){
+ return new CutoverPreconditionRefused({reason:"not-awaiting-reconciliation",});
+ }
+ if(staleResolution(state,cmd.resolvedAtMs)){
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+ return [new CutoverReconciliationResolved({
+ incumbent:state.incumbent,
+ ttlSeconds:state.ttlSeconds,
+ policy:state.policy,
+ resolvedAtMs:cmd.resolvedAtMs,
+ }),];
+},
+CutoverReconciliationRequired: (state,event)=>{
+ if(state._tag==="Unregistered") {return state;}
+ return {
+ _tag:"ReconciliationRequired",
+ incumbent:state.incumbent,
+ policy:state.policy,
+ ttlSeconds:state.ttlSeconds,
+ swapsInWindow:state.swapsInWindow,
+ lastCompletedAtMs:state.lastCompletedAtMs,
+ lastRollbackAtMs:state._tag==="Ramping" || state._tag==="TtlLowering" ? null : state.lastRollbackAtMs,
+ proposedAtMs:state._tag==="Steady" || state._tag==="RolledBack" ? null : state.proposedAtMs,
+ flipWindowStartMs:state.flipWindowStartMs,
+ reason:event.reason,
+ };
+},
+CutoverReconciliationResolved: (state,event)=>{
+ if(state._tag!=="ReconciliationRequired" || staleResolution(state,event.resolvedAtMs)) {return state;}
+ return {
+ _tag:"Steady",
+ incumbent:state.incumbent,
+ policy:state.policy,
+ ttlSeconds:state.ttlSeconds,
+ swapsInWindow:state.swapsInWindow,
+ flipWindowStartMs:state.flipWindowStartMs,
+ lastCompletedAtMs:event.resolvedAtMs,
+ lastRollbackAtMs:$retained,
+ };
+},
+
 ProposeBudgetMigration: (state, cmd) => {
 			switch (state._tag) {
 				case "Unregistered":
@@ -76,7 +122,6 @@ ProposeBudgetMigration: (state, cmd) => {
 						});
 					}
 					if (
-						state._tag === "RolledBack" &&
 						state.lastRollbackAtMs !== null &&
 						$overflowRollback
 					) {
@@ -85,7 +130,6 @@ ProposeBudgetMigration: (state, cmd) => {
 						});
 					}
 					if (
-						state._tag === "RolledBack" &&
 						state.lastRollbackAtMs !== null &&
 						$coolingRollback
 					) {
@@ -177,7 +221,7 @@ CutoverCompleted: (state, event) => {
 				},
 				event.completedAtMs);
 			return {
-				_tag: "Steady",
+				_tag: "Steady",lastRollbackAtMs:null,
 				incumbent: event.incumbent,
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
@@ -197,6 +241,10 @@ function declarations(node: ts.Node, pattern: boolean) {
 		if (
 			key &&
 			[
+				"staleResolution",
+				"ResolveTrafficCutoverReconciliation",
+				"CutoverReconciliationRequired",
+				"CutoverReconciliationResolved",
 				"decayFlipWindow",
 				"swapsAfterCompletion",
 				"ProposeBudgetMigration",
@@ -217,7 +265,7 @@ function declarations(node: ts.Node, pattern: boolean) {
 	ts.forEachChild(node, (part) => declarations(part, pattern));
 }
 declarations(expected, true);
-strictEqual(patterns.size, 6);
+strictEqual(patterns.size, 10);
 declarations(source, false);
 strictEqual(patterns.size, 0);
 const check = (script: string) =>
@@ -314,4 +362,36 @@ for (const [from, to] of [
 	strictEqual(check(ttl.replace(from, to)).split("\n")[1], "sat", from);
 console.log(
 	"Station TTL admission and maximal strict decrease under the 30 second cap proved",
+);
+
+const clockTerm = translator(
+	new Map(
+		Object.entries({
+			"state.lastCompletedAtMs": "last",
+			"state.lastRollbackAtMs": "rollback",
+			"state.proposedAtMs": "proposed",
+			resolvedAtMs: "resolved",
+			null: "(- 1)",
+		}),
+	),
+);
+const reconciliation = read("Reconciliation.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const node = capture.get(`$${key}`);
+		ok(node, key);
+		return clockTerm(node);
+	},
+);
+strictEqual(check(reconciliation), "sat\nunsat\nsat\nsat\nsat");
+for (const [a, b] of [
+	["(< resolved proposed)", "false"],
+	["(< resolved last)", "false"],
+	["(< resolved rollback)", "false"],
+	["(< resolved rollback)", "(<= resolved rollback)"],
+	["retained () Int rollback", "retained () Int (- 1)"],
+] as const)
+	strictEqual(check(reconciliation.replace(a, b)).split("\n")[1], "sat", a);
+console.log(
+	"Reconciliation clock and rollback cooldown preservation proved with five mutations",
 );

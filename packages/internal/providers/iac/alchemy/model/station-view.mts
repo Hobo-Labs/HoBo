@@ -34,10 +34,25 @@ const inputs = [
 	"ttl",
 	"why",
 	"count",
+	"lastCompletedAtMs",
+	"lastRollbackAtMs",
+	"proposedAtMs",
+	"incomingProposal",
+	"completed",
+	"rolledBack",
+	"resolved",
+	"stale",
 ];
+for (const clock of ["lastCompletedAtMs", "lastRollbackAtMs", "proposedAtMs"])
+	names.set(`state.${clock}`, clock);
+names.set("staleResolution(state, event.resolvedAtMs)", "(= stale 1)");
 for (const key of inputs.slice(1, 7)) names.set(`state.${key}`, key);
 names.set("state.swapsCompleted", "swapsInWindow");
 for (const [key, term] of Object.entries({
+	proposedAtMs: "incomingProposal",
+	completedAtMs: "completed",
+	rolledBackAtMs: "rolledBack",
+	resolvedAtMs: "resolved",
 	incumbent: "incoming",
 	restored: "restored",
 	to: "to",
@@ -164,17 +179,14 @@ for (const [name, fn] of view) {
 		"targetWeightPercent",
 		"reason",
 		"swapsCompleted",
+		"lastCompletedAtMs",
+		"lastRollbackAtMs",
+		"proposedAtMs",
 	];
 	for (const field of v.values.keys()) ok(keys.includes(field), field);
 	for (const key of keys) {
 		const left = a.values.get(key === "swapsCompleted" ? "swapsInWindow" : key);
 		const right = v.values.get(key);
-		if (
-			!right &&
-			key === "ttlSeconds" &&
-			name === "CutoverReconciliationRequired"
-		)
-			continue;
 		if (!left && !right) continue;
 		ok(left && right, `${name}.${key}`);
 		equal.push(`(=> (not ${a.guard}) (= ${emit(left)} ${emit(right)}))`);
