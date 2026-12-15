@@ -394,6 +394,7 @@ export function wireContinuousDelivery(
 	const verification = put(
 		"verification",
 		f.createVerificationEngine({
+			desired,
 			...base,
 			sources: healthSources,
 			suites,
@@ -425,6 +426,8 @@ export function wireContinuousDelivery(
 	const pipelines = put(
 		"pipelines",
 		f.createPipelineController({
+			windows,
+			telemetry: sink,
 			...base,
 			freight,
 			promotions: latePromotions.ref,
@@ -452,6 +455,8 @@ export function wireContinuousDelivery(
 		a.fanoutCost?.(scope) ??
 		unconfiguredFanoutCost({ telemetry: sink, now: base.now });
 	const promotionDeps: PromotionServiceDeps = {
+		traffic,
+		suitesConfigured: a.suites !== undefined,
 		...base,
 		freight,
 		pipelines,

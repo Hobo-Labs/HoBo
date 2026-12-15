@@ -33,7 +33,7 @@ import {
 	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
-import { approvalSubject } from "../adapters/approval.js";
+import { approvalSubject, createApprovalLedger } from "../adapters/approval.js";
 import type { FanoutAggregateGate } from "../adapters/gatekeeper.js";
 import { createHookRunner, type HookRunner } from "../adapters/hooks.js";
 import {
@@ -50,6 +50,7 @@ import {
 	DELTA_SCHEMA,
 	PROMOTION_SCHEMA,
 } from "../events.js";
+import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
 	ApprovalStatus,
 	CampId,
@@ -70,8 +71,19 @@ import type {
 	RolloutId,
 	SetId,
 	SetResolver,
+	TrafficShifter,
 	VerificationId,
 } from "../ports.js";
+import {
+	effectiveStrategy,
+	lowerCamp,
+	needsTraffic,
+	stagePercentsFor,
+} from "../rollout/lowering.js";
+import {
+	parseVerificationSpec,
+	READINESS_SUITE,
+} from "../verification/spec.js";
 import {
 	previewCampIdFor,
 	previewPromotionIdFor,
@@ -114,6 +126,8 @@ import {
 export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
+	readonly traffic?: Pick<TrafficShifter, "offerings">;
+	readonly suitesConfigured?: boolean;
 	readonly trails?: TrailsMigrations;
 	readonly aggregate?: FanoutAggregateGate;
 	readonly hooks?: HookRunner;
@@ -157,6 +171,7 @@ const NO_DISPATCH: ActorLeaseHost = {
 
 function defaultSpec(): VerificationSpecRecord {
 	return create(VerificationSpecRecordSchema, {
+		suites: [{ suite: READINESS_SUITE }],
 		windowMs: BigInt(CD_DEFAULTS.verificationWindowMs),
 		requiredObservations: CD_DEFAULTS.verificationRequiredObservations,
 		progressDeadlineMs: BigInt(CD_DEFAULTS.verificationProgressDeadlineMs),
@@ -536,7 +551,13 @@ export function createPromotionService(
 				pipeline: request.pipeline,
 				node: node.name,
 			});
-			if (available.some((a) => a.freightId === request.freightId))
+			if (
+				available.some(
+					(a) =>
+						a.freightId === request.freightId &&
+						a.via.some((path) => path !== VIA_APPROVAL),
+				)
+			)
 				return { ok: true, value: node };
 			const uncovered: CampId[] = [];
 			for (const target of request.targets)
@@ -1233,6 +1254,14 @@ export function createPromotionService(
 				if (!verificationId) {
 					verificationId = await d.verification.start(
 						{
+							...(rolloutId &&
+								setId &&
+								spec.suites.some((item) => item.suite === READINESS_SUITE) && {
+									deployment: {
+										rolloutId: asRollout(rolloutId),
+										setId: asSet(setId),
+									},
+								}),
 							spec,
 							freightId: asFreight(freight.freightId),
 							campId,
@@ -1932,6 +1961,53 @@ export function createPromotionService(
 			}
 		}
 		const node = lineaged.value;
+		if (!isRail(freight) && d.traffic) {
+			const strategy = effectiveStrategy(
+				input.strategy !== undefined &&
+					input.strategy !== RolloutStrategy.UNSPECIFIED
+					? input.strategy
+					: (node?.strategy ?? RolloutStrategy.ALL_AT_ONCE),
+			);
+			const stages = stagePercentsFor(strategy, stagesFor(strategy, node));
+			if (!stages.ok) return stages;
+			const policy = parseVerificationSpec(node?.verification ?? defaultSpec());
+			if (!policy.ok) return policy;
+			for (const suite of policy.value.suites) {
+				if (
+					suite.suite === READINESS_SUITE
+						? strategy !== RolloutStrategy.ALL_AT_ONCE
+						: d.suitesConfigured === false
+				)
+					return refusal(
+						PROMOTION_REASON.verificationFailed,
+						`Verification suite ${suite.suite} is unavailable for this rollout.`,
+						"Configure verification checks supported by this strategy and a runner for external suites.",
+						suite.suite,
+					);
+			}
+			if (needsTraffic(strategy)) {
+				for (const campId of input.targets) {
+					const lowered = lowerCamp({
+						campId,
+						strategy,
+						offerings: await d.traffic.offerings(campId),
+						fallbackForbidden: false,
+					});
+					if (lowered.refusal) return { ok: false, reasons: [lowered.refusal] };
+				}
+			}
+		}
+		const selection =
+			node &&
+			input.pipeline &&
+			input.requestMode !== "automatic" &&
+			!input.fanoutId
+				? await d.pipelines.manualSelection?.({
+						pipeline: input.pipeline,
+						node: node.name,
+						freightId: input.freightId,
+					})
+				: undefined;
 		const proposal = input.proposal === true || authz.value.proposalOnly;
 		const promotion = create(PromotionRecordSchema, {
 			schemaVersion: PROMOTION_SCHEMA,
@@ -1959,6 +2035,7 @@ export function createPromotionService(
 				idempotencyKey: "request",
 				meta: {
 					promotionRequestMode: input.requestMode ?? "manual",
+					...selection,
 					promotionRequestFingerprint: requestFingerprint(
 						input,
 						intent,
@@ -2019,6 +2096,87 @@ export function createPromotionService(
 		return {
 			ok: true,
 			value: (await record(promotionId)) ?? persisted.view.request,
+		};
+	}
+
+	async function decide(
+		promotionId: PromotionId,
+		ctx: CdContext,
+		denial?: string,
+	): Promise<Outcome<PromotionRecord>> {
+		const loaded = await load(promotionId);
+		if (!loaded)
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.notFound,
+						`promotion ${promotionId} is not recorded`,
+						"List promotions with PromotionService.list.",
+						promotionId,
+					),
+				],
+			};
+		const authz = await d.authorizer.authorize("approve", { promotionId }, ctx);
+		if (!authz.ok) return authz;
+		if (authz.value.proposalOnly)
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.unauthorized,
+						`${principalName(ctx.principal)} may only propose; approval needs a human or granted principal`,
+						"Ask an operator with the approve grant (ADR-0094).",
+						promotionId,
+					),
+				],
+			};
+		const waiting = [...loaded.view.camps.values()].filter(
+			(p) =>
+				p.terminal === undefined &&
+				p.steps.has(STEP.approvalRequested) &&
+				!p.steps.has(STEP.approved) &&
+				!p.steps.has(STEP.approvalDenied),
+		);
+		if (waiting.length === 0)
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.notAwaitingApproval,
+						`promotion ${promotionId} is not awaiting approval`,
+						"Approve only promotions in AWAITING_APPROVAL.",
+						promotionId,
+					),
+				],
+			};
+		if (denial !== undefined && !denial.trim())
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.approvalDenied,
+						"A reason is required for rejection.",
+						"Give the operator a reason for the denial.",
+						promotionId,
+					),
+				],
+			};
+		const ledger = createApprovalLedger(d);
+		for (const p of waiting) {
+			const by = principalName(ctx.principal);
+			const result = await ledger.decide(
+				{ promotionId, scope: p.campId },
+				denial === undefined,
+				denial === undefined ? by : `${by} — ${denial.trim()}`,
+				ctx,
+			);
+			if (!result.ok) return result;
+		}
+		await advance(promotionId, ctx);
+		return {
+			ok: true,
+			value: (await record(promotionId)) ?? recordOf(loaded.view),
 		};
 	}
 
@@ -2368,71 +2526,12 @@ export function createPromotionService(
 			return { ok: true, value: recordOf(persisted.view) };
 		},
 
-		async approve(promotionId, ctx) {
-			const loaded = await load(promotionId);
-			if (!loaded)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.notFound,
-							`promotion ${promotionId} is not recorded`,
-							"List promotions with PromotionService.list.",
-							promotionId,
-						),
-					],
-				};
-			const authz = await d.authorizer.authorize(
-				"approve",
-				{ promotionId },
-				ctx,
-			);
-			if (!authz.ok) return authz;
-			if (authz.value.proposalOnly)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.unauthorized,
-							`${principalName(ctx.principal)} may only propose; approval needs a human or granted principal`,
-							"Ask an operator with the approve grant (ADR-0094).",
-							promotionId,
-						),
-					],
-				};
-			const waiting = [...loaded.view.camps.values()].filter(
-				(p) =>
-					p.terminal === undefined &&
-					p.steps.has(STEP.approvalRequested) &&
-					!p.steps.has(STEP.approved),
-			);
-			if (waiting.length === 0)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.notAwaitingApproval,
-							`promotion ${promotionId} is not awaiting approval`,
-							"Approve only promotions in AWAITING_APPROVAL.",
-							promotionId,
-						),
-					],
-				};
-			for (const p of waiting)
-				await appendStep(
-					loaded.view,
-					p.campId,
-					STEP.approved,
-					principalName(ctx.principal),
-					ctx,
-				);
-			await advance(promotionId, ctx);
-			return {
-				ok: true,
-				value: (await record(promotionId)) ?? recordOf(loaded.view),
-			};
+		approve(promotionId, ctx) {
+			return decide(promotionId, ctx);
 		},
-
+		reject(promotionId, reason, ctx) {
+			return decide(promotionId, ctx, reason);
+		},
 		get(promotionId) {
 			return record(promotionId);
 		},

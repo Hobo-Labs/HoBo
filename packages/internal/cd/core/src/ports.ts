@@ -378,7 +378,12 @@ export interface DeltaLedger {
 	get(deltaId: DeltaId): Promise<DeltaRecord | undefined>;
 }
 
+export type ManualSelection = Readonly<{
+	promotionSlot: string;
+	promotionAction: "pin" | "resume" | "manual";
+}>;
 export type AutoPromotionHold = Readonly<{
+	slot?: string;
 	pipeline: string;
 	node: string;
 	freightId: string;
@@ -402,6 +407,9 @@ export interface PipelineController {
 	available(
 		input: Readonly<{ pipeline: string; node: string }>,
 	): Promise<readonly FreightAvailabilityRecord[]>;
+	manualSelection?(
+		input: Readonly<{ pipeline: string; node: string; freightId: string }>,
+	): Promise<ManualSelection>;
 	autoPromotionHolds(): Promise<readonly AutoPromotionHold[]>;
 	promoteByOrigin(
 		input: PromoteByOriginRequest,
@@ -544,6 +552,11 @@ export interface PromotionService {
 	): Promise<Outcome<PromotionRecord>>;
 	approve(
 		promotionId: PromotionId,
+		ctx: CdContext,
+	): Promise<Outcome<PromotionRecord>>;
+	reject?(
+		promotionId: PromotionId,
+		reason: string,
 		ctx: CdContext,
 	): Promise<Outcome<PromotionRecord>>;
 	get(promotionId: PromotionId): Promise<PromotionRecord | undefined>;
@@ -1119,6 +1132,7 @@ export interface FanoutController {
 			departure: DepartureAction;
 			idempotencyKey: string;
 			requestMode?: "automatic" | "manual";
+			selection?: ManualSelection;
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<FanoutStatusRecord>>;
@@ -1351,6 +1365,8 @@ export interface CdFactories {
 	): DesiredStateReader & DeltaLedger;
 	createPipelineController(
 		d: CdBase & {
+			readonly windows?: ChangeWindows;
+			readonly telemetry?: TelemetrySink;
 			readonly freight: FreightLedger;
 			readonly promotions: PromotionService;
 			readonly placement: PlacementEngine;
@@ -1402,6 +1418,7 @@ export interface CdFactories {
 	): ReconcilerTransport;
 	createVerificationEngine(
 		d: CdBase & {
+			readonly desired?: Pick<DesiredStateReader, "current" | "status">;
 			readonly sources: readonly HealthSource[];
 			readonly suites: VerifyPort;
 			readonly http: HttpTransport;
