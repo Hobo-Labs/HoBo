@@ -29,7 +29,7 @@ for (const name of ["RampWeightPercent", "ProgressiveRampPlan"])
 capture.delete("$options");
 const handler = parse(`const command={
 RecordRampStep: (state, cmd, ctx) => {
- if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991 - 1) {
  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
  }
 

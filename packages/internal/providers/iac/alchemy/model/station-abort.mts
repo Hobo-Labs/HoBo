@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { flagFull } from "./station-version.mts";
 
 const root = parse(`function* compensate(){
 const flagReconciliation=(reason)=>routes.send(new FlagCutoverReconciliation({aggregateId:key,reason})).pipe(
@@ -110,6 +111,7 @@ function run(mutation?: string, change?: string) {
 		/@(\w+)/g,
 		(_, key: string) => {
 			if (key === mutation && change) return change;
+			if (key === "flagFull") return flagFull.replaceAll("current", "latest");
 			const index = order.get(key);
 			if (index !== undefined) return String(index);
 			const term = capture.get(`$${key}`);
@@ -122,8 +124,9 @@ function run(mutation?: string, change?: string) {
 		input,
 	}).trim();
 }
-strictEqual(run(), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat");
+strictEqual(run(), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat");
 for (const [key, value] of [
+	["flagFull", "false"],
 	["initial", "true"],
 	["marked", "false"],
 	["skip", "recorded"],

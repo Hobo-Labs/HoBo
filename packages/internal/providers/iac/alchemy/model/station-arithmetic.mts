@@ -23,7 +23,7 @@ export function staleResolution(state,resolvedAtMs) {
 }
 const handlers={
 ResolveTrafficCutoverReconciliation: (state, cmd, ctx) => {
- if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991 - 1) {
  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
  }
  if(state._tag!=="ReconciliationRequired"){
@@ -69,7 +69,7 @@ CutoverReconciliationResolved: (state,event)=>{
 },
 
 ProposeBudgetMigration: (state, cmd, ctx) => {
- if(ctx.version > 9007199254740991 - 103) {
+ if(ctx.version > 9007199254740991 - 104) {
  return new CutoverPreconditionRefused({
  reason:"preconditions-failed",
  });
@@ -191,7 +191,7 @@ BudgetMigrationProposed: (state, event) => {
 		},
 
 CompleteTrafficCutover: (state, cmd, ctx) => {
- if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991 - 1) {
  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
  }
 
@@ -395,7 +395,7 @@ function ttlGuards(n: ts.Node) {
 	}
 	if (ts.isPropertyAssignment(n) && n.name.getText() === "RecordTtlLowered") {
 		const pattern = parse(`const h=(state,cmd,ctx)=>{
- if(ctx.version!==cmd.expectedVersion||ctx.version>=9007199254740991){return new CutoverPreconditionRefused({reason:"preconditions-failed",});}
+ if(ctx.version!==cmd.expectedVersion||ctx.version>=9007199254740991 - 1){return new CutoverPreconditionRefused({reason:"preconditions-failed",});}
  if(state._tag!=="TtlLowering"){return new CutoverNotInProgress({phase:state._tag});}
  if($priorMismatch){return new CutoverPreconditionRefused({reason:"ttl-not-lowered",});}
  if($tooSoon)return new CutoverPreconditionRefused({reason:"ttl-wait-insufficient",});
