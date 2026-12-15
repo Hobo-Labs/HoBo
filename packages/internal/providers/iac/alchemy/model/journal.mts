@@ -336,3 +336,28 @@ for (const [from, to] of [
 console.log(
 	"Journal command interference refines TLA+ steps or stuttering at arbitrary trace bounds",
 );
+const port = read("../../../../../engine/model/JournalPort.smt2").replaceAll(
+	/\b(row|phase|position|rev|stamp|token)\b/g,
+	"port_$1",
+);
+const handoff =
+	replay.slice(0, replay.indexOf("(define-fun retired")) +
+	port +
+	read("PortRefinement.smt2");
+strictEqual(check(handoff), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(distinct (port_phase s) 2)", "true"],
+	["(> r (port_rev s))", "true"],
+	["(>= t (port_stamp s))", "true"],
+	["(= r (port_rev s))", "true"],
+	["(= e (port_token s))", "true"],
+	["(ite (and observe issue) 2 1)", "1"],
+	["(ite (ite observe issue ok) e 0)", "0"],
+	["(ite observe t (port_stamp s))", "t"],
+	["(+ (port_position s) 1)", "(port_position s)"],
+	["(ite ok 3 1)", "3"],
+] as const)
+	strictEqual(check(handoff.replace(from, to)).split("\n")[3], "sat", from);
+console.log(
+	"Compiled routing journal refines actor port admission and every stored field on acceptance and refusal",
+);
