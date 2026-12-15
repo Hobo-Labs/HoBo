@@ -1,3 +1,4 @@
+import { rampPrefix } from "./station-ramp.mts";
 import "./stream-version.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -160,6 +161,25 @@ function run(body: string) {
 }
 for (const [command, guard] of terms) {
 	ok(room);
+	const roomProof =
+		rampPrefix +
+		read("StationRoom.smt2")
+			.replace("@guard", guard)
+			.replace("@full", room)
+			.replace("@flag", flagFull)
+			.replace("@ttlStep", String(steps.get("ttlStep")))
+			.replace("@rampStep", String(steps.get("rampStep")));
+	strictEqual(run(roomProof), "sat\nunsat\nsat\nsat\nsat", command);
+	for (const [from, to] of [
+		[room, "false"],
+		["(+ proposal 1)", "proposal"],
+		["(+ cursor 1)", "cursor"],
+		["updated () Int current", "updated () Int previous"],
+		["(distinct current expected)", "false"],
+		["(<= n v)", "true"],
+		["(- 100 weight)", "(- 101 weight)"],
+	] as const)
+		strictEqual(run(roomProof.replace(from, to)).split("\n")[1], "sat", from);
 	const script = template
 		.replace("@guard", guard)
 		.replace("@full", room)
