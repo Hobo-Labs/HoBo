@@ -101,7 +101,12 @@ async function resolveMember(
 		yanked: false,
 	};
 	const manifest = record.manifest;
-	if (!resolve || !manifest?.declarationHash || !manifest.artifacts.length)
+	if (
+		!resolve ||
+		!manifest?.declarationHash ||
+		!manifest.artifacts.length ||
+		freightIdentity(manifest).freightId !== record.freightId
+	)
 		return unbound;
 	const proof = await resolve(record);
 	if (!proof || !parseDigest(proof.evidenceDigest)) return unbound;
@@ -114,7 +119,6 @@ async function resolveMember(
 	const digest = member.subject.value;
 	if (manifest.artifacts.some((a) => a.name === "application.index")) {
 		if (
-			freightIdentity(manifest).freightId !== record.freightId ||
 			!verifyNormalized ||
 			!(await verifyNormalized(parsed.value, member.key, manifest))
 		)

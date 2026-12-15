@@ -122,11 +122,20 @@ it("refuses unknown event versions and a checkpoint from a different tenant", as
 		await projectReleaseUpgrade({ store, tenant: TENANT, resume: first.value }),
 	).toMatchObject({ ok: false, reasons: [{ code: "INCOMPATIBLE" }] });
 });
-it("binds only verified historical content and requires a current reviewed digest plus a drained writer fleet", async () => {
+async function directProjection(changed: boolean) {
 	const store = new MemoryEventStore();
-	const [record] = CORPUS;
-	if (!record) throw new Error("missing corpus");
-	await store.append(CD_STREAMS.freight(ID), [record], opts);
+	const [original] = CORPUS;
+	if (!original) throw new Error("missing corpus");
+	const record = fromJson(FreightRecordSchema, original.data);
+	const manifest = record.manifest;
+	if (!manifest) throw new Error("missing manifest");
+	Object.assign(record, freightIdentity(manifest));
+	if (changed) manifest.declarationHash = digestOf("other declaration");
+	await store.append(
+		CD_STREAMS.freight(record.freightId),
+		[{ ...original, data: toJson(FreightRecordSchema, record) }],
+		opts,
+	);
 	const input = { store, tenant: TENANT };
 	const result = await projectReleaseUpgrade({
 		...input,
@@ -154,6 +163,23 @@ it("binds only verified historical content and requires a current reviewed diges
 		},
 	});
 	if (!result.ok) throw new Error("projection failed");
+	return { store, result };
+}
+it("refuses activation when direct content keeps its bytes but loses its declaration binding", async () => {
+	const { store, result } = await directProjection(true);
+	expect(result.value.freight[0]?.status).toBe("legacy-unbound");
+	expect(
+		selectReleaseReader(result.value, {
+			mode: "active",
+			expectedDigest: result.value.digest,
+			writers: [{ version: 2, drained: false }],
+		}),
+	).toMatchObject({ ok: false, reasons: [{ code: "INCOMPATIBLE" }] });
+	expect(store.appendCalls).toBe(1);
+});
+
+it("binds only verified historical content and requires a current reviewed digest plus a drained writer fleet", async () => {
+	const { store, result } = await directProjection(false);
 	expect(result.value.freight[0]?.status).toBe("bound");
 	expect(
 		selectReleaseReader(result.value, {
