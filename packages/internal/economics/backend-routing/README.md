@@ -132,3 +132,73 @@ issue a lease or perform a promotion. Keep the fleet assignment CAS.
 
 The network package owns the CUE and Protobuf boundary and manual Z3 proof.
 The network Pact checks offer identity and the two zone-loss contingencies.
+
+## Evidence and approval for stateless routing
+
+A `MoveSnapshot` describes the Station’s cost estimates in one currency,
+exclusive credit and quote expiry instants, observed health, capabilities,
+workload snapshot and owner policy. Use integer micros and epoch milliseconds
+within the JavaScript safe integer range. A verified offer identifies the
+actual endpoint by its SHA-256 digest. Do not put endpoint URLs, credentials
+or raw provider responses into the approval journal.
+
+An `ApprovedMove` binds one routing revision and previous target to the
+selected target, timestamp, undo action and signed authorization. Protobuf
+defines these records. CUE narrows values and checks sample ledger records
+under `data-models/fixtures/approved_move`, including a malformed digest.
+The valid fixture checks record structure only. Authorization requires
+separate verification of the signature and current decision.
+
+### Using a stable URL
+
+Call `openApprovedGateway(path, options)` with the Station's public URL,
+initial target, endpoint digest and activation time. All instances must
+share the same protected local SQLite file, immutable initial route,
+trusted owner public key, clock and allowlisted endpoint registry. The
+registry must only resolve authorized targets. Protect both the initial
+configuration and journal from deletion or rollback. Use HTTPS endpoints
+without user info, queries or fragments. Plain HTTP is limited to loopback.
+The Station keeps its public URL and forwards each request to `resolve()`.
+Calls fail closed on an endpoint digest mismatch.
+
+Supply current, locally available, authoritative health, quote and policy
+observations via `observe`. Include only credits usable against that quote.
+A stale, unverified or stateful incumbent cannot switch. Use the migration
+coordinator for stateful workloads. A hold applies to every change, including
+recovery. `review()` shows rejected choices, capability losses and monthly
+estimates after credit expiry checks. Equal costs retain a compliant
+incumbent. No estimate is recorded as realized savings.
+
+After human review, sign `moveAuthorization(review.transition, expiresAtMs)`
+with the owner's Ed25519 key outside the gateway. Pass the lowercase hex
+signature, same expiry and decision digest to `apply`. The gateway reacquires
+evidence and the latest revision in one immediate SQLite transaction.
+A successful change appends one signed event. `history()` revalidates the
+recorded authorization. To restore the previous verified target, repeat
+the authorization flow with `review("undo")` and `apply(approval, "undo")`.
+No automatic assignment writes, migrations, DNS changes or provider calls
+occur. Call `close()` when shutting down.
+
+`test/approved-move.test.ts` covers the consumer contract with two SQLite
+connections and one loopback HTTP gateway across a switch and undo.
+It checks 512 combinations of health, price and safety conditions.
+A prior approval fails for every changed case.
+`node model/check-approved-move.mts` checks credit expiry, caps, hold,
+minimum savings and authorization with Z3 and eight unsafe mutations.
+The model assumes authentic observations, signature verification and
+serialized writes. It does not prove external health checks or network
+availability.
+
+A switch or undo at revision 4294967295 now fails during review before it can request a signature for an event outside the journal schema. Decisions without a transition still work. After building, run node model/check-approved-move.mts to verify the emitted capacity guard, last legal revision and three rejected mutations. All 74 package tests passed with the workspace SQLite setup.
+
+The approval check translates the emitted freshness, hold, credit and exclusion predicates to integer arithmetic. It checks equality at credit expiry and at the budget ceiling, rejects future and stale observations and proves the exact range of signed time and price differences. Each translated addition and subtraction must stay within the JavaScript safe integer range. Nine guard mutations must expose counterexamples. A cancellation control retains the final integer result but overflows an intermediate sum.
+
+The selection check follows the compiled gateway into the budget selector. It bounds each intermediate addition and subtraction and checks net cost and remaining credit ordering, threshold equality, refusal precedence and recovery identity. A normal switch must beat a compliant incumbent by at least one micro. Undo can cost more when the previous endpoint still qualifies.
+
+The approval checker verifies the emitted transaction and clock recheck against the authorization predicate. It covers equal timestamps, an advancing clock and a rolled-back write. History decoding checks the gateway, workload, revision, deadline and signature. Clock values, provider observations, digest collision resistance, signature verification and atomic durable storage are external assumptions.
+
+Approval verification checks the actual signature payload against the generated event fields. The journal proof uses arbitrary prior entries to check append, unchanged history on refusal, replay protection and restoration of the preceding target. The change time and constant undo action are journal metadata outside the signature. History integrity therefore requires protected storage.
+
+The journal proof tracks target IDs and endpoint digests together. An undo restores both from the preceding entry. The authorization check lifts the emitted revision and binds the decision digest to both the proposal and the transition. Replay uses the same signature verifier on the decoded payload. This relies on the Protobuf library preserving the checked scalar fields through binary and JSON conversion, deterministic JSON and Ed25519 verification, and SQLite returning the inserted key and bytes unchanged. The SMT proof does not verify those libraries.
+
+The compiled budget comparator orders by net cost and then by remaining credit. For the ID-sorted input, stable ties preserve ascending ID. The order proof checks transitivity and a prefix minimum against an arbitrary qualifying competitor, including a compliant incumbent. It assumes standard stable array sorting.
