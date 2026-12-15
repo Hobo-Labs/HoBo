@@ -47,6 +47,7 @@ const registered = new Set([
 	"CommercialWinner",
 	"VisitCertificate",
 	"ScoreOrder",
+	"SignedPrecision",
 	"StableRank",
 	"History",
 	"Separable",
