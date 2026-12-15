@@ -270,10 +270,26 @@ An unregistered function or an unsupported expression fails verification.
 | Cost per outcome | Positive weighted outcomes and a common exact scale |
 
 The parser, compiler, expression translator, solver, runtime bigint operations,
-decimal normalization, control flow and external provider data remain trusted.
+native decimal parsing, general control flow and external provider data remain trusted.
 The engine adapter and native decimal serialization are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
+
+### Decimal representation
+
+The emitted decimal matcher checks the normalization loop, arithmetic
+wrappers and rounding call sites. Normalization.smt2 checks the extracted
+base, modulus, divisor, scale decrement and arithmetic exponents. A nonzero
+coefficient is divided only on an exact multiple, where truncating and
+Euclidean division agree even for negative values. Each iteration decreases
+the nonnegative scale and preserves the rational value. A zero coefficient
+returns immediately at scale zero. At exit a nonzero coefficient has no
+removable trailing zero. Power multiplication uses the identity at exponent
+zero and the successor equation. Alignment therefore pads the shorter
+scale to the longer one. Decimal.smt2 covers the rational operations and
+Rounding.smt2 covers the signed quotient adjustment. These arguments assume
+exact host integer operations, representable scale indexes and standard
+string and bigint conversion.
 
 ### Tracking coverage
 
@@ -337,6 +353,26 @@ and entry log. The comparison API also uses the interpreter's adjustment
 operation. The compiler, translation checker, native map and array semantics,
 decimal representation and resolution of a manifest to instructions remain
 assumptions of the equivalence theorem. No external terms are inferred.
+
+### Wallet and tariff induction
+
+The wallet checker binds the comparison, rates and funding traversals to
+the emitted modules. It translates their decimal expressions and checks
+the tariff prefix difference and wallet recurrence over arbitrary exact
+values. For each asset, rewarding a wallet changes its outstanding need
+to the positive part of its former need minus the reward. Equal deficit
+vectors thus remain equal after any common suffix of rewards. The proof
+uses a fixed asset order and canonical nonnegative decimal serialization
+without commas for the deficit key.
+
+Stage selection depends on purchase history within the bundle. Once a
+bundle is complete, later bundles are independent of the chosen prefix.
+Nonnegative future payments cannot improve an already funded wallet.
+An equal or cheaper witness stays equal or cheaper under a common suffix
+and under each monotone adjustment. The optimum is for the supplied
+bundle order and schedules on successful completion. Hitting the work
+limit yields incomplete. Timing, offer availability and actual provider
+terms must be supplied by the caller.
 
 ### Allocation and posting obligations
 
