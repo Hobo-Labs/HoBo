@@ -46,16 +46,21 @@ instructions. Show `recovery` for the next check. Before a manual edit,
 re-read the current review and stop if the approval digest differs, the TXT
 challenge has expired or the authoritative records have changed. Refresh the
 review after propagation.
-The approved path calls `apply(intent, digest)`. The authority must verify
-the owner decision, conditionally replace only the owned record at the
-reviewed revision, and compare the DNS and route revisions again when
-committing the traffic switch. Store the original rollback record with the
-approval. A null prior record means remove only the newly created record.
+The approved path calls `apply(intent, digest)`. Its `authorize` callback
+checks the stored owner decision for that exact digest. This read must be
+repeatable, without prompting or consuming the approval. Only a boolean
+`true` grants access. The controller rechecks approval and challenge expiry
+immediately before a record write and again after independent readback
+before switching traffic. A changed receipt, failed readback or withdrawn
+approval after a write leaves the route on fallback with the original
+rollback details. The provider must still verify ownership, approval and
+revision atomically with each mutation. Store the original rollback record
+with the approval. A null prior record means remove only the newly created record.
 Keep the old route until HTTPS verifies. No automatic deletion runs here.
 
-Run `node model/check-domain.mts` for three successful witnesses and three
-unsatisfiable negations covering publication prerequisites, safe manual
-proposals and pairwise precedence. Twenty changes to the model must each
+Run `node model/check-domain.mts` for three successful witnesses and four
+unsatisfiable negations covering exact grants, publication prerequisites,
+safe manual proposals and pairwise precedence. Twenty-nine changes to the model must each
 produce a counterexample. The model assumes authentic observations,
 exclusive ownership states and atomic provider operations. The route tests
 compare 360 manual review combinations against an independent predicate.
