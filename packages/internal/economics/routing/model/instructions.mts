@@ -24,15 +24,25 @@ const file = ts.createSourceFile(
 	ts.ScriptKind.JS,
 );
 const operators = new Map([
+	["&&", "and"],
+	["||", "or"],
+	[">=", ">="],
+	["<", "<"],
 	["+", "+"],
 	["*", "*"],
 	[">", ">"],
 	["<=", "<="],
 	["===", "="],
 ]);
+const parameters =
+	"voters population epoch oldEpoch lag rpo now until oldFailed fenced restored".split(
+		" ",
+	);
 function emit(node: ts.Expression): string {
-	if (ts.isIdentifier(node) && ["a", "b"].includes(node.text)) return node.text;
-	if (ts.isBigIntLiteral(node) && /^[01]n$/.test(node.getText()))
+	if (ts.isParenthesizedExpression(node)) return emit(node.expression);
+	if (ts.isIdentifier(node) && ["a", "b", ...parameters].includes(node.text))
+		return node.text;
+	if (ts.isBigIntLiteral(node) && /^[012]n$/.test(node.getText()))
 		return node.getText()[0] ?? "";
 	if (ts.isConditionalExpression(node))
 		return `(ite ${emit(node.condition)} ${emit(node.whenTrue)} ${emit(node.whenFalse)})`;
@@ -87,3 +97,38 @@ for (const term of [
 console.log(
 	"Compiled integer instructions and recovery transition obligations passed",
 );
+
+const recovery = ts.createSourceFile(
+	"recovery.js",
+	readFileSync(new URL("../dist/recovery.js", import.meta.url), "utf8"),
+	ts.ScriptTarget.ES2022,
+	true,
+	ts.ScriptKind.JS,
+);
+strictEqual(recovery.statements.length, 1);
+const guard = recovery.statements[0];
+ok(
+	guard &&
+		ts.isFunctionDeclaration(guard) &&
+		guard.name?.text === "mayPromote" &&
+		guard.body &&
+		guard.body.statements.length === 1 &&
+		!guard.asteriskToken &&
+		guard.modifiers?.every((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+);
+strictEqual(
+	guard.parameters.map((x) => x.getText()).join(" "),
+	parameters.join(" "),
+);
+const ret = guard.body.statements[0];
+ok(ret && ts.isReturnStatement(ret) && ret.expression);
+const definition = emit(ret.expression);
+const declarations = proof.slice(0, proof.indexOf("(check-sat)"));
+const difference = (term: string) =>
+	run(`${declarations}
+ (assert (distinct promote ${term}))
+ (check-sat)`);
+strictEqual(difference(definition), "unsat");
+strictEqual(difference("false"), "sat");
+strictEqual(difference("true"), "sat");
+console.log("Compiled promotion predicate matches the recovery transition");

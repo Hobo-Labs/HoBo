@@ -69,7 +69,7 @@ function verify(input: Network, report = route(input)) {
 					hops.reduce((v, r) => v + BigInt(r.recoveryMs), 0n);
 				const incumbent = d.paths.find((x) => x.id === d.incumbent);
 				const held =
-					!k &&
+					(!k || d.writer) &&
 					incumbent &&
 					(d.lockedUntil ?? 0) > n.now &&
 					n.resources
