@@ -21,6 +21,7 @@ const packing = await compilePacking();
 writeFileSync("dist/examples/gateway.mjs", await compile("browser"));
 for (const [file, entry] of [
 	["examples", "scripts/examples-live.mts"],
+	["route", "scripts/examples-route.mts"],
 	["cloud", "src/lib/examples/live/cloud/worker.ts"],
 ]) {
 	const result = await build({
@@ -82,7 +83,10 @@ On Windows open Start.cmd. On macOS open Start.command. On Linux run node script
 Open http://127.0.0.1:4321/HoBo/examples/ in your browser. Keep this window open.
 Only select services you trust. Review the provider's terms and prices before continuing.
 Copy any claim links and relay keys before stopping the server with Ctrl+C.
-Credentials for a new GitHub App live only in memory. Delete the App in GitHub when done.
+Open GitHub & keys to connect one test repository. Anonymous launches need no account.
+Unlock a private Infisical folder to save or restore an App and reuse keys. Otherwise this session is temporary.
+Disconnect locks the store. Remove the App on GitHub and revoke saved keys at their providers to end access.
+For GitHub Actions job identity, see https://github.com/Hobo-Labs/HoBo/blob/main/apps/site/README.md#protected-github-actions-jobs
 `);
 files["HoBo/LICENSE"] = readFileSync("../../LICENSE");
 writeFileSync("dist/examples/" + name, zipSync(files, { level: 6 }));

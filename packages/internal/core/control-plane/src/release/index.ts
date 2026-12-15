@@ -4,3 +4,15 @@ export {
 	changedComposeResources,
 	planCompose,
 } from "./compose.js";
+export {
+	openPrivateDatabase,
+	privateDatabaseBindings,
+} from "./private-database.js";
+export {
+	type PrivateReleaseDriver,
+	previewReleaseCleanup,
+	type ReleaseController,
+	readReleaseProgress,
+	reconcileRelease,
+} from "./reconcile.js";
+export { openReleaseStation } from "./station.js";

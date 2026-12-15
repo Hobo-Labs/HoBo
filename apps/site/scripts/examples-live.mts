@@ -89,7 +89,14 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 		req.setEncoding("utf8");
 		for await (const chunk of req) {
 			body += chunk;
-			if (body.length > (url.pathname === "/api/live/deploy" ? 270000 : 8192))
+			if (
+				body.length >
+				(url.pathname === "/api/live/deploy"
+					? 270000
+					: url.pathname === "/api/live/connection/unlock"
+						? 18000
+						: 8192)
+			)
 				return stop(res, 413);
 		}
 	}

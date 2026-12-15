@@ -1,11 +1,12 @@
 ------------------------- MODULE ResourceOperation --------------------------
 EXTENDS Naturals, FiniteSets
-CONSTANT CompareSequence, VerifyExecutor
+CONSTANT CompareSequence, VerifyExecutor, StrictVerdict
 Clients == {"cli", "mcp", "viewer"}
-VARIABLES grant, op, fresh, version, readAt, claims, approvedWhileAuthorized, authorizedAtClaim
-vars == <<grant, op, fresh, version, readAt, claims, approvedWhileAuthorized, authorizedAtClaim>>
+VARIABLES verdict, grant, op, fresh, version, readAt, claims, approvedWhileAuthorized, authorizedAtClaim
+vars == <<verdict, grant, op, fresh, version, readAt, claims, approvedWhileAuthorized, authorizedAtClaim>>
 
 Init ==
+  /\ verdict = "pending"
   /\ grant = "invited"
   /\ op = "open"
   /\ fresh = TRUE
@@ -21,7 +22,7 @@ GrantChange ==
                 [] grant = "accepted" -> "revoked"
                 [] grant = "revoked" -> "reissued"
   /\ version' = version + 1
-  /\ UNCHANGED <<op, fresh, readAt, claims, approvedWhileAuthorized, authorizedAtClaim>>
+  /\ UNCHANGED <<verdict, op, fresh, readAt, claims, approvedWhileAuthorized, authorizedAtClaim>>
 
 OwnerDecision ==
   /\ op \in {"open", "approved"}
@@ -32,19 +33,19 @@ OwnerDecision ==
       (approvedWhileAuthorized /\ (op = "approved" \/ (grant = "accepted" /\ fresh)))
   /\ op' = IF op = "open" THEN "approved" ELSE "cancelled"
   /\ version' = version + 1
-  /\ UNCHANGED <<grant, fresh, readAt, claims, authorizedAtClaim>>
+  /\ UNCHANGED <<verdict, grant, fresh, readAt, claims, authorizedAtClaim>>
 
 Invalidate ==
   /\ fresh
   /\ fresh' = FALSE
-  /\ UNCHANGED <<grant, op, version, readAt, claims, approvedWhileAuthorized, authorizedAtClaim>>
+  /\ UNCHANGED <<verdict, grant, op, version, readAt, claims, approvedWhileAuthorized, authorizedAtClaim>>
 
 Read(c) ==
   /\ op = "approved"
   /\ grant = "accepted"
   /\ readAt[c] = 0
   /\ readAt' = [readAt EXCEPT ![c] = version]
-  /\ UNCHANGED <<grant, op, fresh, version, claims, approvedWhileAuthorized, authorizedAtClaim>>
+  /\ UNCHANGED <<verdict, grant, op, fresh, version, claims, approvedWhileAuthorized, authorizedAtClaim>>
 
 Claim(c) ==
   /\ c # "viewer"
@@ -56,11 +57,13 @@ Claim(c) ==
   /\ authorizedAtClaim' = (authorizedAtClaim /\ grant = "accepted" /\ op = "approved" /\ fresh)
   /\ op' = "started"
   /\ version' = version + 1
-  /\ UNCHANGED <<grant, fresh, readAt, approvedWhileAuthorized>>
+  /\ UNCHANGED <<verdict, grant, fresh, readAt, approvedWhileAuthorized>>
 
 Check ==
   /\ op = "started"
-  /\ op' \in {"failed", "recovered"}
+  /\ verdict' \in {"yes", "no", "malformed"}
+  /\ op' = IF verdict' = "yes" \/ (~StrictVerdict /\ verdict' = "malformed")
+             THEN "recovered" ELSE "failed"
   /\ version' = version + 1
   /\ UNCHANGED <<grant, readAt, fresh, claims, approvedWhileAuthorized, authorizedAtClaim>>
 
@@ -72,5 +75,9 @@ NoDelegation == "viewer" \notin claims
 CurrentApproval == authorizedAtClaim
 LiveExecutor == approvedWhileAuthorized
 ConsistentOutcome == (claims # {}) <=> (op \in {"started", "failed", "recovered"})
+ExactOutcome ==
+  /\ ((op = "recovered") <=> (verdict = "yes"))
+  /\ ((op = "failed") <=> (verdict \in {"no", "malformed"}))
+NoMalformed == verdict # "malformed"
 NoRecovery == op # "recovered"
 =============================================================================
