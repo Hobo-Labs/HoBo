@@ -1091,3 +1091,5 @@ JournalRules.smt2 translates the compiled signal invariant and six transition ru
 The journal proof now matches the complete compiled RoutingSignal module and verifies FleetId and EpochNumber at their definitions. It reads decision, evolution, key and rule bodies directly from the registered aggregate. Eight mutation controls exercise schema drift, missing events, model and API registration and import redirection.
 
 JournalAccess.smt2 verifies the compiled short circuit decisions for accepted and refused reserve, hold and settle commands. Type and scope checks separate phase tags, command tags, evidence and numbers before translation. Mutation controls cover unavailable reads, illegal comparisons, unsafe arithmetic and missing command bindings.
+
+The station verifier walks the compiled handlers and derives 65 reachability obligations from command and phase schemas. It checks nullable timestamps, optional incumbent evidence, exact deadline arithmetic, decoder inputs and local window bindings. Five path mutations and two missing local bindings exercise the checks.
