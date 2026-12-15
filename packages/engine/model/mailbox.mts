@@ -565,3 +565,32 @@ for (const [from, to] of [
 console.log(
 	"At most one actor dispatch per scoped revision across retries, lost acknowledgements and settlement races",
 );
+const timeCheck = holes.get("$valid");
+ok(timeCheck);
+const resumedClock = emit(timeCheck);
+const delayed =
+	dispatchContext.replaceAll(/\bprior\b/g, "solverPrior") +
+	read("JournalPort.smt2") +
+	read("JournalDispatch.smt2").split("(check-sat)")[0] +
+	read("JournalDelay.smt2").replace(
+		"@clock",
+		resumedClock.replaceAll(/\buntil\b/g, "savedUntil"),
+	);
+strictEqual(check(delayed), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(and wrote acknowledgeFirst)", "acknowledgeFirst"],
+	["(and waiting release)", "release"],
+	["(and resume (delayedValid validNow savedFirst now))", "resume"],
+	["(ite schedule evidence savedEvidence)", "savedEvidence"],
+	["(ite schedule until savedUntil)", "savedUntil"],
+	["(and waiting (not resume))", "waiting"],
+	["(+ calls (count invoke))", "(+ calls (* 2 (count invoke)))"],
+	["(>= (rev s) tracked)", "true"],
+	["(and (not staleInput) (= answer successCode))", "(= answer successCode)"],
+	["(= answer successCode)", "found"],
+] as const)
+	strictEqual(check(delayed.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"A delayed dispatch consumes one acknowledged reservation across arbitrary intervening journal writes",
+);
