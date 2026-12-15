@@ -457,3 +457,60 @@ HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qw
 
 With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
 well, the same run also makes a pass against that GitHub repository.
+
+### Scheduled evidence
+
+An embedded relay or daemon can pass an optional `evidence` scheduler
+from `@hobo/ci-agent/relay`. No role starts from a repository setting,
+including an existing `apply` grant. Start with an installation scoped to
+metadata and pull requests (read only). Use a separate transport from any
+publisher. The existing GitHub App transport fixes the origin and refuses
+redirects. The evidence reader allows only pull list, detail and files GETs
+for the connected repository, up to 2 MiB per response.
+
+```ts
+const evidence = createEvidenceScheduler({
+  read: githubEvidenceRead(readOnlyApp),
+  queueEnabled: () => false,
+  schedules: {
+    review: {
+      intervalMs: 60000,
+      enabled: connection => grants.canReview(connection),
+      run: async ({ review }, signal) => {
+        signal.throwIfAborted()
+        preview({ number: review.number, files: review.files.length })
+      },
+    },
+  },
+})
+```
+
+Use the same convention for `stewardship`, `analytics` and `issues`.
+Each grant is checked before dispatch. The scheduler grants no write
+authority. Keep publication behind separate approval, revision checks
+and durable reconciliation. A failed role cools down for its interval.
+The relay tick bounds the schedule resolution. Each pass scans five open
+pulls per due page with independent, in-memory role cursors. Restarting
+rescans from page one. Only stewardship receives incomplete or closed
+observations. Draft and cross-repository pulls skip file reads. This path
+does no checkout, workflow validation, workflow edits or model calls.
+Changed revisions discard the capture. Missing patches, sensitive-looking
+added lines and budget overruns withhold the review text. Apply any further
+repository-specific data policy before sending content to a provider.
+
+Hosts with a separate authenticated event endpoint can supply `events`
+with the App's actor ID and a signature verifier over the original body.
+Call `receive(event, body, signature)` on the scheduler to prioritize a pull
+or request a rescan on the next tick. The verifier must authenticate the raw
+bytes with a trusted webhook secret. Delivery bodies never supply diff
+content or authorization. The scheduler coalesces notifications and ignores
+the App's own events. Without that endpoint the existing workflow ingress
+is unchanged and only periodic scans run. Missed closure notifications need
+a separate reconciliation source because the scan lists open pulls.
+
+For an emergency pause return false from all grant callbacks, including
+`queueEnabled` to also pause the existing queue. Stop the host to cancel
+active evidence work. To downgrade, remove the scheduler port and restore
+the original queue policy. Omitting `queueEnabled` enables legacy queue
+behavior. Run the queue-agent evidence and relay tests for transport,
+capture, scheduling and shutdown fixtures.
