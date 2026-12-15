@@ -13,8 +13,9 @@ import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonString } from "@hobo-labs/core/json-value";
 import {
 	type CapabilityScope,
+	listedTools,
 	MCP_TOOL_SURFACE,
-	matchesDispatchScope,
+	registeredTool,
 	type ToolDescriptor,
 } from "./tool-surface.js";
 
@@ -102,32 +103,29 @@ export function authorizedToolNames(
 	auth: AuthContext,
 	surface: readonly ToolDescriptor[] = MCP_TOOL_SURFACE,
 ): readonly string[] {
-	return surface
-		.filter(
-			(tool) =>
-				matchesDispatchScope(tool) &&
-				scopeAuthorizesCapability(auth.scope, tool.capability),
-		)
+	return listedTools(surface)
+		.filter((tool) => scopeAuthorizesCapability(auth.scope, tool.capability))
 		.map((tool) => tool.name);
 }
 
-export function decideToolCall(input: {
+export function authorizeBinding(input: {
 	auth: AuthContext;
 	tool: ToolDescriptor;
 	correlationId: string;
 	seq: number;
 	now?: string;
-}): ToolDecision {
+}) {
 	const { auth, tool } = input;
-	const matches = matchesDispatchScope(tool);
+	const binding = registeredTool(tool);
 	const allowed =
-		matches && scopeAuthorizesCapability(auth.scope, tool.capability);
+		binding !== undefined &&
+		scopeAuthorizesCapability(auth.scope, binding.capability);
 	const effect: ToolDecisionEffect = allowed ? "allow" : "deny";
-	const reason = !matches
+	const reason = !binding
 		? "tool name, dispatch verb and capability do not match"
 		: allowed
-			? `svid scope authorizes ${tool.capability.resource}`
-			: `svid scope does not grant ${tool.capability.verb} on ${tool.capability.resource}`;
+			? `svid scope authorizes ${binding.capability.resource}`
+			: `svid scope does not grant ${binding.capability.verb} on ${binding.capability.resource}`;
 	const time = input.now ?? new Date().toISOString();
 	const event: AuthDecisionEvent = {
 		id: `evt-mcp-decided-${tool.name}-${input.seq}`,
@@ -141,7 +139,7 @@ export function decideToolCall(input: {
 		retention: CREDENTIAL_AUDIT_RETENTION,
 		data: { tool: tool.name, subject: auth.subject, effect, reason },
 	};
-	return {
+	const decision: ToolDecision = {
 		effect,
 		tool: tool.name,
 		subject: auth.subject,
@@ -149,6 +147,12 @@ export function decideToolCall(input: {
 		reason,
 		event,
 	};
+	return { decision, binding };
+}
+export function decideToolCall(
+	input: Parameters<typeof authorizeBinding>[0],
+): ToolDecision {
+	return authorizeBinding(input).decision;
 }
 
 // domain-view: the recorded, powerless observation of a tool output; its wire
