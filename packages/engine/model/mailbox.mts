@@ -550,3 +550,18 @@ for (const [from, to] of [
 	["(and actorWon acknowledgeLast)", "(and released acknowledgeLast)"],
 ] as const)
 	strictEqual(check(race.replace(from, to)).split("\n")[1], "sat", from);
+const once = issueStep + read("JournalOnce.smt2");
+strictEqual(check(once), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(= r (rev s))", "true"],
+	["(and wrote acknowledgeFirst)", "acknowledgeFirst"],
+	["(and wrote reserve)", "false"],
+	["(counted dispatch)", "(* 2 (counted dispatch))"],
+	["(>= (rev s) tracked)", "true"],
+	["(ite (ite observe issue ok) e 0)", "0"],
+] as const)
+	strictEqual(check(once.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"At most one actor dispatch per scoped revision across retries, lost acknowledgements and settlement races",
+);
