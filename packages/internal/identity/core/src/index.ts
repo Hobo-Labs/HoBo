@@ -61,6 +61,13 @@ export {
 	validateConnectionEvent,
 } from "./connection-events.js";
 export {
+	createDeviceApprovalCoordinator,
+	type DeviceApprovalProvider,
+	type DeviceApprovalRequest,
+	type DeviceChallenge,
+	type DeviceOutcome,
+} from "./device-approval.js";
+export {
 	type AdapterClaims,
 	agentRebindHint,
 	type DualAudienceGrant,
@@ -363,6 +370,13 @@ export {
 	type SecretsCreateOnlyResult,
 	type SecretsPort,
 } from "./secrets-port.js";
+export {
+	authorizeSession,
+	type SessionAuthority,
+	type SessionBinding,
+	type SessionGrant,
+	type SessionRequest,
+} from "./session-authorization.js";
 export {
 	createMemoryFencePort,
 	createMemoryTenantTransferPort,
