@@ -13,6 +13,15 @@ async function main(argv: readonly string[]): Promise<number> {
 		return exitCode;
 	}
 	const request = parsed?.request;
+	if (request?.verb === "inspect" && request.args[0] === "source") {
+		const { runSourceInspection } = await import(
+			"@hobo/commands/inspect-source"
+		);
+		const { stdout, stderr, exitCode } = await runSourceInspection(args);
+		if (stdout) process.stdout.write(stdout);
+		if (stderr) process.stderr.write(stderr);
+		return exitCode;
+	}
 	if (request?.verb === "ci" && request.help && request.args.length === 0) {
 		const { CI_HELP } = await import("../ci-help.js");
 		process.stdout.write(CI_HELP);

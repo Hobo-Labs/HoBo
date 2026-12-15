@@ -12,7 +12,24 @@ const specification = `(set-logic QF_LIA)
 (declare-const retained Int)
 (declare-const capacity Int)
 (declare-const verified Bool)
-(declare-const allowed Bool)
+(declare-const beforeGrant Int)
+(declare-const afterGrant Int)
+(define-fun allowed () Bool (and (= beforeGrant 1) (= afterGrant 1)))
+(declare-const duplicate Bool)
+(declare-const folded Int)
+(declare-const checkpoint Int)
+(define-fun foldNext () Int (ite duplicate folded (+ folded checkpoint)))
+(define-fun canFold () Bool (<= foldNext 100000))
+(declare-const checks Int)
+(declare-const services Int)
+(declare-const digests Int)
+(declare-const incoming Int)
+(declare-const audit Int)
+(declare-const added Int)
+(define-fun canTrack () Bool (and (<= services (- 100000 checks)) (<= incoming (- 100000 digests))))
+(assert (and (>= folded 0) (<= folded 100000) (> checkpoint 0) (<= checkpoint 100000)
+ (>= audit 0) (<= audit checks) (<= checks 100000) (>= added 0) (<= added services)
+ (>= digests 0) (<= digests 100000) (>= incoming 0)))
 (declare-const sameProject Bool)
 (declare-const sameRevision Bool)
 (declare-const deployed Bool)
@@ -24,7 +41,7 @@ const specification = `(set-logic QF_LIA)
 (define-fun newHead () Int (ite accept ordinal head))
 (assert (and (>= retained 0) (<= retained capacity) (> capacity 0)))
 (push)
-(assert (and usable accept))
+(assert (and usable accept canFold canTrack (> services 0) (> incoming 0) (> added 0)))
 (check-sat)
 (pop)
 (push)
@@ -39,8 +56,29 @@ const specification = `(set-logic QF_LIA)
 (assert (and (> ordinal cursor) (not (= ordinal (+ cursor 1))) (not (> ordinal (+ cursor 1)))))
 (check-sat)
 (pop)
+(push)
+(assert (and visible (or (distinct beforeGrant 1) (distinct afterGrant 1))))
+(check-sat)
+(pop)
+(push)
+(assert (or (and duplicate (or (not canFold) (distinct foldNext folded)))
+ (and canFold (or (> foldNext 100000) (< foldNext folded)
+ (and (not duplicate) (distinct foldNext (+ folded checkpoint)))))))
+(check-sat)
+(pop)
+(push)
+(assert (and canTrack (or (> (+ checks services) 100000)
+ (> (+ digests incoming) 100000) (> (+ audit added) (+ checks services)))))
+(check-sat)
+(pop)
 `;
 const faults = [
+	["(= beforeGrant 1)", "(> beforeGrant 0)"],
+	["(= afterGrant 1)", "(> afterGrant 0)"],
+	["(ite duplicate folded (+ folded checkpoint))", "(+ folded checkpoint)"],
+	["(<= foldNext 100000)", "true"],
+	["(<= services (- 100000 checks))", "true"],
+	["(<= incoming (- 100000 digests))", "true"],
 	["(and allowed sameProject", "(and true sameProject"],
 	["(and allowed sameProject", "(and allowed true"],
 	[
@@ -60,7 +98,7 @@ function verdicts(program: string) {
 	});
 	const [witness, ...proofs] = result.trim().split(/\s+/u);
 	assert.equal(witness, "sat");
-	assert.equal(proofs.length, 3);
+	assert.equal(proofs.length, 6);
 	assert.ok(proofs.every((p) => p === "sat" || p === "unsat"));
 	return proofs;
 }
@@ -71,7 +109,7 @@ for (const [guard, replacement] of faults) {
 	assert.ok(verdicts(mutant).includes("sat"), guard);
 }
 console.log(
-	"Reachable witness, 3 obligations and",
+	"Reachable witness, 6 obligations and",
 	faults.length,
 	"faults checked",
 );

@@ -73,6 +73,87 @@ describe("private release journal", () => {
 			expect([...lane.created]).toEqual(["store_files"]);
 		}
 	});
+	it("fences replays across a lost publication and every subsequent stop interruption", async () => {
+		const complete = station();
+		await complete.apply();
+		const lostPublication = complete.steps() - 1;
+		const interrupted = async () => {
+			const app = station();
+			app.at(lostPublication);
+			await expect(app.apply()).rejects.toThrow("interrupted");
+			const active = app.active();
+			if (!active) throw new Error("no live release");
+			return { app, stop: () => app.apply("one", active, "stop") };
+		};
+		const baseline = await interrupted();
+		await baseline.stop();
+		for (let at = lostPublication + 1; at <= baseline.app.steps(); at++) {
+			const { app, stop } = await interrupted();
+			app.at(at);
+			await expect(stop()).rejects.toThrow("interrupted");
+			const active = app.active();
+			if (active) {
+				const progress = await readReleaseProgress(
+					app.controller,
+					JSON.stringify(app.source),
+					composeAuthority,
+					"one",
+				);
+				expect(
+					progress.resources.filter((r) => r.state === "removing"),
+				).toHaveLength(1);
+			}
+			await expect(app.apply()).rejects.toThrow("fresh generation");
+			expect(app.active()).toBe(active);
+			await expect(stop()).resolves.toBe("removed");
+			await expect(stop()).resolves.toBe("removed");
+			expect(app.active()).toBeNull();
+			expect([...app.created]).toEqual(["store_files"]);
+			expect(app.history).toEqual(baseline.app.history);
+			expect(app.released).toEqual(baseline.app.released);
+		}
+	});
+	it("fences a healthy retry when abort loses the first removal acknowledgement", async () => {
+		const app = station();
+		app.unhealthy("web");
+		await expect(app.apply()).rejects.toThrow("private probe");
+		const discard = app.controller.driver.removeOwned;
+		app.controller.driver.removeOwned = async (...args) => {
+			await discard(...args);
+			throw new Error("lost cleanup acknowledgement");
+		};
+		await expect(app.apply("one", null, "abort")).rejects.toThrow(
+			"lost cleanup",
+		);
+		app.controller.driver.removeOwned = discard;
+		app.unhealthy("");
+		await expect(app.apply()).rejects.toThrow("fresh generation");
+		await expect(app.apply("one", null, "abort")).resolves.toBe("removed");
+		expect([...app.created]).toEqual(["store_files"]);
+	});
+	it("accepts earlier cleanup histories and checks intent ownership before resuming", async () => {
+		const app = station();
+		await app.apply();
+		const active = app.active();
+		if (!active) throw new Error("no active generation");
+		await app.apply("one", active, "stop");
+		const history = app.history.get(active);
+		if (!history) throw new Error("no recorded history");
+		const legacy = history
+			.filter((e) => e.type !== "resource.Destroying")
+			.map((e, index) => ({ ...e, seq: index + 1 }));
+		app.history.set(active, legacy);
+		await expect(app.apply("one", active, "stop")).resolves.toBe("removed");
+		const intent = history.findIndex((e) => e.type === "resource.Destroying");
+		const event = history[intent];
+		app.history.set(active, [
+			...history.slice(0, intent),
+			{ ...event, data: { ...event.data, operationGeneration: "different" } },
+		]);
+		await expect(app.apply("one", active, "stop")).rejects.toThrow(
+			"cleanup intent",
+		);
+	});
 	it("rejects stale and revoked approvals and overlapping writers", async () => {
 		const app = station();
 		const digest = planCompose(
