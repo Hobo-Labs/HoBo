@@ -157,6 +157,7 @@ const file = ts.createSourceFile(
 	true,
 	ts.ScriptKind.JS,
 );
+export const kernelTerms = new Map<string, string>();
 const remaining = new Set(Object.keys(laws));
 for (const fn of file.statements) {
 	if (
@@ -182,6 +183,7 @@ for (const fn of file.statements) {
 	const parameters = args.split(" ");
 	const guards: string[] = [];
 	const body = expression(statement.expression, parameters, guards);
+	kernelTerms.set(name, body);
 	const integer = name === "payable" || name === "midpoint";
 	if (!integer) strictEqual(guards.length, 0);
 	const obligation = (term: string) => `(push)
