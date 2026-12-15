@@ -1,3 +1,18 @@
+export {
+	type ProviderRevisionRecord,
+	ProviderRevisionRecordSchema,
+	type ReleaseBindingRecord,
+	ReleaseBindingRecordSchema,
+	type ReleaseMemberRecord,
+	ReleaseMemberRecordSchema,
+	type ReleaseRecord,
+	type ReleaseRecordedRecord,
+	ReleaseRecordedRecordSchema,
+	ReleaseRecordSchema,
+	type ReleaseWithdrawnRecord,
+	ReleaseWithdrawnRecordSchema,
+} from "../_generated/cd_pb.js";
+export type { ParsedReleaseId as ReleaseId } from "../_generated/cue/release/parse.js";
 export { ALIAS_ADJECTIVES, ALIAS_NOUNS, freightAlias } from "./alias.js";
 export {
 	createFreightLedger,
@@ -13,6 +28,7 @@ export {
 	writeFreightManifest,
 } from "./manifest.js";
 export { FREIGHT_REASON, type FreightReasonCode } from "./reasons.js";
+export { parseRelease, releaseId } from "./release.js";
 export {
 	type CampDeployments,
 	LEGAL_HOLD_LABEL,

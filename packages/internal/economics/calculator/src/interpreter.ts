@@ -8,6 +8,7 @@ import {
 	divideDecimal,
 	maxDecimal,
 	minDecimal,
+	multiplyDecimal,
 	negateDecimal,
 	subtractDecimal,
 } from "./decimal.js";
@@ -111,4 +112,40 @@ export function adjust(
 	const net = subtractDecimal(quotient, deduction);
 	const floored = hasFloor ? maxDecimal(net, low) : net;
 	return hasCap ? minDecimal(floored, high) : floored;
+}
+
+export function lower(
+	requested: Posting["kind"],
+	rebate: boolean,
+	quantity: Decimal,
+	lifetime: boolean,
+	currency: boolean,
+	foreign: boolean,
+	exchange: boolean,
+	fx: Decimal,
+) {
+	const reverse = requested === "charge" && rebate;
+	const kind = reverse ? "refund" : requested;
+	const size = reverse ? negateDecimal(quantity) : quantity;
+	const cash = kind === "charge" || kind === "refund";
+	const amount = cash ? multiplyDecimal(size, fx) : size;
+	const payable = kind === "set" || compareDecimal(size, DECIMAL_ZERO) >= 0;
+	const policy =
+		(kind === "credit" || lifetime === false) &&
+		(cash || (currency === false && exchange === false));
+	return {
+		valid:
+			payable &&
+			policy &&
+			foreign === exchange &&
+			compareDecimal(fx, DECIMAL_ZERO) > 0,
+		action: kind,
+		magnitude: size,
+		units: amount,
+		converted: cash
+			? kind === "charge"
+				? amount
+				: negateDecimal(amount)
+			: DECIMAL_ZERO,
+	};
 }
