@@ -82,6 +82,8 @@ ShortcutAdmission.smt2 compares the emitted independence predicate with the repl
 
 ShortcutChoice.smt2 checks the compiled price comparison and replay decision over arbitrary rule prefixes. An unavailable rule cannot win, a cheaper feasible rule replaces the incumbent and ties retain the earliest index. The solver includes negative costs and a failed charge before any feasible option.
 
+OptionalChoice.smt2 checks skip at digit zero and every eligible rule position through the maximum JavaScript array length. The previous implementation prepended a sentinel and could exceed that length. Search now subtracts a logical offset and replay independently maps the digit to a rule without growing the list.
+
 ## Commercial references
 
 | Published terms | Representation |

@@ -157,7 +157,7 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 						continue;
 					}
 					const key = `${frame.prefix}:${groupIndex}`;
-					const options: number[] = group.mode === "optional" ? [-1] : [];
+					const options: number[] = [];
 					for (const [i, rule] of group.rules.entries())
 						if (book.eligible(rule)) options.push(i);
 					if (shortcut[id]) {
@@ -180,8 +180,15 @@ export function replayVisits(r: CommercialRequest, error?: Error) {
 					}
 					let index = decisions.get(key);
 					if (index === undefined) {
-						if (!options.length) return;
-						index = options[select(options.length)];
+						const optional = group.mode === "optional";
+						const width = optional ? options.length + 1 : options.length;
+						if (!width) return;
+						const digit = select(width);
+						index = optional
+							? digit === 0
+								? -1
+								: options[digit - 1]
+							: options[digit];
 						ok(index !== undefined);
 						decisions.set(key, index);
 					}

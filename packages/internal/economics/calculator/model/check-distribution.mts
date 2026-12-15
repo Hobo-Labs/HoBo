@@ -343,12 +343,12 @@ function simulate(request, plan, paths, choose) {
                         }
                         return best;
                     }
-                    if (optional)
-                        available.unshift(-1);
-                    if (!available.length)
-                        return -2;
-                    const selected = available[choose(available.length)] ?? -2;
-                    decisions.set(key, selected);
+                    const offset = optional ? 1 : 0;
+ const width = available.length + offset;
+ if (!width) return -2;
+ const position = choose(width) - offset;
+ const selected = position < 0 ? -1 : (available[position] ?? -2);
+ decisions.set(key, selected);
                     return selected;
                 };
                 const ok = execute(book, group, pick, (width) => {
@@ -1758,4 +1758,65 @@ for (const [from, to] of [
 	strictEqual(check(pickProof.replace(from, to)).split("\n")[1], "sat", from);
 console.log(
 	"Independent selection preserves the first feasible signed minimum at every executable and replay prefix",
+);
+
+const optionLoops: ts.ForOfStatement[] = [];
+function collectGroups(node: ts.Node) {
+	if (
+		ts.isForOfStatement(node) &&
+		node.expression.getText() === "plan.decisions.entries()"
+	)
+		optionLoops.push(node);
+	ts.forEachChild(node, collectGroups);
+}
+collectGroups(replayFile);
+strictEqual(optionLoops.length, 1);
+const groups = optionLoops[0];
+ok(groups && ts.isBlock(groups.statement));
+const groupStatements = groups.statement.statements;
+const optionalPattern = parse(`
+const options: number[]=[];
+for(const [i,rule] of group.rules.entries())
+ if(book.eligible(rule))options.push(i);
+let index=decisions.get(key);
+if(index===undefined){
+ const optional=group.mode==="optional";
+ const width=optional?options.length+1:options.length;
+ if(!width)return;
+ const digit=select(width);
+ index=optional?digit===0?-1:options[digit-1]:options[digit];
+ ok(index!==undefined);
+ decisions.set(key,index);
+}
+if(index===-1)continue;
+if(!options.includes(index))return;`);
+const firstOption = groupStatements.indexOf(choice);
+ok(firstOption >= 2);
+const optionCode = [
+	...groupStatements.slice(firstOption - 2, firstOption),
+	...groupStatements.slice(firstOption + 1, firstOption + 5),
+];
+strictEqual(optionCode.length, optionalPattern.statements.length);
+for (const [i, item] of optionalPattern.statements.entries()) {
+	const step = optionCode[i];
+	ok(step);
+	bind(item, step, new Map());
+}
+const optionalProof = read("OptionalChoice.smt2");
+strictEqual(check(optionalProof), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite optional 1 0)", "0"],
+	["(- digit offset)", "digit"],
+	["(< position 0)", "(<= position 0)"],
+	["(+ available 1)", "available"],
+	["(- digit 1)", "digit"],
+	["9007199254740991", "4294967295"],
+] as const)
+	strictEqual(
+		check(optionalProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Optional choices cover every eligible array index and the skip branch without extending the array",
 );
