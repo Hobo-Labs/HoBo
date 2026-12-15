@@ -55,6 +55,7 @@ const registered = new Set([
 	"DecisionCountdown",
 	"DecisionMembership",
 	"CommercialWinner",
+	"ScoreAdmission",
 	"VisitCertificate",
 	"PendingForest",
 	"SparsePath",
