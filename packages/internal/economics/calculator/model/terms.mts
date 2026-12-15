@@ -40,6 +40,35 @@ export function quantize(value: string, rule: Measurement | Valuation) {
 	const mode = rule.rounding ?? "ceil";
 	return `(* ${factor} (${mode === "half-up" ? "nearest" : mode} (/ ${value} ${factor})))`;
 }
+export function scaledPrice(price: string, per: string) {
+	return `(/ (* ${price} ${10n ** 512n}.0) ${per})`;
+}
+export function exactPrice(quotient: string) {
+	return `(is_int ${quotient})`;
+}
+export function tariffDomain(rate: MeterRate) {
+	const per = decimal(rate.per);
+	const first = rate.bands[0];
+	const basis = all(`(> ${per} 0)`, equal(decimal(first.from), "0"));
+	if (rate.mode === "package")
+		return all(
+			basis,
+			String(rate.bands.length === 1),
+			equal(decimal(first.flat), "0"),
+		);
+	return all(
+		basis,
+		...rate.bands.map((band, i) => {
+			const previous = rate.bands[i - 1];
+			return all(
+				previous
+					? `(< ${decimal(previous.from)} ${decimal(band.from)})`
+					: "true",
+				exactPrice(scaledPrice(decimal(band.price), per)),
+			);
+		}),
+	);
+}
 export function tariff(
 	rate: MeterRate,
 	quantity: string,

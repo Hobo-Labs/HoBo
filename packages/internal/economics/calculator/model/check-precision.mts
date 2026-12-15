@@ -8,6 +8,7 @@ import {
 	precisionPredicate,
 	removeBlock,
 } from "./precision.mts";
+import { exactPrice, scaledPrice } from "./terms.mts";
 
 const check = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
@@ -156,3 +157,22 @@ function verifyDigits(fault?: string) {
 strictEqual(verifyDigits(), "unsat");
 for (const key of captures.keys())
 	strictEqual(verifyDigits(key.slice(1)), "sat", key);
+const tariff = readFileSync(
+	new URL("./TariffWitness.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@power", `1${"0".repeat(512)}.0`)
+	.replace("@quotient", scaledPrice("price", "per"))
+	.replace("@exact", exactPrice("(+ q residual)"));
+strictEqual(check(tariff), "sat\nunsat\nsat\nunsat\nsat\nsat");
+strictEqual(
+	check(tariff.replace(scaledPrice("price", "per"), "(/ price per)")).split(
+		"\n",
+	)[1],
+	"sat",
+);
+for (const [from, to] of [
+	["(is_int (+ q residual))", "true"],
+	["(and prefix increasing exact)", "exact"],
+] as const)
+	strictEqual(check(tariff.replace(from, to)).split("\n")[3], "sat", from);

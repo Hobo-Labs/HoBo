@@ -7,6 +7,7 @@ import {
 	type ProviderOffer,
 	parseComparisonRequest,
 } from "../dist/index.js";
+import { convertUnits } from "../dist/settlement.js";
 import { exhausted } from "./funding-work.mts";
 import {
 	all,
@@ -14,11 +15,13 @@ import {
 	choose,
 	decimal,
 	equal,
+	implies,
 	plus,
 	problem,
 	recordMatches,
 	sum,
 	tariff,
+	tariffDomain,
 	windowAt,
 } from "./terms.mts";
 
@@ -55,12 +58,26 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 	const active = (w: { starts?: number; expires?: number }) =>
 		windowAt(w, r.at);
 	function adjust(start: string, steps: Adjustment[] = []) {
+		for (const step of steps) {
+			p.check(
+				"nonempty adjustment window",
+				`(< ${step.starts ?? 0} ${step.expires ?? 4294967296})`,
+				"sat",
+			);
+		}
 		return steps.filter(active).reduce((value, s) => {
 			const usage = r.usage.find((u) => u.dimension === s.dimension);
+			strictEqual(s.threshold === undefined, s.dimension === undefined);
 			const applies =
 				s.dimension === undefined
 					? "true"
 					: `(>= ${decimal(usage?.quantity ?? "")} ${decimal(s.threshold ?? "")})`;
+			if (s.maximum !== undefined)
+				p.check(
+					"active adjustment interval",
+					implies(applies, `(<= ${decimal(s.minimum)} ${decimal(s.maximum)})`),
+					"sat",
+				);
 			const reduced = `(larger ${decimal(s.minimum)} (- (* ${value} ${decimal(s.factor)}) ${decimal(s.deduction)}))`;
 			return p.term(
 				choose(
@@ -72,16 +89,35 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 		}, start);
 	}
 	const lines: string[] = [];
+	const priced: string[] = [];
+	strictEqual(
+		new Set(o.rates.map((rate) => rate.dimension)).size,
+		o.rates.length,
+	);
 	const costs = [decimal(o.fixed)],
 		usage = new Map<string, string>();
 	for (const [i, item] of r.usage.entries()) {
 		const rate = o.rates.find((x) => x.dimension === item.dimension);
 		const quantity = rate && convert(item, rate.unit);
+		const converted = rate && convertUnits(item.quantity, item.unit, rate.unit);
 		if (!rate || !quantity) {
 			strictEqual(result.status, "unpriced");
 			strictEqual(result.dimension, item.dimension);
-			return 0;
+			p.check(
+				"first unpriced dimension",
+				all(...priced, String(converted === undefined)),
+				"sat",
+			);
+			return p.prove();
 		}
+		ok(converted !== undefined);
+		priced.push(
+			all(
+				tariffDomain(rate),
+				equal(quantity, decimal(converted)),
+				`(>= ${quantity} 0)`,
+			),
+		);
 		const charge = adjust(p.term(tariff(rate, quantity)), rate.adjustments);
 		if (rate.settlement === "cash") costs.push(charge);
 		else plus(usage, rate.settlement, charge);
@@ -92,6 +128,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 			lines.push(equal(charge, decimal(line?.amount ?? "")));
 		}
 	}
+	p.check("exact price for every used tariff", all(...priced), "sat");
 	const negative = any(Array.from(usage.values(), (x) => `(< ${x} 0)`));
 	if (result.status === "credit-refund-unsupported") {
 		p.check("credit refund", negative, "sat");
