@@ -48,6 +48,12 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
+Wallet deficit keys use the fixed iteration order of the needed asset map.
+DeficitKeys.smt2 checks equality at the first component boundary and at
+arbitrary offsets in the head and suffix. Removing a nonempty component
+strictly shortens the key. Nonnegative decimals contain only digits and
+the decimal point. Using either as a separator breaks the proof.
+
 ## Commercial references
 
 | Published terms | Representation |
@@ -451,11 +457,8 @@ the tariff prefix difference and wallet recurrence over arbitrary exact
 values. For each asset, rewarding a wallet changes its outstanding need
 to the positive part of its former need minus the reward. Equal deficit
 vectors thus remain equal after any common suffix of rewards. The proof
-uses the fixed iteration order of the needed asset map. DeficitKeys.smt2
-checks equality at the first component boundary and arbitrary offsets in
-the head and suffix. Each nonempty component strictly shortens the key
-when removed. Decimal formatting restricts nonnegative components to
-digits and the decimal point. Either used as a separator breaks the proof.
+uses a fixed asset order and canonical nonnegative decimal serialization
+without commas for the deficit key.
 
 Stage selection depends on purchase history within the bundle. Once a
 bundle is complete, later bundles are independent of the chosen prefix.
