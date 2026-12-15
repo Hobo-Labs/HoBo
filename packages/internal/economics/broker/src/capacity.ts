@@ -145,7 +145,15 @@ function bytes(value: SqliteOutputValue | undefined) {
 	return value;
 }
 
-export function openLaunchCapacity(path: string, providerId: string) {
+export function openLaunchCapacity(
+	path: string,
+	providerId: string,
+	reconciled?: (
+		environment: string,
+		workload: string,
+		submissionRevision: number,
+	) => boolean,
+) {
 	if (!path || path === ":memory:" || !providerId.trim())
 		throw new Error("A durable provider capacity pool is required");
 	const db = openSqlite(path, { timeout: 5000 });
@@ -154,6 +162,7 @@ export function openLaunchCapacity(path: string, providerId: string) {
  revision INTEGER PRIMARY KEY AUTOINCREMENT,
  provider TEXT NOT NULL,environment TEXT NOT NULL,workload TEXT NOT NULL,body BLOB
  ) STRICT;
+ CREATE TABLE IF NOT EXISTS capacity_dispatches(revision INTEGER PRIMARY KEY REFERENCES capacity_events(revision)) STRICT;
  CREATE INDEX IF NOT EXISTS capacity_scope ON capacity_events(provider,environment,workload,revision);`);
 		if (
 			!db
@@ -168,7 +177,8 @@ export function openLaunchCapacity(path: string, providerId: string) {
 	}
 	function read() {
 		const rows = db
-			.prepare(`SELECT revision,environment,workload,body FROM capacity_events WHERE revision IN (
+			.prepare(`SELECT revision,environment,workload,body,capacity_dispatches.revision AS submitting FROM capacity_events
+ LEFT JOIN capacity_dispatches USING(revision) WHERE revision IN (
  SELECT MAX(revision) FROM capacity_events WHERE provider=? GROUP BY environment,workload
  ) ORDER BY revision DESC`)
 			.all(providerId);
@@ -193,6 +203,15 @@ export function openLaunchCapacity(path: string, providerId: string) {
 		return {
 			revision,
 			holds,
+			pending(environment: string, workload: string) {
+				const marker = rows.find(
+					(row) => row.environment === environment && row.workload === workload,
+				)?.submitting;
+				if (marker === undefined || marker === null) return;
+				if (!isJsonNumber(marker) || !Number.isSafeInteger(marker))
+					throw new Error("Invalid submission revision");
+				return marker;
+			},
 			supply:
 				supply &&
 				parseCapacitySupply(
@@ -234,27 +253,69 @@ export function openLaunchCapacity(path: string, providerId: string) {
 	function review(state: ReturnType<typeof read>, d: CapacityDemand) {
 		if (!state.supply)
 			throw new Error("Observe provider capacity before launch");
+		const plan = assess(state.supply, state.holds, d);
+		const pendingRevision = state.pending(d.environment, d.workload);
 		return {
-			...assess(state.supply, state.holds, d),
+			...plan,
+			pendingRevision,
+			admitted: pendingRevision === undefined && plan.admitted,
+			reason:
+				pendingRevision === undefined
+					? plan.reason
+					: "Reconcile outstanding delivery before changing this workload.",
 			revision: state.revision,
 			generation: state.supply.generation,
 		};
 	}
-	function reserve(input: CapacityDemand, revision: number) {
+	function reserve(
+		input: CapacityDemand,
+		revision: number,
+		intent: "reserve" | "dispatch" | "quiescent",
+	) {
 		const d = parseCapacityDemand(input);
 		return write((state) => {
 			if (state.revision !== revision)
 				throw new Error("Capacity changed. Review the latest reservations.");
 			const plan = review(state, d);
 			if (!plan.admitted) return plan;
-			return {
-				...plan,
-				revision: append(
-					d.environment,
-					d.workload,
-					toBinary(CapacityDemandSchema, create(CapacityDemandSchema, d)),
-				),
-			};
+			const running = state.holds.some(
+				(h) =>
+					h.environment === d.environment &&
+					h.workload === d.workload &&
+					h.phase === "running",
+			);
+			if (running && intent === "dispatch")
+				throw new Error("Workload already running. Reconcile before retrying.");
+			if (running && d.phase !== "running" && intent !== "quiescent")
+				throw new Error("Confirm quiescence before freeing compute.");
+			const committed = append(
+				d.environment,
+				d.workload,
+				toBinary(CapacityDemandSchema, create(CapacityDemandSchema, d)),
+			);
+			if (intent === "dispatch")
+				db.prepare("INSERT INTO capacity_dispatches(revision) VALUES(?)").run(
+					committed,
+				);
+			return { ...plan, revision: committed };
+		});
+	}
+	function finish(
+		environment: string,
+		workload: string,
+		submissionRevision: number,
+	) {
+		return write((state) => {
+			const hold = state.holds.find(
+				(h) => h.environment === environment && h.workload === workload,
+			);
+			if (!hold || state.pending(environment, workload) !== submissionRevision)
+				throw new Error("Delivery no longer pending");
+			return append(
+				environment,
+				workload,
+				toBinary(CapacityDemandSchema, create(CapacityDemandSchema, hold)),
+			);
 		});
 	}
 	return {
@@ -273,11 +334,31 @@ export function openLaunchCapacity(path: string, providerId: string) {
 		preview(input: CapacityDemand) {
 			return review(read(), parseCapacityDemand(input));
 		},
-		reserve,
+		reserve(input: CapacityDemand, revision: number) {
+			return reserve(input, revision, "reserve");
+		},
+		confirmQuiescent(input: CapacityDemand, revision: number) {
+			if (input.phase === "running")
+				throw new Error("Expected idle or stopped state");
+			return reserve(input, revision, "quiescent");
+		},
+		reconcileDelivery(
+			environment: string,
+			workload: string,
+			submissionRevision: number,
+		) {
+			if (reconciled?.(environment, workload, submissionRevision) !== true)
+				throw new Error(
+					"Reconcile the broker outcome before clearing delivery",
+				);
+			return finish(environment, workload, submissionRevision);
+		},
 		releaseConfirmed(environment: string, workload: string, revision: number) {
 			return write((state) => {
 				if (state.revision !== revision)
 					throw new Error("Capacity changed. Review the latest reservations.");
+				if (state.pending(environment, workload) !== undefined)
+					throw new Error("Delivery pending. Reconcile before release.");
 				if (
 					!state.holds.some(
 						(h) => h.environment === environment && h.workload === workload,
@@ -300,9 +381,12 @@ export function openLaunchCapacity(path: string, providerId: string) {
 				receipt.placements.some((p) => p.providerId !== providerId)
 			)
 				throw new Error("Capacity does not match this delivery");
-			const plan = reserve(input, revision);
+			const { environment, workload } = input;
+			const plan = reserve(input, revision, "dispatch");
 			if (!plan.admitted) return { plan };
-			return { plan, delivery: await broker.deliver(receipt) };
+			const delivery = await broker.deliver(receipt);
+			const committed = finish(environment, workload, plan.revision);
+			return { plan: { ...plan, revision: committed }, delivery };
 		},
 		close() {
 			db.close();

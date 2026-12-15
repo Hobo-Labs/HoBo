@@ -38,7 +38,8 @@ using another browser starts a separate counter. Providers determine the bill.
 
 ## Running and claiming apps
 
-The `/examples/` picker waits for a destination. Selecting a browser preview
+The `/examples/` routing diagram waits for a destination. The two quick trials
+above it run independently of the diagram and its saved data. Selecting a browser preview
 never publishes it. Select one or more compatible clouds to open the desktop
 companion, approve each provider and publish. HoBo checks each copy before
 offering to open it. Save each provider’s private claim link before stopping
@@ -198,6 +199,37 @@ custom storage drivers, bind mounts, cycles and unsupported mappings need
 separate review. Check project and service blockers together before planning a
 move. A clean inventory does not establish that the app can deploy or that its
 data will transfer.
+
+## Try an app in your browser
+
+On `/examples/`, choose **Try Hello World** or **Try the list**. Each button opens a
+separate sandboxed browser station with the same digest-verified WebAssembly
+guest used by the deployment console. Enter a name or task, then press Enter.
+Press Space on a task to change its status without moving keyboard focus.
+Reset the app or reload the page to
+clear its memory. Retry stays in the browser even when a runtime asset is
+missing. Trials leave saved stations and cloud destinations untouched.
+
+Open **Developer console** to inspect the station pool,
+source and live preview. The trial and advanced console use the same catalog,
+placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
+after building to exercise the static artifact. The check drives both apps by
+keyboard with browser storage blocked, retries a missing WebAssembly download
+and verifies that resetting the list preserves the separate greeting.
+Opening **GitHub & keys** and closing it with Escape preserves both browser
+trials and returns keyboard focus to the button.
+The trial requires a unique catalog entry for the selected app. Unit tests
+exercise all 256 combinations of identity, placement and policy guards across
+the two supported trials. The page and the manifest must reference the same guest
+source digest. If they differ, rebuild the site and its browser runtime together.
+
+Run `pnpm -C apps/site typecheck` for TypeScript and Astro. Run
+`pnpm -C apps/site test` to check generated Protobuf definitions, vet
+CUE and exercise the WIT contract. The consumer tests in
+`src/lib/examples/runtime/browser-station.test.ts` invoke the greeting
+and task guests and check their status codes and response bodies. The
+rendered test waits for the failed download message before pressing Enter
+because two consecutive failures can both display **Try again**.
 
 ## Working on the site
 
@@ -519,8 +551,10 @@ Notes:
   runtime build does not run it.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
-  (catalog → pool → ship → live WIT invoke). It rejects any broker or provider
-  request or HTTP 404 in the local flow. `site:deploy` runs it before
+  (catalog → pool → ship → live WIT invoke). It simulates a failed WebAssembly
+  download, checks that no host frame remains, then retries and expects one
+  live host. It rejects any broker or provider request or HTTP 404 in the
+  local flow. `site:deploy` runs it before
   every publish, then `landing:verify-dist`, which checks every landing-trail
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
@@ -545,3 +579,11 @@ Browser evidence in `src/lib/examples/directory-source.ts` binds one example ID,
 Run `z3 apps/site/model/Directory.smt2` at the repository root. Expect `sat` for a reachable launch and `unsat` for a counterexample to scope, visibility, required outcomes or expiry monotonicity under fixed evidence and a nondecreasing clock. This is an integer model. The package tests independently exercise the TypeScript decision over 512 flag combinations and four time boundaries.
 
 On a build with the browser runtime available, run `pnpm -C apps/site apps:verify-dist` to check the built `/HoBo/apps/` pages. Chromium uses the recorded test date for deterministic navigation and task checks, then moves to 2100 to check expiry. Set `PLAYWRIGHT_CHROMIUM_PATH` to a compatible binary when necessary. This fixture check cannot renew evidence. Use a fresh context at actual time to confirm both apps work before updating the evidence.
+
+### README links
+
+Choose an app and action at `/HoBo/apps/buttons/`. The publisher generates a Markdown link and an HTML anchor with an absolute Pages URL. Both include a static, revision-pinned SVG badge hosted on Pages with an action label as alt text. The review route accepts exactly `app`, `mode`, `ref` and an optional `repo` in canonical order. The repository must be a reviewed public owner and project, and the revision must match the current entry. Recreate the link after a revision change. A deployment request ends at review. There is no sign-in, server authorization or live provisioner on this static site.
+
+The review page emits `hobo:review-counts` events on the document with numeric `opens` and `reviews` totals for that document's lifetime. Counts stay in memory. There is no collection endpoint, persistent analytics, referrer or source URL in the event. The site host still receives ordinary requests, so never put credentials in links.
+
+Run `z3 apps/site/model/Handoff.smt2` for the counter invariant. Expect `sat` for a reachable completion, then `unsat` for a violation of the one-completion-per-opening bound across a transition. The package tests independently check the actual counter on all 2,048 traces of length 11. Run `pnpm -C apps/site apps:verify-dist` after building. The check renders both snippet formats, confirms the production origin, then substitutes only the loopback origin before following the links.

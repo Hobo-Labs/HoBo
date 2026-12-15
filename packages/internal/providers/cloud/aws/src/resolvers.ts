@@ -517,8 +517,11 @@ interface AwsResolverContext {
  * exactly one place a reader has to check — `authorization` — and never in a
  * second casing of the same header.
  */
-async function send(
-	context: AwsResolverContext,
+export async function send(
+	context: Pick<
+		AwsResolverContext,
+		"transport" | "credentials" | "region" | "nowMs"
+	>,
 	call: AwsCall,
 ): Promise<TransportResponse> {
 	const url = awsServiceUrl(call.service, context.region, call.path);
@@ -3029,7 +3032,7 @@ function parseSettings(
 	return new Set(directives.filter((name) => desired[name] === true));
 }
 
-function clockOf(nowMs: AwsResolverOptions["nowMs"]): () => number {
+export function clockOf(nowMs: AwsResolverOptions["nowMs"]): () => number {
 	if (nowMs === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { preview } from "astro";
 import { chromium, type Page } from "playwright";
+import { verifyButtons } from "./buttons-verify-dist.mts";
 
 async function verify(page: Page, origin: string) {
 	page.setDefaultTimeout(90000);
@@ -78,6 +79,7 @@ async function verify(page: Page, origin: string) {
 			"px · directory, filtering, history, trial and reset passed",
 		);
 	}
+	await verifyButtons(page, origin);
 	await page.goto(`${base}hello-world/`);
 	await page.locator("button[aria-controls=trial]:enabled").waitFor();
 	const greeting = page.getByRole("button", {

@@ -1764,10 +1764,21 @@ updates, workload identity and teardown confirmation before calling these method
 3. Pass the reviewed demand and revision to `deliver(broker, receipt, demand, revision)`.
    Set workload to the broker request ID. Every placement must use that provider.
    The reservation commits before delivery. A refused plan never calls the broker.
-   Keep an uncertain submission reserved until its real outcome is known.
+   A dispatch marker persists alongside the reservation. While pending,
+   replacement, pause, retry and teardown all refuse. A returned ticket
+   clears the marker and leaves the running reservation in place.
+   After a crash or ambiguous submission, read `pendingRevision` from
+   `preview`. Configure the optional third argument to `openLaunchCapacity`
+   as a trusted observer of broker outcomes, then call
+   `reconcileDelivery(environment, workload, pendingRevision)`. The observer
+   must confirm that exact attempt has finished and cannot dispatch again.
+   Recovery never releases capacity. Missing or inconclusive observations
+   leave the original reservation intact. Keep all writers on the same
+   version when upgrading a shared pool.
 4. For other consumers, `reserve(demand, revision)` commits admission without
-   invoking delivery. Reserve running capacity **before** wake. Record idle or
-   stopped only **after** confirming compute is quiescent. Both keep disk.
+   invoking delivery. Reserve running capacity **before** wake. Record idle
+   or stopped via `confirmQuiescent(demand, revision)` only **after** observing
+   that compute is quiescent. Both keep disk.
    Drain jobs and fence writers before retiring their reservations. Use
    `releaseConfirmed(environment, workload, revision)` only after actual teardown.
    Re-read the preview after any conflict. A revision belongs to its pool.
@@ -1778,7 +1789,8 @@ CUE generates the input guards. No provider control channel is added.
 
 Run `node model/check-shared-capacity.mts` with Z3 4.15.4. It proves the
 per-dimension replacement bound, rejection of a competing revision, sleep
-conditions and non-increasing use during shortages. Four negative controls
+conditions, non-increasing use during shortages, preservation of pending
+capacity and delivery identity during recovery. Six negative controls
 must find counterexamples. The proof assumes atomic, monotonic revisions
 and truthful provider capacities. Vitest checks the actual delivery gate,
 the complete 64-case sleep table and randomized reservations through two
