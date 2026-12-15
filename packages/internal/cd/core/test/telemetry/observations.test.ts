@@ -1,7 +1,9 @@
 import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
+	createReleaseInvestigation,
 	createReleaseMonitor,
+	createReleaseWatch,
 	promotionSpanId,
 	promotionTraceId,
 	RELEASE_RESOURCE as R,
@@ -178,4 +180,133 @@ describe("release monitor", () => {
 		).toBe("busy");
 		expect(await first).toBe("unavailable");
 	});
+});
+
+it("joins bounded trace and log metadata without copying payloads or accepting a foreign cursor scope", () => {
+	const investigation = createReleaseInvestigation(
+		{ ...service, deployment },
+		"sre",
+		"orders",
+	);
+	const traceId = "a".repeat(32);
+	const spanId = "b".repeat(16);
+	const parent = {
+		traceId,
+		spanId,
+		startMs: 1000,
+		endMs: 60000,
+		status: "ok",
+		attributes: { password: "synthetic-private" },
+	} as const;
+	const child = {
+		...parent,
+		parentSpanId: spanId,
+		spanId: "c".repeat(16),
+		startMs: 2000,
+	};
+	const log = {
+		traceId,
+		spanId: child.spanId,
+		endMs: 60000,
+		severity: "error",
+		body: "synthetic-private",
+	} as const;
+	investigation.application(parent, ctx);
+	investigation.dependency(child, ctx);
+	investigation.dependency(log, ctx);
+	const reader = { ...ctx, subject: "sre" };
+	const query = { traceId, after: 0, fromMs: 0, toMs: 60000 };
+	const page = investigation.search(query, reader);
+	expect(page.status).toBe("sampled");
+	if (page.status !== "sampled") return;
+	expect(page.rows).toMatchObject([
+		{ service: "checkout", durationMs: 59000 },
+		{ service: "orders", parent: spanId },
+		{ severity: "error" },
+	]);
+	expect(JSON.stringify(page)).not.toContain("synthetic-private");
+	expect(
+		investigation.search({ ...query, after: 1 }, { ...reader, tenant: "other" })
+			.status,
+	).toBe("denied");
+	expect(
+		investigation.search(query, { ...reader, signal: AbortSignal.abort() })
+			.status,
+	).toBe("denied");
+	expect(investigation.search({ ...query, toMs: 400000 }, reader).status).toBe(
+		"invalid",
+	);
+	for (let i = 0; i < 18; i++) investigation.dependency(log, ctx);
+	expect(investigation.search(query, reader)).toMatchObject({
+		more: true,
+		rows: expect.any(Array),
+	});
+	expect(investigation.application(parent, { ...ctx, now: () => 120000 })).toBe(
+		"skew",
+	);
+	expect(
+		investigation.search(
+			{ fromMs: 900000, toMs: 960000, after: 0 },
+			{ ...reader, now: () => 960000 },
+		),
+	).toMatchObject({ truncated: true, status: "unknown" });
+	investigation.clear();
+	expect(investigation.search(query, reader).status).toBe("unknown");
+});
+
+it("delivers sustained breach, recovery and missing alerts independently of reasoning with scoped MCP pages", async () => {
+	const alerts: string[] = [];
+	const watch = createReleaseWatch(
+		{ ...service, deployment },
+		{
+			limit: 0.05,
+			severity: "ticket",
+			subject: "sre",
+			cwd: "/work",
+			maintenance: (now) => now === 14 * 60000,
+			notify: async (transition, severity) => {
+				alerts.push(`${transition}-${severity}`);
+			},
+		},
+	);
+	for (let i = 1; i <= 20; i++) {
+		const atMs = i * 60000;
+		const clock = { tenant: "one", now: () => atMs };
+		if (i <= 13) {
+			await watch.baseline({ ...point, atMs }, clock);
+			await watch.candidate(
+				{ ...point, atMs, value: i === 1 || (i >= 6 && i <= 8) ? 0.1 : 0 },
+				clock,
+			);
+		}
+		if (i < 5) continue;
+		const delivery = watch.evaluate(clock);
+		expect(await watch.evaluate(clock)).toBe("duplicate");
+		await delivery;
+	}
+	expect(alerts).toEqual([
+		"breach-ticket",
+		"recovered-ticket",
+		"missing-ticket",
+		"escalated-page",
+	]);
+	const request = {
+		subject: "sre",
+		tenant: "one",
+		cwd: "/work",
+		camp: "camp",
+		after: 0,
+		limit: 2,
+		signal: new AbortController().signal,
+	};
+	const page = await watch.health(request);
+	expect(page.more).toBe(true);
+	expect(page.rows).toHaveLength(2);
+	expect(page.rows[0]?.evidence).toMatch(/^[0-9a-f]{64}$/);
+	await expect(
+		watch.health({ ...request, camp: "elsewhere" }),
+	).rejects.toThrow();
+	await expect(
+		watch.health({ ...request, signal: AbortSignal.abort() }),
+	).rejects.toThrow();
 });

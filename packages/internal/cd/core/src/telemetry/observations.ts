@@ -79,7 +79,7 @@ function valid(value: string) {
 	return isText(value) && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 }
 
-function resource(
+export function releaseResource(
 	options: ReleaseMonitorOptions,
 	cohort: Cohort,
 ): OtelAttributes | undefined {
@@ -170,7 +170,7 @@ export function createReleaseMonitor(options: ReleaseMonitorOptions) {
 	const name = `hobo.${layer}.${metric}`;
 
 	function channel(cohort: Cohort) {
-		const identity = resource(options, cohort);
+		const identity = releaseResource(options, cohort);
 		const sink = sinkFor(exporter, identity);
 		const samples = new Map<number, number>();
 		let busy = false;

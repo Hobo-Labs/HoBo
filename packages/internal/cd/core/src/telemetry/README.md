@@ -178,3 +178,36 @@ The fixture in `test/telemetry/observations.test.ts` uses an in-process OTLP
 receiver. This collector does not perform external provider discovery or
 query Prometheus, CloudWatch, New Relic, Datadog or HTTP JSON directly.
 Untimestamped metering and posture query results cannot establish coverage.
+
+### Investigate a candidate and watch a release
+
+Use `createReleaseInvestigation(options, subject, dependency)` for an
+ephemeral, in-process candidate trace and log index. Feed authenticated
+spans and log events via their separate service callbacks. The index
+discards all free text and attribute values. Only trace and span identifiers,
+timings, severity and registered service names survive. It retains 256
+events per registration for up to 15 minutes of query history. Expired
+events are pruned on access. Call `clear()` on revocation. A five-minute
+search returns up to 16 records, ordered by local sequence. Use the last
+sequence as the exclusive offset on that same authorized reader. Sampling
+and eviction mean an empty page cannot prove absence of errors.
+
+Use `createReleaseWatch(options, policy)` in the deterministic collector.
+Feed the two cohort callbacks as above. Call `evaluate(ctx)` each minute
+after collection. The environment owner supplies the threshold, maintenance
+calendar, initial severity and a bounded notification receiver. A health,
+routing, dependency, business or deployment success fraction has a lower
+bound. Other signals have upper bounds. Breaches require both of the last
+two intervals and three of the last five. One noisy sample cannot trigger
+a breach. Missing coverage raises a separate alert. A continuing alert
+escalates after five minutes. Recovery requires five clean minutes.
+Maintenance suppresses delivery. A failed delivery is eligible for retry
+on the next tick. Resetting a process also resets deduplication.
+
+The watch exposes `health` for the MCP `monitoring-health` projection.
+Register this read function alone for the authorized tenant, subject,
+working directory and Camp. Readers receive at most 25 of the last 60
+evaluations per page. Each has a digest of the scoped decision inputs.
+Monitor the last evaluation timestamp independently to detect a stopped
+collector. Measure noise against historical service traffic before routing
+pages. No production false-positive rate has been established.

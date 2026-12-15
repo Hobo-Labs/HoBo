@@ -31,6 +31,7 @@ export {
 	failoverCountPoints,
 	fanoutCampsPoints,
 } from "./fleet.js";
+export { createReleaseInvestigation } from "./investigation.js";
 export {
 	createReleaseMonitor,
 	type ReleaseMonitorOptions,
@@ -83,3 +84,4 @@ export {
 	createCdTelemetry,
 	DORA_DEFAULT_WINDOW_MS,
 } from "./telemetry.js";
+export { createReleaseWatch } from "./watch.js";
