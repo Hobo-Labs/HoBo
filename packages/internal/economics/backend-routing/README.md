@@ -194,3 +194,5 @@ A switch or undo at revision 4294967295 now fails during review before it can re
 The approval check translates the emitted freshness, hold, credit and exclusion predicates to integer arithmetic. It checks equality at credit expiry and at the budget ceiling, rejects future and stale observations and proves the exact range of signed time and price differences. Nine mutations must expose counterexamples.
 
 The selection check follows the compiled gateway into the budget selector. It checks net cost and remaining credit ordering, threshold equality, refusal precedence and recovery identity. A normal switch must beat a compliant incumbent by at least one micro. Undo can cost more when the previous endpoint still qualifies.
+
+The approval checker verifies the emitted transaction and clock recheck against the authorization predicate. It covers equal timestamps, an advancing clock and a rolled-back write. History decoding checks the gateway, workload, revision, deadline and signature. Clock values, provider observations, digest collision resistance, signature verification and atomic durable storage are external assumptions.
