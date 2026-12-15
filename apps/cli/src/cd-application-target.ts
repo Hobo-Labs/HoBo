@@ -123,12 +123,28 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 		const blocked = () => response(ReconcileStatus.BLOCKED);
 		try {
 			const camp = await scope.topology.camp(campId);
-			if (camp?.provider !== APPLICATION_PROVIDER)
-				return fallback ? fallback[action](input, ctx) : blocked();
+			if (
+				!camp ||
+				ctx.tenant !== scope.base.tenant ||
+				input.resolved.tenant !== ctx.tenant ||
+				desired.campId !== campId ||
+				input.resolved.campId !== campId
+			)
+				return blocked();
+			if (camp.provider !== APPLICATION_PROVIDER) {
+				if (
+					!fallback ||
+					input.resolved.plan.resources.some(
+						(resource) =>
+							resource.provider === APPLICATION_PROVIDER ||
+							resource.productId === APPLICATION_PORT,
+					)
+				)
+					return blocked();
+				return fallback[action](input, ctx);
+			}
 			if (
 				!isAbsolute(host.file) ||
-				ctx.tenant !== scope.base.tenant ||
-				input.resolved.campId !== campId ||
 				input.resolved.plan.resources.length !== 1 ||
 				input.resolved.plan.resources[0]?.name !== "application" ||
 				(input.resolved.plan.resources[0]?.productId !== undefined &&
