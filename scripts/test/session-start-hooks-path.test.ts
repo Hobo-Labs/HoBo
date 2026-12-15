@@ -322,3 +322,36 @@ describe("each agent's session-start hook", () => {
 		}
 	});
 });
+
+describe("deployment guidance at session start", () => {
+	for (const file of [
+		".claude/settings.json",
+		".codex/hooks.json",
+		".gemini/settings.json",
+		".cursor/hooks.json",
+	]) {
+		it(`sends the repository's Bindle guidance through ${file}`, () => {
+			const cursor = file === ".cursor/hooks.json";
+			const command = configured(
+				file,
+				cursor
+					? ["hooks", "sessionStart", 1, "command"]
+					: ["hooks", "SessionStart", 0, "hooks", 1, "command"],
+			);
+			const result = sh(command, root);
+			assert.equal(result.status, 0, result.stderr);
+			const output: JsonValue = JSON.parse(result.stdout);
+			const text = walk(
+				output,
+				cursor
+					? ["additional_context"]
+					: ["hookSpecificOutput", "additionalContext"],
+			);
+			assert.ok(isText(text));
+			assert.match(text, /A Bindle is an application package\./u);
+			assert.match(text, /Local hosting is the only exception\./u);
+			assert.match(text, /hobo up/u);
+			assert.match(text, /Never add an application to `hobo yard`/u);
+		});
+	}
+});
