@@ -122,7 +122,6 @@ import { createStationCommand } from "./station-command.js";
 import { createTrailsCommand } from "./trails-command.js";
 import { createVerifyCommand } from "./verify-command.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
-import { createYardCommand } from "./yard-command.js";
 
 // For an entry point that composes this CLI in its own process (a shell that
 // loads this module from another package): the directories the
@@ -224,8 +223,6 @@ registerInstallable("runner-depot", () => createDepotCatalogEntry());
 registerInstallable("infisical", () => createSecretStoreProvider("infisical"));
 registerInstallable("bitwarden", () => createSecretStoreProvider("bitwarden"));
 registerInstallable("1password", () => createSecretStoreProvider("1password"));
-// Local provider — installable via `hobo add local`; default provider id for
-// local Yard topologies (`hobo yard init`).
 registerInstallable("local", () => createLocalProvider());
 // Camp component-host runtimes (installable; broker hard-fails when missing).
 registerInstallable("runtime-local", () => createLocalRuntimeCatalogEntry());
@@ -609,8 +606,6 @@ export function createComposedHoboCli(
 			// The broker (the Conductor) resolves against the same live,
 			// approval-gated registry the Planner matches over.
 			broker: createBrokerCommand({ catalog: runtime.registry }),
-			// Install/inspect the default bare-metal yard (`hobo yard init|status`).
-			yard: createYardCommand(),
 			// Station occupancy setup/ops (main control-plane setup path; not lifecycle).
 			station: createStationCommand(),
 			// Session Replay (DOM/session reconstruction; distinct from event-log replay).
