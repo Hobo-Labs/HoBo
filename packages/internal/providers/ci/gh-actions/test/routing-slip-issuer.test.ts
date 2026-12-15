@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { GithubTransport } from "../src/github.js";
 import { readBoxRoutingPolicy } from "../src/isolated-worker/box-routing-policy.js";
@@ -275,6 +275,105 @@ describe("writing the slip", () => {
 });
 
 describe("the issuer (ADR-0181, decisions 1-2)", () => {
+	it("models publication and expiry through leader changes, throttling and restart", async () => {
+		for (const restart of [false, true]) {
+			for (const delay of [60_000, ROUTING_SLIP_LIFETIME_MS]) {
+				for (const limited of [false, true]) {
+					let leader = true;
+					let throttle = false;
+					let busy = false;
+					const api = gitApi({
+						refExists: true,
+						status: () => (throttle ? 429 : 200),
+					});
+					const boot = () =>
+						issuer(api, {
+							leader: async () => leader,
+							decide: async () => decide({ full: busy ? both : none }),
+						});
+					let relay = boot();
+					let published = NOW;
+					let message = "";
+					const step = async (writes: boolean) => {
+						const publications = () =>
+							api.calls.filter((call) => call.method === "PATCH").length;
+						const before = publications();
+						await relay.tick();
+						expect(publications() - before).toBe(Number(writes));
+						if (writes) {
+							published = api.clock.now;
+							message = messageOf(api.commits().at(-1));
+						}
+						const read = judgeRoutingSlip(message, {
+							repository: REPOSITORY,
+							labels: LABELS,
+							nowMs: api.clock.now,
+						});
+						expect(read.ok).toBe(
+							api.clock.now - published < ROUTING_SLIP_LIFETIME_MS,
+						);
+						if (read.ok) {
+							expect(read.slip.classes.fork.runner).toBe(POLICY.labels.fleet);
+							expect(read.slip.classes.pr.reason).toBe(
+								published === NOW ? "fleet-open" : "fleet-busy",
+							);
+						}
+					};
+					await step(true);
+					busy = true;
+					throttle = limited;
+					api.clock.now += 10_000;
+					await step(!limited);
+					throttle = false;
+					leader = false;
+					if (restart) relay = boot();
+					api.clock.now += delay;
+					await step(false);
+					leader = true;
+					await step(restart || delay >= ROUTING_SLIP_LIFETIME_MS);
+					api.clock.now += ROUTING_SLIP_LIFETIME_MS;
+					await step(true);
+				}
+			}
+		}
+	});
+
+	it("an expired pass cannot publish over its successor after a delayed response", async () => {
+		vi.useFakeTimers();
+		try {
+			for (const pauseAt of ["/trees", "/commits", "/refs/hobo/routing-slip"]) {
+				const api = gitApi();
+				const resume = Promise.withResolvers<void>();
+				let paused = false;
+				const slips = issuer(api, {
+					github: {
+						async request(...args) {
+							const response = await api.transport.request(...args);
+							if (!paused && args[1].endsWith(pauseAt)) {
+								paused = true;
+								await resume.promise;
+							}
+							return response;
+						},
+					},
+				});
+				const first = slips.tick();
+				await vi.advanceTimersByTimeAsync(ROUTING_SLIP_PASS_DEADLINE_MS);
+				await first;
+				expect(slips.state().lastOutcome).toBe("timeout:write");
+				api.clock.now += ROUTING_SLIP_PASS_DEADLINE_MS;
+				await slips.tick();
+				expect(slips.state().lastOutcome).toBe("written");
+				const completed = api.calls.length;
+				resume.resolve();
+				await vi.advanceTimersByTimeAsync(0);
+				expect(api.calls.slice(completed), pauseAt).toEqual([]);
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	const flipping = () => {
 		let calls = 0;
 		return async (): Promise<RoutingSlipClasses> =>

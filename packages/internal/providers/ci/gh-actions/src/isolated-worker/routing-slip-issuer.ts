@@ -471,13 +471,19 @@ export function createRoutingSlipIssuer(options: RoutingSlipIssuerOptions) {
 		budget.spend(nowMs);
 		writes += 1;
 		const result = await within(pass, "write", () =>
-			writeRoutingSlipCommit(options.github, {
-				installationId: target.installationId,
-				repository: target.repository,
-				message,
-				treeSha: trees.get(target.repository),
-				requestTimeoutMs: options.requestTimeoutMs,
-			}),
+			writeRoutingSlipCommit(
+				{
+					request: (...args) =>
+						within(pass, "write", () => options.github.request(...args)),
+				},
+				{
+					installationId: target.installationId,
+					repository: target.repository,
+					message,
+					treeSha: trees.get(target.repository),
+					requestTimeoutMs: options.requestTimeoutMs,
+				},
+			),
 		);
 		lastOutcome = result.ok ? "written" : `${result.step}:${result.status}`;
 		if (result.ok) {
