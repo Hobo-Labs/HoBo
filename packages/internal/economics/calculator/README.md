@@ -669,3 +669,11 @@ ledger. Both charge and refund flows preserve that offset. A minimum
 frame cost preserves the cumulative cash and checkpoint exposure bounds
 against any rival. The checker compares the posting references read by
 the journal with the fields required to be external by the shortcut.
+
+SampleWindow.smt2 derives the visible suffix from the emitted recency
+predicate and reverse cursor. It checks append order, source isolation,
+strict progress and exclusion of the left endpoint. RiskFold.smt2 uses
+the compiled tail share, weighted cost and units, quantile update, and
+breach comparisons. At each prefix the greedy tail has at least the
+advantage of the last price times its excess allocated probability.
+At equal final mass this proves maximal upper-tail cost even for refunds.
