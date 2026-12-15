@@ -5,6 +5,7 @@ const guidance = readFileSync(
 	"utf8",
 );
 const section = guidance
+	.replaceAll("\r\n", "\n")
 	.split("\n## Bindles and Yards\n")[1]
 	?.split("\n## ")[0];
 if (!section?.trim()) throw new Error("Missing Bindles and Yards in AGENTS.md");

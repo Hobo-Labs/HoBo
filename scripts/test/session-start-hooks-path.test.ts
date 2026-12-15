@@ -338,7 +338,19 @@ describe("deployment guidance at session start", () => {
 					? ["hooks", "sessionStart", 1, "command"]
 					: ["hooks", "SessionStart", 0, "hooks", 1, "command"],
 			);
-			const result = sh(command, root);
+			const repo = checkout();
+			const script = "scripts/agent/bindle-context.mts";
+			mkdirSync(join(repo, "scripts/agent"), { recursive: true });
+			copyFileSync(join(root, script), join(repo, script));
+			const guidance = readFileSync(join(root, "AGENTS.md"), "utf8").replaceAll(
+				"\r\n",
+				"\n",
+			);
+			writeFileSync(
+				join(repo, "AGENTS.md"),
+				cursor ? guidance : guidance.replaceAll("\n", "\r\n"),
+			);
+			const result = sh(command, repo);
 			assert.equal(result.status, 0, result.stderr);
 			const output: JsonValue = JSON.parse(result.stdout);
 			const text = walk(
