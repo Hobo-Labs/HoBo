@@ -39,6 +39,7 @@ const registered = new Set([
 	"Redemption",
 	"ConfigurationSearch",
 	"Successor",
+	"Normalization",
 ]);
 for (const [name, term, mutation] of [
 	[
