@@ -361,8 +361,9 @@ After building, call `verifyCommercial(request)` in
 the built optimizer and constructs a second interpretation from the parsed
 manifest. It shares integer choices across equal signal histories. It
 reconstructs measurements, rule guards, ledger updates, expiring lots and
-journal entries. It computes each scenario's rank from the probability of
-more expensive scenarios, resolving ties in input order.
+journal entries. It constrains a percentile by counting probability mass strictly
+above and at or above the threshold. The weighted tail adds excess cost
+above that threshold to its value times the requested mass.
 
 For each reported policy the solver must find one legal strategy matching
 all scenarios, postings, balances, counters, variables and risk fields.
@@ -824,3 +825,5 @@ OfferFailure checks first-error preservation across arbitrary prefixes. The comp
 Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe. Five mutations and the calculator suite passed. A 30,000-frame index replay kept identical IDs across two passes over 600 million signal characters, exceeding the native limit for a single string.
 
 The commercial verifier proposes a candidate using the executable decimal helpers. Z3 independently counts the symbolic samples preceding it, including equal readings in input order. MeterWitness proves distinct stable positions have different ranks and checks the one-based conversion. The formula now uses one comparison per sample. Verification passed on 30,000 descending readings with ties, six incorrect candidate controls, six mutations and the full calculator suite.
+
+The commercial verifier previously compared every pair of scenarios for every score. TailThreshold proves that one pass over costs at a constrained threshold agrees with sorted accumulation for every normalized distribution, including ties and refunds. RiskFold checks the same crossing and fractional allocation against the compiled kernel. The calculator suite passed and six formula mutations were rejected. A 10,000-scenario spot-price certificate returned percentile 2 and tail 9 at 95% confidence.
