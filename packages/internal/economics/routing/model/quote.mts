@@ -8,6 +8,7 @@ import { certifyComparison } from "../../calculator/model/verify-comparison.mts"
 import { type Network, parseNetwork, quoteNetwork } from "../dist/index.js";
 import { verify } from "./certify.mts";
 import { quoteFactors } from "./expansion.mts";
+import { networkRejection } from "./network-admission.mts";
 
 function fraction(s: string) {
 	ok(/^\d+(\.\d+)?$/.test(s));
@@ -101,6 +102,15 @@ export function certifyPrices(
 	deepStrictEqual(quoteNetwork(input.network, request), network);
 	return { network, pricing };
 }
+export function certifyNetwork(
+	input: Parameters<typeof certifyPrices>[0],
+	currency: string,
+) {
+	const priced = certifyPrices(input, currency);
+	if ("rejection" in priced) return priced;
+	const rejection = networkRejection(priced.network);
+	return rejection ? { pricing: priced.pricing, rejection } : priced;
+}
 export function verifyPrices(
 	input: { network: Network; pricing: ComparisonRequest },
 	currency: string,
@@ -112,7 +122,7 @@ export function verifyPrices(
 if (import.meta.main) {
 	const [file, currency] = process.argv.slice(2);
 	ok(file && currency);
-	const result = certifyPrices(
+	const result = certifyNetwork(
 		JSON.parse(readFileSync(file, "utf8")),
 		currency,
 	);
