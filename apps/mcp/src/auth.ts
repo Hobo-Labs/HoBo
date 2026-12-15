@@ -32,6 +32,12 @@ export const MCP_EVENTS_SCHEMA_VERSION = "hobo.mcp-events/v1";
 // public-contract: audited MCP tool-call decision event type.
 export const MCP_TOOL_CALL_DECIDED = "mcp.ToolCallDecided";
 
+export interface ToolCallInput {
+	readonly cwd?: string;
+	readonly camp?: string;
+	readonly args?: readonly string[];
+}
+
 export interface McpPrincipal {
 	readonly kind: string;
 	readonly id: string;
@@ -42,6 +48,15 @@ export interface McpPrincipal {
 // IdentityService.authenticateAtGateway returns — so there is one scope model
 // across the CLI gateway and the MCP surface.
 export interface AuthContext {
+	readonly monitoring?: {
+		readonly actions: readonly string[];
+		readonly permits: (auth: AuthContext, name: string) => boolean;
+		readonly resolve: (
+			auth: AuthContext,
+			name: string,
+			input: ToolCallInput,
+		) => ToolCallInput | undefined;
+	};
 	readonly subject: string;
 	readonly tenant: string;
 	readonly principal: McpPrincipal;
@@ -104,28 +119,41 @@ export function authorizedToolNames(
 	surface: readonly ToolDescriptor[] = MCP_TOOL_SURFACE,
 ): readonly string[] {
 	return listedTools(surface)
-		.filter((tool) => scopeAuthorizesCapability(auth.scope, tool.capability))
+		.filter(
+			(tool) =>
+				scopeAuthorizesCapability(auth.scope, tool.capability) &&
+				(!auth.monitoring || auth.monitoring.permits(auth, tool.name)),
+		)
 		.map((tool) => tool.name);
 }
 
 export function authorizeBinding(input: {
 	auth: AuthContext;
 	tool: ToolDescriptor;
+	request?: ToolCallInput;
 	correlationId: string;
 	seq: number;
 	now?: string;
 }) {
 	const { auth, tool } = input;
 	const binding = registeredTool(tool);
+	const request = auth.monitoring
+		? input.request && auth.monitoring.resolve(auth, tool.name, input.request)
+		: input.request;
 	const allowed =
+		(!auth.monitoring || request !== undefined) &&
 		binding !== undefined &&
 		scopeAuthorizesCapability(auth.scope, binding.capability);
 	const effect: ToolDecisionEffect = allowed ? "allow" : "deny";
-	const reason = !binding
-		? "tool name, dispatch verb and capability do not match"
-		: allowed
-			? `svid scope authorizes ${binding.capability.resource}`
-			: `svid scope does not grant ${binding.capability.verb} on ${binding.capability.resource}`;
+	const reason = auth.monitoring
+		? allowed
+			? `monitoring grant authorizes ${tool.name}.${request?.args?.[0]}`
+			: "monitoring grant does not authorize this action or target"
+		: !binding
+			? "tool name, dispatch verb and capability do not match"
+			: allowed
+				? `svid scope authorizes ${binding.capability.resource}`
+				: `svid scope does not grant ${binding.capability.verb} on ${binding.capability.resource}`;
 	const time = input.now ?? new Date().toISOString();
 	const event: AuthDecisionEvent = {
 		id: `evt-mcp-decided-${tool.name}-${input.seq}`,
@@ -147,7 +175,7 @@ export function authorizeBinding(input: {
 		reason,
 		event,
 	};
-	return { decision, binding };
+	return { decision, binding, request };
 }
 export function decideToolCall(
 	input: Parameters<typeof authorizeBinding>[0],

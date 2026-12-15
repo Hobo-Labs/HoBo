@@ -16,6 +16,7 @@ import {
 	MCP_EVENTS_SCHEMA_VERSION,
 	MCP_TOOL_CALL_DECIDED,
 	observeToolOutput,
+	type ToolCallInput,
 	type ToolDecision,
 } from "./auth.js";
 import {
@@ -35,11 +36,7 @@ import {
 	type ToolDescriptor,
 } from "./tool-surface.js";
 
-export interface ToolCallInput {
-	readonly cwd?: string;
-	readonly camp?: string;
-	readonly args?: readonly string[];
-}
+export type { ToolCallInput } from "./auth.js";
 
 // domain-view: the inert tool-call result; its wire form is McpToolCallResult
 export interface ToolCallResult {
@@ -53,7 +50,7 @@ export interface ToolCallResult {
 }
 
 export interface HoboMcpServer {
-	readonly listTools: () => readonly ToolDescriptor[];
+	readonly listTools: (auth?: AuthContext) => readonly ToolDescriptor[];
 	readonly parity: () => ParityReport;
 	readonly authorizedTools: (auth: AuthContext) => readonly string[];
 	readonly authorizeTool: (
@@ -117,26 +114,52 @@ export function createHoboMcpServer(
 		options.rateLimitAuditSink?.(event);
 	}
 
-	function authorize(name: string, auth: AuthContext, correlationId: string) {
+	function authorize(
+		name: string,
+		auth: AuthContext,
+		correlationId: string,
+		request?: ToolCallInput,
+	) {
 		const tool = findTool(name, surface);
 		const seq = nextSeq();
 		const time = now();
-		const outcome = tool
-			? authorizeBinding({ auth, tool, correlationId, seq, now: time })
+		let outcome = tool
+			? authorizeBinding({ auth, tool, request, correlationId, seq, now: time })
 			: {
 					decision: deniedUnknown(name, auth, correlationId, seq, time),
 					binding: undefined,
+					request: undefined,
 				};
 		record(outcome.decision.event);
+		if (
+			tool &&
+			auth.monitoring &&
+			outcome.decision.effect === "allow" &&
+			!auth.monitoring.permits(auth, name)
+		) {
+			outcome = authorizeBinding({
+				auth,
+				tool,
+				correlationId,
+				seq: nextSeq(),
+				now: now(),
+			});
+			record(outcome.decision.event);
+		}
 		return { ...outcome, known: tool !== undefined };
 	}
 	function checkAccess(
 		name: string,
 		auth: AuthContext,
 		correlationId = `mcp:${name}:${auth.subject}`,
+		request?: ToolCallInput,
 	):
 		| ToolCallResult
-		| { tool: ParsedMcpToolDeclaration; decision: ToolDecision } {
+		| {
+				tool: ParsedMcpToolDeclaration;
+				decision: ToolDecision;
+				request?: ToolCallInput;
+		  } {
 		if (limiter) {
 			const rl = limiter.check({
 				tenant: auth.tenant,
@@ -169,9 +192,10 @@ export function createHoboMcpServer(
 
 		const {
 			binding: tool,
+			request: resolved,
 			known,
 			decision,
-		} = authorize(name, auth, correlationId);
+		} = authorize(name, auth, correlationId, request);
 		if (!known) {
 			return {
 				ok: false,
@@ -199,14 +223,30 @@ export function createHoboMcpServer(
 			};
 		}
 
-		return { tool, decision };
+		return { tool, decision, request: resolved };
 	}
 	return {
 		authorizeTool(name, auth) {
 			const outcome = checkAccess(name, auth);
 			return "ok" in outcome ? outcome : undefined;
 		},
-		listTools() {
+		listTools(auth) {
+			if (auth) {
+				const names = new Set(authorizedToolNames(auth, surface));
+				const tools = listedTools(surface).filter((tool) =>
+					names.has(tool.name),
+				);
+				const actions = auth.monitoring?.actions;
+				return actions
+					? tools.map((tool) => ({
+							...tool,
+							summary:
+								"Read-only monitoring. Supply one argument in args (" +
+								actions.join(" or ") +
+								"). Workspace and target are fixed.",
+						}))
+					: tools;
+			}
 			return listedTools(surface);
 		},
 		parity() {
@@ -219,9 +259,10 @@ export function createHoboMcpServer(
 			const correlationId =
 				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
 
-			const outcome = checkAccess(name, auth, correlationId);
+			const outcome = checkAccess(name, auth, correlationId, input);
 			if ("ok" in outcome) return outcome;
 			const { tool, decision } = outcome;
+			input = outcome.request ?? input;
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
 			let cli = options.cli;
