@@ -168,6 +168,7 @@ export function certifyCommercial(
 	let checks = admission + replay.checks + meters.checks;
 	strictEqual(actual.visits, report.visits);
 	strictEqual(actual.status, report.status);
+	if (supplied !== undefined) deepStrictEqual(supplied, actual);
 	if (report.status === "incomplete") return { checks, report };
 	ok(report.status === "optimal" || report.status === "infeasible");
 	if (report.status === "optimal") {
@@ -275,7 +276,6 @@ export function certifyCommercial(
 		);
 	}
 	replay.confirm(report);
-	if (supplied) deepStrictEqual(supplied, actual);
 	return { checks, report };
 }
 
