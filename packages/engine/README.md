@@ -150,3 +150,15 @@ that every resource bounds the expiry and that the chosen expiry comes
 from the original deadline or a specific resource. A stale result retains
 a witness. These invariants imply the exact freshness premises consumed
 by Dispatch.smt2 and the safe millisecond range at station dispatch.
+
+Observation.smt2 checks the emitted revision, expiry, currency, time
+and count guards. It instantiates decimal alignment at every scale allowed
+by the pricing schema, including fractional micros. An accepted explicit
+budget and the network ceiling agree on every integer bill. When the
+pricing request omits the budget, the network still enforces its ceiling.
+
+JournalCardinality.smt2 computes the difference in issued and settled
+counts through an arbitrary revision prefix. A fresh reservation adds
+exactly one issuance even when revision numbers skip. The only new
+settlement closes the pending revision. Neither set loses a member and
+the count difference always equals the pending bit.
