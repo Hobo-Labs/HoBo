@@ -41,3 +41,4 @@ export {
 } from "./store.js";
 
 export const HOBO_DATA_SQLITE_PACKAGE = "@hobo/data-sqlite";
+export { withSqliteLease } from "./lease.js";

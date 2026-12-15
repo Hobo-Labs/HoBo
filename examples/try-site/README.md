@@ -27,6 +27,18 @@ The price estimates and credits are test inputs, in monthly US dollars. With a $
 
 If an upstream GET fails after a successful probe, the gateway marks that host unavailable for five seconds. A transport failure or 5xx response allows one retry on the selector’s healthy, affordable fallback while the same budget is active. A policy refusal or 4xx response never triggers a retry. The [local HTTP test](test/budget-route.test.ts) changes readiness and counts requests using sample prices and a controlled clock.
 
+Run `pnpm -C examples/try-site routing:demo --local --receipts` to print one JSON receipt per checkout GET. The `--local` option serves the checkout handler in process through a loopback gateway with the Station’s Yard prices. It needs no Docker daemon and provisions nothing. Omit `--local` to exercise the Alchemy emulators. The `--receipts` option replaces the gateway’s human-readable output with receipts in either mode. A retry has two attempts in one receipt. Their `source` distinguishes an upstream HTTP response from a transport failure reported as 502.
+
+The local run with the supplied Yards produces these three decisions. Costs are monthly demo estimates.
+
+| Cap | Reason | Upstream GETs | Result |
+| --- | --- | --- | --- |
+| $5 | `credits-preferred` | 1 | AWS 200 |
+| $5 | `lowest-cost-within-budget` | 1 | Cloudflare 200 |
+| $2 | `budget-exhausted` | 0 | Gateway 503 |
+
+Pass a receipt callback as the third argument to `routeCheckout` or the fourth argument to `withCheckoutGateway` to inspect each completed checkout GET locally. Each receipt snapshots availability and credit-adjusted monthly estimates in millionths of a US dollar before forwarding. The selector’s reason explains the first choice or refusal. The attempts list records each upstream GET in order, including a failed read before a retry. The result gives the last attempted host and the HTTP status returned to the client. A refusal has an empty attempts list and no host. Custom Yards appear by Station position as `host-1`, `host-2` and so on. The receipt omits URLs, request data and response bodies. It adds no network calls.
+
 If a deployment URL shows `unavailable`, the gateway excludes it. For local Lambda, find the Floci container with `docker ps` and inspect `docker logs <container>`. If it reports `No space left on device`, free space on Docker’s data volume so the emulator can stage the handler, then rerun the demo.
 
 To try a different pool, remove a Yard from `checkout.station.ts` or import your own. The [team Yard fixture](test/fixtures/team-yard.ts) implements a third-party Alchemy resource. Its [integration test](test/budget-route.test.ts) deploys the resource, reads the resulting endpoint and checks how many requests arrive.
@@ -64,3 +76,35 @@ GitHub Pages never receives provider credentials.
 ## Maintenance
 
 App definitions use typed component constructors, parsed dynamic modules, explicit Node types, and decorator metadata compatible with exact optional properties.
+
+## Compare network plans locally
+
+From the repository root run the following commands with Node 24 and pnpm.
+
+```sh
+pnpm exec turbo run build --filter=@hobo/economics-backend-routing
+node examples/try-site/apps/route-lab/compare.ts
+```
+
+Optionally pass a network request JSON file as the first argument. The console
+runs locally and does not send traffic or apply infrastructure changes.
+The included fixture models checkout in Frankfurt, Amsterdam and Paris.
+Frankfurt and Amsterdam share transit. The required transit-loss scenario
+therefore needs Paris. Fixed prices cover every reserved resource even
+when its path carries no normal traffic. All prices are illustrative micros.
+
+Try `objective latency`, then `budget 150`. Inspect the selected plan marked
+with an asterisk, its alternatives, and the event-by-event traffic table.
+Try `down transit-a` and then `down paris` to remove all available paths.
+Use `up transit-a` or `reset` to recover. Change queue load with
+`demand checkout 10`, link speed with `capacity paris-link 8`, or delay
+with `latency paris-link 30`. Enter `quit` to exit.
+
+The routing library owns the network CUE, Protobuf and solver checks.
+Its Pact exercises the same planner used by the console. To certify the
+fixture after building, run the following from the repository root with
+Z3 available.
+
+```sh
+node packages/internal/economics/routing/model/prove.mts examples/try-site/apps/route-lab/network.json
+```
