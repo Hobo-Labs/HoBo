@@ -48,6 +48,8 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
+FundingExtension and FundingTransfer derive the competing purchase condition in FundingMap from equal deficits and ordered prices. A shared reward preserves equal shortfalls even with unequal surpluses. The cheaper prefix covers the same next key, preserves required reserves on funding and remains affordable whenever the competing prefix is. Fourteen mutations produced counterexamples.
+
 ## Commercial references
 
 | Published terms | Representation |
