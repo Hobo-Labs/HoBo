@@ -555,6 +555,11 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 							maxSwapsPerWindow: state.policy.maxSwapsPerWindow,
 						});
 					}
+					if (state.ttlSeconds <= 5) {
+						return new CutoverPreconditionRefused({
+							reason: "ttl-not-lowered",
+						});
+					}
 					return [
 						new BudgetMigrationProposed({
 							from: state.incumbent,

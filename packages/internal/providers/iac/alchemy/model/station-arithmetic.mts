@@ -101,6 +101,9 @@ ProposeBudgetMigration: (state, cmd) => {
 							maxSwapsPerWindow: state.policy.maxSwapsPerWindow,
 						});
 					}
+					if ($ttlFloor) {
+						return new CutoverPreconditionRefused({ reason: "ttl-not-lowered", });
+					}
 					return [
 						new BudgetMigrationProposed({
 							from: state.incumbent,
@@ -260,3 +263,51 @@ for (const [tag, ms] of [
 	] as const)
 		strictEqual(check(proof.replace(from, to)).split("\n")[1], "sat", from);
 }
+const ttlFloor = read("../dist/domain/stations/ids.js").match(
+	/export const TtlSeconds = Schema\.Int\.check\(Schema\.isGreaterThanOrEqualTo\((\d+)\)\)/,
+)?.[1];
+ok(ttlFloor);
+const ttlTerms = translator(
+	new Map(
+		Object.entries({
+			"state.ttlSeconds": "previous",
+			"event.previousTtlSeconds": "previous",
+			"30": "30",
+			"5": "5",
+			"1": "1",
+		}),
+	),
+);
+const refusal = capture.get("$ttlFloor");
+ok(refusal);
+let request: string | undefined;
+function policy(node: ts.Node) {
+	if (
+		ts.isPropertyAssignment(node) &&
+		node.name.getText() === "lowTtlSeconds"
+	) {
+		ok(request === undefined && ts.isCallExpression(node.initializer));
+		strictEqual(node.initializer.expression.getText(), "decodeTtlSeconds");
+		const value = node.initializer.arguments[0];
+		ok(value);
+		request = ttlTerms(value);
+	}
+	ts.forEachChild(node, policy);
+}
+policy(parse(read("../dist/domain/stations/model.js")));
+ok(request);
+const ttl = read("StationTtl.smt2")
+	.replace("@floor", ttlFloor)
+	.replace("@blocked", ttlTerms(refusal))
+	.replace("@request", request);
+strictEqual(check(ttl), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= previous 5)", "false"],
+	["(- previous 1)", "previous"],
+	["(ite (> previous 30) 30", "(ite (> previous 30) 29"],
+	["(>= x 5)", "(>= x 6)"],
+] as const)
+	strictEqual(check(ttl.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Station TTL admission and maximal strict decrease under the 30 second cap proved",
+);

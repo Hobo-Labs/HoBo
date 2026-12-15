@@ -28,7 +28,6 @@ const DEFAULT_RAMP_PLAN = decodeProgressiveRampPlan([
 	decodeRampWeightPercent(50),
 	decodeRampWeightPercent(100),
 ]);
-const DEFAULT_LOW_TTL = decodeTtlSeconds(30);
 const ZERO_SWAPS = decodeNonNegativeCount(0);
 const ZERO_WEIGHT = decodeRampWeightPercent(0);
 
@@ -44,7 +43,9 @@ export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 			yield* runCutover.start(source, {
 				to: event.to,
 				rampPlan: DEFAULT_RAMP_PLAN,
-				lowTtlSeconds: DEFAULT_LOW_TTL,
+				lowTtlSeconds: decodeTtlSeconds(
+					event.previousTtlSeconds > 30 ? 30 : event.previousTtlSeconds - 1,
+				),
 				previousTtlSeconds: event.previousTtlSeconds,
 				proposedAtMs: event.proposedAtMs,
 			});

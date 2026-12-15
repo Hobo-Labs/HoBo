@@ -737,6 +737,43 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		);
 	});
 
+	it("refuses a migration before calling DNS at the minimum TTL", async () => {
+		const route = TrafficRoute.ref(TrafficRouteId.make("route-ttl-floor"));
+		const registration = {
+			incumbent: INCUMBENT_TARGET,
+			ttlSeconds: decodeTtlSeconds(5),
+			policy: {
+				cooldownMs: decodeNonNegativeMs(0),
+				rollbackCooldownMs: decodeNonNegativeMs(0),
+				flipWindowMs: decodeNonNegativeMs(1000),
+				maxSwapsPerWindow: decodePositiveSwapLimit(1),
+			},
+		};
+		await Effect.runPromise(
+			story(
+				Story.when(
+					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
+						...registration,
+					}),
+				),
+				Story.then(route, new TrafficIncumbentRegistered(registration)),
+				Story.when(
+					new ProposeBudgetMigration({
+						aggregateId: route.id,
+						to: CHALLENGER_TARGET,
+						reason: NonEmptyReason.make("ttl-floor"),
+						nowMs: decodeEpochMs(1000),
+						preconditionsMet: true,
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "ttl-not-lowered" }),
+				),
+			),
+		);
+	});
+
 	it("decays flip-window swap counts after the window elapses", async () => {
 		const routeId = TrafficRouteId.make("route-flip-decay");
 		const route = TrafficRoute.ref(routeId);
