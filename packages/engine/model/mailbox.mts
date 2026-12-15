@@ -716,3 +716,44 @@ for (const [from, to] of [
 console.log(
 	"Actor exceptions before reservation leave the journal untouched and later clock or clone faults retain the pending receipt",
 );
+const encodingPrefix = treeProof.split("(check-sat)")[0];
+ok(encodingPrefix);
+ok(
+	encodingPrefix.includes("(define-fun nextMap") &&
+		encodingPrefix.startsWith("(set-logic ALL)"),
+);
+const encodingTrace = [
+	issueStep,
+	encodingPrefix
+		.replace("(set-logic ALL)", "")
+		.replace(/\baccepted\b/g, "fieldAccepted"),
+	read("JournalEncoding.smt2"),
+].join("\n");
+strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	[
+		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and siblingsValid fieldAccepted)",
+	],
+	[
+		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson fieldAccepted)",
+	],
+	[
+		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid)",
+	],
+	["(and (not held) encodable)", "(not held)"],
+	["(store decoded key roundTrip)", "(store decoded probe roundTrip)"],
+	["(or slot (distinct tag 0))", "true"],
+	["(and wrote acknowledgeFirst)", "wrote"],
+	["(and (or held reserve) deliverFirst)", "deliverFirst"],
+] as const)
+	strictEqual(
+		check(encodingTrace.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled evidence validation and encoding failure compose with journal reservation, lost acknowledgements and dispatch",
+);
