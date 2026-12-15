@@ -1,6 +1,12 @@
 ---
+import { createHash } from "node:crypto";
 import ExamplesGuide from "../../components/ExamplesGuide.astro";
 import Base from "../../layouts/Base.astro";
+import { loadExamplesCatalog } from "../../lib/examples/catalog";
+import { buildBrowserStationGuestSource } from "../../lib/examples/runtime/guest-source";
+
+const source = buildBrowserStationGuestSource(await loadExamplesCatalog());
+const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")}`;
 ---
 
 <Base
@@ -9,7 +15,7 @@ import Base from "../../layouts/Base.astro";
 	description="Publish a to-do list, send tests to GitHub Actions, route a question to a model or run code in a sandbox with HoBo."
 >
 
-	<ExamplesGuide />
+	<ExamplesGuide sourceDigest={sourceDigest} />
 
 	<details class="ex-advanced" id="console">
 		<summary>Developer console <span>Deploy to connected providers, view code and inspect logs</span></summary>
@@ -232,9 +238,10 @@ import Base from "../../layouts/Base.astro";
 
 	</details>
 	<script>
-  import { bootExamplesConsole } from "../../lib/examples/controller.ts";
+		import { bootExamplesConsole, connectBrowserTrials } from "../../lib/examples/controller.ts";
 		import {guideElement} from "../../lib/examples/guide-element";
 
+		connectBrowserTrials(guideElement<HTMLElement>(document, "[data-browser-trials]"));
 		const panel = guideElement<HTMLDetailsElement>(document,"#console");
 		const startConsole = bootExamplesConsole;
 		function showError(error: Error) {

@@ -1,5 +1,9 @@
 import { ArtifactKind, type RegistrySources } from "@hobo/cd-core";
 import { ociKey, purlKey } from "@hobo/cd-core/sources";
+import type { NpmContent } from "./npm.js";
+
+export type { NpmContent } from "./npm.js";
+
 import {
 	createPackageRegistryDriver,
 	packagePurl,
@@ -61,6 +65,14 @@ export const registrySources: RegistrySources = {
 		};
 	},
 };
+
+export function createRegistrySources(npmContent: NpmContent): RegistrySources {
+	return {
+		...registrySources,
+		createPackageDriver: (deps) =>
+			createPackageRegistryDriver({ ...deps, npmContent }),
+	};
+}
 
 export function registryPurlKey(value: string): string | undefined {
 	const key = purlKey(value, registrySources);

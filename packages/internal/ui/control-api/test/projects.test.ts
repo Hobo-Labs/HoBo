@@ -81,20 +81,47 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 		});
 	const foreign = new IncidentStream({ ...scope, tenant: "other" }, notify);
 	const hoboHome = mkdtempSync(join(tmpdir(), "hobo-project-pact-"));
+	let custom: OperationalFact[] | undefined;
 	let allowed = true,
 		mixed = false;
+	const policy = { allowed: () => allowed };
+	let inventories = 0;
+	let now = 60;
 	const server = await createControlApiServer({
 		hoboHome,
-		projects: async (req) =>
-			req.headers.authorization === "owner"
-				? {
-						scope,
-						allowed: () => allowed,
-						stream: mixed ? foreign : stream,
-						now: 60,
-						facts: [...facts, { ...release(6, "CANARY"), tenant: "other" }],
-					}
-				: undefined,
+		projects: Object.assign(
+			async (req: import("node:http").IncomingMessage) =>
+				req.headers.authorization === "owner"
+					? {
+							scope,
+							allowed: () => policy.allowed(),
+							stream: mixed ? foreign : stream,
+							now,
+							get facts() {
+								inventories++;
+								return (
+									custom ?? [
+										...facts,
+										{ ...release(6, "CANARY"), tenant: "other" },
+									]
+								);
+							},
+						}
+					: undefined,
+			{
+				resolveChange: async (
+					_request: import("node:http").IncomingMessage,
+					id: string,
+				) => {
+					if (id === "other")
+						return { ...scope, tenant: "other", revision: "v1" };
+					if (id === "staging")
+						return { ...scope, environment: "staging", revision: "v1" };
+					if (id === "deleted") return { ...scope, revision: "deleted" };
+					return id === "release:1" ? { ...scope, revision: "v1" } : undefined;
+				},
+			},
+		),
 	});
 	const read = (path: string) =>
 		fetch(server.url + path, { headers: { authorization: "owner" } });
@@ -121,12 +148,80 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 			expect(body).not.toContain("CANARY");
 			expect(JSON.parse(body)).toMatchObject(response.body);
 		}
+		const ref = "/projects/changes/release%3A1";
+		const linked = await read(ref);
+		expect(linked.url).toBe(`${server.url + base}/revisions/v1`);
+		expect(await linked.text()).toContain("Obtain a fresh verified probe");
+		const beforeForeign = inventories;
+		await deny(await read("/projects/changes/other"));
+		await deny(await read("/projects/changes/staging"));
+		expect(inventories).toBe(beforeForeign);
+		await deny(await read("/projects/changes/deleted"));
+		await deny(await read("/projects/changes/unknown"));
+		await deny(await fetch(server.url + ref));
+		custom = [release(1, "v1"), release(4, "v2")];
+		await deny(await read(ref));
+		custom = [release(1, "v1"), release(2, "v1")];
+		await deny(await read(ref));
+		now = 90000;
+		const probe: OperationalFact = {
+			...scope,
+			kind: "probe",
+			seq: 2,
+			at: 2,
+			probe: { node: "albums", revision: "v1", verified: true, healthy: true },
+		};
+		custom = [
+			release(3, "v2"),
+			{ ...probe, seq: 4, at: 4, probe: { ...probe.probe, revision: "v2" } },
+			{ ...probe, tenant: "other", at: now },
+			probe,
+			release(1, "v1"),
+		];
+		const archived = await read(`/v1${base}/revisions/v1`);
+		expect(archived.headers.get("hobo-health-as-of")).toBe("2");
+		expect(await archived.json()).toMatchObject({
+			seq: 2,
+			revision: "v1",
+			services: expect.arrayContaining([
+				expect.objectContaining({
+					id: "albums",
+					observed: 2,
+					health: "healthy",
+				}),
+			]),
+		});
+		expect(await (await read(ref)).text()).toContain("Archived revision");
+		const live = await read(`/v1${base}/revisions/v2`);
+		expect(live.headers.has("hobo-health-as-of")).toBe(false);
+		expect(await live.json()).toMatchObject({
+			services: expect.arrayContaining([
+				expect.objectContaining({
+					id: "albums",
+					observed: 4,
+					health: "unknown",
+				}),
+			]),
+		});
+		custom = [
+			release(1, "v1"),
+			{ ...probe, at: now + 1 },
+			{ ...release(3, "v2"), at: now + 2 },
+		];
+		expect(await (await read(`/v1${base}/revisions/v1`)).json()).toMatchObject({
+			services: expect.arrayContaining([
+				expect.objectContaining({ id: "albums", health: "unknown" }),
+			]),
+		});
+		now = 60;
+		custom = undefined;
 		const root = await read(base);
 		expect(root.headers.get("content-security-policy")).toContain(
 			"default-src 'none'",
 		);
 		const html = await root.text();
 		expect(html).toContain("Dependency graph");
+		expect(html).toContain("1 Jan 1970, 00:00:00 UTC");
 		expect(html).toContain("Check the failed dependency");
 		expect(html).not.toContain("CANARY");
 		expect(await (await read(`${base}/revisions/v1`)).text()).toContain(
@@ -150,7 +245,22 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 		await deny(await fetch(server.url + api));
 		mixed = true;
 		await deny(await read(api));
+		mixed = false;
+		const beforeDenial = inventories;
+		Object.assign(policy, { allowed: async () => false });
+		await deny(await read(ref));
+		await deny(await read(`${api}?export=1`));
+		Object.assign(policy, { allowed: async () => true });
+		await deny(await read(base));
+		expect(inventories).toBe(beforeDenial);
+		Object.assign(policy, {
+			allowed: () => inventories === beforeDenial || Promise.resolve(false),
+		});
+		await deny(await read(`${api}?export=1`));
+		expect(inventories).toBe(beforeDenial + 1);
+		policy.allowed = () => allowed;
 		allowed = false;
+		await deny(await read(ref));
 		for (const path of [web, base, api, `${api}?export=1`])
 			await deny(await read(path));
 	} finally {

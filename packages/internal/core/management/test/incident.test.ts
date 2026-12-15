@@ -240,3 +240,230 @@ it("agrees with the incident visibility model across scope, sequence, health and
 	}
 	expect(observed).toBe(2);
 });
+
+it("does not report a healthy or fixed workload from stale or conflicting evidence", () => {
+	const current = { ...release(1, "one", patched), at: 8 };
+	const status = (...events: OperationalFact[]) =>
+		projectOperations(scope, grant, [current, ...events], 16).services.find(
+			(s) => s.id === "web",
+		);
+	const prior = { ...probe(2, "web", true), at: 7 };
+	const bad = { ...probe(2, "web", false), at: 12 };
+	expect(status(prior)?.health).toBe("unknown");
+	expect(status(bad, { ...probe(3, "web", true), at: 10 })?.health).toBe(
+		"failed",
+	);
+	expect(status(bad, { ...probe(3, "web", true), at: 12 })?.health).not.toBe(
+		"healthy",
+	);
+	const notice = {
+		...scope,
+		kind: "notice" as const,
+		at: 12,
+		seq: 3,
+		notice: {
+			advisory: "incident",
+			verified: true,
+			affected: [patched],
+			fixed: [],
+		},
+	};
+	const late = {
+		...notice,
+		seq: 4,
+		at: 10,
+		notice: { ...notice.notice, affected: [], fixed: [patched] },
+	};
+	const ok = { ...probe(2, "web", true), at: 11 };
+	expect(status(ok, notice, late)?.notices[0]?.status).toBe("affected");
+	expect(
+		status(ok, notice, {
+			...late,
+			at: 13,
+			notice: { ...late.notice, verified: false },
+		})?.notices[0]?.status,
+	).toBe("affected");
+	expect(() => status(release(2, "one", patched))).toThrow(/revision/);
+	expect(
+		projectOperations(
+			scope,
+			grant,
+			[current, release(4, "two", patched)],
+			16,
+			3,
+		).partial,
+	).toBe(true);
+	if (current.kind !== "release") throw new Error("Missing release");
+	for (const node of current.release.topology.nodes)
+		node.lifecycle = "destroyed";
+	expect(status(ok)?.health).toBe("unknown");
+});
+
+it("keeps delivery results visible after cursor resume and returns independent event values", async () => {
+	const receipt = Promise.withResolvers<void>();
+	const stream = new IncidentStream(scope, {
+		async send() {
+			await receipt.promise;
+			return { status: "rejected", code: "capacity" };
+		},
+	});
+	const entry = {
+		...scope,
+		revision: "one",
+		service: "web",
+		request: "private",
+		status: 500,
+		durationMs: 5,
+		at: 40,
+	};
+	await stream.append({ ...entry, ordinal: 1 });
+	await stream.append({ ...entry, ordinal: 2 });
+	const pending = stream.append({ ...entry, ordinal: 3 });
+	const before = stream.read(grant, 0, "one");
+	expect(before.alerts[0]?.status).toBe("pending");
+	const first = before.events[0];
+	if (!first) throw new Error("Expected event");
+	first.status = 200;
+	expect(stream.read(grant, 0, "one").failures).toBe(3);
+	receipt.resolve();
+	await pending;
+	const resumed = stream.read(grant, before.cursor, "one");
+	expect(resumed.events).toEqual([]);
+	expect(resumed.alerts[0]?.status).toBe("failed");
+});
+
+it("requires a synchronous grant at every project disclosure including a completed replay", () => {
+	const gate = { allowed: grant };
+	Object.assign(gate, { allowed: async () => false });
+	const stream = new IncidentStream(scope, {
+		async send() {
+			return { status: "rejected", code: "capacity" };
+		},
+	});
+	expect(() => projectOperations(scope, gate.allowed, [], 4)).toThrow(/denied/);
+	expect(() => stream.read(gate.allowed, 0, "v1")).toThrow(/denied/);
+	let allowed = true;
+	function* history() {
+		yield release(1, "v1", vulnerable);
+		allowed = false;
+	}
+	expect(() => projectOperations(scope, () => allowed, history(), 4)).toThrow(
+		/denied/,
+	);
+});
+
+it("keeps public route aliases, semantic versions and resource ids while refusing private addresses", async () => {
+	const current = release(1, "v2.0.1-rc.3", vulnerable);
+	if (current.kind !== "release") throw new Error("Expected release");
+	const service = {
+		node: "resource:web",
+		owner: "Studio",
+		storage: ["photos_2"],
+		routes: ["gallery-public"],
+	};
+	current.release.services = [service];
+	const view = () => projectOperations(scope, grant, [current], 2);
+	expect(view()).toMatchObject({
+		revision: "v2.0.1-rc.3",
+		services: [{ id: "resource:web", routes: ["gallery-public"] }],
+	});
+	for (const patch of [
+		{ owner: "vault.internal" },
+		{ storage: ["fd00::8"] },
+		{ routes: ["10.0.0.8:5432"] },
+		{ node: "resource:web.cluster.internal" },
+	]) {
+		current.release.services = [{ ...service, ...patch }];
+		expect(view).toThrow(/public alias/);
+		expect(view).not.toThrow(/internal|10\.0|fd00/);
+	}
+	expect(() =>
+		projectOperations(scope, grant, [release(1, "127.0.0.1", patched)], 2),
+	).toThrow(/public alias/);
+	const stream = new IncidentStream(scope, {
+		async send() {
+			return { status: "rejected", code: "capacity" };
+		},
+	});
+	const row = {
+		...scope,
+		at: 2,
+		ordinal: 1,
+		durationMs: 2,
+		request: "private",
+		status: 500,
+		revision: "1.0.2",
+		service: "resource:web",
+	};
+	await expect(
+		stream.append({ ...row, service: "resource:db.private" }),
+	).rejects.toThrow(/public alias/);
+	await expect(stream.append({ ...row, revision: "db:5432" })).rejects.toThrow(
+		/public alias/,
+	);
+	expect(await stream.append(row)).toBe(true);
+	expect(stream.read(grant, 0, row.revision, row.service).total).toBe(1);
+});
+
+it("processes only the changed advisory and bounds exposure work and digest storage", () => {
+	const current = release(1, "first", patched);
+	if (current.kind !== "release") throw new Error("Expected release");
+	const count = 300;
+	let lookups = 0;
+	current.release.services = current.release.services.map((service) => ({
+		...service,
+		get imageDigest() {
+			lookups++;
+			return patched;
+		},
+	}));
+	const notices = Array.from({ length: count }, (_, index) => ({
+		...scope,
+		kind: "notice" as const,
+		seq: index + 2,
+		at: index + 2,
+		notice: {
+			advisory: `issue-${String(index)}`,
+			affected: [patched],
+			fixed: [],
+			verified: true,
+		},
+	}));
+	const result = projectOperations(
+		scope,
+		grant,
+		[current, ...notices],
+		count + 2,
+	);
+	expect(result.audit).toHaveLength(count * 3);
+	expect(lookups).toBeLessThan(count * 3 * 6);
+	const changed = release(count + 2, "second", patched);
+	expect(
+		projectOperations(scope, grant, [current, ...notices, changed], count + 2)
+			.audit,
+	).toHaveLength(count * 6);
+	current.release.services = Array.from({ length: 400 }, (_, i) => ({
+		node: `w${String(i)}`,
+		owner: "team",
+		routes: [],
+		storage: [],
+	}));
+	expect(() =>
+		projectOperations(scope, grant, [current, ...notices], count + 2),
+	).toThrow(/comparison limit/);
+	const large = {
+		...scope,
+		kind: "notice" as const,
+		at: 1,
+		seq: 1,
+		notice: {
+			advisory: "huge",
+			verified: true,
+			affected: Array<string>(100001).fill(patched),
+			fixed: [],
+		},
+	};
+	expect(() => projectOperations(scope, grant, [large], 3)).toThrow(
+		/digest limit/,
+	);
+});
