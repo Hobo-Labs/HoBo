@@ -211,7 +211,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   compact pnpm v10 store from main after a layer miss. The key requires an exact
   lockfile, OS and architecture match. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
-  The fleet prewarm requests Linux through the same relay settings as validation
+  The fleet prewarm requests Linux through RelayRunner
   on changes to the lockfile or seed implementation. Routing can still choose
   another provider. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
@@ -291,18 +291,24 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
 - **Gate** (the required `PR impact gate`) reports the validation result under the
-  required check names. If the original validation job failed before any step
-  started, Fabric probes the failed job and can route one retry before
-  reporting. Both attempts and the intervening wait share the original clock.
-  The reporting job runs on its relay, uses no repository code, and mirrors
+  required check names. RelayRunner chooses Linux capacity on the first attempt.
+  A GitHub-hosted probe inspects failures in routing, planning, validation groups
+  and evidence collection. A rejected runner setup, empty job or disconnected
+  worker can trigger a complete replay. A failed check prevents that replay.
+  Fabric reads the provider list and routing code from trusted main. It can try
+  one other eligible provider directly, excluding the failed provider across
+  machine sizes. Fork PRs skip this direct attempt. If capacity is unknown,
+  no provider qualifies or the direct worker fails to start, GitHub runs the
+  same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  The queue reaper and CI health monitor run independently on GitHub.
+  The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
   `Secret scan`, `artifact signing and install verification` and the legacy
   developer cold-loop context. Its `!cancelled()` guard releases the
   concurrency group when a newer push cancels the run.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
-selected lanes in the validation checkout. The separate reporting job uses its
-own relay. The standalone actions lock, pricing and release workflows keep
+selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
 
 Changes to the CLI CD, fleet, JSON and remote broker test fixtures select

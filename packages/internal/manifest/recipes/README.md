@@ -243,3 +243,33 @@ This pure TypeScript check compares the existing Yard capability strings.
 `test/nod-host.test.ts` exercises the host decision directly. It adds no
 network calls, persistent records or changes to the recipe compiler's
 Protobuf, CUE or PACT contracts.
+
+### Build Nod from the reviewed source
+
+`nodBuildPlan()` returns the Git commit, tree, deployment file checksums
+and three Docker builds for a local Linux amd64 installation. Before
+building, check the commit and tree and hash the listed files from a
+clean export of that tree. A checkout can contain ignored or untracked
+files. The file list covers the deployment inputs that need individual
+review. The Git tree binds the rest of the source.
+
+The plan also pins the size and SHA-256 of the
+[Qwen3.5-2B text model](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/f6d5376be1edb4d416d56da11e5397a961aca8ae)
+and the Linux amd64 image manifest and local image ID for
+[llama.cpp b13326](https://github.com/ggml-org/llama.cpp/tree/0da2b846c5ab3a009f8ee022e065c95a3c4f4ac4).
+These pins were checked on 2026-12-15. Mount the verified model read-only
+and keep the inference service private to Nod.
+
+For each new build, pass its service name and one decoded Docker image
+inspect object to `verifyNodBuildImage(service, inspected)`. It returns the
+image ID only for the requested full revision tag, matching OCI revision
+label, Linux amd64 platform and canonical SHA-256 ID. Compare the result
+with the ID from the trusted builder and retain it for replay. A tag or
+label can be reassigned and cannot authenticate the builder.
+
+The TypeScript plan ties each Dockerfile to a checked path.
+`test/nod-host.test.ts` enumerates all 96 cases in the five binary identity
+checks across the three services and tests malformed Docker metadata
+separately. The parser consumes Docker's own fields in memory. It
+introduces no persisted messages, network calls, events or changes to the
+recipe compiler's Protobuf, CUE and Pact contracts.
