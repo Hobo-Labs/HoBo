@@ -359,14 +359,25 @@ function independent(plan, request) {
                 ].every(external))));
 }
 function prefixes(paths) {
-    const nodes = new Map();
+    const signals = new Map();
+    let nodeCount = 0;
     return paths.map((frames) => {
         let parent = 0;
         return frames.map((frame) => {
-            const edge = JSON.stringify([parent, frame.signal]);
-            parent = nodes.get(edge) ?? $prefix;
-            nodes.set(edge, parent);
-            return { ...frame, prefix: parent };
+            let parents = signals.get(frame.signal);
+if (!parents) {
+    parents = new Map();
+    signals.set(frame.signal, parents);
+}
+const existing = parents.get(parent);
+if (existing === undefined) {
+    nodeCount = $prefix;
+    parents.set(parent, nodeCount);
+    parent = nodeCount;
+} else {
+    parent = existing;
+}
+return { ...frame, prefix: parent };
         });
     });
 }
@@ -521,7 +532,7 @@ const atoms = new Map(
 		"frame.at": "stamp",
 		last: "previous",
 		start: "cursor",
-		"nodes.size": "nodes",
+		nodeCount: "nodes",
 		"repeat(rule.repeat)": "digit",
 		cost: "x",
 		lowest: "y",
@@ -1639,30 +1650,25 @@ console.log(
 const encodedIndex =
 	indexProof.slice(0, indexProof.indexOf("(check-sat)")) +
 	read("HistoryEncoding.smt2");
-strictEqual(check(encodedIndex), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
-for (const [from, to, position] of [
-	["(decimalText (parent e))", '""', 1],
-	["(jsonScalar (label e))", '""', 1],
-	["(shorter current probe)", "true", 1],
+strictEqual(check(encodedIndex), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(select signals (label current))", "(select signals 0)"],
+	["(select bucket (parent current))", "(select bucket 0)"],
+	["(ite fresh (+ size 1) size)", "(+ size 1)"],
+	["(store signals (label current)", "(store signals 0"],
 	[
-		"(store table (encoded current) next)",
-		"(store table (encoded probe) next)",
-		3,
+		"(store bucket (parent current) counter)",
+		"(store empty (parent current) counter)",
 	],
-	[
-		"(store table (encoded current) next)",
-		"(store table (encoded current) size)",
-		3,
-	],
-	["(= (prior probe) (select flat probe))", "true", 3],
+	["(ite fresh counter existing)", "counter"],
 ] as const)
 	strictEqual(
-		check(encodedIndex.replace(from, to)).split("\n")[position],
+		check(encodedIndex.replace(from, to)).split("\n")[1],
 		"sat",
 		from,
 	);
 console.log(
-	"Serialized history keys agree with the nested verifier index at every insertion and replay",
+	"Signal-first history agrees with the parent-first verifier on every edge",
 );
 const commercialFrontier =
 	order.slice(0, order.indexOf("(check-sat)")) +
