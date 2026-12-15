@@ -34,6 +34,26 @@ const browser = {
 
 const listings: readonly Omit<AppListing, "recipes">[] = [
 	{
+		id: "nod",
+		title: "Nod",
+		job: "Get personal assistance",
+		mode: "self-host",
+		outcome:
+			"Ask your personal assistant to put today’s errands in order. Pick up the same conversation tomorrow.",
+		repository: "n8n-io/nod",
+		revision: "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
+		prerequisite:
+			"You’ll need your own Linux computer and an AI model. Run one locally or use a provider that may charge for replies.",
+		custody:
+			"Your computer stores your chats. A model you connect can receive your messages and files.",
+		persistent: true,
+		steps: [
+			"Check your computer and model options.",
+			"Start Nod on your computer with HoBo.",
+			"Open Nod and ask for your first plan.",
+		],
+	},
+	{
 		...browser,
 		id: "todo-api",
 		title: "To-do list",
@@ -62,25 +82,6 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 			digest:
 				"sha256:c7bffce62954c9dcb66c87c291d664eaaddb62092587b6e236e9f192cbc244ab",
 		},
-	},
-	{
-		id: "nod",
-		title: "Nod",
-		job: "Get personal assistance",
-		mode: "self-host",
-		outcome: "Run a personal assistant on your own server.",
-		repository: "n8n-io/nod",
-		revision: "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
-		prerequisite:
-			"A dedicated Linux server with Docker, storage and model access. Server and model charges may apply.",
-		custody:
-			"You manage the server and its backups. Your chosen model provider may receive prompts.",
-		persistent: true,
-		steps: [
-			"Check the server requirements in the Nod installation guide.",
-			"Review model access and monthly costs.",
-			"Choose a backup location and verify a restore before use.",
-		],
 	},
 ];
 
