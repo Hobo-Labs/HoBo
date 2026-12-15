@@ -369,6 +369,33 @@ export function cueParser(definition, validate) {
 			range,
 		);
 	strictEqual(run(translateTree()), "sat\nunsat\nsat\nsat\nsat");
+	const freezeGuard = jsonGuards.get("freeze");
+	ok(freezeGuard);
+	const closure = "(=> (and container frozen) childrenFrozen)";
+	ok(tree.includes(closure));
+	const freeze = readFileSync(new URL("Freeze.smt2", import.meta.url), "utf8")
+		.replace("@freeze", freezeGuard)
+		.replace("@closure", closure);
+	strictEqual(run(freeze), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[freezeGuard, "false"],
+		["width false (= width 0)", "width true (= width 0)"],
+		["width 0 true", "width 0 false"],
+		["(+ cursor 1)", "(+ cursor 2)"],
+		[
+			"(returned k height width true deep)",
+			"(returned k height width false deep)",
+		],
+		[
+			"(visit k height width frozen deep)))",
+			"(visit k height width frozen false)))",
+		],
+		["(or (not (container child)) sealed)", "sealed"],
+	] as const)
+		strictEqual(run(freeze.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"Every frozen container encountered on a cloned JSON graph has recursively frozen children",
+	);
 	for (const name of jsonGuards.keys())
 		strictEqual(run(translateTree(name)).split("\n")[1], "sat", name);
 	console.log(
