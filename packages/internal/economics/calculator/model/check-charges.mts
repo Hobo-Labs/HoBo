@@ -42,6 +42,8 @@ const registered = new Set([
 	"CommercialOrder",
 	"History",
 	"Separable",
+	"SampleWindow",
+	"RiskFold",
 	"Provider",
 	"InvoiceFold",
 	"Atomic",
