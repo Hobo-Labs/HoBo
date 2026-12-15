@@ -16,12 +16,25 @@ import {
 import { z } from "zod";
 import { applicationKind } from "./cd-application.js";
 import type { YardDelivery } from "./cd-yard-contract.js";
+import {
+	discoverYardDeliveries,
+	yardProviderDiscovery,
+} from "./cd-yard-discovery.js";
+import { type YardMigration, yardMigrations } from "./cd-yard-migration.js";
+import {
+	type YardSelectionPolicy,
+	yardSelectionPolicy,
+} from "./cd-yard-selection.js";
+import { type YardTraffic, yardTrafficSchema } from "./cd-yard-traffic.js";
 import { isJsonArray, isJsonObject, isJsonString } from "./json.js";
 
 export type YardRoute = Readonly<{
 	yard: ProviderYard;
 	junction: string;
 	members: readonly ProviderYard[];
+	selection?: YardSelectionPolicy | undefined;
+	traffic?: YardTraffic | undefined;
+	migrations?: readonly YardMigration[] | undefined;
 	deliveries: readonly YardDelivery[];
 }>;
 
@@ -84,6 +97,17 @@ function isJunction<T>(input: T) {
 const registration = z.object({
 	station: z.custom<StationManifest>(isRegistration),
 	junctions: z.array(z.custom<JunctionDefinition>(isJunction)).min(1),
+	providers: yardProviderDiscovery.optional(),
+	traffic: z.array(yardTrafficSchema).optional(),
+	selection: z
+		.array(
+			z.strictObject({
+				yard: z.custom<ProviderYard>(isProviderYard),
+				policy: yardSelectionPolicy,
+			}),
+		)
+		.optional(),
+	migrations: yardMigrations.optional(),
 	deliveries: z
 		.array(
 			z
@@ -104,11 +128,38 @@ const registration = z.object({
 				})
 				.readonly(),
 		)
-		.min(1),
+		.optional(),
 });
 
 export function parseYardRoutes<T>(input: T) {
-	const { station, junctions, deliveries } = registration.parse(input);
+	const {
+		station,
+		junctions,
+		deliveries: explicit,
+		providers,
+		traffic,
+		selection,
+		migrations,
+	} = registration.parse(input);
+	const deliveries = [
+		...(explicit ?? []),
+		...(providers ? discoverYardDeliveries(station, providers) : []),
+	];
+	if (!deliveries.length)
+		throw new TypeError(
+			"A Station needs at least one compatible prebuilt delivery.",
+		);
+	for (const policies of [traffic ?? [], selection ?? []]) {
+		const seen = new Set<ProviderYard>();
+		for (const entry of policies) {
+			if (
+				seen.has(entry.yard) ||
+				!deliveries.some((d) => d.yard === entry.yard)
+			)
+				throw new TypeError("Duplicate or unreachable Yard policy.");
+			seen.add(entry.yard);
+		}
+	}
 	const byYard = new Map<string, YardRoute>();
 	const names = new Set<string>();
 	const connections = new Map<ProviderYard, JunctionDefinition | null>();
@@ -147,6 +198,9 @@ export function parseYardRoutes<T>(input: T) {
 				yard,
 				junction: link.name,
 				members: link.yards,
+				selection: selection?.find((p) => p.yard === yard)?.policy,
+				traffic: traffic?.find((p) => p.yard === yard),
+				migrations,
 				deliveries: Object.freeze([...previous, delivery]),
 			}),
 		);

@@ -1,4 +1,4 @@
-import { parseDigest } from "@hobo/cd-core/artifacts";
+import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	type CapabilitySlot,
@@ -245,10 +245,13 @@ export function nativeYardDeliveries(
 			owner,
 			artifactDigest,
 		}: Parameters<NonNullable<YardDelivery["projectionDigest"]>>[0]) => {
+			const revision = app.resource
+				? sha256Digest(Buffer.from(JSON.stringify([owner, freight])))
+				: freight;
 			const logicalId =
 				productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID
 					? projection.logicalId
-					: `${projection.logicalId}-${freight.slice(7, 23)}`;
+					: `${projection.logicalId}-${revision.slice(7, 23)}`;
 			const desired = projection.desired({
 				app,
 				freight,
