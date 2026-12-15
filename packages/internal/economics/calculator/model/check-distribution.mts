@@ -1663,3 +1663,82 @@ for (const [from, to] of [
 console.log(
 	"Meter and valuation rounding errors select the correct replay phase across arbitrary source and frame prefixes",
 );
+
+const shortcut = parse(read("visits.mts")).statements.find(
+	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "collapsed",
+);
+const independencePattern =
+	parse(`function collapsed(r:CommercialRequest,plan:CommercialPlan){
+ if(r.scenarios.length!==1||r.outcome||plan.requirements?.length||plan.closing?.length||plan.decisions.length!==1)return false;
+ const group=plan.decisions[0];
+ if(group.mode!=="one")return false;
+ const external=(ref?:string)=>ref===undefined||$regex.test(ref);
+ for(const rule of group.rules){
+ if(rule.limit||rule.repeat)return false;
+ for(const test of rule.conditions??[])if(!external(test.left)||!external(test.right))return false;
+ for(const p of rule.postings??[]){
+ const v=p.value;
+ if(p.kind!=="charge"||!$inputs.every(external))return false;
+ }
+ }
+ return true;
+}`).statements[0];
+ok(independencePattern && shortcut);
+const shortcutHoles = new Map<string, ts.Node>();
+bind(independencePattern, shortcut, shortcutHoles);
+const inputsNode = shortcutHoles.get("$inputs");
+ok(inputsNode && ts.isArrayLiteralExpression(inputsNode));
+const compared = inputsNode.elements.map((n) => {
+	const item = n.getText();
+	ok(item === "p.exchange" || /^v\.\w+$/.test(item));
+	return item === "p.exchange" ? "exchange" : item.replace(/^v\./, "value.");
+});
+strictEqual(compared.length, guarded.size);
+for (const dependency of guarded) ok(compared.includes(dependency), dependency);
+const regex = shortcutHoles.get("$regex");
+ok(regex && ts.isRegularExpressionLiteral(regex));
+const alternatives =
+	/^\/\^\(([a-z]+)\$\|([a-z]+:)\|\[([0-9])-([0-9])\]\)\/$/.exec(
+		regex.getText(),
+	);
+ok(alternatives);
+const [, exact, stem, low, high] = alternatives;
+const replayRule = `(or absent (= ref "${exact}") (str.prefixof "${stem}" ref) (str.in_re (str.at ref 0) (re.range "${low}" "${high}")))`;
+ok(ts.isFunctionDeclaration(independent) && independent.body);
+const declaration = independent.body.statements[2];
+ok(declaration && ts.isVariableStatement(declaration));
+const external = declaration.declarationList.declarations[0]?.initializer;
+ok(external && ts.isArrowFunction(external));
+const guardsByText = new Map([
+	["ref === undefined", "absent"],
+	['ref === "at"', '(= ref "at")'],
+	['ref.startsWith("meter:")', '(str.prefixof "meter:" ref)'],
+	["/^[0-9]/.test(ref)", "(<= 48 (str.to_code (str.at ref 0)) 57)"],
+]);
+function referenceTerm(node: ts.Node): string {
+	const term = guardsByText.get(node.getText());
+	if (term) return term;
+	ok(
+		ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.BarBarToken,
+	);
+	return `(or ${referenceTerm(node.left)} ${referenceTerm(node.right)})`;
+}
+const agreement = read("ShortcutAdmission.smt2")
+	.replace("@runtime", referenceTerm(external.body))
+	.replace("@replay", replayRule);
+strictEqual(check(agreement), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	['(= ref "at")', '(str.prefixof "at" ref)'],
+	['"meter:"', '"meter"'],
+	['(re.range "0" "9")', '(re.range "1" "9")'],
+	["(or absent", "(or false"],
+	["(not left)", "false"],
+	["(not charge)", "false"],
+	["limited repeated", "limited"],
+	["(not one)", "false"],
+] as const)
+	strictEqual(check(agreement.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Commercial replay and emitted shortcut admission agree for all references, dependency fields and rule prefixes",
+);
