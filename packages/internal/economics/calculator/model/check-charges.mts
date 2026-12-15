@@ -40,6 +40,7 @@ const registered = new Set([
 	"Purchase",
 	"DeficitKeys",
 	"FundingMap",
+	"SettlementMap",
 	"CommercialOrder",
 	"History",
 	"Separable",

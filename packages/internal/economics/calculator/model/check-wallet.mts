@@ -614,3 +614,22 @@ for (const [from, to] of [
 console.log(
 	"Funding frontier preserves arbitrary competing receipts and funded-prefix pruning",
 );
+const maximum = lines.find((term) => term.startsWith("(define-fun maximum "));
+ok(maximum);
+const settlement = `${maximum + invoiceKernel}\n${read("SettlementMap.smt2")
+	.replace("@credit", invoiceTerm("credit"))
+	.replace("@balance", invoiceTerm("balance"))
+	.replace("@deficit", invoiceTerm("deficit"))}`;
+strictEqual(verifyFold(settlement), "sat\nunsat\nsat\nsat\nsat");
+for (const [original, faulty] of [
+	["(store balances key", "(store balances probe"],
+	["(before key) line", "(before key) 0.0"],
+	["(post outstanding reserve)", "outstanding"],
+	["(wallet credit)", "(wallet 0.0)"],
+	["(appendCash booked line)", "booked"],
+] as const)
+	strictEqual(
+		verifyFold(settlement.replace(original, faulty)).split("\n")[1],
+		"sat",
+		original,
+	);
