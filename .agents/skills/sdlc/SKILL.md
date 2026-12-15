@@ -16,7 +16,8 @@ Follow the repository rules in `AGENTS.md` for every task and harness.
 ## Landing
 
 - A workstream is a single package layer or a repository-only change. Target `main` for the bottom PR and the immediate parent branch for each higher PR. Link the layers. For upper layers set `HOBO_ARCHITECTURE_BASE=<parent>` at commit time and run `pnpm agent:check -- --base=<parent>` before review. If `lint:pr-scope` fails, split by package.
-- Review drafts locally, then mark them ready. CI runs on ready PRs targeting `main`. Keep each ready PR ready and push fixes to its branch.
+- Mark drafts ready after local review and the required offline checks pass. Use fixtures for provider interactions. A live deployment, production credentials and production observations are never prerequisites for review. Track any pending observation in the qualification issue for the deployed channel.
+- CI runs on ready PRs targeting `main`. Keep each ready PR ready and push fixes to its branch.
 - Update a pushed branch by merging its base in (`git merge origin/main` for the bottom PR). Never rebase a pushed branch and never force-push; `gh stack rebase` and `gh stack sync` are only for unpushed local layers.
 - Land with a squash merge (`gh pr merge <n> --squash`, or the merge queue configured for squash); never rebase-merge. Verify the layer's changes on `main` after squash. Retarget the next PR to `main`, merge `origin/main` into its branch, recheck its diff, validate and push before queueing it.
 - Before opening a pull request and before landing, check for supersession. Ancestry alone does not prove the carrier kept the work: compare the PR's changed paths and modes with the proposed carrier, and recheck both heads before closing. Review distinct stack layers independently and keep any pull request open if the original changes cannot be established or the carrier differs.

@@ -27,7 +27,10 @@ over conflicting repository workflow guidance.
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
-  work locally while it stays draft. As soon as that local review and
+  work locally while it stays draft. Use offline checks and fixture transports.
+  Never require live accounts, deployments, pilot data or production
+  observations to advance a draft. Report pending observations under the
+  delivery rule below. As soon as that local review and
   validation pass, mark the pull request ready for review yourself; do not
   leave it in draft waiting for the owner to ask. Once a pull request is ready,
   keep it ready: never convert it back to draft, even when a gate fails. Agent
@@ -669,6 +672,10 @@ pnpm agent:check -- --staged
 Use broader build-impacting checks only when intentionally validating a branch/root tooling change, not as a default staged hook substitute.
 
 ### Channels between deployed components need one production observation
+
+This rule governs delivery after an authorized deployment. It does not
+block review readiness. Link the relevant qualification issue while the
+observation is pending. Keep the delivery claim open until verified.
 
 **A change that adds or alters a channel between two deployed components is done only when one production observation of that channel carrying a value is linked.** A channel is anything one deployed component writes or serves and another reads: a relay route a workflow asks, a report a box sends the relay, a repository variable, an artifact a later run reads, an annotation a monitor reads. Tests on both sides are necessary and not enough: a signal can be built and unit-tested on both sides, never seen carrying a value in production, and failed into a default without telling anyone, as a capacity variable no worker wrote did when it was read through an API a job token is refused.
 
