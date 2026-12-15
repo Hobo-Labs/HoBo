@@ -48,8 +48,16 @@ test("finish resumes the same process and adds no permission", () => {
 		skill,
 		/--finish` resumes delivery .*?same standing permission\. The flag is optional/u,
 	);
+});
+
+test("the existing CI repair exception only covers the repair itself", () => {
+	assert.match(skill, /All required checks and release jobs must pass\./u);
 	assert.match(
 		skill,
-		/never bypass them for billing, quota, runner, or other failures/u,
+		/solely repairs a broken merge queue or runners that cannot validate the repair itself, follow the existing repair rule in `AGENTS\.md`/u,
+	);
+	assert.match(
+		skill,
+		/No other PR may bypass checks for billing, quota, runner, or other failures/u,
 	);
 });
