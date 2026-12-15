@@ -272,6 +272,7 @@ export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
 		["ResolveTrafficCutoverReconciliation", [5]],
 	]);
 	let fields = 0;
+	const inputs = new Map<string, Map<string, string>>();
 	function inspect(node: ts.Node) {
 		if (!(ts.isPropertyAssignment(node) && node.name.getText() === "decide")) {
 			ts.forEachChild(node, inspect);
@@ -282,6 +283,7 @@ export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
 			ok(phases, command);
 			const declaration = contract(file, command, "Domain.Command");
 			const input = receiptFields(declaration.get("input"));
+			inputs.set(command, input);
 			const events = new Set(members(declaration.get("events")));
 			const errors = new Set(members(declaration.get("rejects")));
 			const sent = new Set<string>(),
@@ -334,5 +336,5 @@ export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
 	}
 	inspect(file);
 	deepStrictEqual(used, reasons);
-	return { fields, accepted };
+	return { fields, accepted, inputs, states, stable, observation };
 }
