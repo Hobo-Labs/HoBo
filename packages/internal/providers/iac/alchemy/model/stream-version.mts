@@ -323,3 +323,122 @@ for (const file of ["lib/InMemory.js", "src/InMemory.ts"]) {
 console.log(
 	"In-memory delivery queues preserve view order under manual and automatic scheduling",
 );
+for (const [folder, ext] of [
+	["lib", "js"],
+	["src", "ts"],
+] as const) {
+	const load = (id: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${id}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const backend = load("InMemory");
+	const commit = one(
+		backend,
+		ts.isVariableDeclaration,
+		(n) =>
+			n.name.getText() === "commit" &&
+			n.getText().includes("current.receipts.get(meta.commandId)"),
+	);
+	const send = one(
+		backend,
+		ts.isVariableDeclaration,
+		(n) =>
+			n.name.getText() === "send" &&
+			compact(n).includes("commit(id,command,meta)"),
+	);
+	ok(compact(send).includes("lock.withPermits(1)(commit(id,command,meta))"));
+	const route = invoke(commit, "Backfill.routeCommit");
+	strictEqual(
+		compact(route),
+		"Backfill.routeCommit(sourceRole(id),kit.targets,current.routed,current.version,result.version,result.deliveries)",
+	);
+	const publish = invoke(commit, "enqueue");
+	strictEqual(compact(publish), "enqueue(live.send,kit.deliver)");
+	const save = one(
+		commit,
+		ts.isBinaryExpression,
+		(n) => compact(n) === "current.version=result.version",
+	);
+	const committed = invoke(commit, "commits.push");
+	const write = invoke(commit, "current.events.push");
+	strictEqual(compact(write), "current.events.push(...result.events)");
+	ok(
+		route.end < save.pos &&
+			save.end < committed.pos &&
+			committed.end < write.pos &&
+			write.end < publish.pos,
+	);
+	const backfill = variable(load("Backfill"), "routeCommit");
+	strictEqual(
+		compact(variable(backfill, "live")),
+		"routeLive(targets,routed,before,after,deliveries)",
+	);
+	strictEqual(compact(field(backfill, "send")), "live.deliveries");
+	strictEqual(compact(field(backfill, "routed")), "live.routed");
+	const live = variable(load("CatchUp"), "routeLive");
+	strictEqual(
+		compact(variable(live, "base")),
+		"routed??Object.fromEntries(targets.map((target)=>[target,before]))",
+	);
+	strictEqual(compact(variable(live, "next")), "{...base}");
+	const predicate = variable(live, "live");
+	ok(ts.isArrowFunction(predicate));
+	const update = one(
+		live,
+		ts.isBinaryExpression,
+		(n) => compact(n.left) === "next[target]",
+	);
+	ok(ts.isIfStatement(update.parent.parent));
+	strictEqual(compact(update.parent.parent.expression), "live(target)");
+	strictEqual(
+		compact(field(live, "deliveries")),
+		'deliveries.filter((delivery)=>delivery.target.kind==="policy"||live(targetId(delivery.target)))',
+	);
+	strictEqual(compact(field(live, "routed")), "next");
+	const kernel = load("Kernel");
+	const fan = invoke(variable(kernel, "commitOf"), "fanOut");
+	const incoming = fan.arguments[1];
+	ok(incoming);
+	strictEqual(compact(field(incoming, "source")), "stream");
+	strictEqual(compact(field(incoming, "seq")), "envelope.seq");
+	strictEqual(compact(field(incoming, "event")), "stored.event");
+	const appends = invoke(variable(kernel, "fanOut"), "out.push");
+	strictEqual(
+		compact(appends.arguments[0] ?? appends),
+		"{...delivery,target,key,...(routes?{routes}:{}),}",
+	);
+	const term = translator(
+		new Map([
+			["base[target] ?? 0", "base"],
+			["before", "head"],
+			["after", "advance"],
+			["version", "head"],
+			["index", "0"],
+			["1", "1"],
+		]),
+	);
+	const script = read("ViewLive.smt2")
+		.replace("@live", term(predicate.body))
+		.replace("@update", term(update.right))
+		.replace(
+			"@sequence",
+			term(field(variable(variable(kernel, "commitOf"), "envelope"), "seq")),
+		);
+	strictEqual(run(script), "unsat\nsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["live () Bool (= base head)", "live () Bool true"],
+		["(+ (+ head 0) 1)", "head"],
+		["(ite emitted advance base)", "base"],
+		["(and accepted (not duplicate))", "accepted"],
+		["(+ waiting (ite emitted 1 0))", "waiting"],
+		["(< global limit)", "(<= global limit)"],
+		["(<= (+ pending width) limit)", "true"],
+	] as const)
+		strictEqual(run(script.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Live Alchemy view enqueue preserves every contiguous source prefix and withholds lagging deliveries",
+);
