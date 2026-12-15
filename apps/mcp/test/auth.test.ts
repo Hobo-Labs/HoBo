@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveAuthContext } from "../src/auth.js";
 import { createHoboMcpServer } from "../src/server.js";
+import { capabilityForTool, MCP_TOOL_SURFACE } from "../src/tool-surface.js";
 import {
 	authGranting,
 	closeStores,
@@ -20,6 +21,27 @@ afterEach(() => closeStores());
 // S3-02 — capability-scoped, deny-by-default, with an inert-output invariant.
 
 describe("deny-by-default scope enforcement", () => {
+	it("excludes and denies a tool wired to another verb's scope", async () => {
+		const surface = MCP_TOOL_SURFACE.map((tool) =>
+			tool.name === "up"
+				? { ...tool, capability: capabilityForTool("plan") }
+				: tool,
+		);
+		const server = createHoboMcpServer({ cli: makeWiredCli(), surface });
+		const auth = authGranting(["plan"]);
+		expect(server.parity().ok).toBe(false);
+		expect(server.authorizedTools(auth)).toEqual(["plan"]);
+		expect(await server.callTool("up", {}, auth)).toMatchObject({
+			ok: false,
+			code: "MCP_SCOPE_DENIED",
+			output: null,
+		});
+		expect(server.getAuditEvents().at(-1)?.data).toMatchObject({
+			tool: "up",
+			effect: "deny",
+		});
+	});
+
 	it("denies an unscoped tool call with a typed denial + audited decision", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const server = createHoboMcpServer({ cli: makeWiredCli() });

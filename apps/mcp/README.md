@@ -6,7 +6,9 @@ path — there is no second implementation of plan/up/down — and gates each ca
 by the caller's SVID scope (deny-by-default), with inert tool output.
 
 - `src/tool-surface.ts` — derives the tool list from `CANONICAL_VERBS`
-  (NFR-004 parity; a divergent hand-list fails `assertToolSurfaceParity`).
+  (NFR-004 parity). Each tool name, CLI verb and capability must agree.
+  A mismatch fails `assertToolSurfaceParity`, removes the tool from the
+  authorized list and produces an audited denial before CLI dispatch.
 - `src/server.ts` — `listTools()` / `callTool(name, input, auth)` dispatching
   through an injected `HoboCli` (wired to a `YardRuntime`).
 - `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited

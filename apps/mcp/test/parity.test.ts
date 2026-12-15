@@ -34,6 +34,31 @@ describe("MCP tool surface parity with CANONICAL_VERBS", () => {
 		expect(report.extra).toEqual([]);
 	});
 
+	it("rejects swapped dispatch verbs even when the verb set is unchanged", () => {
+		const surface = MCP_TOOL_SURFACE.map((tool) => {
+			if (tool.name === "plan") return { ...tool, verb: "up" };
+			if (tool.name === "up") return { ...tool, verb: "plan" };
+			return tool;
+		});
+		expect(assertToolSurfaceParity(surface)).toMatchObject({
+			ok: false,
+			missing: [],
+			extra: [],
+		});
+	});
+
+	it.each([{ port: "other" }, { resource: "tool:plan" }, { verb: "read" }])(
+		"rejects a mismatched up capability %o",
+		(override) => {
+			const surface = MCP_TOOL_SURFACE.map((tool) =>
+				tool.name === "up"
+					? { ...tool, capability: { ...tool.capability, ...override } }
+					: tool,
+			);
+			expect(assertToolSurfaceParity(surface).ok).toBe(false);
+		},
+	);
+
 	it("fails parity for a divergent hand-list (a dropped tool)", () => {
 		const truncated = MCP_TOOL_SURFACE.slice(0, -1);
 		const report = assertToolSurfaceParity(truncated);
