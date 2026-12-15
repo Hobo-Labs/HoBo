@@ -1,3 +1,5 @@
+import { lstat, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ensureKubectlBinary } from "@hobo-labs/platform-sdk/runtimes/oci";
 import { ensureIsolatedWasmToolchain } from "@hobo-labs/platform-sdk/runtimes/wasm";
 import {
@@ -7,6 +9,9 @@ import {
 } from "./bare-metal-yard.js";
 import { describeBrokerRuntime } from "./broker-runtime.js";
 import { installedHostKinds } from "./installed-runtimes.js";
+import { isJsonString } from "./json.js";
+import { dockerCommand } from "./local-container-engine.js";
+import { fingerprint, readContainerApproval } from "./local-container-plan.js";
 import { hostToRuntimeInstallId } from "./runtime-catalog.js";
 
 async function inspectHostTools(
@@ -35,9 +40,112 @@ async function inspectHostTools(
 	}
 }
 
+async function inspectLocalContainers(
+	projectDir: string,
+	hoboHome: string,
+	run: typeof dockerCommand,
+) {
+	const marker = join(projectDir, "local.compose.json");
+	const checks = {
+		approved: false,
+		dockerReady: false,
+		composeReady: false,
+		imagesReady: false,
+	};
+	const approvalRequired = {
+		status: "approval_required",
+		checks,
+		summary:
+			"Local containers require approval for the current local.compose.json.",
+		remediation: [
+			"Review local.compose.json and its image IDs. Check that the selected HoBo home contains a matching owner-only approval outside the project.",
+		],
+	};
+	try {
+		if (!(await lstat(marker)).isFile()) return approvalRequired;
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return undefined;
+		return approvalRequired;
+	}
+	if (process.platform !== "linux")
+		return {
+			status: "unsupported_platform",
+			checks,
+			summary: "Local containers require Linux.",
+			remediation: ["Use a Linux host with Docker Engine and Docker Compose."],
+		};
+
+	let images: string[];
+	try {
+		const { approval } = await readContainerApproval(projectDir, hoboHome);
+		const raw = await readFile(marker, "utf8");
+		if (fingerprint(raw) !== approval.composeSha256) return approvalRequired;
+		const ids = Object.values(approval.images);
+		if (!ids.every(isJsonString)) return approvalRequired;
+		images = [...new Set(ids)];
+		if (!images.length) return approvalRequired;
+		checks.approved = true;
+	} catch {
+		return approvalRequired;
+	}
+
+	try {
+		checks.dockerReady = Boolean(
+			(await run(["version", "--format", "{{.Server.Version}}"])).trim(),
+		);
+		checks.composeReady =
+			checks.dockerReady &&
+			Boolean((await run(["compose", "version", "--short"])).trim());
+		if (checks.composeReady) {
+			const ids = await run([
+				"image",
+				"inspect",
+				"--format",
+				"{{.Id}}",
+				...images,
+			]);
+			checks.imagesReady = ids === images.join("\n");
+		}
+	} catch {
+		checks.imagesReady = false;
+	}
+	if (!checks.composeReady) {
+		const missing = checks.dockerReady ? "Docker Compose" : "Docker Engine";
+		return {
+			status: "tools_missing",
+			checks,
+			summary: `${missing} is unavailable for local containers.`,
+			remediation: [
+				checks.dockerReady
+					? "Install the Docker Compose plugin and verify `docker compose version`."
+					: "Check that Docker Engine is running and your account can access its local socket.",
+			],
+		};
+	}
+	if (!checks.imagesReady)
+		return {
+			status: "images_missing",
+			checks,
+			summary: "The approved container images could not be verified locally.",
+			remediation: [
+				"Load the exact approved image IDs into the local Docker Engine before running `hobo up`.",
+			],
+		};
+	return {
+		status: "ready",
+		checks,
+		summary:
+			"Local container approval, Docker Engine, Compose and approved images are ready.",
+		remediation: [],
+	};
+}
+
 export async function buildLocalHostingDoctorSection(
 	hoboHome: string,
 	env: NodeJS.ProcessEnv,
+	projectDir: string,
+	run = dockerCommand,
 ) {
 	let state: ReturnType<typeof describeBrokerRuntime>;
 	let installed: readonly ComponentHostKind[];
@@ -54,6 +162,22 @@ export async function buildLocalHostingDoctorSection(
 			remediation: [
 				`Check yard.json, broker-runtime.json and installed-runtimes.json under ${hoboHome} before running \`hobo up\`.`,
 			],
+		};
+	}
+	const containers = await inspectLocalContainers(projectDir, hoboHome, run);
+	if (containers) {
+		return {
+			report: {
+				status: containers.status,
+				configPath: state.yardConfigPath,
+				config: state.yard,
+				broker: state.broker,
+				componentHost: "oci",
+				hosts: [{ kind: "oci", toolsReady: containers.checks.composeReady }],
+				localContainers: containers.checks,
+			},
+			summary: containers.summary,
+			remediation: containers.remediation,
 		};
 	}
 	const hosts = await Promise.all(

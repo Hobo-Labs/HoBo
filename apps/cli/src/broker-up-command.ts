@@ -55,11 +55,14 @@ import {
 } from "./credential-presenter.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import { resolveLocalContainerSecrets } from "./local-containers.js";
 import { startLocalDeployment } from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
+	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
+import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
@@ -118,6 +121,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly persistentLocal?: boolean;
 	/** Starts the persistent local deployment (default: the real worker process). */
 	readonly startLocalDeployment?: typeof startLocalDeployment;
+	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly allocateLocalPort?: () => Promise<number>;
 }
 
@@ -329,6 +333,7 @@ export function createBrokerAwareUpCommand(
 						emitProgress,
 						budgetRequired: budgetRequiredNow,
 						persistent: deps.persistentLocal === true,
+						ownerEntries: deps.ownerEntries,
 						start: deps.startLocalDeployment ?? startLocalDeployment,
 						allocatePort: deps.allocateLocalPort ?? freePort,
 						ttlSeconds: wantsAnonymousMode(flags)
@@ -654,6 +659,7 @@ async function runLocalUp(input: {
 	readonly hoboHome: string;
 	readonly persistent?: boolean;
 	readonly start: typeof startLocalDeployment;
+	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly allocatePort: () => Promise<number>;
 	readonly ttlSeconds?: number;
 	readonly emitProgress: (message: string) => void;
@@ -735,6 +741,35 @@ async function runLocalUp(input: {
 		return refuseChangedInputs("source-after-placement");
 	if (input.budgetRequired()) return refuseBudgetFallback();
 
+	const digest = placement.localContainerDigest;
+	let localContainers: Parameters<
+		typeof serveProjectOnLocalYard
+	>[0]["localContainers"];
+	if (digest !== undefined) {
+		if (
+			placement.componentHost !== "oci" ||
+			!isLocalDeploymentFingerprint(digest)
+		)
+			throw new Error("Invalid local container placement");
+		try {
+			const secrets = await resolveLocalContainerSecrets({
+				projectDir,
+				hoboHome,
+				digest,
+				ownerEntries: input.ownerEntries?.(projectDir),
+			});
+			localContainers = {
+				digest,
+				projectDir,
+				workloadDigest: input.workloadDigest,
+				secrets,
+			};
+		} catch {
+			throw new Error(
+				"Could not resolve local container credentials. Check the owner store and required entries.",
+			);
+		}
+	}
 	if (placement.componentHost === "local") {
 		const local = await getRuntimeHost("local").ensure({
 			hoboHome,
@@ -752,6 +787,10 @@ async function runLocalUp(input: {
 			projectDir,
 			hoboHome,
 			expectedContentFingerprint: input.workloadDigest,
+			...(localContainers && {
+				localContainerDigest: localContainers.digest,
+				localContainerSecrets: localContainers.secrets,
+			}),
 			componentHost: placement.componentHost,
 			port,
 			ttlSeconds: input.ttlSeconds ?? 0,
@@ -788,6 +827,7 @@ async function runLocalUp(input: {
 		return refuseChangedInputs("approved-copy-before-serve");
 	const serve = await serveProjectOnLocalYard({
 		projectDir: executionProjectDir,
+		...(localContainers && { localContainers }),
 		definition,
 		hoboHome,
 		componentHost: placement.componentHost,
