@@ -8,6 +8,18 @@ Shared by:
 - MCP control tools
 - `@hobo/ui-control-api` (local HTTP + SSE for Station management)
 
+## Reattach a controller after host loss
+
+Use `createControlRecovery(store, tenant, controller, authorize)` with one independently durable event journal. It must support atomic append and queue effects, expected revisions, monotonic bigint fences and stream heads. Keep its partition independent of the controller host. Never run replacements against separate copies of a partition. A checkpoint alone cannot recreate a lost journal.
+
+Call `initialize(holder, resources, policyDigest, cursor)` once. The authorization callback must authenticate the holder against the tenant, controller and pinned policy, then read the provider inventory. Return only nonsecret stable references or reject the request. Give the journal no credentials. Use opaque nonsecret identifiers for the holder, occurrence, cursor and provider resources. Protect the full inventory as operator data.
+
+For each scheduled occurrence call `queue(occurrence, resource, cursor)` with a stable unique ID, then `dispatch(occurrence)`. Dispatch records the occurrence and sends its queue effect atomically. The consumer must deduplicate delivery retries with the supplied idempotency key before acknowledging the message. The lease controls dispatch. It cannot make an arbitrary provider action exactly once.
+
+Store the `checkpoint()` report and its independently approved digest after each change. On a clean replacement host reopen the same authority and call `recover(newHolder, report, approvedDigest)` with a fresh identity. Verify the returned cursor, resources and pending IDs. Resume through the returned writer. A successful claim increments the owner epoch and fences older writers. If recovery returns read-only, inspect the journal, check authority and inventory, then review a fresh checkpoint before retrying. Never reset a stale epoch or recreate a missing resource automatically.
+
+The package typecheck and `test/control-recovery.test.ts` exercise disposable SQLite recovery after enqueue, resource drift, authorization failure, damaged evidence, replay gaps, competing owners, stale tokens, one durable queue delivery and teardown. Workload files and application database recovery have separate lifecycles.
+
 ## Usage
 
 ```ts
@@ -160,6 +172,69 @@ from the latest window if the source cursor moved backwards.
 The projection consumes typed in-process rows, not a new persisted command.
 The existing control-plane Protobuf records and the management CUE parser
 supply the identities. `node model/check-incidents.mts` checks a success witness and
-three unsatisfiable claims covering freshness and scope, retention and
-monotone ordinals, and cursor gaps. Seven changes to the model must each produce a counterexample. The API must authenticate every read,
+six unsatisfiable claims covering freshness, grants, retention, cursor gaps,
+duplicate checkpoints and advisory limits. Thirteen changes to the model
+must each produce a counterexample. The API must authenticate every read,
 including exports. No probe, notification or refresh authorizes a deployment.
+
+## Read a project from a durable Yard
+
+Pass `readYardProject` from `@hobo/management/operations` the authenticated
+project scope, a current grant callback, a Yard event store, observations,
+an incident stream bound to that scope and server time in milliseconds. Resolve
+the tenant, environment, permitted deployment IDs and service labels from
+the server's verified inventory. Never use URL parameters to establish a grant.
+
+For each release retain the expected bindle hash and the deployment stream
+version at observation. Use the topology's `resource:<name>` IDs for services
+and probe targets. The reader folds the event prefix through that version with
+the same deployment and topology projections as the gateway. A missing stream,
+foreign record, sequence gap, mismatched bindle or incomplete resource set makes
+the view partial. A newer head invalidates current health until the inventory
+is refreshed. The reader rechecks access before returning any results.
+
+A control API session reader can use this directly.
+
+```ts
+const projects = async (request, project) => {
+  const source = await authorizedYard(request, project)
+  return source && readYardProject(source)
+}
+```
+
+The caller owns the store lifetime. Supply an immutable bounded history per
+request. Each read accepts at most 100,000 observations, 100,000 journal
+rows and 100,000 cumulative fold steps. A repeated observation counts against
+the input limit. Matching sequences with equal contents share one fold even
+if object keys are reordered. Conflicting sequences stop the read.
+
+Supply a synchronous grant callback returning the boolean `true` only when
+access is currently authorized. Promises and other values deny access.
+Use public aliases for project, environment, service, owner, advisory, route
+and storage labels. Start with an ASCII letter or digit, then use letters,
+digits, hyphens or underscores. The 96-character maximum includes an optional
+`resource:` prefix for services. Revisions may also use semantic versions such
+as `v2.0.1-rc.3`. Give the reader aliases such as `gallery-public` instead of
+hostnames or socket addresses. Keep private endpoint mappings at ingestion.
+
+A feed update checks only the changed advisory against the current inventory.
+A release checks the full advisory set. The projection accepts up to 100,000
+digest entries and 100,000 service and advisory comparisons per read. Each
+comparison adds at most one exposure record. Exceeding a limit rejects the
+read. Narrow the history at an authoritative checkpoint before retrying.
+
+Run `z3 model/yard-checkpoint.smt2` for two satisfiable states (current
+and stale) followed by five unsatisfiable counterexample queries. These
+cover scope and revocation, evidence requirements, head equality, bounded
+work and cursor progress. The model assumes an authoritative grant callback
+and immutable stream prefixes. The test exercises all 512 combinations of
+nine independent guards in the executable reader and checks durable SQLite
+restart separately.
+
+Do not reuse a revision ID across two releases. Replay requires the entire
+sequence up to the requested cut. A probe older than its release or the
+last accepted observation cannot turn a service green. Conflicting probe
+results at one time require a new reading. A Yard resource must have a
+provisioned lifecycle. A delayed or unsigned notice cannot supersede a
+newer signed one. Cursor resume returns only new request samples and the
+current delivery state for alerts in the retained window.

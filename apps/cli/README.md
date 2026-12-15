@@ -1213,3 +1213,15 @@ GitHub Actions, Blacksmith, and Depot publish their recorded terms URL and
 review date in the capabilities manifest. `hobo add` shows the reference at
 installation and returns it as `data.terms` in JSON. The operator's own vendor
 agreement governs usage. Older capabilities documents may omit the reference.
+
+## Check a folder or pinned image without running it
+
+Run `hobo inspect source --cwd ./checkout` before importing an existing
+project. For a workspace, add `root=apps/web`. To inspect an image, supply
+`image=registry.example/team/app@sha256:<digest> port=8080` with a real
+64-digit SHA-256 digest. Tags cannot identify an immutable build.
+
+`hobo inspect source --help` shows the project declaration and winning
+settings for a staging example. Append `--json` for automation. This command
+runs before account setup, runtime initialization or source execution.
+If detection is incomplete, correct the reported inputs before building.
