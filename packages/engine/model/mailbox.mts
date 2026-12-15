@@ -14,25 +14,23 @@ bind(
 import { compareDecimal, parseComparisonRequest, parseDecimal, } from "@hobo/economics-calculator";
 function parsePricedObservation(observation, currency) {
     const { revision, expires, fleet } = observation;
-    if (!Number.isSafeInteger(revision) ||
-        revision < 1 ||
-        !Number.isSafeInteger(expires))
+    if ($invalid)
         throw new RangeError("invalid routing revision or expiration");
     const network = parseNetwork(observation.network);
     const pricing = parseComparisonRequest(observation.pricing);
-    if (pricing.at !== network.now ||
-        pricing.offers.some((o) => o.currency !== currency))
+    if ($time ||
+        pricing.offers.some((o) => $different))
         throw new RangeError("inconsistent quote time or currency");
     if (pricing.budget !== undefined) {
         const budget = parseDecimal(pricing.budget);
         if (!budget ||
             compareDecimal(budget, {
                 coefficient: BigInt(network.budgetMicros),
-                scale: 6,
+                scale: $digits,
             }) !== 0)
             throw new RangeError("inconsistent budget");
     }
-    if (network.resources.length !== pricing.offers.length)
+    if ($missing)
         throw new RangeError("price every reservation");
     return { network: quoteNetwork(network, pricing), revision, expires, fleet };
 }
@@ -166,6 +164,60 @@ function emit(node: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(node.left)} ${emit(node.right)})`;
 }
+for (const [name, term] of Object.entries({
+	"Number.isSafeInteger(revision)": "safeRevision",
+	"Number.isSafeInteger(expires)": "safeExpiry",
+	"pricing.at": "quoteTime",
+	"network.now": "seenAt",
+	"network.resources.length": "resources",
+	"pricing.offers.length": "offers",
+	"o.currency": "current",
+	currency: "currency",
+	revision: "revision",
+	"1": "1",
+}))
+	atoms.set(name, term);
+function observationField(name: string) {
+	const key = `$${name}`;
+	const node = holes.get(key);
+	ok(node, key);
+	holes.delete(key);
+	return node;
+}
+const digits = observationField("digits").getText();
+ok(/^\d$/.test(digits));
+const scale = Number(digits);
+const schema = read(
+	"../../internal/economics/calculator/data-models/calculator.cue",
+);
+const maxFraction = schema.match(/^#Amount:.*\{1,(\d+)\}/m)?.[1];
+ok(maxFraction);
+const gatesTemplate = read("Observation.smt2").replace(
+	/@(invalid|time|different|missing)\b/g,
+	(_, key: string) => emit(observationField(key)),
+);
+for (let places = 0; places <= Number(maxFraction); places++) {
+	const align = Math.max(places, scale);
+	const problem = gatesTemplate
+		.replaceAll("@alignLeft", String(10n ** BigInt(align - places)))
+		.replaceAll("@alignRight", String(10n ** BigInt(align - scale)))
+		.replaceAll("@decimal", String(10n ** BigInt(places)));
+	strictEqual(check(problem), "sat\nunsat\nsat\nsat\nsat");
+	if (places === scale) {
+		for (const [from, to] of [
+			["(distinct quoteTime seenAt)", "false"],
+			["(distinct current currency)", "false"],
+			["(distinct resources offers)", "false"],
+			["(< revision 1)", "false"],
+			["(* micros 1)", "(* micros 10)"],
+			["(or prefixMismatch", "(or false"],
+		] as const)
+			strictEqual(check(problem.replace(from, to)).split("\n")[1], "sat", from);
+	}
+}
+console.log(
+	"Observation guards preserve quote time, currency, cardinality and decimal budget",
+);
 const expression = holes.get("$expiry");
 ok(expression);
 holes.delete("$expiry");
@@ -221,6 +273,22 @@ for (const guard of definitions) {
 	);
 }
 const journal = read("Journal.smt2");
+const boundary = journal.lastIndexOf("(assert (not (and");
+ok(boundary > 0);
+const cardinality =
+	journal.slice(0, boundary) + read("JournalCardinality.smt2");
+strictEqual(check(cardinality), "unsat\nsat\nunsat\nunsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(store issued incoming true)", "(store issued revision true)", 3],
+	["(store settled incoming true)", "settled", 3],
+	["(<= incoming n)", "(< incoming n)", 3],
+	["(>= end incoming)", "true", 4],
+] as const)
+	strictEqual(
+		check(cardinality.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
 strictEqual(check(journal), "unsat\nsat\nunsat");
 for (const guard of [
 	"(not pending)",
