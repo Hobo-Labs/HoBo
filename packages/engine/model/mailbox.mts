@@ -713,3 +713,25 @@ for (const [from, to, index] of [
 console.log(
 	"Every fleet path is checked before reservation and a mismatched backend rejects without writing",
 );
+const receiptProof = issueStep + read("ActorCompletion.smt2");
+strictEqual(check(receiptProof), `unsat${"\nsat".repeat(14)}`);
+for (const [from, to] of [
+	["(ite accepted reason lostInitial)", "reason"],
+	["(ite committed lapsed lostSettlement)", "lapsed"],
+	["(ite reject (onHold subOptimal)", "(ite stale (onHold subOptimal)"],
+	["(ite pathFailure invalidPath", "(ite pathFailure invalidEvidence"],
+	["(ite (not returned) noReceipt", "(ite mismatch noReceipt"],
+	["(ite submitted awaiting", "(ite success awaiting"],
+	["(ite (= reportedOutcome 1) successAck refusalAck)", "successAck"],
+	["(ite (not committed) lostSettlement", "(ite (not released) lostSettlement"],
+	["(ite reserved 2 1)", "1"],
+	["(ite finish 2 1)", "2"],
+] as const)
+	strictEqual(
+		check(receiptProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"All fourteen mailbox completion classes agree with the issued and committed journal trace",
+);
