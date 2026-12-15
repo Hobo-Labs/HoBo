@@ -14,7 +14,7 @@ CLI, no host API.
 | `GIT_REPOSITORY` | `git.ts`, `git-pack.ts` | Smart HTTP protocol v2: capability advert, `ls-refs` (branch or `refs/tags/`, peeled), `fetch` with `deepen 1` and `filter tree:0` / `blob:none`; packfile parsed here (OFS/REF deltas, sha1/sha256) | `hobo.cd.git-tree/v1` (root tree) or `hobo.cd.git-paths/v1` (files kept by include/exclude paths) |
 | `PACKAGE_REGISTRY` | `packages.ts` | npm packument, PyPI JSON, Maven `maven-metadata.xml`, NuGet flat container, crates.io sparse index, RubyGems versions | Registry sha256 where published, else sha256 of the package bytes (npm after its sha512 integrity) |
 | `HTTP_INDEX` | `http-index.ts` | JSON list or `{items}` of `{version, url, digest}` | The entry's sha256 digest (https URLs without credentials only) |
-| `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci-core` import) | sha256 of the output read back through `CiArtifactReader`, which must equal the CI's recorded sha256 |
+| `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci-core` import) | sha256 of the output from the configured CI reader, inline CI artifact or content store, checked against the recorded digest before ingestion |
 | `HOBO_RAIL` | `hobo-rail.ts` | `RailEventReader` approvals | The Rail digest (D24) |
 
 The OCI driver also implements `attestations` (`AttestingDriver` in
@@ -38,3 +38,17 @@ The Git fixtures in `test/sources/fixtures/git.json` are recorded from a real
   message says a blob or CI output does not hash to its digest.
 - **NEWEST_BUILD on OCI is slow**: it reads up to 100 manifests per poll for
   their `created` annotation. Prefer SemVer tags.
+
+### Bindle outputs from HoBo CI
+
+Publish the canonical declaration as a SOURCE_TREE output alongside the app
+artifact. Give both outputs explicit paths and kinds in hoboCiSource. The
+helper groups them by run ID so a retry of the same commit cannot mix two
+builds. Other multi-output sources keep their existing commit grouping.
+
+The default reader follows the active tenant's ci.PipelineResultObserved
+events in the shared journal. An explicit reader takes precedence. For each
+output, the driver uses the configured artifact reader when present. Otherwise
+it checks the inline artifact (up to one MiB) or looks up the recorded digest
+in the content store. The bytes must match the recorded SHA-256 before they
+can supply a deployment. Source trust and provenance requirements still apply.
