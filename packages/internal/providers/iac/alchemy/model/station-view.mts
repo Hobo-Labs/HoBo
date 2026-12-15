@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { parse, read, translator } from "./routing-syntax.mts";
@@ -65,6 +65,18 @@ for (const [key, term] of Object.entries({
 	names.set(`event.${key}`, term);
 names.set("windowed.swapsInWindow", "count");
 names.set("nextWindow.swapsInWindow", "count");
+for (const [source, symbol] of Object.entries({
+	"state.policy": "policy",
+	"event.policy": "newPolicy",
+	"state.registeredTtlSeconds": "originalTtl",
+	"event.previousTtlSeconds": "priorTtl",
+	"state.flipWindowStartMs": "windowStart",
+	"windowed.flipWindowStartMs": "decayedStart",
+	"nextWindow.flipWindowStartMs": "completedStart",
+})) {
+	names.set(source, symbol);
+	inputs.push(symbol);
+}
 const emit = translator(names);
 
 function fields(obj: ts.Expression) {
@@ -78,9 +90,49 @@ function fields(obj: ts.Expression) {
 	}
 	return values;
 }
+function stateFields(phase: string, view: boolean) {
+	const expected = new Map<string, string>();
+	if (phase === "Unregistered") return expected;
+	const migrating = phase === "TtlLowering" || phase === "Ramping";
+	const reconciling = phase === "ReconciliationRequired";
+	expected.set("incumbent", "CloudBackendTarget");
+	expected.set("ttlSeconds", "TtlSeconds");
+	expected.set("lastCompletedAtMs", "Schema.NullOr(EpochMs)");
+	expected.set(view ? "swapsCompleted" : "swapsInWindow", "NonNegativeCount");
+	if (!view) {
+		expected.set("policy", "StabilityPolicy");
+		expected.set("flipWindowStartMs", "Schema.NullOr(EpochMs)");
+		if (migrating) expected.set("registeredTtlSeconds", "TtlSeconds");
+	}
+	if (migrating) {
+		expected.set("challenger", "CloudBackendTarget");
+		expected.set("proposedAtMs", "EpochMs");
+	} else expected.set("lastRollbackAtMs", "Schema.NullOr(EpochMs)");
+	if (reconciling) expected.set("proposedAtMs", "Schema.NullOr(EpochMs)");
+	if (phase === "Ramping")
+		expected.set("targetWeightPercent", "RampWeightPercent");
+	if (phase === "RolledBack" || reconciling)
+		expected.set("reason", "NonEmptyReason");
+	return expected;
+}
+function checkStationFields(values: Map<string, ts.Expression>, view: boolean) {
+	const tag = values.get("_tag");
+	ok(tag && ts.isStringLiteral(tag) && phases.includes(tag.text));
+	deepStrictEqual(
+		[...values.keys()].sort(),
+		["_tag", ...stateFields(tag.text, view).keys()].sort(),
+		tag.text,
+	);
+}
 function reducers(file: string) {
 	let table: ReturnType<typeof fields> | undefined;
 	const isView = file === "model";
+	const union = isView ? "TrafficRoutingViewState" : "TrafficRouteState";
+	const variants = new Map(
+		phases.map((phase) => [`${phase}Route${isView ? "View" : "State"}`, phase]),
+	);
+	const variantNames = [...variants.keys()];
+	let checkedUnion = false;
 	const initial = isView ? "INITIAL_VIEW_STATE" : "INITIAL_TRAFFIC_ROUTE_STATE";
 	const required = new Map([
 		[initial, '{_tag:"Unregistered",}'],
@@ -93,6 +145,47 @@ function reducers(file: string) {
 		],
 	]);
 	function walk(node: ts.Node) {
+		if (ts.isVariableDeclaration(node)) {
+			const key = node.name.getText();
+			const phase = variants.get(key);
+			if (phase || key === union) {
+				const call = node.initializer;
+				ok(call && ts.isCallExpression(call) && !call.questionDotToken);
+				if (phase) {
+					strictEqual(call.expression.getText(), "Schema.TaggedStruct");
+					const [name, definition] = call.arguments;
+					strictEqual(call.arguments.length, 2);
+					ok(
+						name &&
+							ts.isStringLiteral(name) &&
+							name.text === phase &&
+							definition,
+					);
+					const actual = new Map(
+						Array.from(fields(definition), ([field, value]) => [
+							field,
+							value.getText(),
+						]),
+					);
+					deepStrictEqual(actual, stateFields(phase, isView), key);
+					variants.delete(key);
+				} else {
+					strictEqual(call.expression.getText(), "Schema.Union");
+					const [args] = call.arguments;
+					ok(
+						args &&
+							ts.isArrayLiteralExpression(args) &&
+							call.arguments.length === 1 &&
+							!checkedUnion,
+					);
+					deepStrictEqual(
+						args.elements.map((e) => e.getText()),
+						variantNames,
+					);
+					checkedUnion = true;
+				}
+			}
+		}
 		if (ts.isVariableDeclaration(node) && required.has(node.name.getText())) {
 			strictEqual(
 				node.initializer?.getText().replaceAll(/\s/g, ""),
@@ -102,14 +195,25 @@ function reducers(file: string) {
 		}
 		if (ts.isPropertyAssignment(node) && node.name.getText() === "evolve") {
 			ok(ts.isObjectLiteralExpression(node.parent));
-			strictEqual(fields(node.parent).get("initial")?.getText(), initial);
+			const config = fields(node.parent);
+			strictEqual(config.get("initial")?.getText(), initial);
+			strictEqual(config.get("state")?.getText(), union);
+			if (isView) {
+				strictEqual(config.get("key")?.getText(), "TrafficRoute");
+				strictEqual(config.get("from")?.getText(), "[TrafficRoute]");
+			} else
+				strictEqual(
+					config.get("keyOf")?.getText(),
+					"(command) => command.aggregateId",
+				);
 			ok(!table);
 			table = fields(node.initializer);
 		}
 		ts.forEachChild(node, walk);
 	}
 	walk(parse(read(`../dist/domain/stations/${file}.js`)));
-	strictEqual(required.size, 0);
+	strictEqual(required.size + variants.size, 0);
+	ok(checkedUnion);
 	ok(table);
 	return table;
 }
@@ -169,11 +273,138 @@ function check(predicate: string) {
 		encoding: "utf8",
 	}).trim();
 }
+const moving = "(or (= phase 2) (= phase 3))";
+const idle = "(or (= phase 1) (= phase 4))";
+const replays = new Map<string, [string, string, Record<string, string>]>([
+	[
+		"TrafficIncumbentRegistered",
+		[
+			"true",
+			"Steady",
+			{
+				incumbent: "incoming",
+				policy: "newPolicy",
+				ttlSeconds: "ttl",
+				swapsInWindow: "(ite (= phase 0) 0 swapsInWindow)",
+				flipWindowStartMs:
+					"(ite (or (= phase 0) (= phase 5)) (- 1) windowStart)",
+				lastCompletedAtMs:
+					"(ite (or (= phase 0) (= phase 5)) (- 1) lastCompletedAtMs)",
+				lastRollbackAtMs: "(- 1)",
+			},
+		],
+	],
+	[
+		"BudgetMigrationProposed",
+		[
+			idle,
+			"TtlLowering",
+			{
+				challenger: "to",
+				registeredTtlSeconds: "priorTtl",
+				proposedAtMs: "incomingProposal",
+				swapsInWindow: "count",
+				flipWindowStartMs: "decayedStart",
+			},
+		],
+	],
+	[
+		"CutoverTtlLowered",
+		[
+			moving,
+			"Ramping",
+			{
+				ttlSeconds: "ttl",
+				targetWeightPercent: "(ite (= phase 2) 0 targetWeightPercent)",
+			},
+		],
+	],
+	[
+		"CutoverRampAdvanced",
+		[moving, "Ramping", { targetWeightPercent: "weight" }],
+	],
+	[
+		"CutoverCompleted",
+		[
+			"(= phase 3)",
+			"Steady",
+			{
+				incumbent: "incoming",
+				swapsInWindow: "count",
+				flipWindowStartMs: "completedStart",
+				lastCompletedAtMs: "completed",
+				lastRollbackAtMs: "(- 1)",
+			},
+		],
+	],
+	[
+		"CutoverRolledBack",
+		[
+			moving,
+			"RolledBack",
+			{
+				incumbent: "restored",
+				ttlSeconds: "restoredTtl",
+				lastRollbackAtMs: "rolledBack",
+				reason: "why",
+			},
+		],
+	],
+	[
+		"CutoverReconciliationRequired",
+		[
+			"(> phase 0)",
+			"ReconciliationRequired",
+			{
+				lastRollbackAtMs: `(ite ${moving} (- 1) lastRollbackAtMs)`,
+				proposedAtMs: `(ite ${idle} (- 1) proposedAtMs)`,
+				reason: "why",
+			},
+		],
+	],
+	[
+		"CutoverReconciliationResolved",
+		[
+			"(and (= phase 5) (distinct stale 1))",
+			"Steady",
+			{ lastCompletedAtMs: "resolved" },
+		],
+	],
+]);
+let checkedFields = 0;
 for (const [name, fn] of view) {
 	const source = aggregate.get(name);
 	ok(source);
 	const a = transition(source),
 		v = transition(fn);
+	for (const [record, isView] of [
+		[a.values, false],
+		[v.values, true],
+	] as const) {
+		checkStationFields(record, isView);
+		for (const key of record.keys()) {
+			const missing = new Map(record);
+			missing.delete(key);
+			throws(() => checkStationFields(missing, isView), {
+				name: "AssertionError",
+			});
+		}
+	}
+	const rule = replays.get(name);
+	ok(rule, name);
+	const [enabled, destination, updates] = rule;
+	const obligations = [`(= (not ${a.guard}) ${enabled})`];
+	strictEqual(check(enabled), "sat", name);
+	for (const [key, value] of a.values) {
+		const term =
+			key === "_tag"
+				? String(phases.indexOf(destination))
+				: (updates[key] ?? names.get(`state.${key}`));
+		ok(term, `${name}.${key}`);
+		obligations.push(`(=> ${enabled} (= ${emit(value)} ${term}))`);
+		checkedFields++;
+	}
+	strictEqual(check(`(not (and ${obligations.join(" ")}))`), "unsat", name);
 	const tag = a.values.get("_tag");
 	ok(tag);
 	const after = `(ite ${a.guard} phase ${emit(tag)})`;
@@ -225,5 +456,6 @@ for (const [name, fn] of view) {
 	);
 }
 console.log(
-	"All eight compiled station view transitions preserve the aggregate projection",
+	checkedFields,
+	"station fields preserve the six tagged schemas and all eight view projections",
 );
