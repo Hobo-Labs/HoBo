@@ -47,6 +47,7 @@ import {
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
 	artifactStoreConfig,
+	type CdComposeAdapters,
 	type CdComposeConfig,
 	type CdHostInputs,
 	type ComposedContinuousDelivery,
@@ -194,6 +195,7 @@ export type CdRuntimeOptions = Readonly<{
 	 * Camp starts (`fanout-aggregate-quote-missing`); cost is never assumed zero.
 	 */
 	fanoutCost?: FanoutCostAuthority;
+	deliveryHooks?: Pick<CdComposeAdapters, "suites" | "runbooks" | "notify">;
 	trustPolicy?: CdJsonObject;
 	readCiEvents?: Parameters<
 		typeof composeContinuousDelivery
@@ -648,17 +650,20 @@ async function openComposedCdRuntime(
 		adapters: {
 			registrySources,
 			...adapters,
+			...options.deliveryHooks,
 			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) =>
 				withRunnerHostRealization(adapters.resolver(scope), scope.desired),
-			// A runner host verifies from its agent's own reports; every other
-			// suite stays fail-closed (no runner is composed for it).
+
 			suites: (scope) =>
 				createRunnerHostVerifySuite({
 					desired: scope.desired,
 					inventory: scope.inventory,
-					otherwise: adapters.suites?.(scope) ?? unconfiguredSuites(),
+					otherwise:
+						options.deliveryHooks?.suites?.(scope) ??
+						adapters.suites?.(scope) ??
+						unconfiguredSuites(),
 				}),
 			// Fan-out promotions read placed Camps from the recorded decision
 			// and the aggregate gate from these authorities (compose/wire.ts).
