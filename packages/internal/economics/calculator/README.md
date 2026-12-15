@@ -270,10 +270,26 @@ An unregistered function or an unsupported expression fails verification.
 | Cost per outcome | Positive weighted outcomes and a common exact scale |
 
 The parser, compiler, expression translator, solver, runtime bigint operations,
-decimal normalization, control flow and external provider data remain trusted.
+native decimal parsing, general control flow and external provider data remain trusted.
 The engine adapter and native decimal serialization are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
+
+### Decimal representation
+
+The emitted decimal matcher checks the normalization loop, arithmetic
+wrappers and rounding call sites. Normalization.smt2 checks the extracted
+base, modulus, divisor, scale decrement and arithmetic exponents. A nonzero
+coefficient is divided only on an exact multiple, where truncating and
+Euclidean division agree even for negative values. Each iteration decreases
+the nonnegative scale and preserves the rational value. A zero coefficient
+returns immediately at scale zero. At exit a nonzero coefficient has no
+removable trailing zero. Power multiplication uses the identity at exponent
+zero and the successor equation. Alignment therefore pads the shorter
+scale to the longer one. Decimal.smt2 covers the rational operations and
+Rounding.smt2 covers the signed quotient adjustment. These arguments assume
+exact host integer operations, representable scale indexes and standard
+string and bigint conversion.
 
 ### Tracking coverage
 
@@ -473,3 +489,5 @@ The placement ranking proof checks serving eligibility, refusal on incomplete pr
 The calculator checks half-up costs at every product scale from zero through 72 for each supported minor unit. It proves that normalized coefficients and scales agree exactly for equal minor-unit totals. This yields identical tie keys under the checked deterministic formatter and standard base-ten conversion. All five halfway mutations must fail.
 
 The placement ranking proof no longer assumes the first price is minimal. The emitted comparator establishes a total preorder. Induction from the first price through every adjacent sorted pair shows that the first price bounds every eligible charge and all exact ties form the winning prefix. The proof relies on JavaScript stable sorting and the canonical minor-unit price representation. Controls reject reversed order, a lost equality and a tie predicate that only agrees on already ranked inputs.
+
+The placement inventory induction starts from no results and tracks the unique incumbent, missing serving quotes, and priced serving options as each assessment arrives. The emitted predicates produce a nonempty ranking exactly when the incumbent is estimated and no serving quote is unpriced. Paused options do not block or enter the ranking. Mutation controls remove the incumbent or ignore missing prices. This assumes standard array filtering and sorting and the checked one-incumbent admission guard.
