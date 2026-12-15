@@ -49,6 +49,7 @@ const registered = new Set([
 	"GrantReplay",
 	"DemandReplay",
 	"OrderReplay",
+	"FailureReplay",
 	"AdjustmentReplay",
 	"RateReplay",
 	"RateScaleBridge",
