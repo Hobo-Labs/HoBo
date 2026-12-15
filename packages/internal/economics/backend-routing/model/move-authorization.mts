@@ -1,6 +1,29 @@
-import { ok } from "node:assert/strict";
-import { capture, solve, translate, tree } from "./move-binding.mts";
+import { ok, throws } from "node:assert/strict";
+import {
+	body,
+	capture,
+	parse,
+	solve,
+	translate,
+	tree,
+} from "./move-binding.mts";
+import { transitionFields } from "./move-evidence.mts";
 
+const inspect = body("inspect").slice(15);
+const projection = inspect.map((n) => n.getText()).join("\n");
+
+for (const mutation of [
+	projection.replace("decisionDigest,", "decisionDigest: route.targetDigest,"),
+	projection.replace(
+		"previousDigest: route.targetDigest",
+		"previousDigest: selected.endpointDigest",
+	),
+]) {
+	ok(mutation !== projection);
+	throws(() => transitionFields(parse(mutation).statements), {
+		name: "AssertionError",
+	});
+}
 const gateway = capture(
 	`
 export function openApprovedGateway(path,options){
@@ -73,6 +96,8 @@ return Buffer.from(JSON.stringify(["hobo.route-approval/v1",event.workload,event
 	tree.statements.slice(8, 9),
 );
 const lift = translate({
+	"route.revision": "version",
+	"1": "1",
 	"result.workload": "work",
 	"initial.workload": "initial",
 	"result.gatewayDigest": "gateway",
@@ -94,27 +119,54 @@ const lift = translate({
 		"owner",
 	"inspect(snapshot, at, route, intent, resolveOnce).decisionDigest": "later",
 });
-const proof = `(set-logic QF_LIA)
+const next = lift(transitionFields(inspect)("successor"));
+const doubleIncrement = projection.replace(
+	"route.revision + 1",
+	"route.revision + 1 + 1",
+);
+ok(projection !== doubleIncrement);
+const wrongNext = translate({ "route.revision": "version", "1": "1" })(
+	transitionFields(parse(doubleIncrement).statements)("successor"),
+);
+const invalid = lift(gateway("invalid"));
+const proof = `(set-logic QF_UFLIA)
 ${["work", "initial", "gateway", "configured", "stored", "key", "changed", "deadline", "digest", "signed", "now", "at", "expiry", "later", "version"].map((name) => `(declare-const ${name} Int)`).join("\n")}
-${["authentic", "proposal", "hex", "owner", "commit"].map((name) => `(declare-const ${name} Bool)`).join("\n")}
+${["authentic", "proposal", "hex", "commit"].map((name) => `(declare-const ${name} Bool)`).join("\n")}
 (assert (and (<= 0 version 4294967295)(=> proposal (< version 4294967295))))
-(assert (=> (= now at) (= digest later)))
-(define-fun accept () Bool (not (or ${lift(gateway("reject"))} ${lift(gateway("late"))})))
-(define-fun replay () Bool (not ${lift(gateway("invalid"))}))
+(declare-const signature Int)
+(declare-const targetDigest Int)
+(declare-const previousDigest Int)
+(declare-const previous Int)
+(declare-const target Int)
+(declare-const cause Int)
+(declare-fun verifies (Int Int Int Int Int Int Int Int Int Int Int) Bool)
+(define-fun issued () Int ${next})
+(define-fun evidence () Int digest)
+(define-fun owner () Bool (verifies initial configured issued previous previousDigest target targetDigest cause evidence expiry signature))
+(define-fun inserted () Int issued)
+(define-fun decoded () Bool (verifies initial configured inserted previous previousDigest target targetDigest cause digest expiry signature))
+(define-fun authorized () Bool (not ${lift(gateway("reject"))}))
+(define-fun timely () Bool (not ${lift(gateway("late"))}))
+(define-fun accept () Bool (and authorized timely))
+(define-fun replay () Bool (not ${invalid}))
+(define-fun recordInvalid () Bool
+ (let ((work initial)(gateway configured)(stored inserted)(key issued)(changed at)(deadline expiry)(authentic decoded)) ${invalid}))
 (define-fun publish () Bool (and accept commit))
-(define-fun successor () Int (ite publish (+ 1 version) version))
+(define-fun successor () Int (ite publish inserted version))
 (push)(assert (and publish replay (< now at) (= successor 4294967295)))(check-sat)(pop)
 (push)(assert (and accept (not commit) (= successor version)))(check-sat)(pop)
-(push)(assert (and publish (= now at)))(check-sat)(pop)
+(push)(assert (and publish (= now at) (distinct later signed)))(check-sat)(pop)
 (assert (not (and
  (= replay (and (= initial work) (= gateway configured) (= key stored) (< changed deadline) authentic))
- (= accept (and proposal owner hex (= digest signed) (= later signed) (<= now at) (< at expiry)))
+ ${lift.bounds()}
+ (= authorized (and proposal owner hex (= digest signed) (< now expiry)))
+ (= timely (and (<= now at) (< at expiry) (or (= now at) (= later digest))))
+ (= accept (and proposal owner hex (= digest signed) (or (= now at) (= later signed)) (<= now at) (< at expiry)))
  (= (distinct successor version) publish)
  (<= version successor 4294967295)
- (=> (and publish (= changed at) (= deadline expiry) (= stored successor) (= key successor)
- (= initial work) (= gateway configured) (= authentic owner)) replay))))
+ (=> publish (and (= successor (+ version 1)) (= signed evidence) decoded (not recordInvalid))))))
 (check-sat)`;
-solve(proof, "sat\nsat\nsat\nunsat");
+const cases = [proof];
 for (const term of [
 	"(not owner)",
 	"(not authentic)",
@@ -122,10 +174,30 @@ for (const term of [
 	"(distinct digest signed)",
 	"(< at now)",
 	"(>= at expiry)",
+	"(>= now expiry)",
+	"(distinct at now)",
+	"(not hex)",
+	"(not proposal)",
 	"(distinct later digest)",
 	"(>= changed deadline)",
 ]) {
 	const mutant = proof.replace(term, "false");
 	ok(mutant !== proof, term);
-	solve(mutant.replace(/^\(push\).*$/gm, ""), "sat");
+	cases.push(mutant.replace(/^\(push\).*$/gm, ""));
 }
+
+for (const [from, to] of [
+	["issued () Int " + next, "issued () Int " + wrongNext],
+	["evidence () Int digest", "evidence () Int previousDigest"],
+	["inserted () Int issued", "inserted () Int version"],
+	["cause digest expiry signature", "cause digest at signature"],
+	["(changed at)", "(changed expiry)"],
+] as const) {
+	const mutant = proof.replace(from, to);
+	ok(mutant !== proof, from);
+	cases.push(mutant.replace(/^\(push\).*$/gm, ""));
+}
+solve(
+	cases.join("\n(reset)\n"),
+	"sat\nsat\nsat\nunsat" + "\nsat".repeat(cases.length - 1),
+);

@@ -1,5 +1,5 @@
 import { ok } from "node:assert/strict";
-import { body, capture, solve, translate } from "./move-binding.mts";
+import { body, capture, parse, solve, translate } from "./move-binding.mts";
 
 const get = capture(
 	`const observed=parseMoveSnapshot(snapshot);
@@ -60,6 +60,7 @@ ${["now", "sample", "age", "expiry", "end", "balance", "cost", "cap", "missing",
 (push)(assert (and eligible (not hold) (= now end) (= net cap)))(check-sat)(pop)
 (push)(assert (and (not eligible) hold (= now expiry)))(check-sat)(pop)
 (assert (not (and
+ ${lift.bounds()}
  (= stale (not live)) (= funds (ite (>= now end) 0 balance)) (= net discounted)
  (= hold (< now (+ prior delay)))
  (= eligible (and live verified healthy (<= discounted cap) (= missing 0)))
@@ -91,3 +92,20 @@ for (const key of [
 	ok(mutant !== proof, key);
 	solve(mutant.replace(/^\(push\).*$/gm, ""), "sat");
 }
+
+const altered = capture(
+	"const net=$net;",
+	parse("const net=(cost+funds)-funds-funds;").statements,
+);
+const arithmetic = translate({ cost: "cost", funds: "funds" });
+const rounded = arithmetic(altered("net"));
+solve(
+	`(set-logic QF_LIA)
+(declare-const cost Int)(declare-const funds Int)
+(assert (and (= cost 9007199254740991) (= funds 2)))
+(assert (= ${rounded} (- cost funds)))
+(check-sat)
+(assert ${arithmetic.bounds()})
+(check-sat)`,
+	"sat\nunsat",
+);
