@@ -1,6 +1,6 @@
 {
-  "supported": 10,
-  "total": 12,
+  "supported": 13,
+  "total": 15,
   "definitions": [
     {
       "name": "GithubPagesPublishMode",
@@ -109,6 +109,24 @@
           "at": "provider_github.cue:97:2"
         }
       ]
+    },
+    {
+      "name": "GithubReleaseId",
+      "file": "provider_github.cue",
+      "line": 110,
+      "supported": true
+    },
+    {
+      "name": "GithubReleaseAsset",
+      "file": "provider_github.cue",
+      "line": 112,
+      "supported": true
+    },
+    {
+      "name": "GithubReleasePin",
+      "file": "provider_github.cue",
+      "line": 125,
+      "supported": true
     }
   ]
 }
