@@ -704,3 +704,107 @@ for (const [folder, ext] of [
 console.log(
 	"In-memory source pages and kernel history replay preserve contiguous rows and isolate the requested target",
 );
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const module = source("Backfill");
+	const order = variable(module, "orderKey"),
+		pad = variable(module, "pad"),
+		starves = variable(module, "starves");
+	ok(
+		ts.isArrowFunction(order) &&
+			ts.isArrowFunction(pad) &&
+			ts.isArrowFunction(starves),
+	);
+	strictEqual(
+		compact(pad.body),
+		'String(Math.max(0,Math.floor(n))).padStart(width,"0")',
+	);
+	const key = compact(order.body).match(
+		/^`bf:b:\$\{enc\(target\)\}:\$\{pad\(delivery\.envelope\.at,(\d+)\)\}:\$\{enc\(delivery\.source\)\}:\$\{pad\(delivery\.seq,(\d+)\)\}`$/,
+	);
+	ok(key?.[1] && key[2]);
+	const list = field(variable(source("InMemory"), "memoryStorage"), "list");
+	const sorted = one(list, ts.isForOfStatement, () => true);
+	strictEqual(compact(sorted.expression), "[...data.keys()].sort()");
+	strictEqual(
+		compact(invoke(sorted, "out.push")).replace("asA]", "]"),
+		"out.push([key,data.get(key)])",
+	);
+	const merge = variable(module, "applyBuffered");
+	const applied = one(
+		merge,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "page",
+	);
+	strictEqual(compact(invoke(applied, "host.apply")), "host.apply([delivery])");
+	const buffer = variable(module, "buffer");
+	const loop = one(
+		buffer,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "deliveries",
+	);
+	const pattern = parse(`function* test(){for(const delivery of deliveries){
+const key=orderKey(target,delivery);
+const feed=$init;
+if((yield* storage.get(key))!==undefined){
+if($release){
+yield* storage.delete([heldKey(key)]);
+feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
+}
+continue;
+}
+yield* storage.put({[key]:delivery});
+if($defer){
+yield* storage.put({[heldKey(key)]:true});
+feeds.set(delivery.source,feed);
+continue;
+}
+feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
+}}`).statements[0];
+	ok(
+		pattern && ts.isFunctionDeclaration(pattern) && pattern.body?.statements[0],
+	);
+	const { match, capture } = matcher();
+	match(pattern.body.statements[0], loop);
+	const release = capture.get("$release"),
+		defer = capture.get("$defer");
+	ok(release && defer);
+	const emit = translator(
+		new Map([
+			["feed !== undefined", "true"],
+			["feed.live", "live"],
+			["feed.buffered", "n"],
+			["0", "0"],
+			["live", "arrivingLive"],
+			["feed.ref !== null", "true"],
+			["(yield* storage.get(heldKey(key))) !== undefined", "held"],
+		]),
+	);
+	const proof = read("ViewBuffer.smt2")
+		.replace("@clock", String(10n ** BigInt(key[1])))
+		.replace("@seq", String(10n ** BigInt(key[2])))
+		.replace("@release", emit(release))
+		.replace("@defer", emit(defer))
+		.replace("@starve", emit(starves.body));
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(not arrivingLive) held", "true held"],
+		["(not live))", "true)"],
+		["(= n 0)", "false"],
+		["1000000000000)", "1000000000)"],
+		["1000000000000000)", "100000000000000)"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Single-source history accounts for held live rows and orders buffered rows under a monotone host clock",
+);
