@@ -279,17 +279,15 @@ const replays = new Map<string, [string, string, Record<string, string>]>([
 	[
 		"TrafficIncumbentRegistered",
 		[
-			"true",
+			"(= phase 0)",
 			"Steady",
 			{
 				incumbent: "incoming",
 				policy: "newPolicy",
 				ttlSeconds: "ttl",
-				swapsInWindow: "(ite (= phase 0) 0 swapsInWindow)",
-				flipWindowStartMs:
-					"(ite (or (= phase 0) (= phase 5)) (- 1) windowStart)",
-				lastCompletedAtMs:
-					"(ite (or (= phase 0) (= phase 5)) (- 1) lastCompletedAtMs)",
+				swapsInWindow: "0",
+				flipWindowStartMs: "(- 1)",
+				lastCompletedAtMs: "(- 1)",
 				lastRollbackAtMs: "(- 1)",
 			},
 		],
@@ -311,17 +309,17 @@ const replays = new Map<string, [string, string, Record<string, string>]>([
 	[
 		"CutoverTtlLowered",
 		[
-			moving,
+			"(= phase 2)",
 			"Ramping",
 			{
 				ttlSeconds: "ttl",
-				targetWeightPercent: "(ite (= phase 2) 0 targetWeightPercent)",
+				targetWeightPercent: "0",
 			},
 		],
 	],
 	[
 		"CutoverRampAdvanced",
-		[moving, "Ramping", { targetWeightPercent: "weight" }],
+		["(= phase 3)", "Ramping", { targetWeightPercent: "weight" }],
 	],
 	[
 		"CutoverCompleted",

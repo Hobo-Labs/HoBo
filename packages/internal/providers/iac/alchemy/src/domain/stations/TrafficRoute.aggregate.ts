@@ -798,23 +798,21 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		},
 	},
 	evolve: {
-		TrafficIncumbentRegistered: (state, event) => ({
-			_tag: "Steady" as const,
-			lastRollbackAtMs: null,
-			incumbent: event.incumbent,
-			policy: event.policy,
-			ttlSeconds: event.ttlSeconds,
-			swapsInWindow:
-				state._tag === "Unregistered" ? ZERO_COUNT : state.swapsInWindow,
-			flipWindowStartMs:
-				state._tag === "Unregistered" || state._tag === "ReconciliationRequired"
-					? null
-					: state.flipWindowStartMs,
-			lastCompletedAtMs:
-				state._tag === "Unregistered" || state._tag === "ReconciliationRequired"
-					? null
-					: state.lastCompletedAtMs,
-		}),
+		TrafficIncumbentRegistered: (state, event) => {
+			if (state._tag !== "Unregistered") {
+				return state;
+			}
+			return {
+				_tag: "Steady" as const,
+				incumbent: event.incumbent,
+				ttlSeconds: event.ttlSeconds,
+				lastRollbackAtMs: null,
+				lastCompletedAtMs: null,
+				policy: event.policy,
+				swapsInWindow: ZERO_COUNT,
+				flipWindowStartMs: null,
+			};
+		},
 		BudgetMigrationProposed: (state, event) => {
 			if (state._tag !== "Steady" && state._tag !== "RolledBack") {
 				return state;
@@ -834,15 +832,14 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 			};
 		},
 		CutoverTtlLowered: (state, event) => {
-			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
+			if (state._tag !== "TtlLowering") {
 				return state;
 			}
 			return {
 				_tag: "Ramping" as const,
 				incumbent: state.incumbent,
 				challenger: state.challenger,
-				targetWeightPercent:
-					state._tag === "Ramping" ? state.targetWeightPercent : ZERO_WEIGHT,
+				targetWeightPercent: ZERO_WEIGHT,
 				policy: state.policy,
 				ttlSeconds: event.ttlSeconds,
 				registeredTtlSeconds: state.registeredTtlSeconds,
@@ -853,7 +850,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 			};
 		},
 		CutoverRampAdvanced: (state, event) => {
-			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
+			if (state._tag !== "Ramping") {
 				return state;
 			}
 			return {
