@@ -17,6 +17,7 @@ const pending = new Set([
 	"RecordRampStep",
 	"CompleteTrafficCutover",
 	"RollbackTrafficCutover",
+	"ResolveTrafficCutoverReconciliation",
 ]);
 const terms = new Map<string, string>();
 let room = "";
@@ -127,5 +128,5 @@ for (const [command, guard] of terms) {
 		strictEqual(run(script.replace(sum, "0")).split("\n")[1], "sat", sum);
 }
 console.log(
-	"Only the next stream version can record TTL, ramp, completion and rollback",
+	"Only the next stream version can record TTL, ramp, completion rollback and reconciliation",
 );

@@ -18,6 +18,7 @@
  (= full (> (+ current 1 1 100 1) cap))
  (=> (not full) (<= (+ current 1) (- cap 102)))
  (= refused (or (distinct current expected) (> (+ current 1) cap)))
+ (=> (and (> interference 0) (= current (+ expected interference))) refused)
  (=> (not refused) (and (= current expected) (<= (+ expected 1) cap)))
  (= postTtl (+ start 1))
  (= after (+ start index 2))
