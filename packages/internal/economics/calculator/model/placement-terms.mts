@@ -262,3 +262,30 @@ verifyPlacement({
 		},
 	],
 });
+const tied = {
+	...move,
+	transferGib: "0",
+	overlap: "0",
+	serviceDay: "0.999999",
+	credit: { asset: "USD", amount: "0", expires: 101 },
+};
+const { serviceDay: unused, ...incomplete } = incumbent;
+for (const choice of ["pause", "move"] as const) {
+	verifyPlacement({
+		...request,
+		terms: [tied, { ...incomplete, id: "unknown", choice }, incumbent],
+	});
+}
+verifyPlacement({
+	...request,
+	terms: [
+		tied,
+		incumbent,
+		{
+			...move,
+			id: "reversal",
+			serviceDay: "2",
+			credit: { asset: "USD", amount: "99", expires: 120 },
+		},
+	],
+});

@@ -70,6 +70,13 @@ export function verifyPlacement(q: PlacementComparison) {
 		workload: q.workload,
 	});
 	equal(options.length, q.terms.length);
+	const stay = q.terms.find((t) => t.choice === "stay");
+	const baseline =
+		stay && admission(q, stay).status === "estimated"
+			? forecast(q, stay)
+			: undefined;
+	let complete = !!baseline;
+	const prices = new Map<string, bigint>();
 	for (const [i, t] of [...q.terms]
 		.sort((a, b) => (a.id < b.id ? -1 : 1))
 		.entries()) {
@@ -79,16 +86,31 @@ export function verifyPlacement(q: PlacementComparison) {
 			const { totals, serving, breakEvenByDay90, ...view } = r;
 			deepStrictEqual(view, admission(q, t));
 			equal(serving, t.choice !== "pause");
-			deepStrictEqual(totals, forecast(q, t).totals);
-			if (t.choice !== "move") equal(breakEvenByDay90, null);
-		} else deepStrictEqual(r, admission(q, t));
+			const projection = forecast(q, t);
+			deepStrictEqual(totals, projection.totals);
+			if (t.choice !== "pause") prices.set(t.id, projection.day90);
+			let first: number | null = null;
+			if (t.choice === "move" && baseline) {
+				for (let j = 89; j >= 0; j--) {
+					const a = projection.costs[j],
+						b = baseline.costs[j];
+					if (a === undefined || b === undefined)
+						throw Error("missing daily projection");
+					if (a > b) break;
+					first = j + 1;
+				}
+			}
+			equal(breakEvenByDay90, first);
+		} else {
+			deepStrictEqual(r, admission(q, t));
+			if (r.status === "unpriced" && t.choice !== "pause") complete = false;
+		}
 	}
-	if (
-		!q.terms.some(
-			(t) => t.choice === "stay" && admission(q, t).status === "estimated",
-		)
-	)
-		deepStrictEqual(lowestEstimated90DayIds, []);
+	const winners = [...prices]
+		.filter(([, cost]) => [...prices.values()].every((v) => cost <= v))
+		.map(([id]) => id)
+		.sort();
+	deepStrictEqual(lowestEstimated90DayIds, complete ? winners : []);
 }
 const scale = 10n ** 36n;
 const base = scale * scale;
