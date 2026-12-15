@@ -178,9 +178,11 @@ function simulate(
 						}
 						return best;
 					}
-					if (optional) available.unshift(-1);
-					if (!available.length) return -2;
-					const selected = available[choose(available.length)] ?? -2;
+					const offset = optional ? 1 : 0;
+					const width = available.length + offset;
+					if (!width) return -2;
+					const position = choose(width) - offset;
+					const selected = position < 0 ? -1 : (available[position] ?? -2);
 					decisions.set(key, selected);
 					return selected;
 				};
