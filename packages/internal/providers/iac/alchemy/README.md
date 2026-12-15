@@ -1097,3 +1097,5 @@ The station verifier walks the compiled handlers and derives 65 reachability obl
 StationStep.smt2 links compiled decisions to their replay reducers and the registered swap invariant and nine transition rules. All eight commands have acceptance witnesses, reject a skipped reducer and expose a corrupted post-state field. The proof checks short circuit access to fields of the resulting phase.
 
 ViewPosition.smt2 binds the installed Kernel and Model entry points to the view snapshot. For a single source, use position.seq on the inspected stream. A null position provides no version. Cursor counts emitted view events. The proof assumes atomic storage and contiguous same-generation delivery of ordinary events with a single matching reducer and no rollups. It exhibits a displaced state if a delivery skips an event.
+
+ViewQueue.smt2 checks automatic and manual selection against the installed scheduler. Neither scheduling mode can select a later view entry before an earlier queued one. Queue positions decrease as work is removed. This assumes contiguous enqueue order, successful serial delivery and enough storage for the pending queue.
