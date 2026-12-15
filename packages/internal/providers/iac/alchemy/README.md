@@ -1079,3 +1079,5 @@ SagaRun.smt2 checks execution ID extraction for arbitrary route strings and firs
 StationRollback.smt2 connects the compiled rollback decision to the event and reducer. The version guard takes precedence over the phase guard and timestamp check. Accepted rollbacks restore the incumbent and registered TTL, retain the reason and record the submitted timestamp. Refusals leave the route unchanged.
 
 StationTtlHistory.smt2 checks all eight emitted reducers against a common invariant. A route starting at t seconds can complete at most min(t, 31) minus 5 migrations. Completion keeps the lowered TTL. A rollback restores the saved TTL and reconciliation cannot increase the allowance. A five-second route cannot start another migration under this policy.
+
+StationDecisions.smt2 checks all eight compiled command handlers over the six declared phases. The verifier checks the first rejection, event constructor, field sources and absence of fallthrough. All 38 inverted guards and 42 altered payload fields fail verification. The decision proof composes with the existing target identity, time, cooldown, TTL and swap arithmetic checks.
