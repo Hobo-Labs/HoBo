@@ -594,3 +594,31 @@ for (const [from, to] of [
 console.log(
 	"A delayed dispatch consumes one acknowledged reservation across arbitrary intervening journal writes",
 );
+
+const savedContext = delayed.split("(push)(assert (not (invariant (row")[0];
+ok(
+	savedContext?.includes("(define-fun liveCall") &&
+		!savedContext.includes("(check-sat)"),
+);
+const snapshot = savedContext + read("JournalSnapshot.smt2");
+strictEqual(check(snapshot), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite schedule capture saved)", "capture"],
+	["(snapshot evidence", "(snapshot revision"],
+	[
+		"(value chosen) (value rival) (feasible rank exact)",
+		"(value rival) (value chosen) (feasible rank exact)",
+	],
+	["(le f rival) (<= (value chosen) (value f))", "true"],
+	["(= answer successCode)", "found"],
+	["(<= until cutoff)", "true"],
+	["(and resume (delayedValid validNow savedFirst now))", "resume"],
+	[
+		"first until probeTime maxAge expires",
+		"first until probeTime maxAge first",
+	],
+] as const)
+	strictEqual(check(snapshot.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Resumed calls preserve the original optimum, evidence, writer approval and sample freshness across intervening journal changes",
+);
