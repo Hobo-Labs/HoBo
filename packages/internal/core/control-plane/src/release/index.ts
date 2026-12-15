@@ -4,6 +4,7 @@ export {
 	changedComposeResources,
 	planCompose,
 } from "./compose.js";
+export { openWorkerSchedule } from "./jobs.js";
 export {
 	openPrivateDatabase,
 	privateDatabaseBindings,
