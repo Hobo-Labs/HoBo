@@ -143,6 +143,8 @@ provider resets, spot interruption losses, referrals or negotiated changes.
 | `line:id`, `paid:id` | Net converted cash for an account this frame or across the horizon |
 | `subtotal`, `total` | Net converted cash this frame or across the horizon |
 
+RuleEligibility.smt2 distinguishes a failed condition from a reference error at every predicate prefix. It checks the compiled cycle and usage guards against the ledger count transition, including the last permitted execution and preservation of unrelated counts. Atomic.smt2 proves the phase calculation. The eligibility proof covers every phase.
+
 Use `lt`, `le`, `eq`, `ne`, `ge` and `gt` for comparisons. Check
 `requirements` after each frame and `closing` at the horizon. For instance,
 require the number of completed GPU jobs to meet demand by the deadline.
@@ -748,5 +750,3 @@ The latest index points to the appended sample. A key changes the unique
 count exactly when its prior occurrence count was zero.
 
 RuleTransaction.smt2 checks that each posting preserves counts and peak exposure and each append preserves all prior lot and journal entries. The translated ledger step and rollback predicate establish full state restoration on failure and a single count increment on commit. Seven mutations test the induction and exit conditions.
-
-RuleEligibility.smt2 distinguishes a failed condition from a reference error at every predicate prefix. It checks the compiled cycle and usage guards against the ledger count transition, including the last permitted execution and preservation of unrelated counts. Atomic.smt2 proves the phase calculation. The eligibility proof covers every phase.
