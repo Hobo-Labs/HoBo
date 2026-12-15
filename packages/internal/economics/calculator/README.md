@@ -209,6 +209,22 @@ the full search. The compiled refinements vary that unlock threshold.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
 The executable solver compares the weighted totals before division.
 
+### Policy and distribution checks
+
+PolicyPrefix.smt2 and the compiled distribution checker cover fresh prefix
+allocation, repeat indexes, the additive choice step, measurement ranks,
+cost ordering, breach and percentile boundaries, and the five independent
+scalar dominance comparisons. The existing information and distribution
+laws supply action replay and tail mass conservation. These proofs assume
+the common decision clock and positive normalized probabilities accepted
+by the commercial validator.
+
+For nonempty JavaScript arrays the product of a basis-point rank and
+length is below the exact integer limit. The quotient is below 2^32,
+so correctly rounded binary64 division has error below one millionth and
+represents exact integer results exactly. The rank query allows that
+error and checks the selected index against the exact nearest-rank bounds.
+
 ### State and search obligations
 
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on the path. Formal checks
@@ -478,19 +494,3 @@ the current eligible balance preserves this equation. An early stop at
 zero remains settled over any suffix. The proof checks the compiled account
 predicate, expiry ordering, cycle boundary and all six condition relations.
 It assumes stable sorting, exact times and immutable prior state.
-
-### Policy and distribution checks
-
-PolicyPrefix.smt2 and the compiled distribution checker cover fresh prefix
-allocation, repeat indexes, the additive choice step, measurement ranks,
-cost ordering, breach and percentile boundaries, and the five independent
-scalar dominance comparisons. The existing information and distribution
-laws supply action replay and tail mass conservation. These proofs assume
-the common decision clock and positive normalized probabilities accepted
-by the commercial validator.
-
-For nonempty JavaScript arrays the product of a basis-point rank and
-length is below the exact integer limit. The quotient is below 2^32,
-so correctly rounded binary64 division has error below one millionth and
-represents exact integer results exactly. The rank query allows that
-error and checks the selected index against the exact nearest-rank bounds.
