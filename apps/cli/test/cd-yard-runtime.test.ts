@@ -46,14 +46,25 @@ function providers() {
 	const observed = new Map<string, YardObservation>();
 	const writes: YardRelease[] = [];
 	const acknowledge = vi.fn<() => void>();
-	function register(name: string, env: string, provider: string): YardDelivery {
+	function register(
+		name: string,
+		env: string,
+		provider: string,
+		resource = name,
+	): YardDelivery {
 		const productId = `${provider}.container/v1`;
 		const configured = registerProviderYard(
 			yard(name, {
 				provider,
 				regions: ["local"],
 				camps: [camp(env)],
-				bindings: [{ profile: "runtime.container/v1", productId }],
+				bindings: [
+					{
+						profile: "runtime.container/v1",
+						productId,
+						properties: { resource },
+					},
+				],
 			}),
 			{ providers: () => Layer.empty, mappings: { container: { build } } },
 		);
@@ -72,7 +83,7 @@ function providers() {
 						observed.set(release.camp, {
 							physicalId,
 							artifactDigest: ref.slice(ref.indexOf("@") + 1),
-							ready: true,
+							ready: writes.length !== 1,
 						});
 						acknowledge();
 						return physicalId;
@@ -96,7 +107,19 @@ function providers() {
 	onTestFinished(() => {
 		load.mockRestore();
 	});
-	return { observed, writes, build, yards, acknowledge };
+	const reroute = () => {
+		const changed = [
+			deliveries[0],
+			register("south", "production", "oak", "substituted"),
+		].filter((d) => d !== undefined);
+		const yards = changed.map((d) => d.yard);
+		load.mockResolvedValueOnce({
+			station: defineStation(station, { yards, isolation: { tenant } }),
+			junctions: [junction(junctionName, { yards })],
+			deliveries: changed,
+		});
+	};
+	return { observed, writes, build, yards, acknowledge, reroute };
 }
 
 async function record({ host, cd, ctx }: CdRuntime, version: string) {
@@ -142,7 +165,7 @@ async function promote(
 it("promotes retained OCI Freight between registered Yards, rechecks the provider after restart and rolls back without rebuilding", async () => {
 	const home = await mkdtemp(join(tmpdir(), "cd-yard-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
-	const { observed, writes, build, yards, acknowledge } = providers();
+	const { observed, writes, build, yards, acknowledge, reroute } = providers();
 	const file = join(home, "destinations.json");
 	let now = Date.UTC(2026, 10, 12);
 	const open = async () => {
@@ -232,10 +255,51 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 				PromotionState.PROMOTED,
 			);
 		};
-		await authorize("another-junction");
+		await authorize(junctionName);
 		await promote(runtime, one.alias, stage);
+		await reconcile(stage, ReconcileStatus.CONVERGING);
+		const pendingStage = observed.get(stage);
+		if (!pendingStage) throw new Error("Missing first submission");
+		observed.set(stage, { ...pendingStage, ready: true });
+		await restart();
 		await qualify(stage);
+		const stageLogs = await runCdDeploySubcommand(runtime.host, ["logs"], {
+			camp: stage,
+			format: "json",
+		});
+		expect(stageLogs).toMatchObject({
+			data: {
+				trails: [
+					{ events: [{ type: "trail.Planned" }, { type: "trail.Validated" }] },
+				],
+			},
+		});
 		await promote(runtime, one.alias, live, stage);
+		const sourceSet = await runtime.cd.desired.current(stage);
+		const targetSet = await runtime.cd.desired.current(live);
+		expect(targetSet?.planHash).not.toBe(sourceSet?.planHash);
+		if (!targetSet) throw new Error("Unresolved target");
+		expect(
+			(await runtime.cd.desired.resolved(targetSet)).plan.resources,
+		).toMatchObject([
+			{
+				provider: "oak",
+				productId: "oak.container/v1",
+				realizationParameters: {
+					yardBinding: {
+						binding: "runtime.container/v1|oak.container/v1|",
+						yard: "south",
+					},
+					yardSource: { setId: sourceSet?.setId, provider: "jade" },
+				},
+			},
+		]);
+		reroute();
+		await restart();
+		await reconcile(live, ReconcileStatus.BLOCKED);
+		expect(await runtime.host.readYardTrail?.(targetSet)).toEqual([]);
+		await restart();
+		await authorize("another-junction");
 		await reconcile(live, ReconcileStatus.BLOCKED);
 		await authorize(junctionName, "jade.container/v1");
 		await reconcile(live, ReconcileStatus.BLOCKED);
@@ -301,6 +365,128 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 			[live, two.freightId, image("2")],
 			[live, one.freightId, image("1")],
 		]);
+		await restart();
+		await reconcile(live);
+		const logs = await runCdDeploySubcommand(runtime.host, ["logs"], {
+			camp: live,
+			format: "json",
+		});
+		const validated = {
+			type: "trail.Validated",
+			data: { physicalIdHash: expect.stringMatching(/^sha256:/) },
+		};
+		expect(logs).toMatchObject({
+			ok: true,
+			data: {
+				trails: [
+					{
+						events: [
+							{
+								type: "trail.Planned",
+								data: {
+									origin: "ROLLBACK",
+									from: { freight: two.freightId, camp: live },
+									to: { freight: one.freightId, camp: live },
+								},
+							},
+							validated,
+						],
+					},
+					{
+						events: [
+							{
+								type: "trail.Planned",
+								data: {
+									from: { freight: one.freightId },
+									to: { freight: two.freightId },
+								},
+							},
+							validated,
+						],
+					},
+					{
+						setId: targetSet.setId,
+						events: [
+							{
+								type: "trail.Planned",
+								data: {
+									gateDecisionId: targetSet.gateDecisionId,
+									from: {
+										yard: "north",
+										setId: sourceSet?.setId,
+										productId: "jade.container/v1",
+									},
+									to: { yard: "south", productId: "oak.container/v1" },
+									trail: {
+										schemaVersion: "hobo.trail-definition/v1",
+										contentHash: expect.stringMatching(/^sha256:/),
+									},
+								},
+							},
+							validated,
+						],
+					},
+				],
+			},
+		});
+		expect(writes).toHaveLength(4);
+		const pipelineFile = join(home, "pipeline.json");
+		const strategy = "ROLLOUT_STRATEGY_ALL_AT_ONCE";
+		const verification = {
+			windowMs: String(CD_DEFAULTS.verificationWindowMs),
+			suites: [{ suite: "hobo:observed-revision" }],
+			requiredObservations: 3,
+			failOnNoData: true,
+		};
+		await writeFile(
+			pipelineFile,
+			JSON.stringify({
+				schemaVersion: "hobo.cd.pipeline/v1",
+				name: "shipping",
+				bindle,
+				nodes: [
+					{
+						strategy,
+						verification,
+						name: "first",
+						campIds: [stage],
+						fromSources: ["origin:manifest"],
+					},
+					{
+						strategy,
+						verification,
+						name: "second",
+						campIds: [live],
+						fromNodes: ["first"],
+						autoPromotion: "AUTO_PROMOTION_NEWEST",
+					},
+				],
+			}),
+		);
+		const applied = await runCdDeploySubcommand(
+			runtime.host,
+			["pipeline", "apply"],
+			{ file: pipelineFile, format: "json" },
+		);
+		expect(applied.ok, JSON.stringify(applied)).toBe(true);
+		const initial = await runCdDeploySubcommand(
+			runtime.host,
+			["promote", two.alias],
+			{ camp: stage, format: "json", pipeline: "shipping", node: "first" },
+		);
+		expect(initial.ok, JSON.stringify(initial)).toBe(true);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		await qualify(stage);
+		await runtime.cd.pipelines.tick(runtime.ctx);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		const [automatic] = await runtime.cd.promotions.list({ campId: live });
+		expect(automatic).toMatchObject({
+			sourceCampId: stage,
+			freightId: two.freightId,
+			pipeline: "shipping",
+			node: "second",
+		});
 		expect(build).not.toHaveBeenCalled();
 	} finally {
 		await runtime.close();

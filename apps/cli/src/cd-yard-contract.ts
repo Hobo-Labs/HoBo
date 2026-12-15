@@ -16,6 +16,7 @@ export type YardRelease = Readonly<{
 	artifactDigest: string;
 	image?: string;
 	owner: string;
+	projectionDigest?: string | undefined;
 	fence: bigint;
 	signal: AbortSignal;
 	credentials: CredentialResolver;
@@ -35,6 +36,15 @@ export type YardOperation = Readonly<{
 
 export type YardDelivery = Readonly<{
 	mode: "prebuilt";
+	bindingKey?: string | undefined;
+	projectionDigest?:
+		| ((
+				input: Pick<
+					YardRelease,
+					"app" | "freight" | "artifactDigest" | "image" | "owner"
+				>,
+		  ) => string)
+		| undefined;
 	yard: ProviderYard;
 	productId: string;
 	kinds: readonly ApplicationSpec["kind"][];

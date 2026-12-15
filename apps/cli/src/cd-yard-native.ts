@@ -1,6 +1,8 @@
-import { parseDigest } from "@hobo/cd-core/artifacts";
+import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
+import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	type CapabilitySlot,
+	canonicalJson,
 	type createResolverRegistry,
 	type HttpTransport,
 	type JsonObject,
@@ -17,6 +19,7 @@ import {
 	slotOf,
 	type YardBinding,
 } from "@hobo-labs/platform-sdk/orchestration";
+import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
 import type {
 	YardDelivery,
 	YardOperation,
@@ -61,6 +64,43 @@ function refuseBuilds(value: JsonValue): void {
 	}
 }
 
+function deploymentObject(value: JsonValue | undefined): JsonObject {
+	if (!isJsonObject(value))
+		throw new Error("Supply a Kubernetes Deployment spec with a pod template.");
+	return value;
+}
+function deploymentSpec(
+	parameters: JsonObject,
+	image: string,
+	projected = false,
+) {
+	const spec = deploymentObject(parameters.spec);
+	const template = deploymentObject(spec.template);
+	const pod = deploymentObject(template.spec);
+	const containers = pod.containers;
+	if (
+		!isJsonString(parameters.namespace) ||
+		!parameters.namespace ||
+		!Array.isArray(containers) ||
+		containers.length !== 1 ||
+		Object.hasOwn(pod, "initContainers") ||
+		Object.hasOwn(pod, "ephemeralContainers")
+	)
+		throw new Error(
+			"A prebuilt Deployment requires a namespace and a single container.",
+		);
+	const container = deploymentObject(containers[0]);
+	if (projected ? container.image !== image : Object.hasOwn(container, "image"))
+		throw new Error("Kubernetes requires the image supplied by Freight.");
+	return {
+		...spec,
+		template: {
+			...template,
+			spec: { ...pod, containers: [{ ...container, image }] },
+		},
+	};
+}
+
 function imageProjection(binding: YardBinding): NativeProjection | undefined {
 	const parameters = binding.properties.prebuilt;
 	if (parameters === undefined) return undefined;
@@ -89,7 +129,9 @@ function imageProjection(binding: YardBinding): NativeProjection | undefined {
 					"Native delivery requires the approved image pinned by digest.",
 				);
 			return {
-				...desired,
+				...(binding.productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID
+					? { ...desired, spec: deploymentSpec(desired, image) }
+					: desired),
 				name: logicalId,
 				image,
 				artifactDigest,
@@ -195,6 +237,9 @@ function nativeOperation(
 	};
 }
 
+function requestDigest(request: ResolveRequest) {
+	return sha256Digest(Buffer.from(canonicalJson(cloneAsJson(request))));
+}
 export function nativeYardDeliveries(
 	yard: ProviderYard,
 	configuration: NativeYardOptions,
@@ -220,8 +265,49 @@ export function nativeYardDeliveries(
 		if (deliveries.some((delivery) => delivery.productId === productId))
 			throw new Error("Ambiguous prebuilt product in the native Yard.");
 		const kinds = Object.freeze([...projection.kinds]);
+		const project = ({
+			app,
+			image,
+			freight,
+			owner,
+			artifactDigest,
+		}: Parameters<NonNullable<YardDelivery["projectionDigest"]>>[0]) => {
+			const logicalId = `${projection.logicalId}-${freight.slice(7, 23)}`;
+			const desired = projection.desired({
+				app,
+				freight,
+				artifactDigest,
+				owner,
+				logicalId,
+				image,
+			});
+			refuseBuilds(desired);
+			if (
+				(desired.image !== undefined && desired.image !== image) ||
+				(desired.artifactDigest !== undefined &&
+					desired.artifactDigest !== artifactDigest) ||
+				(desired.ownershipRef !== undefined && desired.ownershipRef !== owner)
+			)
+				throw new Error(
+					"Native resolver input conflicts with the approved release.",
+				);
+			if (productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID) {
+				if (!image)
+					throw new Error(
+						"A Kubernetes Deployment requires an approved image.",
+					);
+				deploymentSpec(desired, image, true);
+			}
+			return parseResolveRequest({
+				credentialRef: options.credentialRef,
+				ref: { logicalId, productId, slot },
+				desired,
+			});
+		};
 		deliveries.push({
 			mode: "prebuilt",
+			bindingKey: yardBindingRowKey(binding),
+			projectionDigest: (input) => requestDigest(project(input)),
 			yard,
 			productId,
 			kinds,
@@ -242,30 +328,12 @@ export function nativeYardDeliveries(
 					);
 				if (app.spec.kind === "oci" && !image?.endsWith(`@${artifactDigest}`))
 					throw new Error("Only a digest-pinned image can be released.");
-				const logicalId = `${projection.logicalId}-${freight.slice(7, 23)}`;
-				const desired = projection.desired({
-					app,
-					freight,
-					artifactDigest,
-					owner,
-					logicalId,
-					image,
-				});
-				refuseBuilds(desired);
+				const request = project(release);
 				if (
-					(desired.image !== undefined && desired.image !== image) ||
-					(desired.artifactDigest !== undefined &&
-						desired.artifactDigest !== artifactDigest) ||
-					(desired.ownershipRef !== undefined && desired.ownershipRef !== owner)
+					release.projectionDigest !== undefined &&
+					release.projectionDigest !== requestDigest(request)
 				)
-					throw new Error(
-						"Native resolver input conflicts with the approved release.",
-					);
-				const request = parseResolveRequest({
-					credentialRef: options.credentialRef,
-					ref: { logicalId, productId, slot },
-					desired,
-				});
+					throw new Error("The native request changed after resolution.");
 				const resolver = nativeResolver(yard, productId, options, release);
 				if (!resolver)
 					throw new Error("Native resolver no longer supports readback.");

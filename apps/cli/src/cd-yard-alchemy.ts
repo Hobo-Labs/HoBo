@@ -1,10 +1,12 @@
-import { digestHex, parseDigest } from "@hobo/cd-core/artifacts";
+import { digestHex, parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import type {
 	AlchemyPrimitiveMapper,
 	BindleForAlchemy,
 } from "@hobo/iac-alchemy/bindle-contract";
 import { alchemySourceFor } from "@hobo/iac-alchemy/source-fence";
+import { yardBindingRowKey } from "@hobo/manifest-bindings";
+import { canonicalJson } from "@hobo-labs/core";
 import {
 	isProviderYard,
 	type ProviderYard,
@@ -40,6 +42,7 @@ import type {
 	YardObservation,
 	YardRelease,
 } from "./cd-yard-contract.js";
+import { cloneAsJson } from "./json.js";
 
 export class PrebuiltApplication extends Context.Service<
 	PrebuiltApplication,
@@ -314,7 +317,8 @@ export function alchemyYardDeliveries<Services extends ProviderServices>({
 	if (!isProviderYard(yard))
 		throw new Error("Alchemy delivery requires an executable Yard.");
 	const deliveries: YardDelivery[] = [];
-	for (const { productId, properties } of yard.bindings) {
+	for (const row of yard.bindings) {
+		const { productId, properties } = row;
 		if (!productId) continue;
 		const override = products?.find(
 			(candidate) => candidate.productId === productId,
@@ -340,6 +344,15 @@ export function alchemyYardDeliveries<Services extends ProviderServices>({
 			continue;
 		deliveries.push({
 			mode: "prebuilt",
+			bindingKey: yardBindingRowKey(row),
+			projectionDigest: () =>
+				sha256Digest(
+					Buffer.from(
+						canonicalJson(
+							cloneAsJson({ product, resourceTypes: mapping.resourceTypes }),
+						),
+					),
+				),
 			yard,
 			productId,
 			kinds: [product.kind],

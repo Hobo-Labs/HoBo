@@ -20,6 +20,10 @@ import {
 	cloudRun,
 	gcpResolverRegistry,
 } from "@hobo-labs/platform-sdk/providers/gcp";
+import {
+	deployment,
+	kubernetesResolverRegistry,
+} from "@hobo-labs/platform-sdk/providers/kubernetes";
 import { empty } from "effect/Layer";
 import { describe, expect, it } from "vitest";
 import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
@@ -104,6 +108,86 @@ function single(deliveries: readonly YardDelivery[]) {
 }
 
 describe("native Yard delivery", () => {
+	it("routes the pinned image into the registered Kubernetes Deployment and reads its rollout", async () => {
+		const labels = { app: "shop" };
+		const target = (container: JsonObject) =>
+			configuredYard("kubernetes", {
+				...deployment(),
+				properties: {
+					prebuilt: {
+						name: "app",
+						namespace: "shop",
+						spec: {
+							replicas: 1,
+							selector: { matchLabels: labels },
+							template: {
+								metadata: { labels },
+								spec: { containers: [container] },
+							},
+						},
+					},
+				},
+			});
+		const options: NativeYardOptions = {
+			credentialRef,
+			registry: (resolveCredential) =>
+				kubernetesResolverRegistry({
+					apiServerUrl: "https://cluster.example",
+					resolveCredential,
+				}),
+		};
+		const deliveries = (container: JsonObject) =>
+			single(nativeYardDeliveries(target(container), options));
+		let live: JsonObject | undefined;
+		const transport: HttpTransport = async (req) => {
+			const path =
+				"https://cluster.example/apis/apps/v1/namespaces/shop/deployments";
+			if (req.method === "GET") {
+				expect(req.url).toBe(path + "/" + name);
+				return live
+					? response(live)
+					: response({ kind: "Status", reason: "NotFound", code: 404 }, 404);
+			}
+			expect(req.method).toBe("POST");
+			expect(req.url).toBe(path);
+			const input = parseJsonObject(req.body ?? "");
+			expect(input).toMatchObject({
+				kind: "Deployment",
+				metadata: { namespace: "shop", name },
+				spec: { template: { spec: { containers: [{ name: "http", image }] } } },
+			});
+			live = {
+				...input,
+				metadata: {
+					namespace: "shop",
+					name,
+					resourceVersion: "1",
+					uid: "aead07b7-abcd-4051-b937-987654321012",
+					generation: 1,
+				},
+				status: {
+					observedGeneration: 1,
+					updatedReplicas: 1,
+					availableReplicas: 1,
+					replicas: 1,
+					readyReplicas: 1,
+				},
+			};
+			return response(live, 201);
+		};
+		const conflicting = deliveries({ name: "http", image: "unapproved" });
+		expect(() => conflicting.prepare(release(conflicting, transport))).toThrow(
+			/image supplied/,
+		);
+		const delivery = deliveries({ name: "http" });
+		const operation = delivery.prepare(release(delivery, transport));
+		expect(await operation.apply()).toBe("shop/" + name);
+		expect(await operation.observe()).toEqual({
+			physicalId: "shop/" + name,
+			artifactDigest,
+			ready: true,
+		});
+	});
 	it("deploys and independently observes the approved digest through Cloud Run", async () => {
 		const serviceAccount = "hosting@hosting-test.iam.gserviceaccount.com";
 		const location = "us-central1";

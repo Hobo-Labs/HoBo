@@ -22,6 +22,7 @@ import {
 	type CdContext,
 	type CredentialResolver,
 	type DeliveryFleet,
+	type DeltaRecord,
 	DeltaRecordSchema,
 	type DesiredStateReader,
 	type FreightId,
@@ -40,6 +41,7 @@ import {
 	ReconcilerMode,
 	ReconcileStatus,
 	ResourceObservationSchema,
+	type SetRecord,
 	type SetResolver,
 	type TelemetrySink,
 	type TopologyReader,
@@ -115,9 +117,10 @@ import {
 	createRunnerHostVerifySuite,
 	withRunnerHostHealthIngest,
 } from "./cd-agent-runner-host.js";
-import { APPLICATION_PORT } from "./cd-application.js";
+import { APPLICATION_PORT, readApplication } from "./cd-application.js";
 import {
 	APPLICATION_PROVIDER,
+	applicationGrant,
 	applicationRealizer,
 } from "./cd-application-target.js";
 import {
@@ -140,7 +143,9 @@ import {
 	TopologyConflictError,
 	yardTopology,
 } from "./cd-topology.js";
+import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
+import { readYardTrail, yardSource } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
 	OWNER_CREDENTIAL_SCHEME,
@@ -649,7 +654,7 @@ async function openComposedCdRuntime(
 				}),
 			createPromotionService: (deps) => {
 				const runner = createHookRunner(deps);
-				return createPromotionService({
+				const service = createPromotionService({
 					...deps,
 					hooks: {
 						async run(request, ctx) {
@@ -665,6 +670,54 @@ async function openComposedCdRuntime(
 						},
 					},
 				});
+				if (!declared.routes?.size) return service;
+				return {
+					...service,
+					async promote(request, ctx) {
+						const { pipeline, node, freightId, targets } = request;
+						const target = targets.find((id) => declared.routes?.has(id));
+						if (!target || !pipeline || !node)
+							return service.promote(request, ctx);
+						const graph = await deps.pipelines.get(pipeline);
+						const destination = graph?.nodes.find((n) => n.name === node);
+						if (!graph || !destination?.fromNodes.length)
+							return service.promote(request, ctx);
+						const available = (
+							await deps.pipelines.available({ pipeline, node })
+						).find((a) => a.freightId === freightId);
+						const upstream = graph.nodes.filter(
+							(n) =>
+								destination.fromNodes.includes(n.name) &&
+								available?.via.includes(n.name),
+						);
+						const sources = new Set(upstream.flatMap((n) => n.campIds));
+						const candidates = catalogCamps.filter(
+							(c) =>
+								sources.has(c.campId) &&
+								declared.routes?.has(c.campId) &&
+								(!request.sourceCampId || request.sourceCampId === c.campId),
+						);
+						const [source] = candidates;
+						if (
+							!source ||
+							candidates.length !== 1 ||
+							(!request.sourceCampId &&
+								(sources.size !== 1 ||
+									upstream.length !== 1 ||
+									upstream[0]?.placement))
+						)
+							return resolveRefusal(
+								target,
+								"yard-source-ambiguous",
+								"The pipeline did not identify one qualified upstream Yard Camp.",
+								"Name the qualified source Camp explicitly or use one fixed upstream Camp.",
+							);
+						return service.promote(
+							{ ...request, sourceCampId: source.campId },
+							ctx,
+						);
+					},
+				};
 			},
 		},
 		options.onRunnerHostIngestError ?? reportRunnerHostIngestError,
@@ -681,7 +734,13 @@ async function openComposedCdRuntime(
 			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) =>
-				withRunnerHostRealization(adapters.resolver(scope), scope.desired),
+				withYardResolution(
+					withRunnerHostRealization(adapters.resolver(scope), scope.desired),
+					scope,
+					declared.routes,
+					applicationFile,
+					config.stationId,
+				),
 
 			suites: (scope) =>
 				createRunnerHostVerifySuite({
@@ -762,6 +821,7 @@ async function openComposedCdRuntime(
 			store,
 			conductor,
 			host: {
+				readYardTrail: (set) => readYardTrail(base, set),
 				cd,
 				ctx,
 				cwd: options.cwd,
@@ -1057,6 +1117,187 @@ function resolveRefusal(
 	};
 }
 
+function promotionSource(
+	input: Parameters<SetResolver["resolve"]>[0],
+	desired: DesiredStateReader,
+) {
+	return input.sourceCampId && input.sourceCampId !== input.campId
+		? desired.current(input.sourceCampId)
+		: undefined;
+}
+
+async function replan(
+	input: Parameters<SetResolver["resolve"]>[0],
+	desired: DesiredStateReader,
+	resolved: ResolvedDeploymentSet,
+	delta: DeltaRecord,
+	source: SetRecord | undefined,
+) {
+	const base = input.base ?? (await desired.current(input.campId));
+	const before = base ? await desired.resolved(base) : undefined;
+	const sourceResolved: ResolvedDeploymentSet | undefined = source
+		? await desired.resolved(source)
+		: undefined;
+	return {
+		ok: true as const,
+		value: {
+			resolved,
+			delta: create(DeltaRecordSchema, {
+				...delta,
+				deltaId: deltaIdFor({
+					campId: input.campId,
+					freightId: input.freight.freightId,
+					intent: input.intent,
+					baseSetId: base?.setId ?? "",
+					contentHash: resolved.contentHash,
+				}),
+				changes: diffResolvedSets(before, resolved),
+				infrastructureDiff: sourceResolved
+					? diffResolvedSets(sourceResolved, resolved)
+					: delta.infrastructureDiff,
+			}),
+		},
+	};
+}
+
+function withYardResolution(
+	inner: SetResolver,
+	scope: ComposedContinuousDelivery["scope"],
+	routes: ReadonlyMap<string, YardRoute> | undefined,
+	file: string | undefined,
+	station: string,
+): SetResolver {
+	if (!routes?.size) return inner;
+	return {
+		async resolve(input, ctx) {
+			const outcome = await inner.resolve(input, ctx);
+			const route = routes.get(input.campId);
+			if (
+				!outcome.ok ||
+				!route ||
+				input.intent === "down" ||
+				input.intent === "depart"
+			)
+				return outcome;
+			try {
+				const planned = outcome.value.resolved;
+				const [resource] = planned.plan.resources;
+				const manifest = input.freight.manifest;
+				if (
+					!file ||
+					!manifest ||
+					!resource ||
+					planned.plan.resources.length !== 1 ||
+					resource.name !== "application" ||
+					resource.provider !== APPLICATION_PROVIDER ||
+					planned.tenant !== ctx.tenant ||
+					planned.campId !== input.campId
+				)
+					throw new Error("Missing Yard application.");
+				const grant = await applicationGrant(
+					file,
+					ctx.tenant,
+					input.campId,
+					input.freight.freightId,
+				);
+				if (grant.delivery.type !== "yard" || grant.bindle !== manifest.bindle)
+					throw new Error("Invalid Yard target.");
+				const app = await readApplication(manifest, scope.artifacts);
+				const { pin } = resolveYardBinding(
+					grant.delivery,
+					route,
+					station,
+					app,
+					input.freight.freightId,
+					ctx.tenant,
+					input.campId,
+				);
+				const source = await promotionSource(input, scope.desired);
+				if (
+					input.sourceCampId &&
+					input.sourceCampId !== input.campId &&
+					!source
+				)
+					throw new Error("Unknown source Camp.");
+				const sourceRoute = input.sourceCampId
+					? routes.get(input.sourceCampId)
+					: undefined;
+				if (
+					source &&
+					(!sourceRoute || !route.members.includes(sourceRoute.yard))
+				)
+					throw new Error("The source must be a member of the same Junction.");
+				const from =
+					source && input.sourceCampId
+						? await yardSource(scope.desired, input.sourceCampId, source, pin)
+						: undefined;
+				if (from && sourceRoute) {
+					const current = resolveYardBinding(
+						{
+							type: "yard",
+							station,
+							junction: pin.junction,
+							yard: from.yard,
+							productId: from.productId,
+						},
+						sourceRoute,
+						station,
+						app,
+						input.freight.freightId,
+						ctx.tenant,
+						from.camp,
+					);
+					if (
+						current.pin.configurationDigest !== from.configurationDigest ||
+						current.pin.binding !== from.binding
+					)
+						throw new Error("The source binding changed.");
+				}
+				const resolved = createResolvedDeploymentSet({
+					tenant: planned.tenant,
+					environment: planned.environment,
+					campId: planned.campId,
+					plan: {
+						...planned.plan,
+						resources: [
+							{
+								...resource,
+								provider: pin.provider,
+								productId: pin.productId,
+								realizationParameters: from
+									? { yardBinding: pin, yardSource: from }
+									: { yardBinding: pin },
+							},
+						],
+					},
+					matches: planned.matches.map((match) => ({
+						...match,
+						providerId: pin.provider,
+						rationale: pin.binding,
+					})),
+					gatekeeper: planned.gatekeeper,
+					secretRefs: planned.secretRefs,
+					progressive: planned.progressive,
+				});
+				return await replan(
+					input,
+					scope.desired,
+					resolved,
+					outcome.value.delta,
+					source,
+				);
+			} catch {
+				return resolveRefusal(
+					input.campId,
+					"yard-binding-unresolved",
+					"The application does not resolve to an authorized Yard binding.",
+					"Check the source Set, connected Yards, prebuilt product and per-Camp grant.",
+				);
+			}
+		},
+	};
+}
+
 /**
  * The Set resolver with each runner-host row bound to the controller its
  * Freight pins: Matching decides the row (`hobo-ci.runner-host/v1` on the
@@ -1119,36 +1360,13 @@ export function withRunnerHostRealization(
 					? { progressive: planned.progressive }
 					: undefined),
 			});
-			const delta = outcome.value.delta;
-			const base = input.base ?? (await desired.current(input.campId));
-			const before = base ? await desired.resolved(base) : undefined;
-			const source =
-				input.sourceCampId && input.sourceCampId !== input.campId
-					? await desired.current(input.sourceCampId)
-					: undefined;
-			const sourceResolved: ResolvedDeploymentSet | undefined = source
-				? await desired.resolved(source)
-				: undefined;
-			return {
-				ok: true as const,
-				value: {
-					resolved,
-					delta: create(DeltaRecordSchema, {
-						...delta,
-						deltaId: deltaIdFor({
-							campId: input.campId,
-							freightId: input.freight.freightId,
-							intent: input.intent,
-							baseSetId: base?.setId ?? "",
-							contentHash: resolved.contentHash,
-						}),
-						changes: diffResolvedSets(before, resolved),
-						infrastructureDiff: sourceResolved
-							? diffResolvedSets(sourceResolved, resolved)
-							: delta.infrastructureDiff,
-					}),
-				},
-			};
+			return replan(
+				input,
+				desired,
+				resolved,
+				outcome.value.delta,
+				await promotionSource(input, desired),
+			);
 		},
 	};
 	return Object.freeze(resolver);
@@ -1249,6 +1467,18 @@ export function createCatalogResolverRealizer(
 		| readonly ReasonRecord[]
 	> {
 		const camp = await deps.topology.camp(input.campId);
+		if (
+			input.resolved.plan?.resources.some(
+				(resource) => resource.realizationParameters?.yardBinding !== undefined,
+			)
+		)
+			return [
+				realizerReason(
+					"catalog-binding-invalid",
+					"A registered Yard is required for this Set.",
+					"Restore the approved Station and Yard registration.",
+				),
+			];
 		if (!camp)
 			return [
 				realizerReason(

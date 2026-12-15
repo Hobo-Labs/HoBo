@@ -1,15 +1,20 @@
+import { isDeepStrictEqual } from "node:util";
 import {
 	CampManagement,
 	type CampTopology,
 	type RealizeInput,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
+import { yardBindingRowKey } from "@hobo/manifest-bindings";
+import { yardToContract } from "@hobo/yards";
 import type { ResourceMutationJournal } from "@hobo-labs/core";
+import { canonicalJson } from "@hobo-labs/core";
 import { z } from "zod";
 import type { ApplicationBundle } from "./cd-application.js";
 import type { MachineRelease } from "./cd-machine.js";
 import type { YardObservation, YardRelease } from "./cd-yard-contract.js";
 import type { YardRoute } from "./cd-yard-routes.js";
+import { cloneAsJson } from "./json.js";
 
 const name = z.string().min(1).max(512);
 export const yardTarget = z.strictObject({
@@ -71,7 +76,93 @@ type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 		camp: CampTopology;
 		input: RealizeInput;
 		journal: ResourceMutationJournal;
+		hasValidation: (id: string) => Promise<boolean>;
+		startTrail: (
+			pin: ReturnType<typeof resolveYardBinding>["pin"],
+		) => Promise<(physicalId: string) => Promise<void>>;
 	}>;
+
+export function resolveYardBinding(
+	target: z.infer<typeof yardTarget>,
+	route: YardRoute,
+	station: string,
+	app: ApplicationBundle,
+	freight: string,
+	tenant: string,
+	camp: string,
+) {
+	const { yard, junction } = route;
+	const matches = route.deliveries.filter(
+		(d) =>
+			d.mode === "prebuilt" &&
+			d.yard === yard &&
+			(target.productId === undefined || d.productId === target.productId) &&
+			d.kinds.includes(app.spec.kind),
+	);
+	const [delivery] = matches;
+	if (
+		!delivery ||
+		matches.length !== 1 ||
+		station !== target.station ||
+		junction !== target.junction ||
+		yard.name !== target.yard
+	)
+		throw new Error("The grant must select one reachable prebuilt product.");
+	const bindings = yard.bindings.filter(
+		(row) =>
+			row.productId === delivery.productId &&
+			(delivery.bindingKey === undefined ||
+				delivery.bindingKey === yardBindingRowKey(row)),
+	);
+	const [binding] = bindings;
+	if (!binding || bindings.length !== 1)
+		throw new Error("The product must resolve to one registered Yard binding.");
+	const artifact = yardArtifact(app);
+	const owner = digest([
+		tenant,
+		station,
+		junction,
+		yard.name,
+		yard.providerId,
+		camp,
+		app.spec.bindle,
+		delivery.productId,
+	]);
+	const projectionDigest = delivery.projectionDigest?.({
+		app,
+		freight,
+		owner,
+		...artifact,
+	});
+	if (delivery.projectionDigest && !parseDigest(projectionDigest ?? ""))
+		throw new Error("Invalid Yard projection digest.");
+	const configuration = canonicalJson(
+		cloneAsJson({
+			...yardToContract(yard),
+			bindings: [binding],
+			projectionDigest,
+		}),
+	);
+	return {
+		delivery,
+		artifact,
+		owner,
+		projectionDigest,
+		pin: {
+			station,
+			junction,
+			yard: yard.name,
+			provider: yard.providerId,
+			productId: delivery.productId,
+			binding: yardBindingRowKey(binding),
+			configurationDigest: sha256Digest(Buffer.from(configuration)),
+			service: app.spec.bindle,
+			kind: app.spec.kind,
+			freight,
+			artifactDigest: artifact.artifactDigest,
+		},
+	};
+}
 
 function selectRelease(
 	target: z.infer<typeof yardTarget>,
@@ -82,17 +173,21 @@ function selectRelease(
 	const { yard, junction } = route;
 	const { desired, resolved } = input;
 	const { app, freight, fence, signal } = release;
-	const matches = route.deliveries.filter(
-		(d) =>
-			d.mode === "prebuilt" &&
-			d.yard === yard &&
-			(target.productId === undefined || d.productId === target.productId) &&
-			d.kinds.includes(app.spec.kind),
-	);
-	const delivery = matches[0];
+	const { delivery, pin, artifact, owner, projectionDigest } =
+		resolveYardBinding(
+			target,
+			route,
+			station,
+			app,
+			freight,
+			tenant,
+			input.campId,
+		);
+	const [resource] = resolved.plan.resources;
 	if (
-		!delivery ||
-		matches.length !== 1 ||
+		resource?.provider !== pin.provider ||
+		resource.productId !== pin.productId ||
+		!isDeepStrictEqual(resource.realizationParameters?.yardBinding, pin) ||
 		!station ||
 		station !== target.station ||
 		camp.stationId !== station ||
@@ -116,18 +211,9 @@ function selectRelease(
 			"The registered route does not match the approved deployment.",
 		);
 	const productId = delivery.productId;
-	const owner = digest([
-		tenant,
-		station,
-		junction,
-		yard.name,
-		yard.providerId,
-		input.campId,
-		app.spec.bindle,
-		productId,
-	]);
-	const artifact = yardArtifact(app);
+
 	const operation = delivery.prepare({
+		projectionDigest,
 		yard,
 		tenant,
 		station,
@@ -159,7 +245,7 @@ function selectRelease(
 		!(operation.observe instanceof Function)
 	)
 		throw new Error("A Yard must support apply and observation.");
-	return { operation, owner, artifactDigest: artifact.artifactDigest };
+	return { operation, owner, artifactDigest: artifact.artifactDigest, pin };
 }
 
 const physicalId = z
@@ -181,7 +267,7 @@ export async function publishToYard(
 	const { desired } = input;
 	const { signal, write } = release;
 	signal.throwIfAborted();
-	const { operation, owner, artifactDigest } = selectRelease(
+	const { operation, owner, artifactDigest, pin } = selectRelease(
 		target,
 		release,
 		host,
@@ -209,6 +295,7 @@ export async function publishToYard(
 	}
 	if (journal.persistence !== "durable-cas" || !journal.inspect)
 		throw new Error("Durable Yard receipts required.");
+	const validated = write ? await host.startTrail(pin) : undefined;
 	const current = await journal.inspect(mutation);
 	let observed = await observe();
 	if (observed && observed.artifactDigest !== artifactDigest) {
@@ -258,5 +345,12 @@ export async function publishToYard(
 		await journal.acknowledge(expected.mutationId, expected.requestDigest);
 		await journal.acknowledge(mutation.mutationId, mutation.requestDigest);
 	}
-	return observed.ready ? observed.physicalId : undefined;
+	if (!observed.ready) return undefined;
+	if (validated) await validated(observed.physicalId);
+	else if (
+		host.camp.management === CampManagement.MANAGED &&
+		!(await host.hasValidation(observed.physicalId))
+	)
+		return undefined;
+	return observed.physicalId;
 }

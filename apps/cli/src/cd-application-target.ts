@@ -26,6 +26,7 @@ import {
 import { distributionTarget, publishNative } from "./cd-native.js";
 import { publishToYard, yardTarget } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
+import { hasYardValidation, yardTrail } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import { isJsonString, parseJsonValue } from "./json.js";
 
@@ -46,6 +47,22 @@ const destinations = z
 		}),
 	)
 	.min(1);
+export async function applicationGrant(
+	file: string,
+	tenant: string,
+	campId: string,
+	freightId: string,
+) {
+	if (!isAbsolute(file))
+		throw new Error("Application grants require an absolute path.");
+	const targets = destinations
+		.parse(parseJsonValue(await readFile(file, "utf8")))
+		.filter((d) => d.camp === campId && d.tenant === tenant);
+	const [target] = targets;
+	if (!target || targets.length !== 1 || !target.allowed.includes(freightId))
+		throw new Error("Missing unique application grant.");
+	return target;
+}
 type Destination = z.infer<typeof destinations>[number];
 type Host = Readonly<{
 	file: string;
@@ -94,6 +111,10 @@ async function deliver(
 			http: host.http,
 			credentials: host.credentials,
 			journal: binding.mutationJournal,
+			hasValidation: (id) =>
+				hasYardValidation(host.scope.base, input.desired, id),
+			startTrail: (pin) =>
+				yardTrail(host.scope.base, host.scope.desired, ctx, input, pin),
 		});
 	}
 	if (
@@ -165,6 +186,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 					!fallback ||
 					input.resolved.plan.resources.some(
 						(resource) =>
+							resource.realizationParameters?.yardBinding !== undefined ||
 							resource.provider === APPLICATION_PROVIDER ||
 							resource.productId === APPLICATION_PORT,
 					)
@@ -173,24 +195,23 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				return fallback[action](input, ctx);
 			}
 			if (
-				!isAbsolute(host.file) ||
 				input.resolved.plan.resources.length !== 1 ||
 				input.resolved.plan.resources[0]?.name !== "application" ||
-				(input.resolved.plan.resources[0]?.productId !== undefined &&
-					input.resolved.plan.resources[0].productId !== APPLICATION_PORT) ||
-				input.resolved.plan.resources[0]?.provider !== APPLICATION_PROVIDER
+				(host.routes?.has(campId)
+					? !input.resolved.plan.resources[0]?.realizationParameters
+							?.yardBinding
+					: (input.resolved.plan.resources[0]?.productId !== undefined &&
+							input.resolved.plan.resources[0].productId !==
+								APPLICATION_PORT) ||
+						input.resolved.plan.resources[0]?.provider !== APPLICATION_PROVIDER)
 			)
 				return blocked();
-			const targets = destinations
-				.parse(parseJsonValue(await readFile(host.file, "utf8")))
-				.filter((d) => d.camp === campId && d.tenant === ctx.tenant);
-			const target = targets[0];
-			if (
-				!target ||
-				targets.length !== 1 ||
-				!target.allowed.includes(desired.freightId)
-			)
-				return blocked();
+			const target = await applicationGrant(
+				host.file,
+				ctx.tenant,
+				campId,
+				desired.freightId,
+			);
 			const id = host.id(desired.freightId);
 			const record = await scope.freight.get(id);
 			if (

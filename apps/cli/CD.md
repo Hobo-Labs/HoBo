@@ -744,7 +744,7 @@ replace the example digest with the **Freight ID**.
 [{"tenant":"acme","camp":"south/production","bindle":"shop","allowed":["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"delivery":{"type":"yard","station":"team","junction":"express","yard":"south"}}]
 ```
 
-The runtime selects the single compatible product in that Yard. Set
+The planner selects a single compatible product in that Yard. Set
 `delivery.productId` to the exact bound product when several match. Include
 the previous Freight ID for rollback. For `oci`, record one file containing
 `registry.example.com/team/shop@sha256:<64 lowercase hex digits>`. The
@@ -767,6 +767,29 @@ digest. For a tree it hashes the JSON array of sorted path and file digest pairs
   Set `physicalIdAttribute` for a different ID field and implement `readback`
   if a provider needs another read to prove digest and readiness. An AWS
   task definition alone does not prove which image is serving traffic.
+
+For a Kubernetes Deployment, set `properties.prebuilt.name`, `namespace`
+and the Deployment `spec`. Include the selector and matching pod labels.
+Put one container in `spec.template.spec.containers` and omit its `image`.
+The native bridge inserts the approved OCI digest. It rejects image overrides,
+additional containers, init containers and ephemeral containers. An OCI release
+can move to a bare-metal Yard only with a registered OCI-capable delivery.
+The machine installer handles native files and services separately.
+
+The approval plan pins the Yard provider, product, SDK binding row and a
+configuration digest. Changing the binding requires a fresh promotion. A
+cross-Yard promotion with `--source-camp` requires a converged source Set for
+the same Freight in the same registered Junction. When upgrading from a
+generic application Set, promote the verified Freight again to approve the
+specific binding before using that Camp as a source.
+
+Use `hobo deploy logs --camp south/production --format json` to inspect
+`trails`. Each managed Yard delivery records a HoBo Trail with the service,
+source and destination Sets, gate decision and artifact digest. A
+`trail.Planned` entry records intent. A `trail.Validated` entry requires
+a ready provider observation with matching identity and digest. Rollback
+records a new transition from the replaced Set. The Trail documents package
+delivery. Data migration and public traffic cutover need separate operations.
 
 An operator can supply a `YardDelivery` for a different prebuilt product.
 Its observation must independently report the physical ID, artifact digest
