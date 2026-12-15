@@ -768,3 +768,5 @@ LotRefinement.smt2 checks the symbolic debit equations against the translated le
 LedgerRefinement.smt2 compares the translated posting and ledger operations with symbolic scenario terms for signed cash, conversion, rebates, account lines, variables, counts, entry indices and frame exposure. It checks an arbitrary key and includes active and skipped postings. Fifteen mutations exercise the correspondence.
 
 StableRank.smt2 checks the shared symbolic ordering of ascending meter observations and descending scenario losses. Equal values retain their input order. Adjacent swaps preserve predecessor mass and remove an inversion. In sorted order that mass equals the weight of the preceding prefix. Native sorting must honor its comparator.
+
+ValuationRefinement.smt2 compares the symbolic manifest evaluator with the translated adjustment function over arbitrary resolved quantities. It checks all 32 combinations of price, divisor, deduction, floor and cap. Invalid divisors and inverted bounds are excluded by the same validity conditions. Division uses the verified 18-place rounding rule.

@@ -25,6 +25,28 @@ import {
 	windowAt,
 } from "./terms.mts";
 
+export function valuationTerms(
+	value: string,
+	spec: Pick<Valuation, "price" | "per" | "deduct" | "minimum" | "maximum">,
+	get: (ref: string) => string,
+) {
+	const required: string[] = [];
+	if (spec.price !== undefined) value = `(* ${value} ${get(spec.price)})`;
+	if (spec.per !== undefined) {
+		const per = get(spec.per);
+		required.push(`(> ${per} 0)`);
+		value = `(display (/ ${value} ${per}))`;
+	}
+	if (spec.deduct !== undefined) value = `(- ${value} ${get(spec.deduct)})`;
+	const low = spec.minimum === undefined ? undefined : get(spec.minimum);
+	const high = spec.maximum === undefined ? undefined : get(spec.maximum);
+	if (low !== undefined) value = `(larger ${value} ${low})`;
+	if (high !== undefined) value = `(smaller ${value} ${high})`;
+	if (low !== undefined && high !== undefined)
+		required.push(`(<= ${low} ${high})`);
+	return { allowed: all(...required), result: value };
+}
+
 export const reverses = (delta: string, amount: string) =>
 	all(`(< ${delta} 0)`, `(< ${amount} 0)`);
 export const signedFlow = (amount: string, fx: string, refund: boolean) =>
@@ -215,19 +237,9 @@ export function scenario(
 				value = delta;
 			}
 		} else if (spec.baseline !== undefined) p.requireTerm(`(not ${guard})`);
-		if (spec.price) value = `(* ${value} ${get(spec.price)})`;
-		if (spec.per) {
-			const per = get(spec.per);
-			p.requireTerm(implies(guard, `(> ${per} 0)`));
-			value = `(display (/ ${value} ${per}))`;
-		}
-		if (spec.deduct) value = `(- ${value} ${get(spec.deduct)})`;
-		if (spec.minimum) value = `(larger ${value} ${get(spec.minimum)})`;
-		if (spec.maximum) value = `(smaller ${value} ${get(spec.maximum)})`;
-		if (spec.minimum && spec.maximum)
-			p.requireTerm(
-				implies(guard, `(<= ${get(spec.minimum)} ${get(spec.maximum)})`),
-			);
+		const adjusted = valuationTerms(value, spec, get);
+		p.requireTerm(implies(guard, adjusted.allowed));
+		value = adjusted.result;
 		if (spec.multiple !== undefined)
 			p.requireTerm(implies(guard, `(> ${decimal(spec.multiple)} 0)`));
 		else if (spec.rounding) p.requireTerm(`(not ${guard})`);
