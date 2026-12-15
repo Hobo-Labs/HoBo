@@ -4,6 +4,7 @@ import {
 	existsSync,
 	fsyncSync,
 	linkSync,
+	lstatSync,
 	mkdirSync,
 	openSync,
 	readFileSync,
@@ -32,9 +33,16 @@ export function fingerprint(data: string | Uint8Array) {
 }
 
 export function directory(path: string) {
-	if (!isAbsolute(path)) throw new Error("Use an absolute recovery path");
+	const resolved = resolve(path);
+	if (!isAbsolute(path) || dirname(resolved) === resolved || resolved !== path)
+		throw new Error("Use an absolute, canonical, non-root recovery path");
+	let ancestor = path;
+	while (!lstatSync(ancestor, { throwIfNoEntry: false }))
+		ancestor = dirname(ancestor);
+	if (realpathSync(ancestor) !== ancestor)
+		throw new Error("Use a canonical recovery path");
 	mkdirSync(path, { recursive: true, mode: 0o700 });
-	if (resolve(path) !== realpathSync(path))
+	if (realpathSync(path) !== path)
 		throw new Error("Use a canonical recovery path");
 	return path;
 }
