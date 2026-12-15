@@ -237,6 +237,20 @@ These claims concern the stated transitions. They assume correct input
 classification, chronological clocks, sorted samples and faithful provider
 terms. The bounded compiled comparisons exercise concrete traces.
 
+### Traversal induction
+
+The configuration checker extracts the emitted cost comparison, sibling
+test, completion test, truncation length and next index. Successor.smt2
+checks the invariant after any prefix. The latest open depth is absent
+exactly when the sum of remaining sibling counts is zero. Advancing at
+that depth consumes one pending subtree and retains the earlier prefix.
+Newly visited levels start at zero and contribute their later siblings.
+This connects the traversal to the pending count in ConfigurationSearch.
+The proof requires a finite deterministic choice tree with positive safe
+widths and an evaluator that calls the chooser synchronously in order.
+The bigint wrapper orders feasible candidates by cost. Other callers of
+minimize must supply their own strict ordering.
+
 ### Executable proof boundary
 
 The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
@@ -429,16 +443,49 @@ model against the generated schema. It fails when a new field has no
 reference there. This detects missing bindings. Semantic guarantees come
 from the solver obligations and depend on the interpretation of those fields.
 
-### Traversal induction
+## Equal-service placement terms
 
-The configuration checker extracts the emitted cost comparison, sibling
-test, completion test, truncation length and next index. Successor.smt2
-checks the invariant after any prefix. The latest open depth is absent
-exactly when the sum of remaining sibling counts is zero. Advancing at
-that depth consumes one pending subtree and retains the earlier prefix.
-Newly visited levels start at zero and contribute their later siblings.
-This connects the traversal to the pending count in ConfigurationSearch.
-The proof requires a finite deterministic choice tree with positive safe
-widths and an evaluator that calls the chooser synchronously in order.
-The bigint wrapper orders feasible candidates by cost. Other callers of
-minimize must supply their own strict ordering.
+`PlacementComparison` describes one workload and region at the start of a UTC
+epoch day. Each `PlacementTerms` record carries the source, observation day,
+exclusive validity day, payer and account. Quote each service at the requested
+CPU and memory shape. Supply the rate charged for a retained service in the
+pause option. Express daily and per-unit rates as nonnegative decimals of
+the currency, using explicit zeroes for included service. An omitted rate for
+nonzero usage means the comparison is incomplete. Use the remaining
+same-currency grant balance at the start of the window with an exclusive
+expiration day. A grant pays recurring charges only. Supply transfer and
+overlap fees separately. Protobuf and CUE generate these paired contract views.
+
+Call `comparePlacementCosts` with one incumbent and any number of moves or
+pause options. Supply the rates applicable to the requested service level
+and any privacy or durability features required by the workload. The function
+rejects ineligible tiers before pricing, reports omitted charges, and ranks
+only serving options when every eligible serving option and the incumbent
+can be priced. Pausing excludes network and build activity. It retains disk,
+backups and the quoted pause rate. It provides no live service.
+
+These are estimates assuming constant usage and rates from the dated quote.
+The totals include day-one moving costs and round once, half up, at the
+specified minor unit. Break-even is the first day the move costs no more
+than staying through the rest of the 90-day window. A separate 90-day
+projection doubles migration traffic. No feed, exchange rate, application
+model fee or provider commitment is inferred.
+
+The public entry point and refusal cases run in `test/placement-costs.test.ts`.
+An independent day-by-day ledger checks 96 combinations of transfer
+fees, grant dates, balances and service rates.
+Run `node model/check-placement-costs.mts` with Z3 to check credit conservation,
+transfer sensitivity before rounding and the sustained break-even recurrence.
+Three negative controls catch inverted credit selection, omitted transfer and
+a tie-handling error. This arithmetic model assumes validated rates and does
+not prove a provider quote or the decimal implementation.
+
+The calculator verification suite covers all three placement choices. It checks compiled eligibility and usage guards against independent solver obligations, runs the credit and transfer laws, and checks reason ordering and missing rates against a typed reference. Zero volume needs no quote. Only moves require overlap and only serving options consume builds and egress.
+
+The placement forecast proof checks the compiled window intersection against a one-day recurrence for every horizon from 1 through 90. It verifies credit conservation, nonnegative charges and the unrounded effect of doubling transfer. An independent ledger checks every displayed amount at 72 fractional digits before minor-unit rounding.
+
+The placement ranking proof checks serving eligibility, refusal on incomplete pricing, ties at the rounded minimum and the suffix after the last day with a loss. The independent ledger walks backward from day 90 and compares every eligible pair to check the returned IDs. Mutation controls cover equality, pause eligibility, missing rates and lost ties.
+
+The calculator checks half-up costs at every product scale from zero through 72 for each supported minor unit. It proves that normalized coefficients and scales agree exactly for equal minor-unit totals. This yields identical tie keys under the checked deterministic formatter and standard base-ten conversion. All five halfway mutations must fail.
+
+The placement ranking proof no longer assumes the first price is minimal. The emitted comparator establishes a total preorder. Induction from the first price through every adjacent sorted pair shows that the first price bounds every eligible charge and all exact ties form the winning prefix. The proof relies on JavaScript stable sorting and the canonical minor-unit price representation. Controls reject reversed order, a lost equality and a tie predicate that only agrees on already ranked inputs.
