@@ -58,6 +58,8 @@ HistoryEncoding connects the serialized runtime key to the independent nested ma
 
 Freeze discharges the recursive freezing premise in JsonTree. The Horn rules start from fresh structured clones, traverse children before freezing their container and permit repeated visits only after a completed return. Empty arrays, nested containers and shared objects are reachable. Seven mutations exposed broken closure or traversal. This assumes native clone and freeze behavior on finite acyclic JSON data.
 
+ValidatorErrors.smt2 proves by induction that a failed child contributes exactly one error and stops subsequent checks through arbitrary record and list nesting. The parser verifier binds failure arrays to their declaring validator and reads to the invoked child. Mutations cover empty arrays, incorrect ownership, skipped children and discarded failures.
+
 ## Commercial references
 
 | Published terms | Representation |

@@ -103,6 +103,7 @@ const registered = new Set([
 	"JsonTree",
 	"Freeze",
 	"Validation",
+	"ValidatorErrors",
 ]);
 for (const [name, term, mutation] of [
 	[

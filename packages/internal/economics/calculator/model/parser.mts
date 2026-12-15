@@ -19,16 +19,33 @@ function effects(text: string) {
 	ok(functions.size > 0);
 	function privateWrite(target: string, expression: ts.Expression) {
 		const rhs = expression.getText();
-		if (target === "vErrors")
+		if (target === "vErrors") {
 			ok(
 				/^(null|\[err\d+\]|vErrors === null \? validate(\d+)\.errors : vErrors\.concat\(validate\2\.errors\))$/.test(
 					rhs,
 				),
 				rhs,
 			);
-		else if (/^validate\d+\.errors$/.test(target))
-			ok(rhs === "vErrors" || ts.isArrayLiteralExpression(expression));
-		else if (/^validate\d+\.evaluated$/.test(target))
+			if (ts.isConditionalExpression(expression)) {
+				const guard = ts.findAncestor(expression, ts.isIfStatement);
+				ok(guard);
+				const child = /^!\((validate\d+)\(/.exec(
+					guard.expression.getText(),
+				)?.[1];
+				ok(child && functions.has(child));
+				strictEqual(expression.whenTrue.getText(), `${child}.errors`);
+			}
+		} else if (/^validate\d+\.errors$/.test(target)) {
+			const owner = ts.findAncestor(expression, ts.isFunctionDeclaration);
+			ok(owner?.name);
+			strictEqual(target, `${owner.name.text}.errors`);
+			if (rhs !== "vErrors") {
+				ok(ts.isArrayLiteralExpression(expression));
+				strictEqual(expression.elements.length, 1);
+				const diagnostic = expression.elements[0];
+				ok(diagnostic && ts.isObjectLiteralExpression(diagnostic));
+			}
+		} else if (/^validate\d+\.evaluated$/.test(target))
 			ok(ts.isObjectLiteralExpression(expression));
 		else
 			ok(
@@ -148,6 +165,27 @@ export function verifyParser(
 				`${validators}\nfunction validate999999(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}){data.cost=0;}`,
 			),
 		/data.cost/,
+	);
+	const failure = /(validate\d+)\.errors = \[\{[^\n]*\}\];/.exec(validators);
+	ok(failure?.[1]);
+	for (const replacement of [
+		`${failure[1]}.errors = [];`,
+		failure[0].replace(failure[1], "validate999999"),
+	])
+		throws(() => effects(validators.replace(failure[0], replacement)));
+	const readFailure =
+		/vErrors === null \? (validate\d+)\.errors : vErrors\.concat\(\1\.errors\)/.exec(
+			validators,
+		);
+	const childName = readFailure?.[1];
+	ok(childName);
+	throws(() =>
+		effects(
+			validators.replace(
+				readFailure[0],
+				readFailure[0].replaceAll(childName, "validate999999"),
+			),
+		),
 	);
 	const wrappers = names
 		.map(
@@ -355,6 +393,23 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	const diagnostics = readFileSync(
+		new URL("ValidatorErrors.smt2", import.meta.url),
+		"utf8",
+	);
+	strictEqual(run(diagnostics), "unsat\nsat\nsat");
+	for (const [from, to] of [
+		["(result false false 1)", "(result false false 0)"],
+		["(+ errors childErrors)", "errors"],
+		["(not agreed)", "agreed"],
+		["(and (success count) present)", "present"],
+		["(and (success count) present)", "(success count)"],
+		["(result prior (success count) count)", "(result prior true count)"],
+	] as const)
+		strictEqual(run(diagnostics.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"Every failed child validator propagates one error through arbitrary enclosing records and lists",
+	);
 	const unicode = readFileSync(
 		new URL("Unicode.smt2", import.meta.url),
 		"utf8",
