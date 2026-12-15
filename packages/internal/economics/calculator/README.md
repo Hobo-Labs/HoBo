@@ -278,6 +278,7 @@ samples while choosing the last matching event still depends on input order.
   rebates are explicitly capped at the payable amount. The general journal
   also allows net refunds. Commitment checks the minimum-spend adjustment
   and a capped rollover when the manifest encodes those formulas.
+- LotRefinement.smt2 checks the symbolic debit equations against the translated ledger step for every prefix of a withdrawal. Skipped credits preserve the runtime ledger. Issued credits occupy the next runtime slot and retain insertion order for equal expiries. Twelve mutations exercise balance, shortfall, unrelated keys and slot mapping.
 - Lots checks isolation of distinct indices and rejection of expired or
   unrelated assets. Aggregate checks multiplicity and distinct counts for
   one insertion. Operands checks named assignments and comparison predicates.
@@ -762,5 +763,3 @@ CommercialWinner.smt2 combines the compiled replacement guard, visit limit and b
 ScoreOrder.smt2 checks the emitted objective selector, cost comparison and unit cross product against exact financial ordering. The common scaling factor is positive for every scale from zero through 512. The proof allows negative weighted costs and compares unit ratios before display rounding.
 
 RoundingRefinement.smt2 checks the translated bigint rounding offset against the symbolic interpreter for ceiling, floor and signed half-up ties. It proves invariance under positive denominator scaling and agreement with 18-place display rounding for arbitrary truncated quotients and signed residuals.
-
-LotRefinement.smt2 checks the symbolic debit equations against the translated ledger step for every prefix of a withdrawal. Skipped credits preserve the runtime ledger. Issued credits occupy the next runtime slot and retain insertion order for equal expiries. Twelve mutations exercise balance, shortfall, unrelated keys and slot mapping.
