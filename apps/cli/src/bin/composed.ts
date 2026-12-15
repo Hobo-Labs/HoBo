@@ -115,6 +115,14 @@ export async function runComposed(
 	}
 	removeOwnedDirsOnSignals();
 	applyEgressToProcess(process.env);
+	if (verb === "doctor") {
+		const { createDoctorCommand } = await import("../doctor-command.js");
+		return writeResult(
+			await createCommandShell({
+				commands: { doctor: createDoctorCommand() },
+			}).run(args),
+		);
+	}
 	if (verb === "deploy") {
 		const { createDeployCommand } = await import("../deploy-command.js");
 		const cli = createCommandShell({

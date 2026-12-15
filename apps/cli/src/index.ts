@@ -590,4 +590,3 @@ export {
 	serveProjectOnLocalYard,
 	type WasmHostProbe,
 } from "./wasm-host.js";
-export { createYardCommand } from "./yard-command.js";
