@@ -24,7 +24,9 @@ function parseResourceIndex(n: Network) {
 		throw new RangeError(
 			"expected a required baseline and normalized event probabilities",
 		);
-	const domains = new Set(n.resources.flatMap((r) => r.domains));
+	const domains = new Set<string>();
+	for (const r of n.resources)
+		for (const domain of r.domains) domains.add(domain);
 	for (const e of n.events)
 		for (const domain of e.failed ?? [])
 			if (!domains.has(domain)) throw new RangeError("unknown failure domain");
@@ -39,6 +41,7 @@ function parseResourceIndex(n: Network) {
 			throw new RangeError("unknown incumbent");
 		if (d.writer && (!d.quorum || d.epoch === undefined))
 			throw new RangeError("writer requires quorum and prior epoch");
+		const members = new Set(d.paths[0].voters);
 		for (const path of d.paths) {
 			let at = d.source;
 			for (const id of path.hops) {
@@ -53,8 +56,8 @@ function parseResourceIndex(n: Network) {
 				throw new RangeError("writer requires strict majority");
 			if (
 				d.writer &&
-				JSON.stringify([...voters].sort()) !==
-					JSON.stringify([...(d.paths[0].voters ?? [])].sort())
+				(voters.length !== members.size ||
+					voters.some((id) => !members.has(id)))
 			)
 				throw new RangeError("inconsistent writer membership");
 		}
