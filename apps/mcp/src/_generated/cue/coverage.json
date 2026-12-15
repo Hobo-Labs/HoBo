@@ -1,6 +1,6 @@
 {
-  "supported": 22,
-  "total": 27,
+  "supported": 28,
+  "total": 33,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -82,6 +82,42 @@
       "name": "McpToolCallThrottledEvent",
       "file": "mcp.cue",
       "line": 88,
+      "supported": true
+    },
+    {
+      "name": "Observation",
+      "file": "observation_page.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ObservationBatch",
+      "file": "observation_page.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "ObservationCursor",
+      "file": "observation_page.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "ObservationQuery",
+      "file": "observation_page.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "ObservationSource",
+      "file": "observation_page.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "ObservationPage",
+      "file": "observation_page.cue",
+      "line": 21,
       "supported": true
     },
     {
