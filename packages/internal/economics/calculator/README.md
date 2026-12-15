@@ -449,3 +449,5 @@ transfer sensitivity before rounding and the sustained break-even recurrence.
 Three negative controls catch inverted credit selection, omitted transfer and
 a tie-handling error. This arithmetic model assumes validated rates and does
 not prove a provider quote or the decimal implementation.
+
+The calculator verification suite covers all three placement choices. It checks compiled eligibility and usage guards against independent solver obligations, runs the credit and transfer laws, and checks reason ordering and missing rates against a typed reference. Zero volume needs no quote. Only moves require overlap and only serving options consume builds and egress.
