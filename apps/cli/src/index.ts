@@ -474,6 +474,12 @@ export {
 	type FileOneTimeActionStoreOptions,
 } from "./one-time-action-store-file.js";
 export {
+	createAgentOperationSession,
+	type OperationResolver,
+	operationBinding,
+} from "./operation-binding.js";
+export type { OperationsSession } from "./operations.js";
+export {
 	type LoadedPluginExtension,
 	type LoadedPluginReport,
 	type LoadPluginOptions,
@@ -562,6 +568,7 @@ export {
 	createSandboxCommand,
 	type SandboxCommandDeps,
 } from "./sandbox-command.js";
+export type { ControlMounts } from "./serve-control-command.js";
 export { createStationCommand } from "./station-command.js";
 export {
 	createTrailsCommand,

@@ -14,6 +14,13 @@ import {
 	HostLeaseSchema,
 	HostSampleSchema,
 } from "../_generated/operations_pb.js";
+import {
+	HostRefusal,
+	heartbeatEndpoint,
+	lifetime,
+	maintainHeartbeat,
+	sendHeartbeat,
+} from "./host-channel.js";
 
 export function inspectLocalHost(directory: string, privateIngress: boolean) {
 	const disk = statfsSync(directory, { bigint: true });
@@ -72,7 +79,8 @@ export function assessHost(
 }
 
 type Scope = Readonly<{ tenant: string; host: string; principal: string }>;
-type Identity = Readonly<{ tenant: string; principal: string }>;
+const expired = -2;
+const awaitingContact = -1;
 type Decision = Readonly<{
 	action: "enroll" | "reconnect" | "revoke";
 	revision: number;
@@ -113,7 +121,7 @@ function key(scope: Scope) {
 	] as const;
 }
 
-function readLease(
+function decodeHostLease(
 	bytes: import("@hobo/core/sqlite").SqliteOutputValue | undefined,
 ) {
 	if (!(bytes instanceof Uint8Array)) throw new Error("Missing host lease");
@@ -125,6 +133,19 @@ function readLease(
 }
 
 export class HostController {
+	static readonly sendHeartbeat = sendHeartbeat;
+	static readonly maintainHeartbeat = maintainHeartbeat;
+	endpoint(
+		credentials: Parameters<typeof heartbeatEndpoint>[0],
+		identify: Parameters<typeof heartbeatEndpoint>[1],
+	) {
+		return heartbeatEndpoint(
+			credentials,
+			identify,
+			decodeHostLease,
+			(actor, lease) => this.heartbeat(actor, lease),
+		);
+	}
 	constructor(
 		private readonly db: SqliteConnection,
 		private readonly authorize: Approval,
@@ -134,24 +155,42 @@ export class HostController {
  tenant TEXT NOT NULL,host TEXT NOT NULL, lease BLOB NOT NULL, revoked INTEGER NOT NULL CHECK(revoked IN(0,1)),
  last_seen INTEGER NOT NULL,request TEXT NOT NULL, PRIMARY KEY (tenant,host))`);
 	}
-	private record(scope: Scope) {
+	private record(scope: Scope, now = this.clock()) {
 		const row = this.db
 			.prepare(
 				"SELECT lease,revoked,last_seen,request FROM hobo_managed_hosts WHERE tenant=? AND host=?",
 			)
 			.get(...key(scope));
 		if (!row) return;
-		const lease = readLease(row.lease);
+		const lease = decodeHostLease(row.lease);
 		if (
 			lease.tenant !== scope.tenant ||
 			lease.host !== scope.host ||
 			lease.principal !== parseOperationName(scope.principal)
 		)
 			throw new Error("Host belongs to another identity");
+		let seen = Number(row.last_seen);
+		if (
+			row.revoked === 0 &&
+			seen !== expired &&
+			Number.isSafeInteger(now) &&
+			now >= lease.expiresMs
+		) {
+			this.db
+				.prepare(
+					"UPDATE hobo_managed_hosts SET last_seen=? WHERE tenant=? AND host=? AND lease=? AND revoked=0",
+				)
+				.run(
+					expired,
+					...key(scope),
+					toBinary(HostLeaseSchema, create(HostLeaseSchema, lease)),
+				);
+			seen = expired;
+		}
 		return {
 			lease,
 			revoked: row.revoked !== 0,
-			seen: Number(row.last_seen),
+			seen,
 			request: row.request,
 		};
 	}
@@ -183,6 +222,7 @@ export class HostController {
 		request: HostSample,
 		sample?: HostSample,
 	) {
+		this.record(scope);
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
 			const result = this.commitChange(scope, approval, request, sample);
@@ -201,6 +241,8 @@ export class HostController {
 	) {
 		const now = this.clock();
 		const current = this.record(scope);
+		if (!Number.isSafeInteger(now) || now < 0)
+			throw new Error("Invalid host clock");
 		if (!["enroll", "reconnect", "revoke"].includes(approval.action))
 			throw new Error("Unknown host change");
 		const review = this.review(scope, approval.action, request, sample);
@@ -215,16 +257,20 @@ export class HostController {
 		)
 			throw new Error("Host review changed");
 		if (
-			!this.authorize(scope, {
+			this.authorize(scope, {
 				action: approval.action,
 				revision: approval.revision,
 				digest: approval.digest,
-			})
+			}) !== true
 		)
 			throw new Error("Host change requires owner approval");
 		if (current?.request === approval.digest) {
 			if (current.revoked && approval.action === "revoke") return undefined;
-			if (current.revoked || current.lease.expiresMs <= now)
+			if (
+				current.revoked ||
+				current.seen === expired ||
+				current.lease.expiresMs <= now
+			)
 				throw new Error("Expired or revoked host session");
 			return current.lease;
 		}
@@ -247,7 +293,7 @@ export class HostController {
 			host: scope.host,
 			principal: scope.principal,
 			generation: review.revision + 1,
-			expiresMs: now + 300_000,
+			expiresMs: now + lifetime,
 		});
 		this.db
 			.prepare(`INSERT INTO hobo_managed_hosts VALUES(?,?,?,?,?,?)
@@ -256,46 +302,65 @@ export class HostController {
 				...key(scope),
 				toBinary(HostLeaseSchema, create(HostLeaseSchema, lease)),
 				Number(revoke),
-				now,
+				awaitingContact,
 				approval.digest,
 			);
 		return revoke ? undefined : lease;
 	}
-	heartbeat(actor: Identity, session: ParsedHostLease) {
+	heartbeat(actor: Scope, session: ParsedHostLease) {
 		const lease = parseHostLease(session);
 		const now = this.clock();
 		if (
+			!Number.isSafeInteger(now) ||
+			now < 0 ||
+			now < lease.expiresMs - lifetime ||
+			actor.host !== lease.host ||
 			actor.tenant !== lease.tenant ||
-			actor.principal !== lease.principal ||
-			now >= lease.expiresMs
+			actor.principal !== lease.principal
 		)
-			throw new Error("Stale host session");
+			throw new HostRefusal("Stale host session");
+		if (now >= lease.expiresMs) {
+			this.record(actor, now);
+			throw new HostRefusal("Stale host session");
+		}
 		const result = this.db
 			.prepare(
-				"UPDATE hobo_managed_hosts SET last_seen=? WHERE tenant=? AND host=? AND lease=? AND revoked=0 AND last_seen<=?",
+				"UPDATE hobo_managed_hosts SET last_seen=? WHERE tenant=? AND host=? AND lease=? AND revoked=0 AND last_seen<>? AND last_seen<=?",
 			)
 			.run(
 				now,
 				...key(lease),
 				toBinary(HostLeaseSchema, create(HostLeaseSchema, lease)),
+				expired,
 				now,
 			);
-		if (Number(result.changes) !== 1) throw new Error("Stale host session");
+		if (Number(result.changes) !== 1)
+			throw new HostRefusal("Stale host session");
 	}
 	status(scope: Scope) {
-		const row = this.record(scope);
 		const now = this.clock();
+		const row = this.record(scope, now);
 		const connected =
 			!!row &&
 			!row.revoked &&
+			Number.isSafeInteger(now) &&
+			Number.isSafeInteger(row.seen) &&
+			row.seen >= 0 &&
+			row.seen >= row.lease.expiresMs - lifetime &&
 			now >= row.seen &&
 			now - row.seen <= 30_000 &&
 			now < row.lease.expiresMs;
 		return {
 			automation: connected ? "available" : "unavailable",
 			workloads: "independent",
-			state: row?.revoked ? "revoked" : row ? "enrolled" : "absent",
-			lastSeen: row?.seen,
+			state: row?.revoked
+				? "revoked"
+				: row?.seen === expired
+					? "expired"
+					: row
+						? "enrolled"
+						: "absent",
+			lastSeen: row && row.seen >= 0 ? row.seen : undefined,
 		} as const;
 	}
 }
