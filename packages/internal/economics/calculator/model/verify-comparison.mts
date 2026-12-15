@@ -8,6 +8,7 @@ import {
 	parseComparisonRequest,
 } from "../dist/index.js";
 import { convertUnits } from "../dist/settlement.js";
+import { verifyComparisonFailure } from "./comparison-failure.mts";
 import { exhausted } from "./funding-work.mts";
 import {
 	all,
@@ -256,7 +257,13 @@ export function certifyComparison(
 	supplied?: ReturnType<typeof compareProviders>,
 ) {
 	const r = parseComparisonRequest(input);
-	const report = compareProviders(r);
+	let report: ReturnType<typeof compareProviders>;
+	try {
+		report = compareProviders(r);
+	} catch (error) {
+		if (!(error instanceof RangeError) || supplied !== undefined) throw error;
+		return verifyComparisonFailure(r, error);
+	}
 	if (supplied) deepStrictEqual(supplied, report);
 	deepStrictEqual(
 		report.map((x) => x.id).sort(),

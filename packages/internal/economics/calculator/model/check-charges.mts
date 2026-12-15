@@ -54,6 +54,7 @@ const registered = new Set([
 	"QuantizeAdmission",
 	"MeterAdmission",
 	"ComparisonAdmission",
+	"ComparisonFailure",
 	"TariffAdmission",
 	"TariffWitness",
 	"ScoreOrder",
