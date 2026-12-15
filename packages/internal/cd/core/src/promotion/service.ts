@@ -255,6 +255,7 @@ export function createPromotionService(
 	const hooks =
 		d.hooks ??
 		createHookRunner({
+			store: d.store,
 			runbooks: d.runbooks,
 			suites: d.suites,
 			notify: d.notify,
