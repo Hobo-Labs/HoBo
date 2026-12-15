@@ -263,3 +263,80 @@ console.log(
 	fields,
 	"changed event and refusal fields detected",
 );
+const identifier = emitted.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "sameTarget",
+);
+const signature = parse("function sameTarget(left,right){return $test;}")
+	.statements[0];
+const targetCheck = matcher();
+ok(identifier && signature);
+targetCheck.match(signature, identifier);
+const rulePattern = parse(
+	"const rules={migrationBinding:({before,command,after})=>$rule};",
+).statements[0];
+ok(rulePattern && ts.isVariableStatement(rulePattern));
+const properties = rulePattern.declarationList.declarations[0]?.initializer;
+ok(properties && ts.isObjectLiteralExpression(properties));
+const label = properties.properties[0];
+ok(label);
+function inspect(node: ts.Node) {
+	if (
+		ts.isPropertyAssignment(node) &&
+		node.name.getText() === "migrationBinding"
+	) {
+		ok(label);
+		targetCheck.match(label, node);
+	}
+	ts.forEachChild(node, inspect);
+}
+inspect(emitted);
+const tagList = parse(read("../dist/domain/stations/ids.js")).statements.find(
+	(n) =>
+		ts.isVariableStatement(n) &&
+		n.declarationList.declarations[0]?.name.getText() === "CutoverPhase",
+);
+const tags = parse(
+	`export const CutoverPhase=Schema.Literals([${phases.map((tag) => JSON.stringify(tag)).join(",")},]);`,
+).statements[0];
+ok(tags && tagList);
+targetCheck.match(tags, tagList);
+for (const [expr, name] of Object.entries({
+	"left.provider": "(provider left)",
+	"right.provider": "(provider right)",
+	"left.backendId": "(backend left)",
+	"right.backendId": "(backend right)",
+	'command._tag !== "ProposeBudgetMigration"': "(not proposedCommand)",
+	"before._tag": "phase",
+	"after._tag": "afterPhase",
+	"command.preconditionsMet": "ready",
+	"command.expectedIncumbent": "supplied",
+	"sameTarget(before.incumbent, command.expectedIncumbent)":
+		"(identical current expected)",
+	"sameTarget(after.challenger, command.to)": "(identical after destination)",
+	"sameTarget(before.incumbent, command.to)": "(identical current destination)",
+}))
+	bindings.set(expr, name);
+const decision = tests
+	.find((s) => s.startsWith("(define-fun ProposeBudgetMigration "))
+	?.split("(push)")[0];
+ok(decision);
+const targets =
+	`${spec}\n${decision}` +
+	read("StationTargets.smt2").replace(/@(\w+)/g, (_, id: string) => {
+		const node = targetCheck.capture.get(`$${id}`);
+		ok(node);
+		return emit(node);
+	});
+strictEqual(run(targets), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= (backend left) (backend right))", "true"],
+	["(= (provider left) (provider right))", "true"],
+	["(identical after destination)", "true"],
+	["(not supplied)", "true"],
+	["(= afterPhase 2)", "true"],
+	["(not (identical current destination))", "true"],
+] as const)
+	strictEqual(run(targets.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Migration binding preserves both provider and backend identity for every accepted proposal",
+);
