@@ -167,3 +167,29 @@ for (const [from, to] of [
 console.log(
 	"Quote rejection order, exactness and routing wire bounds proved for normalized decimals",
 );
+const executableQuote = quoteAdmission.split("; For scale")[0];
+ok(executableQuote);
+ok(executableQuote?.includes("(define-fun result"));
+const fold = executableQuote + read("QuoteFold.smt2");
+strictEqual(check(fold), "sat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(< a 4)", "(<= a 4)"],
+	["(ite (= b 0) a b)", "b"],
+	["(joinQuote result suffix)", "(joinQuote suffix result)"],
+	["(joinQuote result suffix)", "(joinQuote prefix suffix)"],
+	["(joinQuote result suffix)", "result"],
+] as const)
+	strictEqual(check(fold.replace(from, to)).split("\n")[1], "sat", from);
+const context = fold.split("(check-sat)")[0];
+ok(context);
+ok(context?.includes("(define-fun batch"));
+export const quoteContext = context
+	.replace("(set-logic QF_LIA)", "")
+	.replaceAll(
+		/\b(result|first|limit|prefix|suffix|item|bound|scale|invalid|candidate|immediate|overflow|batch|aligned|represented|estimated|parsed|unbound|uncertified|previousError|previousOverflow)\b/g,
+		"quote_$1",
+	);
+strictEqual(
+	check(`${quoteContext}(assert (= quote_batch 0))(check-sat)`),
+	"sat",
+);
