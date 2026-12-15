@@ -208,7 +208,7 @@ function measure(spec, batches) {
         case "latest": {
             const result = values.at(-1)?.at($latest);
             if ($noLatest)
-                throw new RangeError(\`missing market observation: \${spec.source}\`);
+                throw new RangeError("missing market observation", {cause:spec.source,});
             return result;
         }
         case "percentile": {

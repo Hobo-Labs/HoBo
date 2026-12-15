@@ -92,7 +92,7 @@ GroupAdmission.smt2 checks nested rule traversal across group boundaries, includ
 
 RuleWindows.smt2 checks the emitted active interval, repeat guard and the actual certificate formulas across the uint32 domain. It proves that a missing expiry behaves like an unbounded end, that paired durations obey their cycle and that the first rejection survives subsequent failures.
 
-RejectionPhase.smt2 compares the replay classifier with the emitted search exceptions. Admission failures and internal guard failures must stay outside the accepted search diagnostics. Every recognized literal and dynamic prefix has a removal control. Rounding errors use the earlier meter phase check. Classification alone does not establish unreachability of internal guards.
+The calculator uses fixed failure messages for unknown references, unknown values and missing observations. The full identifier travels in RangeError.cause and the certificate detail field. RejectionPhase.smt2 checks the emitted categories, identifier sources and first failure across arbitrary prefixes, including mismatches with the same category. Replay compares the complete cause without concatenating names into a single string.
 
 DivisionDomain.smt2 checks the compiled guards on package rounding and pricing, journal adjustment and risk ratios. It links the CUE confidence bounds and the omitted confidence default to positive tail mass and checks the zero unit branch. Ten mutations must produce counterexamples.
 

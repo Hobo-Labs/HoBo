@@ -25,7 +25,7 @@ import { amount, incrementalRate } from "./rates.js";
 function requireValue(values, name) {
     const value = values.get(name);
     if (!value)
-        throw new RangeError(\`unknown value: \${name}\`);
+        throw new RangeError("unknown value", {cause:name});
     return value;
 }
 export function journal(plan, currency) {
@@ -86,7 +86,7 @@ export function journal(plan, currency) {
             case "var":
                 return $varValue;
             default:
-                throw new RangeError(\`unknown reference \${ref}\`);
+                throw new RangeError("unknown reference", {cause:ref});
         }
     }
     function matches(conditions = []) {

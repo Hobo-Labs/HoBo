@@ -669,7 +669,7 @@ for (const [factor, repeat] of [
 	}
 }
 
-for (const [request, reason] of [
+for (const [request, reason, detail] of [
 	[
 		{ ...market, plans: [market.plans[0], market.plans[0]], objective: "unit" },
 		"duplicate commercial identifier",
@@ -683,13 +683,19 @@ for (const [request, reason] of [
 			...market,
 			measurements: [{ id: "sample", source: "absent", aggregation: "latest" }],
 		},
-		"missing market observation: absent",
+		"missing market observation",
+		"absent",
 	],
 ] as const) {
 	const r = parseCommercialRequest(request);
 	const result = certifyCommercial(r);
-	deepStrictEqual(result.report, { status: "rejected", reason, visits: 0 });
-	throws(() => certifyAdmission(r), /first commercial rejection/);
+	const expected = { status: "rejected", reason, visits: 0 };
+	deepStrictEqual(result.report, detail ? { ...expected, detail } : expected);
+	if (detail)
+		throws(
+			() => certifyAdmission(r, reason, "other"),
+			/first commercial rejection/,
+		);
 }
 
 for (const mode of ["one", "optional"] as const) {
@@ -717,7 +723,8 @@ for (const mode of ["one", "optional"] as const) {
 	const { report } = certifyCommercial(request);
 	deepStrictEqual(report, {
 		status: "rejected",
-		reason: "unknown value: unknown",
+		reason: "unknown value",
+		detail: "unknown",
 		visits: expected,
 	});
 	if (expected > 1)
