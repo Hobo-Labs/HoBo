@@ -3,6 +3,69 @@ import { preview } from "astro";
 import { chromium, type Page } from "playwright";
 import { verifyButtons } from "./buttons-verify-dist.mts";
 
+async function verifyNod(page: Page, directory: string) {
+	await page.getByRole("link", { name: "Set up Nod locally" }).press("Enter");
+	await page.waitForURL(`${directory}nod/`);
+	await page.getByRole("heading", { name: "Your day with Nod" }).waitFor();
+	assert(await page.getByText(/Managed hosting is unavailable/).isVisible());
+	assert(await page.getByText(/HoBo turns usage sharing off/).isVisible());
+	assert.equal(await page.locator("form, input, select, iframe").count(), 0);
+	const resume = page.getByText("How do I get back to my Nod?");
+	await resume.press("Enter");
+	assert(await page.getByText(/pnpm hobo yard nod status/).isVisible());
+	await resume.press("Enter");
+	assert(await resume.evaluate((node) => document.activeElement === node));
+	await page.getByText("Sharing and permissions").press("Enter");
+	assert(await page.getByText(/conversation traces start off/).isVisible());
+	assert(await page.getByText(/n8n and Composio/).isVisible());
+	await page.getByText("Storage, backups and stopping").press("Enter");
+	assert(await page.getByText(/pnpm hobo yard nod stop/).isVisible());
+	await page.getByText("Prepare the computer").press("Enter");
+	const entry = page.getByRole("link", { name: /Nod version/ });
+	const pin = (await entry.getAttribute("href"))?.split("/").at(-1);
+	assert(
+		pin && (await page.getByText(/git clone/).textContent())?.endsWith(pin),
+	);
+	const local = page.getByText(/On this computer · recommended/);
+	await local.press("Enter");
+	const model = page.getByText(/pnpm hobo yard nod start .*--model auto/);
+	assert(await model.isVisible());
+	await page.getByText("I have a model account").press("Enter");
+	assert(await page.getByText(/Settings → Models/).isVisible());
+	assert(await model.isHidden());
+	await page.getByText("I’m not sure yet").press("Enter");
+	assert(
+		await page.getByText(/price, quota, region or data policy/).isVisible(),
+	);
+	assert(await page.getByText(/Settings → Models/).isHidden());
+	assert(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	);
+	await local.press("Enter");
+	assert(await model.isVisible());
+	await page.goto(
+		`${directory}nod/?address=https://unverified.example&ready=true`,
+	);
+	assert.equal(
+		await page
+			.getByRole("link", { name: /Open my Nod|Review hosting/ })
+			.count(),
+		0,
+	);
+	assert.equal(await page.locator('a[href*="unverified.example"]').count(), 0);
+	await page
+		.getByRole("link", { name: /account-free browser example/ })
+		.press("Enter");
+	await page.waitForURL(`${directory}?trial=yes`);
+	await page.getByRole("form").waitFor();
+	assert.equal(
+		await page.getByRole("link", { name: "Nod", exact: true }).count(),
+		0,
+	);
+}
+
 async function verify(page: Page, origin: string) {
 	page.setDefaultTimeout(90000);
 	const unexpected: string[] = [];
@@ -25,7 +88,22 @@ async function verify(page: Page, origin: string) {
 	await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
 	for (const width of [390, 1440]) {
 		await page.setViewportSize({ width, height: 930 });
+		await page.goto(`${origin}/HoBo/examples/`);
+		const feature = page.getByRole("link", { name: "Set up Nod locally" });
+		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
+		assert(
+			await page.getByRole("button", { name: "Try the list" }).isVisible(),
+		);
+		assert(
+			await page.getByRole("button", { name: "Try Hello World" }).isVisible(),
+		);
+		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
+		await verifyNod(page, base);
 		await page.goto(base);
+		assert.equal(
+			await page.locator("article[data-app]").first().getAttribute("data-app"),
+			"nod",
+		);
 		const form = page.getByRole("form");
 		await form.waitFor();
 		const count = await page.evaluate(async () => {
@@ -76,7 +154,7 @@ async function verify(page: Page, origin: string) {
 		);
 		console.log(
 			width,
-			"px · directory, filtering, history, trial and reset passed",
+			"px · Nod setup, privacy, recovery, directory, filters, trial and reset passed",
 		);
 	}
 	await verifyButtons(page, origin);
