@@ -72,6 +72,7 @@ const registered = new Set([
 	"MeterFold",
 	"Units",
 	"Parser",
+	"JsonTree",
 	"Validation",
 ]);
 for (const [name, term, mutation] of [
