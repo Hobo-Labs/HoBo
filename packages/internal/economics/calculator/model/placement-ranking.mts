@@ -110,6 +110,8 @@ for (const [key, value] of [
 	["compare", "(ite (< candidate other) (- 1) 1)"],
 	["compare", "(ite (< other candidate) (- 1) (ite (> other candidate) 1 0))"],
 	["blocked", "(= status 1)"],
+	["complete", "(= baseline 2)"],
+	["eligible", "(and (= choice 1) (= status 2))"],
 ] as const) {
 	throws(
 		() => theorem("PlacementRanking", { ...bindings, blocked, [key]: value }),
