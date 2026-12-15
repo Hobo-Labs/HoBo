@@ -331,3 +331,13 @@ within the resource count. The emitted operation constructs an array
 without passing one function argument per hop. The proof also checks
 the work counter through the first failing increment at the safe
 integer limit.
+
+VoterFold.smt2 derives the strict majority premise from the emitted
+membership check. It counts live voters in two scenarios and retains
+a witness whenever a voter belongs to both live sets. Each member can
+increase the two counts by at most one in total unless it contributes
+to the intersection. Consequently two quorums of the same writer share
+at least twice the quorum threshold minus the membership size in voters.
+The proof uses the sorted membership equality and unique identifiers
+checked at compilation. Whether a voter actually enforces a fencing
+token remains a property of the provider.
