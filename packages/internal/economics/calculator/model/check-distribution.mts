@@ -6,6 +6,7 @@ import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { chosenIteration, requiresEligibility } from "./scenario.mts";
+import { arithmetic } from "./terms.mts";
 import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
@@ -975,3 +976,23 @@ strictEqual(check(scaling), "unsat");
 strictEqual(check(scaling.replace("(- 512 scale)", "(- 511 scale)")), "sat");
 for (let scale = 0; scale <= 512; scale++)
 	strictEqual(10n ** BigInt(scale) * 10n ** BigInt(512 - scale), 10n ** 512n);
+const offset = kernelTerms.get("roundingOffset");
+ok(offset);
+const refinement =
+	arithmetic + read("RoundingRefinement.smt2").replace("@offset", offset);
+strictEqual(check(refinement), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nunsat");
+for (const [from, to] of [
+	["(ceil (- x 0.5))", "(floor (- x 0.5))"],
+	["(floor (+ x 0.5))", "(ceil (+ x 0.5))"],
+	["(=> (< q 0) (<= residual 0))", "true"],
+	["(offset residual 1.0)", "0"],
+
+	["(* x 1000000000000000000.0)", "x"],
+] as const)
+	strictEqual(check(refinement.replace(from, to)).split("\n")[2], "sat", from);
+strictEqual(
+	check(refinement.replace("(* residual denominator)", "residual")).split(
+		"\n",
+	)[7],
+	"sat",
+);
