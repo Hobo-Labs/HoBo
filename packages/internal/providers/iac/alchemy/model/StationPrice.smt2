@@ -1,0 +1,30 @@
+(assert provedPrice)
+(define-fun covered () Bool
+ (and price_offer_replayReceipt (= price_offer_evidenceCash price_fundingCost)
+  (= price_referenceBill (to_real price_selected_eventBill))
+  (<= 0 price_selected_eventBill price_ceilingMicros)
+  (=> price_wire_hasBudget (<= (* price_selected_eventBill price_unitFactor) (* price_wire_amount 1000000)))))
+(define-fun best () Bool
+ (and price_winnerFeasible
+  (=> price_rivalFeasible
+   (and (=> (= price_objective 0) (<= price_selectedCost price_rivalCost))
+    (=> (= price_objective 1) (<= price_selectedPeak price_rivalPeak))
+    (=> (= price_objective 2) (<= price_selectedRisk price_rivalRisk))))))
+(push)
+(assert (not (and
+ (=> accepted (and covered best (= price_wire_revision (rev afterJournal))
+  (= price_wire_seenAt (journalStamp afterJournal)) (= actor_evidence (token afterJournal))
+  (<= (* price_wire_quoteTime 1000) stamp) (< stamp (* actor_until 1000))))
+ (=> (and accepted (not actor_done)) (= actor_lastRow afterJournal))
+ (=> actor_actorWon (and refused covered (= price_wire_revision (rev actor_lastRow))
+  (= price_wire_quoteTime (journalStamp actor_lastRow)) (= (token actor_lastRow) 0)
+  (= afterVersion version))))))
+(check-sat)(pop)
+(push)(assert (and submitted price_wire_hasBudget (> price_selected_eventBill 0)
+ (= price_selected_eventBill price_ceilingMicros) price_rivalFeasible (= price_objective 0)
+ (= price_selectedCost price_rivalCost)))(check-sat)(pop)
+(push)(assert (and accepted (not acknowledged) price_rivalFeasible (= price_objective 1)
+ (< price_selectedPeak price_rivalPeak) (not price_wire_hasBudget)))(check-sat)(pop)
+(push)(assert (and submitted actor_done price_rivalFeasible (= price_objective 2)
+ (< price_selectedRisk price_rivalRisk)))(check-sat)(pop)
+(push)(assert (and refused actor_actorWon (not settleAck) price_wire_hasBudget))(check-sat)(pop)
