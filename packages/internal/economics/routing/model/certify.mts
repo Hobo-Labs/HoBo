@@ -2,14 +2,14 @@ import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { compile } from "../dist/compile.js";
+import type { RoutePlan } from "../dist/index.js";
 import {
 	type Network,
 	parseNetwork,
 	type Resource,
 	route,
 } from "../dist/index.js";
-import { evaluate, interpret } from "../dist/program.js";
-import { project } from "../dist/solver.js";
+import { interpret } from "../dist/program.js";
 import { semantics } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
@@ -21,6 +21,14 @@ const when = (condition: string, value: string | number) =>
 function verify(input: Network, report = route(input)) {
 	const n = parseNetwork(input);
 	const model = compile(n);
+	const stale = n.resources
+		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
+		.map((r) => r.id);
+	deepStrictEqual(model.stale, stale);
+	if (stale.length) {
+		deepStrictEqual(report, { status: "unknown", stale });
+		return 0;
+	}
 	const lines = [
 		"(set-logic QF_NIA)",
 		"(define-fun max2 ((x Int)(y Int)) Int (ite (< x y) y x))",
@@ -37,12 +45,16 @@ function verify(input: Network, report = route(input)) {
 		return id;
 	}
 	let slot = 0;
+	let count = 1n,
+		rank = "0";
 	function variable(width: number) {
 		strictEqual(model.p.widths[slot], width);
 		const id = `x${slot++}`;
 		lines.push(
 			`(declare-const ${id} Int)(assert (and (>= ${id} 0) (< ${id} ${width})))`,
 		);
+		count = count > BigInt(n.limit) ? count : count * BigInt(width);
+		rank = define(`(+ (* ${rank} ${width}) ${id})`);
 		return id;
 	}
 	const guard: string[] = [];
@@ -93,6 +105,9 @@ function verify(input: Network, report = route(input)) {
 					: String(!!d.incumbent && d.incumbent !== path.id);
 				return {
 					selected,
+					demand: d.id,
+					path: path.id,
+					recovery,
 					hops,
 					units: d.units,
 					limit: d.maxLatencyMs,
@@ -133,6 +148,8 @@ function verify(input: Network, report = route(input)) {
 			return latency;
 		});
 		return {
+			serve,
+			selections,
 			weight: event.probabilityBps,
 			loss: when(`(not ${serve})`, event.probabilityBps),
 			delay: delays.reduce((a, b) => `(max2 ${a} ${b})`, "0"),
@@ -174,10 +191,33 @@ function verify(input: Network, report = route(input)) {
 		peak: apply("peak"),
 	});
 	const axes = ["cost", "latency", "risk"] as const;
+	strictEqual(model.scenarios.length, events.length);
+	strictEqual(model.costs.length, events.length);
+	deepStrictEqual([...model.reserve.keys()], [...active.keys()]);
+	const allocations = model.scenarios.flatMap((s, k) => {
+		const e = events[k];
+		ok(e);
+		strictEqual(s.id, n.events[k]?.id);
+		strictEqual(s.allocations.length, e.selections.length);
+		return [
+			`(distinct ${reg(s.served)} ${when(e.serve, 1)})`,
+			...s.allocations.flatMap((a, i) => {
+				const p = e.selections[i];
+				ok(p);
+				strictEqual(a.demand, p.demand);
+				strictEqual(a.path, p.path);
+				return [
+					`(distinct ${reg(a.selected)} ${when(p.selected, 1)})`,
+					`(distinct ${reg(a.recovery)} ${p.recovery})`,
+				];
+			}),
+		];
+	});
 	check("true", "sat");
 	check(
 		or([
 			`(distinct ${and(guard)} (= ${reg(model.valid)} 1))`,
+			...allocations,
 			...axes.map((a) => `(distinct ${reg(model.scores[a])} ${scores[a]})`),
 			...model.costs.map((v, i) => `(distinct ${reg(v)} ${totals[i]})`),
 			...model.scenarios.map(
@@ -190,66 +230,89 @@ function verify(input: Network, report = route(input)) {
 		]),
 		"unsat",
 	);
-	lines.push(`(assert ${and(guard)})`);
-	if (report.status === "infeasible") check("true", "unsat");
-	else {
-		ok(
-			report.status === "optimal",
-			"complete certificate requires a finished search with fresh evidence",
-		);
-		for (const plan of [report.plan, ...report.frontier]) {
-			strictEqual(plan.choices.length, slot);
-			ok(
-				report.frontier.some(
-					(f) =>
-						f.choices.length === plan.choices.length &&
-						f.choices.every((x, i) => x === plan.choices[i]),
-				),
-			);
-			deepStrictEqual(project(model, plan.choices), plan);
-			const read = evaluate(model.p.code, plan.choices);
-			function numeric(value: string) {
-				ok(/^\d+(\.\d{1,4})?$/.test(value));
-				const [whole, part = ""] = value.split(".");
-				return BigInt(whole ?? "") * 10000n + BigInt(part.padEnd(4, "0"));
-			}
-			strictEqual(numeric(plan.expectedMicros), read(model.scores.cost));
-			strictEqual(numeric(plan.worstLatencyMs), read(model.scores.latency));
-			strictEqual(BigInt(plan.unavailableBps), read(model.scores.risk));
-			strictEqual(plan.scenarios.length, events.length);
-			for (const [index, scenario] of plan.scenarios.entries()) {
-				const event = n.events[index];
-				ok(event);
-				strictEqual(scenario.event, event.id);
-				strictEqual(
-					scenario.cashMicros,
-					String(read(model.costs[index] ?? -1)),
-				);
-				strictEqual(
-					numeric(scenario.latencyMs),
-					read(model.scenarios[index]?.delay ?? -1),
-				);
-			}
-			check(
-				and([
-					...plan.choices.map((v, i) => `(= x${i} ${v})`),
-					...axes.map((a) => `(= ${scores[a]} ${read(model.scores[a])})`),
-				]),
-				"sat",
-			);
+	const complete = count <= BigInt(n.limit);
+	lines.push(`(assert ${and(guard)})(assert (< ${rank} ${n.limit}))`);
+	if (!report.plan) {
+		strictEqual(report.status, complete ? "infeasible" : "unknown");
+		ok("rejected" in report);
+		check("true", "unsat");
+	} else {
+		strictEqual(report.status, complete ? "optimal" : "feasible");
+		function numeric(value: string) {
+			ok(/^\d+(\.\d{1,4})?$/.test(value));
+			const [whole, part = ""] = value.split(".");
+			return BigInt(whole ?? "") * 10000n + BigInt(part.padEnd(4, "0"));
 		}
-		const best = evaluate(
-			model.p.code,
-			report.plan.choices,
-		)(model.scores[n.objective]);
-		check(`(< ${scores[n.objective]} ${best})`, "unsat");
-		const covered = report.frontier.map((plan) => {
-			const read = evaluate(model.p.code, plan.choices);
-			const le = axes.map((a) => `(<= ${scores[a]} ${read(model.scores[a])})`);
-			const lt = axes.map((a) => `(< ${scores[a]} ${read(model.scores[a])})`);
+		function point(plan: RoutePlan) {
+			ok(Number.isSafeInteger(plan.unavailableBps));
+			return {
+				cost: numeric(plan.expectedMicros),
+				latency: numeric(plan.worstLatencyMs),
+				risk: BigInt(plan.unavailableBps),
+			};
+		}
+		const frontier = report.frontier;
+		ok(frontier);
+		deepStrictEqual(
+			frontier.find(
+				(f) =>
+					JSON.stringify(f.choices) === JSON.stringify(report.plan?.choices),
+			),
+			report.plan,
+		);
+		const seen = new Set<string>();
+		const covered = frontier.map((plan) => {
+			strictEqual(plan.choices.length, slot);
+			strictEqual(plan.scenarios.length, events.length);
+			const values = point(plan);
+			const key = axes.map((a) => values[a]).join("/");
+			ok(!seen.has(key));
+			seen.add(key);
+			const witness = plan.choices.map((v, i) => {
+				ok(Number.isSafeInteger(v));
+				return `(= x${i} ${v})`;
+			});
+			for (const a of axes) witness.push(`(= ${scores[a]} ${values[a]})`);
+			deepStrictEqual(
+				plan.reserved,
+				n.resources
+					.filter((r) => plan.reserved.includes(r.id))
+					.map((r) => r.id),
+			);
+			for (const [id, terms] of active)
+				witness.push(`(= ${or(terms)} ${plan.reserved.includes(id)})`);
+			for (const [i, e] of events.entries()) {
+				const s = plan.scenarios[i];
+				ok(s);
+				strictEqual(s.event, n.events[i]?.id);
+				strictEqual(s.routes.length, s.served ? n.demands.length : 0);
+				ok(/^\d+$/.test(s.cashMicros));
+				ok(s.served === true || s.served === false);
+				witness.push(
+					`(= ${e.serve} ${s.served})`,
+					`(= ${totals[i]} ${s.cashMicros})`,
+					`(= ${e.delay} ${numeric(s.latencyMs)})`,
+				);
+				for (const [j, r] of s.routes.entries()) {
+					strictEqual(r.demand, n.demands[j]?.id);
+					const p = e.selections.find(
+						(x) => x.demand === r.demand && x.path === r.path,
+					);
+					ok(p);
+					strictEqual(BigInt(r.recoveryMs), p.recovery);
+					witness.push(p.selected);
+				}
+			}
+			check(and(witness), "sat");
+			const le = axes.map((a) => `(<= ${scores[a]} ${values[a]})`);
+			const lt = axes.map((a) => `(< ${scores[a]} ${values[a]})`);
 			check(and([...le, or(lt)]), "unsat");
 			return `(not ${or(lt)})`;
 		});
+		check(
+			`(< ${scores[n.objective]} ${point(report.plan)[n.objective]})`,
+			"unsat",
+		);
 		check(`(not ${or(covered)})`, "unsat");
 	}
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:90"], {
@@ -347,8 +410,14 @@ if (paths.length) {
 		throws(() => verify(input, { ...result, frontier: [] }), {
 			name: "AssertionError",
 		});
-		throws(() => verify({ ...input, limit: 1 }), /complete certificate/);
-		throws(() => verify({ ...input, now: 1000 }), /complete certificate/);
+		variants.push(
+			{ ...input, limit: 1 },
+			{ ...input, limit: 1, budgetMicros: "0" },
+			{ ...input, now: 1000 },
+		);
+		const damaged = structuredClone(result);
+		damaged.frontier[0]?.scenarios[0]?.routes.splice(0);
+		throws(() => verify(input, damaged), { name: "AssertionError" });
 		console.log(
 			variants.reduce((total, v) => total + verify(v), 0),
 			"routing obligations and rejected mutations",
