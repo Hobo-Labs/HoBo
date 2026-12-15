@@ -1,6 +1,6 @@
 {
-  "supported": 182,
-  "total": 243,
+  "supported": 193,
+  "total": 254,
   "definitions": [
     {
       "name": "Digest",
@@ -1913,6 +1913,72 @@
       "name": "ReleaseWithdrawnRecord",
       "file": "release.cue",
       "line": 73,
+      "supported": true
+    },
+    {
+      "name": "Positive",
+      "file": "review.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Camp",
+      "file": "review.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Repository",
+      "file": "review.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Host",
+      "file": "review.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Identity",
+      "file": "review.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PreviewReservation",
+      "file": "review.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "PreviewPolicy",
+      "file": "review.cue",
+      "line": 23,
+      "supported": true
+    },
+    {
+      "name": "ReleasePolicy",
+      "file": "review.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "PreviewHead",
+      "file": "review.cue",
+      "line": 48,
+      "supported": true
+    },
+    {
+      "name": "PreviewObservation",
+      "file": "review.cue",
+      "line": 53,
+      "supported": true
+    },
+    {
+      "name": "ReleaseObservation",
+      "file": "review.cue",
+      "line": 59,
       "supported": true
     },
     {

@@ -32,6 +32,7 @@ import {
 	ReconcilerMode,
 	RolloutStrategy,
 	type SetId,
+	type SetRecord,
 	SignalSource,
 	TaintEffect,
 	TaintRecordSchema,
@@ -60,6 +61,7 @@ import {
 	cdUsage,
 	parseCdFormat,
 } from "./cd-render.js";
+import { trailLabel } from "./cd-yard-trail.js";
 import {
 	isJsonNumber,
 	isJsonObject,
@@ -73,6 +75,10 @@ const CD_AGENT_VERSION = "1.0.0";
 /** What the subcommands run against. */
 export interface CdDeployHost {
 	readonly cd: ContinuousDelivery;
+	readonly readYardTrail?: (
+		set: SetRecord,
+		resource?: string,
+	) => Promise<readonly JsonObject[]>;
 	readonly ctx: CdContext;
 	readonly cwd: string;
 	/** True when composed with --simulate; echoed in every result. */
@@ -1038,6 +1044,21 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				const limit = num(flags, "limit") ?? 50;
 				const sets = await host.cd.desired.history(campId, limit);
+				const trails = [];
+				if (host.readYardTrail)
+					for (const set of sets) {
+						const resolved = await host.cd.desired.resolved(set);
+						for (const resource of resolved.plan.resources) {
+							if (!resource.realizationParameters?.yardBinding) continue;
+							const events = await host.readYardTrail(set, resource.name);
+							if (events.length)
+								trails.push({
+									setId: set.setId,
+									resource: trailLabel(resource.name),
+									events,
+								});
+						}
+					}
 				const promotions = await host.cd.promotions.list({ campId, limit });
 				return done(
 					host,
@@ -1048,6 +1069,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 					{
 						campId,
 						sets,
+						trails,
 						promotions,
 						observed: await host.cd.desired.status(campId),
 					},
