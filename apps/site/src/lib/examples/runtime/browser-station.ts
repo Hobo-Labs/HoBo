@@ -208,12 +208,14 @@ export function buildBrowserWitStationHtml(
         result.textContent = response.body.greeting;
       } else if (config.ui === "todos") {
         if (!response.body.items) return;
+        const focused = result.querySelector('input:focus')?.dataset.taskId;
         result.replaceChildren();
         if (!response.body.items.length) result.textContent = "Add your first task above.";
         for (const item of response.body.items) {
           const row = document.createElement("label");
           const box = document.createElement("input");
           box.type = "checkbox";
+          box.dataset.taskId = String(item.id);
           box.checked = item.completed;
           box.addEventListener("change", async () => {
             const updated = await call("toggle", { id: item.id });
@@ -223,6 +225,7 @@ export function buildBrowserWitStationHtml(
           text.textContent = item.text;
           row.append(box, text);
           result.append(row);
+          if (focused === box.dataset.taskId) box.focus({ preventScroll: true });
         }
       } else {
         result.textContent = raw;

@@ -32,3 +32,13 @@ export {
 	INGEST_REASON,
 	type IngestReasonCode,
 } from "./reasons.js";
+export {
+	APPLICATION_DECLARATION_HASH,
+	type ApplicationReleaseDeps,
+	type ApplicationReleaseInput,
+	canonicalFileIndex,
+	fileIndexDigest,
+	type NormalizedApplicationRelease,
+	normalizeApplicationRelease,
+	verifyApplicationContent,
+} from "./release-normalization.js";

@@ -11,6 +11,7 @@ import {
 	independentPricingGroups,
 	passedWorkspaceSuites,
 	validateReceipt,
+	validateWorker,
 	validationGroups,
 	validationPart,
 	verifyAssignments,
@@ -474,6 +475,42 @@ describe("Broad verification", () => {
 			),
 			[],
 		);
+	});
+	it("rejects malformed suite names and mismatched status codes before giving credit", () => {
+		const workspace = {
+			id: "workspace-tests:0/1",
+			status: "passed",
+			code: 0,
+		} as const;
+		const affected = { id: "pr-affected", status: "passed", code: 0 } as const;
+		const offpath = {
+			id: "pr-offpath",
+			status: "not-needed",
+			code: 78,
+		} as const;
+		const suites = ["@hobo/site"];
+		const mixed = [workspace.id, affected.id, offpath.id];
+		const results = [offpath, workspace, affected];
+		const evidence = validateWorker(mixed, results, suites, suites);
+		verifyAssignments(evidence.claimed, evidence.passed);
+		assert.deepEqual(evidence.results, results);
+		for (const worker of [
+			validateWorker([affected.id], [affected], suites, suites),
+			validateWorker(mixed, results, [], suites),
+		])
+			assert.throws(() => verifyAssignments(worker.claimed, worker.passed));
+		for (const bad of [
+			{ ...workspace, code: 1 },
+			{ ...workspace, status: "not-needed", code: 78 },
+			{ ...workspace, status: "failed", code: 1 },
+		] as const)
+			assert.throws(() =>
+				validateWorker(mixed, [bad, affected, offpath], suites, suites),
+			);
+		for (const bad of ["@hobo/site", [1], ["@hobo/site/partial"]]) {
+			assert.throws(() => validateWorker(mixed, results, bad, suites));
+			assert.throws(() => validateWorker(mixed, results, suites, bad));
+		}
 	});
 	it("retains Turbo when a build is cached or there is a non-build edge", () => {
 		const build = {

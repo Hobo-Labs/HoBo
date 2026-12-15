@@ -6,6 +6,9 @@ import {
 	type ArtifactRef,
 	ArtifactRefSchema,
 	FreightManifestRecordSchema,
+	SelectionStrategy,
+	SubscriptionKind,
+	SubscriptionRecordSchema,
 } from "@hobo/cd-core";
 import {
 	ARTIFACT_REASON,
@@ -17,6 +20,7 @@ import {
 	context,
 	json,
 	MemoryEventStore,
+	pinned,
 	RecordingTelemetry,
 	ScriptedTransport,
 	T0,
@@ -27,6 +31,10 @@ import {
 	artifactRegistryVerifiers,
 	cratesIndexPath,
 } from "../src/artifacts/index.js";
+import {
+	createPackageRegistryDriver,
+	createRegistrySources,
+} from "../src/sources.js";
 
 const hex = (algorithm: string, bytes: Uint8Array) =>
 	createHash(algorithm).update(bytes).digest("hex");
@@ -212,6 +220,239 @@ describe("OCI manifest digest", () => {
 describe("npm dist.integrity", () => {
 	const url = "https://registry.npmjs.org/@acme%2Fapi/1.2.3";
 	const coordinate = "pkg:npm/%40acme/api@1.2.3";
+	const registry = "https://packages.example.org/team";
+	const tarball = `${registry}/@acme/api/-/api-1.2.3.tgz`;
+	const binary = Uint8Array.of(31, 139, 8, 0, 255, 128, 0, 127);
+	const integrity = `sha512-${b64("sha512", binary)}`;
+	const version = {
+		name: "@acme/api",
+		version: "1.2.3",
+		dist: { tarball, integrity },
+	};
+	function input(signal = new AbortController().signal) {
+		return {
+			source: "pkgs",
+			signal,
+			subscription: create(SubscriptionRecordSchema, {
+				name: "api",
+				kind: SubscriptionKind.PACKAGE_REGISTRY,
+				ecosystem: "npm",
+				locator: `${registry}|@acme/api`,
+				selection: SelectionStrategy.SEMVER,
+			}),
+		};
+	}
+	function packument(entry: Parameters<typeof json>[1] = version) {
+		const h = harness();
+		h.transport.on(
+			"GET",
+			`${registry}/@acme%2fapi`,
+			json(200, { name: "@acme/api", versions: { "1.2.3": entry } }),
+		);
+		h.transport.on("GET", tarball, {
+			body: Buffer.from(binary).toString("latin1"),
+		});
+		return h;
+	}
+
+	it("retains the original tarball on first discovery and verifies a scoped private coordinate with no second download", async () => {
+		const h = packument();
+		const digest = digestOf(binary);
+		expect(await h.artifacts.has(pinned(digest))).toBe(false);
+		const driver = createPackageRegistryDriver({
+			http: h.transport.http,
+			npmContent: { tenant: TENANT, store: h.artifacts },
+		});
+		const found = await driver.discover(input(), context());
+		if (!found.ok) throw new Error("private registry discovery failed");
+		const item = found.value.artifacts[0]?.artifact;
+		if (!item) throw new Error("no npm artifact");
+		expect(item).toMatchObject({
+			coordinate: `${coordinate}?repository_url=${encodeURIComponent(registry)}`,
+			digest,
+			ecosystem: "npm",
+		});
+		expect(await h.artifacts.get(pinned(digest))).toEqual(binary);
+		h.transport.on("GET", `${registry}/@acme%2Fapi/1.2.3`, json(200, version));
+		expect(await codes(h, item)).toEqual([]);
+		expect(h.transport.requests.map((r) => r.url)).toEqual([
+			`${registry}/@acme%2fapi`,
+			tarball,
+			`${registry}/@acme%2Fapi/1.2.3`,
+		]);
+	});
+
+	it.each([
+		["missing integrity", { dist: { tarball } }, 1],
+		[
+			"mismatched integrity",
+			{ dist: { tarball, integrity: `sha512-${b64("sha512", OTHER)}` } },
+			2,
+		],
+		[
+			"credential in URL",
+			{
+				dist: {
+					tarball: "https://private@packages.example.org/team/file.tgz",
+					integrity,
+				},
+			},
+			1,
+		],
+		[
+			"foreign origin",
+			{
+				dist: {
+					tarball: "https://foreign.example.org/team/file.tgz",
+					integrity,
+				},
+			},
+			1,
+		],
+		[
+			"registry scope escape",
+			{ dist: { tarball: `${registry}/../other/file.tgz`, integrity } },
+			1,
+		],
+		["changed package", { ...version, name: "@other/api" }, 1],
+		["changed pin", { ...version, version: "1.2.4" }, 1],
+	] as const)("refuses %s before retention", async (_case, entry, count) => {
+		const h = packument(entry);
+		const driver = createRegistrySources({
+			tenant: TENANT,
+			store: h.artifacts,
+		}).createPackageDriver({ http: h.transport.http });
+		const found = await driver.discover(input(), context());
+		expect(!found.ok && found.reasons[0]?.code).toBe("source-upstream-invalid");
+		expect(h.transport.requests).toHaveLength(count);
+		expect(await h.artifacts.has(pinned(digestOf(binary)))).toBe(false);
+	});
+
+	it("rejects an npm verifier response for a different pinned version", async () => {
+		const h = harness();
+		h.transport.on("GET", url, json(200, { ...version, version: "9.9.9" }));
+		expect(
+			await codes(
+				h,
+				artifact({ digest: digestOf(binary), coordinate, ecosystem: "npm" }),
+			),
+		).toEqual([ARTIFACT_REASON.registryMalformed]);
+	});
+
+	it("rejects a different tenant and URL credentials before accessing the registry", async () => {
+		const h = packument();
+		const driver = createRegistrySources({
+			tenant: TENANT,
+			store: h.artifacts,
+		}).createPackageDriver({ http: h.transport.http });
+		const denied = await driver.discover(input(), {
+			...context(),
+			tenant: "other",
+		});
+		expect(!denied.ok && denied.reasons[0]?.code).toBe("source-unauthorized");
+		const invalid = input();
+		invalid.subscription.locator =
+			"https://private@packages.example.org/team|@acme/api";
+		const result = await driver.discover(invalid, context());
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result)).not.toContain("private");
+		expect(h.transport.requests).toHaveLength(0);
+	});
+
+	it("discards a cancelled first chunk, then retains the exact bytes on replay", async () => {
+		const h = packument();
+		const controller = new AbortController();
+		const digest = pinned(digestOf(binary));
+		let downloads = 0,
+			cancelled = 0;
+		const driver = createRegistrySources({
+			tenant: TENANT,
+			store: h.artifacts,
+			readTarball: async (request) => {
+				expect(request.url).toBe(tarball);
+				const first = ++downloads === 1;
+				let chunks = 0;
+				return new Response(
+					new ReadableStream<Uint8Array>(
+						{
+							pull(stream) {
+								if (chunks++ === 0) {
+									stream.enqueue(binary.subarray(0, 4));
+									return;
+								}
+								if (first) {
+									controller.abort();
+									return;
+								}
+								stream.enqueue(binary.subarray(4));
+								stream.close();
+							},
+							cancel() {
+								cancelled++;
+							},
+						},
+						{ highWaterMark: 0 },
+					),
+				);
+			},
+		}).createPackageDriver({ http: h.transport.http });
+		const aborted = await driver.discover(input(controller.signal), context());
+		expect(!aborted.ok && aborted.reasons[0]?.code).toBe("source-unreachable");
+		expect(cancelled).toBe(1);
+		expect(await h.artifacts.has(digest)).toBe(false);
+		const replay = await driver.discover(input(), context());
+		expect(replay.ok && replay.value.artifacts[0]?.artifact?.digest).toBe(
+			digest,
+		);
+		expect(await h.artifacts.get(digest)).toEqual(binary);
+		expect(downloads).toBe(2);
+	});
+
+	it("refuses a streamed tarball beyond the configured byte budget", async () => {
+		const h = packument();
+		const driver = createRegistrySources({
+			tenant: TENANT,
+			store: h.artifacts,
+			maxBytes: binary.length - 1,
+			readTarball: async () => new Response(binary),
+		}).createPackageDriver({ http: h.transport.http });
+		const result = await driver.discover(input(), context());
+		expect(!result.ok && result.reasons[0]?.message).toContain(
+			"exceeds 7 bytes",
+		);
+		expect(await h.artifacts.has(pinned(digestOf(binary)))).toBe(false);
+	});
+
+	it("refuses inconsistent storage receipts and redacts transport errors", async () => {
+		const h = packument();
+		const sources = createRegistrySources({
+			tenant: TENANT,
+			store: {
+				put: async () =>
+					artifact({
+						digest: digestOf(OTHER),
+						coordinate,
+						ecosystem: "store",
+						sizeBytes: BigInt(binary.length),
+					}),
+			},
+		});
+		const mismatch = await sources
+			.createPackageDriver({ http: h.transport.http })
+			.discover(input(), context());
+		expect(!mismatch.ok && mismatch.reasons[0]?.code).toBe(
+			"source-upstream-invalid",
+		);
+		const failed = await sources
+			.createPackageDriver({
+				http: async () => {
+					throw new Error("private details");
+				},
+			})
+			.discover(input(), context());
+		expect(!failed.ok && failed.reasons[0]?.code).toBe("source-unreachable");
+		expect(JSON.stringify(failed)).not.toContain("private details");
+	});
 
 	it("passes against sha512 integrity using the store's verified copy", async () => {
 		const h = harness();

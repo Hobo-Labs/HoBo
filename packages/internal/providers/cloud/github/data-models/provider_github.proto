@@ -119,3 +119,22 @@ message GithubPagesSiteOutputs {
   // "pending", "building" or "ready".
   string lifecycle_status = 23;
 }
+
+message GithubReleaseAsset {
+  uint64 repository_id = 1;
+  uint64 release_id = 2;
+  string tag = 3;
+  bool immutable = 4;
+  bool draft = 5;
+  bool prerelease = 6;
+  uint64 asset_id = 7;
+  string name = 8;
+  uint32 size = 9;
+  optional string published_digest = 10;
+}
+
+message GithubReleasePin {
+  GithubReleaseAsset asset = 1;
+  string digest = 2;
+  optional string evidence_ref = 3;
+}
