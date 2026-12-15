@@ -430,14 +430,19 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 		},
 	},
 	evolve: {
-		FleetAssignmentInitialized: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			members: event.members,
-			marks: event.marks,
-			decidedAtMs: event.decidedAtMs,
-		}),
+		FleetAssignmentInitialized: (state, event) => {
+			if (state._tag !== "Unassigned") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				epoch: event.epoch,
+				active: event.active,
+				members: event.members,
+				marks: event.marks,
+				decidedAtMs: event.decidedAtMs,
+			};
+		},
 		FleetSwitchSealed: (state, event) => {
 			if (state._tag !== "Active") {
 				return state;
