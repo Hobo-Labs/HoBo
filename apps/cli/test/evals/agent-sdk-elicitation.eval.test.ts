@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -244,6 +244,12 @@ const fieldsOf = (request: ElicitationRequest | undefined) =>
 	Object.keys(request?.requestedSchema?.properties ?? {});
 
 const CLIENT_ID = "user.7f3a9c10-4b2e-4d8a-9c1f-2e3d4c5b6a70";
+const ToolListTrace = z.object({
+	requests: z.number().int().nonnegative(),
+	responses: z.number().int().nonnegative(),
+	toolCount: z.number().int().nonnegative().nullable(),
+	errorCode: z.number().int().nullable(),
+});
 
 describe("the store form through a Claude Agent SDK host", () => {
 	let scratch: string;
@@ -263,6 +269,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 	): Promise<Run> {
 		const home = mkdtempSync(path.join(scratch, "home-"));
 		const project = path.join(home, "project");
+		const trace = path.join(home, "mcp-wire.json");
 		mkdirSync(project);
 		execFileSync("git", ["init", "-q", project]);
 		const model = fakeModel(project);
@@ -365,9 +372,10 @@ describe("the store form through a Claude Agent SDK host", () => {
 							command: "bash",
 							args: [
 								"-c",
-								`${slowStartup ? "sleep 2; " : ""}cd "$1" && exec node --import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo-mcp.ts`,
+								`${slowStartup ? "sleep 2; " : ""}cd "$1" && exec node --experimental-strip-types apps/cli/test/support/mcp-tool-list-wire.mts "$2"`,
 								"hobo-mcp",
 								REPO_ROOT,
+								trace,
 							],
 							env: {
 								...hostEnv(home, modelUrl),
@@ -385,10 +393,20 @@ describe("the store form through a Claude Agent SDK host", () => {
 			ready.resolve(session);
 			for await (const message of session) messages.push(message);
 		} catch (error) {
-			if (readiness.phase !== "prompt-sent")
+			if (readiness.phase !== "prompt-sent") {
+				let wire: z.infer<typeof ToolListTrace> | null = null;
+				try {
+					const parsed = ToolListTrace.safeParse(
+						JSON.parse(readFileSync(trace, "utf8")),
+					);
+					if (parsed.success) wire = parsed.data;
+				} catch {
+					wire = null;
+				}
 				throw new Error(
-					`MCP readiness: ${JSON.stringify({ ...readiness, elapsedMs: Date.now() - started })}`,
+					`MCP readiness: ${JSON.stringify({ ...readiness, elapsedMs: Date.now() - started, wire })}`,
 				);
+			}
 			throw error;
 		} finally {
 			await new Promise<void>((resolve) => model.server.close(() => resolve()));
