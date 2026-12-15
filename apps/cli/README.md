@@ -848,69 +848,15 @@ by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
-### Run your own Nod assistant
+### Local Yard operations
 
-This starts n8n’s [Nod web app](https://nod.n8n.io/docs/deploy/self-host/) for
-one owner on the computer running HoBo. Keep this computer on while using the
-assistant. Only use a private Linux amd64 host. Docker administrators can read
-the conversations, browser sessions and deployment credentials. Do not forward
-the port to other people.
+A Yard implements the resources in an application's Bindle. Use `hobo yard init`
+to configure the local Yard, `hobo yard ensure` to prepare host tools, and
+`hobo yard status` or `hobo yard doctor` to inspect it. Running `hobo yard`
+alone shows its status.
 
-Use Git, tar, Docker Engine 28 or newer on the local Unix socket, Compose v2,
-a free port 4310, at least 8 GB of memory and 50 GB of free disk. Allow extra
-memory for the local model and extra space on Docker's VFS storage driver.
-The first command checks engine compatibility. The next commands fetch the
-pinned source and start Nod with a local text model.
-
-```sh
-pnpm hobo yard nod
-git clone https://github.com/n8n-io/nod.git ../nod
-git -C ../nod checkout --detach 3ff582d06657b438ef8c2ad2f496290e8f0e4fc5
-pnpm hobo yard nod start --cwd ../nod --model auto
-```
-
-Use the CD secret manager you selected for this project. Sign in through its
-normal owner flow. HoBo keeps separate access and recovery entries there.
-When HoBo reports **Ready for sign-in**, open the reported loopback address
-and copy the named access item into Nod’s own sign-in form. Never paste the
-storage entry into Nod. Skip optional app connections and email. Check your
-preferences in **Settings → Privacy & data**. Try three pretend errands with
-different deadlines and ask Nod to change one deadline. Check that it moves
-the correct item. The first reply can take several minutes on a CPU.
-
-With `--model auto`, HoBo downloads approximately 1.28 GB of
-[Qwen3.5-2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) weights,
-checks the byte count and SHA-256, and starts a private llama.cpp service.
-You can supply the same verified GGUF by local path. Keep that file in place.
-The local model runs without a paid account. Nod, the workspace and the browser
-use internal networks in this mode. Email signup, feedback, conversation traces
-and usage sharing are disabled at the server. To use an external provider,
-omit `--model` on the first launch and choose a provider directly in Nod.
-That mode permits outbound access. Model providers may receive your messages
-and charge for use. Check permissions and charges before connecting an app.
-
-```sh
-pnpm hobo yard nod status --cwd ../nod
-pnpm hobo yard nod stop --cwd ../nod
-pnpm hobo yard nod start --cwd ../nod
-```
-
-Use the same checkout path, HoBo home and owner store to resume. Stopping
-retains data and the selected model. Closing a tab leaves the server running.
-The installation journal in HoBo home records the project, pinned revision,
-model selection, image IDs and progress. Keep this journal, the Docker volumes
-and images and your original store entries together for recovery. Local edits
-and untracked files are excluded from the build. HoBo passes settings directly
-to Compose through its input stream. It does not load a checkout environment
-file. The build uses Nod's server, browser and workspace Dockerfiles. On VFS,
-a smaller container runs the same pinned workspace firewall script.
-
-If startup is interrupted, check Docker and retry start. Restore missing
-volumes, images or vault entries before retrying. Never generate new storage
-keys for existing data. To revoke browser access, replace only the named access
-item in the owner store with a fresh 32-byte lower-case hex value generated in
-that manager. Run start again, then sign in with that replacement. This local
-installation provides no managed backup or public HTTPS endpoint.
+Run `hobo up` from the application project to deploy its Bindle to a Camp.
+Use `hobo down` from the same project to stop the deployment.
 
 ### Runtime hosts
 

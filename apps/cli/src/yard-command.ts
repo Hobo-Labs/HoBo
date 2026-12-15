@@ -11,8 +11,9 @@ import {
 import { ensureEmbeddedBroker } from "./broker-runtime.js";
 import { ensureAllRuntimeHosts, getRuntimeHost } from "./host-registry.js";
 import { isJsonNumber, isJsonString, type JsonValue } from "./json.js";
-import { createNodCommand, type NodOwner } from "./nod-command.js";
 import { probeWasmHostInstall } from "./wasm-host.js";
+
+const yardOperations = ["init", "ensure", "status", "doctor"] as const;
 
 function parseComponentHostFlag(
 	raw: JsonValue | undefined,
@@ -25,22 +26,38 @@ function parseComponentHostFlag(
 	}
 }
 
-export function createYardCommand(owner?: NodOwner): CommandModule {
+export function createYardCommand(): CommandModule {
 	return {
 		implemented: true,
-		run: async (input) => {
-			const { args, flags, context, emitProgress } = input;
-			const subcommand = args[0] ?? "status";
+		run: async ({ args, flags, context, emitProgress }) => {
+			const requested = args[0] ?? "status";
+			const subcommand = yardOperations.find((name) => name === requested);
+			if (subcommand === undefined || args.length > 1) {
+				return {
+					ok: false,
+					status:
+						subcommand === undefined
+							? "unknown_subcommand"
+							: "invalid_arguments",
+					code: "HOBO_YARD_USAGE",
+					message:
+						subcommand === undefined
+							? `hobo yard: unknown subcommand '${requested}'`
+							: `hobo yard ${subcommand} takes no positional arguments.`,
+					remediation: [
+						"Use `hobo yard init [--force] [--port <n>] [--host local|wasm|oci|cloud-native]`.",
+						"Use `hobo yard ensure` to install all host toolchains.",
+						"Use `hobo yard status` or `hobo yard doctor`.",
+						"Run `hobo up` from the application project to deploy its Bindle.",
+					],
+					data: { command: "yard" },
+				};
+			}
 			const env = (context as { env?: NodeJS.ProcessEnv }).env ?? process.env;
 			const hoboHome = isJsonString(flags.home)
 				? flags.home
 				: defaultHoboHome(env);
 
-			if (subcommand === "nod")
-				return createNodCommand(owner).run({
-					...input,
-					flags: { ...flags, home: hoboHome },
-				});
 			if (subcommand === "init") {
 				const portRaw = flags.port;
 				const defaultPort =
@@ -77,7 +94,7 @@ export function createYardCommand(owner?: NodOwner): CommandModule {
 							"Example: hobo yard init --host wasm",
 							"Example: hobo yard init --host oci",
 							"Example: hobo yard init --host cloud-native",
-							"Yard = control plane; --host selects the Camp component host backend.",
+							"Use --host to select the component host for the Camp.",
 						],
 						data: { command: "yard" },
 					};
@@ -204,83 +221,68 @@ export function createYardCommand(owner?: NodOwner): CommandModule {
 				};
 			}
 
-			if (subcommand === "doctor") {
-				const config = loadBareMetalYardConfig(hoboHome);
-				const componentHost = config?.componentHost ?? "local";
-				let hostEnsure: Awaited<
-					ReturnType<ReturnType<typeof getRuntimeHost>["ensure"]>
-				> | null = null;
-				let hostError: string | null = null;
-				try {
-					hostEnsure = await getRuntimeHost(componentHost).ensure({
-						hoboHome,
-						env,
-						emitProgress,
-					});
-				} catch (error) {
-					hostError = error instanceof Error ? error.message : String(error);
-				}
-				const wasm = probeWasmHostInstall({ env });
-				const ok = config !== null && hostEnsure?.ready === true;
-				return {
-					ok,
-					status: ok
-						? "healthy"
-						: config === null
-							? "missing_config"
-							: "host_not_ready",
-					code: ok
-						? "HOBO_YARD_DOCTOR"
-						: config === null
-							? "HOBO_YARD_MISSING"
-							: "HOBO_YARD_HOST_NOT_READY",
-					message: ok
-						? `hobo yard doctor: Yard componentHost=${componentHost}; engine=${wasm.engineSource} ${wasm.engineVersion}; host ready`
-						: config === null
-							? `hobo yard doctor: no Yard config — run hobo yard init`
-							: `hobo yard doctor: host ${componentHost} not ready — ${hostError ?? "run hobo yard ensure"}`,
-					...(ok
-						? undefined
-						: {
-								remediation: [
-									config === null
-										? "Run `hobo yard init [--host local|wasm|oci|cloud-native]`."
-										: "Run `hobo yard ensure` to install host toolchains.",
-								],
-							}),
-					data: {
-						command: "yard",
-						hoboHome,
-						config,
-						wasm,
-						...(hostEnsure !== null ? { hostEnsure } : undefined),
-						...(hostError !== null ? { hostError } : undefined),
-						scopes: {
-							yard: "provider-specific control plane (this config)",
-							camp: "placement target created when serving a Bindle (e.g. dev-local)",
-							componentHost:
-								"Camp capability that executes components (local | wasm | oci | cloud-native)",
-							bindle: "app topology placed into a Camp",
-							meshEnv:
-								'bindle .with({option:"env"}) values injected on private hops as x-hobo-env-*',
-						},
-						componentHosts: wasm.componentHosts,
-					},
-				};
+			const config = loadBareMetalYardConfig(hoboHome);
+			const componentHost = config?.componentHost ?? "local";
+			let hostEnsure: Awaited<
+				ReturnType<ReturnType<typeof getRuntimeHost>["ensure"]>
+			> | null = null;
+			let hostError: string | null = null;
+			try {
+				hostEnsure = await getRuntimeHost(componentHost).ensure({
+					hoboHome,
+					env,
+					emitProgress,
+				});
+			} catch (error) {
+				hostError = error instanceof Error ? error.message : String(error);
 			}
-
+			const wasm = probeWasmHostInstall({ env });
+			const ok = config !== null && hostEnsure?.ready === true;
 			return {
-				ok: false,
-				status: "unknown_subcommand",
-				code: "HOBO_YARD_USAGE",
-				message: `hobo yard: unknown subcommand '${subcommand}'`,
-				remediation: [
-					"Use `hobo yard init [--force] [--port <n>] [--host local|wasm|oci|cloud-native]`.",
-					"Use `hobo yard ensure` to install all host toolchains.",
-					"Use `hobo yard status` or `hobo yard doctor`.",
-					"Yard = control plane; Camp = placement; component host = Camp execution capability.",
-				],
-				data: { command: "yard" },
+				ok,
+				status: ok
+					? "healthy"
+					: config === null
+						? "missing_config"
+						: "host_not_ready",
+				code: ok
+					? "HOBO_YARD_DOCTOR"
+					: config === null
+						? "HOBO_YARD_MISSING"
+						: "HOBO_YARD_HOST_NOT_READY",
+				message: ok
+					? `hobo yard doctor: Yard componentHost=${componentHost}; engine=${wasm.engineSource} ${wasm.engineVersion}; host ready`
+					: config === null
+						? `hobo yard doctor: no Yard config — run hobo yard init`
+						: `hobo yard doctor: host ${componentHost} not ready — ${hostError ?? "run hobo yard ensure"}`,
+				...(ok
+					? undefined
+					: {
+							remediation: [
+								config === null
+									? "Run `hobo yard init [--host local|wasm|oci|cloud-native]`."
+									: "Run `hobo yard ensure` to install host toolchains.",
+							],
+						}),
+				data: {
+					command: "yard",
+					hoboHome,
+					config,
+					wasm,
+					...(hostEnsure !== null ? { hostEnsure } : undefined),
+					...(hostError !== null ? { hostError } : undefined),
+					scopes: {
+						yard: "provider that implements the Bindle’s resources on this host",
+						camp: "placement target created when serving a Bindle (e.g. dev-local)",
+						componentHost:
+							"Camp capability that executes components (local | wasm | oci | cloud-native)",
+						bindle:
+							"application and its resources deployed to a Camp by hobo up",
+						meshEnv:
+							'bindle .with({option:"env"}) values injected on private hops as x-hobo-env-*',
+					},
+					componentHosts: wasm.componentHosts,
+				},
 			};
 		},
 	};

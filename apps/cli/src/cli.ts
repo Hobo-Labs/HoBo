@@ -610,11 +610,7 @@ export function createComposedHoboCli(
 			// approval-gated registry the Planner matches over.
 			broker: createBrokerCommand({ catalog: runtime.registry }),
 			// Install/inspect the default bare-metal yard (`hobo yard init|status`).
-			yard: createYardCommand((cwd) => ({
-				cwd,
-				session: ownerSession,
-				owner: familyOwner("cd", cwd),
-			})),
+			yard: createYardCommand(),
 			// Station occupancy setup/ops (main control-plane setup path; not lifecycle).
 			station: createStationCommand(),
 			// Session Replay (DOM/session reconstruction; distinct from event-log replay).
