@@ -58,6 +58,7 @@ const registered = new Set([
 	"PendingForest",
 	"SparsePath",
 	"SparseSweep",
+	"PrefixStability",
 	"ReplayCarry",
 	"ReplayFailure",
 	"ReplayFlow",
