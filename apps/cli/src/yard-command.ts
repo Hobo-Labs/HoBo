@@ -11,6 +11,7 @@ import {
 import { ensureEmbeddedBroker } from "./broker-runtime.js";
 import { ensureAllRuntimeHosts, getRuntimeHost } from "./host-registry.js";
 import { isJsonNumber, isJsonString, type JsonValue } from "./json.js";
+import { createNodCommand, type NodOwner } from "./nod-command.js";
 import { probeWasmHostInstall } from "./wasm-host.js";
 
 function parseComponentHostFlag(
@@ -24,16 +25,22 @@ function parseComponentHostFlag(
 	}
 }
 
-export function createYardCommand(): CommandModule {
+export function createYardCommand(owner?: NodOwner): CommandModule {
 	return {
 		implemented: true,
-		run: async ({ args, flags, context, emitProgress }) => {
+		run: async (input) => {
+			const { args, flags, context, emitProgress } = input;
 			const subcommand = args[0] ?? "status";
 			const env = (context as { env?: NodeJS.ProcessEnv }).env ?? process.env;
 			const hoboHome = isJsonString(flags.home)
 				? flags.home
 				: defaultHoboHome(env);
 
+			if (subcommand === "nod")
+				return createNodCommand(owner).run({
+					...input,
+					flags: { ...flags, home: hoboHome },
+				});
 			if (subcommand === "init") {
 				const portRaw = flags.port;
 				const defaultPort =
