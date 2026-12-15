@@ -29,7 +29,7 @@ git -C ../nod checkout --detach ${app.revision}`;
 		<h2 id="first" tabindex="-1">Your first conversation</h2>
 		<p>Try asking this in {app.title}. You can skip email, contacts and calendar access.</p>
 		<blockquote>“Sort these pretend errands by deadline. Pick up pears by 17:00, mail forms marked FOX by 12:00 and collect a book by 15:00. Just reply in chat.”</blockquote>
-		<p>The forms should come first. Now say “Move the pears to 10:00 and update my list.” Check that the pears move to the top and the forms still say FOX.</p>
+		<p>Wait until {app.title} finishes. The forms should come first. Now say “Move the pears to 10:00 and update my list.” Check that the pears move to the top and the forms still say FOX.</p>
 		<a class="other" href={href("/apps/?trial=yes")}>Try an account-free browser example instead</a>
 	</section>
 	<aside aria-labelledby="privacy">
@@ -60,7 +60,7 @@ git -C ../nod checkout --detach ${app.revision}`;
 			<p>Use a private 64-bit Intel or AMD Linux computer with Docker Engine and Compose. You’ll also need a terminal and a secret manager for your sign-in token.</p>
 			<details>
 				<summary>Prepare the computer</summary>
-				<p>Follow the <a href={href("/guide/getting-started/")}>HoBo source setup</a> through <code>pnpm install --frozen-lockfile</code>. Stay in the HoBo folder. Use a local Docker Engine, version 25 or newer, with Compose v2. The Nod guide suggests starting with two processor cores, 8 GB of memory and 50 GB of disk space. A local model needs additional resources.</p>
+				<p>Follow the <a href={href("/guide/getting-started/")}>HoBo source setup</a> through <code>pnpm install --frozen-lockfile</code>. Stay in the HoBo folder. Use a local Docker Engine, version 28 or newer, with Compose v2. The Nod guide suggests starting with two processor cores, 8 GB of memory and 50 GB of disk space. A local model needs additional resources.</p>
 				<p>Choose a secret manager for HoBo deployments. You can use 1Password, Bitwarden or Infisical. Sign in when HoBo prompts you.</p>
 				<p>Download <a href={`https://github.com/${app.repository}/tree/${app.revision}`}>{app.title} version {app.revision.slice(0, 9)}</a> into a new folder alongside HoBo.</p>
 				<pre><code>{checkout}</code></pre>
@@ -74,7 +74,7 @@ git -C ../nod checkout --detach ${app.revision}`;
 			<p>Choose where you want the AI to run. This page does not check your account, start a server or take payment.</p>
 			<details name="model">
 				<summary id="local">On this computer · recommended</summary>
-				<p>HoBo downloads and verifies Qwen3.5-2B (1.28 GB) from Hugging Face. It runs on your processor without a cloud model account or a fee per reply.</p>
+				<p>HoBo downloads and verifies Qwen3.5-2B (1.28 GB) from Hugging Face. It runs on your processor without a cloud model account or a fee per reply. A first reply can take several minutes. Check the times before relying on a plan. In this mode, the model, browser and workspace have no internet access.</p>
 				<pre><code>{command} start {folder} --model auto</code></pre>
 			</details>
 			<details name="model">
