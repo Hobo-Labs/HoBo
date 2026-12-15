@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
 import { verifyPrices } from "../../internal/economics/routing/model/quote.mts";
@@ -154,6 +154,34 @@ if (file) {
 			},
 		],
 	} as const;
+	const events: string[] = [];
+	const audit = routingActor("audit", "USD", {
+		now: () => 100,
+		journal: () => async (message) => {
+			events.push(message.kind);
+		},
+		apply: async (action) => {
+			events.push("apply");
+			return { ...action, outcome: "applied" as const };
+		},
+	});
+	for (const exhaustsInMs of [
+		Number.NaN,
+		Number.POSITIVE_INFINITY,
+		Number.NEGATIVE_INFINITY,
+	]) {
+		await rejects(
+			audit.receive({
+				...writer,
+				fleet: {
+					...move,
+					candidates: [{ ...move.candidates[0], exhaustsInMs }],
+				},
+			}),
+			RangeError,
+		);
+	}
+	deepStrictEqual(events, []);
 	await certify({ ...writer, fleet: move }, "USD", 100);
 	for (const decidedAtMs of [99999, 100000.5, 100999, 101000, Number.NaN])
 		await certify({ ...writer, fleet: { ...move, decidedAtMs } }, "USD", 100);

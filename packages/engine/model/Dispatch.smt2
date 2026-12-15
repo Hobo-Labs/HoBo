@@ -22,7 +22,7 @@
 (define-fun safeIssue () Bool (and (not staleInput) (= visits exact) minimumPlan
  (<= observed first) (<= first second) (< second expires)
  (<= probeTime second) (<= (- second probeTime) maxAge)
- accepted (=> writer (and fleet fencing single admitted))))
+ accepted encodable (=> writer (and fleet fencing single admitted))))
 (push)
 (assert (not (and
  (=> dispatch safeIssue)
