@@ -165,11 +165,11 @@ export function bandCost(mode, quantity, from, to, flat, unit) {
         : $graduated;
 }
 function unitPrice(price, per) {
-    let numerator = price.coefficient * 10n ** BigInt(per.scale);
+    let numerator = price.coefficient * $base ** BigInt(per.scale);
     let scale = price.scale;
     let remainder = numerator % per.coefficient;
-    while (remainder !== 0n && scale < 512) {
-        numerator *= 10n;
+    while (remainder !== 0n && scale < $precision) {
+        numerator *= $extend;
         scale++;
         remainder = numerator % per.coefficient;
     }
@@ -467,6 +467,14 @@ const purchase = read("Purchase.smt2").replace(
 (define-fun installment () Real (+ soFar (/ (* price impl_discount) ${10 ** Number(scale)}.0)))
 (define-fun stop () Bool (or ${workGuard("pendingLimit", "(+ work pending)")} ${workGuard("rewardLimit", "(+ work pending rewards)")}))`,
 );
+function literal(name: string, big: boolean) {
+	const text = captured(name);
+	ok((big ? /^\d+n$/ : /^\d+$/).test(text), text);
+	return big ? text.slice(0, -1) : text;
+}
+const base = literal("base", true),
+	precision = literal("precision", false),
+	extend = literal("extend", true);
 strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
@@ -656,4 +664,39 @@ for (const [before, after] of [
 	);
 console.log(
 	"Emitted band selection, cumulative usage and signed rate differences proved",
+);
+const amountBounds = read("../data-models/calculator.cue").match(
+	/^#Amount:\s+string & =~".*\{0,(\d+)\}.*\{1,(\d+)\}/m,
+);
+ok(amountBounds);
+const fraction = Number(amountBounds[2]);
+const digits = 1 + Number(amountBounds[1]) + fraction;
+const bound = 10n ** BigInt(digits);
+const steps = bound.toString(2).length;
+function precisionProof(radix: string, step: string, limit: string) {
+	return verifyFold(
+		read("RatePrecision.smt2")
+			.replaceAll("@fraction", String(fraction))
+			.replaceAll("@limit", limit)
+			.replaceAll("@bound", bound.toString())
+			.replaceAll("@capacity", (2n ** BigInt(steps)).toString())
+			.replaceAll("@steps", String(steps))
+			.replaceAll("@base", radix)
+			.replaceAll("@step", step),
+	);
+}
+strictEqual(
+	precisionProof(base, extend, precision),
+	`sat${"\nunsat".repeat(6)}`,
+);
+for (const [radix, step, limit] of [
+	["9", extend, precision],
+	[base, "9", precision],
+	[base, extend, String(steps + fraction - 1)],
+] as const)
+	strictEqual(precisionProof(radix, step, limit).split("\n")[1], "sat");
+console.log(
+	"Rate division checks every terminating quotient within",
+	steps,
+	"extensions",
 );
