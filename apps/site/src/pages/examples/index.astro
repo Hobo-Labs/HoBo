@@ -1,21 +1,15 @@
 ---
-import { createHash } from "node:crypto";
 import ExamplesGuide from "../../components/ExamplesGuide.astro";
 import Base from "../../layouts/Base.astro";
-import { loadExamplesCatalog } from "../../lib/examples/catalog";
-import { buildBrowserStationGuestSource } from "../../lib/examples/runtime/guest-source";
-
-const source = buildBrowserStationGuestSource(await loadExamplesCatalog());
-const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")}`;
 ---
 
 <Base
 	localFont
 	title="Examples — See HoBo in action"
-	description="Publish a to-do list, send tests to GitHub Actions, route a question to a model or run code in a sandbox with HoBo."
+	description="Set up Nod, your personal assistant, on your own computer. Or try a browser example without an account."
 >
 
-	<ExamplesGuide sourceDigest={sourceDigest} />
+	<ExamplesGuide />
 
 	<details class="ex-advanced" id="console">
 		<summary>Developer console <span>Deploy to connected providers, view code and inspect logs</span></summary>
