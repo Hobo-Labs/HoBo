@@ -25,7 +25,7 @@
 (check-sat)
 (push)
 (assert (not (and
- (= accepted (and enabled (or observe (= receipt ticket))))
+ (= accepted (and enabled room (or observe (= receipt ticket))))
  (ite accepted
   (and (= finalPhase abstractPhase) (= finalRevision abstractRevision)
        (= finalObserved abstractTime) (= nextIssued abstractIssued)

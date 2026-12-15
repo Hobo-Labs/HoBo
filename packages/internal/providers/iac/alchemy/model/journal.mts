@@ -45,15 +45,15 @@ function property(name: string) {
 const expected = parse(`const contract={
 keyOf:(cmd)=>cmd.aggregateId,
 decide:{
-ReserveRoute:(s,c)=>{
+ReserveRoute:(s,c,ctx)=>{
 if($reserve)return new SignalRefused({revision:c.revision});
 return [new RouteReserved({revision:c.revision,observed:c.observed,evidence:c.evidence,}),];
 },
-HoldRoute:(s,c)=>{
+HoldRoute:(s,c,ctx)=>{
 if($hold)return new SignalRefused({revision:c.revision});
 return [new RouteHeld({revision:c.revision,observed:c.observed})];
 },
-SettleRoute:(s,c)=>{
+SettleRoute:(s,c,ctx)=>{
 if($settle)return new SignalRefused({revision:c.revision});
 if($failure)return [new RouteHeld({revision:s.revision,observed:s.observed})];
 return [new RouteApplied({revision:s.revision,observed:s.observed,evidence:s.evidence,}),];
@@ -76,6 +76,9 @@ for (const field of contract.properties) {
 const atoms = new Map(
 	Object.entries({
 		"s._tag": "phase",
+		"ctx.version": "stream",
+		"9007199254740991": "capacity",
+		"1": "1",
 		'"Pending"': "2",
 		'"Idle"': "0",
 		"s.revision": "revision",
@@ -278,6 +281,25 @@ const relation = read("JournalInterference.smt2").replace(
 		});
 	},
 );
+const roomProof =
+	replay.slice(0, replay.indexOf("(define-fun retired")) +
+	read("JournalCapacity.smt2");
+strictEqual(check(roomProof), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(+ stream 1)", "stream"],
+	[
+		"(+ holds (ite (and accepted observe (not reserve))",
+		"(+ holds (ite (and observe (not reserve))",
+	],
+	[
+		"(+ settlements (ite (and accepted (not observe))",
+		"(+ settlements (ite (and success accepted (not observe))",
+	],
+	["(>= stream (- capacity 1))", "(>= stream capacity)"],
+	["(< n capacity)", "(< n (- capacity 1))"],
+	["(= finalPhase 2)", "pending"],
+] as const)
+	strictEqual(check(roomProof.replace(from, to)).split("\n")[3], "sat", from);
 const updates = engine.slice(
 	engine.indexOf("(define-fun add"),
 	engine.indexOf("(define-fun time"),
@@ -289,6 +311,7 @@ strictEqual(
 	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
+	["(and enabled room", "(and enabled true"],
 	["(distinct phase 2) (> incoming revision)", "true (> incoming revision)"],
 	["(>= stamp observed)))", "(> stamp observed)))"],
 	["(ite reserve 2 1) (ite success 3 1)", "1 (ite success 3 1)"],
