@@ -83,6 +83,7 @@ const operators = new Map(
 );
 export function translate(vars: Record<string, string>) {
 	const names = new Map(Object.entries(vars));
+	const intermediate = new Set<string>();
 	function lift(n: ts.Node): string {
 		const atom = names.get(n.getText());
 		if (atom) return atom;
@@ -106,9 +107,14 @@ export function translate(vars: Record<string, string>) {
 		ok(ts.isBinaryExpression(n), n.getText());
 		const op = operators.get(n.operatorToken.getText());
 		ok(op);
-		return `(${op} ${lift(n.left)} ${lift(n.right)})`;
+		const term = `(${op} ${lift(n.left)} ${lift(n.right)})`;
+		if (op === "+" || op === "-") intermediate.add(term);
+		return term;
 	}
-	return lift;
+	return Object.assign(lift, {
+		bounds: () =>
+			`(and true ${Array.from(intermediate, (x) => `(<= (- 9007199254740991) ${x} 9007199254740991)`).join(" ")})`,
+	});
 }
 export function solve(source: string, expected: string) {
 	strictEqual(
