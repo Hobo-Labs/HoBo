@@ -712,27 +712,34 @@ the application package. The module runs with the operator's privileges.
 JSON exports cannot register an executor.
 
 For example, these imports use two existing configured provider Yards, their
-persistent Alchemy state backend and the native resolver factory for Cloud Run.
+persistent Alchemy state backend and a native Cloud Run connection.
 Import the **same Yard objects** into the Station, Junction and delivery helpers.
 
 ```ts
 import { defineStation } from "@hobo-labs/platform-sdk/orchestration";
 import { junction } from "@hobo/junctions";
-import { gcpResolverRegistry } from "@hobo-labs/platform-sdk/providers/gcp";
-import { alchemyYardDeliveries, nativeYardDeliveries } from "@hobo/cli/cd-yard";
 import { north, south, state } from "./operator-config.js";
 
 const yards = [north, south];
 export const station = defineStation("team", { yards, isolation: { tenant: "acme" } });
 export const junctions = [junction("express", { yards })];
-export const deliveries = [
-  ...alchemyYardDeliveries({ yard: north, state }),
-  ...nativeYardDeliveries(south, {
+export const providers = [
+  { yard: north, alchemy: { state } },
+  { yard: south, native: {
     credentialRef: "owner://GCP_DEPLOY",
-    registry: resolveCredential => gcpResolverRegistry({ projectId: "shop-prod", resolveCredential }),
-  }),
+    options: { projectId: "shop-prod" },
+  } },
 ];
 ```
+
+CD discovers compatible prebuilt products from the Yard bindings. Native
+discovery uses the SDK registry for Kubernetes Deployments (`apiServerUrl`,
+an HTTPS origin), Cloud Run services and jobs (`projectId`), and Azure
+Container Apps (`subscriptionId`, `resourceGroup`). These values can also
+come from the Yard properties. Any conflicting value stops registration.
+For another SDK provider supply `native.registry` in place of `options`.
+Use explicit `deliveries` for other trusted executors. Register each
+product once. An infrastructure mapping alone cannot prove a running revision.
 
 Set `HOBO_STATION=team` and `HOBO_TENANT=acme`. Each destination must be a Camp
 of a registered Yard in one compatible Junction. The Station and Junction
@@ -757,7 +764,8 @@ digest. For a tree it hashes the JSON array of sorted path and file digest pairs
   For Cloud Run include `name`, `location`, `serviceAccount`, `cpu`, `memory`,
   `minInstances`, `maxInstances` and `concurrency`. HoBo supplies the pinned
   image, digest and owner. The default name includes the first 16 Freight
-  hex digits. Kubernetes uses the revision rule below. A provider can
+  hex digits. For a service graph the suffix also incorporates the service owner.
+  Kubernetes uses the revision rule below. A provider can
   supply a `prebuilt(binding)` projection for other input formats.
   The resolver must support reconcile and read. Managed plans probe
   the read through an offline transport and hash the HTTPS destination
@@ -804,8 +812,70 @@ source and destination Sets, gate decision and artifact digest. Names
 flagged by secret screening appear as SHA-256 references. A
 `trail.Planned` entry records intent. A `trail.Validated` entry requires
 a ready provider observation with matching identity and digest. Rollback
-records a new transition from the replaced Set. The Trail documents package
-delivery. Data migration and public traffic cutover need separate operations.
+records a new transition from the replaced Set. The same Freight can travel
+through several Yards. Each Trail identifies the approved binding on its
+own route. Data handover and traffic shifts require separate registrations.
+
+### Multiple services in one application
+
+The primary service is `application`. Give every additional service its own
+name and directory relative to the application manifest. Each member sees only
+its own files. This manifest starts the API before the web container.
+
+```json
+{
+  "schemaVersion": "hobo.application/v1",
+  "bindle": "shop", "version": "2.1.0",
+  "kind": "oci", "platform": "linux", "arch": "x64",
+  "entry": "web.ref", "files": ["web.ref"], "dependsOn": ["api"],
+  "services": [{
+    "name": "api", "directory": "api",
+    "kind": "oci", "platform": "linux", "arch": "x64",
+    "entry": "image.ref", "files": ["image.ref"]
+  }]
+}
+```
+
+Record `web.ref` and `api/image.ref` with immutable image references.
+For different products, replace `delivery.productId` in the grant with
+`delivery.products`, an array of `{ resource, productId }` entries covering
+every service exactly once. CD checks the complete plan before writing,
+waits for each dependency to become healthy and journals each physical ID.
+A retry resumes from durable receipts. Keep both releases and their grants
+available for rollback.
+
+Set a service's `requirement` to an SDK capability requirement such as
+`{"requiredProfiles":[{"profileId":"runtime.container/v1"}]}`. The operator
+module can export `selection` entries of the form `{ yard, policy }`.
+Use `policy.catalog` for provider definitions, profile registry and trust
+policy. Use `policy.budget(scope)` for a per-service ceiling and dated
+offers keyed by SDK binding row. The scope names the Camp, Freight,
+resource and eligible bindings. Supply the same signed-off quote on retry.
+CD filters unhealthy, expired and incompatible offers and checks combined
+capacity for services sharing a binding and region. A changed selection
+requires a fresh approval. Quoted availability does not reserve capacity.
+
+### Traffic and data changes
+
+For a progressive rollout export `traffic` entries with `yard`, `id`,
+`provider`, `resource`, `offerings` and `routing`. The routing function
+returns the live Station routing context with the incumbent plan and both
+verified physical backends. Configure an explicit verification suite on
+the pipeline node. Keep the predecessor running until the rollout settles.
+Station must confirm each shift. A manual rollback also checks that the
+stable revision is serving all traffic.
+
+For a stateful move, set `migrationId` on the application manifest. Export
+a matching `YardMigration` from `@hobo/cli/cd-yard` in the operator module's
+`migrations` array. Register the two Camps on one Junction, both data binding
+keys, account and resource IDs, dataset schema, native engines, protected
+journal and expected authority generation. Provide a funded Camp lock,
+enrolled receiver signer, policy, revalidation and soak decision. Grant
+the same Freight to both Camps. Promote to the source first, then use
+`--source-camp` for the destination. Trails verifies the copy before
+handover. Hold during soak until the operator can authorize finalization
+or reversal. After cutover an application rollback requires evidence of
+lossless data rollback and restored authority.
 
 An operator can supply a `YardDelivery` for a different prebuilt product.
 Its observation must independently report the physical ID, artifact digest

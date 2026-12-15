@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
@@ -78,13 +78,16 @@ function providers() {
 			productId,
 			kinds: ["oci"],
 			prepare(release) {
-				const physicalId = `${name}-service`;
+				const key = release.app.resource
+					? [release.camp, release.app.resource].join(":")
+					: release.camp;
+				const physicalId = `${name}-${release.app.resource ?? "service"}`;
 				return {
-					observe: async () => observed.get(release.camp),
+					observe: async () => observed.get(key),
 					apply: async () => {
 						const ref = Buffer.from(release.app.entry).toString();
 						writes.push(release);
-						observed.set(release.camp, {
+						observed.set(key, {
 							physicalId,
 							artifactDigest: ref.slice(ref.indexOf("@") + 1),
 							ready: writes.length !== 1,
@@ -655,4 +658,206 @@ it("requires a digest-only OCI reference and binds every byte in a multi-file ap
 	const first = yardArtifact(bundle);
 	bundle.files.set("settings", Buffer.from("two"));
 	expect(yardArtifact(bundle)).not.toEqual(first);
+});
+
+it("pins each retained service before writing, resumes in dependency order and records a distinct Trail per route", async () => {
+	const home = await mkdtemp(join(tmpdir(), "yard-graph-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	const { observed, writes, build } = providers();
+	const file = join(home, "grants.json");
+	let now = Date.UTC(2026, 10, 12);
+	const open = async () => {
+		const opened = await openCdRuntime({
+			env: {
+				HOBO_TENANT: tenant,
+				HOBO_STATION: station,
+				HOBO_CD_APPLICATION_TARGETS: file,
+			},
+			home,
+			cwd: home,
+			topologyFiles: ["station.ts"],
+			simulate: false,
+			now: () => now,
+		});
+		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+		return opened.value;
+	};
+	let runtime = await open();
+	try {
+		const entry = "image.ref";
+		const member = {
+			kind: "oci",
+			entry,
+			platform: "linux",
+			arch: "x64",
+			files: [entry],
+		};
+		const api = { ...member, name: "api", directory: "api" };
+		const spec = {
+			schemaVersion: "hobo.application/v1",
+			...member,
+			bindle,
+			version: "1",
+			dependsOn: ["api"],
+			services: [api],
+		};
+		const capture = (value: Parameters<typeof packageApplication>[0]) =>
+			packageApplication(
+				value,
+				join(home, "shop.json"),
+				runtime.cd,
+				runtime.ctx,
+			);
+		await mkdir(join(home, "api"));
+		await writeFile(join(home, entry), image("1"));
+		await writeFile(join(home, "api", entry), image("2"));
+		await expect(
+			capture({ ...spec, services: [{ ...api, dependsOn: ["application"] }] }),
+		).rejects.toThrow(/yclic/);
+		await expect(capture({ ...spec, dependsOn: ["absent"] })).rejects.toThrow();
+		await expect(capture({ ...spec, services: [api, api] })).rejects.toThrow();
+		const manifest = await capture(spec);
+		await writeFile(join(home, entry), image("3"));
+		await writeFile(join(home, "api", entry), image("4"));
+		const second = await capture({ ...spec, version: "2" });
+		await rm(join(home, "api"), { recursive: true });
+		await rm(join(home, entry));
+		const result = await runtime.cd.ingest.manifest({ manifest }, runtime.ctx);
+		if (!result.ok) throw new Error(JSON.stringify(result.reasons));
+		const { alias, freightId } = result.value;
+		const next = await runtime.cd.ingest.manifest(
+			{ manifest: second },
+			runtime.ctx,
+		);
+		if (!next.ok) throw new Error(JSON.stringify(next.reasons));
+		const grant = async (productId: string) =>
+			writeFile(
+				file,
+				JSON.stringify([
+					{
+						tenant,
+						bindle,
+						camp: stage,
+						allowed: [freightId, next.value.freightId],
+						delivery: {
+							type: "yard",
+							station,
+							junction: junctionName,
+							yard: "north",
+							products: [
+								{ resource: "api", productId: "jade.container/v1" },
+								{ resource: "application", productId },
+							],
+						},
+					},
+				]),
+				{ mode: 0o600 },
+			);
+		await grant("jade.container/v1");
+		await promote(runtime, alias, stage);
+		const current = await runtime.cd.desired.current(stage);
+		if (!current) throw new Error("Missing multi-service plan");
+		const { plan } = await runtime.cd.desired.resolved(current);
+		expect(plan.dependencyOrder).toEqual(["api", "application"]);
+		expect(plan.resources).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ name: "api", deps: [] }),
+				expect.objectContaining({ name: "application", deps: ["api"] }),
+			]),
+		);
+		const reconcile = async (status: ReconcileStatus) => {
+			const report = await runtime
+				.conductor([stage])
+				.reconcileOnce(stage, runtime.ctx);
+			expect(
+				ReconcileStatus[report.status],
+				JSON.stringify(report.reasons),
+			).toBe(ReconcileStatus[status]);
+			return report.resources;
+		};
+		await grant("other.container/v1");
+		await reconcile(ReconcileStatus.BLOCKED);
+		expect(writes).toHaveLength(0);
+		await grant("jade.container/v1");
+		await reconcile(ReconcileStatus.CONVERGING);
+		expect(writes.map((w) => w.app.resource)).toEqual(["api"]);
+		const key = `${stage}:api`;
+		const pending = observed.get(key);
+		if (!pending) throw new Error("Missing pending API");
+		observed.set(key, { ...pending, ready: true });
+		await runtime.close();
+		runtime = await open();
+		expect(await reconcile(ReconcileStatus.CONVERGED)).toMatchObject([
+			{ physicalId: "north-api", healthy: true },
+			{ physicalId: "north-application", healthy: true },
+		]);
+		await reconcile(ReconcileStatus.CONVERGED);
+		expect(
+			writes.map((w) => [
+				w.freight,
+				w.app.resource,
+				Buffer.from(w.app.entry).toString(),
+				[...w.app.files.keys()],
+			]),
+		).toEqual([
+			[freightId, "api", image("2"), [entry]],
+			[freightId, "application", image("1"), [entry]],
+		]);
+		expect(writes[0]?.owner).not.toBe(writes[1]?.owner);
+		const logs = await runCdDeploySubcommand(runtime.host, ["logs"], {
+			camp: stage,
+			format: "json",
+		});
+		expect(logs).toMatchObject({
+			data: {
+				trails: expect.arrayContaining(
+					["api", "application"].map((resource) =>
+						expect.objectContaining({
+							resource,
+							events: [
+								expect.objectContaining({ type: "trail.Planned" }),
+								expect.objectContaining({ type: "trail.Validated" }),
+							],
+						}),
+					),
+				),
+			},
+		});
+		const finish = async () => {
+			await runtime.cd.inventory.tick(runtime.ctx);
+			await runtime.cd.rollouts.tick(runtime.ctx);
+			now += CD_DEFAULTS.verificationWindowMs;
+			await runtime.cd.verification.tick(runtime.ctx);
+			await runtime.cd.rollouts.tick(runtime.ctx);
+			await runtime.cd.promotions.tick(runtime.ctx);
+			const [promotion] = await runtime.cd.promotions.list({ campId: stage });
+			expect(promotion?.state, JSON.stringify(promotion?.reasons)).toBe(
+				PromotionState.PROMOTED,
+			);
+		};
+		await finish();
+		await promote(runtime, next.value.alias, stage);
+		await reconcile(ReconcileStatus.CONVERGED);
+		await finish();
+		const restored = await runCdDeploySubcommand(runtime.host, ["rollback"], {
+			camp: stage,
+			reason: "restore both services",
+			format: "json",
+		});
+		expect(restored.ok, JSON.stringify(restored)).toBe(true);
+		await runtime.close();
+		runtime = await open();
+		await reconcile(ReconcileStatus.CONVERGED);
+		expect(
+			writes.slice(2).map((w) => [w.freight, w.app.resource, w.image]),
+		).toEqual([
+			[next.value.freightId, "api", image("4")],
+			[next.value.freightId, "application", image("3")],
+			[freightId, "api", image("2")],
+			[freightId, "application", image("1")],
+		]);
+		expect(build).not.toHaveBeenCalled();
+	} finally {
+		await runtime.close();
+	}
 });

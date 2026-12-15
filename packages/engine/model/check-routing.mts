@@ -1,3 +1,4 @@
+import "./mailbox.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
