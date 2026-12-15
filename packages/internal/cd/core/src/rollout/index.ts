@@ -47,6 +47,8 @@ export {
 	storeExperimentConclusions,
 } from "./orchestrator.js";
 export { ROLLOUT_REASONS, type RolloutReasonCode } from "./reasons.js";
+export * from "./release-controller.js";
+export * from "./release-recovery.js";
 export {
 	STAGE_BACKENDS,
 	stagePlanId,
