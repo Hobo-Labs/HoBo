@@ -6,8 +6,8 @@ import { fingerprint } from "../../src/recovery/files.js";
 import type { MoveRequest } from "../../src/recovery/rehearsal.js";
 import { encodeSnapshot } from "../../src/recovery/snapshot.js";
 
-export function receiptStore() {
-	const home = mkdtempSync(join(tmpdir(), "receipt-"));
+export function receiptStore(parent?: string) {
+	const home = mkdtempSync(join(parent ?? tmpdir(), "receipt-"));
 	const file = join(home, "receipt.db");
 	const image = join(home, "image");
 	writeFileSync(image, "sample");

@@ -13,6 +13,20 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
+export type RecoveryLease = <T>(
+	location: string,
+	run: () => Promise<T>,
+) => Promise<T>;
+
+export function flushDirectory(folder: string) {
+	const dir = openSync(folder, "r");
+	try {
+		fsyncSync(dir);
+	} finally {
+		closeSync(dir);
+	}
+}
+
 export function fingerprint(data: string | Uint8Array) {
 	return createHash("sha256").update(data).digest("hex");
 }
@@ -39,12 +53,7 @@ export function publishOnce(path: string, data: string | Uint8Array) {
 				throw new Error("Conflicting recovery record");
 			return false;
 		}
-		const dir = openSync(dirname(path), "r");
-		try {
-			fsyncSync(dir);
-		} finally {
-			closeSync(dir);
-		}
+		flushDirectory(dirname(path));
 		return true;
 	} finally {
 		closeSync(fd);
