@@ -79,6 +79,7 @@ const registered = new Set([
 	"RiskDomain",
 	"LedgerScale",
 	"QuantizeAdmission",
+	"RoundingPhase",
 	"MeterAdmission",
 	"CertificateBatch",
 	"ComparisonAdmission",
