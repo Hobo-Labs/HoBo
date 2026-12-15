@@ -51,6 +51,7 @@ const registered = new Set([
 	"InvoiceFold",
 	"Atomic",
 	"PolicyPrefix",
+	"Decision",
 	"Units",
 	"Parser",
 	"Validation",

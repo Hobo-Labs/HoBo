@@ -700,3 +700,11 @@ rejects cycles in the current schema graph so that child equivalence
 can be applied from scalar leaves up to the exported request records.
 
 `Unicode.smt2` checks both generated parsers’ UTF-16 filters against a decoder for arbitrary finite code-unit sequences, including field names. The induction delays high-surrogate lookahead until the next unit and rejects a pending high surrogate at end of input. Each of the four emitted ranges has a negative control.
+
+Decision.smt2 checks the emitted group guards against a three-outcome
+transition (continue, finish, reject). It proves how each eligible rule
+extends the filtered choices, how optional omission shifts their indices
+and how repeat digits cover every permitted count. In all mode a rule
+stops on lost eligibility. A selected rule must complete its count.
+A failed posting rejects either path. Seven mutations exercise these
+distinctions and the arbitrary prefix and loop boundaries.

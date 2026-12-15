@@ -225,26 +225,26 @@ function validate(request) {
     }
 }
 function execute(book, group, pick, repeat) {
-    if (group.mode === "all") {
+    if ($allMode) {
         for (const rule of group.rules) {
-            for (let i = 0; i < (rule.repeat ?? 1) && book.eligible(rule); i++) {
-                if (!book.execute(rule))
+            for (let i = 0; $allGuard; i++) {
+                if ($allFailure)
                     return false;
             }
         }
         return true;
     }
-    const index = pick(group.rules.flatMap((rule, i) => (book.eligible(rule) ? [i] : [])), group.mode === "optional");
-    if (index === -1)
+    const index = pick(group.rules.flatMap((rule, i) => ($include ? [i] : [])), $optionalMode);
+    if ($skip)
         return true;
-    if (index < 0)
+    if ($missing)
         return false;
     const rule = group.rules[index];
-    if (!rule || !book.eligible(rule))
+    if ($invalid)
         return false;
     const count = rule.repeat === undefined ? 1 : $repeat;
-    for (let i = 0; i < count; i++) {
-        if (!book.eligible(rule) || !book.execute(rule))
+    for (let i = 0; $selectedGuard; i++) {
+        if ($selectedFailure)
             return false;
     }
     return true;
@@ -468,6 +468,11 @@ function emit(n: ts.Node): string {
 	const key = n.getText(),
 		atom = atoms.get(key);
 	if (atom) return atom;
+	if (
+		ts.isPrefixUnaryExpression(n) &&
+		n.operator === ts.SyntaxKind.ExclamationToken
+	)
+		return `(not ${emit(n.operand)})`;
 	if (ts.isNumericLiteral(n) && /^\d+$/.test(key)) return key;
 	if (ts.isParenthesizedExpression(n)) return emit(n.expression);
 	if (ts.isBinaryExpression(n)) {
@@ -566,6 +571,47 @@ for (const [id, spec] of specs) {
 	].includes(id);
 	lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
 (push)(assert (distinct (${bool ? "not" : "+ 1"} ${term}) ${spec}))(check-sat)(pop)`);
+}
+for (const [key, value] of Object.entries({
+	"group.mode": "mode",
+	'"all"': "2",
+	'"optional"': "1",
+	"book.execute(rule)": "posted",
+	"book.eligible(rule)": "eligible",
+	i: "i",
+	index: "index",
+	count: "count",
+	rule: "present",
+	"rule.repeat ?? 1": "width",
+	"-1": "(- 1)",
+}))
+	atoms.set(key, value);
+for (const [key, value] of Object.entries({
+	"===": "=",
+	"&&": "and",
+	"||": "or",
+}))
+	operators.set(key, value);
+let decision = read("Decision.smt2");
+for (const [key, spec] of Object.entries({
+	allMode: "(= mode 2)",
+	optionalMode: "(= mode 1)",
+	allGuard: "(and (< i width) eligible)",
+	selectedGuard: "(< i count)",
+	allFailure: "(not posted)",
+	selectedFailure: "(or (not eligible) (not posted))",
+	skip: "(= index (- 1))",
+	missing: "(< index 0)",
+	invalid: "(or (not present) (not eligible))",
+	include: "eligible",
+	repeat: "(+ 1 digit)",
+})) {
+	const guard = holes.get(`$${key}`);
+	const term = guard ? emit(guard) : compiled.get(key);
+	ok(term, key);
+	strictEqual(term, spec, key);
+	decision = decision.replaceAll(`@${key}`, term);
+	if (key !== "repeat") holes.delete(`$${key}`);
 }
 const index = holes.get("$rank");
 ok(index);
@@ -771,3 +817,18 @@ for (const [id, wrong] of [
 		id,
 	);
 strictEqual(check(risk.replace(share, "0")).split("\n")[1], "sat");
+strictEqual(check(decision), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [before, after] of [
+	["(and (< i width) eligible)", "(< i width)"],
+	["(< i count)", "(<= i count)"],
+	["(or (not eligible) (not posted))", "(not posted)"],
+	["(= index (- 1))", "(< index 0)"],
+	["(= mode 1)", "false"],
+	["(store filtered available cursor)", "(store filtered cursor cursor)"],
+	["(+ 1 digit)", "digit"],
+] as const)
+	strictEqual(
+		check(decision.replace(before, after)).split("\n")[1],
+		"sat",
+		before,
+	);
