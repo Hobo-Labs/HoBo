@@ -125,6 +125,7 @@ function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
 	}
 }
 
+export const unboundedExpiry = 2 ** 33;
 export function scenario(
 	p: Solver,
 	request: CommercialRequest,
@@ -365,7 +366,7 @@ export function scenario(
 								asset: account,
 								left: p.term(choose(run, amount)),
 								exists: run,
-								expires: lifetime ? at + lifetime : Infinity,
+								expires: lifetime ? at + lifetime : unboundedExpiry,
 							});
 						} else if (kind === "set") {
 							vars.set(
@@ -379,7 +380,9 @@ export function scenario(
 						} else {
 							let due = p.term(choose(run, amount));
 							for (const lot of balances(account).sort(
-								(a, b) => (a.expires ?? Infinity) - (b.expires ?? Infinity),
+								(a, b) =>
+									(a.expires ?? unboundedExpiry) -
+									(b.expires ?? unboundedExpiry),
 							)) {
 								const difference = p.term(debitDifference(lot.left, due));
 								lot.left = p.term(debitRemainder(difference));
