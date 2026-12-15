@@ -90,6 +90,8 @@ ReplayFlow.smt2 checks the compiled and replay exits at every decision, frame an
 
 GroupAdmission.smt2 checks nested rule traversal across group boundaries, including mathematical totals beyond array length and safe integer limits. Both the calculator and certificate now check identifiers across groups before tariffs and windows without building a combined rule array. Successful allocation of the underlying collections remains a host requirement.
 
+RuleWindows.smt2 checks the emitted active interval, repeat guard and the actual certificate formulas across the uint32 domain. It proves that a missing expiry behaves like an unbounded end, that paired durations obey their cycle and that the first rejection survives subsequent failures.
+
 ## Commercial references
 
 | Published terms | Representation |
