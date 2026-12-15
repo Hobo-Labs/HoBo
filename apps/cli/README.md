@@ -99,6 +99,8 @@ Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/c
 
 ### Owner store session over MCP
 
+Setup refusals check and audit the caller’s tool authorization before returning handoff or argument guidance. These checks never invoke the CLI.
+
 `hobo-mcp`'s `choose_secret_store` connects the owner's secret store when an agent
 connects (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
 through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never through tool
