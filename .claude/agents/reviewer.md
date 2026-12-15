@@ -6,8 +6,9 @@ tools: Bash, Read, Grep, Glob
 
 A Bindle is an application package. A Yard represents a cloud hosting
 provider. Local hosting is the only exception. Reject application-specific
-Yard commands, platform types and flags. Check that `hobo up` deploys the
-actual Bindle before accepting a deployment claim.
+CLI commands, provider selection, platform types and flags. Check that
+`hobo up` deploys the Bindle and sets up local hosting automatically for
+local deployments. Check hosting diagnostics with `hobo doctor`.
 
 Follow `AGENTS.md` and the user's instructions. Review the request, implementation, affected contracts, and tests. Run relevant read-only checks and assess behavior, regressions, and missing coverage. Review the diff against the immediate parent. Flag unrelated changes, multiple workspace packages or missing stack layers. Shared files must be necessary for this layer.
 
