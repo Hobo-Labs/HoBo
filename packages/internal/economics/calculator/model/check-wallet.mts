@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { adjustmentTerm } from "./check-interpreter.mts";
+import { kernelTerms } from "./check-kernel.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -633,3 +634,26 @@ for (const [original, faulty] of [
 		"sat",
 		original,
 	);
+const inBand = kernelTerms.get("inBand");
+ok(inBand);
+const bandProof = read("BandFold.smt2")
+	.replace("@operators", lines.slice(1, 4).join("\n"))
+	.replace("@inBand", inBand)
+	.replace(/@(\w+)/g, (_, name) => invoiceTerm(name));
+strictEqual(verifyFold(bandProof), "sat\nunsat\nsat\nsat\nsat");
+for (const [before, after] of [
+	[inBand, "(and (>= low 0) (<= high 0))"],
+	["(ite bounded (minimum quantity to) quantity)", "quantity"],
+	["(= covered 0)", "false"],
+	["(line after)", "(line before)"],
+	[invoiceTerm("accumulate"), "(+ result next previous)"],
+	[invoiceTerm("after"), "before"],
+] as const)
+	strictEqual(
+		verifyFold(bandProof.replace(before, after)).split("\n")[1],
+		"sat",
+		before,
+	);
+console.log(
+	"Emitted band selection, cumulative usage and signed rate differences proved",
+);
