@@ -8,17 +8,17 @@ description: "A Bindle packages your application’s services, resources, connec
 
 A **Bindle** is the application package HoBo deploys. It declares the app’s services, resources, connections, permissions and deployment policies. A web interface, API and database can all belong to the same Bindle.
 
-Use `hobo up` to deploy the Bindle. A [Station](/HoBo/primitives/stations/) identifies eligible hosting providers, called [Yards](/HoBo/primitives/yards/). The application stays a Bindle even when the provider runs it on your own computer.
+Use `hobo up` to deploy the Bindle. A [Station](/HoBo/primitives/stations/) registers eligible [Yards](/HoBo/primitives/yards/). Each Yard represents a cloud hosting provider, with one exception for local hosting. The application stays a Bindle even when you run it on your own computer.
 
 ## Declaring a Bindle
 
 Export your Bindle as the default export of `src/bindle.ts`. HoBo uses a committed `hobo.bindle.json` manifest when present. The `bindle(name, build)` function supplies a resource builder. The object you return names the resources in the manifest.
 
 ```ts
-import { bindle } from "hobo/bindles";
+import { bindle } from "@hobo/bindles";
 
-import { app as api } from "./api";
-import { app as web } from "./webapp";
+import { app as api } from "./api.js";
+import { app as web } from "./webapp.js";
 
 export default bindle("my-app", (b) => {
  const db = b.data().allow("read", "write");
@@ -27,9 +27,7 @@ export default bindle("my-app", (b) => {
  const uploads = b.bucket();
  const apiKey = b.secret().allow("access");
 
- const apiSvc = b
-.api(() => api.fetch)
-.dependsOn(db, jobs, cache, apiKey);
+ const apiSvc = b.api(() => api.fetch).dependsOn(db, jobs, cache, apiKey);
 
  const webSvc = b.web(() => web.fetch).dependsOn(apiSvc);
 
@@ -75,7 +73,7 @@ Every resource supports three chainable refinements:
 Every App Kit is annotated with platform option `session-replay` by default — **api, web, service, ui, websocket, job, wasm-component**, not only `web`. Local `hobo dev` wraps HTTP App Kits: HTML gets a privacy-first bootstrap; `/__hobo/replay/*` serves ingest/list — **no app tracker code required**.
 
 ```ts
-import { sessionReplay } from "hobo/bindles";
+import { sessionReplay } from "@hobo/bindles";
 
 // opt out one Kit
 b.api(() => handler).with(sessionReplay({ enabled: false }));
@@ -88,8 +86,8 @@ Details: [Session Replay](/HoBo/reference/session-replay/) · [App Kits](/HoBo/p
 Packing an existing app — the brownfield path above — is only half the story. A component can also be **declared**: a `@component` class whose `@operation` methods carry the groundings HoBo generates code from — an **intent** (what it's for, in prose), a **contract declaring the shape** (typed input and output, plus invariants and forbidden outputs — the boundary generated code may never cross; the shape is never optional), and an optional **rubric** (named scorers with promotion thresholds, enforced as policy at the gate — omit it and the gate defaults to exact-match over your contract's examples). An operation with a `stub()` body is **code to be generated**; a hand-written body is a baseline the optimizer improves.
 
 ```ts
-import { bindle } from "hobo/bindles";
-import { component, operation, param, stub } from "hobo/runtime";
+import { bindle } from "@hobo/bindles";
+import { component, operation, param, stub } from "@hobo/runtime-core";
 import { z } from "zod";
 import { Cart, Order, Photo, RankInput, submitOrder } from "./domain";
 
@@ -157,7 +155,7 @@ Brownfield and greenfield converge on the same artifact: one manifest, one `hobo
 ## Rules the bindle enforces
 
 - **Names come from the returned object keys.** `{ db, api }` yields stable IDs like `data:db` and `api:api`. Duplicate stable IDs are a hard error.
-- **The manifest is pure data.** Serializing a bindle yields exactly `{ name, resources, edges }` — handlers are reachable for tooling via `definition.entrypoint(name)` but never leak into the graph.
+- **The manifest is pure data.** Serializing a Bindle includes its name, resources, edges, requirements and any declared connectors. Tooling accesses handlers separately through `definition.entrypoint(name)`.
 - **Everything is frozen.** A built bindle is deeply immutable. The manifest you planned against is the manifest that ships.
 - **Provider-agnostic by construction.** Nothing in the builder surface names a cloud. Provider choices live in [Camps](/HoBo/primitives/camps/); provider *hints* live in `.with(...)` annotations, which any other provider is free to ignore.
 
@@ -167,6 +165,6 @@ When the Bindle declares a queue, the service that needs it and the permissions 
 
 ## Where Bindles run
 
-- [Camps](/HoBo/primitives/camps/) define where a Bindle runs.
-- [Yards](/HoBo/primitives/yards/) represent providers that can host those Camps.
+- [Camps](/HoBo/primitives/camps/) describe the environments a Bindle needs.
+- [Yards](/HoBo/primitives/yards/) provide hosting for those Camps.
 - [Junctions](/HoBo/primitives/junctions/) connect Yards that share policy or connectivity.

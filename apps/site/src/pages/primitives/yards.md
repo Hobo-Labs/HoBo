@@ -6,7 +6,7 @@ description: "Import the Yards that can host your application and route across t
 
 # Yards
 
-A **Yard** represents a hosting provider. A [Station](/HoBo/primitives/stations/) names the Yards eligible to host an application. Each provider module maps the application’s [Bindle](/HoBo/primitives/bindles/) to Alchemy resources and supplies the SDK layer that deploys them.
+A **Yard** represents a cloud hosting provider. Local hosting is the only exception. A [Station](/HoBo/primitives/stations/) registers the Yards eligible to host an application. Each provider module maps the application’s [Bindle](/HoBo/primitives/bindles/) to Alchemy resources and supplies the SDK layer that deploys them.
 
 For a local deployment, the local Yard hosts the Bindle on your own computer. Adding another application to that computer means declaring another Bindle. Both can use the same Yard.
 
