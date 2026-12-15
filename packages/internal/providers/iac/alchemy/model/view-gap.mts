@@ -23,6 +23,10 @@ const emit = translator(
 		["envelope.seq", "incoming"],
 	]),
 );
+export const sequenceGuard = emit(predicate)
+	.replaceAll(/\bincoming\b/g, "seq")
+	.replaceAll(/\bsaved\b/g, "checkpoint");
+export const sourceUpdate = "seq";
 const run = (guard: string, version: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
 		input: read("ViewGap.smt2")
@@ -58,6 +62,7 @@ for (const [folder, name, count] of [
 		ok(result && ts.isReturnStatement(result));
 		const version = properties(result.expression).get("sourceVersion");
 		ok(version);
+		strictEqual(emit(version), "incoming");
 		strictEqual(
 			run(emit(predicate), emit(version)),
 			"unsat\nsat\nsat\nsat\nsat",
