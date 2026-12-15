@@ -19,6 +19,8 @@
 (declare-const matchesEvidence Bool)
 (declare-const result Int)
 (declare-const committed Bool)
+(declare-const laterOutcome Int)
+(define-fun reportedOutcome () Int @reported)
 ; guards
 (define-fun reserve () Bool (not (or reject stale writerBlock veto)))
 (define-fun held () Bool (not reserve))
@@ -38,6 +40,9 @@
  (= reserve authorized)
  (= dispatch (and authorized accepted fresh))
  (= settled (and authorized accepted committed (or (not fresh) confirmed)))
+ (=> (and settled dispatch)
+  (and (= reportedOutcome result) (= applied (= reportedOutcome 1))
+       (= (not applied) (= reportedOutcome 2))))
  (= applied (and dispatch committed confirmed (= result 1)))
  (=> (and dispatch (not confirmed)) (and (not settled) (not applied)))
  (=> held (not (or dispatch settled)))
