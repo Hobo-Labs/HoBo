@@ -131,6 +131,7 @@ const registered = new Set([
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
+	"UnitLookup",
 	"Parser",
 	"JsonTree",
 	"JsonForest",

@@ -31,25 +31,24 @@ function convert(item: MeterUsage, target: string) {
 	const source = item.unit;
 	if ([source, target].some((u) => u.includes("->"))) return;
 	if (source === target) return decimal(item.quantity);
-	const ratios = new Map([
-		["GB/byte", 10 ** 9],
-		["GiB/byte", 2 ** 30],
-		["MB/byte", 10 ** 6],
-		["MiB/byte", 2 ** 20],
-		["minute/second", 60],
-		["hour/second", 3600],
-		["hour/minute", 60],
-		["MTok/token", 10 ** 6],
-		["kTok/token", 1000],
-	]);
-	if (source.includes("/") || target.includes("/")) return;
-	const key = `${source}/${target}`;
-	const factor = ratios.get(key);
-	if (factor) return `(* ${decimal(item.quantity)} ${decimal(factor)})`;
-	if (key === "GB/GiB" || key === "GiB/GB")
-		return `(/ (* ${decimal(item.quantity)} ${decimal(source === "GB" ? 10 ** 9 : 2 ** 30)}) ${decimal(target === "GB" ? 10 ** 9 : 2 ** 30)})`;
-	if (key === "token/MTok" || key === "token/kTok")
-		return `(/ ${decimal(item.quantity)} ${target === "MTok" ? 1000000 : 1000})`;
+	const ratios = [
+		["GB", "byte", 1000000000, 1],
+		["GiB", "byte", 1073741824, 1],
+		["MB", "byte", 1000000, 1],
+		["MiB", "byte", 1048576, 1],
+		["minute", "second", 60, 1],
+		["hour", "second", 3600, 1],
+		["hour", "minute", 60, 1],
+		["MTok", "token", 1000000, 1],
+		["kTok", "token", 1000, 1],
+		["GB", "GiB", 1000000000, 1073741824],
+		["GiB", "GB", 1073741824, 1000000000],
+		["token", "MTok", 1, 1000000],
+		["token", "kTok", 1, 1000],
+	] as const;
+	for (const [from, to, numerator, denominator] of ratios)
+		if (source === from && target === to)
+			return `(/ (* ${decimal(item.quantity)} ${decimal(numerator)}) ${decimal(denominator)})`;
 	return;
 }
 
