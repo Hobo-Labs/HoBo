@@ -41,17 +41,25 @@ function validate(request: CommercialRequest) {
 	if (request.objective === "unit" && !request.outcome)
 		throw new RangeError("unit objective requires an outcome measure");
 	for (const plan of request.plans) {
-		const rules = plan.decisions.flatMap((group) => group.rules);
-		distinct(rules.map((rule) => rule.id));
+		const seen = new Set<string>();
+		for (const group of plan.decisions) {
+			for (const rule of group.rules) {
+				if (seen.has(rule.id))
+					throw new RangeError("duplicate commercial identifier");
+				seen.add(rule.id);
+			}
+		}
 		distinct((plan.tariffs ?? []).map((t) => t.dimension));
-		for (const rule of rules) {
-			active(rule, 0);
-			if (
-				(rule.cycleSeconds === undefined) !==
-					(rule.activeSeconds === undefined) ||
-				(rule.activeSeconds ?? 0) > (rule.cycleSeconds ?? 0)
-			)
-				throw new RangeError("invalid repeating window");
+		for (const group of plan.decisions) {
+			for (const rule of group.rules) {
+				active(rule, 0);
+				if (
+					(rule.cycleSeconds === undefined) !==
+						(rule.activeSeconds === undefined) ||
+					(rule.activeSeconds ?? 0) > (rule.cycleSeconds ?? 0)
+				)
+					throw new RangeError("invalid repeating window");
+			}
 		}
 	}
 }

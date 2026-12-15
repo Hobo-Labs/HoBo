@@ -49,24 +49,33 @@ export function certifyAdmission(r: CommercialRequest, reason?: string) {
 		String(r.objective === "unit" && r.outcome === undefined),
 	);
 	for (const plan of r.plans) {
-		const rules = plan.decisions.flatMap((group) => group.rules);
-		unique(rules.map((rule) => rule.id));
+		const seen = new Set<string>();
+		const repeated = plan.decisions.some((group) =>
+			group.rules.some((rule) => {
+				if (seen.has(rule.id)) return true;
+				seen.add(rule.id);
+				return false;
+			}),
+		);
+		reject("duplicate commercial identifier", String(repeated));
 		unique((plan.tariffs ?? []).map((rate) => rate.dimension));
-		for (const rule of rules) {
-			reject(
-				"empty pricing window",
-				`(<= ${rule.expires ?? 4294967296} ${rule.starts ?? 0})`,
-			);
-			reject(
-				"invalid repeating window",
-				any([
-					String(
-						(rule.cycleSeconds === undefined) !==
-							(rule.activeSeconds === undefined),
-					),
-					`(> ${rule.activeSeconds ?? 0} ${rule.cycleSeconds ?? 0})`,
-				]),
-			);
+		for (const group of plan.decisions) {
+			for (const rule of group.rules) {
+				reject(
+					"empty pricing window",
+					`(<= ${rule.expires ?? 4294967296} ${rule.starts ?? 0})`,
+				);
+				reject(
+					"invalid repeating window",
+					any([
+						String(
+							(rule.cycleSeconds === undefined) !==
+								(rule.activeSeconds === undefined),
+						),
+						`(> ${rule.activeSeconds ?? 0} ${rule.cycleSeconds ?? 0})`,
+					]),
+				);
+			}
 		}
 	}
 	for (const scenario of r.scenarios) {
