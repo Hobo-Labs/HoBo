@@ -132,3 +132,59 @@ issue a lease or perform a promotion. Keep the fleet assignment CAS.
 
 The network package owns the CUE and Protobuf boundary and manual Z3 proof.
 The network Pact checks offer identity and the two zone-loss contingencies.
+
+## Evidence and approval for stateless routing
+
+A `MoveSnapshot` describes the Station’s cost estimates in one currency,
+exclusive credit and quote expiry instants, observed health, capabilities,
+workload snapshot and owner policy. Use integer micros and epoch milliseconds
+within the JavaScript safe integer range. A verified offer identifies the
+actual endpoint by its SHA-256 digest. Do not put endpoint URLs, credentials
+or raw provider responses into the approval journal.
+
+An `ApprovedMove` binds one routing revision and previous target to the
+selected target, timestamp, undo action and signed authorization. Protobuf
+defines these records. CUE narrows values and checks sample ledger records
+under `data-models/fixtures/approved_move`, including a malformed digest.
+The valid fixture checks record structure only. Authorization requires
+separate verification of the signature and current decision.
+
+### Using a stable URL
+
+Call `openApprovedGateway(path, options)` with the Station's public URL,
+initial target, endpoint digest and activation time. All instances must
+share the same protected local SQLite file, immutable initial route,
+trusted owner public key, clock and allowlisted endpoint registry. The
+registry must only resolve authorized targets. Protect both the initial
+configuration and journal from deletion or rollback. Use HTTPS endpoints
+without user info, queries or fragments. Plain HTTP is limited to loopback.
+The Station keeps its public URL and forwards each request to `resolve()`.
+Calls fail closed on an endpoint digest mismatch.
+
+Supply current, locally available, authoritative health, quote and policy
+observations via `observe`. Include only credits usable against that quote.
+A stale, unverified or stateful incumbent cannot switch. Use the migration
+coordinator for stateful workloads. A hold applies to every change, including
+recovery. `review()` shows rejected choices, capability losses and monthly
+estimates after credit expiry checks. Equal costs retain a compliant
+incumbent. No estimate is recorded as realized savings.
+
+After human review, sign `moveAuthorization(review.transition, expiresAtMs)`
+with the owner's Ed25519 key outside the gateway. Pass the lowercase hex
+signature, same expiry and decision digest to `apply`. The gateway reacquires
+evidence and the latest revision in one immediate SQLite transaction.
+A successful change appends one signed event. `history()` revalidates the
+recorded authorization. To restore the previous verified target, repeat
+the authorization flow with `review("undo")` and `apply(approval, "undo")`.
+No automatic assignment writes, migrations, DNS changes or provider calls
+occur. Call `close()` when shutting down.
+
+`test/approved-move.test.ts` covers the consumer contract with two SQLite
+connections and one loopback HTTP gateway across a switch and undo.
+It checks 512 combinations of health, price and safety conditions.
+A prior approval fails for every changed case.
+`node model/check-approved-move.mts` checks credit expiry, caps, hold,
+minimum savings and authorization with Z3 and eight unsafe mutations.
+The model assumes authentic observations, signature verification and
+serialized writes. It does not prove external health checks or network
+availability.
