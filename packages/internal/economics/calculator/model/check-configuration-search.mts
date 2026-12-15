@@ -88,3 +88,18 @@ for (let left = 1; left <= 3; left++)
 		}
 	}
 console.log(cases, "bounded search refinements verified");
+const tree =
+	emitted.slice(0, emitted.indexOf("(check-sat)")) +
+	readFileSync(new URL("TreeRank.smt2", import.meta.url), "utf8");
+check(tree, "sat\nunsat\nsat\nsat\nsat\nsat\nunsat");
+check(
+	tree.replace("(+ offset left subtree)", "(+ offset left subtree 1)"),
+	"sat\nsat\nsat\nsat\nsat\nsat\nunsat",
+);
+check(
+	tree.replace("(<= cumulative probe)", "(< cumulative probe)"),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat",
+);
+console.log(
+	"Irregular configuration tree partition, adjacent leaf ranks and exhaustion checked",
+);
