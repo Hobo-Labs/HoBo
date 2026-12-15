@@ -159,7 +159,7 @@ export function problem() {
 		requireTerm(implies(guard, `(commercialPrecision ${id})`));
 		return id;
 	}
-	const names = new Map<string, string>();
+	const names = new Map<string, { id: string; low: number; high: number }>();
 	const answers: string[] = [];
 	const labels: string[] = [];
 	let serial = 0;
@@ -179,9 +179,13 @@ export function problem() {
 	}
 	function choice(key: string, low: number, high: number) {
 		const prior = names.get(key);
-		if (prior) return prior;
+		if (prior) {
+			strictEqual(prior.low, low, "changed decision minimum");
+			strictEqual(prior.high, high, "changed decision maximum");
+			return prior.id;
+		}
 		const id = fresh("Int");
-		names.set(key, id);
+		names.set(key, { id, low, high });
 		requireTerm(
 			`(and (<= ${low < 0 ? `(- ${-low})` : low} ${id}) (<= ${id} ${high}))`,
 		);
