@@ -28,7 +28,7 @@ const state=pending.pop();if(!state)break;
 for(const r of resources){
 if($skip)continue;
 if($abort)throw new RangeError("incomplete path discovery");
-const hops=[r.id];hops.unshift(...state.hops);
+const [first,...rest]=state.hops;const hops=$empty?[r.id]:[first,...rest,r.id];
 if($finish)paths.push({id:JSON.stringify(hops),hops});
 else pending.push({node:r.to,visited:new Set([...state.visited,r.to]),hops,});
 }
@@ -94,3 +94,18 @@ for (const definition of definitions) {
 console.log(
 	"Path extension, witness partition, strict work descent and exact price conversion proved",
 );
+const empty = expr("empty");
+ok(empty === "first === undefined" || empty === "first !== undefined");
+const append = read("HopAppend.smt2").replace(
+	"@empty",
+	empty === "first === undefined" ? "(= n 0)" : "(distinct n 0)",
+);
+strictEqual(check(append), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= n 0)", "(distinct n 0)"],
+	["(rest (- probe 1))", "(rest probe)"],
+	["(select prior 0)", "edge"],
+	["(+ 2 restSize)", "(+ 1 restSize)"],
+	["(<= probe restSize)", "(< probe restSize)"],
+] as const)
+	strictEqual(check(append.replace(from, to)).split("\n")[1], "sat", from);
