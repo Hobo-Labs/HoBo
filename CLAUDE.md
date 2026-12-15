@@ -7,9 +7,11 @@ outside the repository in HoBo Linear or another authorized external tool.
 
 A Bindle is an application package. A Yard represents a cloud hosting
 provider. Local hosting is the only exception. Use `hobo up` to deploy a
-Bindle. Keep application names, configuration and service graphs in the
-application. Never add an application to `hobo yard`, provider selection,
-platform types or global flags. See the Bindles and Yards section of `AGENTS.md`.
+Bindle. For local deployments, `hobo up` sets up hosting automatically.
+Use `hobo doctor` to diagnose hosting issues. Keep application names,
+configuration and service graphs in the Bindle. Keep CLI commands,
+provider selection, platform types and global flags application-independent.
+See the Bindles and Yards section of `AGENTS.md`.
 
 **Repo:** HoBo — a cloud-agnostic, AI-native hosting platform with a production workspace — public libraries under `packages/{sdk,platform-sdk,core,engine}`, private workspaces under `packages/internal/`, deployables under `apps/`, internal tooling under `tools/` (140+ package manifests, ~400k lines of non-test TypeScript; S0–S3 stage-gate lanes green). Honest-scope caveats (in-memory Pulumi stand-in default, synthetic componentize bytes, not on npm) live in the README status summary and [`docs/reference/live-provider-matrix.md`](docs/reference/live-provider-matrix.md). Reference docs (glossary, SDK contracts, package namespaces) are in [`docs/reference/`](docs/reference/glossary.md). Production packages live under `packages/`; agent tooling remains under `.agents/`/`.claude/`/`scripts/`.
 
