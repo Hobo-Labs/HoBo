@@ -8,6 +8,20 @@ import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";
 
+export type Check = {
+	term: bigint;
+	reported: boolean;
+	rule:
+		| {
+				kind: "eligibility" | "latency" | "recovery";
+				event: string;
+				demand: string;
+				path: string;
+		  }
+		| { kind: "capacity"; event: string; resource: string }
+		| { kind: "budget"; scenario: number }
+		| { kind: "availability" };
+};
 function unique(ids: string[]) {
 	if (new Set(ids).size !== ids.length)
 		throw new RangeError("duplicate routing identifier");
@@ -74,10 +88,10 @@ export function compile(input: Network) {
 		get = parseResourceIndex(n);
 	const p = new Program(),
 		lit = (x: number | boolean | string) => p.literal(x);
-	const checks = new Tape<{ rule: string; term: bigint }>();
+	const checks = new Tape<Check>();
 	let valid = lit(1);
-	const requireRule = (rule: string, term: bigint) => {
-		checks.push({ rule, term });
+	const requireRule = (rule: Check["rule"], term: bigint) => {
+		checks.push({ rule, term, reported: false });
 		valid = p.times(valid, term);
 	};
 	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
@@ -137,7 +151,7 @@ export function compile(input: Network) {
 							hops.every((r) => live(r, event)),
 						));
 				requireRule(
-					`${event.id}/${d.id}/${path.id}: eligibility`,
+					{ kind: "eligibility", event: event.id, demand: d.id, path: path.id },
 					p.within(selected, lit(eligible)),
 				);
 				for (const group of [hops, voters])
@@ -153,7 +167,7 @@ export function compile(input: Network) {
 					p.sum(hops.map((r) => lit(r.recoveryMs))),
 				);
 				requireRule(
-					`${event.id}/${path.id}: recovery`,
+					{ kind: "recovery", event: event.id, demand: d.id, path: path.id },
 					p.within(p.times(selected, recovery), lit(n.rtoMs)),
 				);
 				return {
@@ -169,7 +183,7 @@ export function compile(input: Network) {
 		const charges = n.resources.map((r) => {
 			const units = load.get(r.id) ?? lit(0);
 			requireRule(
-				`${event.id}/${r.id}: capacity`,
+				{ kind: "capacity", event: event.id, resource: r.id },
 				p.within(
 					p.times(units, lit(10000)),
 					p.times(lit(r.capacity), lit(event.capacityBps ?? 10000)),
@@ -194,7 +208,7 @@ export function compile(input: Network) {
 					lit(event.latencyBps ?? 10000),
 				]);
 				requireRule(
-					`${event.id}/${a.path}: latency`,
+					{ kind: "latency", event: event.id, demand: a.demand, path: a.path },
 					p.within(latency, p.times(lit(a.deadline), lit(10000))),
 				);
 				delay = p.peak(delay, latency);
@@ -214,10 +228,16 @@ export function compile(input: Network) {
 		),
 	);
 	const costs = scenarios.map((s) => p.plus(s.cash, fixed));
-	for (const cost of costs)
-		requireRule("scenario budget", p.within(cost, lit(n.budgetMicros)));
+	for (const [scenario, cost] of costs.entries())
+		requireRule(
+			{ kind: "budget", scenario },
+			p.within(cost, lit(n.budgetMicros)),
+		);
 	const risk = p.sum(scenarios.map((s) => p.times(s.weight, p.not(s.served))));
-	requireRule("availability", p.within(risk, lit(10000 - n.availabilityBps)));
+	requireRule(
+		{ kind: "availability" },
+		p.within(risk, lit(10000 - n.availabilityBps)),
+	);
 	const latency = scenarios.reduce((v, s) => p.peak(v, s.delay), lit(0));
 	const cost = p.sum(
 		scenarios.map((s) => p.times(s.weight, p.plus(s.cash, fixed))),

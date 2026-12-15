@@ -8,7 +8,7 @@ import "./induct.mts";
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-import { compile } from "../dist/compile.js";
+import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
 	type Network,
@@ -255,13 +255,13 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const first = new Map<string, bigint>();
+		const first = new Map<Check["rule"], bigint>();
 		const width = model.checks.length;
 		function* entries() {
 			let index = 0n;
 			for (const c of model.checks) yield [index++, c] as const;
 		}
-		const failures = new Map<string, string[]>();
+		const failures = new Map<Check["rule"], string[]>();
 		for (const [i, c] of entries()) {
 			const group = failures.get(c.rule) ?? [];
 			group.push(
@@ -334,6 +334,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			strictEqual(plan.scenarios.length, events.length);
 			const values = point(plan);
 			const summary = summarize(n, plan);
+			deepStrictEqual(summary.reserved, plan.reserved);
 			strictEqual(summary.availabilityBps, 10000 - plan.unavailableBps);
 			for (const [rank, latency] of [
 				[9500, summary.p95Ms],

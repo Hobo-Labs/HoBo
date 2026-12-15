@@ -29,6 +29,19 @@ bind(
  const {page,d}=this.locate(index);
  return page.values[d];
  }
+receipt(){
+ if(this.length<=4294967295n)return Array.from(this);
+ return {blocks:[this.range(0n,this.length)]};
+}
+range(start,end){
+ if(end-start===1n){
+ const value=this.get(start);
+ if(value===undefined)throw new RangeError("missing receipt entry");
+ return {value};
+ }
+ const mid=(start+end)/2n;
+ return {left:this.range(start,mid),right:this.range(mid,end)};
+}
  *[Symbol.iterator](){
  for(let i=0n;i<this.length;i++){
  const value=this.get(i);
@@ -70,3 +83,17 @@ for (const [from, to] of [
 console.log(
 	"Radix paths terminate, distinguish arbitrary bigint registers and preserve earlier slots",
 );
+
+const receipt = read("RuleReceipt.smt2");
+deepStrictEqual(check(receipt), "sat\nunsat\nsat");
+for (const [from, to] of [
+	[
+		"(+ previousChecks 1 resources (* 3 pathTotal))",
+		"(+ previousChecks 2 resources (* 3 pathTotal))",
+	],
+	["(div (+ start end) 2)", "start"],
+	["(+ left (- i mid))", "(- i mid)"],
+	["(<= emitted maxList)", "true"],
+	["(* 3 4294967295 4294967295)", "(* 5 4294967295 4294967295)"],
+] as const)
+	deepStrictEqual(check(receipt.replace(from, to)).split("\n")[1], "sat", from);

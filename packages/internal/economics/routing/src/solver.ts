@@ -3,9 +3,11 @@ import {
 	searchConfigurations,
 } from "@hobo/economics-calculator";
 import type { Network } from "./_generated/cue/data_models/types.js";
-import { compile } from "./compile.js";
+import { type Check, compile } from "./compile.js";
 import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
+
+import { Tape } from "./tape.js";
 
 type Model = ReturnType<typeof compile>;
 export function project(
@@ -55,7 +57,7 @@ export function route(network: Network) {
 	const m = compile(network);
 	if (m.stale.length) return { status: "unknown", stale: m.stale } as const;
 	const frontier: Candidate[] = [];
-	const rejected = new Set<string>();
+	const rejected = new Tape<Check["rule"]>();
 	let visits = 0n;
 	let size = 1n;
 	for (const width of m.p.widths)
@@ -74,7 +76,10 @@ export function route(network: Network) {
 		const read = evaluate(m.p.code, choices);
 		if (!read(m.valid)) {
 			for (const check of m.checks)
-				if (!read(check.term)) rejected.add(check.rule);
+				if (!read(check.term) && !check.reported) {
+					check.reported = true;
+					rejected.push(check.rule);
+				}
 			return undefined;
 		}
 		const candidate: Candidate = {
@@ -108,7 +113,7 @@ export function route(network: Network) {
 	if (!best)
 		return {
 			status: verdict === 2n ? "infeasible" : "unknown",
-			rejected: [...rejected],
+			rejected: rejected.receipt(),
 		} as const;
 	return {
 		status: verdict === 3n ? "optimal" : "feasible",
