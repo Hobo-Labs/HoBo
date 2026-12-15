@@ -7,7 +7,7 @@ import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import { unboundedExpiry } from "./scenario.mts";
-import { any, choose, recordMatches, sum } from "./terms.mts";
+import { all, any, choose, recordMatches, sum } from "./terms.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -970,4 +970,53 @@ for (const [from, to] of [
 	);
 console.log(
 	"Commercial balance references and receipts agree for every account across active, skipped, exhausted and expired lots",
+);
+const replayRulePattern = parse(`function active(rule:CommercialRule){
+return (windowAt(rule,at)&&(rule.cycleSeconds===undefined||$phaseTest));
+}
+function eligible(rule:CommercialRule,guard:string){
+return matches(rule.conditions,rule.limit?all(guard,\`(< \${counts.get(rule.id)??"0"} \${rule.limit})\`):guard,);
+}`);
+const ruleExpressions = new Map<string, ts.Node>();
+for (const fn of replayRulePattern.statements) {
+	ok(ts.isFunctionDeclaration(fn));
+	const found = scenarioBody.body.statements.find(
+		(s) => ts.isFunctionDeclaration(s) && s.name?.text === fn.name?.text,
+	);
+	ok(found);
+	bind(fn, found, ruleExpressions);
+}
+const phaseTest = ruleExpressions.get("$phaseTest");
+ok(phaseTest);
+const remainder = "(mod (- stamp start) cycle)";
+const phaseGuard = emit(phaseTest);
+ok(phaseGuard.includes(remainder) && emit(cycle).includes(remainder));
+const limitField = read("../data-models/calculator.cue").match(
+	/^\s*limit\?:\s*(.*)$/m,
+);
+strictEqual(limitField?.[1], "uint32 & >0");
+const windowPrefix = eligibility.split("(push)\n(assert (not (and")[0];
+ok(windowPrefix);
+ok(windowPrefix.includes("(define-fun eligible"));
+const windowReplay =
+	windowPrefix +
+	read("EligibilityReplay.smt2")
+		.replace("@phase", phaseGuard.replace(remainder, "phase"))
+		.replace("@under", all("guard", "(< used limit)"));
+strictEqual(check(windowReplay), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< phase duration)", "(<= phase duration)"],
+	["(and true guard (< used limit))", "guard"],
+	["(and true guard (< used limit))", "(< used limit)"],
+	["(< stamp end)", "(<= stamp end)"],
+	["(>= stamp first)", "(> stamp first)"],
+	["(=> linked (distinct fold error))", "(distinct fold error)"],
+] as const)
+	strictEqual(
+		check(windowReplay.replaceAll(from, to)).split("\n")[2],
+		"sat",
+		from,
+	);
+console.log(
+	"Compiled rule windows, cycle endpoints and count ceilings select the same guarded predicates as replay",
 );
