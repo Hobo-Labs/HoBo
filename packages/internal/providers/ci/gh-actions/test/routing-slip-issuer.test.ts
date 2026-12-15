@@ -1,10 +1,15 @@
+import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { GithubTransport } from "../src/github.js";
+import {
+	createGithubAppTransport,
+	type GithubTransport,
+} from "../src/github.js";
+import { withGithubReadCache } from "../src/github-read-cache.js";
 import { readBoxRoutingPolicy } from "../src/isolated-worker/box-routing-policy.js";
 import {
 	createRoutingSlipBudget,
@@ -16,6 +21,7 @@ import {
 	type RoutingSlipDecisionInput,
 	writeRoutingSlipCommit,
 } from "../src/isolated-worker/routing-slip-issuer.js";
+import { createRelayTrace, traceGithubTransport } from "../src/relay-trace.js";
 import {
 	judgeRoutingSlip,
 	ROUTING_SLIP_LIFETIME_MS,
@@ -223,6 +229,18 @@ describe("the stall watch", () => {
 });
 
 describe("writing the slip", () => {
+	it("returns a timeout result without sending a cancelled write", async () => {
+		const api = gitApi();
+		await expect(
+			writeRoutingSlipCommit(api.transport, {
+				installationId: 7,
+				repository: REPOSITORY,
+				message: "{}",
+				signal: AbortSignal.abort(),
+			}),
+		).resolves.toMatchObject({ ok: false, status: 598, step: "tree" });
+		expect(api.calls).toEqual([]);
+	});
 	it("makes the tree once, a parentless commit, then creates or moves the ref", async () => {
 		const api = gitApi();
 		const first = await writeRoutingSlipCommit(api.transport, {
@@ -275,69 +293,109 @@ describe("writing the slip", () => {
 });
 
 describe("the issuer (ADR-0181, decisions 1-2)", () => {
-	it("models publication and expiry through leader changes, throttling and restart", async () => {
-		for (const restart of [false, true]) {
-			for (const delay of [60_000, ROUTING_SLIP_LIFETIME_MS]) {
-				for (const limited of [false, true]) {
-					let leader = true;
-					let throttle = false;
-					let busy = false;
-					const api = gitApi({
-						refExists: true,
-						status: () => (throttle ? 429 : 200),
-					});
-					const boot = () =>
-						issuer(api, {
-							leader: async () => leader,
-							decide: async () => decide({ full: busy ? both : none }),
-						});
-					let relay = boot();
-					let published = NOW;
-					let message = "";
-					const step = async (writes: boolean) => {
-						const publications = () =>
-							api.calls.filter((call) => call.method === "PATCH").length;
-						const before = publications();
-						await relay.tick();
-						expect(publications() - before).toBe(Number(writes));
-						if (writes) {
-							published = api.clock.now;
-							message = messageOf(api.commits().at(-1));
-						}
-						const read = judgeRoutingSlip(message, {
-							repository: REPOSITORY,
-							labels: LABELS,
-							nowMs: api.clock.now,
-						});
-						expect(read.ok).toBe(
-							api.clock.now - published < ROUTING_SLIP_LIFETIME_MS,
-						);
-						if (read.ok) {
-							expect(read.slip.classes.fork.runner).toBe(POLICY.labels.fleet);
-							expect(read.slip.classes.pr.reason).toBe(
-								published === NOW ? "fleet-open" : "fleet-busy",
-							);
-						}
-					};
-					await step(true);
-					busy = true;
-					throttle = limited;
-					api.clock.now += 10_000;
-					await step(!limited);
-					throttle = false;
-					leader = false;
-					if (restart) relay = boot();
-					api.clock.now += delay;
-					await step(false);
-					leader = true;
-					await step(restart || delay >= ROUTING_SLIP_LIFETIME_MS);
-					api.clock.now += ROUTING_SLIP_LIFETIME_MS;
-					await step(true);
+	const histories = [false, true].flatMap((restart) =>
+		[60_000, ROUTING_SLIP_LIFETIME_MS].flatMap((delay) =>
+			[false, true].map((limited) => ({ restart, delay, limited })),
+		),
+	);
+	it.each(histories)(
+		"models publication and expiry with restart=$restart delay=$delay limited=$limited",
+		async ({ restart, delay, limited }) => {
+			let leader = true;
+			let throttle = false;
+			let busy = false;
+			const api = gitApi({
+				refExists: true,
+				status: () => (throttle ? 429 : 200),
+			});
+			const boot = () =>
+				issuer(api, {
+					leader: async () => leader,
+					decide: async () => decide({ full: busy ? both : none }),
+				});
+			let relay = boot();
+			let published = NOW;
+			let message = "";
+			const step = async (writes: boolean) => {
+				const publications = () =>
+					api.calls.filter((call) => call.method === "PATCH").length;
+				const before = publications();
+				await relay.tick();
+				expect(publications() - before).toBe(Number(writes));
+				if (writes) {
+					published = api.clock.now;
+					message = messageOf(api.commits().at(-1));
 				}
-			}
+				const read = judgeRoutingSlip(message, {
+					repository: REPOSITORY,
+					labels: LABELS,
+					nowMs: api.clock.now,
+				});
+				expect(read.ok).toBe(
+					api.clock.now - published < ROUTING_SLIP_LIFETIME_MS,
+				);
+				if (read.ok) {
+					expect(read.slip.classes.fork.runner).toBe(POLICY.labels.fleet);
+					expect(read.slip.classes.pr.reason).toBe(
+						published === NOW ? "fleet-open" : "fleet-busy",
+					);
+				}
+			};
+			await step(true);
+			busy = true;
+			throttle = limited;
+			api.clock.now += 10_000;
+			await step(!limited);
+			throttle = false;
+			leader = false;
+			if (restart) relay = boot();
+			api.clock.now += delay;
+			await step(false);
+			leader = true;
+			await step(restart || delay >= ROUTING_SLIP_LIFETIME_MS);
+			api.clock.now += ROUTING_SLIP_LIFETIME_MS;
+			await step(true);
+		},
+	);
+
+	it("cancels a pending ref update during token acquisition without cancelling the shared token", async () => {
+		const { privateKey } = generateKeyPairSync("rsa", {
+			modulusLength: 2048,
+			privateKeyEncoding: { type: "pkcs1", format: "pem" },
+			publicKeyEncoding: { type: "spki", format: "pem" },
+		});
+		const token = Promise.withResolvers<Response>();
+		const methods: string[] = [];
+		const transport = createGithubAppTransport({
+			appId: "7",
+			privateKey,
+			fetch: async (_url, init) => {
+				methods.push(init?.method ?? "GET");
+				return token.promise;
+			},
+		});
+		const trace = createRelayTrace({ sink: async () => {}, resource: {} });
+		const github = traceGithubTransport(withGithubReadCache(transport), trace);
+		try {
+			const pass = new AbortController();
+			const move = github.request(
+				7,
+				"/repos/Hobo-Labs/HoBo/git/refs/hobo/routing-slip",
+				"PATCH",
+				"{}",
+				undefined,
+				pass.signal,
+			);
+			const shared = transport.installationToken(7);
+			pass.abort();
+			token.resolve(Response.json({ token: "fixture" }));
+			await expect(move).rejects.toMatchObject({ name: "AbortError" });
+			await expect(shared).resolves.toBe("fixture");
+			expect(methods).toEqual(["POST"]);
+		} finally {
+			await trace.close();
 		}
 	});
-
 	it("an expired pass cannot publish over its successor after a delayed response", async () => {
 		vi.useFakeTimers();
 		try {
@@ -345,13 +403,29 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 				const api = gitApi();
 				const resume = Promise.withResolvers<void>();
 				let paused = false;
+				let pendingSignal: AbortSignal | undefined;
 				const slips = issuer(api, {
+					decide: async () => {
+						if (!paused)
+							await new Promise((resolve) =>
+								setTimeout(resolve, ROUTING_SLIP_PASS_DEADLINE_MS - 1000),
+							);
+						return decide();
+					},
 					github: {
 						async request(...args) {
 							const response = await api.transport.request(...args);
 							if (!paused && args[1].endsWith(pauseAt)) {
 								paused = true;
-								await resume.promise;
+								pendingSignal = args[5];
+								if (args[2] === "PATCH") await resume.promise;
+								else {
+									const read = response.json.bind(response);
+									response.json = async () => {
+										await resume.promise;
+										return read();
+									};
+								}
 							}
 							return response;
 						},
@@ -360,6 +434,7 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 				const first = slips.tick();
 				await vi.advanceTimersByTimeAsync(ROUTING_SLIP_PASS_DEADLINE_MS);
 				await first;
+				expect(pendingSignal?.aborted).toBe(true);
 				expect(slips.state().lastOutcome).toBe("timeout:write");
 				api.clock.now += ROUTING_SLIP_PASS_DEADLINE_MS;
 				await slips.tick();

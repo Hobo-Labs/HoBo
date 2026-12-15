@@ -850,6 +850,16 @@ by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
+### Local Yard operations
+
+A Yard implements the resources in an application's Bindle. Use `hobo yard init`
+to configure the local Yard, `hobo yard ensure` to prepare host tools, and
+`hobo yard status` or `hobo yard doctor` to inspect it. Running `hobo yard`
+alone shows its status.
+
+Run `hobo up` from the application project to deploy its Bindle to a Camp.
+Use `hobo down` from the same project to stop the deployment.
+
 ### Runtime hosts
 
 Host runtimes are separate packages under `packages/internal/runtime/*`. The composition
