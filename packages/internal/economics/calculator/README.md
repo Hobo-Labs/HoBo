@@ -492,11 +492,11 @@ laws supply action replay and tail mass conservation. These proofs assume
 the common decision clock and positive normalized probabilities accepted
 by the commercial validator.
 
-For nonempty JavaScript arrays the product of a basis-point rank and
-length is below the exact integer limit. The quotient is below 2^32,
-so correctly rounded binary64 division has error below one millionth and
-represents exact integer results exactly. The rank query allows that
-error and checks the selected index against the exact nearest-rank bounds.
+The percentile meter computes the one-based nearest rank by integer
+division after adding 9999 to the basis-point product. The checker reads
+both bigint constants from the emitted expression and proves the exact
+lower and upper bounds. The quotient fits a JavaScript array length, so
+conversion to a number and subtraction of one are exact.
 
 ### Unit and settlement checks
 

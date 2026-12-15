@@ -475,16 +475,21 @@ function emit(n: ts.Node): string {
 		return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 	}
 	ok(ts.isCallExpression(n), key);
-	if (n.expression.getText() === "Math.ceil") {
-		const ratio = n.arguments[0];
-		ok(
-			ratio &&
-				n.arguments.length === 1 &&
-				ts.isBinaryExpression(ratio) &&
-				ratio.operatorToken.getText() === "/" &&
-				ratio.right.getText() === "10000",
-		);
-		return `(div (+ ${emit(ratio.left)} 9999) 10000)`;
+	if (n.expression.getText() === "Number") {
+		const quotient = n.arguments[0];
+		ok(quotient && n.arguments.length === 1);
+		const template = parse(
+			"Number((BigInt(p ?? 0) * BigInt(values.length) + $offset) / $divisor);",
+		).statements[0];
+		ok(template && ts.isExpressionStatement(template));
+		const constants = new Map<string, ts.Node>();
+		bind(template.expression, n, constants);
+		function natural(key: string) {
+			const raw = constants.get(key)?.getText();
+			ok(raw && /^[0-9]+n$/.test(raw));
+			return raw.slice(0, -1);
+		}
+		return `(div (+ (* rank size) ${natural("$offset")}) ${natural("$divisor")})`;
 	}
 	ok(n.arguments.length === 2);
 	const op = operators.get(n.expression.getText());
@@ -571,6 +576,12 @@ const check = (body: string) =>
 const tail = "\nunsat\nsat".repeat(specs.size);
 strictEqual(check(script), `sat\nunsat${tail}`);
 strictEqual(check(script.replace("9999", "10000")), `sat\nsat${tail}`);
+strictEqual(
+	check(script.replace("9999) 10000)", "9999) 10001)")),
+	`sat\nsat${tail}`,
+);
+const emptyRank = `(declare-const rank Int)(define-fun size () Int 0)(assert (distinct ${emit(index)} (- 1)))(check-sat)`;
+strictEqual(check(emptyRank), "unsat");
 console.log("Commercial selection, risk and measurement obligations passed");
 const ratio = parse(read("../dist/kernel.js")).statements.find(
 	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "ratioLess",
