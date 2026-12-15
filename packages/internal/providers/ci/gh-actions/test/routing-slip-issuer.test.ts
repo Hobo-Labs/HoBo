@@ -9,6 +9,7 @@ import {
 	createGithubAppTransport,
 	type GithubTransport,
 } from "../src/github.js";
+import { withGithubReadCache } from "../src/github-read-cache.js";
 import { readBoxRoutingPolicy } from "../src/isolated-worker/box-routing-policy.js";
 import {
 	createRoutingSlipBudget,
@@ -20,6 +21,7 @@ import {
 	type RoutingSlipDecisionInput,
 	writeRoutingSlipCommit,
 } from "../src/isolated-worker/routing-slip-issuer.js";
+import { createRelayTrace, traceGithubTransport } from "../src/relay-trace.js";
 import {
 	judgeRoutingSlip,
 	ROUTING_SLIP_LIFETIME_MS,
@@ -352,7 +354,7 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 		});
 		const token = Promise.withResolvers<Response>();
 		const methods: string[] = [];
-		const github = createGithubAppTransport({
+		const transport = createGithubAppTransport({
 			appId: "7",
 			privateKey,
 			fetch: async (_url, init) => {
@@ -360,21 +362,27 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 				return token.promise;
 			},
 		});
-		const pass = new AbortController();
-		const move = github.request(
-			7,
-			"/repos/Hobo-Labs/HoBo/git/refs/hobo/routing-slip",
-			"PATCH",
-			"{}",
-			undefined,
-			pass.signal,
-		);
-		const shared = github.installationToken(7);
-		pass.abort();
-		token.resolve(Response.json({ token: "fixture" }));
-		await expect(move).rejects.toMatchObject({ name: "AbortError" });
-		await expect(shared).resolves.toBe("fixture");
-		expect(methods).toEqual(["POST"]);
+		const trace = createRelayTrace({ sink: async () => {}, resource: {} });
+		const github = traceGithubTransport(withGithubReadCache(transport), trace);
+		try {
+			const pass = new AbortController();
+			const move = github.request(
+				7,
+				"/repos/Hobo-Labs/HoBo/git/refs/hobo/routing-slip",
+				"PATCH",
+				"{}",
+				undefined,
+				pass.signal,
+			);
+			const shared = transport.installationToken(7);
+			pass.abort();
+			token.resolve(Response.json({ token: "fixture" }));
+			await expect(move).rejects.toMatchObject({ name: "AbortError" });
+			await expect(shared).resolves.toBe("fixture");
+			expect(methods).toEqual(["POST"]);
+		} finally {
+			await trace.close();
+		}
 	});
 	it("an expired pass cannot publish over its successor after a delayed response", async () => {
 		vi.useFakeTimers();
