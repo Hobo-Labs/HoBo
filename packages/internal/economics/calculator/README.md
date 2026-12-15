@@ -197,6 +197,8 @@ counts evaluated leaves, not wall time. Exhaustion returns `incomplete` without
 a winner. Optimality covers only supplied alternatives and scenarios. The solver
 does not estimate the distribution or certify that an external catalog is complete.
 
+CommercialWinner.smt2 combines the compiled replacement guard, visit limit and branch advancement with tree rank and all six commercial objectives. The prefix winner comes from a feasible visit and precedes every tied rival. The final leaf takes priority over budget exhaustion. A partial traversal cannot publish a winner. Remaining leaf counts constrain the tree independently of the branch guard.
+
 Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
 package. The proof runner checks the Z3 obligations, mutations and compiled
 refinements. The commercial pacts exercise the CUE and protobuf boundary.
@@ -756,5 +758,3 @@ DecimalText.smt2 checks sign, scale and each digit position across formatting an
 ChoiceSnapshot.smt2 checks required and optional group eligibility before any chosen rule changes the ledger. The symbolic interpreter now reads each initial predicate at group entry and guards subsequent reads with the selected repetition. This fixes a false rejection when choosing one offer would activate a later predicate with an unavailable variable.
 
 Reference.smt2 verifies first delimiter splitting across arbitrary prefixes and the validity guard for missing keys and invalid literals. The symbolic interpreter uses the generated amount checker before constructing a decimal term. A skipped posting therefore tolerates an unreadable literal, while a selected posting requires a valid amount.
-
-CommercialWinner.smt2 combines the compiled replacement guard, visit limit and branch advancement with tree rank and all six commercial objectives. The prefix winner comes from a feasible visit and precedes every tied rival. The final leaf takes priority over budget exhaustion. A partial traversal cannot publish a winner. Remaining leaf counts constrain the tree independently of the branch guard.
