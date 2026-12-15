@@ -36,6 +36,7 @@ export {
 	createReleaseMonitor,
 	type ReleaseMonitorOptions,
 } from "./observations.js";
+export { createReleaseObserver } from "./observer.js";
 export {
 	encodeMetrics,
 	encodeTraces,

@@ -4,11 +4,12 @@ import type { AlertSeverity } from "./alerts.js";
 import {
 	createReleaseMonitor,
 	type ReleaseMonitorOptions,
+	releaseResource,
 } from "./observations.js";
 
 type Context = Pick<CdContext, "tenant" | "now" | "signal">;
 type Transition = "missing" | "breach" | "recovered" | "escalated";
-type State = "healthy" | "unhealthy" | "unknown";
+type State = "healthy" | "unhealthy" | "unknown" | "pending";
 type Row = Readonly<{
 	seq: number;
 	observedAtMs: number;
@@ -24,7 +25,13 @@ function classify(result: Reading, limit: number, minimum: boolean): State {
 	);
 	if (failures.slice(-2).every(Boolean) && failures.filter(Boolean).length >= 3)
 		return "unhealthy";
-	if (failures.some(Boolean)) return "unknown";
+	if (failures.some(Boolean)) return "pending";
+	if (
+		result.pairs.some(({ baseline }) =>
+			minimum ? baseline < limit : baseline > limit,
+		)
+	)
+		return "unknown";
 	return "healthy";
 }
 
@@ -49,6 +56,33 @@ export function createReleaseWatch(
 	if (!camp || !Number.isFinite(limit) || limit < 0)
 		throw new RangeError("Deployment and finite service threshold required");
 	const monitor = createReleaseMonitor(options);
+	const baseline = releaseResource(options, "baseline");
+	const candidate = releaseResource(options, "candidate");
+	if (!baseline || !candidate || !subject || !cwd)
+		throw new RangeError("Missing watch authority");
+	const binding = createHash("sha256")
+		.update(
+			JSON.stringify([
+				subject,
+				cwd,
+				tenant,
+				project,
+				service,
+				environment,
+				camp,
+				options.deployment?.stationId,
+				options.deployment?.yardId,
+				options.deployment?.provider,
+				options.deployment?.region,
+				options.deployment?.baseline.promotionId,
+				options.deployment?.candidate.promotionId,
+				options.deployment?.baseline.revision,
+				options.deployment?.baseline.digest,
+				options.deployment?.candidate.revision,
+				options.deployment?.candidate.digest,
+			]),
+		)
+		.digest("hex");
 	const minimum =
 		metric === "health" ||
 		metric === "routing" ||
@@ -94,7 +128,7 @@ export function createReleaseWatch(
 		rows.push(row);
 		if (rows.length > 60) rows.shift();
 		const transition =
-			result.status !== "observed"
+			state === "unknown"
 				? "missing"
 				: state === "unhealthy"
 					? "breach"
@@ -148,5 +182,12 @@ export function createReleaseWatch(
 			more: matches.length > request.limit,
 		};
 	}
-	return { ...monitor, evaluate, health };
+	return Object.freeze({
+		...monitor,
+		evaluate,
+		health,
+		binding,
+		layer,
+		metric,
+	});
 }
