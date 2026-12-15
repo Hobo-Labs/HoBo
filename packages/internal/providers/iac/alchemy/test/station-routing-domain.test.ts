@@ -551,7 +551,12 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		);
 	});
 
-	it("fails closed to ReconciliationRequired when incumbent restoration fails or is unconfirmed during rollback", async () => {
+	it.each([
+		"ttl-not-lowered",
+		"weight-mismatch",
+		"restored-ttl-mismatch",
+		"dns-restore-timeout",
+	])("requires reconciliation on %s", async (failure) => {
 		const routeId = TrafficRouteId.make("route-failed-restore");
 		const route = TrafficRoute.ref(routeId);
 		const policy = {
@@ -561,89 +566,138 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 			maxSwapsPerWindow: decodePositiveSwapLimit(4),
 		};
 		const canaryFailure = NonEmptyReason.make("canary-5xx-burst");
-		const restoreFailure = NonEmptyReason.make("dns-restore-timeout");
+		const restoreFailure = NonEmptyReason.make(failure);
 		const shiftReason = NonEmptyReason.make("budget-shift");
 
-		await Effect.runPromise(
-			story(
-				Story.when(
-					new RegisterTrafficIncumbent({
-						aggregateId: route.id,
-						incumbent: INCUMBENT_TARGET,
-						ttlSeconds: TTL_300,
-						policy,
-					}),
-				),
-				Story.then(
-					route,
-					new TrafficIncumbentRegistered({
-						incumbent: INCUMBENT_TARGET,
-						ttlSeconds: TTL_300,
-						policy,
-					}),
-				),
-				Story.when(
-					new ProposeBudgetMigration({
-						aggregateId: route.id,
-						to: CHALLENGER_TARGET,
-						reason: shiftReason,
-						nowMs: decodeEpochMs(1_000),
-						preconditionsMet: true,
-					}),
-				),
-				Story.then(
-					route,
-					new BudgetMigrationProposed({
-						from: INCUMBENT_TARGET,
-						to: CHALLENGER_TARGET,
-						reason: shiftReason,
-						proposedAtMs: decodeEpochMs(1_000),
-						swapsInWindow: decodeNonNegativeCount(0),
-						previousTtlSeconds: TTL_300,
-					}),
-				),
-				Story.call(TrafficRoutingBackend.lowerTtl, {
-					routeId,
-					ttlSeconds: TTL_30,
+		const lower = [
+			Story.when(
+				new RegisterTrafficIncumbent({
+					aggregateId: route.id,
+					incumbent: INCUMBENT_TARGET,
+					ttlSeconds: TTL_300,
+					policy,
+				}),
+			),
+			Story.then(
+				route,
+				new TrafficIncumbentRegistered({
+					incumbent: INCUMBENT_TARGET,
+					ttlSeconds: TTL_300,
+					policy,
+				}),
+			),
+			Story.when(
+				new ProposeBudgetMigration({
+					aggregateId: route.id,
+					to: CHALLENGER_TARGET,
+					reason: shiftReason,
+					nowMs: decodeEpochMs(1_000),
+					preconditionsMet: true,
+				}),
+			),
+			Story.then(
+				route,
+				new BudgetMigrationProposed({
+					from: INCUMBENT_TARGET,
+					to: CHALLENGER_TARGET,
+					reason: shiftReason,
+					proposedAtMs: decodeEpochMs(1_000),
+					swapsInWindow: decodeNonNegativeCount(0),
 					previousTtlSeconds: TTL_300,
 				}),
-				Story.succeed(TrafficRoutingBackend.lowerTtl, {
-					appliedTtlSeconds: TTL_30,
-					waitedSeconds: 300,
-				}),
-				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
-				Story.call(TrafficRoutingBackend.applyWeight, {
-					routeId,
+			),
+			Story.call(TrafficRoutingBackend.lowerTtl, {
+				routeId,
+				ttlSeconds: TTL_30,
+				previousTtlSeconds: TTL_300,
+			}),
+		];
+		const apply = [
+			Story.succeed(TrafficRoutingBackend.lowerTtl, {
+				appliedTtlSeconds: TTL_30,
+				waitedSeconds: 300,
+			}),
+			Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
+			Story.call(TrafficRoutingBackend.applyWeight, {
+				routeId,
+				to: CHALLENGER_TARGET,
+				weightPercent: WEIGHT_10,
+			}),
+		];
+		const restore = [
+			Story.succeed(TrafficRoutingBackend.applyWeight, {
+				appliedWeightPercent: WEIGHT_10,
+			}),
+			Story.then(
+				route,
+				new CutoverRampAdvanced({
+					targetWeightPercent: WEIGHT_10,
 					to: CHALLENGER_TARGET,
-					weightPercent: WEIGHT_10,
 				}),
-				Story.succeed(TrafficRoutingBackend.applyWeight, {
-					appliedWeightPercent: WEIGHT_10,
-				}),
-				Story.then(
-					route,
-					new CutoverRampAdvanced({
-						targetWeightPercent: WEIGHT_10,
-						to: CHALLENGER_TARGET,
-					}),
-				),
-				Story.call(TrafficRoutingBackend.observeHealth, {
-					routeId,
-					to: CHALLENGER_TARGET,
-					weightPercent: WEIGHT_10,
-				}),
-				Story.succeed(TrafficRoutingBackend.observeHealth, {
-					healthy: false,
-					summary: canaryFailure,
-				}),
-				Story.call(TrafficRoutingBackend.restoreIncumbent, {
-					routeId,
-					reason: canaryFailure,
-				}),
-				Story.fail(
-					TrafficRoutingBackend.restoreIncumbent,
-					new RoutingMutationAmbiguous({ reason: restoreFailure }),
-				),
+			),
+			Story.call(TrafficRoutingBackend.observeHealth, {
+				routeId,
+				to: CHALLENGER_TARGET,
+				weightPercent: WEIGHT_10,
+			}),
+			Story.succeed(TrafficRoutingBackend.observeHealth, {
+				healthy: false,
+				summary: canaryFailure,
+			}),
+			Story.call(TrafficRoutingBackend.restoreIncumbent, {
+				routeId,
+				reason: canaryFailure,
+			}),
+		];
+		function evidence() {
+			switch (failure) {
+				case "ttl-not-lowered":
+					return [
+						...lower,
+						Story.succeed(TrafficRoutingBackend.lowerTtl, {
+							appliedTtlSeconds: TTL_300,
+							waitedSeconds: 300,
+						}),
+					];
+				case "weight-mismatch":
+					return [
+						...lower,
+						...apply,
+						Story.succeed(TrafficRoutingBackend.applyWeight, {
+							appliedWeightPercent: WEIGHT_50,
+						}),
+					];
+				case "restored-ttl-mismatch":
+					return [
+						...lower,
+						...apply,
+						...restore,
+						Story.succeed(TrafficRoutingBackend.restoreIncumbent, {
+							restored: true,
+						}),
+						Story.call(TrafficRoutingBackend.restoreTtl, {
+							routeId,
+							ttlSeconds: TTL_300,
+						}),
+						Story.succeed(TrafficRoutingBackend.restoreTtl, {
+							appliedTtlSeconds: TTL_30,
+						}),
+					];
+				default:
+					return [
+						...lower,
+						...apply,
+						...restore,
+						Story.fail(
+							TrafficRoutingBackend.restoreIncumbent,
+							new RoutingMutationAmbiguous({ reason: restoreFailure }),
+						),
+					];
+			}
+		}
+		await Effect.runPromise(
+			story(
+				...evidence(),
 				Story.then(
 					route,
 					new CutoverReconciliationRequired({ reason: restoreFailure }),

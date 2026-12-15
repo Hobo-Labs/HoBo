@@ -163,6 +163,14 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 				return;
 			}
 
+			if (lowered.success.appliedTtlSeconds >= previousTtlSeconds) {
+				yield* Activity.make({
+					name: "flag-ttl-level-reconciliation",
+					execute: flagReconciliation(NonEmptyReason.make("ttl-not-lowered")),
+				});
+				return;
+			}
+
 			yield* Activity.make({
 				name: "record-ttl-lowered",
 				error: Schema.Union([CutoverNotInProgress, CutoverPreconditionRefused]),
@@ -213,6 +221,14 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					yield* Activity.make({
 						name: `flag-weight-reconciliation-${weightPercent}`,
 						execute: flagReconciliation(applied.failure.reason),
+					});
+					return;
+				}
+
+				if (applied.success.appliedWeightPercent !== weightPercent) {
+					yield* Activity.make({
+						name: `flag-weight-mismatch-${weightPercent}`,
+						execute: flagReconciliation(NonEmptyReason.make("weight-mismatch")),
 					});
 					return;
 				}
@@ -294,6 +310,16 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						yield* Activity.make({
 							name: `flag-ttl-restore-reconciliation-${weightPercent}`,
 							execute: flagReconciliation(ttlRestored.failure.reason),
+						});
+						return;
+					}
+
+					if (ttlRestored.success.appliedTtlSeconds !== previousTtlSeconds) {
+						yield* Activity.make({
+							name: `flag-ttl-mismatch-${weightPercent}`,
+							execute: flagReconciliation(
+								NonEmptyReason.make("restored-ttl-mismatch"),
+							),
 						});
 						return;
 					}
