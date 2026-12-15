@@ -28,6 +28,7 @@ for (const rule of [
 	"challengerOrigin",
 	"loweredBeforeRamp",
 	"increasingTraffic",
+	"proposalClock",
 	"completedRamp",
 	"rollback",
 	"migrationBinding",

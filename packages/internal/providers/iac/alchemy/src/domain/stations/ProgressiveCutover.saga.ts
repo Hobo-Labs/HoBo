@@ -356,7 +356,10 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					}
 					yield* Activity.make({
 						name: `record-rollback-${weightPercent}`,
-						error: CutoverNotInProgress,
+						error: Schema.Union([
+							CutoverNotInProgress,
+							CutoverPreconditionRefused,
+						]),
 						execute: routes
 							.send(
 								new RollbackTrafficCutover({

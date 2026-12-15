@@ -130,6 +130,7 @@ BudgetMigrationProposed: (state, event) => {
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
 				registeredTtlSeconds: event.previousTtlSeconds,
+                proposedAtMs: event.proposedAtMs,
 				swapsInWindow: windowed.swapsInWindow,
 				flipWindowStartMs: windowed.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
@@ -145,7 +146,10 @@ CompleteTrafficCutover: (state, cmd) => {
 					reason: "ramp-incomplete",
 				});
 			}
-			const nextWindow = swapsAfterCompletion(
+			if (cmd.completedAtMs < state.proposedAtMs) {
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+ const nextWindow = swapsAfterCompletion(
 				{
 					swapsInWindow: state.swapsInWindow,
 					flipWindowStartMs: state.flipWindowStartMs,

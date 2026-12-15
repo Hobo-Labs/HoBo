@@ -198,7 +198,7 @@ export class RollbackTrafficCutover extends Domain.Command(
 			rolledBackAtMs: EpochMs,
 		},
 		events: [CutoverRolledBack],
-		rejects: [CutoverNotInProgress],
+		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
 	{
 		description: "Roll back progressive cutover to the incumbent backend.",
@@ -248,6 +248,7 @@ export const TtlLoweringRouteState = Schema.TaggedStruct("TtlLowering", {
 	policy: StabilityPolicy,
 	ttlSeconds: TtlSeconds,
 	registeredTtlSeconds: TtlSeconds,
+	proposedAtMs: EpochMs,
 	swapsInWindow: NonNegativeCount,
 	flipWindowStartMs: Schema.NullOr(EpochMs),
 	lastCompletedAtMs: Schema.NullOr(EpochMs),
@@ -260,6 +261,7 @@ export const RampingRouteState = Schema.TaggedStruct("Ramping", {
 	policy: StabilityPolicy,
 	ttlSeconds: TtlSeconds,
 	registeredTtlSeconds: TtlSeconds,
+	proposedAtMs: EpochMs,
 	swapsInWindow: NonNegativeCount,
 	flipWindowStartMs: Schema.NullOr(EpochMs),
 	lastCompletedAtMs: Schema.NullOr(EpochMs),
@@ -413,14 +415,22 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				after._tag === "Ramping" &&
 				after.targetWeightPercent > before.targetWeightPercent &&
 				after.targetWeightPercent === command.targetWeightPercent),
+		proposalClock: ({ before, after, command }) =>
+			(after._tag !== "TtlLowering" && after._tag !== "Ramping") ||
+			(command._tag === "ProposeBudgetMigration"
+				? after.proposedAtMs === command.nowMs
+				: (before._tag === "TtlLowering" || before._tag === "Ramping") &&
+					after.proposedAtMs === before.proposedAtMs),
 		completedRamp: ({ before, after, command }) =>
 			command._tag !== "CompleteTrafficCutover" ||
 			(before._tag === "Ramping" &&
 				before.targetWeightPercent === 100 &&
+				command.completedAtMs >= before.proposedAtMs &&
 				after._tag === "Steady"),
 		rollback: ({ before, after, command }) =>
 			command._tag !== "RollbackTrafficCutover" ||
 			((before._tag === "Ramping" || before._tag === "TtlLowering") &&
+				command.rolledBackAtMs >= before.proposedAtMs &&
 				after._tag === "RolledBack" &&
 				after.ttlSeconds === before.registeredTtlSeconds),
 		migrationBinding: ({ before, command, after }) =>
@@ -622,6 +632,11 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 					reason: "ramp-incomplete",
 				});
 			}
+			if (cmd.completedAtMs < state.proposedAtMs) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
+			}
 			const nextWindow = swapsAfterCompletion(
 				{
 					swapsInWindow: state.swapsInWindow,
@@ -641,6 +656,11 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		RollbackTrafficCutover: (state, cmd) => {
 			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
 				return new CutoverNotInProgress({ phase: state._tag });
+			}
+			if (cmd.rolledBackAtMs < state.proposedAtMs) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
 			}
 			return [
 				new CutoverRolledBack({
@@ -713,6 +733,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
 				registeredTtlSeconds: event.previousTtlSeconds,
+				proposedAtMs: event.proposedAtMs,
 				swapsInWindow: windowed.swapsInWindow,
 				flipWindowStartMs: windowed.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
@@ -731,6 +752,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				policy: state.policy,
 				ttlSeconds: event.ttlSeconds,
 				registeredTtlSeconds: state.registeredTtlSeconds,
+				proposedAtMs: state.proposedAtMs,
 				swapsInWindow: state.swapsInWindow,
 				flipWindowStartMs: state.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
@@ -748,6 +770,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
 				registeredTtlSeconds: state.registeredTtlSeconds,
+				proposedAtMs: state.proposedAtMs,
 				swapsInWindow: state.swapsInWindow,
 				flipWindowStartMs: state.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
