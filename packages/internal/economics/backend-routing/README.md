@@ -188,3 +188,15 @@ minimum savings and authorization with Z3 and eight unsafe mutations.
 The model assumes authentic observations, signature verification and
 serialized writes. It does not prove external health checks or network
 availability.
+
+A switch or undo at revision 4294967295 now fails during review before it can request a signature for an event outside the journal schema. Decisions without a transition still work. After building, run node model/check-approved-move.mts to verify the emitted capacity guard, last legal revision and three rejected mutations. All 74 package tests passed with the workspace SQLite setup.
+
+The approval check translates the emitted freshness, hold, credit and exclusion predicates to integer arithmetic. It checks equality at credit expiry and at the budget ceiling, rejects future and stale observations and proves the exact range of signed time and price differences. Each translated addition and subtraction must stay within the JavaScript safe integer range. Nine guard mutations must expose counterexamples. A cancellation control retains the final integer result but overflows an intermediate sum.
+
+The selection check follows the compiled gateway into the budget selector. It bounds each intermediate addition and subtraction and checks net cost and remaining credit ordering, threshold equality, refusal precedence and recovery identity. A normal switch must beat a compliant incumbent by at least one micro. Undo can cost more when the previous endpoint still qualifies.
+
+The approval checker verifies the emitted transaction and clock recheck against the authorization predicate. It covers equal timestamps, an advancing clock and a rolled-back write. History decoding checks the gateway, workload, revision, deadline and signature. Clock values, provider observations, digest collision resistance, signature verification and atomic durable storage are external assumptions.
+
+Approval verification checks the actual signature payload against the generated event fields. The journal proof uses arbitrary prior entries to check append, unchanged history on refusal, replay protection and restoration of the preceding target. The change time and constant undo action are journal metadata outside the signature. History integrity therefore requires protected storage.
+
+The journal proof tracks target IDs and endpoint digests together. An undo restores both from the preceding entry. The authorization check lifts the emitted revision and binds the decision digest to both the proposal and the transition. Replay uses the same signature verifier on the decoded payload. This relies on the Protobuf library preserving the checked scalar fields through binary and JSON conversion, deterministic JSON and Ed25519 verification, and SQLite returning the inserted key and bytes unchanged. The SMT proof does not verify those libraries.

@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
 	CampManagement,
+	type CampTopology,
 	type CdContext,
 	type CredentialResolver,
 	type FreightId,
@@ -23,8 +24,10 @@ import {
 	machineTarget,
 } from "./cd-machine.js";
 import { distributionTarget, publishNative } from "./cd-native.js";
+import { publishToYard, yardTarget } from "./cd-yard-release.js";
+import type { YardRoute } from "./cd-yard-routes.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
-import { parseJsonValue } from "./json.js";
+import { isJsonString, parseJsonValue } from "./json.js";
 
 export const APPLICATION_PROVIDER = "hobo-application";
 const destinations = z
@@ -34,13 +37,20 @@ const destinations = z
 			camp: z.string().min(1),
 			bindle: z.string().min(1),
 			allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)).min(1),
-			delivery: z.union([machineTarget, hostedTarget, distributionTarget]),
+			delivery: z.union([
+				machineTarget,
+				hostedTarget,
+				distributionTarget,
+				yardTarget,
+			]),
 		}),
 	)
 	.min(1);
 type Destination = z.infer<typeof destinations>[number];
 type Host = Readonly<{
 	file: string;
+	station: string;
+	routes: ReadonlyMap<string, YardRoute> | undefined;
 	scope: ComposedContinuousDelivery["scope"];
 	credentials: CredentialResolver;
 	http: HttpTransport;
@@ -53,13 +63,16 @@ async function deliver(
 	host: Host,
 	ctx: CdContext,
 	input: RealizeInput,
-	environment: string,
+	camp: CampTopology,
 ) {
+	const route = host.routes?.get(input.campId);
+	if (Boolean(route) !== (target.delivery.type === "yard"))
+		throw new Error("Unbound application route.");
 	if (target.delivery.type === "machine")
 		return installMachine(target.delivery, release);
 	const binding = {
 		camp: input.campId,
-		environment,
+		environment: camp.envType,
 		http: host.http,
 		credentials: host.credentials,
 		mutationJournal: createDurableHostingMutationJournal({
@@ -70,6 +83,19 @@ async function deliver(
 			nowMs: ctx.now,
 		}),
 	};
+	if (target.delivery.type === "yard") {
+		if (!route) throw new Error("Missing configured Yard.");
+		return publishToYard(target.delivery, release, {
+			route,
+			camp,
+			input,
+			tenant: ctx.tenant,
+			station: host.station,
+			http: host.http,
+			credentials: host.credentials,
+			journal: binding.mutationJournal,
+		});
+	}
 	if (
 		target.delivery.type === "testflight" ||
 		target.delivery.type === "google-play" ||
@@ -88,7 +114,10 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 		action: "observe" | "converge",
 	) {
 		const { campId, desired, signal } = input;
-		const response = (status: ReconcileStatus) =>
+		const response = (
+			status: ReconcileStatus,
+			physicalId = desired.freightId,
+		) =>
 			create(ReconcileObservationRecordSchema, {
 				campId,
 				setId: desired.setId,
@@ -102,7 +131,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 								{
 									kind: "application",
 									resource: "application",
-									physicalId: desired.freightId,
+									physicalId,
 									healthy: true,
 								},
 							]
@@ -131,7 +160,7 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				input.resolved.campId !== campId
 			)
 				return blocked();
-			if (camp.provider !== APPLICATION_PROVIDER) {
+			if (camp.provider !== APPLICATION_PROVIDER && !host.routes?.has(campId)) {
 				if (
 					!fallback ||
 					input.resolved.plan.resources.some(
@@ -182,16 +211,10 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				write:
 					action === "converge" && camp.management === CampManagement.MANAGED,
 			};
-			const ready = await deliver(
-				target,
-				release,
-				host,
-				ctx,
-				input,
-				camp.envType,
-			);
+			const ready = await deliver(target, release, host, ctx, input, camp);
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
+				isJsonString(ready) ? ready : desired.freightId,
 			);
 		} catch {
 			return blocked();

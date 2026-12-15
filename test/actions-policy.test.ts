@@ -134,7 +134,7 @@ test("Fabric prepares Chromium only for selected browser tests", async () => {
 	);
 });
 
-test("Fabric retries only a failed validation that ran no steps", async () => {
+test("Fabric retries interrupted validation without accepting failed checks", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -174,7 +174,7 @@ test("Fabric retries only a failed validation that ran no steps", async () => {
 	assert.equal(
 		gate,
 		[
-			"${{ needs.validate-retry.result == 'success' ||",
+			"${{ needs.validate-retry.result == 'success' || needs.validate-direct.result == 'success' ||",
 			"(needs.validate.result == 'success' &&",
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
@@ -358,7 +358,7 @@ function withBlock(lines: readonly string[]): RegExp {
 	);
 }
 
-test("every CI and release job runs on the runner its own pinned relay chose", async () => {
+test("CI and release jobs use their relay except independent Fabric recovery and reporting", async () => {
 	for (const file of [
 		"hobo-ci.yml",
 		"lane-bucket.yml",
@@ -393,6 +393,25 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 		assert.ok(blocks.size > 0, file);
 		for (const [id, block] of blocks) {
 			const at = `${file}:${id}`;
+			if (
+				file === "hobo-ci.yml" &&
+				[
+					"validation-probe",
+					"direct-probe",
+					"required-checks",
+					"validate-retry",
+				].includes(id)
+			) {
+				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);
+				continue;
+			}
+			if (at === "hobo-ci.yml:validate-direct") {
+				assert.match(
+					block,
+					/^ {4}runs-on: \$\{\{ needs\.validation-probe\.outputs\.runner \}\}$/mu,
+				);
+				continue;
+			}
 			if (id.startsWith("relay-")) {
 				assert.ok(blocks.has(id.slice("relay-".length)), `${at} routes no job`);
 				assert.match(
@@ -417,7 +436,15 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at === "hobo-ci.yml:relay-validate-parts" ||
 					at === "pricing-ci.yml:relay-pricing-gate"
 				) {
-					assert.match(block, withBlock(["os: linux", "cpus: 4"]), at);
+					assert.match(
+						block,
+						withBlock(
+							at.startsWith("hobo-ci")
+								? ["os: linux", "cpus: 4", "github: ubuntu-latest"]
+								: ["os: linux", "cpus: 4"],
+						),
+						at,
+					);
 				} else if (
 					[
 						"lane-bucket.yml",
@@ -429,19 +456,16 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					].includes(file)
 				) {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
-				} else if (at === "hobo-ci.yml:relay-validation-probe") {
-					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else if (file === "hobo-ci.yml") {
-					if (/^ {4}with:/m.test(block))
-						assert.match(
-							block,
-							withBlock(
-								LINUX_RELAY_INPUTS.map(
-									([provider, label]) => `${provider}: ${label}`,
-								),
-							),
-							at,
-						);
+					assert.match(
+						block,
+						withBlock(
+							id === "relay-lint-cache-seed"
+								? ["github: ubuntu-latest"]
+								: ["os: linux", "github: ubuntu-latest"],
+						),
+						at,
+					);
 				} else if (file === "provider-ledger.yml") {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else {

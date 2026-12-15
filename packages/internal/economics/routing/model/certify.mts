@@ -1,7 +1,5 @@
-import "./induct.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-
 import { compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -12,7 +10,8 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { interpret } from "../dist/program.js";
-import { semantics } from "./instructions.mts";
+import { verifyRegisters } from "./induct.mts";
+import { semantics, verifyInstructions } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
 const and = (terms: string[]) => `(and true ${terms.join(" ")})`;
@@ -21,6 +20,8 @@ const when = (condition: string, value: string | number) =>
 	`(ite ${condition} ${value} 0)`;
 
 export function verify(input: Network, report = route(input)) {
+	verifyInstructions();
+	verifyRegisters();
 	const n = parseNetwork(input);
 	const model = compile(n);
 	const stale = n.resources
