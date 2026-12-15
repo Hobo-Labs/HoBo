@@ -19,6 +19,7 @@ import {
 	deploymentPlanned,
 	deploymentRolledBack,
 	resourceDestroyed,
+	resourceDestroying,
 	resourceProvisioned,
 	resourceProvisioning,
 } from "../events.js";
@@ -118,7 +119,9 @@ async function history(
 	const removed = new Set<string>();
 	let published = false;
 	let aborted = false;
-	let removing = false;
+	const cleanup: ResourcePlan[] = [];
+	let pendingRemoval: string | null = null;
+	let journaledRemoval = false;
 	const order = review.plan.dependencyOrder;
 	for (const [index, event] of events.entries()) {
 		const data = event.data;
@@ -151,7 +154,8 @@ async function history(
 			event.type === CLOUD_EVENTS.DeploymentDeployed &&
 			provisioned.size === order.length &&
 			!published &&
-			!removing &&
+			!journaledRemoval &&
+			!removed.size &&
 			data.setId === stream &&
 			JSON.stringify(data.resourceIds) === JSON.stringify(order)
 		) {
@@ -161,12 +165,8 @@ async function history(
 		if (
 			event.type === CLOUD_EVENTS.DeploymentRolledBack &&
 			data.targetSetId === stream &&
-			review.plan.resources.every(
-				(r) =>
-					metadata(r).retain === true ||
-					!started.has(r.name) ||
-					removed.has(r.name),
-			)
+			!pendingRemoval &&
+			cleanup.length === 0
 		) {
 			aborted = true;
 			continue;
@@ -175,28 +175,57 @@ async function history(
 		if (!isJsonString(id) || !order.includes(id))
 			problem("Unknown release resource.");
 		if (
-			event.type === CLOUD_EVENTS.ResourceDestroyed &&
-			started.has(id) &&
-			!removed.has(id) &&
-			data.finalStateHash === review.planHash
+			event.type === CLOUD_EVENTS.ResourceDestroying ||
+			event.type === CLOUD_EVENTS.ResourceDestroyed
 		) {
-			removing = true;
-			removed.add(id);
+			if (id !== cleanup.at(-1)?.name) problem("Out-of-order release cleanup.");
+			if (event.type === CLOUD_EVENTS.ResourceDestroying) {
+				if (
+					pendingRemoval ||
+					data.operationGeneration !== stream ||
+					data.programHash !== review.planHash ||
+					(data.reason !== "stop" &&
+						data.reason !== "abort" &&
+						data.reason !== "retire")
+				)
+					problem("Invalid release cleanup intent.");
+				pendingRemoval = id;
+				journaledRemoval = true;
+			} else {
+				if (
+					(journaledRemoval && pendingRemoval !== id) ||
+					data.finalStateHash !== review.planHash
+				)
+					problem("Unverified release cleanup.");
+				pendingRemoval = null;
+				removed.add(id);
+				cleanup.pop();
+			}
 			continue;
 		}
-		if (published || removing || id !== order[provisioned.size])
+		if (
+			published ||
+			journaledRemoval ||
+			removed.size ||
+			id !== order[provisioned.size]
+		)
 			problem("Out-of-order release history.");
 		if (data.execId !== `${stream}:${id}`)
 			problem("Mismatched release execution.");
-		if (
-			event.type === CLOUD_EVENTS.ResourceProvisioning &&
-			!started.has(id) &&
-			data.programHash === review.planHash &&
-			data.providerId ===
-				review.plan.resources.find((r) => r.name === id)?.provider
-		)
+		if (event.type === CLOUD_EVENTS.ResourceProvisioning && !started.has(id)) {
+			const resource = review.plan.resources.find((r) => r.name === id);
+			if (
+				!resource ||
+				data.programHash !== review.planHash ||
+				data.providerId !== resource.provider
+			)
+				problem("Mismatched release resource.");
 			started.add(id);
-		else if (event.type === CLOUD_EVENTS.ResourceProvisioned && started.has(id))
+			if (!metadata(resource).retain) cleanup.push(resource);
+		} else if (
+			event.type === CLOUD_EVENTS.ResourceProvisioned &&
+			started.has(id)
+		)
 			provisioned.add(id);
 		else problem("Unrecognized release history.");
 	}
@@ -208,7 +237,9 @@ async function history(
 		removed,
 		published,
 		aborted,
-		removing,
+		cleanup: cleanup.reverse(),
+		pendingRemoval,
+		removing: journaledRemoval || removed.size > 0,
 	};
 }
 
@@ -316,26 +347,35 @@ async function runLeased(
 				(active !== null && active !== attempt)
 			)
 				problem("Review the published release before stopping.");
-			if (active === attempt) {
-				await permit();
-				await driver.unpublish(deploymentId, attempt, fence);
-				if ((await driver.publication(deploymentId, fence)) !== null)
-					problem("Verify the route was removed.");
-			}
 		} else if (
 			active === attempt ||
 			prior.published !== (action === "retire") ||
 			active !== expected
 		)
 			problem("Confirm the current publication before cleanup.");
-		for (const resource of ordered.reverse()) {
+		const { cleanup } = prior;
+		if (active === attempt && !cleanup.length)
+			problem("Missing cleanup target.");
+		for (const [index, resource] of cleanup.entries()) {
 			const resourceId = resource.name;
-			if (
-				metadata(resource).retain ||
-				!prior.started.has(resourceId) ||
-				prior.removed.has(resourceId)
-			)
-				continue;
+			if (prior.pendingRemoval !== resourceId) {
+				await permit();
+				await record(
+					resourceDestroying({
+						deploymentId,
+						resourceId,
+						reason: action,
+						operationGeneration: attempt,
+						programHash: planHash,
+					}),
+				);
+			}
+			if (index === 0 && active === attempt) {
+				await permit();
+				await driver.unpublish(deploymentId, attempt, fence);
+				if ((await driver.publication(deploymentId, fence)) !== null)
+					problem("Verify the route was removed.");
+			}
 			await permit();
 			await driver.removeOwned(resource, attempt, fence);
 			await record(
@@ -452,15 +492,18 @@ export async function readReleaseProgress(
 	);
 	const resources = review.plan.resources.map((resource) => {
 		const id = resource.name;
-		const state = prior.removed.has(id)
-			? "removed"
-			: prior.aborted && metadata(resource).retain && prior.started.has(id)
-				? "retained"
-				: prior.provisioned.has(id)
-					? "probed"
-					: prior.started.has(id)
-						? "pending"
-						: "unstarted";
+		const state =
+			prior.pendingRemoval === id
+				? "removing"
+				: prior.removed.has(id)
+					? "removed"
+					: prior.aborted && metadata(resource).retain && prior.started.has(id)
+						? "retained"
+						: prior.provisioned.has(id)
+							? "probed"
+							: prior.started.has(id)
+								? "pending"
+								: "unstarted";
 		return { id, state };
 	});
 	return {

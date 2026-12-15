@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { DeploymentViewRow, TopologyViewRow } from "@hobo/control-plane";
 import type { NotificationPort } from "@hobo/core";
-import { parseOperationName } from "../_generated/cue/management/parse.js";
+import { isJsonBoolean } from "@hobo/core/json";
+import {
+	checkOperationName,
+	parseOperationName,
+} from "../_generated/cue/management/parse.js";
 
 export type Project = Readonly<{
 	tenant: string;
@@ -46,8 +51,29 @@ function same(a: Project, b: Project) {
 		a.project === b.project
 	);
 }
-function name(id: string) {
-	return parseOperationName(id);
+function label(
+	value: string,
+	kind: "alias" | "revision" | "resource" = "alias",
+) {
+	if (!checkOperationName(value).ok) throw new Error("Invalid public label");
+	if (
+		kind === "revision" &&
+		/^v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/u.test(
+			value,
+		)
+	)
+		return value;
+	const local =
+		kind === "resource" && value.startsWith("resource:")
+			? value.slice(9)
+			: value;
+	if (
+		!checkOperationName(local).ok ||
+		local.includes(".") ||
+		local.includes(":")
+	)
+		throw new Error("Use a public alias instead of an address");
+	return value;
 }
 function fresh(at: number, now: number, limit: number) {
 	return (
@@ -61,8 +87,11 @@ function fresh(at: number, now: number, limit: number) {
 function matchesDigest(digest: string | undefined) {
 	return digest !== undefined && /^sha256:[a-f0-9]{64}$/u.test(digest);
 }
-function dedup(values: readonly string[]) {
-	return [...new Set(values.map(name))].sort();
+function dedup(
+	values: readonly string[],
+	kind: "resource" | "alias" = "alias",
+) {
+	return [...new Set(values.map((value) => label(value, kind)))].sort();
 }
 function positive(number: number) {
 	if (!Number.isSafeInteger(number) || number < 1)
@@ -70,12 +99,12 @@ function positive(number: number) {
 	return number;
 }
 function scoped(scope: Project, grant: Grant) {
-	const boundary = {
-		tenant: name(scope.tenant),
-		environment: name(scope.environment),
-		project: name(scope.project),
-	};
-	if (!grant(boundary)) throw new Error("Project access denied");
+	const boundary = Object.freeze({
+		tenant: parseOperationName(scope.tenant),
+		environment: label(scope.environment),
+		project: label(scope.project),
+	});
+	if (grant(boundary) !== true) throw new Error("Project access denied");
 	return boundary;
 }
 
@@ -89,75 +118,137 @@ export function projectOperations(
 	const boundary = scoped(scope, grant);
 	const facts = new Map<number, Fact>();
 	positive(through);
+	let observations = 0;
 	for (const fact of history) {
+		if (++observations > 100000)
+			throw new Error("Project history exceeds the observation limit");
 		if (!same(boundary, fact) || fact.seq > through) continue;
 		const duplicate = facts.get(positive(fact.seq));
-		if (duplicate && JSON.stringify(duplicate) !== JSON.stringify(fact))
+		if (duplicate && !isDeepStrictEqual(duplicate, fact))
 			throw new Error("Conflicting project sequence");
 		facts.set(fact.seq, fact);
 	}
 	const rows = [...facts.values()].sort((a, b) => a.seq - b.seq);
 	let release: Release | undefined;
+	let releasedAt = 0;
+	const revisionIds = new Set<string>();
 	let readable = true;
 	const probes = new Map<string, Probe & { at: number }>();
-	const feed = new Map<string, Notice & { at: number }>();
+	const feed = new Map<
+		string,
+		{ at: number; verified: boolean; affected: Set<string>; fixed: Set<string> }
+	>();
+	let remainingChecks = 100000;
+	let remainingDigests = 100000;
 	const revisions: { revision: string; seq: number; at: number }[] = [];
 	const audit = new Map<
 		string,
 		{ revision: string; advisory: string; node: string; at: number }
 	>();
-	function track(instant: number) {
-		if (!release) return;
-		for (const [advisory, notice] of feed)
-			for (const service of release.services) {
-				if (
-					!notice.verified ||
-					!service.imageDigest ||
-					!matchesDigest(service.imageDigest) ||
-					!notice.affected.includes(service.imageDigest)
-				)
-					continue;
-				const key = JSON.stringify([release.revision, service.node, advisory]);
-				if (!audit.has(key))
-					audit.set(key, {
-						revision: name(release.revision),
-						advisory,
-						node: name(service.node),
-						at: instant,
-					});
-			}
+	function track(advisory: string, instant: number) {
+		const notice = feed.get(advisory);
+		if (!release || !notice) return;
+		remainingChecks -= release.services.length;
+		if (remainingChecks < 0)
+			throw new Error("Project advisory comparison limit exceeded");
+		if (!notice.verified) return;
+		for (const service of release.services) {
+			if (
+				!service.imageDigest ||
+				!matchesDigest(service.imageDigest) ||
+				!notice.affected.has(service.imageDigest)
+			)
+				continue;
+			const key = JSON.stringify([release.revision, service.node, advisory]);
+			if (!audit.has(key))
+				audit.set(key, {
+					revision: label(release.revision, "revision"),
+					advisory,
+					node: label(service.node, "resource"),
+					at: instant,
+				});
+		}
 	}
 	for (const event of rows) {
 		if (event.kind === "yard") {
-			readable = event.readable;
+			readable = event.readable === true;
 			continue;
 		}
 		if (event.kind === "release") {
 			release = event.release;
+			if (revisionIds.has(release.revision))
+				throw new Error("Ambiguous revision history");
+			revisionIds.add(release.revision);
+			releasedAt = event.at;
 			if (
 				release.deployment.deploymentId !== release.topology.deploymentId ||
 				release.deployment.bindleHash !== release.topology.bindleHash
 			)
 				throw new Error("Projection mismatch");
 			revisions.push({
-				revision: name(release.revision),
+				revision: label(release.revision, "revision"),
 				seq: event.seq,
 				at: event.at,
 			});
 			probes.clear();
-			track(event.at);
+			if (release.services.length > 0)
+				for (const advisory of feed.keys()) track(advisory, event.at);
 		} else if (event.kind === "probe") {
-			if (event.probe.revision === release?.revision)
-				probes.set(event.probe.node, { ...event.probe, at: event.at });
+			const { probe } = event;
+			if (
+				probe.revision !== release?.revision ||
+				!fresh(releasedAt, event.at, Number.MAX_SAFE_INTEGER)
+			)
+				continue;
+			const previous = probes.get(probe.node);
+			if (previous && previous.at > event.at) continue;
+			const conflict =
+				previous?.at === event.at &&
+				(!previous.verified || previous.healthy !== probe.healthy);
+			probes.set(probe.node, {
+				...probe,
+				verified:
+					probe.verified === true && !conflict && isJsonBoolean(probe.healthy),
+				at: event.at,
+			});
 		} else {
-			const key = name(event.notice.advisory);
-
-			feed.set(key, { ...event.notice, at: event.at });
-			track(event.at);
+			const key = label(event.notice.advisory);
+			remainingDigests -=
+				event.notice.affected.length + event.notice.fixed.length;
+			if (remainingDigests < 0)
+				throw new Error("Project advisory digest limit exceeded");
+			const previous = feed.get(key);
+			if (
+				previous?.verified &&
+				(event.notice.verified !== true || event.at < previous.at)
+			)
+				continue;
+			const affected = new Set(event.notice.affected);
+			const fixed = new Set(event.notice.fixed);
+			if (previous?.at === event.at && previous.verified) {
+				if (
+					previous.affected.size === affected.size &&
+					previous.fixed.size === fixed.size &&
+					event.notice.affected.every((d) => previous.affected.has(d)) &&
+					event.notice.fixed.every((d) => previous.fixed.has(d))
+				)
+					continue;
+				for (const digest of affected) previous.affected.add(digest);
+				previous.fixed.clear();
+			} else
+				feed.set(key, {
+					at: event.at,
+					verified: event.notice.verified === true,
+					affected,
+					fixed,
+				});
+			track(key, event.at);
 		}
 	}
 	const seq = rows.at(-1)?.seq ?? 0;
-	const gap = rows.some((r, i) => r.seq !== i + 1);
+	const gap =
+		rows.some((r, i) => r.seq !== i + 1) ||
+		(through !== Number.MAX_SAFE_INTEGER && seq !== through);
 	const partial = !release || !readable || gap;
 	const active = release;
 	const inventory = active?.services ?? [];
@@ -165,7 +256,7 @@ export function projectOperations(
 	if (known.size !== inventory.length) throw new Error("Duplicate workload");
 	const topology = active?.topology;
 	const services = inventory.map((item) => {
-		const id = name(item.node);
+		const id = label(item.node, "resource");
 		const dependencies = dedup(
 			(topology?.edges ?? [])
 				.filter(
@@ -173,12 +264,21 @@ export function projectOperations(
 						link.kind === "binding" && link.from === id && known.has(link.to),
 				)
 				.map((link) => link.to),
+			"resource",
 		);
 		const probe = probes.get(id);
 		const verified =
 			!partial &&
 			active?.deployment.status === "deployed" &&
-			topology?.nodes.some((n) => n.id === id && n.kind === "resource") &&
+			topology?.nodes.some((n) => {
+				if (n.id !== id || n.kind !== "resource") return false;
+				const state = active.deployment.resources[n.label];
+				if (state !== undefined && state !== "provisioned") return false;
+				return (
+					n.lifecycle === "provisioned" ||
+					(n.lifecycle === undefined && !id.startsWith("resource:"))
+				);
+			}) &&
 			probe?.verified &&
 			fresh(probe.at, now, 60_000);
 		const health = !verified
@@ -194,9 +294,9 @@ export function projectOperations(
 						? "unknown"
 						: !fresh(notice.at, now, 86_400_000)
 							? "stale"
-							: notice.affected.includes(digest)
+							: notice.affected.has(digest)
 								? "affected"
-								: notice.fixed.includes(digest) && health === "healthy"
+								: notice.fixed.has(digest) && health === "healthy"
 									? "fixed"
 									: "unknown";
 				return {
@@ -214,7 +314,7 @@ export function projectOperations(
 			.sort((a, b) => a.advisory.localeCompare(b.advisory));
 		return {
 			id,
-			owner: name(item.owner),
+			owner: label(item.owner),
 			health,
 			observed: probe?.at ?? null,
 			dependencies,
@@ -232,6 +332,7 @@ export function projectOperations(
 			if (s.dependencies.some((id) => failed.has(id))) failed.add(s.id);
 		if (count === failed.size) break;
 	}
+	if (grant(boundary) !== true) throw new Error("Project access denied");
 	return {
 		project: boundary.project,
 		environment: boundary.environment,
@@ -288,8 +389,8 @@ function publicSignal(row: Signal) {
 			.update(row.request)
 			.digest("hex")
 			.slice(0, 24),
-		revision: name(row.revision),
-		service: name(row.service),
+		revision: label(row.revision, "revision"),
+		service: label(row.service, "resource"),
 		status: code,
 		durationMs: Math.min(row.durationMs, 86_400_000),
 	};
@@ -309,9 +410,9 @@ export class IncidentStream {
 	) {
 		if (positive(capacity) > 4096) throw new Error("Window too large");
 		this.boundary = {
-			tenant: name(scope.tenant),
-			environment: name(scope.environment),
-			project: name(scope.project),
+			tenant: parseOperationName(scope.tenant),
+			environment: label(scope.environment),
+			project: label(scope.project),
 		};
 	}
 	async append(input: Signal) {
@@ -380,13 +481,16 @@ export class IncidentStream {
 				gaps.push({ from: expected, to: row.ordinal - 1 });
 			expected = row.ordinal + 1;
 		}
-		const events = rows.filter(
+		const matching = this.events.filter(
 			(row) =>
 				row.revision === revision && (!service || row.service === service),
 		);
+		const events = matching
+			.filter((r) => r.ordinal > after)
+			.map((r) => ({ ...r }));
 		const alerts = [
 			...new Map(
-				events.map((row) => {
+				matching.map((row) => {
 					const key = JSON.stringify([
 						row.revision,
 						row.service,
