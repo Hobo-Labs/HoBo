@@ -762,3 +762,5 @@ CommercialWinner.smt2 combines the compiled replacement guard, visit limit and b
 ScoreOrder.smt2 checks the emitted objective selector, cost comparison and unit cross product against exact financial ordering. The common scaling factor is positive for every scale from zero through 512. The proof allows negative weighted costs and compares unit ratios before display rounding.
 
 RoundingRefinement.smt2 checks the translated bigint rounding offset against the symbolic interpreter for ceiling, floor and signed half-up ties. It proves invariance under positive denominator scaling and agreement with 18-place display rounding for arbitrary truncated quotients and signed residuals.
+
+LotRefinement.smt2 checks the symbolic debit equations against the translated ledger step for every prefix of a withdrawal. Skipped credits preserve the runtime ledger. Issued credits occupy the next runtime slot and retain insertion order for equal expiries. Twelve mutations exercise balance, shortfall, unrelated keys and slot mapping.
