@@ -5,6 +5,10 @@ export {
 	planCompose,
 } from "./compose.js";
 export {
+	openPrivateDatabase,
+	privateDatabaseBindings,
+} from "./private-database.js";
+export {
 	type PrivateReleaseDriver,
 	previewReleaseCleanup,
 	type ReleaseController,

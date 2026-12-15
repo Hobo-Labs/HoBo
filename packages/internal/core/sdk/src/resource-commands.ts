@@ -506,10 +506,15 @@ export function resourceCommands(host: ResourceCommandHost) {
 				dispatchWindow(dispatchedAtMs, after.observedAtMs, clock()) &&
 				after.evidenceRef !== fact.evidenceRef &&
 				after.condition === "healthy" &&
-				(await effect.verify(structuredClone(plan), after));
+				(await effect.verify(structuredClone(plan), after)) === true;
 		} catch {
 			verified = false;
 		}
+		const checked = parseOperationCompletion({
+			operationId,
+			verified,
+			evidenceRef: latest,
+		});
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const next = await read();
 			const existing = progress(next, operationId, ownerId);
@@ -521,11 +526,7 @@ export function resourceCommands(host: ResourceCommandHost) {
 				};
 			if (existing.status !== "started") throw new AccessDenied();
 			try {
-				await next.append("operation.Checked", {
-					operationId,
-					verified,
-					evidenceRef: latest,
-				});
+				await next.append("operation.Checked", { ...checked });
 				break;
 			} catch (error) {
 				if (attempt === 2) throw error;
@@ -533,8 +534,8 @@ export function resourceCommands(host: ResourceCommandHost) {
 		}
 		return {
 			...result,
-			status: verified ? "recovered" : "failed",
-			evidenceRef: latest,
+			status: checked.verified ? "recovered" : "failed",
+			evidenceRef: checked.evidenceRef,
 		};
 	};
 	const dispatch = async (
