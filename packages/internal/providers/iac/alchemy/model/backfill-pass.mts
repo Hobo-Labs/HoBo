@@ -910,9 +910,10 @@ const address=\`consumer:\${target}/\${key}\`;
 	const names = new Set<string>();
 	let viewCount = 0;
 	const root = new URL("../dist/domain/", import.meta.url);
-	for (const file of readdirSync(root, { recursive: true }).filter((path) =>
-		path.endsWith(".js"),
-	)) {
+	for (const file of readdirSync(root, {
+		recursive: true,
+		encoding: "utf8",
+	}).filter((path) => path.endsWith(".js"))) {
 		const tree = parse(read("../dist/domain/" + file));
 		for (const call of registrations(
 			tree,
