@@ -11,3 +11,4 @@ export type {
 } from "./types.js";
 
 export const HOBO_RUNTIME_BROWSER_PACKAGE = "@hobo/runtime-browser";
+export { type ActorRevision, browserActor } from "./actor.js";

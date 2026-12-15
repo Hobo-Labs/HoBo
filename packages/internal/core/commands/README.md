@@ -330,3 +330,18 @@ When `hobo down --json` cannot verify completion, the result includes a
 `data.handoff` for the deployment operator with the limitation, missing
 evidence, and next action. Support can share that object without exporting
 the raw deployment progress. A verified teardown has no handoff.
+
+## Review a source before building
+
+`runSourceInspection` from `@hobo/commands/inspect-source` renders the same CLI envelope
+as other commands. It accepts `inspect source` for a local checkout without
+requiring an existing project, login or Yard. Its help is generated with the
+same example the shell test loads as `hobo.import.json`. Run
+`hobo inspect source --help` to see the import precedence and how to correct
+an invalid port. Use `--json` for setting origins, missing fields and plan
+digests. An incomplete result has a nonzero exit code and no build request.
+
+The command passes settings through the app-loader CUE parser and uses the
+existing CLI result contract. It does not add a wire verb or a remote PACT.
+Only allowlisted settings are supported. The source pin covers detected
+build inputs. Folder reviews withhold the build request until a trusted builder verifies and pins the full source revision.

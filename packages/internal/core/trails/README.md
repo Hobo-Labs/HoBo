@@ -164,3 +164,27 @@ const result = new TrailRunner({ tenant: "acme", target: "silo-a", dataDual: dua
 requests for live execution in free-text planning notes. They use keyword
 matching. The dry-run API uses its typed inputs and produces evidence for a
 separate migration decision.
+
+## Controller update recovery
+
+Use `controllerUpdateDigest` and `reconcileController` from `@hobo/trails/recovery` on the host that owns the controller. Supply the existing dry-run request, independently pinned target artifact, exact source and target schema IDs, and evidence of whether the old binary can read the new schema. Review the digest before applying it. Run with an authorized installer under the controller's exclusive maintenance lease. Its migration and switch ports must fence the expected predecessor and deduplicate by operation key. Keep the absolute checkpoint directory on reliable owner-only storage, outside the replaceable release directory.
+
+Run the same request after interruption. The checkpoint stores the reviewed dry-run digest, release versions, schema boundary and rollback artifact. A previously started migration without the expected resulting schema stops for an isolated, validated restore. An interrupted binary switch reconciles against the actual installed version. Reconnect to verify both schedules and automation. A previously disconnected controller reports their status as unknown. Use the separate rollback action only for an authorized binary rollback. The operation never restores the database or redeploys workloads. Keep checkpoints until the independent restore and audit retention periods expire.
+
+The package typecheck and `test/controller.test.ts` cover the installer contract, interrupted updates and live loopback workload reads. Checkpoints are private local filesystem receipts for the existing upgrade evidence. No provider RPC or database migration strategy is inferred.
+
+## Scheduled application backup and restore
+
+Use `scheduledBackups` from `@hobo/trails/recovery` with separate absolute vault and drill paths on private local filesystems. Assign each tenant/application pair its own ID, immutable owner-store key reference and independently backed-up destination. The resolver supplies the authorized AES-256 key in memory. Retain key versions as long as their snapshots. Never put credentials in the captured files. Keep the vault out of the source tree and schedule one owner for each partition.
+
+Call `tick(capture)` from the scheduler with a millisecond clock. The callback must return one consistent point, including the database snapshot and attachment files relative to its root. Use a committed, quiesced database or a provider snapshot, never a live database without its journal. This adapter accepts up to 4,096 files in a 64 MiB frame. Monitor missed interval warnings, failed owner-store resolution and RPO/RTO misses. A due capture is sealed with AES-GCM using a fresh nonce and authenticated artifact identity. A fresh read through the application must succeed before pruning older points. A failed drill preserves the previous inventory. Monitor the vault independently after process or disk failures and retain separate immutable offline copies for disaster recovery.
+
+`inventory()` lists stored objects by point and byte count. `drill(point)` authenticates, restores into a unique directory, checks each file and calls the application verifier before removing the drill. `restore(point)` retains that verified target for a separately authorized switch. Its caller owns target cleanup. The typecheck and `test/snapshot.test.ts` exercise the binary frame, corruption refusals, key access, fake-clock scheduler, SQLite receipt reads, attachment checksums and recovery objectives. This local format carries file bytes and relative paths. It does not carry a controller or authorize provider access.
+
+## Rehearse an application move
+
+Call `assessMove` from `@hobo/trails/recovery` with the reviewed application and route SHA-256 hex digests, snapshot digest, both hosting identities, schema compatibility, resource inventory and cost limits. Compute the snapshot digest over the exact `encodeSnapshot` bytes. Egress uses decimal GB and overlap uses hours, both rounded up independently to integral millionths of a dollar. Unknown sizes or rates block approval. The estimate excludes steady-state service charges and unchanged external services.
+
+After independent owner approval, pass the digest to `rehearseMove` with the same request, backup `open(point)` callback, isolated scratch area, an application read verifier and a millisecond clock. This opens and checks a copy, runs the read and removes only that scratch target. Rehearsal leaves the source writable and makes no routing changes. The reported downtime estimate assumes the same throughput and at most one extra DNS TTL. Rehearse again if the manifest, target, route, snapshot, budget or schema changes. Abort before the first destination write if reconciliation is unavailable.
+
+The package typecheck and `test/rehearsal.test.ts` exercise three source assessments, a SQLite plus file rehearsal, cost rounding and approval invalidation. The assessment is an in-process projection over the application and backup contracts.
