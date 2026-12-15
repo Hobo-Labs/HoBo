@@ -7,11 +7,12 @@ description: Implement and validate small single-package pull requests. Stack cr
 
 A Bindle is an application package. A Yard represents a cloud hosting
 provider. Local hosting is the only exception. Use `hobo up` to deploy a
-Bindle. Keep application names, configuration and service graphs in the
-application. Never add an application to `hobo yard`, provider selection,
-platform types or global flags. Reject application-specific
-platform changes during review. For deployments, check the Bindle, target,
-HoBo deployment record and running application.
+Bindle. For local deployments, `hobo up` sets up hosting automatically.
+Use `hobo doctor` to diagnose hosting issues. Keep application names,
+configuration and service graphs in the Bindle. Keep CLI commands,
+provider selection, platform types and global flags application-independent.
+Reject application-specific platform changes during review. For deployments,
+check the Bindle, target, HoBo deployment record and running application.
 
 Follow the repository rules in `AGENTS.md` for every task and harness.
 
