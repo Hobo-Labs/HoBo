@@ -1,0 +1,141 @@
+import { expect, it } from "vitest";
+import {
+	compareJobHistory,
+	inspectWorkflow,
+	type JobSample,
+} from "../src/workflows.js";
+
+it("ranks workflow risks and treats shell steps and reusable jobs as data", () => {
+	const source = `on: pull_request_target
+permissions: write-all
+jobs:
+  check:
+    strategy:
+      matrix:
+        node: [22,22]
+    steps:
+      - uses: actions/checkout@main
+      - run: pnpm install
+  call:
+    uses: acme/workflows/.github/workflows/lint.yaml@main
+`;
+	const result = inspectWorkflow(source);
+	if (result.status !== "analyzed") throw new Error("expected recommendations");
+	expect(
+		result.recommendations
+			.filter((r) => r.job === "check")
+			.map((r) => r.problem),
+	).toEqual([
+		"privileged-trigger",
+		"broad-permissions",
+		"mutable-reference",
+		"missing-timeout",
+		"duplicate-matrix",
+		"uncached-install",
+		"missing-concurrency",
+	]);
+	expect(
+		result.recommendations
+			.filter((r) => r.job === "call")
+			.map((r) => r.problem),
+	).toEqual([
+		"privileged-trigger",
+		"broad-permissions",
+		"mutable-reference",
+		"missing-concurrency",
+	]);
+});
+it("accepts a constrained workflow and declines invalid, aliased or oversized documents", () => {
+	expect(
+		inspectWorkflow(`on: pull_request
+permissions: {contents: read}
+concurrency: group
+jobs:
+  check:
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@${"a".repeat(40)}
+        with: { cache: pnpm }
+      - run: pnpm install
+  call:
+    uses: ./.github/workflows/local.yml
+`),
+	).toEqual({ status: "analyzed", recommendations: [] });
+	for (const source of [
+		"on: {",
+		"on: push\njobs: {a: &s {steps: []}, b: *s}",
+		"a".repeat(524289),
+	])
+		expect(inspectWorkflow(source).status).not.toBe("analyzed");
+});
+const sample: JobSample = {
+	runId: 1,
+	attempt: 1,
+	startedMs: 1,
+	route: "linux",
+	runner: "self",
+	available: true,
+	fallback: false,
+	cache: "warm",
+	conclusion: "success",
+	queueMs: 5,
+	durationMs: 45,
+	costMicros: null,
+};
+const before = { startMs: 0, endMs: 100, samples: [sample] };
+it("compares matched windows, reporting partial data, outliers, retries and runner mix separately", () => {
+	const runs: Partial<JobSample>[] = [
+		{},
+		{ durationMs: 100 },
+		{ durationMs: 30 },
+		{ conclusion: "infrastructure", available: false },
+		{ conclusion: "failure" },
+		{ conclusion: "flaky", attempt: 2 },
+		{ conclusion: "cancelled", durationMs: 200 },
+		{ cache: "cold" },
+		{ runner: "hosted", fallback: true },
+	];
+	const result = compareJobHistory("example/repo", before, {
+		startMs: 100,
+		endMs: 200,
+		samples: runs.map((r, i) => ({
+			...sample,
+			runId: i + 2,
+			startedMs: 101,
+			...r,
+		})),
+	});
+	expect(result.cohorts).toMatchObject([
+		{
+			uncertainty: "small-sample",
+			current: {
+				samples: 7,
+				unavailable: 1,
+				retries: 1,
+				infrastructure: 1,
+				failures: 1,
+				flaky: 1,
+				cancelled: 1,
+				runtime: { count: 3, p50: 45, p95: 100 },
+				queue: { count: 6 },
+				cost: { count: 0, p50: null },
+			},
+		},
+		{ cache: "cold", uncertainty: "unmatched-runner" },
+		{ current: { commercialFallback: 1 } },
+	]);
+	expect(result.cohorts[0]?.current.links[0]).toBe(
+		"https://github.com/example/repo/actions/runs/2/attempts/1",
+	);
+});
+it("does not double count run attempts or compare misfiled samples", () => {
+	for (const samples of [[sample], [{ ...sample, runId: 2 }]]) {
+		expect(() =>
+			compareJobHistory("example/repo", before, {
+				startMs: 100,
+				endMs: 200,
+				samples,
+			}),
+		).toThrow();
+	}
+});
