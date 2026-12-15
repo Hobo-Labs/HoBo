@@ -278,6 +278,11 @@ describe("the store form through a Claude Agent SDK host", () => {
 			status: "missing",
 			toolsAvailable: false,
 			toolPresent: false,
+			toolCount: 0,
+			qualifiedToolPresent: false,
+			suffixToolPresent: false,
+			upToolPresent: false,
+			captureToolPresent: false,
 			polls: 0,
 			deadlineExpired: false,
 		};
@@ -305,6 +310,21 @@ describe("the store form through a Claude Agent SDK host", () => {
 					readiness.phase = "waiting-for-tool";
 					readiness.status = server?.status ?? "missing";
 					readiness.toolsAvailable = server?.tools !== undefined;
+					readiness.toolCount = server?.tools?.length ?? 0;
+					readiness.qualifiedToolPresent = Boolean(
+						server?.tools?.some((tool) => tool.name === TOOL),
+					);
+					readiness.suffixToolPresent = Boolean(
+						server?.tools?.some((tool) =>
+							tool.name.endsWith("choose_secret_store"),
+						),
+					);
+					readiness.upToolPresent = Boolean(
+						server?.tools?.some((tool) => tool.name === "up"),
+					);
+					readiness.captureToolPresent = Boolean(
+						server?.tools?.some((tool) => tool.name === "capture_secret"),
+					);
 					readiness.toolPresent = Boolean(
 						server?.tools?.some((tool) => tool.name === "choose_secret_store"),
 					);
