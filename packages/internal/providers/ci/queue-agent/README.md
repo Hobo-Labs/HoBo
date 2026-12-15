@@ -116,6 +116,69 @@ example); a harness entry takes no `credential`. `credential` is a reference, `e
 written into the file is rejected, by this package and by the relay's
 project-config parser. A referenced name that is not set stops startup.
 
+### Host-managed inference
+
+Both `startRelayWithAgentFromEnvironment` and `startAgentDaemonFromEnvironment`
+accept the same optional `AgentEnginePorts` from `@hobo/ci-agent/ai-sdk`.
+Keep the configuration file under host control. Where a repository supplies
+a request, pass `trustedConfig` from an independent, owner-approved
+`parseAgentConfig` call. Startup requires an exact match after defaults are
+applied, including mode, budget, protected paths, commit identity, secrets
+references, endpoints and ordered engines. No new wire fields are needed.
+
+Use `authorizeEngine` to check a revocable grant. The entire chain must pass
+before credential lookup, before each turn and before accepting the answer.
+Each fallback needs its own authorization. For instance, this repository's
+apply profile names Claude Code and a separately billed Anthropic fallback.
+For subscription-only use, approve a single harness and inject a dedicated
+runner. A queue grant confers no permission to publish reviews or deploy.
+
+```ts
+const ports: AgentEnginePorts = {
+  trustedConfig,
+  authorizeEngine: ({ kind, model }) =>
+    kind === "harness" && model === "codex" && grant.active(),
+  harnessRunner: async (id) => registry.resolve(id, {
+    output: "json", tools: "none", sandbox: "empty", streaming: false,
+    continuation: false, accounting: "tokens", login: "subscription",
+    unattended: true,
+  }),
+}
+```
+
+Construct `registry` with `createHarnessRegistry()` and register trusted
+`HarnessFactory` implementations in the host. Bind model, account, workspace
+and allowed destinations in the factory. Its `authorize` checks those bindings
+on every turn before `open`. A session streams text then one usage event.
+Honor the signal while opening and streaming, terminate outstanding work
+on abort and release resources on dispose. Do not advertise capabilities
+without transport-level enforcement. The registry accepts only fresh
+tool-free sessions with an empty workspace and reported token counts.
+It caps assembled text at 1 MiB. The conflict engine checks the token limit
+and validates the answer against the existing resolution contract.
+For conflict runners combine `RESOLUTION_INSTRUCTIONS` and
+`HARNESS_ANSWER_FORMAT` as instructions. Supply separate trusted instructions
+when constructing a runner for another role.
+
+| Host route | Credential and spend | Offline evidence |
+| --- | --- | --- |
+| AI SDK Claude Code 1.0.184 | Runtime-managed, host must approve billing | Adapter loads, conflict contract with a double |
+| AI SDK Codex 1.0.182 | Runtime can discover gateway, API or native credentials | Conflict double only, no subscription assurance |
+| OpenCode and Pi 1.0.183 | Runtime-managed, subscriptions unverified | Conflict doubles only |
+| Grok Build | Optional adapter absent, subscriptions unverified | Missing-peer diagnostic and injected double |
+| AI SDK 7.0.169 gateway and model providers | Independently approved service keys and billing | Model construction and mock generation |
+| OpenAI-compatible 3.0.90 | Approved HTTPS endpoint and optional named key | Intercepted local-model HTTP fixture |
+
+The legacy SDK path requests no tools and creates an empty Just Bash
+sandbox per turn. Native runtimes may require a different sandbox. A
+successful import does not verify native execution or billing. Before
+upgrading peers, run the registry, harness, AI SDK and resolution consumer
+contract tests. Verify real identity, cancellation, tool isolation and spend
+separately on an authorized host. To revert, stop and drain the host,
+restore the original approved agent file and engine ports, then restart
+with the same state directory. The journal format and queue policy are
+unchanged. An absent agent block still starts the relay without the agent.
+
 **Policy** (all optional):
 
 | Setting | Default | Meaning |
