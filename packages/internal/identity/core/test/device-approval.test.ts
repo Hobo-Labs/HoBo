@@ -248,3 +248,28 @@ it("renews once on expiry, fails closed on denial, revocation and transport fail
 		db.close();
 	}
 });
+
+it("discards an undelivered challenge before restarting", async () => {
+	const db = new DatabaseSync(":memory:");
+	try {
+		const s = scenario(db);
+		const request = s.request("a");
+		const failed = await s.restart().ensure({
+			...request,
+			onChallenge: async () => {
+				throw new Error("private delivery failed");
+			},
+		});
+		expect(failed).toEqual({ status: "unavailable" });
+		expect((await s.restart().ensure(request)).status).toBe("pending");
+		expect(s.notifications).toEqual([
+			{
+				verificationUri: "https://provider.example/device",
+				userCode: "private-code-2",
+				expiresAtMs: 5000,
+			},
+		]);
+	} finally {
+		db.close();
+	}
+});

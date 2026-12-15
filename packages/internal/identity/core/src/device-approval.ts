@@ -217,7 +217,14 @@ export function createDeviceApprovalCoordinator(input: {
 					now(),
 				);
 				if (saved.changes !== 1) return { status: "unavailable" };
-				request.onChallenge({ verificationUri, userCode, expiresAtMs });
+				try {
+					await request.onChallenge({ verificationUri, userCode, expiresAtMs });
+				} catch {
+					run(
+						"UPDATE hobo_device_flow SET reference=NULL, expires=NULL, next=0 WHERE binding=? AND ticket=? AND reference=?",
+					).run(binding, ticket, reference);
+					return { status: "unavailable" };
+				}
 				return { status: "pending", retryAfterMs };
 			};
 			if (!isJsonString(flow.reference)) {
