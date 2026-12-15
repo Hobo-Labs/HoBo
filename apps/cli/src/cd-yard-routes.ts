@@ -6,6 +6,7 @@ import {
 	type JunctionDefinition,
 	junction,
 } from "@hobo/junctions";
+import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	defineStation,
 	isProviderYard,
@@ -20,6 +21,7 @@ import { isJsonArray, isJsonObject, isJsonString } from "./json.js";
 export type YardRoute = Readonly<{
 	yard: ProviderYard;
 	junction: string;
+	members: readonly ProviderYard[];
 	deliveries: readonly YardDelivery[];
 }>;
 
@@ -87,6 +89,12 @@ const registration = z.object({
 			z
 				.object({
 					mode: z.literal("prebuilt"),
+					bindingKey: z.string().min(1).optional(),
+					projectionDigest: z
+						.custom<NonNullable<YardDelivery["projectionDigest"]>>(
+							(value) => value instanceof Function,
+						)
+						.optional(),
 					yard: z.custom<ProviderYard>(isProviderYard),
 					productId: z.string().min(1),
 					kinds: z.array(applicationKind).min(1).readonly(),
@@ -103,7 +111,7 @@ export function parseYardRoutes<T>(input: T) {
 	const { station, junctions, deliveries } = registration.parse(input);
 	const byYard = new Map<string, YardRoute>();
 	const names = new Set<string>();
-	const connections = new Map<ProviderYard, string | null>();
+	const connections = new Map<ProviderYard, JunctionDefinition | null>();
 	for (const link of junctions) {
 		if (
 			names.has(link.name) ||
@@ -114,7 +122,7 @@ export function parseYardRoutes<T>(input: T) {
 		for (const yard of link.yards) {
 			if (!station.yards.includes(yard))
 				throw new TypeError("Unregistered Junction member");
-			connections.set(yard, connections.has(yard) ? null : link.name);
+			connections.set(yard, connections.has(yard) ? null : link);
 		}
 	}
 	for (const delivery of deliveries) {
@@ -124,7 +132,12 @@ export function parseYardRoutes<T>(input: T) {
 		if (
 			!link ||
 			!yard.camps.length ||
-			!yard.bindings.some((binding) => binding.productId === productId) ||
+			yard.bindings.filter(
+				(binding) =>
+					binding.productId === productId &&
+					(delivery.bindingKey === undefined ||
+						delivery.bindingKey === yardBindingRowKey(binding)),
+			).length !== 1 ||
 			previous.some((existing) => existing.productId === productId)
 		)
 			throw new TypeError("Unreachable or ambiguous Yard delivery");
@@ -132,7 +145,8 @@ export function parseYardRoutes<T>(input: T) {
 			yard.name,
 			Object.freeze({
 				yard,
-				junction: link,
+				junction: link.name,
+				members: link.yards,
 				deliveries: Object.freeze([...previous, delivery]),
 			}),
 		);

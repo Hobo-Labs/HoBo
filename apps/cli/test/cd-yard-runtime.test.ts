@@ -1,13 +1,17 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { create } from "@bufbuild/protobuf";
 import { camp } from "@hobo/camps";
 import {
 	type CampId,
 	CD_DEFAULTS,
+	FreightApprovedRecordSchema,
+	PlacementDecisionRecordSchema,
 	PromotionState,
 	ReconcileStatus,
 } from "@hobo/cd-core";
+import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { junction } from "@hobo/junctions";
 import { defineStation, registerProviderYard } from "@hobo/yards";
 import { yard } from "@hobo/yards/catalog";
@@ -30,10 +34,10 @@ import { yardArtifact } from "../src/cd-yard-release.js";
 
 const stage = campIdOf("north", "staging");
 const live = campIdOf("south", "production");
-const bindle = "shop";
+const bindle = "password-reset";
 const tenant = "acme";
 const station = "team";
-const junctionName = "express";
+const junctionName = "api-key-rotator";
 
 function image(version: string) {
 	return `registry.example.test/shop@sha256:${version.repeat(64)}`;
@@ -46,14 +50,25 @@ function providers() {
 	const observed = new Map<string, YardObservation>();
 	const writes: YardRelease[] = [];
 	const acknowledge = vi.fn<() => void>();
-	function register(name: string, env: string, provider: string): YardDelivery {
+	function register(
+		name: string,
+		env: string,
+		provider: string,
+		resource = name,
+	): YardDelivery {
 		const productId = `${provider}.container/v1`;
 		const configured = registerProviderYard(
 			yard(name, {
 				provider,
 				regions: ["local"],
 				camps: [camp(env)],
-				bindings: [{ profile: "runtime.container/v1", productId }],
+				bindings: [
+					{
+						profile: "runtime.container/v1",
+						productId,
+						properties: { resource },
+					},
+				],
 			}),
 			{ providers: () => Layer.empty, mappings: { container: { build } } },
 		);
@@ -72,7 +87,7 @@ function providers() {
 						observed.set(release.camp, {
 							physicalId,
 							artifactDigest: ref.slice(ref.indexOf("@") + 1),
-							ready: true,
+							ready: writes.length !== 1,
 						});
 						acknowledge();
 						return physicalId;
@@ -96,7 +111,19 @@ function providers() {
 	onTestFinished(() => {
 		load.mockRestore();
 	});
-	return { observed, writes, build, yards, acknowledge };
+	const reroute = () => {
+		const changed = [
+			deliveries[0],
+			register("south", "production", "oak", "substituted"),
+		].filter((d) => d !== undefined);
+		const yards = changed.map((d) => d.yard);
+		load.mockResolvedValueOnce({
+			station: defineStation(station, { yards, isolation: { tenant } }),
+			junctions: [junction(junctionName, { yards })],
+			deliveries: changed,
+		});
+	};
+	return { observed, writes, build, yards, acknowledge, reroute };
 }
 
 async function record({ host, cd, ctx }: CdRuntime, version: string) {
@@ -142,7 +169,7 @@ async function promote(
 it("promotes retained OCI Freight between registered Yards, rechecks the provider after restart and rolls back without rebuilding", async () => {
 	const home = await mkdtemp(join(tmpdir(), "cd-yard-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
-	const { observed, writes, build, yards, acknowledge } = providers();
+	const { observed, writes, build, yards, acknowledge, reroute } = providers();
 	const file = join(home, "destinations.json");
 	let now = Date.UTC(2026, 10, 12);
 	const open = async () => {
@@ -232,10 +259,56 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 				PromotionState.PROMOTED,
 			);
 		};
-		await authorize("another-junction");
+		await authorize(junctionName);
 		await promote(runtime, one.alias, stage);
+		await reconcile(stage, ReconcileStatus.CONVERGING);
+		const pendingStage = observed.get(stage);
+		if (!pendingStage) throw new Error("Missing first submission");
+		observed.set(stage, { ...pendingStage, ready: true });
+		await restart();
 		await qualify(stage);
+		const stageLogs = await runCdDeploySubcommand(runtime.host, ["logs"], {
+			camp: stage,
+			format: "json",
+		});
+		expect(stageLogs).toMatchObject({
+			data: {
+				trails: [
+					{ events: [{ type: "trail.Planned" }, { type: "trail.Validated" }] },
+				],
+			},
+		});
 		await promote(runtime, one.alias, live, stage);
+		const sourceSet = await runtime.cd.desired.current(stage);
+		const targetSet = await runtime.cd.desired.current(live);
+		expect(targetSet?.planHash).not.toBe(sourceSet?.planHash);
+		if (!targetSet) throw new Error("Unresolved target");
+		expect(
+			(await runtime.cd.desired.resolved(targetSet)).plan.resources,
+		).toMatchObject([
+			{
+				provider: "oak",
+				productId: "oak.container/v1",
+				realizationParameters: {
+					yardBinding: {
+						binding: "runtime.container/v1|oak.container/v1|",
+						yard: "south",
+					},
+					yardSource: {
+						setId: sourceSet?.setId,
+						provider: "jade",
+						service: bindle,
+						junction: junctionName,
+					},
+				},
+			},
+		]);
+		reroute();
+		await restart();
+		await reconcile(live, ReconcileStatus.BLOCKED);
+		expect(await runtime.host.readYardTrail?.(targetSet)).toEqual([]);
+		await restart();
+		await authorize("another-junction");
 		await reconcile(live, ReconcileStatus.BLOCKED);
 		await authorize(junctionName, "jade.container/v1");
 		await reconcile(live, ReconcileStatus.BLOCKED);
@@ -301,6 +374,234 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 			[live, two.freightId, image("2")],
 			[live, one.freightId, image("1")],
 		]);
+		await restart();
+		await reconcile(live);
+		const logs = await runCdDeploySubcommand(runtime.host, ["logs"], {
+			camp: live,
+			format: "json",
+		});
+		const service = sha256Digest(Buffer.from(bindle));
+		const route = sha256Digest(Buffer.from(junctionName));
+		const validated = {
+			type: "trail.Validated",
+			data: { physicalIdHash: expect.stringMatching(/^sha256:/) },
+		};
+		expect(logs).toMatchObject({
+			ok: true,
+			data: {
+				trails: [
+					{
+						events: [
+							{
+								type: "trail.Planned",
+								data: {
+									origin: "ROLLBACK",
+									from: { freight: two.freightId, camp: live },
+									to: { freight: one.freightId, camp: live },
+								},
+							},
+							validated,
+						],
+					},
+					{
+						events: [
+							{
+								type: "trail.Planned",
+								data: {
+									from: { freight: one.freightId },
+									to: { freight: two.freightId },
+								},
+							},
+							validated,
+						],
+					},
+					{
+						setId: targetSet.setId,
+						events: [
+							{
+								type: "trail.Planned",
+								data: {
+									gateDecisionId: targetSet.gateDecisionId,
+									from: {
+										yard: "north",
+										service,
+										junction: route,
+										setId: sourceSet?.setId,
+										productId: "jade.container/v1",
+									},
+									to: {
+										yard: "south",
+										station,
+										service,
+										junction: route,
+										productId: "oak.container/v1",
+									},
+									trail: {
+										schemaVersion: "hobo.trail-definition/v1",
+										contentHash: expect.stringMatching(/^sha256:/),
+									},
+								},
+							},
+							validated,
+						],
+					},
+				],
+			},
+		});
+		expect(writes).toHaveLength(4);
+		const pipelineFile = join(home, "pipeline.json");
+		const strategy = "ROLLOUT_STRATEGY_ALL_AT_ONCE";
+		const verification = {
+			windowMs: String(CD_DEFAULTS.verificationWindowMs),
+			suites: [{ suite: "hobo:observed-revision" }],
+			requiredObservations: 3,
+			failOnNoData: true,
+		};
+		await writeFile(
+			pipelineFile,
+			JSON.stringify({
+				schemaVersion: "hobo.cd.pipeline/v1",
+				name: "shipping",
+				bindle,
+				nodes: [
+					{
+						strategy,
+						verification,
+						name: "first",
+						campIds: [stage],
+						fromSources: ["origin:manifest"],
+					},
+					{
+						strategy,
+						verification,
+						name: "second",
+						campIds: [live],
+						fromNodes: ["first"],
+						autoPromotion: "AUTO_PROMOTION_NEWEST",
+					},
+				],
+			}),
+		);
+		const applied = await runCdDeploySubcommand(
+			runtime.host,
+			["pipeline", "apply"],
+			{ file: pipelineFile, format: "json" },
+		);
+		expect(applied.ok, JSON.stringify(applied)).toBe(true);
+		const initial = await runCdDeploySubcommand(
+			runtime.host,
+			["promote", two.alias],
+			{ camp: stage, format: "json", pipeline: "shipping", node: "first" },
+		);
+		expect(initial.ok, JSON.stringify(initial)).toBe(true);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		await runtime.cd.rollouts.tick(runtime.ctx);
+		await qualify(stage);
+		await runtime.cd.pipelines.tick(runtime.ctx);
+		await runtime.cd.promotions.tick(runtime.ctx);
+		const [automatic] = await runtime.cd.promotions.list({ campId: live });
+		expect(automatic).toMatchObject({
+			sourceCampId: stage,
+			freightId: two.freightId,
+			pipeline: "shipping",
+			node: "second",
+		});
+		const request = (key: string, alias: string, source?: CampId) =>
+			runCdDeploySubcommand(runtime.host, ["promote", alias], {
+				camp: live,
+				format: "json",
+				pipeline: "shipping",
+				node: "second",
+				"idempotency-key": key,
+				...(source && { "source-camp": source }),
+			});
+		const graph = await runtime.cd.pipelines.get("shipping");
+		if (!graph) throw new Error("Missing shipping pipeline.");
+		const placed = vi.spyOn(runtime.cd.fanout, "qualified").mockResolvedValue({
+			decision: create(PlacementDecisionRecordSchema, {
+				pipeline: graph.name,
+				node: "first",
+				placement: "nearby",
+				groups: [{ campIds: [stage, live] }],
+			}),
+			qualifiedCampIds: [stage],
+		});
+		const upstream = vi.spyOn(runtime.cd.pipelines, "get").mockResolvedValue({
+			...graph,
+			nodes: graph.nodes.map((node) =>
+				node.name === "first"
+					? { ...node, campIds: [], placement: "nearby" }
+					: { ...node, requiredSoakMs: 60_000n },
+			),
+		});
+		expect((await request("soaking", two.alias, stage)).ok).toBe(false);
+		now += 60_000;
+		expect((await request("unqualified", two.alias, live)).ok).toBe(false);
+		const via = await runtime.cd.pipelines.available({
+			pipeline: graph.name,
+			node: "second",
+		});
+		const admitted = vi
+			.spyOn(runtime.cd.pipelines, "available")
+			.mockResolvedValue(via);
+		const missing = vi
+			.spyOn(runtime.cd.freight, "qualifications")
+			.mockResolvedValue([]);
+		expect((await request("missing-proof", two.alias, stage)).ok).toBe(false);
+		missing.mockRestore();
+		admitted.mockRestore();
+		const selected = await request("placed", two.alias, stage);
+		expect(selected).toMatchObject({
+			ok: true,
+			data: { promotion: { sourceCampId: stage } },
+		});
+		expect(placed).toHaveBeenCalledWith({
+			pipeline: graph.name,
+			node: "first",
+		});
+		upstream.mockRestore();
+		placed.mockRestore();
+		const approved = vi
+			.spyOn(runtime.cd.freight, "approvals")
+			.mockResolvedValue([
+				create(FreightApprovedRecordSchema, {
+					freightId: one.freightId,
+					campId: live,
+					approvedAt: new Date(now).toISOString(),
+					expiresAt: new Date(now + 60_000).toISOString(),
+				}),
+			]);
+		const hotfix = await request("hotfix", one.alias);
+		expect(hotfix.ok).toBe(true);
+		expect(hotfix).not.toHaveProperty("data.promotion.sourceCampId");
+		approved.mockRestore();
+		const origins = await runtime.cd.pipelines.apply(
+			{
+				...graph,
+				nodes: graph.nodes.map((node) => ({
+					...node,
+					fromSources: ["origin:manifest"],
+				})),
+			},
+			runtime.ctx,
+		);
+		expect(origins.ok).toBe(true);
+		const direct = await request("origin", one.alias);
+		expect(direct.ok).toBe(true);
+		expect(direct).not.toHaveProperty("data.promotion.sourceCampId");
+		const inferred = await request("retry", two.alias);
+		expect(inferred.ok, JSON.stringify(inferred)).toBe(true);
+		await restart();
+		const withdrawn = vi
+			.spyOn(runtime.cd.pipelines, "available")
+			.mockResolvedValue([]);
+		expect(await request("retry", two.alias)).toMatchObject({
+			ok: true,
+			data: { promotion: { sourceCampId: stage } },
+		});
+		expect((await request("retry", two.alias, live)).ok).toBe(false);
+		expect(withdrawn).not.toHaveBeenCalled();
+		withdrawn.mockRestore();
 		expect(build).not.toHaveBeenCalled();
 	} finally {
 		await runtime.close();
