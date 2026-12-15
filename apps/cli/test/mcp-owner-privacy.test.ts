@@ -20,14 +20,18 @@ const textResult = z.object({
 	}),
 });
 
-function fixture(limited = false, surface = MCP_TOOL_SURFACE) {
+function fixture(
+	limited = false,
+	surface = MCP_TOOL_SURFACE,
+	auditSink = () => {},
+) {
 	const cli = createComposedHoboCli();
 	const run = vi.fn(cli.run).mockResolvedValue({
 		exitCode: 0,
 		stdout: JSON.stringify({ ok: true, status: "deployed", code: "HOBO_OK" }),
 		stderr: "",
 	});
-	const serverOptions = { surface, cli: { ...cli, run } };
+	const serverOptions = { auditSink, surface, cli: { ...cli, run } };
 	const server = createHoboMcpServer(
 		limited
 			? {
@@ -66,6 +70,42 @@ function fixture(limited = false, surface = MCP_TOOL_SURFACE) {
 }
 
 describe("MCP owner setup privacy", () => {
+	it("shares throttling across setup refusals and calls", async () => {
+		const f = fixture(true);
+		try {
+			expect((await f.call("ci", ["up"])).body.code).toBe(
+				"HOBO_MCP_HANDOFF_REQUIRED",
+			);
+			for (const args of [["up"], ["up", "--hand-off"]]) {
+				expect((await f.call("ci", args)).body).toMatchObject({
+					code: "MCP_RATE_LIMITED",
+					status: "throttled",
+					action: "retry-after-throttle",
+				});
+			}
+			expect(f.server.getAuditEvents()).toHaveLength(1);
+			expect(f.server.getRateLimitEvents()).toHaveLength(2);
+			expect(f.run).not.toHaveBeenCalled();
+		} finally {
+			await f.owner.close();
+		}
+	});
+	it("contains audit failures without leaking private errors or setup guidance", async () => {
+		const f = fixture(false, MCP_TOOL_SURFACE, () => {
+			throw new Error("audit-private-marker");
+		});
+		try {
+			const result = await f.call("ci", ["up"]);
+			expect(result.body.code).toBe("HOBO_MCP_SETUP_FAILED");
+			expect(JSON.stringify(result.response)).not.toContain(
+				"audit-private-marker",
+			);
+			expect(f.run).not.toHaveBeenCalled();
+		} finally {
+			await f.owner.close();
+		}
+	});
+
 	it("audits a mismatched setup tool before reporting missing handoff", async () => {
 		const f = fixture(
 			false,
@@ -77,7 +117,11 @@ describe("MCP owner setup privacy", () => {
 		);
 		try {
 			const result = await f.call("ci", ["up"]);
-			expect(result.body.code).toBe("MCP_SCOPE_DENIED");
+			expect(result.body).toMatchObject({
+				code: "MCP_SCOPE_DENIED",
+				status: "denied",
+				action: "authorization-required",
+			});
 			expect(
 				f.server.getAuditEvents().map((event) => event.data),
 			).toMatchObject([{ tool: "ci", effect: "deny" }]);

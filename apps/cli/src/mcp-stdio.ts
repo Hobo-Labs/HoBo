@@ -547,15 +547,32 @@ export async function handleMcpMessage(
 					},
 				};
 			const toolName = params.name;
-			const refuseSetup = (code: string, message: string) => {
-				const decision = server.authorizeTool(toolName, auth);
-				if (decision.effect === "deny")
+			const refuseSetup = (code: string, message: string): JsonRpcResponse => {
+				try {
+					const refusal = server.authorizeTool(toolName, auth);
+					if (!refusal) return ownerSetupRefusal(id, code, message);
+					return {
+						jsonrpc: "2.0",
+						id,
+						result: {
+							isError: true,
+							content: [
+								{
+									type: "text",
+									text: JSON.stringify(
+										ownerSetupResponse(refusal, false, toolName === "ci"),
+									),
+								},
+							],
+						},
+					};
+				} catch {
 					return ownerSetupRefusal(
 						id,
-						"MCP_SCOPE_DENIED",
-						"This caller cannot run the requested command.",
+						"HOBO_MCP_SETUP_FAILED",
+						"HoBo could not complete setup.",
 					);
-				return ownerSetupRefusal(id, code, message);
+				}
 			};
 			const family = params.name === "ci" || params.name === "cd";
 			let familyArgs: readonly string[] = [];
