@@ -1338,6 +1338,7 @@ export interface CdFactories {
 			http: HttpTransport;
 			credentials: CredentialResolver;
 			registrySources?: RegistrySources;
+			artifacts?: Pick<ArtifactStore, "put" | "get">;
 			readCiEvents?: CiEventReader;
 			readCiArtifact?: CiArtifactReader;
 			readRailEvents?: RailEventReader;

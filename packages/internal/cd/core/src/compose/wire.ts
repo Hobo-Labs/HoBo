@@ -9,7 +9,6 @@
 // host owns (gate, Matching resolver, ramp engine, traffic, realizers, drift
 // policy, approvals, hooks, policy packs) are builders over a `CdComposeScope`
 // so they can read the modules built before them.
-
 import { create } from "@bufbuild/protobuf";
 import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
@@ -76,6 +75,7 @@ import type {
 import { placedCampsFrom } from "../promotion/placed.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+import { createJournalCiEventReader } from "./ci-bridge.js";
 import {
 	type CdEngineRegistration,
 	type CdEngineRegistry,
@@ -299,7 +299,8 @@ export function wireContinuousDelivery(
 		...registryAdapter,
 		http: input.http,
 		credentials: input.credentials,
-		...(input.readCiEvents ? { readCiEvents: input.readCiEvents } : undefined),
+		readCiEvents: input.readCiEvents ?? createJournalCiEventReader(base),
+		artifacts,
 		...(input.readCiArtifact
 			? { readCiArtifact: input.readCiArtifact }
 			: undefined),
