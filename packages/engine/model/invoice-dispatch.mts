@@ -80,6 +80,7 @@ const joins = observationContexts.map((context, places) =>
 		.replace("@places", String(10n ** BigInt(places))),
 );
 ok(joins.length > 0);
+const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
 	const script = [
 		dispatchContext,
@@ -91,6 +92,7 @@ for (const scale of quoteFactors.keys()) {
 			.replace("@decimal", String(10 ** scale))
 			.replace("; projected", projected),
 	].join("\n");
+	invoiceScripts.push(script);
 	strictEqual(check(script), "unsat\nunsat\nsat\nsat\nsat", String(scale));
 	strictEqual(
 		check(`${script}\n${joins.join("\n")}`),
@@ -149,7 +151,10 @@ const keyProof = [
 ].join("\n");
 for (const wire of observationContexts) {
 	const checked = [keyProof, wire, coverage].join("\n");
-	strictEqual(check(checked), "unsat\nsat\nunsat\nsat\nsat\nsat");
+	strictEqual(
+		check(checked),
+		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
 }
 const firstWire = observationContexts[0];
 ok(firstWire);
@@ -181,6 +186,52 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(
 		check(coverageCase.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+
+const binding = readFileSync(
+	new URL("DispatchBinding.smt2", import.meta.url),
+	"utf8",
+).replace(
+	"@rent",
+	compile("fixed", "(reserved (ite resourceUsed 1 0))(rent (effective probe))"),
+);
+const writeMap = table
+	.replace("(set-logic QF_AUFLIA)", "")
+	.replace("(declare-const price Int)", "")
+	.replace("(store amounts key price)", "(store amounts key micros)");
+ok(writeMap.includes("(store amounts key micros)"));
+for (const [scale, script] of invoiceScripts.entries()) {
+	const linked = [script, writeMap, binding].join("\n");
+	strictEqual(
+		check(linked),
+		"unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+	if (scale === 6) {
+		for (const [from, to, slot] of [
+			["(store amounts key micros)", "(store amounts key fallback)", 5],
+			["(store amounts key micros)", "(store amounts probe micros)", 5],
+			["(= (select expectedAt key) referencePrice)", "true", 5],
+			["(agrees seen amounts probe)", "true", 5],
+			["(= count size)", "true", 8],
+			["(rent (effective probe))", "(rent fallback)", 8],
+			["(+ fixedPrefix selectedRent)", "selectedRent", 8],
+		] as const)
+			strictEqual(
+				check(linked.replace(from, to)).split("\n")[slot],
+				"sat",
+				from,
+			);
+	}
+}
+for (const [from, to] of [
+	["(ite repeat 0 1)", "1"],
+	["(< k n)", "(<= k n)"],
+	["(= successor distinctOffers)", "true"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[6],
 		"sat",
 		from,
 	);
