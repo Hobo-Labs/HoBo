@@ -125,6 +125,7 @@ const registered = new Set([
 	"ChoiceSnapshot",
 	"CommercialAdmission",
 	"GroupAdmission",
+	"RuleWindows",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
