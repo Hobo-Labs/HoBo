@@ -22,6 +22,7 @@ export {
 	RecipeIdError,
 	tryParseRecipeId,
 } from "./ids.js";
+export { nodBuildPlan, verifyNodBuildImage } from "./nod-build.js";
 export {
 	type MissingNodHostCapability,
 	missingNodHostCapabilities,

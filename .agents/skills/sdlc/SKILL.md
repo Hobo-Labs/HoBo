@@ -1,9 +1,17 @@
 ---
 name: sdlc
-description: Implement and validate small single-package pull requests. Stack cross-package features and squash-merge each layer in dependency order. Supports --finish to land the current session.
+description: Implement and validate small single-package pull requests. Stack cross-package features and squash-merge each layer in dependency order. Self-review and land passing changes by default.
 ---
 
 # SDLC coordinator
+
+A Bindle is an application package. A Yard represents a cloud hosting
+provider. Local hosting is the only exception. Use `hobo up` to deploy a
+Bindle. Keep application names, configuration and service graphs in the
+application. Never add an application to `hobo yard`, provider selection,
+platform types or global flags. Reject application-specific
+platform changes during review. For deployments, check the Bindle, target,
+HoBo deployment record and running application.
 
 Follow the repository rules in `AGENTS.md` for every task and harness.
 
@@ -11,9 +19,12 @@ Follow the repository rules in `AGENTS.md` for every task and harness.
 2. Implement the change directly with self-documenting names, types, and functions. Store plans and design documents in HoBo Linear or another authorized external tool. Keep them and session state files out of the repository.
 3. Run only tests related to your changes (file-scoped, package-scoped, `pnpm run test:changed`, `pnpm run test:affected`, or `pnpm run agent:check -- --staged`), never unfiltered full-repo suites unless explicitly requested (`HOBO_ALLOW_BROAD_TESTS=1`). Fix failures before continuing.
 4. Use incremental commits. Every cross-package integration requires a PR stack. Use `gh-stack` to create one branch and PR per package layer, dependencies first. Separate commits in one PR do not satisfy this rule.
-5. Report the implemented behavior, validation, and concrete blockers. Do not merge or deploy unless the user authorized it.
+5. The coordinating agent has standing permission to review its own work and squash-merge each assigned PR without asking again. Review the diff against its immediate base, resolve actionable feedback, and wait for all required checks and independent approvals. Land green layers bottom up unless the user asks to hold them.
+6. Report the implemented behavior, validation, and concrete blockers. Deployment, publication, and live trials each require separate authorization.
 
 ## Landing
+
+When editing these permissions, run `node --test .agents/skills/sdlc/tests/landing.mts` to verify both harnesses agree with the repository rules.
 
 - A workstream is a single package layer or a repository-only change. Target `main` for the bottom PR and the immediate parent branch for each higher PR. Link the layers. For upper layers set `HOBO_ARCHITECTURE_BASE=<parent>` at commit time and run `pnpm agent:check -- --base=<parent>` before review. If `lint:pr-scope` fails, split by package.
 - Mark drafts ready after local review and the required offline checks pass. Use fixtures for provider interactions. A live deployment, production credentials and production observations are never prerequisites for review. Track any pending observation in the qualification issue for the deployed channel.
@@ -36,4 +47,4 @@ git merge-base --is-ancestor <head> <other-open-pr-head> && echo 'ancestor of an
 
 ## `--finish`
 
-`/sdlc --finish` authorizes landing the current session: commit remaining work, fetch and merge the latest `origin/main` in, resolve conflicts keeping both sides' work, run the supersession check, open or update each layer's pull request, push, review its diff against its immediate base, resolve every actionable review thread, repair real check failures, and land each PR bottom up by squash merge. All applicable ready-state required checks and release jobs must actually pass; never bypass them for billing, quota, runner, or other failures.
+`/sdlc --finish` resumes delivery of the current session under the same standing permission. The flag is optional. Commit remaining work, fetch and merge the latest `origin/main` in, resolve conflicts keeping both sides' work, run the supersession check, open or update each layer's pull request, push, review its diff against its immediate base, resolve every actionable review thread, repair real check failures, and land each PR bottom up by squash merge. All required checks and release jobs must pass. If a PR solely repairs a broken merge queue or runners that cannot validate the repair itself, follow the existing repair rule in `AGENTS.md`. No other PR may bypass checks for billing, quota, runner, or other failures.
