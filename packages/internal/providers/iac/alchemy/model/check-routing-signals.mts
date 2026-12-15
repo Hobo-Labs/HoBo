@@ -1,3 +1,4 @@
+import "./fleet-schemas.mts";
 import "./fleet-replay.mts";
 import "./fleet-policy.mts";
 import "./journal.mts";
