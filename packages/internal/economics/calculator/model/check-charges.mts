@@ -36,6 +36,7 @@ const registered = new Set([
 	"Successor",
 	"TreeRank",
 	"Normalization",
+	"DecimalText",
 	"Wallet",
 	"Purchase",
 	"DeficitKeys",
