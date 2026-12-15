@@ -6,6 +6,7 @@ import {
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
+import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -55,7 +56,10 @@ export interface HoboMcpServer {
 	readonly listTools: () => readonly ToolDescriptor[];
 	readonly parity: () => ParityReport;
 	readonly authorizedTools: (auth: AuthContext) => readonly string[];
-	readonly authorizeTool: (name: string, auth: AuthContext) => ToolDecision;
+	readonly authorizeTool: (
+		name: string,
+		auth: AuthContext,
+	) => ToolCallResult | undefined;
 	readonly callTool: (
 		name: string,
 		input: ToolCallInput,
@@ -113,11 +117,7 @@ export function createHoboMcpServer(
 		options.rateLimitAuditSink?.(event);
 	}
 
-	function authorize(
-		name: string,
-		auth: AuthContext,
-		correlationId = `mcp:${name}:${auth.subject}`,
-	) {
+	function authorize(name: string, auth: AuthContext, correlationId: string) {
 		const tool = findTool(name, surface);
 		const seq = nextSeq();
 		const time = now();
@@ -130,9 +130,81 @@ export function createHoboMcpServer(
 		record(outcome.decision.event);
 		return { ...outcome, known: tool !== undefined };
 	}
+	function checkAccess(
+		name: string,
+		auth: AuthContext,
+		correlationId = `mcp:${name}:${auth.subject}`,
+	):
+		| ToolCallResult
+		| { tool: ParsedMcpToolDeclaration; decision: ToolDecision } {
+		if (limiter) {
+			const rl = limiter.check({
+				tenant: auth.tenant,
+				principal: auth.principal,
+				now: clock(),
+			});
+			if (!rl.allowed) {
+				const event = createThrottleEvent({
+					tool: name,
+					auth,
+					decision: rl,
+					correlationId,
+					seq: nextSeq(),
+					now: now(),
+				});
+				recordThrottle(event);
+				return {
+					ok: false,
+					tool: name,
+					status: "throttled",
+					code: MCP_RATE_LIMITED_CODE,
+					output: null,
+					error: {
+						code: MCP_RATE_LIMITED_CODE,
+						message: `rate limit exceeded (${rl.reason}); retry after ${rl.retryAfterMs}ms`,
+					},
+				};
+			}
+		}
+
+		const {
+			binding: tool,
+			known,
+			decision,
+		} = authorize(name, auth, correlationId);
+		if (!known) {
+			return {
+				ok: false,
+				tool: name,
+				status: "denied",
+				code: "MCP_UNKNOWN_TOOL",
+				output: null,
+				decision,
+				error: {
+					code: "MCP_UNKNOWN_TOOL",
+					message: `unknown tool "${name}"`,
+				},
+			};
+		}
+
+		if (!tool || decision.effect === "deny") {
+			return {
+				ok: false,
+				tool: name,
+				status: "denied",
+				code: "MCP_SCOPE_DENIED",
+				output: null,
+				decision,
+				error: { code: "MCP_SCOPE_DENIED", message: decision.reason },
+			};
+		}
+
+		return { tool, decision };
+	}
 	return {
 		authorizeTool(name, auth) {
-			return authorize(name, auth).decision;
+			const outcome = checkAccess(name, auth);
+			return "ok" in outcome ? outcome : undefined;
 		},
 		listTools() {
 			return listedTools(surface);
@@ -147,68 +219,9 @@ export function createHoboMcpServer(
 			const correlationId =
 				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
 
-			if (limiter) {
-				const rl = limiter.check({
-					tenant: auth.tenant,
-					principal: auth.principal,
-					now: clock(),
-				});
-				if (!rl.allowed) {
-					const event = createThrottleEvent({
-						tool: name,
-						auth,
-						decision: rl,
-						correlationId,
-						seq: nextSeq(),
-						now: now(),
-					});
-					recordThrottle(event);
-					return {
-						ok: false,
-						tool: name,
-						status: "throttled",
-						code: MCP_RATE_LIMITED_CODE,
-						output: null,
-						error: {
-							code: MCP_RATE_LIMITED_CODE,
-							message: `rate limit exceeded (${rl.reason}); retry after ${rl.retryAfterMs}ms`,
-						},
-					};
-				}
-			}
-
-			const {
-				binding: tool,
-				known,
-				decision,
-			} = authorize(name, auth, correlationId);
-			if (!known) {
-				return {
-					ok: false,
-					tool: name,
-					status: "denied",
-					code: "MCP_UNKNOWN_TOOL",
-					output: null,
-					decision,
-					error: {
-						code: "MCP_UNKNOWN_TOOL",
-						message: `unknown tool "${name}"`,
-					},
-				};
-			}
-
-			if (!tool || decision.effect === "deny") {
-				return {
-					ok: false,
-					tool: name,
-					status: "denied",
-					code: "MCP_SCOPE_DENIED",
-					output: null,
-					decision,
-					error: { code: "MCP_SCOPE_DENIED", message: decision.reason },
-				};
-			}
-
+			const outcome = checkAccess(name, auth, correlationId);
+			if ("ok" in outcome) return outcome;
+			const { tool, decision } = outcome;
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
 			let cli = options.cli;
