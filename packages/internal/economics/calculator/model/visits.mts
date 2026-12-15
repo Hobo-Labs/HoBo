@@ -8,6 +8,7 @@ import type {
 } from "../dist/index.js";
 import { journal } from "../dist/journal.js";
 import { observations } from "../dist/measurement.js";
+import { amount } from "../dist/rates.js";
 import { assess, type ScenarioResult, signed } from "../dist/risk.js";
 import { historyIndex } from "./history-index.mts";
 import { problem } from "./terms.mts";
@@ -60,7 +61,7 @@ export function searchError(error: Error, r: CommercialRequest) {
 				.filter((m) =>
 					m.multiple === undefined
 						? m.rounding !== undefined
-						: /^0(\.0+)?$/.test(m.multiple),
+						: amount(m.multiple).coefficient === 0n,
 				)
 				.map((m) => m.source),
 		);
