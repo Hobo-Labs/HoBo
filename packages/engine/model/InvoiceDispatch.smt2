@@ -111,10 +111,12 @@
 (push)
 ; compiled observation
 (assert (and (= wire_micros ceilingMicros) (= wire_seenAt observed)
+ (= offer_bundle_at wire_quoteTime) (= offer_offerCount wire_offers)
  (= wire_bill invoice) (= observationPassed wire_accepted)))
 (push)
 (assert (and issued (not (and networkParsed pricingParsed wire_expected
- (= wire_quoteTime observed)
+ (= wire_quoteTime observed) (= offer_credit_at observed) (= offer_offerCount wire_resources)
+ offer_usable offer_replayReceipt
  (= (to_real wire_bill) referenceBill)
  (=> wire_hasBudget (<= (* wire_bill @places) (* wire_amount 1000000)))))))
 (check-sat)
