@@ -6,6 +6,7 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import { RoutingSignal } from "../dist/domain/backend-routing/RoutingSignal.aggregate.js";
+import { checkCommands } from "./routing-report.mts";
 
 const report = await Effect.runPromise(
 	Prove.invariants(RoutingSignal, {
@@ -16,6 +17,7 @@ const report = await Effect.runPromise(
 	}).pipe(Effect.provide(NodeServices.layer)),
 );
 console.log(Prove.render(report));
+checkCommands(report, ["ReserveRoute", "HoldRoute", "SettleRoute"]);
 strictEqual(report.agreement.uncompared, 0);
 ok(report.agreement.compared > 0);
 deepStrictEqual(report.agreement.differs, []);
