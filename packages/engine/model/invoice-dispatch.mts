@@ -1,7 +1,10 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { invoiceKernel } from "../../internal/economics/calculator/model/check-wallet.mts";
+import {
+	invoiceKernel,
+	offerIdentity,
+} from "../../internal/economics/calculator/model/check-wallet.mts";
 import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
 import {
 	quoteContext,
@@ -123,3 +126,61 @@ console.log(
 	joins.length * quoteFactors.length,
 	"invoice and observation scale pairs proved through dispatch",
 );
+const keySource = readFileSync(
+	new URL(
+		"../../internal/economics/routing/model/QuoteKeys.smt2",
+		import.meta.url,
+	),
+	"utf8",
+);
+const table = keySource.split("(check-sat)")[0];
+ok(table);
+ok(table.includes("(define-fun effective"));
+const coverage = readFileSync(
+	new URL("DispatchCoverage.smt2", import.meta.url),
+	"utf8",
+);
+const keyProof = [
+	dispatchContext,
+	quoteContext,
+	intake.split("(push)")[0],
+	offerIdentity,
+	table.replace("(set-logic QF_AUFLIA)", ""),
+].join("\n");
+for (const wire of observationContexts) {
+	const checked = [keyProof, wire, coverage].join("\n");
+	strictEqual(check(checked), "unsat\nsat\nunsat\nsat\nsat\nsat");
+}
+const firstWire = observationContexts[0];
+ok(firstWire);
+const coverageCase = [keyProof, firstWire, coverage].join("\n");
+for (const [from, to] of [
+	["(= observationPassed wire_accepted)", "true"],
+	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
+	["(= size wire_resources)", "true"],
+	["(=> quoted (prefixCovered processedOffers count 0))", "true"],
+	["(contains remainder (missing probe))", "true"],
+	["(ite (select seen k) (select amounts k) fallback)", "fallback"],
+	["(and routed dispatch)", "dispatch"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[2],
+		"sat",
+		from,
+	);
+console.log(
+	"Every dispatched resource resolves to a calculator quote at every supported budget scale",
+);
+
+for (const [from, to] of [
+	["(ite freshKey 1 0)", "0"],
+	["(=> (not freshKey) (< distinctOffers wire_offers))", "true"],
+	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
+	["(+ processedOffers 1)", "processedOffers"],
+	["(= (+ r k) distinctOffers)", "(= (+ 1 r k) distinctOffers)"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
