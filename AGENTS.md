@@ -45,6 +45,12 @@ application directly proves only that the application runs.
   required checks and independent approvals. Land green layers bottom up
   unless the user asks to hold them. This permission does not authorize
   deployment, publication, or live trials. Each requires separate authorization.
+- Follow [PR evidence](.agents/skills/sdlc/pr-evidence.md) from draft through merge.
+  Capture acceptance and regression checks during development. Publish a sanitized
+  report for the tested commit to each PR’s Artifacts tab and link it in the body.
+  Use the documented fallback if unavailable. Refresh after fixes or restacks and
+  inspect current results before ready, approval or merge.
+
 - Do not run GitHub Actions validation on draft pull requests. The first routing
   job on every `pull_request` workflow skips draft events, so no Fabric runners
   start until the pull request is marked ready for review. Review and validate
