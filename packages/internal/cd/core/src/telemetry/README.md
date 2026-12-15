@@ -126,3 +126,55 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
 - **Upgrading semantic conventions.** Bump `STANDARDS.lock.json` and
   `SEMCONV`, regenerate `test/telemetry/semconv-registry.ts` from the new
   tag, and keep the golden tests green.
+
+### Opt in to local release observations
+
+Construct one `createReleaseMonitor` per authorized service, target and
+signal in a trusted collector. Resolve placement and both release identities
+from the deployment ledger. Bind each producer to its own cohort callback.
+Keep the factory and callbacks private. Expose only the authenticated read
+operation to an incident investigator.
+
+```ts
+const monitor = createReleaseMonitor({
+  tenant: ctx.tenant, project, service, environment, deployment,
+  layer: "application", metric: "errors", exporter,
+});
+const condition = await monitor.candidate({
+  atMs: minuteEnd, traffic: requests, value: errors / requests,
+  unit: "1", attributes: {},
+}, ctx);
+const evidence = monitor.compare(ctx);
+```
+
+Feed the baseline from its own trusted probe. For infrastructure use
+`infrastructure/health` with the fraction of successful checks. For control
+use `control/reconciliation` with elapsed seconds. Latency, network and
+reconciliation use seconds, other signals use fractions in [0, 1]. Traffic
+counts requests or attempts in the preceding UTC minute. Deliver the actual
+bucket end within 30 seconds after close. Never substitute the query clock.
+Five consecutive completed buckets on both sides are required. An observed
+result contains paired measurements, with no judgment about health.
+
+Correlation v1 keeps resource identity outside metric labels. Configure the
+collector to disable promotion of resource fields into labels. Use the tenant,
+project, region, Camp, revision and cohort together to scope a lookup, then
+follow the promotion trace and Camp span IDs within that scope. Never use a
+trace ID alone as authorization. Without a deployment, register only the
+candidate callback for basic service metrics. Release attribution stays unknown.
+
+For optional export, inject a registered HTTPS endpoint, tenant-scoped headers
+resolved from a credential reference, and a TLS-verifying transport that
+allows only the registered route and rejects redirects. Never accept these
+options from a probe or agent. Budget per monitor is ten retained values,
+two requests per minute total, one in flight per cohort, five seconds per
+request and a 1 MiB response limit. Observe the returned export condition
+separately from local coverage. Busy, refused, unavailable and partially
+rejected exports are dropped without retry. Omit the exporter to disable
+network traffic. Detach callbacks and discard the monitor to stop collection
+or rotate a target, revision or credential.
+
+The fixture in `test/telemetry/observations.test.ts` uses an in-process OTLP
+receiver. This collector does not perform external provider discovery or
+query Prometheus, CloudWatch, New Relic, Datadog or HTTP JSON directly.
+Untimestamped metering and posture query results cannot establish coverage.

@@ -95,3 +95,22 @@ export const CD_METRICS = Object.freeze({
 	authzDecisions: "hobo.cd.authz.decisions",
 	authzRefusals: "hobo.cd.authz.refusals",
 } as const);
+
+export const RELEASE_RESOURCE = Object.freeze({
+	schema: "hobo.cd.correlation.version",
+	service: "service.name",
+	version: "service.version",
+	environment: DEPLOYMENT_ENVIRONMENT_NAME,
+	tenant: "hobo.tenant.id",
+	project: "hobo.project.id",
+	provider: "cloud.provider",
+	region: "cloud.region",
+	revision: "hobo.cd.revision",
+	digest: "hobo.freight.digest",
+	commit: "vcs.ref.head.revision",
+	ciRun: CICD.pipelineRunId,
+	cohort: "hobo.cd.cohort",
+	layer: "hobo.observation.layer",
+	trace: "hobo.cd.promotion.trace_id",
+	span: "hobo.cd.promotion.span_id",
+} as const);

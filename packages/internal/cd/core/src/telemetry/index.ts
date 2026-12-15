@@ -32,6 +32,10 @@ export {
 	fanoutCampsPoints,
 } from "./fleet.js";
 export {
+	createReleaseMonitor,
+	type ReleaseMonitorOptions,
+} from "./observations.js";
+export {
 	encodeMetrics,
 	encodeTraces,
 	OTLP_DELTA_TEMPORALITY,
@@ -53,6 +57,7 @@ export {
 	DEPLOYMENT_ENVIRONMENT_NAME,
 	ERROR_TYPE,
 	HOBO_ATTR,
+	RELEASE_RESOURCE,
 	SEMCONV,
 } from "./semconv.js";
 export {
