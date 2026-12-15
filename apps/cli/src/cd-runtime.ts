@@ -47,6 +47,7 @@ import {
 import { createCdBaselinePack } from "@hobo/cd-core/authz";
 import {
 	artifactStoreConfig,
+	type CdComposeAdapters,
 	type CdComposeConfig,
 	type CdHostInputs,
 	type ComposedContinuousDelivery,
@@ -114,6 +115,11 @@ import {
 	createRunnerHostVerifySuite,
 	withRunnerHostHealthIngest,
 } from "./cd-agent-runner-host.js";
+import { APPLICATION_PORT } from "./cd-application.js";
+import {
+	APPLICATION_PROVIDER,
+	applicationRealizer,
+} from "./cd-application-target.js";
 import {
 	declaredRailCatalog,
 	loadDeclaredRails,
@@ -194,6 +200,7 @@ export type CdRuntimeOptions = Readonly<{
 	 * Camp starts (`fanout-aggregate-quote-missing`); cost is never assumed zero.
 	 */
 	fanoutCost?: FanoutCostAuthority;
+	deliveryHooks?: Pick<CdComposeAdapters, "suites" | "runbooks" | "notify">;
 	trustPolicy?: CdJsonObject;
 	readCiEvents?: Parameters<
 		typeof composeContinuousDelivery
@@ -506,8 +513,25 @@ async function openComposedCdRuntime(
 	const resolvePack = options.resolvePack ?? (async () => policyPack);
 	// Camps declared on a catalogued publication provider (npm, OCI registry,
 	// GitHub Pages) are realized by that provider's shipped resolver.
+	const applicationFile = options.env.HOBO_CD_APPLICATION_TARGETS?.trim();
+	const applications = (
+		scope: ComposedContinuousDelivery["scope"],
+		fallback?: Realizer,
+	) =>
+		applicationRealizer(
+			{
+				scope,
+				file: applicationFile ?? "",
+				credentials,
+				http,
+				id: (value) => value as FreightId,
+			},
+			fallback,
+		);
 	const catalogCamps = (await declaredTopology.camps()).filter(
-		(camp) => catalogRealizedProvider(camp.provider) !== undefined,
+		(camp) =>
+			camp.provider === APPLICATION_PROVIDER ||
+			catalogRealizedProvider(camp.provider) !== undefined,
 	);
 	// One conductor per runtime: a topology that needs both the kube fleet's
 	// realizer and the catalog's is refused, never silently resolved to one.
@@ -527,15 +551,18 @@ async function openComposedCdRuntime(
 		...(!config.simulate && catalogCamps.length > 0
 			? {
 					conductor: (scope: ComposedContinuousDelivery["scope"]) =>
-						createCatalogResolverRealizer({
-							store: base.store,
-							topology,
-							freight: (id) => scope.freight.get(id),
-							artifacts: scope.artifacts,
-							http,
-							credentials,
-							now,
-						}),
+						applications(
+							scope,
+							createCatalogResolverRealizer({
+								store: base.store,
+								topology,
+								freight: (id) => scope.freight.get(id),
+								artifacts: scope.artifacts,
+								http,
+								credentials,
+								now,
+							}),
+						),
 				}
 			: undefined),
 		...(config.simulate
@@ -648,17 +675,20 @@ async function openComposedCdRuntime(
 		adapters: {
 			registrySources,
 			...adapters,
+			...options.deliveryHooks,
 			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
 			resolver: (scope) =>
 				withRunnerHostRealization(adapters.resolver(scope), scope.desired),
-			// A runner host verifies from its agent's own reports; every other
-			// suite stays fail-closed (no runner is composed for it).
+
 			suites: (scope) =>
 				createRunnerHostVerifySuite({
 					desired: scope.desired,
 					inventory: scope.inventory,
-					otherwise: adapters.suites?.(scope) ?? unconfiguredSuites(),
+					otherwise:
+						options.deliveryHooks?.suites?.(scope) ??
+						adapters.suites?.(scope) ??
+						unconfiguredSuites(),
 				}),
 			// Fan-out promotions read placed Camps from the recorded decision
 			// and the aggregate gate from these authorities (compose/wire.ts).
@@ -737,17 +767,29 @@ async function openComposedCdRuntime(
 				conductor: (campIds) => conductor(campIds),
 				runAgent: async ({ flags }) => {
 					const kubeRealizer = kube?.value.realizer;
-					const chosen = await agentRealizer({
-						simulate: config.simulate,
-						env: options.env,
-						cwd: options.cwd,
-						now,
-						campIds: campsOf(flags),
-						simulated: createSimulatedRealizer,
-						kube: kubeRealizer ? () => kubeRealizer(cd.scope) : undefined,
-						runnerHost: options.runnerHost,
-						sleep: options.sleep,
-					});
+					const agentCamps = campsOf(flags);
+					const onApplication =
+						applicationFile &&
+						agentCamps.length > 0 &&
+						agentCamps.every((id) =>
+							catalogCamps.some(
+								(c) => c.campId === id && c.provider === APPLICATION_PROVIDER,
+							),
+						);
+					const chosen =
+						onApplication && !config.simulate
+							? { ok: true as const, value: applications(cd.scope) }
+							: await agentRealizer({
+									simulate: config.simulate,
+									env: options.env,
+									cwd: options.cwd,
+									now,
+									campIds: campsOf(flags),
+									simulated: createSimulatedRealizer,
+									kube: kubeRealizer ? () => kubeRealizer(cd.scope) : undefined,
+									runnerHost: options.runnerHost,
+									sleep: options.sleep,
+								});
 					if (!chosen.ok) return chosen;
 					const realizer = chosen.value;
 					return runAgentProcess({
@@ -835,7 +877,10 @@ export function catalogPlannerProviders(
 ): RegistrableProvider[] {
 	const byProvider = new Map<string, Set<string>>();
 	for (const camp of camps) {
-		const id = catalogRealizedProvider(camp.provider);
+		const id =
+			camp.provider === APPLICATION_PROVIDER
+				? camp.provider
+				: catalogRealizedProvider(camp.provider);
 		if (!id) continue;
 		const regions = byProvider.get(id) ?? new Set<string>();
 		for (const region of camp.regions) regions.add(region);
@@ -846,7 +891,11 @@ export function catalogPlannerProviders(
 		.map(([id, regions]) => {
 			// SAFETY: keys come from catalogRealizedProvider above.
 			const port =
-				CATALOG_REALIZED_PRODUCTS[id as keyof typeof CATALOG_REALIZED_PRODUCTS];
+				id === APPLICATION_PROVIDER
+					? APPLICATION_PORT
+					: CATALOG_REALIZED_PRODUCTS[
+							id as keyof typeof CATALOG_REALIZED_PRODUCTS
+						];
 			return {
 				id,
 				regions: [...regions].sort(),

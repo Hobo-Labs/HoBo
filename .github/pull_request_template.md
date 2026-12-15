@@ -18,8 +18,14 @@
 
 ## Production observation
 
-- [ ] Not needed: this change adds or alters no channel between two deployed components.
-- [ ] A channel between two deployed components is added or altered, and one production observation of it carrying a value is linked here (a run, a log line, a status read): <!-- link --> . Until it is, the change is built, not done (AGENTS.md "Channels between deployed components need one production observation").
+This tracks delivery after deployment. Review readiness requires only local
+review and the applicable offline checks. Select one.
+
+- [ ] No channel between deployed components changed.
+- [ ] Observation pending an authorized deployment. Link the qualification issue and name the value to observe.
+- [ ] Observed after deployment. Link the run, log or status showing a real value crossing the changed channel.
+
+Keep the delivery claim open until the observation is recorded.
 
 ## Testing
 
