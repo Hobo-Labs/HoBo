@@ -5,6 +5,14 @@ description: Implement and validate small single-package pull requests. Stack cr
 
 # SDLC coordinator
 
+A Bindle is an application package. A Yard represents a cloud hosting
+provider. Local hosting is the only exception. Use `hobo up` to deploy a
+Bindle. Keep application names, configuration and service graphs in the
+application. Never add an application to `hobo yard`, provider selection,
+platform types or global flags. Reject application-specific
+platform changes during review. For deployments, check the Bindle, target,
+HoBo deployment record and running application.
+
 Follow the repository rules in `AGENTS.md` for every task and harness.
 
 1. Inspect the request, relevant code, and existing tests. Identify each package and base. Keep one small independently testable change per PR, including only necessary shared files. Separate unrelated work.
