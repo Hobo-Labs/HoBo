@@ -162,3 +162,5 @@ counts through an arbitrary revision prefix. A fresh reservation adds
 exactly one issuance even when revision numbers skip. The only new
 settlement closes the pending revision. Neither set loses a member and
 the count difference always equals the pending bit.
+
+FleetDispatch.smt2 combines the emitted backend admission predicate, actor guards and route optimality proof. A dispatched writer requires a matching target, incumbent, observation second and successor epoch with lag covering the reported loss window. A maximum epoch cannot advance. The proof assumes truthful candidate evidence and external enforcement of fencing.
