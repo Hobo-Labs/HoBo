@@ -55,3 +55,33 @@ describe("actor single-writer via ActorHost lease + fencing", () => {
 		expect(b.state().items).toEqual(["apple", "banana"]);
 	});
 });
+
+it("serializes asynchronous updates and continues after a rejected message", async () => {
+	const definition = defineActor<{ total: number }>({
+		name: "Orders",
+		initialState: () => ({ total: 0 }),
+		fold: (state, event) => ({ total: Number(event.total ?? state.total) }),
+		handlers: {
+			async add(ctx, event) {
+				const previous = ctx.state().total;
+				await Promise.resolve();
+				ctx.emit({ type: "added", total: previous + Number(event.amount) });
+			},
+		},
+	});
+	const actor = activateActor(createInMemoryActorHost(), definition, "one", {
+		holderId: "tab",
+	});
+	const results = await Promise.allSettled(
+		[12, null, 18, 9].map((amount) =>
+			actor.send({ type: amount === null ? "unknown" : "add", amount }),
+		),
+	);
+	expect(results.map((r) => r.status)).toEqual([
+		"fulfilled",
+		"rejected",
+		"fulfilled",
+		"fulfilled",
+	]);
+	expect(actor.state().total).toBe(39);
+});

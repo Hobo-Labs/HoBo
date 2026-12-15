@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { constants } from "node:fs";
-import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { constants, readFileSync } from "node:fs";
+import { open, readdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { create } from "@bufbuild/protobuf";
 import {
 	BackendUnavailableError,
@@ -24,25 +25,29 @@ async function groupHasLiveProcesses(group: number): Promise<boolean> {
 		throw error;
 	}
 	if (process.platform !== "linux") return true;
-	for (const pid of await readdir("/proc")) {
-		if (!/^\d+$/.test(pid)) continue;
-		let status: string;
-		try {
-			status = await readFile(`/proc/${pid}/stat`, "utf8");
-		} catch (error) {
-			if (
-				["ENOENT", "ESRCH"].includes(
-					(error as NodeJS.ErrnoException).code ?? "",
-				)
-			)
-				continue;
-			throw error;
-		}
-		const fields = status.slice(status.lastIndexOf(")") + 2).split(" ");
-		if (Number(fields[2]) === group && !["Z", "X"].includes(fields[0] ?? ""))
-			return true;
+	const pending = (await readdir("/proc")).filter((pid) => /^\d+$/u.test(pid));
+	const batchSize = 32;
+	for (let offset = 0; offset < pending.length; offset += batchSize) {
+		const batch = pending.slice(offset, offset + batchSize);
+		if (batch.some((pid) => liveGroupMember(pid, group))) return true;
+		if (offset + batchSize < pending.length) await setImmediate();
 	}
 	return false;
+}
+
+function liveGroupMember(pid: string, group: number): boolean {
+	let status: string;
+	try {
+		status = readFileSync(`/proc/${pid}/stat`, "utf8");
+	} catch (error) {
+		if (
+			["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")
+		)
+			return false;
+		throw error;
+	}
+	const fields = status.slice(status.lastIndexOf(")") + 2).split(" ");
+	return Number(fields[2]) === group && !["Z", "X"].includes(fields[0] ?? "");
 }
 
 async function confirmGroupStopped(group: number): Promise<void> {

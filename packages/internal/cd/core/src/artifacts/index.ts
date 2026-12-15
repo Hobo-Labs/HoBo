@@ -12,6 +12,8 @@ export {
 	parseDigest,
 	sha256Digest,
 } from "./digest.js";
+export { readArchive } from "./distribution.js";
+export type { DistributionLimits } from "./distribution-budget.js";
 export {
 	errorCodeOf,
 	isJsonArray,

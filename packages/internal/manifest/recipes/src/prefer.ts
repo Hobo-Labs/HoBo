@@ -38,7 +38,7 @@ function providerCount(ranked: RankedRecipe): number {
 	).size;
 }
 
-function compare(a: RankedRecipe, b: RankedRecipe): number {
+export function compareRankedRecipes(a: RankedRecipe, b: RankedRecipe): number {
 	const providers = providerCount(a) - providerCount(b);
 	if (providers !== 0) return providers;
 
@@ -83,7 +83,7 @@ export function chooseRecipe(input: ChooseRecipeInput): RecipeChoice {
 		if (compilation.ok) ranked.push({ recipe, compilation });
 	}
 
-	ranked.sort(compare);
+	ranked.sort(compareRankedRecipes);
 	const winner = ranked[0];
 	if (winner === undefined) {
 		return { ranked, outcomes };

@@ -1,27 +1,28 @@
 ---
+import { createHash } from "node:crypto";
+import ExamplesGuide from "../../components/ExamplesGuide.astro";
 import Base from "../../layouts/Base.astro";
+import { loadExamplesCatalog } from "../../lib/examples/catalog";
+import { buildBrowserStationGuestSource } from "../../lib/examples/runtime/guest-source";
+
+const source = buildBrowserStationGuestSource(await loadExamplesCatalog());
+const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")}`;
 ---
 
 <Base
-	title="Try HoBo — station-first Examples"
-	description="1 Pool stations · 2 Ship bindles · 3 Live preview and logs — browser Home Station."
+	localFont
+	title="Examples — See HoBo in action"
+	description="Publish a to-do list, send tests to GitHub Actions, route a question to a model or run code in a sandbox with HoBo."
 >
 
-	<section class="ex-hero">
-		<div class="container">
-			<h1>
-				Stations.<br />
-				<em>Apps. Live.</em>
-			</h1>
-			<p>
-				Pool stamps Environment Stations, Ship loads a catalog Bindle, Live
-				previews the host. Lifecycle on the CLI is <code>hobo up</code> /
-				<code>hobo down</code> — <code>hobo deploy</code> is observe-only.
-				For local previews, build the browser runtime with <code>pnpm --filter @hobo/site run examples:runtime</code> before starting the development server.
-			</p>
-		</div>
-	</section>
+	<ExamplesGuide sourceDigest={sourceDigest} />
 
+	<details class="ex-advanced" id="console">
+		<summary>Developer console <span>Deploy to connected providers, view code and inspect logs</span></summary>
+		<p class="ex-setup">
+			Start with a browser station for Hello World or Todo API. Other hosts need a connected service. GitHub Pages alone can’t create cloud accounts.
+			For local deployments, run <code>pnpm --filter @hobo/site run examples:bridge</code>.
+		</p>
 	<section
 		class="ex-console"
 		data-examples-console
@@ -114,6 +115,10 @@ import Base from "../../layouts/Base.astro";
 								<option value="">None yet</option>
 							</select>
 						</label>
+						<span class="ex-claim-link" data-pool-claim-url hidden></span>
+						<p class="ex-claim-note" data-pool-claim-note hidden>
+							Save this claim link before switching hosts or reloading.
+						</p>
 						<button type="button" class="ex-text-btn" data-remove-station disabled>Remove selected</button>
 					</div>
 				</section>
@@ -176,7 +181,7 @@ import Base from "../../layouts/Base.astro";
 					<div class="ex-claim-codes" data-claim-codes hidden>
 						<span class="ex-field-label">Claim code</span>
 						<p class="ex-claim-note">
-							Anonymous deploys stay temporary until you claim them.
+							This host is temporary. Save the claim link before switching hosts or reloading.
 						</p>
 						<span class="ex-claim-link" data-claim-url hidden></span>
 						<p class="ex-claim-missing" data-claim-missing hidden>No claim URL on this host.</p>
@@ -231,10 +236,15 @@ import Base from "../../layouts/Base.astro";
 		</div>
 	</section>
 
+	</details>
 	<script>
-		import { bootExamplesConsole } from "../../lib/examples/controller.ts";
+		import { bootExamplesConsole, connectBrowserTrials } from "../../lib/examples/controller.ts";
+		import {guideElement} from "../../lib/examples/guide-element";
 
-		void bootExamplesConsole().catch((error) => {
+		connectBrowserTrials(guideElement<HTMLElement>(document, "[data-browser-trials]"));
+		const panel = guideElement<HTMLDetailsElement>(document,"#console");
+		const startConsole = bootExamplesConsole;
+		function showError(error: Error) {
 			const message = error instanceof Error ? error.message : String(error);
 			const terminal = document.querySelector<HTMLElement>("[data-terminal]");
 			const state = document.querySelector<HTMLElement>("[data-deploy-state]");
@@ -261,35 +271,42 @@ import Base from "../../layouts/Base.astro";
 				line.textContent = `Could not start Home Station: ${message}`;
 				terminal.replaceChildren(line);
 			}
-		});
+		}
+		function openConsole() {
+			if (!panel.open) return;
+			panel.removeEventListener("toggle", openConsole);
+			void startConsole().catch(showError);
+		}
+		panel.addEventListener("toggle", openConsole);
+		openConsole();
 	</script>
 </Base>
 
 <style is:global>
 
-	.ex-hero {
-		padding: clamp(2rem, 5vw, 3.25rem) 0 1.5rem;
-		border-bottom: 3px solid var(--ink);
+	.ex-advanced {
+		max-width: var(--container);
+		margin: 2rem auto 4rem;
 	}
-
-	.ex-hero h1 {
-		margin: 0 0 0.65rem;
-		font-family: var(--font-display);
-		font-size: clamp(2.5rem, 6vw, 3.75rem);
-		line-height: 1.05;
-		letter-spacing: 0.01em;
+	.ex-advanced > summary,
+	.ex-setup {
+		margin-inline: clamp(1rem, 4vw, 2rem);
 	}
-
-	.ex-hero h1 em {
-		font-style: normal;
-		color: var(--spark);
+	.ex-advanced > summary {
+		border-top: 1px solid var(--border-strong);
+		padding-block: 1rem;
+		font-weight: 700;
 	}
-
-	.ex-hero p {
-		max-width: 40rem;
-		margin: 0;
+	.ex-advanced > summary span {
+		margin-left: 1rem;
+		font-weight: 400;
 		color: var(--text-mute);
-		font-size: 1.05rem;
+	}
+	.ex-setup {
+		overflow-wrap: anywhere;
+	}
+	@media (max-width: 760px) {
+		.ex-advanced > summary span { display: none; }
 	}
 
 	.ex-console {
