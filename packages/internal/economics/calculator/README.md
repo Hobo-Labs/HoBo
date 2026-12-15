@@ -60,6 +60,8 @@ Freeze discharges the recursive freezing premise in JsonTree. The Horn rules sta
 
 ValidatorErrors.smt2 proves by induction that a failed child contributes exactly one error and stops subsequent checks through arbitrary record and list nesting. The parser verifier binds failure arrays to their declaring validator and reads to the invoked child. Mutations cover empty arrays, incorrect ownership, skipped children and discarded failures.
 
+Numeric validator proofs translate error snapshots and success flags in their branch scope. Every accepted field must assign the enclosing record result. The verifier rejects stale flags, escaped snapshots and missing result assignments before solving range equivalence.
+
 ## Commercial references
 
 | Published terms | Representation |
