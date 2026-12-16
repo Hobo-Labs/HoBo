@@ -71,11 +71,19 @@ async function certify(
 			Number.isSafeInteger(f.decidedAtMs) &&
 			f.decidedAtMs >= network.now * 1000 &&
 			f.decidedAtMs < (network.now + 1) * 1000 &&
-			f.candidates.some((c) => c.backend === baseline && c.eligible) &&
+			f.candidates.some((c) => c.backend === baseline && c.eligible === true) &&
 			("writer" in f
 				? !!d.writer &&
 					f.writer === d.incumbent &&
 					f.epoch === d.epoch &&
+					(f.action !== "failover" ||
+						(Number.isSafeInteger(f.lossWindowMs) &&
+							f.candidates.some(
+								(c) =>
+									c.backend === baseline &&
+									c.eligible === true &&
+									c.lagMs === f.lossWindowMs,
+							))) &&
 					Number.isSafeInteger(f.lossWindowMs ?? 0) &&
 					(f.lossWindowMs ?? 0) >= 0 &&
 					selected?.epoch === f.epoch + 1 &&
@@ -201,7 +209,7 @@ if (file) {
 				? ["optimal", "applied", undefined]
 				: ["optimal", "held", "fleet veto"],
 		);
-	for (const lossWindowMs of [-1, 0.5, Number.NaN, 21])
+	for (const lossWindowMs of [undefined, -1, 0, 0.5, Number.NaN, 19, 21])
 		deepStrictEqual(
 			await certify(
 				{ ...writer, fleet: { ...move, lossWindowMs } },
@@ -210,6 +218,40 @@ if (file) {
 			),
 			["optimal", "held", "fleet veto"],
 		);
+	const standby = move.candidates[0];
+	for (const candidates of [
+		[{ ...standby, lagMs: undefined }],
+		[
+			{ ...standby, lagMs: 19 },
+			{ ...standby, eligible: false },
+		],
+		[
+			{ ...standby, backend: "east" },
+			{ ...standby, lagMs: 19 },
+		],
+		[{ ...standby, lagMs: 19 }, standby],
+	])
+		await certify({ ...writer, fleet: { ...move, candidates } }, "USD", 100);
+	await certify(
+		{
+			...writer,
+			fleet: { ...move, action: "switch", lossWindowMs: undefined },
+		},
+		"USD",
+		100,
+	);
+	await certify(
+		{
+			...writer,
+			fleet: {
+				...move,
+				lossWindowMs: 0,
+				candidates: [{ ...standby, lagMs: 0 }],
+			},
+		},
+		"USD",
+		100,
+	);
 	deepStrictEqual(
 		await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100),
 		["optimal", "held", "fleet veto"],
