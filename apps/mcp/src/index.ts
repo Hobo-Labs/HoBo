@@ -21,12 +21,18 @@ export {
 	type CdReviewEvidence,
 	cdAgentCapability,
 } from "./cd-capabilities.js";
+export { scheduleGovernanceObserver } from "./governance.js";
 export {
 	INJECTION_CORPUS,
 	INJECTION_TARGET_TOOLS,
 	type InjectionCase,
 	type InjectionVector,
 } from "./injection-corpus.js";
+export { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
+export type {
+	ObservationProjection,
+	ObservationProjections,
+} from "./observations.js";
 export {
 	MCP_CONTROL_SURFACE_INTERFACE,
 	MCP_CONTROL_SURFACE_PORT,
