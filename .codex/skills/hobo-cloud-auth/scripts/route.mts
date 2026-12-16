@@ -24,6 +24,7 @@ const target = z.strictObject({
 	status: z.unknown().optional(),
 	refreshed: z.boolean().default(false),
 	afterLogin: z.boolean().default(false),
+	afterSetup: z.boolean().default(false),
 });
 const snapshot = z.object({
 	environment_id: z.string().min(1),
@@ -105,6 +106,7 @@ export async function next(input: unknown, available = free) {
 			(!step.port || p.port === step.port),
 	);
 	if (!candidates.length) {
+		if (step.afterSetup) return retry;
 		const port = step.port ?? 3000;
 		if (
 			current.data.portals.some((p) => p.port === port) ||
