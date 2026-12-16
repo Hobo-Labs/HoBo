@@ -428,3 +428,5 @@ The eligibility translator previously erased any BigInt call, including a conver
 QuotePrecision binds fraction and price replay to the emitted quote guards. It checks that every accepted normalized coefficient has the same integer micro value, that a normalized finer scale has a nonzero remainder, and that appending a decimal zero preserves quotient and exactness. Negative prices are rejected before division.
 
 QuoteWire checks the canonical decimal width against the Micros schema and tracks the earliest oversized resource through an arbitrary scan. It uses the bound charge for each resource independently of provider iteration order. The existing generated parser and quote key proofs supply traversal and coverage.
+
+CertificateScope checks the emitted order of unrestricted model comparison, rank cutoff, rejection evidence and feasible policy queries. The mixed radix induction proves that the cutoff includes exactly the visited prefix even when the running count saturates above the work limit. The routing batch reuses the calculator answer proof.
