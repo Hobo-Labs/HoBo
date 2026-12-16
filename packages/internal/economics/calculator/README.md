@@ -604,7 +604,11 @@ user-managed subscription access identify how the model is paid for without
 assuming a price. For a metered model, supply a dated same-currency quote
 and expected daily token usage. The model line gives a daily estimate or
 the reason it is unavailable. Hosting credits and placement ranking apply
-to the hosting lines alone.
+to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
+recommendation under a cap in the comparison currency. It compares the
+estimated first 30 days, including any planned transfer and overlap charges.
+The response identifies options above the cap and withholds a recommendation
+when eligible serving rates are incomplete. It does not place the workload.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
