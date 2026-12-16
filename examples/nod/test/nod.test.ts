@@ -1,8 +1,12 @@
 import { Buffer } from "node:buffer";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { expect, it } from "vitest";
+import { createServer } from "node:http";
+import type { Server } from "node:net";
+import { assert, expect, it } from "vitest";
 
 import nod from "../src/bindle.js";
+import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
 
 it("waits for all eight healthy containers before exposing one local assistant", async () => {
@@ -40,10 +44,40 @@ it("waits for all eight healthy containers before exposing one local assistant",
 	expect(reachable).toEqual(new Set(Object.keys(nod.resources)));
 	expect(reachable).toEqual(new Set(Object.keys(services)));
 	expect(internet).toEqual(new Set(["ingress"]));
-	expect(publicPorts).toEqual(["127.0.0.1:4311:4311"]);
-	expect(services.server.environment.NOD_PUBLIC_URL).toBe(
-		"http://127.0.0.1:4311",
-	);
+	const port = 4312;
+	expect(nod.resources.ingress?.annotations[0]?.config).toMatchObject({
+		endpoints: { http: { port, external: true } },
+	});
+	expect(publicPorts).toEqual([`127.0.0.1:${port}:${port}`]);
+	expect(services.server.environment).toMatchObject({
+		PORT: String(port),
+		NOD_PUBLIC_URL: `http://127.0.0.1:${port}`,
+	});
+});
+
+async function listen(server: Server) {
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	assert(address instanceof Object);
+	return address.port;
+}
+
+it("accepts only a direct sign-in challenge through the loopback relay", async () => {
+	let status = 401;
+	await using server = createServer((request, response) => {
+		const session = request.method === "GET" && request.url === "/api/session";
+		response
+			.writeHead(request.url === "/challenge" ? 401 : session ? status : 404, {
+				connection: "close",
+				location: "/challenge",
+			})
+			.end();
+	});
+	await using ingress = createIngress("127.0.0.1", await listen(server));
+	const port = await listen(ingress);
+	expect(await ready(port)).toBe(true);
+	for (status of [200, 302, 403, 500]) expect(await ready(port)).toBe(false);
 });
 
 it("reports the active llama.cpp context and rejects a missing or mismatched model", () => {

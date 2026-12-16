@@ -158,7 +158,7 @@ async function main() {
 	await ensureAsset(proxy, assets, values.offline, values.proxy);
 	const projectId = createHash("sha256").update(projectDir).digest("hex");
 	const files = [
-		"./ingress.mjs",
+		"./src/ingress.mts",
 		"./src/model-api.mts",
 		"./owner.md",
 		"./.assets/docker-proxy.mjs",
