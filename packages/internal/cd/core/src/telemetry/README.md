@@ -96,6 +96,53 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
 `reconcile-convergence` 99 %, `promotion-success` 95 %,
 `authorization-recorded` 99.9 %, `telemetry-export` 99 %.
 
+### Release objectives and multi-window burn
+
+The service owner chooses the per-minute threshold. The environment's
+on-call SRE owns the objective, severity, destination, maintenance schedule
+and noise review. The following 28-day objectives in `CD_SLOS` are starting
+points. Apply them only after validating the local signal aggregation.
+
+| Objective | Good minute | Target |
+| --- | --- | --- |
+| `release-availability` | Infrastructure probe success at least 99.9% | 99.9% |
+| `release-errors` | Failed requests at most 1% | 99% |
+| `release-latency` | Application p95 at most 500 ms | 99% |
+| `release-saturation` | Resource use at most 90% | 99% |
+| `reconcile-convergence` | Reconciliation lag within the unreachable threshold | 99% |
+| `collection-freshness` | Independent observer sees complete paired telemetry no older than 90 seconds | 99.9% |
+
+To enable burn detection for a release error watch, use `limit: 0.01` and
+`burn: { objective: 0.99, multiple: 14.4, shortMinutes: 5, longMinutes: 60 }`.
+Without `burn` the existing two-latest and three-of-five rule applies.
+Each paired minute over the threshold consumes one bad minute regardless
+of request volume. For success metrics, a minute below the threshold is bad.
+Both windows must have a bad fraction strictly above
+`multiple × (1 − objective)`, with at least two bad short-window minutes
+and three bad long-window minutes. This example needs at least two and
+nine respectively. Use whole minutes, a short window of at least two,
+a strictly longer window of 5–1440 minutes and a multiple above one that
+keeps the required fraction below one.
+
+Begin evaluation after five paired minutes and continue every minute.
+Warm-up stays pending until the long window fills. Missing pairs, zero
+traffic or evaluation gaps longer than the five-minute comparison history
+reset the window and signal missing coverage. Recovery requires a complete
+window, five clean paired minutes and a short-window rate within budget.
+Maintenance suppresses delivery while counting observations. Route missing
+coverage separately even after escalation. Keep durable receiver
+deduplication across process restarts.
+
+For an illustrative two-minute and five-minute policy at 99% and 20×,
+independent 1% per-minute false exceedances yield
+`0.01² × (1 − 0.99³)` per eligible window, about 0.128 flagged windows per
+30 days before deduplication. Correlation and missing coverage invalidate
+this estimate. Replay representative traffic and track false alerts per
+environment before paging. From a separate scheduler, check the latest
+evaluation time, last complete pair, export failures and receiver
+acknowledgments. Alert on a missed tick, stale pair or rejected delivery.
+Run a periodic synthetic alert through the receiver with inference off.
+
 ## Runbook
 
 - **`CdTelemetryExportFailing` / `health().checks.exporter.ok = false`.**
