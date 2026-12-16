@@ -122,6 +122,7 @@ const registered = new Set([
 	"Unicode",
 	"SampleWindow",
 	"RiskFold",
+	"RiskPartition",
 	"ScoreReplay",
 	"PrecisionReplay",
 	"Provider",
