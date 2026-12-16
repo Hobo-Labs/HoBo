@@ -1,8 +1,8 @@
 import type { CdFactories } from "../ports.js";
 import { createFreightSources as create } from "./sources.js";
 
-export const createFreightSources: CdFactories["createFreightSources"] &
-	typeof create = create;
+export const createFreightSources: typeof create &
+	CdFactories["createFreightSources"] = create;
 
 export {
 	type Assembled,
@@ -21,6 +21,13 @@ export {
 	parseFreightSource,
 } from "./parse.js";
 export { SOURCE_REASON, type SourceReasonCode } from "./reasons.js";
+export {
+	resolveSourceArtifact,
+	type SourceResolutionBindings,
+	type SourceResolutionInput,
+	type SourceResolutionPort,
+	type SourceResolutionResult,
+} from "./resolution.js";
 export { compareVersions, parseSemver, parseSemverRange } from "./selection.js";
 export {
 	type DiscoveryOutcome,
