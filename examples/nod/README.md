@@ -10,6 +10,41 @@ have no network access, so web research, connected apps, external sites and
 hosted models are unavailable. The sign-in page listens only on this machine’s
 loopback interface. Use synthetic data when trying it out.
 
+## Choose a model before buying hosting
+
+For this local edition, start with the bundled CPU model on a host that
+meets the requirements below. It needs no model account and a first reply
+can take several minutes. For a future hosted pilot, verify an owner’s
+eligible plan and a successful native Nod model check before approving
+hosting. If a plan is ineligible, review a separately billed API option
+the owner chooses or use the local edition. Keep the managed purchase
+pending when neither path fits.
+
+| Path | What the owner does | Evidence |
+| --- | --- | --- |
+| Existing ChatGPT plan | Use **Settings → Models** in Nod and sign in. Nod documents a **Callback URL** field in Nod for a hosted server when the browser return page does not load. | Upstream documents Plus or Pro eligibility. HoBo remote verification and elapsed time are pending. |
+| Owner-funded API model | Enter the owner’s key directly in **Settings → Models** in Nod. Check the selected model, paid quota, data terms and spending limits with the provider. | Upstream documents API-key connection and Nod Usage. No paid connection was exercised here. |
+| Sponsor-funded allowance | Review an offer only after terms and provider approval are verified. | Paper estimate only. No funded connection is offered. |
+
+The [Nod model connection](https://nod.n8n.io/docs/connect/models/) and
+[spending](https://nod.n8n.io/docs/use/spending/) docs were checked on
+December 16, 2026. Connection support in those docs is upstream evidence.
+HoBo does not use it as a live readiness result.
+
+For a paper budget, assume ten owners, twenty turns per owner, 4,000 input
+tokens and 1,000 output tokens per turn. That is 800,000 input and 200,000
+output tokens. At the [Gemini 3.8 Flash paid rates](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash)
+published on December 16, 2026, the cohort estimate is USD 1.35 through
+December 31 and USD 2.70 from January 1, 2027. It uses standard text rates,
+with no additional model attempts, caching, tools, or host costs. Count
+thinking tokens within the output assumption. Verify current rates before
+using these assumptions to compare plans.
+
+Any future pilot allowance needs its own approval, per-owner authentication,
+a request and cost limit, an expiry, and a way to revoke unused capacity.
+Resolve provider terms and quota enforcement before use. An owner can choose
+their own plan separately when the allowance ends.
+
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
