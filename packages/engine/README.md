@@ -109,3 +109,19 @@ current revisions. Stuttering preserves the invariant unchanged.
 This uses the journal contract for atomic admission and matching evidence,
 standard Promise sequencing, plain immutable snapshots and stable receipts.
 Provider enforcement, eventual response and clock accuracy remain assumptions.
+
+### Solver and actor composition
+
+Dispatch.smt2 combines the routing solver's prefix hypotheses and emitted
+outcome definition with the actor's translated guards in one Z3 query.
+It derives the minimum at dispatch for an arbitrary rival, including a
+check of the selected rank's feasibility. A shorter visit prefix, a stale
+input or an empty feasible set cannot reserve. The deadline induction
+uses an arbitrary resource and proves that later observations in the
+same snapshot cannot extend its expiry. A confirmed application requires
+matching revision and evidence. The proof admits both a fenced writer
+dispatch and an unresolved submission.
+
+This uses the frontier coverage and winner invariants from the routing
+proof. Feasibility and objective values refer to the compiled network.
+The caller still supplies the observations and provider evidence.

@@ -289,3 +289,78 @@ describe("application model costs", () => {
 		}
 	});
 });
+
+describe("capped hosting recommendation", () => {
+	const { credit: _credit, ...unfundedMove } = move;
+	const input: PlacementComparison = {
+		...request,
+		services: 1,
+		retainedGib: "0",
+		backupGib: "0",
+		dailyEgressGib: "0",
+		dailyBuildMinutes: "0",
+		migrationGib: "0",
+		maxFirstMonthCost: "5",
+		terms: [
+			{
+				...incumbent,
+				serviceDay: "0.266666666667",
+				validUntilDay: 170,
+				credit: { asset: "USD", amount: "8", expires: 130 },
+			},
+			{
+				...unfundedMove,
+				serviceDay: "0.1",
+				overlap: "0",
+				validUntilDay: 170,
+			},
+		],
+	};
+
+	it("recommends a quote under the cap and reevaluates after credit expiry", () => {
+		const credited = comparePlacementCosts(input);
+		expect(credited.recommendation).toMatchObject({
+			selectedId: "source",
+			reason: "lowest-estimated-first-month",
+		});
+		expect(credited.options).toContainEqual(
+			expect.objectContaining({
+				id: "source",
+				totals: expect.objectContaining({ day30: "0" }),
+			}),
+		);
+		const expired = { ...input, startDay: 130 };
+		expect(comparePlacementCosts(expired).recommendation).toEqual({
+			maxFirstMonthCost: "5",
+			selectedId: "destination",
+			reason: "lowest-estimated-first-month",
+			overBudgetIds: ["source"],
+		});
+		expect(
+			comparePlacementCosts({ ...expired, maxFirstMonthCost: "2" })
+				.recommendation,
+		).toMatchObject({
+			selectedId: null,
+			reason: "over-budget",
+			overBudgetIds: ["destination", "source"],
+		});
+	});
+
+	it("reports incompatible regions and incomplete rates without inventing a fit", () => {
+		expect(
+			comparePlacementCosts({ ...input, region: "elsewhere" }).recommendation,
+		).toMatchObject({
+			selectedId: null,
+			reason: "no-compatible-hosting",
+		});
+		const [source, destination] = input.terms;
+		if (!destination) throw new Error("missing fixture destination");
+		const { serviceDay: _serviceDay, ...withoutRate } = destination;
+		expect(
+			comparePlacementCosts({
+				...input,
+				terms: [source, withoutRate],
+			}).recommendation,
+		).toMatchObject({ selectedId: null, reason: "unpriced-hosting" });
+	});
+});
