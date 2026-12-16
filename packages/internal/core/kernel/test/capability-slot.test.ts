@@ -13,6 +13,7 @@ import {
 	slotBinding,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
+import { vetRecord } from "./cue-vet.js";
 
 function input(overrides: Partial<SlotBindingInput> = {}): SlotBindingInput {
 	return {
@@ -324,4 +325,28 @@ describe("determinism", () => {
 		properties.engineVersion = "17";
 		expect(binding.properties.engineVersion).toBe("16");
 	});
+});
+
+describe("slot binding wire constraints", () => {
+	it.each([
+		["pg", "", 0],
+		["", "private", 0],
+		["pg", "private", 0],
+		["", "", 1],
+		["   ", "", 1],
+		["", "\t\u00a0\ufeff", 1],
+	])(
+		"vets product %j and connectivity %j",
+		(productId, connectivityId, status) => {
+			const result = vetRecord("capability_slot.cue", "#SlotBindingRecord", {
+				contract: "hobo.slot-binding/v1",
+				slot: "data",
+				profile: "data.postgres/v1",
+				product_id: productId,
+				connectivity_id: connectivityId,
+				properties: {},
+			});
+			expect(result.status, result.stderr).toBe(status);
+		},
+	);
 });
