@@ -101,6 +101,7 @@ import {
 	relayCampId,
 } from "./ci-relay-delivery.js";
 import { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
+import { type RelayPreflight, relayPreflight } from "./ci-relay-preflight.js";
 import {
 	normalizeDeploymentUrl,
 	protectedPreviewProbe,
@@ -221,6 +222,7 @@ export interface CiRelayDeployInput {
 	readonly credentials?: TrustedVault;
 	readonly ownerCredentials?: CredentialResolver;
 	readonly bindingStore?: SecretStoreBindingStore;
+	readonly owner?: RelayPreflight["owner"];
 	// The Vercel transport; injected in tests, the global `fetch` otherwise.
 	readonly fetch?: VercelFetch;
 	readonly credentialFetch?: typeof fetch;
@@ -896,7 +898,7 @@ export async function runCiRelayDeploy(
 		return {
 			status: "dry-run",
 			code: "HOBO_CI_DEPLOY_PLANNED",
-			message: `Dry run: nothing was sent to Vercel, and no deploy token was read.\n${describePlan(plan)}\n${describeDelivery(relayYard, target, `${org}/${repo}@${sha ?? ref}`)}`,
+			message: `Dry run: nothing was sent to Vercel, and no deploy token was read. Runtime configuration remains unverified. Run hobo can-deploy before delivery.\n${describePlan(plan)}\n${describeDelivery(relayYard, target, `${org}/${repo}@${sha ?? ref}`)}`,
 			data: {
 				command: "ci deploy",
 				dryRun: true,
@@ -951,6 +953,33 @@ export async function runCiRelayDeploy(
 			"HOBO_CI_RELAY_PREVIEW_PROBE_OIDC accepts only true or false.",
 		);
 
+	if (prebuilt || definition.name === HOBO_CI_COMPONENTS.relay.bindle) {
+		let production = placement;
+		if (!prebuilt) {
+			try {
+				production = resolveRelayPlacement(
+					relayYard,
+					"production",
+					await loadRelayJoinedYards(input.cwd, relayYard),
+				);
+			} catch {
+				return refused(
+					"HOBO_CI_RELAY_PLACEMENT_INVALID",
+					"HoBo could not verify the production Yard for this preview.",
+				);
+			}
+		}
+		const blocked = await relayPreflight({
+			placement: prebuilt
+				? { ...placement, settings: configuration }
+				: production,
+			text: storeBindingText,
+			store: input.bindingStore,
+			owner: input.owner,
+			fetch: input.credentialFetch,
+		});
+		if (blocked) return blocked;
+	}
 	const deployToken = await readRelayDeployToken({
 		...(input.ownerCredentials !== undefined
 			? { ownerCredentials: input.ownerCredentials }
