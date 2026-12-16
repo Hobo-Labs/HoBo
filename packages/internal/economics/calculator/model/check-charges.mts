@@ -63,6 +63,8 @@ const registered = new Set([
 	"BandFold",
 	"RatePrecision",
 	"Atomic",
+	"RuleTransaction",
+	"RuleEligibility",
 	"PolicyPrefix",
 	"Decision",
 	"CommercialAdmission",

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { ledgerKernel } from "./check-interpreter.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -178,8 +179,7 @@ export function journal(plan, currency) {
             $cycle)
             return false;
         return ((rule.limit === undefined ||
-            cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit))) <
-                0) &&
+            $under) &&
             matches(rule.conditions));
     }
     return {
@@ -236,6 +236,7 @@ export function journal(plan, currency) {
 const bindings = new Map(
 	Object.entries({
 		order: "ord",
+		"cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit)))": "ord",
 		"lot.account": "owner",
 		account: "account",
 		"a.expires": "a",
@@ -276,6 +277,10 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const under = holes.get("$under");
+const cycle = holes.get("$cycle");
+ok(under && cycle);
+holes.delete("$under");
 const lines = [...holes].map(([name, node]) => {
 	const int = name === "$sort" || name === "$expiry";
 	const expr = emit(node);
@@ -301,3 +306,43 @@ for (const { actual, mutant } of lines)
 console.log(
 	"Compiled journal predicates, debit prefix and transaction rollback proved",
 );
+const guard = holes.get("$guard");
+ok(guard);
+const transaction =
+	ledgerKernel + read("RuleTransaction.smt2").replace("@guard", emit(guard));
+strictEqual(check(transaction), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [before, after, index] of [
+	["(store current cursor item)", "(store current probe item)", 1],
+	["(= instruction refund)", "(= instruction count)", 1],
+	["(step working count rule 0)", "working", 3],
+	["(ite rollback prior", "(ite rollback working", 3],
+	["(ite rollback checkpoint cursor)", "cursor", 3],
+	["(not committed)", "(not allPosted)", 3],
+	["(step working count rule 0)", "(step prior count rule 0)", 3],
+] as const)
+	strictEqual(
+		check(transaction.replace(before, after)).split("\n")[index],
+		"sat",
+		before,
+	);
+const eligibility =
+	ledgerKernel +
+	read("RuleEligibility.smt2")
+		.replace(
+			"@cycle",
+			emit(cycle)
+				.replace("(mod (- stamp start) cycle)", "phase")
+				.replace(/\bstart\b/g, "first"),
+		)
+		.replace("@under", emit(under));
+strictEqual(check(eligibility), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< ord 0)", "(<= ord 0)"],
+	["(>= phase duration)", "(> phase duration)"],
+	["(>= stamp end)", "(> stamp end)"],
+	["(= previous pass)", "true"],
+	["(ite readable (ite holds pass fail) error)", "(ite holds pass fail)"],
+	["(step s count id 0)", "(step s count other 0)"],
+	["(<= end first)", "(< end first)"],
+] as const)
+	strictEqual(check(eligibility.replace(from, to)).split("\n")[2], "sat", from);
