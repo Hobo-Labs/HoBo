@@ -17,7 +17,8 @@ HoBo’s self-hosted runner image provides the pinned shell under
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `apps/relay` at run time and starts `hobo-mcp` without the runner's
+and the bundled agent plugin test both name `apps/relay` at run time.
+The owner ceremony starts `hobo-mcp` without the runner's
 `ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
 Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
@@ -146,7 +147,8 @@ the batch, and graphs that require non-build predecessor tasks retain the
 serial execution path.
 The CLI cold-start and owner-ceremony smoke tests launch MCP from source
 and rebuild workspace dependencies. They share the first CLI shard, which
-runs after parallel readers finish so no reader sees partial build output. The release integration scope recognizes the external Yard loader
+runs after parallel readers finish so no reader sees partial build output.
+The release integration scope recognizes the external Yard loader
 only for the complete fleet fixture set and its verified owner-file import.
 A changed loader triggers the lane.
 
