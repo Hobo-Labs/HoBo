@@ -281,6 +281,8 @@ rewards in each scenario. Set a variable from a counter to model a streak or a
 guaranteed reward after unsuccessful attempts. Supply actual observations for
 provider resets, spot interruption losses, referrals or negotiated changes.
 
+Reference.smt2 verifies first delimiter splitting across arbitrary prefixes and the validity guard for missing keys and invalid literals. The symbolic interpreter uses the generated amount checker before constructing a decimal term. A skipped posting therefore tolerates an unreadable literal, while a selected posting requires a valid amount.
+
 | Operand | Value when the posting runs |
 | --- | --- |
 | Decimal string, `at` | Literal or checkpoint time |
