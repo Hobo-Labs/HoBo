@@ -17,11 +17,23 @@ import { createSqliteJournal } from "@hobo/ci-agent-core/sqlite";
 import type { StructuredMerger } from "@hobo/ci-agent-core/structured-merge";
 import type { ParsedAgentConfig } from "./config.js";
 import { agentPolicies } from "./config.js";
+import type { EvidenceScheduler } from "./evidence-scheduler.js";
 import {
 	createGithubGraphql,
 	createGithubQueue,
 	githubDefaultBranch,
 } from "./github-queue.js";
+
+export {
+	collectPullEvidence,
+	type EvidenceRead,
+	githubEvidenceRead,
+	type PullEvidence,
+} from "./evidence.js";
+export {
+	createEvidenceScheduler,
+	type EvidenceScheduler,
+} from "./evidence-scheduler.js";
 
 const REPOSITORY = /^(?!\.)[A-Za-z0-9_.-]+\/(?!\.)[A-Za-z0-9_.-]+$/;
 
@@ -32,6 +44,7 @@ export type RelayConnection = Readonly<{
 
 export function createRelayAgent(options: {
 	config: ParsedAgentConfig;
+	evidence?: EvidenceScheduler | undefined;
 	connections: () => Promise<readonly RelayConnection[]>;
 	token: (installationId: number) => Promise<string>;
 	stateDirectory: string;
@@ -113,14 +126,24 @@ export function createRelayAgent(options: {
 	async function pass(): Promise<readonly AgentTickReport[]> {
 		const reports: AgentTickReport[] = [];
 		let failed = 0;
-		for (const connection of await options.connections())
+		const connections = await options.connections();
+		const capture = async () => {
+			if (!options.evidence) return;
+			for (const connection of connections)
+				await options.evidence.pass(connection).catch(() => undefined);
+		};
+		const evidence = capture();
+		for (const connection of connections)
 			try {
+				if (options.evidence && !options.evidence.queueEnabled(connection))
+					continue;
 				const report = await (await agentFor(connection)).tick();
 				reports.push(report);
 				options.onReport?.(report);
 			} catch {
 				failed++;
 			}
+		await evidence;
 		if (failed > 0)
 			throw new Error(`CI agent failed for ${failed} repositories`);
 		return reports;
@@ -134,6 +157,7 @@ export function createRelayAgent(options: {
 			await pass();
 		},
 		close() {
+			options.evidence?.close();
 			journal.close();
 		},
 	};
@@ -158,3 +182,5 @@ export function reportLogEntries(
 		})),
 	];
 }
+
+export { collectWorkflowEvidence } from "./workflow-evidence.js";
