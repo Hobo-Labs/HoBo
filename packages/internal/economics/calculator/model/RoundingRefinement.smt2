@@ -7,9 +7,10 @@
 (define-fun rounded () Int (+ q (offset residual 1.0)))
 (define-fun reference () Int
  (ite (= mode 0) (ceil x) (ite (= mode 1) (floor x) (nearest x))))
-(assert (and (<= 0 mode) (<= mode 2) (> denominator 0)
+(define-fun roundDomain () Bool (and (<= 0 mode) (<= mode 2) (> denominator 0)
  (< (- 1) residual) (< residual 1)
  (=> (> q 0) (>= residual 0)) (=> (< q 0) (<= residual 0))))
+(assert roundDomain)
 (declare-const i Int)
 (declare-const j Int)
 (define-fun gap ((a Int)(b Int)) Bool
