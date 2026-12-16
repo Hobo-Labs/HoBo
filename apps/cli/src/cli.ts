@@ -152,6 +152,7 @@ export interface ComposedHoboCliOptions {
 		"credentials" | "status" | "entries" | "agentVault"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
+	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
 	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
@@ -359,6 +360,7 @@ export function createComposedHoboCli(
 		ownerForFamily(options.ownerChannel, family, cwd);
 	const ownerSession = options.ownerSession;
 	const ci = createCiCommand({
+		...(options.ciAgentHost && { agentHost: options.ciAgentHost }),
 		runtime,
 		ownerFor: (cwd) => familyOwner("ci", cwd),
 		ownerInfisicalSessionFor: (cwd) => {
@@ -395,6 +397,8 @@ export function createComposedHoboCli(
 			: undefined),
 	});
 	const deploy = createDeployCommand({
+		remoteOwner:
+			options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 		hosting: options.hosting?.supervisor,
 		...(options.ownerSession !== undefined
 			? { credentialsFor: options.ownerSession.credentials }
@@ -442,6 +446,7 @@ export function createComposedHoboCli(
 										owner: {
 											credentials: (cwd: string) =>
 												ownerSession.credentials(cwd, "ci"),
+											channel: (cwd: string) => familyOwner("ci", cwd),
 											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
 										},
 									}
@@ -618,7 +623,16 @@ export function createComposedHoboCli(
 			),
 			messaging: createMessagingCommand(),
 			verify: createVerifyCommand(),
-			"can-deploy": createCanDeployCommand(),
+			"can-deploy": createCanDeployCommand({
+				async checkConfiguration(cwd) {
+					const { checkRelayDeployment } = await import(
+						"./ci-relay-preflight.js"
+					);
+					return checkRelayDeployment(cwd, () =>
+						ownerSession?.entries(cwd, "ci"),
+					);
+				},
+			}),
 			// The broker (the Conductor) resolves against the same live,
 			// approval-gated registry the Planner matches over.
 			broker: createBrokerCommand({ catalog: runtime.registry }),
