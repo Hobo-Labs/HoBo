@@ -1825,6 +1825,18 @@ the same port, each record short-lived:
   `hobo ci` to write into the config service. Manifest verification defaults to
   a user-owned App; organization ownership must be requested explicitly and
   still matches the expected account ID on both converted and live metadata.
+  A private preview can link to
+  `GET /ci/app-registration/existing?repository=OWNER/REPO` to reuse an
+  installed App. The response advertises `x-hobo-existing-installation: 1`
+  even when a request without a trusted owner or GitHub session receives
+  403. This header confirms route support only. The relay checks the
+  configured App's repository installation and reuses a confirmed account
+  association. Otherwise, authorization via GitHub PKCE and confirmation of
+  the installation are distinct, explicit actions. A signed browser cookie
+  returns the user to the original repository. A same-origin POST rechecks the
+  installation, account and administrator before linking. Missing, suspended
+  or ambiguous installations never start creation or installation. Returning
+  from GitHub without installation state can display instructions only.
 - **Proxy VM meter**: `recordSandboxProxyMeter` keeps what the proxy VM
   counted; settlement charges the larger of it and the store's own counters,
   and uses it alone when the cache lost them, so a lease rebuilt after a cache
