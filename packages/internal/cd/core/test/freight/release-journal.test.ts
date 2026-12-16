@@ -11,6 +11,8 @@ import {
 	createReleaseLedger,
 	type ReleaseSelection,
 } from "../../src/freight/release-journal.js";
+import { createReleaseSignals } from "../../src/telemetry/release-signals.js";
+import { CD_METRICS } from "../../src/telemetry/semconv.js";
 import { artifact, manifest } from "./builders.js";
 import {
 	AGENT,
@@ -135,6 +137,12 @@ it("serializes protected labels and appends independent evidence without changin
 		CD_EVENTS.ReleaseRecorded,
 		CD_EVENTS.ReleaseEvidenceAttached,
 	]);
+	const signals = createReleaseSignals({ tenant: TENANT, store, now: ctx.now });
+	const { points } = await signals.collect(ctx);
+	expect(points.find((p) => p.name === CD_METRICS.ingest)?.value).toBe(0);
+	expect(points.find((p) => p.attributes.decision === "duplicate")?.value).toBe(
+		2,
+	);
 	expect(await open().list("checkout", ctx)).toHaveLength(1);
 	expect(await open().withdraw(id, "supplier revoked", ctx)).toMatchObject({
 		ok: true,

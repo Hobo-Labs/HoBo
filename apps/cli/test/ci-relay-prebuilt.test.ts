@@ -1,5 +1,4 @@
 import {
-	cpSync,
 	existsSync,
 	mkdtempSync,
 	readFileSync,
@@ -29,6 +28,7 @@ import {
 	ownerStoreEntries,
 	syntheticRelayBinding,
 } from "./support/owner-store-stand-in.js";
+import { createRelayProject } from "./support/relay-project.js";
 
 const RELAY_DIR = fileURLToPath(
 	new URL("../../../apps/relay/", import.meta.url),
@@ -52,17 +52,8 @@ const PINNED = [
 ];
 const PRODUCTION_ORIGIN = "https://relay.example.test";
 
-const relayFixtureDir = mkdtempSync(
-	join(RELAY_DIR, "..", ".ci-relay-prebuilt-fixture-"),
-);
-cpSync(RELAY_DIR, relayFixtureDir, {
-	recursive: true,
-	filter: (source) => !source.includes("node_modules"),
-});
-rmSync(join(relayFixtureDir, "package.json"), { force: true });
-symlinkSync(
-	join(RELAY_DIR, "node_modules"),
-	join(relayFixtureDir, "node_modules"),
+const relayFixtureDir = createRelayProject(RELAY_DIR, (target) =>
+	symlinkSync(join(RELAY_DIR, "node_modules"), target, "dir"),
 );
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
