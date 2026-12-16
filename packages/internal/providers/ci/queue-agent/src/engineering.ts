@@ -13,6 +13,7 @@ import {
 	type Improvement,
 	type ImprovementHost,
 	improvementProposal,
+	verifyImprovementClosure,
 } from "./improvement.js";
 import {
 	createPublicationPorts,
@@ -58,12 +59,28 @@ export interface EngineeringHost {
 	target: Read<PullTarget | undefined>;
 	propose(intent: EngineeringIntent, signal: AbortSignal): Promise<void>;
 	review?: Grant & { runner: ReviewRunner; known?: Read<ReadonlySet<string>> };
-	stewardship?: Grant & { observe: Read<Omit<ReadinessObservation, "diff">> };
+	stewardship?: Grant & {
+		retired?: Read<void>;
+		observe: Read<Omit<ReadinessObservation, "diff">>;
+	};
 	analytics?: Grant & {
 		observe: Read<History & { source: string }>;
 		report: (result: Analysis, signal: AbortSignal) => Promise<void>;
 	};
-	issues?: Grant & { observe: Read<History> };
+	issues?: Grant & {
+		observe: Read<
+			History & { resolution?: { prior: Improvement; implementedAt: number } }
+		>;
+		closure?: {
+			host: ImprovementHost;
+			recommend: (
+				report: NonNullable<
+					Awaited<ReturnType<typeof verifyImprovementClosure>>
+				>,
+				signal: AbortSignal,
+			) => Promise<void>;
+		};
+	};
 }
 
 function bound(target: PullTarget | undefined, evidence: EngineeringEvidence) {
@@ -109,6 +126,14 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 				signal.throwIfAborted();
 				const { review, installationId } = evidence;
 				const connection = { repository: review.repository, installationId };
+				if (
+					role === "stewardship" &&
+					(evidence.state === "closed" || evidence.state === "merged") &&
+					grant.enabled(connection)
+				) {
+					await host.stewardship?.retired?.(evidence, signal);
+					return;
+				}
 				if (
 					!review.complete ||
 					evidence.fork ||
@@ -210,11 +235,39 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 		});
 	if (issues)
 		register("issues", issues, async (evidence, target, signal) => {
-			const { scope, baseline, current } = await issues.observe(
+			const { scope, baseline, current, resolution } = await issues.observe(
 				evidence,
 				signal,
 			);
+			signal.throwIfAborted();
 			if (!historyBound(scope, target)) return [];
+			if (resolution && issues.closure) {
+				const report = await verifyImprovementClosure(
+					issues.closure.host,
+					resolution.prior,
+					scope,
+					baseline,
+					current,
+					resolution.implementedAt,
+				);
+				signal.throwIfAborted();
+				if (report) {
+					const latest = await host.target(evidence, signal);
+					signal.throwIfAborted();
+					if (
+						latest &&
+						bound(latest, evidence) &&
+						latest.authorId === target.authorId &&
+						historyBound(scope, latest) &&
+						issues.enabled({
+							installationId: latest.installation,
+							repository: latest.repository,
+						})
+					)
+						await issues.closure.recommend(report, signal);
+				}
+				return [];
+			}
 			const intent = improvementProposal(scope, baseline, current);
 			return intent?.status === "proposed" ? [intent.issue] : [];
 		});

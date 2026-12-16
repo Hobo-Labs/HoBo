@@ -8,6 +8,7 @@ import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
 import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
+import { type AgentControlHost, agentControls } from "./agent-control.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -24,6 +25,7 @@ import {
 import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
 	createObservationReader,
+	type ObservationApproval,
 	type ObservationProjections,
 } from "./observations.js";
 import {
@@ -84,6 +86,8 @@ export interface CreateHoboMcpServerOptions {
 	readonly cd?: CdAgentHost;
 	readonly isStagedCdSelection?: (args: readonly string[]) => boolean;
 	readonly projections?: ObservationProjections;
+	readonly controls?: AgentControlHost;
+	readonly observationApproval?: ObservationApproval;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -119,8 +123,16 @@ export function createHoboMcpServer(
 		options.auditSink?.(event);
 	}
 
+	const controls = agentControls({
+		host: options.controls,
+		clock,
+		now,
+		nextSeq,
+		record,
+	});
 	const observations = createObservationReader({
 		projections: options.projections,
+		approval: options.observationApproval,
 		clock,
 		now,
 		nextSeq,
@@ -169,18 +181,11 @@ export function createHoboMcpServer(
 		}
 		return { ...outcome, known: tool !== undefined };
 	}
-	function checkAccess(
+	function throttle(
 		name: string,
 		auth: AuthContext,
-		correlationId = `mcp:${name}:${auth.subject}`,
-		request?: ToolCallInput,
-	):
-		| ToolCallResult
-		| {
-				tool: ParsedMcpToolDeclaration;
-				decision: ToolDecision;
-				request?: ToolCallInput;
-		  } {
+		correlationId: string,
+	): ToolCallResult | undefined {
 		if (limiter) {
 			const rl = limiter.check({
 				tenant: auth.tenant,
@@ -210,6 +215,21 @@ export function createHoboMcpServer(
 				};
 			}
 		}
+	}
+	function checkAccess(
+		name: string,
+		auth: AuthContext,
+		correlationId = `mcp:${name}:${auth.subject}`,
+		request?: ToolCallInput,
+	):
+		| ToolCallResult
+		| {
+				tool: ParsedMcpToolDeclaration;
+				decision: ToolDecision;
+				request?: ToolCallInput;
+		  } {
+		const limited = throttle(name, auth, correlationId);
+		if (limited) return limited;
 
 		const {
 			binding: tool,
@@ -269,7 +289,11 @@ export function createHoboMcpServer(
 								"). Workspace and target are fixed.",
 						}))
 					: tools;
-				return [...commands, ...observations.list(auth)];
+				return [
+					...commands,
+					...observations.list(auth),
+					...controls.list(auth),
+				];
 			}
 			return listedTools(surface);
 		},
@@ -280,13 +304,27 @@ export function createHoboMcpServer(
 			return [
 				...authorizedToolNames(auth, surface),
 				...observations.list(auth).map((tool) => tool.name),
+				...controls.list(auth).map((tool) => tool.name),
 			];
 		},
 		async callTool(name, input, auth, callOptions) {
 			const correlationId =
 				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
 
+			const control = controls.resolve(name);
 			const source = checkObservationSource(name);
+			if (control || source.ok) {
+				const limited = throttle(name, auth, correlationId);
+				if (limited) return limited;
+			}
+			if (control)
+				return controls.call(
+					control,
+					input,
+					auth,
+					correlationId,
+					callOptions?.signal,
+				);
 			if (source.ok)
 				return observations.read(
 					source.value,
