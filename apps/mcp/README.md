@@ -74,7 +74,13 @@ the read. A publisher needs a separate authorized channel for writes.
 
 An observer granted `tool:governance-audit` can inspect decisions for its
 current grant. This in-memory view ends with the grant. Configure the
-server audit sink separately for durable records. Inject other read models
+server audit sink separately for durable records. The server stores independent
+snapshots of authorization decisions and throttles. Sinks and callers of
+`getAuditEvents()` and `getRateLimitEvents()` receive copies, including the
+actor and delegation chain. Keep exported records in trusted storage and
+verify projected decisions against their SHA-256 evidence digests.
+
+Inject other read models
 using `createHoboMcpServer({cli, projections})`. A projection must enforce
 tenant, subject, workspace and Camp in its query before pagination. It must
 honor the abort signal and return strictly increasing, immutable sequence
