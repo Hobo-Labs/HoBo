@@ -669,9 +669,9 @@ means promoting an earlier deployment.
 
 1. **Config and secrets**: `RelayRuntimeConfig` from the config service the
    deployment carries (the store binding bundled into a prebuilt production
-   build; `HOBO_CI_CONFIG_SERVICE=infisical` requires it, and `env`, the
-   default without one, reads the same keys from the environment for local
-   runs and tests; no coordinate is ever read from the environment),
+   build). Production requires this binding even when the selector is unset.
+   Only local and preview runs can use the environment. HoBo reads no store
+   coordinates from the environment. Configuration is
    loaded once per instance and refreshed at most once a minute; a failed
    refresh keeps the last good copy and is logged as
    `hobo_ci_config_refresh_failed`. The config document (`HOBO_CI_CONFIG_JSON`)
@@ -786,7 +786,7 @@ but refused by their parser). Entries the relay does not use are never named.
 | Name | Where | What |
 |---|---|---|
 | `deploy/secret-store.binding.json` | bundled into the prebuilt production build from the owner's store session, removed once staged; never committed | the store's coordinates ([Config service](CONFIG-SERVICE.md)) |
-| `HOBO_CI_CONFIG_SERVICE` | optional | `env` to ignore the bundled binding; `infisical` to require it |
+| `HOBO_CI_CONFIG_SERVICE` | optional | Production always requires the Infisical binding. Only local and preview runs accept `env`. |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`; `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`; `BLOB_STORE_ID` | injected by each cache's Marketplace integration or store connection | cache-fleet members (or `VALKEY_URL` / `REDIS_URL` for Aiven or a self-hosted Valkey) |
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
