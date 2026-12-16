@@ -215,3 +215,23 @@ for (const [from, to] of [
 console.log(
 	"Every canonical signed decimal survives padding, printing and parsing",
 );
+const keyProof =
+	proof.slice(0, proof.indexOf("(check-sat)")).replace("QF_NIA", "ALL") +
+	decimalExit +
+	read("CanonicalKey.smt2");
+strictEqual(check(keyProof), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["canonical (or", "true (or"],
+	["(distinct (mod other 10) 0)", "true"],
+	["(roundTrip other r)", "true"],
+	["(signOf key)", "(ite (< x 0) (- 1) 1)"],
+	["(scaleOf key)", "s"],
+	["(digitsOf key)", "(ite (< x 0) (- x) x)"],
+	["(* prior base)", "(+ 1 (* prior base))"],
+	["(shifted c left a)", "true"],
+	["(shifted other right b)", "true"],
+] as const) {
+	ok(keyProof.includes(from), from);
+	strictEqual(check(keyProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log("Canonical decimal keys agree exactly with aligned value equality");

@@ -38,6 +38,7 @@ const registered = new Set([
 	"Normalization",
 	"DecimalText",
 	"DecimalReadback",
+	"CanonicalKey",
 	"Wallet",
 	"Purchase",
 	"StageFunding",
