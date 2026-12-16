@@ -108,8 +108,9 @@ export function connectTrial() {
 		} catch {
 			if (request !== generation) return;
 			stop();
+			button.textContent = "Retry browser trial";
 			message.textContent =
-				"Couldn’t verify or start this version. Reload and try again.";
+				"Couldn’t verify or start this version. Retry here to check the same app again.";
 		} finally {
 			if (request === generation) loading = false;
 			sync();

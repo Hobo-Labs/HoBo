@@ -1,3 +1,4 @@
+import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
@@ -21,6 +22,7 @@ import "./check-placement-costs.mts";
 import "./placement-terms.mts";
 import "./placement-forecast.mts";
 import "./placement-ranking.mts";
+import "./placement-model-cost.mts";
 import "./placement-units.mts";
 
 function prove(source: string, expected: string) {
@@ -36,6 +38,8 @@ const registered = new Set([
 	"PlacementAdmission",
 	"PlacementForecast",
 	"PlacementRanking",
+	"PlacementModelCost",
+	"PlacementExtras",
 	"Interpreter",
 	"Journal",
 	"Redemption",
@@ -43,9 +47,16 @@ const registered = new Set([
 	"Successor",
 	"Normalization",
 	"Wallet",
+	"Purchase",
+	"DeficitKeys",
+	"FundingMap",
+	"Provider",
+	"InvoiceFold",
 	"Atomic",
 	"PolicyPrefix",
 	"Units",
+	"Parser",
+	"Validation",
 ]);
 for (const [name, term, mutation] of [
 	[

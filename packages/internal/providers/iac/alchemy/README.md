@@ -972,3 +972,26 @@ preservation from a schema-checked command or the prior state. With no names
 in the initial state, ProviderOrigin.smt2 lifts these equalities to any
 unary predicate, including the existing trim check. Dropping either origin
 premise must yield a counterexample. Run the migration proof with Z3 on PATH.
+
+The signal checker also binds the emitted in-process journal, initial
+state, stamp schemas, decisions and event reducers to the engine journal
+proof. JournalAdmission.smt2 checks both acceptance and refusal, including
+evidence equality on settlement, before running unbounded history induction
+with the emitted guards. The TLA+ exploration checks the finite instance
+separately. These results require ordered, durable per-key event storage
+and a client that delivers the command to the intended aggregate.
+
+StationPort.smt2 checks both refusal guards and the conversion of seconds
+to milliseconds in the emitted station adapter. For a priced observation,
+the expiry is bounded by every resource sample plus its maximum age plus
+one. The network requires a resource, and both fields are unsigned 32-bit
+integers. Thus an admitted clock reading converts exactly even at the
+last allowed second. The checker binds the last-hop lookups, proposal
+payload and submission receipt to the same action. External target
+bindings and provider state still require an authoritative source.
+
+The provider proof translates the emitted origin branches into SMT.
+Prior provider validity is required only for occupied fields, and command
+validity only for registration or proposal. Each of the five copy paths
+has a mutation control. Registration, proposal and promotion must each
+have a satisfiable witness.

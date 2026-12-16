@@ -1,6 +1,6 @@
+import "./provider.mts";
+import "./station-port.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -43,13 +43,6 @@ for (const condition of report.unkept)
 		),
 		condition,
 	);
-strictEqual(
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input: readFileSync(new URL("ProviderOrigin.smt2", import.meta.url)),
-		encoding: "utf8",
-	}).trim(),
-	"sat\nsat\nunsat",
-);
 console.log(
 	"Both proved origin rules preserve every unary provider refinement, including trimming",
 );
