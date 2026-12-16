@@ -1248,6 +1248,50 @@ read-only destination lookup. Missing evidence leaves the reservation pending.
 A new worker may fence an old receipt with a higher sequence. Do not clear
 the reservation or resend on timeout.
 
+### Supervised operation authority
+
+Observation grants read access only. A suggestion stays private. Applying a
+suggestion always requires human approval of that specific proposal. The
+host authenticates the agent separately from the owner. Neither identity
+can review the proposal. The independent verifier must differ from all
+three. A deny, missing authority or lower ceiling always wins. Never infer
+authority from a model response, a login session or a published suggestion.
+
+| Operation role | Allowed action |
+| --- | --- |
+| `ci-publisher` | `publish-review` or `publish-issue` |
+| `ci-queue` | `queue` only, with no workflow edits or merge |
+| `sre` | `reverse` through the supervised deployment path |
+| `ci.review`, `cd.rollout`, `sre.response` | Existing supervised private `report` only |
+
+Bind private report handlers only to internal reports. Register no wildcard
+dispatch. Every external effect requires `AgentOperationPorts.authority`
+in addition to host authorization. Its trusted adapters must do the following.
+
+1. Resolve an authenticated snapshot in `current` for the exact tenant,
+   target, role version, agent, owner and revision bound by the task digest.
+   Bind the environment through the task context digest. Publish one proposal
+   head per resource. Persist `withdrawAgentAuthority` with a monotone time
+   whenever proposals conflict, policies change, confidence falls or an
+   operator stops the agent. Carry that invalidation time into replacement
+   grants. Require fresh evidence and a new reviewed head to resume.
+2. In `verify`, authenticate the human decision and independently verify
+   the proposal digest, environment and a tested reversal. Restrict the grant
+   to a maintenance window with an expiry, per-window action cap and cooldown.
+3. In `consume`, atomically compare the complete live snapshot and operation
+   lease, consume the approval once and update the durable count and last
+   claim time across workers. Never reset usage when replacing a proposal.
+   Return false on any conflict. Enforce the same fence at the destination.
+4. In `verifyReceipt`, read the destination independently and attest its
+   operation, proposal and receipt digests. An unverified receipt leaves
+   dispatch fenced. Reconciliation can verify an old operation after expiry.
+
+Break-glass access belongs only to the human incident owner through the
+existing audited operator process. To roll back, withdraw current heads,
+disable writes, lower ceilings to observation and reconcile outstanding
+effects by lookup. No agent can grant itself a bypass or perform a merge,
+general infrastructure edit or destructive recovery.
+
 | Input | Compatibility |
 | --- | --- |
 | v1 binary task | Generated Protobuf bindings preserve additive unknown fields on binary round trips. |

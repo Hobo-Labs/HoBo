@@ -53,6 +53,13 @@ export {
 	agent,
 	type DefineAgentInput,
 } from "./agent.js";
+export type {
+	AgentActionProof,
+	AgentAuthorityPorts,
+	AgentAuthoritySnapshot,
+	AgentScopeGrant,
+} from "./agent-authority.js";
+export { withdrawAgentAuthority } from "./agent-authority.js";
 export {
 	type AgentBudgetPolicy,
 	type AgentInferenceBudget,
