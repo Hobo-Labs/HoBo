@@ -30,8 +30,9 @@ function combine(op: string, left: Estimate, right: Estimate): Estimate {
 	};
 }
 export function decimalBounds() {
-	const known = new Map<string, Bound>();
+	const known = new Map<string, Estimate>();
 	function record(id: string, formula: string) {
+		if (known.has(id)) throw new Error("duplicate precision symbol");
 		const tokens = formula.match(/[()]|[^()\s]+/g) ?? [];
 		let cursor = 0;
 		function read(): Estimate {
@@ -58,12 +59,14 @@ export function decimalBounds() {
 		}
 		const estimate = read();
 		if (cursor !== tokens.length) throw new Error("trailing proof term");
-		if (
+		known.set(
+			id,
 			estimate &&
-			estimate.scale <= 512 &&
-			estimate.whole + estimate.scale <= 1024
-		)
-			known.set(id, estimate);
+				estimate.scale <= 512 &&
+				estimate.whole + estimate.scale <= 1024
+				? estimate
+				: undefined,
+		);
 	}
-	return { record, certified: (id: string) => known.has(id) };
+	return { record, certified: (id: string) => known.get(id) !== undefined };
 }

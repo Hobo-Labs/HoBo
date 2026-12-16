@@ -99,6 +99,65 @@ const code = ts.createSourceFile(
 	true,
 	ts.ScriptKind.TS,
 );
+const registry = code.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "decimalBounds",
+);
+ok(registry && ts.isFunctionDeclaration(registry) && registry.body);
+const record = registry.body.statements[1];
+ok(record && ts.isFunctionDeclaration(record) && record.body);
+const reader = record.body.statements.find(ts.isFunctionDeclaration);
+ok(reader && reader.name?.text === "read");
+const uses: string[] = [];
+function inspectRead(n: ts.Node) {
+	if (ts.isIdentifier(n) && n.text === "known")
+		uses.push(n.parent.parent.getText());
+	ts.forEachChild(n, inspectRead);
+}
+inspectRead(reader);
+strictEqual(uses.join(" "), "known.get(token)");
+const skeleton = ts.createSourceFile(
+	"pattern.mts",
+	`function decimalBounds(){
+ const known=new Map<string, Estimate>();
+ function record(id: string,formula: string){
+  if (known.has(id)) throw new Error("duplicate precision symbol");
+  const tokens=formula.match(/[()]|[^()\\s]+/g) ?? [];
+  let cursor=0;
+  ${reader.getText()}
+  const estimate=read();
+  if(cursor!==tokens.length) throw new Error("trailing proof term");
+  known.set(id,estimate && estimate.scale <= $places && estimate.whole+estimate.scale <= $digits ? estimate : undefined,);
+ }
+ return {record, certified:(id:string)=>known.get(id)!==undefined};
+}`,
+	ts.ScriptTarget.ES2022,
+	true,
+	ts.ScriptKind.TS,
+).statements[0];
+ok(skeleton && ts.isFunctionDeclaration(skeleton) && skeleton.body);
+const limits = new Map<string, ts.Node>();
+bind(skeleton.body, registry.body, limits);
+const ledger = readFileSync(
+	new URL("./PrecisionRegister.smt2", import.meta.url),
+	"utf8",
+).replace(/@(places|digits)/g, (_, id: string) => {
+	const n = limits.get("$" + id);
+	ok(n && ts.isNumericLiteral(n));
+	return n.getText();
+});
+strictEqual(check(ledger), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite used known", "(ite false known"],
+	["(ite admitted 2 1)", "(ite admitted 2 0)"],
+	["(store known id", "(store known probe"],
+	["(and estimate (<= scale 512)", "(and true (<= scale 512)"],
+	["(<= scale 512)", "(<= scale 513)"],
+	["(<= (+ whole scale) 1024)", "(<= (+ whole scale) 1025)"],
+] as const)
+	strictEqual(check(ledger.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Fresh precision certificates preserve every prior registration and reject reuse",
+);
 const transfer = code.statements.find(
 	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "combine",
 );
