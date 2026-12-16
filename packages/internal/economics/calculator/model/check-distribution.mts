@@ -1218,6 +1218,56 @@ const scoredOrder =
 			.replaceAll(/\bunit\b/g, "(= objective 5)")
 			.replaceAll(/\bunits\b/g, "(units s)"),
 	);
+const stepPrefix = separable.split("(push)")[0];
+const stepInvariant = separable.match(/^\(assert \(and priorBetter .*$/m)?.[0];
+ok(stepPrefix && stepInvariant);
+const requestGuard = admission.match(
+	/^\(define-fun requestOk \(\) Bool (.*)\)$/m,
+)?.[1];
+ok(requestGuard);
+const shortcutGuard = requestGuard
+	.replaceAll(/\bunit\b/g, "(= objective 5)")
+	.replaceAll(/\bbreach\b/g, "(= objective 4)")
+	.replaceAll(/\bhasBudget\b/g, "budgeted");
+const shortcutRisk = [
+	stepPrefix.replace("(declare-const mass Real)", ""),
+	scoredOrder
+		.replace("(set-logic ALL)", "")
+		.replace(/^\(define-fun compare .*$/m, "")
+		.replaceAll(/\bvalue\b/g, "metric"),
+	read("ShortcutRisk.smt2")
+		.replace("@prior", stepInvariant)
+		.replace("@request", shortcutGuard)
+		.replace("@share", share)
+		.replace(/@(\w+)/g, (_, name: string) => riskTerm(name)),
+].join("\n");
+
+strictEqual(check(shortcutRisk), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(<= (peak original) (peak other))", "true"],
+	["(<= baseline rival)", "true"],
+	["(or (not found)", "(or found"],
+	["(single selected)", "(single competing)"],
+	["(* x share)", "x"],
+	["(ite (and budgeted", "(ite (and true"],
+	["prob 0) 0)))", "0 prob) 0)))"],
+	["(not outcome) scored", "true scored"],
+	["(= objective 5) (not outcome)", "false (not outcome)"],
+	[
+		"(define-fun firstTick () Bool " + riskTerm("percentile") + ")",
+		"(define-fun firstTick () Bool false)",
+	],
+] as const) {
+	ok(shortcutRisk.includes(from), from);
+	strictEqual(
+		check(shortcutRisk.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Independent frame selection dominates every competing single-scenario risk vector and preserves feasibility",
+);
 const winner = [
 	scoredOrder,
 	successor
