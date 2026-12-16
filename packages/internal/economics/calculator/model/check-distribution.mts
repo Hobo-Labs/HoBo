@@ -513,6 +513,7 @@ const specs = new Map(
 		chance: "(<= x y)",
 	}),
 );
+const predicates: string[] = [];
 const lines = [read("PolicyPrefix.smt2")];
 for (const [id, field] of Object.entries({
 	expected: "expected",
@@ -522,6 +523,13 @@ for (const [id, field] of Object.entries({
 	chance: "breach",
 })) {
 	lines.push(`(declare-const x${field} Real)(declare-const y${field} Real)`);
+	const node = holes.get(`$${id}`);
+	ok(node);
+	predicates.push(
+		emit(node)
+			.replaceAll(`x${field}`, `(${field} s)`)
+			.replaceAll(`y${field}`, `(${field} t)`),
+	);
 	specs.set(id, `(<= x${field} y${field})`);
 }
 for (const [id, spec] of specs) {
@@ -559,3 +567,51 @@ const tail = "\nunsat\nsat".repeat(specs.size);
 strictEqual(check(script), `sat\nunsat${tail}`);
 strictEqual(check(script.replace("9999", "10000")), `sat\nsat${tail}`);
 console.log("Commercial selection, risk and measurement obligations passed");
+const ratio = parse(read("../dist/kernel.js")).statements.find(
+	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "ratioLess",
+);
+ok(ratio && ts.isFunctionDeclaration(ratio));
+const signature = parse("export function ratioLess(a,b,c,d){return $ratio;}")
+	.statements[0];
+ok(signature);
+const kernel = new Map<string, ts.Node>();
+bind(signature, ratio, kernel);
+const comparison = kernel.get("$ratio");
+ok(comparison);
+for (const [id, term] of Object.entries({
+	a: "(expected s)",
+	b: "(units s)",
+	c: "(expected t)",
+	d: "(units t)",
+}))
+	atoms.set(id, term);
+const kernelTerm = emit(comparison);
+const order = read("CommercialOrder.smt2")
+	.replace("@terms", predicates.join(" "))
+	.replace("@ratio", kernelTerm);
+strictEqual(check(order), "sat\nunsat\nsat\nsat\nsat\nunsat");
+for (const expression of [
+	...predicates,
+	"(hasUnits s) (not (ratioLess t s))",
+	kernelTerm,
+]) {
+	const mutant = order.replace(
+		expression,
+		expression === kernelTerm ? "(> (expected s) (expected t))" : "true",
+	);
+	strictEqual(check(mutant).split("\n")[1], "sat", expression);
+}
+console.log(
+	"Commercial dominance and objective ordering proved across all six objectives",
+);
+for (const [term, change] of [
+	["(ite replace a b)", "b"],
+	["(ite blocked b a)", "b"],
+	["(ite (and (not blocked) (covers a b)) a b)", "a"],
+	["(or existing samePlan)", "existing"],
+] as const)
+	strictEqual(
+		check(order.replace(term, change)).split("\n").at(-1),
+		"sat",
+		term,
+	);

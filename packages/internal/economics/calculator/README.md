@@ -317,6 +317,15 @@ the initial zero. Separate charges and refunds into different frames if cash is
 needed between them. Default allowed breach probability is zero. Raise
 `breachBps` explicitly to admit risk.
 
+CommercialOrder.smt2 checks the compiled comparison terms and exact
+ratio kernel for arbitrary signed costs. It proves transitivity of
+dominance and compatibility with all six ranking objectives, including
+missing unit values on non-unit objectives. A per-plan update preserves
+every earlier competitor bound and keeps the first equal score. Removing
+a dominated representative transfers its covered policies to the
+incoming policy. Witnesses include equal ratios at different scales
+and negative expected cash.
+
 The result includes a winner, best feasible policy per plan, nondominated risk
 vectors and scenario journals. Equal scores keep the first policy in declaration
 order. A single deterministic choice of independent cash-only rates uses a
