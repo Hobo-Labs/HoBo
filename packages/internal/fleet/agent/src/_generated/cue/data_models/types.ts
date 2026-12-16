@@ -3,6 +3,8 @@
 export interface CueDefinitions {
 FleetAgentConfig?: FleetAgentConfig
 FleetAgent?: FleetAgent
+WorkerRelease?: WorkerRelease
+WorkerRecoveryPoint?: WorkerRecoveryPoint
 }
 export interface FleetAgentConfig {
 fleets?: string[]
@@ -17,4 +19,22 @@ home: string
 keystore: ("file" | string)
 sandboxCap?: ("" | "S0" | "S1" | "S2" | "S3")
 transports?: ("p2p" | "overlay" | "bus-relay")[]
+}
+export interface WorkerRelease {
+arch: ("x64" | "arm64")
+artifactDigest: string
+inventoryDigest: string
+nodeMajor: (22 | 24 | 26)
+platform: ("linux" | "darwin" | "win32")
+provenanceDigest: string
+revision: string
+stateVersion?: 1
+version: string
+}
+export interface WorkerRecoveryPoint {
+capturedAt: number
+epoch: number
+snapshotDigest: string
+tenant: string
+worker: string
 }

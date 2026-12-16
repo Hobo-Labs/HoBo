@@ -126,9 +126,13 @@ pricing fields. This manual audit requires a complete set of same-currency,
 same-instant offers, one per resource. It invokes the existing calculator
 proof, translates decimal costs to micros independently, compares every
 resource with the actual quote binding, and checks the resulting plan.
+The JSON output includes the decision and status alongside the obligation counts.
+An unknown decision with stale resources has zero routing obligations.
 A comparison budget, if supplied, must equal the network ceiling. The
 certificate API in model/certify.mts also accepts an external decision
 for independent auditing. None of these tools load in production.
+
+ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at every schema scale. The proof reads the conversion factor from the certificate, verifies the divisibility and quotient steps, and requires a counterexample when fractional micros are silently truncated.
 
 ### Register induction
 
@@ -341,6 +345,8 @@ token remains a property of the provider.
 DwellHistory.smt2 tracks the last stateless cutover time across ordered snapshots. A repeated assignment preserves the deadline. Writer and absent demands drop stored state. LatencyRank.smt2 checks the compiled outage comparator and proves that a percentile is at most a given threshold exactly when cumulative weight through that threshold reaches the rank. The proof includes ties and zero weights and assumes native sorting honors the comparator.
 
 The quote certificate uses integer divisibility with the compiled micro conversion factor. ExactMicros.smt2 compares it with decimal alignment and budget order for every scale in the pricing schema. A 300 micro budget padded to 36 places now verifies, while adding one unit in the last place fails the exactness check.
+
+For each admitted decimal scale, appending a zero preserves the whole micro value, exactness and budget decision while multiplying the remainder by ten. At six or more decimal places, adding a final one to the padded representation of any exact amount creates a fractional micro. The checker mutates the numerator, divisor and final digit at both precision boundaries.
 
 Rejection.smt2 checks first occurrence under the compiled failure guards. For a search with no plan the certificate replays visited ranks, proves a first failing position for each reported rule and excludes any occurrence of an omitted rule within the prefix. Removed and reordered diagnostics fail verification. Incomplete searches retain unknown status.
 

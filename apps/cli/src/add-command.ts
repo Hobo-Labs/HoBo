@@ -256,7 +256,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 				message: hold
 					? `hobo add: installed provider "${id}" (${ports.join(", ")}) — held; run \`hobo add ${id}\` to approve.`
 					: runtimeHost
-						? `hobo add: installed runtime "${id}" (componentHost=${runtimeHost}). Run \`hobo yard ensure\` to equip toolchains.`
+						? `hobo add: installed runtime "${id}" (componentHost=${runtimeHost}). \`hobo up\` prepares the required tools.`
 						: `hobo add: installed provider "${id}" (${ports.join(", ")}).`,
 				data: {
 					command: "add",
