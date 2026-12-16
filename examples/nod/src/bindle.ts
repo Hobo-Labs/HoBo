@@ -1,6 +1,7 @@
 import { bindle } from "@hobo/bindles";
 
 import { images } from "./images.ts";
+import { nodPort } from "./ingress.mts";
 
 export default bindle("nod", (b) => {
 	const postgres = b.container({ image: images.postgres });
@@ -15,7 +16,7 @@ export default bindle("nod", (b) => {
 	const ingress = b
 		.container({
 			image: images.node,
-			endpoints: { http: { port: 4311, external: true } },
+			endpoints: { http: { port: nodPort, external: true } },
 		})
 		.dependsOn(server);
 	return {
