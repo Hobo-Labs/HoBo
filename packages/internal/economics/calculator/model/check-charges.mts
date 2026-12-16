@@ -40,6 +40,7 @@ const registered = new Set([
 	"Normalization",
 	"DecimalText",
 	"DecimalLiteral",
+	"SignedRemainder",
 	"DecimalReadback",
 	"DecimalAcceptance",
 	"CanonicalKey",
