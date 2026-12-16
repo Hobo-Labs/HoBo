@@ -1,7 +1,7 @@
 # @hobo/mcp
 
 The MCP server that exposes HoBo's control surface to agents (S3-01/S3-02). It
-maps every tool to a canonical CLI verb over the **same** `@hobo/commands` dispatch
+maps each command tool to a canonical CLI verb over the **same** `@hobo/commands` dispatch
 path — there is no second implementation of plan/up/down — and gates each call
 by the caller's SVID scope (deny-by-default), with inert tool output.
 
@@ -24,6 +24,38 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake.
+
+## Scoped monitoring
+
+Pass a verified `AuthContext` to `restrictMonitoring` with an absolute project
+directory, one approved Camp, a profile and an `isCurrent` callback. Check the
+active session, policy version and resource ownership in that callback.
+The caller cannot supply those values. Discovery uses `listTools(auth)`.
+The argument-free `listTools()` retains command parity for catalog clients.
+
+CI readers and publishers can inspect connection status. Delivery advisors
+and governance observers can inspect a deployment. SRE can also inspect
+counts from deployment logs. Each call requires the corresponding SVID tool
+grant. The monitoring adapter excludes raw output and rechecks access after
+the read. A publisher needs a separate authorized channel for writes.
+
+An observer granted `tool:governance-audit` can inspect decisions for its
+current grant. This in-memory view ends with the grant. Configure the
+server audit sink separately for durable records. Inject other read models
+using `createHoboMcpServer({cli, projections})`. A projection must enforce
+tenant, subject, workspace and Camp in its query before pagination. It must
+honor the abort signal and return strictly increasing, immutable sequence
+numbers after the exclusive cursor, a SHA-256 evidence digest, a state and
+an observation timestamp. Expose only read-only, side-effect-free projections.
+An absent projection is hidden. The domain catalog is separate from CLI verbs.
+
+Pass no arguments initially and then one returned cursor in `args`.
+Pages contain at most 25 rows and indicate completeness. Cursors expire
+after 60 seconds and are bound to this server, grant and source. Restart a
+query after expiry or a server restart. The query budget is three seconds,
+a burst of ten reads per principal and one additional read per second.
+Disable a profile by revoking its session or version. A revoked grant cannot
+release an in-flight result. Do not fall back to the local operator.
 
 ## Scripts
 

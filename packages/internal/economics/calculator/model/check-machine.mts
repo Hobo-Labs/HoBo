@@ -1,3 +1,4 @@
+import "./check-book.mts";
 import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import type {
 	CommercialPlan,

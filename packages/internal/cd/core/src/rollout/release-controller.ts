@@ -14,7 +14,10 @@ import {
 	type ReleaseCompatibilityEvidence,
 	recheckReleaseCompatibility,
 } from "../promotion/release-compatibility.js";
-import type { ReviewedPlan } from "../promotion/release-plan.js";
+import {
+	hasReviewedIdentity,
+	type ReviewedPlan,
+} from "../promotion/release-plan.js";
 import {
 	createReleaseOperations,
 	type OperationProvider,
@@ -168,7 +171,11 @@ function schedule(
 		return;
 	return ordered;
 }
-type Checkpoint = { status: StepStatus; startedAt: number };
+type Checkpoint = {
+	status: StepStatus;
+	startedAt: number;
+	originDrift: boolean;
+};
 export function createReleaseController(d: ReleaseControllerPorts) {
 	async function read(plan: ReviewedPlan) {
 		const progress = new Map<string, Checkpoint>();
@@ -201,7 +208,14 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 				!isJsonNumber(startedAt)
 			)
 				throw new Error("Invalid rollout step");
-			progress.set(id, { status, startedAt });
+			progress.set(id, {
+				status,
+				startedAt,
+				originDrift:
+					data.originDrift === true ||
+					(data.originDrift === undefined &&
+						progress.get(id)?.originDrift === true),
+			});
 		}
 		return { progress, version, paused };
 	}
@@ -235,12 +249,16 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 		)
 			return denied();
 		try {
+			const reviewed = plan.planDigest;
+			if (!hasReviewedIdentity(plan)) return invalid();
 			const current = await read(plan);
 			if (current.version !== version || current.paused === paused)
 				return changed();
 			for (const step of plan.assignments)
 				if (!(await authorized(plan, step, paused ? "pause" : "retry", ctx)))
 					return denied();
+			if (plan.planDigest !== reviewed || !hasReviewedIdentity(plan))
+				return invalid();
 			await d.store.append(
 				releaseRolloutStream(plan),
 				[
@@ -262,6 +280,10 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 		ctx: CdContext,
 	): Promise<Outcome<ReleaseProgress>> {
 		if (ctx.tenant !== d.tenant || plan.tenant !== ctx.tenant) return denied();
+		const reviewed = plan.planDigest;
+		const intact = () =>
+			plan.planDigest === reviewed && hasReviewedIdentity(plan);
+		if (!intact()) return invalid();
 		const order = schedule(plan, policies);
 		if (
 			!order ||
@@ -282,15 +304,18 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 				)
 					return false;
 				const latest = await read(plan);
-				return !latest.paused && latest.version === current.version;
+				return !latest.paused && latest.version === current.version && intact();
 			};
 			for (const { step, policy } of order) {
 				const id = step.stepId;
 				const prior = current.progress.get(id);
 				let startedAt = prior?.startedAt ?? 0;
+				let originDrift = prior?.originDrift ?? false;
 				async function safe() {
 					if (!(await active())) return false;
 					const live = await d.inspect(step, ctx);
+					if (live.originReleaseId)
+						originDrift = live.originReleaseId !== plan.releaseId;
 					return (
 						live.originReleaseId === plan.releaseId &&
 						live.rollbackHeld &&
@@ -310,7 +335,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 						step.dependencyIds.some((id) => !done.has(id))
 					)
 						return "DEPENDENCY";
-					if (!(await safe())) return "POLICY";
+					if (!(await safe()) || !intact()) return "POLICY";
 					const lease = await d.lease(step, ctx);
 					if (lease.campId !== step.target.campId) return "REVOKED";
 					const request = {
@@ -322,7 +347,10 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 					};
 					const operations = createReleaseOperations(d.store, {
 						tenant: d.tenant,
-						holds: (l) => d.holds(l, step, ctx),
+						holds: async (l) =>
+							(await d.holds(l, step, ctx)) &&
+							intact() &&
+							step.policyVersion === releaseStepPolicyDigest(policy),
 						authorize: async () =>
 							(await safe()) &&
 							(await authorized(plan, step, "execute", ctx)) &&
@@ -361,11 +389,14 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							: "PENDING";
 				}
 				const status = await execute();
+				if (!intact()) return invalid();
 				if (status === "READY") done.add(id);
 				else if (policy.required) stopped = true;
 				if (
 					status !== "PAUSED" &&
-					(status !== prior?.status || startedAt !== prior.startedAt)
+					(status !== prior?.status ||
+						startedAt !== prior.startedAt ||
+						originDrift !== prior.originDrift)
 				) {
 					await d.store.append(
 						releaseRolloutStream(plan),
@@ -377,6 +408,9 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 									stepId: id,
 									status,
 									startedAt,
+									...(originDrift !== (prior?.originDrift ?? false)
+										? { originDrift }
+										: undefined),
 								},
 							},
 						],

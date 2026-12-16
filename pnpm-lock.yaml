@@ -1129,6 +1129,16 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
 
+  examples/nod:
+    dependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   examples/self-host-station:
     dependencies:
       '@hobo/stations':

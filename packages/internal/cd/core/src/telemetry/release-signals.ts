@@ -1,6 +1,16 @@
 import { createHash } from "node:crypto";
-import type { EventEnvelope, EventPosition } from "@hobo/core";
-import { isJsonObject, objectAt, stringAt } from "../freight/json.js";
+import {
+	type EventEnvelope,
+	type EventPosition,
+	parseEventPosition,
+} from "@hobo/core";
+import {
+	isJsonArray,
+	isJsonNumber,
+	isJsonObject,
+	objectAt,
+	stringAt,
+} from "../freight/json.js";
 import type { CdBase, CdContext, OtelMetricPoint, OtelSpan } from "../ports.js";
 import { CD_METRICS } from "./semconv.js";
 
@@ -18,6 +28,8 @@ const decisions = new Map([
 	["release.PlanAccepted", "plan"],
 	["release.DriftDetected", "drift"],
 	["release.DuplicateSuppressed", "duplicate"],
+	["telemetry.ReleaseDuplicateSuppressed", "duplicate"],
+	["resource.DriftDetected", "drift"],
 	["release.TrustRefused", "trust_refused"],
 ]);
 const maxPending = 1024;
@@ -41,6 +53,8 @@ export function createReleaseSignals(
 	options: ReleaseSignalOptions = {},
 ) {
 	let cursor: EventPosition | undefined;
+	const checkpoint = "cd-signal-cursor-" + opaque(d.tenant, 64);
+	let sequence = 0;
 	let refreshing = Promise.resolve();
 	const pending = new Map<string, number>();
 	const timers = new Map<string, number>();
@@ -143,6 +157,15 @@ export function createReleaseSignals(
 				break;
 			case "release.StepObserved": {
 				const status = stringAt(data, "status");
+				if (data.originDrift === true || data.originDrift === false) {
+					if (data.originDrift) {
+						alarm("unauthorized", step, at);
+						add("drift");
+					} else {
+						alarm("unauthorized", step, undefined);
+						add("resolved");
+					}
+				}
 				alarm("missed", step, undefined);
 				if (status === "PENDING") alarm("missed", step, at + 2 * interval);
 				if (status === "HEALTH_BREACH") timing("stop", plan, at, false);
@@ -170,19 +193,29 @@ export function createReleaseSignals(
 			case "release.PlanAccepted":
 				timing("approval", plan, at, false);
 				break;
-			case "release.Recorded":
-				timing("ingest", stringAt(data, "releaseId") ?? "", at, true);
+			case "release.Recorded": {
+				const startedAt = e.meta?.intakeStartedAt;
+				const id = stringAt(data, "releaseId") ?? "";
+				if (
+					isJsonNumber(startedAt) &&
+					Number.isSafeInteger(startedAt) &&
+					startedAt >= 0 &&
+					startedAt <= at
+				)
+					timing("ingest", id, startedAt, false);
+				timing("ingest", id, at, true);
 				break;
+			}
 			case "release.IntakeStarted":
 				timing("ingest", stringAt(data, "releaseId") ?? "", at, false);
 				break;
 		}
-		if (!decision) return;
+		if (!decision) return e.type === "release.IntakeStarted";
 		add(decision);
-		if (!diagnostics) return;
+		if (!diagnostics) return true;
 		if (spans.length >= maxPending) {
 			add("dropped");
-			return;
+			return true;
 		}
 		spans.push({
 			name: "hobo.cd.release",
@@ -197,6 +230,7 @@ export function createReleaseSignals(
 				"hobo.event.link": opaque(JSON.stringify([e.tenant, e.id]), 32),
 			},
 		});
+		return true;
 	}
 	function flush(atMs: number) {
 		const result = samples.splice(0);
@@ -226,25 +260,62 @@ export function createReleaseSignals(
 		pending.clear();
 		return { points: result, spans: spans.splice(0) };
 	}
+	async function restore() {
+		let through: EventPosition | undefined;
+		for await (const event of d.store.read(checkpoint)) {
+			const { data } = event;
+			if (
+				event.tenant !== d.tenant ||
+				event.v !== 1 ||
+				event.type !== "telemetry.ReleaseCheckpoint" ||
+				event.seq !== ++sequence ||
+				!isJsonObject(data) ||
+				!isJsonArray(data.active)
+			)
+				throw new Error("Invalid release signal cursor");
+			const next = parseEventPosition(
+				BigInt(stringAt(data, "position") ?? "-1"),
+			);
+			if (through !== undefined && next < through)
+				throw new Error("Regressed release signal cursor");
+			through = next;
+			active.clear();
+			for (const name of alarms.keys())
+				if (data.active.includes(name)) active.add(name);
+		}
+		return through;
+	}
+	function discard() {
+		sequence = 0;
+		cursor = undefined;
+		active.clear();
+		pending.clear();
+		timers.clear();
+		for (const conditions of alarms.values()) conditions.clear();
+		samples.length = 0;
+		spans.length = 0;
+	}
 	async function read(ctx: CdContext) {
-		if (ctx.tenant !== d.tenant)
-			throw new Error("Release signal scope mismatch");
 		const authorized = (await options.diagnostics?.(ctx)) === true;
 		const cohorts = (await options.cohorts?.(ctx)) ?? [];
 		const scope =
 			cursor === undefined
 				? { tenant: d.tenant }
 				: { tenant: d.tenant, after: cursor };
-		try {
-			for await (const { event, position } of d.store.readAll(scope)) {
-				if (cursor !== undefined && position <= cursor) continue;
-				observe(event, authorized);
-				cursor = position;
-			}
-		} catch {
-			spans.length = 0;
-			throw new Error("Release journal unavailable");
+		let changed = false;
+		const through = cursor === undefined ? await restore() : undefined;
+		for await (const { event, position } of d.store.readAll(scope)) {
+			if (cursor !== undefined && position <= cursor) continue;
+			const replay = through !== undefined && position <= through;
+			const handled = observe(event, authorized && !replay);
+			if (replay) {
+				pending.clear();
+				samples.length = 0;
+			} else if (handled) changed = true;
+			cursor = position;
 		}
+		if (through !== undefined && (cursor === undefined || cursor < through))
+			throw new Error("Release signal history unavailable");
 		const at = ctx.now();
 		let total = 0;
 		let exposed = 0;
@@ -265,11 +336,40 @@ export function createReleaseSignals(
 			exposed += group.exposed;
 		}
 		if (total > 0) sample(CD_METRICS.releaseExposure, exposed / total, at, "1");
-		return flush(at);
+		const batch = flush(at);
+		if (
+			cursor !== undefined &&
+			(changed ||
+				batch.points.some((point) => point.name === CD_METRICS.releaseAlert))
+		) {
+			const committed = await d.store.append(
+				checkpoint,
+				[
+					{
+						type: "telemetry.ReleaseCheckpoint",
+						data: { position: cursor.toString(), active: [...active] },
+					},
+				],
+				{ expectedSeq: sequence, tenant: d.tenant, actor: ctx.principal },
+			);
+			if (committed.appended.length !== 1)
+				throw new Error("Release signal cursor not committed");
+			sequence++;
+		}
+		return batch;
 	}
 	return {
 		collect(ctx: CdContext) {
-			const next = refreshing.then(() => read(ctx));
+			const next = refreshing.then(async () => {
+				if (ctx.tenant !== d.tenant)
+					throw new Error("Release signal scope mismatch");
+				try {
+					return await read(ctx);
+				} catch {
+					discard();
+					throw new Error("Release journal unavailable");
+				}
+			});
 			refreshing = next.then(
 				() => undefined,
 				() => undefined,

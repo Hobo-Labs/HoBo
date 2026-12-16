@@ -472,18 +472,6 @@
       }
     },
     {
-      "name": "yard",
-      "role": "control plane",
-      "summary": "Install and inspect the default bare-metal Yard",
-      "cli": "hobo yard",
-      "mcpTool": "yard",
-      "capability": {
-        "port": "hobo:mcp",
-        "resource": "tool:yard",
-        "verb": "call"
-      }
-    },
-    {
       "name": "station",
       "role": "control plane",
       "summary": "Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb",
