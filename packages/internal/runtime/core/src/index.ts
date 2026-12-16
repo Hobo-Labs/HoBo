@@ -84,6 +84,8 @@ export {
 export {
 	type AgentOperationPorts,
 	executeAgentOperation,
+	initialOperationWatermark,
+	type OperationWatermark,
 } from "./agent-operation.js";
 export {
 	createOutboundWorker,
