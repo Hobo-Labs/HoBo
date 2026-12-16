@@ -111,8 +111,8 @@ const success=$success;
     return {
         receive(input) {
             const signal = structuredClone(input);
-            const result = tail.then(() => processObservation(signal));
-            tail = result.then(() => undefined, () => undefined);
+            const result = $predecessor.then(() => processObservation(signal));
+            tail = $completion.then($successReaction, $failureReaction);
             return result;
         },
     };
@@ -250,6 +250,56 @@ for (const [from, to] of [
 	strictEqual(check(expiry.replaceAll(from, to)).split("\n")[2], "sat", from);
 console.log(
 	"Compiled observation expiry and stale scan establish the dispatch premises",
+);
+const predecessor = observationField("predecessor").getText();
+const completion = observationField("completion").getText();
+ok(predecessor === "tail" || predecessor === "Promise.resolve()");
+ok(completion === "result" || completion === "tail");
+function recovers(field: string) {
+	const handler = observationField(field);
+	if (handler.getText() === "undefined")
+		return field === "successReaction" ? "true" : "false";
+	ok(
+		ts.isArrowFunction(handler) &&
+			handler.parameters.length === 0 &&
+			handler.body.getText() === "undefined" &&
+			!handler.modifiers,
+	);
+	return "true";
+}
+const queue = read("Queue.smt2")
+	.replace("@predecessor", predecessor === "tail" ? "(- index 1)" : "0")
+	.replace("@completion", completion === "result" ? "finished" : "received")
+	.replace("@success", recovers("successReaction"))
+	.replace("@failure", recovers("failureReaction"));
+strictEqual(check(queue), "unsat\nsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+const queuePrefix = queue.split("(push)(assert (and begin rejected")[0];
+ok(queuePrefix);
+for (const witness of [
+	"(and (> newSignals 9007199254740991) begin rejected (startAt extended))",
+	"(and (> newSignals 0) release rejected (releaseAt extended))",
+	"(and (> index received) (startAt extended) (> newSignals 1))",
+	"(and finish (> newSignals 0) (= index (+ received 1)) (not (startAt extended)))",
+])
+	strictEqual(
+		check(`${queuePrefix}(assert ${witness})(check-sat)`),
+		"unsat\nsat\nunsat\nunsat\nsat",
+		witness,
+	);
+for (const [from, to] of [
+	["(- index 1)", "0"],
+	["(+ received newSignals)", "received"],
+	["(<= index n)", "(= index n)"],
+	["(startAt extended)", "false"],
+	["(releaseAt extended)", "false"],
+	["(= index (+ received 1))", "(<= index extended)"],
+	["(< released finished)", "(< released received)"],
+	["(ite rejected true true)", "(ite rejected false true)"],
+	["(ite rejected true true)", "(ite rejected true false)"],
+] as const)
+	strictEqual(check(queue.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"Sequential mailbox admission and rejection recovery proved for arbitrary queue prefixes",
 );
 const reported = observationField("reported").getText();
 ok(reported === "outcome" || reported === "receipt.outcome");
