@@ -10,6 +10,7 @@ import {
 	createDeliveryAdvisor,
 	createSupervisedReversal,
 } from "../../src/rollout/advisor.js";
+import { createReleaseReview } from "../../src/rollout/release-review.js";
 import { createReleaseMonitor } from "../../src/telemetry/observations.js";
 import {
 	AGENT,
@@ -182,4 +183,98 @@ it("rechecks exact evidence under the lease before invoking governed rollback", 
 	status.fenceToken = "1";
 	expect(await reverse(proposal.evidence, ctx)).toMatchObject({ ok: true });
 	expect(calls).toBe(1);
+});
+
+it("binds two runner implementations to the same release and policy envelope", async () => {
+	for (const rate of [0, 0.2]) {
+		const { advise } = await fixture(rate);
+		const proposal = await advise(ctx);
+		if (proposal.action === "hold") throw Error("incomplete fixture");
+		const text = JSON.stringify({
+			action: proposal.action,
+			evidence: proposal.evidence,
+			confidence: "high",
+		});
+		const usage = { inputTokens: 200, outputTokens: 40 };
+		const first = {
+			run: async ({ prompt }: { prompt: string }) => {
+				expect(prompt).toContain(fresh);
+				expect(prompt).not.toContain('"action":');
+				expect(prompt).not.toContain(AGENT.id);
+				return { text, usage };
+			},
+		};
+		const second = { run: async () => ({ text, usage }) };
+		const result = await createReleaseReview(advise, () => first)(ctx);
+		expect(result).toMatchObject({
+			action: proposal.action,
+			candidateDigest: fresh,
+			baselineDigest: old,
+			evidence: proposal.evidence,
+			usage,
+		});
+		expect(await createReleaseReview(advise, () => second)(ctx)).toEqual(
+			result,
+		);
+	}
+});
+it("withholds an advisory on disagreement, missing usage, cancellation or changed evidence", async () => {
+	const { advise, status } = await fixture(0.2);
+	const p = await advise(ctx);
+	if (p.action !== "reverse") throw Error("incomplete fixture");
+	const text = JSON.stringify({
+		action: p.action,
+		evidence: p.evidence,
+		confidence: "high",
+	});
+	const usage = { inputTokens: 100, outputTokens: 40 };
+	for (const response of [
+		{ text: text.replace("reverse", "promote"), usage },
+		{ text: text.replace("high", "low"), usage },
+		{ text, usage: { ...usage, inputTokens: 0 } },
+		{ text: "{}", usage },
+	]) {
+		expect(
+			(
+				await createReleaseReview(advise, () => ({
+					run: async () => response,
+				}))(ctx)
+			).action,
+		).toBe("hold");
+	}
+	const controller = new AbortController();
+	const abort = createReleaseReview(advise, () => ({
+		run: async () => {
+			controller.abort();
+			return { text, usage };
+		},
+	}));
+	expect((await abort({ ...ctx, signal: controller.signal })).action).toBe(
+		"hold",
+	);
+	const stale = createReleaseReview(advise, () => ({
+		run: async () => {
+			status.fenceToken = "new";
+			return { text, usage };
+		},
+	}));
+	expect((await stale(ctx)).action).toBe("hold");
+});
+it("keeps deterministic evaluation available when inference is disabled and skips inference for denied work", async () => {
+	const { advise, gate } = await fixture(0);
+	expect((await createReleaseReview(advise, () => undefined)(ctx)).action).toBe(
+		"hold",
+	);
+	expect((await advise(ctx)).action).toBe("promote");
+	let calls = 0;
+	const review = createReleaseReview(advise, () => {
+		calls++;
+		return undefined;
+	});
+	gate.capacity = false;
+	await review(ctx);
+	gate.capacity = true;
+	gate.dataCompatible = false;
+	await review(ctx);
+	expect(calls).toBe(0);
 });

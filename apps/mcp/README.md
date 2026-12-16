@@ -45,6 +45,13 @@ the independent approver role and the read command for the plan. A proposal
 does not execute the remedy. Reuse the key and arguments after a disconnect.
 A stale plan requires a new inspection and decision.
 
+On a host with preview support, send `propose --preview` with the app,
+subject, target ID, expected version and reason under the same scoped grant.
+Omit `--reviewed` and `--idempotency-key`. The dedicated preview handler
+returns the inspected plan, target and `preview.idempotencyKey`. Verify the
+evidence before requesting review with that key under the same identity.
+A host without preview support refuses the request without dispatching it.
+
 Use the full `yard/environment` Camp identifier for a registered Yard.
 The CD service validates requests with its generated release action
 contract. `test/cd-release-capabilities.test.ts` replays
@@ -82,6 +89,16 @@ query after expiry or a server restart. The query budget is three seconds,
 a burst of ten reads per principal and one additional read per second.
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
+
+Schedule `scheduleGovernanceObserver` with a dedicated read-only grant.
+Each tick reads one page per visible source in rotation, up to ten pages.
+A budget error means the scan is incomplete. Schedule the next tick in
+10–30 seconds to replenish the read allowance and resume pending pages.
+After an expired cursor the affected source restarts on the following tick.
+Keep the proposal sink idempotent by proposal ID across ticks and restarts.
+Alert the assigned owner on persistent incomplete scans or unavailable
+projections. Stop the schedule and revoke the grant to roll back observation.
+Proposals confer no permission to change resources.
 
 ### Delegation and private approval
 
