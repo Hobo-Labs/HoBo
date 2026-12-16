@@ -18,6 +18,7 @@ import { composeHoboMcp } from "../src/mcp-serve.js";
 import { createOwnerDevice } from "../src/owner-device.js";
 import { withOwnerDevice } from "../src/owner-device-host.js";
 import { runPairedOperations } from "../src/owner-device-operations.js";
+import { recoverStore } from "../src/owner-device-recovery.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
 function client(server: ReturnType<typeof createOwnerDevice>) {
@@ -192,15 +193,33 @@ it.skipIf(!supportsOwnerGuard())(
 				runPairedOperations(
 					mcp,
 					scope,
-					async () => ({
-						action: "accept",
-						content:
-							form++ === 0
-								? { approved: true }
-								: form === 2
-									? { store: "bitwarden" }
-									: { BWS_SERVER: "us" },
-					}),
+					async (_method, params) => {
+						form++;
+						expect(calls).not.toHaveBeenCalled();
+						if (form === 1)
+							return { action: "accept", content: { approved: true } };
+						if (form === 3) {
+							expect(params.canGoBack).toBe(true);
+							return { action: "decline", content: {} };
+						}
+						if (form === 5)
+							return {
+								action: "accept",
+								content: {
+									BWS_SERVER: "us",
+									BITWARDEN_SERVER_URL: "bad-address",
+								},
+							};
+						if (form === 6) {
+							expect(params.retry).toBe(true);
+							expect(JSON.stringify(params)).not.toContain("bad-address");
+							return { action: "accept", content: {} };
+						}
+						if (form === 8)
+							return { action: "accept", content: { BWS_SERVER: "us" } };
+						expect([2, 4, 7]).toContain(form);
+						return { action: "accept", content: { store: "bitwarden" } };
+					},
 					signal,
 					revision,
 					vi.fn(),
@@ -214,7 +233,7 @@ it.skipIf(!supportsOwnerGuard())(
 			});
 			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
 			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
-			expect(form).toBe(3);
+			expect(form).toBe(8);
 			const approve = async () => ({
 				action: "accept",
 				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },
@@ -373,4 +392,54 @@ it("preserves the public store refusal through shutdown", () => {
 		stage,
 	);
 	d.close();
+});
+it("requires a deliberate retry and never replays approval or exposes provider data", async () => {
+	const controller = new AbortController();
+	const result = {
+		structuredContent: {
+			status: "sign-in-needed",
+			code: "HOBO_CI_BITWARDEN_API_KEY_REJECTED",
+			reason: "private-fixture",
+		},
+	};
+	const decline = vi.fn(async () => ({ action: "decline", content: {} }));
+	const choose = vi.fn(async () => result);
+	expect(await recoverStore(decline, controller.signal, choose)).toBe(result);
+	expect(choose).toHaveBeenCalledOnce();
+	expect(decline).toHaveBeenCalledOnce();
+	expect(JSON.stringify(decline.mock.calls)).not.toContain("private-fixture");
+	const approve = vi.fn(async () => ({
+		action: "accept",
+		content: { done: true },
+	}));
+	const outcome = await recoverStore(
+		approve,
+		controller.signal,
+		async (ask) => {
+			await ask("elicitation/create", {
+				mode: "form",
+				requestedSchema: { properties: { done: { type: "boolean" } } },
+			});
+			return result;
+		},
+	);
+	expect(outcome).toBe(result);
+	expect(approve).toHaveBeenCalledOnce();
+});
+it("stops on cancellation during a correction", async () => {
+	const controller = new AbortController();
+	const choose = vi.fn(async () => ({
+		structuredContent: { status: "invalid" },
+	}));
+	await expect(
+		recoverStore(
+			async () => {
+				controller.abort();
+				return { action: "accept", content: {} };
+			},
+			controller.signal,
+			choose,
+		),
+	).rejects.toThrow();
+	expect(choose).toHaveBeenCalledOnce();
 });

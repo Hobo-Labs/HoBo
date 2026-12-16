@@ -6,12 +6,12 @@ export function ownerDeviceView(nonce: string, expiresAt: number) {
 			"Pair this browser",
 			`<p id="scope"></p>
 <p id="message" role="status">Enter the 10-character code from your HoBo conversation. Keep this tab open while you sign in.</p>
-<form autocomplete="off"><div id="fields"><label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters" autocomplete="one-time-code" aria-describedby="remaining error"></label><time id="remaining"></time></div><p role="alert" id="error"></p><div class="hobo-actions"><button>Pair browser</button><button type="button">Cancel</button></div></form>`,
+<form autocomplete="off"><div id="fields"><label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters" autocomplete="one-time-code" aria-describedby="remaining error"></label><time id="remaining"></time></div><p role="alert" id="error"></p><div class="hobo-actions"><button>Pair browser</button><button type="button" id="back" hidden>Back</button><button type="button" id="cancel">Cancel</button></div></form>`,
 			"Only pair a request you started. Never enter a master password, recovery phrase or MFA code here.",
 		) +
 		`
 <script nonce="${nonce}">
-const $=id=>document.getElementById(id),form=document.querySelector('form'),submit=form.querySelector('button'),cancel=form.querySelector('[type=button]'),fields=$('fields');
+const $=id=>document.getElementById(id),form=document.querySelector('form'),submit=form.querySelector('button'),cancel=$('cancel'),back=$('back'),fields=$('fields');
 const expiry=${expiresAt},card=document.querySelector('main'),note=document.querySelector('aside'),pin=fields.firstElementChild,remaining=$('remaining');
 function countdown(){
  if(stopped||seq>0)return;
@@ -55,7 +55,7 @@ function end(text){
 }
 function render(prompt,stage){
  if(id&&id===prompt?.id)return;
- fields.replaceChildren();id=prompt?.id;submit.hidden=!prompt;
+ fields.replaceChildren();id=prompt?.id;submit.hidden=!prompt;back.hidden=!prompt?.params.canGoBack;
  $('message').textContent=prompt?prompt.params.message:stage;
  if(!prompt){
  if(stage.startsWith('HoBo · refused · '))return refusal(stage.split(' · ').pop());
@@ -67,7 +67,7 @@ function render(prompt,stage){
  $('heading').textContent='Confirm in HoBo';
  const schema=prompt.params.requestedSchema;
  const review=!!schema.properties.approved;
- $('heading').textContent=review?'Review deployment':schema.properties.store?'Choose your store':'Confirm in HoBo';
+ $('heading').textContent=prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
  $('scope').hidden=!review;
  note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
  for(const [name,spec] of Object.entries(schema.properties)){
@@ -86,9 +86,23 @@ function render(prompt,stage){
   else{input.type='password';input.autocomplete='off';input.spellcheck=false;input.maxLength=spec.maxLength||16384;input.minLength=spec.minLength||0}
   input.required=schema.required?.includes(name)||input.type==='checkbox';
   if(spec.description){const note=document.createElement('small');note.textContent=spec.description;label.append(note)}
+  if(name==='BITWARDEN_SERVER_URL'){
+   const toggle=document.createElement('input'),option=document.createElement('label');
+   toggle.type='checkbox';option.append(toggle,'I run my own Bitwarden server');label.before(option);
+   input.type='url';input.placeholder='https://vault.example.com';input.disabled=true;label.hidden=true;
+   toggle.onchange=()=>{
+    input.disabled=label.hidden=!toggle.checked;input.required=toggle.checked;
+    input.value='';input.setCustomValidity('');if(toggle.checked)input.focus()
+   };
+   input.oninput=()=>{
+    let valid=false;
+    try{const u=new URL(input.value);valid=u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash}catch{}
+    input.setCustomValidity(valid?'':'Use your HTTPS server address without a path, query or credentials.')
+   }
+  }
   if(input.type==='checkbox')label.prepend(input);else label.append(input);
  }
- submit.textContent='Continue';submit.disabled=false;fields.querySelector('input,select,a')?.focus();
+ submit.textContent=prompt.params.retry?'Try again':'Continue';submit.disabled=false;(fields.querySelector('input,select,a')||submit).focus();
 }
 async function send(data){
  const body=enc(await crypto.subtle.encrypt(iv(0),key,new TextEncoder().encode(JSON.stringify(data))));
@@ -122,6 +136,12 @@ async function cycle(){
  }
  finally{waiting=false}
 }
+back.onclick=()=>{
+ if(back.hidden||stopped||!id||submit.disabled)return;
+ back.hidden=true;submit.hidden=true;fields.replaceChildren();
+ $('message').textContent='Returning to store selection…';
+ outgoing={answer:{id,action:'decline',content:{}}};cycle()
+};
 cancel.onclick=()=>{if(!key)return end('Cancelled');outgoing={cancel:true};fields.replaceChildren();form.hidden=true;$('message').textContent='Cancelling…';cycle()};
 form.onsubmit=async event=>{
  event.preventDefault();if(stopped||submit.disabled||submit.hidden)return;submit.disabled=true;$('error').textContent='';
@@ -133,10 +153,10 @@ form.onsubmit=async event=>{
   outgoing={code};$('heading').textContent='Connecting';
  }else{
   const content=Object.create(null);
-  for(const input of fields.querySelectorAll('input,select'))if(input.value)content[input.name]=input.type==='checkbox'?input.checked:input.value;
+  for(const input of fields.querySelectorAll('input,select'))if(input.name&&!input.disabled&&input.value)content[input.name]=input.type==='checkbox'?input.checked:input.value;
   outgoing={answer:{id,action:'accept',content}};
  }
- fields.replaceChildren();submit.hidden=true;cycle()
+ fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
 };
 countdown();
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');

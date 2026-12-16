@@ -13,6 +13,7 @@ import {
 	type ClientRequest,
 } from "./mcp-store-choice.js";
 import { type DeviceOptions, withOwnerDevice } from "./owner-device-host.js";
+import { recoverStore } from "./owner-device-recovery.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
 
 export type { DeviceNotice } from "./owner-device-host.js";
@@ -93,12 +94,19 @@ export async function runPairedOperations(
 		consent.content.approved !== true
 	)
 		throw Error("Deployment declined.");
-	const result = await server.session.storeChoice?.callTool(
-		CHOOSE_SECRET_STORE_TOOL,
-		{ ...scope, reselect: true },
-		{ formElicitation: true, apps: false },
-		request,
-	);
+	const result = await recoverStore(request, signal, async (prompt) => {
+		server.session.request = prompt;
+		try {
+			return await server.session.storeChoice?.callTool(
+				CHOOSE_SECRET_STORE_TOOL,
+				{ ...scope, reselect: true },
+				{ formElicitation: true, apps: false },
+				prompt,
+			);
+		} finally {
+			server.session.request = request;
+		}
+	});
 	signal.throwIfAborted();
 	if (
 		result?.structuredContent?.status !== "established" ||

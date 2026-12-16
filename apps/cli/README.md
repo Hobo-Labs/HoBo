@@ -1579,3 +1579,10 @@ thirty minutes. Without `invite`, the host announces a code immediately.
 Keep links, codes and form contents out of logs. A paired browser still
 requires deployment consent and a working store session. A `refused` report
 means neither deployment started. Only share the public result code.
+
+Before provider approval, **Back** discards the current form and returns
+to store selection. **Try again** restarts store selection after a
+correctable sign-in or settings error. Neither step extends the paired
+session or resubmits a deployment. Enter credentials again when prompted.
+For Bitwarden cloud, select a region. Only select self-hosting if you run
+your own server. Confirm Bitwarden organization membership before approval.
