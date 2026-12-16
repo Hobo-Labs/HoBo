@@ -6,8 +6,12 @@ import {
 	type ReadinessObservation,
 	type ReviewEvidence,
 	type ReviewRunner,
+	type ReviewThreads,
+	reReviewChanges,
 	reviewChanges,
+	type VerifiedFix,
 } from "@hobo/ci-agent-core";
+import { type ReviewCheckpoint, unresolvedLimit } from "./evidence-journal.js";
 import {
 	createImprovementPorts,
 	type Improvement,
@@ -40,7 +44,12 @@ interface Grant {
 	enabled(connection: RelayConnection): boolean;
 }
 interface Schedule extends Grant {
-	run(evidence: EngineeringEvidence, signal: AbortSignal): Promise<void>;
+	reconcile?: boolean;
+	run(
+		evidence: EngineeringEvidence,
+		signal: AbortSignal,
+		checkpoint?: ReviewCheckpoint,
+	): Promise<void>;
 }
 interface History {
 	scope: Parameters<typeof improvementProposal>[0];
@@ -58,7 +67,17 @@ type Analysis = {
 export interface EngineeringHost {
 	target: Read<PullTarget | undefined>;
 	propose(intent: EngineeringIntent, signal: AbortSignal): Promise<void>;
-	review?: Grant & { runner: ReviewRunner; known?: Read<ReadonlySet<string>> };
+	review?: Grant & { runner: ReviewRunner } & (
+			| { known?: Read<ReadonlySet<string>>; verifyFixes?: never }
+			| {
+					known?: never;
+					verifyFixes: (
+						evidence: EngineeringEvidence,
+						previous: ReviewThreads,
+						signal: AbortSignal,
+					) => Promise<readonly (VerifiedFix & { installationId: number })[]>;
+			  }
+		);
 	stewardship?: Grant & {
 		retired?: Read<void>;
 		observe: Read<Omit<ReadinessObservation, "diff">>;
@@ -117,12 +136,14 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 			input: EngineeringEvidence,
 			target: PullTarget,
 			signal: AbortSignal,
+			checkpoint?: ReviewCheckpoint,
 		) => Promise<readonly EngineeringIntent[]>,
 	) {
 		schedules[role] = {
 			intervalMs: grant.intervalMs,
 			enabled: (connection) => grant.enabled(connection),
-			async run(evidence, signal) {
+			reconcile: role === "review" && Boolean(host.review?.verifyFixes),
+			async run(evidence, signal, checkpoint) {
 				signal.throwIfAborted();
 				const { review, installationId } = evidence;
 				const connection = { repository: review.repository, installationId };
@@ -145,9 +166,9 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 				signal.throwIfAborted();
 				if (!target || !bound(target, evidence) || !grant.enabled(connection))
 					throw new Error("Engineering target changed");
-				const intents = await analyze(evidence, target, signal);
+				const intents = await analyze(evidence, target, signal, checkpoint);
 				signal.throwIfAborted();
-				for (const intent of intents) {
+				const ensureCurrent = async () => {
 					const current = await host.target(evidence, signal);
 					signal.throwIfAborted();
 					if (
@@ -161,16 +182,33 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 						!grant.enabled(connection)
 					)
 						throw new Error("Engineering target changed");
+				};
+				for (const intent of intents) {
+					await ensureCurrent();
 					await host.propose(intent, signal);
 					signal.throwIfAborted();
 				}
+				if (checkpoint) await ensureCurrent();
 			},
 		};
 	}
 
 	const { review, stewardship, analytics, issues } = host;
 	if (review)
-		register("review", review, async (evidence, target, signal) => {
+		register("review", review, async (evidence, target, signal, checkpoint) => {
+			if (review.verifyFixes && !checkpoint)
+				throw new Error("Missing review checkpoint");
+			const prior = checkpoint?.previous;
+			const fixes =
+				review.verifyFixes && prior?.unresolved.length
+					? await review.verifyFixes(
+							structuredClone(evidence),
+							structuredClone(prior),
+							signal,
+						)
+					: [];
+			if (fixes.some((fix) => fix.installationId !== target.installation))
+				throw new Error("Wrong review installation");
 			const known = await review.known?.(evidence, signal);
 			signal.throwIfAborted();
 			if (
@@ -180,6 +218,26 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 				})
 			)
 				throw new Error("Engineering grant revoked");
+			if (checkpoint && review.verifyFixes) {
+				const result = await reReviewChanges(
+					evidence.review,
+					review.runner,
+					signal,
+					prior ?? {
+						repository: target.repository,
+						number: target.number,
+						headSha: target.revision,
+						baseSha: target.baseSha,
+						unresolved: [],
+					},
+					fixes,
+				);
+				if (result.threads.unresolved.length > unresolvedLimit)
+					throw new Error("Review thread limit exceeded");
+				if (result.review.status === "reviewed")
+					checkpoint.next = result.threads;
+				return reviewPublications(target, result.review);
+			}
 			const result = await reviewChanges(
 				evidence.review,
 				review.runner,
