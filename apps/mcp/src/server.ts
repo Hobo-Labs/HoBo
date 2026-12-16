@@ -26,6 +26,7 @@ import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
 	createObservationReader,
 	type ObservationApproval,
+	type ObservationBudget,
 	type ObservationProjections,
 } from "./observations.js";
 import {
@@ -88,6 +89,7 @@ export interface CreateHoboMcpServerOptions {
 	readonly projections?: ObservationProjections;
 	readonly controls?: AgentControlHost;
 	readonly observationApproval?: ObservationApproval;
+	readonly observationBudget?: ObservationBudget;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -119,8 +121,8 @@ export function createHoboMcpServer(
 	const nextSeq = (): number => (seq += 1);
 
 	function record(event: AuthDecisionEvent): void {
-		auditEvents.push(event);
-		options.auditSink?.(event);
+		auditEvents.push(structuredClone(event));
+		options.auditSink?.(structuredClone(event));
 	}
 
 	const controls = agentControls({
@@ -133,14 +135,15 @@ export function createHoboMcpServer(
 	const observations = createObservationReader({
 		projections: options.projections,
 		approval: options.observationApproval,
+		budget: options.observationBudget,
 		clock,
 		now,
 		nextSeq,
 		record,
 	});
 	function recordThrottle(event: RateLimitEvent): void {
-		rateLimitEvents.push(event);
-		options.rateLimitAuditSink?.(event);
+		rateLimitEvents.push(structuredClone(event));
+		options.rateLimitAuditSink?.(structuredClone(event));
 	}
 
 	function authorize(
@@ -460,10 +463,10 @@ export function createHoboMcpServer(
 			return observeToolOutput({ ...input, surface });
 		},
 		getAuditEvents() {
-			return [...auditEvents];
+			return structuredClone(auditEvents);
 		},
 		getRateLimitEvents() {
-			return [...rateLimitEvents];
+			return structuredClone(rateLimitEvents);
 		},
 	};
 }

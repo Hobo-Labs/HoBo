@@ -161,6 +161,11 @@ measured version counts and latency for the baseline and the 10%, 50% and
 checkout handlers and checkpoints routing state. Pricing and the ledger
 are synthetic and billed costs are unknown.
 
+Add `--fail-canary` to the loopback command to inject a failed readiness
+observation at 50% and verify that traffic returns to the incumbent within
+60 seconds. The report records where the fault was injected and how long
+the observed return took. The flag requires the loopback provider.
+
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
 | `--provider=simple` | Loopback backends + routing proxy | none | **Green** — archived run: 100% probe success across a budget-driven 10→50→100 swap |

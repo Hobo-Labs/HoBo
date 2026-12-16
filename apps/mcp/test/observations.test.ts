@@ -1,6 +1,10 @@
 import { createHoboCli } from "@hobo/commands";
 import { expect, it, vi } from "vitest";
 import { parseObservationPage } from "../src/_generated/cue/mcp_observations/parse.js";
+import {
+	createObservationBudget,
+	type ObservationBudget,
+} from "../src/index.js";
 import { restrictMonitoring } from "../src/monitoring.js";
 import type { ObservationProjection } from "../src/observations.js";
 import { createHoboMcpServer } from "../src/server.js";
@@ -13,12 +17,16 @@ const row = {
 	observedAtMs: 1000,
 	state: "healthy",
 } as const;
-function setup(projection: ObservationProjection) {
+function setup(
+	projection: ObservationProjection,
+	observationBudget?: ObservationBudget,
+) {
 	const clock = vi.fn(() => 1000);
 	const isCurrent = vi.fn(() => true);
 	const run = vi.fn(async () => ({ exitCode: 0, stdout: "{}", stderr: "" }));
 	const server = createHoboMcpServer({
 		cli: { ...createHoboCli(), run },
+		observationBudget,
 		clock,
 		projections: { [source]: projection },
 	});
@@ -126,17 +134,53 @@ it("honors cancellation and rechecks authorization after projection", async () =
 		return { rows: [row], more: false };
 	});
 	expect(
-		(await server.callTool(source, {}, auth, { signal: cancel.signal })).ok,
-	).toBe(false);
+		(await server.callTool(source, {}, auth, { signal: cancel.signal })).code,
+	).toBe("MCP_CANCELLED");
 	expect(server.listTools(auth)).toEqual([]);
 });
-it("limits reads per principal", async () => {
-	const { server, auth } = setup(async () => ({ rows: [], more: false }));
+it("returns a scope denial when a projection loses its grant and throws", async () => {
+	const { server, auth, isCurrent } = setup(async () => {
+		isCurrent.mockReturnValue(false);
+		throw new Error("private projection failure");
+	});
+	expect(await server.callTool(source, {}, auth)).toMatchObject({
+		code: "MCP_SCOPE_DENIED",
+		output: null,
+	});
+});
+it("shares tenant subject and principal limits across servers", async () => {
+	const read = vi.fn<ObservationProjection>(async () => ({
+		rows: [],
+		more: false,
+	}));
+	const budget = createObservationBudget();
+	const { server, grant, clock } = setup(read, budget);
+	const replacement = setup(read, budget);
+	function call(subject: string, id: string, tenant = "acme") {
+		const auth = restrictMonitoring(
+			{ ...grant, tenant, subject, principal: { kind: "agent", id } },
+			{
+				profile: "governance-observer",
+				cwd: "/yard",
+				camp: "prod",
+				isCurrent: () => true,
+			},
+		);
+		const instance = id === "worker" ? server : replacement.server;
+		return instance.callTool(source, {}, auth);
+	}
 	for (let i = 0; i < 10; i++)
-		expect((await server.callTool(source, {}, auth)).ok).toBe(true);
-	expect((await server.callTool(source, {}, auth)).code).toBe(
-		"MCP_RATE_LIMITED",
-	);
+		expect((await call("alice", "worker")).ok).toBe(true);
+	expect((await call("alice", "other")).code).toBe("MCP_RATE_LIMITED");
+	expect((await call("bob", "worker")).code).toBe("MCP_RATE_LIMITED");
+	expect(read).toHaveBeenCalledTimes(10);
+	expect((await call("alice", "worker", "beta")).ok).toBe(true);
+	for (let i = 0; i < 10; i++)
+		expect((await call("bob", "other")).ok).toBe(true);
+	clock.mockReturnValue(2000);
+	replacement.clock.mockReturnValue(2000);
+	expect((await call("alice", "worker")).ok).toBe(true);
+	expect((await call("alice", "third")).code).toBe("MCP_RATE_LIMITED");
 });
 it("pins the delegation chain across clients and permits only the same grant to resume", async () => {
 	const read = vi.fn<ObservationProjection>(async ({ after }) => ({
@@ -220,4 +264,69 @@ it("isolates owner handoffs across simultaneous clients and rechecks a resumed c
 		"ready",
 		"waiting",
 	]);
+});
+it("expires the local projection without compacting security events or skipping a page", async () => {
+	const { server, auth, clock } = setup(async () => ({
+		rows: [],
+		more: false,
+	}));
+	const add = () => server.callTool("deploy", { args: ["rollback"] }, auth);
+	const read = async (cursor?: string) =>
+		server.callTool("governance-audit", cursor ? { args: [cursor] } : {}, auth);
+	for (let i = 0; i < 250; i++) await add();
+	const first = parseObservationPage((await read()).output);
+	expect(first.rows?.length).toBe(25);
+	expect(first.rows?.[0]?.seq).toBe(1);
+	for (let i = 0; i < 25; i++) await add();
+	expect(
+		parseObservationPage((await read(first.cursor)).output).rows?.[0]?.seq,
+	).toBe(26);
+	await add();
+	expect((await read(first.cursor)).code).toBe("MCP_CURSOR_INVALID");
+	expect(parseObservationPage((await read()).output).rows?.[0]?.seq).toBe(27);
+	clock.mockReturnValue(901000);
+	expect(parseObservationPage((await read()).output).rows).toEqual([]);
+	await add();
+	expect(parseObservationPage((await read()).output).rows?.[0]?.seq).toBe(277);
+	expect(server.getAuditEvents().length).toBeGreaterThan(277);
+});
+it("refuses a cursor that expires while the projection is reading", async () => {
+	const { server, auth, clock } = setup(async ({ after }) => {
+		if (after) clock.mockReturnValue(61000);
+		return { rows: [{ ...row, seq: after + 1 }], more: !after };
+	});
+	const first = parseObservationPage(
+		(await server.callTool(source, {}, auth)).output,
+	);
+	expect(
+		(await server.callTool(source, { args: [first.cursor ?? ""] }, auth)).code,
+	).toBe("MCP_CURSOR_INVALID");
+});
+it("rejects local audit cursors across independent windows with identical grant metadata", async () => {
+	const { server, grant } = setup(async () => ({ rows: [], more: false }));
+	const client = () =>
+		restrictMonitoring(grant, {
+			profile: "governance-observer",
+			cwd: "/yard",
+			camp: "prod",
+			version: "v1",
+			isCurrent: () => true,
+		});
+	const first = client(),
+		second = client();
+	for (const auth of [first, second])
+		for (let i = 0; i < 26; i++)
+			await server.callTool("deploy", { args: ["rollback"] }, auth);
+	const page = parseObservationPage(
+		(await server.callTool("governance-audit", {}, first)).output,
+	);
+	expect(
+		(
+			await server.callTool(
+				"governance-audit",
+				{ args: [page.cursor ?? ""] },
+				second,
+			)
+		).code,
+	).toBe("MCP_CURSOR_INVALID");
 });

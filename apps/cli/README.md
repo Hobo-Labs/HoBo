@@ -156,7 +156,13 @@ CD. A failed store lookup or an unavailable relay prevents the command
 from running. Help, source inspection, diagnostics, recipe discovery,
 planning and agent token recovery remain available. Sessions grant no
 model access by themselves. The embedding host authorizes each inference
-turn separately and supplies the CI service through dependency injection.
+turn separately. For managed `ci serve` with an agent block, inject
+`ciAgentHost` with trusted configuration, engine authorization and a lazy
+runner. If the owner supplies a `queueProfile`, it must permit the `relay`
+host, the full engine chain, and the configured publishing and token limits.
+A host using Codex can compose `codexAgentHost` with `inferenceGrant`.
+Without a host, use `--no-agent` for deterministic CI. Repository configuration
+alone cannot enable managed inference.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
@@ -385,6 +391,30 @@ Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
 in separate owner-only files; receipts and lifecycle facts contain references.
 Live provider acceptance requires a reachable target and that provider's
 credentials when applicable.
+
+## Review an existing app before importing
+
+Run `hobo import inspect --cwd ./checkout` to review an ordinary application
+checkout. For a local Compose service export, use
+`hobo import inspect --cwd ./checkout file=compose-export.json --json`.
+Use the JSON format emitted by Compose. The preview reads the export as data
+and shows each service, named volume, hostname and secret reference once.
+Prepare a verified backup and restore before moving state. Keep ownership and
+traffic at the source until the destination passes health checks. Unknown
+data size and downtime remain explicit, and the preview does not apply changes.
+
+For a sanitized Railway project inventory or Vercel deployment inventory,
+supply `file=<path> source=railway` or `file=<path> source=vercel`. Normalize
+the inventory to a JSON object with a matching `source`, a nonempty
+`services` name list, and optional name lists for `volumes`, `databases`,
+`environmentNames`, `domains` and `functions`. Include only reviewed
+resource names. Keep secrets and sealed configuration out of the file.
+For Railway, include attached volumes and check ownership in the project.
+For Vercel, list external data stores and functions separately from the app.
+
+Review the named plan and resolve its blockers before any cutover. The
+assessment reads a local inventory. The source account, data transfer and
+route changes remain owner-managed.
 
 ## Deployment and build execution
 

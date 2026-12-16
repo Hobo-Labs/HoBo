@@ -166,6 +166,37 @@ function breakEven(baseline: Estimate, candidate: Estimate) {
 	return day;
 }
 
+function recommend(
+	maximum: string,
+	options: readonly ReturnType<typeof assess>[],
+) {
+	const serving = options.filter((option) => option.choice !== "pause");
+	const cap = amount(maximum);
+	const priced = serving.filter(
+		(option): option is Estimate => option.status === "estimated",
+	);
+	const overCap = (option: Estimate) =>
+		compare(amount(option.totals.day30), cap) > 0;
+	const unaffordable = priced.filter(overCap);
+	const eligible = priced
+		.filter((option) => !overCap(option))
+		.sort((a, b) => compare(amount(a.totals.day30), amount(b.totals.day30)));
+	const selected = eligible[0];
+	const unpriced = serving.some((option) => option.status === "unpriced");
+	return {
+		maxFirstMonthCost: maximum,
+		selectedId: unpriced ? null : (selected?.id ?? null),
+		reason: unpriced
+			? "unpriced-hosting"
+			: selected
+				? "lowest-estimated-first-month"
+				: unaffordable.length
+					? "over-budget"
+					: "no-compatible-hosting",
+		overBudgetIds: unaffordable.map((option) => option.id),
+	} as const;
+}
+
 function modelCost(input: PlacementComparison) {
 	const model = input.model;
 	if (!model) return;
@@ -233,12 +264,17 @@ export function comparePlacementCosts(request: PlacementComparison) {
 		: [];
 	const low = ranked[0]?.totals.day90;
 	const model = modelCost(input);
+	const recommendation =
+		input.maxFirstMonthCost === undefined
+			? undefined
+			: recommend(input.maxFirstMonthCost, results);
 	return {
 		workload: input.workload,
 		currency: input.currency,
 		startDay: input.startDay,
 		region: input.region,
 		...(model && { model }),
+		...(recommendation && { recommendation }),
 		lowestEstimated90DayIds: ranked
 			.filter((r) => r.totals.day90 === low)
 			.map((r) => r.id),

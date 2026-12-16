@@ -27,8 +27,7 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
   protobuf schemas (`fromJson`, unknown fields ignored); a body that does not
   parse is skipped, never trusted (parse, don't validate: the derived
   `DoraFacts` type only exists after parsing).
-- **Queries are commands-free.** Nothing here appends events; telemetry
-  cannot change delivery.
+- **Queries are commands-free.** Projection reads cannot append events or change delivery.
 - **Deterministic (I8).** Decisions use the injected `now`. Span ids are
   hashes of the promotion id; timestamps are recorded event times. A replay
   yields byte-identical spans.
@@ -37,6 +36,37 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
   `CampPolicy.binding`, `PostureSeriesReader.shadowDivergence`), not other
   owners' stream bodies. Every builder emits a full gauge set (zeros
   included), so an emptied state is visible.
+
+## Incident recovery and follow-up
+
+Bind `createIncidentRecovery` to the original release monitor, alert binding
+and incident digest. Use opaque owner, repository and policy digests. The
+host must authenticate the caller, authorize every operation and resolve
+evidence against that exact scope. Resolve an action from its verified
+policy decision and receipt. Resolve an independent verification only
+after the regression check passes for the same receipt and recovered
+window digest. Supply distinct authenticated actor digests.
+
+Feed one aligned positive-traffic sample per minute before and after
+detection. Use a monotone clock. Accept observations within 30 seconds.
+Record an alert for each distinct breach reference. A sustained recovery
+requires five consecutive intervals within the service threshold and
+the allowed drift from the mean of five healthy pre-incident intervals.
+Missing baseline data blocks recovery. A stale source, new action,
+recurrence or direct human reopen invalidates a closure recommendation.
+Improvement is the signed difference between the worst alert and recovered
+mean in metric units, with positive values indicating improvement. It
+does not establish causality.
+
+Only explicit record, reopen and proposal commands append incident facts.
+`postmortem` reads the journal without repeating release or issue actions.
+Protect the audit envelope containing the caller identity. The report
+uses hashes for run and release labels. Use the authorized release index
+to resolve them. The regression proposal requires a private repository
+in the same tenant and current issue permission. Recheck these controls
+and obtain separate publication approval in the issue adapter. Reconcile
+by the stable incident marker before sending. Related alerts and human
+reopens reuse that marker. This module never publishes or closes an issue.
 
 ## DORA definitions
 
@@ -126,6 +156,19 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
 - **Upgrading semantic conventions.** Bump `STANDARDS.lock.json` and
   `SEMCONV`, regenerate `test/telemetry/semconv-registry.ts` from the new
   tag, and keep the golden tests green.
+
+### Verify collector acknowledgements
+
+Use an OTLP/HTTP JSON receiver returning HTTP 200 and an export response
+object. A full acknowledgement can be `{}`. For a partial acknowledgement
+send a nonnegative integer or decimal integer string in
+`partialSuccess.rejectedSpans` for traces or
+`partialSuccess.rejectedDataPoints` for metrics. The sink subtracts those
+items from the exported count and records them as dropped. It never replays
+partially accepted batches. A malformed response, a count over the batch
+size or a rejection count for the other signal leaves delivery unconfirmed.
+The sink counts that batch as dropped and reports `otlp-rejected`. Check
+receiver logs before resending anything. Collector diagnostics stay local.
 
 ### Opt in to local release observations
 
@@ -257,6 +300,54 @@ transitions. The MCP read methods still project only the retained window.
 
 Stop ticks, abort pending reads, drain committed effects and apply the
 environment's retention policy to its journal before removing the binding.
+
+### Dispatch SRE work independently
+
+Run `createIncidentDispatcher` on the target beside its SQLite journal.
+Use one private observer queue per deployment binding. Register the
+authenticated tenant, expected binding, queue name, on-call outbox
+destination and scoped `reviewOnce` adapter from trusted configuration.
+Only the matching observer may publish to that queue. Digests correlate
+evidence and do not authenticate the writer. Keep the enrolled deployment
+agent and its credentials separate.
+
+A scheduler calls `dispatch(signal)` when work is pending. Each call leases
+one item per target for up to eight targets, advancing round-robin across
+at most 128 registered targets. An empty queue never triggers reasoning.
+For more than eight targets the scheduler sorts queues by name and uses
+one SQLite actor lease per registration set as a durable turn counter.
+The key and holder are digests. The reservation increments the counter
+and releases the lease before reading any queue. Keep that row across
+worker replacements. A change to queue membership, tenant or binding
+starts a new rotation. Retire the old counter with the registration set.
+
+Custom journals for more than eight targets must implement
+`acquireActorLease` and `releaseActorLease` with atomic, consecutive,
+positive fence tokens that survive release. Retry a failed reservation
+after one second. A crash during reservation can delay the next turn
+by that lease interval. Work in an unclaimed batch stays queued until
+the next rotation. Queue leases and their authority remain independent.
+
+Use one active scheduler per registration set with a unique lease ID
+and increasing lease fence. Replacement workers may reclaim unfinished
+leases after 30 seconds. The journal records the result before queue
+acknowledgement. A crash after external acceptance but before commit
+can retry, so the adapter must honor the supplied idempotency key and
+stop when its signal aborts.
+
+The five-minute cooldown groups a repeated transition by tenant,
+deployment, incident and suspected layer. A new incident bypasses
+cooldown. An ambiguous signal, missing provider, rejection or ten-second
+deadline routes redacted evidence to the on-call outbox in the same
+commit. Invalid queue input goes to quarantine with a digest only.
+Operate and monitor an outbox sender independently of inference. Retry
+delivery with its idempotency key. An outbox receipt proves local
+persistence only.
+
+Stop the producer before retiring a deployment. Call `retire(binding)`
+to persist withdrawal and cancel the local review. Close other workers
+and drain committed pages before deleting queues under the retention
+policy. Use `close()` alone for a rolling worker replacement.
 
 ### Replay incident transitions
 

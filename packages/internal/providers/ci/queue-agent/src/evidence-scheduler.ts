@@ -6,7 +6,10 @@ import {
 	type PullEvidence,
 	repositoryPath,
 } from "./evidence.js";
-import { createEvidenceJournal } from "./evidence-journal.js";
+import {
+	createEvidenceJournal,
+	type ReviewCheckpoint,
+} from "./evidence-journal.js";
 import type { RelayConnection } from "./relay.js";
 
 const roles = ["review", "stewardship", "analytics", "issues"] as const;
@@ -14,7 +17,12 @@ type Role = (typeof roles)[number];
 interface Schedule {
 	intervalMs: number;
 	enabled: (connection: RelayConnection) => boolean;
-	run: (evidence: PullEvidence, signal: AbortSignal) => Promise<void>;
+	reconcile?: boolean;
+	run: (
+		evidence: PullEvidence,
+		signal: AbortSignal,
+		checkpoint?: ReviewCheckpoint,
+	) => Promise<void>;
 }
 
 const related = z.object({
@@ -194,13 +202,25 @@ export function createEvidenceScheduler(options: {
 						const digest = createHash("sha256")
 							.update(JSON.stringify(evidence.review))
 							.digest("hex");
-						if (role === "review" && journal.reviewed(revision, digest))
+						if (role === "review" && journal.reviewed(revision, digest, now()))
 							continue;
 						try {
-							await schedule.run(structuredClone(evidence), signal);
+							const checkpoint =
+								role === "review" && schedule.reconcile
+									? journal.checkpoint(
+											revision,
+											evidence.review.repository,
+											number,
+											now(),
+										)
+									: undefined;
+							const input = structuredClone(evidence);
+							if (checkpoint) await schedule.run(input, signal, checkpoint);
+							else await schedule.run(input, signal);
 							signal.throwIfAborted();
 
-							if (role === "review") journal.remember(revision, digest, now());
+							if (role === "review")
+								journal.remember(revision, digest, now(), checkpoint?.next);
 							if (role === "stewardship")
 								journal.tracked(
 									key,

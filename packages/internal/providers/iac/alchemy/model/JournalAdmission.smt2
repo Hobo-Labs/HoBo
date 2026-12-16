@@ -1,0 +1,21 @@
+(declare-const phase Int)
+(declare-const ticket Int)
+(declare-const receipt Int)
+(assert (and (<= 0 phase) (<= phase 3) (= pending (= phase 2)) (= applied (= phase 3))
+ (=> (= phase 0) (and (= revision 0) (= observed 0)))
+ (=> (distinct phase 0) (> revision 0))
+ (>= incoming 0) (>= stamp 0)))
+; predicates
+(define-fun accepted () Bool
+ (not (ite observe (ite reserve guardreserve guardhold) guardsettle)))
+(push)
+(assert (not (and
+ (= accepted (and @precondition (or observe (= ticket receipt))))
+ (= (not guardfailure) success))))
+(check-sat)
+(pop)
+(assert accepted)
+(push)(assert (and observe reserve (= phase 0)))(check-sat)(pop)
+(push)(assert (and observe (not reserve) (= phase 3)))(check-sat)(pop)
+(push)(assert (and (not observe) success))(check-sat)(pop)
+(push)(assert (and (not observe) (not success)))(check-sat)(pop)
