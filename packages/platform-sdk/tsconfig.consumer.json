@@ -5,6 +5,8 @@
 	},
 	"include": [
 		"test/operator-consumer.ts",
+		"test/prebuilt.test.ts",
+		"test/prebuilt-conformance.test.ts",
 		"test/entrypoint.test.ts"
 	]
 }

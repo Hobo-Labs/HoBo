@@ -108,6 +108,14 @@ single decision. Wrap a CLI, placement or migration operation in
 `withRegionJurisdictions(catalog, run)` to share the same attestations across
 its nested calls. An unknown region produces a `region-unmapped` refusal.
 
+A parsed `SlotBinding` requires a product, connectivity, or both. The wire
+contract refuses a pair of blank identifiers. Core schema tests use CUE on
+PATH or `HOBO_CUE_BIN` and pass JSON over stdin.
+
+Run `pnpm run test:mutation:core` to mutate the three parse boundaries.
+The literal regex test reads the original source because instrumentation
+rewrites its spelling. Behavioral tests run against the sandbox.
+
 ## Honest scope
 
 Implemented: parsers, derived record constructors, error taxonomies, the port

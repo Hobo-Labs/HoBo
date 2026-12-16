@@ -136,7 +136,7 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Promotion | `promote`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
-| Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
+| Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
 
@@ -752,14 +752,36 @@ export const providers = [
 ];
 ```
 
-CD discovers compatible prebuilt products from the Yard bindings. Native
-discovery uses the SDK registry for Kubernetes Deployments (`apiServerUrl`,
-an HTTPS origin), Cloud Run services and jobs (`projectId`), and Azure
-Container Apps (`subscriptionId`, `resourceGroup`). These values can also
-come from the Yard properties. Any conflicting value stops registration.
-For another SDK provider supply `native.registry` in place of `options`.
-Use explicit `deliveries` for other trusted executors. Register each
-product once. An infrastructure mapping alone cannot prove a running revision.
+CD uses `parseYardDeliveries(station, { providers, deliveries })` from
+`@hobo-labs/platform-sdk/providers/prebuilt` to combine provider discovery
+with any explicit deliveries. Server-side SDK consumers can reuse the same
+registration or call `discoverYardDeliveries(station, providers)` for the
+provider list alone. Supply scope on each registered Yard or in
+`native.options`. Conflicting values stop registration. The CLI checks
+Junction connectivity and Camp eligibility before routing to a product.
+
+| Native product | Scope | Retained application |
+| --- | --- | --- |
+| Kubernetes Deployment | `apiServerUrl` (HTTPS origin) | OCI image |
+| Cloud Run service or job | `projectId` | OCI image |
+| Azure Container Apps | `subscriptionId`, `resourceGroup` | OCI image |
+| AWS Lambda | `region` | OCI image from ECR in the execution role's account and region |
+| Cloudflare Worker | `accountId` | Single prebuilt UTF-8 module of kind `worker` for `portable` and `universal` |
+
+For Lambda, include `name`, `executionRoleArn`, `memoryMb`, `timeoutSeconds`,
+`reservedConcurrency` and `architecture` in the binding's `properties.prebuilt`.
+The owner entry supplies JSON with `accessKeyId`, `secretAccessKey` and optional
+`sessionToken`. For a Worker, set `properties.prebuilt` to
+`{ name: "shop", compatibilityDate: "2026-01-01", workersDev: false }`.
+Keep module bytes in the release. Readback checks the script digest and
+registered settings against the chosen account and revision.
+
+Use `native.catalog` with `createPrebuiltCatalog([{ providerId, products,
+registry }])` to add native products without changing the CLI. A catalog
+may be reused across Yards. A plugin reads scope from the registered Yard.
+Alternatively supply `native.registry` for a single custom integration.
+Use explicit `deliveries` for other trusted executors. Register each product
+once. Infrastructure bindings alone do not establish readiness.
 
 Set `HOBO_STATION=team` and `HOBO_TENANT=acme`. Each destination must be a Camp
 of a registered Yard in one compatible Junction. The Station and Junction
@@ -836,6 +858,14 @@ records a new transition from the replaced Set. The same Freight can travel
 through several Yards. Each Trail identifies the approved binding on its
 own route. Data handover and traffic shifts require separate registrations.
 
+For reviewed deliveries, use the [operator examples](#operating-a-completed-release)
+to inspect a release with `releases show` and `--json`. The optional `trails`
+array covers the last 200 linked events in journal order. Use `plans show`
+or `operations show` with the corresponding digest to narrow the history. Compare
+`sourceSetId` with `setId` to follow each service through the Station and
+Junction. Check the observed traffic share and data authority separately.
+A requested shift or a held handover alone cannot establish cutover.
+
 ### Multiple services in one application
 
 The primary service is `application`. Give every additional service its own
@@ -882,8 +912,31 @@ For a progressive rollout export `traffic` entries with `yard`, `id`,
 returns the live Station routing context with the incumbent plan and both
 verified physical backends. Configure an explicit verification suite on
 the pipeline node. Keep the predecessor running until the rollout settles.
-Station must confirm each shift. A manual rollback also checks that the
-stable revision is serving all traffic.
+Station must confirm each shift with one unfiltered rule covering all
+serving backends. Use static weights when splitting traffic. Return the
+actual plan and validation identity on every read. CD reads them again
+after authorization and checkpointing. If the plan, target, policy,
+validation or rollout changes, CD stops before writing. This also applies
+when compensating for a failed health check.
+
+A manual rollback verifies that the active plan belongs to the preceding
+Set before changing traffic. CD records restoration once the healthy
+stable revision serves all traffic. If the provider response is lost,
+restart reconciliation against the same Station journal.
+CD observes the pending route without repeating
+the write. If it remains unresolved, inspect the active plan and provider
+operation before restoring the approved revision.
+
+For reviewed Yard upgrades, register exactly one pipeline node for the
+Bindle and Camp with a canary or blue-green strategy. The review pins
+the pipeline definition. Use the built-in `hobo:yard-serving` suite to
+check each live share against the Station plan and rollout journal. You
+can also configure the SDK's verification probes. Keep candidate and
+incumbent in separate revisions. The delivery must observe the requested
+revision before writing. Returning the incumbent for a new artifact
+blocks the write. For the first release the routing reader receives
+the same revision as stable and candidate and must report it active at
+100 percent. CD never creates that initial route on the provider.
 
 For a stateful move, set `migrationId` on the application manifest. Export
 a matching `YardMigration` from `@hobo/cli/cd-yard` in the operator module's
@@ -896,6 +949,14 @@ the same Freight to both Camps. Promote to the source first, then use
 handover. Hold during soak until the operator can authorize finalization
 or reversal. After cutover an application rollback requires evidence of
 lossless data rollback and restored authority.
+
+For a registered traffic route, CD rechecks that the destination is
+serving all traffic before shifting reads, flipping authority or retiring
+the source. A reviewed release remains pending during the soak, even
+after the rollout succeeds. Completion requires the matching Trails
+contract receipt, finalized handover and current destination authority
+at the approved generation. A failed soak requires a lossless return to
+the source and a reviewed recovery of the application.
 
 An operator can supply a `YardDelivery` for a different prebuilt product.
 Its observation must independently report the physical ID, artifact digest
@@ -1011,13 +1072,11 @@ Configure at least one of the following before startup.
   pinned candidate for each source, the trusted Sigstore root, signed
   bundles, workflow and revision constraints, mirror residency and copy
   approval. This file contains public metadata only. A changed or missing
-  file revokes access to the enrolled inputs until the host reloads them
-  on restart. Use the source name for both subject and subscription.
+  file revokes access to the enrolled inputs until the host reloads them. Use the source name for both subject and subscription.
   Inspection returns the candidate and release digests in that order.
   Adopt with version 1 and the exact candidate digest. Supported input
-  forms include direct HTTPS, public npm tarballs, digest-pinned GHCR
-  artifacts, GitHub repositories with a pinned commit and external
-  declaration, immutable GitHub Release assets, versioned Amazon S3
+  forms include direct HTTPS, [npm, OCI and Git](#private-release-sources),
+  immutable GitHub Release assets, versioned Amazon S3
   objects and successful CI journal results. For GitHub Release assets
   use the installed HoBo GitHub App. For S3 bind a read-only
   `owner://HOBO_CD_SOURCE_*` entry to the selected account and prefix.
@@ -1026,6 +1085,7 @@ Configure at least one of the following before startup.
 * To operate a reviewed destination, set `owner://HOBO_CD_RELEASE_CONTROLLER`
   to a [CdController](data-models/cd_controller.cue) record with either
   one `active` assignment or an ordered `steps` array of 1–32 assignments.
+  For repeated delivery to one Yard, you can also use a [Yard profile](#enroll-a-retained-release).
   Match an adopted release and its binding evidence for each member.
   Supply compatibility and recovery constraints, a current cost quote,
   the approved cutover cohort, and current health evidence. Keep the
@@ -1034,15 +1094,33 @@ Configure at least one of the following before startup.
   or reject at version 1 and a distinct executor execute at version 2.
   The controller rechecks live grants, pricing, the plan, the writer gate
   and the Camp lease. Reuse the command key to retrieve its decision.
-  To reconcile a pending operation, submit the same approved plan with a
-  fresh key. An accepted command does not establish healthy service.
+  For a pending execution or recovery the service continues from the
+  accepted decision, including after a restart. It checks the original grant,
+  plan and cutover again before dispatch. Check the operation for readiness.
+  If the original session expires or is revoked, the service stops. After
+  renewing authority, submit the still-approved plan with a fresh key.
+
+The CLI binds the SDK reviewed delivery controller to the owner store,
+provider adapters and Yard runtime. An accepted command may still be
+waiting for the worker. Check its operation ID before retrying. If the
+controller rejects a stale generation, inspect the newest reviewed plan
+for the same tenant and application. A newer accepted generation prevents
+an older worker from writing.
 
 Use the first target ID to propose the entire graph. One plan digest binds
 all assignments, their order and their policies. Each step must name an
 exact release member. Use the same release, tenant, app, generation, expiry,
 currency and aggregate ceiling throughout. Both total cost and total
 reservations must fit the ceiling. A change to the graph requires a fresh
-review. Restart the host to change enrolled targets or credentials.
+review.
+
+To replace enrollment, finish installing the owner files and credentials,
+then send `SIGHUP` to the authenticated `hobo serve cd` process. It prepares
+the replacement before draining active commands and handing over the journal.
+Check the reload log and readiness before sending new commands. If the handover
+fails after drain, correct the enrollment and reload or restart the host.
+Changes to the HTTPS endpoint, TLS material or signing identity require a
+restart. Removing an operator grant revokes access without a reload.
 
 Give each step a distinct `stepId`. List earlier step IDs in `dependsOn`
 and include compatibility evidence for those dependencies. A required step
@@ -1097,16 +1175,151 @@ uploads, device installation and Expo channel changes. Keep Expo
 inspection read-only where the provider cannot atomically guard both
 the channel revision and eligible update heads.
 
+### Private release sources
+
+Configure each `input` in the signed candidate's `outputs` in
+`$HOBO_HOME/cd/release-inputs.json`. The repository and workflow at the
+top level still identify the trusted producer. Changing where a package
+is read does not change who may sign it.
+
+| Kind | Pin | Location |
+| --- | --- | --- |
+| `npm` | `name`, exact `version` matching the member version (defaults to the release version), signed content digest and registry SHA-512 integrity | Set `registry` to a base such as `https://packages.example.org:9443/team`. Omit it for the public npm registry. The tarball must stay in the package's `/-/` directory. |
+| `oci` | `repository`, SHA-256 `manifest`, `artifactType` and signed content digest | Set `registry` to an HTTPS origin such as `https://registry.example.org`. Omit it for GHCR. For a bearer challenge, the token URL defaults to `/token` on the registry. Set `tokenRealm` to the exact trusted HTTPS URL without a query if different. Only the selected repository's pull scope is accepted. |
+| `git` | `branch`, immutable `commit`, declaration `path` and independent HTTPS artifact `url` | Set `repository` to the smart HTTP v2 URL ending in `.git`. HoBo checks that the ref still matches the pin. Git credentials stay on the Git origin. |
+
+For an authenticated registry, add `"access": {"credentialRef": "owner://HOBO_CD_SOURCE_TEAM"}`
+to its input. Enroll the read-only credential through the owner's store.
+By default HoBo uses bearer authentication. Add a public `username` inside
+`access` to use the stored value as a Basic password. A separate OCI token
+realm receives this credential during the exchange, so enroll only a realm
+the registry operator trusts. Never put secrets in URLs or in the enrollment.
+
+For a private GitHub repository, use the installed HoBo GitHub App via
+`"githubApp": {"installationId": 90, "repositoryId": "42"}` on the Git
+input. Use the actual installation and repository IDs. GitHub and GHCR
+reject owner credential overrides.
+
+Use canonical HTTPS locations with no redirects and no trailing slash on
+registry bases. By default, all DNS answers must be public. To read from a
+private network, enroll the exact HTTPS origin and every permitted private
+address on the individual `input` in the owner-only release file.
+
+```json
+{
+  "kind": "npm",
+  "name": "@team/shop",
+  "version": "1.0.0",
+  "registry": "https://packages.internal:9443/team",
+  "access": { "credentialRef": "owner://HOBO_CD_SOURCE_TEAM" },
+  "privateOrigins": [
+    { "origin": "https://packages.internal:9443", "addresses": ["10.23.4.18", "fd71::5"] }
+  ]
+}
+```
+
+Use the same `privateOrigins` field for `oci`, `git` and direct `https` inputs.
+If an OCI token realm or Git artifact URL uses a second private origin,
+enroll it separately on that input. Git credentials stay on the repository
+requests. GitHub, GHCR and the public npm registry require public routing.
+
+Each entry accepts up to 16 exact RFC 1918 IPv4 or locally assigned IPv6
+addresses (`fd00::/8`, excluding `fd00:ec2::/32`). Omit the default port
+443. A wildcard, CIDR, IP literal in the URL, metadata endpoint, loopback or
+link-local address cannot be enrolled. Arrange DNS, routing and TLS trust
+on the host that reads the package. On every connection HoBo requires all
+DNS answers for an enrolled origin to match its pins and verifies the
+certificate against the original hostname. A public fallback also fails.
+Update the pins before rotating addresses, then inspect and adopt the new
+candidate. The signed digest and release identity stay the same.
+
 ### Reviewed delivery to a Yard
 
-Use one `active` assignment with `target.provider` set to `yard` and one
-adopted content member. Install the trusted Station module at
+Use `target.provider` set to `yard` for each Yard assignment. Use
+`active` for one destination or `steps` to combine multiple Yards with
+hosted or native destinations. Each assignment names a retained member.
+Use the member version when set and the release version otherwise.
+Use explicit dependencies to wait for verified service. A promotion that
+pins a source Set cannot overwrite that Camp in the same graph. Keep
+recovery in a separate plan with only recovery assignments.
+
+Install the trusted Station module at
 `$HOBO_HOME/release-yard.mjs` and the application grants array at
 `$HOBO_HOME/release-yard-grants.json`. Both files must be regular files
 owned by the host user, mode `0600`, without links. Keep
 `HOBO_CD_APPLICATION_TARGETS` and fleet overrides unset. Enroll the
 Station, Junctions and prebuilt deliveries as for `hobo deploy`. Keep
 the source and destination Camp grants in the same file.
+
+As the local host owner, derive the assignment fields from a retained release
+and its member. For example, to inspect the `web` member for a production Camp,
+run the following command against the same tenant and CD store as the host.
+
+```sh
+hobo deploy camp show south/production "$RELEASE_ID" web --json
+```
+
+Review `data.assignment` before using it in the controller configuration.
+This command checks both private files and every service binding, reads the
+current Set and returns the exact file digests in `selectionJson`. It leaves the
+controller and workloads unchanged. Use trusted local enrollment without
+`--simulate`, `--yard`, `HOBO_CD_TOPOLOGY` or agent credentials. Set
+`HOBO_STATION` on the host to the returned `target.account`. Keep credential
+selection, policy, cost, approval, and promotion or recovery intent under
+owner control. Repeat inspection after the files or destination Set change.
+
+#### Enroll a retained release
+
+Check the installed shell for enrollment support. If `camp enroll` is unavailable,
+use explicit assignments.
+
+Use one local CD home per single-Camp profile. The host owner can enroll
+a different retained release for the same app and Camp without copying
+assignment fields or changing the grants. For multiple destinations,
+promotion from a source Set or recovery of a deployed Set, use the
+[explicit assignments](#explicit-yard-assignments) below.
+
+1. Check the Station module and its imports. Independently verify the exact
+   SHA-256 digests of the trusted module and grant file before pinning them.
+   Use an absolute, owner-controlled `HOBO_HOME` without links or group
+   or public write access.
+2. In the CD owner store set `HOBO_CD_RELEASE_CONTROLLER` to a
+   [YardProfile](data-models/cd_controller.cue) with `v` set to 1, the
+   `tenant` and a `yard` object. Set `yard.app`, `campId`, `memberKey`,
+   `topologyDigest`, `grantsDigest` and optionally `requireProbe`. Under
+   `yard.policy`, supply the schema's `ReleasePolicy` fields for that step.
+   These include the destination credential reference, dependencies, budget,
+   quote and evidence. Keep them current. A profile is a separate choice
+   from an `active` or `steps` record. The command never rewrites the owner store.
+3. Preview from the same project, tenant and journal as the CD host.
+   Review the proposed release, member, evidence, Station, Junction, Yard,
+   environment, file digests and predecessor Set in the output.
+
+```sh
+hobo deploy camp enroll "$RELEASE_ID" --json
+```
+
+4. Run the exact command in `data.next` after review. It includes
+   `data.reviewDigest` as the last argument. Installation requires
+   `camp.manage` and rechecks the owner profile, release, service bindings,
+   file digests and current Set. If anything changed, preview again.
+   Only the public assignment and one prior assignment are kept in the
+   atomically replaced `$HOBO_HOME/release-yard-enrollment.json` (mode `0600`).
+5. Start or reload the CD host and check readiness. Propose the enrolled
+   release for independent approval and execution. Enrollment grants no
+   access, builds nothing and does not deploy the package.
+
+To undo one enrollment, preview with `hobo deploy camp enroll restore --json`
+and review `data.next` again. The previous release must still qualify under
+the current policy. Undoing the first install leaves no active assignment.
+Stop the host if it has no other configured inputs. A running workload
+continues unchanged. Use the normal recovery review to roll it back.
+
+If a writer stops before the atomic rename, check that no installation is
+running and remove only its stale `release-yard-enrollment.json.next` file
+in the same private directory before previewing again.
+
+#### Explicit Yard assignments
 
 Set `target.account` to the Station, `project` to its Junction,
 `resourceId` to the Yard and `campId` to `yard/camp`. Use the package
@@ -1119,7 +1332,17 @@ following fields as a JSON object in `selectionJson`.
 | `kind` | The retained application kind, one of `static`, `service`, `oci`, `worker`, `lambda` or `native`. |
 | `topologyDigest`, `grantsDigest` | SHA-256 of each exact file, including its `sha256:` prefix. |
 | `source` | For promotion, an object with the upstream `campId` and converged `setId` carrying the same Freight. |
-| `restoreSetId` | For recovery, the immediate predecessor of the current Set. Omit `source` and select the predecessor’s retained release. |
+| `requireProbe` | Set to `true` to wait for a fresh, healthy probe window on the selected operation and revision before advancing. |
+| `restoreSetId` | For recovery, an earlier verified Set on this Camp’s history. Omit `source` and select that Set’s retained release. |
+
+For example, to recover A after A → B → C, keep `predecessorId` and both
+gate revisions at C, select release A and use A’s Set ID as `restoreSetId`.
+Review a new plan with the incident operator. CD verifies A’s service
+Trails, current grants, bindings and the intervening Sets. Keep the same
+traffic route and retain migration permissions. If write authority moved,
+restore the source losslessly and verify its authority before recovering
+the application. Recovery appends a new Set after C and preserves A, B
+and C with their original approvals.
 
 For a multi-service directory or archive, include `hobo.application.json`
 and exactly its declared files. The descriptor must match the reviewed
@@ -1129,8 +1352,8 @@ Every service needs a compatible binding. The host validates provider
 readback and records a Trail per service. Follow the usual proposal and
 approval process, then use `execute` for delivery or an incident operator’s
 `recover` for a separately reviewed restoration. Recheck rollout state
-after the verification window and advance the approved plan with a fresh
-command key. Restart the host and review again after any enrollment change.
+after the verification window. Reload changed enrollment and review the
+new plan before execution.
 
 ## Operating a completed release
 
@@ -1150,6 +1373,40 @@ A mutable label, Git branch or npm script cannot serve as the approved content.
 For `BUILD_REQUIRED` select a compatible upstream output. For
 `UNTRUSTED_PUBLISHER` obtain valid evidence for those exact bytes.
 
+The host owns the registered source, target and Yard assignments. Use the source name for
+`--subject` on inspection and adoption. The subscription defaults to this name.
+Review the candidate and release digests returned by inspection. Adoption at
+version 1 pins that candidate. Verify the release and each member before proposing.
+
+Use the adopted release ID as the subject through proposal, approval, execution
+and recovery. Propose the registered target at review version 0. Have a different
+operator inspect the plan and approve its exact digest at version 1. Execute the
+approved digest at version 2. These are review versions, distinct from a rollout
+generation. Do not increase a rejected version to bypass a stale plan.
+
+The CLI waits up to 60 seconds for an `execute` or `recover` receipt.
+The authenticated host returns HTTP 202 once it records the approved
+submission and decision in the journal. The service tick applies the first
+change after checking authority and plan freshness again. The receipt's
+`operationId` identifies the first step. Its `evidenceRefs` list the plan,
+each step's operation ID in plan order, then the authorization digest.
+
+Read any of these operations immediately. Before the first tick the operation
+shows `running` and `PENDING` without provider evidence. After a restart the
+service resumes work from the same journal. If a worker loses its result
+after claiming a write, the service holds the operation as `uncertain` after
+the claim expires. Reconcile provider evidence before further writes.
+
+Other operator requests have a 15-second limit. A timeout can follow a
+successful write. On `UNKNOWN_OUTCOME`, check the operation or replay the
+identical request with the original idempotency key before any new write.
+
+Use `operations show` with `--wait` and a limit of 1 to 300 seconds to follow
+a pending operation. It polls only that operation and returns one final result.
+Exit 3 can indicate pending work at the deadline or an uncertain outcome.
+Blocked and uncertain outcomes stop polling immediately. Read the plan to
+verify the other steps and their individual operations before further promotion.
+
 The three examples use independent fixture sessions with a cold source catalog.
 The identifiers, state versions and operation IDs belong to those fixtures.
 For a real release substitute the host's candidate, release, destination,
@@ -1157,6 +1414,13 @@ plan digest, current state version and resulting operation ID. Each command
 takes a separate value after a flag. The aliases `--subject-id`,
 `--expected-generation`, `plans preview`, `actions` before a verb and
 `--format json` are also accepted.
+
+Hosts with verified proposal inventory require a [read-only preview](README.md#review-a-cd-proposal)
+before submitting a proposal. In the examples below, first replace
+`--idempotency-key KEY --reviewed` on the proposal with `--preview`. Check
+the returned digests and use the response's exact key in place of the
+example key. Agent proposals require this inventory even if the operator
+can submit a proposal without it.
 
 | Step | Actor and expected result |
 | --- | --- |
@@ -1175,14 +1439,14 @@ assurance and that the active revision is `2.4.0` with healthy probes.
 Run the approval and execution lines under the separate roles above.
 
 ```sh
-hobo cd inspect-source --app checkout --subject npm-static --subscription npm-static --json
+hobo cd inspect-source --app checkout --subject npm-static --json
 hobo cd adopt --app checkout --subject npm-static --candidate-id sha256:fc8d6ce4da6228007fc19e53b818339aa036052446a89881fe52d8898c3eef15 --expected-version 1 --reason verified --idempotency-key checkout-adopt --reviewed --json
 hobo cd releases show sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --json
-hobo cd propose --app checkout --subject sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --target-id sha256:0bb63eef58ae5565bf38818f440ee8568a5fb826ff35cf3def3b615edc3a2186 --expected-version 1 --reason stage --idempotency-key checkout-plan --reviewed --json
+hobo cd propose --app checkout --subject sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --target-id sha256:0bb63eef58ae5565bf38818f440ee8568a5fb826ff35cf3def3b615edc3a2186 --expected-version 0 --reason stage --idempotency-key checkout-plan --reviewed --json
 hobo cd plans show sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --json
-hobo cd approve --app checkout --subject sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason checked --idempotency-key checkout-approve --reviewed --json
-hobo cd execute --app checkout --subject sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason deploy --idempotency-key checkout-execute --reviewed --json
-hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --json
+hobo cd approve --app checkout --subject sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason checked --idempotency-key checkout-approve --reviewed --json
+hobo cd execute --app checkout --subject sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 2 --reason deploy --idempotency-key checkout-execute --reviewed --json
+hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --wait 60 --json
 ```
 
 ### Staged web revision
@@ -1193,14 +1457,14 @@ the pointer. Expect `provider-revision` assurance and observed deployment
 `dpl_A`. A different deployment requires a new review.
 
 ```sh
-hobo cd inspect-source --app storefront --subject web-stage --subscription web-stage --json
+hobo cd inspect-source --app storefront --subject web-stage --json
 hobo cd adopt --app storefront --subject web-stage --candidate-id sha256:bdfa754eda549ca72fbb4fb558c6281ab4bf155415777093fefbdcf3b1cd10db --expected-version 1 --reason verified --idempotency-key storefront-adopt --reviewed --json
 hobo cd releases show sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --json
-hobo cd propose --app storefront --subject sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --target-id sha256:11e4b0e68126d3110e24f8bcdc40c81da40ab3f7732e745ea581b6b12ad3ab66 --expected-version 1 --reason stage --idempotency-key storefront-plan --reviewed --json
+hobo cd propose --app storefront --subject sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --target-id sha256:11e4b0e68126d3110e24f8bcdc40c81da40ab3f7732e745ea581b6b12ad3ab66 --expected-version 0 --reason stage --idempotency-key storefront-plan --reviewed --json
 hobo cd plans show sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --json
-hobo cd approve --app storefront --subject sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --plan-digest sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --expected-version 1 --reason checked --idempotency-key storefront-approve --reviewed --json
-hobo cd execute --app storefront --subject sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --plan-digest sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --expected-version 1 --reason deploy --idempotency-key storefront-execute --reviewed --json
-hobo cd operations show sha256:e9f1bb27f75eff126eb56afc4a6438b0cf76a5cab3a78b915d74c047952c115f --json
+hobo cd approve --app storefront --subject sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --plan-digest sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --expected-version 1 --reason checked --idempotency-key storefront-approve --reviewed --json
+hobo cd execute --app storefront --subject sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --plan-digest sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --expected-version 2 --reason deploy --idempotency-key storefront-execute --reviewed --json
+hobo cd operations show sha256:e9f1bb27f75eff126eb56afc4a6438b0cf76a5cab3a78b915d74c047952c115f --wait 60 --json
 ```
 
 ### Existing internal mobile build
@@ -1212,14 +1476,14 @@ installation counts independently. A store transition does not establish
 how many devices installed or started the update.
 
 ```sh
-hobo cd inspect-source --app companion --subject play-internal --subscription play-internal --json
+hobo cd inspect-source --app companion --subject play-internal --json
 hobo cd adopt --app companion --subject play-internal --candidate-id sha256:fad838a645b75e35cf5f73bbe8cd739be7cca9b4e089975bfabd1d70cee861c4 --expected-version 1 --reason verified --idempotency-key companion-adopt --reviewed --json
 hobo cd releases show sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --json
-hobo cd propose --app companion --subject sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --target-id sha256:f91df02f4a85b340cfcfde4cf7c09b8c5e3b46815b07baf098f5d4a3718fb003 --expected-version 1 --reason stage --idempotency-key companion-plan --reviewed --json
+hobo cd propose --app companion --subject sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --target-id sha256:f91df02f4a85b340cfcfde4cf7c09b8c5e3b46815b07baf098f5d4a3718fb003 --expected-version 0 --reason stage --idempotency-key companion-plan --reviewed --json
 hobo cd plans show sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --json
-hobo cd approve --app companion --subject sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason checked --idempotency-key companion-approve --reviewed --json
-hobo cd execute --app companion --subject sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason deploy --idempotency-key companion-execute --reviewed --json
-hobo cd operations show sha256:d9ac87780d435b08a25d85cd4f085e42bfa5b31a46e6e58a8be27ba8fba03539 --json
+hobo cd approve --app companion --subject sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason checked --idempotency-key companion-approve --reviewed --json
+hobo cd execute --app companion --subject sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 2 --reason deploy --idempotency-key companion-execute --reviewed --json
+hobo cd operations show sha256:d9ac87780d435b08a25d85cd4f085e42bfa5b31a46e6e58a8be27ba8fba03539 --wait 60 --json
 ```
 
 ### Lost receipts, expired authority and recovery
@@ -1238,7 +1502,7 @@ After `REVOKED`, renew the scoped session or stop. The repeat read below uses
 the same fixture identifiers.
 
 ```sh
-hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --json
+hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --wait 60 --json
 hobo cd plans show sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --json
 ```
 
@@ -1250,19 +1514,71 @@ halted further offers. Devices already updated still need a compatible service
 or a separately reviewed, signed corrective build with a higher version code.
 
 ```sh
-hobo cd pause --app companion --subject sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason halt --idempotency-key companion-pause --reviewed --json
+hobo cd pause --app companion --subject sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason halt --idempotency-key companion-pause --reviewed --json
 ```
 
 For a reversible machine switch, check the signed predecessor, retained bytes,
-schema and installed-client compatibility before recovery. The incident
-operator expects `ACCEPTED`, then reads the new operation to verify that
+schema and installed-client compatibility before recovery. In a production Yard,
+propose and independently approve a restore selection first. Use that selection’s
+release and plan digests for recovery. This fixture starts with recovery authorized.
+The incident operator expects `ACCEPTED`, then reads the new operation to verify that
 `2.3.0` is healthy. For `RECOVERY_UNAVAILABLE` or `INCOMPATIBLE`, hold
 exposure and review a forward correction.
 
 ```sh
-hobo cd recover --app checkout --subject sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason restore --idempotency-key checkout-recover --reviewed --json
-hobo cd operations show sha256:accf2f76a98cd9a0758a5a2f6a6a2d7f1ac8f2c0f0e1e483f6e800431db489e2 --json
+hobo cd recover --app checkout --subject sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 2 --reason restore --idempotency-key checkout-recover --reviewed --json
+hobo cd operations show sha256:accf2f76a98cd9a0758a5a2f6a6a2d7f1ac8f2c0f0e1e483f6e800431db489e2 --wait 60 --json
 ```
+
+## Qualifying reviewed delivery across two Yards
+
+Use only a dedicated test Station, a disposable Kubernetes namespace and
+a separate bare-metal engine with zero active revisions. The following
+command makes real changes when an approved operator module is present.
+Keep the module outside the checkout and use an absolute path.
+
+```sh
+HOBO_CD_LIVE_YARD_TRIAL=/absolute/path/to/trial.mjs \
+  pnpm --dir apps/cli exec vitest run --config vitest.live.config.ts test/live-cd-yard.test.ts
+```
+
+Export `trial` according to the [trial schema](test/live-cd-yard.test.ts).
+Set `consent` to `isolated-reviewed-yard-promotion-and-rollback`. The older
+`isolated-mixed-yard-promotion-and-rollback` mode exercises direct deployment.
+Supply two distinct signed Linux amd64 releases of the same Bindle. For each
+release provide the OCI manifest and config file paths and the SHA-256
+digest of its serving marker. The reviewed path adopts retained content.
+
+Configure [reviewed](test/support/cd-reviewed-host.ts) as follows.
+
+* Use a dedicated `home` with no existing journal. Install the two signed
+  inputs, Station module and grants as described above. Start with source
+  enrollment alone. Give `inputs` in release order, each with `source`,
+  `releaseId` and `memberKey`.
+* Configure the host owner store in the module directory. Set `port` to
+  match its trusted HTTPS origin at `127.0.0.1`. Use separate client
+  project directories in `clients` for `proposer`, `approver`, `executor`,
+  `responder` and `administrator`. Keep each actor’s current session in
+  its own owner store. The administrator must match the enrolled gate.
+  Issue fresh, short-lived grants before each of the four verification
+  windows. Keep the original executor session valid for each operation.
+  After one execute request the trial waits using reads. Only a replay
+  with the original key can retrieve a lost receipt.
+* In `enroll(scope)` install one approved Yard assignment for the exact
+  release, Camp, predecessor and any source or restore Set. Return true
+  from `confirm(plan)` only after independent review of the proposed digest.
+  In `authorize(request)` update the cohort grant for the supplied action
+  and version. For `compare` provide the prior state and writer evidence.
+  For `shadow`, `enable`, `stop` or `resume` install the independently
+  approved change and return its approval digest. For `worker` refresh
+  the worker grant after activation. The controller checks each transition.
+
+Implement `verifySignature`, `inventory` and `inspect` using independent
+provider and publisher evidence. The trial verifies the serving marker,
+operation, physical resource and Trail again after restarting the host.
+The inventory counters must show zero builds, installs and repackages.
+Provide idempotent `teardown` for the isolated resources even on failure.
+Keep the redacted receipts in the authorized qualification record.
 
 ## Inspect a signed Expo snapshot
 

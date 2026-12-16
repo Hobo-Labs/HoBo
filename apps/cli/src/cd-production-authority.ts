@@ -1,10 +1,10 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import type { CredentialResolver } from "@hobo/cd-core";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { checkCdOperatorHost } from "./_generated/cue/hobo/parse.js";
 import type { CdOperatorGrant } from "./_generated/cue/hobo/types.js";
-import { isJsonObject, isJsonString } from "./json.js";
+
+export { resolveAwsCredential } from "@hobo-labs/platform-sdk/providers/prebuilt";
 
 export function parseProductionGrants(raw: string, tenant: string) {
 	if (!raw || Buffer.byteLength(raw) > 1048576) return;
@@ -30,37 +30,6 @@ export function activeProductionGrant(grant: CdOperatorGrant, now: number) {
 		now < grant.expiresAt &&
 		grant.expiresAt - grant.issuedAt <= 900000
 	);
-}
-
-export async function resolveAwsCredential(
-	credentials: CredentialResolver,
-	ref: string,
-	scope: string,
-): ReturnType<CredentialResolver["resolve"]> {
-	const material = (await credentials.resolve(ref, scope)).token;
-	try {
-		if (material && Buffer.byteLength(material) <= 16384) {
-			const data = parseBudgetPolicyDocumentJson(material);
-			if (
-				isJsonObject(data) &&
-				isJsonString(data.accessKeyId) &&
-				data.accessKeyId &&
-				isJsonString(data.secretAccessKey) &&
-				data.secretAccessKey
-			) {
-				const access = {
-					accessKeyId: data.accessKeyId,
-					secretAccessKey: data.secretAccessKey,
-				};
-				if (data.sessionToken === undefined) return access;
-				if (isJsonString(data.sessionToken) && data.sessionToken)
-					return { ...access, sessionToken: data.sessionToken };
-			}
-		}
-	} catch {
-		throw new Error("Invalid owner credential");
-	}
-	throw new Error("Invalid owner credential");
 }
 
 export async function readProductionFile(path: string, maxBytes = 262144) {
