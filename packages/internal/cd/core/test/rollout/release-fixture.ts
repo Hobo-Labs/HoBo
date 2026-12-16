@@ -2,7 +2,10 @@ import {
 	evaluateReleaseCompatibility,
 	type ReleaseCompatibilityEvidence,
 } from "../../src/promotion/release-compatibility.js";
-import type { ReviewedPlan } from "../../src/promotion/release-plan.js";
+import {
+	planIdentity,
+	type ReviewedPlan,
+} from "../../src/promotion/release-plan.js";
 import {
 	createReleaseController,
 	type ReleaseControllerPorts,
@@ -18,9 +21,13 @@ import {
 } from "../journal.js";
 
 type Step = ReviewedPlan["assignments"][number];
-export async function releaseFixture(canary = false) {
+export async function releaseFixture(
+	canary = false,
+	recovery: Step["recovery"] = "restore",
+	tenant?: string,
+) {
 	const time = createClock();
-	const ctx = context(time.now);
+	const ctx = tenant ? { ...context(time.now), tenant } : context(time.now);
 	const store = createJournal(time, "reconcile");
 	const subscription = await store.claimSubscription?.({
 		holderId: "owner",
@@ -111,7 +118,7 @@ export async function releaseFixture(canary = false) {
 			mediaType: "application/zip",
 			approvalScope: "publish",
 			runtime: "static",
-			recovery: "restore",
+			recovery,
 			costMinor: 10,
 			capabilityRevision: "1",
 			policyVersion: releaseStepPolicyDigest(policy),
@@ -133,11 +140,10 @@ export async function releaseFixture(canary = false) {
 				step("ios", ["api"]),
 				step("android", ["api"]),
 			];
-	const plan: ReviewedPlan = {
+	const snapshot = {
 		tenant: ctx.tenant,
 		app: "checkout",
 		releaseId: digestOf("release"),
-		planDigest: digestOf("review"),
 		generation: 3,
 		ceilingMinor: 100,
 		currency: "USD",
@@ -145,6 +151,10 @@ export async function releaseFixture(canary = false) {
 		assignments,
 		stepOrder: assignments.map((s) => s.stepId),
 		expiresAt: time.now() + 10000,
+	};
+	const plan: ReviewedPlan = {
+		...snapshot,
+		planDigest: planIdentity(snapshot),
 	};
 	const ports: ReleaseControllerPorts = {
 		tenant: ctx.tenant,

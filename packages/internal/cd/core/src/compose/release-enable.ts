@@ -4,7 +4,10 @@ import { canonicalJson } from "../freight/canonical.js";
 import { isJsonNumber, isJsonObject, stringAt } from "../freight/json.js";
 import { refuse } from "../freight/reasons.js";
 import type { CdContext, Digest, Outcome } from "../ports.js";
-import type { ReviewedPlan } from "../promotion/release-plan.js";
+import {
+	hasReviewedIdentity,
+	type ReviewedPlan,
+} from "../promotion/release-plan.js";
 import type { OperationProvider } from "../reconcile/release-operations.js";
 import type { ReleaseControllerPorts } from "../rollout/release-controller.js";
 import type { RecoveryPorts } from "../rollout/release-recovery.js";
@@ -232,7 +235,7 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 	async function check(
 		plan: ReviewedPlan,
 		step: Step,
-		action: "forward" | "recover" | "inspect",
+		action: "forward" | "recover" | "inspect" | "simulate",
 		ctx: CdContext,
 	) {
 		const cohort = {
@@ -244,10 +247,17 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 		if (
 			!within(cohort, ctx) ||
 			!plan.assignments.includes(step) ||
+			!hasReviewedIdentity(plan) ||
 			ctx.signal?.aborted
 		)
 			throw denied();
-		const permission = await d.grant(cohort, plan, step, action, ctx);
+		const permission = await d.grant(
+			cohort,
+			plan,
+			step,
+			action === "simulate" ? "forward" : action,
+			ctx,
+		);
 		if (
 			!permission ||
 			!parseDigest(permission.decision) ||
@@ -262,19 +272,23 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				permission.workerVersion !== 2 ||
 				projection.tenant !== ctx.tenant ||
 				!selected.ok ||
-				!selected.value.write
+				(action === "simulate"
+					? reader.mode === "legacy"
+					: !selected.value.write)
 			)
 				throw denied();
 		}
 		const { state, seq } = await read(cohort);
 		const now = ctx.now();
 		if (
+			!hasReviewedIdentity(plan) ||
 			permission.version !== state.version ||
 			now >= permission.expiresAt ||
 			permission.approvedAt > now ||
 			ctx.signal?.aborted
 		)
 			throw denied();
+		if (action === "simulate" && state.mode !== "shadow") throw denied();
 		if (action === "forward" && state.mode !== "enabled") throw denied();
 		if (
 			action === "recover" &&
@@ -290,6 +304,39 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 		)
 			throw denied();
 		return { cohort, state, seq, decision: permission.decision };
+	}
+	async function simulate(
+		plan: ReviewedPlan,
+		step: Step,
+		ctx: CdContext,
+	): Promise<
+		Outcome<Readonly<{ version: number; decision: Digest; comparison: Digest }>>
+	> {
+		try {
+			const { cohort, state, decision } = await check(
+				plan,
+				step,
+				"simulate",
+				ctx,
+			);
+			const comparison = sha256Digest(
+				new TextEncoder().encode(
+					canonicalJson([
+						scope(cohort),
+						state.version,
+						plan.planDigest,
+						step.stepId,
+						decision,
+					]),
+				),
+			);
+			return {
+				ok: true,
+				value: { version: state.version, decision, comparison },
+			};
+		} catch {
+			return blocked();
+		}
 	}
 	function protect(
 		plan: ReviewedPlan,
@@ -328,7 +375,8 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				);
 				if (logged.appended.length !== 1) throw denied();
 				const live = await check(plan, step, action, ctx);
-				if (live.state.version !== state.version) throw denied();
+				if (live.state.version !== state.version || live.decision !== decision)
+					throw denied();
 				return provider.send(ref, ctx);
 			},
 		};
@@ -355,5 +403,5 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				protect(plan, step, ports.provider(step, version), "recover"),
 		};
 	}
-	return { observe, change, controller, recovery };
+	return { observe, change, simulate, controller, recovery };
 }

@@ -42,7 +42,6 @@
 - attest (governance): Produce signed external evidence exports — CLI `hobo attest`; MCP tool `attest`
 - erase (governance): Request crypto-shred erasure — CLI `hobo erase`; MCP tool `erase`
 - broker (governance): Resolve placements through the broker (the Conductor) — CLI `hobo broker`; MCP tool `broker`
-- yard (control plane): Install and inspect the default bare-metal Yard — CLI `hobo yard`; MCP tool `yard`
 - station (control plane): Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb — CLI `hobo station`; MCP tool `station`
 - serve (control plane): Serve the local control-plane HTTP and SSE API — CLI `hobo serve`; MCP tool `serve`
 - replay (observability): Session Replay list/get/open/summarize/retention/doctor (privacy-first; distinct from event-log replay) — CLI `hobo replay`; MCP tool `replay`
