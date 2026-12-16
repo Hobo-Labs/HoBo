@@ -190,6 +190,15 @@ async function verify(page: Page, origin: string) {
 	await page.clock.setFixedTime(new Date("2026-12-16T12:00:00Z"));
 	for (const width of [390, 1440]) {
 		await page.setViewportSize({ width, height: 930 });
+		await page.goto(`${origin}/HoBo/guide/getting-started/`);
+		await page
+			.getByRole("link", { name: "Prepare your first deployment" })
+			.press("Enter");
+		await page.waitForURL(`${origin}/HoBo/launch/`);
+		await page.locator("#steps li").first().waitFor();
+		await page.getByRole("button", { name: "Compare reports" }).press("Enter");
+		await page.getByText(/Couldn’t match a successful local start/).waitFor();
+		assert.deepEqual(unexpected, []);
 		await page.goto(`${origin}/HoBo/examples/`);
 		const feature = page.getByRole("link", { name: "Explore Nod" });
 		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
