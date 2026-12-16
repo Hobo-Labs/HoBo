@@ -44,8 +44,15 @@ export interface DoctorCommandDeps {
 	// Explicit environment snapshot for tests or an embedding host. Without one,
 	// use the same filtered process environment as the composed deploy path.
 	readonly env?: Record<string, string | undefined>;
-	readonly ownerSession?: (cwd: string) => OwnerSessionStatus;
+	readonly ownerSession?: (
+		cwd: string,
+		family: "ci" | "cd",
+	) => OwnerSessionStatus;
 	readonly toolchain?: (projectDir: string) => ToolchainDoctorSection;
+}
+
+function ownerStoreSummary(family: "CI" | "CD", connected: boolean): string {
+	return `${family} owner store ${connected ? "connected" : "disconnected"}.`;
 }
 
 // Turn the deploy-target description into operator-facing remediation lines.
@@ -89,8 +96,8 @@ export function createDoctorCommand(
 				env,
 				projectDir,
 			);
-			const summary = `${localHosting.summary} ${target.summary}`;
-			emitProgress(summary);
+			const hostingSummary = `${localHosting.summary} ${target.summary}`;
+			emitProgress(hostingSummary);
 			const profile = loadHoboProfile(hoboHome);
 			const stationId =
 				(isJsonString(env.HOBO_STATION) && env.HOBO_STATION) ||
@@ -140,10 +147,15 @@ export function createDoctorCommand(
 				...localHosting.remediation,
 				...remediationFor(target),
 			];
-			const ownerStoreSession: OwnerSessionStatus = deps.ownerSession?.(
-				cwd,
-			) ?? { established: false };
-			if (deps.ownerSession !== undefined && !ownerStoreSession.established)
+			const ci = deps.ownerSession?.(cwd, "ci")?.established ?? false;
+			const ownerStoreSession = deps.ownerSession?.(cwd, "cd") ?? {
+				established: false,
+			};
+			const cd = ownerStoreSession.established;
+			const summary = deps.ownerSession
+				? `${hostingSummary} ${ownerStoreSummary("CI", ci)} ${ownerStoreSummary("CD", cd)}`
+				: hostingSummary;
+			if (deps.ownerSession && !ci && !cd)
 				remediation.push(
 					"Connect the owner's secret store with HoBo MCP's choose_secret_store so verbs can use the credentials it holds.",
 				);
@@ -277,6 +289,10 @@ export function createDoctorCommand(
 					toolchain: toolchain.report,
 					alchemyAuth,
 					ownerStoreSession,
+					ownerStoreSessions: {
+						ci: { established: ci },
+						cd: { established: cd },
+					},
 				},
 			};
 		},

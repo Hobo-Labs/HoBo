@@ -157,6 +157,7 @@ export function composeHoboMcp(options: {
 	readonly projectDir: string;
 	/** The owner is not at this machine (a remote dev box). */
 	readonly remote: boolean;
+	readonly ephemeralOwner?: boolean;
 	/** The device grant's clock (evals pass a virtual one). */
 	readonly clock?: DeviceClock;
 	readonly retrySleep?: (ms: number) => Promise<void>;
@@ -684,7 +685,9 @@ export function composeHoboMcp(options: {
 				assertCurrent();
 				const values =
 					sessionSettings.get(key) ??
-					(await fileSettingsStore(secretStoreLocatorPath(project)).read());
+					(options.ephemeralOwner
+						? {}
+						: await fileSettingsStore(secretStoreLocatorPath(project)).read());
 				assertCurrent();
 				return selectionRequiredScopes.has(key)
 					? Object.fromEntries(
@@ -702,7 +705,9 @@ export function composeHoboMcp(options: {
 					);
 				const previous =
 					sessionSettings.get(key) ??
-					(await fileSettingsStore(secretStoreLocatorPath(project)).read());
+					(options.ephemeralOwner
+						? {}
+						: await fileSettingsStore(secretStoreLocatorPath(project)).read());
 				assertCurrent();
 				const current = sessionSettings.get(key) ?? previous;
 				if (!sameOwnerSettings(current, values)) {
@@ -730,7 +735,9 @@ export function composeHoboMcp(options: {
 		if (!vault) {
 			const created = scopeRunVault(createTrustedVault());
 			try {
-				const cached = loadOwnerSignInCache(key);
+				const cached = options.ephemeralOwner
+					? undefined
+					: loadOwnerSignInCache(key);
 				if (cached !== undefined) {
 					for (const name of Object.keys(cached)) {
 						const value = cached[name as keyof typeof cached];
@@ -824,6 +831,7 @@ export function composeHoboMcp(options: {
 		const state = await establishSession(cwd, family);
 		if (
 			state.status === "established" &&
+			!options.ephemeralOwner &&
 			!inherited.has(scope(family ?? "cd", cwd))
 		) {
 			const scopeFamily = family ?? "cd";
@@ -934,7 +942,7 @@ export function composeHoboMcp(options: {
 			const key = scope(scopeFamily, cwd);
 			const other = scopeFamily === "cd" ? "ci" : "cd";
 			const peer = scope(other, cwd);
-			clearOwnerSignInCache(key);
+			if (!options.ephemeralOwner) clearOwnerSignInCache(key);
 			if (inherited.get(peer)?.source === key) {
 				invalidateSession?.(cwd, other);
 				releaseInherited(peer);
