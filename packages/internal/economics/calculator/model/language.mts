@@ -489,3 +489,33 @@ export function verifyAmountLanguage(
 	}
 	console.log("Every schema amount passes both emitted decimal parser guards");
 }
+
+export function billingDayLanguage(source: string) {
+	verifyAlphabet();
+	function mismatchDay(pattern: string) {
+		const re = machine(pattern);
+		const pending = [{ i: 0, q: re.initial }];
+		const seen = new Set<string>();
+		for (const { i, q } of pending) {
+			const key = JSON.stringify([i, q]);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			if (re.accept(q) !== (i === 10)) return true;
+			for (const c of alphabet) {
+				const allowed = i === 4 || i === 7 ? c === "-" : c === "0" || c === "1";
+				pending.push({
+					i: i >= 0 && i < 10 && allowed ? i + 1 : -1,
+					q: re.step(q, c),
+				});
+			}
+		}
+		return false;
+	}
+	strictEqual(mismatchDay(source), false);
+	for (const mutant of [
+		source.replace("{4}", "{3}"),
+		source.replace("}-", "}"),
+		source.replace("[0-9]", "[1-9]"),
+	])
+		strictEqual(mismatchDay(mutant), true);
+}

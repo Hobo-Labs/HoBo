@@ -33,3 +33,15 @@ export function utcBillingMonth(nowMs: number) {
 		} else month += 1;
 	}
 }
+
+export function isBillingDay(value: string): boolean {
+	// oxlint-disable-next-line anti-slop/no-runtime-typeof
+	if (typeof value !== "string") return false;
+	if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+	const year = BigInt(value.slice(0, 4));
+	const month = Number(value.slice(5, 7));
+	const day = BigInt(value.slice(8, 10));
+	return (
+		month >= 1 && month <= 12 && day >= 1n && day <= monthDays(year, month)
+	);
+}

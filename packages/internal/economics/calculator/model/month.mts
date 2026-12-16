@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
+import { billingDayLanguage } from "./language.mts";
+
 const read = (path: string) =>
 	readFileSync(new URL(path, import.meta.url), "utf8");
 const holes = new Map<string, ts.Node>();
@@ -26,13 +28,34 @@ export function utcBillingMonth(nowMs){
  left=right;
  if(month===12){month=1;year+=1n;}else month+=1;
  }
+}
+export function isBillingDay(value){
+ if($notText)return false;
+ if(!$format.test(value))return false;
+ const year=BigInt(value.slice(0,4));
+ const month=Number(value.slice(5,7));
+ const day=BigInt(value.slice(8,10));
+ return $date;
 }`),
 	parse(read("../dist/month.js")),
 	holes,
 );
+const format = holes.get("$format");
+ok(format && ts.isRegularExpressionLiteral(format));
+billingDayLanguage(format.getText());
+holes.delete("$format");
+for (const width of [2, 4]) {
+	for (let i = 0; i < 10 ** width; i++) {
+		const token = String(i).padStart(width, "0");
+		strictEqual(Number(token), i);
+		strictEqual(BigInt(token), BigInt(i));
+	}
+}
 const atoms = new Map(
 	Object.entries({
+		'typeof value !== "string"': "(not text)",
 		left: "left",
+		day: "d",
 		month: "m",
 		now: "now",
 		year: "year",
@@ -51,6 +74,8 @@ const ops = new Map(
 		"&&": "and",
 		"||": "or",
 		"<": "<",
+		"<=": "<=",
+		">=": ">=",
 	}),
 );
 function emit(n: ts.Node): string {
@@ -72,13 +97,16 @@ const proof = read("BillingMonth.smt2").replace(/@(\w+)/g, (_, key: string) => {
 	ok(term);
 	return term;
 });
-strictEqual(terms.size, 4);
+strictEqual(terms.size, 6);
 const solve = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(solve(proof), "unsat\nsat\nsat\nunsat\nsat\nsat");
+strictEqual(
+	solve(proof),
+	"unsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat",
+);
 for (const [from, to] of [
 	["(mod year 400)", "(mod year 100)"],
 	["(distinct (mod year 100) 0)", "true"],
@@ -133,3 +161,23 @@ strictEqual(elapsed, 146097);
 console.log(
 	"Every safe nonnegative millisecond belongs to exactly one UTC billing month across Gregorian cycles",
 );
+for (const [from, to] of [
+	["(>= m 1)", "true"],
+	["(<= m 12)", "true"],
+	["(>= d 1)", "true"],
+	["(<= d days)", "(< d days)"],
+] as const) {
+	ok(proof.includes(from));
+	strictEqual(solve(proof.replace(from, to)).split("\n")[6], "sat", from);
+}
+console.log(
+	"Four-digit UTC dates match the Gregorian day set over every wire string",
+);
+for (const [from, to] of [
+	["(not text)", "false"],
+	["(not text)", "true"],
+	["(and reads shaped accepted)", "(and reads accepted)"],
+] as const) {
+	ok(proof.includes(from));
+	strictEqual(solve(proof.replace(from, to)).split("\n")[9], "sat", from);
+}
