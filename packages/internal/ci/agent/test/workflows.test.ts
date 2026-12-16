@@ -45,7 +45,7 @@ jobs:
 		"missing-concurrency",
 	]);
 });
-it("accepts a constrained workflow and declines invalid, aliased or oversized documents", () => {
+it("accepts a constrained workflow and declines invalid or oversized documents", () => {
 	expect(
 		inspectWorkflow(`on: pull_request
 permissions: {contents: read}
@@ -63,7 +63,7 @@ jobs:
 	).toEqual({ status: "analyzed", recommendations: [] });
 	for (const source of [
 		"on: {",
-		"on: push\njobs: {a: &s {steps: []}, b: *s}",
+		"on: push\njobs: {a: *missing}",
 		"a".repeat(524289),
 	])
 		expect(inspectWorkflow(source).status).not.toBe("analyzed");
@@ -138,4 +138,97 @@ it("does not double count run attempts or compare misfiled samples", () => {
 			}),
 		).toThrow();
 	}
+});
+
+it("applies shared timeouts, permissions and aliased steps to each validation job", () => {
+	const result = inspectWorkflow(`on: pull_request
+concurrency: validation
+jobs:
+  relay-validate:
+    timeout-minutes: &timeout 40
+    permissions: &read {contents: read}
+    steps: &validation
+      - uses: actions/checkout@main
+      - env: &environment {CHECK: yes}
+        run: pnpm test
+      - env: *environment
+        run: pnpm lint
+  validate:
+    timeout-minutes: *timeout
+    permissions: *read
+    steps: *validation
+`);
+	expect(result).toEqual({
+		status: "analyzed",
+		recommendations: [
+			{ job: "relay-validate", problem: "mutable-reference" },
+			{ job: "validate", problem: "mutable-reference" },
+		],
+	});
+});
+it("rejects cycles, ambiguous anchors and oversized expansions before validating workflow fields", () => {
+	const graph = Array.from(
+		{ length: 66 },
+		(_, i) => `n${i + 1}: &s${i + 1} [*s${i}]`,
+	).join("\n");
+	const entries = "a, ".repeat(4096);
+	const large = "🧪".repeat(30000);
+	for (const extra of [
+		"loop: &loop {self: *loop}",
+		"a: &one 1\nb: &one 2",
+		`n0: &s0 x\n${graph}`,
+		`values: &values [${entries}]\nexpanded: [${"*values, ".repeat(8)}]`,
+		`text: &text "${large}"\nexpanded: [${"*text, ".repeat(9)}]`,
+		`a: &a x\nb: &b y\nc: &c z\nexpanded: [${"*a, *b, *c, ".repeat(86)}]`,
+	]) {
+		expect(
+			inspectWorkflow(`on: push\njobs: {check: {steps: []}}\n${extra}`).status,
+		).toBe("invalid");
+	}
+});
+
+it("accepts repository-local actions without suppressing mutable or malformed references", () => {
+	const sha = "a".repeat(40);
+	const safe = [
+		"$/.github/actions/ci-runner-preflight",
+		"./.github/actions/install-sjq",
+		"./.ci-trusted/.github/actions/route-runner",
+		`actions/checkout@${sha}`,
+		`docker://alpine@sha256:${"b".repeat(64)}`,
+	];
+	const unsafe = [
+		"actions/checkout@main",
+		"actions/checkout@v4",
+		"docker://alpine:latest",
+		"$/external/task",
+		"$/.github/actions/..",
+		"$/.github/actions/../task",
+		"$/.github/actions/task/child",
+		"$/.github/actions/task@main",
+		"$/.github/actions/%2e%2e",
+		"$/.github/actions/task\\other",
+		"./../task",
+		"./a//b",
+		`./../task@${sha}`,
+		`owner/repo/../task@${sha}`,
+		`$/.github/actions/task@${sha}`,
+	];
+	const jobs = [...safe, ...unsafe].map(
+		(ref, i) => `  job-${i}:
+    timeout-minutes: 5
+    steps:
+      - uses: ${JSON.stringify(ref)}`,
+	);
+	const result = inspectWorkflow(`on: push
+permissions: {contents: read}
+concurrency: validation
+jobs:
+${jobs.join("\n")}`);
+	expect(result).toEqual({
+		status: "analyzed",
+		recommendations: unsafe.map((_, i) => ({
+			job: `job-${i + safe.length}`,
+			problem: "mutable-reference",
+		})),
+	});
 });

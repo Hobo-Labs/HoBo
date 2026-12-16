@@ -76,6 +76,26 @@ records `env.Cloned` and promotes with intent `preview`. `expirePreviews`
 applies a teardown Delta (intent `down`, `SET_ORIGIN_TEARDOWN`) through the
 gate once the TTL passes and records `env.Expired`.
 
+For a completed application release, pass a `ReleasePreviewHost` as
+`previewHost` to `createPromotionService`. Use `releasePreviews.open(head, ctx)`
+with the canonical
+repository, pull request number, full revision and source Camp. The host
+reviews the selected member and binds synthetic data, private or team access,
+configuration, an approved domain and a finite TTL using
+`previewConfigDigest`. Supply only owner-session references for secrets.
+Forks cannot use them.
+
+The service returns a URL after the provider proves that the revision is
+ready. A newer ready revision retires its predecessor. An adopted
+`existingId` stays under external ownership. Call
+`releasePreviews.close(head, ctx)` for the exact revision on cancellation.
+`expirePreviews` also runs the release sweep. Check
+`releasePreviews.list()` for leases still closing, their outstanding
+resource IDs, expiry and reserved budget. Keep authorization for the
+reviewed `retire-preview` action available during cleanup.
+`test/promotion/release-preview.test.ts` exercises races and restart
+recovery using the provider boundary.
+
 ### Intents and subjects
 
 `PromoteRequest.intent` selects the Delta intent and the Set origin: `promote`,
