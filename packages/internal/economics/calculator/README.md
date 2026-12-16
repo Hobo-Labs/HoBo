@@ -40,6 +40,18 @@ function rate(dimension: string, price: string) {
 
 The subscription costs USD 2 and standard costs USD 2.04. A UI can render the sorted rows, line items, purchases and balances. Check each status and `withinBudget` before presenting recommendations. An incomplete comparison cannot certify the cheapest provider. An estimate never purchases an offer, reserves funds or authorizes a deployment.
 
+### Invoice handoff
+
+The verification-only invoiceKernel exports the expressions translated
+from the comparison loop and interpreter. InvoiceFold.smt2 uses a signed
+sum of line charges, since moving to a lower volume tier may produce a
+negative increment. Only cash lines change that sum. Adding the selected
+funding receipt initializes the offer adjustment fold. For every prefix
+the executable value equals the reference value and is no greater than
+the same prefix applied to a more expensive funding choice. The budget
+test uses the final adjusted amount. The empty adjustment sequence uses
+the initialized amount directly.
+
 Use one dimension per disjoint measured quantity and one common currency and horizon. Aggregate multiple application resources before quoting shared meters. Use separate snapshots for separate billing periods. Supply already rounded event quantities for per-event billing. For each meter the cost is the difference between the bill with the workload and the baseline bill. A volume threshold can reduce a prior charge. Use an explicit fixed fee for already applicable standing charges.
 
 - Graduated bands charge their covered units and one flat amount per entered band. Volume uses the band containing the total. Package rounds up to whole packages. The rate basis `per` is the quantity covered by the price. Nonterminating decimal unit prices reject.
@@ -123,6 +135,23 @@ conservation, discounted invoices and exposure, worst-tail mass allocation, and 
 difference between choosing before and after observing an outcome. Each model has
 a negative control. The two-outcome inequalities justify pairwise choices and tail
 allocation. They do not establish the accuracy of a market forecast.
+
+### Funding and provider ordering
+
+Provider.smt2 uses the adjustment expression translated from the executable
+interpreter and the comparison module's factor, threshold, total, budget
+and price comparison expressions. The cheaper funded cost remains no
+larger after adding the same cash charges. An arbitrary adjustment either
+skips both inputs or preserves their order under the common nonnegative
+factor, deduction, floor and optional cap. The step composes over the
+adjustment sequence and preserves affordability of the cheaper result
+whenever the more expensive result fits.
+
+The provider comparison checks transitivity over three arbitrary rows,
+placing estimates before other statuses and using identifier order for
+ties. Identifier variables denote ranks in the native string order.
+The proof assumes successful arithmetic and a single currency. A cheaper
+estimated row does not certify an unresolved offer's eventual price.
 
 ## Commercial plans
 
@@ -410,6 +439,12 @@ and every compiled kernel function needs an executable law. Registration
 tracks review scope. A link to a model only implies the property described
 by that model. For example, the window and index lemmas apply to latest
 samples while choosing the last matching event still depends on input order.
+
+`PlacementModelCost` binds the compiled model-cost decision to its symbolic
+guard proof, including absent and non-metered models, missing quote fields,
+currency, quote validity and missing usage. The return structure and decimal
+multiplication are checked against the compiled function; the proof assumes
+the generated CUE parser and decimal arithmetic meet their own contracts.
 
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset

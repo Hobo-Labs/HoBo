@@ -16,6 +16,8 @@ import {
 } from "./dependent-tests.mts";
 import { remainingLanes } from "./workflow.mts";
 
+import { CLI_BUILD_TEST } from "./workspace-test-durations.mts";
+
 const ROOT_CHECKS = new Set([
 	"architecture:guard",
 	"case:check",
@@ -41,7 +43,7 @@ export function needsWorkspaceLockfile(plan: TestPlan): boolean {
 	const cli = "apps/cli";
 	return (
 		plan.full.includes(cli) ||
-		(plan.subsets.get(cli)?.includes("test/mcp-cold-start.test.ts") ??
+		(plan.subsets.get(cli)?.includes(CLI_BUILD_TEST) ??
 			plan.vitestShards?.has(cli) ??
 			false)
 	);

@@ -63,6 +63,12 @@ export {
 	type ToolCallResult,
 } from "./server.js";
 export {
+	createSignalProjections,
+	releaseComparisonReader,
+	type SignalReader,
+	type SignalSearch,
+} from "./signals.js";
+export {
 	assertToolSurfaceParity,
 	type CapabilityScope,
 	capabilityForTool,

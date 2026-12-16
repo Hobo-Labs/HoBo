@@ -55,6 +55,14 @@ function emit(node: ts.Expression): string {
 	}
 	throw new Error(node.getText());
 }
+let promotion:
+	| { parameters: readonly string[]; definition: string }
+	| undefined;
+export function verifyPromotion() {
+	verifyInstructions();
+	ok(promotion);
+	return promotion;
+}
 let verified: readonly string[] | undefined;
 export function verifyInstructions() {
 	if (verified) return verified;
@@ -200,6 +208,10 @@ export function verifyInstructions() {
 		strictEqual(run(searchProof.replaceAll(term, mutant)), "sat\nsat");
 	}
 
+	promotion = Object.freeze({
+		parameters: Object.freeze([...parameters]),
+		definition,
+	});
 	verified = Object.freeze(defs);
 	return verified;
 }
