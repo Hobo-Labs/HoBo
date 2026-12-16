@@ -39,6 +39,7 @@ export interface ToolCallInput {
 }
 
 export interface McpPrincipal {
+	readonly delegatedBy?: import("@hobo/core").PrincipalRef;
 	readonly kind: string;
 	readonly id: string;
 }
@@ -197,6 +198,22 @@ export function toolDecision(input: {
 	};
 	return decision;
 }
+
+export function denyToolDecision(
+	decision: ToolDecision,
+	reason: string,
+): ToolDecision {
+	return {
+		...decision,
+		effect: "deny",
+		reason,
+		event: {
+			...decision.event,
+			data: { ...decision.event.data, effect: "deny", reason },
+		},
+	};
+}
+
 export function decideToolCall(
 	input: Parameters<typeof authorizeBinding>[0],
 ): ToolDecision {

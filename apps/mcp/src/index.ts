@@ -15,6 +15,12 @@ export {
 	type ToolDecision,
 	type ToolDecisionEffect,
 } from "./auth.js";
+export {
+	type CdAgentContext,
+	type CdAgentHost,
+	type CdReviewEvidence,
+	cdAgentCapability,
+} from "./cd-capabilities.js";
 export { scheduleGovernanceObserver } from "./governance.js";
 export {
 	INJECTION_CORPUS,
