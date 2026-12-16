@@ -88,6 +88,7 @@ const registered = new Set([
 	"ReplayFlow",
 	"TailThreshold",
 	"JournalBlocks",
+	"JournalMerge",
 	"JournalReceipt",
 	"MeterRuns",
 	"MeterWitness",
