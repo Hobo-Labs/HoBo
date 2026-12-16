@@ -169,7 +169,32 @@ function verifyBatch(text: string) {
 	ok(block && ts.isBlock(block));
 	for (const node of block.statements.slice(0, -1)) noReturn(node);
 
-	compare(named(block.statements, ["values"]), ["const values=point(plan);"]);
+	compare(block.statements.slice(0, -21), [
+		"strictEqual(plan.scenarios.length,events.length);",
+		"const values=point(plan);",
+		"const summary=summarize(n,plan);",
+		"deepStrictEqual(summary.reserved,plan.reserved);",
+		"strictEqual(summary.availabilityBps,10000-plan.unavailableBps);",
+		"for(const [rank,latency] of [[9500,summary.p95Ms],[9900,summary.p99Ms],]){",
+		"let below=0,atOrBelow=0;",
+		"for(const [i,s] of plan.scenarios.entries()){",
+		"const mass=events[i]?.weight;ok(mass!==undefined);",
+		'if(s.served&&(latency==="outage"||numeric(s.latencyMs)<numeric(latency)))below+=mass;',
+		'if(latency==="outage"||(s.served&&numeric(s.latencyMs)<=numeric(latency)))atOrBelow+=mass;',
+		"}ok(below<rank&&rank<=atOrBelow);}",
+	]);
+	compare(block.statements.slice(-8, -5), [
+		"deepStrictEqual(plan.reserved,n.resources.filter((r)=>plan.reserved.includes(r.id)).map((r)=>r.id));",
+		"for(const [id,terms] of active)witness.push(`(= ${or(terms)} ${plan.reserved.includes(id)})`);",
+		"for(const [i,e] of events.entries()){",
+		"const s=plan.scenarios[i];ok(s);strictEqual(s.event,n.events[i]?.id);",
+		"strictEqual(s.routes.length,s.served?n.demands.length:0);",
+		"match(s.cashMicros,/^(0|[1-9][0-9]*)$/);ok(s.served===true||s.served===false);",
+		"witness.push(`(= ${e.serve} ${s.served})`,`(= ${totals[i]} ${s.cashMicros})`,`(= ${e.delay} ${numeric(s.latencyMs)})`);",
+		"for(const [j,r] of s.routes.entries()){strictEqual(r.demand,n.demands[j]?.id);",
+		"const p=e.selections.find((x)=>x.demand===r.demand&&x.path===r.path);",
+		"ok(p);ok(Number.isSafeInteger(r.recoveryMs));strictEqual(BigInt(r.recoveryMs),p.recovery);witness.push(p.selected);}}",
+	]);
 	compare(block.statements.slice(-21, -8), [
 		'const key=axes.map((a)=>values[a]).join("/");',
 		"ok(!seen.has(key));seen.add(key);",
@@ -230,6 +255,18 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	const scenarios = read("ScenarioWitness.smt2");
+	strictEqual(run(scenarios), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(extend report listed)", "report"],
+		["(ite reported demands 0)", "demands"],
+		["(< latency cutoff)", "(<= latency cutoff)"],
+		["(or outage (and served", "(and served (and served"],
+		["(and served (or outage", "(or served (or outage"],
+	] as const) {
+		ok(scenarios.includes(from));
+		strictEqual(run(scenarios.replace(from, to)).split("\n")[0], "sat", from);
+	}
 	const equality = read("ReportEquivalence.smt2");
 	strictEqual(run(equality), "unsat" + "\nsat".repeat(4));
 	for (const [from, to] of [
@@ -300,6 +337,13 @@ export function verifyCertificateScope(run: (proof: string) => string) {
 		["certifyReport(n, report);", "certifyReport(n, route(n));"],
 		["const n = parseNetwork(input);", "const n = input;"],
 		["ok(frontier);", "ok(frontier); JSON.stringify(frontier);"],
+		["witness.push(p.selected);", ""],
+		["x.demand === r.demand &&", ""],
+		["BigInt(r.recoveryMs), p.recovery", "p.recovery, p.recovery"],
+		["s.served ? n.demands.length : 0", "n.demands.length"],
+		["plan.reserved.includes(id)", "true"],
+		["below < rank && rank <= atOrBelow", "below <= rank && rank <= atOrBelow"],
+		["(= ${totals[i]} ${s.cashMicros})", "true"],
 		["or(covered)", "and(covered)"],
 		[
 			"const values = point(plan);",
