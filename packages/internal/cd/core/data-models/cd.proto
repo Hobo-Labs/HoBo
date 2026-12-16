@@ -1162,6 +1162,7 @@ message ReleaseMemberRecord {
     string content = 6;
     ProviderRevisionRecord revision = 7;
   }
+  optional string version = 8;
 }
 
 message ReleaseRecord {

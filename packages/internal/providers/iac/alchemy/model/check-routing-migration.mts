@@ -1,3 +1,8 @@
+import "./sqlite-activity.mts";
+import "./sqlite-restart.mts";
+import "./station-version.mts";
+import "./station-key.mts";
+import "./station-abort.mts";
 import "./station-ramp.mts";
 import "./station-clock.mts";
 import "./station-receipts.mts";
@@ -30,6 +35,7 @@ for (const rule of [
 	"loweredBeforeRamp",
 	"increasingTraffic",
 	"proposalClock",
+	"resolutionClock",
 	"completedRamp",
 	"rollback",
 	"migrationBinding",
