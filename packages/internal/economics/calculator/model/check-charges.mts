@@ -167,6 +167,7 @@ const registered = new Set([
 	"WireSearch",
 	"WireCompare",
 	"AllocationFold",
+	"AllocationBill",
 	"UnitLookup",
 	"Parser",
 	"ParserExit",

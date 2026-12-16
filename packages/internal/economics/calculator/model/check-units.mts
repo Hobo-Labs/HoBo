@@ -83,7 +83,7 @@ function allocate(available, consumed, duration) {
     };
 }
 function bill(duration, reserved, rate) {
-    const scale = Math.max(duration.scale, reserved.scale);
+    const scale = $billingScale;
     const divisor = 10n ** BigInt(scale);
     return payable(units(duration, scale), units(reserved, scale), rate, divisor);
 }
@@ -109,7 +109,7 @@ export function allocationQuote(available, consumed, minutes, price) {
     const { free, reserved } = allocate(wireDecimal(available), consumed.map(wireDecimal), duration);
     const reservedFree = project(reserved);
     const paid = bill(duration, wireDecimal(reservedFree), BigInt(price));
-    if (paid > BigInt(Number.MAX_SAFE_INTEGER))
+    if ($unsafe)
         throw new RangeError("unsafe settlement cost");
     return { free: project(free), reservedFree, paid: Number(paid) };
 }
@@ -349,6 +349,19 @@ const allocation = read("AllocationFold.smt2")
 	.replace("@free", remaining)
 	.replace("@take", take);
 for (const key of ["$first", "$next", "$zero"]) holes.delete(key);
+wireAtoms.set("reserved.scale", "held");
+atoms.set("paid", "paid");
+atoms.set("BigInt(Number.MAX_SAFE_INTEGER)", "limit");
+const common = holes.get("$billingScale");
+const unsafe = holes.get("$unsafe");
+const payable = kernelTerms.get("payable");
+ok(common && unsafe && payable);
+const billing = read("AllocationBill.smt2")
+	.replace("@common", scaleTerm(common))
+	.replace("@payable", payable)
+	.replace("@guard", emit(unsafe));
+holes.delete("$billingScale");
+holes.delete("$unsafe");
 const terms = [...holes].map(([key, n]) => {
 	const type = ["$guard", "$chosen"].includes(key)
 		? "Bool"
@@ -565,4 +578,18 @@ for (const [from, to, index] of [
 	);
 console.log(
 	"Allocation scale and consumption folds preserve every prefix and the final reservation",
+);
+strictEqual(check(billing), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[scaleTerm(common), "duration", 0],
+	[scaleTerm(common), "held", 0],
+	[payable, "(div raw scale)", 1],
+	[payable, "(+ 1 (div raw scale))", 1],
+	[emit(unsafe), "(>= paid limit)", 2],
+	[emit(unsafe), "false", 2],
+	["(>= (* rival scale) raw)", "true", 2],
+] as const)
+	strictEqual(check(billing.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Compiled billing selects the least covering charge and rejects exactly unsafe projections",
 );
