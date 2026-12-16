@@ -386,6 +386,17 @@ in separate owner-only files; receipts and lifecycle facts contain references.
 Live provider acceptance requires a reachable target and that provider's
 credentials when applicable.
 
+## Review an existing app before importing
+
+Run `hobo import inspect --cwd ./checkout` to review an ordinary application
+checkout. For a local Compose service export, use
+`hobo import inspect --cwd ./checkout file=compose-export.json --json`.
+Use the JSON format emitted by Compose. The preview reads the export as data
+and shows each service, named volume, hostname and secret reference once.
+Prepare a verified backup and restore before moving state. Keep ownership and
+traffic at the source until the destination passes health checks. Unknown
+data size and downtime remain explicit, and the preview does not apply changes.
+
 ## Deployment and build execution
 
 Without a selected live cloud backend, product `up` hosts the source Bindle in
