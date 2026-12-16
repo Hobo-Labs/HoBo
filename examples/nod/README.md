@@ -7,18 +7,32 @@ You don’t need a hosted model account.
 
 This local edition can chat and work with files. Its browser and workspace
 have no network access, so web research, connected apps, external sites and
-hosted models are unavailable. Only this machine can reach the sign-in page.
-Use synthetic data when trying it out.
+hosted models are unavailable. The sign-in page listens only on this machine’s
+loopback interface. Use synthetic data when trying it out.
 
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
-Compose v2, Git, tar, Node 24 and [HoBo](../../README.md#quickstart).
-Allow 50 GB of free disk for the model, images and builds. A machine with
-16 GB RAM and four or more CPU cores is recommended. Keep port 4311 free.
+Compose v2, Git, tar, Node 24, pnpm 10.33.4 and a `hobo` CLI with local
+container support. Allow 50 GB of free disk for the model, images and
+builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
+4312 free.
 
-1. From a trusted checkout, review the [local services](local.compose.json)
-   and [preparation script](prepare.mts). The restricted runtime proxy needs
+1. Get the Bindle from the HoBo repository. If you already have the
+   checkout, start at its root and skip the first two lines. The installed
+   CLI handles deployment. This example also imports the workspace’s
+   `@hobo/bindles` library, so install and build its dependencies once.
+
+   ```sh
+   git clone --depth 1 https://github.com/Hobo-Labs/HoBo.git
+   cd HoBo
+   pnpm --filter hobo-design --filter '@hobo/example-nod...' install --frozen-lockfile --ignore-scripts
+   pnpm exec turbo run build --filter=@hobo/example-nod
+   cd examples/nod
+   ```
+
+   Review the [local services](local.compose.json) and
+   [preparation script](prepare.mts). The restricted runtime proxy needs
    the host Docker socket. Docker administrators can access this installation,
    including its credentials. Use a dedicated host you control.
 2. Connect your [owner store](../../docs/development/agent-tooling.md) for
@@ -26,24 +40,24 @@ Allow 50 GB of free disk for the model, images and builds. A machine with
    `choose_secret_store` with family `cd`. Sign in through your private
    owner channel. The store holds the sign-in token, database password
    and encryption key for this project.
-3. Run these commands from the repository root. Use the same HoBo home
-   and project directory for every command.
+3. Run these commands from `examples/nod`. Use the same HoBo home and
+   project directory for every command.
 
-```sh
-cd examples/nod
-export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"
-node prepare.mts --approve-local --home "$HOBO_HOME"
-hobo doctor
-hobo up
-```
+   ```sh
+   export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"
+   node prepare.mts --approve-local --home "$HOBO_HOME"
+   hobo doctor
+   hobo up
+   ```
 
-Preparation downloads and verifies the model and proxy, builds the three Nod
-images from the pinned upstream commit and records your approval outside the
-project. It prints the name of the sign-in entry. HoBo starts the services,
-creates the owner entries on first deployment and waits for readiness.
-Recheck the files and repeat preparation if the approved assets change.
+   Preparation fetches the pinned Nod source, verifies the model and proxy,
+   builds three images and records approval outside the project. You don’t
+   need a separate Nod checkout, n8n installation or HoBo CD setup.
+   The script prints the name of the sign-in entry. HoBo starts the services,
+   creates the owner entries on first deployment and waits for readiness.
+   Recheck the files and repeat preparation if the approved assets change.
 
-4. Open [Nod on this computer](http://127.0.0.1:4311/). Copy the value of
+4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
    Keep it out of chat and the terminal. Finish onboarding with the local
    **Qwen3.5-2B** model. You can skip connecting accounts.
@@ -58,6 +72,41 @@ Run `hobo up` again to resume. Keep backups of the volumes and your original
 owner entries together. A different project path identifies a new installation.
 If credentials are missing, reconnect the same store and recover the original
 entries from its history.
+
+## Open Nod from another computer
+
+The Bindle leaves port 4311 free for a separate private preview. It starts
+no public listener or pairing service. To use your own computer with a
+remote station, first start the Bindle there. If you have SSH access, run
+the following command **on your computer**. Replace `owner@station` with
+your SSH destination and verify the station’s host key.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4312:127.0.0.1:4312 owner@station
+```
+
+Confirm that SSH connected and the forward succeeded **before opening
+Nod**. If the port is busy, another program could receive your browser’s
+cookies. Cookies for `127.0.0.1` can travel across ports. Use a fresh,
+dedicated browser profile, open [Nod](http://127.0.0.1:4312/) and sign in
+as in step 4. When finished, sign out, clear the profile’s site data and
+close the browser before stopping the tunnel with Ctrl+C.
+
+Nod checks the request host and origin. A public port forward or a preview
+that simply passes its own hostname to Nod can fail even when the Bindle
+is healthy. Never publish the port or share the owner token. A private
+preview gateway must authenticate the owner, enforce its own origin before
+forwarding requests and preserve streamed responses. An authenticated
+browser has full access to the assistant.
+
+## Upgrade from port 4311
+
+Sign out of the old installation and clear its site data before retiring
+the old address. Run `hobo down` before updating the project. Keep the same
+directory, HoBo home, owner store and volumes. Review the changed files,
+repeat preparation to approve the new relay and service configuration,
+then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
+targets to port 4312. Sign in again and check that your history is present.
 
 ## Use a prepared machine offline
 
@@ -82,7 +131,10 @@ Only that proxy mounts the socket. Its allowlist enforces the restriction.
 The read-only mount alone cannot limit Docker API operations. The workspace
 and browser use Docker’s `none` networking mode, which removes the need for
 upstream’s privileged firewall service. Internal networks isolate the server,
-storage and inference. Only ingress publishes a port, on loopback.
+storage and inference. Only ingress publishes a port, on loopback. Its
+[health check](src/ingress.mts) expects the [anonymous session challenge](contracts/pacts/ingress-to-nod.pact.json).
+Readiness confirms that Nod requires sign-in. Check a real reply and
+reload the conversation separately as described in step 5.
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) serves the
 [Qwen3.5-2B Q4_K_M model](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/f6d5376be1edb4d416d56da11e5397a961aca8ae).
@@ -92,3 +144,38 @@ explains what stays on the host. See Nod’s
 [license](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/LICENSE)
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
+
+## Measure a first session
+
+Use the [first-use reducer](src/first-use.ts) with synthetic traces or with
+explicitly opted-in owners during an approved study. The reducer runs offline
+and stores or sends nothing. An observer can record milestones directly or get
+owner confirmation when Nod has no signal. Do not record the conversation.
+
+| Event | When to record it |
+| --- | --- |
+| `review-confirmed` | Hosting review is confirmed. Start the attempt timer at zero. |
+| `server-ready` | The Nod server completes its readiness check. |
+| `owner-accessed` | The owner reaches the signed-in Nod interface. |
+| `model-connected` | The owner confirms a working model connection. |
+| `first-reply` | The owner confirms Nod returned a real reply. |
+| `cancelled` | The owner stops a reviewed attempt. |
+| `failed` | The reviewed attempt fails before the reply. |
+
+Each event contains only its name and elapsed milliseconds. Deployment time
+ends at server readiness. Report the wait between readiness and owner access
+separately. Treat an unfinished trace as abandoned when the observation
+window closes. Keep retries together for one observation session so only the
+first successful reply counts. Keep counts of terminal commands and
+configuration-file edits separately. Both need to be zero to meet both
+requirements.
+
+Start with five consenting first-time owners in a formative round. After
+addressing its findings, run a separate pilot with ten consenting first-time
+owners. Report how many reached a reply out of consenting owners who confirmed
+the review, including those who abandoned or failed. Also report attempts and
+retries separately. Exclude sessions that opt out or withdraw, and discard
+their local traces. For an approved study, retain raw timing traces only
+through validation, for at most 30 days, and keep only cohort-level counts
+and timings thereafter. Record synthetic test results separately from observed
+pilot results.
