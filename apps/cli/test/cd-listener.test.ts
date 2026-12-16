@@ -29,6 +29,7 @@ import { campIdOf, staticTopologyReader } from "../src/cd-topology.js";
 import { isJsonString } from "../src/json.js";
 import { profile } from "./support/cd-production-profile.js";
 import { published } from "./support/cd-release-inputs.js";
+import { reviewedYardClient } from "./support/cd-reviewed-yard.js";
 
 const origin = "https://cd.example.test";
 type TestTls = Readonly<{ cert: string; key: string }>;
@@ -260,6 +261,49 @@ describe("CD listener", () => {
 		}
 	});
 
+	it("drains the old enrollment before starting its successor and drops a late authorization", async () => {
+		const old = fixture();
+		const next = fixture();
+		const auth = access();
+		if (auth.kind !== "authenticated") throw new Error("Missing operator");
+		let permit = () => {};
+		const held = new Promise<boolean>((resolve) => {
+			permit = () => resolve(true);
+		});
+		const authorizeOperator = vi.fn(() => held);
+		const input = {
+			host: "127.0.0.1",
+			port: 0,
+			runtimeOrigin: origin,
+			issuerKeyId: "a".repeat(64),
+			simulated: false,
+			refusals: [],
+		};
+		const server = await startCdListener({
+			...input,
+			...old,
+			access: { ...auth, authorizeOperator },
+		});
+		try {
+			const path = "/v1/cd/camps";
+			const request = call(server.port, path);
+			await vi.waitFor(() => expect(authorizeOperator).toHaveBeenCalledOnce());
+			await server.reload({ ...input, ...next, access: auth });
+			expect(old.service.drain).toHaveBeenCalledBefore(next.service.start);
+			permit();
+			expect((await request).status).toBe(503);
+			expect(old.api.handle).not.toHaveBeenCalled();
+			expect(next.api.handle).not.toHaveBeenCalled();
+			expect(
+				(await call(server.port, path, { "x-test-principal": "allowed" }))
+					.status,
+			).toBe(200);
+			expect(next.api.handle).toHaveBeenCalledOnce();
+		} finally {
+			permit();
+			await server.close();
+		}
+	});
 	it("keeps a simulated public listener unready and prevents agent-feed dispatch", async () => {
 		const f = fixture();
 		const server = await startCdListener({
@@ -708,8 +752,8 @@ describe("composed CD server", () => {
 				params: { candidateId: selected?.candidateId },
 				v: 1,
 				expectedVersion: 1,
-				reason: "publish exact release",
-				idempotencyKey: "shop-adoption",
+				reason: "Isolated mixed Yard qualification",
+				idempotencyKey: `adopt-${pin.slice(7)}`,
 			};
 			expect(
 				(
@@ -721,10 +765,48 @@ describe("composed CD server", () => {
 				).status,
 			).toBe(409);
 			expect(get).not.toHaveBeenCalled();
+			if (!selected) throw new Error("No signed candidate");
+			const client = reviewedYardClient("shop", () => ({
+				cwd: home,
+				env: {},
+				credentials: {
+					async resolve() {
+						return {
+							token: JSON.stringify({ origin: host.origin, token: bearer }),
+						};
+					},
+				},
+				async fetch(input, init) {
+					const req = new Request(input, init);
+					const url = new URL(req.url);
+					if (
+						url.origin !== host.origin ||
+						req.headers.get("authorization") !== headers.authorization
+					)
+						throw new Error("Mismatched owner session");
+					const result = await call(
+						server.port,
+						url.pathname,
+						headers,
+						req.method,
+						await req.text(),
+					);
+					return new Response(result.body, {
+						status: result.status,
+						headers: { "content-type": "application/json" },
+					});
+				},
+			}));
+			await expect(client.adopt("site", pin, pin)).rejects.toThrow(
+				"trial refused",
+			);
+			expect(get).not.toHaveBeenCalled();
+			const receipt = await client.adopt("site", selected.candidateId, pin);
 			const accepted = await post(adopt);
 			expect(accepted.status, accepted.body).toBe(202);
 			expect(JSON.parse(accepted.body)).toMatchObject({
 				reason: "ACCEPTED",
+				operationId: receipt,
 				evidenceRefs: [pin],
 			});
 			expect(await post(adopt)).toEqual(accepted);
@@ -798,6 +880,23 @@ describe("composed CD server", () => {
 				log: () => {},
 			});
 			try {
+				await port.put("HOBO_CD_OPERATOR_HOST", "{}");
+				await expect(restarted.reload()).rejects.toThrow(
+					"Release host unavailable",
+				);
+				await port.put(
+					"HOBO_CD_OPERATOR_HOST",
+					await read("HOBO_CD_OPERATOR_HOST"),
+				);
+				expect(
+					(
+						await call(restarted.port, `/v1/cd/releases/${pin}`, {
+							host: "127.0.0.1",
+							authorization: `Bearer ${bearer}`,
+						})
+					).status,
+				).toBe(200);
+				await Promise.all([restarted.reload(), restarted.reload()]);
 				const released = await call(restarted.port, `/v1/cd/releases/${pin}`, {
 					host: "127.0.0.1",
 					authorization: `Bearer ${bearer}`,
