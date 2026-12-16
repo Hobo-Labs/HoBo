@@ -47,6 +47,7 @@ const registered = new Set([
 	"Wallet",
 	"Purchase",
 	"StageFunding",
+	"StagePartition",
 	"DeficitKeys",
 	"DeficitIdentity",
 	"FundingExtension",
