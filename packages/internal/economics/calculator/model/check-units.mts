@@ -18,14 +18,14 @@ function wireDecimal(value) {
         throw new Error("invalid allocation quantity");
     const [coefficient = "", exponentText = "0"] = value.toString().split("e");
     const [whole = "", fraction = ""] = coefficient.split(".");
-    const scale = fraction.length - Number(exponentText);
+    const scale = $shift;
     return {
-        coefficient: BigInt(\`\${whole}\${fraction}\`) * 10n ** BigInt(Math.max(0, -scale)),
-        scale: Math.max(scale, 0),
+        coefficient: BigInt(\`\${whole}\${fraction}\`) * $mantissa ** BigInt($zeros),
+        scale: $places,
     };
 }
 function units(value, scale) {
-    return value.coefficient * 10n ** BigInt($exponent);
+    return value.coefficient * $alignment ** BigInt($exponent);
 }
 function project(bound, divisor = 1n) {
     const view = new DataView(new ArrayBuffer(8));
@@ -260,6 +260,46 @@ function emit(n: ts.Node): string {
 	else strictEqual(n.arguments.length, 2);
 	return `(${op} ${emit(a)} ${emit(b)})`;
 }
+const wireAtoms = new Map(
+	Object.entries({
+		"fraction.length": "fraction",
+		"Number(exponentText)": "exp",
+		scale: "shift",
+		"-scale": "(- shift)",
+		"0": "0",
+	}),
+);
+function scaleTerm(node: ts.Node): string {
+	const atom = wireAtoms.get(node.getText());
+	if (atom) return atom;
+	if (ts.isBinaryExpression(node)) {
+		strictEqual(node.operatorToken.kind, ts.SyntaxKind.MinusToken);
+		return `(- ${scaleTerm(node.left)} ${scaleTerm(node.right)})`;
+	}
+	ok(
+		ts.isCallExpression(node) &&
+			!node.questionDotToken &&
+			node.expression.getText() === "Math.max",
+	);
+	const [a, b] = node.arguments;
+	ok(a && b && node.arguments.length === 2);
+	return `(greatest ${scaleTerm(a)} ${scaleTerm(b)})`;
+}
+const exponent = holes.get("$exponent");
+ok(exponent);
+let scientific = read("WireScale.smt2").replace("@align", emit(exponent));
+for (const id of ["shift", "zeros", "places", "mantissa", "alignment"]) {
+	const key = `$${id}`;
+	const node = holes.get(key);
+	ok(node, key);
+	let term: string;
+	if (id === "mantissa" || id === "alignment") {
+		ok(ts.isBigIntLiteral(node) && /^[0-9]+n$/.test(node.getText()));
+		term = node.getText().slice(0, -1);
+	} else term = scaleTerm(node);
+	scientific = scientific.replace(`@${id}`, term);
+	holes.delete(key);
+}
 const terms = [...holes].map(([key, n]) => {
 	const type = ["$guard", "$chosen"].includes(key)
 		? "Bool"
@@ -391,4 +431,23 @@ for (const [from, to, index] of [
 	strictEqual(check(order.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
 	"Nearest round trips preserve wire order and the compiled allocation guard selects the greatest affordable value",
+);
+strictEqual(check(scientific), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(- fraction exp)", "(+ fraction exp)", 0],
+	["(greatest 0 (- shift))", "0", 0],
+	["(greatest shift 0)", "0", 0],
+	["(- scale original)", "scale", 0],
+	["(* units 10)", "(* units 2)", 1],
+	["(* 10 units)", "units", 1],
+	["(+ index 1)", "index", 1],
+	["(holds 1 digits)", "(holds 0 digits)", 1],
+] as const)
+	strictEqual(
+		check(scientific.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Allocation wire exponents and both emitted radix powers preserve decimal value at every common scale",
 );

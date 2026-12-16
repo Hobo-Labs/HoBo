@@ -163,6 +163,7 @@ const registered = new Set([
 	"MeterFold",
 	"Units",
 	"WireOrder",
+	"WireScale",
 	"UnitLookup",
 	"Parser",
 	"ParserExit",
