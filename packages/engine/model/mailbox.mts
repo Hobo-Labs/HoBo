@@ -865,6 +865,32 @@ console.log(
 	"Both mailbox reactions release their successor while the durable journal preserves pending and completed evidence",
 );
 const handoffPrefix = actorHandoff.split("(push)")[0];
+ok(handoffPrefix?.includes("(define-fun canStartNext"));
+const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
+strictEqual(check(balanceTrace), `unsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(and sentInitial held wrote)", "(and sentInitial held accepted)"],
+	["(and sentInitial issued)", "(and sentInitial issued acknowledgeFirst)"],
+	[
+		"(and settleAttempt deliverLast)",
+		"(and settleAttempt deliverLast acknowledgeLast)",
+	],
+	["(and settleAttempt deliverLast)", "settleAttempt"],
+	["(and sentInitial issued)", "issued"],
+	["(unit holdWrite)", "0"],
+	["(unit grantWrite)", "0"],
+	["(unit closeWrite)", "0"],
+	["(<= afterGrants 4503599627370495)", "(< afterGrants 4503599627370495)"],
+	["(unit (= (phase s) 2))", "0"],
+] as const)
+	strictEqual(
+		check(balanceTrace.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Durable holds, reservations and settlements account for every actor journal position",
+);
 const racePart = read("JournalRaces.smt2").split("(check-sat)")[0];
 ok(racePart);
 ok(handoffPrefix && racePart.includes("(define-fun attempted"));
