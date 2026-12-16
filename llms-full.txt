@@ -73,17 +73,61 @@ and check for retained storage and other billable resources in that account.
 
 # Getting started
 
-Start with a greeting. By the end of this guide you’ll have a web page
-calling a private API, and you’ll know which line connects them.
+## Try an app in your browser
 
-## Prerequisites
+Open the [browser trials](/HoBo/apps/?trial=yes) in a browser with
+JavaScript and WebAssembly enabled. Choose **Personal greeting**, start
+the trial, then enter your name. The greeting appears in the same tab.
+Reset or reload to discard the trial data. If the start button stays
+disabled, check the message on that app’s page and try another listed app.
+
+## Set up Nod on a computer you control
+
+[Explore Nod](/HoBo/apps/nod/) for requirements and the pinned upstream
+source. For HoBo’s local edition, use a single-owner Linux amd64 host with
+Docker Compose and an owner store. Follow the [local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
+until you can open Nod, sign in and receive a reply through the local model.
+If preparation or sign-in fails, follow the
+[recovery steps](#recover-or-stop-nod) before retrying.
+
+## Understand what you could pay
+
+The [browser trials](/HoBo/apps/?trial=yes) use this device and require no
+hosting account. For Nod, review the host, storage, backup and model costs
+before choosing where to run it. Use the costs and limits for your actual
+host and model. If a price, spending limit or credit expiration is unknown,
+ask the provider or use the local model before approving any paid option.
+
+## Recover or stop Nod
+
+In the local edition, return to the original project directory and reconnect
+its owner store if sign-in entries are missing. If the local model is
+unavailable, check the preparation and readiness steps in the
+[local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
+before trying again. Use the same project directory and HoBo home to pause
+with `hobo down` and resume with `hobo up`. The volumes retain your data
+while paused. Before you delete an installation, save the volumes and
+original owner entries if you need to recover it later.
+
+For a production handoff, record who owns the host, billing and owner store.
+Check service readiness, verify a backup restore and agree on a recovery
+contact before handing over. Give the owner the recovery instructions and
+share access through the owner store. Consult the
+[readiness matrix](/HoBo/operations/readiness/) for current HoBo evidence.
+
+## Build a local example
+
+Run a web page that calls a private API, then follow the line that connects
+the two services.
+
+### Prerequisites
 
 Use Git, Node.js 24 and pnpm 10.33.4. HoBo is pre-release. Work from a
 Git clone with submodules. **Do not run `npx hobo`.** It runs a different
 package. The root command `pnpm hobo` uses the `@hobo/cli` workspace CLI.
 This example needs no cloud account.
 
-## Run the example
+### Run the example
 
 Installation configures Git hooks. The first `pnpm hobo` invocation builds
 the CLI and the Hono adapter if the binary is missing.
@@ -104,7 +148,7 @@ Add `?name=Bo` to that URL. The greeting should change to **howdy, Bo**.
 - **Running in CI?** Replace `--serve` with `--once` to probe the page
   and exit. A successful probe prints `-> 200`.
 
-## Follow the greeting
+### Follow the greeting
 
 Open `examples/hello-bindle/src/bindle.ts`. This [Bindle](/HoBo/primitives/bindles/)
 describes the two services and the connection between them.
@@ -137,7 +181,7 @@ to `"ahoy"` and restart the last command. Reload `/?name=Bo`. The heading
 stays **howdy** while the greeting changes to **ahoy, Bo**. Restore
 `"howdy"` before running the example’s tests.
 
-## Choose a host
+### Choose a host
 
 The local [Yard](/HoBo/primitives/yards/) hosts both services for this run.
 You can leave their application code alone when changing how the host
@@ -327,7 +371,7 @@ Where other tools invent ceremony commands, HoBo folds them into the model:
 
 ## Status
 
-The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Lifecycle is `up` / `down`; `hobo deploy` is **observe-only** delivery status, not the ship verb. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`, `--seed`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
+The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo deploy` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo deploy status` to inspect delivery state. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`, `--seed`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
 
 ---
 
@@ -347,6 +391,8 @@ Where is HoBo on the road? Here's the honest itinerary.
 Ship targets stay **pre-release**: OSS public docs (this site), local-first developer tooling after a workspace build, hosted beta later. Default apply is an in-memory Pulumi stand-in. See [Getting started](/HoBo/guide/getting-started/) and [Architecture](/HoBo/architecture/) for what a visitor can run without a private repo checkout.
 
 ## What runs today
+
+Execution mode describes where a check ran. Availability describes what you can use today. A live verification claim needs a current successful run, the tested revision, the target, and the date. Browser trials, simulations, and emulators have their own execution evidence.
 
 - **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). Default IaC is an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `@hobo/cli` compose); a successful `up` does **not** imply real infrastructure was provisioned. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
 - **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
