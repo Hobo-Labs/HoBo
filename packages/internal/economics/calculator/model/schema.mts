@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { parse } from "./bind.mts";
+import { type RecordConstraints, verifyBranches } from "./branches.mts";
 
 type Schema = {
 	title?: string;
@@ -114,6 +115,7 @@ function scalar(type: string): Schema {
 export function verifySchemas(root: URL, file: string) {
 	const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 	const tree = parse(read("data_models/validate.js"));
+	const records = new Map<string, RecordConstraints>();
 	const schemas = new Map<string, Schema>();
 	for (const s of tree.statements)
 		if (ts.isVariableStatement(s))
@@ -123,6 +125,21 @@ export function verifySchemas(root: URL, file: string) {
 				const schema: Schema = JSON.parse(d.initializer.getText());
 				if (schema.title) {
 					const { title, ...body } = schema;
+					if (body.properties) {
+						const ranges = new Map<string, string>();
+						for (const [field, value] of Object.entries(body.properties)) {
+							if (
+								value.type === "integer" ||
+								(value.allOf && !value.allOf[0]?.$ref)
+							)
+								ranges.set(field, `(and ${emittedRange(value).join(" ")})`);
+						}
+						records.set(d.name.getText(), {
+							fields: Object.keys(body.properties).sort(),
+							required: body.required ?? [],
+							ranges,
+						});
+					}
 					ok(!schemas.has(title));
 					schemas.set(title, body);
 				}
@@ -172,6 +189,7 @@ export function verifySchemas(root: URL, file: string) {
 		deepStrictEqual(schema, expected);
 	}
 	strictEqual(schemas.size, 0);
+	verifyBranches(tree, records);
 	ok(proofs.length);
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
 		encoding: "utf8",
