@@ -1,3 +1,4 @@
+import "./certificate-batch.mts";
 import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
@@ -30,6 +31,7 @@ function prove(source: string, expected: string) {
 }
 const registered = new Set([
 	"Interpreter",
+	"CertificateBatch",
 	"Journal",
 	"Redemption",
 	"ConfigurationSearch",
