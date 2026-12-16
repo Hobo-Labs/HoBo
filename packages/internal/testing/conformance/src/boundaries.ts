@@ -470,6 +470,32 @@ const DATABASE_DRIVER_MODULES = new Set([
 	"mysql2",
 ]);
 
+const PROVIDER_SDK_NAMES = new Set([
+	"alchemy",
+	"aws-sdk",
+	"cloudflare",
+	"@vercel/sdk",
+	"@kubernetes/client-node",
+]);
+
+const PROVIDER_SDK_SCOPES = new Set([
+	"@alchemy.run",
+	"@aws-sdk",
+	"@azure",
+	"@google-cloud",
+	"@pulumi",
+]);
+
+export function providerSdkOf(specifier: string): string | undefined {
+	const [scope, name] = specifier.split("/", 2);
+	if (!scope) return undefined;
+	if (scope.startsWith("@") && !name) return undefined;
+	const sdk = scope.startsWith("@") ? `${scope}/${name}` : scope;
+	return PROVIDER_SDK_NAMES.has(sdk) || PROVIDER_SDK_SCOPES.has(scope)
+		? sdk
+		: undefined;
+}
+
 /**
  * The database driver a module specifier loads, or `undefined` when it loads
  * none. A subpath belongs to its package: `pg/lib/native` is `pg`. A
@@ -859,6 +885,21 @@ export function validateBoundaryImports(
 		// first sighting under `src/`, so listing the dependency under
 		// `devDependencies` does not make a source import test-only.
 		const runtime = edge.dev !== true;
+
+		if (
+			runtime &&
+			edge.from.startsWith("packages/") &&
+			!edge.from.startsWith("packages/internal/providers/") &&
+			!edge.from.startsWith("packages/providers/") &&
+			providerSdkOf(edge.to)
+		) {
+			refuseEdge(
+				issues,
+				"outward-dependency",
+				"move provider SDK dependencies into provider integrations",
+				edge,
+			);
+		}
 
 		if (runtime && ENGINE_NEUTRAL_ORCHESTRATORS.has(edge.from)) {
 			if (isDataEnginePackage(edge.to)) {
