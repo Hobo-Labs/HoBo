@@ -23,6 +23,7 @@ import { createHoboMcpServer } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
+import type { createBitwardenRelayHost } from "./bitwarden-host.js";
 import type { CdMcpDelegation } from "./cd-mcp-delegation.js";
 import { isStagedCdSelection } from "./cd-staged-selection.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
@@ -159,6 +160,7 @@ export function composeHoboMcp(options: {
 	/** The owner is not at this machine (a remote dev box). */
 	readonly remote: boolean;
 	readonly ephemeralOwner?: boolean;
+	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost>;
 	/** The device grant's clock (evals pass a virtual one). */
 	readonly clock?: DeviceClock;
 	readonly retrySleep?: (ms: number) => Promise<void>;
@@ -169,6 +171,10 @@ export function composeHoboMcp(options: {
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 }) {
+	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
+		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+	const projection = options.bitwardenRelay;
+
 	// The owner's channel: what they hand over through the capture form waits
 	// here, in memory, for the ceremony run through this server.
 	// The session exists once the transport starts; prompts go through it.
@@ -792,6 +798,15 @@ export function composeHoboMcp(options: {
 		},
 	});
 	const sessions = createOwnerStoreSessions({
+		...(projection
+			? {
+					pinBitwardenDeployment: projection.pin,
+					bitwardenBinding: {
+						cwd: options.projectDir,
+						binding: projection.binding,
+					},
+				}
+			: undefined),
 		signIn:
 			options.ownerSignIn ??
 			((input) =>
@@ -1052,6 +1067,7 @@ export function composeHoboMcp(options: {
 	if (cli.delegatedCd) session.delegatedCd = true;
 	const ready = capture;
 	return {
+		...(projection ? { bitwardenRelay: projection.handle } : undefined),
 		async rememberPairedStore() {
 			if (!options.ephemeralOwner || !options.remote)
 				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -1135,6 +1151,7 @@ export function composeHoboMcp(options: {
 		relay,
 		/** Stop whatever still waits on the owner and close open captures. */
 		async close() {
+			projection?.close();
 			closed = true;
 			sessionSettings.clear();
 			sessionChoices.clear();
