@@ -1,7 +1,14 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
-import { parse, read, replayConstant, translator } from "./routing-syntax.mts";
+import {
+	parse,
+	read,
+	registrationMutations,
+	replayConstant,
+	replayRegistration,
+	translator,
+} from "./routing-syntax.mts";
 
 const phases = [
 	"Unregistered",
@@ -201,6 +208,11 @@ function reducers(
 		}
 		if (ts.isPropertyAssignment(node) && node.name.getText() === "evolve") {
 			ok(ts.isObjectLiteralExpression(node.parent));
+			replayRegistration(
+				node.parent,
+				isView ? "TrafficRoutingView" : "TrafficRoute",
+				initial,
+			);
 			const config = fields(node.parent);
 			strictEqual(config.get("initial")?.getText(), initial);
 			strictEqual(config.get("state")?.getText(), union);
@@ -304,6 +316,8 @@ function transition(fn: ts.Expression, projected = false) {
 for (const file of ["TrafficRoute.aggregate", "model"]) {
 	const source = read(`../dist/domain/stations/${file}.js`);
 	for (const changed of [
+		...registrationMutations(source),
+
 		source.replace('_tag: "Unregistered"', '_tag: "Un registered"'),
 		source.replace("const INITIAL_", "let INITIAL_"),
 		source.replace(/const INITIAL_[A-Z_]+ = [^;]+;/, "{$&}"),
