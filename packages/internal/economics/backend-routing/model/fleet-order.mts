@@ -56,8 +56,7 @@ function order(budget: boolean) {
 		);
 		check(`const candidates=standbys.map($evaluate).sort((left,right)=>Number(right.eligible)-Number(left.eligible)||
  FEASIBILITY_RANK[left.feasibility]-FEASIBILITY_RANK[right.feasibility]||
- (failing?(left.lagMs??Number.MAX_SAFE_INTEGER)-(right.lagMs??Number.MAX_SAFE_INTEGER):(right.exhaustsInMs??Number.MAX_SAFE_INTEGER)-(left.exhaustsInMs??Number.MAX_SAFE_INTEGER))||
- left.latency-right.latency||${tail}).map(({latency:_latency,...candidate})=>candidate);`);
+ (failing?(left.lagMs??Number.MAX_SAFE_INTEGER)-(right.lagMs??Number.MAX_SAFE_INTEGER):compareDuration(left.duration,right.duration)) || left.latency-right.latency||${tail}).map(({latency:_latency,duration,...candidate})=>({...candidate,exhaustsInMs:reportDuration(duration),}));`);
 		check("const best=candidates.find((candidate)=>candidate.eligible);");
 	}
 	const tie = captures.get("$tie");
