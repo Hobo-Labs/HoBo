@@ -1,5 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
+import { eventQueries, verifyEvents } from "./event-queries.mts";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
@@ -54,6 +55,7 @@ function verifyBatch(text: string) {
 	]);
 	const boundary = body.length - 10;
 	strictEqual(boundary, 29);
+	compare(body.slice(12, 16), eventQueries);
 	compare(body.slice(16, boundary), [
 		"strictEqual(slot,model.p.widths.length);",
 		"const fixed=define(sum(n.resources.map((r)=>when(or(active.get(r.id)??[]),r.fixedMicros))));",
@@ -160,9 +162,11 @@ function verifyBatch(text: string) {
 					names.includes(d.name.getText()),
 				),
 		);
-	compare(named(source.statements, ["and", "or"]), [
+	compare(named(source.statements, ["sum", "and", "or", "when"]), [
+		'const sum=(terms)=>`(+ 0 ${terms.join(" ")})`;',
 		'const and=(terms)=>`(and true ${terms.join(" ")})`;',
 		'const or=(terms)=>`(or false ${terms.join(" ")})`;',
+		"const when=(condition,value)=>`(ite ${condition} ${value} 0)`;",
 	]);
 	ok(ts.isBlock(policy.elseStatement));
 	const feasible = policy.elseStatement.statements;
@@ -277,6 +281,7 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	verifyEvents(run);
 	let registers = read("RegisterQueries.smt2");
 	for (const [name, term] of Object.entries(semantics)) {
 		ok(registers.includes("@" + name));
@@ -391,6 +396,14 @@ export function verifyCertificateScope(run: (proof: string) => string) {
 		["model.p.widths.get(index)", "model.p.widths.get(0n)"],
 		["(<= ${v} ${BigInt(n.budgetMicros)})", "true"],
 		["(* ${e.weight} ${totals[i]})", "0"],
+		["variable(2)", "variable(3)"],
+		["(not ${selected})", "true"],
+		["path.lagMs === undefined", "false"],
+		["d.movementMicros ?? 0", "0"],
+		["BigInt(event.capacityBps ?? 10000)", "10000n"],
+		["active.get(r.id)?.push(selected);", "active.get(r.id)?.push(serve);"],
+		["h.queueMsPerUnit ?? 0", "0"],
+		["(ite ${condition} ${value} 0)", "(ite ${condition} 0 ${value})"],
 		["or(covered)", "and(covered)"],
 		[
 			"const values = point(plan);",
