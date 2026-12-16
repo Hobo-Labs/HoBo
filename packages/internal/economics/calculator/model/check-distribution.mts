@@ -2894,7 +2894,38 @@ for (const [from, to] of [
 }
 const planScript =
 	planPrefix + read("ComparisonWinner.smt2").replace("@row", rowDefinition);
-strictEqual(check(planScript), "unsat" + "\nsat".repeat(5));
+const firstCheck = planScript.indexOf("(check-sat)");
+const proofStart = planScript.lastIndexOf("(push)", firstCheck);
+ok(firstCheck > proofStart && proofStart > 0);
+const premises = planScript.slice(0, proofStart);
+const claim = planScript.slice(proofStart, firstCheck);
+const objectiveCases = objectives.map((_, i) => "(= objective " + i + ")");
+strictEqual(
+	check(
+		premises +
+			"(assert (not (or " +
+			objectiveCases.join(" ") +
+			")))(check-sat)",
+	),
+	"unsat",
+);
+for (const objective of objectiveCases) {
+	for (const global of ["replaceWinner", "(not replaceWinner)"]) {
+		for (const local of ["change", "(not change)"]) {
+			const scenario = `(and ${objective} ${global} ${local})`;
+			strictEqual(
+				check(`${premises}(assert ${scenario})(check-sat)${claim}(check-sat)`),
+				"sat\nunsat",
+				scenario,
+			);
+		}
+	}
+}
+
+strictEqual(
+	check(planScript.replace("(check-sat)", "")),
+	Array(5).fill("sat").join("\n"),
+);
 for (const [from, to] of [
 	["(and feasible sameKey", "(and true sameKey"],
 	["(and feasible sameKey", "(and feasible true"],
