@@ -1,18 +1,3 @@
-/**
- * The hosted relay's runtime configuration, loaded from the config service
- * (ADR-0179, phase 3). Not wired into `entry.ts` yet: a later phase does that.
- *
- * - `infisical`: the relay signs in to Infisical with its Vercel OIDC token
- *   (OIDC Auth, no secret zero) and lists one folder: the config document
- *   (`HOBO_CI_CONFIG_JSON`) and every secret arrive in one request.
- * - `env`: the same keys from the process environment, for local runs and
- *   tests. Both give the same `RelayRuntimeConfig`.
- *
- * Parse, don't validate: the entries cross `parseRelayRuntimeConfig` once and
- * become the derived `RelayRuntimeConfig`; the loader keeps it in memory for a
- * TTL, and a failed refresh keeps the last good copy.
- */
-
 import { readFileSync } from "node:fs";
 import {
 	createInfisicalClient,
@@ -22,6 +7,11 @@ import {
 	type ParsedInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { getVercelOidcToken } from "@vercel/oidc";
+import {
+	type BitwardenBinding,
+	parseBitwardenBinding,
+} from "./bitwarden-binding.js";
+import { bitwardenSource, type WorkloadJwt } from "./bitwarden-runtime.js";
 import {
 	BUNDLED_STORE_BINDING_FILE,
 	type BundledStoreCoordinates,
@@ -42,7 +32,7 @@ export {
 } from "./preflight.js";
 /** Where the relay's entries come from. `read` returns every entry, values included. */
 export type RelayConfigSource = Readonly<{
-	kind: "infisical" | "env";
+	kind: "infisical" | "env" | "bitwarden-oidc";
 	read(): Promise<Readonly<Record<string, string>>>;
 	binding?: ParsedInfisicalBinding;
 }>;
@@ -93,14 +83,23 @@ export const BUNDLED_STORE_BINDING_URL = new URL(
 	import.meta.url,
 );
 
-function readBundledStoreCoordinates(): BundledStoreCoordinates | undefined {
+function readBundledStoreCoordinates():
+	| BundledStoreCoordinates
+	| BitwardenBinding
+	| undefined {
 	let text: string;
 	try {
 		text = readFileSync(BUNDLED_STORE_BINDING_URL, "utf8");
 	} catch {
 		return undefined;
 	}
-	return parseBundledStoreCoordinates(text);
+	try {
+		return parseBitwardenBinding(text) ?? parseBundledStoreCoordinates(text);
+	} catch {
+		throw new RelayRuntimeConfigError("invalid bundled store binding", [
+			BUNDLED_STORE_BINDING_FILE,
+		]);
+	}
 }
 
 function bundledRelayConfigSource(
@@ -127,10 +126,29 @@ export function relayConfigSourceFromEnv(
 	options: Readonly<{
 		jwt?: JwtSource;
 		fetch?: typeof fetch;
-		bundled?: () => BundledStoreCoordinates | undefined;
+		workloadJwt?: WorkloadJwt;
+		bundled?: () => BundledStoreCoordinates | BitwardenBinding | undefined;
 	}> = {},
 ): RelayConfigSource {
 	const declared = env.HOBO_CI_CONFIG_SERVICE;
+	const hosted =
+		env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview";
+	const bundled =
+		hosted || declared === "infisical" || declared === "bitwarden-oidc"
+			? (options.bundled ?? readBundledStoreCoordinates)()
+			: undefined;
+	if (bundled && "kind" in bundled) {
+		if (
+			(declared !== undefined && declared !== "bitwarden-oidc") ||
+			env.VERCEL_ENV !== bundled.environment ||
+			(env.VERCEL_PROJECT_ID !== undefined &&
+				env.VERCEL_PROJECT_ID !== bundled.vercelProjectId)
+		)
+			throw new RelayRuntimeConfigError(
+				"Workload binding does not match this deployment",
+			);
+		return bitwardenSource(bundled, options);
+	}
 	if (declared === "env" && env.VERCEL_ENV !== "production")
 		return envRelayConfigSource(env);
 	if (declared !== undefined && declared !== "infisical")
@@ -140,7 +158,6 @@ export function relayConfigSourceFromEnv(
 		);
 	if (declared === undefined && env.VERCEL_ENV !== "production")
 		return envRelayConfigSource(env);
-	const bundled = (options.bundled ?? readBundledStoreCoordinates)();
 	if (bundled !== undefined) return bundledRelayConfigSource(bundled, options);
 	throw new RelayRuntimeConfigError(
 		"no store binding is bundled with this deployment; HoBo bundles it into a prebuilt build from the owner's store session",
@@ -169,6 +186,7 @@ export function createRelayRuntimeConfigLoader(
 		onRefreshFailed?: (error: Error) => void;
 	}>,
 ): RelayRuntimeConfigLoader {
+	const scoped = options.source.kind === "bitwarden-oidc";
 	const ttlMs = options.ttlMs ?? 60_000;
 	const now = options.now ?? Date.now;
 	let cached: { config: RelayRuntimeConfig; readAt: number } | undefined;
@@ -178,7 +196,7 @@ export function createRelayRuntimeConfigLoader(
 		const readAt = now();
 		try {
 			const config = parseRelayRuntimeConfig(await options.source.read());
-			cached = { config, readAt };
+			if (!scoped) cached = { config, readAt };
 			return config;
 		} catch (error) {
 			if (!cached) throw error;
