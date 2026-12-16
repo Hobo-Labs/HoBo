@@ -458,6 +458,7 @@ and PACT examples exercise serialization. Neither establishes financial safety.
   The composition step assumes the two subtrees enumerate their leaves in
   order. Information checks memoized actions and repeat counts given an
   injective encoding of parent history and observation.
+- StableRank.smt2 checks the shared symbolic ordering of ascending meter observations and descending scenario losses. Equal values retain their input order. Adjacent swaps preserve predecessor mass and remove an inversion. In sorted order that mass equals the weight of the preceding prefix. Native sorting must honor its comparator.
 - Distribution checks the sorted tail fold for an arbitrary prefix. Relative
   to any competing allocation of tail mass, the greedy cost advantage is at
   least the excess allocated mass times the last price. Both start at zero.
