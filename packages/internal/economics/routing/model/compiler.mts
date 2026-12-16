@@ -5,10 +5,10 @@ import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 let verified:
-	| { declarations: string; terms: ReadonlyMap<string, string> }
+	| (() => { declarations: string; terms: Map<string, string> })
 	| undefined;
 export function verifyCompiler() {
-	if (verified) return verified;
+	if (verified) return verified();
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
@@ -327,6 +327,6 @@ const latency = $latency;
 		input: lines.join("\n"),
 	});
 	deepStrictEqual(result.trim().split(/\s+/), answers);
-	verified = { declarations, terms };
-	return verified;
+	verified = () => ({ declarations, terms: new Map(terms) });
+	return verified();
 }
