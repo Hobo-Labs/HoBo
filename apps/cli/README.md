@@ -1426,6 +1426,28 @@ mode’s rescue and sweep after each poll without waiting for them. See
 [relay wiring](../../packages/internal/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
 `test/ci-serve.test.ts` checks relay mode with the project setting on and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
+## Signing out of HoBo
+
+Run `hobo login --logout` from the project where you signed in. Add
+`--home <path>` to select another HoBo home or `--json` for one machine-readable
+result. Sign-out works offline, including in CI. It closes this process's relay
+session, clears the selected profile session and removes the current project's
+`.hobo/session.json` only when the token, principal and tenant match. A repeat
+is safe. It preserves station, broker, rail and Alchemy settings.
+
+Run `hobo fleet logout` separately to delete the local fleet person token.
+Fleet help and logout work offline even after a HoBo session expires.
+
+Sign-out does not revoke issuer tokens, log out another process, scan other
+projects, or disconnect the owner's secret store. Revoke credentials at the
+issuer to invalidate copies elsewhere. Use `hobo login --revoke` separately
+for Alchemy sessions. Sign in again after changing issuers.
+
+HoBo replaces profile and project session files atomically with private files
+(mode `0600` on POSIX). Keep their directories under your account and remove
+group or public write access. A linked or malformed session file can prevent
+cleanup. Check ownership and file integrity before retrying.
+
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
