@@ -573,12 +573,15 @@ Example:
 Usage:
   hobo login [global flags] [--home <path>] [--broker <uri>]
   hobo login --relay <https-origin>
+  hobo login --logout [--home <path>]
 
 Role: ${verb.role}
 ${statusLine}
 Obtain a dev session/identity context and persist it to .hobo/session.json
 so hobo up / hobo down run under it. --broker targets a remote Conductor
 endpoint (--broker-uri is an accepted alias).
+
+--logout clears the local login session. Revoke upstream access at the issuer.
 
 --relay signs in to an already configured HoBo CI relay instead: the owner
 confirms one code with the configured identity provider. The session lives in this process's

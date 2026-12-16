@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import {
+	browserEvidence,
 	directoryMatch,
 	matchingCheck,
 	testWindow,
@@ -114,6 +115,21 @@ describe("public app directory", () => {
 			}
 		}
 		expect(admitted).toBe(2);
+		const failure = { ...app, check: { ...app.check, firstUse: false } };
+		expect(browserEvidence(failure, start)).toBe("failed");
+		expect(browserEvidence(failure, start + 2592000000)).toBe("stale");
+		expect(browserEvidence({ ...app, check: undefined }, start)).toBe(
+			"never-run",
+		);
+		expect(browserEvidence({ ...app, revision: "a".repeat(40) }, start)).toBe(
+			"never-run",
+		);
+		expect(
+			directoryMatch(failure, new URLSearchParams("evidence=failed"), start),
+		).toBe(true);
+		expect(
+			directoryMatch(failure, new URLSearchParams("evidence=stale"), start),
+		).toBe(false);
 		expect(testWindow("2026-02-29", Date.parse("2026-03-02"))).toBe(false);
 	}, 60000);
 });

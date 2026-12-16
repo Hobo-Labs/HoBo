@@ -6,6 +6,7 @@ import {
 	digest,
 	type Lease,
 	type Proposal,
+	PublicationDigest,
 	type PublicationHost,
 	request,
 	Target,
@@ -13,10 +14,7 @@ import {
 
 const Scope = Target.extend({
 	priorNumber: z.number().int().positive().optional(),
-	priorDigest: z
-		.string()
-		.regex(/^[a-f0-9]{64}$/)
-		.optional(),
+	priorDigest: PublicationDigest.optional(),
 	workflow: z.string().min(1),
 	job: z.string().min(1),
 	problem: z.enum(["queue", "runtime"]),

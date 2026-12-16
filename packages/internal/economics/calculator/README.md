@@ -40,13 +40,43 @@ function rate(dimension: string, price: string) {
 
 The subscription costs USD 2 and standard costs USD 2.04. A UI can render the sorted rows, line items, purchases and balances. Check each status and `withinBudget` before presenting recommendations. An incomplete comparison cannot certify the cheapest provider. An estimate never purchases an offer, reserves funds or authorizes a deployment.
 
+### Invoice handoff
+
+The verification-only invoiceKernel exports the expressions translated
+from the comparison loop and interpreter. InvoiceFold.smt2 uses a signed
+sum of line charges, since moving to a lower volume tier may produce a
+negative increment. Only cash lines change that sum. Adding the selected
+funding receipt initializes the offer adjustment fold. For every prefix
+the executable value equals the reference value and is no greater than
+the same prefix applied to a more expensive funding choice. The budget
+test uses the final adjusted amount. The empty adjustment sequence uses
+the initialized amount directly.
+
 Use one dimension per disjoint measured quantity and one common currency and horizon. Aggregate multiple application resources before quoting shared meters. Use separate snapshots for separate billing periods. Supply already rounded event quantities for per-event billing. For each meter the cost is the difference between the bill with the workload and the baseline bill. A volume threshold can reduce a prior charge. Use an explicit fixed fee for already applicable standing charges.
 
 - Graduated bands charge their covered units and one flat amount per entered band. Volume uses the band containing the total. Package rounds up to whole packages. The rate basis `per` is the quantity covered by the price. Nonterminating decimal unit prices reject.
 - Apply adjustments in order. Each active step multiplies by a factor, subtracts a deduction and clamps to the supplied limits. A condition tests a workload dimension against an inclusive threshold. Rate adjustments apply to incremental line amounts. Offer adjustments apply to total cash after funding. Minimum spend and promotional caps use the same rule.
 - Settlement is `cash` or an asset identifier scoped to the offer. A balance is a dated grant. A reserve is a requested closing balance. Use Unix seconds with inclusive starts and exclusive expiry. Supply the current period's balances and purchase counters. Expired and future grants cannot fund current usage.
+- FundingMap.smt2 checks an arbitrary wallet update at both the destination and a separately chosen key. The copied frontier supplies zero purchases. Each update retains a receipt at its recorded price and preserves the bounds for both previously scanned competitors and the current extension. Once funded, subsequent nonnegative rewards keep every deficit zero and subsequent payments cannot improve the bound. The proof applies to completed enumeration. The work limit can still return incomplete.
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
+- Wallet deficit keys use the fixed iteration order of the needed asset map. DeficitKeys.smt2 checks equality at the first component boundary and at arbitrary offsets in the head and suffix. Removing a nonempty component strictly shortens the key. Nonnegative decimals contain only digits and the decimal point. Using either as a separator breaks the proof.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
+
+### Purchase witnesses
+
+Purchase.smt2 checks the purchase loop at an arbitrary legal count.
+The next stage becomes active at its inclusive threshold. Each advance
+shortens the remaining stage list. The cumulative payment uses the
+compiled discount scale and adds a nonnegative amount no larger than
+the undiscounted price. The two work checks stop at the first overrun.
+
+The retained cost must equal the receipt total of the retained history.
+For any asset, its residual need must match the competing extension's
+need. The step starts with a cheaper or equal representative of the
+prior deficit vector and permits either a fresh entry or a competing
+entry in the next frontier. When purchases stop at coverage, nonnegative
+later payments cannot improve that prefix. These properties use a common
+active schedule for wallets evaluated at the same purchase count.
 
 ## Commercial references
 
@@ -58,6 +88,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 | [HoYoverse](https://genshin.hoyoverse.com/en/news/detail/113023) and [Supercell](https://support.supercell.com/supercell-store/en/articles/bonus-tracks-stamp-cards.html) | Per-bundle counters, staged bonuses, rewards, and externally reset season snapshots. |
 | [PlayFab](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/catalog/bundles) | One price can grant several named assets. |
 | [Higgsfield credits](https://higgsfield.ai/creator-hub/help-center/credits/top-up-credits-expire) and [auto-refill](https://higgsfield.ai/creator-hub/help-center/credits/how-does-auto-refill-work) | Separate dated subscription and purchased balances. Use one enabled refill bundle and a reserve for threshold funding at a checkpoint. A single snapshot cannot forecast a sequence of triggers or future cancellations. |
+
+### Decimal text
+
+The decimal checker extracts both regular expressions from the emitted
+parser. The language checker translates their restricted syntax into
+finite automata and exhausts the reachable product with an independent
+decimal state machine. Zero, nonzero ASCII digits, minus, point and all
+other characters are the complete alphabet partition for those expressions.
+The comparison includes leading zeros, signed zero, empty fractions and
+arbitrary lengths. Unsupported syntax fails verification. Negative controls
+change the leading digit, fraction and signed-zero rules.
+
+Normalization.smt2 checks the sign multiplier, decimal split and padding
+using the emitted constants, and the successor equation for extending a
+fraction by a digit. Native bigint conversion of digit strings and string
+slicing retain their standard ECMAScript meanings.
 
 ## Verification boundary
 
@@ -91,6 +137,23 @@ conservation, discounted invoices and exposure, worst-tail mass allocation, and 
 difference between choosing before and after observing an outcome. Each model has
 a negative control. The two-outcome inequalities justify pairwise choices and tail
 allocation. They do not establish the accuracy of a market forecast.
+
+### Funding and provider ordering
+
+Provider.smt2 uses the adjustment expression translated from the executable
+interpreter and the comparison module's factor, threshold, total, budget
+and price comparison expressions. The cheaper funded cost remains no
+larger after adding the same cash charges. An arbitrary adjustment either
+skips both inputs or preserves their order under the common nonnegative
+factor, deduction, floor and optional cap. The step composes over the
+adjustment sequence and preserves affordability of the cheaper result
+whenever the more expensive result fits.
+
+The provider comparison checks transitivity over three arbitrary rows,
+placing estimates before other statuses and using identifier order for
+ties. Identifier variables denote ranks in the native string order.
+The proof assumes successful arithmetic and a single currency. A cheaper
+estimated row does not certify an unresolved offer's eventual price.
 
 ## Commercial plans
 
@@ -254,6 +317,15 @@ the initial zero. Separate charges and refunds into different frames if cash is
 needed between them. Default allowed breach probability is zero. Raise
 `breachBps` explicitly to admit risk.
 
+CommercialOrder.smt2 checks the compiled comparison terms and exact
+ratio kernel for arbitrary signed costs. It proves transitivity of
+dominance and compatibility with all six ranking objectives, including
+missing unit values on non-unit objectives. A per-plan update preserves
+every earlier competitor bound and keeps the first equal score. Removing
+a dominated representative transfers its covered policies to the
+incoming policy. Witnesses include equal ratios at different scales
+and negative expected cash.
+
 The result includes a winner, best feasible policy per plan, nondominated risk
 vectors and scenario journals. Equal scores keep the first policy in declaration
 order. A single deterministic choice of independent cash-only rates uses a
@@ -378,6 +450,12 @@ and every compiled kernel function needs an executable law. Registration
 tracks review scope. A link to a model only implies the property described
 by that model. For example, the window and index lemmas apply to latest
 samples while choosing the last matching event still depends on input order.
+
+`PlacementModelCost` binds the compiled model-cost decision to its symbolic
+guard proof, including absent and non-metered models, missing quote fields,
+currency, quote validity and missing usage. The return structure and decimal
+multiplication are checked against the compiled function; the proof assumes
+the generated CUE parser and decimal arithmetic meet their own contracts.
 
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
@@ -604,7 +682,11 @@ user-managed subscription access identify how the model is paid for without
 assuming a price. For a metered model, supply a dated same-currency quote
 and expected daily token usage. The model line gives a daily estimate or
 the reason it is unavailable. Hosting credits and placement ranking apply
-to the hosting lines alone.
+to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
+recommendation under a cap in the comparison currency. It compares the
+estimated first 30 days, including any planned transfer and overlap charges.
+The response identifies options above the cap and withholds a recommendation
+when eligible serving rates are incomplete. It does not place the workload.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
@@ -626,3 +708,5 @@ The calculator checks half-up costs at every product scale from zero through 72 
 The placement ranking proof no longer assumes the first price is minimal. The emitted comparator establishes a total preorder. Induction from the first price through every adjacent sorted pair shows that the first price bounds every eligible charge and all exact ties form the winning prefix. The proof relies on JavaScript stable sorting and the canonical minor-unit price representation. Controls reject reversed order, a lost equality and a tie predicate that only agrees on already ranked inputs.
 
 The placement inventory induction starts from no results and tracks the unique incumbent, missing serving quotes, and priced serving options as each assessment arrives. The emitted predicates produce a nonempty ranking exactly when the incumbent is estimated and no serving quote is unpriced. Paused options do not block or enter the ranking. Mutation controls remove the incumbent or ignore missing prices. This assumes standard array filtering and sorting and the checked one-incumbent admission guard.
+
+PlacementExtras checks the compiled serving and price filters, inclusive first-month cap, stable minimum, missing-quote veto, metered validity window and daily token product. Model estimates stay separate from hosting costs. The receipt verifier reconstructs both outputs using integer arithmetic. Thirteen mutations exercise quote precedence, cap equality, product and selection guards.
