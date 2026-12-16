@@ -212,35 +212,6 @@ Monitor the last evaluation timestamp independently to detect a stopped
 collector. Measure noise against historical service traffic before routing
 pages. No production false-positive rate has been established.
 
-### Replay incident transitions
-
-Construct `createReleaseObserver(application, infrastructure, control, enqueueOnce)`
-from three watches sharing tenant, target, release pair, subject and working
-directory. Supply error fraction, infrastructure success fraction and
-reconciliation duration in that order. Bind the read methods as follows.
-
-| MCP source | Injected read |
-|---|---|
-| `monitoring-health` | `application.health` |
-| `monitoring-incidents` | `observer.incidents` |
-| `monitoring-releases` | `observer.releases` |
-
-Do not expose `dispatch` as an MCP read. Call it after all three collectors
-have evaluated the same closed bucket. Store its returned sequence only
-after the queue acknowledges delivery. The queue must deduplicate the event
-key durably before requesting analysis. Retry from the last acknowledged
-sequence on failure. One worker reads at most three pages per signal per
-invocation. The in-memory watches have a 60-evaluation recovery horizon.
-For restart recovery, inject authorized readers over the same retained
-history. Reconcile older outages against the incident journal before
-resuming. An empty history supplies no proof of health.
-
-Signals are correlations. Concurrent breaches and gaps call for human
-escalation. Five consecutive joint clean evaluations after the rolling
-thresholds have cleared request recovery verification. A regression check
-is a proposal only. Require a responder to verify recovery on the running
-release and authorize the CI destination before publication.
-
 ### Run an independent availability check
 
 The environment's on-call team owns the target, threshold, maintenance
@@ -286,3 +257,32 @@ transitions. The MCP read methods still project only the retained window.
 
 Stop ticks, abort pending reads, drain committed effects and apply the
 environment's retention policy to its journal before removing the binding.
+
+### Replay incident transitions
+
+Construct `createReleaseObserver(application, infrastructure, control, enqueueOnce)`
+from three watches sharing tenant, target, release pair, subject and working
+directory. Supply error fraction, infrastructure success fraction and
+reconciliation duration in that order. Bind the read methods as follows.
+
+| MCP source | Injected read |
+|---|---|
+| `monitoring-health` | `application.health` |
+| `monitoring-incidents` | `observer.incidents` |
+| `monitoring-releases` | `observer.releases` |
+
+Do not expose `dispatch` as an MCP read. Call it after all three collectors
+have evaluated the same closed bucket. Store its returned sequence only
+after the queue acknowledges delivery. The queue must deduplicate the event
+key durably before requesting analysis. Retry from the last acknowledged
+sequence on failure. One worker reads at most three pages per signal per
+invocation. The in-memory watches have a 60-evaluation recovery horizon.
+For restart recovery, inject authorized readers over the same retained
+history. Reconcile older outages against the incident journal before
+resuming. An empty history supplies no proof of health.
+
+Signals are correlations. Concurrent breaches and gaps call for human
+escalation. Five consecutive joint clean evaluations after the rolling
+thresholds have cleared request recovery verification. A regression check
+is a proposal only. Require a responder to verify recovery on the running
+release and authorize the CI destination before publication.
