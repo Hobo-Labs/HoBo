@@ -252,6 +252,14 @@ expiry, lifetime execution limit and conjunctive comparisons. A repeating window
 opens for `activeSeconds` every `cycleSeconds` from its start. Use a one-second
 window at each renewal timestamp for fixed-period subscriptions.
 
+Decision.smt2 checks the emitted group guards against a three-outcome
+transition (continue, finish, reject). It proves how each eligible rule
+extends the filtered choices, how optional omission shifts their indices
+and how repeat digits cover every permitted count. In all mode a rule
+stops on lost eligibility. A selected rule must complete its count.
+A failed posting rejects either path. Seven mutations exercise these
+distinctions and the arbitrary prefix and loop boundaries.
+
 A rule fires once by default. With `repeat`, automatic rules run up to that bound
 while eligible and selectable rules choose a quantity up to it. Eligibility is
 rechecked before every execution. Represent a refill as a balance condition,
