@@ -112,21 +112,18 @@ describe("doctor agent-tooling (AX)", () => {
 				.parse(
 					JSON.parse(readFileSync(path.join(root, ".cursor/mcp.json"), "utf8")),
 				);
-			const launched = spawnSync(
-				config.mcpServers.hobo.command,
-				config.mcpServers.hobo.args,
-				{
-					cwd: nested,
-					encoding: "utf8",
-					env: {
-						...cleanEnv,
-						PATH: `${bin}:${cleanEnv.PATH ?? ""}`,
-						GIT_DIR: path.join(directory, "unrelated.git"),
-						GIT_WORK_TREE: path.join(directory, "unrelated"),
-						GIT_INDEX_FILE: path.join(directory, "unrelated-index"),
-					},
+			const launcherArgs = ["--norc", ...config.mcpServers.hobo.args];
+			const launched = spawnSync(config.mcpServers.hobo.command, launcherArgs, {
+				cwd: nested,
+				encoding: "utf8",
+				env: {
+					...cleanEnv,
+					PATH: `${bin}:${cleanEnv.PATH ?? ""}`,
+					GIT_DIR: path.join(directory, "unrelated.git"),
+					GIT_WORK_TREE: path.join(directory, "unrelated"),
+					GIT_INDEX_FILE: path.join(directory, "unrelated-index"),
 				},
-			);
+			});
 			expect(launched.status, launched.stderr).toBe(0);
 			expect(launched.stdout.trim().split("\n")).toEqual([
 				directory,
@@ -141,19 +138,15 @@ describe("doctor agent-tooling (AX)", () => {
 				env: cleanEnv,
 			});
 			expect(innerInit.status, innerInit.stderr).toBe(0);
-			const refused = spawnSync(
-				config.mcpServers.hobo.command,
-				config.mcpServers.hobo.args,
-				{
-					cwd: inner,
-					encoding: "utf8",
-					env: {
-						...cleanEnv,
-						PATH: `${bin}:${cleanEnv.PATH ?? ""}`,
-						GIT_CEILING_DIRECTORIES: directory,
-					},
+			const refused = spawnSync(config.mcpServers.hobo.command, launcherArgs, {
+				cwd: inner,
+				encoding: "utf8",
+				env: {
+					...cleanEnv,
+					PATH: `${bin}:${cleanEnv.PATH ?? ""}`,
+					GIT_CEILING_DIRECTORIES: directory,
 				},
-			);
+			});
 			expect(refused.status).not.toBe(0);
 			expect(refused.stdout).toBe("");
 			expect(refused.stderr).toContain("nested Git checkout");
@@ -161,7 +154,7 @@ describe("doctor agent-tooling (AX)", () => {
 			writeFileSync(gitConfig, `[safe]\n\tdirectory = ${inner}\n`);
 			const unsafeParent = spawnSync(
 				config.mcpServers.hobo.command,
-				config.mcpServers.hobo.args,
+				launcherArgs,
 				{
 					cwd: inner,
 					encoding: "utf8",
@@ -189,7 +182,7 @@ describe("doctor agent-tooling (AX)", () => {
 				expect(initializedCheckout.status, initializedCheckout.stderr).toBe(0);
 				const allowed = spawnSync(
 					config.mcpServers.hobo.command,
-					config.mcpServers.hobo.args,
+					launcherArgs,
 					{
 						cwd: checkout,
 						encoding: "utf8",
