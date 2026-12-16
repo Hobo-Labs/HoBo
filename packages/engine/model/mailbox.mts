@@ -1097,3 +1097,34 @@ for (const [from, to] of [
 console.log(
 	"Delayed grants account separately for interrupted clock reads, expired checks, failed action copies and actual provider calls",
 );
+
+const expiryStart = delayFaultProof.indexOf("(declare-const clocks Int)");
+const expiryEnd = delayFaultProof.indexOf(
+	"(push)",
+	delayFaultProof.indexOf(
+		"(stopped abandoned clocks copies lapses)",
+		expiryStart,
+	),
+);
+ok(expiryStart > 0 && expiryEnd > expiryStart);
+const expiryProof =
+	delayFaultProof.slice(0, expiryEnd) + read("DelayExpiry.smt2");
+strictEqual(check(expiryProof), "unsat\nunsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(preserved prior waiting savedFirst savedUntil savedEvidence)", "true"],
+	["(ite schedule evidence savedEvidence)", "savedEvidence"],
+	["(and queued flush)", "flush"],
+	["(and send delivered)", "send"],
+	["tracked 0 savedToken false", "tracked 0 savedToken true"],
+	["tracked 0 savedToken false", "(rev next) 0 (token next) false"],
+	["(and closed replied)", "replied"],
+	["(ite lapsed savedEvidence savedToken)", "savedToken"],
+	["(or lapsed (and queued (not send)))", "lapsed"],
+	["(+ attempts (count send))", "(+ attempts (count closed))"],
+] as const) {
+	ok(expiryProof.includes(from), from);
+	strictEqual(check(expiryProof.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"Delayed expiry settlement consumes one attempt and cannot overwrite a competing close or newer reservation",
+);
