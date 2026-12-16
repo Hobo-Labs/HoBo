@@ -206,6 +206,10 @@ export function improvementProposal(
 }
 
 const Issue = z.object({
+	performed_via_github_app: z
+		.object({ id: z.int().positive() })
+		.nullable()
+		.optional(),
 	number: z.number().int().positive(),
 	title: z.string(),
 	body: z.string().nullable(),
@@ -219,15 +223,17 @@ async function history(host: ImprovementHost, p: Improvement) {
 	const token = await host.readToken(p.installation);
 	let found: Issue | undefined;
 	for (let page = 1; page <= 20; page++) {
-		const rows = Issue.array().parse(
-			await request(
-				host,
-				p,
-				`issues?state=all&per_page=100&page=${page}`,
-				token,
-				"GET",
-			),
-		);
+		const rows = Issue.array()
+			.max(100)
+			.parse(
+				await request(
+					host,
+					p,
+					`issues?state=all&per_page=100&page=${page}`,
+					token,
+					"GET",
+				),
+			);
 		for (const item of rows) {
 			if (item.pull_request) continue;
 			if (
@@ -248,6 +254,8 @@ function owned(p: Improvement, item: Issue) {
 	return (
 		item.user?.id === p.botId &&
 		item.user.type === "Bot" &&
+		(!item.performed_via_github_app ||
+			item.performed_via_github_app.id === p.appId) &&
 		item.title === p.title
 	);
 }
