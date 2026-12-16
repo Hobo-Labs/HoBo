@@ -499,6 +499,8 @@ drivers establish the properties of the expressions in those modules.
 | Expiry, rolling samples and tail weights | Ordered events, a valid window and a sorted probability distribution |
 | Cost per outcome | Positive weighted outcomes and a common exact scale |
 
+DecimalText.smt2 checks sign, scale and each digit position across formatting and parsing. It shares the compiled normalization parameters and assumes native bigint conversion yields canonical base ten digits and accepts leading zero padding. Seven mutations exercise sign, point, padding and index errors.
+
 The parser, compiler, expression translator, solver, runtime bigint operations,
 native decimal parsing, general control flow and external provider data remain trusted.
 The engine adapter and native decimal serialization are
