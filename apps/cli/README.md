@@ -164,6 +164,65 @@ A host using Codex can compose `codexAgentHost` with `inferenceGrant`.
 Without a host, use `--no-agent` for deterministic CI. Repository configuration
 alone cannot enable managed inference.
 
+### Migrating CI engineering schedules
+
+Existing `agent` blocks, including `mode: "apply"`, keep their queue behavior
+when the host omits `engineering`. They grant no new review, stewardship,
+analytics or issue permissions. To opt one installation in, bind the existing
+`ci serve` host to its repository and `--installation-id`. Return a
+`CiEngineeringSchedules` object on the trusted host ports, or pass it to
+`codexAgentHost`. Keep the project configuration and independent owner
+approval for the engine chain. An embedded host can start with this preview.
+
+```ts
+const engineering: CiEngineeringSchedules = {
+  mode: "dry-run",
+  queueEnabled: () => false,
+  authorize: (role, target) => grants.permits(role, target),
+  schedules: {
+    review: { intervalMs: 60_000, enabled: () => flags.review, run: review },
+    stewardship: { intervalMs: 120_000, enabled: () => flags.stewardship, run: stewardship },
+    analytics: { intervalMs: 900_000, enabled: () => flags.analytics, run: analytics },
+    issues: { intervalMs: 3_600_000, enabled: () => flags.issues, run: issues },
+  },
+};
+const ciAgentHost: CiAgentHost = async (target) => ({
+  ...await approvedQueuePorts(target),
+  engineering,
+});
+```
+
+The host supplies the grant lookup, flags and role callbacks. With no mode
+specified, the service defaults to dry-run. It reads pull evidence and emits
+`agent.preview` progress records with the role, PR number and head SHA.
+No queue pass or role callback runs. The preview uses a separate journal
+so an observed revision remains eligible after promotion.
+
+For live operation, set `mode: "execute"` and enable only approved roles.
+Use `queueEnabled: () => flags.queue` with an independent queue grant.
+The relay's existing tick sets the polling resolution. Each role's interval
+is between 10 seconds and 24 hours. An optional `events` port supplies the
+GitHub App bot's numeric `ownActorId` and `subscribe(receive, signal)`.
+Forward the original GitHub event name, raw body and `X-Hub-Signature-256`
+to `receive`. Detach the listener when the signal aborts. Signed events for
+this installation and repository trigger reconciliation on the next tick.
+Self-events and duplicate deliveries are ignored. Periodic polling continues
+without an event source.
+
+Each callback receives evidence and an abort signal. Bind a separate,
+least-privileged publisher to each role. Recheck the current head and grant
+before publication and respect cancellation. Keep protected workflow changes
+as proposals for human review. The scheduler hands out no credentials, shell
+or repository mutation port. A failed callback emits `agent.schedule_failed`
+with the role and waits one interval before retrying.
+
+For an emergency pause, revoke the relevant grant or set its flag to false.
+Stop the service to abort active callbacks. Restart with `--no-agent` to
+keep deterministic CI running alone. To downgrade, stop the service, remove
+`engineering` from the host, and restore the previous approved queue settings.
+Keep the evidence journals under `HOBO_HOME/ci/serve/agent` for a later
+upgrade. Legacy queue startup ignores them.
+
 ## HoBo's relay (`.hobo/hobo.json`)
 
 `.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI

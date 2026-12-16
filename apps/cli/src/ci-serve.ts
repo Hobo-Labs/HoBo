@@ -45,6 +45,10 @@ import type { CommandResult } from "@hobo/commands";
 import { resolveSettings } from "@hobo/ui-connect";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { z } from "zod";
+import type {
+	CiEngineeringSchedules,
+	prepareCiEngineering,
+} from "./ci-engineering.js";
 import { githubKeyEnvironment } from "./ci-github-keys.js";
 import { ciRepositoryFromRemote } from "./ci-repository.js";
 import { loadOptionalHoboRelays } from "./hobo-config.js";
@@ -83,8 +87,12 @@ interface ServeLogEntry {
 
 type CiHostPolicy = Required<Pick<AgentEnginePorts, "trustedConfig">> &
 	Pick<AgentEnginePorts, "queueProfile">;
-type CiCodexHost = import("./codex-runner.js").CodexHost & CiHostPolicy;
+type EngineeringHost = { readonly engineering?: CiEngineeringSchedules };
+type CiCodexHost = import("./codex-runner.js").CodexHost &
+	CiHostPolicy &
+	EngineeringHost;
 type CiAgentPorts = CiHostPolicy &
+	EngineeringHost &
 	Required<Pick<AgentEnginePorts, "authorizeEngine" | "harnessRunner">>;
 
 function agentPolicy({
@@ -823,8 +831,37 @@ export async function startCiServe(input: {
 	// and is wiped when the relay stops.
 	const vault = createTrustedVault();
 	let startupRelay: RunningRelay | undefined;
+	let engineering: Awaited<ReturnType<typeof prepareCiEngineering>> | undefined;
 	let pollStop: (() => void) | undefined;
 	let worker: ChildProcess | undefined;
+	let stopping: Promise<void> | undefined;
+	async function cleanup() {
+		const cleanupErrors: unknown[] = [];
+		try {
+			engineering?.evidence.close();
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		try {
+			pollStop?.();
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		try {
+			worker?.kill("SIGTERM");
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		try {
+			await startupRelay?.stop();
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		vault.clear();
+
+		if (cleanupErrors.length)
+			throw new AggregateError(cleanupErrors, "CI relay cleanup failed");
+	}
 	try {
 		// Explicitly mounted App files win as a unit; then the store's connection;
 		// then a key imported under HOBO_HOME.
@@ -952,10 +989,26 @@ export async function startCiServe(input: {
 					!ports.harnessRunner
 				)
 					throw new Error("Incomplete CI agent host authorization.");
+				if (ports.engineering !== undefined) {
+					const { prepareCiEngineering } = await import("./ci-engineering.js");
+					engineering = await prepareCiEngineering({
+						repository: plan.repository,
+						installationId: plan.installationId,
+						directory: join(stateDir, "agent"),
+						github: createGithubAppTransport({
+							appId: credentials.appId,
+							privateKey: credentials.privateKey,
+						}),
+						webhookSecret: credentials.webhookSecret,
+						host: ports.engineering,
+						report: (message) => input.emitProgress?.(`${message}\n`),
+					});
+				}
 				startRelay = (env, { secrets }) =>
 					start(env, {
 						secrets,
 						...agentPolicy(ports),
+						...(engineering && { evidence: engineering.evidence }),
 						authorizeEngine: ports.authorizeEngine,
 						harnessRunner: async (adapter) => ({
 							run: async (turn) => {
@@ -1044,6 +1097,7 @@ export async function startCiServe(input: {
 			});
 		}
 		await running.service.checkReadiness();
+		await engineering?.activate();
 		serveLog(input.emitProgress, {
 			ts: new Date().toISOString(),
 			level: "info",
@@ -1053,39 +1107,17 @@ export async function startCiServe(input: {
 		return {
 			origin: plan.publicOrigin,
 			plan,
-			async stop() {
-				pollStop?.();
-				if (worker) worker.kill("SIGTERM");
-				try {
-					await running.stop();
-				} finally {
-					vault.clear();
-				}
-			},
+			stop: () => (stopping ??= cleanup()),
 		};
 	} catch (error) {
-		const cleanupErrors: unknown[] = [];
 		try {
-			pollStop?.();
+			await cleanup();
 		} catch (cleanupError) {
-			cleanupErrors.push(cleanupError);
-		}
-		try {
-			worker?.kill("SIGTERM");
-		} catch (cleanupError) {
-			cleanupErrors.push(cleanupError);
-		}
-		try {
-			await startupRelay?.stop();
-		} catch (cleanupError) {
-			cleanupErrors.push(cleanupError);
-		}
-		vault.clear();
-		if (cleanupErrors.length > 0)
 			throw new AggregateError(
-				[error, ...cleanupErrors],
+				[error, cleanupError],
 				"CI relay startup and cleanup failed",
 			);
+		}
 		throw error;
 	}
 }
@@ -1152,6 +1184,7 @@ export async function runCiServe(input: {
 export function codexAgentHost(host: CiCodexHost): CiAgentHost {
 	return async () => ({
 		...agentPolicy(host),
+		...(host.engineering !== undefined && { engineering: host.engineering }),
 		authorizeEngine: (engine) =>
 			engine.kind === "harness" && engine.model === "codex",
 		harnessRunner: async (adapter) => {
