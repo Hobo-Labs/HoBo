@@ -13,7 +13,11 @@ export function createEvidenceJournal(path: string) {
             received INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS evidence_pending ON evidence_delivery(target,done,received);
-        CREATE TABLE IF NOT EXISTS evidence_cursor(
+        CREATE TABLE IF NOT EXISTS evidence_active(
+ target TEXT NOT NULL, number INTEGER NOT NULL, checked INTEGER NOT NULL,
+ PRIMARY KEY(target,number)
+ );
+ CREATE TABLE IF NOT EXISTS evidence_cursor(
             target TEXT PRIMARY KEY, page INTEGER NOT NULL, due INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS evidence_review(
@@ -47,6 +51,25 @@ export function createEvidenceJournal(path: string) {
 			statement("UPDATE evidence_delivery SET done=1 WHERE digest=?").run(
 				digest,
 			);
+		},
+		revisit(target: string) {
+			return statement(
+				"SELECT number FROM evidence_active WHERE target=? ORDER BY checked,rowid LIMIT 2",
+			)
+				.all(target)
+				.map(
+					(row) => z.object({ number: z.int().positive() }).parse(row).number,
+				);
+		},
+		tracked(target: string, number: number, terminal: boolean, time: number) {
+			if (terminal)
+				statement(
+					"DELETE FROM evidence_active WHERE target=? AND number=?",
+				).run(target, number);
+			else
+				statement(
+					"INSERT OR REPLACE INTO evidence_active(target,number,checked) VALUES(?,?,?)",
+				).run(target, number, time);
 		},
 		cursor(target: string) {
 			const row = statement(
