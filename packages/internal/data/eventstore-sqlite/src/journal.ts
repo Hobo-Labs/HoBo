@@ -614,6 +614,32 @@ export class SqliteJournal implements SqliteSnapshotStore {
 		});
 	}
 
+	async releaseSubscription(options: {
+		subscriptionId: string;
+		partitionId: string;
+		holderId: string;
+		fenceToken: bigint;
+	}): Promise<void> {
+		const subscriptionId = parseSubscriptionId(options.subscriptionId);
+		const partitionId = parsePartitionId(options.partitionId);
+		const holderId = requireNonEmpty(options.holderId, "holderId");
+		const fenceToken = parseFenceToken(options.fenceToken);
+		const result = this.db
+			.prepare(
+				`UPDATE subscription_leases
+             SET holder_id = '', expires_at = MIN(expires_at, ?)
+           WHERE subscription_id = ? AND partition_id = ?
+             AND (holder_id = ? OR holder_id = '') AND fence_token = ?`,
+			)
+			.run(this.clock.now(), subscriptionId, partitionId, holderId, fenceToken);
+		if (result.changes !== 1)
+			throw new StaleFenceError(
+				`${subscriptionId}/${partitionId}`,
+				fenceToken,
+				0n,
+			);
+	}
+
 	async claimSubscription(
 		options: ClaimSubscriptionOptions,
 	): Promise<SubscriptionLease> {
@@ -640,7 +666,7 @@ export class SqliteJournal implements SqliteSnapshotStore {
 				const expires = asText(existing.expires_at, "expires_at");
 				const heldBy = asText(existing.holder_id, "holder_id");
 				const currentFence = asBigInt(existing.fence_token, "fence_token");
-				if (Date.parse(expires) > nowMs && heldBy !== holderId) {
+				if (heldBy && Date.parse(expires) > nowMs && heldBy !== holderId) {
 					throw new StaleFenceError(
 						`${subscriptionId}/${partitionId}`,
 						0n,
@@ -741,7 +767,10 @@ export class SqliteJournal implements SqliteSnapshotStore {
 				);
 			}
 			const storedFence = asBigInt(lease.fence_token, "fence_token");
-			if (storedFence !== fenceToken) {
+			if (
+				storedFence !== fenceToken ||
+				asText(lease.holder_id, "holder_id") === ""
+			) {
 				throw new StaleFenceError(
 					`${subscriptionId}/${partitionId}`,
 					fenceToken,
