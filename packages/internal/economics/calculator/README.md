@@ -480,6 +480,14 @@ string and bigint conversion.
 
 ### Tracking coverage
 
+For each emitted record specialization, record.mts composes the required
+key guard, unknown-key rejection and ordered field checks. Symbolic
+presence and validity bits range independently over every field. The
+solver compares acceptance with the schema conjunction and checks every
+single-field omission and child failure for reachability. The checker
+rejects cycles in the current schema graph so that child equivalence
+can be applied from scalar leaves up to the exported request records.
+
 `model/coverage.mts` indexes the generated choice fields by a related proof
 obligation. New alternatives need an entry, every SMT file must be registered,
 and every compiled kernel function needs an executable law. Registration
@@ -496,6 +504,11 @@ the generated CUE parser and decimal arithmetic meet their own contracts.
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
   to the final quotient using truncation and signed remainder assumptions.
+- SettlementMap.smt2 tracks the sum of lines for any settlement asset.
+  A cash line changes only the invoice. A credit line changes only its
+  own key. The sign check is applied to the aggregate, allowing an offset
+  that cancels a prior charge. A zero deficit after adding a reserve is
+  equivalent to retaining at least that reserve after usage is deducted.
 - Redemption models an arbitrary positive lifetime cap and a single exclusive
   group that resets when time advances. Its nonnegative net invariant assumes
   rebates are explicitly capped at the payable amount. The general journal

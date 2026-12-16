@@ -201,9 +201,14 @@ describe("relay setup mode MCP", () => {
 			action: "verify-prebuilt-binding",
 		});
 	});
-	it.each([1, 2])(
-		"reconnects at most once after %i invalidated sessions",
-		async (losses) => {
+	it.each([
+		["notifications/initialized", 1],
+		["notifications/initialized", 2],
+		["tools/list", 1],
+		["tools/list", 2],
+	] as const)(
+		"reconnects at most once after session loss at %s (%i failures)",
+		async (method, losses) => {
 			const { setup, writes } = harness({ write: undefined });
 			let reads = 0;
 			const report = await diagnoseRelaySetup({
@@ -212,7 +217,7 @@ describe("relay setup mode MCP", () => {
 					const req = new Request(url, init);
 					if (
 						req.method === "POST" &&
-						(await req.clone().text()).includes("tools/list") &&
+						(await req.clone().text()).includes(method) &&
 						++reads <= losses
 					)
 						return new Response(null, { status: 404 });
