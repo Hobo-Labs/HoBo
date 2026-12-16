@@ -237,10 +237,24 @@ const source = read(
 	),
 	view = read("../dist/domain/backend-routing/model.js");
 const checked = verify(source, view);
+const root = parse(source).statements.find(
+	(s) => ts.isClassDeclaration(s) && s.name?.text === "FleetAssignment",
+);
+ok(root && ts.isClassDeclaration(root));
+const insertion = root.members.pos;
+const override =
+	source.slice(0, insertion) +
+	"static get commands(){return []}" +
+	source.slice(insertion);
+throws(() => verify(override, view));
 for (const [from, to] of [
 	['Domain.Event("FleetSwitchCompleted"', 'Domain.Event("FleetSwitchSealed"'],
 	["requiredUtilization: UnitFraction", "requiredUtilization: EpochMs"],
 	["active: state.active", "active: state.target"],
+	["export class FleetAssignment extends", "class FleetAssignment extends"],
+	["const FleetAssignmentState =", "let FleetAssignmentState ="],
+	["description: ", "description: compute() + "],
+	["description: ", "commands: [], description: "],
 	["nowMs: EpochMs", "nowMs: FleetId"],
 	["target: FleetMemberName", "target: EpochNumber"],
 	["events: [FleetSwitchAborted]", "events: [FleetSwitchCompleted]"],

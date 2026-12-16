@@ -16,9 +16,30 @@ export function contract(file: ts.SourceFile, name: string, kind: string) {
 			ts.isClassDeclaration(s) && s.name?.text === name,
 	);
 	strictEqual(declarations.length, 1);
-	const base = declarations[0]?.heritageClauses?.[0]?.types[0]?.expression;
+	const declaration = declarations[0];
+	ok(declaration && declaration.members.length === 0, name);
+	strictEqual(declaration.modifiers?.length, 1, name);
+	strictEqual(
+		declaration.modifiers?.[0]?.kind,
+		ts.SyntaxKind.ExportKeyword,
+		name,
+	);
+	const base = declaration.heritageClauses?.[0]?.types[0]?.expression;
 	ok(base && ts.isCallExpression(base));
 	strictEqual(base.expression.getText(), kind);
+	ok(
+		!base.questionDotToken &&
+			(base.arguments.length === 2 || base.arguments.length === 3),
+		name,
+	);
+	if (base.arguments.length === 3) {
+		const metadata = properties(base.arguments[2]);
+		const description = metadata.get("description");
+		ok(
+			metadata.size === 1 && description && ts.isStringLiteral(description),
+			name,
+		);
+	}
 	strictEqual(base.arguments[0]?.getText(), JSON.stringify(name));
 	return properties(base.arguments[1]);
 }
@@ -38,7 +59,12 @@ export function schemaValue(file: ts.SourceFile, key: string) {
 			s.declarationList.declarations[0]?.name.getText() === key,
 	);
 	strictEqual(values.length, 1, key);
-	const expr = values[0]?.declarationList.declarations[0]?.initializer;
+	const list = values[0]?.declarationList;
+	ok(
+		list && list.flags & ts.NodeFlags.Const && list.declarations.length === 1,
+		key,
+	);
+	const expr = list.declarations[0]?.initializer;
 	ok(expr && ts.isCallExpression(expr), key);
 	return expr;
 }
