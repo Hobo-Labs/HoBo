@@ -1,15 +1,142 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	AutoPromotion,
 	FanoutStrategy,
 	FreightOrigin,
 	FreightOriginSlotRecordSchema,
+	PromotionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import { camp, fid, HOUR, MINUTE, T0 } from "./fakes.js";
 import { harness, node, pipeline } from "./harness.js";
 
 describe("origin slots", () => {
+	it("persists a successful pin across restart for one origin until its candidate succeeds", async () => {
+		const h = harness();
+		for (const name of ["packages", "images"]) await h.source(name);
+		const target = { pipeline: "shop", node: "dev" };
+		expect(
+			(
+				await h.controller.apply(
+					pipeline("shop", [
+						node("dev", {
+							campIds: ["dev-1"],
+							originSlots: ["packages", "images"].map((name) => ({
+								name,
+								fromSources: [name],
+								autoPromotion: AutoPromotion.NEWEST,
+							})),
+						}),
+					]),
+					h.ctx,
+				)
+			).ok,
+		).toBe(true);
+		h.ledger.add("old", T0 - HOUR, { sourceName: "packages" });
+		h.ledger.add("new", T0 - MINUTE, { sourceName: "packages" });
+		h.ledger.add("web", T0 - MINUTE, { sourceName: "images" });
+		const request = async (id: string, freightId: string) => {
+			const record = create(PromotionRecordSchema, {
+				...target,
+				promotionId: id,
+				freightId,
+				targetCampIds: ["dev-1"],
+			});
+			const selection = await h.controller.manualSelection?.({
+				...target,
+				freightId,
+			});
+			await h.store.seed(
+				CD_STREAMS.promotion(id),
+				CD_EVENTS.EnvPromoteRequested,
+				toJson(PromotionRecordSchema, record),
+				undefined,
+				{ promotionRequestMode: "manual", ...selection },
+			);
+			return record;
+		};
+		await request("pin", "old");
+		await h.controller.tick(h.ctx);
+		expect(h.promotions.requests.map((r) => r.freightId)).toEqual(["web"]);
+		const complete = async (id: string, freightId: string) =>
+			h.store.seed(
+				CD_STREAMS.promotion(id),
+				CD_EVENTS.EnvPromoted,
+				toJson(
+					PromotionRecordSchema,
+					create(PromotionRecordSchema, {
+						...target,
+						promotionId: id,
+						freightId,
+						targetCampIds: ["dev-1"],
+					}),
+				),
+			);
+		await complete("pin", "old");
+		const replay = h.build();
+		await replay.tick(h.ctx);
+		expect(await replay.autoPromotionHolds()).toMatchObject([
+			{ ...target, slot: "packages", freightId: "old" },
+		]);
+		const refusal = await request("denied", "new");
+		await h.store.seed(
+			CD_STREAMS.promotion("denied"),
+			CD_EVENTS.EnvPromoteRejected,
+			toJson(PromotionRecordSchema, refusal),
+		);
+		expect(await replay.autoPromotionHolds()).toHaveLength(1);
+		await request("resume", "new");
+		await complete("resume", "new");
+		expect(await replay.autoPromotionHolds()).toEqual([]);
+		expect(await h.build().autoPromotionHolds()).toEqual([]);
+	});
+
+	it("restricts downstream package slots to qualified versions and matches the upstream selection on manual promotion", async () => {
+		const h = harness();
+		await h.source("packages");
+		expect(
+			(
+				await h.controller.apply(
+					pipeline("shop", [
+						node("dev", { campIds: ["dev-1"], fromSources: ["packages"] }),
+						node("prod", {
+							campIds: ["prod-1"],
+							fromNodes: ["dev"],
+							originSlots: [
+								{
+									name: "app",
+									fromSources: ["packages"],
+									autoPromotion: AutoPromotion.MATCH_UPSTREAM,
+								},
+							],
+						}),
+					]),
+					h.ctx,
+				)
+			).ok,
+		).toBe(true);
+		for (const id of ["a", "b", "c"]) {
+			h.ledger.add(id, h.c.now(), { sourceName: "packages" });
+			if (id !== "c") {
+				h.ledger.qualify(id, "dev-1", "shop", "dev", h.c.now());
+				await h.promoted(id, ["dev-1"], "shop", "dev");
+			}
+			h.c.advance(MINUTE);
+		}
+		await h.promoted("a", ["dev-1"], "shop", "dev");
+		const target = { pipeline: "shop", node: "prod" };
+		expect(
+			(await h.controller.available(target)).map((a) => a.freightId),
+		).toEqual(["b", "a"]);
+		await h.controller.tick(h.ctx);
+		const promoted = await h.controller.promoteByOrigin(
+			{ ...target, origin: "packages", idempotencyKey: "origin" },
+			h.ctx,
+		);
+		expect(promoted).toMatchObject({ ok: true, value: { freightId: "a" } });
+		expect(h.promotions.requests.map((r) => r.freightId)).toEqual(["a", "a"]);
+	});
 	it("rejects a slot name that is not a slug", async () => {
 		const h = harness();
 		await h.source("images");
