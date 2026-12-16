@@ -459,7 +459,8 @@ export async function releaseView(
 	) {
 		facts.health = "unknown";
 	}
-	const review = plan?.review ?? releasePlans.at(-1)?.review;
+	const latest = plan ?? releasePlans.at(-1);
+	const review = latest?.review;
 	if (review === "proposed") {
 		facts.pendingApprovals = 1;
 		facts.nextActions = facts.nextActions.filter(
@@ -467,8 +468,13 @@ export async function releaseView(
 		);
 	} else if (review === "approved" || review === "rejected") {
 		facts.pendingApprovals = 0;
+		const expected = latest?.desired.every(
+			(step) => step.operation === "restore",
+		)
+			? "recover"
+			: "execute";
 		facts.nextActions = facts.nextActions.filter(
-			(action) => review === "approved" && action === "execute",
+			(action) => review === "approved" && !withdrawn && action === expected,
 		);
 		facts.reasons = facts.reasons.filter(
 			(reason) => reason !== "APPROVAL_REQUIRED",
