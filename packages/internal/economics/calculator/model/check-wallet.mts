@@ -1112,6 +1112,33 @@ for (const [from, to] of [
 console.log(
 	"Sorted estimates precede unresolved offers and affordable rows form a prefix with deterministic ties",
 );
+const budgets =
+	providerOrder.slice(0, providerOrder.indexOf("(check-sat)")) +
+	read("BudgetPrefix.smt2").replace("@budget", invoiceTerm("budget"));
+strictEqual(
+	mapProof(budgets).slice(expected.length),
+	"unsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["(ceiling raised)", "(ceiling ceiling)"],
+	["(or uncapped (<= rhs raised))", "(or uncapped (< rhs raised))"],
+	["(> rhs ceiling)", "(>= rhs ceiling)"],
+	["(increase expanded currentRaised)", "(increase expanded currentFit)"],
+	["(increase gained added)", "(increase gained currentRaised)"],
+	["(ite (= position rows) currentFit wasEligible)", "currentFit"],
+	["(< order 0)", "true"],
+	["(and estimated (or uncapped", "(and true (or uncapped"],
+] as const) {
+	ok(budgets.includes(from), from);
+	strictEqual(
+		mapProof(budgets.replace(from, to)).slice(expected.length).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Higher and removed provider caps expand the affordable prefix by exactly the newly eligible rows",
+);
 function tariffRow(mode: "volume" | "graduated", end?: string) {
 	return invoiceBand(mode, "q", "from", end, "flat", "price", "per");
 }
