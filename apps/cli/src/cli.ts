@@ -575,7 +575,14 @@ export function createComposedHoboCli(
 				...(options.ownerChannel !== undefined
 					? { relay: "owner-channel" as const }
 					: options.relaySessions !== undefined
-						? { relay: { sessions: options.relaySessions, openBrowser } }
+						? {
+								relay: {
+									sessions: options.relaySessions,
+									...(process.stderr.isTTY ? { openBrowser } : undefined),
+								},
+								privateProgress: (message: string) =>
+									process.stderr.write(`${message}\n`),
+							}
 						: undefined),
 			}),
 			// Durable Connections: authorize once, mint short-lived tokens thereafter.

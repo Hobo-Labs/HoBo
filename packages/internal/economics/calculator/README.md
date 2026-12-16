@@ -113,6 +113,18 @@ Provide gauge levels for peaks and equally weighted observations for percentiles
 Empty count, sum, unique and peak are zero. Empty market prices and percentiles
 reject. A rolling statistic is evaluated each frame, so charge it only when due.
 
+### Unit and settlement checks
+
+Units.smt2 uses the factors extracted from the compiled conversion table
+and independent base units for bytes, seconds and tokens. Every registered
+pair must preserve the quantity in base units for arbitrary input. Each
+factor has a failing control. The emitted settlement expressions conserve
+the available and billed amounts and clamp the current amount due. The
+allocation checks bind the search guard, branch direction, common scale
+and consumed prefix to the reservation and bigint laws. Number projection
+assumes correctly rounded, monotone decimal serialization of finite
+nonnegative binary64 values.
+
 ### Compose the bill
 
 Each plan is a complete configuration, potentially spanning services and accounts.
@@ -208,6 +220,20 @@ the full search. The compiled refinements vary that unlock threshold.
 `Cycle.smt2` uses Euclidean division to check arbitrary recurring windows.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
 The executable solver compares the weighted totals before division.
+
+### Policy and distribution checks
+
+PolicyPrefix.smt2 and the compiled distribution checker cover fresh prefix
+allocation, repeat indexes, the additive choice step, measurement ranks,
+cost ordering, breach and percentile boundaries, and the five independent
+scalar dominance comparisons. The existing information and distribution
+laws supply action replay and tail mass conservation. These proofs assume
+the common decision clock and positive normalized probabilities accepted
+by the commercial validator.
+
+For each nonempty measurement series the percentile rank must be
+positive, lie within the array and satisfy both nearest-rank bounds.
+The rank proof checks these limits for every accepted basis-point value.
 
 ### State and search obligations
 
@@ -321,6 +347,22 @@ samples while choosing the last matching event still depends on input order.
 The executable checks use a finite alphabet and horizon. They leave arbitrary
 histories, expression composition and the translation from external contracts
 to pricing terms as separate verification problems.
+
+### Commercial journal induction
+
+The commercial proof checks the emitted journal alongside the interpreter.
+Atomic.smt2 models the persistent register snapshot and an arbitrary probe
+in either append-only log. Returning false or throwing before the count
+commits restores the original state and both visible log prefixes. A
+successful execution retains the new state and appended entries.
+
+For debit, after each sorted prefix the outstanding amount is the positive
+part of demand minus all eligible credit in that prefix. The empty prefix
+starts with the entire debit. Taking the smaller of remaining demand and
+the current eligible balance preserves this equation. An early stop at
+zero remains settled over any suffix. The proof checks the compiled account
+predicate, expiry ordering, cycle boundary and all six condition relations.
+It assumes stable sorting, exact times and immutable prior state.
 
 ### Interpreter specification
 

@@ -40,6 +40,7 @@ export type HarnessOptions = Readonly<{
 	trails?: TrailsMigrations;
 	aggregate?: FanoutAggregateGate;
 	placed?: PlacedCamps;
+	previewHost?: PromotionServiceDeps["previewHost"];
 }>;
 
 export function harness(options: HarnessOptions = {}) {
@@ -95,6 +96,7 @@ export function harness(options: HarnessOptions = {}) {
 		if (options.trails) deps.trails = options.trails;
 		if (options.aggregate) deps.aggregate = options.aggregate;
 		if (options.placed) deps.placed = options.placed;
+		if (options.previewHost) deps.previewHost = options.previewHost;
 		return createPromotionService(deps);
 	};
 	const service = build();

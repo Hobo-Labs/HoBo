@@ -1,12 +1,10 @@
 # Subscription drivers
 
 One `SubscriptionDriver` per `SubscriptionKind`, built by
-`createSubscriptionDrivers({ http, credentials, readCiEvents?, readCiArtifact?, readRailEvents? })`.
-Every driver reads over the composed `HttpTransport` (or the frozen event
-readers), returns at most `discoveryLimit` artifacts strictly above its
-cursor's high-water mark, oldest first, and maps every upstream failure to a
-typed reason (`source-rate-limited` carries `retry-after-ms:<n>`). No SDK, no
-CLI, no host API.
+`createSubscriptionDrivers({ http, credentials, httpIndexResolution?, artifacts?, readCiEvents?, readCiArtifact?, readRailEvents? })`.
+Each driver returns at most `discoveryLimit` artifacts strictly above its
+cursor's high-water mark, oldest first. Rate limits carry
+`retry-after-ms:<n>` in the `source-rate-limited` reason.
 
 | Kind | Module | Reads | Digest |
 | --- | --- | --- | --- |
@@ -17,6 +15,20 @@ CLI, no host API.
 | `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci-core` import) | sha256 of the output from the configured CI reader, inline CI artifact or content store, checked against the recorded digest before ingestion |
 | `HOBO_RAIL` | `hobo-rail.ts` | `RailEventReader` approvals | The Rail digest (D24) |
 
+For verified HTTP retention, pass `httpIndexResolution` to
+`createHttpIndexDriver` or `createSubscriptionDrivers` and `resolution` to
+`createFreightSources`. Include `size` and `mediaType` in each index entry.
+Set `approvedPaths` to exact HTTPS URLs or directory URLs ending in `/`.
+The host supplies `trustedDigest` from an independent source. A one-time
+`resolveHttpsSelection(driver, selection, ctx, resolution)` uses the same
+checks and store without polling an index.
+
+Keep the index and artifact URLs free of queries. An optional `signedUrl`
+callback may attach a temporary download query to the approved path. The
+streaming transport pins a public address for the TLS connection, rejects
+redirects and rechecks the byte count and digest before storage. The host
+can inject `HttpsSourceTransport` to supply its own approved egress.
+
 The OCI driver also implements `attestations` (`AttestingDriver` in
 `../types.ts`): the only kind that can satisfy `requireProvenance`.
 
@@ -26,6 +38,22 @@ refused with `source-transport-not-binary-safe`.
 
 The Git fixtures in `test/sources/fixtures/git.json` are recorded from a real
 `git upload-pack` by `test/sources/fixtures/generate-git.ts`.
+
+## Resolve a pinned artifact
+
+Call `resolveSourceArtifact(driver, input, ctx, bindings)` with the
+discovered record, original subscription and an abort signal. The driver
+supplies `resolution.lookup`, `resolution.stream` and optional
+`resolution.evidence`. A discovery-only driver returns `SOURCE_UNSUPPORTED`.
+Bindings provide the tenant, artifact store, authorization check and allowed
+origin check. Keep credentials inside the driver.
+
+The stream carries bytes and an origin. The resolver checks the expected
+size up to 512 MiB, compares the SHA-256 digest and verifies the stored
+content on readback. A cache hit still requires current authority and an
+exact lookup. Read the resulting store handle by digest. The origin and
+evidence digests travel separately from the content. The binary round trip
+and refusal cases run in `test/sources/resolution.test.ts`.
 
 ## Runbook
 

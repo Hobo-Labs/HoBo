@@ -130,6 +130,34 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+## Command session enforcement
+
+Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
+login is configured on the deployment. Until that rollout, leaving the setting
+unset preserves the existing command behavior. An unrecognized mode fails
+closed. Deployment authorization and broker checks always apply. A launcher
+setting alone cannot secure a server against clients that it does not manage.
+
+The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
+`hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
+origin. Choose only a relay you trust. Complete GitHub approval in your own
+browser. The link and code appear together on stderr. With `--json`, stdout
+contains the final result. The pending command continues once after
+approval. The relay session and its credentials live in the current process
+and end on close or expiry. A separate invocation will need its own approval.
+Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
+legacy fixture profiles by signing in again. If discovery or verification
+fails, restore issuer access before retrying. Remove the profile session
+and revoke its token at the issuer to end OIDC access.
+
+CI never waits for device approval. In required mode use a verified OIDC
+profile or the configured project store with workload identity for CI and
+CD. A failed store lookup or an unavailable relay prevents the command
+from running. Help, source inspection, diagnostics, recipe discovery,
+planning and agent token recovery remain available. Sessions grant no
+model access by themselves. The embedding host authorizes each inference
+turn separately and supplies the CI service through dependency injection.
+
 ## HoBo's relay (`.hobo/hobo.json`)
 
 `.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
@@ -1316,3 +1344,35 @@ project. For a workspace, add `root=apps/web`. To inspect an image, supply
 settings for a staging example. Append `--json` for automation. This command
 runs before account setup, runtime initialization or source execution.
 If detection is incomplete, correct the reported inputs before building.
+
+## Monitoring transports and operator control
+
+A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to
+`serveMcpStdio` or use `handleMonitoringPost` with a verifier that checks
+the request credential, audience, project, tenant and live role. The POST
+adapter rejects local operator authority. It supports JSON-RPC POST and
+cursor polling. There is no server-sent event stream. Discovery and
+`hobo://monitoring/` resources reflect the current grant. See
+[the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+Keep monitoring separate from `createAgentOperator`. A trusted host must
+resolve the latest run, actor grant and independent human decision inside
+an exclusive run and environment lease. The review service authenticates
+a different human from the requesting agent and its owner, then grants
+the selected action on the exact `operatorDigest` resource at
+`hobo:agent-control` until the earlier of the approval and proposal expiry.
+Never accept lease or reviewer fields from a tool request.
+
+The supplied `consumeOnce` must atomically claim the current decision,
+debit its rate budget and append audit evidence before dispatch. Preserve
+that claim across restart. Invalidate `current()` on session revocation,
+supersession or lease loss. Reconcile uncertain delivery by digest before
+considering a new proposal. Set the role ceiling to observe when verification,
+policy or tested recovery is unavailable. Human cancel, deny and quarantine
+do not depend on model health. Resume requires a fresh decision.
+
+Queue access cannot publish. A publisher cannot reverse a deployment.
+Pass `operator.reversal(runId)` as the authorization callback to the
+supervised delivery advisor for the exact current Set and predecessor.
+The operator initiates a request only. Verify actual recovery independently
+before closing an incident.
