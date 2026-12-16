@@ -1095,6 +1095,38 @@ ok(
 	encodingPrefix.includes("(define-fun nextMap") &&
 		encodingPrefix.startsWith("(set-logic ALL)"),
 );
+const encodingBody = read("JournalEncoding.smt2");
+const siblings = encodingBody.match(
+	/\(define-fun siblingsValid \(\) Bool (.+)\)/,
+)?.[1];
+const step = encodingBody.match(
+	/\(define-fun nextInvalid \(\) Int\s+(.+)\)/,
+)?.[1];
+ok(siblings && step);
+const nested =
+	encodingPrefix +
+	read("EvidenceForest.smt2")
+		.replace("@siblings", siblings)
+		.replace("@step", step);
+strictEqual(check(nested), "sat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
+	["(= firstInvalid (- 1))", "true"],
+	["(+ start prefixLength 1)", "(+ start prefixLength)"],
+	["(+ prefixLength 1 childFirst)", "childFirst"],
+	["(and prefixValid legalChild)", "legalChild"],
+	["(and prefixValid childValid)", "prefixValid"],
+	["(=> negativeZero rawAvailable)", "true"],
+	["(=> (and (= tag 6) childValid) (slotsPass gaps))", "true"],
+	["(and (>= tag 5) childValid)", "false"],
+] as const) {
+	ok(nested.includes(from), from);
+	strictEqual(check(nested.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Nested evidence and preorder journal replay agree on the first failing field across arbitrary forests",
+);
+
 const encodingTrace = [
 	issueStep,
 	encodingPrefix
