@@ -48,6 +48,7 @@ export interface ReleaseLedger {
 	record(
 		input: ReleaseSelection,
 		ctx: CdContext,
+		intakeStartedAt?: number,
 	): Promise<Outcome<ReleaseView>>;
 	withdraw(
 		id: string,
@@ -299,7 +300,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 				usable(state.release, state.bindings, ctx)
 			);
 		},
-		async record(input, ctx) {
+		async record(input, ctx, intakeStartedAt = deps.now()) {
 			if (
 				ctx.tenant !== tenant ||
 				!deps.verifySelection ||
@@ -327,6 +328,28 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 			)
 				return denied();
 			if (!(await usable(release, bindings, ctx))) return invalid();
+			async function suppressed(seq: number) {
+				const key = digest([
+					tenant,
+					id,
+					String(seq),
+					selection.kind,
+					selection.ref,
+				]);
+				await store
+					.append(
+						"cd-release-duplicate-" + key,
+						[
+							{
+								type: "telemetry.ReleaseDuplicateSuppressed",
+								data: { releaseId: id },
+								meta: { idempotencyKey: key },
+							},
+						],
+						{ expectedSeq: 0, tenant, actor: ctx.principal },
+					)
+					.catch(() => undefined);
+			}
 			for (let attempt = 0; attempt < 4; attempt++) {
 				await refresh();
 				const current = index.get(id);
@@ -347,8 +370,10 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 				if (current) {
 					const merged = joinEvidence(current.record, record);
 					if (!merged) return conflict();
-					if (merged === current.record)
+					if (merged === current.record) {
+						await suppressed(current.seq);
 						return { ok: true, value: view(current) };
+					}
 				}
 				const data = body(ReleaseRecordedRecordSchema, record);
 				if (!checkReleaseRecordedRecord(data).ok) return invalid();
@@ -365,7 +390,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 				]);
 				ctx.signal?.throwIfAborted();
 				try {
-					await store.append(
+					const written = await store.append(
 						key,
 						[
 							{
@@ -374,6 +399,11 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 								meta: {
 									idempotencyKey,
 									selectionKind: selection.kind,
+									...(Number.isSafeInteger(intakeStartedAt) &&
+									intakeStartedAt >= 0 &&
+									intakeStartedAt <= deps.now()
+										? { intakeStartedAt }
+										: undefined),
 									selectionRef: selection.ref,
 									decisionId: auth.value.decisionId,
 								},
@@ -381,6 +411,7 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 						],
 						{ expectedSeq: current?.seq ?? 0, actor: ctx.principal, tenant },
 					);
+					if (written.deduped[0]) await suppressed(written.deduped[0].seq);
 				} catch {
 					continue;
 				}
