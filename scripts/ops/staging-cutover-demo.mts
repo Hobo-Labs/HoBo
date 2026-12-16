@@ -51,6 +51,7 @@ interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";
 	probeIntervalMs: number;
 	probesPerStep: number;
+	failCanary: boolean;
 	evidenceDir: string;
 }
 
@@ -80,13 +81,15 @@ function parseCli(): CliOptions {
 		probesPerStep > 120
 	)
 		fail("probe interval or sample count is outside the supported range", 1);
-	if (provider !== "simple" && args.has("probes-per-step")) {
-		fail("custom sample windows require the loopback rehearsal", 1);
+	const failCanary = args.has("fail-canary");
+	if (provider !== "simple" && (args.has("probes-per-step") || failCanary)) {
+		fail("fixture probe options require the loopback rehearsal", 1);
 	}
 	return {
 		provider,
 		probeIntervalMs,
 		probesPerStep,
+		failCanary,
 		evidenceDir:
 			args.get("evidence-dir") ?? path.join(".hobo", "staging-cutover"),
 	};
@@ -458,6 +461,8 @@ async function main(): Promise<void> {
 
 	const facts: { type: string; data: unknown }[] = [];
 	let activePercent = 0;
+	let failedAt: number | undefined;
+	let restoredAt: number | undefined;
 	const localSeed = binding.localSeed;
 	const restoreLocal = binding.localRestoration;
 	const checkpoint = path.join(
@@ -523,13 +528,20 @@ async function main(): Promise<void> {
 						incumbentPlanId: localSeed.planId,
 						incumbentPlan: localSeed,
 					},
-					restorationHealthGate: async ({ backendId, plan }) => ({
-						healthy: await restoreLocal(),
-						observedAt: new Date().toISOString(),
-						observationId: randomUUID(),
-						backendId,
-						planId: plan.planId,
-					}),
+					restorationHealthGate: async ({ backendId, plan }) => {
+						const healthy = await restoreLocal();
+						if (healthy && cli.failCanary) {
+							activePercent = 0;
+							restoredAt = performance.now();
+						}
+						return {
+							healthy,
+							observedAt: new Date().toISOString(),
+							observationId: randomUUID(),
+							backendId,
+							planId: plan.planId,
+						};
+					},
 				}),
 			healthGate: async ({ backendId, plan, percent }) => {
 				activePercent = percent;
@@ -540,8 +552,10 @@ async function main(): Promise<void> {
 						Math.max(cli.probeIntervalMs * cli.probesPerStep, 100),
 					),
 				);
+				const injectedFailure = cli.failCanary && percent === 50;
+				if (injectedFailure) failedAt ??= performance.now();
 				return {
-					healthy: await binding.healthGate(),
+					healthy: !injectedFailure && (await binding.healthGate()),
 					observedAt: new Date().toISOString(),
 					observationId: randomUUID(),
 					backendId,
@@ -595,8 +609,16 @@ async function main(): Promise<void> {
 			failures: stage.filter((sample) => sample.status !== 200).length,
 		};
 	});
+	const recoveryMs =
+		failedAt !== undefined && restoredAt !== undefined
+			? Math.round(restoredAt - failedAt)
+			: null;
 	const verdict = {
 		provider: cli.provider,
+		...(cli.failCanary && {
+			fault: { kind: "synthetic-readiness-failure", percent: 50 },
+			recoveryMs,
+		}),
 		...(cli.provider === "simple" && {
 			execution: "loopback-checkout",
 			billedMicros: null,
@@ -634,6 +656,24 @@ async function main(): Promise<void> {
 		`probe: ${verdict.probe.total} samples, ${verdict.probe.failed} failed (${(verdict.probe.successRate * 100).toFixed(2)}%)`,
 	);
 
+	if (cli.failCanary) {
+		if (
+			outcome.action !== "rolled-back" ||
+			loop.incumbent() !== binding.fromBackendId ||
+			recoveryMs === null ||
+			recoveryMs > 60_000 ||
+			samples.some((sample) => sample.percent === 100)
+		) {
+			fail(
+				"canary recovery did not restore the incumbent within 60 seconds",
+				3,
+			);
+		}
+		console.log(
+			`staging-cutover-demo: recovered from the failed local canary in ${recoveryMs} ms`,
+		);
+		return;
+	}
 	if (outcome.action !== "reapplied") {
 		fail(`swap did not complete: ${outcome.action}`, 3);
 	}

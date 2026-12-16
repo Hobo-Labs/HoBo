@@ -108,6 +108,14 @@ owner entries together. A different project path identifies a new installation.
 If credentials are missing, reconnect the same store and recover the original
 entries from its history.
 
+To preview local storage before pausing or deleting an installation, run
+`node examples/nod/src/teardown-preview.mts pause` or
+`node examples/nod/src/teardown-preview.mts delete` from the repository root.
+The command lists named volumes from the shipped layout so you can review
+what to keep or back up. Verify the actual installation before removing
+anything. Hosting charges, retained backups and separate model billing
+require their own checks.
+
 ## Open Nod from another computer
 
 The Bindle leaves port 4311 free for a separate private preview. It starts
@@ -180,6 +188,16 @@ explains what stays on the host. See Nod’s
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
 
+## Check local readiness
+
+From the repository root, run `node examples/nod/src/status.mts`. It checks
+the same loopback sign-in challenge used by the ingress readiness probe and
+prints the observation time and next action. A direct sign-in challenge
+shows the server is ready for sign-in. It does not establish a signed-in
+owner session or verify the model. An unexpected response is degraded.
+An unreachable listener is unknown because the probe cannot tell whether
+the installation is paused, starting or unavailable.
+
 ## Record reachability during a server move
 
 For an approved move, keep the source offline and available for recovery
@@ -196,6 +214,22 @@ Run `node examples/nod/src/move-evidence.mts probes.csv` to summarize it
 offline. The command brackets one observed outage using adjacent successful
 probes. Incomplete or multiple interruptions are reported separately. No
 failed probes means none were observed between the sampled start and end.
+
+### Review an interrupted move
+
+Keep the source and destination stopped for writes while you verify the
+last committed state. Run `node examples/nod/src/move-return.mts` to review
+the next recovery path. Supply `--fenced` only when writers and schedulers
+are stopped, and `--destinationWrites none` or `--destinationWrites observed`
+only when confirmed. Give the last verified commit digest as
+`--lastCommitted` and the matching digest from each verified copy as
+`--sourceSnapshot` or `--destinationSnapshot` using `sha256:<hex>` values.
+
+Before any destination write, a matching source can be considered for
+return. After a destination write, recover from the copy verified against
+the latest committed record. Missing evidence holds the decision. Review
+the output with the owner before opening one writer and scheduler. The
+command neither changes DNS nor touches either installation.
 
 ## Review an upgrade on an isolated host
 
@@ -254,3 +288,13 @@ their local traces. For an approved study, retain raw timing traces only
 through validation, for at most 30 days, and keep only cohort-level counts
 and timings thereafter. Record synthetic test results separately from observed
 pilot results.
+
+
+### Preview a support report
+
+Run `node examples/nod/src/support-report.mts` to preview a report from
+the local readiness probe. It prints its own correlation ID, the expected
+app revision, the observation time, and the status and reason. Review it
+in the terminal. The command sends nothing, saves nothing and does not
+restart the installation. If you choose to share it, copy the report
+alone. Avoid adding terminal output from other commands.

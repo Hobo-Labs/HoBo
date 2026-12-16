@@ -49,7 +49,11 @@ export type ReleaseComparison = Readonly<{
 type Gate = ReturnType<typeof createReleaseEnablement>;
 export type CutoverAuthority = Readonly<{
 	administrator(change: Change, ctx: CdContext): Promise<boolean>;
-	snapshot(cohort: ReleaseCohort, ctx: CdContext): Promise<ReleaseComparison>;
+	snapshot(
+		cohort: ReleaseCohort,
+		ctx: CdContext,
+		projection: LegacyView,
+	): Promise<ReleaseComparison>;
 	resolve?: ReleaseUpgradeInput["resolve"];
 	verifyNormalized?: ReleaseUpgradeInput["verifyNormalized"];
 	changeAuthority: ReleaseGateDeps["changeAuthority"];
@@ -120,7 +124,13 @@ export function createReleaseCutover(
 		});
 		if (!projected.ok) return;
 		const { camps, freight, holds } = projected.value;
-		const live = structuredClone(await authority.snapshot(cohort, ctx));
+		const live = structuredClone(
+			await authority.snapshot(
+				cohort,
+				ctx,
+				structuredClone({ camps, freight, holds }),
+			),
+		);
 		if (
 			live.tenant !== tenant ||
 			live.targetId !== cohort.targetId ||
