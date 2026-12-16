@@ -115,6 +115,19 @@ approval. The host retains the challenge in the owner session. Never use
 client request IDs for routing or include a code, login URL or token in a result.
 Read approval cannot widen a monitoring grant or confer write access.
 
+### Workload enrollment for remote reads
+
+Pass `createMonitoringVerifier(identity, binding)` to
+`handleMonitoringPost` as the verifier for a single trusted enrollment.
+Resolve the binding at the host from a verified session and policy.
+Pin the tenant, workload subject, identity ID, audience, profile, version,
+workspace and Camp. Never copy these from tool arguments or HTTP headers.
+The host must have the active issued SVID record. Use a TLS endpoint,
+keep bearer values out of logs and check the current policy and HoBo
+session in `isCurrent`. Loss of that state denies access. Removing or
+replacing the active identity record invalidates old handles. Rebind
+on rotation. The verifier grants no owner authority or secret access.
+
 ### Interrupt a supervised agent
 
 A separate authenticated reviewer session can use `agent-cancel`, `agent-deny`,
