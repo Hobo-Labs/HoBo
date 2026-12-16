@@ -416,8 +416,20 @@ must never be filled with invented measurements.
 The `propose` callback receives a prepared intent after a second identity
 and revision check. In a preview this callback records the action and digest
 only. Production hosts must bind the intent digest to an approved operation
-and use `engineeringOperationPorts(intent, hosts)` for its GitHub lookup and
-dispatch functions. These functions require the original prepared object.
+and call `engineeringOperationPorts(intent, hosts)` with the original prepared
+object. Supply a publication host for reviews and readiness or an improvement
+host for workflow issues. The returned `action` is the capability to request
+for the `ci-publisher` operation role. Inline reviews use `publish-review`.
+Readiness comments and improvement issues use `publish-issue` because both
+require GitHub Issues permission. Each approval still binds the exact intent
+digest, installation, policy, target and revision.
+
+Pass the returned dispatch and lookup functions to `executeAgentOperation`
+with a trusted journal, grant verifier and receipt verifier. Never expose
+these functions to a model. Dispatch requires a reserved lease. Lookup
+requires a reconciliation lease and never publishes. A mismatched role,
+action or lease fails before GitHub access. To pause, revoke publication
+grants and reconcile outstanding reservations before resuming.
 Keep write credentials in the operation executor. Confirm current authority
 there before dispatch and reconcile lost acknowledgements before retrying.
 Never grant review, issue or approval rights from the queue's apply mode.
@@ -562,7 +574,7 @@ well, the same run also makes a pass against that GitHub repository.
 
 `reviewPublications` and `readinessPublication` construct comment intents from redacted review output or a readiness assessment. Render the complete proposed body for approval. The trusted host must verify current installation, bot ID, repository visibility, PR author, head and base, changed-line evidence, applicable grants, opt-out, cooldown and policy. Only explicitly allowed actions in suggest mode can write. Legacy apply grants no rights here.
 
-Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `createPublicationPorts` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
+Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `engineeringOperationPorts(intent, { publication })` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
 
 Current policy is checked again after minting the write token. GitHub does not support an atomic PR-head precondition on general issue comments. The visible summary includes its revision and inline comments pin the reviewed commit. Resolved or moved findings never get re-opened automatically. The default relay does not enable these ports.
 
@@ -570,7 +582,7 @@ Current policy is checked again after minting the write token. GitHub does not s
 
 `improvementProposal(scope, before, after)` evaluates a single matched job cohort. Supply the stable workflow and job identifiers and the applicable deterministic CI health signal when one exists. The issue omits private identifiers and logs. It includes run links, matched sample counts and latency percentiles. `verify-closure` is an advisory signal for an operator to verify an implemented fix. The adapter has no close or reopen action.
 
-Use `createImprovementPorts` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
+Use `engineeringOperationPorts(intent, { improvement })` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
 
 For a single writer host, open `openIssueLedger(path)` on a durable private
 SQLite file and pass its `claimMutation` to all issue hosts. Close it after
