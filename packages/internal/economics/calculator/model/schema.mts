@@ -13,6 +13,7 @@ export type Schema = {
 	required?: string[];
 	allOf?: Schema[];
 	additionalProperties?: boolean;
+	unevaluatedProperties?: boolean;
 	not?: { const: string };
 	pattern?: string;
 	$ref?: string;
@@ -67,6 +68,20 @@ function range(text: string, schema: Schema) {
  (push)(assert (distinct ${source} (not ${target})))(check-sat)(pop)`;
 }
 function scalar(type: string): Schema {
+	if (type === "#Grant & {expires: uint32}")
+		return {
+			allOf: [
+				scalar("#Grant"),
+				{
+					type: "object",
+					required: ["expires"],
+					properties: {
+						expires: { type: "integer", minimum: 0, maximum: 4294967295 },
+					},
+				},
+			],
+			unevaluatedProperties: false,
+		};
 	if (type === "bool") return { type: "boolean" };
 	if (type === 'string & !=""') return { type: "string", not: { const: "" } };
 	if (type.startsWith("string & =~")) {
@@ -119,7 +134,10 @@ export function verifySchemas(root: URL, file: string) {
 					if (body.properties) {
 						const ranges = new Map<string, string>();
 						for (const [field, value] of Object.entries(body.properties)) {
-							if (value.type === "integer" || value.allOf)
+							if (
+								value.type === "integer" ||
+								(value.allOf && !value.allOf[0]?.$ref)
+							)
 								ranges.set(field, `(and ${emittedRange(value).join(" ")})`);
 						}
 						records.set(d.name.getText(), {
