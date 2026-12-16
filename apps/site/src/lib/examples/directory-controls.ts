@@ -53,6 +53,8 @@ export function connectDirectory() {
 				input.value = value.slice(0, 100);
 				if (input instanceof HTMLSelectElement && input.selectedIndex < 0)
 					input.selectedIndex = 0;
+				if (input instanceof HTMLSelectElement && input.value)
+					input.closest("details")?.setAttribute("open", "");
 			}
 		}
 		refresh();
