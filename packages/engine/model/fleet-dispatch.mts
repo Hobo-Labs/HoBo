@@ -46,6 +46,27 @@ strictEqual(
 );
 for (const [from, to] of [
 	["(= tick observed)", "true"],
+	["(= admitted admission)", "(= admitted false)"],
+	["(and reserved (not expired))", "false"],
+	["(and settled (not expired) success)", "false"],
+	[
+		"live encodable pathsNamed targetAuthorized",
+		"live pathsNamed targetAuthorized",
+	],
+	[
+		"live encodable pathsNamed targetAuthorized",
+		"live encodable targetAuthorized",
+	],
+	["fleetReady accepted fresh)", "fleetReady accepted)"],
+	["fleetReady accepted fresh)", "fleetReady fresh)"],
+	[
+		"accepted fresh committed confirmed (= result 1)",
+		"accepted fresh confirmed (= result 1)",
+	],
+	[
+		"accepted fresh committed confirmed (= result 1)",
+		"accepted fresh committed (= result 1)",
+	],
 	["(= admitted admission)", "true"],
 	["(not impl_epoch)", "true"],
 	["(not impl_unsafeLoss)", "true"],
