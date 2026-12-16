@@ -27,8 +27,7 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
   protobuf schemas (`fromJson`, unknown fields ignored); a body that does not
   parse is skipped, never trusted (parse, don't validate: the derived
   `DoraFacts` type only exists after parsing).
-- **Queries are commands-free.** Nothing here appends events; telemetry
-  cannot change delivery.
+- **Queries are commands-free.** Projection reads cannot append events or change delivery.
 - **Deterministic (I8).** Decisions use the injected `now`. Span ids are
   hashes of the promotion id; timestamps are recorded event times. A replay
   yields byte-identical spans.
@@ -37,6 +36,37 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
   `CampPolicy.binding`, `PostureSeriesReader.shadowDivergence`), not other
   owners' stream bodies. Every builder emits a full gauge set (zeros
   included), so an emptied state is visible.
+
+## Incident recovery and follow-up
+
+Bind `createIncidentRecovery` to the original release monitor, alert binding
+and incident digest. Use opaque owner, repository and policy digests. The
+host must authenticate the caller, authorize every operation and resolve
+evidence against that exact scope. Resolve an action from its verified
+policy decision and receipt. Resolve an independent verification only
+after the regression check passes for the same receipt and recovered
+window digest. Supply distinct authenticated actor digests.
+
+Feed one aligned positive-traffic sample per minute before and after
+detection. Use a monotone clock. Accept observations within 30 seconds.
+Record an alert for each distinct breach reference. A sustained recovery
+requires five consecutive intervals within the service threshold and
+the allowed drift from the mean of five healthy pre-incident intervals.
+Missing baseline data blocks recovery. A stale source, new action,
+recurrence or direct human reopen invalidates a closure recommendation.
+Improvement is the signed difference between the worst alert and recovered
+mean in metric units, with positive values indicating improvement. It
+does not establish causality.
+
+Only explicit record, reopen and proposal commands append incident facts.
+`postmortem` reads the journal without repeating release or issue actions.
+Protect the audit envelope containing the caller identity. The report
+uses hashes for run and release labels. Use the authorized release index
+to resolve them. The regression proposal requires a private repository
+in the same tenant and current issue permission. Recheck these controls
+and obtain separate publication approval in the issue adapter. Reconcile
+by the stable incident marker before sending. Related alerts and human
+reopens reuse that marker. This module never publishes or closes an issue.
 
 ## DORA definitions
 
@@ -127,6 +157,19 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
   `SEMCONV`, regenerate `test/telemetry/semconv-registry.ts` from the new
   tag, and keep the golden tests green.
 
+### Verify collector acknowledgements
+
+Use an OTLP/HTTP JSON receiver returning HTTP 200 and an export response
+object. A full acknowledgement can be `{}`. For a partial acknowledgement
+send a nonnegative integer or decimal integer string in
+`partialSuccess.rejectedSpans` for traces or
+`partialSuccess.rejectedDataPoints` for metrics. The sink subtracts those
+items from the exported count and records them as dropped. It never replays
+partially accepted batches. A malformed response, a count over the batch
+size or a rejection count for the other signal leaves delivery unconfirmed.
+The sink counts that batch as dropped and reports `otlp-rejected`. Check
+receiver logs before resending anything. Collector diagnostics stay local.
+
 ### Opt in to local release observations
 
 Construct one `createReleaseMonitor` per authorized service, target and
@@ -211,6 +254,52 @@ evaluations per page. Each has a digest of the scoped decision inputs.
 Monitor the last evaluation timestamp independently to detect a stopped
 collector. Measure noise against historical service traffic before routing
 pages. No production false-positive rate has been established.
+
+### Run an independent availability check
+
+The environment's on-call team owns the target, threshold, maintenance
+window and receiver. Register two distinct deployment-specific HTTPS
+health URLs supporting HEAD, an exact host and path allowlist, and a
+transport that enforces timeouts and refuses redirects. Construct
+`createAvailabilityProbe(options, policy, route)` at the trusted target.
+Pass only its health reader to MCP. Keep endpoints, notification routing
+and collector credentials out of reasoning inputs.
+
+Call `tick(ctx)` once near the start of each UTC minute. Allow five
+seconds for the probes and another five for optional OTLP export, within
+the 30-second sample window. Both probes run concurrently. A 2xx counts
+as one success and a 5xx as one failure. Other responses and transport
+errors leave gaps. The service threshold applies to each one-probe bucket.
+Route missing coverage separately and suppress notifications for the
+first four buckets only during an explicit warm-up window. A successful
+test of the route alone cannot establish application health. Track tick
+age and export and delivery outcomes externally, even during maintenance.
+To roll back, stop scheduling ticks and withdraw the route and credentials.
+
+The loopback receiver test in `test/telemetry/observations.test.ts` runs
+without model access. It maps registered test origins to an ephemeral HTTP
+socket and verifies OTLP and notifications. It does not verify production
+TLS, on-call delivery or real traffic thresholds.
+
+### Resume durable dispatch
+
+For replacement workers pass `{ store, actor, queueName }` in place of
+`enqueueOnce`. Use one tenant-scoped queue with atomic event and queue
+commits and stream head support. The service identity needs append access
+to the bound observer stream and enqueue access to that queue. A worker
+must authorize the binding before consuming a queue item and deduplicate
+its key before requesting inference. No endpoint credentials are queued.
+
+Start each dispatch with `after: 0`. The journal controls progress.
+Each commit advances the cursor, retains any open incident and consecutive
+recovery count, and queues up to the requested transition limit. Retry a
+conflict or lost acknowledgement by starting another dispatch. Schedule
+bindings round-robin. A discontinuity in observed minutes escalates a gap
+on the next evaluation. Missing history cannot reconstruct unseen
+transitions. The MCP read methods still project only the retained window.
+
+Stop ticks, abort pending reads, drain committed effects and apply the
+environment's retention policy to its journal before removing the binding.
 
 ### Replay incident transitions
 

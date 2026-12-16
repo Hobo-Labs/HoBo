@@ -1,9 +1,4 @@
-import {
-	createHash,
-	createHmac,
-	randomBytes,
-	timingSafeEqual,
-} from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
 	checkObservationQuery,
 	checkObservationSource,
@@ -14,6 +9,7 @@ import type {
 	Observation,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
+import { auditWindow } from "./audit-window.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -60,7 +56,15 @@ export function createObservationReader(options: {
 	record: (event: AuthDecisionEvent) => void;
 }) {
 	const key = randomBytes(32);
-	const audit = new WeakMap<object, Observation[]>();
+	const audit = new WeakMap<object, ReturnType<typeof auditWindow>>();
+	function history(grant: NonNullable<AuthContext["monitoring"]>) {
+		let window = audit.get(grant);
+		if (!window) {
+			window = auditWindow(options.clock);
+			audit.set(grant, window);
+		}
+		return window;
+	}
 	const limit = createRateLimiter({
 		capacity: 10,
 		refillTokens: 1,
@@ -89,22 +93,13 @@ export function createObservationReader(options: {
 				verb: name,
 				capability: capabilityForTool(name),
 				summary:
-					"Read up to 25 scoped records. Pass no args initially, then just the returned cursor within one minute.",
+					"Read 25 scoped records per page within 3 seconds. Burst 10, refill 1/s per tenant and principal. Pass no args initially, then just the returned cursor within one minute.",
 				inputSchema: TOOL_INPUT_SCHEMA,
 			}));
 	}
 	function remember(auth: AuthContext, event: AuthDecisionEvent) {
 		if (!auth.monitoring || !visible(auth, "governance-audit")) return;
-		const rows = audit.get(auth.monitoring) ?? [];
-		rows.push({
-			seq: rows.length + 1,
-			observedAtMs: Date.parse(event.time),
-			state: event.data.effect === "allow" ? "allowed" : "denied",
-			evidence: createHash("sha256")
-				.update(JSON.stringify(event))
-				.digest("hex"),
-		});
-		audit.set(auth.monitoring, rows);
+		history(auth.monitoring).append(event);
 	}
 	async function read(
 		name: ObservationSource,
@@ -148,6 +143,8 @@ export function createObservationReader(options: {
 		const query = checkObservationQuery(input);
 		if (!query.ok) return refuse("MCP_INPUT_INVALID");
 		const { camp, cwd, version } = grant;
+		const projection = sources.get(name);
+		const local = projection ? undefined : history(grant);
 		function sign(seq: number, expires: number) {
 			const mac = createHmac("sha256", key)
 				.update(
@@ -161,6 +158,7 @@ export function createObservationReader(options: {
 						camp,
 						cwd,
 						version,
+						local?.id,
 						seq,
 						expires,
 					]),
@@ -211,8 +209,8 @@ export function createObservationReader(options: {
 			const decision = decide(true, "scoped projection");
 			if (signal.aborted || !visible(auth, name))
 				return refuse("MCP_SCOPE_DENIED");
-			const projection = sources.get(name);
-			const records = audit.get(grant) ?? [];
+			const recent = local?.page(after);
+			if (local && !recent) return refuse("MCP_CURSOR_INVALID");
 			const batch = parseObservationBatch(
 				projection
 					? await Promise.race([
@@ -229,13 +227,12 @@ export function createObservationReader(options: {
 								signal,
 							}),
 						])
-					: {
-							rows: records.slice(after, after + 25),
-							more: records.length > after + 25,
-						},
+					: recent,
 			);
 			if (signal.aborted || !visible(auth, name))
 				return refuse("MCP_SCOPE_DENIED");
+			if (cursor && Number(cursor.split(".")[1]) <= options.clock())
+				return refuse("MCP_CURSOR_INVALID");
 			if (!batch.rows || (batch.more && !batch.rows.length))
 				return refuse("MCP_INVALID_PROJECTION");
 			for (const row of batch.rows) {
