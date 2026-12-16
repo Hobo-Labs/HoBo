@@ -1543,3 +1543,29 @@ Pass `operator.reversal(runId)` as the authorization callback to the
 supervised delivery advisor for the exact current Set and predecessor.
 The operator initiates a request only. Verify actual recovery independently
 before closing an incident.
+
+## Pair a browser for relay delivery
+
+A trusted host can import `runOwnerDevice` from `@hobo/cli/owner-device`.
+Supply an owner-only HTTPS `origin` forwarding to an isolated `port`, the
+clean relay checkout’s `apps/relay` directory as `cwd`, and the 40-character
+`revision` on main. The listener binds all interfaces. Block direct access
+to the port and preserve Host and Origin. The host and HTTPS gateway must
+be trusted to serve the browser code. Disable request recording and use a
+dedicated process with isolated HoBo state. Never expose this on a public
+tunnel or use an untrusted checkout.
+
+Deliver the verification URI and user code from `announce` privately to
+the requesting owner. Never log either. Pair within ten minutes and keep
+the same tab open. Five incorrect attempts or a lost session require a new
+invocation. Review the revision and targets before selecting the store.
+This pairs HoBo’s MCP forms. Bitwarden still requires its own enrollment
+and device approval. Provisioning can create a project or collection, grant
+machine access and issue a one-day token that survives the session. Never enter a master password or MFA code in HoBo.
+
+The host runs preview and then production with provisioning and the
+existing CI delivery gates. Both use the same in-memory CI owner session.
+Use `report` for status and result codes and `signal` for cancellation.
+The session closes on exit, cancellation or after thirty minutes. Cancellation
+prevents subsequent targets. A target already running may finish. Check the
+delivery journal before retrying.

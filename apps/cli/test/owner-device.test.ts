@@ -1,0 +1,278 @@
+import { createCipheriv, createDecipheriv, createECDH } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { createMemorySecretsPort } from "@hobo/identity-core";
+import { expect, it, vi } from "vitest";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	parseJsonObject,
+} from "../src/json.js";
+import { composeHoboMcp } from "../src/mcp-serve.js";
+import { createOwnerDevice } from "../src/owner-device.js";
+import { withOwnerDevice } from "../src/owner-device-host.js";
+import { runPairedOperations } from "../src/owner-device-operations.js";
+import { supportsOwnerGuard } from "./support/owner-guard-support.js";
+
+function client(server: ReturnType<typeof createOwnerDevice>) {
+	const pair = createECDH("prime256v1");
+	const key = pair.generateKeys("base64");
+	const shared = pair.computeSecret(server.fingerprint, "base64url");
+	function nonce(n: number) {
+		const iv = Buffer.alloc(12);
+		iv.writeUInt32BE(n, 8);
+		return iv;
+	}
+	function packet(seq: number, value: JsonObject) {
+		const c = createCipheriv("aes-256-gcm", shared, nonce(seq * 2));
+		const body = Buffer.concat([
+			c.update(JSON.stringify(value)),
+			c.final(),
+			c.getAuthTag(),
+		]).toString("base64");
+		return { key, seq, body };
+	}
+	function answer(seq: number, body: string) {
+		const b = Buffer.from(body, "base64");
+		const d = createDecipheriv("aes-256-gcm", shared, nonce(seq * 2 + 1));
+		d.setAuthTag(b.subarray(-16));
+		return parseJsonObject(
+			Buffer.concat([d.update(b.subarray(0, -16)), d.final()]).toString(),
+		);
+	}
+	return { packet, answer };
+}
+it("binds a single owner to one private form and rejects tampering, replay and a different device", async () => {
+	const device = createOwnerDevice("project");
+	const { packet, answer } = client(device);
+	const first = packet(0, { code: device.code });
+	expect(
+		device.packet({ ...first, body: first.body.slice(0, -6) }),
+	).toBeUndefined();
+	const accepted = device.packet(first);
+	expect(accepted).toBeTruthy();
+	expect(await device.paired).toBe(true);
+	expect(device.packet(first)).toBeUndefined();
+	const other = client(device);
+	expect(device.packet(other.packet(1, { code: device.code }))).toBeUndefined();
+	const pending = device.request("elicitation/create", {
+		mode: "form",
+		message: "private label",
+	});
+	const sealed = device.packet(packet(1, {}));
+	if (!sealed) throw Error();
+	expect(sealed).not.toContain("private label");
+	const prompt = answer(1, sealed).prompt;
+	if (!isJsonObject(prompt) || !isJsonString(prompt.id)) throw Error();
+	const completion = packet(2, {
+		answer: { action: "accept", id: prompt.id, content: { value: "fixture" } },
+	});
+	expect(device.packet(completion)).toBeTruthy();
+	expect(device.packet(completion)).toBeUndefined();
+	expect(await pending).toEqual({
+		action: "accept",
+		content: { value: "fixture" },
+	});
+	device.close();
+	expect(device.packet(packet(3, {}))).toBeUndefined();
+});
+it("withdraws requests on cancellation and limits the owner to one outstanding form", async () => {
+	const device = createOwnerDevice("project");
+	const { packet } = client(device);
+	device.packet(packet(0, { code: device.code }));
+	const pending = device.request("elicitation/create", { mode: "form" });
+	expect(
+		await device.request("elicitation/create", { mode: "form" }),
+	).toBeUndefined();
+	device.packet(packet(1, { cancel: true }));
+	expect(await pending).toBeUndefined();
+	expect(device.signal.aborted).toBe(true);
+});
+it("expires pairings and sessions at the exact deadline", async () => {
+	let now = 0;
+	const device = createOwnerDevice("project", () => now);
+	const active = createOwnerDevice("project", () => now);
+	active.packet(client(active).packet(0, { code: active.code }));
+	now = 600000;
+	expect(
+		device.packet(client(device).packet(0, { code: device.code })),
+	).toBeUndefined();
+	expect(await device.paired).toBe(false);
+	expect(active.active()).toBe(true);
+	now = 1800000;
+	expect(active.active()).toBe(false);
+});
+it("closes after five wrong codes without starting the operation", async () => {
+	const device = createOwnerDevice("project");
+	for (let i = 0; i < 5; i++)
+		expect(
+			device.packet(client(device).packet(0, { code: "wrong" })),
+		).toBeUndefined();
+	expect(await device.paired).toBe(false);
+	expect(device.signal.aborted).toBe(true);
+});
+it.each([
+	"http://example.org",
+	"https://example.org/path",
+	"https://user@example.org",
+])("rejects noncanonical portal %s", async (origin) => {
+	const run = vi.fn(),
+		announce = vi.fn();
+	await expect(
+		withOwnerDevice({ origin, port: 0, scope: "test", announce }, run),
+	).rejects.toThrow();
+	expect(run).not.toHaveBeenCalled();
+	expect(announce).not.toHaveBeenCalled();
+});
+
+it.skipIf(!supportsOwnerGuard())(
+	"resumes only the selected family and closes on refusal before invoking a second operation",
+	async () => {
+		const cwd = await mkdtemp(join(tmpdir(), "owner-device-"));
+		vi.stubEnv("XDG_STATE_HOME", cwd);
+		vi.stubEnv("XDG_CONFIG_HOME", cwd);
+		const port = createMemorySecretsPort({ id: "fixture" });
+		const mcp = composeHoboMcp({
+			output: new PassThrough(),
+			projectDir: cwd,
+			remote: true,
+			ephemeralOwner: true,
+			ownerSignIn: async () => ({
+				kind: "owner",
+				owner: {
+					id: "bitwarden",
+					chosen: true,
+					missing: [],
+					handOffSignIn: undefined,
+					opened: {
+						id: "bitwarden",
+						port,
+						reference: (name) => `owner://${name}`,
+					},
+					infisicalFolder: undefined,
+					unopened: undefined,
+					stage: async () => {
+						throw Error();
+					},
+				},
+			}),
+		});
+		const calls = vi.spyOn(mcp.server, "callTool");
+		const scope = { cwd, family: "ci" as const };
+		const signal = new AbortController().signal;
+		const revision = "a".repeat(40);
+		try {
+			await expect(
+				runPairedOperations(
+					mcp,
+					scope,
+					async () => ({ action: "decline" }),
+					signal,
+					revision,
+					vi.fn(),
+					async () => {},
+				),
+			).rejects.toThrow();
+			expect(calls).not.toHaveBeenCalled();
+			let form = 0;
+			calls.mockImplementation(async () => ({
+				ok: true,
+				code: "HOBO_OTHER",
+				tool: "ci",
+				status: "ok",
+				output: null,
+			}));
+			await expect(
+				runPairedOperations(
+					mcp,
+					scope,
+					async () => ({
+						action: "accept",
+						content:
+							form++ === 0
+								? { approved: true }
+								: form === 2
+									? { store: "bitwarden" }
+									: { BWS_SERVER: "us" },
+					}),
+					signal,
+					revision,
+					vi.fn(),
+					async () => {},
+				),
+			).rejects.toThrow("Owner operation failed.");
+			expect(calls).toHaveBeenCalledOnce();
+			expect(calls.mock.calls[0]?.[1]).toMatchObject({
+				cwd,
+				args: expect.arrayContaining(["preview", revision]),
+			});
+			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
+			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
+			expect(form).toBe(3);
+			const approve = async () => ({
+				action: "accept",
+				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },
+			});
+			calls.mockClear();
+			calls.mockResolvedValue({
+				ok: true,
+				code: "HOBO_CI_DEPLOYED",
+				tool: "ci",
+				status: "ok",
+				output: null,
+			});
+			const check = vi.fn(async () => {});
+			await runPairedOperations(
+				mcp,
+				scope,
+				approve,
+				signal,
+				revision,
+				vi.fn(),
+				check,
+			);
+			expect(check).toHaveBeenCalledTimes(2);
+			expect(calls.mock.calls.map((call) => call[1])).toEqual(
+				["preview", "production"].map((target) => ({
+					cwd,
+					args: [
+						"deploy",
+						"--ref",
+						"main",
+						"--sha",
+						revision,
+						"--target",
+						target,
+						"--build",
+						"prebuilt",
+						"--provision",
+						"--wait",
+					],
+				})),
+			);
+			calls.mockClear();
+			const controller = new AbortController();
+			await expect(
+				runPairedOperations(
+					mcp,
+					scope,
+					approve,
+					controller.signal,
+					revision,
+					(status) => {
+						if (status === "completed") controller.abort();
+					},
+					check,
+				),
+			).rejects.toThrow();
+			expect(calls).toHaveBeenCalledOnce();
+		} finally {
+			await mcp.close();
+			vi.unstubAllEnvs();
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);
