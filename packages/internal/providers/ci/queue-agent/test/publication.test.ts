@@ -1,5 +1,6 @@
 import { reviewChanges } from "@hobo/ci-agent-core";
 import { expect, it, vi } from "vitest";
+import { engineeringOperationPorts } from "../src/engineering.js";
 import {
 	createPublicationPorts,
 	type Publication,
@@ -8,6 +9,7 @@ import {
 	readinessPublication,
 	reviewPublications,
 } from "../src/publication.js";
+import { publisher } from "./support/publisher.js";
 
 const pull: PullTarget = {
 	installation: 123,
@@ -101,17 +103,21 @@ function fixture(p: Publication) {
 			Response.json(init?.method === "GET" ? [] : row),
 		);
 	const writeToken = vi.fn(async () => "write");
-	const ports = createPublicationPorts(
-		{
-			nowMs: () => 5,
-			current,
-			readToken: async () => "read",
-			writeToken,
-			fetch: send,
-		},
-		p,
-	);
-	return { ports, send, writeToken, current, row };
+	const host: PublicationHost = {
+		nowMs: () => 5,
+		current,
+		readToken: async () => "read",
+		writeToken,
+		fetch: send,
+	};
+	return {
+		host,
+		ports: createPublicationPorts(host, p),
+		send,
+		writeToken,
+		current,
+		row,
+	};
 }
 it("confirms a lost acknowledgment through a read-only lookup and suppresses replay", async () => {
 	const p = await review();
@@ -184,11 +190,64 @@ it("updates just the existing readiness note", async () => {
 		dependsOn: [],
 	});
 	if (!p) throw new Error("no summary");
-	const { ports, send, row } = fixture(p);
+	const { host, send, row } = fixture(p);
+	const ports = engineeringOperationPorts(p, { publication: host });
+	expect(ports.action).toBe("publish-issue");
+	const { input, reservation } = publisher(p, "publish-issue");
 	send.mockResolvedValueOnce(Response.json([{ ...row, body: p.marker }]));
-	await ports.dispatch(approved(p), lease);
+	await ports.dispatch(input, reservation);
 	expect(send).toHaveBeenLastCalledWith(
 		"https://api.github.com/repos/example/demo/issues/comments/456",
 		expect.objectContaining({ method: "PATCH" }),
 	);
+});
+
+it("requires the approved review reservation before any transport access", async () => {
+	const p = await review();
+	const { host, send, current, row } = fixture(p);
+	const ports = engineeringOperationPorts(p, { publication: host });
+	expect(ports.action).toBe("publish-review");
+	const { input, reservation } = publisher(p, "publish-review");
+	const lookup = { ...reservation, state: "reconciling" };
+	for (const change of [
+		{ state: "confirmed" },
+		lookup,
+		{ policy: "other" },
+		{ proposalDigest: "b".repeat(64) },
+		{ taskDigest: "c".repeat(64) },
+		{ operationDigest: "d".repeat(64) },
+		{ evidenceDigest: "a".repeat(64) },
+	])
+		await expect(
+			ports.dispatch(input, { ...reservation, ...change }),
+		).rejects.toThrow();
+	for (const taskDigest of [
+		"",
+		"a".repeat(63),
+		"g".repeat(64),
+		"f".repeat(64) + "\n",
+	]) {
+		await expect(
+			ports.dispatch(
+				{ ...input, proposal: { ...input.proposal, taskDigest } },
+				{ ...reservation, taskDigest },
+			),
+		).rejects.toThrow();
+	}
+	await expect(ports.lookup(input, reservation)).rejects.toThrow();
+	for (const change of [
+		{ task: { ...input.task, role: "ci-queue" } },
+		{ role: { ...input.role, profile: "reasoning" } },
+		{ proposal: { ...input.proposal, action: "publish-issue" } },
+		{ proposal: { ...input.proposal, intentDigest: "a".repeat(64) } },
+	])
+		await expect(
+			ports.dispatch({ ...input, ...change }, reservation),
+		).rejects.toThrow();
+	expect(send).not.toHaveBeenCalled();
+	expect(current).not.toHaveBeenCalled();
+	const receipt = await ports.dispatch(input, reservation);
+	send.mockResolvedValueOnce(Response.json([row]));
+	expect(await ports.lookup(input, lookup)).toEqual(receipt);
+	expect(input.proposal.action).toBe("publish-review");
 });

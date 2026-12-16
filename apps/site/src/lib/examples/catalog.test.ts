@@ -1,6 +1,9 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { loadExamplesCatalog } from "./catalog.js";
+import { loadExamplesCatalog, validateExampleDefinitions } from "./catalog.js";
 import { parseExamplesCatalog } from "./catalog-contract.js";
 
 describe("Examples catalog", () => {
@@ -56,6 +59,65 @@ describe("Examples catalog", () => {
 			},
 		]);
 	}, 60_000);
+
+	it("validates public contribution metadata without evaluating application modules", async () => {
+		const root = await mkdtemp(join(tmpdir(), "hobo-example-author-"));
+		const apps = join(root, "examples", "try-site", "apps");
+		const publicApp = join(apps, "example");
+		const privateApp = join(apps, "private");
+		try {
+			await mkdir(publicApp, { recursive: true });
+			await mkdir(privateApp);
+			await writeFile(
+				join(privateApp, "meta.json"),
+				JSON.stringify({ visibility: "private" }),
+			);
+			await writeFile(
+				join(publicApp, "app.ts"),
+				'throw new Error("Module ran");',
+			);
+			const meta = {
+				id: "example",
+				title: "Example",
+				blurb: "A fixture",
+				tags: [],
+				needs: [],
+				ui: "hello",
+				entry: "app.ts",
+				sourcePath: "examples/try-site/apps/example/app.ts",
+			};
+			const metadata = (extra = {}) =>
+				writeFile(
+					join(publicApp, "meta.json"),
+					JSON.stringify({ ...meta, ...extra }),
+				);
+			const topology = (schemaVersion: string) =>
+				writeFile(
+					join(publicApp, "yard.json"),
+					JSON.stringify({ schemaVersion, topology: {} }),
+				);
+			await metadata();
+			await topology("hobo.try-example/v1");
+			expect(await validateExampleDefinitions(root)).toEqual(["example"]);
+			await metadata({ verified: true });
+			await expect(validateExampleDefinitions(root)).rejects.toThrow(
+				/meta.verified/u,
+			);
+			await metadata({ id: "private" });
+			await expect(validateExampleDefinitions(root)).rejects.toThrow(
+				/meta.id/u,
+			);
+			await metadata();
+			await topology("hobo.try-example/v100");
+			await expect(validateExampleDefinitions(root)).rejects.toThrow(
+				/yard.schemaVersion/u,
+			);
+			await topology("hobo.try-example/v1");
+			expect(await validateExampleDefinitions(root)).toEqual(["example"]);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
 
 	it("fails closed when the browser catalog has a malformed nested contract", async () => {
 		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));
