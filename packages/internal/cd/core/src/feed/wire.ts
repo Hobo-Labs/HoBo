@@ -28,6 +28,8 @@ export const FEED_ROUTES = Object.freeze({
 	leaseRelease: "/v1/cd/leases/release",
 	feed: "/v1/cd/feed",
 	blobs: "/v1/cd/blobs/",
+	contentGrant: "/v1/cd/release-content/grant",
+	contentRead: "/v1/cd/release-content/read",
 	observations: "/v1/cd/observations",
 	checkpoints: "/v1/cd/checkpoints",
 } as const);
