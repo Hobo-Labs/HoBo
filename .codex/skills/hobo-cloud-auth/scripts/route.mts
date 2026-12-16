@@ -143,7 +143,9 @@ if (import.meta.main) {
 	let raw = "";
 	for await (const part of process.stdin) raw += part;
 	try {
-		console.log(JSON.stringify(await next(JSON.parse(raw))));
+		const result = await next(JSON.parse(raw));
+		console.log(JSON.stringify(result));
+		if (result.action === "invalid") process.exitCode = 1;
 	} catch {
 		console.log(JSON.stringify({ action: "invalid" }));
 		process.exitCode = 1;

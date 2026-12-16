@@ -17,6 +17,12 @@ node "$manual/sdk.mts"
 
 Installation downloads the pinned tools into the ignored manual directory. The checks run locally with disposable profiles. They need no model key, owner account, public tunnel or change to the current environment. Stop if you see a real consent request. Remove only this directory’s generated `node_modules` when finished.
 
+To check the same stdin entry point Codex uses, run this from the repository root. It should print `{"action":"auth_check"}`. It does not initiate a sign-in. Malformed input returns only `{"action":"invalid"}` and exits with status 1.
+
+```sh
+printf '%s\n' '{"flow":"relay-mcp","cloudWeb":true}' | node .codex/skills/hobo-cloud-auth/scripts/route.mts
+```
+
 ## What the results establish
 
 - **Policy** checks all combinations of client location, flow and auth result. It also covers stale discovery, wrong-machine results, an applied change, invalid origins, reserved ports and a real occupied socket.

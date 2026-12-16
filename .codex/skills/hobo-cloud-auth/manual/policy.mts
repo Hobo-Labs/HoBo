@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { test } from "node:test";
@@ -127,4 +129,27 @@ test("a busy port is preserved, including when another configured port can serve
 	);
 	assert.equal(alternate.port, port);
 	assert.equal(alternate.action, "preview_login");
+});
+
+test("the documented stdin command returns only the next action and hides malformed input", () => {
+	const path = fileURLToPath(new URL("../scripts/route.mts", import.meta.url));
+	const invoke = (input: string) =>
+		spawnSync(process.execPath, [path], {
+			input,
+			encoding: "utf8",
+			timeout: 5000,
+			env: {},
+		});
+	const probe = invoke(JSON.stringify({ flow: "relay-mcp", cloudWeb: true }));
+	assert.equal(probe.status, 0);
+	assert.deepEqual(JSON.parse(probe.stdout), { action: "auth_check" });
+	for (const invalid of [
+		"invalid-private-input",
+		JSON.stringify({ ...remote, unrelated: "private-input" }),
+	]) {
+		const result = invoke(invalid);
+		assert.equal(result.status, 1);
+		assert.deepEqual(JSON.parse(result.stdout), { action: "invalid" });
+		assert.equal(result.stderr, "");
+	}
 });
