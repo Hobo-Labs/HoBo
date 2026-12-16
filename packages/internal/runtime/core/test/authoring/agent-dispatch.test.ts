@@ -272,6 +272,7 @@ it("cancels active runtime work during drain and invalidates outstanding write g
 	const cancel = vi.spyOn(runtime, "cancel");
 	const worker = createAgentWorker({
 		runtime,
+		current: async () => true,
 		worker: "first",
 		capacity: 1,
 		nowMs: () => 20,
@@ -280,12 +281,12 @@ it("cancels active runtime work during drain and invalidates outstanding write g
 	worker.setConnected(true);
 	worker.setWrites(true);
 	const signature = new Uint8Array([1]);
-	const guard = worker.writeGuard(work.task, delivery, signature);
+	const guard = worker.publicationGuard(work.task, delivery, signature);
 	const operation = worker.receive(work.task, delivery, signature);
 	await worker.drain(true);
 	expect(cancel).toHaveBeenCalledWith(work.task);
 	expect((await operation).status).toBe("failed");
-	expect(guard()).toBe(false);
+	expect(await guard()).toBe(false);
 	expect(worker.status().active).toBe(0);
 });
 
