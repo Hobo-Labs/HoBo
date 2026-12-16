@@ -31,6 +31,7 @@ import type {
 	YardRelease,
 } from "../src/cd-yard-contract.js";
 import { yardArtifact } from "../src/cd-yard-release.js";
+import { trailLabel } from "../src/cd-yard-trail.js";
 
 const stage = campIdOf("north", "staging");
 const live = campIdOf("south", "production");
@@ -196,7 +197,11 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 		const one = await record(runtime, "1");
 		const two = await record(runtime, "2");
 		const allowed = [one.freightId, two.freightId];
-		const authorize = (route: string, productId = "oak.container/v1") =>
+		const authorize = (
+			route: string,
+			productId = "oak.container/v1",
+			yard = "south",
+		) =>
 			writeFile(
 				file,
 				JSON.stringify([
@@ -221,7 +226,7 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 							type: "yard",
 							station,
 							junction: route,
-							yard: "south",
+							yard,
 							productId,
 						},
 					},
@@ -311,6 +316,10 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 		await reconcile(live, ReconcileStatus.BLOCKED);
 		expect(await runtime.host.readYardTrail?.(targetSet)).toEqual([]);
 		await restart();
+		await authorize(junctionName, "jade.container/v1", "north");
+		await reconcile(live, ReconcileStatus.BLOCKED);
+		expect(writes).toHaveLength(1);
+		expect(await runtime.host.readYardTrail?.(targetSet)).toEqual([]);
 		await authorize("another-junction");
 		await reconcile(live, ReconcileStatus.BLOCKED);
 		await authorize(junctionName, "jade.container/v1");
@@ -424,7 +433,7 @@ it("promotes retained OCI Freight between registered Yards, rechecks the provide
 							{
 								type: "trail.Planned",
 								data: {
-									gateDecisionId: targetSet.gateDecisionId,
+									gateDecisionId: trailLabel(targetSet.gateDecisionId),
 									from: {
 										yard: "north",
 										service,
@@ -630,17 +639,17 @@ it("requires a digest-only OCI reference and binds every byte in a multi-file ap
 		};
 	};
 	const pinned = image("a");
-	expect(yardArtifact(member(pinned + "\n"))).toEqual({
+	expect(yardArtifact(member(`${pinned}\n`))).toEqual({
 		image: pinned,
 		artifactDigest: `sha256:${"a".repeat(64)}`,
 	});
 	for (const invalid of [
 		"repo:latest",
 		pinned.replace("shop@", "shop:latest@"),
-		"https://" + pinned,
-		"user@" + pinned,
+		`https://${pinned}`,
+		`user@${pinned}`,
 		pinned.replace("/shop@", "/../shop@"),
-		pinned + "\nsecond",
+		`${pinned}\nsecond`,
 		pinned.slice(0, -1),
 	]) {
 		expect(() => yardArtifact(member(invalid))).toThrow();
