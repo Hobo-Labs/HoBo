@@ -6,15 +6,21 @@ import type { StoreRequest } from "./cd-native.js";
 
 const id = z.string().regex(/^[A-Za-z0-9-]{1,96}$/u);
 const version = z.string().regex(/^\d+(?:\.\d+){0,2}$/u);
+export const testFlightFields = {
+	id,
+	version,
+	uploadHosts: z
+		.array(z.string().regex(/^[a-z0-9.-]+\.(?:apple|icloud)\.com$/u))
+		.min(1),
+	credentialRef: z.string().regex(/^owner:\/\/[a-zA-Z0-9_-]+$/u),
+};
 export const testFlightTarget = z.strictObject({
 	type: z.literal("testflight"),
 	appId: z.string().regex(/^\d+$/u),
 	build: version,
 	internalGroup: id,
-	uploadHosts: z
-		.array(z.string().regex(/^[a-z0-9.-]+\.(?:apple|icloud)\.com$/u))
-		.min(1),
-	credentialRef: z.string().regex(/^owner:\/\/[a-zA-Z0-9_-]+$/u),
+	uploadHosts: testFlightFields.uploadHosts,
+	credentialRef: testFlightFields.credentialRef,
 });
 type Target = z.infer<typeof testFlightTarget>;
 const uploadPart = z.object({
@@ -32,7 +38,7 @@ const reservation = z.object({
 	}),
 });
 const related = z.object({ data: z.object({ id }).nullable() });
-const uploads = z.object({
+export const testFlightUploads = z.object({
 	data: z
 		.array(
 			z.object({
@@ -57,7 +63,10 @@ const uploads = z.object({
 		)
 		.max(1),
 });
-async function groupPath(target: Target, request: StoreRequest) {
+export async function groupPath(
+	target: Pick<Target, "internalGroup" | "appId">,
+	request: StoreRequest,
+) {
 	const path = `/v1/betaGroups/${target.internalGroup}`;
 	z.object({
 		data: z.object({
@@ -69,6 +78,28 @@ async function groupPath(target: Target, request: StoreRequest) {
 		}),
 	}).parse(await request("GET", `${path}?include=app`));
 	return `${path}/relationships/builds`;
+}
+
+export async function verifyTestFlightFile(
+	request: StoreRequest,
+	file: string,
+	entry: Uint8Array,
+) {
+	const hash = sha256Digest(entry).slice(7);
+	z.object({
+		data: z.object({
+			id: z.literal(file),
+			attributes: z.object({
+				fileSize: z.literal(entry.length),
+				sourceFileChecksums: z.object({
+					file: z.object({
+						algorithm: z.literal("SHA_256"),
+						hash: z.literal(hash),
+					}),
+				}),
+			}),
+		}),
+	}).parse(await request("GET", `/v1/buildUploadFiles/${file}`));
 }
 
 export async function readTestFlight(
@@ -84,7 +115,7 @@ export async function readTestFlight(
 		"filter[platform]": "IOS",
 		include: "build,assetFile",
 	});
-	const [record] = uploads.parse(
+	const [record] = testFlightUploads.parse(
 		await request(
 			"GET",
 			`/v1/apps/${target.appId}/buildUploads?${params.toString()}`,
@@ -102,21 +133,7 @@ export async function readTestFlight(
 	const file = record.relationships?.assetFile?.data?.id;
 	const build = record.relationships?.build?.data?.id;
 	if (!file || !build) return "pending";
-	const hash = sha256Digest(release.app.entry).slice(7);
-	z.object({
-		data: z.object({
-			id: z.literal(file),
-			attributes: z.object({
-				fileSize: z.literal(release.app.entry.length),
-				sourceFileChecksums: z.object({
-					file: z.object({
-						algorithm: z.literal("SHA_256"),
-						hash: z.literal(hash),
-					}),
-				}),
-			}),
-		}),
-	}).parse(await request("GET", `/v1/buildUploadFiles/${file}`));
+	await verifyTestFlightFile(request, file, release.app.entry);
 	const buildState = z
 		.object({
 			data: z.object({
@@ -150,7 +167,10 @@ export async function readTestFlight(
 
 export async function sendTestFlight(
 	target: Target,
-	release: MachineRelease,
+	release: {
+		app: { spec: { version: string; entry: string }; entry: Uint8Array };
+		signal: AbortSignal;
+	},
 	request: StoreRequest,
 	bytes: HttpTransport,
 ) {
@@ -249,4 +269,5 @@ export async function sendTestFlight(
 			},
 		},
 	});
+	return { uploadId: upload.data.id, fileId: file.id };
 }
