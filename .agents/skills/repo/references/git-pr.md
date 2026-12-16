@@ -17,6 +17,8 @@ Use git as the source of truth for state, ownership, and history.
 - Do not delete, reset, checkout, or overwrite user changes unless explicitly asked.
 - Do not delete local branches or worktrees unless the task explicitly asks for cleanup.
 
+Follow [PR evidence](../../sdlc/pr-evidence.md) for drafts, updates and handoff. Check the current Artifacts report or accessible fallback before ready or merge.
+
 ## Final PR Loop
 
 Apply this loop per PR, bottom up. For a layer above an open PR, substitute its

@@ -131,6 +131,18 @@ Provide gauge levels for peaks and equally weighted observations for percentiles
 Empty count, sum, unique and peak are zero. Empty market prices and percentiles
 reject. A rolling statistic is evaluated each frame, so charge it only when due.
 
+### Unit and settlement checks
+
+Units.smt2 uses the factors extracted from the compiled conversion table
+and independent base units for bytes, seconds and tokens. Every registered
+pair must preserve the quantity in base units for arbitrary input. Each
+factor has a failing control. The emitted settlement expressions conserve
+the available and billed amounts and clamp the current amount due. The
+allocation checks bind the search guard, branch direction, common scale
+and consumed prefix to the reservation and bigint laws. Number projection
+assumes correctly rounded, monotone decimal serialization of finite
+nonnegative binary64 values.
+
 ### Compose the bill
 
 Each plan is a complete configuration, potentially spanning services and accounts.
@@ -227,6 +239,20 @@ the full search. The compiled refinements vary that unlock threshold.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
 The executable solver compares the weighted totals before division.
 
+### Policy and distribution checks
+
+PolicyPrefix.smt2 and the compiled distribution checker cover fresh prefix
+allocation, repeat indexes, the additive choice step, measurement ranks,
+cost ordering, breach and percentile boundaries, and the five independent
+scalar dominance comparisons. The existing information and distribution
+laws supply action replay and tail mass conservation. These proofs assume
+the common decision clock and positive normalized probabilities accepted
+by the commercial validator.
+
+For each nonempty measurement series the percentile rank must be
+positive, lie within the array and satisfy both nearest-rank bounds.
+The rank proof checks these limits for every accepted basis-point value.
+
 ### State and search obligations
 
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on the path. Formal checks
@@ -255,6 +281,20 @@ These claims concern the stated transitions. They assume correct input
 classification, chronological clocks, sorted samples and faithful provider
 terms. The bounded compiled comparisons exercise concrete traces.
 
+### Traversal induction
+
+The configuration checker extracts the emitted cost comparison, sibling
+test, completion test, truncation length and next index. Successor.smt2
+checks the invariant after any prefix. The latest open depth is absent
+exactly when the sum of remaining sibling counts is zero. Advancing at
+that depth consumes one pending subtree and retains the earlier prefix.
+Newly visited levels start at zero and contribute their later siblings.
+This connects the traversal to the pending count in ConfigurationSearch.
+The proof requires a finite deterministic choice tree with positive safe
+widths and an evaluator that calls the chooser synchronously in order.
+The bigint wrapper orders feasible candidates by cost. Other callers of
+minimize must supply their own strict ordering.
+
 ### Executable proof boundary
 
 The manual verifier reads the built JavaScript in `dist/kernel.js`. Each
@@ -278,6 +318,22 @@ native decimal parsing, general control flow and external provider data remain t
 The engine adapter and native decimal serialization are
 outside the compiled kernel. The proof does not certify every manifest or
 establish equivalence of the entire TypeScript interpreter to the state machine.
+
+### Decimal representation
+
+The emitted decimal matcher checks the normalization loop, arithmetic
+wrappers and rounding call sites. Normalization.smt2 checks the extracted
+base, modulus, divisor, scale decrement and arithmetic exponents. A nonzero
+coefficient is divided only on an exact multiple, where truncating and
+Euclidean division agree even for negative values. Each iteration decreases
+the nonnegative scale and preserves the rational value. A zero coefficient
+returns immediately at scale zero. At exit a nonzero coefficient has no
+removable trailing zero. Power multiplication uses the identity at exponent
+zero and the successor equation. Alignment therefore pads the shorter
+scale to the longer one. Decimal.smt2 covers the rational operations and
+Rounding.smt2 covers the signed quotient adjustment. These arguments assume
+exact host integer operations, representable scale indexes and standard
+string and bigint conversion.
 
 ### Tracking coverage
 
@@ -310,6 +366,22 @@ The executable checks use a finite alphabet and horizon. They leave arbitrary
 histories, expression composition and the translation from external contracts
 to pricing terms as separate verification problems.
 
+### Commercial journal induction
+
+The commercial proof checks the emitted journal alongside the interpreter.
+Atomic.smt2 models the persistent register snapshot and an arbitrary probe
+in either append-only log. Returning false or throwing before the count
+commits restores the original state and both visible log prefixes. A
+successful execution retains the new state and appended entries.
+
+For debit, after each sorted prefix the outstanding amount is the positive
+part of demand minus all eligible credit in that prefix. The empty prefix
+starts with the entire debit. Taking the smaller of remaining demand and
+the current eligible balance preserves this equation. An early stop at
+zero remains settled over any suffix. The proof checks the compiled account
+predicate, expiry ordering, cycle boundary and all six condition relations.
+It assumes stable sorting, exact times and immutable prior state.
+
 ### Interpreter specification
 
 `model/Interpreter.smt2` defines the denotation of a resolved instruction.
@@ -341,6 +413,26 @@ and entry log. The comparison API also uses the interpreter's adjustment
 operation. The compiler, translation checker, native map and array semantics,
 decimal representation and resolution of a manifest to instructions remain
 assumptions of the equivalence theorem. No external terms are inferred.
+
+### Wallet and tariff induction
+
+The wallet checker binds the comparison, rates and funding traversals to
+the emitted modules. It translates their decimal expressions and checks
+the tariff prefix difference and wallet recurrence over arbitrary exact
+values. For each asset, rewarding a wallet changes its outstanding need
+to the positive part of its former need minus the reward. Equal deficit
+vectors thus remain equal after any common suffix of rewards. The proof
+uses a fixed asset order and canonical nonnegative decimal serialization
+without commas for the deficit key.
+
+Stage selection depends on purchase history within the bundle. Once a
+bundle is complete, later bundles are independent of the chosen prefix.
+Nonnegative future payments cannot improve an already funded wallet.
+An equal or cheaper witness stays equal or cheaper under a common suffix
+and under each monotone adjustment. The optimum is for the supplied
+bundle order and schedules on successful completion. Hitting the work
+limit yields incomplete. Timing, offer availability and actual provider
+terms must be supplied by the caller.
 
 ### Allocation and posting obligations
 
@@ -431,96 +523,51 @@ model against the generated schema. It fails when a new field has no
 reference there. This detects missing bindings. Semantic guarantees come
 from the solver obligations and depend on the interpretation of those fields.
 
-### Traversal induction
+## Equal-service placement terms
 
-The configuration checker extracts the emitted cost comparison, sibling
-test, completion test, truncation length and next index. Successor.smt2
-checks the invariant after any prefix. The latest open depth is absent
-exactly when the sum of remaining sibling counts is zero. Advancing at
-that depth consumes one pending subtree and retains the earlier prefix.
-Newly visited levels start at zero and contribute their later siblings.
-This connects the traversal to the pending count in ConfigurationSearch.
-The proof requires a finite deterministic choice tree with positive safe
-widths and an evaluator that calls the chooser synchronously in order.
-The bigint wrapper orders feasible candidates by cost. Other callers of
-minimize must supply their own strict ordering.
+`PlacementComparison` describes one workload and region at the start of a UTC
+epoch day. Each `PlacementTerms` record carries the source, observation day,
+exclusive validity day, payer and account. Quote each service at the requested
+CPU and memory shape. Supply the rate charged for a retained service in the
+pause option. Express daily and per-unit rates as nonnegative decimals of
+the currency, using explicit zeroes for included service. An omitted rate for
+nonzero usage means the comparison is incomplete. Use the remaining
+same-currency grant balance at the start of the window with an exclusive
+expiration day. A grant pays recurring charges only. Supply transfer and
+overlap fees separately. Protobuf and CUE generate these paired contract views.
 
-### Decimal representation
+Call `comparePlacementCosts` with one incumbent and any number of moves or
+pause options. Supply the rates applicable to the requested service level
+and any privacy or durability features required by the workload. The function
+rejects ineligible tiers before pricing, reports omitted charges, and ranks
+only serving options when every eligible serving option and the incumbent
+can be priced. Pausing excludes network and build activity. It retains disk,
+backups and the quoted pause rate. It provides no live service.
 
-The emitted decimal matcher checks the normalization loop, arithmetic
-wrappers and rounding call sites. Normalization.smt2 checks the extracted
-base, modulus, divisor, scale decrement and arithmetic exponents. A nonzero
-coefficient is divided only on an exact multiple, where truncating and
-Euclidean division agree even for negative values. Each iteration decreases
-the nonnegative scale and preserves the rational value. A zero coefficient
-returns immediately at scale zero. At exit a nonzero coefficient has no
-removable trailing zero. Power multiplication uses the identity at exponent
-zero and the successor equation. Alignment therefore pads the shorter
-scale to the longer one. Decimal.smt2 covers the rational operations and
-Rounding.smt2 covers the signed quotient adjustment. These arguments assume
-exact host integer operations, representable scale indexes and standard
-string and bigint conversion.
+These are estimates assuming constant usage and rates from the dated quote.
+The totals include day-one moving costs and round once, half up, at the
+specified minor unit. Break-even is the first day the move costs no more
+than staying through the rest of the 90-day window. A separate 90-day
+projection doubles migration traffic. No feed, exchange rate, application
+model fee or provider commitment is inferred.
 
-### Wallet and tariff induction
+The public entry point and refusal cases run in `test/placement-costs.test.ts`.
+An independent day-by-day ledger checks 96 combinations of transfer
+fees, grant dates, balances and service rates.
+Run `node model/check-placement-costs.mts` with Z3 to check credit conservation,
+transfer sensitivity before rounding and the sustained break-even recurrence.
+Three negative controls catch inverted credit selection, omitted transfer and
+a tie-handling error. This arithmetic model assumes validated rates and does
+not prove a provider quote or the decimal implementation.
 
-The wallet checker binds the comparison, rates and funding traversals to
-the emitted modules. It translates their decimal expressions and checks
-the tariff prefix difference and wallet recurrence over arbitrary exact
-values. For each asset, rewarding a wallet changes its outstanding need
-to the positive part of its former need minus the reward. Equal deficit
-vectors thus remain equal after any common suffix of rewards. The proof
-uses a fixed asset order and canonical nonnegative decimal serialization
-without commas for the deficit key.
+The calculator verification suite covers all three placement choices. It checks compiled eligibility and usage guards against independent solver obligations, runs the credit and transfer laws, and checks reason ordering and missing rates against a typed reference. Zero volume needs no quote. Only moves require overlap and only serving options consume builds and egress.
 
-Stage selection depends on purchase history within the bundle. Once a
-bundle is complete, later bundles are independent of the chosen prefix.
-Nonnegative future payments cannot improve an already funded wallet.
-An equal or cheaper witness stays equal or cheaper under a common suffix
-and under each monotone adjustment. The optimum is for the supplied
-bundle order and schedules on successful completion. Hitting the work
-limit yields incomplete. Timing, offer availability and actual provider
-terms must be supplied by the caller.
+The placement forecast proof checks the compiled window intersection against a one-day recurrence for every horizon from 1 through 90. It verifies credit conservation, nonnegative charges and the unrounded effect of doubling transfer. An independent ledger checks every displayed amount at 72 fractional digits before minor-unit rounding.
 
-### Commercial journal induction
+The placement ranking proof checks serving eligibility, refusal on incomplete pricing, ties at the rounded minimum and the suffix after the last day with a loss. The independent ledger walks backward from day 90 and compares every eligible pair to check the returned IDs. Mutation controls cover equality, pause eligibility, missing rates and lost ties.
 
-The commercial proof checks the emitted journal alongside the interpreter.
-Atomic.smt2 models the persistent register snapshot and an arbitrary probe
-in either append-only log. Returning false or throwing before the count
-commits restores the original state and both visible log prefixes. A
-successful execution retains the new state and appended entries.
+The calculator checks half-up costs at every product scale from zero through 72 for each supported minor unit. It proves that normalized coefficients and scales agree exactly for equal minor-unit totals. This yields identical tie keys under the checked deterministic formatter and standard base-ten conversion. All five halfway mutations must fail.
 
-For debit, after each sorted prefix the outstanding amount is the positive
-part of demand minus all eligible credit in that prefix. The empty prefix
-starts with the entire debit. Taking the smaller of remaining demand and
-the current eligible balance preserves this equation. An early stop at
-zero remains settled over any suffix. The proof checks the compiled account
-predicate, expiry ordering, cycle boundary and all six condition relations.
-It assumes stable sorting, exact times and immutable prior state.
+The placement ranking proof no longer assumes the first price is minimal. The emitted comparator establishes a total preorder. Induction from the first price through every adjacent sorted pair shows that the first price bounds every eligible charge and all exact ties form the winning prefix. The proof relies on JavaScript stable sorting and the canonical minor-unit price representation. Controls reject reversed order, a lost equality and a tie predicate that only agrees on already ranked inputs.
 
-### Policy and distribution checks
-
-PolicyPrefix.smt2 and the compiled distribution checker cover fresh prefix
-allocation, repeat indexes, the additive choice step, measurement ranks,
-cost ordering, breach and percentile boundaries, and the five independent
-scalar dominance comparisons. The existing information and distribution
-laws supply action replay and tail mass conservation. These proofs assume
-the common decision clock and positive normalized probabilities accepted
-by the commercial validator.
-
-For nonempty JavaScript arrays the product of a basis-point rank and
-length is below the exact integer limit. The quotient is below 2^32,
-so correctly rounded binary64 division has error below one millionth and
-represents exact integer results exactly. The rank query allows that
-error and checks the selected index against the exact nearest-rank bounds.
-
-### Unit and settlement checks
-
-Units.smt2 uses the factors extracted from the compiled conversion table
-and independent base units for bytes, seconds and tokens. Every registered
-pair must preserve the quantity in base units for arbitrary input. Each
-factor has a failing control. The emitted settlement expressions conserve
-the available and billed amounts and clamp the current amount due. The
-allocation checks bind the search guard, branch direction, common scale
-and consumed prefix to the reservation and bigint laws. Number projection
-assumes correctly rounded, monotone decimal serialization of finite
-nonnegative binary64 values.
+The placement inventory induction starts from no results and tracks the unique incumbent, missing serving quotes, and priced serving options as each assessment arrives. The emitted predicates produce a nonempty ranking exactly when the incumbent is estimated and no serving quote is unpriced. Paused options do not block or enter the ranking. Mutation controls remove the incumbent or ignore missing prices. This assumes standard array filtering and sorting and the checked one-incumbent admission guard.
