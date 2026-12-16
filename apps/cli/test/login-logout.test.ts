@@ -46,11 +46,11 @@ function setup() {
 		now: Date.now,
 		sleep: async () => {},
 	});
-	const close = vi.spyOn(relay, "close");
-	const begin = vi.spyOn(relay, "begin");
+	const close = vi.fn(relay.close);
+	const begin = vi.fn(relay.begin);
 	const command = createBrokerAwareLoginCommand({
 		env: { HOBO_HOME: home },
-		relay: { sessions: relay },
+		relay: { sessions: { ...relay, close, begin } },
 	});
 	const cli = createCommandShell({ commands: { login: command } });
 	const logout = (...args: string[]) =>
