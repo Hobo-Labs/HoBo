@@ -1066,3 +1066,5 @@ RecordReplay proves the partition of ledger keys among values, explicit presence
 ReportCoverage verifies that every accepted row consumes a distinct offered identifier and uses its original offer. The remaining count detects omissions. Replay indexes offers once and removes each match as it checks the report, avoiding repeated searches and sorted copies. Provider order remains a separate adjacent comparison.
 
 SolverAnswers binds the emitted query registration, invocation and result loop. A nonempty batch passes exactly when its token count and every ordered answer match. Unknown, missing, extra or differing tokens fail closed. Empty batches issue no queries. This relies on Z3 answering the submitted predicates in order.
+
+BoundedTerms links the complete solver factory to its emitted statements. Given the decimal certificate invariant, skipping certified terms preserves the conjunction of all guarded precision requirements. Every other bounded term gets its own assertion and the predicate is declared exactly once before first use.
