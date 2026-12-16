@@ -12,6 +12,7 @@ ObservationSource?: ObservationSource
 ObservationPage?: ObservationPage
 }
 export interface Observation {
+agentPhase?: ("queued" | "authorizing" | "waiting" | "ready" | "running" | "proposed" | "executing" | "verifying" | "completed" | "denied" | "suspended" | "cancelled" | "expired" | "failed" | "superseded")
 amount?: number
 baseline?: number
 baselineRef?: string

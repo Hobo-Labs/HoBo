@@ -18,6 +18,7 @@ message Observation {
   optional string revision_ref = 13;
   optional string baseline_ref = 14;
   optional string metric = 15;
+  optional string agent_phase = 16;
 }
 
 message ObservationQuery {

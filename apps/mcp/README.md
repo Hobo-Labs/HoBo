@@ -91,8 +91,20 @@ An absent projection is hidden. The domain catalog is separate from CLI verbs.
 Pass no arguments initially and then one returned cursor in `args`.
 Pages contain at most 25 rows and indicate completeness. Cursors expire
 after 60 seconds and are bound to this server, grant and source. Restart a
-query after expiry or a server restart. The query budget is three seconds,
-a burst of ten reads per principal and one additional read per second.
+query after expiry or a server restart. Each query has three seconds.
+Within a tenant, each budget limits both the verified subject and the acting
+principal to ten reads each, with one read restored per second. Switching
+principals shares the same subject budget across all observation tools.
+If either budget is empty, the server returns `MCP_RATE_LIMITED` without
+charging the other budget.
+
+By default each server has its own budget. If the host creates a server per
+grant, call `createObservationBudget()` once at host startup. Pass the result
+as `observationBudget` to every `createHoboMcpServer` call, including after
+grant rotation. Use the same clock for all participating servers. This shares
+only the in-process limits. Cursors and audit windows stay private to each
+server. Use a gateway limit for deployments with multiple processes.
+
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
@@ -105,6 +117,37 @@ Keep the proposal sink idempotent by proposal ID across ticks and restarts.
 Alert the assigned owner on persistent incomplete scans or unavailable
 projections. Stop the schedule and revoke the grant to roll back observation.
 Proposals confer no permission to change resources.
+
+### Bind governance reads
+
+Create one server per verified observer grant. Pass the same restricted
+auth object to `createGovernanceProjections(auth, host)` and to tool calls.
+Supply the returned map as `projections`. The host selects the authorized
+tenant, principal, Camp, workspace and resource before it binds any reader.
+Give each immutable snapshot a new grant version and an observation time in
+milliseconds. Revoke the old grant when access or the snapshot changes.
+Omit unsupported readers. Each reader accepts an abort signal and must stop
+on cancellation. Index the authorized records first. The adapter rejects
+lists above 250 entries and changes during pagination.
+
+- Bind `policy` to the effective pack including baseline rules. Bind
+  `evaluate` to `evaluatePolicyPack({request, pack})` with a fixed trusted
+  request and pure rules. Discard the event. Missing packs fail closed.
+  Each active rule has a digest. Resolve it in the authorized host.
+- Use `decisions` for scoped authorization history and `approvals` for
+  requests with their current status and original request time. Only denied
+  decisions and pending requests appear. Inspect the original record in the
+  host by digest for reasons. Tool responses omit free text and identities.
+- Use `health` for release health as in `hobo cd releases show`. Use `drift`
+  for the observed resource differences in `hobo deploy camp show`. Use
+  `compliance` for the latest active posture state and findings in
+  `hobo deploy compliance show`. Amount counts resources or total findings.
+  Return undefined for missing observations.
+- Use `measures` from an isolated budget for the authorized workload.
+  Shared process totals can include other tenants. Unknown cost stays unknown.
+
+The TypeScript host stays in process. The catalog tests exercise the consumer
+through the existing CUE observation page. No Protobuf messages change.
 
 ### Delegation and private approval
 
@@ -133,6 +176,48 @@ keep bearer values out of logs and check the current policy and HoBo
 session in `isCurrent`. Loss of that state denies access. Removing or
 replacing the active identity record invalidates old handles. Rebind
 on rotation. The verifier grants no owner authority or secret access.
+
+### Inspect an agent run
+
+Call `createAgentProjections(auth, host)` for one authorized run and pass
+its result as the server's `projections`. Use that restricted governance
+observer for each call. Select the tenant, Camp, workspace and task on the
+server. Recheck task access in `authorize(auth, taskDigest)`. Revoke and
+replace the grant and server when the snapshot changes.
+
+Supply `@hobo/runtime-core` as `runtime`, the task, its effective definition,
+`observedAtMs` and a read-only history from `createAgentHistory`. Bound the
+store before replay. History reads can replay the entire stream. The adapter
+accepts up to 100 transitions after the trigger and 100 entries per optional
+reader. Pass only verified records for this run. Readers receive an abort
+signal. Keep the history snapshot local since its methods cannot cancel I/O.
+Missing readers leave the corresponding tools undiscoverable.
+
+- `agent-activity` links checkpoint digests through `parentRef` and `spanRef`.
+  Each checkpoint adds its exact runtime phase in `agentPhase`. The summary
+  `state` remains available. Operations omit the phase.
+  The first parent hashes the trigger. The service digest covers the effective
+  role, version, profile and capabilities. An optional `operations` reader
+  appends verified operation records in journal order. Their parent, span
+  and baseline reference the proposal, operation and approval decision.
+  A resolved operation binds the receipt in its evidence digest.
+- `agent-usage` reads recorded attempts through `attempts`. Amount counts
+  input plus output tokens. The service digest identifies the adapter and
+  model. Usage does not establish cost or success.
+- `agent-deliveries` reads the ordered dispatch envelopes for leases,
+  deferrals, failures and completions through `deliveries`. Each lease and
+  its settlement share a span. The service digest identifies the worker.
+
+All three use the task digest as `traceRef`. Delivery time comes from dispatch
+metadata. Other timestamps describe the snapshot. Use the authorized journal
+to inspect decision reasons. The TypeScript adapter delegates runtime
+parsing to the host. Upgrade the MCP server and strict JSON clients to the
+matching observation schema before enabling these projections. Older closed
+schemas reject `agentPhase` with `MCP_INVALID_PROJECTION` even if the
+summary state is valid. Protobuf readers can skip the optional field 16.
+To roll back, revoke the observer grant and remove the journal projections
+before restoring the previous server and client versions. Keep the journal
+intact for replay.
 
 ### Interrupt a supervised agent
 

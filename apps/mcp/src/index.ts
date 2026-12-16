@@ -1,5 +1,9 @@
 export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
 export {
+	type AgentJournalHost,
+	createAgentProjections,
+} from "./agent-journal.js";
+export {
 	type AuthContext,
 	type AuthDecisionEvent,
 	type AuthResolution,
@@ -16,6 +20,7 @@ export {
 	type ToolDecision,
 	type ToolDecisionEffect,
 } from "./auth.js";
+export { createGovernanceProjections, type GovernanceHost } from "./catalog.js";
 export {
 	type CdAgentContext,
 	type CdAgentHost,
@@ -30,10 +35,12 @@ export {
 	type InjectionVector,
 } from "./injection-corpus.js";
 export { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
-export type {
-	ObservationApproval,
-	ObservationProjection,
-	ObservationProjections,
+export {
+	createObservationBudget,
+	type ObservationApproval,
+	type ObservationBudget,
+	type ObservationProjection,
+	type ObservationProjections,
 } from "./observations.js";
 export {
 	MCP_CONTROL_SURFACE_INTERFACE,

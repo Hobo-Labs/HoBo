@@ -57,7 +57,9 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Graduated bands charge their covered units and one flat amount per entered band. Volume uses the band containing the total. Package rounds up to whole packages. The rate basis `per` is the quantity covered by the price. Nonterminating decimal unit prices reject.
 - Apply adjustments in order. Each active step multiplies by a factor, subtracts a deduction and clamps to the supplied limits. A condition tests a workload dimension against an inclusive threshold. Rate adjustments apply to incremental line amounts. Offer adjustments apply to total cash after funding. Minimum spend and promotional caps use the same rule.
 - Settlement is `cash` or an asset identifier scoped to the offer. A balance is a dated grant. A reserve is a requested closing balance. Use Unix seconds with inclusive starts and exclusive expiry. Supply the current period's balances and purchase counters. Expired and future grants cannot fund current usage.
+- FundingMap.smt2 checks an arbitrary wallet update at both the destination and a separately chosen key. The copied frontier supplies zero purchases. Each update retains a receipt at its recorded price and preserves the bounds for both previously scanned competitors and the current extension. Once funded, subsequent nonnegative rewards keep every deficit zero and subsequent payments cannot improve the bound. The proof applies to completed enumeration. The work limit can still return incomplete.
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
+- Wallet deficit keys use the fixed iteration order of the needed asset map. DeficitKeys.smt2 checks equality at the first component boundary and at arbitrary offsets in the head and suffix. Removing a nonempty component strictly shortens the key. Nonnegative decimals contain only digits and the decimal point. Using either as a separator breaks the proof.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
 ### Purchase witnesses
@@ -299,6 +301,14 @@ establish the control flow of each generated validator.
 
 Only the sequence of frame `signal` values distinguishes scenarios for selectable
 decisions. Give identical signals to outcomes the router cannot yet distinguish.
+History.smt2 discharges the node identity used by Information.smt2. Starting
+at the root, interning an ordered pair of parent and signal preserves every
+assigned ID and keeps distinct edges separate. The emitted next ID stays
+exact because each scenario uses at least one basis point of the total
+mass and all scenarios share an array-sized clock. This relies on standard
+JSON serialization of a safe positive integer or zero followed by a string
+or null, and on ordinary Map key equality.
+
 A price can affect the bill before the user observes it. Automatic contract
 rules settle against each actual outcome. The initial plan is fixed across
 scenarios. Use alternatives inside it to route adaptively. A no-op alternative
@@ -315,6 +325,15 @@ the initial zero. Separate charges and refunds into different frames if cash is
 needed between them. Default allowed breach probability is zero. Raise
 `breachBps` explicitly to admit risk.
 
+CommercialOrder.smt2 checks the compiled comparison terms and exact
+ratio kernel for arbitrary signed costs. It proves transitivity of
+dominance and compatibility with all six ranking objectives, including
+missing unit values on non-unit objectives. A per-plan update preserves
+every earlier competitor bound and keeps the first equal score. Removing
+a dominated representative transfers its covered policies to the
+incoming policy. Witnesses include equal ratios at different scales
+and negative expected cash.
+
 The result includes a winner, best feasible policy per plan, nondominated risk
 vectors and scenario journals. Equal scores keep the first policy in declaration
 order. A single deterministic choice of independent cash-only rates uses a
@@ -326,6 +345,14 @@ does not estimate the distribution or certify that an external catalog is comple
 Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
 package. The proof runner checks the Z3 obligations, mutations and compiled
 refinements. The commercial pacts exercise the CUE and protobuf boundary.
+
+Separable.smt2 uses the emitted interpreter step and commercial cost
+comparison to check the independent single-scenario shortcut. It verifies
+the offset between an isolated frame and the same postings in the live
+ledger. Both charge and refund flows preserve that offset. A minimum
+frame cost preserves the cumulative cash and checkpoint exposure bounds
+against any rival. The checker compares the posting references read by
+the journal with the fields required to be external by the shortcut.
 
 The dispatch shortcut accepts only time, meter and literal operands. For
 example, if spending $1 now unlocks a free second hour that would otherwise

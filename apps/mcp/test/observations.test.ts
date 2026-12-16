@@ -1,6 +1,10 @@
 import { createHoboCli } from "@hobo/commands";
 import { expect, it, vi } from "vitest";
 import { parseObservationPage } from "../src/_generated/cue/mcp_observations/parse.js";
+import {
+	createObservationBudget,
+	type ObservationBudget,
+} from "../src/index.js";
 import { restrictMonitoring } from "../src/monitoring.js";
 import type { ObservationProjection } from "../src/observations.js";
 import { createHoboMcpServer } from "../src/server.js";
@@ -13,12 +17,16 @@ const row = {
 	observedAtMs: 1000,
 	state: "healthy",
 } as const;
-function setup(projection: ObservationProjection) {
+function setup(
+	projection: ObservationProjection,
+	observationBudget?: ObservationBudget,
+) {
 	const clock = vi.fn(() => 1000);
 	const isCurrent = vi.fn(() => true);
 	const run = vi.fn(async () => ({ exitCode: 0, stdout: "{}", stderr: "" }));
 	const server = createHoboMcpServer({
 		cli: { ...createHoboCli(), run },
+		observationBudget,
 		clock,
 		projections: { [source]: projection },
 	});
@@ -126,17 +134,53 @@ it("honors cancellation and rechecks authorization after projection", async () =
 		return { rows: [row], more: false };
 	});
 	expect(
-		(await server.callTool(source, {}, auth, { signal: cancel.signal })).ok,
-	).toBe(false);
+		(await server.callTool(source, {}, auth, { signal: cancel.signal })).code,
+	).toBe("MCP_CANCELLED");
 	expect(server.listTools(auth)).toEqual([]);
 });
-it("limits reads per principal", async () => {
-	const { server, auth } = setup(async () => ({ rows: [], more: false }));
+it("returns a scope denial when a projection loses its grant and throws", async () => {
+	const { server, auth, isCurrent } = setup(async () => {
+		isCurrent.mockReturnValue(false);
+		throw new Error("private projection failure");
+	});
+	expect(await server.callTool(source, {}, auth)).toMatchObject({
+		code: "MCP_SCOPE_DENIED",
+		output: null,
+	});
+});
+it("shares tenant subject and principal limits across servers", async () => {
+	const read = vi.fn<ObservationProjection>(async () => ({
+		rows: [],
+		more: false,
+	}));
+	const budget = createObservationBudget();
+	const { server, grant, clock } = setup(read, budget);
+	const replacement = setup(read, budget);
+	function call(subject: string, id: string, tenant = "acme") {
+		const auth = restrictMonitoring(
+			{ ...grant, tenant, subject, principal: { kind: "agent", id } },
+			{
+				profile: "governance-observer",
+				cwd: "/yard",
+				camp: "prod",
+				isCurrent: () => true,
+			},
+		);
+		const instance = id === "worker" ? server : replacement.server;
+		return instance.callTool(source, {}, auth);
+	}
 	for (let i = 0; i < 10; i++)
-		expect((await server.callTool(source, {}, auth)).ok).toBe(true);
-	expect((await server.callTool(source, {}, auth)).code).toBe(
-		"MCP_RATE_LIMITED",
-	);
+		expect((await call("alice", "worker")).ok).toBe(true);
+	expect((await call("alice", "other")).code).toBe("MCP_RATE_LIMITED");
+	expect((await call("bob", "worker")).code).toBe("MCP_RATE_LIMITED");
+	expect(read).toHaveBeenCalledTimes(10);
+	expect((await call("alice", "worker", "beta")).ok).toBe(true);
+	for (let i = 0; i < 10; i++)
+		expect((await call("bob", "other")).ok).toBe(true);
+	clock.mockReturnValue(2000);
+	replacement.clock.mockReturnValue(2000);
+	expect((await call("alice", "worker")).ok).toBe(true);
+	expect((await call("alice", "third")).code).toBe("MCP_RATE_LIMITED");
 });
 it("pins the delegation chain across clients and permits only the same grant to resume", async () => {
 	const read = vi.fn<ObservationProjection>(async ({ after }) => ({

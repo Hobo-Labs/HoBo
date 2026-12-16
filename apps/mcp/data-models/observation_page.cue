@@ -7,6 +7,7 @@ import "list"
 	observedAtMs: int & >=0 & <=9007199254740991
 	evidence:     string & =~"^[a-f0-9]{64}$"
 	state:        "healthy" | "unhealthy" | "unknown" | "pending" | "denied" | "allowed" | "resolved" | "failed" | "running"
+	agentPhase?:  "queued" | "authorizing" | "waiting" | "ready" | "running" | "proposed" | "executing" | "verifying" | "completed" | "denied" | "suspended" | "cancelled" | "expired" | "failed" | "superseded"
 	amount?:      number & >=0 & <=9007199254740991
 	baseline?:    number & >=0 & <=9007199254740991
 	unit?:        "1" | "s" | "ms" | "requests" | "bytes"

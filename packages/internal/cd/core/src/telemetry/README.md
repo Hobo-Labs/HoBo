@@ -126,6 +126,53 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
 `reconcile-convergence` 99 %, `promotion-success` 95 %,
 `authorization-recorded` 99.9 %, `telemetry-export` 99 %.
 
+### Release objectives and multi-window burn
+
+The service owner chooses the per-minute threshold. The environment's
+on-call SRE owns the objective, severity, destination, maintenance schedule
+and noise review. The following 28-day objectives in `CD_SLOS` are starting
+points. Apply them only after validating the local signal aggregation.
+
+| Objective | Good minute | Target |
+| --- | --- | --- |
+| `release-availability` | Infrastructure probe success at least 99.9% | 99.9% |
+| `release-errors` | Failed requests at most 1% | 99% |
+| `release-latency` | Application p95 at most 500 ms | 99% |
+| `release-saturation` | Resource use at most 90% | 99% |
+| `reconcile-convergence` | Reconciliation lag within the unreachable threshold | 99% |
+| `collection-freshness` | Independent observer sees complete paired telemetry no older than 90 seconds | 99.9% |
+
+To enable burn detection for a release error watch, use `limit: 0.01` and
+`burn: { objective: 0.99, multiple: 14.4, shortMinutes: 5, longMinutes: 60 }`.
+Without `burn` the existing two-latest and three-of-five rule applies.
+Each paired minute over the threshold consumes one bad minute regardless
+of request volume. For success metrics, a minute below the threshold is bad.
+Both windows must have a bad fraction strictly above
+`multiple × (1 − objective)`, with at least two bad short-window minutes
+and three bad long-window minutes. This example needs at least two and
+nine respectively. Use whole minutes, a short window of at least two,
+a strictly longer window of 5–1440 minutes and a multiple above one that
+keeps the required fraction below one.
+
+Begin evaluation after five paired minutes and continue every minute.
+Warm-up stays pending until the long window fills. Missing pairs, zero
+traffic or evaluation gaps longer than the five-minute comparison history
+reset the window and signal missing coverage. Recovery requires a complete
+window, five clean paired minutes and a short-window rate within budget.
+Maintenance suppresses delivery while counting observations. Route missing
+coverage separately even after escalation. Keep durable receiver
+deduplication across process restarts.
+
+For an illustrative two-minute and five-minute policy at 99% and 20×,
+independent 1% per-minute false exceedances yield
+`0.01² × (1 − 0.99³)` per eligible window, about 0.128 flagged windows per
+30 days before deduplication. Correlation and missing coverage invalidate
+this estimate. Replay representative traffic and track false alerts per
+environment before paging. From a separate scheduler, check the latest
+evaluation time, last complete pair, export failures and receiver
+acknowledgments. Alert on a missed tick, stale pair or rejected delivery.
+Run a periodic synthetic alert through the receiver with inference off.
+
 ## Runbook
 
 - **`CdTelemetryExportFailing` / `health().checks.exporter.ok = false`.**
@@ -300,6 +347,54 @@ transitions. The MCP read methods still project only the retained window.
 
 Stop ticks, abort pending reads, drain committed effects and apply the
 environment's retention policy to its journal before removing the binding.
+
+### Dispatch SRE work independently
+
+Run `createIncidentDispatcher` on the target beside its SQLite journal.
+Use one private observer queue per deployment binding. Register the
+authenticated tenant, expected binding, queue name, on-call outbox
+destination and scoped `reviewOnce` adapter from trusted configuration.
+Only the matching observer may publish to that queue. Digests correlate
+evidence and do not authenticate the writer. Keep the enrolled deployment
+agent and its credentials separate.
+
+A scheduler calls `dispatch(signal)` when work is pending. Each call leases
+one item per target for up to eight targets, advancing round-robin across
+at most 128 registered targets. An empty queue never triggers reasoning.
+For more than eight targets the scheduler sorts queues by name and uses
+one SQLite actor lease per registration set as a durable turn counter.
+The key and holder are digests. The reservation increments the counter
+and releases the lease before reading any queue. Keep that row across
+worker replacements. A change to queue membership, tenant or binding
+starts a new rotation. Retire the old counter with the registration set.
+
+Custom journals for more than eight targets must implement
+`acquireActorLease` and `releaseActorLease` with atomic, consecutive,
+positive fence tokens that survive release. Retry a failed reservation
+after one second. A crash during reservation can delay the next turn
+by that lease interval. Work in an unclaimed batch stays queued until
+the next rotation. Queue leases and their authority remain independent.
+
+Use one active scheduler per registration set with a unique lease ID
+and increasing lease fence. Replacement workers may reclaim unfinished
+leases after 30 seconds. The journal records the result before queue
+acknowledgement. A crash after external acceptance but before commit
+can retry, so the adapter must honor the supplied idempotency key and
+stop when its signal aborts.
+
+The five-minute cooldown groups a repeated transition by tenant,
+deployment, incident and suspected layer. A new incident bypasses
+cooldown. An ambiguous signal, missing provider, rejection or ten-second
+deadline routes redacted evidence to the on-call outbox in the same
+commit. Invalid queue input goes to quarantine with a digest only.
+Operate and monitor an outbox sender independently of inference. Retry
+delivery with its idempotency key. An outbox receipt proves local
+persistence only.
+
+Stop the producer before retiring a deployment. Call `retire(binding)`
+to persist withdrawal and cancel the local review. Close other workers
+and drain committed pages before deleting queues under the retention
+policy. Use `close()` alone for a rolling worker replacement.
 
 ### Replay incident transitions
 
