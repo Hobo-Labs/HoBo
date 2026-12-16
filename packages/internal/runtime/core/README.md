@@ -1448,6 +1448,33 @@ read the journal again before advancing. After a crash or an expired
 reservation, take over with a read-only lookup. Escalate unknown results to
 an operator. An ambiguous attempt cannot authorize another send.
 
+For resource operations, inject `AgentOperationPorts.watermark` on every
+writer and reconciler. Without it, an older complete snapshot can hide an
+earlier send. Keep the marker in a separate, strongly consistent store
+outside the journal's restore domain. Fence older clients before enabling
+the port. Provision `initialOperationWatermark(tenant, target)` exactly once
+for a new, verified empty stream. For an existing stream, freeze submissions
+and verify the full ledger against a trusted archive and destination receipts
+before backfilling the marker. Keep the stream disabled without that evidence.
+
+- `matches(expected)` must compare the stream, sequence and digest together.
+  Missing or unreadable records must fail closed. Never provision on read.
+- `advance(expected, next)` must perform a durable atomic compare-and-swap.
+  Return true only to the writer that made the change. An already matching
+  next value cannot authorize a second sender. The digest chains the previous
+  digest, decimal sequence and canonical v1 operation protobuf bytes.
+- Each journal append precedes its marker update. A reservation must pass
+  both writes before dispatch. If acknowledgement is lost, reread both
+  stores. With matching heads, replay a confirmed receipt or reconcile
+  an expired reservation by lookup. An interrupted reservation can have
+  no receipt. Keep unknown outcomes fenced.
+- On any mismatch, stop all writers for the stream and retain both records.
+  Verify the original log and independent receipt history, restore missing
+  journal entries and compare the heads again. A journal ahead of its marker
+  needs independent review of the unmatched suffix before an authorized
+  operator advances the marker by compare-and-swap. Never reset the marker,
+  retry a send to test it, or omit the port to resume operations.
+
 The operation model explores one approval and two worker epochs. It checks
 send count, authority and stale confirmation at the reachable fixed point.
 The reservation append serializes competing roles. Destination acceptance
