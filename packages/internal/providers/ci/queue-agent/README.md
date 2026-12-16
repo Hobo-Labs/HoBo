@@ -314,6 +314,9 @@ for SQLite persistence. A single scheduler owns that file. Pending hints
 survive restart. Completed delivery hashes expire after seven days and
 review digests after thirty days. Without a path all state is in memory.
 No patch text, log body, credential or raw event goes into this journal.
+For repository context, `collectRepositoryEvidence` requires Contents read.
+It fetches commit and tree metadata for both reviewed revisions, with up to 32 GETs per pull. It returns paths and object IDs for known package manifests along changed paths, changed test files and the highest priority CODEOWNERS file. These references confer no approval authority. The collector never downloads blobs or checks out pull code. Treat an undefined result as unavailable evidence, including when trees are truncated or the request budget is exhausted.
+
 For analytics, `collectWorkflowEvidence` additionally requires Actions read.
 It links jobs to one head and run attempt, retaining timings and references
 only. More than ten runs or 100 jobs per run marks evidence incomplete. Only stewardship receives incomplete or closed
