@@ -27,6 +27,17 @@ review and the applicable offline checks. Select one.
 
 Keep the delivery claim open until the observation is recorded.
 
+## Evidence
+
+<!-- Start in draft. Link the sanitized Artifacts report for this layer.
+If unavailable, explain why and include a safe inline report or accessible CI link.
+Refresh after fixes or restacks. Never attach raw HARs or secrets. -->
+- Tested head / base and environment:
+- Artifacts report or fallback:
+- Acceptance and regression cases (steps, expected vs observed, results):
+- Gaps or failures:
+- [ ] Reviewed the evidence against the current PR before marking ready or merging.
+
 ## Testing
 
 - [ ] `npm run architecture:guard`
