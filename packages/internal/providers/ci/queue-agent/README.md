@@ -146,6 +146,28 @@ const ports: AgentEnginePorts = {
 }
 ```
 
+The optional `queueProfile` on those ports adds an owner policy. Its version
+1 contract uses role `queue`, a list of permitted `hosts` from `relay`, `daemon`
+and `embedded`, `tools: "none"`, `maxMode`, a `publish` boolean, ceilings for
+all five `budget` fields and an `engines` allowlist of exact `id`, `kind` and
+`model` triples. Compose these limits from the applicable tenant, environment,
+owner and task restrictions on the host. Keep the profile outside the
+repository. Supply the separately parsed approved configuration,
+a live engine grant and a bound runner for any harness. Each model API
+requires an explicit named credential. For example, approving Claude Code
+alone denies startup with the existing paid Anthropic fallback. Approve
+both separately or remove the fallback in the owner and project files.
+
+Use `resolveQueueProfile(request, trustedConfig, queueProfile, host)` from
+`@hobo/ci-agent/ai-sdk` to inspect effective settings without endpoints or
+credential references. A narrower approved request stays narrow. Any
+excess, unsupported version, role mismatch or change to the approved
+configuration stops startup before loading an engine. Nothing reorders or
+drops a fallback, raises a budget or changes a mode. Disable publishing only
+with `observe`. This grant cannot start reviews, issue writes or deployments.
+Omit the host profile to restore legacy behavior with the original file.
+A missing agent block and `hobo ci serve --no-agent` still bypass the agent.
+
 Construct `registry` with `createHarnessRegistry()` and register trusted
 `HarnessFactory` implementations in the host. Bind model, account, workspace
 and allowed destinations in the factory. Its `authorize` checks those bindings
@@ -162,6 +184,7 @@ when constructing a runner for another role.
 
 | Host route | Credential and spend | Offline evidence |
 | --- | --- | --- |
+| Native Claude Code 2.1.348 | API key from the owner broker, separate Anthropic billing | Local protocol fixture plus process and budget tests |
 | AI SDK Claude Code 1.0.184 | Runtime-managed, host must approve billing | Adapter loads, conflict contract with a double |
 | AI SDK Codex 1.0.182 | Runtime can discover gateway, API or native credentials | Conflict double only, no subscription assurance |
 | OpenCode and Pi 1.0.183 | Runtime-managed, subscriptions unverified | Conflict doubles only |
@@ -178,6 +201,53 @@ separately on an authorized host. To revert, stop and drain the host,
 restore the original approved agent file and engine ports, then restart
 with the same state directory. The journal format and queue policy are
 unchanged. An absent agent block still starts the relay without the agent.
+
+### Opt in to native Claude Code
+
+Use `createClaudeCodeFactory` from `@hobo/ci-agent/ai-sdk` only on a trusted
+POSIX worker with a pinned executable and private OS identity. Configure
+the host with a single `harness` engine named `claude-code`. Keep the
+existing AI SDK path for other installations. Register the native factory
+in a dedicated registry and supply its runner through the engine ports.
+
+```ts
+const native = createClaudeCodeFactory({
+  executable: approvedClaudeBinary,
+  model: "claude-sonnet-4-5-20250929",
+  authorize: signal => grant.check(signal),
+  credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
+  maxInputTokens: 16000,
+  maxOutputTokens: 2048,
+  timeoutMs: 30000,
+})
+const registry = createHarnessRegistry()
+registry.register(native)
+const ports: AgentEnginePorts = {
+  trustedConfig,
+  authorizeEngine: engine =>
+    engine.kind === "harness" && engine.model === native.id && grant.active(),
+  harnessRunner: async id => registry.resolve(id, native.capabilities),
+}
+```
+
+The callback must check the same account, role, model and billing grant on
+each invocation. Supply an owner-store broker scoped to that grant. Each
+turn uses bare print mode, private temporary home and working directories,
+no tools, and a single-use API key helper over a private Unix socket.
+The runner supplies the key through the helper's output and sends the
+prompt over stdin. It supports no subscription login, continuation, model
+fallback or endpoint override. The host must isolate the executable,
+restrict network egress and provide a short private temporary path.
+Process groups cover descendants that remain in the group.
+
+The default instructions cover conflict resolution. For code review,
+construct a separate factory with trusted review `instructions` and apply
+the review schema to the returned JSON. The runner requests an output cap,
+checks reported input including cache creation and reads, and rejects
+unknown usage, model changes and over-budget results. Reported usage
+arrives after inference. Enforce hard spend limits independently at the
+provider and set an overall deadline on the caller's abort signal.
+Disable the native port and drain active turns before replacing the binary.
 
 **Policy** (all optional):
 
@@ -348,6 +418,47 @@ the original queue policy. Omitting `queueEnabled` enables legacy queue
 behavior. Run the queue-agent evidence and relay tests for transport,
 capture, scheduling and shutdown fixtures.
 
+### Maintain an offline evidence journal
+
+Stop the scheduler and revoke its grants. Use the trusted host’s
+`maintainEvidenceJournal` from `@hobo/ci-agent/relay` with an existing private
+absolute journal path, a verified connection and the host clock in milliseconds.
+Never accept a journal path or an authorization decision from a model.
+
+```ts
+const report = maintainEvidenceJournal({
+  path: approvedJournal,
+  connection: { installationId, repository },
+  action: "export",
+  nowMs: Date.now(),
+  check: request => ownerPolicy.checkMaintenance(request),
+})
+```
+
+The synchronous policy must bind the path, exact repository spelling,
+installation, operation and time to the operator’s permission. Return
+`authorized`, `offline` and `revoked` as true and `held` as false only after
+checking the current grant and legal holds. The host checks twice, including
+immediately before commit. Keep hold decisions and tombstones outside the
+journal. A missing decision or a policy change stops the operation.
+
+- `export` returns counts and selected metadata, including pull numbers,
+  times, digests and cursor positions. Thread snapshots stay private. An
+  invalid row or more than 10,000 rows per category fails the export.
+- `expire` removes acknowledged deliveries older than seven days and
+  review receipts and thread checkpoints at thirty days. Pending
+  deliveries, active tracking and cursors remain.
+- `erase` removes all five categories for that connection, including
+  pending work. Reconcile uncertain publications before erasing. Retain
+  mutation receipts and exception records under the owner’s separate policy.
+
+Repeat for every repository and private journal of the installation, including
+preview copies. Before activating any restored backup, apply the independent
+deletion register again. Require zero counts from a fresh export for every
+erased connection and compare unaffected tenant counts. Keep a failed restore
+offline. SQL deletion is logical. Separately retire encrypted volume keys,
+WAL copies, backups and prior exports under the owner’s retention policy.
+
 ## Run it on its own
 
 The agent also runs as a process of its own, beside any relay host: the box
@@ -406,7 +517,31 @@ For each pinned pull snapshot, resolve the current installation, account,
 policy, visibility, author, App, base and head through `host.target`.
 Return no target when access is missing or ambiguous. The review runner
 must be a fresh, tool-free session. Provide known finding IDs from the
-current review thread to avoid repeated feedback. Stewardship reads the
+current review thread to avoid repeated feedback.
+
+For scheduler-managed reconciliation, set `review.verifyFixes` in place of
+`review.known`. Pass the complete schedules to `createEvidenceScheduler`
+with a private persistent `journalPath` owned by one scheduler. The verifier
+receives the current evidence, previous thread snapshot and cancellation
+signal. Return an empty array unless an independent check confirms a fix.
+Each confirmation must identify the installation, repository, pull number,
+prior head, current base and head, and outstanding finding ID. Never use the
+review runner's own response to confirm a fix. The runner gets no thread
+history. A recurring finding remains open even with a confirmation.
+
+After proposals succeed and the target is rechecked, SQLite commits the
+receipt and reviewed snapshot together. A snapshot retains base and head
+hashes and up to 4,096 unresolved finding IDs per installation, repository
+and pull for 30 days. Reads enforce expiry of both receipts and snapshots
+even after an idle restart. The next receipt write prunes expired rows.
+Overflow stops proposals. Abstention leaves the last
+reviewed snapshot intact. Before migration or after expiry, reconcile
+against existing publications at the proposal sink. Keep that sink idempotent
+by marker so a crash between proposal and local commit can safely retry.
+These records grant no GitHub write or thread-resolution authority.
+Remove the verifier to return to host-managed finding IDs.
+
+Stewardship reads the
 queue, checks, ownership and reminder history. Analytics inspects supplied
 workflow text as data and reports comparable job windows. Only the separate
 issues role can propose an improvement. Supply measured windows for the
@@ -416,8 +551,20 @@ must never be filled with invented measurements.
 The `propose` callback receives a prepared intent after a second identity
 and revision check. In a preview this callback records the action and digest
 only. Production hosts must bind the intent digest to an approved operation
-and use `engineeringOperationPorts(intent, hosts)` for its GitHub lookup and
-dispatch functions. These functions require the original prepared object.
+and call `engineeringOperationPorts(intent, hosts)` with the original prepared
+object. Supply a publication host for reviews and readiness or an improvement
+host for workflow issues. The returned `action` is the capability to request
+for the `ci-publisher` operation role. Inline reviews use `publish-review`.
+Readiness comments and improvement issues use `publish-issue` because both
+require GitHub Issues permission. Each approval still binds the exact intent
+digest, installation, policy, target and revision.
+
+Pass the returned dispatch and lookup functions to `executeAgentOperation`
+with a trusted journal, grant verifier and receipt verifier. Never expose
+these functions to a model. Dispatch requires a reserved lease. Lookup
+requires a reconciliation lease and never publishes. A mismatched role,
+action or lease fails before GitHub access. To pause, revoke publication
+grants and reconcile outstanding reservations before resuming.
 Keep write credentials in the operation executor. Confirm current authority
 there before dispatch and reconcile lost acknowledgements before retrying.
 Never grant review, issue or approval rights from the queue's apply mode.
@@ -562,7 +709,7 @@ well, the same run also makes a pass against that GitHub repository.
 
 `reviewPublications` and `readinessPublication` construct comment intents from redacted review output or a readiness assessment. Render the complete proposed body for approval. The trusted host must verify current installation, bot ID, repository visibility, PR author, head and base, changed-line evidence, applicable grants, opt-out, cooldown and policy. Only explicitly allowed actions in suggest mode can write. Legacy apply grants no rights here.
 
-Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `createPublicationPorts` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
+Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `engineeringOperationPorts(intent, { publication })` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
 
 Current policy is checked again after minting the write token. GitHub does not support an atomic PR-head precondition on general issue comments. The visible summary includes its revision and inline comments pin the reviewed commit. Resolved or moved findings never get re-opened automatically. The default relay does not enable these ports.
 
@@ -570,7 +717,7 @@ Current policy is checked again after minting the write token. GitHub does not s
 
 `improvementProposal(scope, before, after)` evaluates a single matched job cohort. Supply the stable workflow and job identifiers and the applicable deterministic CI health signal when one exists. The issue omits private identifiers and logs. It includes run links, matched sample counts and latency percentiles. `verify-closure` is an advisory signal for an operator to verify an implemented fix. The adapter has no close or reopen action.
 
-Use `createImprovementPorts` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
+Use `engineeringOperationPorts(intent, { improvement })` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
 
 For a single writer host, open `openIssueLedger(path)` on a durable private
 SQLite file and pass its `claimMutation` to all issue hosts. Close it after
@@ -601,7 +748,15 @@ The provider defaults to no engineering publication. A pilot requires an authori
 
 ### Local rehearsal
 
-From a clean checkout with repository tools and dependencies installed, run `pnpm --filter @hobo/ci-agent test -- test/pilot.test.ts test/publication.test.ts test/improvement.test.ts`. These tests use a synthetic repository, separate mock credentials and intercepted requests. Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
+From a clean checkout with repository tools and dependencies installed, run
+
+```sh
+pnpm --filter @hobo/ci-agent test test/pilot.test.ts test/publication.test.ts test/improvement.test.ts
+```
+
+Confirm that Vitest selects three test files. The fixtures use a synthetic repository, mock credentials and intercepted requests. A verifier callback simulates signature decisions. Before enrollment, separately verify the complete signed scope against the trusted release key and confirm that changing the owner invalidates the signature.
+
+Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
 
 ### Enrollment and staging
 

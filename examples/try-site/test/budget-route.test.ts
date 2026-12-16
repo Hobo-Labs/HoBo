@@ -1,5 +1,5 @@
 import { EventEmitter, once } from "node:events";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configureYard } from "@hobo/iac-alchemy/yard";
@@ -351,26 +351,38 @@ it("can retry destruction using the private state and stage from a failed teardo
 		expect(result.message).toContain(result.stage);
 		expect(await readdir(result.stateDirectory)).toContain("state");
 		expect((await stat(result.stateDirectory)).mode & 0o077).toBe(0);
-		await Effect.runPromise(
-			Effect.gen(function* () {
-				const removal = yield* Alchemist.plan({
-					stack: checkoutStack(yard),
-					operation: "destroy",
-					stage: result.stage,
-					dev: true,
-				});
-				yield* Alchemist.apply(removal);
-			}).pipe(
-				Effect.scoped,
-				Effect.provideService(AlchemyContext, {
-					dotAlchemy: result.stateDirectory,
-					dev: true,
-					adopt: false,
-					updateStateStore: false,
-				}),
-				Effect.provide(Alchemist.layer()),
-			),
-		);
+		const ledger = join(result.stateDirectory, "checkout-teardown.json");
+		expect((await stat(ledger)).mode & 0o077).toBe(0);
+		expect(JSON.parse(await readFile(ledger, "utf8"))).toMatchObject({
+			schema: "hobo.checkout-teardown/v1",
+			execution: "local-emulator",
+			stage: result.stage,
+			billedMicros: null,
+			targets: [{ yard: "Interrupted", state: "teardown-pending" }],
+		});
+		const retry = () =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					const removal = yield* Alchemist.plan({
+						stack: checkoutStack(yard),
+						operation: "destroy",
+						stage: result.stage,
+						dev: true,
+					});
+					yield* Alchemist.apply(removal);
+				}).pipe(
+					Effect.scoped,
+					Effect.provideService(AlchemyContext, {
+						dotAlchemy: result.stateDirectory,
+						dev: true,
+						adopt: false,
+						updateStateStore: false,
+					}),
+					Effect.provide(Alchemist.layer()),
+				),
+			);
+		await retry();
+		await retry();
 		expect(attempts).toBe(2);
 	} finally {
 		await rm(result.stateDirectory, { recursive: true, force: true });

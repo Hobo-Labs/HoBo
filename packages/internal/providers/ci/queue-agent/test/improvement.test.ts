@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JobWindow } from "@hobo/ci-agent-core";
 import { expect, it, vi } from "vitest";
+import { engineeringOperationPorts } from "../src/engineering.js";
 import {
 	createImprovementPorts,
 	type Improvement,
@@ -11,6 +12,7 @@ import {
 	openIssueLedger,
 	verifyImprovementClosure,
 } from "../src/improvement.js";
+import { publisher } from "./support/publisher.js";
 
 const scope = {
 	installation: 1,
@@ -323,4 +325,23 @@ it("withholds issue creation on oversized or incomplete history and revoked acce
 	expect(send.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
 		true,
 	);
+});
+
+it("maps a publisher issue reservation without accepting review authority", async () => {
+	const { issue } = proposal();
+	const { host, send } = fixture(issue);
+	const ports = engineeringOperationPorts(issue, { improvement: host });
+	expect(ports.action).toBe("publish-issue");
+	const wrong = publisher(issue, "publish-review");
+	await expect(
+		ports.dispatch(wrong.input, wrong.reservation),
+	).rejects.toThrow();
+	expect(send).not.toHaveBeenCalled();
+	const { input, reservation } = publisher(issue, "publish-issue");
+	expect(await ports.dispatch(input, reservation)).toMatchObject({
+		operationDigest: reservation.operationDigest,
+	});
+	expect(
+		send.mock.calls.filter(([, init]) => init?.method === "POST"),
+	).toHaveLength(1);
 });

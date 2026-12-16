@@ -30,6 +30,7 @@ export {
 	githubEvidenceRead,
 	type PullEvidence,
 } from "./evidence.js";
+export { maintainEvidenceJournal } from "./evidence-maintenance.js";
 export {
 	createEvidenceScheduler,
 	type EvidenceScheduler,
