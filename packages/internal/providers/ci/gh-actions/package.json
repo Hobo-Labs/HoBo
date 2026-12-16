@@ -35,6 +35,10 @@
 			"types": "./dist/project-config.d.ts",
 			"default": "./dist/project-config.js"
 		},
+		"./reviewed-queue": {
+			"types": "./dist/reviewed-queue.d.ts",
+			"default": "./dist/reviewed-queue.js"
+		},
 		"./runner-integrations": {
 			"types": "./dist/runner-integrations.d.ts",
 			"default": "./dist/runner-integrations.js"
