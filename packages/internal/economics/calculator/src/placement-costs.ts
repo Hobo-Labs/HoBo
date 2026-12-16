@@ -166,6 +166,50 @@ function breakEven(baseline: Estimate, candidate: Estimate) {
 	return day;
 }
 
+function modelCost(input: PlacementComparison) {
+	const model = input.model;
+	if (!model) return;
+	if (model.kind !== "metered") return { kind: model.kind };
+	const {
+		source,
+		currency,
+		quotedDay,
+		validUntilDay,
+		tokensPerDay,
+		pricePerToken,
+	} = model;
+	if (
+		source === undefined ||
+		currency === undefined ||
+		quotedDay === undefined ||
+		validUntilDay === undefined ||
+		pricePerToken === undefined
+	) {
+		return { kind: model.kind, reason: "missing-model-quote" } as const;
+	}
+	if (currency !== input.currency) {
+		return { kind: model.kind, reason: "model-currency" } as const;
+	}
+	if (quotedDay > input.startDay || validUntilDay <= input.startDay) {
+		return {
+			kind: model.kind,
+			reason: "model-quote-outside-validity",
+		} as const;
+	}
+	const quote = {
+		kind: model.kind,
+		source,
+		currency,
+		quotedDay,
+		validUntilDay,
+	};
+	if (tokensPerDay === undefined) {
+		return { ...quote, reason: "missing-model-usage" } as const;
+	}
+	const daily = mul(amount(tokensPerDay), amount(pricePerToken));
+	return { ...quote, tokensPerDay, pricePerToken, dailyEstimate: fmt(daily) };
+}
+
 export function comparePlacementCosts(request: PlacementComparison) {
 	const input = parsePlacementComparison(request);
 	if (new Set(input.terms.map((t) => t.id)).size !== input.terms.length)
@@ -188,11 +232,13 @@ export function comparePlacementCosts(request: PlacementComparison) {
 				.sort((a, b) => compare(amount(a.totals.day90), amount(b.totals.day90)))
 		: [];
 	const low = ranked[0]?.totals.day90;
+	const model = modelCost(input);
 	return {
 		workload: input.workload,
 		currency: input.currency,
 		startDay: input.startDay,
 		region: input.region,
+		...(model && { model }),
 		lowestEstimated90DayIds: ranked
 			.filter((r) => r.totals.day90 === low)
 			.map((r) => r.id),
