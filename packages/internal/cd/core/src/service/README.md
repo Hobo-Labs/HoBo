@@ -221,3 +221,8 @@ node, and a journaled fan-out to track the resulting promotions. List the
 selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo deploy fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
+
+Release, plan, and operation reads surface journaled rejection, withdrawal, or
+pending approval in the existing reason list. A closed window is a conflict.
+When the view has no applicable health sample or other blocking reason, it
+reports insufficient evidence.
