@@ -290,6 +290,24 @@ and timings thereafter. Record synthetic test results separately from observed
 pilot results.
 
 
+### Ten-owner pilot report
+
+Use `summarizePilot` in `src/pilot.ts` for a consented cohort independent of
+the comprehension study. Assign one slot (1–10) per owner. Keep the screening
+counts by exclusion reason separately. Record elapsed milliseconds from the
+original approval through retries. Use null for unreached stages. Record the
+time from first visit to approval separately. For a reply that required help,
+use `coached` even if the result was useful. Keep names, prompts, responses
+and credentials out of observations.
+
+Stop immediately on cross-owner exposure, unauthorized spending or unresolved
+data loss. Mark the critical incident and record remediation before resuming.
+The report flags a halt even for a partial cohort. Compare each stage only
+with the same manual baseline, reporting its sample count, median and
+nearest-rank p90. Count independent replies within ten minutes against all
+ten slots. Review reopen, estimate comprehension and cleanup individually.
+The synthetic regression cases in `test/pilot.test.ts` exercise the report.
+
 ### Preview a support report
 
 Run `node examples/nod/src/support-report.mts` to preview a report from
