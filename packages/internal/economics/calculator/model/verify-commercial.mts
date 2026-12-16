@@ -12,6 +12,7 @@ import {
 	decimal,
 	equal,
 	implies,
+	precedes,
 	problem,
 	type Solver,
 	sum,
@@ -46,10 +47,7 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 		const above = p.term(
 			sum(
 				d.map((other, j) =>
-					choose(
-						`(${j < i ? ">=" : ">"} ${other.cash} ${o.cash})`,
-						other.weight,
-					),
+					choose(precedes(other.cash, o.cash, j < i, true), other.weight),
 				),
 			),
 		);
