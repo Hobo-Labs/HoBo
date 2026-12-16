@@ -1,3 +1,4 @@
+export { createBitwardenProjection } from "./bitwarden-projection.js";
 export {
 	infisicalRelayConfigSource,
 	parseBundledStoreCoordinates,
