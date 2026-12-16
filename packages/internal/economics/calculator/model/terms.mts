@@ -248,20 +248,20 @@ export function recordMatches(
 	reported: Record<string, string>,
 	present: Map<string, string> = new Map(),
 ) {
-	const keys = new Set([
-		...values.keys(),
-		...present.keys(),
-		...Object.keys(reported),
-	]);
-	return all(
-		Array.from(keys, (key) => {
-			const exists = present.get(key) ?? String(values.has(key));
-			if (!Object.hasOwn(reported, key)) return `(not ${exists})`;
-			const value = values.get(key);
-			if (value === undefined) return "false";
-			return all(exists, equal(value, decimal(reported[key] ?? "")));
-		}),
-	);
+	function field(key: string) {
+		const exists = present.get(key) ?? String(values.has(key));
+		if (!Object.hasOwn(reported, key)) return `(not ${exists})`;
+		const value = values.get(key);
+		if (value === undefined) return "false";
+		return all(exists, equal(value, decimal(reported[key] ?? "")));
+	}
+	let result = "(and true";
+	for (const key of values.keys()) result += " " + field(key);
+	for (const key of present.keys())
+		if (!values.has(key)) result += " " + field(key);
+	for (const key of Object.keys(reported))
+		if (!values.has(key) && !present.has(key)) result += " " + field(key);
+	return result + ")";
 }
 
 export function precedes(
