@@ -621,6 +621,8 @@ predicate against the specification. It requires a dense instruction array
 fold and rejects unsupported syntax. Each opcode mutation must produce a
 counterexample. The manual command is `pnpm build && pnpm verify`.
 
+LedgerRefinement.smt2 compares the translated posting and ledger operations with symbolic scenario terms for signed cash, conversion, rebates, account lines, variables, counts, entry indices and frame exposure. It checks an arbitrary key and includes active and skipped postings. Fifteen mutations exercise the correspondence.
+
 The proof compares the complete successor with the denotation for an
 arbitrary state, key, amount and opcode. The empty suffix preserves the state.
 For the induction step, the solver assumes the two suffix functions agree on
