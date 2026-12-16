@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createPlanGeneration } from "../../src/promotion/release-plan.js";
 import { releaseOperationId } from "../../src/reconcile/release-operations.js";
 import {
 	createReleaseActionEndpoint,
@@ -23,6 +24,7 @@ import {
 	T0,
 	TENANT,
 } from "../sources/support.js";
+import { get, json } from "./harness.js";
 import { releaseWorld } from "./release-world.js";
 
 const app = "checkout";
@@ -632,6 +634,241 @@ describe("release actions", () => {
 			expect(remedy).not.toMatch(/Bearer|token=|password|https?:/i);
 		}
 	});
+});
+
+describe("reviewed release submission", () => {
+	async function queued(verb: "execute" | "recover" = "execute") {
+		const h = host(verb === "execute" ? "executor" : "incident-operator");
+		const { store, api, accessState, ctx, prepare, clock } = releaseWorld();
+		const { id, plan, targetId: target } = await prepare();
+		const { tenant, app } = plan;
+		const issuer = { ...ctx, principal: h.ctx.principal };
+		const subject = {
+			...h.subject,
+			tenant,
+			app,
+			subjectId: id,
+			planDigest: plan.planDigest,
+			generation: plan.generation,
+			targetId: target,
+			operation: "deploy",
+			expiresAt: plan.expiresAt,
+		};
+		const input = {
+			...write,
+			verb,
+			app,
+			subjectId: id,
+			params: { planDigest: plan.planDigest },
+		};
+		const admit = vi.fn(async (command: ReleaseActionIntent) => {
+			const claim = await createPlanGeneration(store, tenant, app).claim(
+				plan,
+				issuer,
+			);
+			expect(claim.accepted).toBe(true);
+			return {
+				ok: true as const,
+				value: [plan.planDigest, command.operationId, evidenceDigest],
+			};
+		});
+		const ports: ReleaseActionPorts = {
+			...h.ports,
+			tenant,
+			journal: store,
+			current: async () => subject,
+			controller: { ...h.ports.controller, admit },
+		};
+		function controller(holderId = "worker", valid = true) {
+			return createReleaseContinuation({
+				tenant,
+				app,
+				store,
+				ports,
+				holderId,
+				restore: async (identity) =>
+					valid && identity === targetId ? issuer.principal : undefined,
+			});
+		}
+		const submit = () =>
+			createReleaseActionService({
+				...ports,
+				controller: {
+					dispatch: (command, c) => controller().submit(command, c, targetId),
+				},
+			});
+		const read = async (id: string | undefined) =>
+			json(await api.handle(get(`/v1/cd/operations/${id}`), signal));
+		return {
+			h,
+			ports,
+			controller,
+			submit,
+			issuer,
+			input,
+			ctx,
+			store,
+			subject,
+			clock,
+			read,
+			accessState,
+			admit,
+		};
+	}
+	it.each(["execute", "recover"] as const)(
+		"commits %s before any effect and accepts one worker after restart",
+		async (verb) => {
+			const q = await queued(verb);
+			const {
+				submit,
+				input,
+				issuer,
+				controller,
+				ctx,
+				h,
+				store,
+				read,
+				accessState,
+			} = q;
+			const receipt = await submit().dispatch(input, issuer);
+			expect(receipt.reason).toBe("ACCEPTED");
+			expect(receipt.operationId).toBe(receipt.evidenceRefs[1]);
+			expect(await submit().dispatch(input, issuer)).toEqual(receipt);
+			expect(
+				(await submit().dispatch({ ...input, idempotencyKey: "other" }, issuer))
+					.reason,
+			).toBe("CONFLICT");
+			expect(q.admit).toHaveBeenCalledTimes(1);
+			expect(h.calls).toEqual([]);
+			const schedule = store.log.find(
+				(entry) => entry.event.type === "release.ObservationScheduled",
+			);
+			expect(JSON.stringify(schedule?.event.data)).not.toMatch(
+				/Review release|key-1/,
+			);
+			const pending = await read(receipt.operationId);
+			expect(pending.value).toMatchObject({
+				state: "running",
+				stateVersion: 1,
+				action: "deploy",
+				operationId: receipt.operationId,
+				planId: input.params.planDigest,
+				desired: [
+					{ rolloutStatus: "PENDING", operationId: receipt.operationId },
+				],
+				reasons: [],
+			});
+			expect(pending.value.observed).toBeUndefined();
+			expect(pending.value.evidenceDigest).toBeUndefined();
+			accessState.apps = ["elsewhere"];
+			expect((await read(receipt.operationId)).ok).toBe(false);
+			await Promise.all([controller("a").tick(ctx), controller("b").tick(ctx)]);
+			await controller().tick(ctx);
+			expect(h.calls).toEqual(["dispatch"]);
+			expect(h.commands[0]).toMatchObject({
+				operationId: receipt.operationId,
+				request: { verb },
+			});
+			expect(await submit().dispatch(input, issuer)).toEqual(receipt);
+		},
+	);
+	it("does not dispatch a journaled proposal without its committed acceptance", async () => {
+		const q = await queued();
+		q.store.beforeAppend = async (_, events) => {
+			if (events[0]?.type !== "release.CommandDecided") return;
+			await q.controller().tick(q.ctx);
+			throw new Error("decision store unavailable");
+		};
+		const receipt = await q.submit().dispatch(q.input, q.issuer);
+		expect(receipt.reason).toBe("UNKNOWN_OUTCOME");
+		await q.controller().tick(q.ctx);
+		expect(q.h.calls).toEqual([]);
+		expect((await q.read(receipt.operationId)).ok).toBe(false);
+	});
+	it("refuses work before scheduling if the controller cannot admit the plan", async () => {
+		const q = await queued();
+		q.ports.controller = { dispatch: q.ports.controller.dispatch };
+		const receipt = await q.submit().dispatch(q.input, q.issuer);
+		expect(receipt.reason).toBe("UNAVAILABLE");
+		expect(
+			q.store.log.some(
+				(row) => row.event.type === "release.ObservationScheduled",
+			),
+		).toBe(false);
+		expect(q.h.calls).toEqual([]);
+	});
+	it("requires a new authorized submission to continue a revoked operation", async () => {
+		const q = await queued();
+		const first = await q.submit().dispatch(q.input, q.issuer);
+		await q.controller("worker", false).tick(q.ctx);
+		expect(await q.submit().dispatch(q.input, q.issuer)).toEqual(first);
+		await q.controller().tick(q.ctx);
+		expect(q.h.calls).toEqual([]);
+		q.ports.controller.admit = async ({ subject, operationId }) => ({
+			ok: true,
+			value: [subject.planDigest, operationId, evidenceDigest],
+		});
+		const renewed = await q
+			.submit()
+			.dispatch({ ...q.input, idempotencyKey: "renewed" }, q.issuer);
+		expect(renewed.operationId).toBe(first.operationId);
+		expect((await q.read(first.operationId)).value).toMatchObject({
+			state: "running",
+			stateVersion: 3,
+			reasons: [],
+		});
+		await q.controller().tick(q.ctx);
+		expect(q.h.calls).toEqual(["dispatch"]);
+	});
+	it.each(["revoked", "drift", "reload", "budget", "unknown", "crash"])(
+		"projects terminal %s and never resends the write",
+		async (mode) => {
+			const q = await queued();
+			const { controller, ctx, submit, store, read, h } = q;
+			const receipt = await submit().dispatch(q.input, q.issuer);
+			if (mode === "drift") q.subject.generation++;
+			if (mode === "reload")
+				q.ports.current = async () => {
+					throw Error("private plan");
+				};
+			if (mode === "budget")
+				q.ports.authorize = async () => ({ allowed: false, reason: "REVOKED" });
+			if (mode === "unknown")
+				q.ports.controller.dispatch = async () => {
+					h.calls.push("dispatch");
+					throw Error("private provider error");
+				};
+			if (mode === "crash")
+				store.beforeAppend = (_, events) => {
+					if (events[0]?.type === "release.ObservationStopped")
+						throw Error("lost write result");
+				};
+			const work = controller("first", mode !== "revoked").tick(ctx);
+			if (mode === "crash")
+				await expect(work).rejects.toThrow("lost write result");
+			else await work;
+			store.beforeAppend = undefined;
+			await controller().tick(ctx);
+			q.clock.advance(120001);
+			await controller().tick(ctx);
+			await controller().tick(ctx);
+			const uncertain = mode === "unknown" || mode === "crash";
+			expect(h.calls).toEqual(uncertain ? ["dispatch"] : []);
+			const view = await read(receipt.operationId);
+			expect(view.value).toMatchObject({
+				state: uncertain ? "uncertain" : "cancelled",
+				stateVersion: 2,
+				reasons: [
+					uncertain
+						? "UNKNOWN_OUTCOME"
+						: mode === "drift" || mode === "reload"
+							? "STALE_PLAN"
+							: "REVOKED",
+				],
+			});
+			expect(JSON.stringify(view)).not.toContain("private provider error");
+		},
+	);
 });
 
 describe("reviewed release continuation", () => {

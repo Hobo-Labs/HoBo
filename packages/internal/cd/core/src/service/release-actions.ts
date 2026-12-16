@@ -182,6 +182,7 @@ export interface ReleaseActionPorts {
 	releases: { adopt(command: ReleaseActionIntent, ctx: CdContext): Result };
 	decisions: { review(command: ReleaseActionIntent, ctx: CdContext): Result };
 	controller: {
+		admit?(command: ReleaseActionIntent, ctx: CdContext): Result;
 		dispatch(
 			command: ReleaseActionIntent,
 			ctx: CdContext,
@@ -595,7 +596,9 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 			targetId: subject.targetId,
 			stepId: subject.stepId,
 			action:
-				request.verb === "execute" || request.verb === "retry"
+				request.verb === "execute" ||
+				request.verb === "recover" ||
+				request.verb === "retry"
 					? (subject.operation ?? request.verb)
 					: request.verb,
 		});

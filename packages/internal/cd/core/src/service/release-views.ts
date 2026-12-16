@@ -378,9 +378,7 @@ export async function releaseView(
 		};
 	}
 	const operation =
-		route.kind === "releaseOperation"
-			? index.operations.get(route.id)
-			: undefined;
+		route.kind === "releaseOperation" ? index.operation(route.id) : undefined;
 	const plan =
 		route.kind === "releasePlan"
 			? index.plans.get(route.id)
@@ -439,7 +437,7 @@ export async function releaseView(
 				)
 		: currentDestinations();
 	const facts = observedDetails(
-		details,
+		operation?.submitted && !operation.evidenceDigest ? undefined : details,
 		subject,
 		reader,
 		desired,
@@ -476,6 +474,18 @@ export async function releaseView(
 			(reason) => reason !== "APPROVAL_REQUIRED",
 		);
 	}
+	if (
+		operation?.failure &&
+		REASONS.includes(operation.failure) &&
+		!facts.reasons.includes(operation.failure)
+	)
+		facts.reasons.push(operation.failure);
+	const tracked =
+		operation?.submitted &&
+		desired.some(
+			(item) =>
+				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
+		);
 	const decisionReason = withdrawn
 		? "REVOKED"
 		: review === "rejected"
@@ -484,7 +494,7 @@ export async function releaseView(
 				? "CONFLICT"
 				: (facts.pendingApprovals ?? 0) > 0
 					? "APPROVAL_REQUIRED"
-					: facts.health !== "healthy" && facts.reasons.length === 0
+					: facts.health !== "healthy" && facts.reasons.length === 0 && !tracked
 						? "INSUFFICIENT_EVIDENCE"
 						: undefined;
 	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");
