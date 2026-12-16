@@ -501,9 +501,9 @@ export function createSqliteBackedWorkflowEngine(
 	const loadJournalStmt = driver.prepare(
 		"SELECT exit_json FROM domain_workflow_activity_journal WHERE model_name = ? AND journal_key = ?",
 	);
-	const upsertJournalStmt = driver.prepare(
-		`INSERT OR REPLACE INTO domain_workflow_activity_journal (model_name, journal_key, exit_json)
-			VALUES (?, ?, ?)`,
+	const insertJournalStmt = driver.prepare(
+		`INSERT INTO domain_workflow_activity_journal (model_name, journal_key, exit_json)
+			VALUES (?, ?, ?) ON CONFLICT(model_name, journal_key) DO NOTHING`,
 	);
 
 	function restorePayload(workflow: Workflow.Any, json: string) {
@@ -560,7 +560,14 @@ export function createSqliteBackedWorkflowEngine(
 		...inner,
 		register: (workflow, execute) =>
 			Effect.gen(function* () {
-				yield* inner.register(workflow, execute);
+				yield* inner.register(workflow, (input, executionId) =>
+					execute(input, executionId).pipe(
+						Effect.updateService(WorkflowEngine.WorkflowEngine, (current) => ({
+							...current,
+							activityExecute: engine.activityExecute,
+						})),
+					),
+				);
 				const services = yield* Effect.context<
 					| typeof workflow.successSchema.DecodingServices
 					| typeof workflow.errorSchema.DecodingServices
@@ -624,21 +631,45 @@ export function createSqliteBackedWorkflowEngine(
 		activityExecute: (activity, attempt) =>
 			Effect.gen(function* () {
 				const instance = yield* WorkflowEngine.WorkflowInstance;
-				const journalKey = `${instance.workflow._tag}/${instance.executionId}/${activity.name}/${attempt}`;
+				if (!Number.isSafeInteger(attempt))
+					throw new DomainPersistenceError(
+						"domain_workflow_activity_journal.attempt",
+						0,
+					);
+				const journalKey = JSON.stringify([
+					instance.workflow._tag,
+					instance.executionId,
+					activity.name,
+					attempt,
+				]);
+				const codec = Schema.toCodecJson(activity.exitSchema);
+				const readExit = (json: string) =>
+					Schema.decodeUnknownEffect(codec)(JSON.parse(json)).pipe(
+						Effect.orDie,
+						Effect.map((exit) => new Workflow.Complete({ exit })),
+					);
 				const row = loadJournalStmt.get(modelName, journalKey);
-				if (row !== undefined) {
-					const encoded = JSON.parse(asText(row.exit_json, "exit_json"));
-					// SAFETY: exit_json is written only by this module from Complete activity exits.
-					const exit = encoded as Exit.Exit<unknown, unknown>;
-					return new Workflow.Complete({ exit });
-				}
+				if (row !== undefined)
+					return yield* readExit(asText(row.exit_json, "exit_json"));
 				const result = yield* inner.activityExecute(activity, attempt);
 				if (result._tag === "Complete") {
-					upsertJournalStmt.run(
+					const encoded = yield* Schema.encodeEffect(codec)(result.exit).pipe(
+						Effect.orDie,
+					);
+					const written = insertJournalStmt.run(
 						modelName,
 						journalKey,
-						JSON.stringify(result.exit),
+						JSON.stringify(encoded),
 					);
+					if (written.changes !== 1) {
+						const winner = loadJournalStmt.get(modelName, journalKey);
+						if (!winner)
+							throw new DomainPersistenceError(
+								"domain_workflow_activity_journal.reload",
+								0,
+							);
+						return yield* readExit(asText(winner.exit_json, "exit_json"));
+					}
 				}
 				return result;
 			}),

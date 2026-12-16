@@ -9,7 +9,7 @@ function compile(code: string) {
 	const { match, capture } = matcher();
 	const methods = parse(`const methods={
  register:(workflow,execute)=>Effect.gen(function*(){
- yield* inner.register(workflow,execute);
+ yield* inner.register(workflow, (input, executionId) => execute(input, executionId).pipe(Effect.updateService(WorkflowEngine.WorkflowEngine, (current) => ({ ...current, activityExecute: engine.activityExecute, }))));
  const services=yield* Effect.context();
  completed.set(workflow._tag,(id)=>inner.poll(workflow,id).pipe(Effect.provide(services),Effect.map((status)=>Option.isSome(status)&&status.value._tag==="Complete")));
  for(const row of listPendingStmt.all(modelName,workflow._tag)){
@@ -153,7 +153,7 @@ for (const [from, to] of [
 	strictEqual(check(proof.replace(from, to)).split("\n")[0], "sat", from);
 }
 for (const from of [
-	"yield* inner.register(workflow, execute);",
+	"activityExecute: engine.activityExecute",
 	"DO NOTHING",
 	"NEW.workflow_name",
 	'status.value._tag === "Complete"',
