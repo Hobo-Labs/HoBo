@@ -357,6 +357,14 @@ function ownerSetupRefusal(
 	};
 }
 
+function monitoringResources(server: HoboMcpServer, auth: AuthContext) {
+	return server.authorizedTools(auth).map((name) => ({
+		name,
+		uri: `hobo://monitoring/${name}`,
+		mimeType: "application/json",
+	}));
+}
+
 // Handle one JSON-RPC message. Returns the response to write, or null for
 // notifications (which get no response per JSON-RPC 2.0).
 export async function handleMcpMessage(
@@ -364,6 +372,7 @@ export async function handleMcpMessage(
 	auth: AuthContext,
 	raw: string,
 	session?: McpStdioSession,
+	signal?: AbortSignal,
 ): Promise<JsonRpcResponse | null> {
 	let request: JsonRpcRequest;
 	try {
@@ -377,6 +386,21 @@ export async function handleMcpMessage(
 		};
 	}
 
+	if (auth.monitoring) {
+		if (
+			!isJsonObject(request) ||
+			request.jsonrpc !== "2.0" ||
+			!isJsonString(request.method) ||
+			(request.id !== undefined && !REQUEST_ID.safeParse(request.id).success)
+		)
+			return {
+				jsonrpc: "2.0",
+				id: null,
+				error: { code: -32600, message: "Invalid request" },
+			};
+		if (request.id === undefined) return null;
+		session = undefined;
+	}
 	const id = request.id ?? null;
 	const isNotification = request.id === undefined;
 
@@ -396,7 +420,12 @@ export async function handleMcpMessage(
 			return {
 				jsonrpc: "2.0",
 				id,
-				result: initializeResult(requested, session !== undefined),
+				result: auth.monitoring
+					? {
+							...initializeResult(requested, false),
+							capabilities: { tools: {}, resources: {} },
+						}
+					: initializeResult(requested, session !== undefined),
 			};
 		}
 		case "notifications/initialized":
@@ -410,7 +439,7 @@ export async function handleMcpMessage(
 				id,
 				result: {
 					tools: [
-						...server.listTools().map((tool) => ({
+						...server.listTools(auth).map((tool) => ({
 							name: tool.name,
 							description: `${tool.summary} (role: ${tool.role})`,
 							inputSchema: tool.inputSchema,
@@ -429,6 +458,12 @@ export async function handleMcpMessage(
 				},
 			};
 		case "resources/list":
+			if (auth.monitoring)
+				return {
+					jsonrpc: "2.0",
+					id,
+					result: { resources: monitoringResources(server, auth) },
+				};
 			return {
 				jsonrpc: "2.0",
 				id,
@@ -445,6 +480,40 @@ export async function handleMcpMessage(
 			};
 		case "resources/read": {
 			const uri = request.params?.uri;
+			if (auth.monitoring) {
+				const resource = monitoringResources(server, auth).find(
+					(row) => row.uri === uri,
+				);
+				if (resource) {
+					const result = await server.callTool(
+						resource.name,
+						resource.name === "ci" || resource.name === "deploy"
+							? { args: ["status"] }
+							: {},
+						auth,
+						signal ? { signal } : undefined,
+					);
+					if (result.ok)
+						return {
+							jsonrpc: "2.0",
+							id,
+							result: {
+								contents: [
+									{
+										uri: resource.uri,
+										mimeType: resource.mimeType,
+										text: JSON.stringify(result.output),
+									},
+								],
+							},
+						};
+				}
+				return {
+					jsonrpc: "2.0",
+					id,
+					error: { code: -32002, message: "resource not found" },
+				};
+			}
 			const contents =
 				session !== undefined && isJsonString(uri)
 					? (session.capture.readResource(uri) ??
@@ -469,6 +538,52 @@ export async function handleMcpMessage(
 					jsonrpc: "2.0",
 					id,
 					error: { code: -32602, message: "tools/call requires params.name" },
+				};
+			}
+			if (auth.monitoring) {
+				const input = params.arguments === undefined ? {} : params.arguments;
+				if (
+					!isJsonObject(input) ||
+					Object.keys(input).some(
+						(key) => !["cwd", "camp", "args"].includes(key),
+					) ||
+					(input.cwd !== undefined && !isJsonString(input.cwd)) ||
+					(input.camp !== undefined && !isJsonString(input.camp)) ||
+					(input.args !== undefined &&
+						(!Array.isArray(input.args) || !input.args.every(isJsonString)))
+				) {
+					return {
+						jsonrpc: "2.0",
+						id,
+						error: { code: -32602, message: "Invalid monitoring arguments" },
+					};
+				}
+				const result = await server.callTool(
+					params.name,
+					{
+						...(isJsonString(input.cwd) ? { cwd: input.cwd } : undefined),
+						...(isJsonString(input.camp) ? { camp: input.camp } : undefined),
+						...(Array.isArray(input.args)
+							? { args: input.args.filter(isJsonString) }
+							: undefined),
+					},
+					auth,
+					signal ? { signal } : undefined,
+				);
+				return {
+					jsonrpc: "2.0",
+					id,
+					result: {
+						isError: !result.ok,
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify(
+									result.ok ? result.output : { code: result.code },
+								),
+							},
+						],
+					},
 				};
 			}
 			if (session?.storeChoice?.handles(params.name)) {
@@ -531,6 +646,49 @@ export async function handleMcpMessage(
 			const commandArgs = Array.isArray(args.args)
 				? args.args.filter((a): a is string => isJsonString(a))
 				: [];
+			if (
+				params.name === "access" &&
+				commandArgs.includes("operate") &&
+				(!Array.isArray(args.args) ||
+					args.args.length !== commandArgs.length ||
+					Object.keys(args).some((key) => key !== "args"))
+			)
+				return {
+					jsonrpc: "2.0",
+					id,
+					error: {
+						code: -32602,
+						message: "Expected only deployment operation arguments.",
+					},
+				};
+			const toolName = params.name;
+			const refuseSetup = (code: string, message: string): JsonRpcResponse => {
+				try {
+					const refusal = server.authorizeTool(toolName, auth);
+					if (!refusal) return ownerSetupRefusal(id, code, message);
+					return {
+						jsonrpc: "2.0",
+						id,
+						result: {
+							isError: true,
+							content: [
+								{
+									type: "text",
+									text: JSON.stringify(
+										ownerSetupResponse(refusal, false, toolName === "ci"),
+									),
+								},
+							],
+						},
+					};
+				} catch {
+					return ownerSetupRefusal(
+						id,
+						"HOBO_MCP_SETUP_FAILED",
+						"HoBo could not complete setup.",
+					);
+				}
+			};
 			const family = params.name === "ci" || params.name === "cd";
 			let familyArgs: readonly string[] = [];
 			let help = false;
@@ -545,8 +703,7 @@ export async function handleMcpMessage(
 					familyArgs = parsed.args;
 					help = parsed.help;
 				} catch {
-					return ownerSetupRefusal(
-						id,
+					return refuseSetup(
 						"HOBO_MCP_INPUT_INVALID",
 						"HoBo could not parse the command arguments.",
 					);
@@ -575,28 +732,24 @@ export async function handleMcpMessage(
 					fallbackAction === "app" ||
 					fallbackAction === "secret-store")
 			)
-				return ownerSetupRefusal(
-					id,
+				return refuseSetup(
 					"HOBO_MCP_LEGACY_SETUP_BLOCKED",
 					"Use hobo ci up --hand-off through the secure owner channel.",
 				);
 			if (ownerUp && help)
-				return ownerSetupRefusal(
-					id,
+				return refuseSetup(
 					"HOBO_MCP_SETUP_HELP",
 					"Help does not run the setup ceremony.",
 				);
 			if (ownerUp) {
 				const lifecycle = parseLifecycleArgs(familyArgs.slice(1));
 				if (!lifecycle.ok)
-					return ownerSetupRefusal(
-						id,
+					return refuseSetup(
 						"HOBO_MCP_INPUT_INVALID",
 						"HoBo could not parse the setup options.",
 					);
 				if (!lifecycle.flags.handOff)
-					return ownerSetupRefusal(
-						id,
+					return refuseSetup(
 						"HOBO_MCP_HANDOFF_REQUIRED",
 						"Run setup with --hand-off through the secure owner channel.",
 					);
@@ -749,7 +902,9 @@ export async function serveMcpStdio(options: {
 		};
 	}
 	/** The client cancelled one of its requests: withdraw what it asked for. */
+	const active = new Map<string, AbortController>();
 	const cancelled = (requestId: string) => {
+		active.get(requestId)?.abort();
 		for (const id of askedFor.get(requestId) ?? []) {
 			const resolve = waiting.get(id);
 			if (resolve === undefined) continue;
@@ -822,16 +977,40 @@ export async function serveMcpStdio(options: {
 				isJsonObject(parsed) ? parsed.id : undefined,
 			);
 			const incoming = parsedId.success ? parsedId.data : undefined;
+			const controller =
+				options.auth.monitoring && incoming !== undefined
+					? new AbortController()
+					: undefined;
+			if (controller && incoming !== undefined) {
+				if (active.has(incoming)) {
+					write({
+						jsonrpc: "2.0",
+						id: null,
+						error: { code: -32600, message: "Duplicate request id" },
+					});
+					continue;
+				}
+				active.set(incoming, controller);
+			}
 			if (incoming !== undefined) askedFor.set(incoming, own);
 			const handled = asking
 				.run(own, () =>
-					handleMcpMessage(options.server, options.auth, line, options.session),
+					handleMcpMessage(
+						options.server,
+						options.auth,
+						line,
+						options.session,
+						controller?.signal,
+					),
 				)
 				.then((response) => {
-					if (response !== null) write(response);
+					if (response !== null && !controller?.signal.aborted) write(response);
 				})
 				.finally(() => {
-					if (incoming !== undefined) askedFor.delete(incoming);
+					if (incoming !== undefined) {
+						askedFor.delete(incoming);
+						active.delete(incoming);
+					}
 				});
 			inFlight.add(handled);
 			void handled.finally(() => inFlight.delete(handled));
@@ -840,4 +1019,59 @@ export async function serveMcpStdio(options: {
 	// Input ended: an elicitation still open will never be answered.
 	for (const resolve of waiting.values()) resolve(undefined);
 	await Promise.all(inFlight);
+}
+
+export async function handleMonitoringPost(
+	request: Request,
+	server: HoboMcpServer,
+	verify: (request: Request) => Promise<AuthContext | undefined>,
+): Promise<Response> {
+	if (request.method !== "POST")
+		return new Response(null, { status: 405, headers: { Allow: "POST" } });
+	const origin = request.headers.get("origin");
+	if (origin !== null && origin !== new URL(request.url).origin)
+		return new Response(null, { status: 403 });
+	if (
+		request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !==
+		"application/json"
+	)
+		return new Response(null, { status: 415 });
+	const auth = await verify(request).catch(() => undefined);
+	if (!auth?.monitoring)
+		return new Response(null, {
+			status: 401,
+			headers: { "WWW-Authenticate": "Bearer" },
+		});
+	const body = request.body?.getReader();
+	if (!body) return new Response(null, { status: 400 });
+	const decoder = new TextDecoder("utf-8", { fatal: true });
+	let raw = "";
+	let bytes = 0;
+	try {
+		while (true) {
+			const chunk = await body.read();
+			if (chunk.done) break;
+			bytes += chunk.value.byteLength;
+			if (bytes > 32768) {
+				await body.cancel();
+				return new Response(null, { status: 413 });
+			}
+			raw += decoder.decode(chunk.value, { stream: true });
+		}
+		raw += decoder.decode();
+	} catch {
+		return new Response(null, { status: 400 });
+	} finally {
+		body.releaseLock();
+	}
+	const response = await handleMcpMessage(
+		server,
+		auth,
+		raw,
+		undefined,
+		request.signal,
+	);
+	return response === null
+		? new Response(null, { status: 202 })
+		: Response.json(response, { headers: { "Cache-Control": "no-store" } });
 }
