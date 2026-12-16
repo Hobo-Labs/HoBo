@@ -164,6 +164,7 @@ const registered = new Set([
 	"Units",
 	"WireOrder",
 	"WireScale",
+	"WireSearch",
 	"UnitLookup",
 	"Parser",
 	"ParserExit",

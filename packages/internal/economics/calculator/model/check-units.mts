@@ -48,7 +48,7 @@ function project(bound, divisor = 1n) {
         }
     }
     let low = 0n;
-    let high = 0x7ff0000000000000n;
+    let high = $start;
     while ($guard) {
         const mid = midpoint(low, high);
         if ($chosen)
@@ -57,7 +57,7 @@ function project(bound, divisor = 1n) {
             high = mid;
     }
     const result = read(low);
-    if (!fits(result) || (high < 0x7ff0000000000000n && fits(read(high))))
+    if (!fits(result) || (high < $limit && fits(read(high))))
         throw new RangeError("invalid allocation projection");
     return result;
 }
@@ -300,6 +300,14 @@ for (const id of ["shift", "zeros", "places", "mantissa", "alignment"]) {
 	scientific = scientific.replace(`@${id}`, term);
 	holes.delete(key);
 }
+function sentinel(key: string) {
+	const literal = holes.get(key);
+	ok(literal && ts.isBigIntLiteral(literal));
+	holes.delete(key);
+	return BigInt(literal.text.slice(0, -1)).toString();
+}
+const start = sentinel("$start");
+const limit = sentinel("$limit");
 const terms = [...holes].map(([key, n]) => {
 	const type = ["$guard", "$chosen"].includes(key)
 		? "Bool"
@@ -450,4 +458,36 @@ for (const [from, to, index] of [
 	);
 console.log(
 	"Allocation wire exponents and both emitted radix powers preserve decimal value at every common scale",
+);
+const midpoint = kernelTerms.get("midpoint");
+const chosen = holes.get("$chosen");
+ok(midpoint && chosen);
+const capacity = 1n << 63n;
+let width = capacity;
+for (let step = 0; step < 63; step++) {
+	strictEqual(width % 2n, 0n);
+	width /= 2n;
+}
+strictEqual(width, 1n);
+const search = read("WireSearch.smt2")
+	.replaceAll("@start", start)
+	.replaceAll("@limit", limit)
+	.replace("@capacity", capacity.toString())
+	.replace("@guard", emit(guard))
+	.replace("@mid", midpoint)
+	.replace("@chosen", emit(chosen));
+strictEqual(check(search), "unsat\nunsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[`(= ${start} end)`, "(= 0 end)", 0],
+	[capacity.toString(), "1", 0],
+	[midpoint, "lo", 1],
+	[`(let ((fits (pay mid))) ${emit(chosen)})`, "false", 1],
+	["(ite choose mid low)", "mid", 1],
+	["(ite choose high mid)", "mid", 1],
+	[emit(guard), "false", 2],
+	[emit(guard), "true", 3],
+] as const)
+	strictEqual(check(search.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Allocation preserves the affordable bracket and stops within 63 midpoint steps",
 );
