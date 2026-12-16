@@ -288,3 +288,5 @@ The delayed dispatch proof constructs the evidence record from the emitted paylo
 Actor intake checks the identity of the parser functions exported by the calculator and routing packages, including the backend routing re-export. Both package proofs check the emitted entry points and their reachable modules before the actor composes their validator contracts.
 
 Both parsed inputs must pass the recursive array check before the generated parser can admit them. ParserIntake connects those exits to the compiled actor. A malformed input preempts both clock reads, fleet inspection, all journal writes, dispatch and settlement. Separate witnesses isolate each array failure while JSON and schema validation would pass.
+
+DelayOutcome combines the compiled clock, receipt and journal guards. For every tracked grant the actor either waits, has a call or settlement in flight, or has a single terminal outcome. Expiry and final receipts share one settlement attempt. Once a local outcome is recorded it cannot change under subsequent journal interference. A submitted reply ends the actor turn without claiming the provider completed the work.
