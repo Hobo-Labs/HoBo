@@ -301,6 +301,14 @@ establish the control flow of each generated validator.
 
 Only the sequence of frame `signal` values distinguishes scenarios for selectable
 decisions. Give identical signals to outcomes the router cannot yet distinguish.
+History.smt2 discharges the node identity used by Information.smt2. Starting
+at the root, interning an ordered pair of parent and signal preserves every
+assigned ID and keeps distinct edges separate. The emitted next ID stays
+exact because each scenario uses at least one basis point of the total
+mass and all scenarios share an array-sized clock. This relies on standard
+JSON serialization of a safe positive integer or zero followed by a string
+or null, and on ordinary Map key equality.
+
 A price can affect the bill before the user observes it. Automatic contract
 rules settle against each actual outcome. The initial plan is fixed across
 scenarios. Use alternatives inside it to route adaptively. A no-op alternative
