@@ -2,13 +2,21 @@ import { readFileSync } from "node:fs";
 import { fromJson, type JsonObject, toJson } from "@bufbuild/protobuf";
 import { expect, it } from "vitest";
 import { FreightRecordSchema } from "../../src/_generated/cd_pb.js";
+import { createArtifactStore } from "../../src/artifacts/store.js";
 import {
 	projectReleaseUpgrade,
+	type ReleaseUpgradeInput,
 	selectReleaseReader,
 	type UpgradeCheckpoint,
 } from "../../src/compose/release-upgrade.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import { freightIdentity } from "../../src/freight/manifest.js";
+import { parseRelease } from "../../src/freight/release.js";
+import {
+	normalizeApplicationRelease,
+	verifyApplicationContent,
+} from "../../src/ingest/release-normalization.js";
+import { bytesOf, context } from "../../src/testing/artifacts.js";
 import {
 	digestOf,
 	MemoryEventStore,
@@ -270,4 +278,94 @@ it("requires trusted normalized-content verification even when one stored digest
 				freightIdentity(projected).freightId === record.freightId,
 		}),
 	).toMatchObject({ ok: true, value: { freight: [{ status: "bound" }] } });
+});
+
+it("requires an explicit matching key and verified normalized bytes for multi-member replay", async () => {
+	const [original] = CORPUS;
+	if (!original) throw new Error("missing corpus");
+	const file = {
+		type: "static",
+		os: "portable",
+		arch: "universal",
+		entry: "index.html",
+	};
+	const web = { ...file, key: "web", content: digestOf("web") };
+	const release = JSON.stringify({
+		app: "shop",
+		version: "1.2.3",
+		v: 1,
+		members: [{ ...file, key: "docs", content: digestOf("docs") }, web],
+	});
+	const parsed = parseRelease(release);
+	if (!parsed.ok) throw new Error("missing release");
+	const ctx = context();
+	const artifacts = createArtifactStore(
+		{ backend: "memory" },
+		{ tenant: TENANT, store: new MemoryEventStore(), now: ctx.now },
+	);
+	const deps = { artifacts, tenant: TENANT };
+	const normalized = await normalizeApplicationRelease(
+		{
+			release: parsed.value,
+			memberKey: web.key,
+			payload: { kind: "raw", bytes: bytesOf("web") },
+		},
+		deps,
+		ctx,
+	);
+	if (!normalized.ok) throw new Error(JSON.stringify(normalized.reasons));
+	const record = fromJson(FreightRecordSchema, original.data);
+	record.manifest = normalized.value.manifest;
+	record.freightId = normalized.value.freightId;
+	const store = new MemoryEventStore();
+	await store.append(
+		CD_STREAMS.freight(record.freightId),
+		[{ ...original, data: toJson(FreightRecordSchema, record) }],
+		opts,
+	);
+	const proof = { release, evidenceDigest: digestOf("web approval") };
+	const input: ReleaseUpgradeInput = {
+		store,
+		tenant: TENANT,
+		resolve: async () => ({ ...proof, memberKey: web.key }),
+		verifyNormalized: async (candidate, key, manifest) =>
+			verifyApplicationContent(candidate, key, manifest, ctx, deps),
+	};
+	const projected = await projectReleaseUpgrade(input);
+	if (!projected.ok) throw new Error("projection failed");
+	expect(projected.value.freight).toMatchObject([
+		{
+			status: "bound",
+			releaseId: normalized.value.releaseId,
+			evidenceDigest: proof.evidenceDigest,
+		},
+	]);
+	expect(await projectReleaseUpgrade(input)).toEqual(projected);
+	expect(
+		await projectReleaseUpgrade({ ...input, resume: projected.value }),
+	).toEqual(projected);
+	for (const invalid of [
+		proof,
+		{ ...proof, memberKey: "docs" },
+		{ ...proof, memberKey: "unknown" },
+		{ ...proof, memberKey: "" },
+	]) {
+		const mismatch = await projectReleaseUpgrade({
+			...input,
+			resolve: async () => invalid,
+		});
+		if (!mismatch.ok) throw new Error("projection failed");
+		expect(mismatch.value.freight).toMatchObject([
+			{ status: "legacy-unbound" },
+		]);
+		expect(mismatch.value.digest).not.toBe(projected.value.digest);
+		expect(
+			selectReleaseReader(mismatch.value, {
+				mode: "active",
+				expectedDigest: mismatch.value.digest,
+				writers: [{ version: 2, drained: false }],
+			}).ok,
+		).toBe(false);
+	}
+	expect(store.appendCalls).toBe(1);
 });
