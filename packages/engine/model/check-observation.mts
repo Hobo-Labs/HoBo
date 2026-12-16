@@ -68,6 +68,7 @@ async function certify(
 			f.target === baseline &&
 			d.paths.every((p) => p.hops.at(-1) === p.id) &&
 			!!selected &&
+			Number.isSafeInteger(f.decidedAtMs) &&
 			f.decidedAtMs >= network.now * 1000 &&
 			f.decidedAtMs < (network.now + 1) * 1000 &&
 			f.candidates.some((c) => c.backend === baseline && c.eligible) &&
@@ -75,6 +76,8 @@ async function certify(
 				? !!d.writer &&
 					f.writer === d.incumbent &&
 					f.epoch === d.epoch &&
+					Number.isSafeInteger(f.lossWindowMs ?? 0) &&
+					(f.lossWindowMs ?? 0) >= 0 &&
 					selected?.epoch === f.epoch + 1 &&
 					(selected.lagMs ?? -1) >= (f.lossWindowMs ?? 0)
 				: !d.writer && f.active === d.incumbent)
@@ -191,6 +194,22 @@ if (file) {
 		"applied",
 		undefined,
 	]);
+	for (const decidedAtMs of [99999, 100000.5, 100999, 101000, Number.NaN])
+		deepStrictEqual(
+			await certify({ ...writer, fleet: { ...move, decidedAtMs } }, "USD", 100),
+			decidedAtMs === 100999
+				? ["optimal", "applied", undefined]
+				: ["optimal", "held", "fleet veto"],
+		);
+	for (const lossWindowMs of [-1, 0.5, Number.NaN, 21])
+		deepStrictEqual(
+			await certify(
+				{ ...writer, fleet: { ...move, lossWindowMs } },
+				"USD",
+				100,
+			),
+			["optimal", "held", "fleet veto"],
+		);
 	deepStrictEqual(
 		await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100),
 		["optimal", "held", "fleet veto"],
