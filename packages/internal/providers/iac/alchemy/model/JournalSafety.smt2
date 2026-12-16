@@ -27,5 +27,5 @@
 (push)(assert (and inserted (= k incoming) (> k 5) (= change 1)))(check-sat)(pop)
 (push)(assert (and accepted (not observe) success (= finalPhase 3)))(check-sat)(pop)
 (push)(assert (and accepted observe (not reserve) (> stamp observed)))(check-sat)(pop)
-(push)(assert (and pending (not accepted) enabled (distinct receipt ticket)))(check-sat)(pop)
+(push)(assert (and pending (not observe) (= incoming revision) (not accepted) (not enabled) (distinct receipt ticket)))(check-sat)(pop)
 (push)(assert (and enabled (not room) (not accepted) observe reserve))(check-sat)(pop)

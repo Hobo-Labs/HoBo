@@ -6,7 +6,7 @@
 (check-sat)
 (push)
 (assert (not (and
- (=> owed serviceable)
+ (=> owed (and serviceable (= enabled matching)))
  (=> (and owed matching) (and enabled accepted (select nextSettled k) (not outstanding)))
  (=> (and owed (not matching))
   (and outstanding (= finalPhase 2) (= finalRevision k) (= updatedTicket ticket)
@@ -20,5 +20,5 @@
 (pop)
 (push)(assert (and owed matching success (= nextPosition capacity)))(check-sat)(pop)
 (push)(assert (and owed matching (not success) (= finalPhase 1)))(check-sat)(pop)
-(push)(assert (and owed (not matching) enabled outstanding))(check-sat)(pop)
+(push)(assert (and owed (not observe) (= incoming k) (distinct receipt ticket) (not enabled) outstanding))(check-sat)(pop)
 (push)(assert (and (not owed) outstanding (> k 5) (= nextPosition (- capacity 1))))(check-sat)(pop)
