@@ -1047,3 +1047,5 @@ Journal replay also checks equality of the entire fleet map from an idle journal
 The signal checker enumerates every command registered in the standalone Alchemy model and API. Each public RPC must resolve to the same command object with the declared events and rejection. Removing a command or redirecting it to either other handler must fail verification.
 
 The receipt checker matches each of the twelve provider failure guards in execution order to its compiled reconciliation activity, including the weight suffix, reason, and early return. The separate abort check covers the command sent by the shared helper.
+
+StationClock.smt2 binds the health branch to terminal timestamps. Given successful provider receipts, exactly one clock decision applies at each step. A healthy terminal probe permits promotion. An unhealthy probe can only roll back after restoration, even at full weight. A stale restoration timestamp matters only on that recovery path.
