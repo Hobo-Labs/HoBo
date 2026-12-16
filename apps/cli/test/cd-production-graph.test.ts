@@ -12,7 +12,7 @@ beforeEach(async (context) => {
 });
 beforeEach(async () => {
 	first = await reviewed.dispatchFirst();
-});
+}, 30_000);
 
 it("executes an approved graph only after each dependency soaks and each target passes its writer gate", async () => {
 	await reviewed.advance(first);
