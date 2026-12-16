@@ -154,18 +154,39 @@ through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never thro
 arguments, writes the choice to the owner's locator for the project `cwd`
 (`ownerLocator` in `@hobo/ci`), and signs in with `signInOwnerStore` over the MCP
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
-family. Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
+family.
+
+By default, call `choose_secret_store` for the other family in the same
+project to reuse the current provider sign-in. HoBo opens that family's
+store with its own write guard. Bitwarden uses the same project or collection
+and 1Password uses the same vault. Folder-based stores retain the requested
+family's folder. GitHub App reads use the connected CI store and require
+linked access for CD. The second connection lives
+only in memory and ends when the original sign-in is revoked or replaced.
+The owner can select another account or vault through the same tool with
+`reselect: true`. Existing choices take priority. Start the trusted server
+with `hobo-mcp --separate-owner-stores` to require independent selections
+for CI and CD. Embedders set `ownerAccess` to `"separate"`. Delegated CD
+hosts always disable reuse. Tool requests cannot relax host policy.
+
+Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
 the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
 resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
 because the process environment never holds credentials. Hostinger's resolvers receive
 the owner's `HOSTINGER_API_TOKEN` only in their request header. `choose_secret_store` tool results and `ownerSecretsStatus` carry only
 `established`, an optional agent-vault summary, and an optional relay session hint —
-never which third-party vault is selected. `doctor`'s `ownerStoreSession` follows the
-same opaque shape. A host
-without form elicitation or MCP Apps gets `secure-form-unavailable`: nothing is asked
-or saved. Successful sign-ins are sealed on disk beside the owner's
-write guard and restored into the next HoBo MCP, CI, or CD run for the same project
-scope. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
+never which third-party vault is selected. In the CLI, `hobo doctor --json`
+reports the project's CI and CD connections separately under
+`ownerStoreSessions.ci` and `ownerStoreSessions.cd`. Both fields contain only an
+`established` boolean. The legacy `ownerStoreSession` still describes CD alone.
+Doctor reports open connections without opening another one. To use the other
+family, call `choose_secret_store` with that family. HoBo tries eligible access
+first. Doctor suggests `choose_secret_store` only when it can check both
+connections and neither is established. When a new sign-in requires private
+input and the host cannot show a form or MCP App, HoBo returns
+`secure-form-unavailable`. Standard hosts seal the original sign-in beside the
+owner's write guard for later runs in the same scope. Browser pairing keeps
+both connections in memory for the active session. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
 message.
 
 `store_owner_entries` is the optional later step that joins a Hostinger fleet: it fills the store with the provider entries HoBo reads
@@ -941,6 +962,22 @@ What it deliberately does not do:
 - **Schedule anything.** The Bindle declares the repair schedule; this verb
   does not create a platform schedule or an external trigger for it.
 
+For the hosted CI relay, run `hobo can-deploy` in the relay Bindle directory
+through the same HoBo MCP session that selected the CI store with
+`choose_secret_store`. This check reads the bound production folder, validates
+the runtime configuration and checks the owner account and public origin.
+Missing and invalid entries are reported by name only. A dry run describes
+the plan without verifying that folder.
+
+Live relay delivery checks the folder before calling Vercel, including when
+staging a preview. If the owner channel supports private forms and authorized
+writes, HoBo requests only the affected entries and a one-use writer sign-in.
+It validates the proposed configuration, writes to the bound folder and reads
+it again before proceeding. Use `hobo ci app create` for a new GitHub App.
+Keep credentials out of chat, command arguments, project files and deployment
+variables. If the store cannot be verified, reconnect in the owner session
+and rerun `hobo can-deploy`.
+
 The dry run prints the plan, and `--json` carries it as `data.plan`: a
 `VercelGitDeploymentPlan` (`data-models/vercel_git_deployment.proto`, generated
 into `src/_generated/vercel_git_deployment_pb.ts`) with its requests formed by
@@ -1084,6 +1121,41 @@ Use `hobo doctor` to inspect local configuration, broker state and runtime
 tools without installing anything. Pass the same `--home <path>` to both
 commands to use a separate HoBo home. Use `hobo down` from the same project to
 stop the deployment.
+
+### Authorized doctor assistance
+
+Plain `hobo doctor` runs the existing checks without invoking a harness.
+Use `--offline` to exclude both assistance and repairs.
+
+* `hobo doctor --fix --json` removes group and other permissions from the
+  selected owner's `profile.json` on POSIX. It verifies the file again after
+  the change. The direct CLI requires a current user profile verified against
+  the configured HTTPS OIDC issuer. It never starts sign-in. Review potential
+  prior disclosure and rotate any exposed credentials separately.
+* `hobo doctor --assist --json` requires a host with an approved runner.
+  The runner receives only a fixed instruction and known finding IDs. It
+  prioritizes one issue within 30 seconds. HoBo supplies the recommendation.
+  The standalone binary has no inference authority by default.
+* Combine the flags to request both operations. The repair is fixed by
+  `--fix`, independent of the selected priority. A refused or malformed
+  answer stops the operation before any change. No repair installs tools,
+  writes deployment settings or executes commands from a model.
+
+Inspect `data.assistance` for initial findings, priority and the repair
+outcome (`verified` or `unchanged`). On `HOBO_DOCTOR_UNAVAILABLE`, check
+permissions and session validity, then rerun plain diagnostics. The host must
+supply an absolute home path and bind the session project to the project
+directory. Grant the `doctor` port on `profile` only for the requested verbs
+(`assist`, `fix`). Advice additionally requires `inference` on the reviewed
+adapter with verb `run`. Agent callers need current delegation for each grant.
+
+For embedded clients inject `doctorHost` into `createComposedHoboCli`.
+Bind each invocation to a trusted session, authority, inference use, current
+eligibility review and a tool-free `HarnessRunner` factory that verifies its
+account against the grant. Keep credentials and callback wiring outside the
+project. For a previously signed-in Codex profile use the same trusted inputs
+with `codexDoctorHost(access, { profile, executable })`. The profile must be
+dedicated and owner-only. An absent or different account stops the request.
 
 ### Runtime hosts
 
@@ -1590,3 +1662,67 @@ Pass `operator.reversal(runId)` as the authorization callback to the
 supervised delivery advisor for the exact current Set and predecessor.
 The operator initiates a request only. Verify actual recovery independently
 before closing an incident.
+
+## Pair a browser for relay delivery
+
+A trusted host can import `runOwnerDevice` from `@hobo/cli/owner-device`.
+Supply an owner-only HTTPS `origin` forwarding to an isolated `port`, the
+clean relay checkout’s `apps/relay` directory as `cwd`, and the 40-character
+`revision` on main. The listener binds all interfaces. Block direct access
+to the port and preserve Host and Origin. The host and HTTPS gateway must
+be trusted to serve the browser code. Disable request recording and use a
+dedicated process with isolated HoBo state. Never expose this on a public
+tunnel or use an untrusted checkout.
+
+Deliver the verification URI and user code from `announce` privately to
+the requesting owner. Never log either. Pair within ten minutes and keep
+the same tab open. Reloading it uses a rotating, single-use reconnect
+ticket in sessionStorage. Treat the tab and origin as private. The host
+retains the selected store, scoped vault and pending step in memory. A
+reload replaces the previous transport without extending expiry or
+replaying an answer. No provider credentials, PIN or form values are saved
+in browser storage. If tab storage is disabled, stay on the original page.
+Five incorrect attempts or a lost session require a new
+invocation. Review the revision and targets before selecting the store.
+This pairs HoBo’s MCP forms. Bitwarden still requires its own enrollment
+and device approval. Provisioning can create a project or collection, grant
+machine access and issue a one-day token that survives the session. Never enter a master password or MFA code in HoBo.
+
+The host runs preview and then production with provisioning and the
+existing CI delivery gates. Both use the same in-memory CI owner session.
+Use `report` for status and result codes and `signal` for cancellation.
+The session closes on exit, cancellation or after thirty minutes. Cancellation
+prevents subsequent targets. A target already running may finish. Check the
+delivery journal before retrying.
+
+For a standalone browser, pass an optional `invite(url)` callback to
+`runOwnerDevice`. Deliver that private link to the owner outside an iframe.
+Opening it does not issue a code. The first same-origin **Start pairing**
+submission starts the ten-minute window and calls `announce` immediately.
+Deliver the code separately to the owner. Unused invitations expire after
+thirty minutes. Without `invite`, the host announces a code immediately.
+Keep links, codes and form contents out of logs. A paired browser still
+requires deployment consent and a working store session. A `refused` report
+means neither deployment started. Only share the public result code.
+
+Before provider approval, **Back** discards the current form and returns
+to store selection. **Try again** keeps the selected store after a
+correctable sign-in or settings error if it is still offered. Neither step extends the paired
+session or resubmits a deployment. Enter credentials again when prompted.
+For Bitwarden cloud, select a region. Only select self-hosting if you run
+your own server. Confirm Bitwarden organization membership before approval.
+
+The owner host loads the same TypeScript support as the CLI and checks both
+deployment plans before announcing a code. A successful store sign-in belongs
+to the paired HoBo session for that project and CI family. A failed target
+does not discard it. Keep the paired tab open. **Retry** is available only
+for a failure known to precede dispatch. Recheck the pinned checkout and
+store access before resuming just that target. HoBo requires a promoted
+preview and the same Freight in production. An ambiguous response or an
+existing delivery record blocks replay. Reconcile the journal with Vercel
+before another run.
+
+The result screen retains the in-memory connection until **End session**,
+cancellation, revocation, process exit or the original session deadline.
+A new process must authenticate again. No store credential is written to
+browser storage or the CLI profile by this host.

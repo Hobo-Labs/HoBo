@@ -24,6 +24,19 @@ import {
 	windowAt,
 } from "./terms.mts";
 
+export const reverses = (delta: string, amount: string) =>
+	all(`(< ${delta} 0)`, `(< ${amount} 0)`);
+export const signedFlow = (amount: string, fx: string, refund: boolean) =>
+	`(* ${amount} ${fx} ${refund ? "(- 1)" : "1"})`;
+export const framePeak = (peak: string, total: string) =>
+	`(larger ${peak} ${total})`;
+export const debitDifference = (balance: string, due: string) =>
+	`(- ${balance} ${due})`;
+export const debitRemainder = (difference: string) =>
+	`(larger 0 ${difference})`;
+export const debitShortfall = (difference: string) =>
+	`(larger 0 (- ${difference}))`;
+
 export function chosenIteration(
 	pick: string,
 	rule: string,
@@ -275,13 +288,9 @@ export function scenario(
 						const fx = read(posting.exchange ?? "1", run);
 						const monetary = kind === "charge" || kind === "refund";
 						const reverse =
-							kind === "charge"
-								? all(`(< ${delta} 0)`, `(< ${amount} 0)`)
-								: "false";
+							kind === "charge" ? reverses(delta, amount) : "false";
 						const size = choose(reverse, `(- ${amount})`, amount);
-						const flow = p.term(
-							`(* ${amount} ${fx} ${kind === "refund" ? "(- 1)" : "1"})`,
-						);
+						const flow = p.term(signedFlow(amount, fx, kind === "refund"));
 						p.requireTerm(
 							implies(
 								run,
@@ -353,9 +362,9 @@ export function scenario(
 							for (const lot of balances(account).sort(
 								(a, b) => (a.expires ?? Infinity) - (b.expires ?? Infinity),
 							)) {
-								const difference = p.term(`(- ${lot.left} ${due})`);
-								lot.left = p.term(`(larger 0 ${difference})`);
-								due = p.term(`(larger 0 (- ${difference}))`);
+								const difference = p.term(debitDifference(lot.left, due));
+								lot.left = p.term(debitRemainder(difference));
+								due = p.term(debitShortfall(difference));
 							}
 							p.requireTerm(equal(due, "0"));
 						}
@@ -364,7 +373,7 @@ export function scenario(
 				}
 			}
 		}
-		exposure = p.term(`(larger ${exposure} ${cash})`);
+		exposure = p.term(framePeak(exposure, cash));
 		p.requireTerm(matches(plan.requirements));
 	}
 	p.requireTerm(matches(plan.closing));

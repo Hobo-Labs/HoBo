@@ -4,6 +4,7 @@ import {
 	infisicalOwnerSession,
 	machineRunner,
 	type OwnerChannel,
+	type OwnerStoreDeps,
 	prepareGithubConnection,
 	whichOnPath,
 } from "@hobo/ci";
@@ -152,6 +153,7 @@ export interface ComposedHoboCliOptions {
 		"credentials" | "status" | "entries" | "agentVault"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
+	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
 	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
@@ -257,6 +259,14 @@ export function ownerForFamily(
 			? { storeSettings: owner.storeSettingsFor(family, cwd) }
 			: undefined),
 	};
+}
+
+export function ownerPreparation(
+	ownerChannel: OwnerChannel | undefined,
+): Pick<OwnerStoreDeps, "ownerChannel" | "locator"> {
+	if (!ownerChannel) return {};
+	const locator = ownerChannel.storeSettings;
+	return locator ? { ownerChannel, locator } : { ownerChannel };
 }
 
 export function createComposedHoboCli(
@@ -423,7 +433,7 @@ export function createComposedHoboCli(
 					return prepareGithubConnection(input, {
 						runCommand: machineRunner(),
 						cwd: input.run.context.cwd,
-						...(ciOwner !== undefined ? { ownerChannel: ciOwner } : undefined),
+						...ownerPreparation(ciOwner),
 						...(options.clock !== undefined
 							? { now: options.clock.now, sleep: options.clock.sleep }
 							: undefined),
@@ -446,6 +456,7 @@ export function createComposedHoboCli(
 										owner: {
 											credentials: (cwd: string) =>
 												ownerSession.credentials(cwd, "ci"),
+											channel: (cwd: string) => familyOwner("ci", cwd),
 											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
 										},
 									}
@@ -494,7 +505,7 @@ export function createComposedHoboCli(
 						journalProvisioners: defaultJournalProvisioners(),
 						runCommand: machineRunner(),
 						cwd: input.run.context.cwd,
-						...(cdOwner !== undefined ? { ownerChannel: cdOwner } : undefined),
+						...ownerPreparation(cdOwner),
 						...(options.clock !== undefined
 							? { now: options.clock.now, sleep: options.clock.sleep }
 							: undefined),
@@ -615,14 +626,24 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: createIncidentCommand(),
 			down,
-			doctor: createDoctorCommand(
-				options.ownerSession !== undefined
-					? { ownerSession: options.ownerSession.status }
-					: {},
-			),
+			doctor: createDoctorCommand({
+				...(options.doctorHost && { doctorHost: options.doctorHost }),
+				...(options.ownerSession && {
+					ownerSession: options.ownerSession.status,
+				}),
+			}),
 			messaging: createMessagingCommand(),
 			verify: createVerifyCommand(),
-			"can-deploy": createCanDeployCommand(),
+			"can-deploy": createCanDeployCommand({
+				async checkConfiguration(cwd) {
+					const { checkRelayDeployment } = await import(
+						"./ci-relay-preflight.js"
+					);
+					return checkRelayDeployment(cwd, () =>
+						ownerSession?.entries(cwd, "ci"),
+					);
+				},
+			}),
 			// The broker (the Conductor) resolves against the same live,
 			// approval-gated registry the Planner matches over.
 			broker: createBrokerCommand({ catalog: runtime.registry }),

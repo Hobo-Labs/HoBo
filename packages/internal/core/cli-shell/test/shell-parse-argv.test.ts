@@ -111,6 +111,39 @@ describe("value flags", () => {
 	});
 });
 
+describe("doctor assistance and repair", () => {
+	it("keeps advice and repairs independent and opt-in", () => {
+		for (const assist of [false, true]) {
+			for (const fix of [false, true]) {
+				const argv = ["doctor", "--json"];
+				if (assist) argv.push("--assist");
+				if (fix) argv.push("--fix");
+				const request = parse(argv);
+				expect(request.flags).toMatchObject({ assist, fix, json: true });
+				expect(request.args).toEqual([]);
+			}
+		}
+	});
+
+	it.each(["--assist", "--fix"])(
+		"rejects %s with offline mode in either order",
+		(flag) => {
+			for (const options of [
+				["--offline", flag],
+				[flag, "--offline"],
+			]) {
+				expect(() => parse(["doctor", ...options])).toThrow(/--offline/u);
+			}
+		},
+	);
+
+	it("does not treat positional arguments as consent", () => {
+		const request = parse(["doctor", "--", "--fix", "--assist"]);
+		expect(request.flags).toMatchObject({ fix: false, assist: false });
+		expect(request.args).toEqual(["--fix", "--assist"]);
+	});
+});
+
 describe("verb-scoped flags", () => {
 	const scoped = [
 		{ flag: "--token", value: true, verbs: ["claim"] },
@@ -118,6 +151,8 @@ describe("verb-scoped flags", () => {
 		{ flag: "--temporary", value: false, verbs: ["up"] },
 		{ flag: "--init", value: false, verbs: ["broker"] },
 		{ flag: "--offline", value: false, verbs: ["doctor"] },
+		{ flag: "--assist", value: false, verbs: ["doctor"] },
+		{ flag: "--fix", value: false, verbs: ["doctor"] },
 		{ flag: "--once", value: false, verbs: ["dev", "serve"] },
 		{ flag: "--region", value: true, verbs: ["verify", "up"] },
 		{ flag: "--port", value: true, verbs: ["dev", "serve"] },

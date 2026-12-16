@@ -150,7 +150,9 @@ export async function runComposed(
 		const { createDoctorCommand } = await import("../doctor-command.js");
 		return writeResult(
 			await createCommandShell({
-				commands: { doctor: createDoctorCommand() },
+				commands: {
+					doctor: createDoctorCommand({ direct: { env: process.env, fetch } }),
+				},
 			}).run(args),
 		);
 	}

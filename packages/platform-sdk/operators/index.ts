@@ -16,4 +16,19 @@ export {
 	type ReviewedDeliveryPorts,
 	validateDeliveryGraph,
 } from "@hobo/cd-core/compose";
+export {
+	openPrivateDatabase,
+	openReleaseStation,
+	planCompose,
+} from "@hobo/control-plane/release";
+export type { DomainObservation } from "@hobo/management/operations";
 export * from "@hobo/sdk";
+export { createApplicationStack } from "./application-stack.js";
+export type {
+	ApplicationStack,
+	ApplicationStackHost,
+	ApplicationStackReceipt,
+	ApplicationStackRecovery,
+	ApplicationStackReview,
+	ApplicationStackStatus,
+} from "./stack-contract.js";

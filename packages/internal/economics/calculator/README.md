@@ -367,6 +367,8 @@ rules settle against each actual outcome. The initial plan is fixed across
 scenarios. Use alternatives inside it to route adaptively. A no-op alternative
 can represent delaying a job when a closing obligation guarantees completion.
 
+ScoreOrder.smt2 checks the emitted objective selector, cost comparison and unit cross product against exact financial ordering. The common scaling factor is positive for every scale from zero through 512. The proof allows negative weighted costs and compares unit ratios before display rounding.
+
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
 boundary scenario. Unit cost divides expected cash by expected final `outcome`
@@ -394,6 +396,8 @@ per-frame minimum. Other policies use bounded configuration search. `limit`
 counts evaluated leaves, not wall time. Exhaustion returns `incomplete` without
 a winner. Optimality covers only supplied alternatives and scenarios. The solver
 does not estimate the distribution or certify that an external catalog is complete.
+
+CommercialWinner.smt2 combines the compiled replacement guard, visit limit and branch advancement with tree rank and all six commercial objectives. The prefix winner comes from a feasible visit and precedes every tied rival. The final leaf takes priority over budget exhaustion. A partial traversal cannot publish a winner. Remaining leaf counts constrain the tree independently of the branch guard.
 
 Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
 package. The proof runner checks the Z3 obligations, mutations and compiled
@@ -570,6 +574,7 @@ the generated CUE parser and decimal arithmetic meet their own contracts.
   rebates are explicitly capped at the payable amount. The general journal
   also allows net refunds. Commitment checks the minimum-spend adjustment
   and a capped rollover when the manifest encodes those formulas.
+- LotRefinement.smt2 checks the symbolic debit equations against the translated ledger step for every prefix of a withdrawal. Skipped credits preserve the runtime ledger. Issued credits occupy the next runtime slot and retain insertion order for equal expiries. Twelve mutations exercise balance, shortfall, unrelated keys and slot mapping.
 - Lots checks isolation of distinct indices and rejection of expired or
   unrelated assets. Aggregate checks multiplicity and distinct counts for
   one insertion. Operands checks named assignments and comparison predicates.
@@ -615,6 +620,8 @@ parser. It checks the empty state, every successor field and the acceptance
 predicate against the specification. It requires a dense instruction array
 fold and rejects unsupported syntax. Each opcode mutation must produce a
 counterexample. The manual command is `pnpm build && pnpm verify`.
+
+LedgerRefinement.smt2 compares the translated posting and ledger operations with symbolic scenario terms for signed cash, conversion, rebates, account lines, variables, counts, entry indices and frame exposure. It checks an arbitrary key and includes active and skipped postings. Fifteen mutations exercise the correspondence.
 
 The proof compares the complete successor with the denotation for an
 arbitrary state, key, amount and opcode. The empty suffix preserves the state.
@@ -675,6 +682,8 @@ For example, 1.1 free minutes less 0.6 and 0.1 leaves 0.4. A 0.4 minute job
 then costs zero. The numeric API reserves the largest representable JSON
 quantity within the exact entitlement and charges against that reservation.
 The exact API never projects through a floating-point number.
+
+RoundingRefinement.smt2 checks the translated bigint rounding offset against the symbolic interpreter for ceiling, floor and signed half-up ties. It proves invariance under positive denominator scaling and agreement with 18-place display rounding for arbitrary truncated quotients and signed residuals.
 
 The kernel checker uses integer arithmetic for the emitted midpoint and
 payment ceiling. It proves the numerator is nonnegative and the divisor

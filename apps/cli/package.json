@@ -20,6 +20,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./owner-device": {
+			"types": "./dist/owner-device-session.d.ts",
+			"default": "./dist/owner-device-session.js"
+		},
 		"./cd-platform": {
 			"types": "./dist/cd-platform.d.ts",
 			"default": "./dist/cd-platform.js"

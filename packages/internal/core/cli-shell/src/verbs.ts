@@ -533,15 +533,23 @@ Example:
 		return `HoBo doctor
 
 Usage:
-  hobo doctor [global flags] [--offline] [--home <path>]
+  hobo doctor [global flags] [--home <path>] [--offline]
+  hobo doctor [global flags] [--home <path>] [--assist] [--fix]
 
 Role: ${verb.role}
 ${statusLine}
 Check local hosting readiness, the selected deployment target and the
 toolchain. Use the same --home path as hobo up to inspect that installation.
 
-Example:
+Signed-in options:
+  --assist  Ask an authorized agent for advice. The agent cannot apply changes.
+  --fix     Repair local owner-only permissions and recheck them.
+
+Use either option or both together. Neither is available with --offline.
+
+Examples:
   hobo doctor --json
+  hobo doctor --assist --fix
 `;
 	}
 
