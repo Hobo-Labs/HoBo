@@ -327,3 +327,30 @@ for (const field of ["low", "weight", "health", "restore", "resetTtl"]) {
 		field,
 	);
 }
+
+const ramp =
+	history.slice(0, history.indexOf("(push)")) + read("ActivityRamp.smt2");
+strictEqual(run(ramp), "unsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(stamp (healthRow next))", "replayTime"],
+	["(+ replayCursor 1)", "replayCursor"],
+	[
+		"(healthRow next)\n         (select next",
+		"(select next (location 1))\n         (select next",
+	],
+	["(< healthTime lastTime)", "false"],
+	["(= requested 100) promote advance", "false promote advance"],
+	["(< restorationTime healthTime)", "false"],
+	["(extends observed stored)", "true"],
+	["(< priorWeight requested)", "(<= priorWeight requested)"],
+] as const) {
+	ok(ramp.includes(from), from);
+	strictEqual(run(ramp.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Replayed ramp prefixes preserve the health clock, route version and terminal decision",
+);
+strictEqual(
+	run(ramp.replace("(- cap 103)", "(- cap 102)")).split("\n")[0],
+	"sat",
+);
