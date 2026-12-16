@@ -136,7 +136,7 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Promotion | `promote`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
-| Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
+| Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
 
@@ -1069,6 +1069,7 @@ Configure at least one of the following before startup.
 * To operate a reviewed destination, set `owner://HOBO_CD_RELEASE_CONTROLLER`
   to a [CdController](data-models/cd_controller.cue) record with either
   one `active` assignment or an ordered `steps` array of 1–32 assignments.
+  For repeated delivery to one Yard, you can also use a [Yard profile](#enroll-a-retained-release).
   Match an adopted release and its binding evidence for each member.
   Supply compatibility and recovery constraints, a current cost quote,
   the approved cutover cohort, and current health evidence. Keep the
@@ -1215,6 +1216,59 @@ controller and workloads unchanged. Use trusted local enrollment without
 `HOBO_STATION` on the host to the returned `target.account`. Keep credential
 selection, policy, cost, approval, and promotion or recovery intent under
 owner control. Repeat inspection after the files or destination Set change.
+
+#### Enroll a retained release
+
+Check the installed shell for enrollment support. If `camp enroll` is unavailable,
+use explicit assignments.
+
+Use one local CD home per single-Camp profile. The host owner can enroll
+a different retained release for the same app and Camp without copying
+assignment fields or changing the grants. For multiple destinations,
+promotion from a source Set or recovery of a deployed Set, use the
+[explicit assignments](#explicit-yard-assignments) below.
+
+1. Check the Station module and its imports. Independently verify the exact
+   SHA-256 digests of the trusted module and grant file before pinning them.
+   Use an absolute, owner-controlled `HOBO_HOME` without links or group
+   or public write access.
+2. In the CD owner store set `HOBO_CD_RELEASE_CONTROLLER` to a
+   [YardProfile](data-models/cd_controller.cue) with `v` set to 1, the
+   `tenant` and a `yard` object. Set `yard.app`, `campId`, `memberKey`,
+   `topologyDigest`, `grantsDigest` and optionally `requireProbe`. Under
+   `yard.policy`, supply the schema's `ReleasePolicy` fields for that step.
+   These include the destination credential reference, dependencies, budget,
+   quote and evidence. Keep them current. A profile is a separate choice
+   from an `active` or `steps` record. The command never rewrites the owner store.
+3. Preview from the same project, tenant and journal as the CD host.
+   Review the proposed release, member, evidence, Station, Junction, Yard,
+   environment, file digests and predecessor Set in the output.
+
+```sh
+hobo deploy camp enroll "$RELEASE_ID" --json
+```
+
+4. Run the exact command in `data.next` after review. It includes
+   `data.reviewDigest` as the last argument. Installation requires
+   `camp.manage` and rechecks the owner profile, release, service bindings,
+   file digests and current Set. If anything changed, preview again.
+   Only the public assignment and one prior assignment are kept in the
+   atomically replaced `$HOBO_HOME/release-yard-enrollment.json` (mode `0600`).
+5. Start or reload the CD host and check readiness. Propose the enrolled
+   release for independent approval and execution. Enrollment grants no
+   access, builds nothing and does not deploy the package.
+
+To undo one enrollment, preview with `hobo deploy camp enroll restore --json`
+and review `data.next` again. The previous release must still qualify under
+the current policy. Undoing the first install leaves no active assignment.
+Stop the host if it has no other configured inputs. A running workload
+continues unchanged. Use the normal recovery review to roll it back.
+
+If a writer stops before the atomic rename, check that no installation is
+running and remove only its stale `release-yard-enrollment.json.next` file
+in the same private directory before previewing again.
+
+#### Explicit Yard assignments
 
 Set `target.account` to the Station, `project` to its Junction,
 `resourceId` to the Yard and `campId` to `yard/camp`. Use the package
