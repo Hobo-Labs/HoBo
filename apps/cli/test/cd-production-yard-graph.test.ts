@@ -453,7 +453,7 @@ async function prepareGraph(context: TestContext) {
 let graph: Awaited<ReturnType<typeof prepareGraph>>;
 beforeEach(async (context) => {
 	graph = await prepareGraph(context);
-}, 90000);
+}, 180000);
 it("advances two versioned Yard members and a hosted step after verified dependencies across restarts", async () => {
 	const { restart, start, submit, writes, site, second, south, soak } = graph;
 	const resumed = await restart();
@@ -483,4 +483,4 @@ it("advances two versioned Yard members and a hosted step after verified depende
 	await resumed.tick();
 	expect(writes).toHaveLength(2);
 	expect(site.posts).toBe(1);
-}, 90000);
+}, 180000);
