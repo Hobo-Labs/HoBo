@@ -44,6 +44,7 @@ const registered = new Set([
 	"Successor",
 	"Normalization",
 	"Wallet",
+	"Purchase",
 	"Atomic",
 	"PolicyPrefix",
 	"Units",

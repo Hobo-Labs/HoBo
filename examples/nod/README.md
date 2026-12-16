@@ -188,6 +188,16 @@ explains what stays on the host. See Nod’s
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
 
+## Check local readiness
+
+From the repository root, run `node examples/nod/src/status.mts`. It checks
+the same loopback sign-in challenge used by the ingress readiness probe and
+prints the observation time and next action. A direct sign-in challenge
+shows the server is ready for sign-in. It does not establish a signed-in
+owner session or verify the model. An unexpected response is degraded.
+An unreachable listener is unknown because the probe cannot tell whether
+the installation is paused, starting or unavailable.
+
 ## Record reachability during a server move
 
 For an approved move, keep the source offline and available for recovery

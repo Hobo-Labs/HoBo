@@ -24,6 +24,7 @@ it("inventories a Compose export without printing environment values or changing
 					volumes: [{ type: "volume", source: "data" }],
 				},
 				privileged: { privileged: true },
+				missing: { volumes: [{ type: "volume", source: "undeclared" }] },
 			},
 			volumes: { data: {} },
 			secrets: { connection: { file: "private.env" } },
@@ -56,10 +57,12 @@ it("inventories a Compose export without printing environment values or changing
 				{ id: "hostname/web.example.com", disposition: "adopt" },
 				{ id: "secret/connection", disposition: "adopt" },
 				{ id: "service/db", disposition: "move-separately" },
+				{ id: "service/missing", disposition: "unsupported" },
 				{ id: "service/privileged", disposition: "unsupported" },
 				{ id: "service/web", disposition: "recreate" },
 				{ id: "service/worker", disposition: "recreate" },
 				{ id: "volume/data", disposition: "move-separately" },
+				{ id: "volume/undeclared", disposition: "move-separately" },
 			],
 		});
 		expect(first.stdout).not.toMatch(/fixture-private-value|private\.env/u);
@@ -71,3 +74,71 @@ it("inventories a Compose export without printing environment values or changing
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+it.each([
+	[
+		"railway",
+		{
+			services: ["web", "worker"],
+			volumes: ["store"],
+			databases: ["postgres"],
+		},
+		["secret/DB_SETTINGS"],
+	],
+	[
+		"vercel",
+		{ services: ["web"], functions: ["search"], databases: ["external-db"] },
+		["function/search", "secret/DB_SETTINGS"],
+	],
+] as const)(
+	"assesses a normalized %s export offline",
+	(source, resources, blockers) => {
+		const root = mkdtempSync(join(tmpdir(), "hobo-export-assessment-"));
+		try {
+			const manifest = JSON.stringify({
+				...resources,
+				source,
+				environmentNames: ["DB_SETTINGS"],
+				domains: ["fixture.test"],
+				sealedValues: { DB_SETTINGS: "not-for-output" },
+			});
+			const path = join(root, "export.json");
+			writeFileSync(path, manifest);
+			const run = (platform: string) =>
+				spawnSync(
+					process.execPath,
+					[
+						entry,
+						"import",
+						"inspect",
+						"file=export.json",
+						`source=${platform}`,
+						"--json",
+					],
+					{ cwd: root, encoding: "utf8", timeout: 20_000 },
+				);
+			const first = run(source);
+			expect(first.status, first.stderr).toBe(0);
+			const data = JSON.parse(first.stdout).data;
+			expect(data).toMatchObject({
+				applyReady: false,
+				source,
+				downtime: "unknown",
+				plan: {
+					id: `${source}-migration-review`,
+					blockers,
+					dnsOwner: "unverified",
+				},
+			});
+			expect(first.stdout).not.toContain("not-for-output");
+			expect(JSON.parse(run(source).stdout).data).toEqual(data);
+			const mismatch = run(source === "railway" ? "vercel" : "railway");
+			expect(JSON.parse(mismatch.stdout).code).toBe(
+				"HOBO_IMPORT_INVENTORY_INVALID",
+			);
+			expect(readFileSync(path, "utf8")).toBe(manifest);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+);
