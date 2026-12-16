@@ -1,4 +1,4 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { ok, strictEqual, throws } from "node:assert/strict";
 
 const nameSymbols = new Map(
 	Object.entries({
@@ -24,6 +24,7 @@ type Edge = { to: number; symbol: string };
 type Fragment = { start: number; end: number };
 function machine(expression: string) {
 	ok(expression.startsWith("/^") && expression.endsWith("$/"));
+	ok(!expression.includes("}?"), "lazy bounded repetition");
 	const text = expression
 		.slice(2, -2)
 		.replaceAll("(?:", "(")
@@ -89,7 +90,8 @@ function machine(expression: string) {
 		}
 		return { start, end };
 	}
-	const root = choice();
+	const root = sequence();
+	ok(text[i] !== "|", "unanchored alternative");
 	strictEqual(i, text.length);
 	function closure(initial: number[]) {
 		const result = new Set(initial);
@@ -230,6 +232,13 @@ function representative(code: number) {
 let alphabetChecked = false;
 function verifyAlphabet() {
 	if (alphabetChecked) return;
+	for (const pattern of [/^0|[1-9]$/, /^0|0$/, /^0|$/, /^|0$/]) {
+		ok(pattern.test("0x") || pattern.test("x0"));
+		throws(() => machine(String(pattern)), /unanchored alternative/);
+	}
+	const lazy = /^[0-9]{1}?$/;
+	strictEqual(lazy.test(""), false);
+	throws(() => machine(String(lazy)), /lazy bounded repetition/);
 	const native = atoms.map((atom) => new RegExp(`^(?:${atom})$`));
 	const compiled = atoms.map((atom) => machine(`/^${atom}$/`));
 	const words = new Map<string, string>();
@@ -258,6 +267,9 @@ function verifyAlphabet() {
 export function verifyLanguage(language: string, forbidden: string) {
 	verifyAlphabet();
 	strictEqual(counterexample(language, forbidden), false);
+	const escaped = `${language.slice(0, -2)}|0$/`;
+	ok(new RegExp(escaped.slice(1, -1)).test("12junk"));
+	throws(() => counterexample(escaped, forbidden), /unanchored alternative/);
 	strictEqual(
 		counterexample(language.replace("[1-9]", "[0-9]"), forbidden),
 		true,
