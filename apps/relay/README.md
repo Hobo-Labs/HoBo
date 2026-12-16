@@ -610,6 +610,7 @@ pnpm deploy:alchemy:production
   `hobo ci deploy` does. Without that session the deploy stops with
   `HOBO_RELAY_OWNER_STORE_UNOPENED`, `HOBO_RELAY_DEPLOY_CREDENTIAL_MISSING` or
   `HOBO_RELAY_BINDING_MISSING`.
+- **Project lookup.** Only a 404 permits creation. Failed requests and mismatched project identities stop the deployment before any create request.
 - **Stages.** `production` (or `prod`) deploys to production; every other stage
   deploys a preview.
 - **Source and build.** The deployment uploads the commit's pinned workspace
