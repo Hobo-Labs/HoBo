@@ -74,7 +74,9 @@ function measure(spec: Measurement, samples: Observation[]) {
 		}
 		case "percentile": {
 			const result =
-				values.sort(cmp)[Math.ceil(((p ?? 0) * values.length) / 10000) - 1];
+				values.sort(cmp)[
+					Number((BigInt(p ?? 0) * BigInt(values.length) + 9999n) / 10000n) - 1
+				];
 			if (!result) throw new RangeError("empty percentile sample");
 			return result;
 		}
