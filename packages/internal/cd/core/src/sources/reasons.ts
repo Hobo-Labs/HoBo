@@ -61,7 +61,11 @@ export function retryAfterMs(
 	reasons: readonly ReasonRecord[],
 ): number | undefined {
 	for (const item of reasons) {
-		if (item.code !== SOURCE_REASON.rateLimited) continue;
+		if (
+			item.code !== SOURCE_REASON.rateLimited &&
+			item.code !== "SOURCE_PENDING"
+		)
+			continue;
 		const match = RETRY_AFTER.exec(item.subject);
 		if (match?.[1] !== undefined) return Number(match[1]);
 	}
