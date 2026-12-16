@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { lstat, mkdtemp, realpath, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -35,6 +35,42 @@ export function createCodexRunner(
 				(stat.mode & 0o077) !== 0
 			)
 				throw new Error("Codex requires an owner-only profile");
+			const files = await readdir(profile, { withFileTypes: true });
+			const blocked = new Set([
+				"config.toml",
+				"hooks.json",
+				"agents.md",
+				"agents.override.md",
+				".agents",
+				".codex",
+				"mcp.json",
+				"managed_config.toml",
+			]);
+			if (
+				files.some(
+					(file) =>
+						file.isSymbolicLink() || blocked.has(file.name.toLowerCase()),
+				)
+			)
+				throw new Error(
+					"Codex requires a dedicated profile without configuration",
+				);
+			if (files.some((file) => file.name === "auth.json")) {
+				const auth = await lstat(join(profile, "auth.json"));
+				if (
+					!auth.isFile() ||
+					auth.nlink !== 1 ||
+					auth.uid !== stat.uid ||
+					(auth.mode & 0o077) !== 0
+				)
+					throw new Error("Codex requires private credential storage");
+			}
+			if (
+				Buffer.byteLength(prompt) > 131072 ||
+				Buffer.byteLength(instructions) > 32768
+			)
+				throw new Error("Codex input exceeds the approved limit");
+			signal.throwIfAborted();
 			const cwd = await mkdtemp(join(tmpdir(), "hobo-inference-"));
 			try {
 				const child = spawn(
@@ -54,6 +90,17 @@ export function createCodexRunner(
 						"features.multi_agent=false",
 						"-c",
 						"features.view_image=false",
+						...[
+							"apps",
+							"plugins",
+							"remote_plugin",
+							"image_generation",
+							"browser_use",
+							"computer_use",
+							"in_app_browser",
+							"shell_snapshot",
+							"unified_exec",
+						].flatMap((feature) => ["-c", `features.${feature}=false`]),
 						"app-server",
 					],
 					{

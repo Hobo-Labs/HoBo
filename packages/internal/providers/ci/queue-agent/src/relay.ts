@@ -183,4 +183,5 @@ export function reportLogEntries(
 	];
 }
 
+export { collectRepositoryEvidence } from "./repository-evidence.js";
 export { collectWorkflowEvidence } from "./workflow-evidence.js";

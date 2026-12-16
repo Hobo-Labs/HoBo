@@ -57,7 +57,7 @@ function budget() {
 		}),
 	});
 }
-function host() {
+function host(current: (() => Promise<boolean>) | null = async () => true) {
 	const evidence = {
 		tenant: task.tenant,
 		target: task.target,
@@ -93,6 +93,7 @@ function host() {
 		},
 	);
 	const worker = createAgentWorker({
+		current: current ?? undefined,
 		worker: claim.worker,
 		capacity: 1,
 		runtime,
@@ -160,11 +161,11 @@ describe("agent worker lifecycle", () => {
 		const { worker } = host();
 		worker.setConnected(true);
 		worker.setWrites(true);
-		const guard = worker.writeGuard(task, claim, proof);
-		expect(guard()).toBe(true);
+		const guard = worker.publicationGuard(task, claim, proof);
+		expect(await guard()).toBe(true);
 		worker.setWrites(false);
 		worker.setWrites(true);
-		expect(guard()).toBe(false);
+		expect(await guard()).toBe(false);
 		const run = worker.receive(task, claim, proof);
 		await worker.drain();
 		expect((await run).status).toBe("completed");
@@ -495,15 +496,15 @@ describe("outbound worker admission", () => {
 		expect(() => service.setWrites(true)).toThrow();
 		expect(await service.pulse()).toBe(true);
 		service.setWrites(true);
-		const guard = service.writeGuard(task, claim, proof);
-		expect(guard()).toBe(true);
+		const guard = service.publicationGuard(task, claim, proof);
+		expect(await guard()).toBe(true);
 		const run = service.receive(task, claim, proof);
 		expect(service.receive(task, claim, proof)).toBe(run);
 		await run;
 		expect(reason).toHaveBeenCalledTimes(1);
 		heartbeat.mockRejectedValueOnce(new Error("private"));
 		expect(await service.pulse()).toBe(false);
-		expect(guard()).toBe(false);
+		expect(await guard()).toBe(false);
 		expect(await service.pulse()).toBe(false);
 		expect(heartbeat).toHaveBeenCalledTimes(2);
 		now += 1000;
@@ -573,13 +574,71 @@ describe("outbound worker admission", () => {
 				service.receive(task, { ...claim, leaseUntil: 3000 }, proof),
 			).toThrow();
 			service.setWrites(true);
-			const guard = service.writeGuard(task, claim, proof);
+			const guard = service.publicationGuard(task, claim, proof);
 			await vi.advanceTimersByTimeAsync(1980);
 			expect(service.status().connected).toBe(false);
-			expect(guard()).toBe(false);
+			expect(await guard()).toBe(false);
 			await service.stop();
 		} finally {
 			vi.useRealTimers();
 		}
 	});
+});
+
+it("checks fresh authority for each publication without waiting for another pulse", async () => {
+	const current = vi.fn(async () => true);
+	const { worker } = host(current);
+	worker.setConnected(true);
+	worker.setWrites(true);
+	const guard = worker.publicationGuard(task, claim, new Uint8Array([42]));
+	expect(await guard()).toBe(true);
+	current.mockResolvedValueOnce(false);
+	expect(await guard()).toBe(false);
+	current.mockRejectedValueOnce(new Error("unavailable"));
+	expect(await guard()).toBe(false);
+	expect(current).toHaveBeenCalledTimes(3);
+});
+
+it("fences a successful response if writes were disabled while authority was loading", async () => {
+	const check = Promise.withResolvers<boolean>();
+	const { worker } = host(() => check.promise);
+	worker.setConnected(true);
+	worker.setWrites(true);
+	const pending = worker.publicationGuard(task, claim, new Uint8Array([42]))();
+	worker.setWrites(false);
+	worker.setWrites(true);
+	check.resolve(true);
+	expect(await pending).toBe(false);
+});
+
+it("keeps unbound workers read-only", async () => {
+	const { worker } = host(null);
+	worker.setConnected(true);
+	worker.setWrites(true);
+	expect(worker.status().writable).toBe(false);
+	expect(
+		await worker.publicationGuard(task, claim, new Uint8Array([42]))(),
+	).toBe(false);
+});
+
+it("denies publication when a live authority check times out", async () => {
+	const { worker } = host(() => new Promise<boolean>(() => {}));
+	worker.setConnected(true);
+	worker.setWrites(true);
+	const controller = new AbortController();
+	const timeout = vi
+		.spyOn(AbortSignal, "timeout")
+		.mockReturnValueOnce(controller.signal);
+	try {
+		const pending = worker.publicationGuard(
+			task,
+			claim,
+			new Uint8Array([42]),
+		)();
+		expect(timeout).toHaveBeenCalledWith(3000);
+		controller.abort();
+		expect(await pending).toBe(false);
+	} finally {
+		timeout.mockRestore();
+	}
 });

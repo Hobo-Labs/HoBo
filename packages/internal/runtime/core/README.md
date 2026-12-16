@@ -1397,8 +1397,15 @@ the signature on a v1 delivery binding the task digest, worker, epoch and expiry
 as well as current enrollment, tenant and lease ownership. Keep signing keys
 out of the worker. On authenticated connection set connected and advertise
 readiness. Limit queue delivery to spare capacity. Writes start disabled.
-Capture a write guard when granting a claim and compose it with operation
-authorization. Never recreate guards for older claims after a stop.
+Supply the worker's `current` callback to enable writes. For each call,
+read fresh fleet membership, policy, generation and provider state, then
+check the delivery through the dispatcher against the current journal.
+Never reuse a request snapshot. Capture `publicationGuard` when granting
+a claim. Await its result immediately before each effect and require
+literal true along with independent operation authorization. Never
+recreate guards for older claims after a stop. Missing authority, errors
+or a three-second timeout deny the write. The destination must still
+atomically enforce its own lease and idempotency checks.
 
 On lost heartbeat set disconnected, which cancels local work and invalidates
 write guards. Require fresh signed claims and explicit write enablement on
@@ -1477,7 +1484,7 @@ minute. The wrapper fences active writes and cancels active tasks on loss
 of authorization or heartbeat. Reconnect read-only. Enable writes only on
 an independent operator decision. Route signed deliveries through
 `receive`, verify their issuer and epoch in the worker verifier, and check
-`writeGuard` plus the authoritative destination lease immediately before
+the awaited `publicationGuard` plus the authoritative destination lease immediately before
 any effect. A delivery cannot outlive its heartbeat grant.
 
 | Host | Installation and renewal |

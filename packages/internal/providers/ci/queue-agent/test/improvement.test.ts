@@ -278,3 +278,49 @@ it("requires an unchanged open thread and a clean post-fix window against the ac
 		true,
 	);
 });
+
+it("rejects a matching bot and marker attributed to another GitHub App", async () => {
+	const { ports, input, send, issued } = fixture(proposal().issue);
+	const foreign = {
+		...issued,
+		performed_via_github_app: { id: scope.appId + 1 },
+	};
+	send.mockResolvedValueOnce(Response.json([foreign]));
+	await expect(ports.lookup(input, lease)).rejects.toThrow("ambiguous");
+	send.mockResolvedValueOnce(Response.json([foreign]));
+	await expect(ports.dispatch(input, lease)).rejects.toThrow("ambiguous");
+	expect(send.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
+		true,
+	);
+	send
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(Response.json(foreign));
+	await expect(ports.dispatch(input, lease)).rejects.toThrow("unverified");
+	send.mockResolvedValueOnce(
+		Response.json([
+			{ ...issued, performed_via_github_app: { id: scope.appId } },
+		]),
+	);
+	expect(await ports.lookup(input, lease)).toMatchObject({
+		operationDigest: lease.operationDigest,
+	});
+});
+it("withholds issue creation on oversized or incomplete history and revoked access", async () => {
+	const { ports, input, send, issued, current } = fixture(proposal().issue);
+	const unrelated = { ...issued, title: "unrelated", body: null };
+	send.mockResolvedValueOnce(Response.json(Array(101).fill(unrelated)));
+	await expect(ports.dispatch(input, lease)).rejects.toThrow();
+	send.mockImplementation(async () =>
+		Response.json(Array(100).fill(unrelated)),
+	);
+	await expect(ports.dispatch(input, lease)).rejects.toThrow("incomplete");
+	send.mockResolvedValueOnce(Response.json([]));
+	const allowed = await current(proposal().issue);
+	current
+		.mockResolvedValueOnce(allowed)
+		.mockResolvedValueOnce({ ...allowed, allowIssues: false });
+	await expect(ports.dispatch(input, lease)).rejects.toThrow("denied");
+	expect(send.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
+		true,
+	);
+});

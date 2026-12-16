@@ -141,10 +141,15 @@ export function createOutboundWorker(ports: OutboundWorkerPorts) {
 				throw new FatalError("worker offline");
 			worker.setWrites(enabled);
 		},
-		writeGuard(...args: Parameters<Worker["writeGuard"]>) {
+		publicationGuard(...args: Parameters<Worker["publicationGuard"]>) {
 			admit(args);
-			const guard = worker.writeGuard(...args);
-			return () => !stopped && time() < cutoff && guard();
+			const guard = worker.publicationGuard(...args);
+			return async () =>
+				!stopped &&
+				time() < cutoff &&
+				(await guard()) &&
+				!stopped &&
+				time() < cutoff;
 		},
 		async stop() {
 			stopped = true;

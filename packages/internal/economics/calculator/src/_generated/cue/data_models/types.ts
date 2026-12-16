@@ -27,6 +27,7 @@ Decision?: Decision
 CommercialPlan?: CommercialPlan
 CommercialRequest?: CommercialRequest
 PlacementTerms?: PlacementTerms
+PlacementModel?: PlacementModel
 PlacementComparison?: PlacementComparison
 }
 export interface MeterUsage {
@@ -239,6 +240,15 @@ source: Name
 transferGib?: Amount
 validUntilDay: number
 }
+export interface PlacementModel {
+currency?: string
+kind: ("local" | "user-managed-subscription" | "metered")
+pricePerToken?: Amount
+quotedDay?: number
+source?: Name
+tokensPerDay?: Amount
+validUntilDay?: number
+}
 export interface PlacementComparison {
 accounts?: Name[]
 backupGib: Amount
@@ -249,6 +259,7 @@ dailyEgressGib: Amount
 memoryMibPerService: number
 migrationGib: Amount
 minorDigits: number
+model?: PlacementModel
 needsPrivateNetwork: boolean
 region: Name
 requiredFeatures?: Name[]

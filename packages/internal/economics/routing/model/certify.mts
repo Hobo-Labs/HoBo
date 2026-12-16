@@ -13,6 +13,7 @@ import { interpret } from "../dist/program.js";
 import { verifyNetworkParser } from "./check-parser.mts";
 import { verifySimulation } from "./check-simulation.mts";
 import { verifyCompiler } from "./compiler.mts";
+import { verifyComposition } from "./compose.mts";
 import { verifyExpansion } from "./expansion.mts";
 import { verifyFrontier } from "./frontier.mts";
 import { verifyRegisters } from "./induct.mts";
@@ -30,6 +31,7 @@ export function verify(input: Network, report = route(input)) {
 	verifyFrontier();
 	verifyCompiler();
 	verifyExpansion();
+	verifyComposition();
 	verifySimulation();
 	verifyNetworkParser();
 	const n = parseNetwork(input);

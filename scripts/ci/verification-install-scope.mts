@@ -226,8 +226,10 @@ export function workspaceInstallDirs(
 		seeds.add(name);
 		if (name === "@hobo/site") seeds.add("@hobo/schema-tools");
 		if (name === "@hobo/cli") {
-			if (!names.has("@hobo/example-hello-bindle")) return undefined;
-			seeds.add("@hobo/example-hello-bindle");
+			for (const fixture of ["@hobo/example-hello-bindle", "@hobo/cd-vercel"]) {
+				if (!names.has(fixture)) return undefined;
+				seeds.add(fixture);
+			}
 		}
 		const overrides: typeof tasks = !existsSync(`${dir}/turbo.json`)
 			? {}

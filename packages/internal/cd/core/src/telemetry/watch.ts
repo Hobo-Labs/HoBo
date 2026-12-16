@@ -74,6 +74,12 @@ export function createReleaseWatch(
 				options.deployment?.yardId,
 				options.deployment?.provider,
 				options.deployment?.region,
+				options.deployment?.baseline.commit,
+				options.deployment?.candidate.commit,
+				options.deployment?.baseline.ciRun,
+				options.deployment?.candidate.ciRun,
+				options.deployment?.baseline.version,
+				options.deployment?.candidate.version,
 				options.deployment?.baseline.promotionId,
 				options.deployment?.candidate.promotionId,
 				options.deployment?.baseline.revision,
@@ -105,6 +111,7 @@ export function createReleaseWatch(
 		const evidence = createHash("sha256")
 			.update(
 				JSON.stringify([
+					binding,
 					tenant,
 					project,
 					service,
