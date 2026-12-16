@@ -4,6 +4,7 @@ export type CdOperatorName = string
 export type CdOperatorDigest = string
 export type CdOperatorRole = ("reader" | "proposal-agent" | "approver" | "executor" | "incident-operator")
 export type CdInputPath = string
+export type CdRegistryBase = string
 export type CdTopologyName = string
 /**
  * The package's fixture gate accepts each declared topology record
@@ -35,8 +36,12 @@ CdOperatorDigest?: CdOperatorDigest
 CdOperatorRole?: CdOperatorRole
 CdOperatorGrant?: CdOperatorGrant
 CdOperatorHost?: CdOperatorHost
+CdPrivateOrigin?: CdPrivateOrigin
 CdInputPath?: CdInputPath
 CdHttpsInput?: CdHttpsInput
+CdRegistryAccess?: CdRegistryAccess
+CdRegistryBase?: CdRegistryBase
+CdSourceInstallation?: CdSourceInstallation
 CdNpmInput?: CdNpmInput
 CdOciInput?: CdOciInput
 CdSignedInput?: CdSignedInput
@@ -113,20 +118,40 @@ origin: string
 tenant: CdOperatorName
 v: 1
 }
+export interface CdPrivateOrigin {
+addresses: string[]
+origin: string
+}
 export interface CdHttpsInput {
 kind: "https"
+privateOrigins?: CdPrivateOrigin[]
 url: string
 }
+export interface CdRegistryAccess {
+credentialRef: string
+username?: string
+}
+export interface CdSourceInstallation {
+installationId: number
+repositoryId: string
+}
 export interface CdNpmInput {
+access?: CdRegistryAccess
 kind: "npm"
 name: string
+privateOrigins?: CdPrivateOrigin[]
+registry?: CdRegistryBase
 version: string
 }
 export interface CdOciInput {
+access?: CdRegistryAccess
 artifactType: string
 kind: "oci"
 manifest: string
+privateOrigins?: CdPrivateOrigin[]
+registry?: string
 repository: string
+tokenRealm?: CdRegistryBase
 }
 export interface CdSignedInput {
 bundleJson: string
@@ -138,10 +163,13 @@ path: CdInputPath
 size: number
 }
 export interface CdGitInput {
+access?: CdRegistryAccess
 branch: CdInputPath
 commit: string
+githubApp?: CdSourceInstallation
 kind: "git"
 path: CdInputPath
+privateOrigins?: CdPrivateOrigin[]
 repository: string
 url: string
 }
