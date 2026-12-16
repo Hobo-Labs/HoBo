@@ -5,6 +5,7 @@ export {
 	type CdAlertRule,
 	type CdSlo,
 } from "./alerts.js";
+export { createIncidentDiagnosis } from "./diagnosis.js";
 export {
 	computeDora,
 	computeReconcileLag,
