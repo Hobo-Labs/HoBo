@@ -4,6 +4,51 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
+function childContext(call: ts.CallExpression) {
+	strictEqual(call.arguments.length, 2);
+	const [value, options] = call.arguments;
+	ok(value && options);
+	const input = value.getText();
+	if (input === "data") {
+		strictEqual(
+			options.getText(),
+			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors }",
+		);
+		return;
+	}
+	const item = /^(data\d+)\[(0|i\d+)\]$/.exec(input);
+	const local = item?.[1] ?? input;
+	let read = local;
+	if (/^data\d+$/.test(local)) {
+		const owner = ts.findAncestor(call, ts.isFunctionDeclaration);
+		ok(owner?.body);
+		const sources: ts.VariableDeclaration[] = [];
+		function find(n: ts.Node) {
+			if (ts.isVariableDeclaration(n) && n.name.getText() === local)
+				sources.push(n);
+			ts.forEachChild(n, find);
+		}
+		find(owner.body);
+		strictEqual(sources.length, 1);
+		const source = sources[0];
+		ok(source?.initializer && source.end < call.pos);
+		ok(ts.findAncestor(call, (n) => n === source.parent.parent.parent));
+		read = source.initializer.getText();
+	}
+	const key = /^data\.(\w+)$/.exec(read)?.[1];
+	ok(key, read);
+	const index = item?.[2];
+	const suffix =
+		index === undefined
+			? `"/${key}"`
+			: index === "0"
+				? `"/${key}/0"`
+				: `"/${key}/" + ${index}`;
+	strictEqual(
+		options.getText(),
+		`{ instancePath: instancePath + ${suffix}, parentData: ${item ? local : "data"}, parentDataProperty: ${index ?? JSON.stringify(key)}, rootData, dynamicAnchors }`,
+	);
+}
 function effects(text: string) {
 	const file = parse(text);
 	const functions = new Set<string>();
@@ -77,6 +122,7 @@ function effects(text: string) {
 		}
 		if (ts.isCallExpression(n)) {
 			const callee = n.expression.getText();
+			if (functions.has(callee)) childContext(n);
 			ok(
 				functions.has(callee) ||
 					/^(pattern\d+\.test|func\d+\.call|Array\.isArray|isFinite|isNaN|vErrors\.(push|concat))$/.test(
@@ -147,6 +193,29 @@ export function verifyParserContract(
 	};
 	const validators = read(`${group}/validate.js`);
 	const names = effects(validators);
+	for (const [from, to] of [
+		[
+			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors }",
+			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors: null }",
+		],
+		["{ instancePath: instancePath +", '{ instancePath: "wrong" +'],
+		[
+			"parentData: data, parentDataProperty:",
+			"parentData: rootData, parentDataProperty:",
+		],
+	] as const) {
+		ok(validators.includes(from));
+		throws(() => effects(validators.replace(from, to)));
+	}
+	if (group === "data_models") {
+		for (const from of [
+			/parentDataProperty: i\d+,/,
+			/parentDataProperty: 0,/,
+		]) {
+			ok(from.test(validators));
+			throws(() => effects(validators.replace(from, "parentDataProperty: 1,")));
+		}
+	}
 	const coverage: {
 		total: number;
 		supported: number;
@@ -415,6 +484,23 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	const contexts = readFileSync(
+		new URL("./ValidatorPath.smt2", import.meta.url),
+		"utf8",
+	);
+	strictEqual(run(contexts), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["alias prefix", "alias field"],
+		['field "/" index', 'index "/" field'],
+		['(str.++ prefix "/" field)', "prefix"],
+		["(= prefix expected)", "true"],
+	] as const) {
+		ok(contexts.includes(from));
+		strictEqual(run(contexts.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Child validator paths extend the exact parent read for aliases, fields and indexed calls",
+	);
 	const pointer = readFileSync(
 		new URL("Pointer.smt2", import.meta.url),
 		"utf8",
