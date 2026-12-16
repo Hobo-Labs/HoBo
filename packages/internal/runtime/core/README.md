@@ -1301,8 +1301,18 @@ role version, provider and billing lane.
    `submit(replacement, oldDigest)`. Recovery retains the old tombstone.
 
 The stream contains task references and routing metadata. Restrict reads
-to the scheduler and protect storage at rest. Projection cost grows with
-history. Keep the full ordered history across failover and retention windows.
+to the scheduler and protect storage at rest. Reuse a dispatcher across
+polls where possible. Cold starts replay the full stream. Warm reads verify
+the previous head and fold only newer rows. The event store must implement
+inclusive sequence reads, immutable history and atomic expected-sequence
+appends. A changed or missing head blocks progress. A matching head alone
+cannot prove that older rows were never rewritten.
+
+The projection keeps active and unresolved dead-letter records, one turn
+per owner and a digest per retired task to prevent duplicate submission.
+Retired task bodies are released. Keep ordered history across failover
+and the full deduplication horizon. Dimension retention for unique tasks
+and review unresolved dead letters regularly.
 
 ### Single-process budget and worker controls
 

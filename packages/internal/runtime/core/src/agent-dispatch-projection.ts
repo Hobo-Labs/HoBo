@@ -26,7 +26,7 @@ export interface AgentWork {
 }
 interface Entry {
 	work: AgentWork;
-	state: "waiting" | "leased" | "done" | "cancelled" | "dead" | "recovered";
+	state: "waiting" | "leased" | "dead";
 	attempt: number;
 	available: number;
 	lease?: AgentDelivery;
@@ -111,6 +111,11 @@ export function terminal(checkpoint: AgentCheckpoint) {
 export function projection() {
 	let timestamp = 0;
 	const entries = new Map<string, Entry>();
+	const retired = new Set<string>();
+	function retire(id: string) {
+		entries.delete(id);
+		retired.add(id);
+	}
 	const turns = new Map<string, number>();
 	function apply(row: EventEnvelope) {
 		const meta = row.meta;
@@ -120,7 +125,7 @@ export function projection() {
 		if (row.type === "agent.WorkQueued") {
 			const work = workFrom(row);
 			const id = agentTaskDigest(work.task);
-			if (work.task.tenant !== row.tenant || entries.has(id))
+			if (work.task.tenant !== row.tenant || entries.has(id) || retired.has(id))
 				throw new FatalError("invalid queue binding");
 			if (meta?.prior !== undefined) {
 				const prior = isJsonString(meta.prior)
@@ -129,7 +134,7 @@ export function projection() {
 				if (prior) expire(prior, timestamp);
 				if (!prior || !recoverable(prior, work))
 					throw new FatalError("invalid recovery");
-				prior.state = "recovered";
+				retire(agentTaskDigest(prior.work.task));
 			}
 			entries.set(id, {
 				work,
@@ -143,7 +148,7 @@ export function projection() {
 			const item = entries.get(meta.task);
 			if (!item || (item.state !== "waiting" && item.state !== "leased"))
 				throw new FatalError("invalid cancellation");
-			item.state = "cancelled";
+			retire(meta.task);
 			return;
 		}
 		if (row.type === "agent.WorkClosed") {
@@ -153,7 +158,8 @@ export function projection() {
 			const state = terminal(checkpoint);
 			if (item?.state !== "waiting" || !state)
 				throw new FatalError("invalid terminal checkpoint");
-			item.state = state;
+			if (state === "dead") item.state = state;
+			else retire(checkpoint.taskDigest);
 			return;
 		}
 		const lease = parseAgentDelivery(row.data);
@@ -185,7 +191,7 @@ export function projection() {
 		}
 		if (item.state !== "leased" || !same(item.lease, lease))
 			throw new FatalError("stale lease");
-		if (row.type === "agent.WorkCompleted") item.state = "done";
+		if (row.type === "agent.WorkCompleted") retire(lease.taskDigest);
 		else if (row.type === "agent.WorkFailed") item.state = "dead";
 		else if (
 			row.type === "agent.WorkDeferred" &&
@@ -197,5 +203,22 @@ export function projection() {
 			item.available = meta.available;
 		} else throw new FatalError("invalid dispatch transition");
 	}
-	return { entries, turns, apply, last: () => timestamp };
+	function snapshot(now: number) {
+		if (now < timestamp) throw new FatalError("dispatch clock regressed");
+		const active = new Map<string, Entry>();
+		const rotation = new Map<string, number>();
+		for (const [id, item] of entries) {
+			const copy = { ...item };
+			expire(copy, now);
+			active.set(id, copy);
+			const owner = item.work.task.owner;
+			rotation.set(owner, turns.get(owner) ?? 0);
+		}
+		return {
+			entries: active,
+			turns: rotation,
+			retired: (id: string) => retired.has(id),
+		};
+	}
+	return { apply, snapshot };
 }

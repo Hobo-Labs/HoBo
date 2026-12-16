@@ -41,8 +41,8 @@ function request(trigger: string, owner = "one"): AgentWork {
 function fixture() {
 	const rows: EventEnvelope[] = [];
 	const store: AgentDispatchPorts["store"] = {
-		async *read() {
-			yield* rows.slice();
+		async *read(_stream, fromSeq = 1) {
+			yield* rows.slice(fromSeq - 1);
 		},
 		async append(streamId, events, opts) {
 			if (opts.expectedSeq !== rows.length) throw new Error("OCC");
@@ -330,4 +330,65 @@ it("rejects a mismatched checkpoint and revocation while the checkpoint was load
 		return initialAgentCheckpoint(task);
 	};
 	await expect(queue.claim("first")).rejects.toThrow("dispatch expired");
+});
+
+it("reads the last committed row and only the suffix written by other schedulers", async () => {
+	const { queue, ports } = fixture();
+	const read = vi.spyOn(ports.store, "read");
+	const original = request("complete");
+	await queue.submit(original);
+	const first = await take(queue);
+	await queue.settle(first.delivery, "complete");
+	const peer = createAgentDispatch(ports);
+	await peer.submit(request("remote"));
+	expect(await queue.current(first.delivery)).toBe(false);
+	expect((await take(queue)).work.task.trigger).toBe("remote");
+	await expect(queue.submit(original)).rejects.toThrow("already queued");
+	expect(read.mock.calls.map(([, from]) => from)).toEqual([
+		1, 1, 2, 2, 1, 3, 4, 5, 5,
+	]);
+});
+
+it("fails closed on truncation or same-sequence mutation of an acknowledged row", async () => {
+	const { queue, rows } = fixture();
+	await queue.submit(request("tampered"));
+	const delivery = (await take(queue)).delivery;
+	const head = rows.pop();
+	if (!head) throw new Error("missing stream head");
+	await expect(queue.current(delivery)).rejects.toThrow("truncated");
+	rows.push({ ...head, meta: { ...head.meta, generation: "g2" } });
+	await expect(queue.current(delivery)).rejects.toThrow("history changed");
+});
+
+it("prevents two callers from claiming the same cached projection and invalidates stale writes", async () => {
+	const { queue, ports } = fixture();
+	const id = await queue.submit(request("cancel"));
+	ports.checkpoint = async (task) => {
+		await queue.cancel(id);
+		return initialAgentCheckpoint(task);
+	};
+	await expect(queue.claim("first")).rejects.toThrow("sequence conflict");
+	expect(await queue.claim("first")).toBeUndefined();
+	await expect(queue.submit(request("cancel"))).rejects.toThrow(
+		"already queued",
+	);
+	ports.checkpoint = async (task) => initialAgentCheckpoint(task);
+	await queue.submit(request("race"));
+	const two = await Promise.allSettled([take(queue), take(queue, "second")]);
+	expect(two.filter((v) => v.status === "fulfilled")).toHaveLength(1);
+});
+
+it("recovers a lost append acknowledgement by following the durable suffix", async () => {
+	const { queue, ports } = fixture();
+	const append = ports.store.append.bind(ports.store);
+	vi.spyOn(ports.store, "append").mockImplementationOnce(async (...args) => {
+		await append(...args);
+		throw new Error("ack lost");
+	});
+	await expect(queue.submit(request("lost"))).rejects.toThrow("ack lost");
+	await expect(queue.submit(request("lost"))).rejects.toThrow("already queued");
+	const { delivery } = await take(queue);
+	expect(delivery.epoch).toBe(1);
+	await queue.cancel(delivery.taskDigest);
+	expect(await queue.current(delivery)).toBe(false);
 });

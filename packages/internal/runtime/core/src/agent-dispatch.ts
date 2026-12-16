@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import type { AppendOptions, EventInput, EventStore } from "@hobo/core";
+import { isDeepStrictEqual } from "node:util";
+import type {
+	AppendOptions,
+	EventEnvelope,
+	EventInput,
+	EventStore,
+} from "@hobo/core";
 import {
 	parseAgentCheckpoint,
 	parseAgentDelivery,
@@ -12,7 +18,6 @@ import type {
 } from "./_generated/cue/data_models/types.js";
 import {
 	type AgentWork,
-	expire,
 	type Lane,
 	positive,
 	projection,
@@ -85,42 +90,65 @@ export function createAgentDispatch(ports: AgentDispatchPorts) {
 		if (!positive(now)) throw new FatalError("invalid dispatch clock");
 		return now;
 	}
-	async function load() {
-		const { entries, turns, apply, last } = projection();
-		let seq = 0;
-		for await (const row of store.read(stream)) {
-			if (
-				row.tenant !== authority.tenant ||
-				row.project !== authority.project ||
-				row.streamId !== stream ||
-				row.v !== 1 ||
-				row.seq !== ++seq
-			)
-				throw new FatalError("corrupt dispatch stream");
-			apply(row);
-		}
-		const now = clock();
-		if (now < last()) throw new FatalError("dispatch clock regressed");
-		for (const item of entries.values()) expire(item, now);
-		async function write(event: EventInput) {
-			const result = await store.append(
-				stream,
-				[{ ...event, meta: { ...event.meta, at: now } }],
-				{ ...authority, expectedSeq: seq },
-			);
-			const row = result.appended[0];
-			if (
-				result.appended.length !== 1 ||
-				result.deduped.length !== 0 ||
-				row?.seq !== seq + 1 ||
-				row.streamId !== stream ||
-				row.type !== event.type ||
-				row.tenant !== authority.tenant ||
-				row.project !== authority.project
-			)
-				throw new FatalError("dispatch outcome unknown");
-		}
-		return { entries, turns, now, write };
+	const cache = projection();
+	let head: EventEnvelope | undefined;
+	let pending = Promise.resolve();
+	function exclusive<T>(run: () => Promise<T>) {
+		const next = pending.then(run);
+		pending = next.then(
+			() => undefined,
+			() => undefined,
+		);
+		return next;
+	}
+	function advance(row: EventEnvelope) {
+		if (
+			row.tenant !== authority.tenant ||
+			row.project !== authority.project ||
+			row.streamId !== stream ||
+			row.v !== 1 ||
+			row.seq !== (head?.seq ?? 0) + 1
+		)
+			throw new FatalError("corrupt dispatch stream");
+		const copy = structuredClone(row);
+		cache.apply(copy);
+		head = copy;
+	}
+	function load() {
+		return exclusive(async () => {
+			let anchored = !head;
+			for await (const row of store.read(stream, head?.seq ?? 1)) {
+				if (!anchored) {
+					if (!isDeepStrictEqual(head, row))
+						throw new FatalError("dispatch history changed");
+					anchored = true;
+				} else advance(row);
+			}
+			if (!anchored) throw new FatalError("dispatch history truncated");
+			const seq = head?.seq ?? 0;
+			const now = clock();
+			function write(event: EventInput) {
+				return exclusive(async () => {
+					if ((head?.seq ?? 0) !== seq)
+						throw new FatalError("dispatch sequence conflict");
+					const result = await store.append(
+						stream,
+						[{ ...event, meta: { ...event.meta, at: now } }],
+						{ ...authority, expectedSeq: seq },
+					);
+					const row = result.appended[0];
+					if (
+						result.appended.length !== 1 ||
+						result.deduped.length !== 0 ||
+						row?.seq !== seq + 1 ||
+						row.type !== event.type
+					)
+						throw new FatalError("dispatch outcome unknown");
+					advance(row);
+				});
+			}
+			return { ...cache.snapshot(now), now, write };
+		});
 	}
 	function matches(
 		work: AgentWork,
@@ -163,9 +191,10 @@ export function createAgentDispatch(ports: AgentDispatchPorts) {
 			ports.authorize(work, prior === undefined ? "submit" : "recover") !== true
 		)
 			throw new FatalError("work denied");
-		const { entries, write, now } = await load();
+		const { entries, write, now, retired } = await load();
 		const id = agentTaskDigest(work.task);
-		if (entries.has(id)) throw new FatalError("work already queued");
+		if (entries.has(id) || retired(id))
+			throw new FatalError("work already queued");
 		if (
 			work.task.deadline <= now ||
 			(work.trigger !== "scheduled" && work.availableAt > now)
