@@ -89,6 +89,24 @@ Three complete JSON requests with synthetic prices are in the executable pacts.
 | [Wallet](contracts/pacts/wallet.pact.json) | Expiring included credits, two EUR purchases at different exchange rates, extra stamp rewards, gem-to-compute exchange, automatic replenishment, cashback and a closing reserve. USD 21 net outlay and four usable credits left. |
 | [Commitment](contracts/pacts/commitment.pact.json) | A shared pool pays part of egress. Nearest-rank p95 excludes one spike in twenty. Migration, termination, a partial refund and a minimum-spend true-up bring the total to USD 25. |
 
+### Parser boundary
+
+The calculator verification command inspects the generated ESM bindings
+for every public CUE parser and checks that each calls the corresponding
+validator. The write analysis restricts the emitted validator code to
+local variables and private error and evaluation records. A synthetic
+write to a submitted field must fail this check. Parser.smt2 checks
+admission for all combinations of JSON representability and validator
+result. For any field disjoint from the private records, metadata writes
+preserve its value. During recursive freezing, every member of the
+processed prefix is frozen, including the last member on completion.
+
+This checks value preservation and exception routing for finite plain
+JSON trees under standard clone and freeze semantics. It treats the
+generated validation predicate as the admission decision. Equivalence
+between that predicate and the source CUE constraints is a separate
+obligation.
+
 ### Record the workload
 
 Give each scenario an integer probability in basis points. Together they must

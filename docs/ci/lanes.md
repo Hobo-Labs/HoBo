@@ -207,7 +207,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   for the MCP smoke test. Missing outputs keep the prerequisite build.
   When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
-  build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
+  build's workspace closure. An unchanged merge-group tree alone does not select that
+  closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact

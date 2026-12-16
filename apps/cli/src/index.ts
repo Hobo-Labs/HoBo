@@ -199,6 +199,13 @@ export {
 	cdDeployUsage,
 	runCdDeploySubcommand,
 } from "./cd-deploy.js";
+export { runCdReleaseCommand } from "./cd-release-cli.js";
+export {
+	CD_RELEASE_HELP,
+	type CdReleaseCommand,
+	parseCdReleaseArguments,
+} from "./cd-release-command.js";
+export type { CdReleaseClient } from "./cd-release-session.js";
 export { type CdFormat, cdWire, parseCdFormat } from "./cd-render.js";
 // The CD runtime loads @hobo/cd/compose lazily (deploy-command.openDefaultCdHost).
 export type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
