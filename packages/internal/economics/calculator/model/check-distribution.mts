@@ -2470,6 +2470,41 @@ const certify = admissionVerifier.statements.find(
 	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "certifyAdmission",
 );
 ok(certify && ts.isFunctionDeclaration(certify) && certify.body);
+const identifiers = parse(`function unique(keys:string[]){
+ const sorted=keys.slice().sort();
+ reject("duplicate commercial identifier",any(sorted.slice(1).map((item,i)=>String(item===sorted[i]))),);
+}
+unique(r.scenarios.map((s)=>s.id));
+unique(r.plans.map((plan)=>plan.id));
+unique((r.measurements??[]).map((m)=>m.id));`);
+for (const [index, pattern] of identifiers.statements.entries()) {
+	const statement = certify.body.statements[3 + index];
+	ok(statement);
+	bind(pattern, statement, new Map());
+}
+const validSet = admission.match(/^\(define-fun validSet .*$/m)?.[0];
+ok(validSet);
+const identifierProof = read("CommercialKeys.smt2")
+	.replace("@valid", validSet)
+	.replace("@empty", any([]))
+	.replace("@any", any(["earlier", "adjacent"]));
+strictEqual(check(identifierProof), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and prior (= item last))", "(= item last)"],
+	["(<= last item)", "true"],
+	["(<= item last)", "true"],
+	["(ite member 0 1)", "1"],
+	["(or false earlier adjacent)", "adjacent"],
+	["(distinct seen size)", "false"],
+] as const)
+	strictEqual(
+		check(identifierProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Sorted adjacency agrees with Set admission at every commercial identifier prefix",
+);
 const validation = certify.body.statements
 	.filter(ts.isForOfStatement)
 	.find((n) => n.expression.getText() === "r.plans");
