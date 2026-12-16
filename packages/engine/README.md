@@ -206,3 +206,5 @@ JournalDelay.smt2 separates the acknowledgement of an optimal reservation from t
 JournalSnapshot.smt2 tracks the chosen objective and an arbitrary alternative from reservation until the provider call resumes. A suspended action retains its original eligibility, approval, evidence and sample age bounds even when another observation changes the journal. The optimum is relative to the reserved observation. External providers still need to fence superseded revisions.
 
 JournalEncoding.smt2 carries a field at an arbitrary position through the emitted evidence checks and journal transition. A failed encoder or invalid field prevents reservation and delivery. A reservation with a lost acknowledgement remains pending. The proof treats native JSON completion as an external outcome and checks both outcomes, including a valid value that cannot fit the runtime string representation.
+
+EncodingCapacity.smt2 proves the exact issue and dispatch conditions for encoded evidence. Holds can consume the last safe journal position. A reservation leaves room for settlement and cannot issue against a pending row or a stale revision.
