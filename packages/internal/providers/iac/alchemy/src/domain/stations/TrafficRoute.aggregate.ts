@@ -151,7 +151,11 @@ export class ProposeBudgetMigration extends Domain.Command(
 export class RecordTtlLowered extends Domain.Command(
 	"RecordTtlLowered",
 	{
-		input: { aggregateId: TrafficRouteId, evidence: TtlObservation },
+		input: {
+			expectedVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+			aggregateId: TrafficRouteId,
+			evidence: TtlObservation,
+		},
 		events: [CutoverTtlLowered],
 		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
@@ -165,6 +169,7 @@ export class RecordRampStep extends Domain.Command(
 	"RecordRampStep",
 	{
 		input: {
+			expectedVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
 			aggregateId: TrafficRouteId,
 			targetWeightPercent: RampWeightPercent,
 		},
@@ -179,7 +184,11 @@ export class RecordRampStep extends Domain.Command(
 export class CompleteTrafficCutover extends Domain.Command(
 	"CompleteTrafficCutover",
 	{
-		input: { aggregateId: TrafficRouteId, completedAtMs: EpochMs },
+		input: {
+			expectedVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+			aggregateId: TrafficRouteId,
+			completedAtMs: EpochMs,
+		},
 		events: [CutoverCompleted],
 		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
@@ -193,6 +202,7 @@ export class RollbackTrafficCutover extends Domain.Command(
 	"RollbackTrafficCutover",
 	{
 		input: {
+			expectedVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
 			aggregateId: TrafficRouteId,
 			reason: NonEmptyReason,
 			rolledBackAtMs: EpochMs,
@@ -505,7 +515,13 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				}),
 			];
 		},
-		ProposeBudgetMigration: (state, cmd) => {
+		ProposeBudgetMigration: (state, cmd, ctx) => {
+			if (ctx.version > 9007199254740991 - 103) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
+			}
+
 			switch (state._tag) {
 				case "Unregistered":
 					return new CutoverPreconditionRefused({
@@ -594,6 +610,14 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 							reason: "ttl-not-lowered",
 						});
 					}
+					if (
+						state.ttlSeconds > 9007199254740 ||
+						cmd.nowMs > 9007199254740991 - state.ttlSeconds * 1000
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
 					return [
 						new BudgetMigrationProposed({
 							from: state.incumbent,
@@ -607,7 +631,16 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				}
 			}
 		},
-		RecordTtlLowered: (state, cmd) => {
+		RecordTtlLowered: (state, cmd, ctx) => {
+			if (
+				ctx.version !== cmd.expectedVersion ||
+				ctx.version >= 9007199254740991
+			) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
+			}
+
 			if (state._tag !== "TtlLowering") {
 				return new CutoverNotInProgress({ phase: state._tag });
 			}
@@ -631,7 +664,16 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				}),
 			];
 		},
-		RecordRampStep: (state, cmd) => {
+		RecordRampStep: (state, cmd, ctx) => {
+			if (
+				ctx.version !== cmd.expectedVersion ||
+				ctx.version >= 9007199254740991
+			) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
+			}
+
 			if (state._tag !== "Ramping") {
 				return new CutoverNotInProgress({ phase: state._tag });
 			}
@@ -647,7 +689,16 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				}),
 			];
 		},
-		CompleteTrafficCutover: (state, cmd) => {
+		CompleteTrafficCutover: (state, cmd, ctx) => {
+			if (
+				ctx.version !== cmd.expectedVersion ||
+				ctx.version >= 9007199254740991
+			) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
+			}
+
 			if (state._tag !== "Ramping") {
 				return new CutoverNotInProgress({ phase: state._tag });
 			}
@@ -677,7 +728,16 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				}),
 			];
 		},
-		RollbackTrafficCutover: (state, cmd) => {
+		RollbackTrafficCutover: (state, cmd, ctx) => {
+			if (
+				ctx.version !== cmd.expectedVersion ||
+				ctx.version >= 9007199254740991
+			) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
+				});
+			}
+
 			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
 				return new CutoverNotInProgress({ phase: state._tag });
 			}
