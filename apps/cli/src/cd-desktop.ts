@@ -19,6 +19,17 @@ import type { CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { z } from "zod";
 import type { MachineRelease } from "./cd-machine.js";
+import { observeDesktopInstallation } from "./cd-native-install.js";
+import {
+	type DesktopFeedTrust,
+	publishReleaseFeed,
+	readDesktopFeed,
+} from "./cd-release-feed.js";
+import {
+	type FeedRelease,
+	publisherPolicy,
+	readerPolicy,
+} from "./cd-release-keys.js";
 import { parseJsonValue } from "./json.js";
 import { acquireLocalStateLock } from "./local-state-lock.js";
 import { createTrustRootVerifier, SIGNATURE_PREFIX } from "./trust-root.js";
@@ -30,11 +41,13 @@ export const desktopTarget = z.strictObject({
 	credentialRef: z.string().regex(/^owner:\/\/[a-zA-Z0-9_-]+$/u),
 	publicKeyPem: z.string().max(512),
 	signTool: z.string().refine(isAbsolute).optional(),
+	policy: publisherPolicy.optional(),
 });
 export const updateTarget = desktopTarget
 	.omit({ credentialRef: true, type: true })
 	.extend({
 		type: z.literal("desktop-update"),
+		policy: readerPolicy.optional(),
 		stateRoot: z.string().refine(isAbsolute),
 		packageId: z
 			.string()
@@ -56,7 +69,7 @@ const metadata = z.strictObject({
 	digest: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
 });
 const signed = z.strictObject({ release: metadata, signature: z.string() });
-function fingerprint(release: z.infer<typeof metadata>) {
+function fingerprint(release: z.infer<typeof metadata> | FeedRelease) {
 	return sha256Digest(Buffer.from(JSON.stringify(release)));
 }
 function verify(data: z.infer<typeof signed>, target: Target | Update) {
@@ -93,8 +106,16 @@ async function checkInstaller(file: string, target: Target | Update) {
 	}
 }
 
-async function existing(path: string, target: Target | Update) {
+async function existing(
+	path: string,
+	target: Target | Update,
+	feed?: Awaited<ReturnType<typeof readDesktopFeed>>,
+) {
 	try {
+		if (feed) {
+			const result = feed.inspect(await readFile(path, "utf8")).release;
+			return { ...result, bindle: result.app };
+		}
 		const raw = signed.parse(parseJsonValue(await readFile(path, "utf8")));
 		verify(raw, target);
 		return raw.release;
@@ -110,7 +131,20 @@ export async function publishDesktop(
 	release: MachineRelease,
 	credentials: CredentialResolver,
 	camp: string,
+	trust?: DesktopFeedTrust,
 ) {
+	if (target.policy) {
+		if (!trust) throw new Error("Missing desktop feed trust authority.");
+		return publishReleaseFeed(
+			target,
+			target.policy,
+			release,
+			credentials,
+			camp,
+			trust,
+			(path) => checkInstaller(path, target),
+		);
+	}
 	const { spec, entry } = release.app;
 	const suffix = spec.entry.split(".").at(-1) ?? "";
 	const { root } = target;
@@ -211,68 +245,23 @@ export async function publishDesktop(
 	}
 }
 
-const systemInstaller = {
-	async install(path: string) {
-		const run = promisify(execFile);
-		const options = { timeout: 180000, maxBuffer: 262144, windowsHide: true };
-		if (process.platform === "darwin" && path.endsWith(".pkg"))
-			await run("/usr/sbin/installer", ["-pkg", path, "-target", "/"], options);
-		else if (process.platform === "linux" && path.endsWith(".deb"))
-			await run("/usr/bin/dpkg", ["--install", path], options);
-		else if (process.platform === "win32" && path.endsWith(".msi"))
-			await run(
-				"C:\\Windows\\System32\\msiexec.exe",
-				["/i", path, "/qn", "/norestart"],
-				options,
-			);
-		else throw new Error("Unsupported installer.");
-	},
-	async installed(id: string, version: string) {
-		const run = promisify(execFile);
-		const options = { timeout: 15000, windowsHide: true, maxBuffer: 65536 };
-		try {
-			if (process.platform === "darwin") {
-				const result = await run(
-					"/usr/sbin/pkgutil",
-					["--pkg-info", id],
-					options,
-				);
-				return result.stdout.split("\n").includes(`version: ${version}`);
-			}
-			if (process.platform === "linux") {
-				const result = await run(
-					"/usr/bin/dpkg-query",
-					["-W", "-f=${Status} ${Version}", id],
-					options,
-				);
-				return result.stdout === `install ok installed ${version}`;
-			}
-			if (process.platform === "win32") {
-				const result = await run(
-					"C:\\Windows\\System32\\reg.exe",
-					[
-						"query",
-						`HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${id}`,
-						"/v",
-						"DisplayVersion",
-					],
-					options,
-				);
-				return result.stdout.trim().split(/\s+/u).at(-1) === version;
-			}
-		} catch {
-			return false;
-		}
-		return false;
-	},
-};
-
 export async function applyDesktopUpdate(
 	target: Update,
 	release: MachineRelease,
-	installer = systemInstaller,
+	installer?: {
+		install(path: string): Promise<void>;
+		installed(id: string, version: string): Promise<boolean>;
+	},
+	trust?: DesktopFeedTrust,
 ) {
 	const { spec, entry } = release.app;
+	if (!installer || trust?.installation) {
+		if (!trust) throw new Error("Missing trusted desktop installation policy.");
+		const result = await observeDesktopInstallation(target, release, trust);
+		if (result.state === "download-only")
+			throw new Error("This desktop format is download-only.");
+		return result.state === "installed";
+	}
 	const { root, stateRoot, sequence, packageId } = target;
 	if (
 		spec.platform !== process.platform ||
@@ -284,7 +273,15 @@ export async function applyDesktopUpdate(
 	)
 		throw new Error("Wrong installation host.");
 	const releaseFile = join(root, "latest.json");
-	const next = await existing(releaseFile, target);
+	const verifyFeed = async () => {
+		if (!target.policy) return;
+		if (!trust) throw new Error("Missing desktop feed trust authority.");
+		return readDesktopFeed(target, stateRoot, target.policy, release, trust);
+	};
+	const feed = await verifyFeed();
+	const next = feed
+		? { ...feed.release, bindle: feed.release.app }
+		: await existing(releaseFile, target);
 	const suffix =
 		process.platform === "linux"
 			? "deb"
@@ -308,8 +305,11 @@ export async function applyDesktopUpdate(
 		? acquireLocalStateLock(join(stateRoot, "update.sqlite"))
 		: undefined;
 	try {
-		const path = join(stateRoot, "accepted.json");
-		const previous = await existing(path, target);
+		const path = join(
+			stateRoot,
+			feed ? `accepted-${feed.scopeId.slice(7)}.json` : "accepted.json",
+		);
+		const previous = await existing(path, target, feed);
 		if (
 			previous &&
 			(previous.bindle !== next.bindle ||
@@ -336,7 +336,7 @@ export async function applyDesktopUpdate(
 					mode: 0o600,
 					flush: true,
 				});
-				const checked = await existing(copy, target);
+				const checked = await existing(copy, target, feed);
 				if (!checked || fingerprint(checked) !== fingerprint(next))
 					throw new Error("Feed changed.");
 				await rename(copy, path);
@@ -355,6 +355,7 @@ export async function applyDesktopUpdate(
 			if (sha256Digest(await readFile(artifact)) !== next.digest)
 				throw new Error("Installer changed.");
 			release.signal.throwIfAborted();
+			if (feed) await verifyFeed();
 			await installer.install(artifact);
 			return await installer.installed(packageId, spec.version);
 		} finally {

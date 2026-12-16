@@ -106,6 +106,12 @@ import {
 } from "./journal.js";
 import type { PlacedCamps } from "./placed.js";
 import { PROMOTION_METRIC, PROMOTION_REASON, reason } from "./reasons.js";
+import { releaseNodeHash, releasePlanHash } from "./release.js";
+import {
+	createReleasePreviews,
+	previewEnvironment,
+	type ReleasePreviewHost,
+} from "./release-preview.js";
 import {
 	type CampProgress,
 	compensatedFact,
@@ -128,10 +134,14 @@ export type PromotionServiceDeps = Parameters<
 >[0] & {
 	readonly traffic?: Pick<TrafficShifter, "offerings">;
 	readonly suitesConfigured?: boolean;
+	readonly previewReservations?: {
+		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
+	};
 	readonly trails?: TrailsMigrations;
 	readonly aggregate?: FanoutAggregateGate;
 	readonly hooks?: HookRunner;
 	readonly placed?: PlacedCamps;
+	readonly previewHost?: ReleasePreviewHost;
 };
 
 const ORIGIN = {
@@ -168,6 +178,25 @@ const NO_DISPATCH: ActorLeaseHost = {
 		);
 	},
 };
+
+function releaseKey(key: string) {
+	if (!key.startsWith(`${DRIVER_ONLY_PREFIX}release:`)) return;
+	const [, until, hash, nodeHash] = key
+		.slice(DRIVER_ONLY_PREFIX.length)
+		.split(":");
+	return { until: Number(until), hash, nodeHash };
+}
+function matchesReview(
+	view: PromotionView,
+	prepared: Parameters<typeof releasePlanHash>[0],
+	ctx: CdContext,
+) {
+	const key = releaseKey(view.request.idempotencyKey);
+	return (
+		!key ||
+		(ctx.now() < key.until && releasePlanHash(prepared).slice(7) === key.hash)
+	);
+}
 
 function defaultSpec(): VerificationSpecRecord {
 	return create(VerificationSpecRecordSchema, {
@@ -249,9 +278,16 @@ function isDriverOnly(request: PromotionRecord): boolean {
 	return request.idempotencyKey.startsWith(DRIVER_ONLY_PREFIX);
 }
 
+type PromotionWithPreviews = PromotionService &
+	PreviewEnvironments & {
+		readonly releasePreviews:
+			| ReturnType<typeof createReleasePreviews>
+			| undefined;
+	};
+
 export function createPromotionService(
 	d: PromotionServiceDeps,
-): PromotionService & PreviewEnvironments {
+): PromotionWithPreviews {
 	const hooks =
 		d.hooks ??
 		createHookRunner({
@@ -457,7 +493,16 @@ export function createPromotionService(
 		if (view.request.pipeline === "" || view.request.node === "")
 			return undefined;
 		const pipeline = await d.pipelines.get(view.request.pipeline);
-		return pipeline?.nodes.find((n) => n.name === view.request.node);
+		const node = pipeline?.nodes.find((n) => n.name === view.request.node);
+		const key = releaseKey(view.request.idempotencyKey);
+		if (
+			key &&
+			(!pipeline ||
+				!node ||
+				releaseNodeHash(pipeline, node).slice(7) !== key.nodeHash)
+		)
+			return;
+		return node;
 	}
 
 	async function governedBy(
@@ -737,6 +782,18 @@ export function createPromotionService(
 			resolveInput.sourceCampId = asCamp(view.request.sourceCampId);
 		const resolved = await d.resolver.resolve(resolveInput, ctx);
 		if (!resolved.ok) return resolved;
+		if (!matchesReview(view, resolved.value, ctx))
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.resolutionChanged,
+						"The approved release changed or expired",
+						"Review the current Delta again.",
+						campId,
+					),
+				],
+			};
 		const delta = create(DeltaRecordSchema, {
 			...resolved.value.delta,
 			deltaId: scopedDeltaId(
@@ -815,7 +872,7 @@ export function createPromotionService(
 		};
 		if (
 			!freight ||
-			!(await d.freight.isUsable(asFreight(view.request.freightId)))
+			(await d.freight.isUsable(asFreight(view.request.freightId))) !== true
 		)
 			return fail([
 				reason(
@@ -825,6 +882,18 @@ export function createPromotionService(
 					campId,
 				),
 			]);
+		const node = await nodeOf(view);
+		const release = releaseKey(view.request.idempotencyKey);
+		const nodeChanged = () =>
+			fail([
+				reason(
+					PROMOTION_REASON.resolutionChanged,
+					"The reviewed canary configuration changed or expired.",
+					"Review the current pipeline node again.",
+					campId,
+				),
+			]);
+		if (release && !node) return nodeChanged();
 		if (!has(STEP.applied)) {
 			const mine = order.indexOf(view.promotionId);
 			let held = false;
@@ -842,7 +911,6 @@ export function createPromotionService(
 			}
 			if (held) return;
 		}
-		const node = await nodeOf(view);
 		const rail = isRail(freight);
 		let verdict: GateVerdict | undefined;
 		if (!has(STEP.resolved)) {
@@ -1043,6 +1111,15 @@ export function createPromotionService(
 		if (!has(STEP.applied)) {
 			const candidate = await candidateFor(view, campId, freight, deltaId, ctx);
 			if (!candidate.ok) return fail(candidate.reasons);
+			if (!matchesReview(view, candidate.value, ctx))
+				return fail([
+					reason(
+						PROMOTION_REASON.resolutionChanged,
+						"The approved release changed or expired",
+						"Review the current Delta again.",
+						campId,
+					),
+				]);
 			verdict ??= await gate(view, candidate.value, freight, node, ctx);
 			if (verdict.effect === "deny") {
 				if (!rail)
@@ -1109,6 +1186,8 @@ export function createPromotionService(
 					obligations: verdict.obligations.map((o) => o.id),
 					decidedAtMs: ctx.now(),
 				});
+				if (release && (!(await nodeOf(view)) || !(ctx.now() < release.until)))
+					return nodeChanged();
 				const applied = await d.desired.apply(
 					{
 						deltaId: asDelta(deltaId),
@@ -1402,6 +1481,7 @@ export function createPromotionService(
 		const migrationId = progress.steps.get(STEP.expanded)?.handle;
 		if (!migrationId) return;
 		const node = await nodeOf(view);
+		if (releaseKey(view.request.idempotencyKey) && !node) return;
 		const soakMs = Number(node?.requiredSoakMs ?? 0n);
 		const promotedAt = progress.promotedAtMs ?? ctx.now();
 		if (ctx.now() < promotedAt + soakMs) return;
@@ -1604,7 +1684,10 @@ export function createPromotionService(
 			};
 		}
 		const freight = await d.freight.get(asFreight(target.freightId));
-		if (!freight || !(await d.freight.isUsable(asFreight(target.freightId))))
+		if (
+			!freight ||
+			(await d.freight.isUsable(asFreight(target.freightId))) !== true
+		)
 			return {
 				ok: false,
 				reasons: [
@@ -1911,7 +1994,7 @@ export function createPromotionService(
 			},
 			ctx,
 		);
-		if (!authz.ok) {
+		if (authz.ok !== true) {
 			metric(PROMOTION_METRIC.refused, ctx.now(), {
 				reason: PROMOTION_REASON.unauthorized,
 			});
@@ -1924,11 +2007,11 @@ export function createPromotionService(
 						"Request the promote grant from the Station's policy pack owner.",
 						input.freightId,
 					),
-					...authz.reasons,
+					...(authz.ok === false ? authz.reasons : []),
 				],
 			};
 		}
-		if (!(await d.freight.isUsable(input.freightId)))
+		if ((await d.freight.isUsable(input.freightId)) !== true)
 			return refusal(
 				PROMOTION_REASON.freightUnusable,
 				`Freight ${input.freightId} is yanked or retired`,
@@ -1962,6 +2045,12 @@ export function createPromotionService(
 			}
 		}
 		const node = lineaged.value;
+		if (releaseKey(storedIdempotencyKey(input)) && !d.traffic)
+			return refusal(
+				PROMOTION_REASON.verificationFailed,
+				"Reviewed canaries require a traffic adapter.",
+				"Configure weighted traffic before delivering the reviewed release.",
+			);
 		if (!isRail(freight) && d.traffic) {
 			const strategy = effectiveStrategy(
 				input.strategy !== undefined &&
@@ -2009,7 +2098,8 @@ export function createPromotionService(
 						freightId: input.freightId,
 					})
 				: undefined;
-		const proposal = input.proposal === true || authz.value.proposalOnly;
+		const proposal =
+			input.proposal === true || authz.value.proposalOnly !== false;
 		const promotion = create(PromotionRecordSchema, {
 			schemaVersion: PROMOTION_SCHEMA,
 			promotionId,
@@ -2119,8 +2209,8 @@ export function createPromotionService(
 				],
 			};
 		const authz = await d.authorizer.authorize("approve", { promotionId }, ctx);
-		if (!authz.ok) return authz;
-		if (authz.value.proposalOnly)
+		if (authz.ok === false) return authz;
+		if (authz.ok !== true || authz.value.proposalOnly !== false)
 			return {
 				ok: false,
 				reasons: [
@@ -2181,7 +2271,11 @@ export function createPromotionService(
 		};
 	}
 
-	const service: PromotionService & PreviewEnvironments = {
+	const releasePreviews = d.previewHost
+		? createReleasePreviews(d, d.previewHost)
+		: undefined;
+	const service: PromotionWithPreviews = {
+		releasePreviews,
 		promote(input, ctx) {
 			return request(
 				input,
@@ -2205,12 +2299,19 @@ export function createPromotionService(
 					],
 				};
 			const rollbackId = rollbackIdFor(d.tenant, request.idempotencyKey);
+			const rollbackScope = {
+				campId: request.campId,
+				reason: request.reason,
+				toSetId: request.toSetId ?? "",
+			};
+			if (request.expectedCurrentSetId !== undefined)
+				Object.assign(rollbackScope, {
+					expectedCurrentSetId: request.expectedCurrentSetId,
+				});
 			const fingerprint = `sha256:${sha256Hex(
 				canonicalJson({
 					version: 1,
-					campId: request.campId,
-					reason: request.reason,
-					toSetId: request.toSetId ?? "",
+					...rollbackScope,
 				}),
 			)}`;
 			const differentRequest = (): Outcome<PromotionRecord> => ({
@@ -2232,14 +2333,12 @@ export function createPromotionService(
 			const authz = await d.authorizer.authorize(
 				"rollback",
 				{
-					campId: request.campId,
-					reason: request.reason,
-					toSetId: request.toSetId ?? "",
+					...rollbackScope,
 				},
 				ctx,
 			);
-			if (!authz.ok) return authz;
-			if (authz.value.proposalOnly)
+			if (authz.ok === false) return authz;
+			if (authz.ok !== true || authz.value.proposalOnly !== false)
 				return {
 					ok: false,
 					reasons: [
@@ -2253,6 +2352,23 @@ export function createPromotionService(
 				};
 			const claimStream = `cd-rollback-claim-${rollbackId}`;
 			const initial = await d.desired.current(request.campId);
+			if (
+				request.expectedCurrentSetId !== undefined &&
+				(request.expectedCurrentSetId !== initial?.setId ||
+					initial.tenant !== d.tenant ||
+					initial.campId !== request.campId)
+			)
+				return {
+					ok: false,
+					reasons: [
+						reason(
+							PROMOTION_REASON.journalConflict,
+							"The reviewed rollback base changed",
+							"Review the active Set before requesting another rollback.",
+							request.campId,
+						),
+					],
+				};
 			try {
 				await d.store.append(
 					claimStream,
@@ -2679,14 +2795,34 @@ export function createPromotionService(
 			return { ok: true, value: persisted.view.preview };
 		},
 
-		async expirePreviews(ctx) {
+		async expirePreviews(ctx, closeCampId) {
 			const expired: PreviewEnvironmentRecord[] = [];
+			if (releasePreviews)
+				for (const preview of await releasePreviews.sweep(ctx)) {
+					if (preview.state === "closed" && preview.freightId)
+						expired.push(previewEnvironment(preview));
+				}
 			for (const view of await views()) {
 				const preview = view.preview;
 				if (!preview || view.previewExpired) continue;
-				if ((msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now())
-					continue;
 				const campId = asCamp(preview.campId);
+				if (closeCampId !== undefined) {
+					if (closeCampId !== campId || ctx.tenant !== d.tenant) continue;
+					const grant = await d.authorizer.authorize(
+						"preview.create",
+						{
+							freightId: preview.freightId,
+							targets: [campId],
+							sourceCampId: preview.sourceCampId,
+							intent: "down",
+						},
+						ctx,
+					);
+					if (grant.ok !== true || grant.value.proposalOnly !== false) continue;
+				} else if (
+					(msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now()
+				)
+					continue;
 				const progress = view.camps.get(campId);
 				if (progress && progress.terminal === undefined)
 					await appendOutcome(
@@ -2726,13 +2862,23 @@ export function createPromotionService(
 				});
 				expired.push(preview);
 			}
+			if (closeCampId === undefined && d.previewReservations) {
+				const active = await service.listPreviews();
+				await d.previewReservations.sweep(new Set(active.map((p) => p.campId)));
+			}
 			return expired;
 		},
 
 		async listPreviews() {
+			const managed = releasePreviews
+				? (await releasePreviews.list())
+						.filter((p) => p.freightId)
+						.map(previewEnvironment)
+				: [];
 			return (await views())
 				.filter((v) => v.preview && !v.previewExpired)
-				.flatMap((v) => (v.preview ? [v.preview] : []));
+				.flatMap((v) => (v.preview ? [v.preview] : []))
+				.concat(managed);
 		},
 	};
 
