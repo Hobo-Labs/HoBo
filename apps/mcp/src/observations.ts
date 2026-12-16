@@ -29,7 +29,15 @@ import {
 	type ToolDescriptor,
 } from "./tool-surface.js";
 
+export type ObservationApproval = (request: {
+	auth: AuthContext;
+	source: ObservationSource;
+	signal: AbortSignal;
+}) => Promise<"approved" | "pending" | "denied">;
+
 export type ObservationProjection = (request: {
+	principal: AuthContext["principal"];
+	grantVersion: string;
 	tenant: string;
 	subject: string;
 	camp: string;
@@ -45,6 +53,7 @@ export type ObservationProjections = Partial<
 
 export function createObservationReader(options: {
 	projections?: ObservationProjections;
+	approval?: ObservationApproval;
 	clock: () => number;
 	now: () => string;
 	nextSeq: () => number;
@@ -106,19 +115,22 @@ export function createObservationReader(options: {
 	): Promise<ToolCallResult> {
 		const grant = auth.monitoring;
 		const allowed = visible(auth, name);
-		const decision = toolDecision({
-			auth,
-			name,
-			correlationId,
-			effect: allowed ? "allow" : "deny",
-			reason: allowed ? "scoped projection" : "projection unavailable",
-			seq: options.nextSeq(),
-			now: options.now(),
-		});
-		options.record(decision.event);
+		const decide = (allowed: boolean, reason: string) => {
+			const decision = toolDecision({
+				auth,
+				name,
+				correlationId,
+				effect: allowed ? "allow" : "deny",
+				reason,
+				seq: options.nextSeq(),
+				now: options.now(),
+			});
+			options.record(decision.event);
+			return decision;
+		};
 		const refuse = (code: string): ToolCallResult => ({
 			tool: name,
-			decision,
+			decision: decide(false, code),
 			ok: false,
 			status: "denied",
 			code,
@@ -144,6 +156,7 @@ export function createObservationReader(options: {
 						auth.subject,
 						auth.principal.kind,
 						auth.principal.id,
+						auth.principal.delegatedBy,
 						name,
 						camp,
 						cwd,
@@ -176,10 +189,28 @@ export function createObservationReader(options: {
 		let abort: () => void;
 		try {
 			signal.throwIfAborted();
+
+			if (signal.aborted || !visible(auth, name))
+				return refuse("MCP_SCOPE_DENIED");
 			const stopped = new Promise<never>((_, reject) => {
 				abort = () => reject(signal.reason);
 				signal.addEventListener("abort", abort, { once: true });
 			});
+			if (options.approval) {
+				const approval = await Promise.race([
+					stopped,
+					options.approval({ auth, source: name, signal }),
+				]);
+				if (signal.aborted || !visible(auth, name))
+					return refuse("MCP_SCOPE_DENIED");
+				if (approval === "pending") return refuse("MCP_OWNER_APPROVAL_PENDING");
+				if (approval !== "approved") return refuse("MCP_SCOPE_DENIED");
+				if (cursor && Number(cursor.split(".")[1]) <= options.clock())
+					return refuse("MCP_CURSOR_INVALID");
+			}
+			const decision = decide(true, "scoped projection");
+			if (signal.aborted || !visible(auth, name))
+				return refuse("MCP_SCOPE_DENIED");
 			const projection = sources.get(name);
 			const records = audit.get(grant) ?? [];
 			const batch = parseObservationBatch(
@@ -189,6 +220,8 @@ export function createObservationReader(options: {
 							projection({
 								tenant: auth.tenant,
 								subject: auth.subject,
+								principal: auth.principal,
+								grantVersion: version,
 								camp,
 								cwd,
 								after,

@@ -15,6 +15,11 @@ import type {
 	AgentReceipt,
 } from "./_generated/cue/data_models/types.js";
 import {
+	type AgentAuthorityPorts,
+	checkAgentAuthority,
+	checkAgentReceipt,
+} from "./agent-authority.js";
+import {
 	type AgentApproval,
 	agentProposalDigest,
 	agentTaskDigest,
@@ -25,6 +30,7 @@ import { nextEnvelope } from "./replay/recorder.js";
 import type { EventStoreWriter } from "./replay/store.js";
 
 export interface AgentOperationPorts {
+	authority?: AgentAuthorityPorts;
 	store: EventStoreWriter;
 	nowMs(): number;
 	leaseMs: number;
@@ -104,7 +110,10 @@ export async function executeAgentOperation(
 	value: AgentApproval,
 	mode: "dispatch" | "reconcile",
 ): Promise<AgentOperation> {
+	if (mode !== "dispatch" && mode !== "reconcile")
+		throw new FatalError("invalid operation mode");
 	const input = lockedApproval(value);
+	const authority = ports.authority;
 	const { task, proposal, decision } = input;
 	const stream = `agent/resource/${fingerprint([task.tenant, task.target])}`;
 	const operationDigest = fingerprint([
@@ -119,7 +128,7 @@ export async function executeAgentOperation(
 		throw new FatalError("operation denied");
 	const { head, confirmed, seq } = await history(ports.store, stream);
 	const previous = confirmed.get(operationDigest);
-	if (previous) return previous;
+
 	const now = ports.nowMs();
 	if (
 		!Number.isSafeInteger(now) ||
@@ -143,8 +152,17 @@ export async function executeAgentOperation(
 		epoch: seq + 1,
 		leaseUntil: now + ports.leaseMs,
 	});
+	if (previous) {
+		if (!matchingLease(previous, lease))
+			throw new FatalError("operation belongs to a different approval");
+		if (ports.authorize(input, mode) !== true)
+			throw new FatalError("operation denied");
+		return previous;
+	}
+	let grant: string | undefined;
 	if (mode === "dispatch") {
 		checkAgentApproval(input, now);
+		grant = checkAgentAuthority(authority, input, now);
 		if (head && head.state !== "confirmed")
 			throw new FatalError("operation needs reconciliation");
 	} else if (
@@ -173,7 +191,11 @@ export async function executeAgentOperation(
 		ports.authorize(input, mode) !== true
 	)
 		throw new FatalError("operation fenced");
-	if (mode === "dispatch") checkAgentApproval(input, start);
+	Object.freeze(lease);
+	if (mode === "dispatch") {
+		checkAgentApproval(input, start);
+		checkAgentAuthority(authority, input, start, lease, grant);
+	}
 	const response =
 		mode === "dispatch"
 			? await ports.dispatch(input, lease)
@@ -186,10 +208,21 @@ export async function executeAgentOperation(
 		end < start ||
 		end >= lease.leaseUntil ||
 		receipt.recordedAt > end ||
+		(mode === "dispatch" && receipt.recordedAt < start) ||
 		receipt.operationDigest !== operationDigest ||
 		receipt.proposalDigest !== proposalDigest
 	)
 		throw new FatalError("operation receipt fenced");
+	if (proposal.action !== "report") {
+		await checkAgentReceipt(authority, input, Object.freeze(receipt));
+		const verifiedAt = ports.nowMs();
+		if (
+			!Number.isSafeInteger(verifiedAt) ||
+			verifiedAt < end ||
+			verifiedAt >= lease.leaseUntil
+		)
+			throw new FatalError("operation verification fenced");
+	}
 	const result = parseAgentOperation({
 		...lease,
 		state: "confirmed",
