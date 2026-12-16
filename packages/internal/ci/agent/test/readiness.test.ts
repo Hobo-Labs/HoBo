@@ -113,3 +113,15 @@ it("suppresses reminders during quiet hours, cooldown, draft and terminal states
 			}).remind,
 		).toBe(false);
 });
+it("invalidates the same head when GitHub retargets the base", () => {
+	const moved = observeQueue({
+		...queue,
+		entries: queue.entries.map((e) =>
+			e.number === entry.number ? { ...e, baseRef: "main" } : e,
+		),
+	});
+	expect(assessReadiness({ ...current, queue: moved })).toMatchObject({
+		status: "refresh-evidence",
+		remind: false,
+	});
+});

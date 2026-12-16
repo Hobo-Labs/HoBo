@@ -65,6 +65,27 @@ export interface ServeControlCommandDeps {
 async function defaultServeCd(
 	input: Parameters<NonNullable<ServeControlCommandDeps["serveCd"]>>[0],
 ): ReturnType<NonNullable<ServeControlCommandDeps["serveCd"]>> {
+	if (input.env.HOBO_CD_RELEASE_HOST !== undefined) {
+		if (!input.simulate && input.env.HOBO_CD_RELEASE_HOST === "enabled") {
+			const { serveProductionCd } = await import("./cd-production-host.js");
+			const server = await serveProductionCd(input).catch(() => undefined);
+			if (server)
+				return {
+					ok: true,
+					url: server.url,
+					port: server.port,
+					close: server.close,
+				};
+		}
+		return {
+			ok: false,
+			code: "cd-operator-host-refused",
+			message: "The authenticated release host could not start.",
+			remediation: [
+				"Use HOBO_CD_RELEASE_HOST=enabled without --simulate. Verify the owner's session, operator grants, HTTPS identity and release bindings.",
+			],
+		};
+	}
 	const { openCdRuntime } = await import("./cd-runtime.js");
 	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
 	const journal = await withOwnerJournalFleet(input.env, input.cwd);
