@@ -162,9 +162,11 @@ describe("relay proof: outbound-only and SSRF rules for agent egress", () => {
 			"checkpoint",
 			"claim",
 			"feed",
+			"readRange",
 			"release",
 			"renew",
 			"report",
+			"requestRange",
 			"resolved",
 		]);
 	});
