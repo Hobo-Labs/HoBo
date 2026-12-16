@@ -7,6 +7,11 @@ Chromium, and the Z3 version in `mise.toml`. Choose a private temporary
 directory outside a Git repository that supports owner-only files and atomic
 rename. The cache rejects state kept in a checkout.
 
+The root type check imports compiled declarations from both CI and the CLI.
+On a fresh checkout, run `pnpm exec turbo run typecheck:root` to build or
+restore both before checking the verification scripts. Running the package
+script directly assumes those declarations already exist.
+
 From the repository root, build the production modules before testing them.
 
 ```sh
