@@ -355,8 +355,19 @@ ok(staleGate);
 const expiry = read("ResourceExpiry.smt2")
 	.replace("; compiled", `${shorten}\n${invalid}`)
 	.replace("@gate", staleGate)
-	.replace("@premise", premise);
-strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	.replaceAll("@premise", premise);
+strictEqual(
+	check(expiry),
+	"unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(until next)", "(until until)"],
+	["(staleInput stale)", "(staleInput staleInput)"],
+	["(<= 1 length 4294967295)", "(<= 1 length 4294967294)"],
+	["(< second next)", "(<= second next)"],
+	["(<= (- second probeTime) maxAge)", "(< (- second probeTime) maxAge)"],
+] as const)
+	strictEqual(check(expiry.replaceAll(from, to)).split("\n")[8], "sat", from);
 for (const [from, to] of [
 	[staleGate, "(> emitted 1)"],
 	["(+ count 1) count)", "count count)"],
