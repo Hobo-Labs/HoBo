@@ -206,7 +206,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		assert.equal(
 			asObject(check?.env)?.[key],
 			output
-				? value.replace("|| ''", `|| needs.validate.outputs.${output} || ''`)
+				? value.replace(
+						"|| ''",
+						`|| (github.job == 'validate-parts' && needs.validate.outputs.${output}) || ''`,
+					)
 				: value,
 		);
 	}

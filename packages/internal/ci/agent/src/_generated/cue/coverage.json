@@ -1,6 +1,6 @@
 {
-  "supported": 17,
-  "total": 24,
+  "supported": 23,
+  "total": 30,
   "definitions": [
     {
       "name": "Agent",
@@ -288,6 +288,42 @@
           "via": "#ResolvedFile"
         }
       ]
+    },
+    {
+      "name": "ReviewLine",
+      "file": "agent.cue",
+      "line": 186,
+      "supported": true
+    },
+    {
+      "name": "ReviewFile",
+      "file": "agent.cue",
+      "line": 190,
+      "supported": true
+    },
+    {
+      "name": "ReviewEvidence",
+      "file": "agent.cue",
+      "line": 194,
+      "supported": true
+    },
+    {
+      "name": "ReviewText",
+      "file": "agent.cue",
+      "line": 202,
+      "supported": true
+    },
+    {
+      "name": "ReviewCandidate",
+      "file": "agent.cue",
+      "line": 203,
+      "supported": true
+    },
+    {
+      "name": "ReviewAnswer",
+      "file": "agent.cue",
+      "line": 215,
+      "supported": true
     }
   ]
 }
