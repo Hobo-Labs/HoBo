@@ -1353,15 +1353,38 @@ console.log(
 );
 const assumedAdmission = order.indexOf("(assert (and (admitted a)");
 ok(assumedAdmission > 0);
+const admissionTerm = acceptsScore
+	.replaceAll(/\bviolations\b/g, "(breach s)")
+	.replaceAll(/\bunit\b/g, "(= objective 5)")
+	.replaceAll(/\bunits\b/g, "(units s)");
 const scoredOrder =
 	order.slice(0, assumedAdmission) +
-	read("ScoreAdmission.smt2").replace(
-		"@admission",
-		acceptsScore
-			.replaceAll(/\bviolations\b/g, "(breach s)")
-			.replaceAll(/\bunit\b/g, "(= objective 5)")
-			.replaceAll(/\bunits\b/g, "(units s)"),
+	read("ScoreAdmission.smt2").replace("@admission", admissionTerm);
+const budgetWinner =
+	scoredOrder +
+	read("BudgetWinner.smt2")
+		.replace("@replace", traversal("replace"))
+		.replace("@admission", admissionTerm);
+strictEqual(check(budgetWinner), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(- (breach a) removed)", "(+ (breach a) removed)"],
+	["(relaxed revised raised)", "(relaxed revised bound)"],
+	["(beats revised c allowed extra)", "(beats revised c feasible extra)"],
+	["(ite improve revised c)", "c"],
+	["(ite improve position extraRank)", "position"],
+	["(less a b)", "(less b a)"],
+	["(or (not seen) (less a b))", "(not (less b a))"],
+] as const) {
+	ok(budgetWinner.includes(from), from);
+	strictEqual(
+		check(budgetWinner.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
 	);
+}
+console.log(
+	"Relaxed budgets preserve feasibility and never worsen the earliest minimum across all commercial objectives",
+);
 const stepPrefix = separable.split("(push)")[0];
 const stepInvariant = separable.match(/^\(assert \(and priorBetter .*$/m)?.[0];
 ok(stepPrefix && stepInvariant);
