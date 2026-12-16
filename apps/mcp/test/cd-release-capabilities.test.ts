@@ -385,3 +385,131 @@ describe("derived CD release tools", () => {
 		expect(f.run).not.toHaveBeenCalled();
 	});
 });
+
+describe("CD proposal previews", () => {
+	const draft = {
+		...propose,
+		args: [
+			...propose.args.filter(
+				(v) => !["--idempotency-key", "review-1", "--reviewed"].includes(v),
+			),
+			"--preview",
+		],
+	};
+	const refs = [
+		reference,
+		planDigest,
+		targetId,
+		failedRevision,
+		reference,
+		predecessor,
+	];
+	function previewFixture() {
+		const f = fixture();
+		const host = f.host();
+		const parse: CdAgentHost["parse"] = () => {
+			const parsed = host.parse(propose.args);
+			if (parsed?.kind === "action") return { ...parsed, preview: true };
+			return parsed;
+		};
+		const receipt = (evidenceRefs: string[], status = 200) => ({
+			status,
+			body: new TextEncoder().encode(
+				JSON.stringify({
+					v: 1,
+					app: "checkout",
+					subjectId: predecessor,
+					decision: "inspected",
+					reason: "INSPECTED",
+					evidenceRefs,
+					raw: "private upstream details",
+				}),
+			),
+		});
+		const preview = vi.fn(async () => receipt(refs));
+		return { f, host, parse, receipt, preview };
+	}
+	it("returns the bound key and plan only through a dedicated read", async () => {
+		const { f, host, parse, preview } = previewFixture();
+		const server = f.server({ ...host, parse, preview });
+		const result = await server.callTool("cd", draft, auth);
+		expect(result).toMatchObject({
+			ok: true,
+			code: "INSPECTED",
+			output: {
+				preview: {
+					idempotencyKey: reference,
+					planDigest,
+					targetId,
+					sourceDigest: failedRevision,
+					policyVersion: reference,
+					predecessor,
+				},
+			},
+		});
+		expect(JSON.stringify(result)).not.toContain("private upstream details");
+		expect(preview).toHaveBeenCalledOnce();
+		expect(f.calls.proposals).toBe(0);
+	});
+	it("never downgrades a preview to dispatch or accepts write flags", async () => {
+		const { f, host, parse, preview } = previewFixture();
+		for (const cd of [
+			{ ...host, parse },
+			{ ...host, parse: () => host.parse(propose.args), preview },
+		])
+			expect((await f.server(cd).callTool("cd", draft, auth)).ok).toBe(false);
+		const server = f.server({ ...host, parse, preview });
+		for (const flags of [
+			["--reviewed"],
+			["--idempotency-key", "key"],
+			["--preview"],
+		])
+			expect(
+				(
+					await server.callTool(
+						"cd",
+						{ ...draft, args: [...draft.args, ...flags] },
+						auth,
+					)
+				).ok,
+			).toBe(false);
+		expect(
+			(
+				await server.callTool("cd", draft, {
+					...auth,
+					scope: auth.scope.slice(0, -1),
+				})
+			).ok,
+		).toBe(false);
+		expect(preview).not.toHaveBeenCalled();
+		expect(f.calls.proposals).toBe(0);
+	});
+	it("rejects changed versions, wrong plans, cancellation and malformed receipts", async () => {
+		const { f, host, parse, preview, receipt } = previewFixture();
+		const server = f.server({ ...host, parse, preview });
+		for (const forged of [
+			receipt(refs.slice(1)),
+			receipt(refs, 202),
+			receipt(refs.with(1, reference)),
+			receipt(refs.with(2, reference)),
+			receipt(refs.with(0, "bad")),
+		]) {
+			preview.mockResolvedValueOnce(forged);
+			expect((await server.callTool("cd", draft, auth)).ok).toBe(false);
+		}
+		const abort = new AbortController();
+		preview.mockImplementationOnce(async () => {
+			abort.abort();
+			return receipt(refs);
+		});
+		expect(
+			(await server.callTool("cd", draft, auth, { signal: abort.signal })).ok,
+		).toBe(false);
+		preview.mockImplementationOnce(async () => {
+			f.calls.version++;
+			return receipt(refs);
+		});
+		expect((await server.callTool("cd", draft, auth)).code).toBe("STALE_PLAN");
+		expect(f.calls.proposals).toBe(0);
+	});
+});
