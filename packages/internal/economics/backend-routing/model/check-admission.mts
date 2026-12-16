@@ -144,7 +144,7 @@ export function selectBudgetTarget(input) {
             reason: "incumbent-held-hysteresis",
         };
     }
-    const fallback = scored[1];
+    const fallback = scored.find((entry) => $fallback);
     return {
         selected: best.offer,
         fallback: fallback?.offer,
@@ -257,6 +257,11 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const fallback = holes.get("$fallback");
+ok(fallback);
+holes.delete("$fallback");
+names.set("entry.offer.target", "(select targets cursor)");
+names.set("best.offer.target", "head");
 const definitions = [...holes].reverse().map(([name, node]) => {
 	const integer = ["$net", "$order", "$tie"].includes(name);
 	const term =
@@ -314,3 +319,19 @@ for (const [from, to] of [
 	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
 ] as const)
 	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
+const backup = read("BudgetFallback.smt2").replace("@fallback", emit(fallback));
+strictEqual(run(backup), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(distinct (select targets cursor) head)", "(= cursor 1)"],
+	["(distinct (select targets cursor) head)", "false"],
+	["(and (= found missing) hit)", "hit"],
+	["(ite held 0 after)", "after"],
+	["(different incumbentRank 0)", "true"],
+	["(ite held incumbentRank 0)", "0"],
+] as const) {
+	ok(backup.includes(from), from);
+	strictEqual(run(backup.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Budget fallback is the first affordable healthy alternative to the selected target in stable score order",
+);
