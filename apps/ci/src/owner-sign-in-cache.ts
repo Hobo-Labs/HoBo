@@ -48,7 +48,12 @@ export interface OwnerSignInCacheOptions {
 	readonly sealingKey: Uint8Array;
 }
 
+type Selection = Readonly<Record<string, string>>;
 export interface OwnerSignInCache {
+	sealSelection(entries: OwnerSignInEntries, settings: Selection): void;
+	unsealSelection():
+		| Readonly<{ entries: OwnerSignInEntries; settings: Selection }>
+		| undefined;
 	seal(entries: OwnerSignInEntries): void;
 	unseal(): OwnerSignInEntries | undefined;
 	clear(): void;
@@ -57,6 +62,7 @@ export interface OwnerSignInCache {
 interface OwnerSignInCachePlaintext {
 	readonly v: 1;
 	readonly entries: Readonly<Record<string, string>>;
+	readonly settings?: Selection | undefined;
 }
 
 interface OwnerSignInCacheFile {
@@ -69,11 +75,73 @@ const cacheFileSchema = z.strictObject({
 	v: z.literal(1),
 	sealed: z.string().regex(BASE64URL).min(40).max(MAX_SEALED_LENGTH),
 });
+const selectionSchema = z.discriminatedUnion("HOBO_SECRET_STORE", [
+	z.strictObject({
+		HOBO_SECRET_STORE: z.literal("bitwarden"),
+		BWS_SERVER: z.enum(["us", "eu"]),
+		BITWARDEN_SERVER_URL: secretValue.optional(),
+		BWS_PROJECT_ID: secretValue.optional(),
+		BWS_ORGANIZATION_ID: secretValue.optional(),
+		BITWARDEN_COLLECTION_ID: secretValue.optional(),
+		BITWARDEN_STORAGE: secretValue.optional(),
+		BITWARDEN_DEVICE_ID: secretValue.optional(),
+	}),
+	z.strictObject({
+		HOBO_SECRET_STORE: z.literal("infisical"),
+		INFISICAL_PROJECT_ID: secretValue,
+		INFISICAL_ENVIRONMENT: secretValue.optional(),
+		INFISICAL_SECRET_PATH: secretValue.optional(),
+		INFISICAL_SITE_URL: secretValue.optional(),
+	}),
+	z.strictObject({
+		HOBO_SECRET_STORE: z.literal("1password"),
+		OP_VAULT_ID: secretValue,
+		OP_CONNECT_HOST: secretValue.optional(),
+		OP_ACCOUNT: secretValue.optional(),
+		OP_SERVICE_ACCOUNT_EXPIRES_AT: secretValue.optional(),
+	}),
+]);
+const settingsSchema = z
+	.record(z.string(), secretValue)
+	.refine((value) => selectionSchema.safeParse(value).success);
 const plaintextSchema = z.strictObject({
 	v: z.literal(1),
 	entries: z.record(z.string(), secretValue),
+	settings: settingsSchema.optional(),
 });
 
+function matchesSelection(settings: Selection, entries: OwnerSignInEntries) {
+	const names = Object.keys(entries);
+	switch (settings.HOBO_SECRET_STORE) {
+		case "infisical":
+			return names.length === 1 && !!entries.INFISICAL_TOKEN;
+		case "1password":
+			return (
+				names.length === 1 &&
+				(settings.OP_CONNECT_HOST
+					? !!entries.OP_CONNECT_TOKEN
+					: !!entries.OP_SERVICE_ACCOUNT_TOKEN)
+			);
+		case "bitwarden":
+			return (
+				names.every((name) =>
+					[
+						"BWS_ACCESS_TOKEN",
+						"BW_CLIENTID",
+						"BW_CLIENTSECRET",
+						"BITWARDEN_ORG_KEY",
+					].includes(name),
+				) &&
+				(settings.BITWARDEN_STORAGE === "vault"
+					? !!entries.BW_CLIENTID &&
+						!!entries.BW_CLIENTSECRET &&
+						!!entries.BITWARDEN_ORG_KEY
+					: !!entries.BWS_ACCESS_TOKEN)
+			);
+		default:
+			return false;
+	}
+}
 export class OwnerSignInCacheUnavailableError extends Error {
 	constructor() {
 		super(
@@ -466,27 +534,51 @@ export function ownerSignInCache(
 ): OwnerSignInCache {
 	const { scope, sealingKey } = requireOptions(options);
 	const fileName = cacheFileName(scope);
+	const write = (plaintext: OwnerSignInCachePlaintext) => {
+		const directory = ensureDirectory();
+		const sealed = withDerivedKey(sealingKey, (key) =>
+			sealPlaintext(key, scope, plaintext),
+		);
+		const body = Buffer.from(JSON.stringify({ v: 1, sealed }), "utf8");
+		if (sealed.length > MAX_SEALED_LENGTH || body.length > MAX_FILE_BYTES)
+			throw new OwnerSignInCacheUnavailableError();
+		replacePrivateFile(directory, path.join(directory, fileName), body);
+	};
+	const read = () => {
+		if (!existsSync(stateDirectory())) return;
+		const text = readPrivateFile(path.join(ensureDirectory(), fileName));
+		if (text === undefined) return;
+		const envelope = readEnvelope(text);
+		if (!envelope) return;
+		return withDerivedKey(sealingKey, (key) =>
+			openSealed(key, scope, envelope.sealed),
+		);
+	};
 	return Object.freeze({
-		seal(entries: OwnerSignInEntries): void {
-			const plaintext = plaintextFrom(entries);
-			const directory = ensureDirectory();
-			const sealed = withDerivedKey(sealingKey, (key) =>
-				sealPlaintext(key, scope, plaintext),
-			);
-			const body = Buffer.from(JSON.stringify({ v: 1, sealed }), "utf8");
-			replacePrivateFile(directory, path.join(directory, fileName), body);
+		seal(entries: OwnerSignInEntries) {
+			write(plaintextFrom(entries));
 		},
-		unseal(): OwnerSignInEntries | undefined {
-			if (!existsSync(stateDirectory())) return undefined;
-			const text = readPrivateFile(path.join(ensureDirectory(), fileName));
-			if (text === undefined) return undefined;
-			const envelope = readEnvelope(text);
-			if (envelope === undefined) return undefined;
-			const plaintext = withDerivedKey(sealingKey, (key) =>
-				openSealed(key, scope, envelope.sealed),
-			);
-			if (plaintext === undefined) return undefined;
-			return entriesFrom(plaintext);
+		unseal() {
+			const plaintext = read();
+			return plaintext && !plaintext.settings
+				? entriesFrom(plaintext)
+				: undefined;
+		},
+		sealSelection(entries: OwnerSignInEntries, settings: Selection) {
+			const parsed = settingsSchema.safeParse(settings);
+			if (!parsed.success || !matchesSelection(parsed.data, entries))
+				throw new TypeError("Invalid store selection.");
+			write({ ...plaintextFrom(entries), settings: parsed.data });
+		},
+		unsealSelection() {
+			const plaintext = read();
+			if (!plaintext?.settings) return;
+			const entries = entriesFrom(plaintext);
+			if (!entries || !matchesSelection(plaintext.settings, entries)) return;
+			return Object.freeze({
+				entries,
+				settings: Object.freeze(plaintext.settings),
+			});
 		},
 		clear(): void {
 			if (!existsSync(stateDirectory())) return;

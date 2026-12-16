@@ -248,3 +248,81 @@ describe("owner sign-in cache", () => {
 		expect(existsSync(join(repo, "state"))).toBe(false);
 	});
 });
+
+describe("owner-approved store selection", () => {
+	const scope = "ci-device:project";
+	const settings = {
+		HOBO_SECRET_STORE: "infisical",
+		INFISICAL_PROJECT_ID: "private-project",
+	};
+	const entries = { INFISICAL_TOKEN: SECRET };
+	it("restores the choice and sign-in together, only in the matching scope and generation", () => {
+		const open = () => ownerSignInCache({ scope, sealingKey: sealingKey(5) });
+		open().sealSelection(entries, settings);
+		expect(open().unsealSelection()).toEqual({ entries, settings });
+		expect(open().unseal()).toBeUndefined();
+		expect(
+			ownerSignInCache({ scope, sealingKey: sealingKey(6) }).unsealSelection(),
+		).toBeUndefined();
+		expect(
+			ownerSignInCache({
+				scope: "cd-device:project",
+				sealingKey: sealingKey(5),
+			}).unsealSelection(),
+		).toBeUndefined();
+		const raw = readFileSync(cacheFile(scope), "utf8");
+		for (const value of [
+			SECRET,
+			"private-project",
+			"infisical",
+			"INFISICAL_TOKEN",
+		])
+			expect(raw).not.toContain(value);
+		open().clear();
+		expect(open().unsealSelection()).toBeUndefined();
+	});
+	it("rejects mixed providers, extra fields and incomplete sign-ins before replacing the saved selection", () => {
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(5) });
+		cache.sealSelection(entries, settings);
+		expect(() =>
+			cache.sealSelection(entries, { ...settings, OTHER: "hidden" }),
+		).toThrow();
+		expect(() =>
+			cache.sealSelection(
+				{ ...entries, BWS_ACCESS_TOKEN: OTHER_SECRET },
+				settings,
+			),
+		).toThrow();
+		expect(() =>
+			cache.sealSelection(
+				{},
+				{ HOBO_SECRET_STORE: "bitwarden", BWS_SERVER: "us" },
+			),
+		).toThrow();
+		expect(cache.unsealSelection()).toEqual({ entries, settings });
+		cache.seal(entries);
+		expect(cache.unsealSelection()).toBeUndefined();
+	});
+	it("restores the selected provider and its own reconnect data", () => {
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(5) });
+		cache.sealSelection(
+			{ BWS_ACCESS_TOKEN: SECRET },
+			{
+				HOBO_SECRET_STORE: "bitwarden",
+				BWS_SERVER: "us",
+				BWS_ORGANIZATION_ID: "test",
+				BWS_PROJECT_ID: "test",
+			},
+		);
+		expect(cache.unsealSelection()?.entries).toEqual({
+			BWS_ACCESS_TOKEN: SECRET,
+		});
+		cache.sealSelection(
+			{ OP_SERVICE_ACCOUNT_TOKEN: OTHER_SECRET },
+			{ HOBO_SECRET_STORE: "1password", OP_VAULT_ID: "vault" },
+		);
+		expect(cache.unsealSelection()?.entries).toEqual({
+			OP_SERVICE_ACCOUNT_TOKEN: OTHER_SECRET,
+		});
+	});
+});
