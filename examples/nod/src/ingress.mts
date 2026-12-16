@@ -22,11 +22,15 @@ export function createIngress(host = "server", port = nodPort) {
 
 export async function ready(port = nodPort) {
 	const response = await fetch(`http://127.0.0.1:${port}/api/session`, {
+		headers: { accept: "application/json" },
 		redirect: "manual",
 		signal: AbortSignal.timeout(4000),
 	});
 	await response.body?.cancel();
-	return response.status === 401;
+	return (
+		response.status === 401 &&
+		response.headers.get("content-type")?.split(";")[0] === "application/json"
+	);
 }
 
 if (import.meta.main) {

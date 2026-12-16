@@ -71,10 +71,12 @@ your SSH destination and verify the station’s host key.
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4312:127.0.0.1:4312 owner@station
 ```
 
-Keep the tunnel open and use [the same Nod address](http://127.0.0.1:4312/)
-in your browser. Sign in as in step 4. If the tunnel fails, stop before
-entering your token. Another program may be listening on that port. Close
-the tunnel with Ctrl+C when finished.
+Confirm that SSH connected and the forward succeeded **before opening
+Nod**. If the port is busy, another program could receive your browser’s
+cookies. Cookies for `127.0.0.1` can travel across ports. Use a fresh,
+dedicated browser profile, open [Nod](http://127.0.0.1:4312/) and sign in
+as in step 4. When finished, sign out, clear the profile’s site data and
+close the browser before stopping the tunnel with Ctrl+C.
 
 Nod checks the request host and origin. A public port forward or a preview
 that simply passes its own hostname to Nod can fail even when the Bindle
@@ -85,7 +87,8 @@ browser has full access to the assistant.
 
 ## Upgrade from port 4311
 
-Run `hobo down` from the old project before updating it. Keep the same
+Sign out of the old installation and clear its site data before retiring
+the old address. Run `hobo down` before updating the project. Keep the same
 directory, HoBo home, owner store and volumes. Review the changed files,
 repeat preparation to approve the new relay and service configuration,
 then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
@@ -114,7 +117,10 @@ Only that proxy mounts the socket. Its allowlist enforces the restriction.
 The read-only mount alone cannot limit Docker API operations. The workspace
 and browser use Docker’s `none` networking mode, which removes the need for
 upstream’s privileged firewall service. Internal networks isolate the server,
-storage and inference. Only ingress publishes a port, on loopback.
+storage and inference. Only ingress publishes a port, on loopback. Its
+[health check](src/ingress.mts) expects the [anonymous session challenge](contracts/pacts/ingress-to-nod.pact.json).
+Readiness confirms that Nod requires sign-in. Check a real reply and
+reload the conversation separately as described in step 5.
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp) serves the
 [Qwen3.5-2B Q4_K_M model](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/f6d5376be1edb4d416d56da11e5397a961aca8ae).

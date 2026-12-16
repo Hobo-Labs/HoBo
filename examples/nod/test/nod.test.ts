@@ -5,6 +5,9 @@ import { createServer } from "node:http";
 import type { Server } from "node:net";
 import { assert, expect, it } from "vitest";
 
+import pact from "../contracts/pacts/ingress-to-nod.pact.json" with {
+	type: "json",
+};
 import nod from "../src/bindle.js";
 import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
@@ -64,19 +67,38 @@ async function listen(server: Server) {
 }
 
 it("accepts only a direct sign-in challenge through the loopback relay", async () => {
-	let status = 401;
-	await using server = createServer((request, response) => {
-		const session = request.method === "GET" && request.url === "/api/session";
-		response
-			.writeHead(request.url === "/challenge" ? 401 : session ? status : 404, {
-				connection: "close",
-				location: "/challenge",
-			})
-			.end();
+	const [challenge] = pact.interactions;
+	assert(challenge);
+	const { request, response } = challenge;
+	let status = response.status;
+	let contentType = response.headers["content-type"];
+	await using server = createServer((incoming, outgoing) => {
+		outgoing.setHeader("connection", "close");
+		if (incoming.url === "/challenge") {
+			outgoing.writeHead(response.status, response.headers).end();
+			return;
+		}
+		if (
+			incoming.method !== request.method ||
+			incoming.url !== request.path ||
+			incoming.headers.accept !== request.headers.accept ||
+			incoming.headers.authorization ||
+			incoming.headers.cookie
+		) {
+			outgoing.writeHead(400).end();
+			return;
+		}
+		if (status === 302) outgoing.setHeader("location", "/challenge");
+		outgoing
+			.writeHead(status, { ...response.headers, "content-type": contentType })
+			.end(JSON.stringify(response.body));
 	});
 	await using ingress = createIngress("127.0.0.1", await listen(server));
 	const port = await listen(ingress);
 	expect(await ready(port)).toBe(true);
+	contentType = "text/html";
+	expect(await ready(port)).toBe(false);
+	contentType = response.headers["content-type"];
 	for (status of [200, 302, 403, 500]) expect(await ready(port)).toBe(false);
 });
 
