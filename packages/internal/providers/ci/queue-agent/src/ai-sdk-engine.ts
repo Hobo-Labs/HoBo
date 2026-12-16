@@ -15,6 +15,17 @@ import {
 	createHarnessEngine,
 	type HarnessRunner,
 } from "./harness-engine.js";
+import {
+	type QueueHost,
+	type QueueProfile,
+	resolveQueueProfile,
+} from "./queue-profile.js";
+
+export {
+	type QueueHost,
+	type QueueProfile,
+	resolveQueueProfile,
+} from "./queue-profile.js";
 
 /** The structured answer every engine returns. */
 export const EngineAnswerSchema = z.object({
@@ -140,6 +151,7 @@ export {
 
 export interface AgentEnginePorts {
 	readonly trustedConfig?: ParsedAgentConfig;
+	readonly queueProfile?: QueueProfile;
 	readonly harnessRunner?: (adapter: string) => Promise<HarnessRunner>;
 	readonly authorizeEngine?: (engine: Readonly<AgentEngine>) => boolean;
 }
@@ -155,17 +167,32 @@ export async function createConfiguredEngines(
 	options: AgentEnginePorts & {
 		credential: (reference: string) => string | undefined;
 	},
+	host: QueueHost = "embedded",
 ): Promise<readonly ResolutionEngine[]> {
+	const { queueProfile, trustedConfig, authorizeEngine } = options;
 	if (
-		options.trustedConfig &&
-		!equals(AgentConfigSchema, options.trustedConfig, config)
+		queueProfile === undefined &&
+		trustedConfig &&
+		!equals(AgentConfigSchema, trustedConfig, config)
 	)
 		throw new Error("CI agent configuration differs from trusted host profile");
-	const { authorizeEngine, harnessRunner = createAiSdkHarnessRunner } = options;
+	const { harnessRunner = createAiSdkHarnessRunner } = options;
 	const configured = config.engines.map((engine) =>
 		Object.freeze({ ...engine }),
 	);
 	function authorize() {
+		if (queueProfile !== undefined) {
+			if (!trustedConfig || !authorizeEngine)
+				throw new Error(
+					"Provide independent owner configuration and a live engine grant",
+				);
+			resolveQueueProfile(config, trustedConfig, queueProfile, host);
+			if (
+				!options.harnessRunner &&
+				configured.some((engine) => engine.kind === "harness")
+			)
+				throw new Error("Inject a bound tool-free queue harness");
+		}
 		if (
 			authorizeEngine &&
 			!configured.every((engine) => authorizeEngine(engine) === true)
@@ -175,6 +202,7 @@ export async function createConfiguredEngines(
 	authorize();
 	const engines: ResolutionEngine[] = [];
 	for (const engine of configured) {
+		if (queueProfile !== undefined && engines.length) authorize();
 		if (engine.kind === "harness") {
 			const runner = await harnessRunner(engine.model);
 			engines.push(
@@ -196,11 +224,19 @@ export async function createConfiguredEngines(
 		);
 	}
 	if (!authorizeEngine) return engines;
+	if (queueProfile !== undefined) authorize();
 	return engines.map((engine) => ({
 		...engine,
 		async resolve(request: EngineRequest) {
 			request.signal.throwIfAborted();
 			authorize();
+			if (
+				queueProfile !== undefined &&
+				(!Number.isSafeInteger(request.maxOutputTokens) ||
+					request.maxOutputTokens < 1 ||
+					request.maxOutputTokens > (config.budget?.maxOutputTokens ?? 0))
+			)
+				throw new Error("Use the approved queue output limit");
 			const result = await engine.resolve(request);
 			request.signal.throwIfAborted();
 			authorize();
