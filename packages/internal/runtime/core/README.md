@@ -1263,6 +1263,47 @@ the full ordered stream including outstanding reservations, verify it with
 read-only lookup and retain deduplication keys for the entire retry horizon.
 Encrypt the store and separately control retention of referenced evidence.
 
+### Durable worker dispatch
+
+Use `createAgentDispatch` per authenticated tenant and project. Supply a
+shared core event store with atomic expected-sequence writes, the host
+actor, a monotone Unix millisecond clock and the current fleet authority.
+Resolve `enrollment` from verified unexpired fleet membership and heartbeat
+observations. Bind generation to the member key generation. Return nothing
+for revoked members. Never accept capabilities from a caller. The host
+authorizer checks each caller, worker identity, task, trigger and billing
+route before access. Refresh `providerReady` from live provider health.
+Separate developer and dedicated single-owner workers from shared metered
+workers and target-local workers. Each registration matches one exact target,
+role version, provider and billing lane.
+
+1. On an authenticated event, immediate request or scheduled submission,
+   put the unique trigger ID in the task and call `submit(work)`. Set a
+   lower owner limit than the total queue limit to reserve room for other
+   owners. A duplicate task digest cannot allocate another slot.
+2. On each outbound worker poll, call `claim(worker)`. The least recently
+   served eligible owner gets the next turn. Urgent work wins ties before
+   availability time and insertion order. A claim returns a task-bound
+   checkpoint from the host and a lease limited by heartbeat and deadline.
+   Sign the v1 delivery and use the existing fleet transport. Resume from
+   the checkpoint. For verify mode perform only read-only reconciliation.
+   An empty result permits a later poll. No resident scheduler is required.
+3. Check `current(delivery)` before releasing work or results. Enforce the
+   live lease generation and epoch atomically at publication. An earlier
+   read alone cannot protect a later write. Call `settle` for completion,
+   retry or permanent failure. Expired leases consume attempts. The original
+   retry delay survives restarts. On a sequence conflict reload before
+   retrying. Never repeat external effects after an uncertain commit.
+4. Stop advertising readiness before draining. Cancel queued or running
+   work by digest and propagate the cancellation to the worker. Use
+   `drain(true)` to cancel all local attempts and invalidate write guards.
+   Review `deadLetters()` before authorized recovery with a new task and
+   `submit(replacement, oldDigest)`. Recovery retains the old tombstone.
+
+The stream contains task references and routing metadata. Restrict reads
+to the scheduler and protect storage at rest. Projection cost grows with
+history. Keep the full ordered history across failover and retention windows.
+
 ### Single-process budget and worker controls
 
 Construct one `createAgentBudget` pool per accounting window and inject
