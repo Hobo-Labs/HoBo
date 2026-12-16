@@ -1,9 +1,11 @@
 import type { CredentialResolver, Outcome } from "@hobo/cd-core";
 import type { CommandModule, CommandResult } from "@hobo/commands";
 import { HostingTransitionPhase } from "@hobo/control-plane";
+import { checkHash } from "./_generated/cue/controller/parse.js";
 import {
 	type CdDeployHost,
 	cdDeployUsage,
+	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "./cd-deploy.js";
 import { cdFlagsOf, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
@@ -35,6 +37,7 @@ export interface DeployCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly hoboHome?: string;
 	readonly openCd?: CdHostOpener;
+	readonly remoteOwner?: boolean;
 	readonly credentialsFor?: (cwd: string) => CredentialResolver;
 }
 
@@ -80,6 +83,20 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 		value: {
 			host: {
 				...runtime.value.host,
+				async enrollYard(request, review) {
+					const { runYardEnrollment } = await import("./cd-yard-enrollment.js");
+					return runYardEnrollment(
+						runtime.value,
+						input.home,
+						{
+							cwd: input.cwd,
+							env: input.env,
+							...(input.credentials && { credentials: input.credentials }),
+						},
+						request,
+						review,
+					);
+				},
 				async inspectYard(camp, releaseId, memberKey) {
 					const { inspectYard } = await import("./cd-yard-inspect.js");
 					return inspectYard(
@@ -155,6 +172,14 @@ async function hostingSubcommand(
 	};
 }
 
+function validEnrollment(args: readonly string[]) {
+	return (
+		(args.length === 1 || args.length === 2) &&
+		(args[0] === "restore" || checkHash(args[0]).ok) &&
+		(args.length === 1 || checkHash(args[1]).ok)
+	);
+}
+
 export function createDeployCommand(
 	deps: DeployCommandDeps = {},
 ): CommandModule {
@@ -178,12 +203,14 @@ export function createDeployCommand(
 			const simulate = isSimulate(f);
 			const format = parseCdFormat(f);
 			const cwd = (isJsonString(f.cwd) && f.cwd) || context.cwd;
-			const inspect =
-				args[0] === "camp" && args[1] === "show" && args.length > 3;
+			const match = matchCdSubcommand(args);
+			const enroll = match?.name === "camp enroll";
+			const inspect = match?.name === "camp show" && match.rest.length > 1;
 			const topologyFiles = cdTopologyFiles(args, f, env);
 			if (
-				inspect &&
-				(args.length !== 5 ||
+				(enroll || inspect) &&
+				((enroll ? !validEnrollment(match.rest) : match.rest.length !== 3) ||
+					deps.remoteOwner ||
 					!format.ok ||
 					simulate ||
 					env.HOBO_AGENT_ID ||
@@ -194,10 +221,14 @@ export function createDeployCommand(
 			)
 				return cdUsage({
 					code: "HOBO_DEPLOY_USAGE",
-					subcommand: "camp show",
+					subcommand: match.name,
 					message:
-						"Inspect a release from the local owner host without simulation, agents or topology overrides.",
-					usage: ["hobo deploy camp show <camp> <release-id> <member>"],
+						"Use the local owner host without simulation, agents or topology overrides.",
+					usage: [
+						enroll
+							? "hobo deploy camp enroll <release-id|restore> [<review-digest>]"
+							: "hobo deploy camp show <camp> <release-id> <member>",
+					],
 				});
 			const opened = await (deps.openCd ?? openDefaultCdHost)({
 				simulate,
@@ -212,7 +243,7 @@ export function createDeployCommand(
 			if (!opened.ok)
 				return cdRefused({
 					reasons: opened.reasons,
-					subcommand: inspect ? "camp show" : args.join(" "),
+					subcommand: enroll || inspect ? match.name : args.join(" "),
 					format: format.ok ? format.format : "text",
 				});
 			try {
