@@ -146,6 +146,21 @@ write. After a restart, reopen the same backend and call `observe()` to read
 the live resource. If the receipt is missing or belongs to a different owner,
 reconcile the state with the enrolled Yard before attempting another release.
 
+## Enroll an existing host
+
+Import `inspectLocalHost`, `assessHost` and `HostController` from
+`@hobo-labs/platform-sdk/operators` on the server. Inspect the host's data
+directory and pass the measured capacity to `assessHost`. Set private ingress
+to false unless verified. Inspection leaves the host unchanged.
+
+Construct the controller with the owner's SQLite connection and a callback
+that verifies a current owner decision for the exact tenant, principal,
+host, action, revision and digest. Present the enrollment review before
+calling `change`. A lease enables automation only after an authenticated
+heartbeat. Use separate in-memory client and server credentials on the
+approved management network. Reconnect and revoke require fresh reviews.
+Revoking a lease leaves existing workloads running.
+
 ## Run reviewed deliveries from an operator host
 
 Import `createReviewedDelivery` and `ReviewedDeliveryPorts` from
