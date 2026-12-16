@@ -179,8 +179,7 @@ export function journal(plan, currency) {
             $cycle)
             return false;
         return ((rule.limit === undefined ||
-            cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit))) <
-                0) &&
+            $under) &&
             matches(rule.conditions));
     }
     return {
@@ -237,6 +236,7 @@ export function journal(plan, currency) {
 const bindings = new Map(
 	Object.entries({
 		order: "ord",
+		"cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit)))": "ord",
 		"lot.account": "owner",
 		account: "account",
 		"a.expires": "a",
@@ -277,6 +277,10 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const under = holes.get("$under");
+const cycle = holes.get("$cycle");
+ok(under && cycle);
+holes.delete("$under");
 const lines = [...holes].map(([name, node]) => {
 	const int = name === "$sort" || name === "$expiry";
 	const expr = emit(node);
@@ -321,3 +325,24 @@ for (const [before, after, index] of [
 		"sat",
 		before,
 	);
+const eligibility =
+	ledgerKernel +
+	read("RuleEligibility.smt2")
+		.replace(
+			"@cycle",
+			emit(cycle)
+				.replace("(mod (- stamp start) cycle)", "phase")
+				.replace(/\bstart\b/g, "first"),
+		)
+		.replace("@under", emit(under));
+strictEqual(check(eligibility), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< ord 0)", "(<= ord 0)"],
+	["(>= phase duration)", "(> phase duration)"],
+	["(>= stamp end)", "(> stamp end)"],
+	["(= previous pass)", "true"],
+	["(ite readable (ite holds pass fail) error)", "(ite holds pass fail)"],
+	["(step s count id 0)", "(step s count other 0)"],
+	["(<= end first)", "(< end first)"],
+] as const)
+	strictEqual(check(eligibility.replace(from, to)).split("\n")[2], "sat", from);
