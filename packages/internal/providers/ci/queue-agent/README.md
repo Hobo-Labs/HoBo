@@ -671,7 +671,15 @@ The provider defaults to no engineering publication. A pilot requires an authori
 
 ### Local rehearsal
 
-From a clean checkout with repository tools and dependencies installed, run `pnpm --filter @hobo/ci-agent test -- test/pilot.test.ts test/publication.test.ts test/improvement.test.ts`. These tests use a synthetic repository, separate mock credentials and intercepted requests. Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
+From a clean checkout with repository tools and dependencies installed, run
+
+```sh
+pnpm --filter @hobo/ci-agent test test/pilot.test.ts test/publication.test.ts test/improvement.test.ts
+```
+
+Confirm that Vitest selects three test files. The fixtures use a synthetic repository, mock credentials and intercepted requests. A verifier callback simulates signature decisions. Before enrollment, separately verify the complete signed scope against the trusted release key and confirm that changing the owner invalidates the signature.
+
+Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
 
 ### Enrollment and staging
 
