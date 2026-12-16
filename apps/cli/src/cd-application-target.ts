@@ -16,6 +16,10 @@ import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
 import { freightIdentity } from "@hobo/cd-core/freight";
 import type { HttpTransport } from "@hobo-labs/core";
 import { z } from "zod";
+import type {
+	AppleBuildBindings,
+	AppleBuildTarget,
+} from "./cd-apple-build-adoption.js";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
@@ -29,6 +33,9 @@ import {
 	machineTarget,
 } from "./cd-machine.js";
 import { distributionTarget, publishNative } from "./cd-native.js";
+import type { bindNativeTarget } from "./cd-native-release-bindings.js";
+import type { PlayBindings } from "./cd-play-version-adoption.js";
+import type { DesktopFeedTrust } from "./cd-release-feed.js";
 import {
 	prepareYardRelease,
 	publishToYard,
@@ -74,14 +81,28 @@ export async function applicationGrant(
 	return target;
 }
 type Destination = z.infer<typeof destinations>[number];
+export type PlayContext = (
+	input: RealizeInput,
+	ctx: CdContext,
+) => Promise<Omit<PlayBindings, "ctx" | "mutationJournal">>;
 type Host = Readonly<{
+	nativeTarget?: ReturnType<typeof bindNativeTarget>;
+	appleContext?: (
+		target: AppleBuildTarget,
+		release: MachineRelease,
+		ctx: CdContext,
+		input: RealizeInput,
+	) => Promise<AppleBuildBindings>;
 	file: string;
 	station: string;
 	routes: ReadonlyMap<string, YardRoute> | undefined;
+	authorize?: (camp: string, freight: string, plan: string) => Promise<void>;
+	desktopTrust?: DesktopFeedTrust;
 	scope: ComposedContinuousDelivery["scope"];
 	credentials: CredentialResolver;
 	http: HttpTransport;
 	id: (value: string) => FreightId;
+	playContext?: PlayContext | undefined;
 }>;
 
 async function deliver(
@@ -97,7 +118,30 @@ async function deliver(
 		throw new Error("Unbound application route.");
 	if (target.delivery.type === "machine")
 		return installMachine(target.delivery, release);
+	const destination = target.delivery;
+	if (release.write && distributionTarget.safeParse(destination).success) {
+		if (!host.nativeTarget || camp.envType !== "candidate")
+			throw new Error("A reviewed native release plan is required.");
+		if (
+			destination.type === "desktop-feed" ||
+			destination.type === "desktop-update" ||
+			destination.type === "testflight-build"
+		)
+			return host.nativeTarget(destination, input, ctx);
+		if (destination.type === "google-play" && destination.review) {
+			const { review, ...base } = destination;
+			return host.nativeTarget({ ...base, ...review }, input, ctx);
+		}
+		throw new Error("Unsupported native distribution target.");
+	}
+	const play =
+		target.delivery.type === "google-play" && target.delivery.review
+			? await host.playContext?.(input, ctx)
+			: undefined;
 	const binding = {
+		...(host.desktopTrust?.tenant === ctx.tenant
+			? { desktopTrust: host.desktopTrust }
+			: undefined),
 		camp: input.campId,
 		environment: camp.envType,
 		http: host.http,
@@ -109,9 +153,20 @@ async function deliver(
 			fenceToken: input.fence,
 			nowMs: ctx.now,
 		}),
+		play: play ? { ...play, ctx } : undefined,
 	};
 	if (target.delivery.type === "yard") {
 		if (!route) throw new Error("Missing configured Yard.");
+		const authorize = host.authorize;
+		const check = authorize
+			? () =>
+					authorize(
+						input.campId,
+						input.desired.freightId,
+						input.desired.planHash,
+					)
+			: undefined;
+		await check?.();
 		const services = applicationServices(release.app);
 		const { resources, dependencyOrder } = input.resolved.plan;
 		if (
@@ -145,6 +200,7 @@ async function deliver(
 					credentials: host.credentials,
 					now: ctx.now,
 					journal: binding.mutationJournal,
+					...(check && { authorize: check }),
 					hasValidation: (id) =>
 						hasYardValidation(host.scope.base, input.desired, id, name),
 					startTrail: (pin) =>
@@ -170,6 +226,7 @@ async function deliver(
 				kind: "application",
 			});
 		}
+		if (route.traffic) await check?.();
 		if (camp.management === CampManagement.MANAGED)
 			await restoreYardTraffic(
 				host.scope,
@@ -180,6 +237,20 @@ async function deliver(
 				release.write,
 			);
 		return observed;
+	}
+	if (target.delivery.type === "testflight-build") {
+		if (!host.appleContext)
+			throw new Error("Missing TestFlight release authority.");
+		const appleBuild = await host.appleContext(
+			target.delivery.selection,
+			release,
+			ctx,
+			input,
+		);
+		return publishNative(target.delivery, release, {
+			...binding,
+			appleBuild: { ...appleBuild, tenant: ctx.tenant, now: ctx.now },
+		});
 	}
 	if (
 		target.delivery.type === "testflight" ||
@@ -304,6 +375,8 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 				write:
 					action === "converge" && camp.management === CampManagement.MANAGED,
 			};
+			const installedOnly =
+				target.delivery.type === "machine" && !target.delivery.service;
 			const ready = await deliver(target, release, host, ctx, input, camp);
 			return response(
 				ready ? ReconcileStatus.CONVERGED : ReconcileStatus.CONVERGING,
@@ -311,10 +384,10 @@ export function applicationRealizer(host: Host, fallback?: Realizer): Realizer {
 					? ready
 					: [
 							{
-								kind: "application",
+								kind: installedOnly ? "installed" : "application",
 								resource: "application",
 								physicalId: isJsonString(ready) ? ready : desired.freightId,
-								healthy: true,
+								healthy: !installedOnly,
 							},
 						],
 			);

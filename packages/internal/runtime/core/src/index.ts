@@ -64,9 +64,18 @@ export {
 	initialAgentCheckpoint,
 } from "./agent-checkpoint.js";
 export {
+	type AgentHistoryPorts,
+	createAgentEventStore,
+	createAgentHistory,
+} from "./agent-history.js";
+export {
 	type AgentOperationPorts,
 	executeAgentOperation,
 } from "./agent-operation.js";
+export {
+	type AgentBudgetMeasures,
+	AgentProviderFailure,
+} from "./agent-pressure.js";
 export {
 	type AgentApproval,
 	type AgentTaskPorts,

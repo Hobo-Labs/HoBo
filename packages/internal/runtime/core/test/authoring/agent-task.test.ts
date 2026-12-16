@@ -336,3 +336,238 @@ it("returns a failed attempt when an unresponsive inference port ignores cancell
 	expect(runtime.cancel(task)).toBe(true);
 	expect((await run).status).toBe("failed");
 });
+
+import { createAgentHistory } from "../../src/agent-history.js";
+
+describe("checkpoint history and outbox", () => {
+	it("upgrades a fact-only stream, resumes the projection and rejects downgraded or corrupt data", async () => {
+		const { task } = fixture();
+		const store = createInMemoryEventStore();
+		const open = () =>
+			createAgentHistory(
+				{ store, authorize: () => true, nowMs: () => 20 },
+				task,
+			);
+		const start = await open().inspect();
+		const auth = advanceAgentCheckpoint(
+			start,
+			start,
+			"authorizing",
+			task.context,
+		);
+		const stream = `agent/history/${start.taskDigest}`;
+		const first = {
+			streamId: stream,
+			seq: 1,
+			id: auth.eventDigest,
+			type: "agent.checkpoint.v1",
+			data: { ...auth, eventDigest: task.context },
+		};
+		await store.append(first, 0);
+		const next = await open().advance(auth, "ready", task.context);
+		expect(await open().inspect()).toEqual(next);
+		expect(await open().consume(start, 1)).toEqual([auth]);
+		expect(await open().consume(auth, 100)).toEqual([next]);
+		expect(await open().consume(next, 1)).toEqual([]);
+		await expect(
+			open().consume({ ...auth, state: "ready" }, 1),
+		).rejects.toThrow("cursor");
+		const second = await store.readBySeq(stream, 2);
+		if (!second) throw new Error("missing event");
+		for (const broken of [
+			{ ...second, id: "invalid" },
+			{ ...second, type: first.type },
+			{ ...second, meta: {} },
+			{ ...second, data: { ...next, epoch: 9 } },
+		]) {
+			vi.spyOn(store, "readStream").mockResolvedValueOnce([first, broken]);
+			await expect(open().inspect()).rejects.toThrow();
+		}
+	});
+	it("makes a checkpoint and its delivery one append under concurrency and lost acknowledgement", async () => {
+		const { task } = fixture();
+		const store = createInMemoryEventStore();
+		const ports = { store, authorize: () => true, nowMs: () => 20 };
+		const a = createAgentHistory(ports, task);
+		const b = createAgentHistory(ports, task);
+		const start = await a.inspect();
+		const results = await Promise.allSettled([
+			a.advance(start, "authorizing", task.context),
+			b.advance(start, "cancelled", task.context),
+		]);
+		expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+		const head = await b.inspect();
+		expect(await a.consume(start, 2)).toEqual([head]);
+		expect(head.state).toBe("authorizing");
+		const append = store.append.bind(store);
+		vi.spyOn(store, "append")
+			.mockRejectedValueOnce(new Error("disk full"))
+			.mockImplementationOnce(async (e, seq) => {
+				await append(e, seq);
+				throw new Error("lost");
+			});
+		await expect(a.advance(head, "ready", task.context)).rejects.toThrow(
+			"disk full",
+		);
+		expect(await b.consume(head, 1)).toEqual([]);
+		await expect(a.advance(head, "ready", task.context)).rejects.toThrow(
+			"lost",
+		);
+		await expect(b.advance(head, "ready", task.context)).rejects.toThrow(
+			"stale",
+		);
+		expect(await b.consume(head, 2)).toEqual([await b.inspect()]);
+	});
+	it("rechecks owner, tenant and role and refuses late authorizations after suspension", async () => {
+		const { task } = fixture();
+		const store = createInMemoryEventStore();
+		let now = 20;
+		let valid = true;
+		const open = (input: AgentApproval["task"]) =>
+			createAgentHistory(
+				{
+					store,
+					nowMs: () => now,
+					authorize: (bound) =>
+						valid &&
+						bound.tenant === task.tenant &&
+						bound.owner === task.owner &&
+						bound.role === task.role,
+				},
+				input,
+			);
+		for (const mismatch of [
+			{ tenant: "foreign" },
+			{ owner: "foreign" },
+			{ role: "wrong" },
+		])
+			await expect(open({ ...task, ...mismatch }).inspect()).rejects.toThrow(
+				"denied",
+			);
+		const session = open(task);
+		const start = await session.inspect();
+		const auth = await session.advance(start, "authorizing", task.context);
+		const pause = await session.advance(auth, "suspended", task.context);
+		const fresh = await open(task).advance(pause, "authorizing", task.context);
+		expect(fresh.epoch).toBe(2);
+		await expect(session.advance(auth, "ready", task.context)).rejects.toThrow(
+			"stale",
+		);
+		now = task.deadline;
+		await expect(session.advance(fresh, "ready", task.context)).rejects.toThrow(
+			"deadline",
+		);
+		await session.advance(fresh, "expired", task.context);
+		const read = store.readStream.bind(store);
+		vi.spyOn(store, "readStream").mockImplementationOnce(async (key) => {
+			valid = false;
+			return read(key);
+		});
+		await expect(session.consume(start, 1)).rejects.toThrow("denied");
+	});
+});
+
+it("serializes CD and SRE on the same target and rejects stale or unrelated receipts", async () => {
+	const ports = worker();
+	const input = fixture("cd.rollout");
+	const other = fixture("sre.response");
+	const dispatch = vi.spyOn(ports, "dispatch");
+	const result = await Promise.allSettled([
+		executeAgentOperation(ports, input, "dispatch"),
+		executeAgentOperation(ports, other, "dispatch"),
+	]);
+	expect(result.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+	expect(dispatch).toHaveBeenCalledOnce();
+	await expect(executeAgentOperation(ports, other, "dispatch")).rejects.toThrow(
+		"different approval",
+	);
+	const stale = worker();
+	stale.dispatch = async (_, lease) => ({ ...receipt(lease), recordedAt: 19 });
+	await expect(executeAgentOperation(stale, input, "dispatch")).rejects.toThrow(
+		"fenced",
+	);
+});
+
+it("leaves ambiguous reservations fenced after a crash before send, never retrying expired approval", async () => {
+	const ports = worker();
+	const input = fixture();
+	const dispatch = vi.spyOn(ports, "dispatch");
+	ports.nowMs = vi.fn().mockReturnValueOnce(20).mockReturnValue(8000);
+	await expect(executeAgentOperation(ports, input, "dispatch")).rejects.toThrow(
+		"fenced",
+	);
+	ports.lookup = async () => undefined;
+	await expect(
+		executeAgentOperation(ports, input, "reconcile"),
+	).rejects.toThrow("unknown");
+	await expect(executeAgentOperation(ports, input, "dispatch")).rejects.toThrow(
+		"approval denied",
+	);
+	expect(dispatch).not.toHaveBeenCalled();
+});
+
+type Phase = ReturnType<typeof initialAgentCheckpoint>["state"];
+const stop = [
+	"denied",
+	"failed",
+	"superseded",
+	"expired",
+	"cancelled",
+] as const;
+const legal = {
+	queued: ["authorizing", ...stop],
+	authorizing: ["waiting", "ready", "suspended", ...stop],
+	waiting: ["authorizing", ...stop],
+	ready: ["running", "suspended", ...stop],
+	running: ["proposed", "suspended", ...stop],
+	proposed: ["executing", "completed", "suspended", ...stop],
+	suspended: ["authorizing", ...stop],
+	executing: ["verifying"],
+	verifying: ["completed"],
+	completed: [],
+	cancelled: [],
+	failed: [],
+	denied: [],
+	expired: [],
+	superseded: [],
+} satisfies Record<Phase, Phase[]>;
+
+it("generates reachable checkpoints and checks every transition and stale cursor against the lifecycle model", () => {
+	const { task } = fixture();
+	const initial = initialAgentCheckpoint(task);
+	const witnesses = new Map<Phase, typeof initial>([[initial.state, initial]]);
+	for (const [phase, head] of witnesses) {
+		for (const next of legal[phase]) {
+			const after = advanceAgentCheckpoint(head, head, next, task.context);
+			expect(after.sequence).toBe(head.sequence + 1);
+			expect(after.epoch).toBe(
+				head.epoch + Number(phase === "suspended" && next === "authorizing"),
+			);
+			expect(() =>
+				advanceAgentCheckpoint(after, head, next, task.context),
+			).toThrow("stale");
+			if (!witnesses.has(next)) witnesses.set(next, after);
+		}
+	}
+	expect(witnesses.size).toBe(Object.keys(legal).length);
+	for (const [phase, head] of witnesses) {
+		for (const next of witnesses.keys())
+			if (!legal[phase].some((candidate) => candidate === next)) {
+				expect(() =>
+					advanceAgentCheckpoint(head, head, next, task.context),
+				).toThrow("invalid agent transition");
+			}
+	}
+});
+
+it("rejects an approval expiring between reservation and send", async () => {
+	const ports = worker();
+	const input = fixture();
+	input.decision.expiresAt = 21;
+	ports.nowMs = vi.fn().mockReturnValueOnce(20).mockReturnValue(21);
+	const dispatch = vi.spyOn(ports, "dispatch");
+	await expect(executeAgentOperation(ports, input, "dispatch")).rejects.toThrow(
+		"approval denied",
+	);
+	expect(dispatch).not.toHaveBeenCalled();
+});
