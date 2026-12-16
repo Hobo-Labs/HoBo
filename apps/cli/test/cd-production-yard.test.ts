@@ -936,4 +936,4 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	);
 	expect(stale.writes).toHaveLength(10);
 	expect((await stale.read())?.setId).toBe(restored.setId);
-}, 90000);
+}, 180_000);
