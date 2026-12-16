@@ -302,3 +302,28 @@ for (const [from, to] of [
 console.log(
 	"SQLite activity publication preserves the compiled cutover decision across every receipt slot and restart",
 );
+
+const stages = decision.indexOf("(declare-const stage");
+ok(stages > 0);
+const history = decision.slice(0, stages) + read("ActivityHistory.smt2");
+strictEqual(run(history), "unsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite inserted computed (select next key))", "computed"],
+	["(store observed key reply)", "(store observed key computed)"],
+	["(store observed key reply)", "(store observed probe reply)"],
+	["(store latest key computed)", "(store latest probe computed)"],
+	["(ite lost 0 1)", "1"],
+	["(not (distinct prior absent))", "true"],
+] as const)
+	strictEqual(run(history.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Completed receipt decisions persist across arbitrary activity journal extensions",
+);
+for (const field of ["low", "weight", "health", "restore", "resetTtl"]) {
+	const from = `(= ${field} absent) pending`;
+	strictEqual(
+		run(history.replace(from, `(= ${field} absent) flag`)).split("\n")[0],
+		"sat",
+		field,
+	);
+}
