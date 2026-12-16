@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { adjustmentTerm } from "./check-interpreter.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -222,7 +223,7 @@ import { amount, incrementalRate } from "./rates.js";
 import { convertUnits } from "./settlement.js";
 function adjust(value, steps, usage, at) {
     for (const step of steps ?? []) {
-        if (!active(step, at))
+        if ($inactive)
             continue;
         if (step.dimension !== undefined) {
             const measured = usage.get(step.dimension);
@@ -306,11 +307,11 @@ export function compareProviders(input) {
             if (cost)
                 return cost;
         }
-        else if (a.status === "estimated")
-            return -1;
-        else if (b.status === "estimated")
-            return 1;
-        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+        else if ($leftEstimated)
+            return $first;
+        else if ($rightEstimated)
+            return $last;
+        return $tie;
     });
 }
 function signed(value) {
@@ -433,6 +434,18 @@ function workGuard(name: string, total: string) {
 	ok(m, raw);
 	return `(${m[1]} ${total} ${m[2]})`;
 }
+const priority = (name: string) => {
+	const code = captured(name);
+	ok(code === "1" || code === "-1");
+	return code === "1" ? "1.0" : "(- 1.0)";
+};
+const first = priority("first"),
+	last = priority("last");
+const inactive = captured("inactive");
+strictEqual(inactive, "!active(step, at)");
+strictEqual(captured("leftEstimated"), 'a.status === "estimated"');
+strictEqual(captured("rightEstimated"), 'b.status === "estimated"');
+strictEqual(captured("tie"), "a.id < b.id ? -1 : a.id > b.id ? 1 : 0");
 const stage = captured("upcoming");
 strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
 const scale = captured("scale");
@@ -488,3 +501,27 @@ for (const [from, to] of [
 	);
 }
 console.log("Purchase schedule, funding witness and work bound passed");
+
+ok(adjustmentTerm);
+const provider = read("Provider.smt2")
+	.replace("; adjustment", adjustmentTerm)
+	.replaceAll("@first", first)
+	.replaceAll("@last", last);
+strictEqual(run(provider), `${expected}sat\nunsat\nsat\nsat`);
+for (const [from, to] of [
+	["(divide false)", "(divide true)"],
+	["(hasFloor true)", "(hasFloor false)"],
+	["(adjustment impl_factor)", "(adjustment value)"],
+	["(not impl_threshold)", "impl_threshold"],
+	["(<= funding alternative)", "true"],
+	["(ite leftEstimated (- 1.0)", "(ite leftEstimated 1.0"],
+	["(>= factor 0)", "true"],
+] as const)
+	strictEqual(
+		run(provider.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Funding order, emitted adjustments and provider budget checks compose",
+);
