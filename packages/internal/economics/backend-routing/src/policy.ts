@@ -461,7 +461,11 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 					: (right.exhaustsInMs ?? Number.MAX_SAFE_INTEGER) -
 						(left.exhaustsInMs ?? Number.MAX_SAFE_INTEGER)) ||
 				left.latency - right.latency ||
-				(left.backend < right.backend ? -1 : 1),
+				(left.backend < right.backend
+					? -1
+					: left.backend > right.backend
+						? 1
+						: 0),
 		)
 		.map(({ latency: _latency, ...candidate }) => candidate);
 	const best = candidates.find((candidate) => candidate.eligible);
