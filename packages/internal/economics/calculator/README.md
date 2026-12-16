@@ -511,6 +511,13 @@ currency, quote validity and missing usage. The return structure and decimal
 multiplication are checked against the compiled function; the proof assumes
 the generated CUE parser and decimal arithmetic meet their own contracts.
 
+- BandFold.smt2 composes the generated interval test with the emitted
+  band prices and accumulator. At each boundary the covered units equal
+  usage clipped to that boundary. The number of matching volume bands
+  equals one exactly below the boundary. The open final band therefore
+  completes the partition. The running invoice is the difference between
+  two independent tariff totals. The solver checks that graduated bills
+  cannot decrease and exhibits a volume discount that lowers the bill.
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
   to the final quotient using truncation and signed remainder assumptions.

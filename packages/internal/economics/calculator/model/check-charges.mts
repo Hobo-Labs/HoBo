@@ -60,6 +60,7 @@ const registered = new Set([
 	"RiskFold",
 	"Provider",
 	"InvoiceFold",
+	"BandFold",
 	"Atomic",
 	"PolicyPrefix",
 	"Decision",
