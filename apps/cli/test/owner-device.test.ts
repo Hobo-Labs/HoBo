@@ -16,6 +16,7 @@ import {
 } from "../src/json.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { createOwnerDevice } from "../src/owner-device.js";
+import { deliverPaired } from "../src/owner-device-delivery.js";
 import { withOwnerDevice } from "../src/owner-device-host.js";
 import { runPairedOperations } from "../src/owner-device-operations.js";
 import { recoverStore } from "../src/owner-device-recovery.js";
@@ -194,6 +195,11 @@ it.skipIf(!supportsOwnerGuard())(
 					mcp,
 					scope,
 					async (_method, params) => {
+						if (params.paused) {
+							expect(params.retry).toBe(false);
+							expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
+							return { action: "decline", content: {} };
+						}
 						form++;
 						expect(calls).not.toHaveBeenCalled();
 						if (form === 1)
@@ -234,18 +240,18 @@ it.skipIf(!supportsOwnerGuard())(
 			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
 			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
 			expect(form).toBe(8);
-			const approve = async () => ({
+			const approve = vi.fn(async () => ({
 				action: "accept",
 				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },
-			});
+			}));
 			calls.mockClear();
-			calls.mockResolvedValue({
-				ok: true,
-				code: "HOBO_CI_DEPLOYED",
-				tool: "ci",
-				status: "ok",
-				output: null,
-			});
+			calls.mockImplementation(async (_name, args) =>
+				promoted(
+					JSON.stringify(args).includes("production")
+						? "production"
+						: "preview",
+				),
+			);
 			const check = vi.fn(async () => {});
 			await runPairedOperations(
 				mcp,
@@ -256,6 +262,7 @@ it.skipIf(!supportsOwnerGuard())(
 				vi.fn(),
 				check,
 			);
+			expect(approve).toHaveBeenCalledOnce();
 			expect(check).toHaveBeenCalledTimes(2);
 			expect(calls.mock.calls.map((call) => call[1])).toEqual(
 				["preview", "production"].map((target) => ({
@@ -442,4 +449,111 @@ it("stops on cancellation during a correction", async () => {
 		),
 	).rejects.toThrow();
 	expect(choose).toHaveBeenCalledOnce();
+});
+function promoted(node: string, freightId = "freight", state = "PROMOTED") {
+	return {
+		ok: true,
+		tool: "ci",
+		status: "ok",
+		code: "HOBO_CI_DEPLOYED",
+		output: { data: { delivery: { node, state, freightId } } },
+	};
+}
+
+it("keeps the session and retries only the paused target after explicit correction", async () => {
+	const check = vi.fn(async () => {});
+	let corrected = false;
+	const send = vi.fn(async (target: string) => {
+		if (target === "production" && !corrected)
+			return {
+				ok: false,
+				tool: "ci",
+				status: "error",
+				code: "HOBO_CI_DEPLOY_YARD_UNREADABLE",
+				output: null,
+			};
+		return promoted(target);
+	});
+	const outcomes = await deliverPaired(
+		async (_method, params) => {
+			expect(params).toMatchObject({
+				paused: true,
+				target: "production",
+				retry: true,
+			});
+			corrected = true;
+			return { action: "accept", content: {} };
+		},
+		new AbortController().signal,
+		vi.fn(),
+		check,
+		() => true,
+		send,
+	);
+	expect(send.mock.calls.flat()).toEqual([
+		"preview",
+		"production",
+		"production",
+	]);
+	expect(outcomes).toHaveLength(2);
+	expect(check).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+	"in-flight",
+	"network",
+	"wrong-target",
+	"mutation",
+	"different-freight",
+])("pauses without replay after %s", async (reason) => {
+	const send = vi.fn(async (target: string) => {
+		if (reason === "network") throw Error("private-fixture");
+		if (reason === "wrong-target") return promoted("production");
+		if (reason === "different-freight") return promoted(target, target);
+		if (reason === "mutation")
+			return {
+				...promoted(target),
+				ok: false,
+				code: "HOBO_CI_DEPLOY_AUTH_REQUIRED",
+			};
+		return promoted(target, "freight", "IN_PROGRESS");
+	});
+	const prompt = vi.fn(async (_method: string, params: JsonObject) => {
+		expect(params.retry).toBe(false);
+		expect(JSON.stringify(params)).not.toContain("private-fixture");
+		return { action: "accept", content: {} };
+	});
+	await expect(
+		deliverPaired(
+			prompt,
+			new AbortController().signal,
+			vi.fn(),
+			async () => {},
+			() => true,
+			send,
+		),
+	).rejects.toThrow("Owner operation failed.");
+	expect(prompt).toHaveBeenCalledOnce();
+	expect(send).toHaveBeenCalledTimes(reason === "different-freight" ? 2 : 1);
+});
+
+it("rechecks the owner session before resuming a paused delivery", async () => {
+	let connected = true;
+	const send = vi.fn(async () => promoted("preview"));
+	await expect(
+		deliverPaired(
+			async () => {
+				connected = false;
+				return { action: "accept", content: {} };
+			},
+			new AbortController().signal,
+			vi.fn(),
+			async () => {
+				throw Error();
+			},
+			() => connected,
+			send,
+		),
+	).rejects.toThrow("Owner session closed.");
+	expect(send).not.toHaveBeenCalled();
 });

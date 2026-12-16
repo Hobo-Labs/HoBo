@@ -53,14 +53,25 @@ function end(text){
  $('scope').hidden=true;note.hidden=true;
  stopped=true;key=null;outgoing=null;fields.replaceChildren();form.hidden=true;$('heading').textContent=success?'Session complete':text==='Cancelled'?'Pairing cancelled':'Session ended';$('message').textContent=success?'Preview and production finished. You can close this tab.':text==='Stopped'?'HoBo stopped before completion. Check the deployment status before retrying.':text;
 }
-function render(prompt,stage){
+function render(prompt,stage,deadline){
  if(id&&id===prompt?.id)return;
  fields.replaceChildren();id=prompt?.id;submit.hidden=!prompt;back.hidden=!prompt?.params.canGoBack;
  $('message').textContent=prompt?prompt.params.message:stage;
+ if(prompt?.params.paused||prompt?.params.finished){
+  const {finished,retry,target,code}=prompt.params;
+  card.dataset.tone=finished?'success':'';
+  $('heading').textContent=finished?'Deployment verified':target==='production'?'Production paused':'Preview paused';
+  $('scope').hidden=true;
+  note.textContent='Owner session connected until '+new Date(deadline).toLocaleTimeString()+'. Keep this tab open.'+(code?' Result code · '+code:'');
+  submit.textContent=retry?'Retry '+target:'End session';
+  submit.disabled=false;cancel.hidden=!retry;cancel.textContent='End session';
+  return
+ }
  if(!prompt){
  if(stage.startsWith('HoBo · refused · '))return refusal(stage.split(' · ').pop());
  if(stage.startsWith('HoBo · failed · '))return end('Deployment failed. Check the delivery journal before retrying. '+stage.split(' · ').pop());
- $('heading').textContent='Browser paired';$('scope').hidden=true;
+ $('heading').textContent=stage==='HoBo · running'?'Deploying relay':'Browser paired';$('scope').hidden=true;
+ if(stage==='HoBo · running')$('message').textContent='Your owner session is connected. Keep this tab open while HoBo checks the deployment.';
  if(stage==='Connecting')$('message').textContent='Waiting for HoBo. Keep this tab open.';
  return
 }
@@ -121,7 +132,7 @@ async function cycle(){
   if(stopped)return;
   if(outgoing){setTimeout(cycle,0);return}
   $('scope').textContent=reply.scope;
-  render(reply.prompt,reply.stage);
+  render(reply.prompt,reply.stage,reply.deadline);
   if(stopped)return;
   if(reply.stage==='Completed'||reply.stage==='Stopped')return end(reply.stage);
   setTimeout(cycle,850);

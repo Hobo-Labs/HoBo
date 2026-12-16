@@ -12,6 +12,11 @@ import {
 	CHOOSE_SECRET_STORE_TOOL,
 	type ClientRequest,
 } from "./mcp-store-choice.js";
+import {
+	deliverPaired,
+	preflightRelay,
+	type Status,
+} from "./owner-device-delivery.js";
 import { type DeviceOptions, withOwnerDevice } from "./owner-device-host.js";
 import { recoverStore } from "./owner-device-recovery.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
@@ -42,9 +47,6 @@ async function verifyCheckout(cwd: string, revision: string) {
 
 type Family = "ci";
 type Invocation = { cwd: string; family: Family };
-type Status = "connected" | "refused" | "running" | "failed" | "completed";
-
-type Outcome = { ok: boolean; code: string };
 export async function runPairedOperations(
 	server: ReturnType<typeof composeHoboMcp>,
 	scope: Invocation,
@@ -94,87 +96,78 @@ export async function runPairedOperations(
 		consent.content.approved !== true
 	)
 		throw Error("Deployment declined.");
-	const result = await recoverStore(request, signal, async (prompt) => {
-		server.session.request = prompt;
-		try {
-			return await server.session.storeChoice?.callTool(
-				CHOOSE_SECRET_STORE_TOOL,
-				{ ...scope, reselect: true },
-				{ formElicitation: true, apps: false },
-				prompt,
+	if (!server.sessions.status(scope.cwd, scope.family).established) {
+		const result = await recoverStore(request, signal, async (prompt) => {
+			server.session.request = prompt;
+			try {
+				return await server.session.storeChoice?.callTool(
+					CHOOSE_SECRET_STORE_TOOL,
+					{ ...scope, reselect: true },
+					{ formElicitation: true, apps: false },
+					prompt,
+				);
+			} finally {
+				server.session.request = request;
+			}
+		});
+		signal.throwIfAborted();
+		if (
+			result?.structuredContent?.status !== "established" ||
+			!server.sessions.status(scope.cwd, scope.family).established
+		) {
+			const detail = result?.structuredContent;
+			const known = [
+				"HOBO_CI_BITWARDEN_NEEDS_API_KEY",
+				"HOBO_CI_BITWARDEN_API_KEY_REJECTED",
+				"HOBO_CI_BITWARDEN_API",
+				"HOBO_CI_BITWARDEN_ACCOUNT",
+				"HOBO_CI_BITWARDEN_ORGANIZATION",
+				"HOBO_CI_BITWARDEN_NOT_APPROVED",
+				"HOBO_OWNER_STORE_UNAVAILABLE",
+				"HOBO_OWNER_SESSION_CHANGED",
+			].find((code) => code === detail?.code);
+			report(
+				"refused",
+				known ??
+					(detail?.status === "invalid"
+						? "HOBO_STORE_INVALID"
+						: detail?.status === "write-guard-unavailable"
+							? "HOBO_STORE_GUARD"
+							: "HOBO_OWNER_SIGN_IN"),
 			);
-		} finally {
-			server.session.request = request;
+			throw Error("Owner sign-in required.");
 		}
-	});
-	signal.throwIfAborted();
-	if (
-		result?.structuredContent?.status !== "established" ||
-		!server.sessions.status(scope.cwd, scope.family).established
-	) {
-		const detail = result?.structuredContent;
-		const known = [
-			"HOBO_CI_BITWARDEN_NEEDS_API_KEY",
-			"HOBO_CI_BITWARDEN_API_KEY_REJECTED",
-			"HOBO_CI_BITWARDEN_API",
-			"HOBO_CI_BITWARDEN_ACCOUNT",
-			"HOBO_CI_BITWARDEN_ORGANIZATION",
-			"HOBO_CI_BITWARDEN_NOT_APPROVED",
-			"HOBO_OWNER_STORE_UNAVAILABLE",
-			"HOBO_OWNER_SESSION_CHANGED",
-		].find((code) => code === detail?.code);
-		report(
-			"refused",
-			known ??
-				(detail?.status === "invalid"
-					? "HOBO_STORE_INVALID"
-					: detail?.status === "write-guard-unavailable"
-						? "HOBO_STORE_GUARD"
-						: "HOBO_OWNER_SIGN_IN"),
-		);
-		throw Error("Owner sign-in required.");
 	}
 	report("connected");
-	const outcomes: Outcome[] = [];
-	for (const target of ["preview", "production"]) {
-		signal.throwIfAborted();
-		if (!server.sessions.status(scope.cwd, scope.family).established)
-			throw Error("Owner session closed.");
-		await check();
-		signal.throwIfAborted();
-		report("running");
-		signal.throwIfAborted();
-		const response = await server.server.callTool(
-			scope.family,
-			{
-				cwd: scope.cwd,
-				args: [
-					"deploy",
-					"--ref",
-					"main",
-					"--sha",
-					revision,
-					"--target",
-					target,
-					"--build",
-					"prebuilt",
-					"--provision",
-					"--wait",
-				],
-			},
-			auth,
-			{ signal },
-		);
-		const code = /^HOBO_[A-Z_]{1,80}$/.test(response.code)
-			? response.code
-			: "HOBO_RESULT";
-		const ok = response.ok && code === "HOBO_CI_DEPLOYED";
-		report(ok ? "completed" : "failed", code);
-		outcomes.push({ ok, code });
-		signal.throwIfAborted();
-		if (!ok) throw Error("Owner operation failed.");
-	}
-	return outcomes;
+	return deliverPaired(
+		request,
+		signal,
+		report,
+		check,
+		() => server.sessions.status(scope.cwd, scope.family).established,
+		(target) =>
+			server.server.callTool(
+				scope.family,
+				{
+					cwd: scope.cwd,
+					args: [
+						"deploy",
+						"--ref",
+						"main",
+						"--sha",
+						revision,
+						"--target",
+						target,
+						"--build",
+						"prebuilt",
+						"--provision",
+						"--wait",
+					],
+				},
+				auth,
+				{ signal },
+			),
+	);
 }
 
 export async function runOwnerDevice(
@@ -190,6 +183,7 @@ export async function runOwnerDevice(
 		throw Error("Expected a pinned Git revision.");
 	const check = () => verifyCheckout(cwd, revision);
 	await check();
+	await preflightRelay(cwd, revision);
 	const scope = [
 		"HoBo CI relay · Vercel preview → production",
 		cwd,
@@ -212,7 +206,7 @@ export async function runOwnerDevice(
 				ephemeralOwner: true,
 			});
 			try {
-				return await runPairedOperations(
+				const outcomes = await runPairedOperations(
 					mcp,
 					{ cwd, family: "ci" },
 					request,
@@ -224,6 +218,14 @@ export async function runOwnerDevice(
 					},
 					check,
 				);
+				await request("elicitation/create", {
+					mode: "form",
+					finished: true,
+					message:
+						"Preview and production qualified. Your store remains connected until you end the session or it expires.",
+					requestedSchema: { type: "object", properties: {} },
+				});
+				return outcomes;
 			} finally {
 				await mcp.close();
 				output.destroy();

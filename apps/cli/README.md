@@ -1586,3 +1586,18 @@ correctable sign-in or settings error. Neither step extends the paired
 session or resubmits a deployment. Enter credentials again when prompted.
 For Bitwarden cloud, select a region. Only select self-hosting if you run
 your own server. Confirm Bitwarden organization membership before approval.
+
+The owner host loads the same TypeScript support as the CLI and checks both
+deployment plans before announcing a code. A successful store sign-in belongs
+to the paired HoBo session for that project and CI family. A failed target
+does not discard it. Keep the paired tab open. **Retry** is available only
+for a failure known to precede dispatch. Recheck the pinned checkout and
+store access before resuming just that target. HoBo requires a promoted
+preview and the same Freight in production. An ambiguous response or an
+existing delivery record blocks replay. Reconcile the journal with Vercel
+before another run.
+
+The result screen retains the in-memory connection until **End session**,
+cancellation, revocation, process exit or the original session deadline.
+A new process must authenticate again. No store credential is written to
+browser storage or the CLI profile by this host.
