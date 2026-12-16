@@ -1,6 +1,10 @@
 import { isJsonObject, isJsonString } from "./json.js";
 import type { composeHoboMcp } from "./mcp-serve.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
+import {
+	checkOwnerSignal,
+	OwnerDeviceFailure,
+} from "./owner-device-failure.js";
 
 type Server = ReturnType<typeof composeHoboMcp>["server"];
 type Reply = Awaited<ReturnType<Server["callTool"]>>;
@@ -55,7 +59,7 @@ export async function preflightRelay(cwd: string, revision: string) {
 			emitProgress: () => {},
 		});
 		if (result.status !== "dry-run" || result.code !== "HOBO_CI_DEPLOY_PLANNED")
-			throw Error("Relay deployment preflight failed.");
+			throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
 	}
 }
 
@@ -78,20 +82,25 @@ export async function deliverPaired(
 	let preview: string | undefined;
 	for (const target of ["preview", "production"] as const) {
 		for (;;) {
-			signal.throwIfAborted();
-			if (!connected()) throw Error("Owner session closed.");
+			checkOwnerSignal(signal);
+			if (!connected())
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
 			let code = "HOBO_LOCAL_CHECK_FAILED";
 			let correction: string | undefined =
 				"Restore the approved checkout and its dependencies.";
 			try {
 				await check();
-				signal.throwIfAborted();
-				if (!connected()) throw Error("Owner session closed.");
+				checkOwnerSignal(signal);
+				if (!connected())
+					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
 				report("running");
-				signal.throwIfAborted();
+				checkOwnerSignal(signal);
 				correction = undefined;
 				code = "HOBO_DEPLOYMENT_UNCONFIRMED";
 				const reply = await send(target);
+				checkOwnerSignal(signal);
+				if (!connected())
+					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
 				const delivery = deliveryOf(reply);
 				const freight =
 					isJsonObject(delivery) &&
@@ -116,10 +125,11 @@ export async function deliverPaired(
 					if (delivery === undefined) correction = beforeDispatch.get(code);
 				}
 			} catch {
-				signal.throwIfAborted();
+				checkOwnerSignal(signal);
 			}
-			signal.throwIfAborted();
-			if (!connected()) throw Error("Owner session closed.");
+			checkOwnerSignal(signal);
+			if (!connected())
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
 			report("paused", code);
 			const retry = correction !== undefined;
 			const reply = await request("elicitation/create", {
@@ -133,13 +143,17 @@ export async function deliverPaired(
 					: `The ${target} result is unconfirmed. Check the delivery journal and Vercel before starting another deployment. HoBo will not replay this request.`,
 				requestedSchema: { type: "object", properties: {} },
 			});
-			signal.throwIfAborted();
+			checkOwnerSignal(signal);
 			if (!retry || !isJsonObject(reply) || reply.action !== "accept") {
 				report("failed", code);
-				throw Error("Owner operation failed.");
+				throw new OwnerDeviceFailure(
+					retry
+						? "HOBO_OWNER_DELIVERY_STOPPED"
+						: "HOBO_OWNER_DELIVERY_UNCERTAIN",
+				);
 			}
 		}
-		signal.throwIfAborted();
+		checkOwnerSignal(signal);
 	}
 	return outcomes;
 }

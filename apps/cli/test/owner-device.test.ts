@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createECDH } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -20,6 +20,11 @@ import { deliverPaired } from "../src/owner-device-delivery.js";
 import { withOwnerDevice } from "../src/owner-device-host.js";
 import { runPairedOperations } from "../src/owner-device-operations.js";
 import { recoverStore } from "../src/owner-device-recovery.js";
+import {
+	forgetDeviceStore,
+	hasDeviceStore,
+	runOwnerDevice,
+} from "../src/owner-device-session.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
 function client(server: ReturnType<typeof createOwnerDevice>) {
@@ -604,4 +609,249 @@ it("resumes a pending form, rotates the encrypted ticket and keeps the original 
 		device.packet(client(device).packet(0, { resume: restored.resume })),
 	).toBeUndefined();
 	expect(device.signal.aborted).toBe(true);
+});
+
+it.skipIf(!supportsOwnerGuard())(
+	"restores an approved CI store on a fresh host without showing sign-in again",
+	async () => {
+		const cwd = await mkdtemp(join(tmpdir(), "paired-cache-"));
+		vi.stubEnv("XDG_STATE_HOME", cwd);
+		vi.stubEnv("XDG_CONFIG_HOME", cwd);
+		const port = createMemorySecretsPort({ id: "fixture" });
+		const secret = "synthetic-stored-test-session";
+		let opens = 0;
+		let revoked = false;
+		const create = () =>
+			composeHoboMcp({
+				projectDir: cwd,
+				output: new PassThrough(),
+				remote: true,
+				ephemeralOwner: true,
+				ownerSignIn: async ({ vault }) => {
+					if (opens++ === 0) vault.put("BWS_ACCESS_TOKEN", secret);
+					else if (vault.reveal("BWS_ACCESS_TOKEN") !== secret)
+						throw Error("Missing scoped selection.");
+					if (revoked) throw Error("Provider rejected the saved session.");
+					return {
+						kind: "owner",
+						owner: {
+							id: "bitwarden",
+							chosen: true,
+							missing: [],
+							handOffSignIn: undefined,
+							opened: {
+								id: "bitwarden",
+								port,
+								reference: (name) => `owner://${name}`,
+							},
+							infisicalFolder: undefined,
+							unopened: undefined,
+							stage: async () => {
+								throw Error();
+							},
+						},
+					};
+				},
+			});
+		const request = vi.fn(async (_method: string, params: JsonObject) => {
+			const schema = params.requestedSchema;
+			if (!isJsonObject(schema) || !isJsonObject(schema.properties))
+				throw Error("No schema");
+			if (schema.properties.approved)
+				return { action: "accept", content: { approved: true } };
+			if (schema.properties.store)
+				return { action: "accept", content: { store: "bitwarden" } };
+			if (schema.properties.BWS_SERVER)
+				return { action: "accept", content: { BWS_SERVER: "us" } };
+			throw Error("Unexpected authentication request");
+		});
+		async function run(policy: "remember" | "reuse-only") {
+			const mcp = create();
+			try {
+				const calls = vi
+					.spyOn(mcp.server, "callTool")
+					.mockImplementation(async (_name, args) =>
+						promoted(
+							JSON.stringify(args).includes("production")
+								? "production"
+								: "preview",
+						),
+					);
+				await runPairedOperations(
+					mcp,
+					{ cwd, family: "ci" },
+					request,
+					new AbortController().signal,
+					"a".repeat(40),
+					vi.fn(),
+					async () => {},
+					policy,
+				);
+				expect(calls).toHaveBeenCalledTimes(2);
+				expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
+				expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
+				expect(JSON.stringify(request.mock.calls)).not.toContain(secret);
+			} finally {
+				await mcp.close();
+			}
+		}
+		try {
+			await run("remember");
+			expect(hasDeviceStore(cwd)).toBe(true);
+			expect(request).toHaveBeenCalledTimes(3);
+			request.mockClear();
+			await run("reuse-only");
+			expect(request).toHaveBeenCalledOnce();
+			expect(opens).toBe(2);
+			revoked = true;
+			for (const policy of ["reuse-only", "remember"] as const) {
+				request.mockClear();
+				await expect(run(policy)).rejects.toThrow("No reusable sign-in");
+				expect(request).toHaveBeenCalledOnce();
+			}
+			expect(opens).toBe(4);
+			forgetDeviceStore(cwd);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			request.mockClear();
+			await expect(run("reuse-only")).rejects.toThrow("No reusable sign-in");
+			expect(request).toHaveBeenCalledOnce();
+			expect(opens).toBe(4);
+			const announce = vi.fn();
+			await expect(
+				runOwnerDevice({
+					origin: "https://owner.example.test",
+					port: 0,
+					announce,
+					cwd,
+					revision: "a".repeat(40),
+					storePolicy: "reuse-only",
+				}),
+			).rejects.toThrow("No reusable sign-in");
+			expect(announce).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllEnvs();
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);
+
+it.skipIf(!supportsOwnerGuard())(
+	"does not request a sign-in when persistence is unavailable",
+	async () => {
+		const cwd = await mkdtemp(join(tmpdir(), "owner-selection-"));
+		vi.stubEnv("XDG_STATE_HOME", cwd);
+		try {
+			await mkdir(join(cwd, ".git"));
+			const announce = vi.fn(),
+				report = vi.fn();
+			for (const storePolicy of ["reuse-only", "remember"] as const) {
+				await expect(
+					runOwnerDevice({
+						origin: "https://owner.example.test",
+						cwd,
+						revision: "a".repeat(40),
+						port: 0,
+						storePolicy,
+						announce,
+						report,
+					}),
+				).rejects.toThrow("storage unavailable");
+			}
+			expect(report).toHaveBeenCalledWith(
+				"refused",
+				"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+			);
+			expect(announce).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllEnvs();
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);
+
+it("recovers only an unacknowledged handshake without accepting a replay", async () => {
+	let now = 100;
+	const device = createOwnerDevice("project", () => now);
+	const peer = client(device);
+	const first = peer.packet(0, { code: device.code });
+	const reply = device.packet(first);
+	expect(reply).toBeTruthy();
+	expect(device.packet(first)).toBeUndefined();
+	expect(device.packet({ recover: first })).toBe(reply);
+	expect(
+		device.packet({ recover: { ...first, body: first.body.slice(2) } }),
+	).toBeUndefined();
+	expect(device.packet({ recover: first, extra: true })).toBeUndefined();
+	expect(device.packet({ recover: { ...first, seq: 1 } })).toBeUndefined();
+	expect(device.packet(peer.packet(1, {}))).toBeTruthy();
+	expect(device.packet({ recover: first })).toBeUndefined();
+	if (!reply) throw Error();
+	const next = client(device);
+	const rotated = next.packet(0, { resume: peer.answer(0, reply).resume });
+	const after = device.packet(rotated);
+	expect(after).toBeTruthy();
+	expect(device.packet({ recover: first })).toBeUndefined();
+	expect(device.packet({ recover: rotated })).toBe(after);
+	now += 1800000;
+	expect(device.packet({ recover: rotated })).toBeUndefined();
+	expect(device.signal.aborted).toBe(true);
+});
+
+it("retries only read failures within the budget and stops on cancellation or invalid data", async () => {
+	const { readOwnerSession } = await import("../src/owner-device-failure.js");
+	const idle = new AbortController();
+	const busy = Object.assign(Error("private path"), { code: "EBUSY" });
+	const read = vi
+		.fn()
+		.mockRejectedValueOnce(busy)
+		.mockRejectedValueOnce(busy)
+		.mockResolvedValue(true);
+	expect(await readOwnerSession(read, idle.signal)).toBe(true);
+	expect(read).toHaveBeenCalledTimes(3);
+	const unavailable = vi.fn(() => {
+		throw busy;
+	});
+	await expect(
+		readOwnerSession(unavailable, idle.signal),
+	).rejects.toMatchObject({ code: "HOBO_OWNER_STORAGE_BUSY" });
+	expect(unavailable).toHaveBeenCalledTimes(3);
+	const invalid = vi.fn(() => {
+		throw Object.assign(Error(), { code: "HOBO_OWNER_SELECTION_INVALID" });
+	});
+	await expect(readOwnerSession(invalid, idle.signal)).rejects.toMatchObject({
+		code: "HOBO_OWNER_SELECTION_INVALID",
+	});
+	expect(invalid).toHaveBeenCalledOnce();
+	const cancelled = vi.fn(() => {
+		idle.abort();
+		return true;
+	});
+	await expect(readOwnerSession(cancelled, idle.signal)).rejects.toMatchObject({
+		code: "HOBO_OWNER_CANCELLED",
+	});
+	await expect(readOwnerSession(cancelled, idle.signal)).rejects.toMatchObject({
+		code: "HOBO_OWNER_CANCELLED",
+	});
+	expect(cancelled).toHaveBeenCalledOnce();
+});
+
+it("refuses cancellation before opening the host and preserves only a typed outcome", async () => {
+	const controller = new AbortController();
+	controller.abort(Error("private reason"));
+	const announce = vi.fn();
+	await expect(
+		runOwnerDevice({
+			origin: "https://owner.example.test",
+			cwd: "./",
+			revision: "a".repeat(40),
+			port: 0,
+			signal: controller.signal,
+			announce,
+			storePolicy: "reuse-only",
+		}),
+	).rejects.toMatchObject({
+		code: "HOBO_OWNER_CANCELLED",
+		message: "Owner device authorization ended.",
+	});
+	expect(announce).not.toHaveBeenCalled();
 });

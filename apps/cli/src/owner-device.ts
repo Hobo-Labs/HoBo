@@ -72,6 +72,7 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 	const usedPeerXCoordinates = new Set<string>();
 	let stage = "Connecting";
 	let peer: string | undefined;
+	let handshake: { body: string; reply: string } | undefined;
 	const controller = new AbortController();
 	let approved: (ok: boolean) => void = () => {};
 	const paired = new Promise<boolean>((resolve) => {
@@ -80,6 +81,7 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 	function close() {
 		if (closed) return;
 		closed = true;
+		handshake = undefined;
 		ticket?.fill(0);
 		usedPeerXCoordinates.clear();
 		session?.fill(0);
@@ -123,6 +125,24 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 		return true;
 	}
 	function packet(input: JsonObject): string | undefined {
+		if ("recover" in input) {
+			if (
+				!active() ||
+				next !== 1 ||
+				!handshake ||
+				Object.keys(input).length !== 1
+			)
+				return;
+			const recovery = Packet.safeParse(input.recover);
+			if (
+				!recovery.success ||
+				recovery.data.seq !== 0 ||
+				recovery.data.key !== peer ||
+				recovery.data.body !== handshake.body
+			)
+				return;
+			return handshake.reply;
+		}
 		const parsed = Packet.safeParse(input);
 		if (!active() || !parsed.success) return;
 		const { seq, key, body } = parsed.data;
@@ -181,13 +201,16 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 			)
 				return;
 			next++;
-			return seal(session, seq, {
+			handshake = undefined;
+			const reply = seal(session, seq, {
 				resume: seq === 0 && ticket ? ticket.toString() : null,
 				scope,
 				stage,
 				deadline,
 				prompt: pending ? { id: pending.id, params: pending.params } : null,
 			});
+			if (seq === 0) handshake = { body, reply };
+			return reply;
 		} catch {
 			return;
 		}

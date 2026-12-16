@@ -55,6 +55,8 @@ import {
 } from "./operation-binding.js";
 import { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 import { reusableAccess } from "./owner-access.js";
+import { OwnerDeviceFailure } from "./owner-device-failure.js";
+import { restoreDeviceStore, saveDeviceStore } from "./owner-device-store.js";
 import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
@@ -1050,6 +1052,82 @@ export function composeHoboMcp(options: {
 	if (cli.delegatedCd) session.delegatedCd = true;
 	const ready = capture;
 	return {
+		async rememberPairedStore() {
+			if (!options.ephemeralOwner || !options.remote)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+			const cwd = options.projectDir;
+			const project = canonical(cwd);
+			const settings = storeSettingsFor("ci", cwd, project);
+			const key = scopeForProject("ci", project);
+			if (
+				!sessions.status(cwd, "ci").established ||
+				!sessionChoices.has(key) ||
+				settings.requiresOwnerChoice() ||
+				settings.hasPendingWrites()
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+			const revision = settings.selectionRevision();
+			const current = await settings.read();
+			settings.assertCurrent();
+			if (
+				revision !== settings.selectionRevision() ||
+				!sessions.status(cwd, "ci").established
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+			saveDeviceStore(project, current, vaultForProject("ci", project));
+		},
+		async resumePairedStore() {
+			if (!options.ephemeralOwner || !options.remote)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+			const cwd = options.projectDir;
+			if (sessions.status(cwd, "ci").established) return true;
+			const project = canonical(cwd);
+			const key = scopeForProject("ci", project);
+			const settings = storeSettingsFor("ci", cwd, project);
+			settings.assertCurrent();
+			if (
+				sessionChoices.has(key) ||
+				sessionSettings.has(key) ||
+				settings.hasPendingWrites()
+			)
+				return false;
+			const vault = vaultForProject("ci", project);
+			const saved = restoreDeviceStore(project, vault);
+			if (!saved) return false;
+			settings.assertCurrent();
+			sessionSettings.set(key, saved);
+			selectionRequiredScopes.delete(key);
+			sessionChoices.add(key);
+			const previous = session?.request;
+			let restored = false;
+			if (session) session.request = async () => undefined;
+			try {
+				const result = await sessions.establish(cwd, "ci");
+				settings.assertCurrent();
+				if (result.status === "sign-in-needed") {
+					if (result.code === "HOBO_OWNER_SESSION_CHANGED")
+						throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+					throw new OwnerDeviceFailure(
+						result.code === "HOBO_OWNER_STORE_UNAVAILABLE"
+							? "HOBO_OWNER_PROVIDER_UNAVAILABLE"
+							: "HOBO_OWNER_PROVIDER_REJECTED",
+					);
+				}
+				restored =
+					result.status === "established" &&
+					sessions.status(cwd, "ci").established;
+				return restored;
+			} finally {
+				if (!restored && sessionSettings.get(key) === saved) {
+					sessionChoices.delete(key);
+					sessionSettings.delete(key);
+					selectionRequiredScopes.add(key);
+					vault.clear();
+				}
+				if (session && previous) session.request = previous;
+				else if (session) delete session.request;
+			}
+		},
 		owner,
 		server,
 		session,
