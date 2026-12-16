@@ -1024,6 +1024,7 @@ export function createFanoutController(
 							meta: {
 								idempotencyKey: input.idempotencyKey,
 								promotionRequestMode: input.requestMode ?? "manual",
+								...input.selection,
 							},
 						},
 					],
