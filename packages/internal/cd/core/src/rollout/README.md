@@ -166,3 +166,28 @@ previous Set: tear them down with intent `down` if needed.
 **Capacity refusals.** `canary-capacity-unavailable` comes from the hosting
 budget authority; `canary-capacity-unconfigured` means the gate attached a
 `hosting-budget` obligation but no capacity port is composed (WP18).
+
+### Optional delivery advice and supervised reversal
+
+Construct `createDeliveryAdvisor` only inside the trusted delivery service.
+Bind a tenant-authorized desired state reader and an application error-rate
+release monitor to one Camp, current Set, predecessor Set and policy digest.
+The injected checks must verify both artifact identities, CI, compatibility,
+tested reversal, capacity, windows, posture and budget for that exact binding.
+Re-evaluate against authoritative state on every call. Never pass checks
+from agent output. The advisor returns a recommendation and digest, with
+a lifetime capped at one minute from observation. It cannot deploy or build.
+
+Keep reversal disabled unless an independent approval service and the
+existing exclusive rollout lease are available. Wire
+`createSupervisedReversal` to the governed promotion service and a trusted
+`authorizeAndLease` implementation. That implementation must authenticate
+the owner, check the current policy digest and exact single-use approval,
+and hold the environment lease until the supplied callback finishes.
+Return without invoking the callback on denial or loss of ownership.
+The callback checks expiry, separation from the requesting principal,
+current reconciliation fence, traffic and artifact evidence again, then
+requests rollback to the verified predecessor with an expected-current
+precondition. A returned promotion is a request. Confirm recovery from the
+actual application and target before resolving any incident. Production
+composition and staging qualification are separate from this library.

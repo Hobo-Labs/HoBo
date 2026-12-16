@@ -1,0 +1,104 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import type ts from "typescript";
+import { bind, parse, read } from "./syntax.mts";
+
+let verified = false;
+export function verifyExpansion() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { compareProviders, parseDecimal, } from "@hobo/economics-calculator";
+import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+export function quoteNetwork(network, request) {
+const n=parseNetwork(network);const charges=new Map();
+for(const item of compareProviders(request)){
+if(!n.resources.some((r)=>r.id===item.id))throw new RangeError("unbound price");
+if(item.status!=="estimated")throw new RangeError(\`uncertified price: \${item.status}\`);
+const price=parseDecimal(item.cash);
+if(!price||price.coefficient<0n||price.scale>6)throw new RangeError("fixed price requires exact nonnegative micros");
+charges.set(item.id,String(price.coefficient*$radix**BigInt($digits-price.scale)));
+}
+return parseNetwork({...n,resources:n.resources.map((r)=>({...r,fixedMicros:charges.get(r.id)??r.fixedMicros,})),});
+}
+export function pathsBetween(resources,source,target,limit){
+if(!Number.isSafeInteger(limit)||limit<1||!source||!target||source===target)throw new RangeError("invalid path bounds");
+if(new Set(resources.map((r)=>r.id)).size!==resources.length)throw new RangeError("duplicate resource identifier");
+const pending=[{node:source,visited:new Set([source]),hops:[]},];
+const paths=[];let work=0;
+while(pending.length){
+const state=pending.pop();if(!state)break;
+for(const r of resources){
+if($skip)continue;
+if($abort)throw new RangeError("incomplete path discovery");
+const hops=[r.id];hops.unshift(...state.hops);
+if($finish)paths.push({id:JSON.stringify(hops),hops});
+else pending.push({node:r.to,visited:new Set([...state.visited,r.to]),hops,});
+}
+}
+return paths;
+}`),
+		parse(read("../dist/network.js")),
+		holes,
+	);
+	function expr(id: string) {
+		const n = holes.get(`$${id}`);
+		ok(n);
+		return n.getText();
+	}
+	const formulas = new Map([
+		[
+			"r.from !== state.node || state.visited.has(r.to)",
+			"(or (distinct from node) known)",
+		],
+		[
+			"r.from !== state.node && state.visited.has(r.to)",
+			"(and (distinct from node) known)",
+		],
+		["++work > limit", "(> (+ work 1) limit)"],
+		["++work >= limit", "(>= (+ work 1) limit)"],
+		["r.to === target", "(= dest target)"],
+		["r.to !== target", "(distinct dest target)"],
+	]);
+	const definitions = ["skip", "abort", "finish"].map((id) => {
+		const body = formulas.get(expr(id));
+		ok(body);
+		return `(define-fun ${id} () Bool ${body})`;
+	});
+	const radix = expr("radix"),
+		digits = expr("digits");
+	ok(/^\d{1,2}n$/.test(radix) && /^\d$/.test(digits) && Number(digits) >= 6);
+	const exact = Array.from({ length: 7 }, (_, scale) => {
+		const factor = BigInt(radix.slice(0, -1)) ** BigInt(Number(digits) - scale);
+		return `(= (* coefficient ${factor} ${10 ** scale}) (* coefficient 1000000))`;
+	});
+	definitions.push(`(define-fun exact () Bool (and ${exact.join(" ")}))`);
+	const script = read("Expansion.smt2").replace(
+		"; executable",
+		definitions.join("\n"),
+	);
+	const check = (program: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+			encoding: "utf8",
+			input: program,
+		}).trim();
+	strictEqual(check(script), "sat\nunsat\nsat\nsat\nsat");
+	for (const definition of definitions) {
+		strictEqual(
+			check(
+				script.replace(
+					definition,
+					definition.replace(/Bool .+$/, "Bool false)"),
+				),
+			).split("\n")[1],
+			"sat",
+		);
+	}
+	strictEqual(
+		check(
+			script.replace("(> (+ work 1) limit)", "(>= (+ work 1) limit)"),
+		).split("\n")[1],
+		"sat",
+	);
+	verified = true;
+}

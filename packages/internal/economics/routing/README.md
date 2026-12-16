@@ -133,3 +133,77 @@ certificate API in model/certify.mts also accepts an external decision
 for independent auditing. None of these tools load in production.
 
 ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at every schema scale. The proof reads the conversion factor from the certificate, verifies the divisibility and quotient steps, and requires a counterexample when fractional micros are silently truncated.
+
+### Register induction
+
+The manual proof admits the emitted program builder and interpreter only
+when their syntax trees match the append-only register machine. Operator
+names, operands and fold seeds come from that tree. Instruction meanings
+are linked to the emitted arithmetic by model/instructions.mts. Unsupported
+syntax stops verification.
+
+For any well-formed instruction sequence, registers below the current
+index have the specified values. The empty prefix has no such registers.
+Induction.smt2 chooses an arbitrary prefix length, a previous register
+or the new destination, and arbitrary earlier operands. Every instruction
+preserves old values and stores the specified result. This also proves
+the empty and successor cases of the sum and product folds. Inputs are
+integer choices inside their declared widths. Literal conversion assumes
+valid integer operands. The proof concerns successfully constructed
+programs and is independent of any particular network or search limit.
+Run pnpm build and pnpm verify after changing the machine.
+
+### Search induction
+
+For each visited prefix, the frontier starts empty, consists of feasible
+pairwise incomparable points and covers every feasible point seen so far.
+A skipped candidate already has a witness. Otherwise the new candidate
+covers every witness it removes and all points those witnesses covered.
+Reverse deletion preserves all lower indexes and shifts the retained suffix
+by one. The new candidate is incomparable with each survivor. Equal triples
+therefore keep the earlier plan. The final reduction retains the earliest
+minimum among survivors, and dominance preserves every objective.
+
+The manual checker binds these cases to the emitted search loop, including
+its imports, score order, comparison direction and status codes. Frontier.smt2
+also proves that stopping multiplication above the limit preserves the
+visit count and the distinction between partial and exhaustive results.
+These conclusions assume positive widths and limit, consecutive ranks and a
+normal return. The solver checks rank and visit counts before reporting.
+
+### Network compilation
+
+The compiler proof recognizes the traversal and bindings of the emitted
+compiler and translates its register expressions into Z3. The traversal
+grammar fixes the collection sources, key lookups, defaults, guards and
+iteration order. Scalar obligations cover arbitrary nonnegative inputs
+with Boolean registers restricted to zero and one. Collections.smt2 uses
+the translated expressions in induction steps over paths, hop occurrences,
+resources, checks and scenarios. An arbitrary probe key sees every selected
+hop occurrence in its load. Reservations instead accumulate a union across
+hops, voters and events. A prefix of probability mass carries that fraction
+of the shared fixed bill. Normalization therefore charges it once.
+
+These obligations assume admitted immutable data, unique identifiers,
+the standard semantics of JavaScript collections and successful allocation.
+The grammar is a trusted part of the translation. The SMT queries do not
+verify the JavaScript runtime, the schema generator or external telemetry.
+
+### Discovery and price binding
+
+Expansion.smt2 partitions any simple continuation by its first edge.
+The target can occur only on the last edge of such a continuation.
+Unique edge IDs distinguish parallel alternatives. Each nonterminal
+extension preserves the visited set invariant and shortens that witness.
+The initial prefix contains just the source. Each completed expansion
+strictly decreases twice the unused work allowance plus the pending
+count. An overrun throws before a partial list can be returned. The
+argument covers finite graphs with distinct endpoints and successful
+host operations. Discovered paths exclude self-loops. Explicit manifest
+paths may include them.
+
+The same checker verifies exact micro conversion at every admitted decimal
+scale for arbitrary coefficients, and the keyed update for a quoted price.
+Unquoted resources retain their original fixed price in quoteNetwork.
+
+Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.

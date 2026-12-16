@@ -29,6 +29,10 @@ import {
 	stationStatus,
 	stationUp,
 } from "@hobo/management";
+import {
+	createActionListener as bindActions,
+	type CdActionMount,
+} from "./cd-actions.js";
 
 /**
  * A `/v1/cd/` request as the CD handler sees it (structurally identical to
@@ -79,6 +83,7 @@ export type ControlApiServerOptions = Readonly<{
 	operations?: import("./operations.js").OperationsMount;
 	/** Mount the CD read API, SSE stream and delivery feed under `/v1/cd/`. */
 	cd?: CdHttpMount;
+	cdActions?: CdActionMount;
 	host?: string;
 	port?: number;
 	/** SSE poll interval ms (default 500). */
@@ -168,6 +173,10 @@ function queryOf(url: URL) {
 	return Object.fromEntries(url.searchParams.entries());
 }
 
+export function createActionListener(mount: CdActionMount | undefined) {
+	return bindActions(mount, readRaw);
+}
+
 export async function createControlApiServer(
 	options: ControlApiServerOptions,
 ): Promise<ControlApiServer> {
@@ -177,7 +186,7 @@ export async function createControlApiServer(
 	const context =
 		options.context ?? createManagementContext({ hoboHome: options.hoboHome });
 
-	const controlApiOpenApi = () => controlApiDocument(options.operations);
+	const commands = createActionListener(options.cdActions);
 	const server = createServer(async (req, res) => {
 		try {
 			if (!req.url || !req.method) {
@@ -193,6 +202,9 @@ export async function createControlApiServer(
 				await operationRoute(req, res, options.operations);
 				return;
 			}
+			const url = new URL(req.url, `http://${host}`);
+			const path = url.pathname;
+			if (await commands(req, res, path)) return;
 			if (req.method === "OPTIONS") {
 				res.writeHead(204, {
 					"access-control-allow-origin": "*",
@@ -204,8 +216,6 @@ export async function createControlApiServer(
 				return;
 			}
 
-			const url = new URL(req.url, `http://${host}`);
-			const path = url.pathname;
 			const q = queryOf(url);
 
 			// Health
@@ -221,8 +231,14 @@ export async function createControlApiServer(
 					200,
 					// SAFETY: both OpenAPI documents are JSON literals (no functions, no bigints).
 					mergeOpenApi(
-						controlApiOpenApi(),
-						options.cd?.openapi?.(),
+						controlApiDocument(
+							options.cdActions !== undefined,
+							options.operations,
+						),
+						mergeSurface(
+							options.cd?.openapi?.() ?? EMPTY_DOCUMENT,
+							options.cdActions?.endpoint.openapi(),
+						),
 						options.projects
 							? (await import("./projects.js")).projectsApi()
 							: undefined,
@@ -533,17 +549,22 @@ function opt<T extends object>(
 }
 
 /** Read a request body as raw bytes; undefined when it exceeds MAX_BODY_BYTES (the rest is drained, not buffered). */
-async function readRaw(req: IncomingMessage): Promise<Uint8Array | undefined> {
+async function readRaw(
+	req: IncomingMessage,
+	limit = MAX_BODY_BYTES,
+): Promise<Uint8Array | undefined> {
 	const chunks: Buffer[] = [];
 	let size = 0;
-	let tooLarge = false;
-	for await (const chunk of req) {
+	for await (const chunk of req.iterator({ destroyOnReturn: false })) {
 		const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
 		size += buf.length;
-		if (size > MAX_BODY_BYTES) tooLarge = true;
-		if (!tooLarge) chunks.push(buf);
+		if (size > limit) {
+			req.resume();
+			return undefined;
+		}
+		chunks.push(buf);
 	}
-	return tooLarge ? undefined : new Uint8Array(Buffer.concat(chunks));
+	return new Uint8Array(Buffer.concat(chunks));
 }
 
 function lowerHeaders(req: IncomingMessage): CdHttpRequest["headers"] {
@@ -657,10 +678,11 @@ function mergeSurface(
 }
 
 function controlApiDocument(
+	commands: boolean,
 	operations?: import("./operations.js").OperationsMount,
 ) {
 	return {
-		openapi: "3.0.3",
+		openapi: commands ? "3.1.0" : "3.0.3",
 		info: {
 			title: "HoBo Control API",
 			version: "0.1.0",

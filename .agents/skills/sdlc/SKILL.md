@@ -7,13 +7,16 @@ description: Implement and validate small single-package pull requests. Stack cr
 
 A Bindle is an application package. A Yard represents a cloud hosting
 provider. Local hosting is the only exception. Use `hobo up` to deploy a
-Bindle. Keep application names, configuration and service graphs in the
-application. Never add an application to `hobo yard`, provider selection,
-platform types or global flags. Reject application-specific
-platform changes during review. For deployments, check the Bindle, target,
-HoBo deployment record and running application.
+Bindle. For local deployments, `hobo up` sets up hosting automatically.
+Use `hobo doctor` to diagnose hosting issues. Keep application names,
+configuration and service graphs in the Bindle. Keep CLI commands,
+provider selection, platform types and global flags application-independent.
+Reject application-specific platform changes during review. For deployments,
+check the Bindle, target, HoBo deployment record and running application.
 
 Follow the repository rules in `AGENTS.md` for every task and harness.
+
+Follow [PR evidence](pr-evidence.md) during implementation and `--finish`. Capture local proof for drafts, publish a sanitized report for each layer, then refresh and verify it after changes before ready or merge.
 
 1. Inspect the request, relevant code, and existing tests. Identify each package and base. Keep one small independently testable change per PR, including only necessary shared files. Separate unrelated work.
 2. Implement the change directly with self-documenting names, types, and functions. Store plans and design documents in HoBo Linear or another authorized external tool. Keep them and session state files out of the repository.

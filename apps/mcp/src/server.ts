@@ -6,17 +6,26 @@ import {
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
+import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
+import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
+	authorizeBinding,
 	authorizedToolNames,
-	decideToolCall,
+	denyToolDecision,
 	type InertOutputObservation,
 	MCP_EVENTS_SCHEMA_VERSION,
 	MCP_TOOL_CALL_DECIDED,
 	observeToolOutput,
+	type ToolCallInput,
 	type ToolDecision,
 } from "./auth.js";
+import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
+import {
+	createObservationReader,
+	type ObservationProjections,
+} from "./observations.js";
 import {
 	createRateLimiter,
 	createThrottleEvent,
@@ -28,16 +37,13 @@ import {
 import {
 	assertToolSurfaceParity,
 	findTool,
+	listedTools,
 	MCP_TOOL_SURFACE,
 	type ParityReport,
 	type ToolDescriptor,
 } from "./tool-surface.js";
 
-export interface ToolCallInput {
-	readonly cwd?: string;
-	readonly camp?: string;
-	readonly args?: readonly string[];
-}
+export type { ToolCallInput } from "./auth.js";
 
 // domain-view: the inert tool-call result; its wire form is McpToolCallResult
 export interface ToolCallResult {
@@ -51,14 +57,18 @@ export interface ToolCallResult {
 }
 
 export interface HoboMcpServer {
-	readonly listTools: () => readonly ToolDescriptor[];
+	readonly listTools: (auth?: AuthContext) => readonly ToolDescriptor[];
 	readonly parity: () => ParityReport;
 	readonly authorizedTools: (auth: AuthContext) => readonly string[];
+	readonly authorizeTool: (
+		name: string,
+		auth: AuthContext,
+	) => ToolCallResult | undefined;
 	readonly callTool: (
 		name: string,
 		input: ToolCallInput,
 		auth: AuthContext,
-		options?: { correlationId?: string },
+		options?: { correlationId?: string; signal?: AbortSignal },
 	) => Promise<ToolCallResult>;
 	readonly observeToolOutput: (input: {
 		auth: AuthContext;
@@ -71,6 +81,9 @@ export interface HoboMcpServer {
 
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
+	readonly cd?: CdAgentHost;
+	readonly isStagedCdSelection?: (args: readonly string[]) => boolean;
+	readonly projections?: ObservationProjections;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -85,7 +98,12 @@ export interface CreateHoboMcpServerOptions {
 export function createHoboMcpServer(
 	options: CreateHoboMcpServerOptions,
 ): HoboMcpServer {
-	const surface = options.surface ?? MCP_TOOL_SURFACE;
+	const surface = (options.surface ?? MCP_TOOL_SURFACE).map((tool) =>
+		Object.freeze({
+			...tool,
+			capability: Object.freeze({ ...tool.capability }),
+		}),
+	);
 	const now = options.now ?? (() => new Date().toISOString());
 	const clock = options.clock ?? (() => Date.now());
 	const limiter: RateLimiter | undefined = options.rateLimit
@@ -101,100 +119,219 @@ export function createHoboMcpServer(
 		options.auditSink?.(event);
 	}
 
+	const observations = createObservationReader({
+		projections: options.projections,
+		clock,
+		now,
+		nextSeq,
+		record,
+	});
 	function recordThrottle(event: RateLimitEvent): void {
 		rateLimitEvents.push(event);
 		options.rateLimitAuditSink?.(event);
 	}
 
-	return {
-		listTools() {
-			return surface;
-		},
-		parity() {
-			return assertToolSurfaceParity(surface);
-		},
-		authorizedTools(auth) {
-			return authorizedToolNames(auth, surface);
-		},
-		async callTool(name, input, auth, callOptions) {
-			const correlationId =
-				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
-
-			if (limiter) {
-				const rl = limiter.check({
-					tenant: auth.tenant,
-					principal: auth.principal,
-					now: clock(),
-				});
-				if (!rl.allowed) {
-					const event = createThrottleEvent({
-						tool: name,
-						auth,
-						decision: rl,
-						correlationId,
-						seq: nextSeq(),
-						now: now(),
-					});
-					recordThrottle(event);
-					return {
-						ok: false,
-						tool: name,
-						status: "throttled",
-						code: MCP_RATE_LIMITED_CODE,
-						output: null,
-						error: {
-							code: MCP_RATE_LIMITED_CODE,
-							message: `rate limit exceeded (${rl.reason}); retry after ${rl.retryAfterMs}ms`,
-						},
-					};
-				}
-			}
-
-			const tool = findTool(name, surface);
-			if (!tool) {
-				const decision = deniedUnknown(
-					name,
-					auth,
-					correlationId,
-					nextSeq(),
-					now(),
-				);
-				record(decision.event);
-				return {
-					ok: false,
-					tool: name,
-					status: "denied",
-					code: "MCP_UNKNOWN_TOOL",
-					output: null,
-					decision,
-					error: {
-						code: "MCP_UNKNOWN_TOOL",
-						message: `unknown tool "${name}"`,
-					},
+	function authorize(
+		name: string,
+		auth: AuthContext,
+		correlationId: string,
+		request?: ToolCallInput,
+	) {
+		const tool = findTool(name, surface);
+		const seq = nextSeq();
+		const time = now();
+		let outcome = tool
+			? authorizeBinding({ auth, tool, request, correlationId, seq, now: time })
+			: {
+					decision: deniedUnknown(name, auth, correlationId, seq, time),
+					binding: undefined,
+					request: undefined,
 				};
-			}
-
-			const decision = decideToolCall({
+		if (auth.monitoring || outcome.decision.effect === "deny") {
+			observations.remember(auth, outcome.decision.event);
+			record(outcome.decision.event);
+		}
+		if (
+			tool &&
+			auth.monitoring &&
+			outcome.decision.effect === "allow" &&
+			!auth.monitoring.permits(auth, name)
+		) {
+			outcome = authorizeBinding({
 				auth,
 				tool,
 				correlationId,
 				seq: nextSeq(),
 				now: now(),
 			});
-			record(decision.event);
-
-			if (decision.effect === "deny") {
+			observations.remember(auth, outcome.decision.event);
+			record(outcome.decision.event);
+		}
+		return { ...outcome, known: tool !== undefined };
+	}
+	function checkAccess(
+		name: string,
+		auth: AuthContext,
+		correlationId = `mcp:${name}:${auth.subject}`,
+		request?: ToolCallInput,
+	):
+		| ToolCallResult
+		| {
+				tool: ParsedMcpToolDeclaration;
+				decision: ToolDecision;
+				request?: ToolCallInput;
+		  } {
+		if (limiter) {
+			const rl = limiter.check({
+				tenant: auth.tenant,
+				principal: auth.principal,
+				now: clock(),
+			});
+			if (!rl.allowed) {
+				const event = createThrottleEvent({
+					tool: name,
+					auth,
+					decision: rl,
+					correlationId,
+					seq: nextSeq(),
+					now: now(),
+				});
+				recordThrottle(event);
 				return {
 					ok: false,
-					tool: tool.name,
-					status: "denied",
-					code: "MCP_SCOPE_DENIED",
+					tool: name,
+					status: "throttled",
+					code: MCP_RATE_LIMITED_CODE,
 					output: null,
-					decision,
-					error: { code: "MCP_SCOPE_DENIED", message: decision.reason },
+					error: {
+						code: MCP_RATE_LIMITED_CODE,
+						message: `rate limit exceeded (${rl.reason}); retry after ${rl.retryAfterMs}ms`,
+					},
 				};
 			}
+		}
 
+		const {
+			binding: tool,
+			request: resolved,
+			known,
+			decision,
+		} = authorize(name, auth, correlationId, request);
+		if (!known) {
+			return {
+				ok: false,
+				tool: name,
+				status: "denied",
+				code: "MCP_UNKNOWN_TOOL",
+				output: null,
+				decision,
+				error: {
+					code: "MCP_UNKNOWN_TOOL",
+					message: `unknown tool "${name}"`,
+				},
+			};
+		}
+
+		if (!tool || decision.effect === "deny") {
+			return {
+				ok: false,
+				tool: name,
+				status: "denied",
+				code: "MCP_SCOPE_DENIED",
+				output: null,
+				decision,
+				error: { code: "MCP_SCOPE_DENIED", message: decision.reason },
+			};
+		}
+
+		return { tool, decision, request: resolved };
+	}
+	return {
+		authorizeTool(name, auth) {
+			const outcome = checkAccess(name, auth);
+			if ("ok" in outcome) return outcome;
+			record(outcome.decision.event);
+			return undefined;
+		},
+		listTools(auth) {
+			if (auth) {
+				const names = new Set(authorizedToolNames(auth, surface));
+				const tools = listedTools(surface).filter((tool) =>
+					names.has(tool.name),
+				);
+				const actions = auth.monitoring?.actions;
+				const commands = actions
+					? tools.map((tool) => ({
+							...tool,
+							summary:
+								"Read-only monitoring. Supply one argument in args (" +
+								actions.join(" or ") +
+								"). Workspace and target are fixed.",
+						}))
+					: tools;
+				return [...commands, ...observations.list(auth)];
+			}
+			return listedTools(surface);
+		},
+		parity() {
+			return assertToolSurfaceParity(surface);
+		},
+		authorizedTools(auth) {
+			return [
+				...authorizedToolNames(auth, surface),
+				...observations.list(auth).map((tool) => tool.name),
+			];
+		},
+		async callTool(name, input, auth, callOptions) {
+			const correlationId =
+				callOptions?.correlationId ?? `mcp:${name}:${auth.subject}`;
+
+			const source = checkObservationSource(name);
+			if (source.ok)
+				return observations.read(
+					source.value,
+					input,
+					auth,
+					correlationId,
+					callOptions?.signal,
+				);
+			const outcome = checkAccess(name, auth, correlationId, input);
+			if ("ok" in outcome) return outcome;
+			const { tool, decision } = outcome;
+			input = outcome.request ?? input;
+			const ownerSetup =
+				tool.verb === "cd" &&
+				!auth.monitoring &&
+				!options.cd &&
+				auth.principal.kind === "user" &&
+				!auth.principal.delegatedBy &&
+				input?.camp === undefined &&
+				Array.isArray(input?.args) &&
+				input.args[0] === "up" &&
+				input.args[1] === "--hand-off" &&
+				(input.args.length === 2 ||
+					(input.args.length === 12 &&
+						input.args.every(isJsonString) &&
+						options.isStagedCdSelection?.(input.args.slice(2)) === true));
+			if (
+				!auth.monitoring &&
+				!ownerSetup &&
+				(tool.verb === "cd" || tool.verb === "deploy")
+			) {
+				const result = await callCdTool(
+					tool.verb === "cd" ? options.cd : undefined,
+					input,
+					auth,
+					clock,
+					callOptions?.signal ?? new AbortController().signal,
+				);
+				const scoped = result.ok
+					? decision
+					: denyToolDecision(decision, result.code);
+				record(scoped.event);
+				return { ...result, tool: tool.name, decision: scoped };
+			}
+			if (!auth.monitoring) record(decision.event);
 			const argv = buildArgv(tool.verb, input);
 			const runOptions = input.cwd !== undefined ? { cwd: input.cwd } : {};
 			let cli = options.cli;
@@ -229,6 +366,45 @@ export function createHoboMcpServer(
 				} catch {
 					return reject("unavailable", "refresh_before_retry");
 				}
+			}
+			if (auth.monitoring) {
+				const unavailable: ToolCallResult = {
+					tool: name,
+					decision,
+					status: "unavailable",
+					code: "MCP_OBSERVATION_UNAVAILABLE",
+					ok: false,
+					output: null,
+				};
+				let summary: JsonValue | undefined;
+				try {
+					const run = await cli.run(argv, runOptions);
+					if (run.exitCode === 0 && Buffer.byteLength(run.stdout) <= 1048576) {
+						const envelope = parseEnvelope(run.stdout);
+						if (envelope.ok === true)
+							summary = monitoringSummary(name, input, envelope.data);
+					}
+				} catch {
+					summary = undefined;
+				}
+				if (!auth.monitoring.permits(auth, name)) {
+					const denied = authorize(name, auth, correlationId);
+					return {
+						...unavailable,
+						status: "denied",
+						code: "MCP_SCOPE_DENIED",
+						decision: denied.decision,
+					};
+				}
+				if (!summary) return unavailable;
+				return {
+					tool: name,
+					decision,
+					status: "ok",
+					code: "HOBO_OK",
+					ok: true,
+					output: { ok: true, status: "ok", code: "HOBO_OK", data: summary },
+				};
 			}
 			const run = await cli.run(argv, runOptions);
 			const envelope = parseEnvelope(run.stdout);
@@ -284,6 +460,37 @@ export interface CliEnvelope {
 	data?: JsonValue;
 }
 
+function monitoringSummary(
+	name: string,
+	input: ToolCallInput,
+	data: JsonValue | undefined,
+): JsonValue | undefined {
+	if (!isJsonObject(data)) return;
+	if (name === "ci") {
+		if (data.connected !== true && data.connected !== false) return;
+		return { connected: data.connected, isolated: data.isolated === true };
+	}
+	const logs = input.args?.[0] === "logs";
+	const target = logs
+		? data
+		: Array.isArray(data.camps) && data.camps.length === 1
+			? data.camps[0]
+			: undefined;
+	if (
+		!isJsonObject(target) ||
+		target.campId !== input.camp ||
+		!Array.isArray(target.promotions)
+	)
+		return;
+	const summary = {
+		simulated: data.simulated === true,
+		observed: target.observed != null,
+		promotions: target.promotions.length,
+	};
+	if (!logs) return { ...summary, desired: target.desired != null };
+	if (!Array.isArray(target.sets) || !Array.isArray(target.trails)) return;
+	return { ...summary, sets: target.sets.length, trails: target.trails.length };
+}
 function parseEnvelope(stdout: string): CliEnvelope {
 	try {
 		const parsed = JSON.parse(stdout);

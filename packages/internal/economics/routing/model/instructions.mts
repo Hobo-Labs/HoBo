@@ -55,9 +55,9 @@ function emit(node: ts.Expression): string {
 	}
 	throw new Error(node.getText());
 }
-let verified = false;
+let verified: readonly string[] | undefined;
 export function verifyInstructions() {
-	if (verified) return;
+	if (verified) return verified;
 	const file = ts.createSourceFile(
 		"kernel.js",
 		readFileSync(new URL("../dist/kernel.js", import.meta.url), "utf8"),
@@ -200,5 +200,6 @@ export function verifyInstructions() {
 		strictEqual(run(searchProof.replaceAll(term, mutant)), "sat\nsat");
 	}
 
-	verified = true;
+	verified = Object.freeze(defs);
+	return verified;
 }

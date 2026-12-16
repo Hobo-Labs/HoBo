@@ -26,6 +26,8 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
+Scoped installs for CLI tests also include the `hello-bindle` example workspace,
+whose package links are needed when those tests load or copy its Bindle.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
