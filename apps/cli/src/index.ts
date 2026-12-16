@@ -299,6 +299,7 @@ export {
 	type DerivativeUpcasterStep,
 	type UpcastedEventRecord,
 } from "./derivative-command.js";
+export { codexDoctorHost, type DoctorHost } from "./doctor-assistance.js";
 export {
 	createDoctorCommand,
 	type DoctorCommandDeps,

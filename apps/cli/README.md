@@ -1058,6 +1058,41 @@ tools without installing anything. Pass the same `--home <path>` to both
 commands to use a separate HoBo home. Use `hobo down` from the same project to
 stop the deployment.
 
+### Authorized doctor assistance
+
+Plain `hobo doctor` runs the existing checks without invoking a harness.
+Use `--offline` to exclude both assistance and repairs.
+
+* `hobo doctor --fix --json` removes group and other permissions from the
+  selected owner's `profile.json` on POSIX. It verifies the file again after
+  the change. The direct CLI requires a current user profile verified against
+  the configured HTTPS OIDC issuer. It never starts sign-in. Review potential
+  prior disclosure and rotate any exposed credentials separately.
+* `hobo doctor --assist --json` requires a host with an approved runner.
+  The runner receives only a fixed instruction and known finding IDs. It
+  prioritizes one issue within 30 seconds. HoBo supplies the recommendation.
+  The standalone binary has no inference authority by default.
+* Combine the flags to request both operations. The repair is fixed by
+  `--fix`, independent of the selected priority. A refused or malformed
+  answer stops the operation before any change. No repair installs tools,
+  writes deployment settings or executes commands from a model.
+
+Inspect `data.assistance` for initial findings, priority and the repair
+outcome (`verified` or `unchanged`). On `HOBO_DOCTOR_UNAVAILABLE`, check
+permissions and session validity, then rerun plain diagnostics. The host must
+supply an absolute home path and bind the session project to the project
+directory. Grant the `doctor` port on `profile` only for the requested verbs
+(`assist`, `fix`). Advice additionally requires `inference` on the reviewed
+adapter with verb `run`. Agent callers need current delegation for each grant.
+
+For embedded clients inject `doctorHost` into `createComposedHoboCli`.
+Bind each invocation to a trusted session, authority, inference use, current
+eligibility review and a tool-free `HarnessRunner` factory that verifies its
+account against the grant. Keep credentials and callback wiring outside the
+project. For a previously signed-in Codex profile use the same trusted inputs
+with `codexDoctorHost(access, { profile, executable })`. The profile must be
+dedicated and owner-only. An absent or different account stops the request.
+
 ### Runtime hosts
 
 Host runtimes are separate packages under `packages/internal/runtime/*`. The composition

@@ -152,6 +152,7 @@ export interface ComposedHoboCliOptions {
 		"credentials" | "status" | "entries" | "agentVault"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
+	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
 	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
@@ -616,11 +617,12 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: createIncidentCommand(),
 			down,
-			doctor: createDoctorCommand(
-				options.ownerSession !== undefined
-					? { ownerSession: options.ownerSession.status }
-					: {},
-			),
+			doctor: createDoctorCommand({
+				...(options.doctorHost && { doctorHost: options.doctorHost }),
+				...(options.ownerSession && {
+					ownerSession: options.ownerSession.status,
+				}),
+			}),
 			messaging: createMessagingCommand(),
 			verify: createVerifyCommand(),
 			"can-deploy": createCanDeployCommand({

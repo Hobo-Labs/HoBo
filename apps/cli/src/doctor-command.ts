@@ -19,6 +19,7 @@ import {
 	type DeployTargetDescription,
 	describeDeployTarget,
 } from "./deploy-preflight.js";
+import { assistDoctor, type DoctorHost } from "./doctor-assistance.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString } from "./json.js";
 import { buildLocalHostingDoctorSection } from "./local-hosting-doctor.js";
@@ -41,6 +42,8 @@ interface StationDoctorReport {
 }
 
 export interface DoctorCommandDeps {
+	readonly doctorHost?: DoctorHost;
+	readonly direct?: { env: NodeJS.ProcessEnv; fetch: typeof fetch };
 	// Explicit environment snapshot for tests or an embedding host. Without one,
 	// use the same filtered process environment as the composed deploy path.
 	readonly env?: Record<string, string | undefined>;
@@ -269,14 +272,55 @@ export function createDoctorCommand(
 				remediation.push(...alchemyAuth.remediation);
 			}
 
+			let assistance: Awaited<ReturnType<typeof assistDoctor>> | undefined;
+			if (flags.assist || flags.fix) {
+				try {
+					if (flags.offline) throw Error("Offline only");
+					assistance = await assistDoctor({
+						home: hoboHome,
+						project: projectDir,
+						assist: !!flags.assist,
+						fix: !!flags.fix,
+						...(deps.doctorHost && { host: deps.doctorHost }),
+						...(deps.direct && { direct: deps.direct }),
+						diagnostics: {
+							hosting: localHosting.report.status,
+							toolchain: !!toolchain.remediation.length,
+							identity: alchemyAuth.sessionExpired === true,
+							bindings: !!bindingDelivery.remediation.length,
+							messaging: !!messaging.remediation.length,
+						},
+					});
+				} catch {
+					return {
+						ok: false,
+						status: "error",
+						code: "HOBO_DOCTOR_UNAVAILABLE",
+						message:
+							"Doctor assistance could not be verified. Run hobo doctor without options for local diagnostics.",
+						remediation: [
+							flags.assist
+								? "Use an authenticated host with doctor and inference grants."
+								: "Sign in with hobo login using the configured OIDC issuer and check profile ownership.",
+						],
+					};
+				}
+			}
 			return {
 				ok: true,
 				status: target.live ? "live" : "in-memory",
 				code: target.live ? "HOBO_DEPLOY_LIVE" : "HOBO_DEPLOY_MOCKED",
-				message: summary,
+				message: [
+					summary,
+					assistance?.recommendation,
+					assistance?.repair && `Profile permissions: ${assistance.repair}.`,
+				]
+					.filter(Boolean)
+					.join(" "),
 				...(remediation.length > 0 ? { remediation } : undefined),
 				data: {
 					command: "doctor",
+					...(assistance && { assistance }),
 					backend: target.backend,
 					live: target.live,
 					activate: target.activate,
