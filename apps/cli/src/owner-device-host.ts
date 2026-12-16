@@ -5,6 +5,11 @@ import { setTimeout as wait } from "node:timers/promises";
 import { parseJsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import { createOwnerDevice } from "./owner-device.js";
+import {
+	checkOwnerSignal,
+	OwnerDeviceFailure,
+	ownerFailure,
+} from "./owner-device-failure.js";
 import { ownerDeviceStartView } from "./owner-device-frame.js";
 import { ownerDeviceView } from "./owner-device-view.js";
 
@@ -40,15 +45,16 @@ export async function withOwnerDevice<T>(
 		progress: (status: string) => void,
 	) => Promise<T>,
 ) {
-	const site = new URL(options.origin);
+	const site = URL.parse(options.origin);
+	const origin = site?.origin;
 	if (
-		site.protocol !== "https:" ||
+		site?.protocol !== "https:" ||
 		`${site.origin}/` !== site.href ||
 		site.username ||
 		site.password
 	)
-		throw Error("A private HTTPS origin is required.");
-	options.signal?.throwIfAborted();
+		throw new OwnerDeviceFailure("HOBO_OWNER_ORIGIN_INVALID");
+	checkOwnerSignal(options.signal);
 	const invitation = options.invite
 		? `/start/${randomBytes(24).toString("base64url")}`
 		: undefined;
@@ -71,11 +77,11 @@ export async function withOwnerDevice<T>(
 	function start() {
 		if (ended || active || options.signal?.aborted || Date.now() >= limit) {
 			close();
-			throw Error("Invitation closed.");
+			throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
 		}
 		const device = createOwnerDevice(options.scope);
 		active = device;
-		const verificationUri = `${site.origin}/${device.fingerprint}`;
+		const verificationUri = `${origin}/${device.fingerprint}`;
 		try {
 			options.announce({
 				verificationUri,
@@ -84,7 +90,7 @@ export async function withOwnerDevice<T>(
 			});
 		} catch {
 			close();
-			throw Error("Could not deliver the pairing code.");
+			throw new OwnerDeviceFailure("HOBO_OWNER_ANNOUNCEMENT_FAILED");
 		}
 		resolveStart(device);
 		return verificationUri;
@@ -166,23 +172,37 @@ export async function withOwnerDevice<T>(
 	try {
 		server.listen(options.port, "0.0.0.0");
 		await once(server, "listening");
-		if (ended) throw Error("Owner device authorization ended.");
+		if (ended) throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
 		if (invitation) options.invite?.(site.origin + invitation);
 		else start();
 		const device = await started;
-		if (!device) throw Error("Owner device authorization ended.");
-		if (!(await device.paired) || !device.active())
-			throw Error("Owner device authorization ended.");
+		if (!device) throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
+		const approved = await device.paired;
+		checkOwnerSignal(options.signal);
+		if (!approved || !device.active())
+			throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
 		try {
 			const result = await run(device.request, device.signal, device.progress);
 			device.progress("Completed");
 			return result;
-		} catch {
+		} catch (error) {
 			device.progress("Stopped");
-			throw Error("The owner operation did not complete.");
+			throw ownerFailure(
+				error instanceof Error ? error : undefined,
+				device.signal.aborted
+					? "HOBO_OWNER_CANCELLED"
+					: "HOBO_OWNER_OPERATION_FAILED",
+			);
 		} finally {
 			if (device.active()) await wait(1600);
 		}
+	} catch (error) {
+		throw ownerFailure(
+			error instanceof Error ? error : undefined,
+			options.signal?.aborted
+				? "HOBO_OWNER_CANCELLED"
+				: "HOBO_OWNER_HOST_UNAVAILABLE",
+		);
 	} finally {
 		clearInterval(tick);
 		options.signal?.removeEventListener("abort", close);

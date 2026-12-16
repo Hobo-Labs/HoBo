@@ -1724,5 +1724,34 @@ before another run.
 
 The result screen retains the in-memory connection until **End session**,
 cancellation, revocation, process exit or the original session deadline.
-A new process must authenticate again. No store credential is written to
-browser storage or the CLI profile by this host.
+By default, the store sign-in lasts only for this process. Use
+`storePolicy: "remember"` on a private, trusted host only with the owner's
+permission. The deployment review explains retention. HoBo seals the selected
+provider's settings and approved sign-in together using the existing owner
+sign-in cache. This is scoped to the canonical project directory, CI family
+and current store selection on that host. Use the same private state directory
+when starting a new host. A provider can expire or revoke its own sessions.
+
+When the owner has declined any further login requests, set
+`storePolicy: "reuse-only"`. A missing saved connection stops the host before
+a pairing code is issued. A rejected connection stops delivery without
+prompting for credentials. A valid connection still requires browser pairing
+and deployment approval. Neither approval nor credentials are saved in browser
+storage. Use `hasDeviceStore(cwd)` to check for a readable saved selection
+and `forgetDeviceStore(cwd)` to remove it. Removing the saved selection does
+not revoke a live connection or provider-issued access. A store selected in
+another project or before reselection cannot restore this connection.
+
+The host reports an `OwnerDeviceFailure` with a stable `code` when an
+owner operation cannot proceed. A busy profile permits at most three
+read attempts. Corrupt, expired, or inaccessible saved sign-ins stop the
+operation and leave the record in place. A provider refusal never triggers a
+second sign-in during recovery.
+
+When a pairing response is lost, the browser can retrieve the same encrypted
+reply only while that handshake is unacknowledged. A second identical
+handshake submission requires a transport failure followed by a negative
+lookup. A later interruption uses the current ticket and a fresh browser key
+to check progress without resending the previous form. The ticket rotates
+without extending the session deadline. If delivery is uncertain, check the
+delivery journal. HoBo does not automatically retry that deployment.

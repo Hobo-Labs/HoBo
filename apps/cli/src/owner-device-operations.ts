@@ -17,8 +17,18 @@ import {
 	preflightRelay,
 	type Status,
 } from "./owner-device-delivery.js";
+import {
+	checkOwnerSignal,
+	OwnerDeviceFailure,
+	ownerFailure,
+	readOwnerSession,
+} from "./owner-device-failure.js";
 import { type DeviceOptions, withOwnerDevice } from "./owner-device-host.js";
 import { recoverStore } from "./owner-device-recovery.js";
+import {
+	type DeviceStorePolicy,
+	hasDeviceStore,
+} from "./owner-device-store.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
 
 export type { DeviceNotice } from "./owner-device-host.js";
@@ -42,7 +52,7 @@ async function verifyCheckout(cwd: string, revision: string) {
 			"--ignore-submodules=none",
 		]))
 	)
-		throw Error("A clean relay checkout at the approved revision is required.");
+		throw new OwnerDeviceFailure("HOBO_OWNER_CHECKOUT_CHANGED");
 }
 
 type Family = "ci";
@@ -55,9 +65,10 @@ export async function runPairedOperations(
 	revision: string,
 	report: (status: Status, code?: string) => void,
 	check: () => Promise<void>,
+	storePolicy: DeviceStorePolicy = "ephemeral",
 ) {
 	if (!/^[0-9a-f]{40}$/.test(revision))
-		throw Error("Expected a pinned Git revision.");
+		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
 	const auth = localOperatorAuth();
 	if (
 		!scopeAuthorizesCapability(
@@ -66,17 +77,22 @@ export async function runPairedOperations(
 		) ||
 		server.server.authorizeTool(scope.family, auth)
 	)
-		throw Error("Owner scope refused.");
+		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 	server.session.support = {
 		formElicitation: true,
 		urlElicitation: false,
 		apps: false,
 	};
 	server.session.request = request;
-	signal.throwIfAborted();
+	checkOwnerSignal(signal);
 	const consent = await request("elicitation/create", {
 		mode: "form",
-		message: "Review the relay targets and revision above.",
+		message:
+			storePolicy === "remember"
+				? "Review the relay targets and revision. Continuing allows HoBo to remember this project’s store sign-in on this host until you forget it or the provider revokes it."
+				: storePolicy === "reuse-only"
+					? "Review the relay targets and revision. HoBo will only use the existing store connection."
+					: "Review the relay targets and revision above.",
 		requestedSchema: {
 			type: "object",
 			properties: {
@@ -88,15 +104,42 @@ export async function runPairedOperations(
 			required: ["approved"],
 		},
 	});
-	signal.throwIfAborted();
+	checkOwnerSignal(signal);
 	if (
 		!isJsonObject(consent) ||
 		consent.action !== "accept" ||
 		!isJsonObject(consent.content) ||
 		consent.content.approved !== true
 	)
-		throw Error("Deployment declined.");
+		throw new OwnerDeviceFailure("HOBO_OWNER_CONSENT_DECLINED");
+	if (
+		storePolicy !== "ephemeral" &&
+		!server.sessions.status(scope.cwd, scope.family).established
+	) {
+		let reusable = false;
+		try {
+			const present = await readOwnerSession(
+				() => hasDeviceStore(scope.cwd),
+				signal,
+			);
+			if (present) reusable = await server.resumePairedStore();
+			checkOwnerSignal(signal);
+			if (!reusable && (present || storePolicy === "reuse-only"))
+				throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
+		} catch (error) {
+			const failure = ownerFailure(
+				error instanceof Error ? error : undefined,
+				"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+			);
+			report("refused", failure.code);
+			throw failure;
+		}
+	}
 	if (!server.sessions.status(scope.cwd, scope.family).established) {
+		if (storePolicy === "reuse-only") {
+			report("refused", "HOBO_OWNER_REUSE_UNAVAILABLE");
+			throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
+		}
 		const result = await recoverStore(request, signal, async (prompt) => {
 			server.session.request = prompt;
 			try {
@@ -110,7 +153,7 @@ export async function runPairedOperations(
 				server.session.request = request;
 			}
 		});
-		signal.throwIfAborted();
+		checkOwnerSignal(signal);
 		if (
 			result?.structuredContent?.status !== "established" ||
 			!server.sessions.status(scope.cwd, scope.family).established
@@ -135,9 +178,23 @@ export async function runPairedOperations(
 							? "HOBO_STORE_GUARD"
 							: "HOBO_OWNER_SIGN_IN"),
 			);
-			throw Error("Owner sign-in required.");
+			throw new OwnerDeviceFailure("HOBO_OWNER_SIGN_IN");
 		}
 	}
+	checkOwnerSignal(signal);
+	if (storePolicy === "remember") {
+		try {
+			await server.rememberPairedStore();
+		} catch (error) {
+			const failure = ownerFailure(
+				error instanceof Error ? error : undefined,
+				"HOBO_OWNER_PERSISTENCE_FAILED",
+			);
+			report("refused", failure.code);
+			throw failure;
+		}
+	}
+	checkOwnerSignal(signal);
 	report("connected");
 	return deliverPaired(
 		request,
@@ -174,16 +231,60 @@ export async function runOwnerDevice(
 	options: Omit<DeviceOptions, "scope"> & {
 		cwd: string;
 		revision: string;
+		storePolicy?: DeviceStorePolicy;
 		report?: (status: Status, code?: string) => void;
 	},
 ) {
-	const cwd = realpathSync(options.cwd);
+	const signal = options.signal ?? new AbortController().signal;
+	checkOwnerSignal(signal);
+	let policy = options.storePolicy;
+	let cwd: string;
+	try {
+		cwd = realpathSync(options.cwd);
+	} catch {
+		throw new OwnerDeviceFailure("HOBO_OWNER_CHECKOUT_CHANGED");
+	}
 	const revision = options.revision;
+	if (
+		options.storePolicy !== undefined &&
+		!["ephemeral", "remember", "reuse-only"].includes(options.storePolicy)
+	)
+		throw new OwnerDeviceFailure("HOBO_OWNER_POLICY_INVALID");
+	if (
+		options.storePolicy === "remember" ||
+		options.storePolicy === "reuse-only"
+	) {
+		let available = false;
+		try {
+			available = await readOwnerSession(() => hasDeviceStore(cwd), signal);
+			if (available) policy = "reuse-only";
+		} catch (error) {
+			const failure = ownerFailure(
+				error instanceof Error ? error : undefined,
+				"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+			);
+			options.report?.("refused", failure.code);
+			throw failure;
+		}
+		if (options.storePolicy === "reuse-only" && !available) {
+			options.report?.("refused", "HOBO_OWNER_REUSE_UNAVAILABLE");
+			throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
+		}
+	}
 	if (!/^[0-9a-f]{40}$/.test(revision))
-		throw Error("Expected a pinned Git revision.");
+		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
 	const check = () => verifyCheckout(cwd, revision);
-	await check();
-	await preflightRelay(cwd, revision);
+	try {
+		await check();
+		checkOwnerSignal(signal);
+		await preflightRelay(cwd, revision);
+		checkOwnerSignal(signal);
+	} catch (error) {
+		throw ownerFailure(
+			error instanceof Error ? error : undefined,
+			"HOBO_OWNER_PREFLIGHT_FAILED",
+		);
+	}
 	const scope = [
 		"HoBo CI relay · Vercel preview → production",
 		cwd,
@@ -217,6 +318,7 @@ export async function runOwnerDevice(
 						options.report?.(status, code);
 					},
 					check,
+					policy,
 				);
 				await request("elicitation/create", {
 					mode: "form",
