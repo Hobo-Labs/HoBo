@@ -3,7 +3,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import { solverContext } from "../../internal/economics/routing/model/frontier.mts";
+import {
+	solverContext,
+	staleGate,
+} from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -305,11 +308,16 @@ const dispatch = read("Dispatch.smt2").replace(
 );
 const premise = dispatch.match(/^ (\(<= until cutoff\).*?)\)\)$/m)?.[1];
 ok(premise);
+ok(staleGate);
 const expiry = read("ResourceExpiry.smt2")
 	.replace("; compiled", `${shorten}\n${invalid}`)
+	.replace("@gate", staleGate)
 	.replace("@premise", premise);
-strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat");
+strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	[staleGate, "(> emitted 1)"],
+	["(+ count 1) count)", "count count)"],
+	["(+ count 1) count)", "(+ count 1) 0)"],
 	[bound, "(+ time maxAge)"],
 	[stale, "false"],
 	["(or staleInput (invalid (stamp size)))", "(invalid (stamp size))"],
