@@ -4,9 +4,9 @@ import type ts from "typescript";
 import { verifyInstructions } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-let verified = false;
+let verified: string | undefined;
 export function verifyFrontier() {
-	if (verified) return;
+	if (verified) return verified;
 	const file = parse(read("../dist/solver.js"));
 	const holes = new Map<string, ts.Node>();
 	const grammar =
@@ -156,5 +156,53 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	);
 	console.log("Mixed radix bijection and lexicographic order proved");
 
-	verified = true;
+	const sections = globalProof.split("; postcondition");
+	deepStrictEqual(sections.length, 2);
+	const assumptions = sections[0];
+	ok(assumptions);
+	const solverContext = assumptions.replaceAll("(check-sat)", "");
+	deepStrictEqual(
+		run(
+			solverContext +
+				`
+(push)(assert (= answer successCode))(check-sat)(pop)
+(push)(assert (= answer emptyCode))(check-sat)(pop)
+(push)(assert (and found (< visits exact)))(check-sat)(pop)
+(push)(assert (and (not found) (< visits exact)))(check-sat)(pop)`,
+		),
+		"sat\nsat\nsat\nsat",
+	);
+	const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
+	const insertion = prefix + read("Witness.smt2");
+	deepStrictEqual(
+		run(insertion),
+		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
+	);
+	for (const [original, faulty] of [
+		["(ite (removed witness) k witness)", "witness"],
+		["(ite blocked blocker k)", "k"],
+		["(and (select valid k) (not blocked))", "(not blocked)"],
+		["(not (removed r))", "true"],
+		["(not (skip (pointAt r) candidate))", "true"],
+	] as const)
+		deepStrictEqual(
+			run(insertion.replace(original, faulty)).split("\n")[2],
+			"sat",
+			original,
+		);
+	console.log(
+		"Arbitrary-prefix frontier soundness, witness preservation and incomparability proved",
+	);
+	for (const [original, faulty] of [
+		["(or seen (matchAt pos))", "seen"],
+		["(ite seen hit pos)", "pos"],
+		["(removed pos)", "(removed (+ pos 1))"],
+	] as const)
+		deepStrictEqual(
+			run(insertion.replace(original, faulty)).split("\n")[6],
+			"sat",
+			original,
+		);
+	verified = solverContext;
+	return verified;
 }

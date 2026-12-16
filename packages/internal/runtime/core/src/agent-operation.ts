@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
-import { AgentDecisionSchema } from "./_generated/agent_task_pb.js";
+import {
+	AgentDecisionSchema,
+	AgentOperationSchema,
+} from "./_generated/agent_task_pb.js";
 import {
 	parseAgentDecision,
 	parseAgentDefinition,
@@ -29,7 +32,20 @@ import { FatalError } from "./errors.js";
 import { nextEnvelope } from "./replay/recorder.js";
 import type { EventStoreWriter } from "./replay/store.js";
 
+export type OperationWatermark = Readonly<{
+	stream: string;
+	sequence: number;
+	digest: string;
+}>;
+
 export interface AgentOperationPorts {
+	watermark?: {
+		matches(expected: OperationWatermark): Promise<boolean>;
+		advance(
+			expected: OperationWatermark,
+			next: OperationWatermark,
+		): Promise<boolean>;
+	};
 	authority?: AgentAuthorityPorts;
 	store: EventStoreWriter;
 	nowMs(): number;
@@ -50,6 +66,33 @@ export interface AgentOperationPorts {
 
 function fingerprint(parts: string[]) {
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+export function initialOperationWatermark(
+	tenant: string,
+	target: string,
+): OperationWatermark {
+	const stream = `agent/resource/${fingerprint([tenant, target])}`;
+	return Object.freeze({
+		stream,
+		sequence: 0,
+		digest: fingerprint(["agent.operation.v1", stream]),
+	});
+}
+
+function extend(
+	previous: OperationWatermark,
+	operation: AgentOperation,
+): OperationWatermark {
+	const sequence = previous.sequence + 1;
+	const digest = createHash("sha256")
+		.update(previous.digest)
+		.update(String(sequence))
+		.update(
+			toBinary(AgentOperationSchema, create(AgentOperationSchema, operation)),
+		)
+		.digest("hex");
+	return Object.freeze({ stream: previous.stream, sequence, digest });
 }
 
 function lockedApproval(value: AgentApproval) {
@@ -73,7 +116,13 @@ function matchingLease(old: AgentOperation, next: AgentOperation) {
 	);
 }
 
-async function history(store: EventStoreWriter, stream: string) {
+async function history(
+	store: EventStoreWriter,
+	initial: OperationWatermark,
+	watermark: AgentOperationPorts["watermark"],
+) {
+	const { stream } = initial;
+	let cursor = initial;
 	const events = await store.readStream(stream);
 	let head: AgentOperation | undefined;
 	const confirmed = new Map<string, AgentOperation>();
@@ -100,9 +149,12 @@ async function history(store: EventStoreWriter, stream: string) {
 			} else if (op.epoch !== i + 1 || op.leaseUntil <= head.leaseUntil)
 				throw new FatalError("invalid takeover");
 		}
+		if (watermark !== undefined) cursor = extend(cursor, op);
 		head = op;
 	}
-	return { head, confirmed, seq: events.length };
+	if (watermark !== undefined && (await watermark.matches(cursor)) !== true)
+		throw new FatalError("operation watermark mismatch");
+	return { head, confirmed, seq: events.length, cursor };
 }
 
 export async function executeAgentOperation(
@@ -115,7 +167,8 @@ export async function executeAgentOperation(
 	const input = lockedApproval(value);
 	const authority = ports.authority;
 	const { task, proposal, decision } = input;
-	const stream = `agent/resource/${fingerprint([task.tenant, task.target])}`;
+	const { store, watermark } = ports;
+	const initial = initialOperationWatermark(task.tenant, task.target);
 	const operationDigest = fingerprint([
 		task.tenant,
 		task.target,
@@ -126,7 +179,11 @@ export async function executeAgentOperation(
 	const proposalDigest = agentProposalDigest(proposal);
 	if (ports.authorize(input, mode) !== true)
 		throw new FatalError("operation denied");
-	const { head, confirmed, seq } = await history(ports.store, stream);
+	const { head, confirmed, seq, cursor } = await history(
+		store,
+		initial,
+		watermark,
+	);
 	const previous = confirmed.get(operationDigest);
 
 	const now = ports.nowMs();
@@ -172,16 +229,24 @@ export async function executeAgentOperation(
 		!matchingLease(head, lease)
 	)
 		throw new FatalError("reconciliation denied");
-	const append = (op: AgentOperation, expected: number) =>
-		ports.store.append(
+	let mark = cursor;
+	const append = async (op: AgentOperation, expected: number) => {
+		await store.append(
 			nextEnvelope(
-				stream,
+				initial.stream,
 				expected + 1,
 				"agent.operation.v1",
 				Object.freeze({ ...op }),
 			),
 			expected,
 		);
+		if (watermark !== undefined) {
+			const next = extend(mark, op);
+			if ((await watermark.advance(mark, next)) !== true)
+				throw new FatalError("operation watermark conflict");
+			mark = next;
+		}
+	};
 	await append(lease, seq);
 	const start = ports.nowMs();
 	if (

@@ -138,3 +138,26 @@ describe("Codex session", () => {
 		}
 	});
 });
+
+it("closes inherited output pipes when the Codex process exits before its child", async () => {
+	const profile = await mkdtemp(join(tmpdir(), "hobo-codex-test-"));
+	try {
+		const executable = join(profile, "fake");
+		await writeFile(
+			executable,
+			"#!/bin/sh\nread -r line\nsleep 5 &\nexit 0\n",
+			{ mode: 0o700 },
+		);
+		const runner = createCodexRunner(
+			{ executable, profile, grant: { identity: undefined, verify: vi.fn() } },
+			"test",
+		);
+		const signal = AbortSignal.timeout(3000);
+		await expect(runner.run({ prompt: "test", signal })).rejects.toThrow(
+			"Codex inference unavailable or unauthorized",
+		);
+		expect(signal.aborted).toBe(false);
+	} finally {
+		await rm(profile, { recursive: true, force: true });
+	}
+});
