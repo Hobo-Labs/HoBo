@@ -212,6 +212,52 @@ Monitor the last evaluation timestamp independently to detect a stopped
 collector. Measure noise against historical service traffic before routing
 pages. No production false-positive rate has been established.
 
+### Run an independent availability check
+
+The environment's on-call team owns the target, threshold, maintenance
+window and receiver. Register two distinct deployment-specific HTTPS
+health URLs supporting HEAD, an exact host and path allowlist, and a
+transport that enforces timeouts and refuses redirects. Construct
+`createAvailabilityProbe(options, policy, route)` at the trusted target.
+Pass only its health reader to MCP. Keep endpoints, notification routing
+and collector credentials out of reasoning inputs.
+
+Call `tick(ctx)` once near the start of each UTC minute. Allow five
+seconds for the probes and another five for optional OTLP export, within
+the 30-second sample window. Both probes run concurrently. A 2xx counts
+as one success and a 5xx as one failure. Other responses and transport
+errors leave gaps. The service threshold applies to each one-probe bucket.
+Route missing coverage separately and suppress notifications for the
+first four buckets only during an explicit warm-up window. A successful
+test of the route alone cannot establish application health. Track tick
+age and export and delivery outcomes externally, even during maintenance.
+To roll back, stop scheduling ticks and withdraw the route and credentials.
+
+The loopback receiver test in `test/telemetry/observations.test.ts` runs
+without model access. It maps registered test origins to an ephemeral HTTP
+socket and verifies OTLP and notifications. It does not verify production
+TLS, on-call delivery or real traffic thresholds.
+
+### Resume durable dispatch
+
+For replacement workers pass `{ store, actor, queueName }` in place of
+`enqueueOnce`. Use one tenant-scoped queue with atomic event and queue
+commits and stream head support. The service identity needs append access
+to the bound observer stream and enqueue access to that queue. A worker
+must authorize the binding before consuming a queue item and deduplicate
+its key before requesting inference. No endpoint credentials are queued.
+
+Start each dispatch with `after: 0`. The journal controls progress.
+Each commit advances the cursor, retains any open incident and consecutive
+recovery count, and queues up to the requested transition limit. Retry a
+conflict or lost acknowledgement by starting another dispatch. Schedule
+bindings round-robin. A discontinuity in observed minutes escalates a gap
+on the next evaluation. Missing history cannot reconstruct unseen
+transitions. The MCP read methods still project only the retained window.
+
+Stop ticks, abort pending reads, drain committed effects and apply the
+environment's retention policy to its journal before removing the binding.
+
 ### Replay incident transitions
 
 Construct `createReleaseObserver(application, infrastructure, control, enqueueOnce)`
@@ -240,3 +286,19 @@ escalation. Five consecutive joint clean evaluations after the rolling
 thresholds have cleared request recovery verification. A regression check
 is a proposal only. Require a responder to verify recovery on the running
 release and authorize the CI destination before publication.
+
+## Incident diagnosis
+
+Bind `createIncidentDiagnosis` to the trusted candidate release, incident ID,
+owner and authenticated subject. The host supplies the complete evidence list
+for that incident, never a model-selected subset. Its resolver must authorize
+each digest for the exact scope and subject before returning a normalized
+observation. Return undefined to deny access and throw on source outage.
+Raw messages, credentials and unrecognized conditions stay out of the report.
+
+The host may submit up to 64 references over five minutes. Two independent
+sources observed within the last 30 seconds after deployment can suggest
+one read-only check. The timeline retains contrary evidence. Missing,
+conflicting or stale readings escalate to the incident owner. Stop on the
+first denied or missing sample or after one minute and page the owner.
+This advisory path cannot change traffic or invoke a deployment.
