@@ -190,6 +190,23 @@ owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
 
+## Record reachability during a server move
+
+For an approved move, keep the source offline and available for recovery
+while you verify the restored installation. Use the
+[upstream server procedure](https://nod.n8n.io/docs/deploy/server-operations/).
+Record both host versions, verified archive size and checksum, Vault
+readability, workspace checksums, and which scheduler owns the schedule.
+
+From a third machine, observe the owner-facing route before, during and
+after cutover. Record elapsed milliseconds and `reachable` or
+`unreachable` on each line, for example `1000,reachable`. Keep hostnames,
+account identifiers and conversation samples out of the probe file.
+Run `node examples/nod/src/move-evidence.mts probes.csv` to summarize it
+offline. The command brackets one observed outage using adjacent successful
+probes. Incomplete or multiple interruptions are reported separately. No
+failed probes means none were observed between the sampled start and end.
+
 ## Review an upgrade on an isolated host
 
 Before stopping a healthy installation, follow the upstream
