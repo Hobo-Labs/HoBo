@@ -286,6 +286,7 @@ export function createComposedHoboCli(
 	// yards). Remote --broker / --anonymous paths use discovery + credential
 	// presenter. The cloud mock `createUpCommand` remains for tests that wire
 	// it directly.
+	const containerOwner = options.ownerSession;
 	const add = createAddCommand({ runtime });
 	// Every infra `up` holds a ceremony for what it is missing: a resource no
 	// connected provider serves opens the setup page, offers the installable
@@ -294,6 +295,9 @@ export function createComposedHoboCli(
 		createBrokerAwareUpCommand({
 			...(deployRuntime ? { runtime: deployRuntime } : undefined),
 			persistentLocal: !explicitFixture,
+			ownerEntries: containerOwner
+				? (cwd) => containerOwner.entries(cwd, "cd")
+				: undefined,
 			authMdFetch: options.authMdFetch ?? fetch,
 		}),
 		{ add, candidates: installableProvidersFor },
@@ -571,7 +575,14 @@ export function createComposedHoboCli(
 				...(options.ownerChannel !== undefined
 					? { relay: "owner-channel" as const }
 					: options.relaySessions !== undefined
-						? { relay: { sessions: options.relaySessions, openBrowser } }
+						? {
+								relay: {
+									sessions: options.relaySessions,
+									...(process.stderr.isTTY ? { openBrowser } : undefined),
+								},
+								privateProgress: (message: string) =>
+									process.stderr.write(`${message}\n`),
+							}
 						: undefined),
 			}),
 			// Durable Connections: authorize once, mint short-lived tokens thereafter.

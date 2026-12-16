@@ -1,0 +1,561 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { bind, parse } from "./bind.mts";
+
+const read = (file: string) =>
+	readFileSync(new URL(file, import.meta.url), "utf8");
+const holes = new Map<string, ts.Node>();
+bind(
+	parse(`import { addDecimal as add, compareDecimal as cmp, divideDecimal, formatDecimal as fmt, decimalFromBigInt as integer, multiplyDecimal as mul, parseDecimal, DECIMAL_ZERO as zero, } from "./decimal.js";
+import { ratioLess, tailShare } from "./kernel.js";
+import { amount } from "./rates.js";
+export function signed(text) {
+    const result = parseDecimal(text);
+    if (!result)
+        throw new RangeError("invalid scenario cost");
+    return result;
+}
+function quotient(value, divisor) {
+    const result = divideDecimal(value, divisor);
+    if (!result)
+        throw new RangeError("undefined risk ratio");
+    return result;
+}
+function weight(value, bps) {
+    return mul(value, integer(BigInt(bps)));
+}
+export function assess(request, outcomes) {
+    const costs = outcomes
+        .map((o) => ({ ...o, cost: signed(o.cash) }))
+        .sort((a, b) => $order);
+    const worst = costs[0]?.cost;
+    if (!worst)
+        throw new RangeError("empty distribution");
+    const mass = $mass;
+    let breach = 0;
+    let expected = zero;
+    let units = zero;
+    let tail = zero;
+    let percentile = worst;
+    let cumulative = 0;
+    const budget = request.budget === undefined ? undefined : amount(request.budget);
+    for (const outcome of costs) {
+        const p = outcome.probabilityBps;
+        if (budget && $breach)
+            breach += p;
+        expected = $mean;
+        units = $unit;
+        if ($percentile)
+            percentile = outcome.cost;
+        tail = add(tail, weight(outcome.cost, Number(tailShare(BigInt(p), BigInt(cumulative), BigInt(mass)))));
+        cumulative += p;
+    }
+    if ($accept)
+        return undefined;
+    if (request.objective === "unit" && units.coefficient === 0n)
+        return undefined;
+    const unit = units.coefficient === 0n ? undefined : quotient(expected, units);
+    const vector = {
+        expected,
+        worst,
+        tail,
+        percentile,
+        breach: integer(BigInt(breach)),
+        unit: expected,
+    };
+    const score = vector[request.objective];
+    return {
+        vector,
+        cost: scaled(score),
+        units: scaled(units),
+        risk: {
+            expected: fmt(mul(expected, amount("0.0001"))),
+            worst: fmt(worst),
+            percentile: fmt(percentile),
+            tail: fmt(quotient(tail, integer(BigInt(mass)))),
+            breachBps: breach,
+            perOutcome: unit && fmt(unit),
+        },
+    };
+}
+function scaled(value) {
+    if (value.scale > 512)
+        throw new RangeError("commercial score precision exceeded");
+    return value.coefficient * 10n ** BigInt($precision);
+}
+export function unitLess(a, b) {
+    if (a.units <= 0n || b.units <= 0n)
+        throw new RangeError("unit comparison requires positive outcomes");
+    return ratioLess(scaled(a.vector.expected), a.units, scaled(b.vector.expected), b.units);
+}
+`),
+	parse(read("../dist/risk.js")),
+	holes,
+);
+bind(
+	parse(`import { addDecimal as add, compareDecimal as cmp, decimalFromBigInt, maxDecimal, multiplyDecimal as mul, roundDecimalToMultiple, DECIMAL_ZERO as zero, } from "./decimal.js";
+import { recent } from "./kernel.js";
+import { amount } from "./rates.js";
+export function bounded(value) {
+    if (value.scale > 512 || value.coefficient.toString().length > 1024)
+        throw new RangeError("commercial arithmetic precision exceeded");
+    return value;
+}
+export function quantize(value, spec) {
+    if (spec.multiple === undefined) {
+        if (spec.rounding !== undefined)
+            throw new RangeError("rounding requires a multiple");
+        return bounded(value);
+    }
+    const result = roundDecimalToMultiple(value, amount(spec.multiple), spec.rounding ?? "ceil");
+    if (!result)
+        throw new RangeError("invalid rounding multiple");
+    return bounded(result);
+}
+function measure(spec, samples) {
+    const p = spec.percentileBps;
+    if ((p !== undefined) !== (spec.aggregation === "percentile"))
+        throw new RangeError("percentile requires a rank and only applies to percentile meters");
+    const values = samples.map((s) => quantize($aggregate, spec));
+    switch (spec.aggregation) {
+        case "count":
+            return decimalFromBigInt(BigInt(samples.length));
+        case "unique":
+            return decimalFromBigInt(BigInt(new Set(samples.map((s) => {
+                if (s.key === undefined)
+                    throw new RangeError("missing identity for unique meter");
+                return s.key;
+            })).size));
+        case "peak":
+            return values.reduce(maxDecimal, zero);
+        case "sum":
+            return values.reduce(add, zero);
+        case "latest": {
+            const result = values.at(-1);
+            if (!result)
+                throw new RangeError(\`missing market observation: \${spec.source}\`);
+            return result;
+        }
+        case "percentile": {
+            const result = values.sort(cmp)[$rank];
+            if (!result)
+                throw new RangeError("empty percentile sample");
+            return result;
+        }
+    }
+}
+export function observations(scenario, meters) {
+    const history = new Map();
+    let last = -1;
+    return scenario.frames.map((frame) => {
+        if ($clock)
+            throw new RangeError("frames must be strictly chronological");
+        last = frame.at;
+        for (const sample of frame.samples ?? []) {
+            const observations = history.get(sample.name) ?? [];
+            observations.push({ at: frame.at, sample });
+            history.set(sample.name, observations);
+        }
+        const measured = new Map();
+        for (const meter of meters) {
+            const span = BigInt(meter.seconds ?? 1);
+            const events = history.get(meter.source) ?? [];
+            let start = events.length;
+            while (start > 0) {
+                const event = events[$probe];
+                if (!event || !recent(BigInt(event.at), BigInt(frame.at), span))
+                    break;
+                start--;
+            }
+            measured.set(meter.id, measure(meter, events.slice(start).map((event) => event.sample)));
+        }
+        return { at: frame.at, signal: frame.signal ?? null, measured };
+    });
+}
+`),
+	parse(read("../dist/measurement.js")),
+	holes,
+);
+bind(
+	parse(`import { parseCommercialRequest } from "./_generated/cue/data_models/parse.js";
+import { minimize } from "./configuration-search.js";
+import { compareDecimal as cmp } from "./decimal.js";
+import { active } from "./funding.js";
+import { journal } from "./journal.js";
+import { observations } from "./measurement.js";
+import { assess, signed, unitLess } from "./risk.js";
+function distinct(keys) {
+    if (new Set(keys).size !== keys.length)
+        throw new RangeError("duplicate commercial identifier");
+}
+function validate(request) {
+    distinct(request.scenarios.map((s) => s.id));
+    distinct(request.plans.map((s) => s.id));
+    distinct((request.measurements ?? []).map((m) => m.id));
+    const grid = request.scenarios[0].frames;
+    let mass = 0;
+    for (const scenario of request.scenarios) {
+        mass += scenario.probabilityBps;
+        if (scenario.frames.length !== grid.length ||
+            scenario.frames.some((f, i) => f.at !== grid[i]?.at))
+            throw new RangeError("scenarios require a common decision clock");
+    }
+    if (mass !== 10000)
+        throw new RangeError("scenario probabilities must sum to 10000");
+    if (request.budget === undefined &&
+        (request.breachBps !== undefined || request.objective === "breach"))
+        throw new RangeError("breach risk requires a budget");
+    if (request.objective === "unit" && !request.outcome)
+        throw new RangeError("unit objective requires an outcome measure");
+    for (const plan of request.plans) {
+        const rules = plan.decisions.flatMap((group) => group.rules);
+        distinct(rules.map((rule) => rule.id));
+        distinct((plan.tariffs ?? []).map((t) => t.dimension));
+        for (const rule of rules) {
+            active(rule, 0);
+            if ((rule.cycleSeconds === undefined) !==
+                (rule.activeSeconds === undefined) ||
+                (rule.activeSeconds ?? 0) > (rule.cycleSeconds ?? 0))
+                throw new RangeError("invalid repeating window");
+        }
+    }
+}
+function execute(book, group, pick, repeat) {
+    if (group.mode === "all") {
+        for (const rule of group.rules) {
+            for (let i = 0; i < (rule.repeat ?? 1) && book.eligible(rule); i++) {
+                if (!book.execute(rule))
+                    return false;
+            }
+        }
+        return true;
+    }
+    const index = pick(group.rules.flatMap((rule, i) => (book.eligible(rule) ? [i] : [])), group.mode === "optional");
+    if (index === -1)
+        return true;
+    if (index < 0)
+        return false;
+    const rule = group.rules[index];
+    if (!rule || !book.eligible(rule))
+        return false;
+    const count = rule.repeat === undefined ? 1 : $repeat;
+    for (let i = 0; i < count; i++) {
+        if (!book.eligible(rule) || !book.execute(rule))
+            return false;
+    }
+    return true;
+}
+function independent(plan, request) {
+    if (request.scenarios.length !== 1 ||
+        request.outcome ||
+        plan.requirements?.length ||
+        plan.closing?.length ||
+        plan.decisions.length !== 1)
+        return false;
+    const group = plan.decisions[0];
+    const external = (ref) => ref === undefined ||
+        ref === "at" ||
+        ref.startsWith("meter:") ||
+        /^[0-9]/.test(ref);
+    return (group.mode === "one" &&
+        group.rules.every((rule) => !rule.limit &&
+            !rule.repeat &&
+            (rule.conditions ?? []).every((t) => external(t.left) && external(t.right)) &&
+            (rule.postings ?? []).every((p) => p.kind === "charge" &&
+                [
+                    p.exchange,
+                    p.value.quantity,
+                    p.value.price,
+                    p.value.per,
+                    p.value.minimum,
+                    p.value.maximum,
+                    p.value.deduct,
+                    p.value.baseline,
+                ].every(external))));
+}
+function prefixes(paths) {
+    const nodes = new Map();
+    return paths.map((frames) => {
+        let parent = 0;
+        return frames.map((frame) => {
+            const edge = JSON.stringify([parent, frame.signal]);
+            parent = nodes.get(edge) ?? $prefix;
+            nodes.set(edge, parent);
+            return { ...frame, prefix: parent };
+        });
+    });
+}
+function simulate(request, plan, paths, choose) {
+    const decisions = new Map();
+    const separable = independent(plan, request);
+    const outcomes = [];
+    for (const [i, scenario] of request.scenarios.entries()) {
+        const book = journal(plan, request.currency);
+        const frames = paths[i];
+        if (!frames)
+            throw new RangeError("missing scenario");
+        for (const frame of frames) {
+            book.begin(frame.at, frame.measured);
+            for (const [j, group] of plan.decisions.entries()) {
+                const key = \`\${frame.prefix}/\${j}\`;
+                const pick = (available, optional) => {
+                    const known = decisions.get(key);
+                    if (known !== undefined)
+                        return known;
+                    if (separable) {
+                        let best = -2;
+                        let lowest;
+                        for (const index of available) {
+                            const rule = group.rules[index];
+                            if (!rule)
+                                throw new RangeError("missing dispatch rule");
+                            const isolated = journal(plan, request.currency);
+                            isolated.begin(frame.at, frame.measured);
+                            if (!isolated.execute(rule))
+                                continue;
+                            const cost = signed(isolated.finish().cash);
+                            if (!lowest || $less) {
+                                best = index;
+                                lowest = cost;
+                            }
+                        }
+                        return best;
+                    }
+                    if (optional)
+                        available.unshift(-1);
+                    if (!available.length)
+                        return -2;
+                    const selected = available[choose(available.length)] ?? -2;
+                    decisions.set(key, selected);
+                    return selected;
+                };
+                const ok = execute(book, group, pick, (width) => {
+                    const slot = \`\${key}/quantity\`;
+                    const result = decisions.get(slot) ?? choose(width);
+                    decisions.set(slot, result);
+                    return result;
+                });
+                if (!ok)
+                    return undefined;
+            }
+            if (!book.close())
+                return undefined;
+        }
+        if (!book.matches(plan.closing))
+            return undefined;
+        outcomes.push({
+            id: scenario.id,
+            probabilityBps: scenario.probabilityBps,
+            ...book.finish(request.outcome),
+        });
+    }
+    const result = assess(request, outcomes);
+    return result && { ...result, plan: plan.id, outcomes };
+}
+function dominates(left, right) {
+    const a = left.vector;
+    const b = right.vector;
+    return ($expected &&
+        $worst &&
+        $tail &&
+        $risk &&
+        $chance &&
+        (right.risk.perOutcome === undefined ||
+            (left.risk.perOutcome !== undefined && !unitLess(right, left))));
+}
+function report({ plan, risk, outcomes }) {
+    return { plan, risk, outcomes };
+}
+export function optimizeCommercialPlan(input) {
+    const request = parseCommercialRequest(input);
+    validate(request);
+    const paths = prefixes(request.scenarios.map((s) => observations(s, request.measurements ?? [])));
+    const comparisons = new Map();
+    let frontier = [];
+    let visits = 0;
+    const less = (a, b) => request.objective === "unit" ? unitLess(a, b) : a.cost < b.cost;
+    const result = minimize(request.limit, (choose) => {
+        visits++;
+        const plan = request.plans[choose(request.plans.length)];
+        if (!plan)
+            throw new RangeError("missing plan");
+        const value = simulate(request, plan, paths, choose);
+        if (!value)
+            return undefined;
+        const previous = comparisons.get(plan.id);
+        if (!previous || less(value, previous))
+            comparisons.set(plan.id, value);
+        if (!frontier.some((other) => dominates(other, value))) {
+            frontier = frontier.filter((other) => !dominates(value, other));
+            frontier.push(value);
+        }
+        return { cost: value.cost, value };
+    }, (a, b) => less(a.value, b.value));
+    if (result.status !== "optimal")
+        return { status: result.status, visits };
+    return {
+        status: result.status,
+        visits,
+        currency: request.currency,
+        choice: report(result.value),
+        comparisons: request.plans.map((plan) => {
+            const best = comparisons.get(plan.id);
+            return best
+                ? report(best)
+                : { plan: plan.id, status: "infeasible" };
+        }),
+        frontier: frontier.map(report),
+    };
+}
+`),
+	parse(read("../dist/commercial.js")),
+	holes,
+);
+const atoms = new Map(
+	Object.entries({
+		"b.cost": "y",
+		"a.cost": "x",
+		"request.confidenceBps ?? 9500": "confidence",
+		"amount(outcome.exposure)": "exposure",
+		budget: "budget",
+		expected: "mean",
+		"outcome.cost": "x",
+		p: "prob",
+		units: "units",
+		"amount(outcome.units)": "value",
+		cumulative: "prefix",
+		mass: "mass",
+		breach: "violations",
+		"request.breachBps ?? 0": "bound",
+		"value.scale": "scale",
+		"amount(s.value)": "value",
+		'amount(s.multiplier ?? "1")': "factor",
+		"p ?? 0": "rank",
+		"values.length": "size",
+		"frame.at": "stamp",
+		last: "previous",
+		start: "cursor",
+		"nodes.size": "nodes",
+		"repeat(rule.repeat)": "digit",
+		cost: "x",
+		lowest: "y",
+	}),
+);
+for (const field of ["expected", "worst", "tail", "percentile", "breach"]) {
+	atoms.set(`a.${field}`, `x${field}`);
+	atoms.set(`b.${field}`, `y${field}`);
+}
+const operators = new Map(
+	Object.entries({
+		cmp: "compare",
+		add: "+",
+		weight: "*",
+		mul: "*",
+		"-": "-",
+		"+": "+",
+		"<": "<",
+		"<=": "<=",
+		">": ">",
+		"*": "*",
+		"/": "div",
+	}),
+);
+function emit(n: ts.Node): string {
+	const key = n.getText(),
+		atom = atoms.get(key);
+	if (atom) return atom;
+	if (ts.isNumericLiteral(n) && /^\d+$/.test(key)) return key;
+	if (ts.isParenthesizedExpression(n)) return emit(n.expression);
+	if (ts.isBinaryExpression(n)) {
+		const op = operators.get(n.operatorToken.getText());
+		ok(op, key);
+		return `(${op} ${emit(n.left)} ${emit(n.right)})`;
+	}
+	ok(ts.isCallExpression(n), key);
+	if (n.expression.getText() === "Math.ceil") {
+		const ratio = n.arguments[0];
+		ok(
+			ratio &&
+				n.arguments.length === 1 &&
+				ts.isBinaryExpression(ratio) &&
+				ratio.operatorToken.getText() === "/" &&
+				ratio.right.getText() === "10000",
+		);
+		return `(div (+ ${emit(ratio.left)} 9999) 10000)`;
+	}
+	ok(n.arguments.length === 2);
+	const op = operators.get(n.expression.getText());
+	ok(op, key);
+	return `(${op} ${n.arguments.map(emit).join(" ")})`;
+}
+const specs = new Map(
+	Object.entries({
+		order: "(ite (< x y) 1 (ite (> x y) (- 1) 0))",
+		mass: "(- 10000 confidence)",
+		breach: "(> exposure budget)",
+		mean: "(+ (* prob x) mean)",
+		unit: "(+ (* value prob) units)",
+		percentile: "(>= mass prefix)",
+		accept: "(< bound violations)",
+		precision: "(- 512 scale)",
+		aggregate: "(* factor value)",
+		clock: "(>= previous stamp)",
+		probe: "(- cursor 1)",
+		prefix: "(+ nodes 1)",
+		repeat: "(+ digit 1)",
+		less: "(< x y)",
+		expected: "(<= x y)",
+		worst: "(<= x y)",
+		tail: "(<= x y)",
+		risk: "(<= x y)",
+		chance: "(<= x y)",
+	}),
+);
+const lines = [read("PolicyPrefix.smt2")];
+for (const [id, field] of Object.entries({
+	expected: "expected",
+	worst: "worst",
+	tail: "tail",
+	risk: "percentile",
+	chance: "breach",
+})) {
+	lines.push(`(declare-const x${field} Real)(declare-const y${field} Real)`);
+	specs.set(id, `(<= x${field} y${field})`);
+}
+for (const [id, spec] of specs) {
+	const n = holes.get(`$${id}`);
+	ok(n, id);
+	holes.delete(`$${id}`);
+	const term = emit(n);
+	const bool = [
+		"breach",
+		"percentile",
+		"accept",
+		"clock",
+		"less",
+		"expected",
+		"worst",
+		"tail",
+		"risk",
+		"chance",
+	].includes(id);
+	lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
+(push)(assert (distinct (${bool ? "not" : "+ 1"} ${term}) ${spec}))(check-sat)(pop)`);
+}
+const index = holes.get("$rank");
+ok(index);
+strictEqual(holes.size, 1);
+const script = lines
+	.join("\n")
+	.replace("; rank", `(define-fun index () Int ${emit(index)})`);
+const check = (body: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
+		encoding: "utf8",
+		input: body,
+	}).trim();
+const tail = "\nunsat\nsat".repeat(specs.size);
+strictEqual(check(script), `sat\nunsat${tail}`);
+strictEqual(check(script.replace("9999", "10000")), `sat\nsat${tail}`);
+console.log("Commercial selection, risk and measurement obligations passed");

@@ -311,7 +311,7 @@ export class FakePipelines implements PipelineController {
 	async autoPromotionHolds() {
 		return [];
 	}
-	async promoteByOrigin() {
+	async promoteByOrigin(): ReturnType<PipelineController["promoteByOrigin"]> {
 		return { ok: false, reasons: [] };
 	}
 }

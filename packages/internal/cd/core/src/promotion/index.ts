@@ -92,6 +92,9 @@ export {
 	type ReleasePolicy,
 	reviewArtifactRelease,
 } from "./release.js";
+export * from "./release-compatibility.js";
+export * from "./release-plan.js";
+export * from "./release-preview.js";
 export {
 	createPromotionService,
 	type PromotionServiceDeps,
