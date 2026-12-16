@@ -2,7 +2,7 @@
 import "../../styles/trail/appearance.css";
 import type {AppListing} from "../../_generated/cue/data_models/types";
 import Base from "../../layouts/Base.astro";
-import {appDirectory, guideFor} from "../../lib/examples/directory-source";
+import {appDirectory} from "../../lib/examples/directory-source";
 import {href} from "../../lib/url";
 export async function getStaticPaths() {
 	const {directory,sourceDigest}=await appDirectory();
@@ -10,7 +10,6 @@ export async function getStaticPaths() {
 }
 interface Props {app:AppListing;sourceDigest:string}
 const {app,sourceDigest}=Astro.props;
-const guide = guideFor(app.id);
 const source = `https://github.com/${app.repository}/tree/${app.revision}${app.mode==="browser"?`/examples/try-site/apps/${app.id}`:""}`;
 ---
 <Base localFont title={`${app.title} · HoBo apps`} description={app.outcome}>
@@ -42,9 +41,9 @@ const source = `https://github.com/${app.repository}/tree/${app.revision}${app.m
 			<aside>
 				<h2>Your first run</h2>
 				<ol>{app.steps.map(step=><li>{step}</li>)}</ol>
-				<blockquote>{guide.firstTask}</blockquote>
+				{app.firstRun&&<blockquote>{app.firstRun.firstTask}</blockquote>}
 				{app.mode==="browser"&&<p>Reset and close to discard your work.</p>}
-				{guide.details?.map(({ title, text }) =>
+				{app.firstRun?.details?.map(({ title, text }) =>
 					<details>
 						<summary>{title}</summary>
 						<p>{text}</p>

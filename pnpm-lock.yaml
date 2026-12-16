@@ -5572,9 +5572,6 @@ importers:
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
     devDependencies:
-      '@hobo/data-node-sqlite':
-        specifier: workspace:*
-        version: link:../../providers/data/node-sqlite
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../testing/conformance
