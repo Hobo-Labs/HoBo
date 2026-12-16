@@ -51,6 +51,8 @@ export {
 export { ROLLOUT_REASONS, type RolloutReasonCode } from "./reasons.js";
 export * from "./release-controller.js";
 export * from "./release-recovery.js";
+export { createReleaseReview } from "./release-review.js";
+export { createSupervisedRemediation } from "./remediation.js";
 export {
 	STAGE_BACKENDS,
 	stagePlanId,

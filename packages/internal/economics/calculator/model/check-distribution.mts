@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { normalizationConstant } from "./check-decimal.mts";
 import {
 	adjustmentTerm,
 	ledgerKernel,
@@ -680,6 +681,9 @@ operators.set(">=", ">=");
 const bound = 10n ** BigInt(digits.getText().slice(0, -1));
 const precisionCheck = read("SignedPrecision.smt2")
 	.replace("@guard", emit(overflow))
+	.replace("@modulus", normalizationConstant("modulus"))
+	.replace("@divisor", normalizationConstant("divisor"))
+	.replace("@step", normalizationConstant("step"))
 	.replace("@limit", String(bound))
 	.replaceAll("@expected", `1${"0".repeat(1024)}`);
 strictEqual(holes.size, 1);
@@ -967,7 +971,18 @@ const winner = [
 		.replace("@continue", traversal("continue"))
 		.replace("@done", traversal("done")),
 ].join("\n");
-strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+strictEqual(
+	check(winner),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(< probe planEnd)", "(<= probe planEnd)"],
+	["(<= planStart probe)", "(< planStart probe)"],
+	["plansSeen owner)", "plansSeen (- 1))"],
+	["(< nextOwner plansSeen)", "(<= nextOwner plansSeen)"],
+	["(+ planStart planWidth)", "(+ planStart planWidth 1)"],
+] as const)
+	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
 	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
 	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
@@ -1168,7 +1183,25 @@ for (const [mask, from, to] of [
 		from,
 	);
 
-strictEqual(check(precisionCheck), "sat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(precisionCheck),
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(mod c 10)", "(mod c 5)"],
+	["(div c 10)", "(div c 11)"],
+	["(- scale 1)", "scale"],
+	["(ite (= c 0) 0", "(ite (= c 0) scale"],
+	["(<= scale 513)", "(< scale 513)"],
+	["(< magnitude (* 10 limit))", "(<= magnitude (* 10 limit))"],
+] as const) {
+	ok(precisionCheck.includes(from));
+	strictEqual(
+		check(precisionCheck.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
 for (const [from, to] of [
 	["(<= x (- limit))", "(< x (- limit))"],
 	["(>= x limit)", "(> x limit)"],
