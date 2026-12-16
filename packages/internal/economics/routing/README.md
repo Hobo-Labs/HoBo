@@ -245,3 +245,17 @@ in-range predecessor and digit for every rank in the enlarged space.
 Induction therefore gives a bijection for every finite list of positive
 widths, including dimensions with only one choice. A missing digit and
 a decoder that always chooses zero must each admit a counterexample.
+
+### Parser checks
+
+The verification command applies the calculator's parser proof to the
+routing package's own emitted runtime, validator module and CUE coverage
+inventory. All generated definitions must have a matching check and parse
+binding. The proof checks that an admitted plain JSON network retains
+its data through validation, cloning and recursive freezing.
+
+The same command checks routing.cue against the generated schema objects.
+It compares the network and all nested record shapes and applies Z3 to
+each integer range, including probability, capacity and visit limits.
+Open lists of voters and failed domains allow omission on the wire and
+are interpreted as empty in the routing compiler.
