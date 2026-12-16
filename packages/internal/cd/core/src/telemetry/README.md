@@ -27,8 +27,7 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
   protobuf schemas (`fromJson`, unknown fields ignored); a body that does not
   parse is skipped, never trusted (parse, don't validate: the derived
   `DoraFacts` type only exists after parsing).
-- **Queries are commands-free.** Nothing here appends events; telemetry
-  cannot change delivery.
+- **Queries are commands-free.** Projection reads cannot append events or change delivery.
 - **Deterministic (I8).** Decisions use the injected `now`. Span ids are
   hashes of the promotion id; timestamps are recorded event times. A replay
   yields byte-identical spans.
@@ -37,6 +36,37 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
   `CampPolicy.binding`, `PostureSeriesReader.shadowDivergence`), not other
   owners' stream bodies. Every builder emits a full gauge set (zeros
   included), so an emptied state is visible.
+
+## Incident recovery and follow-up
+
+Bind `createIncidentRecovery` to the original release monitor, alert binding
+and incident digest. Use opaque owner, repository and policy digests. The
+host must authenticate the caller, authorize every operation and resolve
+evidence against that exact scope. Resolve an action from its verified
+policy decision and receipt. Resolve an independent verification only
+after the regression check passes for the same receipt and recovered
+window digest. Supply distinct authenticated actor digests.
+
+Feed one aligned positive-traffic sample per minute before and after
+detection. Use a monotone clock. Accept observations within 30 seconds.
+Record an alert for each distinct breach reference. A sustained recovery
+requires five consecutive intervals within the service threshold and
+the allowed drift from the mean of five healthy pre-incident intervals.
+Missing baseline data blocks recovery. A stale source, new action,
+recurrence or direct human reopen invalidates a closure recommendation.
+Improvement is the signed difference between the worst alert and recovered
+mean in metric units, with positive values indicating improvement. It
+does not establish causality.
+
+Only explicit record, reopen and proposal commands append incident facts.
+`postmortem` reads the journal without repeating release or issue actions.
+Protect the audit envelope containing the caller identity. The report
+uses hashes for run and release labels. Use the authorized release index
+to resolve them. The regression proposal requires a private repository
+in the same tenant and current issue permission. Recheck these controls
+and obtain separate publication approval in the issue adapter. Reconcile
+by the stable incident marker before sending. Related alerts and human
+reopens reuse that marker. This module never publishes or closes an issue.
 
 ## DORA definitions
 
