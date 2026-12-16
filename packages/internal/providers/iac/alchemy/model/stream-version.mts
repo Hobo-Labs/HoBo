@@ -249,7 +249,7 @@ for(const [i,work]of pending.entries()){
 if($stop)break;
 if(seen.has(work.lane))continue;
 seen.add(work.lane);
-ready.push(i);
+ready.push($append);
 }
 const choice=ready.length>1&&options.choose?options.choose(ready.map((i)=>pending[i].label)):0;
 const [work]=pending.splice(ready[choice]??$fallback,$width);
@@ -304,18 +304,29 @@ for (const file of ["lib/InMemory.js", "src/InMemory.ts"]) {
 		ok(value && /^\d+$/.test(value));
 		return value;
 	};
+	const appended = capture.get("$append");
+	ok(appended);
+	const indexTerm = translator(new Map([["i", "scanned"]]));
 	const script = read("ViewQueue.smt2")
+		.replace("@append", indexTerm(appended))
 		.replace("@lane", writer(lane.condition))
 		.replace("@break", stop(gate))
 		.replace("@width", number("$width"))
 		.replace("@fallback", number("$fallback"));
-	strictEqual(run(script), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	strictEqual(
+		run(script),
+		"unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	);
 	for (const [from, to, index] of [
 		["(= 0 1)", "true", 0],
 		["(= hasLane false)", "false", 0],
 		["(ite available chosen 0)", "(ite available chosen later)", 0],
 		["(- i 1)", "i", 0],
 		["(- waiting 1)", "waiting", 4],
+		["stored () Int scanned", "stored () Int (+ scanned 1)", 7],
+		["stored () Int scanned", "stored () Int 0", 7],
+		["(= slot count)", "(<= slot count)", 7],
+		["(ite append (+ count 1) count)", "(+ count 1)", 7],
 		["(+ position 1) position", "position position", 4],
 	] as const)
 		strictEqual(run(script.replace(from, to)).split("\n")[index], "sat", from);
