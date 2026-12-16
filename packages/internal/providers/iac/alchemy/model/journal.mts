@@ -165,3 +165,23 @@ checkBinding(
 	"EpochNumber",
 	'export const EpochNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("EpochNumber"));',
 );
+const prefix = script.lastIndexOf("(assert (not (and");
+ok(prefix > 0);
+const history = script.slice(0, prefix);
+const tokens = history + read("TicketHistory.smt2");
+const totals =
+	history + read("../../../../../engine/model/JournalCardinality.smt2");
+const before = "unsat\nunsat\nsat\nsat\nsat\nsat\nsat\n";
+strictEqual(check(tokens), `${before}unsat\nunsat\nsat\nsat\nsat`);
+strictEqual(check(totals), `${before}unsat\nunsat\nunsat\nsat\nsat`);
+for (const [from, to] of [
+	["(store tokens incoming proposed)", "(store tokens revision proposed)"],
+	["(store dates incoming stamp)", "(store dates incoming observed)"],
+	["(ite add proposed ticket)", "ticket"],
+	["(bound (or pending applied)", "(bound applied"],
+	[
+		"(assert accepted)",
+		"(assert (or accepted (and pending (not observe) (= incoming revision))))",
+	],
+] as const)
+	strictEqual(check(tokens.replace(from, to)).split("\n")[8], "sat", from);

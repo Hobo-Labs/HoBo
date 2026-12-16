@@ -1005,3 +1005,5 @@ replay. This prevents an earlier completion timestamp from restoring an
 expired count. The swapCapacity invariant keeps room for one completed
 swap during TTL lowering and ramping. The clock supplied by the caller
 still determines when an observation occurred.
+
+TicketHistory.smt2 tracks the evidence and observation time issued at each revision. An accepted settlement must refer to that original pair. No subsequent reservation can overwrite an issued entry. The same translated command guards drive the unbounded journal cardinality proof. Ordered durable storage per aggregate remains an external requirement.
