@@ -1,3 +1,4 @@
+import type { RoutingReceipt } from "../dist/matching/routing/actor.js";
 import "./fleet-dispatch.mts";
 import "./invoice-dispatch.mts";
 import "./mailbox.mts";
@@ -155,3 +156,26 @@ console.log(
 	count,
 	"abstract routing signal traces checked against the compiled actor",
 );
+for (const initial of ["applied", "refused"] as const) {
+	const receipt: RoutingReceipt = {
+		revision: input.revision,
+		evidence: "",
+		outcome: initial,
+	};
+	let settled: boolean | undefined;
+	const actor = routingActor("a", "USD", {
+		now: () => 100,
+		journal: () => async (message) => {
+			if (message.kind === "settle") {
+				settled = message.success;
+				receipt.outcome = initial === "applied" ? "refused" : "applied";
+			}
+		},
+		apply: async (action) => {
+			receipt.evidence = action.evidence;
+			return receipt;
+		},
+	});
+	strictEqual((await actor.receive(input)).status, initial);
+	strictEqual(settled, initial === "applied");
+}

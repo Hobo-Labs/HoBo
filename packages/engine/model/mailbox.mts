@@ -99,13 +99,14 @@ if($expired) {
         if (fleet)
             action.fleet = fleet;
         const receipt = await ports.apply(structuredClone(action));
+        const outcome = receipt.outcome;
 if($mismatch)
             throw new Error("unmatched routing receipt");
 if($submitted)
             return { status: "pending", revision, evidence, decision };
 const success=$success;
         await commit({ kind: "settle", revision, evidence, success });
-        return { status: receipt.outcome, decision };
+        return { status: $reported, decision };
     }
     return {
         receive(input) {
@@ -136,7 +137,7 @@ const atoms = new Map(
 		"admitFleetTransition(network, fleet)": "admitted",
 		"receipt.revision !== revision": "(not matchesRevision)",
 		"receipt.evidence !== evidence": "(not matchesEvidence)",
-		"receipt.outcome": "result",
+		outcome: "result",
 		'"applied"': "1",
 		'"refused"': "2",
 		'"submitted"': "3",
@@ -250,6 +251,8 @@ for (const [from, to] of [
 console.log(
 	"Compiled observation expiry and stale scan establish the dispatch premises",
 );
+const reported = observationField("reported").getText();
+ok(reported === "outcome" || reported === "receipt.outcome");
 const definitions = [...holes].map(([id, node]) => {
 	const args = id === "$valid" ? "((safe Bool)(lower Int)(clock Int))" : "()";
 	return `(define-fun ${id === "$writer" ? "writerBlock" : id.slice(1)} ${args} Bool ${emit(node)})`;
@@ -260,17 +263,34 @@ function check(script: string) {
 		encoding: "utf8",
 	}).trim();
 }
-const mailbox = read("Mailbox.smt2").replace(
-	"; guards",
-	definitions.join("\n"),
-);
+const mailbox = read("Mailbox.smt2")
+	.replace("@reported", reported === "outcome" ? "result" : "laterOutcome")
+	.replace("; guards", definitions.join("\n"));
 strictEqual(check(mailbox), "sat\nunsat");
+strictEqual(
+	check(
+		mailbox.replace(
+			"reportedOutcome () Int result",
+			"reportedOutcome () Int laterOutcome",
+		),
+	),
+	"sat\nsat",
+);
 for (const guard of definitions) {
 	strictEqual(
 		check(mailbox.replace(guard, guard.replace(/\) Bool .*$/, ") Bool true)"))),
 		"sat\nsat",
 		guard,
 	);
+}
+for (const [from, to] of [
+	["(distinct result 3)", "(distinct result 1)"],
+	["(distinct result 3)", "false"],
+	["(not matchesEvidence)", "false"],
+	["(not matchesRevision)", "false"],
+] as const) {
+	ok(mailbox.includes(from));
+	strictEqual(check(mailbox.replace(from, to)), "sat\nsat", from);
 }
 const journal = read("Journal.smt2");
 const boundary = journal.lastIndexOf("(assert (not (and");
@@ -305,6 +325,19 @@ console.log(
 const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
+for (const claim of [
+	"(and (not mismatch) submitted (not committed) (distinct result laterOutcome))",
+	"(and (= result 3) (not matchesRevision) matchesEvidence mismatch)",
+	"(and (= result 3) matchesRevision (not matchesEvidence) mismatch)",
+	"(and (= result 4) matchesRevision matchesEvidence mismatch)",
+	"(and confirmed success (not committed))",
+	"(and confirmed (not success) (not committed))",
+])
+	strictEqual(
+		check(`${gates}(assert (and dispatch returned ${claim}))(check-sat)`),
+		"sat",
+		claim,
+	);
 const combined = [
 	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
