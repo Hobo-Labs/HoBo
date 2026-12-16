@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { assessReadiness, reviewChanges } from "@hobo/ci-agent-core";
 import { z } from "zod";
 
-const Target = z.object({
+export const Target = z.object({
 	installation: z.number().int().positive(),
 	botId: z.number().int().positive(),
 	appId: z.number().int().positive(),
@@ -19,12 +19,12 @@ const Pull = Target.extend({
 	baseSha: z.string().regex(/^[a-f0-9]{40}$/),
 });
 export type PullTarget = z.infer<typeof Pull>;
-type Proposal = {
+export type Proposal = {
 	task: { tenant: string; policy: string; target: string; revision: string };
 	proposal: { action: string; intentDigest: string; expiresAt: number };
 	decision: { decision: string; expiresAt: number };
 };
-type Lease = {
+export type Lease = {
 	proposalDigest: string;
 	operationDigest: string;
 	leaseUntil: number;
@@ -65,7 +65,7 @@ export interface PublicationHost {
 	fetch?: typeof fetch;
 }
 
-function digest(parts: readonly (number | string)[]) {
+export function digest(parts: readonly (number | string)[]) {
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
@@ -203,9 +203,9 @@ function existingPaths(p: Publication) {
 		: { collection: `issues/${p.number}/comments`, item: "issues/comments" };
 }
 
-async function request(
-	host: PublicationHost,
-	p: Publication,
+export async function request(
+	host: Pick<PublicationHost, "fetch">,
+	p: Pick<Publication, "repository">,
 	path: string,
 	token: string,
 	method: "GET" | "POST" | "PATCH",
@@ -275,7 +275,17 @@ function confirmed(p: Publication, item: Posted) {
 	);
 }
 
-function checkBinding(p: Publication, input: Proposal) {
+export function checkBinding(
+	p: {
+		installation: number;
+		target: string;
+		revision: string;
+		policy: string;
+		action: string;
+		intentDigest: string;
+	},
+	input: Proposal,
+) {
 	const { task, proposal, decision } = input;
 	if (
 		task.tenant !== String(p.installation) ||
