@@ -60,6 +60,10 @@ const listings: readonly Listing[] = [
 				"Ask “Draft a text saying I’m ten minutes late to the library. Ask my friend to wait inside. Don’t send it.” Then say “Make that fifteen minutes.” Check that the library and the request to wait are still there.",
 			details: [
 				{
+					title: "Sign-in and generated settings",
+					text: "For HoBo’s local edition, choose a host and connect your owner store. The setup creates the sign-in token, database password and encryption key in that store. Enter the access token in Nod itself, then finish model setup there.",
+				},
+				{
 					title: "Sharing and permissions",
 					text: "Review Settings → Privacy & data in Nod before sharing anything personal. Optional app connections can pass requests and results through n8n and Composio. Disconnect unused apps and revoke access with the provider.",
 				},

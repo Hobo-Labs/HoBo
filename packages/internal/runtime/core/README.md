@@ -1448,6 +1448,33 @@ read the journal again before advancing. After a crash or an expired
 reservation, take over with a read-only lookup. Escalate unknown results to
 an operator. An ambiguous attempt cannot authorize another send.
 
+For resource operations, inject `AgentOperationPorts.watermark` on every
+writer and reconciler. Without it, an older complete snapshot can hide an
+earlier send. Keep the marker in a separate, strongly consistent store
+outside the journal's restore domain. Fence older clients before enabling
+the port. Provision `initialOperationWatermark(tenant, target)` exactly once
+for a new, verified empty stream. For an existing stream, freeze submissions
+and verify the full ledger against a trusted archive and destination receipts
+before backfilling the marker. Keep the stream disabled without that evidence.
+
+- `matches(expected)` must compare the stream, sequence and digest together.
+  Missing or unreadable records must fail closed. Never provision on read.
+- `advance(expected, next)` must perform a durable atomic compare-and-swap.
+  Return true only to the writer that made the change. An already matching
+  next value cannot authorize a second sender. The digest chains the previous
+  digest, decimal sequence and canonical v1 operation protobuf bytes.
+- Each journal append precedes its marker update. A reservation must pass
+  both writes before dispatch. If acknowledgement is lost, reread both
+  stores. With matching heads, replay a confirmed receipt or reconcile
+  an expired reservation by lookup. An interrupted reservation can have
+  no receipt. Keep unknown outcomes fenced.
+- On any mismatch, stop all writers for the stream and retain both records.
+  Verify the original log and independent receipt history, restore missing
+  journal entries and compare the heads again. A journal ahead of its marker
+  needs independent review of the unmatched suffix before an authorized
+  operator advances the marker by compare-and-swap. Never reset the marker,
+  retry a send to test it, or omit the port to resume operations.
+
 The operation model explores one approval and two worker epochs. It checks
 send count, authority and stale confirmation at the reachable fixed point.
 The reservation append serializes competing roles. Destination acceptance
@@ -1501,3 +1528,48 @@ last compatible bundle with a fresh generation. Reconcile incomplete
 operations by receipt and check read-only health before authorizing writes.
 To retire, revoke enrollment and destination authority, stop the service,
 remove scheduled restarts and retire keys under retention policy.
+
+### Supervise a single worker slot
+
+Use `startAgentWorkerService` in the installed host process to manage the
+pulse and delivery loop. Supply a fresh worker with capacity one, a durable
+workflow journal and the same clock as the supervisor. Keep the enrollment,
+task lookup and signature verification in trusted adapters. The example
+uses the host's verified transport and shutdown signal.
+
+```ts
+const service = startAgentWorkerService({
+  worker,
+  generation: enrollment.generation,
+  nowMs: Date.now,
+  signal: supervisor.signal,
+  heartbeat: request => transport.verifiedHeartbeat(request),
+  async next(signal) {
+    const offer = await transport.claim(signal)
+    if (!offer) return
+    const task = await catalog.resolve(offer.delivery.taskDigest, signal)
+    return [task, offer.delivery, offer.signature]
+  },
+  async settle({ delivery, result, signal }) {
+    await transport.recordReceipt(delivery, result.status, signal)
+  },
+})
+await service.done
+```
+
+The service polls once after each successful pulse when idle. It waits
+one second between healthy pulses and limits each transport exchange to
+five seconds. Use a 30-second heartbeat grant. Failed exchanges back off to
+30 seconds. The host must honor request cancellation. A failed pulse or
+expired task lease cancels reasoning and fences pending settlement.
+Call `service.status()` for health. Abort the supervisor or await
+`service.stop()` to stop intake and drain.
+
+The example records an idempotent receipt without publishing. For an
+approved writer, enable `service.setWrites(true)` after connection and
+before admission. Inside settlement, await the supplied `guard()` and
+check destination authority immediately before a separately approved
+effect. A reconnect requires a fresh write decision. Keep the destination
+receipt keyed by task digest and epoch. A process suppresses duplicate
+admissions through the original lease, including a lost acknowledgement.
+After failure, reconcile durable receipts and resume with a fresh epoch.

@@ -227,6 +227,8 @@ import type { AgentOperation } from "../../src/_generated/cue/data_models/types.
 import {
 	type AgentOperationPorts,
 	executeAgentOperation,
+	initialOperationWatermark,
+	type OperationWatermark,
 } from "../../src/agent-operation.js";
 import { createInMemoryEventStore } from "../../src/replay/store.js";
 
@@ -820,4 +822,130 @@ it("fences an independent destination lookup which completes outside the lease",
 	};
 	await expect(run()).rejects.toThrow("verification fenced");
 	expect(dispatch).toHaveBeenCalledOnce();
+});
+
+describe("independent operation watermark", () => {
+	const empty = initialOperationWatermark("tenant", "org/repo");
+	function protectedWorker() {
+		let current: OperationWatermark | undefined = empty;
+		const matches = (mark: OperationWatermark) =>
+			current?.stream === mark.stream &&
+			current.sequence === mark.sequence &&
+			current.digest === mark.digest;
+		const watermark = {
+			matches: vi.fn(async (expected: OperationWatermark) => matches(expected)),
+			advance: vi.fn(
+				async (expected: OperationWatermark, next: OperationWatermark) => {
+					if (!matches(expected)) return false;
+					current = next;
+					return true;
+				},
+			),
+		};
+		const ports = { ...worker(), watermark };
+		const dispatch = vi.spyOn(ports, "dispatch");
+		return {
+			ports,
+			dispatch,
+			watermark,
+			restore: (mark?: OperationWatermark) => {
+				current = mark;
+			},
+		};
+	}
+	it("requires a provisioned marker for this tenant and target", async () => {
+		const { ports, watermark, dispatch, restore } = protectedWorker();
+		for (const other of [
+			undefined,
+			initialOperationWatermark("other", "org/repo"),
+			initialOperationWatermark("tenant", "org/other"),
+		]) {
+			restore(other);
+			await expect(
+				executeAgentOperation(ports, fixture(), "dispatch"),
+			).rejects.toThrow(/watermark/);
+		}
+		expect(await ports.store.readStream(empty.stream)).toEqual([]);
+		expect(watermark.advance).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it("rejects rollback and replacement of an earlier receipt with an unchanged suffix", async () => {
+		const { ports, watermark, dispatch } = protectedWorker();
+		const input = fixture();
+		const first = await executeAgentOperation(ports, input, "dispatch");
+		await executeAgentOperation(
+			ports,
+			fixture("ci.review", "a".repeat(40)),
+			"dispatch",
+		);
+		const rows = await ports.store.readStream(empty.stream);
+		const read = vi.spyOn(ports.store, "readStream");
+		for (const snapshot of [
+			[],
+			rows.slice(0, 2),
+			rows.map((row, i) =>
+				i === 1
+					? { ...row, data: { ...first, receiptDigest: "0".repeat(64) } }
+					: row,
+			),
+		]) {
+			read.mockResolvedValueOnce(snapshot);
+			await expect(
+				executeAgentOperation(ports, input, "dispatch"),
+			).rejects.toThrow(/watermark/);
+		}
+		expect(await executeAgentOperation(ports, input, "dispatch")).toEqual(
+			first,
+		);
+		expect(watermark.advance).toHaveBeenCalledTimes(4);
+		expect(dispatch).toHaveBeenCalledTimes(2);
+	});
+	it("allows only one independently restored writer to acquire the same reservation", async () => {
+		const { ports, dispatch } = protectedWorker();
+		const runs = await Promise.allSettled(
+			[worker(), worker()].map(({ store }) =>
+				executeAgentOperation({ ...ports, store }, fixture(), "dispatch"),
+			),
+		);
+		expect(runs.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+		expect(dispatch).toHaveBeenCalledOnce();
+	});
+	it("blocks dispatch and quarantines the journal if the reservation could not advance", async () => {
+		const { ports, watermark, dispatch } = protectedWorker();
+		watermark.advance.mockResolvedValueOnce(false);
+		await expect(
+			executeAgentOperation(ports, fixture(), "dispatch"),
+		).rejects.toThrow(/conflict/);
+		const lookup = vi.spyOn(ports, "lookup");
+		ports.nowMs = () => 31;
+		await expect(
+			executeAgentOperation(ports, fixture(), "reconcile"),
+		).rejects.toThrow(/mismatch/);
+		expect(lookup).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it("reconciles a lost response once and replays after a lost confirmation acknowledgement", async () => {
+		const { ports, watermark, dispatch } = protectedWorker();
+		dispatch.mockRejectedValueOnce(new Error("lost response"));
+		await expect(
+			executeAgentOperation(ports, fixture(), "dispatch"),
+		).rejects.toThrow(/lost response/);
+		ports.nowMs = () => 31;
+		const advance = watermark.advance.getMockImplementation();
+		if (!advance) throw new Error("missing test store");
+		watermark.advance
+			.mockImplementationOnce(advance)
+			.mockImplementationOnce(async (expected, next) => {
+				await advance(expected, next);
+				throw new Error("lost acknowledgement");
+			});
+		await expect(
+			executeAgentOperation(ports, fixture(), "reconcile"),
+		).rejects.toThrow(/lost acknowledgement/);
+		expect(
+			(await executeAgentOperation(ports, fixture(), "dispatch")).state,
+		).toBe("confirmed");
+		expect(watermark.advance).toHaveBeenCalledTimes(3);
+		expect(dispatch).toHaveBeenCalledOnce();
+	});
 });

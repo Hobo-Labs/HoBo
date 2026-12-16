@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file observation_page.proto.
  */
 export const file_observation_page: GenFile = /*@__PURE__*/
-  fileDesc("ChZvYnNlcnZhdGlvbl9wYWdlLnByb3RvEghob2JvLm1jcCJzCgtPYnNlcnZhdGlvbhILCgNzZXEYASABKAESFgoOb2JzZXJ2ZWRfYXRfbXMYAiABKAESEAoIZXZpZGVuY2UYAyABKAkSDQoFc3RhdGUYBCABKAkSEwoGYW1vdW50GAUgASgBSACIAQFCCQoHX2Ftb3VudCIgChBPYnNlcnZhdGlvblF1ZXJ5EgwKBGFyZ3MYASADKAkiRQoQT2JzZXJ2YXRpb25CYXRjaBIjCgRyb3dzGAEgAygLMhUuaG9iby5tY3AuT2JzZXJ2YXRpb24SDAoEbW9yZRgCIAEoCCKQAQoPT2JzZXJ2YXRpb25QYWdlEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEg4KBnNvdXJjZRgCIAEoCRIjCgRyb3dzGAMgAygLMhUuaG9iby5tY3AuT2JzZXJ2YXRpb24SEAoIY29tcGxldGUYBCABKAgSEwoGY3Vyc29yGAUgASgJSACIAQFCCQoHX2N1cnNvcmIGcHJvdG8z");
+  fileDesc("ChZvYnNlcnZhdGlvbl9wYWdlLnByb3RvEghob2JvLm1jcCLrAwoLT2JzZXJ2YXRpb24SCwoDc2VxGAEgASgBEhYKDm9ic2VydmVkX2F0X21zGAIgASgBEhAKCGV2aWRlbmNlGAMgASgJEg0KBXN0YXRlGAQgASgJEhMKBmFtb3VudBgFIAEoAUgAiAEBEhUKCGJhc2VsaW5lGAYgASgBSAGIAQESEQoEdW5pdBgHIAEoCUgCiAEBEhUKCHNldmVyaXR5GAggASgJSAOIAQESFgoJdHJhY2VfcmVmGAkgASgJSASIAQESFQoIc3Bhbl9yZWYYCiABKAlIBYgBARIXCgpwYXJlbnRfcmVmGAsgASgJSAaIAQESGAoLc2VydmljZV9yZWYYDCABKAlIB4gBARIZCgxyZXZpc2lvbl9yZWYYDSABKAlICIgBARIZCgxiYXNlbGluZV9yZWYYDiABKAlICYgBARITCgZtZXRyaWMYDyABKAlICogBAUIJCgdfYW1vdW50QgsKCV9iYXNlbGluZUIHCgVfdW5pdEILCglfc2V2ZXJpdHlCDAoKX3RyYWNlX3JlZkILCglfc3Bhbl9yZWZCDQoLX3BhcmVudF9yZWZCDgoMX3NlcnZpY2VfcmVmQg8KDV9yZXZpc2lvbl9yZWZCDwoNX2Jhc2VsaW5lX3JlZkIJCgdfbWV0cmljIiAKEE9ic2VydmF0aW9uUXVlcnkSDAoEYXJncxgBIAMoCSJFChBPYnNlcnZhdGlvbkJhdGNoEiMKBHJvd3MYASADKAsyFS5ob2JvLm1jcC5PYnNlcnZhdGlvbhIMCgRtb3JlGAIgASgIIpABCg9PYnNlcnZhdGlvblBhZ2USFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDgoGc291cmNlGAIgASgJEiMKBHJvd3MYAyADKAsyFS5ob2JvLm1jcC5PYnNlcnZhdGlvbhIQCghjb21wbGV0ZRgEIAEoCBITCgZjdXJzb3IYBSABKAlIAIgBAUIJCgdfY3Vyc29yYgZwcm90bzM");
 
 /**
  * @generated from message hobo.mcp.Observation
@@ -40,6 +40,56 @@ export type Observation = Message<"hobo.mcp.Observation"> & {
    * @generated from field: optional double amount = 5;
    */
   amount?: number | undefined;
+
+  /**
+   * @generated from field: optional double baseline = 6;
+   */
+  baseline?: number | undefined;
+
+  /**
+   * @generated from field: optional string unit = 7;
+   */
+  unit?: string | undefined;
+
+  /**
+   * @generated from field: optional string severity = 8;
+   */
+  severity?: string | undefined;
+
+  /**
+   * @generated from field: optional string trace_ref = 9;
+   */
+  traceRef?: string | undefined;
+
+  /**
+   * @generated from field: optional string span_ref = 10;
+   */
+  spanRef?: string | undefined;
+
+  /**
+   * @generated from field: optional string parent_ref = 11;
+   */
+  parentRef?: string | undefined;
+
+  /**
+   * @generated from field: optional string service_ref = 12;
+   */
+  serviceRef?: string | undefined;
+
+  /**
+   * @generated from field: optional string revision_ref = 13;
+   */
+  revisionRef?: string | undefined;
+
+  /**
+   * @generated from field: optional string baseline_ref = 14;
+   */
+  baselineRef?: string | undefined;
+
+  /**
+   * @generated from field: optional string metric = 15;
+   */
+  metric?: string | undefined;
 };
 
 /**

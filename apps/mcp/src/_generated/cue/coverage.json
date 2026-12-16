@@ -93,31 +93,31 @@
     {
       "name": "ObservationBatch",
       "file": "observation_page.cue",
-      "line": 12,
+      "line": 22,
       "supported": true
     },
     {
       "name": "ObservationCursor",
       "file": "observation_page.cue",
-      "line": 16,
+      "line": 26,
       "supported": true
     },
     {
       "name": "ObservationQuery",
       "file": "observation_page.cue",
-      "line": 17,
+      "line": 27,
       "supported": true
     },
     {
       "name": "ObservationSource",
       "file": "observation_page.cue",
-      "line": 20,
+      "line": 30,
       "supported": true
     },
     {
       "name": "ObservationPage",
       "file": "observation_page.cue",
-      "line": 21,
+      "line": 31,
       "supported": true
     },
     {
