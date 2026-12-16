@@ -156,7 +156,72 @@ CD. A failed store lookup or an unavailable relay prevents the command
 from running. Help, source inspection, diagnostics, recipe discovery,
 planning and agent token recovery remain available. Sessions grant no
 model access by themselves. The embedding host authorizes each inference
-turn separately and supplies the CI service through dependency injection.
+turn separately. For managed `ci serve` with an agent block, inject
+`ciAgentHost` with trusted configuration, engine authorization and a lazy
+runner. If the owner supplies a `queueProfile`, it must permit the `relay`
+host, the full engine chain, and the configured publishing and token limits.
+A host using Codex can compose `codexAgentHost` with `inferenceGrant`.
+Without a host, use `--no-agent` for deterministic CI. Repository configuration
+alone cannot enable managed inference.
+
+### Migrating CI engineering schedules
+
+Existing `agent` blocks, including `mode: "apply"`, keep their queue behavior
+when the host omits `engineering`. They grant no new review, stewardship,
+analytics or issue permissions. To opt one installation in, bind the existing
+`ci serve` host to its repository and `--installation-id`. Return a
+`CiEngineeringSchedules` object on the trusted host ports, or pass it to
+`codexAgentHost`. Keep the project configuration and independent owner
+approval for the engine chain. An embedded host can start with this preview.
+
+```ts
+const engineering: CiEngineeringSchedules = {
+  mode: "dry-run",
+  queueEnabled: () => false,
+  authorize: (role, target) => grants.permits(role, target),
+  schedules: {
+    review: { intervalMs: 60_000, enabled: () => flags.review, run: review },
+    stewardship: { intervalMs: 120_000, enabled: () => flags.stewardship, run: stewardship },
+    analytics: { intervalMs: 900_000, enabled: () => flags.analytics, run: analytics },
+    issues: { intervalMs: 3_600_000, enabled: () => flags.issues, run: issues },
+  },
+};
+const ciAgentHost: CiAgentHost = async (target) => ({
+  ...await approvedQueuePorts(target),
+  engineering,
+});
+```
+
+The host supplies the grant lookup, flags and role callbacks. With no mode
+specified, the service defaults to dry-run. It reads pull evidence and emits
+`agent.preview` progress records with the role, PR number and head SHA.
+No queue pass or role callback runs. The preview uses a separate journal
+so an observed revision remains eligible after promotion.
+
+For live operation, set `mode: "execute"` and enable only approved roles.
+Use `queueEnabled: () => flags.queue` with an independent queue grant.
+The relay's existing tick sets the polling resolution. Each role's interval
+is between 10 seconds and 24 hours. An optional `events` port supplies the
+GitHub App bot's numeric `ownActorId` and `subscribe(receive, signal)`.
+Forward the original GitHub event name, raw body and `X-Hub-Signature-256`
+to `receive`. Detach the listener when the signal aborts. Signed events for
+this installation and repository trigger reconciliation on the next tick.
+Self-events and duplicate deliveries are ignored. Periodic polling continues
+without an event source.
+
+Each callback receives evidence and an abort signal. Bind a separate,
+least-privileged publisher to each role. Recheck the current head and grant
+before publication and respect cancellation. Keep protected workflow changes
+as proposals for human review. The scheduler hands out no credentials, shell
+or repository mutation port. A failed callback emits `agent.schedule_failed`
+with the role and waits one interval before retrying.
+
+For an emergency pause, revoke the relevant grant or set its flag to false.
+Stop the service to abort active callbacks. Restart with `--no-agent` to
+keep deterministic CI running alone. To downgrade, stop the service, remove
+`engineering` from the host, and restore the previous approved queue settings.
+Keep the evidence journals under `HOBO_HOME/ci/serve/agent` for a later
+upgrade. Legacy queue startup ignores them.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
@@ -385,6 +450,30 @@ Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
 in separate owner-only files; receipts and lifecycle facts contain references.
 Live provider acceptance requires a reachable target and that provider's
 credentials when applicable.
+
+## Review an existing app before importing
+
+Run `hobo import inspect --cwd ./checkout` to review an ordinary application
+checkout. For a local Compose service export, use
+`hobo import inspect --cwd ./checkout file=compose-export.json --json`.
+Use the JSON format emitted by Compose. The preview reads the export as data
+and shows each service, named volume, hostname and secret reference once.
+Prepare a verified backup and restore before moving state. Keep ownership and
+traffic at the source until the destination passes health checks. Unknown
+data size and downtime remain explicit, and the preview does not apply changes.
+
+For a sanitized Railway project inventory or Vercel deployment inventory,
+supply `file=<path> source=railway` or `file=<path> source=vercel`. Normalize
+the inventory to a JSON object with a matching `source`, a nonempty
+`services` name list, and optional name lists for `volumes`, `databases`,
+`environmentNames`, `domains` and `functions`. Include only reviewed
+resource names. Keep secrets and sealed configuration out of the file.
+For Railway, include attached volumes and check ownership in the project.
+For Vercel, list external data stores and functions separately from the app.
+
+Review the named plan and resolve its blockers before any cutover. The
+assessment reads a local inventory. The source account, data transfer and
+route changes remain owner-managed.
 
 ## Deployment and build execution
 
@@ -1336,6 +1425,28 @@ mode’s rescue and sweep after each poll without waiting for them. See
 [CI.md](CI.md#host-a-local-relay) and the
 [relay wiring](../../packages/internal/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
 `test/ci-serve.test.ts` checks relay mode with the project setting on and off. Built, not proven: no serve has claimed a check job from GitHub yet.
+
+## Signing out of HoBo
+
+Run `hobo login --logout` from the project where you signed in. Add
+`--home <path>` to select another HoBo home or `--json` for one machine-readable
+result. Sign-out works offline, including in CI. It closes this process's relay
+session, clears the selected profile session and removes the current project's
+`.hobo/session.json` only when the token, principal and tenant match. A repeat
+is safe. It preserves station, broker, rail and Alchemy settings.
+
+Run `hobo fleet logout` separately to delete the local fleet person token.
+Fleet help and logout work offline even after a HoBo session expires.
+
+Sign-out does not revoke issuer tokens, log out another process, scan other
+projects, or disconnect the owner's secret store. Revoke credentials at the
+issuer to invalidate copies elsewhere. Use `hobo login --revoke` separately
+for Alchemy sessions. Sign in again after changing issuers.
+
+HoBo replaces profile and project session files atomically with private files
+(mode `0600` on POSIX). Keep their directories under your account and remove
+group or public write access. A linked or malformed session file can prevent
+cleanup. Check ownership and file integrity before retrying.
 
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
 
