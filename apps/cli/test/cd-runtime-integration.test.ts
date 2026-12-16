@@ -9,11 +9,16 @@ import {
 	type CampId,
 	type FreightId,
 	FreightManifestRecordSchema,
+	FreightSourceRecordSchema,
 	ReconcileStatus,
+	SelectionStrategy,
+	SubscriptionKind,
 	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "@hobo/cd-core";
+import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { createSimulatedRealizer } from "@hobo/cd-core/compose";
+import { APPLICATION_DECLARATION_HASH } from "@hobo/cd-core/ingest";
 import { STATIC_SITE_TREE_CONTRACT } from "@hobo/cloud-github";
 import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-netlify";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
@@ -22,8 +27,9 @@ import {
 	parseManifest,
 	serializeManifest,
 } from "@hobo-labs/sdk";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
+import { stageReleaseApplication } from "../src/cd-release-sources.js";
 import {
 	type CdRuntime,
 	type CdRuntimeOptions,
@@ -36,6 +42,7 @@ import { createDefaultYardRuntime } from "../src/compose.js";
 import { createDeployCommand } from "../src/deploy-command.js";
 import { CATALOG_REALIZER_LABELS as L } from "../src/provider-hosting-catalog.js";
 import { runInput } from "./support/cd-fakes.js";
+import { releaseFixture } from "./support/cd-release-inputs.js";
 import { netlifyPreview } from "./support/netlify-preview.js";
 
 function siblingModulesBuilt(): boolean {
@@ -545,3 +552,219 @@ it.each([false, true])(
 		}
 	},
 );
+
+describe("release selection through the CLI runtime", () => {
+	it.each(["oci", "https", "npm", "git", "s3", "ci", "github"] as const)(
+		"stages %s cold and offline, then fails closed on corruption",
+		async (family) => {
+			const home = await mkdtemp(join(tmpdir(), "cd-source-"));
+			try {
+				const { runtime, state, id, digest, submit } = await releaseFixture(
+					home,
+					family,
+				);
+				const { cd, ctx } = runtime;
+				try {
+					expect(await cd.sources.list()).toHaveLength(0);
+					expect(await cd.artifacts.has(digest)).toBe(false);
+					const recorded = await submit();
+					if (!recorded.ok) throw new Error(JSON.stringify(recorded.reasons));
+					expect(recorded.value.releaseId).toBe(id);
+					const cold = await stageReleaseApplication(runtime, id, "web");
+					if (!cold.ok) throw new Error(JSON.stringify(cold.reasons));
+					expect(Buffer.from(cold.value.application.entry).toString()).toBe(
+						"<!doctype html><title>verified</title>",
+					);
+					const count = state.operations;
+					expect(count).toBe(
+						{ oci: 6, https: 1, git: 9, npm: 2, s3: 1, ci: 3, github: 4 }[
+							family
+						],
+					);
+					state.offline = true;
+					const warm = await stageReleaseApplication(runtime, id, "web");
+					expect(warm).toEqual(cold);
+					expect(await cd.releases.list("shop", ctx)).toHaveLength(1);
+					expect(state.operations).toBe(count);
+					const get = cd.artifacts.get.bind(cd.artifacts);
+					const entry = sha256Digest(cold.value.application.entry);
+					const damaged = vi
+						.spyOn(cd.artifacts, "get")
+						.mockImplementation(async (key) =>
+							key === entry ? Uint8Array.of(0) : get(key),
+						);
+					try {
+						const corrupt = await stageReleaseApplication(runtime, id, "web");
+						expect(corrupt.ok).toBe(false);
+						expect(state.operations).toBe(count);
+					} finally {
+						damaged.mockRestore();
+					}
+					state.authorized = false;
+					expect((await stageReleaseApplication(runtime, id, "web")).ok).toBe(
+						false,
+					);
+				} finally {
+					await runtime.close();
+				}
+			} finally {
+				await rm(home, { recursive: true, force: true });
+			}
+		},
+	);
+});
+
+it("resumes the original pinned HTTP candidate after a Retry-After and a 304", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-retry-"));
+	try {
+		const { runtime, state, digest, submit, id, delivery } =
+			await releaseFixture(home, "https");
+		try {
+			const { cd, ctx } = runtime;
+			const source = create(FreightSourceRecordSchema, {
+				name: "shop",
+				bindle: "shop",
+				subscriptions: [
+					{
+						name: "web",
+						kind: SubscriptionKind.HTTP_INDEX,
+						locator: "https://cdn.example.org/output/index.json",
+						selection: SelectionStrategy.SEMVER,
+						artifactKind: ArtifactKind.STATIC_ASSETS,
+					},
+				],
+			});
+			const result = await cd.sources.define(source, ctx);
+			if (!result.ok) throw new Error(JSON.stringify(result.reasons));
+			state.failures = 1;
+			const first = await cd.sources.poll(source.name, ctx);
+			if (!first.ok) throw new Error(JSON.stringify(first.reasons));
+			expect(first.value).toHaveLength(0);
+			expect(await cd.artifacts.has(digest)).toBe(false);
+			state.clock += 60000;
+			const second = await cd.sources.poll(source.name, ctx);
+			if (!second.ok) throw new Error(JSON.stringify(second.reasons));
+			expect(second.value).toHaveLength(1);
+			expect(state.indexReads).toBe(2);
+			expect(state.candidates).toEqual(
+				Array(2).fill("https://cdn.example.org/output/site.tgz"),
+			);
+			expect(await cd.artifacts.has(digest)).toBe(true);
+			expect(
+				(await cd.adoptDelivery?.(delivery, { ...ctx, tenant: "other" }))?.ok,
+			).toBe(false);
+			expect(await cd.releases.get(id, ctx)).toBeUndefined();
+			const adopted = await submit();
+			if (!adopted.ok) throw new Error(JSON.stringify(adopted.reasons));
+			await cd.artifacts.delete(
+				APPLICATION_DECLARATION_HASH,
+				"simulate missing declaration",
+				ctx,
+			);
+			expect(await stageReleaseApplication(runtime, id, "web")).toMatchObject({
+				ok: false,
+				reasons: [{ code: "DECLARATION_REQUIRED" }],
+			});
+		} finally {
+			await runtime.close();
+		}
+	} finally {
+		await rm(home, { recursive: true, force: true });
+	}
+});
+
+it("rejects unavailable bytes and untrusted proofs without recording a release", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-denied-"));
+	try {
+		const { runtime, state, submit, delivery, id } = await releaseFixture(
+			home,
+			"s3",
+		);
+		try {
+			const { cd, ctx } = runtime;
+			state.offline = true;
+			const result = await submit();
+			expect(result.ok).toBe(false);
+			state.offline = false;
+			const first = delivery.outputs[0];
+			if (!first) throw new Error("fixture output missing");
+			const tampered = await cd.adoptDelivery?.(
+				{ ...delivery, outputs: [{ ...first, bundle: Uint8Array.of(0) }] },
+				ctx,
+			);
+			expect(tampered?.ok).toBe(false);
+			expect(await cd.releases.get(id, ctx)).toBeUndefined();
+			expect((await submit()).ok).toBe(true);
+			expect((await submit()).ok).toBe(true);
+			expect(await cd.releases.list("shop", ctx)).toHaveLength(1);
+		} finally {
+			await runtime.close();
+		}
+	} finally {
+		await rm(home, { recursive: true, force: true });
+	}
+});
+
+it("stages a signed, pinned Git directory through the same release ledger", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-git-"));
+	try {
+		const { runtime, state, id, reference } = await releaseFixture(
+			home,
+			"git",
+			true,
+		);
+		try {
+			const result = await runtime.adoptGitDirectory?.(reference, "web");
+			if (!result?.ok) throw new Error(JSON.stringify(result?.reasons));
+			expect(result.value.releaseId).toBe(id);
+			state.offline = true;
+			const stage = await stageReleaseApplication(runtime, id, "web");
+			if (!stage.ok) throw new Error(JSON.stringify(stage.reasons));
+			expect(stage.value.application.spec.files).toEqual(["index.html"]);
+		} finally {
+			await runtime.close();
+		}
+	} finally {
+		await rm(home, { recursive: true, force: true });
+	}
+});
+
+it("checks availability of original references and the entire retained signer closure", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-retained-"));
+	try {
+		const { runtime, state, id, delivery, submit } = await releaseFixture(
+			home,
+			"npm",
+		);
+		try {
+			const stage = () => stageReleaseApplication(runtime, id, "web");
+			expect((await submit()).ok).toBe(true);
+			const mirrored = await stage();
+			if (!mirrored.ok) throw new Error(JSON.stringify(mirrored.reasons));
+			expect(mirrored.value.retention).toMatchObject({
+				mode: "mirror",
+				offline: true,
+			});
+			state.referenceOnly = true;
+			expect((await stage()).ok).toBe(true);
+			state.mismatchedReference = true;
+			expect((await stage()).ok).toBe(false);
+			state.mismatchedReference = false;
+			state.offline = true;
+			expect((await stage()).ok).toBe(false);
+			state.referenceOnly = false;
+			const bundle = delivery.outputs[0]?.bundle;
+			if (!bundle) throw new Error("Missing proof fixture");
+			await runtime.cd.artifacts.delete(
+				sha256Digest(bundle),
+				"signature removed",
+				runtime.ctx,
+			);
+			expect((await stage()).ok).toBe(false);
+		} finally {
+			await runtime.close();
+		}
+	} finally {
+		await rm(home, { recursive: true, force: true });
+	}
+});

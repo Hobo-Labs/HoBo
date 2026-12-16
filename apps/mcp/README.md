@@ -45,6 +45,13 @@ the independent approver role and the read command for the plan. A proposal
 does not execute the remedy. Reuse the key and arguments after a disconnect.
 A stale plan requires a new inspection and decision.
 
+On a host with preview support, send `propose --preview` with the app,
+subject, target ID, expected version and reason under the same scoped grant.
+Omit `--reviewed` and `--idempotency-key`. The dedicated preview handler
+returns the inspected plan, target and `preview.idempotencyKey`. Verify the
+evidence before requesting review with that key under the same identity.
+A host without preview support refuses the request without dispatching it.
+
 Use the full `yard/environment` Camp identifier for a registered Yard.
 The CD service validates requests with its generated release action
 contract. `test/cd-release-capabilities.test.ts` replays
@@ -82,6 +89,38 @@ query after expiry or a server restart. The query budget is three seconds,
 a burst of ten reads per principal and one additional read per second.
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
+
+### Delegation and private approval
+
+Monitoring snapshots the acting identity and up to eight delegating principals.
+The projection receives this chain and the grant version. Bind a stable version
+to the verified session for reconnects. Changing the delegation invalidates
+the cursor. Use the host's private owner channel for any additional approval.
+Inject `observationApproval` when reads require a second decision. The host
+must bind the request to the verified tenant, subject, delegation, grant version,
+Camp, workspace and source, and cancel waiting work on the supplied signal.
+Use pending while the owner is responding. A client without progress support
+receives `MCP_OWNER_APPROVAL_PENDING` and can repeat the same read after
+approval. The host retains the challenge in the owner session. Never use
+client request IDs for routing or include a code, login URL or token in a result.
+Read approval cannot widen a monitoring grant or confer write access.
+
+### Interrupt a supervised agent
+
+A separate authenticated reviewer session can use `agent-cancel`, `agent-deny`,
+`agent-quarantine` or `agent-resume` only when a host supplies `controls`.
+For cancellation, grant both `hobo:mcp / tool:agent-cancel / call` and
+`hobo:agent-control / <digest> / cancel`. Supply just the 64-character
+lowercase hex digest in `args`. Other actions require their own grants.
+Use the operator's current digest over the immutable run, revision, evidence,
+target, policy, expiry and action. In `withExclusiveLease`, resolve that digest
+against the authoritative run under a lock, validate its current transition
+and reviewer session, then invoke the callback while the lock is held.
+Use durable atomic consumption and a journaled interrupt independent of the
+model. A lost acknowledgement yields `MCP_CONTROL_UNCERTAIN`. Reconcile
+the journal before authorizing another action. The audit sink receives
+correlated decisions. These tools never dispatch CLI arguments or grant
+the monitoring profiles write access.
 
 ## Scripts
 

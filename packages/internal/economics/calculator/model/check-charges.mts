@@ -1,3 +1,4 @@
+import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
@@ -43,9 +44,12 @@ const registered = new Set([
 	"Successor",
 	"Normalization",
 	"Wallet",
+	"Purchase",
 	"Atomic",
 	"PolicyPrefix",
 	"Units",
+	"Parser",
+	"Validation",
 ]);
 for (const [name, term, mutation] of [
 	[
