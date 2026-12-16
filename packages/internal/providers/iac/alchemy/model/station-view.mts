@@ -1,7 +1,7 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
-import { parse, read, translator } from "./routing-syntax.mts";
+import { parse, read, replayConstant, translator } from "./routing-syntax.mts";
 
 const phases = [
 	"Unregistered",
@@ -125,7 +125,10 @@ function checkStationFields(values: Map<string, ts.Expression>, view: boolean) {
 		tag.text,
 	);
 }
-function reducers(file: string) {
+function reducers(
+	file: string,
+	source = read(`../dist/domain/stations/${file}.js`),
+) {
 	let table: ReturnType<typeof fields> | undefined;
 	const isView = file === "model";
 	const union = isView ? "TrafficRoutingViewState" : "TrafficRouteState";
@@ -193,10 +196,7 @@ function reducers(file: string) {
 			}
 		}
 		if (ts.isVariableDeclaration(node) && required.has(node.name.getText())) {
-			strictEqual(
-				node.initializer?.getText().replaceAll(/\s/g, ""),
-				required.get(node.name.getText()),
-			);
+			replayConstant(node, required.get(node.name.getText()));
 			required.delete(node.name.getText());
 		}
 		if (ts.isPropertyAssignment(node) && node.name.getText() === "evolve") {
@@ -217,7 +217,7 @@ function reducers(file: string) {
 		}
 		ts.forEachChild(node, walk);
 	}
-	walk(parse(read(`../dist/domain/stations/${file}.js`)));
+	walk(parse(source));
 	strictEqual(required.size + variants.size, 0);
 	ok(checkedUnion);
 	ok(table);
@@ -300,6 +300,17 @@ function transition(fn: ts.Expression, projected = false) {
 	const reads = [...values.values()].map((item) => readable(item, projected));
 	const access = `(and ${guardReads} (=> (not ${guard}) (and ${reads.join(" ")})))`;
 	return { guard, values, access };
+}
+for (const file of ["TrafficRoute.aggregate", "model"]) {
+	const source = read(`../dist/domain/stations/${file}.js`);
+	for (const changed of [
+		source.replace('_tag: "Unregistered"', '_tag: "Un registered"'),
+		source.replace("const INITIAL_", "let INITIAL_"),
+		source.replace(/const INITIAL_[A-Z_]+ = [^;]+;/, "{$&}"),
+	]) {
+		ok(changed !== source);
+		throws(() => reducers(file, changed), { code: "ERR_ASSERTION" });
+	}
 }
 const aggregate = reducers("TrafficRoute.aggregate");
 const view = reducers("model");

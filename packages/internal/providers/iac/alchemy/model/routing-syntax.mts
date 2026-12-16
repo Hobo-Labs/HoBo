@@ -32,6 +32,28 @@ export function matcher() {
 	}
 	return { capture, match };
 }
+export function replayExpression(actual: ts.Expression, source: string) {
+	const statement = parse(`const expected = ${source};`).statements[0];
+	ok(statement && ts.isVariableStatement(statement));
+	const expected = statement.declarationList.declarations[0]?.initializer;
+	ok(expected);
+	const { match, capture } = matcher();
+	match(expected, actual);
+	strictEqual(capture.size, 0);
+}
+export function replayConstant(
+	node: ts.VariableDeclaration,
+	expected: string | undefined,
+) {
+	const list = node.parent;
+	ok(ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const);
+	ok(
+		ts.isVariableStatement(list.parent) && ts.isSourceFile(list.parent.parent),
+	);
+	strictEqual(list.declarations.length, 1);
+	ok(expected && node.initializer);
+	replayExpression(node.initializer, expected);
+}
 export function translator(atoms: Map<string, string>) {
 	const ops = new Map(
 		Object.entries({
