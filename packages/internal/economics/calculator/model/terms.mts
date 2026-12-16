@@ -165,3 +165,13 @@ export function recordMatches(
 		}),
 	);
 }
+
+export function precedes(
+	x: string,
+	y: string,
+	earlier: boolean,
+	descending: boolean,
+) {
+	const op = descending ? ">" : "<";
+	return `(${op}${earlier ? "=" : ""} ${x} ${y})`;
+}

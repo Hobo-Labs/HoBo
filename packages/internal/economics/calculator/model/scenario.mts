@@ -16,6 +16,7 @@ import {
 	decimal,
 	equal,
 	implies,
+	precedes,
 	quantize,
 	recordMatches,
 	type Solver,
@@ -82,14 +83,14 @@ function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
 		case "sum":
 			return p.term(sum(values));
 		case "percentile": {
-			const rank = Math.ceil((values.length * (m.percentileBps ?? 0)) / 10000);
+			const rank = Number(
+				(BigInt(values.length) * BigInt(m.percentileBps ?? 0) + 9999n) / 10000n,
+			);
 			return p.term(
 				sum(
 					values.map((v, i) => {
 						const prior = sum(
-							values.map((w, j) =>
-								choose(`(${j < i ? "<=" : "<"} ${w} ${v})`, "1"),
-							),
+							values.map((w, j) => choose(precedes(w, v, j < i, false), "1")),
 						);
 						return choose(equal(prior, decimal(rank - 1)), v);
 					}),
