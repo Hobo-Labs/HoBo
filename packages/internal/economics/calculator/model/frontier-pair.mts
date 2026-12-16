@@ -3,7 +3,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
-import { earlierPair, frontierRow } from "./verify-commercial.mts";
+import {
+	earlierPair,
+	frontierRow,
+	tailPortion,
+	tailThreshold,
+} from "./verify-commercial.mts";
 
 const implementation = readFileSync(
 	new URL("verify-commercial.mts", import.meta.url),
@@ -28,6 +33,16 @@ function verifyProjection(code: string) {
 			},
 		}).outputText,
 	);
+	const replay = source.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "exact",
+	);
+	const replayPattern = parse(`function exact(p,r,item){
+return scores(p,r,item.outcomes.map((o)=>({
+cash:decimal(o.cash),units:decimal(o.units),exposure:decimal(o.exposure),weight:decimal(o.probabilityBps),
+})));
+}`).statements[0];
+	ok(replay && replayPattern);
+	bind(replayPattern, replay, new Map());
 	const projection = source.statements.find(
 		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "frontierVector",
 	);
@@ -160,6 +175,10 @@ for (const [from, to] of [
 	["return { checks, report };", "return { checks, report: actual };"],
 	["const p = problem();", "return { checks, report };"],
 	["checks += p.prove();", ""],
+	["cash: decimal(o.cash)", "cash: decimal(o.exposure)"],
+	["units: decimal(o.units)", "units: decimal(o.cash)"],
+	["exposure: decimal(o.exposure)", "exposure: decimal(o.cash)"],
+	["weight: decimal(o.probabilityBps)", "weight: decimal(o.units)"],
 	["i < r.plans.findIndex", "i <= r.plans.findIndex"],
 	["covers(b, a)", "covers(a, b)"],
 	["if (item.plan !== plan.id)", "if (item.plan === plan.id)"],
@@ -238,4 +257,33 @@ for (const [from, to] of [
 }
 console.log(
 	"Plan solver queries exclude earlier ties, missed or dominated alternatives and false infeasibility",
+);
+
+const low = tailPortion("cost", "weight", "low");
+const high = tailPortion("cost", "weight", "high");
+const identity = readFileSync(
+	new URL("PivotIdentity.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@threshold", tailThreshold("s", "i", "mass"))
+	.replace("@strictLow", low.high)
+	.replace("@inclusiveLow", low.covered)
+	.replace("@strictHigh", high.high)
+	.replace("@inclusiveHigh", high.covered);
+strictEqual(check(identity), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(> i mass)", "(>= i mass)"],
+	["(<= s mass)", "true"],
+	["(> cost low)", "(>= cost low)"],
+	["(>= cost low)", "(> cost low)"],
+	["(> cost high)", "(>= cost high)"],
+	["(>= cost high)", "(> cost high)"],
+	["(or seenLow (= cost low))", "seenLow"],
+	["(or seenHigh (= cost high))", "(= cost high)"],
+] as const) {
+	ok(identity.includes(from), from);
+	strictEqual(check(identity.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Independent score replays select the same supported percentile for every distribution",
 );
