@@ -5,6 +5,9 @@ FleetAgentConfig?: FleetAgentConfig
 FleetAgent?: FleetAgent
 WorkerRelease?: WorkerRelease
 WorkerRecoveryPoint?: WorkerRecoveryPoint
+WorkerComponent?: WorkerComponent
+WorkerInventory?: WorkerInventory
+WorkerProvenance?: WorkerProvenance
 }
 export interface FleetAgentConfig {
 fleets?: string[]
@@ -37,4 +40,24 @@ epoch: number
 snapshotDigest: string
 tenant: string
 worker: string
+}
+export interface WorkerComponent {
+digest: string
+license: string
+name: string
+version: string
+}
+export interface WorkerInventory {
+/**
+ * @minItems 1
+ */
+components: [WorkerComponent, ...(WorkerComponent)[]]
+}
+export interface WorkerProvenance {
+artifactDigest: string
+builder: string
+inventoryDigest: string
+lockDigest: string
+recipeDigest: string
+revision: string
 }

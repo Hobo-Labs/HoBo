@@ -19,6 +19,7 @@ export interface TrailsMigrations {
 	run(
 		input: Readonly<{
 			migrationId: string;
+			promotionId?: string;
 			campId: CampId;
 			phase: TrailsPhase;
 		}>,
@@ -38,6 +39,7 @@ export type TrailsDeps = Readonly<{
 	execute: (
 		input: Readonly<{
 			migrationId: string;
+			promotionId?: string;
 			campId: CampId;
 			phase: TrailsPhase;
 		}>,
