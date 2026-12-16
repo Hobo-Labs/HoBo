@@ -19,6 +19,8 @@ import {
 	trafficSample,
 } from "../ci/route-runner.mts";
 
+import { directValidationRunner } from "../ci/validation-fallback.mts";
+
 const NOW = Date.parse("2026-11-10T18:00:00Z");
 const LIMITS = { maxWaitSeconds: 120, maxQueued: 4 };
 
@@ -708,6 +710,44 @@ describe("saturated PR batch divert across every pool (2026-12-04 14:45)", () =>
 					]),
 				),
 			}),
+	});
+	it("excludes failed providers across runner sizes and falls through when remaining credit is unknown", async () => {
+		const input = {
+			repository: "o/r",
+			ownRunId: 99,
+			now: () => NOW,
+			publicRepository: true,
+			read: readQueue(
+				runnerPage({ label: "boat", idle: 1 }),
+				timelyJobs(["boat"]).jobs,
+			),
+		};
+		const failure = (label: string) => ({
+			jobs: [{ labels: [label], conclusion: "failure" }],
+		});
+		assert.equal(
+			await directValidationRunner(config, failure("relayrunner"), input),
+			"boat",
+		);
+		assert.equal(
+			await directValidationRunner(config, failure("boat-small"), input),
+			undefined,
+		);
+		const replacement = await directValidationRunner(config, failure("boat"), {
+			...input,
+			observePrepaid: ledger,
+		});
+		assert.ok(replacement && metered.includes(replacement));
+		assert.equal(
+			await directValidationRunner(config, failure("boat"), {
+				...input,
+				observePrepaid: async () => ({
+					minutesRemaining: 0,
+					observedAtMs: NOW,
+				}),
+			}),
+			undefined,
+		);
 	});
 	const job = (
 		id: number,
