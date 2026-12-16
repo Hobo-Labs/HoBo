@@ -11,6 +11,15 @@ const nameSymbols = new Map(
 	}),
 );
 const alphabet = ["0", "1", "a", "g", "_", "-", ".", "A", "other"];
+const atoms = [
+	...nameSymbols.keys(),
+	"[A-Z]",
+	"[0-9]",
+	"[1-9]",
+	"0",
+	"-",
+	"\\.",
+];
 type Edge = { to: number; symbol: string };
 type Fragment = { start: number; end: number };
 function machine(expression: string) {
@@ -49,15 +58,7 @@ function machine(expression: string) {
 				atom = choice();
 				strictEqual(text[i++], ")");
 			} else {
-				const symbol = [
-					...nameSymbols.keys(),
-					"[A-Z]",
-					"[0-9]",
-					"[1-9]",
-					"0",
-					"-",
-					"\\.",
-				].find((x) => text.startsWith(x, i));
+				const symbol = atoms.find((x) => text.startsWith(x, i));
 				ok(symbol, text.slice(i));
 				i += symbol.length;
 				atom = { start: state(), end: state() };
@@ -216,7 +217,46 @@ function counterexample(language: string, forbidden: string) {
 	}
 	return false;
 }
+function representative(code: number) {
+	if (code === 48) return "0";
+	if (code >= 49 && code <= 57) return "1";
+	if (code >= 65 && code <= 90) return "A";
+	if (code >= 97 && code <= 102) return "a";
+	if (code >= 103 && code <= 122) return "g";
+	if (code === 45 || code === 46 || code === 95)
+		return String.fromCharCode(code);
+	return "other";
+}
+let alphabetChecked = false;
+function verifyAlphabet() {
+	if (alphabetChecked) return;
+	const native = atoms.map((atom) => new RegExp(`^(?:${atom})$`));
+	const compiled = atoms.map((atom) => machine(`/^${atom}$/`));
+	const words = new Map<string, string>();
+	for (const c of alphabet) {
+		const row = compiled
+			.map((m) => Number(m.accept(m.step(m.initial, c))))
+			.join("");
+		ok(!words.has(row), c);
+		words.set(row, c);
+	}
+	const counts = new Map<string, number>();
+	for (let code = 0; code <= 65535; code++) {
+		const unit = String.fromCharCode(code);
+		const row = native.map((atom) => Number(atom.test(unit))).join("");
+		const c = words.get(row);
+		ok(c, String(code));
+		counts.set(c, (counts.get(c) ?? 0) + 1);
+		strictEqual(c, representative(code), String(code));
+	}
+	for (const c of alphabet) ok(counts.has(c), c);
+	alphabetChecked = true;
+	console.log(
+		"Every UTF-16 unit matches exactly one product alphabet class across all supported regex atoms",
+	);
+}
 export function verifyLanguage(language: string, forbidden: string) {
+	verifyAlphabet();
 	strictEqual(counterexample(language, forbidden), false);
 	strictEqual(
 		counterexample(language.replace("[1-9]", "[0-9]"), forbidden),
@@ -279,6 +319,7 @@ function wireCounterexample(source: string, pattern: string) {
 	return false;
 }
 export function verifyWireLanguage(source: string, pattern: string) {
+	verifyAlphabet();
 	strictEqual(wireCounterexample(source, pattern), false);
 	for (const [a, b] of [
 		["{3}", "{2}"],
@@ -327,6 +368,7 @@ function mismatch(
 	return false;
 }
 export function identifierPattern(source: string) {
+	verifyAlphabet();
 	const kind =
 		source === "^[a-z0-9][a-z0-9_-]{0,62}$"
 			? "name"
@@ -378,6 +420,7 @@ export function verifyAmountLanguage(
 	language: string,
 	forbidden: string,
 ) {
+	verifyAlphabet();
 	strictEqual(rejectedAmount(source, language, forbidden), false);
 	strictEqual(
 		rejectedAmount(source, language.replace("[0-9]+", "0+"), forbidden),
