@@ -37,7 +37,7 @@ approved store and an abort signal for revocation. A new deployment needs
 its own approval. A preview must never inherit the production grant.
 
 Each read requests a unique Vercel token for the full reader URL. The reader
-checks the signature against the team's keys and verifies the workload,
+uses the Vercel SDK to check the signature against Vercel’s pinned JWKS endpoint. It requires the exact team issuer and verifies the workload,
 deployment, lifetime and one-time identifier. Use a single long-lived handler
 per deployment. Its replay history is process-local and lost on restart.
 Revoke access before restarting or changing hosts and review the deployment
