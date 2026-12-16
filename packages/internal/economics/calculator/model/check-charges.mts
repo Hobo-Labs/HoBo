@@ -75,6 +75,7 @@ const registered = new Set([
 	"FrontierScan",
 	"ComparisonWinner",
 	"FrontierWinner",
+	"ShortcutRisk",
 	"ChoiceMemo",
 	"ChoiceDomain",
 	"ShortcutAdmission",
