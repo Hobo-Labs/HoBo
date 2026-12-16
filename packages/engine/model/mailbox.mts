@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -198,4 +199,25 @@ for (const guard of [
 }
 console.log(
 	"Actor admission, dispatch, receipt and unbounded journal safety obligations passed",
+);
+
+const gates = mailbox.split("(check-sat)")[0];
+ok(gates);
+ok(gates.includes("(define-fun dispatch"));
+const combined = [
+	verifyFrontier(),
+	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
+	read("Dispatch.smt2"),
+].join("\n");
+strictEqual(check(combined), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= answer successCode)", "found"],
+	["(<= until cutoff)", "true"],
+	["(and (not staleInput) (= answer successCode))", "(= answer successCode)"],
+	["(le f rival) (<= (value chosen) (value f))", "true"],
+] as const) {
+	strictEqual(check(combined.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Solver and actor composition excludes suboptimal, stale and incomplete dispatch",
 );
