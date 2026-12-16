@@ -78,20 +78,20 @@ export function fund(usage, offer, at) {
         pending.delete(funded);
         for (let count = 1; pending.size && count <= $limit; count++) {
             work += pending.size;
-            if (work > 100000)
+            if ($pendingLimit)
                 return { status: "incomplete" };
-            while ((bundle.stages[index + 1]?.after ?? Infinity) <=
+            while ($upcoming <=
                 $history) {
                 const change = bundle.stages[++index];
                 if (change)
                     stage = change;
             }
             work += stage.rewards.length;
-            if (work > 100000)
+            if ($rewardLimit)
                 return { status: "incomplete" };
             cash = add(cash, multiplyDecimal(price, {
                 coefficient: BigInt($discount),
-                scale: 4,
+                scale: $scale,
             }));
             grant(rewards, stage.rewards, at);
             const purchase = {
@@ -107,7 +107,7 @@ export function fund(usage, offer, at) {
                     pending.delete(key);
                 const cost = $cost;
                 const best = next.get(state);
-                if (!best || $replace)
+                if ($missing || $replace)
                     next.set(state, {
                         cash: cost,
                         assets,
@@ -421,6 +421,32 @@ for (const [name, expected] of Object.entries(spec)) {
 (push)(assert (distinct impl_${name} ${expected}))(check-sat)(pop)
 (push)(assert (distinct (${bool ? "not" : "+ 1"} impl_${name}) ${expected}))(check-sat)(pop)`);
 }
+function captured(name: string) {
+	const node = holes.get(`$${name}`);
+	ok(node, name);
+	holes.delete(`$${name}`);
+	return node.getText();
+}
+function workGuard(name: string, total: string) {
+	const raw = captured(name);
+	const m = /^work (>|>=) (\d+)$/.exec(raw);
+	ok(m, raw);
+	return `(${m[1]} ${total} ${m[2]})`;
+}
+const stage = captured("upcoming");
+strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
+const scale = captured("scale");
+ok(/^\d$/.test(scale));
+const missing = captured("missing");
+ok(missing === "!best" || missing === "best");
+const purchase = read("Purchase.smt2").replace(
+	"; executable",
+	`
+(define-fun advanceStage () Bool (and successor (<= thresholdNext impl_history)))
+(define-fun replaceWallet () Bool (or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace))
+(define-fun installment () Real (+ soFar (/ (* price impl_discount) ${10 ** Number(scale)}.0)))
+(define-fun stop () Bool (or ${workGuard("pendingLimit", "(+ work pending)")} ${workGuard("rewardLimit", "(+ work pending rewards)")}))`,
+);
 strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
@@ -446,3 +472,19 @@ console.log(
 	Object.keys(spec).length,
 	"emitted price expressions and wallet dominance obligations passed",
 );
+strictEqual(run(purchase), `${expected}sat\nunsat\nsat\nsat`);
+for (const [from, to] of [
+	["(<= thresholdNext impl_history)", "(< thresholdNext impl_history)"],
+	["(not incumbent) impl_replace", "false impl_replace"],
+	["(* price impl_discount)", "(* price 10000)"],
+	["(ite replaceWallet cost best)", "best"],
+	["(ite replaceWallet impl_credit oldAssets)", "oldAssets"],
+	["(> (+ work pending rewards) 100000)", "false"],
+] as const) {
+	strictEqual(
+		run(purchase.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log("Purchase schedule, funding witness and work bound passed");
