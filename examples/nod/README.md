@@ -155,3 +155,13 @@ shows the server is ready for sign-in. It does not establish a signed-in
 owner session or verify the model. An unexpected response is degraded.
 An unreachable listener is unknown because the probe cannot tell whether
 the installation is paused, starting or unavailable.
+
+
+### Preview a support report
+
+Run `node examples/nod/src/support-report.mts` to preview a report from
+the local readiness probe. It prints its own correlation ID, the expected
+app revision, the observation time, and the status and reason. Review it
+in the terminal. The command sends nothing, saves nothing and does not
+restart the installation. If you choose to share it, copy the report
+alone. Avoid adding terminal output from other commands.
