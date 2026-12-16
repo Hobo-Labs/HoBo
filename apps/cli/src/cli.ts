@@ -4,6 +4,7 @@ import {
 	infisicalOwnerSession,
 	machineRunner,
 	type OwnerChannel,
+	type OwnerStoreDeps,
 	prepareGithubConnection,
 	whichOnPath,
 } from "@hobo/ci";
@@ -259,6 +260,14 @@ export function ownerForFamily(
 	};
 }
 
+export function ownerPreparation(
+	ownerChannel: OwnerChannel | undefined,
+): Pick<OwnerStoreDeps, "ownerChannel" | "locator"> {
+	if (!ownerChannel) return {};
+	const locator = ownerChannel.storeSettings;
+	return locator ? { ownerChannel, locator } : { ownerChannel };
+}
+
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
 ): HoboCli & Readonly<{ delegatedCd?: ReturnType<typeof createCdAgentHost> }> {
@@ -423,7 +432,7 @@ export function createComposedHoboCli(
 					return prepareGithubConnection(input, {
 						runCommand: machineRunner(),
 						cwd: input.run.context.cwd,
-						...(ciOwner !== undefined ? { ownerChannel: ciOwner } : undefined),
+						...ownerPreparation(ciOwner),
 						...(options.clock !== undefined
 							? { now: options.clock.now, sleep: options.clock.sleep }
 							: undefined),
@@ -495,7 +504,7 @@ export function createComposedHoboCli(
 						journalProvisioners: defaultJournalProvisioners(),
 						runCommand: machineRunner(),
 						cwd: input.run.context.cwd,
-						...(cdOwner !== undefined ? { ownerChannel: cdOwner } : undefined),
+						...ownerPreparation(cdOwner),
 						...(options.clock !== undefined
 							? { now: options.clock.now, sleep: options.clock.sleep }
 							: undefined),

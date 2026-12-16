@@ -333,6 +333,7 @@ function keepForNextSignIn(
 export function createOwnerStoreSessions(options: {
 	readonly signIn: OwnerSignIn;
 	readonly relayFolder?: OwnerRelayFolder;
+	readonly useCiStore?: (cwd: string, family: "ci" | "cd") => boolean;
 	readonly fetch?: typeof fetch;
 	readonly kept?: TrustedVault;
 	readonly keptFor?: (cwd: string, family: "ci" | "cd") => TrustedVault;
@@ -537,9 +538,16 @@ export function createOwnerStoreSessions(options: {
 					if (current === undefined)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 					if (repository !== undefined) {
-						const relay = await options
-							.relayFolder?.({ cwd: project, vault: current.vault })
-							.catch(() => undefined);
+						const ci = options.useCiStore?.(project, family)
+							? currentFor(project, "ci")
+							: undefined;
+						if (options.useCiStore && !ci)
+							throw new OwnerCredentialUnavailable(ref, "no-session");
+						const relay = ci
+							? ci.store
+							: await options
+									.relayFolder?.({ cwd: project, vault: current.vault })
+									.catch(() => undefined);
 						const token = await mintInstallationToken({
 							scope,
 							ref,
@@ -547,7 +555,10 @@ export function createOwnerStoreSessions(options: {
 							relay,
 							fetch: options.fetch,
 						});
-						if (currentFor(project, family) !== current)
+						if (
+							currentFor(project, family) !== current ||
+							(ci && currentFor(project, "ci") !== ci)
+						)
 							throw new OwnerCredentialUnavailable(ref, "no-session");
 						return { token };
 					}

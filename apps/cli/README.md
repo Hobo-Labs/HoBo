@@ -111,7 +111,10 @@ family.
 
 By default, call `choose_secret_store` for the other family in the same
 project to reuse the current provider sign-in. HoBo opens that family's
-store with its own write guard and folder. The second connection lives
+store with its own write guard. Bitwarden uses the same project or collection
+and 1Password uses the same vault. Folder-based stores retain the requested
+family's folder. GitHub App reads use the connected CI store and require
+linked access for CD. The second connection lives
 only in memory and ends when the original sign-in is revoked or replaced.
 The owner can select another account or vault through the same tool with
 `reselect: true`. Existing choices take priority. Start the trusted server

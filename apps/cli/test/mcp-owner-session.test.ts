@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
 	captureAll,
 	OwnerStoreOperationUncertainError,
+	ownerSignInCacheEnabled,
 	ownerStore,
 	ownerStoreSessionEnvironment,
 	secretStoreLocatorPath,
@@ -18,7 +19,7 @@ import { createMemorySecretsPort } from "@hobo/identity-core";
 import { CapturedSecret } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ownerForFamily } from "../src/cli.js";
+import { ownerForFamily, ownerPreparation } from "../src/cli.js";
 import { isJsonObject, isJsonString, type JsonObject } from "../src/json.js";
 import {
 	INFISICAL_CLI_SESSION,
@@ -1602,7 +1603,7 @@ describe("MCP owner store session", () => {
 
 describe("owner access across delivery families", () => {
 	for (const source of ["ci", "cd"] as const) {
-		test.each(["reuse", "separate"] as const)(
+		test.each(["reuse", "separate", "split"] as const)(
 			`applies %s on first use from ${source}`,
 			async (policy) => {
 				const project = await mkdtemp(join(tmpdir(), "hobo-owner-reuse-"));
@@ -1610,6 +1611,7 @@ describe("owner access across delivery families", () => {
 				const target = source === "ci" ? "cd" : "ci";
 				const port = createMemorySecretsPort({ id: "bitwarden" });
 				const opened: string[] = [];
+				let replacing = false;
 				const mcp = composeHoboMcp({
 					output: new PassThrough(),
 					projectDir: project,
@@ -1620,6 +1622,10 @@ describe("owner access across delivery families", () => {
 						if (family === source) {
 							vault.put("BWS_ACCESS_TOKEN", "fixture-session");
 							vault.put("BW_CLIENTSECRET", "private-fixture");
+						} else if (replacing) {
+							if (vault.has("BWS_ACCESS_TOKEN"))
+								throw Error("old sign-in retained");
+							vault.put("BWS_ACCESS_TOKEN", "independent-fixture");
 						} else if (
 							vault.reveal("BWS_ACCESS_TOKEN") !== "fixture-session" ||
 							vault.has("BW_CLIENTSECRET")
@@ -1657,7 +1663,7 @@ describe("owner access across delivery families", () => {
 							{ family, cwd, reselect },
 							{ formElicitation: true, apps: false },
 							async (_method, params) => {
-								if (family === target)
+								if (family === target && !replacing)
 									return { action: "decline", content: {} };
 								return {
 									action: "accept",
@@ -1676,14 +1682,23 @@ describe("owner access across delivery families", () => {
 					const result = await Promise.all([choose(target), choose(target)]);
 					expect(JSON.stringify(result)).not.toContain("fixture");
 					expect(mcp.sessions.status(project, target).established).toBe(
-						policy === "reuse",
+						policy !== "separate",
 					);
 					await choose(target);
 					expect(opened).toEqual(
-						policy === "reuse" ? [source, target] : [source],
+						policy !== "separate" ? [source, target] : [source],
 					);
+					expect(ownerSignInCacheEnabled(ownerPreparation(undefined))).toBe(
+						true,
+					);
+					for (const family of [source, target]) {
+						const channel = ownerForFamily(mcp.owner, family, project);
+						const deps = ownerPreparation(channel);
+						expect(deps.locator).toBe(channel?.storeSettings);
+						expect(ownerSignInCacheEnabled(deps)).toBe(false);
+					}
 					const scoped = mcp.owner.vaultFor?.(target, project);
-					if (policy === "reuse") {
+					if (policy !== "separate") {
 						expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(true);
 						expect(scoped?.has("BW_CLIENTSECRET")).toBe(false);
 						expect(
@@ -1693,9 +1708,28 @@ describe("owner access across delivery families", () => {
 							BWS_SERVER: "us",
 						});
 					}
+					const sourceVault = mcp.owner.vaultFor?.(source, project);
+					expect(sourceVault?.has("BWS_ACCESS_TOKEN")).toBe(true);
+					if (policy === "split") {
+						replacing = true;
+						await choose(target, true);
+						expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(false);
+						expect(
+							mcp.owner.vaultFor?.(target, project).reveal("BWS_ACCESS_TOKEN"),
+						).toBe("independent-fixture");
+					}
+					const app = mcp.sessions.credentials(project, "cd");
+					await expect(
+						app.resolve("github-app://Hobo-Labs/HoBo", "test"),
+					).rejects.toMatchObject({
+						reason: policy === "reuse" ? "github-app-missing" : "no-session",
+					});
 					mcp.sessions.invalidate?.(project, source);
+					expect(sourceVault?.has("BWS_ACCESS_TOKEN")).toBe(false);
 					expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(false);
-					expect(mcp.sessions.status(project, target).established).toBe(false);
+					expect(mcp.sessions.status(project, target).established).toBe(
+						policy === "split",
+					);
 				} finally {
 					await mcp.close();
 					await rm(project, { recursive: true, force: true });

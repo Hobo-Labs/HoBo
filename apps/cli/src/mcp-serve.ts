@@ -59,7 +59,6 @@ import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
 	type OwnerSignIn,
-	ownerChannelRelayFolder,
 	ownerChannelSignIn,
 	withRelaySession,
 } from "./owner-store-session.js";
@@ -798,14 +797,14 @@ export function composeHoboMcp(options: {
 							: undefined),
 					},
 				})(input)),
-		relayFolder: (input) =>
-			ownerChannelRelayFolder({
-				owner: ownerForFamily(owner, "ci", input.cwd) ?? owner,
-				deps: {
-					runCommand: machineRunner(),
-					which: (bin) => whichOnPath(bin),
-				},
-			})(input),
+		useCiStore: (cwd, family) => {
+			if (family === "ci") return true;
+			const ci = scope("ci", cwd);
+			const cd = scope("cd", cwd);
+			return (
+				inherited.get(ci)?.source === cd || inherited.get(cd)?.source === ci
+			);
+		},
 		keptFor: (cwd, family) => vaultForProject(family, canonical(cwd)),
 		assertCurrent: (cwd, family) =>
 			storeSettingsFor(family, cwd).assertCurrent?.(),
@@ -934,6 +933,8 @@ export function composeHoboMcp(options: {
 			const key = scope(scopeFamily, cwd);
 			const other = scopeFamily === "cd" ? "ci" : "cd";
 			const peer = scope(other, cwd);
+			familyVaults.get(key)?.clear();
+			familyVaults.delete(key);
 			clearOwnerSignInCache(key);
 			if (inherited.get(peer)?.source === key) {
 				invalidateSession?.(cwd, other);
