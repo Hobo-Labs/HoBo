@@ -574,6 +574,7 @@ the generated CUE parser and decimal arithmetic meet their own contracts.
   rebates are explicitly capped at the payable amount. The general journal
   also allows net refunds. Commitment checks the minimum-spend adjustment
   and a capped rollover when the manifest encodes those formulas.
+- LotRefinement.smt2 checks the symbolic debit equations against the translated ledger step for every prefix of a withdrawal. Skipped credits preserve the runtime ledger. Issued credits occupy the next runtime slot and retain insertion order for equal expiries. Twelve mutations exercise balance, shortfall, unrelated keys and slot mapping.
 - Lots checks isolation of distinct indices and rejection of expired or
   unrelated assets. Aggregate checks multiplicity and distinct counts for
   one insertion. Operands checks named assignments and comparison predicates.

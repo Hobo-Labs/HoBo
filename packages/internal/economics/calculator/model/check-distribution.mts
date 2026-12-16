@@ -5,8 +5,14 @@ import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
-import { chosenIteration, requiresEligibility } from "./scenario.mts";
-import { arithmetic } from "./terms.mts";
+import {
+	chosenIteration,
+	debitDifference,
+	debitRemainder,
+	debitShortfall,
+	requiresEligibility,
+} from "./scenario.mts";
+import { arithmetic, choose } from "./terms.mts";
 import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
@@ -996,3 +1002,34 @@ strictEqual(
 	)[7],
 	"sat",
 );
+const lot =
+	ledgerKernel +
+	arithmetic.replace("(set-logic ALL)", "") +
+	read("LotRefinement.smt2")
+		.replace("@credit", choose("issue", "quantity"))
+		.replace("@initial", choose("activeDebit", "quantity"))
+		.replace("@difference", debitDifference("symbolicLeft", "symbolicDue"))
+		.replace("@left", debitRemainder("difference"))
+		.replace("@due", debitShortfall("difference"));
+strictEqual(check(lot), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(- symbolicLeft symbolicDue)", "(- symbolicDue symbolicLeft)"],
+	["(larger 0 difference)", "difference"],
+	["(larger 0 (- difference))", "0.0"],
+	["(ite activeDebit quantity 0.0)", "quantity"],
+	["(and eligible existsHere", "(and existsHere"],
+	["(step current consume id 0)", "(step current consume probe 0)"],
+	["(ite execute (step current consume id 0) current)", "current"],
+] as const)
+	strictEqual(check(lot.replace(from, to)).split("\n")[1], "sat", from);
+for (const [from, to] of [
+	["(ite issue quantity 0.0)", "quantity"],
+	["(ite issue countBefore (- 1))", "slot"],
+	["(store slots slot", "(store slots earlier"],
+	[
+		"(step before credit fresh quantity)",
+		"(step before credit probe quantity)",
+	],
+	["(ite issue 1 0)", "1"],
+] as const)
+	strictEqual(check(lot.replace(from, to)).split("\n")[7], "sat", from);

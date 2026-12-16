@@ -99,6 +99,10 @@ describe("Examples catalog", () => {
 			await metadata();
 			await topology("hobo.try-example/v1");
 			expect(await validateExampleDefinitions(root)).toEqual(["example"]);
+			await metadata({ visibility: "directory", retired: true });
+			expect(await validateExampleDefinitions(root)).toEqual([]);
+			await metadata({ visibility: "directory" });
+			expect(await validateExampleDefinitions(root)).toEqual(["example"]);
 			await metadata({ verified: true });
 			await expect(validateExampleDefinitions(root)).rejects.toThrow(
 				/meta.verified/u,

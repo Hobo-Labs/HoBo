@@ -1532,10 +1532,24 @@ hobo cd operations show sha256:accf2f76a98cd9a0758a5a2f6a6a2d7f1ac8f2c0f0e1e483f
 
 ## Qualifying reviewed delivery across two Yards
 
-Use only a dedicated test Station, a disposable Kubernetes namespace and
-a separate bare-metal engine with zero active revisions. The following
-command makes real changes when an approved operator module is present.
-Keep the module outside the checkout and use an absolute path.
+Use a dedicated test Station, a disposable Kubernetes namespace and
+a separate bare-metal engine with zero active revisions. Keep the approved
+operator module outside the checkout. The module and its topology execute
+as code. Review them and make sure imports and inventory reads have no
+side effects.
+
+Run the read-only preflight first. It checks release files, registrations,
+owner access and both provider identities without starting the controller
+or requesting a deployment. A skipped test means enrollment is missing.
+A failure reports the stage without exposing private diagnostics.
+
+```sh
+HOBO_CD_LIVE_YARD_TRIAL=/absolute/path/to/trial.mjs \
+  pnpm --dir apps/cli exec vitest run --config vitest.live.config.ts test/live-cd-yard.test.ts -t 'qualification preflight' --reporter=verbose
+```
+
+The following command repeats the preflight and **makes real changes**.
+Only run it against the approved isolated targets.
 
 ```sh
 HOBO_CD_LIVE_YARD_TRIAL=/absolute/path/to/trial.mjs \
@@ -1573,11 +1587,40 @@ Configure [reviewed](test/support/cd-reviewed-host.ts) as follows.
   approved change and return its approval digest. For `worker` refresh
   the worker grant after activation. The controller checks each transition.
 
+Set `trial.readers.kubernetes` and `trial.readers.native` according to
+the [reader schema](test/support/yard-readback.ts). Both modes require
+independent, read-only access.
+
+* Supply each API's canonical HTTPS `origin` without a trailing slash.
+  Use different hostnames. Supply a distinct `credentialRef` for each,
+  such as `owner://HOBO_CD_YARD_OBSERVE_KUBE` and
+  `owner://HOBO_CD_YARD_OBSERVE_METAL`. Store JSON containing the exact
+  `origin` and a scoped bearer `token` in each operator owner entry.
+* Pin `identityDigest` to `sha256:` plus the lowercase SHA-256 hex of the
+  raw UTF-8 identity without a newline. For Kubernetes use the namespace
+  UID. The selected binding must declare that exact namespace under
+  `properties.prebuilt.namespace`. Grant GET on it and its Deployments and LIST on
+  ReplicaSets and Pods in that namespace. The reader follows controller
+  UIDs to every ready Pod and checks each running image against the
+  approved manifest or config digest.
+* For the bare-metal Yard pin the Docker engine ID. Use a private,
+  authenticated gateway allowing only GET on `/info` and
+  `/containers/{id-or-name}/json` for trial containers. Keep the engine
+  socket private. The reader checks a running Linux amd64 container,
+  health when configured, the launch image and its actual config digest.
+* Enroll a distinct fixed `servingUrl` for each service. Use canonical
+  HTTPS or loopback HTTP without credentials, queries or fragments.
+  A GET must return HTTP 200 and the exact nonempty UTF-8 marker for the
+  currently selected release, including any newline, within 64 KiB.
+
 Implement `verifySignature`, `inventory` and `inspect` using independent
-provider and publisher evidence. The trial verifies the serving marker,
-operation, physical resource and Trail again after restarting the host.
-The inventory counters must show zero builds, installs and repackages.
-Provide idempotent `teardown` for the isolated resources even on failure.
+provider and publisher evidence. Confirm physical host separation in
+`inventory` even when the two reader identities differ. The trial checks
+the serving marker, operation, resource identity and Trail again after
+restarting the host. The inventory counters must show zero builds,
+installs and repackages. Provide idempotent `teardown` that waits for
+the isolated resources to disappear even on failure. Keep the readers
+available through cleanup so each observed resource can return HTTP 404.
 Keep the redacted receipts in the authorized qualification record.
 
 ## Inspect a signed Expo snapshot
