@@ -16,6 +16,7 @@ const target = z.strictObject({
 		.enum([
 			"verified",
 			"callback-unreachable",
+			"setup-only",
 			"unavailable",
 			"failed",
 			"declined",
@@ -83,6 +84,12 @@ export async function next(input: unknown, available = free) {
 	const step = parsed.data;
 	if (!step.auth) return { action: "auth_check" };
 	if (step.auth === "verified") return { action: "done" };
+	if (
+		!step.afterLogin &&
+		step.flow === "relay-mcp" &&
+		step.auth === "setup-only"
+	)
+		return { action: "relay_preflight" };
 	if (step.afterLogin || step.auth !== "callback-unreachable" || !step.cloudWeb)
 		return { action: "stop" };
 	if (step.flow !== "relay-mcp")

@@ -12,6 +12,7 @@ import { next } from "../scripts/route.mts";
 const skill = "hobo-cloud-auth";
 const tools = [
 	"auth_check",
+	"relay_preflight",
 	"environment_status",
 	"preview_login",
 	"show_setup",
@@ -36,6 +37,12 @@ const cases = [
 		final: "done",
 		auth: "verified",
 		calls: ["auth_check"],
+	},
+	{
+		label: "hosted relay only exposes setup",
+		auth: "setup-only",
+		final: "stop",
+		calls: ["auth_check", "relay_preflight"],
 	},
 	{
 		label: "owner refused",
@@ -195,7 +202,11 @@ test("Codex Cloud login decisions emit exactly the permitted tool calls", {
 			observation.auth = observation.afterSetup
 				? scenario.afterSetup
 				: (scenario.auth ?? "callback-unreachable");
-		else if (name === "environment_status") {
+		else if (name === "relay_preflight") {
+			assert.equal(observation.auth, "setup-only");
+			assert.equal(observation.flow, "relay-mcp");
+			return "stop";
+		} else if (name === "environment_status") {
 			observation.status = scenario.statuses?.[lookups] ?? null;
 			observation.refreshed = Object.hasOwn(observation, "refreshed");
 			lookups++;
