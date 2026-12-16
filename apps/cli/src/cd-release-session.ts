@@ -1,4 +1,5 @@
 import type { CredentialResolver } from "@hobo/cd-core";
+import type { ReleaseActionRequest } from "@hobo/cd-core/service";
 import { ownerStore, ownerStoreSessionEnvironment } from "@hobo/ci";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import {
@@ -7,7 +8,6 @@ import {
 	type TrustedVault,
 } from "@hobo-labs/core";
 import { z } from "zod";
-import type { CdReleaseCommand } from "./cd-release-command.js";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 import { createOwnerStoreSessions } from "./owner-store-session.js";
 
@@ -80,43 +80,90 @@ export async function openCdReleaseSession(client: CdReleaseClient) {
 		return;
 	const timeoutMs = 15000;
 	const maxResponseBytes = 4 * 1024 * 1024;
-	const send = guardTransport(
-		createBoundedFetchTransport({
-			fetchImpl: client.fetch ?? globalThis.fetch,
-		}),
-		{
-			allowedHosts: [endpoint.hostname],
-			allowedPorts: [endpoint.port || "443"],
-			allowedPathPrefixes: [
-				"/v1/cd/releases",
-				"/v1/cd/plans/",
-				"/v1/cd/operations/",
-				"/v1/cd/actions/",
-			],
-			maxTimeoutMs: timeoutMs,
-			maxResponseBytes,
-		},
-	);
-	return (command: Extract<CdReleaseCommand, { kind: "action" | "read" }>) => {
-		const path =
-			command.kind === "read"
-				? command.path
-				: `/v1/cd/actions/${command.request.verb}`;
-		return send({
-			method: command.kind === "read" ? "GET" : "POST",
+	async function send(
+		path: string,
+		requestTimeout = timeoutMs,
+		body?: string,
+		signal?: AbortSignal | null,
+	) {
+		const guarded = guardTransport(
+			createBoundedFetchTransport({
+				fetchImpl: async (url, init) => {
+					const response = await (client.fetch ?? globalThis.fetch)(url, {
+						...init,
+						...(signal && {
+							signal: init?.signal
+								? AbortSignal.any([signal, init.signal])
+								: signal,
+						}),
+					});
+					if (response.redirected) {
+						await response.body?.cancel();
+						throw new Error("Unexpected operator redirect.");
+					}
+					return response;
+				},
+			}),
+			{
+				allowedHosts: [endpoint.hostname],
+				allowedPorts: [endpoint.port || "443"],
+				allowedPathPrefixes: [
+					"/v1/cd/releases",
+					"/v1/cd/plans/",
+					"/v1/cd/operations/",
+					"/v1/cd/actions/",
+				],
+				maxTimeoutMs: timeoutMs,
+				maxResponseBytes,
+			},
+		);
+		const response = await guarded({
+			method: body === undefined ? "GET" : "POST",
 			url: origin + path,
 			headers: {
 				authorization: `Bearer ${token}`,
 				accept: "application/json",
-				...(command.kind === "action"
-					? { "content-type": "application/json" }
-					: undefined),
+				...(body !== undefined && { "content-type": "application/json" }),
 			},
-			...(command.kind === "action"
-				? { body: JSON.stringify(command.request) }
-				: undefined),
-			timeoutMs,
+			...(body !== undefined && { body }),
+			timeoutMs: Math.min(requestTimeout, timeoutMs),
 			maxResponseBytes,
 		});
+		if (
+			!/^application\/json(?:\s*;\s*charset=utf-8)?$/iu.test(
+				response.headers["content-type"] ?? "",
+			)
+		)
+			throw new Error("Invalid release response.");
+		return response;
+	}
+	return {
+		read(path: string, timeout?: number) {
+			return send(path, timeout);
+		},
+		async action(request: ReleaseActionRequest) {
+			const { releaseOperator } = await import(
+				"@hobo-labs/platform-sdk/operators"
+			);
+			return releaseOperator({
+				app: request.app,
+				deadlineMs: Date.now() + timeoutMs,
+				signal: new AbortController().signal,
+				async transport(path, init) {
+					if (
+						path !== `/v1/cd/actions/${request.verb}` ||
+						init.method !== "POST" ||
+						init.redirect !== "error"
+					)
+						throw new Error("Invalid release action.");
+					const body = z.string().max(65536).parse(init.body);
+					const response = await send(path, timeoutMs, body, init.signal);
+					return new Response(response.body, {
+						status: response.status,
+						headers: response.headers,
+					});
+				},
+			}).action(request);
+		},
 	};
 }
