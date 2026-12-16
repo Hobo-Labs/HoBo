@@ -1,3 +1,4 @@
+import { verifyUriBlocks } from "./uri-blocks.mts";
 import "./rivet-gate.mts";
 import "./input-gate.mts";
 import "./backfill-page.mts";
@@ -160,7 +161,7 @@ function verifyBackfill(path: string) {
 		separator,
 		"",
 	]);
-	strictEqual(separator, ":");
+	verifyUriBlocks(separator);
 	for (const fragment of [
 		`keys[\`\${keysPrefix(target)}\${enc(key)}\`] = true;`,
 		"prefix: keysPrefix(target),",
