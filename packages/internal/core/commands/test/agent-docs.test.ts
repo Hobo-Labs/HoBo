@@ -14,11 +14,9 @@ import {
 	writeAgentDocs,
 } from "../src/index.js";
 
-// S3-05 — the agent-docs surface is generated from CANONICAL_VERBS (single
-
 const checkedInDir = join(
 	dirname(fileURLToPath(import.meta.url)),
-	"../agent-docs",
+	"../../../../../docs/agent-docs",
 );
 
 describe("agent-docs generation covers the canonical verb surface", () => {
@@ -165,7 +163,7 @@ describe("agent-docs drift gate (mirrors hobo codegen --check)", () => {
 });
 
 describe("checked-in agent-docs artifacts stay fresh", () => {
-	it("the packages/internal/core/commands/agent-docs tree matches a fresh generation", async () => {
+	it("the docs/agent-docs tree matches a fresh generation", async () => {
 		await expect(assertAgentDocsFresh(checkedInDir)).resolves.toBeUndefined();
 	});
 
