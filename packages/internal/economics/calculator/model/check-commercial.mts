@@ -342,7 +342,7 @@ await import("./check-machine.mts");
 
 let obligations = 0;
 for (const mode of ["one", "optional"] as const) {
-	obligations += verifyCommercial({
+	const request: CommercialRequest = {
 		currency: "USD",
 		objective: "expected",
 		limit: 8,
@@ -364,10 +364,23 @@ for (const mode of ["one", "optional"] as const) {
 							},
 						],
 					},
+					{
+						mode: "all",
+						rules: [
+							{
+								...offer("fallback", "3"),
+								conditions: [
+									{ left: "count:paid", relation: "eq", right: "0" },
+								],
+							},
+						],
+					},
 				],
 			},
 		],
-	});
+	};
+	equal(choice(request).risk.expected, "1");
+	obligations += verifyCommercial(request);
 }
 
 for (const input of [oneFrame, volume, { ...volume, budget: "89" }]) {
