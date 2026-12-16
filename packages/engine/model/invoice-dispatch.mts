@@ -5,14 +5,12 @@ import {
 	invoiceKernel,
 	offerIdentity,
 } from "../../internal/economics/calculator/model/check-wallet.mts";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import {
-	quoteContext,
-	quoteFactors,
-} from "../../internal/economics/routing/model/expansion.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
 import { dispatchContext, observationContexts } from "./mailbox.mts";
 
-const { terms } = pricingTerms();
+const { terms } = verifyCompiler();
+const { quoteContext, quoteFactors } = verifyQuote();
 function compile(key: string, bindings: string) {
 	const body = terms.get(key);
 	ok(body, key);
@@ -149,7 +147,10 @@ const keyProof = [
 ].join("\n");
 for (const wire of observationContexts) {
 	const checked = [keyProof, wire, coverage].join("\n");
-	strictEqual(check(checked), "unsat\nsat\nunsat\nsat\nsat\nsat");
+	strictEqual(
+		check(checked),
+		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
 }
 const firstWire = observationContexts[0];
 ok(firstWire);
@@ -174,13 +175,28 @@ console.log(
 
 for (const [from, to] of [
 	["(ite freshKey 1 0)", "0"],
-	["(=> (not freshKey) (< distinctOffers wire_offers))", "true"],
+	[
+		"(reachable (+ processedOffers 1) (+ priorKeys (ite freshKey 1 0)))",
+		"true",
+	],
 	["(not (duplicateOffers (- wire_offers 1) distinctOffers))", "true"],
 	["(+ processedOffers 1)", "processedOffers"],
 	["(= (+ r k) distinctOffers)", "(= (+ 1 r k) distinctOffers)"],
 ] as const)
 	strictEqual(
 		check(coverageCase.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+
+for (const [from, to] of [
+	["(ite repeat 0 1)", "1"],
+	["(- wire_offers n)", "(+ wire_offers n)"],
+	["(< k n)", "(<= k n)"],
+	["(= successor distinctOffers)", "true"],
+] as const)
+	strictEqual(
+		check(coverageCase.replace(from, to)).split("\n")[6],
 		"sat",
 		from,
 	);

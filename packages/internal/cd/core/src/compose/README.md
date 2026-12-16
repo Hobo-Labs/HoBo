@@ -24,6 +24,25 @@ Engine names match exactly on registration and lookup. Duplicate names are rejec
 `conductorFor` uses the composed in-process transport unless the caller supplies
 an explicit `transport` override.
 
+## Signed application delivery
+
+Set `adapters.releaseIntake` with a producer policy and
+`adapters.verifyReleaseSelection` with the release selection authority.
+The composed `adoptDelivery(delivery, ctx)` validates the publisher before
+recording any Freight. CI reads the HoBo journal unless the host supplies
+`readCiEvents`. It uses `readCiArtifact` when configured, otherwise it reads
+inline output or fetches retained bytes by digest from the artifact store.
+Repository, manifest and attestation inputs use the configured
+`readExternal` resolver and need no CI journal.
+
+Each completed output carries a signed SLSA statement with the approved
+workflow. Its build definition's external parameters include
+`hobo.cd/declaration-hash`, `releaseId`, `memberKey`, `runId`, `attempt`,
+`outputPath`, `declarationPath` and `encoding` (`raw` or `archive`).
+CI must report the declaration and each output together for that run and
+attempt. Distinct origin evidence is attached to the same release when
+the signed outputs and declaration match.
+
 ## Wiring order
 
 sink → authorizer → artifacts → artifact verifier → freight → publishers →
@@ -124,3 +143,24 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
 - **`promotion-placement-unresolved`** — no recorded placement decision names the
   node's Camps (or a host replaced the promotion factory without the placed
   reader). Decide the placement before promoting through the node.
+
+## Bind reviewed deployments
+
+Configure `adapters.previewHost` to return the host created with
+`createPreviewHost` over the Station journal. Composition passes that same
+host to the promotion sweeper. Forward authenticated pull request events and
+build results to `cd.reconcilePullRequest(policy, change, context)`. Refresh
+on readiness changes and retry outstanding teardown after close. Use the
+returned URL only while the status is ready and the lease is current.
+
+Supply `adapters.releaseHealth` with a route observer and a bounded wait
+function. Configure weighted traffic on both target Camps and, for
+external suites, a suite runner. Set `pipeline`, `stagingNode` and
+`productionNode` to the applied canary pipeline and its two target nodes.
+Request a review with
+`cd.reviewArtifactRelease(policy, "staging", context)`. After approval,
+pass its exact review to `cd.deliverArtifactRelease(review, context)`.
+Repeat for production. Both calls share the Station ledger, resolver,
+approvals, Freight and promotion service. Missing adapters leave their
+operations unavailable. The [promotion guide](../promotion/README.md)
+describes provider guarantees, review conditions and retry semantics.
