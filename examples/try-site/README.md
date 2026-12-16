@@ -122,3 +122,64 @@ On cleanup failure, keep the directory named in the error and use its
 original stage and emulator configuration to retry destruction. Read the
 ledger alongside Alchemy state. Keep both until the remaining targets
 have been reconciled. A normal emulator run removes its private state.
+
+## Compare developer recipes
+
+Run the fixture commands from the repository root after installing the
+workspace dependencies. They use controlled prices and synthetic resources.
+No provider account is needed.
+
+### Checkout behind one URL
+
+```sh
+pnpm -C examples/try-site test test/budget-route.test.ts
+```
+
+The gateway fixture sends checkout requests with an $8 AWS estimate, an $8
+credit and a $3 Cloudflare estimate. The first GET returns 200 from AWS
+under the $5 cap. After the credit expires, the next GET returns 200 from
+Cloudflare. At a $2 cap, the gateway returns 503 with
+`budget-exhausted`. The trace has no forwarded GET for that refusal.
+A failing AWS response also exercises fallback before the credit expires.
+These are fixture prices and results. The loopback gateway and disposable
+test state are removed by the test.
+
+For the Docker emulator path and its shared container, see
+[Route checkout by budget](#route-checkout-by-budget). The stateless
+checkout has no database to transfer.
+
+### SQL API with Cloudflare and Neon
+
+```sh
+pnpm -C packages/internal/manifest/recipes test
+```
+
+Open the [SQL offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-neon-portable-sql-api-v1.offer.json).
+Its resources are a temporary Worker API and a claimable Neon Postgres
+database. The offer declares a Postgres dump migration profile and two
+ownership actions. The compiler can disclose a Neon-serverless fallback
+when Hyperdrive is unavailable. Review the fallback before deciding
+whether it meets your latency and connection requirements. The suite’s
+`compile.test.ts` case returns `BINDING_UNAVAILABLE` when neither SQL path
+resolves.
+Choose a destination with a supported binding before retrying.
+
+### Leaderboard with Cloudflare and Upstash
+
+The same recipe suite generates the
+[leaderboard offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json).
+It requires a temporary Worker API and an Upstash Redis-compatible store.
+The offer exposes export support for both placements. It supplies no
+migration profile for moving the leaderboard, so verify sorted-score
+behavior before choosing a replacement store.
+
+### Ownership, costs and cleanup
+
+The two offer fixtures expire 15 minutes after issue and require ownership
+action within 24 hours of the fixture start. They record a zero fixture
+sponsorship cap. To evaluate real costs, obtain a current quote for the
+actual Worker, database or store and review its retention and ownership
+terms. The offline compiler has no live endpoint and creates no resources
+to delete. With authorized live resources, verify provider-by-provider
+ownership and removal separately. A successful claim for one placement
+does not guarantee the other succeeded.
