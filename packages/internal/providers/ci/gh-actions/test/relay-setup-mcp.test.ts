@@ -7,6 +7,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { checkRelayMcp } from "../src/relay-mcp-readiness.js";
 import {
 	createRelaySetupMcp,
 	RELAY_SETUP_PROVIDE_TOOL,
@@ -135,6 +136,16 @@ function expectNoValues(texts: readonly string[]) {
 }
 
 describe("relay setup mode MCP", () => {
+	it("reports setup without treating discovery as account readiness", async () => {
+		const { setup, writes } = harness();
+		expect(
+			await checkRelayMcp({
+				origin: "https://relay.example",
+				fetch: async (url, init) => setup.handle(new Request(url, init)),
+			}),
+		).toBe("setup");
+		expect(writes).toHaveLength(0);
+	});
 	it("answers initialize, tools/list and the status with names only, without credentials", async () => {
 		const { connect } = harness();
 		const { client, call } = await connect();
