@@ -31,6 +31,7 @@ export function createCodexSession(
 		thread: string | undefined,
 		turn: string | undefined,
 		answer: string | undefined;
+	let verified: string | undefined;
 	let usage: { inputTokens: number; outputTokens: number } | undefined;
 	const send = (id: number, method: string, params: JsonObject) => {
 		expected = id;
@@ -108,6 +109,7 @@ export function createCodexSession(
 								window != null &&
 								(!isJsonObject(window) ||
 									!isJsonNumber(window.usedPercent) ||
+									window.usedPercent < 0 ||
 									window.usedPercent >= 100)
 							)
 								throw fail();
@@ -116,6 +118,7 @@ export function createCodexSession(
 						if (grant.identity !== undefined && identity !== grant.identity)
 							throw fail();
 						await grant.verify(identity);
+						verified = identity;
 						send(6, "thread/start", {
 							ephemeral: true,
 							approvalPolicy: "never",
@@ -132,6 +135,8 @@ export function createCodexSession(
 							!result.thread.id
 						)
 							throw fail();
+						if (!verified) throw fail();
+						await grant.verify(verified);
 						thread = result.thread.id;
 						send(7, "turn/start", {
 							threadId: thread,
@@ -180,6 +185,8 @@ export function createCodexSession(
 				p.turn.id === turn
 			) {
 				if (p.turn.status !== "completed" || !answer || !usage) throw fail();
+				if (!verified) throw fail();
+				await grant.verify(verified);
 				turn = undefined;
 				return { text: answer, usage };
 			}
