@@ -2907,7 +2907,9 @@ for (const [from, to] of [
 	["(= rankAt at)", "true"],
 ] as const) {
 	ok(planScript.includes(from), from);
-	strictEqual(check(planScript.replace(from, to)).split("\n")[0], "sat", from);
+	const theorem = planScript.slice(0, planScript.indexOf("(check-sat)"));
+	ok(theorem.includes(from));
+	strictEqual(check(theorem.replace(from, to) + "(check-sat)"), "sat", from);
 }
 console.log(
 	"The first global optimum has the identical per-plan comparison row at every commercial visit",
