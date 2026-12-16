@@ -322,10 +322,34 @@ const allows = admissionContext
 	.slice(admissionStart)
 	.replace("admission ()", "allows ((matched Bool))")
 	.replace("impl_candidate", "matched");
+const indexed = read("FleetWitness.smt2");
+const induction = indexed.indexOf("(define-fun selected");
+ok(induction > 0);
+export const fleetProjection = [
+	"(declare-const chosenTarget Int)",
+	indexed.slice(0, induction),
+	read("FleetProjection.smt2"),
+].join("\n");
+const projection = [
+	admissionContext.replace("QF_LIA", "QF_UFLIA"),
+	fleetProjection,
+].join("\n");
+strictEqual(run(projection), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[
+		"(and witnessed (= (targetAt fleetPick) chosenTarget))",
+		"(= (targetAt fleetPick) chosenTarget)",
+	],
+	["(eligibleAt fleetPick)", "(eligibleAt fleetProbe)"],
+	["(measuredAt fleetPick)", "(measuredAt fleetProbe)"],
+	["(lagAt fleetPick)", "(lagAt (+ fleetPick 1))"],
+	["(earliest fleetSize witnessed fleetPick fleetProbe)", "true"],
+] as const)
+	strictEqual(run(projection.replace(from, to)).split("\n")[0], "sat", from);
 const witness = [
 	scan.slice(0, contextEnd).replace("QF_LIA", "QF_UFLIA"),
 	allows,
-	read("FleetWitness.smt2"),
+	indexed,
 ].join("\n");
 strictEqual(run(witness), "unsat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
