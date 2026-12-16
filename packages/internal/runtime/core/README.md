@@ -1307,6 +1307,57 @@ the full ordered stream including outstanding reservations, verify it with
 read-only lookup and retain deduplication keys for the entire retry horizon.
 Encrypt the store and separately control retention of referenced evidence.
 
+### Durable worker dispatch
+
+Use `createAgentDispatch` per authenticated tenant and project. Supply a
+shared core event store with atomic expected-sequence writes, the host
+actor, a monotone Unix millisecond clock and the current fleet authority.
+Resolve `enrollment` from verified unexpired fleet membership and heartbeat
+observations. Bind generation to the member key generation. Return nothing
+for revoked members. Never accept capabilities from a caller. The host
+authorizer checks each caller, worker identity, task, trigger and billing
+route before access. Refresh `providerReady` from live provider health.
+Separate developer and dedicated single-owner workers from shared metered
+workers and target-local workers. Each registration matches one exact target,
+role version, provider and billing lane.
+
+1. On an authenticated event, immediate request or scheduled submission,
+   put the unique trigger ID in the task and call `submit(work)`. Set a
+   lower owner limit than the total queue limit to reserve room for other
+   owners. A duplicate task digest cannot allocate another slot.
+2. On each outbound worker poll, call `claim(worker)`. The least recently
+   served eligible owner gets the next turn. Urgent work wins ties before
+   availability time and insertion order. A claim returns a task-bound
+   checkpoint from the host and a lease limited by heartbeat and deadline.
+   Sign the v1 delivery and use the existing fleet transport. Resume from
+   the checkpoint. For verify mode perform only read-only reconciliation.
+   An empty result permits a later poll. No resident scheduler is required.
+3. Check `current(delivery)` before releasing work or results. Enforce the
+   live lease generation and epoch atomically at publication. An earlier
+   read alone cannot protect a later write. Call `settle` for completion,
+   retry or permanent failure. Expired leases consume attempts. The original
+   retry delay survives restarts. On a sequence conflict reload before
+   retrying. Never repeat external effects after an uncertain commit.
+4. Stop advertising readiness before draining. Cancel queued or running
+   work by digest and propagate the cancellation to the worker. Use
+   `drain(true)` to cancel all local attempts and invalidate write guards.
+   Review `deadLetters()` before authorized recovery with a new task and
+   `submit(replacement, oldDigest)`. Recovery retains the old tombstone.
+
+The stream contains task references and routing metadata. Restrict reads
+to the scheduler and protect storage at rest. Reuse a dispatcher across
+polls where possible. Cold starts replay the full stream. Warm reads verify
+the previous head and fold only newer rows. The event store must implement
+inclusive sequence reads, immutable history and atomic expected-sequence
+appends. A changed or missing head blocks progress. A matching head alone
+cannot prove that older rows were never rewritten.
+
+The projection keeps active and unresolved dead-letter records, one turn
+per owner and a digest per retired task to prevent duplicate submission.
+Retired task bodies are released. Keep ordered history across failover
+and the full deduplication horizon. Dimension retention for unique tasks
+and review unresolved dead letters regularly.
+
 ### Single-process budget and worker controls
 
 Construct one `createAgentBudget` pool per accounting window and inject
@@ -1408,3 +1459,38 @@ host authority and any required fencing options. The adapter stores
 `agent.CheckpointAdvanced` v2 and `agent.OperationRecorded` v1, retaining
 the logical event ID in metadata. After an ambiguous append, recover
 from the stream before deciding whether to retry.
+
+### Outbound agent supervision
+
+Use `createOutboundWorker` with a fresh disconnected worker per enrollment.
+Keep the raw worker private. The service supervisor must survive terminal
+closure. Resolve enrollment from the trusted fleet store. Bind the heartbeat
+adapter to that outbound authenticated channel, check the remote signature
+and tenant, and supply the current verified credential generation. The
+adapter must honor cancellation, enforce provider eligibility and reject
+replayed responses. Never send provider credentials over this channel.
+
+Call `pulse` at startup and before the current heartbeat expires. Schedule
+renewal every 10 seconds for a 30-second grant. Respect `retryAfterMs` on
+failure. A request has five seconds to complete. Grants are at most one
+minute. The wrapper fences active writes and cancels active tasks on loss
+of authorization or heartbeat. Reconnect read-only. Enable writes only on
+an independent operator decision. Route signed deliveries through
+`receive`, verify their issuer and epoch in the worker verifier, and check
+`writeGuard` plus the authoritative destination lease immediately before
+any effect. A delivery cannot outlive its heartbeat grant.
+
+| Host | Installation and renewal |
+| --- | --- |
+| Developer | Install as the enrolled user's service. Pause on device session expiry until owner sign-in. |
+| Dedicated subscription | Pin the approved owner, account and provider. Drain on loss of eligibility. |
+| Shared workload | Bind a workload identity and a metered route. Keep personal profiles off the host. |
+| Target-local | Install in the approved environment with outbound access. Retain deterministic probes and alerts during disconnects. |
+
+For each host use the fleet agent signed release procedure. Disable writes
+before maintenance. Call `stop` and wait for drain. Revoke the old generation
+before rotating credentials. Stage the new verified bundle or restore the
+last compatible bundle with a fresh generation. Reconcile incomplete
+operations by receipt and check read-only health before authorizing writes.
+To retire, revoke enrollment and destination authority, stop the service,
+remove scheduled restarts and retire keys under retention policy.
