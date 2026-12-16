@@ -134,6 +134,11 @@ async function certify(
 		const action = attempts[0];
 		ok(action);
 		strictEqual(action.evidence, reserved);
+		const replay: Omit<RoutingAction, "evidence"> = JSON.parse(action.evidence);
+		deepStrictEqual(
+			replay.network.resources.map((r) => r.latencyMs),
+			action.network.resources.map((r) => r.latencyMs),
+		);
 		strictEqual(action.revision, input.revision);
 		strictEqual(action.currency, currency);
 		strictEqual(action.fleetId, "audit");
@@ -176,6 +181,9 @@ if (file) {
 		),
 	).interactions[0].request.body;
 	strictEqual(await certify(sample, "USD", 100), "applied");
+	const signed = structuredClone(sample);
+	signed.network.resources[0].latencyMs = -0;
+	strictEqual(await certify(signed, "USD", 100), "applied");
 	strictEqual(await certify(sample, "USD", 100.5), "held");
 	const huge = `1${"0".repeat(34)}`;
 	const changes: ((input: RoutingObservation) => void)[] = [

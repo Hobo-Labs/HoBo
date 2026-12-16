@@ -1,8 +1,8 @@
 (declare-const runtimeWritesJson Bool)
 (declare-const siblingsValid Bool)
 (define-fun reachedEncoder () Bool (and (not pathFailure) (not held)))
-(define-fun representable () Bool (and runtimeWritesJson siblingsValid expected))
-(assert (= encodable (and runtimeWritesJson siblingsValid fieldAccepted)))
+(define-fun representable () Bool (and runtimeWritesJson siblingsValid expected (=> negativeZero rawAvailable)))
+(assert (= encodable (and runtimeWritesJson siblingsValid legalChild)))
 (check-sat)
 (push)
 (assert (not (and
@@ -27,3 +27,5 @@
 (push)(assert (and issued (not accepted) (not present)))(check-sat)(pop)
 (push)(assert (and released dispatch slot (= tag 1)))(check-sat)(pop)
 (push)(assert (and issued (= tag 6) (> size 0)))(check-sat)(pop)
+(push)(assert (and dispatch negativeZero rawAvailable))(check-sat)(pop)
+(push)(assert (and reachedEncoder encodingError runtimeWritesJson siblingsValid expected negativeZero (not rawAvailable)))(check-sat)(pop)
