@@ -296,3 +296,5 @@ DelayOrigin carries the suspended payload, snapshot and invocation time through 
 FleetDispatch.smt2 proves both directions of each fleet handoff. Reservation requires an optimal live plan with encodable named paths and an authorized destination. Dispatch also requires acceptance and freshness. An applied result requires a committed, confirmed success. The obligations use the compiled admission and mailbox guards.
 
 JournalEncoding.smt2 tracks the first invalid field over every finite traversal prefix. Once a field fails, later valid entries cannot restore the reservation or authorize dispatch. Issuance requires every visited field to pass, including the signed-zero check. This relies on the runtime visiting the specified JSON fields in order and reporting serialization failures.
+
+WriterScan.smt2 uses the routing schema guarantee that a writer key is a nonempty string when present. The first writer in any demand prefix requires a single fenced, admitted destination before dispatch. The proof models an absent key with length -1 and uses the truth value of the compiled callback for each demand.
