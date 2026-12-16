@@ -52,10 +52,7 @@ import {
 } from "@hobo/cd-kube-fleet";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { createBoundedFetchTransport } from "@hobo-labs/core";
-import {
-	checkCdController,
-	checkSignedNativeProof,
-} from "./_generated/cue/controller/parse.js";
+import { checkSignedNativeProof } from "./_generated/cue/controller/parse.js";
 import type { ManagedRelease } from "./_generated/cue/controller/types.js";
 import { appleBuildTarget } from "./cd-apple-build-adoption.js";
 import { desktopTarget } from "./cd-desktop.js";
@@ -88,6 +85,7 @@ import type { HostedBinding, HostedStep } from "./cd-release-host-adapters.js";
 import { hostedConfigurationDigest } from "./cd-release-hosts.js";
 import { stageReleaseApplication } from "./cd-release-sources.js";
 import type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
+import { readControllerRegistration } from "./cd-yard-profile.js";
 import { isJsonObject } from "./json.js";
 import { OwnerCredentialUnavailable } from "./owner-store-session.js";
 import { createTrustRootVerifier, SIGNATURE_PREFIX } from "./trust-root.js";
@@ -988,10 +986,9 @@ export async function openProductionController(
 			)
 		).token;
 		if (!token || Buffer.byteLength(token) > 1048576) return unavailable();
-		const parsed = checkCdController(parseBudgetPolicyDocumentJson(token));
-		if (!parsed.ok || parsed.value.v !== 1 || parsed.value.tenant !== tenant)
-			return unavailable();
-		return orderedReleaseInputs(parsed.value);
+		const parsed = await readControllerRegistration(home, tenant, token);
+		if (parsed.tenant !== tenant) return unavailable();
+		return orderedReleaseInputs(parsed);
 	}
 	const initialRows = await read().catch((error) => {
 		if (
