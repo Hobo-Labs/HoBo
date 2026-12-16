@@ -1270,10 +1270,31 @@ Construct one `createAgentBudget` pool per accounting window and inject
 the exact provider and billing mode and set tenant, target, role, task and
 provider ceilings. Reserve worst-case usage. The adapter must enforce those
 bounds while executing. Settle from trusted usage reports. Missing reports
-charge the full reservation and release the worker slot. On rate limits call
-`throttle` with the provider and absolute retry time. Pools retain keys for
-the window. Drain all work before replacing one. A shared worker fleet needs
-a shared transactional quota authority.
+charge the full reservation and release the worker slot. A task changing
+billing mode must also pass the policy's explicit `consent` check. Carry the
+authorized source across windows in the host policy.
+
+Throw the original HTTP Response on 429 or 5xx to honor Retry-After seconds
+or dates, or throw `AgentProviderFailure` with a reason, absolute retry
+time and trusted partial usage. Without a retry time the pool pauses the
+provider for 60 seconds on rate limits or 30 seconds on outage. Quota
+exhaustion pauses just that tenant, provider and billing mode until the
+specified instant or the end of the window. Use `throttle` to extend a
+provider pause. Generic errors are redacted and charged as unknown.
+Adapters must stop on the supplied signal. A cancelled or timed-out call
+holds its slot until the adapter settles, and late proposals are discarded.
+
+Supply `queuedAtMs` from the trusted scheduler for each attempt. Read
+`pool.measures(role, route, targets)` at window close with the previous
+window's baseline and the operator's thresholds in micros per successful
+inference and milliseconds per queued attempt. Platform economics owns
+the thresholds. Compare the same role, provider and billing mode. The
+numerator includes failed attempts. Subscription use, any missing receipt
+or no successful inference leaves cost unknown. Absent queue timestamps
+are excluded from the mean and the sample count is returned. Export
+aggregates only. Pools retain keys for the window. Drain all work before
+replacing one. A shared worker fleet needs a shared transactional quota
+authority.
 
 Deploy the runtime with a host-owned verifier and an outbound transport.
 Create one `createAgentWorker` per registration. The verifier must check

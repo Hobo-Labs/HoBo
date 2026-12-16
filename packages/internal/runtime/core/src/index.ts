@@ -68,6 +68,10 @@ export {
 	executeAgentOperation,
 } from "./agent-operation.js";
 export {
+	type AgentBudgetMeasures,
+	AgentProviderFailure,
+} from "./agent-pressure.js";
+export {
 	type AgentApproval,
 	type AgentTaskPorts,
 	agentProposalDigest,
