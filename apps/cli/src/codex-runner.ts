@@ -73,19 +73,18 @@ export function createCodexRunner(
 				const close = new Promise<void>((resolve) =>
 					child.once("close", () => resolve()),
 				);
+				let stopped = false;
 				const stop = () => {
-					if (
-						child.pid &&
-						child.exitCode === null &&
-						child.signalCode === null
-					) {
-						try {
-							process.kill(-child.pid, "SIGKILL");
-						} catch {
+					if (stopped || !child.pid) return;
+					stopped = true;
+					try {
+						process.kill(-child.pid, "SIGKILL");
+					} catch {
+						if (child.exitCode === null && child.signalCode === null)
 							child.kill("SIGKILL");
-						}
 					}
 				};
+				child.once("exit", stop);
 				const deadline = AbortSignal.any([
 					signal,
 					AbortSignal.timeout(host.grant.approve ? 1_950_000 : 120_000),
