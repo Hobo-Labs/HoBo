@@ -59,7 +59,8 @@ export type ReleaseUpgradeInput = Readonly<{
 	resolve?: (
 		freight: FreightRecord,
 	) => Promise<
-		Readonly<{ release: string; evidenceDigest: Digest }> | undefined
+		| Readonly<{ release: string; evidenceDigest: Digest; memberKey?: string }>
+		| undefined
 	>;
 }>;
 export type ReleaseReaderMode =
@@ -113,8 +114,11 @@ async function resolveMember(
 	const parsed = parseRelease(proof.release);
 	if (!parsed.ok || parsed.value.app !== manifest.bindle) return unbound;
 	const members = parsed.value.members;
-	if (members.length !== 1) return unbound;
-	const member = members[0];
+	if (proof.memberKey === undefined && members.length !== 1) return unbound;
+	const member =
+		proof.memberKey === undefined
+			? members[0]
+			: members.find((item) => item.key === proof.memberKey);
 	if (member?.subject.case !== "content") return unbound;
 	const digest = member.subject.value;
 	if (manifest.artifacts.some((a) => a.name === "application.index")) {
@@ -148,6 +152,7 @@ export async function projectReleaseUpgrade(
 	const holds = [...(resume?.holds ?? [])];
 	let historyDigest = resume?.historyDigest ?? hash("hobo.release-upgrade.v1");
 	let position = resume?.position;
+	let seen = position;
 	function snapshot(): UpgradeCheckpoint {
 		const data: UpgradeProjection = {
 			schema: 1,
@@ -166,11 +171,17 @@ export async function projectReleaseUpgrade(
 		const { event } = item;
 		if (
 			event.tenant !== tenant ||
-			(position !== undefined && item.position <= position)
+			(seen !== undefined && item.position <= seen)
 		)
 			return incompatible("Non-monotonic or cross-tenant history");
-		position = item.position;
+		seen = item.position;
 		const { type, streamId, seq, v, data } = event;
+		if (
+			type === "telemetry.ReleaseCheckpoint" ||
+			type === "telemetry.ReleaseDuplicateSuppressed"
+		)
+			continue;
+		position = item.position;
 		const scope = [
 			"freight.",
 			"set.",

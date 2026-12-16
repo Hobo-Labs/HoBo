@@ -22,9 +22,9 @@ describe("public app directory", () => {
 			"hello-world",
 		]);
 		expect(directory.apps.map((app) => [app.id, app.check?.target])).toEqual([
+			["nod", undefined],
 			["todo-api", "browser-wasm"],
 			["hello-world", "browser-wasm"],
-			["nod", undefined],
 		]);
 		expect(directoryFor([...examples].reverse())).toEqual(directory);
 		expect(() => directoryFor([...examples, ...examples])).toThrow(
@@ -37,8 +37,8 @@ describe("public app directory", () => {
 		);
 		expect(changed.apps.map((app) => app.check?.app)).toEqual([
 			undefined,
-			"hello-world",
 			undefined,
+			"hello-world",
 		]);
 		expect(JSON.stringify(changed)).not.toContain("private-canary");
 		const now = Date.parse("2026-12-15");
