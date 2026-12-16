@@ -113,6 +113,18 @@ Provide gauge levels for peaks and equally weighted observations for percentiles
 Empty count, sum, unique and peak are zero. Empty market prices and percentiles
 reject. A rolling statistic is evaluated each frame, so charge it only when due.
 
+### Unit and settlement checks
+
+Units.smt2 uses the factors extracted from the compiled conversion table
+and independent base units for bytes, seconds and tokens. Every registered
+pair must preserve the quantity in base units for arbitrary input. Each
+factor has a failing control. The emitted settlement expressions conserve
+the available and billed amounts and clamp the current amount due. The
+allocation checks bind the search guard, branch direction, common scale
+and consumed prefix to the reservation and bigint laws. Number projection
+assumes correctly rounded, monotone decimal serialization of finite
+nonnegative binary64 values.
+
 ### Compose the bill
 
 Each plan is a complete configuration, potentially spanning services and accounts.
