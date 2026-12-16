@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { parseJsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import { createOwnerDevice } from "./owner-device.js";
+import { ownerDeviceStartView } from "./owner-device-frame.js";
 import { ownerDeviceView } from "./owner-device-view.js";
 
 export type DeviceNotice = {
@@ -16,6 +17,7 @@ export type DeviceOptions = {
 	origin: string;
 	port: number;
 	scope: string;
+	invite?: (url: string) => void;
 	announce: (notice: DeviceNotice) => void;
 	signal?: AbortSignal;
 };
@@ -47,7 +49,46 @@ export async function withOwnerDevice<T>(
 	)
 		throw Error("A private HTTPS origin is required.");
 	options.signal?.throwIfAborted();
-	const device = createOwnerDevice(options.scope);
+	const invitation = options.invite
+		? `/start/${randomBytes(24).toString("base64url")}`
+		: undefined;
+	const limit = Date.now() + 1800000;
+	let active: ReturnType<typeof createOwnerDevice> | undefined;
+	let resolveStart: (
+		device: ReturnType<typeof createOwnerDevice> | undefined,
+	) => void = () => {};
+	const started = new Promise<ReturnType<typeof createOwnerDevice> | undefined>(
+		(resolve) => {
+			resolveStart = resolve;
+		},
+	);
+	let ended = false;
+	function close() {
+		ended = true;
+		active?.close();
+		resolveStart(undefined);
+	}
+	function start() {
+		if (ended || active || options.signal?.aborted || Date.now() >= limit) {
+			close();
+			throw Error("Invitation closed.");
+		}
+		const device = createOwnerDevice(options.scope);
+		active = device;
+		const verificationUri = `${site.origin}/${device.fingerprint}`;
+		try {
+			options.announce({
+				verificationUri,
+				userCode: device.code,
+				expiresAt: device.expires,
+			});
+		} catch {
+			close();
+			throw Error("Could not deliver the pairing code.");
+		}
+		resolveStart(device);
+		return verificationUri;
+	}
 	const server = createServer(
 		{ requestTimeout: 10000, headersTimeout: 5000 },
 		async (req, res) => {
@@ -61,11 +102,40 @@ export async function withOwnerDevice<T>(
 				`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'`,
 			);
 			try {
-				if (req.headers.host === site.host && device.active()) {
+				if (
+					req.headers.host === site.host &&
+					!ended &&
+					invitation &&
+					req.url === invitation &&
+					!active &&
+					Date.now() < limit
+				) {
+					if (req.method === "GET") {
+						res.setHeader("referrer-policy", "same-origin");
+						res.setHeader(
+							"content-security-policy",
+							`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`,
+						);
+						res
+							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+							.end(ownerDeviceStartView(nonce));
+						return;
+					}
+					if (
+						req.method === "POST" &&
+						req.headers.origin === site.origin &&
+						req.headers["content-type"] === "application/x-www-form-urlencoded"
+					) {
+						res.writeHead(303, { location: start() }).end();
+						return;
+					}
+				}
+				const device = active;
+				if (req.headers.host === site.host && device?.active()) {
 					if (req.method === "GET" && req.url === `/${device.fingerprint}`) {
 						res
 							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-							.end(ownerDeviceView(nonce));
+							.end(ownerDeviceView(nonce, device.expires));
 						return;
 					}
 					if (
@@ -88,16 +158,19 @@ export async function withOwnerDevice<T>(
 			res.writeHead(403).end();
 		},
 	);
-	const tick = setInterval(device.active, 1000);
-	options.signal?.addEventListener("abort", device.close, { once: true });
+	const tick = setInterval(() => {
+		if (active) active.active();
+		else if (Date.now() >= limit) close();
+	}, 1000);
+	options.signal?.addEventListener("abort", close, { once: true });
 	try {
 		server.listen(options.port, "0.0.0.0");
 		await once(server, "listening");
-		options.announce({
-			verificationUri: `${site.origin}/${device.fingerprint}`,
-			userCode: device.code,
-			expiresAt: device.expires,
-		});
+		if (ended) throw Error("Owner device authorization ended.");
+		if (invitation) options.invite?.(site.origin + invitation);
+		else start();
+		const device = await started;
+		if (!device) throw Error("Owner device authorization ended.");
 		if (!(await device.paired) || !device.active())
 			throw Error("Owner device authorization ended.");
 		try {
@@ -112,8 +185,8 @@ export async function withOwnerDevice<T>(
 		}
 	} finally {
 		clearInterval(tick);
-		options.signal?.removeEventListener("abort", device.close);
-		device.close();
+		options.signal?.removeEventListener("abort", close);
+		close();
 		server.close();
 		server.closeAllConnections();
 	}

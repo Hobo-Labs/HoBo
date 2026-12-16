@@ -163,6 +163,12 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 		close,
 		signal: controller.signal,
 		progress: (status: string) => {
+			if (
+				status === "Stopped" &&
+				(stage.startsWith("HoBo · refused · ") ||
+					stage.startsWith("HoBo · failed · "))
+			)
+				return;
 			stage = status;
 		},
 	};

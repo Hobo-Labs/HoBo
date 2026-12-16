@@ -1569,3 +1569,13 @@ Use `report` for status and result codes and `signal` for cancellation.
 The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
+
+For a standalone browser, pass an optional `invite(url)` callback to
+`runOwnerDevice`. Deliver that private link to the owner outside an iframe.
+Opening it does not issue a code. The first same-origin **Start pairing**
+submission starts the ten-minute window and calls `announce` immediately.
+Deliver the code separately to the owner. Unused invitations expire after
+thirty minutes. Without `invite`, the host announces a code immediately.
+Keep links, codes and form contents out of logs. A paired browser still
+requires deployment consent and a working store session. A `refused` report
+means neither deployment started. Only share the public result code.

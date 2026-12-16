@@ -1,15 +1,25 @@
-export function ownerDeviceView(nonce: string) {
-	return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HoBo · Owner session</title>
-<style nonce="${nonce}">
-*{box-sizing:border-box}body{background:#f1f5f4;color:#122c29;margin:0;font:16px/1.55 system-ui}main{max-width:35rem;margin:6vh auto;padding:2rem;background:white;border:1px solid #ceded9;border-radius:14px}strong{color:#006250}h1{line-height:1.2;font-size:1.6rem}p,label,small{display:block;overflow-wrap:anywhere;white-space:pre-wrap}small{color:#47645f}label{margin:1em 0}input,select,button{padding:.8rem;border:1px solid #829994;border-radius:6px;font:inherit;max-width:100%}input:not([type=checkbox]),select{display:block;width:100%;margin-top:.4rem}button{background:#006250;color:white;cursor:pointer;font-weight:600;margin:.4rem .5rem 0 0}button[type=button]{background:white;color:#163c36}a{color:#005c59}button:disabled{opacity:.6}
-</style>
-<main><strong>HoBo / Owner session</strong><h1 id="heading">Pair this browser</h1>
-<p id="scope">Enter the one-time code from your HoBo session. Continue only if you requested this operation.</p>
-<small>Private MCP forms are encrypted to the waiting HoBo process. Bitwarden setup may grant machine access and issue a one-day token that outlasts pairing. Cancel prevents the next target. An active deployment may finish. Never enter your master password, recovery phrase or MFA code here.</small>
-<p id="message" role="status"></p><form autocomplete="off"><div id="fields"><label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters"></label></div><button>Pair browser</button><button type="button">Cancel</button></form></main>
+import { deviceFrame } from "./owner-device-frame.js";
+export function ownerDeviceView(nonce: string, expiresAt: number) {
+	return (
+		deviceFrame(
+			nonce,
+			"Pair this browser",
+			`<p id="scope"></p>
+<p id="message" role="status">Enter the 10-character code from your HoBo conversation. Keep this tab open while you sign in.</p>
+<form autocomplete="off"><div id="fields"><label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters" autocomplete="one-time-code" aria-describedby="remaining error"></label><time id="remaining"></time></div><p role="alert" id="error"></p><div class="hobo-actions"><button>Pair browser</button><button type="button">Cancel</button></div></form>`,
+			"Only pair a request you started. Never enter a master password, recovery phrase or MFA code here.",
+		) +
+		`
 <script nonce="${nonce}">
 const $=id=>document.getElementById(id),form=document.querySelector('form'),submit=form.querySelector('button'),cancel=form.querySelector('[type=button]'),fields=$('fields');
+const expiry=${expiresAt},card=document.querySelector('main'),note=document.querySelector('aside'),pin=fields.firstElementChild,remaining=$('remaining');
+function countdown(){
+ if(stopped||seq>0)return;
+ const seconds=Math.ceil((expiry-Date.now())/1000);
+ if(seconds<=0){if(!waiting)end('Code expired. Request a new pairing link in your conversation.');return}
+ remaining.textContent='Code expires in '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+ setTimeout(countdown,1000)
+}
 const fingerprint=location.pathname.slice(1);
 
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), enc=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
@@ -22,16 +32,44 @@ async function start(){
  key=await sub.deriveKey({name:'ECDH',public:server},client.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
  pub=enc(await sub.exportKey('raw',client.publicKey));
 }
+function refusal(code){
+ const reason={
+ HOBO_CI_BITWARDEN_NEEDS_API_KEY:'Bitwarden enrollment did not receive a complete personal API key.',
+ HOBO_CI_BITWARDEN_API_KEY_REJECTED:'Bitwarden rejected the key. Check that the account region matches.',
+ HOBO_CI_BITWARDEN_API:'HoBo could not complete the request to Bitwarden.',
+ HOBO_CI_BITWARDEN_ACCOUNT:'The Bitwarden account could not be used for this project.',
+ HOBO_CI_BITWARDEN_ORGANIZATION:'HoBo could not select an eligible Bitwarden organization.',
+ HOBO_CI_BITWARDEN_NOT_APPROVED:'The Bitwarden device request was not approved in time.',
+ HOBO_STORE_INVALID:'Check the store settings you selected.',
+ HOBO_STORE_GUARD:'HoBo could not safely update the store settings on this host.'
+ }[code]||'HoBo could not establish a session with your store.';
+ end(reason+' No deployment started. You can close this tab. HoBo has the result code.');
+ $('heading').textContent='Store sign-in incomplete';
+ note.hidden=false;note.textContent=code;
+}
 function end(text){
- stopped=true;key=null;outgoing=null;fields.replaceChildren();form.hidden=true;$('heading').textContent='Owner session';$('message').textContent=text;
+ const success=text==='Completed';
+ card.dataset.tone=success?'success':text==='Cancelled'?'':'error';
+ $('scope').hidden=true;note.hidden=true;
+ stopped=true;key=null;outgoing=null;fields.replaceChildren();form.hidden=true;$('heading').textContent=success?'Session complete':text==='Cancelled'?'Pairing cancelled':'Session ended';$('message').textContent=success?'Preview and production finished. You can close this tab.':text==='Stopped'?'HoBo stopped before completion. Check the deployment status before retrying.':text;
 }
 function render(prompt,stage){
  if(id&&id===prompt?.id)return;
  fields.replaceChildren();id=prompt?.id;submit.hidden=!prompt;
  $('message').textContent=prompt?prompt.params.message:stage;
- if(!prompt)return;
+ if(!prompt){
+ if(stage.startsWith('HoBo · refused · '))return refusal(stage.split(' · ').pop());
+ if(stage.startsWith('HoBo · failed · '))return end('Deployment failed. Check the delivery journal before retrying. '+stage.split(' · ').pop());
+ $('heading').textContent='Browser paired';$('scope').hidden=true;
+ if(stage==='Connecting')$('message').textContent='Waiting for HoBo. Keep this tab open.';
+ return
+}
  $('heading').textContent='Confirm in HoBo';
  const schema=prompt.params.requestedSchema;
+ const review=!!schema.properties.approved;
+ $('heading').textContent=review?'Review deployment':schema.properties.store?'Choose your store':'Confirm in HoBo';
+ $('scope').hidden=!review;
+ note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
  for(const [name,spec] of Object.entries(schema.properties)){
   const label=document.createElement('label');label.textContent=spec.title||name;fields.append(label);
   if(name==='link'){
@@ -48,13 +86,14 @@ function render(prompt,stage){
   else{input.type='password';input.autocomplete='off';input.spellcheck=false;input.maxLength=spec.maxLength||16384;input.minLength=spec.minLength||0}
   input.required=schema.required?.includes(name)||input.type==='checkbox';
   if(spec.description){const note=document.createElement('small');note.textContent=spec.description;label.append(note)}
-  label.append(input);
+  if(input.type==='checkbox')label.prepend(input);else label.append(input);
  }
- submit.textContent='Continue';submit.disabled=false;
+ submit.textContent='Continue';submit.disabled=false;fields.querySelector('input,select,a')?.focus();
 }
 async function send(data){
  const body=enc(await crypto.subtle.encrypt(iv(0),key,new TextEncoder().encode(JSON.stringify(data))));
  const res=await fetch('/exchange',{method:'POST',redirect:'error',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({seq,key:pub,body})});
+ if(res.status===403&&seq===0)throw Error('refused');
  if(!res.ok)throw Error();
  const plain=await crypto.subtle.decrypt(iv(1),key,bytes(await res.text()));seq++;
  return JSON.parse(new TextDecoder().decode(plain));
@@ -69,17 +108,28 @@ async function cycle(){
   if(outgoing){setTimeout(cycle,0);return}
   $('scope').textContent=reply.scope;
   render(reply.prompt,reply.stage);
+  if(stopped)return;
   if(reply.stage==='Completed'||reply.stage==='Stopped')return end(reply.stage);
   setTimeout(cycle,850);
- }catch{if(!stopped&&seq===0){form.hidden=false;fields.replaceChildren();$('message').textContent='Code refused or session expired. Reload to correct a typing error.';submit.hidden=true;cancel.hidden=true}else if(!stopped)end('Session closed. Check the result in HoBo.')}
+ }catch(error){
+ if(stopped)return;
+ if(seq===0&&Date.now()>=expiry)return end('Code expired. Request a fresh pairing link.');
+ if(seq===0&&error.message==='refused'&&Date.now()<expiry){
+ key=null;pub=null;fields.replaceChildren(pin,remaining);
+ $('heading').textContent='Pair this browser';$('error').textContent='Code not accepted. Check the code in your latest message and try again.';
+ submit.disabled=false;submit.hidden=false;form.elements.pin.focus()
+ }else end('Session closed. Check the result in HoBo before retrying.')
+ }
  finally{waiting=false}
 }
 cancel.onclick=()=>{if(!key)return end('Cancelled');outgoing={cancel:true};fields.replaceChildren();form.hidden=true;$('message').textContent='Cancelling…';cycle()};
 form.onsubmit=async event=>{
- event.preventDefault();submit.disabled=true;
+ event.preventDefault();if(stopped||submit.disabled||submit.hidden)return;submit.disabled=true;$('error').textContent='';
  if(!key){
   const code=form.elements.pin.value.trim().toUpperCase().replaceAll('-','');
-  try{await start()}catch{return end('Open the complete secure link in a supported browser.')}
+  if(!/^[0-9A-F]{10}$/.test(code)){$('error').textContent='Enter all 10 characters from the message.';submit.disabled=false;form.elements.pin.focus();return}
+ form.elements.pin.value='';
+ try{await start();if(stopped){key=null;return}}catch{return end('Open the complete secure link in a supported browser.')}
   outgoing={code};$('heading').textContent='Connecting';
  }else{
   const content=Object.create(null);
@@ -88,6 +138,8 @@ form.onsubmit=async event=>{
  }
  fields.replaceChildren();submit.hidden=true;cycle()
 };
+countdown();
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');
-</script></html>`;
+</script></html>`
+	);
 }

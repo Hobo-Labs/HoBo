@@ -104,7 +104,26 @@ export async function runPairedOperations(
 		result?.structuredContent?.status !== "established" ||
 		!server.sessions.status(scope.cwd, scope.family).established
 	) {
-		report("refused");
+		const detail = result?.structuredContent;
+		const known = [
+			"HOBO_CI_BITWARDEN_NEEDS_API_KEY",
+			"HOBO_CI_BITWARDEN_API_KEY_REJECTED",
+			"HOBO_CI_BITWARDEN_API",
+			"HOBO_CI_BITWARDEN_ACCOUNT",
+			"HOBO_CI_BITWARDEN_ORGANIZATION",
+			"HOBO_CI_BITWARDEN_NOT_APPROVED",
+			"HOBO_OWNER_STORE_UNAVAILABLE",
+			"HOBO_OWNER_SESSION_CHANGED",
+		].find((code) => code === detail?.code);
+		report(
+			"refused",
+			known ??
+				(detail?.status === "invalid"
+					? "HOBO_STORE_INVALID"
+					: detail?.status === "write-guard-unavailable"
+						? "HOBO_STORE_GUARD"
+						: "HOBO_OWNER_SIGN_IN"),
+		);
 		throw Error("Owner sign-in required.");
 	}
 	report("connected");

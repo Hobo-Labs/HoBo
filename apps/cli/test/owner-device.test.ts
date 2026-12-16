@@ -1,5 +1,8 @@
 import { createCipheriv, createDecipheriv, createECDH } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
+import { request } from "node:http";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -276,3 +279,98 @@ it.skipIf(!supportsOwnerGuard())(
 		}
 	},
 );
+
+it("starts the countdown only on a single same-origin invitation submission", async () => {
+	const listener = createServer().listen(0, "127.0.0.1");
+	await once(listener, "listening");
+	const address = listener.address();
+	listener.close();
+	await once(listener, "close");
+	if (!address || isJsonString(address)) throw Error();
+	const port = address.port;
+	const host = "owner.example.test",
+		origin = `https://${host}`;
+	const abort = new AbortController();
+	const invite = Promise.withResolvers<string>();
+	const run = vi.fn(),
+		announce = vi.fn();
+	const task = withOwnerDevice(
+		{
+			origin,
+			port,
+			scope: "test",
+			invite: invite.resolve,
+			announce,
+			signal: abort.signal,
+		},
+		run,
+	);
+	const get = (path: string, source?: string) =>
+		new Promise<{
+			status: number | undefined;
+			body: string;
+			location: string | undefined;
+		}>((resolve, reject) => {
+			const req = request(
+				{
+					hostname: "127.0.0.1",
+					port,
+					path,
+					method: source ? "POST" : "GET",
+					headers: source
+						? {
+								host,
+								origin: source,
+								"content-type": "application/x-www-form-urlencoded",
+							}
+						: { host },
+				},
+				(res) => {
+					let body = "";
+					res.setEncoding("utf8");
+					res.on("data", (chunk) => {
+						body += chunk;
+					});
+					res.on("end", () =>
+						resolve({
+							status: res.statusCode,
+							body,
+							location: res.headers.location,
+						}),
+					);
+				},
+			);
+			req.on("error", reject);
+			req.end();
+		});
+	try {
+		const path = new URL(await invite.promise).pathname;
+		expect((await get(path)).body).toContain("Start pairing");
+		expect((await get(path, "https://other.example.test")).status).toBe(403);
+		expect(announce).not.toHaveBeenCalled();
+		const started = await get(path, origin);
+		expect(started.status).toBe(303);
+		expect((await get(path, origin)).status).toBe(403);
+		expect(announce).toHaveBeenCalledOnce();
+		const notice = announce.mock.calls[0]?.[0];
+		expect(started.location).toBe(notice.verificationUri);
+		const page = await get(new URL(notice.verificationUri).pathname);
+		expect(page.body).toContain("Code expires in");
+		expect(page.body).not.toContain(notice.userCode);
+		expect(run).not.toHaveBeenCalled();
+	} finally {
+		abort.abort();
+		await expect(task).rejects.toThrow("authorization ended");
+	}
+});
+it("preserves the public store refusal through shutdown", () => {
+	const d = createOwnerDevice("test");
+	const c = client(d);
+	const stage = "HoBo · refused · HOBO_OWNER_SIGN_IN";
+	d.progress(stage);
+	d.progress("Stopped");
+	expect(c.answer(0, d.packet(c.packet(0, { code: d.code })) ?? "").stage).toBe(
+		stage,
+	);
+	d.close();
+});
