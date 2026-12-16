@@ -24,6 +24,13 @@ import {
 	windowAt,
 } from "./terms.mts";
 
+export const debitDifference = (balance: string, due: string) =>
+	`(- ${balance} ${due})`;
+export const debitRemainder = (difference: string) =>
+	`(larger 0 ${difference})`;
+export const debitShortfall = (difference: string) =>
+	`(larger 0 (- ${difference}))`;
+
 export function chosenIteration(
 	pick: string,
 	rule: string,
@@ -353,9 +360,9 @@ export function scenario(
 							for (const lot of balances(account).sort(
 								(a, b) => (a.expires ?? Infinity) - (b.expires ?? Infinity),
 							)) {
-								const difference = p.term(`(- ${lot.left} ${due})`);
-								lot.left = p.term(`(larger 0 ${difference})`);
-								due = p.term(`(larger 0 (- ${difference}))`);
+								const difference = p.term(debitDifference(lot.left, due));
+								lot.left = p.term(debitRemainder(difference));
+								due = p.term(debitShortfall(difference));
 							}
 							p.requireTerm(equal(due, "0"));
 						}
