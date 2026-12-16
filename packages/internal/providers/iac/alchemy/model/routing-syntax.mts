@@ -49,6 +49,8 @@ export function translator(atoms: Map<string, string>) {
 		const atom = atoms.get(n.getText());
 		if (atom) return atom;
 		if (ts.isParenthesizedExpression(n)) return emit(n.expression);
+		if (ts.isConditionalExpression(n))
+			return `(ite ${[n.condition, n.whenTrue, n.whenFalse].map(emit).join(" ")})`;
 		if (
 			ts.isPrefixUnaryExpression(n) &&
 			n.operator === ts.SyntaxKind.ExclamationToken
