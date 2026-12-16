@@ -113,9 +113,9 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   staged. The path is ignored by git, and `secrets:guard` rejects a commit of
   it. A command that needs the coordinates without an owner store session
   stops with `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`. The loader never reads a
-  coordinate from the environment: `HOBO_CI_CONFIG_SERVICE=infisical` without
-  the bundled file fails, and a `--build git` production deploy, which could
-  carry none, is refused (`HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`).
+  coordinate from the environment. In production a missing binding or an
+  explicit `env` selector stops startup. HoBo refuses `--build git` for
+  production (`HOBO_CI_DEPLOY_PRODUCTION_NEEDS_PREBUILT`).
 - **Connecting** (once): the `hobo-deploy` skill walks the owner through the
   dashboard one step at a time, every value prefilled: projects `hobo-ci`
   (folder `/hobo-ci-relay`, `prod`) and `hobo-ci-deploy` (`prod`);

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { observeQueue } from "../src/planner.js";
 import {
 	assessReadiness,
+	measureReadiness,
 	type ReadinessObservation,
 } from "../src/readiness.js";
 
@@ -124,4 +125,54 @@ it("invalidates the same head when GitHub retargets the base", () => {
 		status: "refresh-evidence",
 		remind: false,
 	});
+});
+it("measures time to first readiness separately from duplicate notifications and quiet periods", () => {
+	const samples = [0, 1, 2, 3, 4].map((minute): ReadinessObservation => {
+		const observed = observeQueue({
+			...queue,
+			observedAt: new Date(
+				Date.parse(observedAt) + minute * 60000,
+			).toISOString(),
+			entries: [parent],
+		});
+		return {
+			...current,
+			queue: observed,
+			entry: parent,
+			diff: {
+				...current.diff,
+				baseSha: queue.baseSha,
+				headSha: parent.headSha,
+			},
+			review: minute >= 3 ? "satisfied" : "required",
+			state: minute === 4 ? "merged" : "open",
+			reminders: {
+				sent: Math.min(2, minute),
+				quiet: minute === 2,
+				cooldownMs: 60000,
+			},
+		};
+	});
+	expect(measureReadiness(samples)).toEqual({
+		readyAfterMs: 180000,
+		eligible: 2,
+		suppressed: 1,
+		sent: 2,
+		repeated: 1,
+	});
+	expect(measureReadiness(samples.slice(0, 3)).readyAfterMs).toBeNull();
+	expect(() => measureReadiness(samples.reverse())).toThrow();
+});
+it("rejects counter resets, mixed PRs and equal timestamps", () => {
+	const next = observeQueue({ ...queue, observedAt: "2026-11-06T12:01:00Z" });
+	expect(() => measureReadiness([current, current])).toThrow();
+	expect(() =>
+		measureReadiness([current, { ...current, queue: next, entry: parent }]),
+	).toThrow();
+	expect(() =>
+		measureReadiness([
+			{ ...current, reminders: { ...current.reminders, sent: 1 } },
+			{ ...current, queue: next },
+		]),
+	).toThrow();
 });
