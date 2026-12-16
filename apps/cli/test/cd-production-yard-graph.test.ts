@@ -454,9 +454,10 @@ let graph: Awaited<ReturnType<typeof prepareGraph>>;
 beforeEach(async (context) => {
 	graph = await prepareGraph(context);
 }, 90000);
-it("advances two versioned Yard members and a hosted step after verified dependencies across restarts", async () => {
-	const { restart, start, submit, writes, site, second, south, soak } = graph;
-	const resumed = await restart();
+let resumed: Awaited<ReturnType<typeof graph.restart>>;
+beforeEach(async function resumeAndAdvanceSouth() {
+	const { restart, start, submit, writes, site, second } = graph;
+	resumed = await restart();
 	expect(resumed.planDigest).toBe(start.planDigest);
 	expect(await resumed.command("execute", "stage", "executor")).toEqual(submit);
 	await resumed.tick();
@@ -465,6 +466,9 @@ it("advances two versioned Yard members and a hosted step after verified depende
 		{ physicalId: "south-web", freight: second.freightId },
 	]);
 	expect(site.posts).toBe(0);
+}, 90000);
+it("advances two versioned Yard members and a hosted step after verified dependencies across restarts", async () => {
+	const { submit, writes, site, south, soak } = graph;
 	const clock = soak();
 	await resumed.tick();
 	expect(site.posts).toBe(0);
