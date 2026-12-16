@@ -112,6 +112,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 				"OcmRealizerRecordSchema",
 				"clusterProfileInventory",
 				"karmadaRealizer",
+				"kubeImageRealizer",
 				"ocmRealizer",
 				"parseClusterProfileImport",
 				"parseKarmadaRealizerConfig",
