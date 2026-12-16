@@ -89,6 +89,34 @@ function envelopeRecord(
 function invoke(value: string) {
 	return `if(!(validate901(${value},{}))) {vErrors=vErrors===null?validate901.errors:vErrors.concat(validate901.errors); errors=vErrors.length;}`;
 }
+function requiredExpiry(key: string) {
+	return `{
+ let data0=data.${key};
+ const _errs0=errors;
+ const _errs1=errors;
+ ${invoke("data0")}
+ var valid1=_errs1===errors;
+ if(valid1){
+ const _errs2=errors;
+ if(errors===_errs2){
+ if(data0&&typeof data0=="object"&&!Array.isArray(data0)){
+ let missing1;
+ if((data0.expires===undefined)&&(missing1="expires")){${fail}}
+ else{if(data0.expires!==undefined){
+ let data1=data0.expires;
+ const _errs3=errors;
+ if(!(((typeof data1=="number")&&(!(data1%1)&&!isNaN(data1)))&&(isFinite(data1)))){${fail}}
+ if(errors===_errs3){if((typeof data1=="number")&&(isFinite(data1))){
+ if(data1>4294967295||isNaN(data1)){${fail}}else{if(data1<0||isNaN(data1)){${fail}}}
+ }}
+ }}
+ }else{${fail}}
+ }
+ var valid1=_errs2===errors;
+ }
+ var valid0=_errs0===errors;
+}`;
+}
 function list(field: string, head: boolean) {
 	const loop = `for(let i0=${head ? 1 : 0};i0<len1;i0++){
  const _errs3=errors;${invoke("data0[i0]")}
@@ -189,9 +217,10 @@ export function structure(tree: ts.SourceFile, schemas: Map<string, Schema>) {
 		for (const [key, block] of fields) {
 			const value: Schema | undefined = schema.properties[key];
 			ok(value);
-			const ref = value.$ref ?? value.items?.$ref;
+			const ref = value.$ref ?? value.items?.$ref ?? value.allOf?.[0]?.$ref;
 			if (ref) {
-				if (value.items) check(block, list(key, value.minItems === 1));
+				if (value.allOf) check(block, requiredExpiry(key));
+				else if (value.items) check(block, list(key, value.minItems === 1));
 				else
 					check(
 						block,
