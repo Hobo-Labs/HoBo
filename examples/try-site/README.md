@@ -108,3 +108,28 @@ Z3 available.
 ```sh
 node packages/internal/economics/routing/model/prove.mts examples/try-site/apps/route-lab/network.json
 ```
+
+### Save and reopen an issue
+
+After `pnpm exec turbo run build --filter=@hobo/data-node-sqlite`, run
+`node examples/try-site/issue-tracker.ts` from the repository root with
+Node.js 24. It creates, completes and reopens a synthetic issue
+in a temporary SQLite database. A second fixture owner cannot read or
+modify the first record. The last record is read after closing and
+reopening the database. Each run removes the database. The fixture owner
+labels exercise query scoping. Neither a sign-in service nor a cloud
+account is involved.
+
+The [existing issue tracker recipe](../../packages/internal/manifest/recipes/README.md#recipes-shipped)
+uses a Vercel app and Prisma data placement. The local fixture exercises
+the same task while these candidate bindings remain separate.
+
+| Candidate | SQL and data | Sign-in | Files | Realtime |
+| --- | --- | --- | --- | --- |
+| Supabase | Postgres binding for this example is unverified | Unverified for this example | Unverified for this example | Unverified for this example |
+| [Neon](../../packages/internal/providers/data/neon/README.md) | HoBo declares a Postgres product. Verify the runtime role and database binding for the issue tracker. | Unverified for this example | Unverified for this example | Database notifications and app subscriptions need separate checks. |
+| [Convex](../../packages/internal/providers/data/convex/README.md) | HoBo declares document data. Adapt the issue queries to Convex before comparing. | Unverified for this example | File storage is declared and needs an issue-tracker fixture. | Reactive data is declared and needs an issue-tracker subscription test. |
+
+The provider descriptions refer to repository declarations. The executable
+result above is SQLite only. A missing binding requires a supported
+alternative or refusal before deployment.
