@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok } from "node:assert/strict";
+import { deepStrictEqual, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { promotion } from "./instructions.mts";
@@ -51,13 +51,36 @@ const atoms = new Map(
 const ops = new Map([
 	["&&", "and"],
 	["||", "or"],
-	["||", "or"],
 	[">=", ">="],
 	["*", "*"],
 	["<=", "<="],
 	["!==", "distinct"],
 	[">", ">"],
 ]);
+const integerArguments = [
+	"votes",
+	"voters.length",
+	"path.epoch??0",
+	"d.epoch??0",
+	"path.lagMs??-1",
+	"n.rpoMs",
+	"n.now",
+	"path.id===d.incumbent?0:(d.lockedUntil??0)",
+];
+function promotionInput(arg: ts.Expression, position: number) {
+	const source = integerArguments[position];
+	if (!source) return emit(arg);
+	ok(
+		ts.isCallExpression(arg) &&
+			!arg.questionDotToken &&
+			arg.expression.getText() === "BigInt",
+		arg.getText(),
+	);
+	const [value] = arg.arguments;
+	ok(value && arg.arguments.length === 1);
+	deepStrictEqual(value.getText().replaceAll(/\s+/g, ""), source);
+	return emit(value);
+}
 function emit(n: ts.Node): string {
 	const atom = atoms.get(n.getText().replaceAll(/\s+/g, ""));
 	if (atom) return atom;
@@ -75,16 +98,10 @@ function emit(n: ts.Node): string {
 	if (ts.isConditionalExpression(n))
 		return `(ite ${[n.condition, n.whenTrue, n.whenFalse].map(emit).join(" ")})`;
 	ok(ts.isCallExpression(n) && !n.questionDotToken, n.getText());
-	if (
-		n.expression.getText() === "BigInt" &&
-		n.arguments.length === 1 &&
-		n.arguments[0]
-	)
-		return emit(n.arguments[0]);
 	deepStrictEqual(n.expression.getText(), "mayPromote");
 	deepStrictEqual(n.arguments.length, promotion.parameters.length);
 	const bindings = n.arguments.map(
-		(arg, i) => `(${promotion.parameters[i]} ${emit(arg)})`,
+		(arg, i) => `(${promotion.parameters[i]} ${promotionInput(arg, i)})`,
 	);
 	return `(let (${bindings.join(" ")}) ${promotion.definition})`;
 }
@@ -93,6 +110,33 @@ export function admissionProof(
 	admission: string | undefined,
 ) {
 	ok(admission);
+	const actual = holes.get("$eligible");
+	ok(actual);
+	const source = actual.getText().replaceAll(/\s+/g, "");
+	function translateGuard(text: string) {
+		const statement = parse(text).statements[0];
+		ok(statement && ts.isExpressionStatement(statement));
+		return emit(statement.expression);
+	}
+	deepStrictEqual(translateGuard(source), emit(actual));
+	for (const argument of integerArguments) {
+		const call = "BigInt(" + argument + ")";
+		ok(source.includes(call), call);
+		throws(
+			() => translateGuard(source.replace(call, argument)),
+			{ name: "AssertionError" },
+			call,
+		);
+	}
+	for (const value of ["d.writer", "path.fenced===true", "old", "votes"]) {
+		ok(source.includes(value), value);
+		throws(
+			() => translateGuard(source.replace(value, "BigInt(" + value + ")")),
+			{ name: "AssertionError" },
+			value,
+		);
+	}
+
 	let script = read("Eligibility.smt2").replace("@admit", admission);
 	for (const name of ["live", "locked", "eligible"]) {
 		const node = holes.get(`$${name}`);
