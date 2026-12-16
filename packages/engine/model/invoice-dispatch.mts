@@ -2,11 +2,11 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { invoiceKernel } from "../../internal/economics/calculator/model/check-wallet.mts";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import { quoteFactors } from "../../internal/economics/routing/model/expansion.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyExpansion } from "../../internal/economics/routing/model/expansion.mts";
 import { dispatchContext } from "./mailbox.mts";
 
-const { terms } = pricingTerms();
+const { terms } = verifyCompiler();
 function compile(key: string, bindings: string) {
 	const body = terms.get(key);
 	ok(body, key);
@@ -26,7 +26,7 @@ const projected = `
 (define-fun marginal () Int ${compile("charge", "(load consumedUnits)(rate unitPrice)")})
 (define-fun invoice () Int ${compile("scenario", "(cash (+ otherCharges marginal))(fixed (+ otherFixed allocated))")})
 (define-fun budgetBit () Int ${compile("budget", "(bill invoice)(budget ceilingMicros)")})`;
-for (const [scale, multiplier] of quoteFactors.entries()) {
+for (const [scale, multiplier] of verifyExpansion().entries()) {
 	const script = [
 		dispatchContext,
 		invoiceKernel,

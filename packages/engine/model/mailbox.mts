@@ -2,8 +2,8 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import { solverContext } from "../../internal/economics/routing/model/frontier.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -228,7 +228,7 @@ atoms.set("1", "1");
 operators.set("+", "+");
 const bound = emit(expression);
 const shorten = `(define-fun shorten ((old Int)(time Int)) Int (ite (< old ${bound}) old ${bound}))`;
-const stale = pricingTerms().terms.get("stale");
+const stale = verifyCompiler().terms.get("stale");
 ok(stale);
 const invalid = `(define-fun invalid ((time Int)) Bool (let ((observed time)(now observed)(age maxAge)) ${stale}))`;
 const dispatch = read("Dispatch.smt2").replace(
@@ -317,7 +317,7 @@ const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
 const combined = [
-	solverContext,
+	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
 	dispatch,
 ].join("\n");
