@@ -15,13 +15,17 @@ import {
 import { describe, expect, it } from "vitest";
 import { ReconcileStatus } from "../src/_generated/cd_pb.js";
 import { createHttpTransport } from "../src/agent/index.js";
-import { FEED_ROUTES } from "../src/feed/index.js";
+import { sha256Digest } from "../src/artifacts/digest.js";
+import {
+	FEED_ROUTES,
+	type ReleaseContentAuthority,
+} from "../src/feed/index.js";
 import {
 	FLEET_ORIGIN,
 	type FleetDevice,
 	freshSignJwk,
 } from "../test/agent/fleet-fixture.js";
-import { asCamp, resolvedFor } from "../test/feed/fakes.js";
+import { asCamp, resolvedFor, TENANT } from "../test/feed/fakes.js";
 import {
 	BASE_URL,
 	collect,
@@ -45,6 +49,7 @@ type Interaction = {
 	response: {
 		status: number;
 		contentType: string;
+		empty?: boolean;
 		body?: { ok: boolean; code?: string; value?: Record<string, unknown> };
 		sse?: string[];
 		matchingRules?: Record<string, { match: string; regex: string }>;
@@ -111,8 +116,91 @@ function last(station: Station, route: string): Exchange {
 	return found;
 }
 
+const bytes = Buffer.from(".abc.");
+const file = {
+	path: "index.html",
+	digest: sha256Digest(bytes),
+	size: bytes.length,
+};
+const releaseId = sha256Digest(Buffer.from("release"));
+const freightId = sha256Digest(Buffer.from("freight"));
+const releaseContent: ReleaseContentAuthority = {
+	async authorize(scope, ctx) {
+		if (
+			scope.tenant !== TENANT ||
+			scope.campId !== "eu-1" ||
+			scope.releaseId !== releaseId ||
+			scope.freightId !== freightId ||
+			scope.reconcilerId !== ctx.principal.id
+		)
+			return;
+		return {
+			decision: {
+				allowed: true,
+				reason: "AUTHORIZED",
+				decisionId: sha256Digest(Buffer.from("decision")),
+			},
+			planDigest: sha256Digest(Buffer.from("plan")),
+			expiresAt: ctx.now() + 60_000,
+			files: [file],
+			retention: { digests: [file.digest] },
+		};
+	},
+	async consume(scope) {
+		return scope.length === 3;
+	},
+};
+async function transfer(
+	station: Station,
+	mode: "grant" | "unselected" | "read" | "replay",
+) {
+	const campId = "eu-1";
+	const set = await station.desired.publish(campId, resolvedFor(campId));
+	set.freightId = freightId;
+	station.artifacts.blobs.set(file.digest, bytes);
+	const agent = await provisionAgent(station);
+	const transport = createHttpTransport({
+		baseUrl: BASE_URL,
+		reconcilerId: agent.reconcilerId,
+		privateJwk: agent.device.signPrivateJwk,
+		svid: agent.svid,
+		now: station.clock.now,
+		http: station.http,
+	});
+	const range = {
+		...file,
+		tenant: TENANT,
+		campId,
+		setId: set.setId,
+		releaseId,
+		offset: 1,
+		length: 3,
+	};
+	const grant = await transport.requestRange(
+		mode === "unselected" ? { ...range, path: "private.html" } : range,
+	);
+	expect(grant.ok).toBe(mode !== "unselected");
+	if (!grant.ok || mode === "grant")
+		return last(station, FEED_ROUTES.contentGrant);
+	expect(grant.value.expiresAt).toBe(station.clock.now() + 30_000);
+	const result = await transport.readRange(
+		mode === "replay" ? { ...range, offset: 2 } : range,
+		grant.value,
+	);
+	expect(result.ok).toBe(mode === "read");
+	if (result.ok) expect(Buffer.from(result.value)).toEqual(Buffer.from("abc"));
+	return last(station, FEED_ROUTES.contentRead);
+}
+
 /** Provider states + consumer actions, keyed by interaction description. */
 const scenarios = {
+	"an agent receives a capability for a retained range": (s) =>
+		transfer(s, "grant"),
+	"an unselected release file cannot receive a capability": (s) =>
+		transfer(s, "unselected"),
+	"an agent reads the exact granted range": (s) => transfer(s, "read"),
+	"a capability cannot be replayed at a different offset": (s) =>
+		transfer(s, "replay"),
 	"an agent forwards its fleet enrollment with a bootstrap token": async (
 		s,
 	) => {
@@ -370,6 +458,7 @@ describe(`PACT ${pact.consumer.name} → ${pact.provider.name}`, () => {
 	for (const interaction of pact.interactions) {
 		it(`${interaction.description} (given ${interaction.providerState})`, async () => {
 			const station = await createStation({
+				releaseContent,
 				camps: ["eu-1", "eu-2"],
 				longPollMs: 30,
 				heartbeatMs: 10,
@@ -400,6 +489,7 @@ describe(`PACT ${pact.consumer.name} → ${pact.provider.name}`, () => {
 				expect([...url.searchParams.keys()], key).toContain(key);
 			expect(exchange.status).toBe(interaction.response.status);
 			const response = interaction.response;
+			if (response.empty) expect(exchange.body).toBe("");
 			if (response.sse) {
 				for (const event of response.sse)
 					expect(exchange.body).toContain(`event: ${event}`);
