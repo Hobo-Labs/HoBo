@@ -1,4 +1,5 @@
 import { verifyParser } from "../../calculator/model/parser.mts";
+import { verifySchemas } from "../../calculator/model/schema.mts";
 
 let verified = false;
 export function verifyNetworkParser() {
@@ -7,5 +8,9 @@ export function verifyNetworkParser() {
 		"Network",
 	]);
 
+	verifySchemas(
+		new URL("../dist/_generated/cue/", import.meta.url),
+		"routing.cue",
+	);
 	verified = true;
 }

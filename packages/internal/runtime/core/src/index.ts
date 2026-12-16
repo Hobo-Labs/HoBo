@@ -71,6 +71,12 @@ export {
 	initialAgentCheckpoint,
 } from "./agent-checkpoint.js";
 export {
+	type AgentDispatchPorts,
+	type AgentEnrollment,
+	type AgentWork,
+	createAgentDispatch,
+} from "./agent-dispatch.js";
+export {
 	type AgentHistoryPorts,
 	createAgentEventStore,
 	createAgentHistory,
@@ -79,6 +85,10 @@ export {
 	type AgentOperationPorts,
 	executeAgentOperation,
 } from "./agent-operation.js";
+export {
+	createOutboundWorker,
+	type OutboundWorkerPorts,
+} from "./agent-outbound.js";
 export {
 	type AgentBudgetMeasures,
 	AgentProviderFailure,

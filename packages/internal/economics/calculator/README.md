@@ -65,6 +65,24 @@ Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the sea
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
+### Nested validation
+
+The structural checker links each exported definition, scalar reference
+and array element to its validator. It recognizes the control flow for
+closed objects, missing fields, optional skips, nonempty heads, open
+tails, string patterns, enum alternatives and Boolean fields. Compiler
+temporary names are normalized. Diagnostic text is excluded from the
+acceptance claim.
+
+Validation.smt2 checks the success and error-count invariant for one
+arbitrary child, including propagation of a child failure through a
+reference. Empty lists start with a valid empty prefix. Nonempty lists
+require the first child before entering the tail. Each successful
+iteration consumes one element, and a failed child prevents success.
+Iterating this argument over the finite input tree composes the local
+checks. This assumes ordinary data properties on plain JSON objects,
+standard intrinsic functions and no exception from diagnostic formatting.
+
 ## Time and uncertainty
 
 The financial model uses fixed observations and bounded choices. The Z3 obligations in
@@ -481,6 +499,19 @@ positive before interpreting bigint division as integer floor. The ordered
 search needs at most 63 bisections. The native number serializer and DataView
 remain part of the trusted runtime.
 
+### Emitted record predicates
+
+The parser proof walks every generated record validator, including repeated
+specializations. It compares the required-key disjunction, extra-key guard
+and field dispatch names with the corresponding embedded record schema.
+For a present numeric field it translates the emitted branch sequence
+into a Boolean formula with explicit rejection exits. The incoming
+error count is unchanged along continuing paths through this fragment.
+The query checks equivalence to the declared range on arbitrary finite
+real numbers and nonnumeric values. It must also find a valid number
+and a rejected nonnumber for every site. This local result assumes
+entry to the field guard and plain JSON data.
+
 ### Certifying a commercial manifest
 
 After building, call `verifyCommercial(request)` in
@@ -565,8 +596,19 @@ These are estimates assuming constant usage and rates from the dated quote.
 The totals include day-one moving costs and round once, half up, at the
 specified minor unit. Break-even is the first day the move costs no more
 than staying through the rest of the 90-day window. A separate 90-day
-projection doubles migration traffic. No feed, exchange rate, application
-model fee or provider commitment is inferred.
+projection doubles migration traffic. No feed, exchange rate or provider
+commitment is inferred.
+
+Supply an optional `model` to report model costs separately. Local and
+user-managed subscription access identify how the model is paid for without
+assuming a price. For a metered model, supply a dated same-currency quote
+and expected daily token usage. The model line gives a daily estimate or
+the reason it is unavailable. Hosting credits and placement ranking apply
+to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
+recommendation under a cap in the comparison currency. It compares the
+estimated first 30 days, including any planned transfer and overlap charges.
+The response identifies options above the cap and withholds a recommendation
+when eligible serving rates are incomplete. It does not place the workload.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
