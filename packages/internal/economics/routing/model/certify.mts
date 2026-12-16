@@ -1,13 +1,5 @@
-import "./compose.mts";
-import "./check-parser.mts";
-import "./check-simulation.mts";
-import "./expansion.mts";
-import "./compiler.mts";
-import "./frontier.mts";
-import "./induct.mts";
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-
 import { compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -18,7 +10,14 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { evaluate, interpret } from "../dist/program.js";
-import { semantics } from "./instructions.mts";
+import { verifyNetworkParser } from "./check-parser.mts";
+import { verifySimulation } from "./check-simulation.mts";
+import { verifyCompiler } from "./compiler.mts";
+import { verifyComposition } from "./compose.mts";
+import { verifyExpansion } from "./expansion.mts";
+import { verifyFrontier } from "./frontier.mts";
+import { verifyRegisters } from "./induct.mts";
+import { semantics, verifyInstructions } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
 const and = (terms: string[]) => `(and true ${terms.join(" ")})`;
@@ -27,6 +26,14 @@ const when = (condition: string, value: string | number) =>
 	`(ite ${condition} ${value} 0)`;
 
 export function verify(input: Network, supplied?: ReturnType<typeof route>) {
+	verifyInstructions();
+	verifyRegisters();
+	verifyFrontier();
+	verifyCompiler();
+	verifyExpansion();
+	verifyComposition();
+	verifySimulation();
+	verifyNetworkParser();
 	const n = parseNetwork(input);
 	const report = supplied === undefined ? route(n) : supplied;
 	const checks = certifyReport(n, report);
