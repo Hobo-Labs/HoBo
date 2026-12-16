@@ -1,6 +1,6 @@
 {
-  "supported": 226,
-  "total": 288,
+  "supported": 228,
+  "total": 290,
   "definitions": [
     {
       "name": "Digest",
@@ -2116,13 +2116,25 @@
     {
       "name": "ResolutionPendingMeta",
       "file": "source_resolution.cue",
-      "line": 5,
+      "line": 8,
       "supported": true
     },
     {
       "name": "ResolutionVerifiedMeta",
       "file": "source_resolution.cue",
-      "line": 16,
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "PrivateSourceOrigin",
+      "file": "source_resolution.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "PrivateSourceOrigins",
+      "file": "source_resolution.cue",
+      "line": 33,
       "supported": true
     },
     {
