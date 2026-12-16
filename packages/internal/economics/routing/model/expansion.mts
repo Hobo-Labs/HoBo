@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import type ts from "typescript";
+import ts from "typescript";
 import { bind, parse, read } from "./syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -176,6 +176,72 @@ console.log(
 const executableQuote = quoteAdmission.split("; For scale")[0];
 ok(executableQuote);
 ok(executableQuote?.includes("(define-fun result"));
+const replayModule = parse(read("quote.mts"));
+function replayFunction(name: string) {
+	const fn = replayModule.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+	);
+	ok(fn && ts.isFunctionDeclaration(fn) && fn.body);
+	return fn;
+}
+const fractionPattern = parse(String.raw`function fraction(s:string){
+ok(/^\d+(\.\d+)?$/.test(s));
+const [whole,part=""]=s.split(".");
+ok(whole);
+const factor=quoteFactors[0];
+ok(factor);
+const numerator=BigInt(whole+part)*factor;
+const scale=10n**BigInt(part.length);
+return {numerator,scale};
+}`).statements[0];
+ok(fractionPattern);
+bind(fractionPattern, replayFunction("fraction"), new Map());
+const priceLoop = replayFunction("certifyPrices").body?.statements.find(
+	ts.isForOfStatement,
+);
+const loopPattern = parse(
+	[
+		"for(const price of certificate.report){",
+		'if(!network.resources.some((r)=>r.id===price.id))return reject("unbound price");',
+		'if(price.status!=="estimated")return reject(`uncertified price: ${price.status}`);',
+		"strictEqual(price.currency,currency);",
+		'const precision="fixed price requires exact nonnegative micros";',
+		'if(price.cash.startsWith("-"))return reject(precision);',
+		"const {numerator,scale}=fraction(price.cash);",
+		"if(numerator%scale!==0n)return reject(precision);",
+		"charges.set(price.id,String(numerator/scale));",
+		"}",
+	].join("\n"),
+).statements[0];
+ok(loopPattern && priceLoop);
+bind(loopPattern, priceLoop, new Map());
+const microFactor = quoteFactors[0];
+ok(microFactor);
+const precisionProof =
+	executableQuote +
+	read("QuotePrecision.smt2")
+		.replace(
+			"@units",
+			atScale((_, s) => `(* q ${10 ** s})`),
+		)
+		.replace("@factor", String(microFactor));
+strictEqual(check(precisionProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(distinct r 0)", "false", 0],
+	["(or negative", "(or false", 0],
+	["(* 10000000 candidate)", "(* 1000000 candidate)", 0],
+	["(= q micros)", "(= q coefficient)", 0],
+	["(* n 10)", "(* n 9)", 4],
+	["(* d 10)", "(* d 9)", 4],
+] as const)
+	strictEqual(
+		check(precisionProof.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Quote replay preserves integer micros and exactness through arbitrary decimal padding",
+);
 const fold = executableQuote + read("QuoteFold.smt2");
 strictEqual(check(fold), "sat\nunsat\nsat\nsat");
 for (const [from, to] of [
