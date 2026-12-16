@@ -670,6 +670,8 @@ assumes monotonic round-trip serialization and uses the infinity encoding as
 an exclusive sentinel. The numeric adapter only accepts safe integer prices
 and rejects charges above the safe integer range.
 
+ValuationRefinement.smt2 compares the symbolic manifest evaluator with the translated adjustment function over arbitrary resolved quantities. It checks all 32 combinations of price, divisor, deduction, floor and cap. Invalid divisors and inverted bounds are excluded by the same validity conditions. Division uses the verified 18-place rounding rule.
+
 The translation check for a posting takes a resolved amount, its rebate flag,
 currency metadata and an FX rate. It checks acceptance, final direction,
 magnitude, ledger units and signed invoice delta for all five posting kinds.

@@ -71,6 +71,7 @@ const registered = new Set([
 	"RoundingRefinement",
 	"LotRefinement",
 	"LedgerRefinement",
+	"ValuationRefinement",
 	"RuleEligibility",
 	"Reference",
 	"PolicyPrefix",

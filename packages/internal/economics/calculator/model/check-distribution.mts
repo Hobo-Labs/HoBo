@@ -3,7 +3,11 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
-import { ledgerKernel, postingKernel } from "./check-interpreter.mts";
+import {
+	adjustmentTerm,
+	ledgerKernel,
+	postingKernel,
+} from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
 import {
 	chosenIteration,
@@ -14,6 +18,7 @@ import {
 	requiresEligibility,
 	reverses,
 	signedFlow,
+	valuationTerms,
 } from "./scenario.mts";
 import { any, arithmetic, choose, precedes, sum } from "./terms.mts";
 import { traversal } from "./traversal.mts";
@@ -1102,3 +1107,46 @@ for (const [from, to, index] of [
 	["(bit (precedes y j x i))", "0", 1],
 ] as const)
 	strictEqual(check(ranks.replace(from, to)).split("\n")[index], "sat", from);
+ok(adjustmentTerm);
+const valuation =
+	arithmetic +
+	read("ValuationRefinement.smt2").replace("@adjust", adjustmentTerm);
+function valuationCase(mask: number) {
+	const price = !!(mask & 1),
+		divide = !!(mask & 2),
+		deduct = !!(mask & 4),
+		floor = !!(mask & 8),
+		cap = !!(mask & 16);
+	const spec: Parameters<typeof valuationTerms>[1] = {};
+	if (price) spec.price = "price";
+	if (divide) spec.per = "basis";
+	if (deduct) spec.deduct = "deduction";
+	if (floor) spec.minimum = "low";
+	if (cap) spec.maximum = "high";
+	const ref = valuationTerms("value", spec, (x) => x);
+	const can = `(permitted ${divide} ${floor} ${cap})`;
+	const exec = `(executable ${price ? "(* value price)" : "value"} ${divide} ${divide ? "basis" : "1.0"} ${deduct ? "deduction" : "0.0"} ${floor} low ${cap} high)`;
+	return `(push)(assert ${can})(check-sat)(pop)
+ (push)(assert (or (distinct ${ref.allowed} ${can}) (and ${can} (distinct ${ref.result} ${exec}))))(check-sat)(pop)\n`;
+}
+strictEqual(
+	check(
+		valuation + Array.from({ length: 32 }, (_, i) => valuationCase(i)).join(""),
+	),
+	"sat\nunsat\n".repeat(32).trim(),
+);
+for (const [mask, from, to] of [
+	[1, "(* value price)", "(+ value price)"],
+	[2, "(> basis 0)", "(>= basis 0)"],
+	[2, "(display (/ value basis))", "(/ value basis)"],
+	[4, "(- value deduction)", "(+ value deduction)"],
+	[8, "(larger value low)", "value"],
+	[16, "(smaller value high)", "value"],
+	[24, "(<= low high)", "(< low high)"],
+	[31, "(* value price)", "value"],
+] as const)
+	strictEqual(
+		check(valuation + valuationCase(mask).replace(from, to)),
+		"sat\nsat",
+		from,
+	);
