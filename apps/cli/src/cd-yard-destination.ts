@@ -5,13 +5,8 @@ import {
 	type ResolveRequest,
 	type ResourceResolver,
 } from "@hobo-labs/core";
-import { AZURE_CONTAINER_APPS_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/azure";
-import {
-	GCP_CLOUD_RUN_JOB_PRODUCT_ID,
-	GCP_CLOUD_RUN_PRODUCT_ID,
-} from "@hobo-labs/platform-sdk/providers/gcp";
-import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
-import { cloneAsJson } from "./json.js";
+import { nativeWorkload } from "@hobo-labs/platform-sdk/providers/prebuilt";
+import { cloneAsJson, isJsonObject, parseJsonObject } from "./json.js";
 
 type Call = Parameters<HttpTransport>[0];
 export const NATIVE_ROUTE_PROBE = "hobo-destination-probe";
@@ -58,26 +53,65 @@ export async function nativeProjectionDigest(
 	throw new Error("Cannot establish the native resolver destination.");
 }
 
-export function nativeWorkload(productId: string) {
-	if (productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID) return "deployment";
-	if (productId === GCP_CLOUD_RUN_PRODUCT_ID) return "serviceId";
-	if (productId === GCP_CLOUD_RUN_JOB_PRODUCT_ID) return "jobId";
-	if (productId === AZURE_CONTAINER_APPS_PRODUCT_ID) return "containerApp";
-	return undefined;
+function workerRequest(read: URL, method: Call["method"], url: URL) {
+	if (
+		url.origin !== read.origin ||
+		url.search ||
+		read.search ||
+		!read.pathname.endsWith("/settings")
+	)
+		return false;
+	const worker = read.pathname.slice(0, -"/settings".length);
+	if (url.pathname === worker) return method === "GET" || method === "PUT";
+	if (url.pathname === `${worker}/subdomain`)
+		return method === "GET" || method === "POST";
+	const scripts = worker.lastIndexOf("/scripts/");
+	return (
+		method === "GET" &&
+		(url.href === read.href ||
+			(scripts > 0 && url.pathname === `${worker.slice(0, scripts)}/subdomain`))
+	);
 }
 
 function allowedRequest(
-	productId: string,
+	request: ResolveRequest,
 	read: URL,
 	call: Call,
 	submitted: boolean,
 ) {
 	const url = route(call);
 	if (url.origin !== read.origin || call.method === "DELETE") return false;
+	const workload = nativeWorkload(request.ref.productId);
+	if (workload === "worker") return workerRequest(read, call.method, url);
+	if (workload === "lambda") {
+		if (url.search || read.search) return false;
+		const name = read.pathname.match(
+			/^\/2015-03-31\/functions\/([A-Za-z0-9_-]+)$/u,
+		)?.[1];
+		if (!name || name !== request.ref.logicalId) return false;
+		if (call.method === "GET") return url.href === read.href;
+		const body = parseJsonObject(call.body ?? "");
+		if (call.method === "POST")
+			return (
+				url.pathname === "/2015-03-31/functions" &&
+				!submitted &&
+				body.FunctionName === name &&
+				body.PackageType === "Image" &&
+				isJsonObject(body.Code) &&
+				body.Code.ImageUri === request.desired?.image
+			);
+
+		return (
+			call.method === "PUT" &&
+			submitted &&
+			body.ReservedConcurrentExecutions ===
+				request.desired?.reservedConcurrency &&
+			url.pathname === `/2017-10-31/functions/${name}/concurrency`
+		);
+	}
 	if (url.href === read.href) return true;
 	const collection = read.pathname.slice(0, read.pathname.lastIndexOf("/"));
 	const name = read.pathname.slice(collection.length + 1);
-	const workload = nativeWorkload(productId);
 	if (workload === "deployment")
 		return (
 			call.method === "POST" &&
@@ -127,15 +161,19 @@ export function nativeDestination(request: ResolveRequest, expected?: string) {
 		authorize(call: Call, readOnly: boolean) {
 			if (expected === undefined) return;
 			if (readOnly) {
+				if (
+					read &&
+					nativeWorkload(request.ref.productId) === "worker" &&
+					call.method === "GET" &&
+					workerRequest(read, call.method, route(call))
+				)
+					return;
 				if (digest(request, call) !== expected)
 					throw new Error("Native resolver destination or request changed.");
 				read = route(call);
 				return;
 			}
-			if (
-				!read ||
-				!allowedRequest(request.ref.productId, read, call, submitted)
-			)
+			if (!read || !allowedRequest(request, read, call, submitted))
 				throw new Error("Native resolver left the approved destination.");
 			if (call.method !== "GET" && call.method !== "HEAD") submitted = true;
 		},

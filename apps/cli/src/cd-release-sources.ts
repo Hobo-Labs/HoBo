@@ -80,15 +80,24 @@ import {
 import type { HttpTransport, JsonObject } from "@hobo-labs/core";
 import { type ApplicationBundle, readApplication } from "./cd-application.js";
 
+type RegistryAccess = Readonly<{
+	http: HttpTransport;
+	credentials: CredentialResolver;
+	allowsTokenRealm?: (registry: string, realm: string) => boolean;
+	readTarball: NonNullable<NpmContent["readTarball"]>;
+}>;
+
 export type ApplicationSource =
 	| Readonly<{ kind: "https"; selection: HttpsSelection }>
 	| Readonly<{
 			kind: "oci";
+			access?: RegistryAccess;
 			input: SourceResolutionInput;
 			selection: OciSelection;
 	  }>
 	| Readonly<{
 			kind: "npm";
+			access?: RegistryAccess;
 			source: string;
 			subscription: SubscriptionRecord;
 			version: string;
@@ -107,6 +116,7 @@ export type ApplicationSource =
 	  }>
 	| Readonly<{
 			kind: "git";
+			access?: RegistryAccess;
 			releaseId: string;
 			input: SourceResolutionInput;
 			selection: GitReleaseSelection;
@@ -213,13 +223,16 @@ export function bindApplicationSources(
 	const http = options.sourceHttp ?? host.http;
 	const client = { http, credentials };
 	const { policy, ciPipelineId, httpIndexResolution } = options;
-	const registrySources = createRegistrySources({
-		...options.npm,
-		tenant,
-		store: {
-			put: (bytes, meta, ctx) => host.artifacts().put(bytes, meta, ctx),
-		},
-	});
+	const registries = (access?: RegistryAccess) =>
+		createRegistrySources({
+			...options.npm,
+			...(access && { readTarball: access.readTarball }),
+			tenant,
+			store: {
+				put: (bytes, meta, ctx) => host.artifacts().put(bytes, meta, ctx),
+			},
+		});
+	const registrySources = registries();
 	const provenance = createProvenanceVerifier(host);
 	const oci = createOciDriver({ ...client, registrySources });
 	const git = createGitDriver(client);
@@ -239,7 +252,7 @@ export function bindApplicationSources(
 		request: Extract<ApplicationSource, { kind: "git" }>,
 		ctx: CdContext,
 	) =>
-		git.resolveRelease(
+		(request.access ? createGitDriver(request.access) : git).resolveRelease(
 			request.input,
 			request.selection,
 			{
@@ -338,7 +351,10 @@ export function bindApplicationSources(
 						bound,
 					);
 				case "oci": {
-					const result = await oci.resolve(
+					const driver = request.access
+						? createOciDriver({ ...request.access, registrySources })
+						: oci;
+					const result = await driver.resolve(
 						request.input,
 						request.selection,
 						{ ...bound, publisher: { policy, provenance } },
@@ -369,7 +385,10 @@ export function bindApplicationSources(
 						!range.value.test(version)
 					)
 						return denied();
-					const found = await npm.discover(
+					const driver = request.access
+						? registries(request.access).createPackageDriver(request.access)
+						: npm;
+					const found = await driver.discover(
 						{
 							source,
 							subscription: {
