@@ -130,6 +130,34 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+## Command session enforcement
+
+Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
+login is configured on the deployment. Until that rollout, leaving the setting
+unset preserves the existing command behavior. An unrecognized mode fails
+closed. Deployment authorization and broker checks always apply. A launcher
+setting alone cannot secure a server against clients that it does not manage.
+
+The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
+`hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
+origin. Choose only a relay you trust. Complete GitHub approval in your own
+browser. The link and code appear together on stderr. With `--json`, stdout
+contains the final result. The pending command continues once after
+approval. The relay session and its credentials live in the current process
+and end on close or expiry. A separate invocation will need its own approval.
+Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
+legacy fixture profiles by signing in again. If discovery or verification
+fails, restore issuer access before retrying. Remove the profile session
+and revoke its token at the issuer to end OIDC access.
+
+CI never waits for device approval. In required mode use a verified OIDC
+profile or the configured project store with workload identity for CI and
+CD. A failed store lookup or an unavailable relay prevents the command
+from running. Help, source inspection, diagnostics, recipe discovery,
+planning and agent token recovery remain available. Sessions grant no
+model access by themselves. The embedding host authorizes each inference
+turn separately and supplies the CI service through dependency injection.
+
 ## HoBo's relay (`.hobo/hobo.json`)
 
 `.hobo/hobo.json` is HoBo's own project config, separate from the HoBo CI
@@ -246,14 +274,43 @@ stateDiagram-v2
   s4 --> s5: return the approved Camp
 ```
 
-The embedded zero-fee policy authorizes local-process work only. A Bindle that
-requires an OCI or Wasm execution host needs separate authorization, even when
-the caller requests a local provider. Declared runtimes and runtimes implied by
-resources are both checked for installation and rechecked through placement.
-Other nonlocal runtime declarations cannot use this local-process proof. This
-proof covers the HoBo service fee, not machine infrastructure or third-party
-charges; execution after placement still depends on the caller preserving the
-approved workload.
+The embedded local-process proof covers HoBo service fees for process
+hosting only. An OCI or Wasm workload needs separate authorization. The broker
+checks both declared and inferred requirements, including during admission.
+Machine costs and third-party charges remain the owner's responsibility.
+
+### Approved local container Bindles
+
+On Linux, a container-only Bindle can use Docker Engine and Compose v2 through
+the same `hobo up` and `hobo down` lifecycle. Run `hobo doctor` in the project
+to check local readiness. The embedded broker requires a distinct zero-fee
+proof bound to the request, graph, project snapshot and private approval.
+A local `container` declaration alone grants no Docker access.
+
+Declare each service with `b.container`, declare its dependencies with
+`.dependsOn`, and expose one HTTP endpoint. Provide `local.compose.json`
+with the same services, images and dependencies, a health check for every
+service and one matching port on 127.0.0.1. All private networks must be
+internal or disabled. Review the full project, including all image sources,
+before preparing an approval on a dedicated local host.
+
+Keep the owner-only approval under
+`$HOBO_HOME/local-containers/<sha256-of-canonical-project-path>.json`
+outside the project. Its schema is `hobo.local-containers/v1`. It pins
+the canonical project path, Compose digest, local image IDs, mounted file
+digests, optional external assets and owner entry encodings. Relative file
+mounts are read-only and served from the approved snapshot. A Docker socket
+mount requires explicit approval of one private service. Even a read-only
+socket mount gives that service control over the daemon. Treat that image
+and every file it executes as trusted host code.
+
+The worker launches without pulling or building images. HoBo generates
+credentials in the selected CD owner store and refuses to replace missing
+keys when data volumes exist. Container administrators can read the service
+environment. Reapplying the same Bindle checks the authenticated lease,
+container identities, health and HTTP response. Stop with `hobo down`
+before changing the approved deployment. Named volumes and owner entries
+survive shutdown. Keep backups of both.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -857,15 +914,16 @@ by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
-### Local Yard operations
+### Local hosting
 
-A Yard implements the resources in an application's Bindle. Use `hobo yard init`
-to configure the local Yard, `hobo yard ensure` to prepare host tools, and
-`hobo yard status` or `hobo yard doctor` to inspect it. Running `hobo yard`
-alone shows its status.
+Run `hobo up` from the application project to deploy its Bindle. For local
+hosting, HoBo configures the local Yard, starts the embedded broker and prepares
+runtime tools automatically. Existing local configuration is preserved.
 
-Run `hobo up` from the application project to deploy its Bindle to a Camp.
-Use `hobo down` from the same project to stop the deployment.
+Use `hobo doctor` to inspect local configuration, broker state and runtime
+tools without installing anything. Pass the same `--home <path>` to both
+commands to use a separate HoBo home. Use `hobo down` from the same project to
+stop the deployment.
 
 ### Runtime hosts
 
@@ -895,7 +953,7 @@ runtime is not installed:
 ```bash
 hobo add runtime-wasm
 hobo add runtime-oci
-hobo yard ensure
+hobo up
 ```
 
 ### Broker targeting

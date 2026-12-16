@@ -1,6 +1,6 @@
 {
-  "supported": 40,
-  "total": 49,
+  "supported": 42,
+  "total": 51,
   "definitions": [
     {
       "name": "CdTopology",
@@ -389,6 +389,18 @@
       "name": "VercelGitDeploymentPlan",
       "file": "vercel_git_deployment.cue",
       "line": 79,
+      "supported": true
+    },
+    {
+      "name": "LocalContainerAsset",
+      "file": "local_container_approval.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "LocalContainerApproval",
+      "file": "local_container_approval.cue",
+      "line": 8,
       "supported": true
     }
   ]

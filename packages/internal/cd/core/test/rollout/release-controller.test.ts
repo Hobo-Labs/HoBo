@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createReleaseController } from "../../src/rollout/release-controller.js";
+import { createReleaseSignals } from "../../src/telemetry/release-signals.js";
 import { releaseFixture as fixture } from "./release-fixture.js";
 
 describe("reviewed release graph", () => {
@@ -26,9 +27,22 @@ describe("reviewed release graph", () => {
 	});
 	it("retains an origin hold and halts every dependent on breach", async () => {
 		const f = await fixture();
+		const signals = createReleaseSignals({
+			store: f.ports.store,
+			tenant: f.ctx.tenant,
+			now: f.ctx.now,
+		});
 		f.blocked.add("api");
 		expect((await f.run()).state).toBe("blocked");
 		expect(f.sent).toEqual([]);
+		const drift = await signals.collect(f.ctx);
+		expect(
+			drift.points.find((p) => p.attributes.condition === "unauthorized")
+				?.value,
+		).toBe(1);
+		expect(
+			drift.points.find((p) => p.attributes.decision === "drift")?.value,
+		).toBe(1);
 		f.blocked.clear();
 		f.faults.add("api");
 		expect((await f.run()).steps.map((s) => s.status)).toEqual([
@@ -37,6 +51,14 @@ describe("reviewed release graph", () => {
 			"DEPENDENCY",
 			"DEPENDENCY",
 		]);
+		const cleared = await signals.collect(f.ctx);
+		expect(
+			cleared.points.find((p) => p.attributes.condition === "unauthorized")
+				?.value,
+		).toBe(0);
+		expect(
+			cleared.points.find((p) => p.attributes.decision === "resolved")?.value,
+		).toBe(1);
 		f.faults.clear();
 		await f.run();
 		expect(f.sent).toEqual(["api"]);
@@ -84,6 +106,28 @@ describe("reviewed release graph", () => {
 		expect((await f.run()).state).toBe("succeeded");
 		expect((await f.run()).state).toBe("succeeded");
 		expect(f.sent).toEqual(["first", "second", "last"]);
+	});
+	it("refuses changed assignments before control, lease or effect, including a change during authorization", async () => {
+		const f = await fixture();
+		const controller = createReleaseController(f.ports);
+		const moved = {
+			...f.plan,
+			assignments: f.plan.assignments.map((s) => ({
+				...s,
+				recovery: "halt" as const,
+			})),
+		};
+		expect((await controller.control(moved, true, 0, f.ctx)).ok).toBe(false);
+		expect((await controller.advance(moved, f.policies, f.ctx)).ok).toBe(false);
+		f.ports.dispatch = async () => {
+			Object.assign(f.plan, { releaseId: "changed" });
+			return true;
+		};
+		expect(await controller.advance(f.plan, f.policies, f.ctx)).toMatchObject({
+			ok: false,
+			reasons: [{ code: "STALE_PLAN" }],
+		});
+		expect(f.sent).toEqual([]);
 	});
 	it("rejects a reordered graph, unsupported units, revoked permission and expired approval before send", async () => {
 		const f = await fixture(true);

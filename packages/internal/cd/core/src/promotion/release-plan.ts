@@ -86,6 +86,14 @@ const validAmount = (n: number) => Number.isSafeInteger(n) && n >= 0;
 export function planIdentity<T>(plan: T) {
 	return hash("hobo.plan.v1\n" + encode(plan));
 }
+export function hasReviewedIdentity(plan: ReviewedPlan) {
+	try {
+		const { planDigest, ...snapshot } = plan;
+		return planIdentity(snapshot) === planDigest;
+	} catch {
+		return false;
+	}
+}
 export function inspectReleasePlan(
 	input: ReleasePlanInput,
 	ctx: CdContext,
@@ -281,11 +289,11 @@ export function recheckReleasePlan(
 	current: ReleasePlanInput,
 	ctx: CdContext,
 ): Outcome<ReviewedPlan> {
-	const { planDigest, ...snapshot } = reviewed;
+	const { planDigest } = reviewed;
 	if (
 		ctx.tenant !== reviewed.tenant ||
 		ctx.now() >= reviewed.expiresAt ||
-		planIdentity(snapshot) !== planDigest
+		!hasReviewedIdentity(reviewed)
 	)
 		return stale();
 	const live = inspectReleasePlan(current, ctx);
@@ -358,8 +366,8 @@ export function createPlanGeneration(
 			ctx.now() >= plan.expiresAt
 		)
 			return { accepted: false, generation: plan.generation };
-		const { planDigest, ...snapshot } = plan;
-		if (planIdentity(snapshot) !== planDigest)
+		const { planDigest } = plan;
+		if (!hasReviewedIdentity(plan))
 			return { accepted: false, generation: plan.generation };
 		ctx.signal?.throwIfAborted();
 		try {

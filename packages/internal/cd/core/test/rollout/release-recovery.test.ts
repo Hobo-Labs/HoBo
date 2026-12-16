@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isJsonObject } from "../../src/freight/json.js";
 import { evaluateReleaseCompatibility } from "../../src/promotion/release-compatibility.js";
+import { planIdentity } from "../../src/promotion/release-plan.js";
 import {
 	type ReleaseStepPolicy,
 	releaseRolloutStream,
@@ -14,8 +15,8 @@ import {
 import { digestOf } from "../freight/fakes.js";
 import { releaseFixture } from "./release-fixture.js";
 
-async function incident(halt = false) {
-	const f = await releaseFixture(true);
+async function incident(halt = false, moved = false) {
+	const f = await releaseFixture(true, halt && !moved ? "halt" : "restore");
 	f.faults.add("second");
 	const progress = await f.run();
 	expect(progress.steps.map((s) => s.status)).toEqual([
@@ -33,14 +34,8 @@ async function incident(halt = false) {
 	}
 	expect(triggerId).toBeTruthy();
 	const inverse = halt ? "halt" : "restore";
-	const original = {
-		...f.plan,
-		assignments: f.plan.assignments.map((s) =>
-			s === failed
-				? { ...s, recovery: halt ? ("halt" as const) : ("restore" as const) }
-				: s,
-		),
-	};
+	const original = f.plan;
+	if (moved) Object.assign(failed, { recovery: inverse });
 	const trigger = recoveryTriggerDigest(original, "second", triggerId);
 	const policy: ReleaseStepPolicy = {
 		required: true,
@@ -83,13 +78,15 @@ async function incident(halt = false) {
 		...candidate,
 		compatibilityDigest: checked.value.compatibilityDigest,
 	};
-	const recovery = {
-		...original,
-		planDigest: digestOf("approved-recovery"),
+	const { planDigest: _digest, ...reviewed } = original;
+	const snapshot = {
+		...reviewed,
+		projectedMinor: step.costMinor,
 		generation: 4,
 		assignments: [step],
 		stepOrder: ["recovery"],
 	};
+	const recovery = { ...snapshot, planDigest: planIdentity(snapshot) };
 	const input = {
 		original,
 		failedStepId: "second",
@@ -200,6 +197,19 @@ describe("recovery from an observed release breach", () => {
 		});
 		expect(state.revision).toBe("new");
 		expect(state.calls).toBe(1);
+	});
+	it("refuses changed inverses and changed recovery targets under approved digests", async () => {
+		const moved = await incident(true, true);
+		expect((await moved.run()).ok).toBe(false);
+		expect(moved.state.calls).toBe(0);
+		const { run, state, input } = await incident();
+		const inverse = input.recovery.assignments[0];
+		if (!inverse) throw new Error("Missing review");
+		Object.assign(inverse, {
+			target: { ...inverse.target, resourceId: "other" },
+		});
+		expect((await run()).ok).toBe(false);
+		expect(state.calls).toBe(0);
 	});
 	it("does not recursively compensate an unhealthy replacement", async () => {
 		const { run, state } = await incident();
