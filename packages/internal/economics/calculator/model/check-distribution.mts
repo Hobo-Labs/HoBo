@@ -274,11 +274,11 @@ export function observations(scenario, meters) {
 	holes,
 );
 bind(
-	parse(`import { parseCommercialRequest } from "./_generated/cue/data_models/parse.js";
-import { minimize } from "./configuration-search.js";
+	parse(`import { minimize } from "./configuration-search.js";
 import { compareDecimal as cmp } from "./decimal.js";
 import { active } from "./funding.js";
 import { journal } from "./journal.js";
+import { parseCommercialRequest } from "./manifest.js";
 import { observations } from "./measurement.js";
 import { assess, signed, unitLess } from "./risk.js";
 function distinct(keys) {

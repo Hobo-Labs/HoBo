@@ -1,4 +1,3 @@
-import { parseCommercialRequest } from "./_generated/cue/data_models/parse.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -8,6 +7,7 @@ import { minimize } from "./configuration-search.js";
 import { compareDecimal as cmp } from "./decimal.js";
 import { active } from "./funding.js";
 import { journal } from "./journal.js";
+import { parseCommercialRequest } from "./manifest.js";
 import { observations } from "./measurement.js";
 import type { amount } from "./rates.js";
 import { assess, type ScenarioResult, signed, unitLess } from "./risk.js";

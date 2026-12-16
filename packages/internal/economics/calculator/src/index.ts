@@ -1,7 +1,3 @@
-export {
-	parseCommercialRequest,
-	parseComparisonRequest,
-} from "./_generated/cue/data_models/parse.js";
 export type {
 	Adjustment,
 	Bundle,
@@ -33,5 +29,10 @@ export {
 } from "./configuration-search.js";
 export * from "./decimal.js";
 export { type JournalReceipt, journalEntries } from "./journal-log.js";
+export {
+	parseCommercialRequest,
+	parseComparisonRequest,
+	withJsonArrays,
+} from "./manifest.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
