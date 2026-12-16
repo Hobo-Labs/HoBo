@@ -1,3 +1,7 @@
+(define-fun rankPartition ((left Int)(right Int)(nextSize Int)) Bool
+ (and (>= left index) (>= right (- width index 1))
+ (= (= index 0) (= left 0)) (= (= right 0) (= index (- width 1)))
+ (=> (> right 0) (and (> nextSize 0) (<= nextSize right)))))
 (declare-const left Int)
 (declare-const right Int)
 (declare-const subtree Int)
@@ -13,11 +17,10 @@
 (define-fun total () Int (+ offset leaves outside))
 (define-fun nextOffset () Int (+ offset left subtree))
 (define-fun last () Bool (and (not deeper) (not sibling) (not earlierPending)))
-(assert (and (>= left index) (>= right (- width index 1))
- (= (= index 0) (= left 0)) (= (= right 0) (= index (- width 1)))
+(assert (and (rankPartition left right nextSize)
  (>= offset 0) (>= outside 0) (= earlierPending (> outside 0))
  (>= childRank 0) (>= childLater 0) (= subtree (+ childRank childLater 1))
- (= unvisitedBelow (> childLater 0)) (=> (> right 0) (and (> nextSize 0) (<= nextSize right)))))
+ (= unvisitedBelow (> childLater 0))))
 (check-sat)
 (push)
 (assert (not (and

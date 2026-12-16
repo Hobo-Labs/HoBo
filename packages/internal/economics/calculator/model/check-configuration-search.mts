@@ -104,6 +104,30 @@ check(
 console.log(
 	"Irregular configuration tree partition, adjacent leaf ranks and exhaustion checked",
 );
+const partition =
+	tree.slice(0, tree.indexOf("(declare-const left Int)")) +
+	readFileSync(new URL("LeafPartition.smt2", import.meta.url), "utf8");
+check(partition, "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< scanned index)", "(<= scanned index)"],
+	["(> scanned index)", "(>= scanned index)"],
+	["(= scanned index)", "false"],
+	["(= scanned (+ index 1))", "(= scanned index)"],
+	["childSize next)", "childSize 0)"],
+	["(+ accumulated childSize)", "accumulated"],
+	["(> childSize 0)", "(>= childSize 0)"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+] as const) {
+	if (!partition.includes(from)) throw new Error(from);
+	check(
+		partition.slice(0, partition.indexOf("(check-sat)")).replace(from, to) +
+			"(check-sat)",
+		"sat",
+	);
+}
+console.log(
+	"Every child prefix establishes the leaf counts used by the compiled successor and tree rank proofs",
+);
 const certificate = readFileSync(
 	new URL("VisitCertificate.smt2", import.meta.url),
 	"utf8",

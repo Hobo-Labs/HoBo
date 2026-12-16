@@ -38,6 +38,7 @@ const registered = new Set([
 	"ConfigurationSearch",
 	"Successor",
 	"TreeRank",
+	"LeafPartition",
 	"Normalization",
 	"DecimalText",
 	"DecimalLiteral",
