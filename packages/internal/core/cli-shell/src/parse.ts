@@ -27,6 +27,8 @@ export interface CliFlags {
 	readonly check: boolean;
 	readonly last: boolean;
 	readonly offline: boolean;
+	readonly assist?: boolean;
+	readonly fix?: boolean;
 	readonly template: string | null;
 	readonly force: boolean;
 	readonly hold: boolean;
@@ -94,6 +96,8 @@ export function parseArgv(
 		check: false,
 		last: false,
 		offline: false,
+		assist: false,
+		fix: false,
 		template: null,
 		force: false,
 		hold: false,
@@ -215,6 +219,11 @@ export function parseArgv(
 		throw new UsageError(
 			"Use hobo login --logout with only global flags and an optional --home.",
 		);
+	if (flags.offline && (flags.assist || flags.fix)) {
+		throw new UsageError(
+			"hobo doctor --offline cannot be combined with --assist or --fix.",
+		);
+	}
 	if (flags.to && flags.rollback) {
 		throw new UsageError(
 			'--to cannot be combined with --rollback. Use one revision selector for "hobo up".',
@@ -393,6 +402,11 @@ function parseOption(
 				return index;
 			}
 			throw unknownOption(token, verb);
+		case "--assist":
+		case "--fix":
+			if (verb !== "doctor") throw unknownOption(token, verb);
+			flags[token === "--assist" ? "assist" : "fix"] = true;
+			return index;
 		case "--offline":
 			if (verb === "doctor") {
 				flags.offline = true;

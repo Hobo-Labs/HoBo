@@ -3,9 +3,20 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
-import { ledgerKernel } from "./check-interpreter.mts";
+import { ledgerKernel, postingKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
-import { chosenIteration, requiresEligibility } from "./scenario.mts";
+import {
+	chosenIteration,
+	debitDifference,
+	debitRemainder,
+	debitShortfall,
+	framePeak,
+	requiresEligibility,
+	reverses,
+	signedFlow,
+} from "./scenario.mts";
+import { any, arithmetic, choose, sum } from "./terms.mts";
+import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -375,7 +386,7 @@ export function optimizeCommercialPlan(input) {
     const comparisons = new Map();
     let frontier = [];
     let visits = 0;
-    const less = (a, b) => request.objective === "unit" ? unitLess(a, b) : a.cost < b.cost;
+    const less = (a, b) => $byUnit ? unitLess(a, b) : $byCost;
     const result = minimize(request.limit, (choose) => {
         visits++;
         const plan = request.plans[choose(request.plans.length)];
@@ -645,6 +656,11 @@ ok(latest);
 holes.delete("$latest");
 const index = holes.get("$rank");
 ok(index);
+const byUnit = holes.get("$byUnit"),
+	byCost = holes.get("$byCost");
+ok(byUnit && byCost);
+holes.delete("$byUnit");
+holes.delete("$byCost");
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
@@ -910,3 +926,162 @@ for (const [from, to] of [
 	["(and readableAtEntry\n", "(and readableNow\n"],
 ] as const)
 	strictEqual(check(snapshot.replace(from, to)).split("\n")[1], "sat", from);
+const successor = read("Successor.smt2");
+const advanceScan = successor.slice(
+	successor.indexOf("(declare-const depth"),
+	successor.indexOf("(define-fun done"),
+);
+ok(advanceScan.includes("(define-fun latest"));
+const winner = [
+	order.slice(0, order.indexOf("(check-sat)")),
+	successor
+		.split("(check-sat)")[0]
+		?.replace("(set-logic QF_LIA)", "")
+		.replace("(< (+ index 1) width)", traversal("open")),
+	read("TreeRank.smt2").split("(check-sat)")[0],
+	advanceScan,
+	"(assert (= earlierPending (> pending 0)))",
+	read("CommercialWinner.smt2")
+		.replace("@replace", traversal("replace"))
+		.replace("@continue", traversal("continue"))
+		.replace("@done", traversal("done")),
+].join("\n");
+strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
+	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
+	["(ite replaceWinner position incumbent)", "position"],
+	["(< visits limit)", "(<= visits limit)"],
+	["(< latest 0)", "(<= latest 0)"],
+	["(ite anyFeasible 1 2)", "1"],
+	["(= earlierPending (> pending 0))", "true"],
+	["(= unvisitedBelow false)", "true"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+] as const)
+	strictEqual(check(winner.replace(from, to)).split("\n")[1], "sat", from);
+for (const key of ["a", "b", "c", "d"]) atoms.set(key, key);
+atoms.set("a.cost", "a");
+atoms.set("b.cost", "c");
+const scaledOrder = read("ScoreOrder.smt2")
+	.replace("@unit", emit(byUnit))
+	.replace("@less", emit(byCost))
+	.replace("@ratio", emit(comparison));
+strictEqual(check(scaledOrder), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite unit (<", "(ite false (<"],
+	["(< a c)", "(<= a c)"],
+	["(* a d)", "(* a b)"],
+	["(scale v)", "(scale u)"],
+	["(> factor 0)", "true"],
+] as const)
+	strictEqual(check(scaledOrder.replace(from, to)).split("\n")[1], "sat", from);
+const scaling = `(set-logic QF_LIA)
+(declare-const scale Int)
+(define-fun exponent () Int ${riskTerm("precision")})
+(assert (and (<= 0 scale) (<= scale 512)))
+(assert (or (< exponent 0) (distinct (+ scale exponent) 512)))
+(check-sat)`;
+strictEqual(check(scaling), "unsat");
+strictEqual(check(scaling.replace("(- 512 scale)", "(- 511 scale)")), "sat");
+for (let scale = 0; scale <= 512; scale++)
+	strictEqual(10n ** BigInt(scale) * 10n ** BigInt(512 - scale), 10n ** 512n);
+const offset = kernelTerms.get("roundingOffset");
+ok(offset);
+const refinement =
+	arithmetic + read("RoundingRefinement.smt2").replace("@offset", offset);
+strictEqual(check(refinement), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nunsat");
+for (const [from, to] of [
+	["(ceil (- x 0.5))", "(floor (- x 0.5))"],
+	["(floor (+ x 0.5))", "(ceil (+ x 0.5))"],
+	["(=> (< q 0) (<= residual 0))", "true"],
+	["(offset residual 1.0)", "0"],
+
+	["(* x 1000000000000000000.0)", "x"],
+] as const)
+	strictEqual(check(refinement.replace(from, to)).split("\n")[2], "sat", from);
+strictEqual(
+	check(refinement.replace("(* residual denominator)", "residual")).split(
+		"\n",
+	)[7],
+	"sat",
+);
+const lot =
+	ledgerKernel +
+	arithmetic.replace("(set-logic ALL)", "") +
+	read("LotRefinement.smt2")
+		.replace("@credit", choose("issue", "quantity"))
+		.replace("@initial", choose("activeDebit", "quantity"))
+		.replace("@difference", debitDifference("symbolicLeft", "symbolicDue"))
+		.replace("@left", debitRemainder("difference"))
+		.replace("@due", debitShortfall("difference"));
+strictEqual(check(lot), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(- symbolicLeft symbolicDue)", "(- symbolicDue symbolicLeft)"],
+	["(larger 0 difference)", "difference"],
+	["(larger 0 (- difference))", "0.0"],
+	["(ite activeDebit quantity 0.0)", "quantity"],
+	["(and eligible existsHere", "(and existsHere"],
+	["(step current consume id 0)", "(step current consume probe 0)"],
+	["(ite execute (step current consume id 0) current)", "current"],
+] as const)
+	strictEqual(check(lot.replace(from, to)).split("\n")[1], "sat", from);
+for (const [from, to] of [
+	["(ite issue quantity 0.0)", "quantity"],
+	["(ite issue countBefore (- 1))", "slot"],
+	["(store slots slot", "(store slots earlier"],
+	[
+		"(step before credit fresh quantity)",
+		"(step before credit probe quantity)",
+	],
+	["(ite issue 1 0)", "1"],
+] as const)
+	strictEqual(check(lot.replace(from, to)).split("\n")[7], "sat", from);
+const rebate = kernelTerms.get("rebateDue");
+ok(rebate);
+const mapping = new Map(
+	Object.entries({
+		reverse: reverses("delta", "quantity"),
+		magnitude: choose("reverse", "(- quantity)", "quantity"),
+		refund: signedFlow("quantity", "fx", true),
+		charge: signedFlow("quantity", "fx", false),
+		change: choose("run", "amountRef"),
+		rebate,
+		total: sum(["(total s)", "change"]),
+		subtotal: sum(["(subtotal s)", "change"]),
+		paid: sum(["(readAt (paid s) probe)", "local"]),
+		lines: sum(["(readAt (lines s) probe)", "local"]),
+		variable: choose("writes", "quantity", "previous"),
+		defined: any(["hadValue", "writes"]),
+		counter: sum(["priorCount", choose("selected", "1")]),
+		peak: framePeak("(peak s)", "(total s)"),
+		index: sum(["entryCount", choose("run", "1")]),
+	}),
+);
+const ledger = (mutant?: string, wrong?: string) =>
+	postingKernel +
+	arithmetic.replace("(set-logic ALL)", "") +
+	read("LedgerRefinement.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const term = key === mutant ? wrong : mapping.get(key);
+		ok(term, key);
+		return term;
+	});
+strictEqual(check(ledger()), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [key, wrong] of [
+	["reverse", "false"],
+	["magnitude", "quantity"],
+	["refund", "0.0"],
+	["charge", "0.0"],
+	["change", "amountRef"],
+	["rebate", "false"],
+	["total", "(total s)"],
+	["subtotal", "(subtotal s)"],
+	["paid", "(readAt (paid s) probe)"],
+	["lines", "(readAt (lines s) probe)"],
+	["variable", "previous"],
+	["defined", "hadValue"],
+	["counter", "priorCount"],
+	["peak", "(peak s)"],
+	["index", "entryCount"],
+] as const) {
+	strictEqual(check(ledger(key, wrong)).split("\n")[1], "sat", key);
+}
