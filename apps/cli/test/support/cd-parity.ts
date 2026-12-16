@@ -11,6 +11,7 @@ import { releaseId } from "@hobo/cd-core/freight";
 import {
 	createPlanGeneration,
 	inspectReleasePlan,
+	type ReleasePlanInput,
 } from "@hobo/cd-core/promotion";
 import { releaseOperationId } from "@hobo/cd-core/reconcile";
 import type {
@@ -18,8 +19,11 @@ import type {
 	ReleaseActionRequest,
 	ReleaseActionRole,
 	ReleaseActionVerb,
+	ReleaseProposalReads,
 } from "@hobo/cd-core/service";
+import { parseReleaseActionResponse } from "@hobo/cd-core/service";
 import type { PrincipalRef } from "@hobo/core";
+import type { CdActionMount } from "@hobo/ui-control-api";
 import { composeCdHost } from "../../src/cd-host.js";
 import type { CdRuntime } from "../../src/cd-runtime.js";
 
@@ -79,12 +83,13 @@ export function argv(request: ReleaseActionRequest) {
 		"--json",
 	];
 }
-export async function parity(runtime: CdRuntime, origin: string) {
-	const { tenant } = runtime.config;
-	const { store } = runtime;
-	const ctx = { tenant, principal: proposer, now: runtime.ctx.now };
-	const now = ctx.now();
-	const expiresAt = now + 600000;
+export function proposalPlan(
+	tenant: string,
+	now: number,
+	expiresAt: number,
+	app: string,
+) {
+	const ctx = { tenant, principal: proposer, now: () => now };
 	const release = create(ReleaseRecordSchema, {
 		v: 1,
 		app,
@@ -101,26 +106,6 @@ export async function parity(runtime: CdRuntime, origin: string) {
 		],
 	});
 	const id = releaseId(release);
-	const recorded = create(ReleaseRecordedRecordSchema, {
-		releaseId: id,
-		release,
-		recordedAt: new Date(now).toISOString(),
-		recordedBy: proposer.id,
-		bindings: [
-			{ key: "web", freightId: hash("freight"), evidenceRefs: [proof] },
-		],
-	});
-	const options = { tenant, actor: proposer, expectedSeq: 0 };
-	await store.append(
-		CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),
-		[
-			{
-				type: CD_EVENTS.ReleaseRecorded,
-				data: toJson(ReleaseRecordedRecordSchema, recorded),
-			},
-		],
-		options,
-	);
 	const target = {
 		app,
 		campId: "prod",
@@ -144,53 +129,111 @@ export async function parity(runtime: CdRuntime, origin: string) {
 		unit: "assignments",
 		percentages: [100],
 	} as const;
-	const checked = inspectReleasePlan(
-		{
-			release,
-			generation: 0,
-			expiresAt,
-			currency: "USD",
-			ceilingMinor: 500,
-			stepOrder: ["publish"],
-			assignments: [
-				{
+	const current: ReleasePlanInput = {
+		release,
+		generation: 0,
+		expiresAt,
+		currency: "USD",
+		ceilingMinor: 500,
+		stepOrder: ["publish"],
+		assignments: [
+			{
+				target,
+				operation: action.operation,
+				runtime: action.runtime,
+				mediaType: action.mediaType,
+				approvalScope: action.approvalScope,
+				recovery: action.recovery,
+				assurance: action.assurance,
+				exposure: { unit: action.unit, percent: 100 },
+				stepId: "publish",
+				memberKey: "web",
+				predecessorId: "3.0.0",
+				stateVersion: "7",
+				dependencyIds: [],
+				costMinor: 45,
+				configDigest: proof,
+				secretVersionDigests: [hash("version")],
+				evidenceDigests: [proof],
+				policyVersion: proof,
+				compatibilityDigest: proof,
+				probe: {
+					tenant,
 					target,
-					operation: action.operation,
-					runtime: action.runtime,
-					mediaType: action.mediaType,
-					approvalScope: action.approvalScope,
-					recovery: action.recovery,
-					assurance: action.assurance,
-					exposure: { unit: action.unit, percent: 100 },
-					stepId: "publish",
-					memberKey: "web",
-					predecessorId: "3.0.0",
-					stateVersion: "7",
-					dependencyIds: [],
-					costMinor: 45,
-					configDigest: proof,
-					secretVersionDigests: [hash("version")],
-					evidenceDigests: [proof],
-					policyVersion: proof,
-					compatibilityDigest: proof,
-					probe: {
-						tenant,
-						target,
-						revision: "cap-1",
-						observedAt: now,
-						expiresAt,
-						actions: [action],
-					},
+					revision: "cap-1",
+					observedAt: now,
+					expiresAt,
+					actions: [action],
 				},
-			],
-		},
-		ctx,
-	);
+			},
+		],
+	};
+	const checked = inspectReleasePlan(current, ctx);
 	if (!checked.ok || !checked.value.assignments[0])
 		throw new Error("Plan failed");
 	const plan = checked.value;
 	const targetId = checked.value.assignments[0].targetId;
 	const { planDigest } = plan;
+
+	const proposals: ReleaseProposalReads = {
+		mayRead: async (subject, reader) =>
+			reader.tenant === tenant &&
+			subject.app === app &&
+			subject.targetId === targetId,
+		snapshot: async () => ({
+			current,
+			promotions: [proof],
+			pendingApprovals: 1,
+			observed: {
+				targetId,
+				revision: "3.0.0",
+				currentVersion: "3.0.0",
+				previousVersion: "2.9.0",
+				observedAt: now,
+				exposure: { unit: "assignments", numerator: 1, denominator: 1 },
+			},
+		}),
+		evidence: async () => ({
+			trusted: true,
+			buildRequired: false,
+			compatible: true,
+			expiresAt,
+		}),
+	};
+	return { release, id, plan, targetId, planDigest, proposals };
+}
+export async function parity(runtime: CdRuntime, origin: string) {
+	const { tenant } = runtime.config;
+	const { store } = runtime;
+	const ctx = { tenant, principal: proposer, now: runtime.ctx.now };
+	const now = ctx.now();
+	const expiresAt = now + 600000;
+	const { release, id, plan, targetId, planDigest, proposals } = proposalPlan(
+		tenant,
+		now,
+		expiresAt,
+		app,
+	);
+	const recorded = create(ReleaseRecordedRecordSchema, {
+		releaseId: id,
+		release,
+		recordedAt: new Date(now).toISOString(),
+		recordedBy: proposer.id,
+		bindings: [
+			{ key: "web", freightId: hash("freight"), evidenceRefs: [proof] },
+		],
+	});
+	const options = { tenant, actor: proposer, expectedSeq: 0 };
+	await store.append(
+		CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),
+		[
+			{
+				type: CD_EVENTS.ReleaseRecorded,
+				data: toJson(ReleaseRecordedRecordSchema, recorded),
+			},
+		],
+		options,
+	);
 	const claimed = await createPlanGeneration(store, tenant, app).claim(
 		plan,
 		ctx,
@@ -307,6 +350,7 @@ export async function parity(runtime: CdRuntime, origin: string) {
 				reasons: ["APPROVAL_REQUIRED"],
 			}),
 			bind: () => ({
+				proposals,
 				role: async (_, scope) => role(scope.verb),
 				current: async (req) => ({
 					tenant,
@@ -393,6 +437,11 @@ export async function parity(runtime: CdRuntime, origin: string) {
 			idempotencyKey: "resolve",
 		},
 	];
+	const proposed = commands.find((c) => c.verb === "propose");
+	if (!host.actions || !proposed) throw Error("Missing proposal");
+	const key = await previewKey(host.actions, "author", proposed);
+	proposed.idempotencyKey = key;
+	const agentKey = await previewKey(host.actions, "assistant", proposed);
 	const reads = [
 		{
 			path: "releases",
@@ -413,6 +462,7 @@ export async function parity(runtime: CdRuntime, origin: string) {
 	];
 	return {
 		host,
+		agentKey,
 		control,
 		commands,
 		reads,
@@ -427,3 +477,33 @@ export async function parity(runtime: CdRuntime, origin: string) {
 	};
 }
 export type Parity = Awaited<ReturnType<typeof parity>>;
+
+export async function previewKey(
+	actions: CdActionMount,
+	token: string,
+	draft: ReleaseActionRequest,
+) {
+	const signal = new AbortController().signal;
+	const session = await actions.authenticate(
+		{ kind: "bearer", value: `Bearer ${token}` },
+		signal,
+	);
+	if (!session) throw Error("Missing session");
+	const result = await actions.endpoint.invoke(
+		"preview-proposal",
+		new TextEncoder().encode(JSON.stringify(draft)),
+		{
+			tenant: session.tenant,
+			principal: session.principal,
+			signal,
+			now: Date.now,
+		},
+	);
+	if (!(result.body instanceof Uint8Array)) throw Error("Invalid receipt");
+	const receipt = parseReleaseActionResponse(
+		JSON.parse(new TextDecoder().decode(result.body)),
+	);
+	if (receipt?.reason !== "INSPECTED" || !receipt.evidenceRefs[0])
+		throw Error(receipt?.reason ?? "Invalid preview");
+	return receipt.evidenceRefs[0];
+}

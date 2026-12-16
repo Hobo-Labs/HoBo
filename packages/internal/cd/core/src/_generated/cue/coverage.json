@@ -1,6 +1,6 @@
 {
-  "supported": 220,
-  "total": 282,
+  "supported": 226,
+  "total": 288,
   "definitions": [
     {
       "name": "Digest",
@@ -1924,43 +1924,43 @@
     {
       "name": "ReleaseOCI",
       "file": "release.cue",
-      "line": 33,
+      "line": 34,
       "supported": true
     },
     {
       "name": "ReleaseRevision",
       "file": "release.cue",
-      "line": 41,
+      "line": 43,
       "supported": true
     },
     {
       "name": "ReleaseMemberRecord",
       "file": "release.cue",
-      "line": 50,
+      "line": 52,
       "supported": true
     },
     {
       "name": "ReleaseRecord",
       "file": "release.cue",
-      "line": 52,
+      "line": 54,
       "supported": true
     },
     {
       "name": "ReleaseBindingRecord",
       "file": "release.cue",
-      "line": 59,
+      "line": 61,
       "supported": true
     },
     {
       "name": "ReleaseRecordedRecord",
       "file": "release.cue",
-      "line": 65,
+      "line": 67,
       "supported": true
     },
     {
       "name": "ReleaseWithdrawnRecord",
       "file": "release.cue",
-      "line": 73,
+      "line": 75,
       "supported": true
     },
     {
@@ -2075,6 +2075,42 @@
       "name": "ReleaseActionResponse",
       "file": "release_action_request.cue",
       "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release_trail.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "release_trail.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Set",
+      "file": "release_trail.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Entry",
+      "file": "release_trail.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "TrafficRestored",
+      "file": "release_trail.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "AuthorityObserved",
+      "file": "release_trail.cue",
+      "line": 50,
       "supported": true
     },
     {
