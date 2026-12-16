@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { diagnosticChecker } from "./diagnostics.mts";
 
 function childContext(call: ts.CallExpression) {
 	strictEqual(call.arguments.length, 2);
@@ -51,6 +52,8 @@ function childContext(call: ts.CallExpression) {
 }
 function effects(text: string) {
 	const file = parse(text);
+	const verifyDiagnostic = diagnosticChecker(file);
+	let checked = 0;
 	const functions = new Set<string>();
 	for (const s of file.statements)
 		if (ts.isFunctionDeclaration(s)) {
@@ -89,6 +92,8 @@ function effects(text: string) {
 				strictEqual(expression.elements.length, 1);
 				const diagnostic = expression.elements[0];
 				ok(diagnostic && ts.isObjectLiteralExpression(diagnostic));
+				verifyDiagnostic(diagnostic);
+				checked++;
 			}
 		} else if (/^validate\d+\.evaluated$/.test(target))
 			ok(ts.isObjectLiteralExpression(expression));
@@ -170,6 +175,8 @@ function effects(text: string) {
 				names.push(d.name.getText());
 			}
 		}
+	ok(checked > 0);
+	console.log(checked, "diagnostics match emitted rejection guards");
 	return names;
 }
 export function verifyParser(
@@ -193,6 +200,26 @@ export function verifyParserContract(
 	};
 	const validators = read(`${group}/validate.js`);
 	const names = effects(validators);
+	for (const [from, to] of [
+		[
+			"errors = [{ instancePath: instancePath +",
+			'errors = [{ instancePath: "wrong" +',
+		],
+		['keyword: "type"', 'keyword: "minimum"'],
+		['message: "must be object"', "message: validate0(data)"],
+		[
+			'message: "must NOT have additional properties"',
+			'message: "must be object"',
+		],
+		[
+			"params: { missingProperty: missing0 }",
+			"params: { missingProperty: data }",
+		],
+		['keyword: "maximum"', 'keyword: "exclusiveMaximum"'],
+	] as const) {
+		ok(validators.includes(from), from);
+		throws(() => effects(validators.replace(from, to)));
+	}
 	for (const [from, to] of [
 		[
 			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors }",
@@ -546,6 +573,21 @@ export function cueParser(definition, validate) {
 			"sat",
 			id,
 		);
+	}
+	const payload = readFileSync(
+		new URL("ValidatorPayload.smt2", import.meta.url),
+		"utf8",
+	);
+	strictEqual(run(payload), "unsat\nsat\nsat");
+	for (const [from, to] of [
+		["(result expected expected)", "(result expected 0)"],
+		["(and (= prior 0) present)", "present"],
+		["(and (= prior 0) present)", "(= prior 0)"],
+		["child previous))", "previous child))"],
+		["(result first prior)", "(result first (+ prior 1))"],
+	] as const) {
+		ok(payload.includes(from));
+		strictEqual(run(payload.replace(from, to)).split("\n")[0], "sat", from);
 	}
 	const diagnostics = readFileSync(
 		new URL("ValidatorErrors.smt2", import.meta.url),
