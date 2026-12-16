@@ -317,13 +317,6 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		}
 		const frontier = report.frontier;
 		ok(frontier);
-		deepStrictEqual(
-			frontier.find(
-				(f) =>
-					JSON.stringify(f.choices) === JSON.stringify(report.plan?.choices),
-			),
-			report.plan,
-		);
 		const seen = new Set<string>();
 		let previous = -1n;
 		const covered = frontier.map((plan) => {

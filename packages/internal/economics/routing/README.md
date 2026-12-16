@@ -436,3 +436,5 @@ FrontierQueries proves that the three score comparisons detect strict dominance,
 OrdinalWitness proves equal ranks imply equal prefixes and final digits at every positive width. The certificate scans bigint slots and consumes exactly the positive choices in order, then constrains the solver by rank alone. This removes a dense per-plan witness array and preserves the earliest equal-score query.
 
 The rejection certificate tracks each compiled check by bigint slot and compares Tape receipts, including the tree representation above the array limit. RejectionQueries proves order by visit then slot, the first-position test and the saturation stop with the existing diagnostic index and count invariants.
+
+ReportEquivalence binds the public verifier to parsing, certificate execution and structural comparison with route. Equality with the first frontier point at the chosen objective already entails membership. Removing the serialized choice lookup accepts equivalent object field orders while preserving choice array order and the earlier tie rule.

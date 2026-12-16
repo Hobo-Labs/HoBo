@@ -22,6 +22,19 @@ function verifyBatch(text: string) {
 			parse(nodes.map((n) => n.getText()).join("\n")),
 			new Map(),
 		);
+	compare(
+		source.statements.filter(
+			(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verify",
+		),
+		[
+			"export function verify(input,supplied){",
+			"const n=parseNetwork(input);",
+			"const report=supplied===undefined?route(n):supplied;",
+			"const checks=certifyReport(n,report);",
+			'if(supplied!==undefined)deepStrictEqual(supplied,route(n),"routing result differs from executable");',
+			"return checks;}",
+		],
+	);
 	compare(body.slice(0, 12), [
 		"const model=compile(n);",
 		"const stale=n.resources.filter((r)=>r.observedAt>n.now||r.observedAt+n.maxAge<n.now).map((r)=>r.id);",
@@ -131,6 +144,13 @@ function verifyBatch(text: string) {
 	compare(named(body, ["axes"]), ['const axes=["cost","latency","risk"];']);
 	ok(ts.isBlock(policy.elseStatement));
 	const feasible = policy.elseStatement.statements;
+	strictEqual(feasible.length, 12);
+	compare(feasible.slice(0, 1), [
+		'strictEqual(report.status,complete?"optimal":"feasible");',
+	]);
+	compare(feasible.slice(3, 7), [
+		"const frontier=report.frontier;ok(frontier);const seen=new Set();let previous=-1n;",
+	]);
 	compare(feasible.slice(-4), [
 		"const chosen=report.plan;",
 		'deepStrictEqual(chosen,frontier.find((plan)=>point(plan)[n.objective]===point(chosen)[n.objective]),"first minimum");',
@@ -148,7 +168,7 @@ function verifyBatch(text: string) {
 	const block = holes.get("$block");
 	ok(block && ts.isBlock(block));
 	for (const node of block.statements.slice(0, -1)) noReturn(node);
-	compare(named(feasible, ["frontier"]), ["const frontier=report.frontier;"]);
+
 	compare(named(block.statements, ["values"]), ["const values=point(plan);"]);
 	compare(block.statements.slice(-21, -8), [
 		'const key=axes.map((a)=>values[a]).join("/");',
@@ -210,6 +230,18 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	const equality = read("ReportEquivalence.smt2");
+	strictEqual(run(equality), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(ite supplied input actual)", "actual"],
+		["(or (not supplied) (= input actual))", "true"],
+		["(certificate report)", "true"],
+		["(= chosen (point first))", "true"],
+		["(member first)", "true"],
+	] as const) {
+		ok(equality.includes(from));
+		strictEqual(run(equality.replace(from, to)).split("\n")[0], "sat", from);
+	}
 	const rejection = read("RejectionQueries.smt2");
 	strictEqual(run(rejection), "unsat" + "\nsat".repeat(4));
 	for (const [from, to] of [
@@ -264,6 +296,10 @@ export function verifyCertificateScope(run: (proof: string) => string) {
 		["remaining % BigInt(radix)", "remaining / BigInt(radix)"],
 		["rejected.length < width", "rejected.length + 1n < width"],
 		['check("true", "unsat");', ""],
+		["if (supplied !== undefined)", "if (supplied === undefined)"],
+		["certifyReport(n, report);", "certifyReport(n, route(n));"],
+		["const n = parseNetwork(input);", "const n = input;"],
+		["ok(frontier);", "ok(frontier); JSON.stringify(frontier);"],
 		["or(covered)", "and(covered)"],
 		[
 			"const values = point(plan);",
