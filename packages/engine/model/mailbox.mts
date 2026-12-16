@@ -912,6 +912,36 @@ export const settlementContext = interleaving
 	.replaceAll(/\b(issued|prior|answer|enabled)\b/g, "journal_$1");
 const tally = read("ActorBalance.smt2").split("(define-fun holdWrite")[0];
 ok(tally?.includes("(define-fun balanced"));
+const consistency = read("ActorHandoff.smt2").split(
+	"(declare-const nextRev",
+)[0];
+ok(savedContext);
+ok(consistency);
+ok(consistency.includes("(define-fun consistent"));
+const delayBalance =
+	savedContext + consistency + tally + read("DelayBalance.smt2");
+strictEqual(check(delayBalance), `unsat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(and granted (not acknowledgeFirst))", "granted"],
+	["(and resume (not invoke))", "resume"],
+	["(and admit held wrote)", "(and admit held accepted)"],
+	["(count (and admit issued))", "(count schedule)"],
+	["(count (and (not admit) (distinct prior next)))", "(count (not admit))"],
+	["(or schedule (and waiting (not resume)))", "schedule"],
+	["(+ calls (count invoke))", "(+ calls (count resume))"],
+	["(and waiting release)", "release"],
+	["(count q) d", "(count q) 0"],
+	["(+ lost stop", "(+ lost 0"],
+	["(+ lost stop", "(+ 0 stop"],
+] as const)
+	strictEqual(
+		check(delayBalance.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Each tracked grant is either unacknowledged, waiting, abandoned or invoked across interfering writes",
+);
 const raceBalance =
 	interleaving.slice(0, settlementEnd) + tally + read("ActorRaceBalance.smt2");
 strictEqual(check(raceBalance), `unsat\nunsat${"\nsat".repeat(6)}`);
