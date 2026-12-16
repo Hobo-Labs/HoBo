@@ -265,37 +265,54 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		["executor", "executor"],
 	] as const);
 	const reads: string[] = [];
-	const controller = await openProductionController(home, tenant, {
-		async resolve(ref) {
-			reads.push(ref);
-			if (ref === register)
+	const controller = await openProductionController(
+		home,
+		tenant,
+		{
+			async resolve(ref) {
+				reads.push(ref);
+				if (ref === register)
+					return {
+						token: JSON.stringify({
+							tenant,
+							v: 1,
+							...(graph ? { steps: [active, second] } : { active }),
+						}),
+					};
+				if (ref !== "owner://HOBO_CD_OPERATOR_HOST")
+					throw new Error("Unexpected credential request");
 				return {
 					token: JSON.stringify({
 						tenant,
 						v: 1,
-						...(graph ? { steps: [active, second] } : { active }),
+						audience: "cd-operator",
+						origin: "https://acme.example",
+						grants: [...roles].map(([actor, role]) => ({
+							actor,
+							role,
+							sessionDigest: hash(actor),
+							apps: [app],
+							issuedAt,
+							expiresAt,
+						})),
 					}),
 				};
-			if (ref !== "owner://HOBO_CD_OPERATOR_HOST")
-				throw new Error("Unexpected credential request");
-			return {
-				token: JSON.stringify({
-					tenant,
-					v: 1,
-					audience: "cd-operator",
-					origin: "https://acme.example",
-					grants: [...roles].map(([actor, role]) => ({
-						actor,
-						role,
-						sessionDigest: hash(actor),
-						apps: [app],
-						issuedAt,
-						expiresAt,
-					})),
-				}),
-			};
+			},
 		},
-	});
+		async (subject) => ({
+			tenant,
+			stateVersion: active.stateVersion,
+			promotions: [],
+			observed: {
+				targetId: subject.targetId,
+				revision: active.predecessorId,
+				currentVersion: active.predecessorId,
+				previousVersion: "old",
+				observedAt: issuedAt,
+				exposure: { unit: "requests", numerator: 100, denominator: 100 },
+			},
+		}),
+	);
 	if (!controller) throw new Error("Missing controller");
 	const hosted = controller.runtime.hostedRelease;
 	if (!hosted) throw new Error("Missing provider");
@@ -330,7 +347,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 	});
 	const { base, inspect, targetId, planDigest, service, command } =
 		await reviewedActions(runtime, bound, id);
-	const proposed = await service.dispatch(
+	const preview = await service.preview(
 		{
 			...base,
 			verb: "propose",
@@ -340,6 +357,13 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		},
 		{ ...ctx, principal: { kind: "user", id: "author" } },
 	);
+	if (!preview.ok) throw Error(preview.reason);
+	expect((await bound.current(inspect, ctx))?.version).toBe(0);
+	expect(reads).not.toContain(credentialRef);
+	const proposed = await service.dispatch(preview.command, {
+		...ctx,
+		principal: { kind: "user", id: "author" },
+	});
 	expect(proposed.reason).toBe("ACCEPTED");
 	expect((await bound.current(inspect, ctx))?.version).toBe(1);
 	active.costMinor = 8;

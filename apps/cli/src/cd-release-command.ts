@@ -22,6 +22,8 @@ export const CD_RELEASE_HELP = `HoBo CD • completed releases
   hobo cd approve|reject|execute|pause|resume|retry|recover --app NAME --subject ID --plan-digest DIGEST
   hobo cd resolve-uncertain --app NAME --subject OPERATION_ID --plan-digest DIGEST --evidence-digest DIGEST --outcome accepted|absent
 
+For a read-only proposal preview, use --preview --expected-version N --reason TEXT.
+Review the returned plan and pass its exact idempotency key when submitting.
 Every write requires --expected-version N --reason TEXT --idempotency-key KEY --reviewed.
 Inspect an enrolled source by name. The subscription defaults to the same name.
 Use plans show before writing to review reasons, target and generation.
@@ -63,7 +65,12 @@ export function isCdReleaseCommand(value: string | undefined) {
 	);
 }
 export type CdReleaseCommand =
-	| Readonly<{ kind: "action"; request: ReleaseActionRequest; json: boolean }>
+	| Readonly<{
+			kind: "action";
+			request: ReleaseActionRequest;
+			json: boolean;
+			preview?: true;
+	  }>
 	| Readonly<{
 			kind: "read";
 			path: string;
@@ -90,7 +97,11 @@ function argumentFlags(args: readonly string[], allowed: readonly string[]) {
 						: name;
 		if (!accepted.has(key) || values.has(key)) return;
 		const value =
-			name === "json" ? "json" : name === "reviewed" ? "yes" : args[++i];
+			name === "json"
+				? "json"
+				: name === "reviewed" || name === "preview"
+					? "yes"
+					: args[++i];
 		if (
 			!value ||
 			value.startsWith("--") ||
@@ -154,6 +165,7 @@ export function parseExpoInspection(argv: readonly string[]) {
 
 export function parseCdReleaseArguments(
 	argv: readonly string[],
+	allowPreview = false,
 ): CdReleaseCommand | undefined {
 	const [group, ...rest] = argv;
 	if (!group || !isCdReleaseCommand(group)) return;
@@ -180,8 +192,14 @@ export function parseCdReleaseArguments(
 	if (!verb(command)) return invalid;
 	const write = command !== "inspect-source";
 	const required = ["app", "subject", ...fields[command]];
+	const preview =
+		allowPreview && command === "propose" && rest.includes("--preview");
 	if (write)
-		required.push("expected-version", "reason", "idempotency-key", "reviewed");
+		required.push(
+			"expected-version",
+			"reason",
+			...(preview ? ["preview"] : ["idempotency-key", "reviewed"]),
+		);
 	const flags = argumentFlags(alias ? rest.slice(1) : rest, required);
 	if (flags && !write && !flags.has("subscription"))
 		flags.set("subscription", flags.get("subject") ?? "");
@@ -204,9 +222,18 @@ export function parseCdReleaseArguments(
 			? {
 					reason: flags.get("reason") ?? "",
 					expectedVersion: Number(expected),
-					idempotencyKey: flags.get("idempotency-key") ?? "",
+					idempotencyKey: preview
+						? "preview"
+						: (flags.get("idempotency-key") ?? ""),
 				}
 			: undefined),
 	});
-	return request ? { kind: "action", request, json } : invalid;
+	return request
+		? {
+				kind: "action",
+				request,
+				json,
+				...(preview ? { preview: true as const } : undefined),
+			}
+		: invalid;
 }
