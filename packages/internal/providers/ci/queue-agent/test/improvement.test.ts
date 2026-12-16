@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { JobWindow } from "@hobo/ci-agent-core";
 import { expect, it, vi } from "vitest";
 import {
@@ -5,6 +8,8 @@ import {
 	type Improvement,
 	type ImprovementHost,
 	improvementProposal,
+	openIssueLedger,
+	verifyImprovementClosure,
 } from "../src/improvement.js";
 
 const scope = {
@@ -57,7 +62,10 @@ function proposal(
 	if (result?.status !== "proposed") throw new Error("expected proposal");
 	return result;
 }
-function fixture(p: Improvement) {
+function fixture(
+	p: Improvement,
+	claimMutation: (key: string) => boolean = () => true,
+) {
 	const issued = {
 		number: 444,
 		title: p.title,
@@ -79,17 +87,16 @@ function fixture(p: Improvement) {
 			Response.json(init?.method === "GET" ? [] : issued),
 		);
 	const reserveWindow = vi.fn(async () => true);
-	const ports = createImprovementPorts(
-		{
-			current,
-			nowMs: () => 1,
-			reserveWindow,
-			readToken: async () => "read",
-			writeToken: async () => "write",
-			fetch: send,
-		},
-		p,
-	);
+	const host = {
+		claimMutation,
+		current,
+		nowMs: () => 1,
+		reserveWindow,
+		readToken: async () => "read",
+		writeToken: async () => "write",
+		fetch: send,
+	};
+	const ports = createImprovementPorts(host, p);
 	const input = {
 		task: {
 			tenant: "1",
@@ -104,7 +111,7 @@ function fixture(p: Improvement) {
 		},
 		decision: { decision: "approve", expiresAt: 100 },
 	};
-	return { current, send, reserveWindow, issued, ports, input };
+	return { host, current, send, reserveWindow, issued, ports, input };
 }
 
 it("keeps the fingerprint stable across measurement windows and omits private inputs", () => {
@@ -180,5 +187,94 @@ it("updates the approved issue only when its last acknowledged body still matche
 	expect(send).toHaveBeenLastCalledWith(
 		"https://api.github.com/repos/example/demo/issues/444",
 		expect.objectContaining({ method: "PATCH" }),
+	);
+});
+
+it("fences competing issue creates across connections and restarts even when the listing is stale", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-issue-"));
+	const path = join(dir, "ledger.sqlite");
+	const left = openIssueLedger(path);
+	const right = openIssueLedger(path);
+	try {
+		const a = fixture(proposal().issue, left.claimMutation);
+		const b = fixture(proposal(45).issue, right.claimMutation);
+		const outcomes = await Promise.allSettled([
+			a.ports.dispatch(a.input, lease),
+			b.ports.dispatch(b.input, { ...lease, operationDigest: "c".repeat(64) }),
+		]);
+		expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+		expect(
+			[...a.send.mock.calls, ...b.send.mock.calls].filter(
+				([, init]) => init?.method === "POST",
+			),
+		).toHaveLength(1);
+	} finally {
+		left.close();
+		right.close();
+	}
+	const reopened = openIssueLedger(path);
+	try {
+		const c = fixture(proposal().issue, reopened.claimMutation);
+		await expect(c.ports.dispatch(c.input, lease)).rejects.toThrow(
+			"reconciliation",
+		);
+	} finally {
+		reopened.close();
+		rmSync(dir, { force: true, recursive: true });
+	}
+});
+
+it("requires an unchanged open thread and a clean post-fix window against the acknowledged baseline before recommending closure", async () => {
+	const { issue, bodyDigest } = proposal();
+	const { host, current, send, issued } = fixture(issue);
+	const next = {
+		...scope,
+		priorNumber: 444,
+		priorDigest: bodyDigest,
+		revision: "c".repeat(40),
+	};
+	current.mockResolvedValue({
+		...next,
+		mode: "suggest",
+		allowIssues: true,
+		visible: true,
+		optedOut: false,
+	});
+	const verify = (before = batch(0, 10), after = batch(300, 5)) =>
+		verifyImprovementClosure(
+			{ ...host, nowMs: () => 400 },
+			issue,
+			next,
+			before,
+			after,
+			250,
+		);
+	expect(await verify(batch(0, 90))).toBeUndefined();
+	expect(await verify(batch(0, 10), batch(100, 5))).toBeUndefined();
+	const retry = batch(300, 5);
+	expect(
+		await verify(batch(0, 10), {
+			...retry,
+			samples: retry.samples.map((s) => ({ ...s, attempt: 2 })),
+		}),
+	).toBeUndefined();
+	expect(send).not.toHaveBeenCalled();
+	for (const change of [
+		{ locked: true },
+		{ state: "closed" },
+		{ body: `${issue.body} edit` },
+	]) {
+		send.mockResolvedValueOnce(Response.json([{ ...issued, ...change }]));
+		expect(await verify()).toBeUndefined();
+	}
+	send.mockResolvedValueOnce(Response.json([issued]));
+	expect(await verify()).toMatchObject({
+		number: 444,
+		baselineP95: 10,
+		currentP95: 5,
+		revision: next.revision,
+	});
+	expect(send.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
+		true,
 	);
 });
