@@ -6,3 +6,17 @@ export {
 	ALWAYS_PROTECTED_PATHS,
 	parseAgentConfig,
 } from "./config.js";
+export {
+	createImprovementPorts,
+	type Improvement,
+	type ImprovementHost,
+	improvementProposal,
+} from "./improvement.js";
+export {
+	createPublicationPorts,
+	type Publication,
+	type PublicationHost,
+	type PullTarget,
+	readinessPublication,
+	reviewPublications,
+} from "./publication.js";
