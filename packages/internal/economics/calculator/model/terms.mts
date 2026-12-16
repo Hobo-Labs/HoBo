@@ -70,13 +70,13 @@ export function tariff(
 	return `(- ${invoice(sum([quantity, baseline]))} ${invoice(baseline)})`;
 }
 
-const arithmetic = `
+export const arithmetic = `
 (set-logic ALL)
 (define-fun smaller ((x Real)(y Real)) Real (ite (< x y) x y))
 (define-fun larger ((x Real)(y Real)) Real (ite (> x y) x y))
-(define-fun floor ((x Real)) Real (to_real (to_int x)))
-(define-fun ceil ((x Real)) Real (- (floor (- x))))
-(define-fun nearest ((x Real)) Real (ite (< x 0) (ceil (- x 0.5)) (floor (+ x 0.5))))
+(define-fun floor ((x Real)) Int (to_int x))
+(define-fun ceil ((x Real)) Int (- (floor (- x))))
+(define-fun nearest ((x Real)) Int (ite (< x 0) (ceil (- x 0.5)) (floor (+ x 0.5))))
 (define-fun display ((x Real)) Real (/ (nearest (* x 1000000000000000000.0)) 1000000000000000000.0))
 `;
 export function problem() {
