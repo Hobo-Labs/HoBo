@@ -301,6 +301,54 @@ transitions. The MCP read methods still project only the retained window.
 Stop ticks, abort pending reads, drain committed effects and apply the
 environment's retention policy to its journal before removing the binding.
 
+### Dispatch SRE work independently
+
+Run `createIncidentDispatcher` on the target beside its SQLite journal.
+Use one private observer queue per deployment binding. Register the
+authenticated tenant, expected binding, queue name, on-call outbox
+destination and scoped `reviewOnce` adapter from trusted configuration.
+Only the matching observer may publish to that queue. Digests correlate
+evidence and do not authenticate the writer. Keep the enrolled deployment
+agent and its credentials separate.
+
+A scheduler calls `dispatch(signal)` when work is pending. Each call leases
+one item per target for up to eight targets, advancing round-robin across
+at most 128 registered targets. An empty queue never triggers reasoning.
+For more than eight targets the scheduler sorts queues by name and uses
+one SQLite actor lease per registration set as a durable turn counter.
+The key and holder are digests. The reservation increments the counter
+and releases the lease before reading any queue. Keep that row across
+worker replacements. A change to queue membership, tenant or binding
+starts a new rotation. Retire the old counter with the registration set.
+
+Custom journals for more than eight targets must implement
+`acquireActorLease` and `releaseActorLease` with atomic, consecutive,
+positive fence tokens that survive release. Retry a failed reservation
+after one second. A crash during reservation can delay the next turn
+by that lease interval. Work in an unclaimed batch stays queued until
+the next rotation. Queue leases and their authority remain independent.
+
+Use one active scheduler per registration set with a unique lease ID
+and increasing lease fence. Replacement workers may reclaim unfinished
+leases after 30 seconds. The journal records the result before queue
+acknowledgement. A crash after external acceptance but before commit
+can retry, so the adapter must honor the supplied idempotency key and
+stop when its signal aborts.
+
+The five-minute cooldown groups a repeated transition by tenant,
+deployment, incident and suspected layer. A new incident bypasses
+cooldown. An ambiguous signal, missing provider, rejection or ten-second
+deadline routes redacted evidence to the on-call outbox in the same
+commit. Invalid queue input goes to quarantine with a digest only.
+Operate and monitor an outbox sender independently of inference. Retry
+delivery with its idempotency key. An outbox receipt proves local
+persistence only.
+
+Stop the producer before retiring a deployment. Call `retire(binding)`
+to persist withdrawal and cancel the local review. Close other workers
+and drain committed pages before deleting queues under the retention
+policy. Use `close()` alone for a rolling worker replacement.
+
 ### Replay incident transitions
 
 Construct `createReleaseObserver(application, infrastructure, control, enqueueOnce)`
