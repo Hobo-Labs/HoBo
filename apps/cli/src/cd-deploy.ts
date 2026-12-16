@@ -44,7 +44,7 @@ import {
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
 import { observedDrift } from "@hobo/cd-core/reconcile";
-import type { CommandResult } from "@hobo/commands";
+import { type CommandResult, DEPLOY_SUBCOMMANDS } from "@hobo/commands";
 import { parseFleetId } from "@hobo/fleet-core";
 import { parseTenantId } from "@hobo-labs/core";
 import {
@@ -61,6 +61,7 @@ import {
 	cdUsage,
 	parseCdFormat,
 } from "./cd-render.js";
+import type { runYardEnrollment } from "./cd-yard-enrollment.js";
 import { trailLabel } from "./cd-yard-trail.js";
 import {
 	isJsonNumber,
@@ -75,6 +76,10 @@ const CD_AGENT_VERSION = "1.0.0";
 /** What the subcommands run against. */
 export interface CdDeployHost {
 	readonly cd: ContinuousDelivery;
+	readonly enrollYard?: (
+		request: string,
+		review?: string,
+	) => ReturnType<typeof runYardEnrollment>;
 	readonly inspectYard?: (
 		camp: CampId,
 		releaseId: string,
@@ -433,6 +438,43 @@ const operatorPromotion: Run = async (host, args, flags, format) => {
 		summary: `Decision recorded for promotion ${promotion.promotionId}`,
 		data: { promotion },
 	}));
+};
+
+const shellSupportsYardEnrollment =
+	DEPLOY_SUBCOMMANDS.subcommands.has("camp enroll");
+const enrollCamp: Sub = {
+	usage: "hobo deploy camp enroll <release-id|restore> [<review-digest>]",
+	summary: "Review, install or restore a local Yard enrollment",
+	run: async (host, args, _flags, format) => {
+		const [request, review] = args;
+		if (
+			!request ||
+			args.length > 2 ||
+			!host.enrollYard ||
+			host.simulated ||
+			host.ctx.principal.kind !== "user" ||
+			host.ctx.principal.delegatedBy
+		)
+			throw new Usage(
+				"Yard enrollment requires the local host owner and a release ID or restore.",
+				CD_DEPLOY_SUBCOMMANDS["camp enroll"]?.usage ?? "",
+			);
+		const result = await host.enrollYard(request, review);
+		if (!result.ok)
+			return moduleRefusal("camp enroll", format, {
+				code: "cd-yard-enrollment-refused",
+				message: "Cannot enroll this Yard.",
+				remediation: result.remediation,
+			});
+		return done(
+			host,
+			"camp enroll",
+			format,
+			"HOBO_CD_YARD_ENROLLMENT",
+			`Yard enrollment ${result.data.state}`,
+			result.data,
+		);
+	},
 };
 
 export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
@@ -1554,6 +1596,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				);
 			},
 		},
+		...(shellSupportsYardEnrollment && { "camp enroll": enrollCamp }),
 		"camp show": {
 			usage: "hobo deploy camp show <camp> [<release-id> <member>]",
 			summary: "Show Camp status or derive a local Yard assignment for review",
@@ -2034,6 +2077,9 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		"camp taint": "camp.taint",
 		"camp untaint": "camp.untaint",
 		"camp manage": "camp.manage",
+		...(shellSupportsYardEnrollment && {
+			"camp enroll": "camp.manage" as const,
+		}),
 		"placement define": "placement.define",
 		"scores report": "placement.scores",
 		"fanout halt": "fanout.halt",
