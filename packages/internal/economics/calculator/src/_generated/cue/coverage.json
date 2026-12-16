@@ -1,6 +1,6 @@
 {
-  "supported": 22,
-  "total": 22,
+  "supported": 24,
+  "total": 24,
   "definitions": [
     {
       "name": "Amount",
@@ -132,6 +132,18 @@
       "name": "CommercialRequest",
       "file": "calculator.cue",
       "line": 128,
+      "supported": true
+    },
+    {
+      "name": "PlacementTerms",
+      "file": "calculator.cue",
+      "line": 141,
+      "supported": true
+    },
+    {
+      "name": "PlacementComparison",
+      "file": "calculator.cue",
+      "line": 165,
       "supported": true
     }
   ]
