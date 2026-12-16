@@ -137,3 +137,47 @@ package data_models
 	confidenceBps?: int & >=1 & <10000
 	outcome?:       #Name
 }
+
+#PlacementTerms: {
+	id:             #Name
+	choice:         "stay" | "move" | "pause"
+	region:         #Name
+	currency:       string & =~"^[A-Z]{3}$"
+	payer:          #Name
+	source:         #Name
+	quotedDay:      uint32
+	validUntilDay:  uint32
+	account:        #Name
+	features:       [...#Name]
+	privateNetwork: bool
+	maxServices:    uint32
+	maxCpuMilli:    uint32
+	maxMemoryMib:   uint32
+	serviceDay?:    #Amount
+	diskGibDay?:    #Amount
+	backupGibDay?:  #Amount
+	egressGib?:     #Amount
+	buildMinute?:   #Amount
+	transferGib?:   #Amount
+	overlap?:       #Amount
+	credit?:        #Grant & {expires: uint32}
+}
+#PlacementComparison: {
+	startDay:            uint32
+	workload:            #Name
+	region:              #Name
+	currency:            string & =~"^[A-Z]{3}$"
+	minorDigits:         uint32 & <=4
+	accounts:            [...#Name]
+	requiredFeatures:    [...#Name]
+	needsPrivateNetwork: bool
+	services:            uint32 & >0
+	cpuMilliPerService:  uint32 & >0
+	memoryMibPerService: uint32 & >0
+	retainedGib:         #Amount
+	backupGib:           #Amount
+	dailyEgressGib:      #Amount
+	dailyBuildMinutes:   #Amount
+	migrationGib:        #Amount
+	terms:               [#PlacementTerms, ...#PlacementTerms]
+}

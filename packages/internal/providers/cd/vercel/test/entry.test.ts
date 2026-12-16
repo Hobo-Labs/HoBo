@@ -18,6 +18,8 @@ import {
 	topologyFilesOf,
 } from "../src/index.js";
 
+import { releaseFixture, releaseId } from "./release-dashboard-fixture.js";
+
 const servers: Server[] = [];
 afterEach(async () => {
 	for (const server of servers.splice(0))
@@ -390,6 +392,123 @@ describe("the CD function's HTTP entry", () => {
 			"Pipeline data is unavailable. Try again in a moment.",
 		);
 		expect(html).not.toContain("internal projection detail");
+	});
+
+	it("reads scoped release pages, steps and measured exposure through the operator mount", async () => {
+		const fixture = releaseFixture();
+		const origin = await serve(
+			createCdHttpEntry(async () => fixture, { operatorReads: "allow" }),
+		);
+		const open = (query: string) =>
+			fetch(`${origin}/v1/cd/dashboard?${query}`, {
+				headers: { cookie: "session=north" },
+			});
+		const first = await open("view=releases");
+		expect(first.status).toBe(200);
+		const list = await first.text();
+		expect(list).toContain("checkout · 2.4.0");
+		expect(fixture.paths).toEqual(["/v1/cd/releases?limit=20"]);
+		const next = /cursor=([^"]+)">Older releases/u.exec(list)?.[1];
+		expect(next).toBeTruthy();
+		expect(await (await open(`view=releases&cursor=${next}`)).text()).toContain(
+			"No releases in this view.",
+		);
+		const href = `release=${encodeURIComponent(releaseId)}`;
+		expect(list).toContain(`href="/v1/cd/dashboard?${href}"`);
+		const selected = await open(href);
+		expect(selected.status).toBe(200);
+		expect(selected.headers.get("content-security-policy")).toContain(
+			"script-src 'sha256-",
+		);
+		expect(selected.headers.get("cache-control")).toBe("no-store");
+		expect(selected.headers.get("referrer-policy")).toBe("no-referrer");
+		const html = await selected.text();
+		for (const value of [
+			"Identical bytes",
+			"2.3.0",
+			"Unhealthy. Halt exposure",
+			"Apple",
+			"Android",
+			"23 / 100 devices",
+			"25% devices",
+			"Eligible · restore",
+			"Next actions",
+			"recover",
+			`sha256:${"2".padStart(64, "0")}`,
+			`sha256:${"28".padStart(64, "0")}`,
+			"release.OperationAccepted",
+			"2026-10-07 17:29:00 UTC",
+			'role="status"',
+			'aria-live="polite"',
+			"Loading live updates",
+			"Stale · Refresh",
+			'data-after="8"',
+			"/v1/cd/stream?scope=releases&after=",
+		])
+			expect(html).toContain(value);
+		expect(
+			[
+				...html.matchAll(
+					/<span class="release-state" data-state="([a-z]+)"/giu,
+				),
+			].map((match) => match[1]),
+		).toEqual(["Failed", "Pending", "Partial", "Held", "Stale", "Recovered"]);
+		expect(html).not.toMatch(/session=north|<script src|south tenant/u);
+		expect(fixture.paths).toHaveLength(10);
+	});
+	it("denies direct release links outside the operator scope and never forwards a malformed selection", async () => {
+		const fixture = releaseFixture();
+		const denied = await serve(createCdHttpEntry(async () => fixture));
+		const path = `/v1/cd/dashboard?release=${releaseId}`;
+		expect((await fetch(denied + path)).status).toBe(401);
+		expect(fixture.paths).toEqual([]);
+		const origin = await serve(
+			createCdHttpEntry(async () => fixture, { operatorReads: "allow" }),
+		);
+		const bad = await fetch(`${origin}${path}&release=%3Cscript%3E`);
+		expect(bad.status).toBe(400);
+		expect(fixture.paths).toEqual([]);
+		const hidden = await fetch(origin + path, {
+			headers: { cookie: "session=south" },
+		});
+		expect(hidden.status).toBe(401);
+		expect(await hidden.text()).not.toMatch(
+			/private session|checkout|2\.4\.0|session=south|sha256:/u,
+		);
+		expect(fixture.paths).toEqual([`/v1/cd/releases/${releaseId}`]);
+	});
+	it("renders untrusted package and provider labels as text and never reflects arbitrary response fields", async () => {
+		const fixture = releaseFixture();
+		const origin = await serve(
+			createCdHttpEntry(
+				async () => ({
+					handle: async (request) => {
+						const response = await fixture.handle(request);
+						const page = JSON.parse(new TextDecoder().decode(response.body));
+						page.value.app = '</h2><a href="javascript:bad()">package</a>';
+						page.value.desired[0].provider = '<img src=x onerror="bad()">';
+						page.value.desired[0].campId = "Bearer private-value";
+						page.value.extra = "private details";
+						return {
+							...response,
+							body: new TextEncoder().encode(JSON.stringify(page)),
+						};
+					},
+				}),
+				{ operatorReads: "allow" },
+			),
+		);
+		const result = await fetch(
+			`${origin}/v1/cd/dashboard?release=${releaseId}`,
+			{ headers: { cookie: "session=north" } },
+		);
+		const html = await result.text();
+		expect(result.status).toBe(200);
+		expect(html).toContain("&lt;img src=x onerror=&quot;bad()&quot;&gt;");
+		expect(html).toContain("&lt;a href=&quot;javascript:bad()&quot;&gt;");
+		expect(html).not.toMatch(
+			/<img|href="javascript:|private-value|private details/u,
+		);
 	});
 
 	it("denies requests the read parser refuses", async () => {
