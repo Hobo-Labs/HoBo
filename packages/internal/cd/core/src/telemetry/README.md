@@ -240,3 +240,19 @@ escalation. Five consecutive joint clean evaluations after the rolling
 thresholds have cleared request recovery verification. A regression check
 is a proposal only. Require a responder to verify recovery on the running
 release and authorize the CI destination before publication.
+
+## Incident diagnosis
+
+Bind `createIncidentDiagnosis` to the trusted candidate release, incident ID,
+owner and authenticated subject. The host supplies the complete evidence list
+for that incident, never a model-selected subset. Its resolver must authorize
+each digest for the exact scope and subject before returning a normalized
+observation. Return undefined to deny access and throw on source outage.
+Raw messages, credentials and unrecognized conditions stay out of the report.
+
+The host may submit up to 64 references over five minutes. Two independent
+sources observed within the last 30 seconds after deployment can suggest
+one read-only check. The timeline retains contrary evidence. Missing,
+conflicting or stale readings escalate to the incident owner. Stop on the
+first denied or missing sample or after one minute and page the owner.
+This advisory path cannot change traffic or invoke a deployment.
