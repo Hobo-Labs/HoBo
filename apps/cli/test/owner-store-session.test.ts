@@ -538,10 +538,47 @@ describe("owner store session", () => {
 		expect(resolved).toEqual({ token: HOSTINGER_TOKEN });
 	});
 
-	it("doctor reports whether the owner store session is established, label only", async () => {
+	it("reports the connected CI store without treating it as CD access or asking for sign-in again", async () => {
+		const scopes: string[] = [];
+		const report = await createDoctorCommand({
+			env: {},
+			ownerSession: (cwd, family) => {
+				expect(cwd).toBe(CWD);
+				scopes.push(family ?? "default");
+				return family === "ci"
+					? { established: true, store: "Bitwarden" }
+					: { established: false };
+			},
+		}).run({
+			context: { cwd: CWD },
+			flags: {},
+			args: [],
+			verb: "doctor",
+			emitProgress: () => undefined,
+		});
+		expect(scopes.sort()).toEqual(["cd", "ci"]);
+		expect(report.data).toMatchObject({
+			ownerStoreSession: { established: false },
+			ownerStoreSessions: {
+				ci: { established: true },
+				cd: { established: false },
+			},
+		});
+		expect(report.message).toContain("CI owner store connected.");
+		expect(JSON.stringify(report)).not.toContain("Bitwarden");
+		expect(report.message).toContain("CD owner store disconnected.");
+		expect(report.remediation?.join(" ") ?? "").not.toContain(
+			"choose_secret_store",
+		);
+	});
+
+	it("retains CD status for legacy clients and prompts only when neither store is connected", async () => {
 		const established = await createDoctorCommand({
 			env: {},
-			ownerSession: () => ({ established: true, store: "Infisical" }),
+			ownerSession: (_, family) =>
+				family === "cd"
+					? { established: true, store: "Infisical" }
+					: { established: false },
 		}).run({
 			context: { cwd: CWD },
 			flags: {},
@@ -552,6 +589,16 @@ describe("owner store session", () => {
 		expect(established.data).toMatchObject({
 			ownerStoreSession: { established: true, store: "Infisical" },
 		});
+		expect(established.message).toContain("CI owner store disconnected.");
+		expect(established.message).toContain("CD owner store connected.");
+		expect(established.message).not.toContain("Infisical");
+		expect(established.data).toHaveProperty("ownerStoreSessions", {
+			ci: { established: false },
+			cd: { established: true },
+		});
+		expect(established.remediation?.join(" ") ?? "").not.toContain(
+			"choose_secret_store",
+		);
 		const missing = await createDoctorCommand({
 			env: {},
 			ownerSession: () => ({ established: false }),
