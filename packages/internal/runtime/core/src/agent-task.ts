@@ -20,6 +20,7 @@ import type {
 	AgentTask,
 } from "./_generated/cue/data_models/types.js";
 import { agent } from "./agent.js";
+import { permitsAgentAction } from "./agent-authority.js";
 import { FatalError } from "./errors.js";
 import type { WorkflowEngine, WorkflowRunHandle } from "./workflow.js";
 import { workflowName, workflowRunId } from "./workflow-identity.js";
@@ -233,6 +234,11 @@ export function checkAgentApproval(input: AgentApproval, now: number) {
 	const key = agentProposalDigest(proposal);
 	if (
 		role.profile !== "operation" ||
+		task.principal === task.owner ||
+		!permitsAgentAction(role.role, proposal.action) ||
+		role.capabilities?.some(
+			(action) => !permitsAgentAction(role.role, action),
+		) ||
 		decision.decision !== "approve" ||
 		decision.principal === task.principal ||
 		decision.principal === task.owner ||

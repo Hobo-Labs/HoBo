@@ -18,11 +18,7 @@ import {
 	type ReleaseDispatch,
 } from "@hobo/cd-core/authz";
 import { canonicalJson } from "@hobo/cd-core/boundary";
-import {
-	projectReleaseUpgrade,
-	type ReleaseCohort,
-	type ReleaseUpgradeInput,
-} from "@hobo/cd-core/compose";
+import type { ReleaseCohort, ReleaseUpgradeInput } from "@hobo/cd-core/compose";
 import { freightIdentity, releaseId } from "@hobo/cd-core/freight";
 import {
 	createPlanGeneration,
@@ -46,6 +42,8 @@ import type {
 	ReleaseActionIntent,
 	ReleaseActionPorts,
 	ReleaseActionSubject,
+	ReleaseProposalReads,
+	ReleaseReadDetails,
 } from "@hobo/cd-core/service";
 import { REQUEST_CANARY_DEFAULTS } from "@hobo/cd-core/verification";
 import {
@@ -54,10 +52,7 @@ import {
 } from "@hobo/cd-kube-fleet";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { createBoundedFetchTransport } from "@hobo-labs/core";
-import {
-	checkCdController,
-	checkSignedNativeProof,
-} from "./_generated/cue/controller/parse.js";
+import { checkSignedNativeProof } from "./_generated/cue/controller/parse.js";
 import type { ManagedRelease } from "./_generated/cue/controller/types.js";
 import { appleBuildTarget } from "./cd-apple-build-adoption.js";
 import { desktopTarget } from "./cd-desktop.js";
@@ -72,11 +67,11 @@ import {
 	parseProductionGrants,
 } from "./cd-production-authority.js";
 import {
-	dispatchYard,
 	enrollYard,
 	reviewYard,
 	yardDestination,
 	yardHead,
+	yardProvider,
 } from "./cd-production-yard.js";
 import {
 	createReleaseCutover,
@@ -90,19 +85,38 @@ import type { HostedBinding, HostedStep } from "./cd-release-host-adapters.js";
 import { hostedConfigurationDigest } from "./cd-release-hosts.js";
 import { stageReleaseApplication } from "./cd-release-sources.js";
 import type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
+import { readControllerRegistration } from "./cd-yard-profile.js";
 import { isJsonObject } from "./json.js";
 import { OwnerCredentialUnavailable } from "./owner-store-session.js";
 import { createTrustRootVerifier, SIGNATURE_PREFIX } from "./trust-root.js";
 
+export type ProductionProposalInventory = (
+	subject: ReleaseActionSubject,
+	ctx: CdContext,
+) => Promise<
+	| Readonly<{
+			tenant: string;
+			stateVersion: string;
+			observed: NonNullable<ReleaseReadDetails["observed"]>;
+			promotions: readonly Digest[];
+	  }>
+	| undefined
+>;
 type Actions = Pick<
 	ReleaseActionPorts,
-	"current" | "authorize" | "providerEvidence" | "decisions" | "controller"
+	| "current"
+	| "authorize"
+	| "providerEvidence"
+	| "decisions"
+	| "controller"
+	| "proposals"
 >;
 export type ProductionController = Pick<
 	CdReleaseOperators,
 	"reprice" | "cutover" | "details"
 > &
 	Readonly<{
+		app: string;
 		runtime: Pick<
 			CdRuntimeOptions,
 			| "yardEnrollment"
@@ -550,16 +564,15 @@ async function review(
 		!(await ledger.isEligible(id, ctx))
 	)
 		return unavailable();
-	const steps = inputs.map((input) => inspectStep(record, input, ctx));
-	const yard =
-		first.target.provider === "yard"
-			? await reviewYard(runtime, first, yardDestination(first), ctx)
-			: undefined;
-	if (yard) {
-		const [step] = steps;
-		if (!step || steps.length !== 1 || record.release.members.length !== 1)
-			return unavailable();
-		step.assignment.configDigest = yard.configDigest;
+	const steps = [];
+	for (const input of inputs) {
+		const step = inspectStep(record, input, ctx);
+		const yard =
+			input.target.provider === "yard"
+				? await reviewYard(runtime, input, yardDestination(input), ctx)
+				: undefined;
+		if (yard) step.assignment.configDigest = yard.configDigest;
+		steps.push({ ...step, yard });
 	}
 	const inspect: ReleasePlanInput = {
 		release: record.release,
@@ -573,7 +586,8 @@ async function review(
 	const result = inspectReleasePlan(inspect, ctx);
 	if (!result.ok) return unavailable();
 	const plan = result.value;
-	const nodes = steps.map(({ input, provider, policy, compatibility }) => {
+	const nodes = [];
+	for (const { input, provider, policy, compatibility, yard } of steps) {
 		const step =
 			plan.assignments.find((item) => item.stepId === input.stepId) ??
 			unavailable();
@@ -587,7 +601,9 @@ async function review(
 		const { stepId, operation, targetId, costMinor } = step;
 		const reference = { plan, stepId, operation, targetId, costMinor };
 		const operationId = releaseOperationId({ ...reference, action: operation });
-		return {
+		const key = steps.length === 1 ? plan.planDigest : operationId;
+		const applied = yard && (await yardHead(runtime, yard, key, ctx));
+		nodes.push({
 			input,
 			step,
 			reference,
@@ -595,11 +611,13 @@ async function review(
 			policy,
 			compatibility,
 			operationId,
-		};
-	});
+			key,
+			yard,
+			applied,
+		});
+	}
 	const primary = nodes[0] ?? unavailable();
-	const applied = yard && (await yardHead(runtime, yard, plan.planDigest, ctx));
-	return { ...primary, nodes, plan, inspect, yard, applied };
+	return { ...primary, nodes, plan, inspect };
 }
 
 type Review = Awaited<ReturnType<typeof review>>;
@@ -648,10 +666,14 @@ function priced(r: Review, ctx: CdContext) {
 	);
 }
 
-function cutover(runtime: Backend, current: Current) {
+function cutover(
+	runtime: Backend,
+	current: Current,
+	inputs: () => Promise<ManagedRelease[] | undefined>,
+) {
 	const tenant = runtime.ctx.tenant;
-	async function live(cohort: ReleaseCohort, ctx: CdContext) {
-		const { input, step } = forTarget(await current(ctx), cohort);
+	async function live(cohort: ReleaseCohort, ctx: CdContext, review?: Review) {
+		const { input, step } = forTarget(review ?? (await current(ctx)), cohort);
 		const g = input.gate;
 		if (
 			!g ||
@@ -667,14 +689,16 @@ function cutover(runtime: Backend, current: Current) {
 	}
 	const proofs: Pick<ReleaseUpgradeInput, "resolve" | "verifyNormalized"> = {
 		async resolve(record) {
-			const r = await current(runtime.ctx);
-			const view = await runtime.cd.releases.get(r.plan.releaseId, runtime.ctx);
+			const rows = await inputs();
+			const first = rows?.[0];
+			if (!rows || !first) return;
+			const view = await runtime.cd.releases.get(first.releaseId, runtime.ctx);
 			if (
-				r.yard &&
+				rows.some((n) => n.target.provider === "yard") &&
 				!view?.bindings.some((b) => b.freightId === record.freightId)
 			) {
 				const entries = (
-					await runtime.cd.releases.list(r.plan.app, runtime.ctx)
+					await runtime.cd.releases.list(first.target.app, runtime.ctx)
 				).filter(
 					(e) =>
 						e.release &&
@@ -706,16 +730,16 @@ function cutover(runtime: Backend, current: Current) {
 			);
 			if (!view?.release || matches?.length !== 1) return;
 			const link = matches[0];
-			const node = r.nodes.find(
+			const node = rows.find(
 				(n) =>
-					n.step.memberKey === link?.key &&
-					link.evidenceRefs.includes(n.input.sourceEvidence),
+					n.memberKey === link?.key &&
+					link.evidenceRefs.includes(n.sourceEvidence),
 			);
 			if (!link || !node) return;
 			return {
 				release: toJsonString(ReleaseRecordSchema, view.release),
 				memberKey: link.key,
-				evidenceDigest: digest(node.input.sourceEvidence),
+				evidenceDigest: digest(node.sourceEvidence),
 			};
 		},
 		async verifyNormalized(release, key, manifest) {
@@ -757,20 +781,14 @@ function cutover(runtime: Backend, current: Current) {
 				proposer: digest(c.proposer),
 			};
 		},
-		async snapshot(cohort, ctx) {
-			const g = await live(cohort, ctx);
-			const projected = await projectReleaseUpgrade({
-				...proofs,
-				tenant,
-				store: runtime.store,
-			});
-			if (!projected.ok) return unavailable();
-			const { camps, freight, holds } = projected.value;
-			const legacy = { camps, freight, holds };
-			const { yard, applied } = await current(ctx);
+		async snapshot(cohort, ctx, legacy) {
+			const r = await current(ctx);
+			const g = await live(cohort, ctx, r);
+			const { camps } = legacy;
 			let priorCamps = camps;
-			if (yard && applied) {
-				const head = camps.find((c) => c.campId === yard.campId);
+			for (const { yard, applied } of r.nodes) {
+				if (!yard || !applied) continue;
+				const head = priorCamps.find((c) => c.campId === yard.campId);
 				if (
 					!head ||
 					head.setId !== applied.setId ||
@@ -779,7 +797,7 @@ function cutover(runtime: Backend, current: Current) {
 					return unavailable();
 				const { base } = yard;
 				priorCamps = base
-					? camps.map((c) =>
+					? priorCamps.map((c) =>
 							c === head
 								? {
 										campId: base.campId,
@@ -788,7 +806,7 @@ function cutover(runtime: Backend, current: Current) {
 									}
 								: c,
 						)
-					: camps.filter((c) => c !== head);
+					: priorCamps.filter((c) => c !== head);
 			}
 			if (planIdentity({ ...legacy, camps: priorCamps }) !== g.legacyDigest)
 				return unavailable();
@@ -904,6 +922,18 @@ function same(r: Review, plan: ReviewedPlan) {
 	if (!isDeepStrictEqual(r.plan, plan)) return unavailable();
 	return r;
 }
+function currentEvidence(current: Current): ReleaseProposalReads["evidence"] {
+	return async (plan, step, ctx) => {
+		const r = select(same(await current(ctx), plan), step.stepId);
+		if (!isDeepStrictEqual(step, r.step)) return unavailable();
+		return {
+			trusted: true,
+			compatible: true,
+			buildRequired: false,
+			expiresAt: r.plan.expiresAt,
+		};
+	};
+}
 function controllerAuthority(
 	runtime: Backend,
 	credentials: CredentialResolver,
@@ -929,16 +959,7 @@ function controllerAuthority(
 		async refresh(plan, ctx) {
 			return same(await current(ctx), plan).inspect;
 		},
-		async evidence(plan, step, ctx) {
-			const r = select(same(await current(ctx), plan), step.stepId);
-			if (!isDeepStrictEqual(step, r.step)) return unavailable();
-			return {
-				trusted: true,
-				compatible: true,
-				buildRequired: false,
-				expiresAt: r.plan.expiresAt,
-			};
-		},
+		evidence: currentEvidence(current),
 	});
 }
 function report(r: NodeReview) {
@@ -955,6 +976,7 @@ export async function openProductionController(
 	home: string,
 	tenant: string,
 	credentials: CredentialResolver,
+	inventory?: ProductionProposalInventory,
 ): Promise<ProductionController | undefined> {
 	async function read() {
 		const token = (
@@ -964,10 +986,9 @@ export async function openProductionController(
 			)
 		).token;
 		if (!token || Buffer.byteLength(token) > 1048576) return unavailable();
-		const parsed = checkCdController(parseBudgetPolicyDocumentJson(token));
-		if (!parsed.ok || parsed.value.v !== 1 || parsed.value.tenant !== tenant)
-			return unavailable();
-		return orderedReleaseInputs(parsed.value);
+		const parsed = await readControllerRegistration(home, tenant, token);
+		if (parsed.tenant !== tenant) return unavailable();
+		return orderedReleaseInputs(parsed);
 	}
 	const initialRows = await read().catch((error) => {
 		if (
@@ -982,10 +1003,15 @@ export async function openProductionController(
 		input,
 		provider: destination(input),
 	}));
-	const first = initialRows.find((t) => t.target.provider === "yard");
-	if (first && targets.length !== 1) return unavailable();
-	const enrollment =
-		first && enrollYard(home, first, yardDestination(first).yard);
+	const app = initialRows[0]?.target.app ?? unavailable();
+	const yards = initialRows.filter((t) => t.target.provider === "yard");
+	if (
+		yards.some((t) => yardDestination(t).yard.restoreSetId) &&
+		(yards.length !== targets.length ||
+			yards.some((t) => !yardDestination(t).yard.restoreSetId))
+	)
+		return unavailable();
+	const enrollment = yards.length ? enrollYard(home, yards) : undefined;
 	await enrollment?.verify();
 	const refs = new Set(initialRows.map((row) => row.credentialRef));
 	if (
@@ -1167,8 +1193,13 @@ export async function openProductionController(
 			!(await holds(lease, step, ctx))
 		)
 			return unavailable();
-		same(await current(ctx), request.plan);
-		return authority().authorize(request, ctx);
+		const selected = select(
+			same(await current(ctx), request.plan),
+			step.stepId,
+		);
+		const action = selected.yard?.restore ? "recover" : "execute";
+		if (t?.command.request.verb !== action) return unavailable();
+		return authority().authorize({ ...request, action }, ctx);
 	}
 	const ports: Omit<
 		ReleaseControllerPorts,
@@ -1466,7 +1497,7 @@ export async function openProductionController(
 		)
 			return unavailable();
 		host = instance;
-		gate = cutover(instance, current);
+		gate = cutover(instance, current, read);
 		async function subject(ctx: CdContext): Promise<ReleaseActionSubject> {
 			const r = await current(ctx);
 			const history = await reviewed(instance, r.plan);
@@ -1495,7 +1526,49 @@ export async function openProductionController(
 				return unavailable();
 			return r;
 		}
+		const proposals: ReleaseProposalReads | undefined = inventory
+			? {
+					async mayRead(expected, ctx) {
+						return (
+							expected.tenant === tenant &&
+							ctx.tenant === tenant &&
+							expected.version === 0 &&
+							(await granted(
+								credentials,
+								tenant,
+								expected.app,
+								ctx.principal,
+								"propose",
+								ctx.now(),
+							)) &&
+							isDeepStrictEqual(await subject(ctx), expected)
+						);
+					},
+					async snapshot(expected, ctx) {
+						const state = await inventory(expected, ctx);
+						if (!state || state.tenant !== tenant) return;
+						const live = await current(ctx);
+						if (
+							live.plan.planDigest !== expected.planDigest ||
+							state.stateVersion !== live.step.stateVersion ||
+							state.observed.targetId !== live.step.targetId
+						)
+							return;
+						const history = await reviewed(instance, live.plan);
+						if (history.version !== expected.version || history.decision)
+							return;
+						return {
+							current: live.inspect,
+							pendingApprovals: 0,
+							observed: state.observed,
+							promotions: state.promotions,
+						};
+					},
+					evidence: currentEvidence(current),
+				}
+			: undefined;
 		return {
+			...(proposals ? { proposals } : undefined),
 			async current(request, ctx) {
 				const result = await subject(ctx).catch(() => undefined);
 				if (
@@ -1621,8 +1694,13 @@ export async function openProductionController(
 						if (!auth.allowed) return deny(auth.reason);
 						decisions.push(auth.decisionId);
 					}
-					const hosted = hasHosted ? instance.hostedRelease?.(plan) : undefined;
-					if ((hasHosted && !hosted) || (hasNative && !instance.nativeRelease))
+					const ordinary = hasHosted
+						? instance.hostedRelease?.(plan)
+						: undefined;
+					if (
+						(hasHosted && !ordinary) ||
+						(hasNative && !instance.nativeRelease)
+					)
 						return deny("UNSUPPORTED");
 					const generation = createPlanGeneration(
 						instance.store,
@@ -1643,35 +1721,46 @@ export async function openProductionController(
 					const leases = new Map<string, ReconcilerLease>();
 					active.set(ctx, { command, leases });
 					try {
-						if (r.yard) {
-							const action = r.yard.restore
-								? ("recover" as const)
-								: ("execute" as const);
-							const delivered = await dispatchYard(
-								instance,
-								r.yard,
-								plan.planDigest,
-								ctx,
-								async () => {
-									await running(r.step, ctx);
-									const fresh = await policy.authorize(
-										{ ...r.reference, action },
-										ctx,
-									);
-									if (!fresh.allowed) return unavailable();
-								},
-							);
-							if (!delivered.ok) return delivered;
-							return {
-								ok: true,
-								value: [
-									plan.planDigest,
-									r.operationId,
-									delivered.value,
-									...decisions,
-								],
-							};
-						}
+						const hosted:
+							| Pick<ReleaseControllerPorts, "provider" | "observe">
+							| undefined = enrollment
+							? {
+									provider(step) {
+										const node = select(r, step.stepId);
+										if (!node.yard)
+											return ordinary?.provider(step) ?? unavailable();
+										return yardProvider(
+											instance,
+											node.yard,
+											node.key,
+											{
+												operationId: node.operationId,
+												configDigest: step.configDigest,
+											},
+											async (ref, c) => {
+												if (ref.fence !== leases.get(step.target.campId)?.fence)
+													return unavailable();
+												const approved = await authorized(
+													{ ...node.reference, action: "execute" },
+													c,
+												);
+												if (!approved.allowed) return unavailable();
+												const { input } = select(
+													same(await current(c), plan),
+													step.stepId,
+												);
+												return !!(input.history || input.observation);
+											},
+										);
+									},
+									async observe(step, c) {
+										const node = select(r, step.stepId);
+										return node.yard
+											? report(await running(step, c))
+											: (ordinary?.observe(step, c) ?? unavailable());
+									},
+								}
+							: ordinary;
 						const result = hasNative
 							? await instance.nativeRelease?.(
 									{
@@ -1683,7 +1772,7 @@ export async function openProductionController(
 														provider: hosted.provider,
 														observe: hosted.observe,
 														stepIds: r.nodes
-															.filter((n) => n.provider.hosted)
+															.filter((n) => n.provider.hosted || n.yard)
 															.map((n) => n.step.stepId),
 													},
 												}
@@ -1704,16 +1793,16 @@ export async function openProductionController(
 						const { steps } = result.value;
 						if (steps.some((s) => s.status === "UNKNOWN_OUTCOME"))
 							return deny("UNKNOWN_OUTCOME");
+						if (steps.some((s) => s.required && s.status === "REVOKED"))
+							return deny("REVOKED");
 						if (
+							steps.some((s) => s.required && s.status === "HEALTH_BREACH") ||
 							!steps.some((s) => s.status === "PENDING" || s.status === "READY")
 						)
-							return deny(
-								steps.some((s) => s.status === "REVOKED")
-									? "REVOKED"
-									: "INSUFFICIENT_EVIDENCE",
-							);
+							return deny("INSUFFICIENT_EVIDENCE");
 						return {
 							ok: true,
+							pending: steps.some((step) => step.status === "PENDING"),
 							value: [
 								plan.planDigest,
 								...r.nodes.map((n) => n.operationId),
@@ -1739,6 +1828,7 @@ export async function openProductionController(
 		};
 	}
 	return {
+		app,
 		runtime,
 		bind,
 		credentialRefs: [

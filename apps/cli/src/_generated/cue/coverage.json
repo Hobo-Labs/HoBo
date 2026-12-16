@@ -1,6 +1,6 @@
 {
-  "supported": 82,
-  "total": 91,
+  "supported": 90,
+  "total": 99,
   "definitions": [
     {
       "name": "Id",
@@ -87,15 +87,45 @@
       "supported": true
     },
     {
-      "name": "ManagedRelease",
+      "name": "Quote",
       "file": "cd_controller.cue",
       "line": 122,
       "supported": true
     },
     {
+      "name": "ManagedRelease",
+      "file": "cd_controller.cue",
+      "line": 128,
+      "supported": true
+    },
+    {
       "name": "CdController",
       "file": "cd_controller.cue",
-      "line": 172,
+      "line": 173,
+      "supported": true
+    },
+    {
+      "name": "ReleasePolicy",
+      "file": "cd_controller.cue",
+      "line": 180,
+      "supported": true
+    },
+    {
+      "name": "YardProfile",
+      "file": "cd_controller.cue",
+      "line": 205,
+      "supported": true
+    },
+    {
+      "name": "YardAssignment",
+      "file": "cd_controller.cue",
+      "line": 218,
+      "supported": true
+    },
+    {
+      "name": "YardRecord",
+      "file": "cd_controller.cue",
+      "line": 231,
       "supported": true
     },
     {
@@ -141,57 +171,75 @@
       "supported": true
     },
     {
-      "name": "CdNpmInput",
+      "name": "CdRegistryAccess",
       "file": "cd_production_inputs.cue",
       "line": 10,
       "supported": true
     },
     {
+      "name": "CdRegistryBase",
+      "file": "cd_production_inputs.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "CdSourceInstallation",
+      "file": "cd_production_inputs.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "CdNpmInput",
+      "file": "cd_production_inputs.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
       "name": "CdOciInput",
       "file": "cd_production_inputs.cue",
-      "line": 16,
+      "line": 30,
       "supported": true
     },
     {
       "name": "CdSignedInput",
       "file": "cd_production_inputs.cue",
-      "line": 23,
+      "line": 40,
       "supported": true
     },
     {
       "name": "CdInputCandidate",
       "file": "cd_production_inputs.cue",
-      "line": 33,
+      "line": 50,
       "supported": true
     },
     {
       "name": "CdProductionInputs",
       "file": "cd_production_inputs.cue",
-      "line": 43,
+      "line": 60,
       "supported": true
     },
     {
       "name": "CdGitInput",
       "file": "cd_production_inputs.cue",
-      "line": 58,
+      "line": 75,
       "supported": true
     },
     {
       "name": "CdGithubInput",
       "file": "cd_production_inputs.cue",
-      "line": 67,
+      "line": 86,
       "supported": true
     },
     {
       "name": "CdBucketInput",
       "file": "cd_production_inputs.cue",
-      "line": 77,
+      "line": 96,
       "supported": true
     },
     {
       "name": "CdJournalInput",
       "file": "cd_production_inputs.cue",
-      "line": 88,
+      "line": 107,
       "supported": true
     },
     {
