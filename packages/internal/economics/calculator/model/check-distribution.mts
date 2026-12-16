@@ -1316,6 +1316,34 @@ for (const [from, to] of [
 	["(> factor 0)", "true"],
 ] as const)
 	strictEqual(check(scaledOrder.replace(from, to)).split("\n")[1], "sat", from);
+const exactComparison = scaledOrder.match(
+	/\(define-fun better \(\) Bool\s+(.+)\)/,
+)?.[1];
+ok(exactComparison);
+const strictOrder = exactComparison
+	.replace("(/ x (ite unit u denominator))", "incoming")
+	.replace("(/ y (ite unit v denominator))", "held");
+const printedOrder =
+	arithmetic + read("DisplayOrder.smt2").replace("@strict", strictOrder);
+strictEqual(check(printedOrder), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(< incoming held)", "(<= incoming held)"],
+	["(< incoming held)", "(< (printed incoming) (printed held))"],
+	["(ceil (- x 0.5))", "(ceil x)"],
+	["(floor (+ x 0.5))", "(floor x)"],
+	["(ite wins incoming held)", "held"],
+	["(* x 1000000000000000000.0)", "(* x 100000000000000000.0)"],
+] as const) {
+	ok(printedOrder.includes(from), from);
+	strictEqual(
+		check(printedOrder.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Exact score order survives display rounding and printed ties differ by less than one display unit",
+);
 const scaling = `(set-logic QF_LIA)
 (declare-const scale Int)
 (define-fun exponent () Int ${riskTerm("precision")})
