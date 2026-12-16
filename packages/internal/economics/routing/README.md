@@ -303,3 +303,18 @@ term. A selected writer must retain a live locked incumbent, obtain a
 majority of the configured membership, advance the epoch and satisfy the
 fence and recovery point constraints. Witness queries cover retention,
 failure during the hold and stateless rerouting in secondary scenarios.
+
+NetworkFold.smt2 substitutes emitted terms for a path, final hop, resource
+and scenario into the prefix equations. It compares the feasibility bit
+and the cost, latency and risk registers with independent mathematical
+expressions, including capacity, movement, recovery, reservation and
+availability. NetworkResult.smt2 specializes that relation at both the
+returned rank and an arbitrary rival. Each of the eight result bindings
+must be necessary. Exhaustive success gives an admissible optimum and
+exhaustive failure rules out any admissible rank. The partial case covers
+only visited ranks.
+
+PlanProjection.smt2 checks the scale of rendered cost and latency after
+trimming trailing fractional zeroes. It derives safe recovery and risk
+conversion from the compiled constraints and proves that filtering
+allocations yields one route per served demand and none during outage.
