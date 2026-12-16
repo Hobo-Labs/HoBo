@@ -1043,3 +1043,5 @@ Registered handlers now use the SQLite activity journal. Each completed attempt 
 The station endpoint proof carries the first matching row for every path identifier through each prefix, then binds that row to the last hop and the exact provider binding. A later duplicate cannot mask a missing hop on the first match. The empty index, row zero, duplicates, exhausted paths and both proposal directions are checked with 19 endpoint mutations.
 
 Journal replay also checks equality of the entire fleet map from an idle journal through arbitrary command sequences. The selected row retains the exact revision, clock and live evidence used by the next settlement. Rejection preserves both maps and a failed settlement clears its ticket. Eight additional mutations check these obligations.
+
+The signal checker enumerates every command registered in the standalone Alchemy model and API. Each public RPC must resolve to the same command object with the declared events and rejection. Removing a command or redirecting it to either other handler must fail verification.
