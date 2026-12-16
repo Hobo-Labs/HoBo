@@ -143,6 +143,7 @@ const registered = new Set([
 	"RuleTransaction",
 	"RoundingRefinement",
 	"RatioDomain",
+	"RatioScale",
 	"LotRefinement",
 	"LedgerRefinement",
 	"ValuationRefinement",
