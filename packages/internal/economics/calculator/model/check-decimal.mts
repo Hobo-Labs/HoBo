@@ -3,7 +3,11 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type ts from "typescript";
 import { bind, parse } from "./bind.mts";
-import { verifyAmountLanguage, verifyLanguage } from "./language.mts";
+import {
+	decimalMachine,
+	verifyAmountLanguage,
+	verifyLanguage,
+} from "./language.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -235,3 +239,22 @@ for (const [from, to] of [
 	strictEqual(check(keyProof.replace(from, to)).split("\n")[0], "sat", from);
 }
 console.log("Canonical decimal keys agree exactly with aligned value equality");
+const acceptance =
+	decimalTextContext + decimalMachine() + read("DecimalAcceptance.smt2");
+strictEqual(check(acceptance), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(advance p_initial (printed 0))", "p_initial"],
+	["(<= 49 code 57)", "(<= 49 code 56)"],
+	["(= position split) (advance", "false (advance"],
+	["(printed (- (offset position) 1))", "code"],
+	["(or (nonzero position) (= symbol 49))", "(= symbol 49)"],
+	["(> n zeros)", "(>= n zeros)"],
+	[
+		"(accepts afterDigit negative seenDigit)",
+		"(accepts afterDigit negative false)",
+	],
+] as const)
+	strictEqual(check(acceptance.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Every emitted decimal reaches an accepting parser state after its last digit",
+);

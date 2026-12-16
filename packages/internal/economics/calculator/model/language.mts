@@ -138,6 +138,43 @@ function advance(phase: Phase, c: string): Phase {
 		return c === "0" ? "zero" : "integer";
 	return "invalid";
 }
+function accepts(phase: Phase, negative: boolean, positiveDigit: boolean) {
+	const complete =
+		phase === "zero" || phase === "integer" || phase === "fraction";
+	return complete && (!negative || positiveDigit);
+}
+export function decimalMachine() {
+	const phases: Phase[] = [
+		"initial",
+		"sign",
+		"zero",
+		"integer",
+		"point",
+		"fraction",
+		"invalid",
+	];
+	const codes = [45, 46, 48, 49];
+	const transition = phases.reduceRight((rest, phase) => {
+		const step = codes.reduceRight((fallback, code) => {
+			const symbol = String.fromCharCode(code);
+			ok(alphabet.includes(symbol));
+			return `(ite (= code ${code}) p_${advance(phase, symbol)} ${fallback})`;
+		}, "p_invalid");
+		return `(ite (= phase p_${phase}) ${step} ${rest})`;
+	}, "p_invalid");
+	const exits = [];
+	for (const phase of phases)
+		for (const neg of [true, false])
+			for (const seen of [true, false]) {
+				if (accepts(phase, neg, seen))
+					exits.push(
+						`(and (= phase p_${phase}) (= neg ${neg}) (= seen ${seen}))`,
+					);
+			}
+	return `(declare-datatype Phase (${phases.map((p) => `(p_${p})`).join(" ")}))
+ (define-fun advance ((phase Phase)(code Int)) Phase ${transition})
+ (define-fun accepts ((phase Phase)(neg Bool)(seen Bool)) Bool (or ${exits.join(" ")}))`;
+}
 function counterexample(language: string, forbidden: string) {
 	const include = machine(language),
 		exclude = machine(forbidden);
@@ -162,11 +199,9 @@ function counterexample(language: string, forbidden: string) {
 		const id = JSON.stringify(s);
 		if (visited.has(id)) continue;
 		visited.add(id);
-		const complete =
-			s.phase === "zero" || s.phase === "integer" || s.phase === "fraction";
 		if (
 			(include.accept(s.a) && !exclude.accept(s.b)) !==
-			(complete && (!s.negative || s.positiveDigit))
+			accepts(s.phase, s.negative, s.positiveDigit)
 		)
 			return true;
 		for (const c of alphabet) {
