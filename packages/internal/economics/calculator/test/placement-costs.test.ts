@@ -235,3 +235,57 @@ describe("cost of equivalent placements", () => {
 		);
 	});
 });
+
+describe("application model costs", () => {
+	const quote = {
+		kind: "metered",
+		source: "model-rates-v1",
+		currency: "USD",
+		quotedDay: 98,
+		validUntilDay: 104,
+		pricePerToken: "0.0025",
+	} as const;
+
+	it("estimates the model separately without spending the hosting grant on it", () => {
+		const hosting = comparePlacementCosts(request);
+		const { model, ...sameHosting } = comparePlacementCosts({
+			...request,
+			model: { ...quote, tokensPerDay: "3000" },
+		});
+		expect(sameHosting).toEqual(hosting);
+		expect(model).toEqual({
+			...quote,
+			tokensPerDay: "3000",
+			dailyEstimate: "7.5",
+		});
+		expect(
+			comparePlacementCosts({
+				...request,
+				model: { ...quote, tokensPerDay: "4000" },
+			}).model,
+		).toMatchObject({ dailyEstimate: "10" });
+	});
+
+	it("discloses unknown usage, incomplete, stale and mixed-currency quotes", () => {
+		for (const [model, reason] of [
+			[quote, "missing-model-usage"],
+			[{ kind: "metered" }, "missing-model-quote"],
+			[{ ...quote, validUntilDay: 100 }, "model-quote-outside-validity"],
+			[{ ...quote, currency: "EUR" }, "model-currency"],
+		] as const) {
+			expect(comparePlacementCosts({ ...request, model }).model).toEqual(
+				expect.objectContaining({ kind: "metered", reason }),
+			);
+			expect(
+				comparePlacementCosts({ ...request, model }).model,
+			).not.toHaveProperty("dailyEstimate");
+		}
+		for (const kind of ["local", "user-managed-subscription"] as const) {
+			expect(
+				comparePlacementCosts({ ...request, model: { kind } }).model,
+			).toEqual({
+				kind,
+			});
+		}
+	});
+});

@@ -578,8 +578,15 @@ These are estimates assuming constant usage and rates from the dated quote.
 The totals include day-one moving costs and round once, half up, at the
 specified minor unit. Break-even is the first day the move costs no more
 than staying through the rest of the 90-day window. A separate 90-day
-projection doubles migration traffic. No feed, exchange rate, application
-model fee or provider commitment is inferred.
+projection doubles migration traffic. No feed, exchange rate or provider
+commitment is inferred.
+
+Supply an optional `model` to report model costs separately. Local and
+user-managed subscription access identify how the model is paid for without
+assuming a price. For a metered model, supply a dated same-currency quote
+and expected daily token usage. The model line gives a daily estimate or
+the reason it is unavailable. Hosting credits and placement ranking apply
+to the hosting lines alone.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
