@@ -166,6 +166,7 @@ const registered = new Set([
 	"ParserExit",
 	"JsonTree",
 	"JsonForest",
+	"JsonWork",
 	"Pointer",
 	"PointerPath",
 	"Freeze",

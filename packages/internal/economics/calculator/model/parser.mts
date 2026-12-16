@@ -492,6 +492,32 @@ export function cueParser(definition, validate) {
 			range,
 		);
 	strictEqual(run(translateTree()), "sat\nunsat\nsat\nsat\nsat");
+	const bound = tree.match(
+		/\(> size 0\)[\s\S]*?\(\+ childSize visited\) size\)\)\)/,
+	)?.[0];
+	ok(bound);
+	const work = readFileSync(new URL("JsonWork.smt2", import.meta.url), "utf8")
+		.replace("@bounds", bound)
+		.replace(/@(\w+)/g, (_, id: string) => {
+			const term = jsonGuards.get(id);
+			ok(term, id);
+			return term;
+		});
+	strictEqual(run(work), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> childSize 0)", "(>= childSize 0)"],
+		["(forest cursor visited)", "true"],
+		["(forest pending rest)", "true"],
+		["(+ childSize rest)", "rest"],
+		["(- (* 3 n) 1)", "(* 3 n)"],
+		["(+ suspended (scan rest))", "(+ suspended (scan remaining))"],
+		["(ite array (not present) invalidKey)", "invalidKey"],
+		["(ite array childBad childBad)", "false"],
+	] as const)
+		strictEqual(run(work.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"Finite JSON forests supply child bounds and a decreasing measure across calls, returns and short circuits",
+	);
 	const forest = readFileSync(
 		new URL("JsonForest.smt2", import.meta.url),
 		"utf8",
