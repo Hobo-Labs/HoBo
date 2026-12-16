@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { DeviceClock } from "@hobo/cd";
@@ -233,6 +234,7 @@ export function composeHoboMcp(options: {
 	const uncertainWrites = new Set<string>();
 	const ownSecretChanges = new Map<string, number>();
 	const familyVaults = new Map<string, ReturnType<typeof createTrustedVault>>();
+	const pairedVaults = new WeakSet<ReturnType<typeof createTrustedVault>>();
 	let invalidateStoreSession: (cwd: string, family: "ci" | "cd") => void =
 		() => {};
 	let closed = false;
@@ -797,10 +799,51 @@ export function composeHoboMcp(options: {
 			);
 		},
 	});
+	const bitwardenProfile = async () => {
+		const project = canonical(options.projectDir);
+		const settings = storeSettingsFor("ci", project);
+		const revision = settings.selectionRevision();
+		const values = await settings.read();
+		settings.assertCurrent();
+		const vault = values.BITWARDEN_STORAGE === "vault";
+		const resource = vault
+			? values.BITWARDEN_COLLECTION_ID
+			: values.BWS_PROJECT_ID;
+		if (
+			revision !== settings.selectionRevision() ||
+			values.HOBO_SECRET_STORE !== "bitwarden" ||
+			!values.BWS_ORGANIZATION_ID ||
+			!resource
+		)
+			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+		return createHash("sha256")
+			.update(
+				JSON.stringify([
+					revision,
+					values.BWS_SERVER,
+					values.BITWARDEN_SERVER_URL,
+					values.BWS_ORGANIZATION_ID,
+					vault,
+					resource,
+					values.BITWARDEN_DEVICE_ID,
+					pairedVaults.has(vaultForProject("ci", project)),
+				]),
+			)
+			.digest("hex");
+	};
 	const sessions = createOwnerStoreSessions({
 		...(projection
 			? {
-					pinBitwardenDeployment: projection.pin,
+					pinBitwardenDeployment: async (target, id, phase, read) =>
+						projection.pin(
+							target,
+							id,
+							phase,
+							read,
+							projection.persistent && phase !== "revoke"
+								? await bitwardenProfile()
+								: "",
+						),
 					bitwardenBinding: {
 						cwd: options.projectDir,
 						binding: projection.binding,
@@ -852,10 +895,9 @@ export function composeHoboMcp(options: {
 		) {
 			const scopeFamily = family ?? "cd";
 			const project = canonical(cwd);
-			saveOwnerSignInCache(
-				scopeForProject(scopeFamily, project),
-				vaultForProject(scopeFamily, project),
-			);
+			const vault = vaultForProject(scopeFamily, project);
+			if (!pairedVaults.has(vault))
+				saveOwnerSignInCache(scopeForProject(scopeFamily, project), vault);
 		}
 		return state;
 	};
@@ -1067,7 +1109,9 @@ export function composeHoboMcp(options: {
 	if (cli.delegatedCd) session.delegatedCd = true;
 	const ready = capture;
 	return {
-		...(projection ? { bitwardenRelay: projection.handle } : undefined),
+		...(projection
+			? { bitwardenRelay: projection.handle, bitwardenProfile }
+			: undefined),
 		async rememberPairedStore() {
 			if (!options.ephemeralOwner || !options.remote)
 				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -1093,24 +1137,51 @@ export function composeHoboMcp(options: {
 			saveDeviceStore(project, current, vaultForProject("ci", project));
 		},
 		async resumePairedStore() {
-			if (!options.ephemeralOwner || !options.remote)
+			if (!options.remote || (!options.ephemeralOwner && !projection))
 				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 			const cwd = options.projectDir;
-			if (sessions.status(cwd, "ci").established) return true;
+			const active = sessions.status(cwd, "ci");
+			if (active.established)
+				return !projection || active.store === "Bitwarden";
 			const project = canonical(cwd);
 			const key = scopeForProject("ci", project);
 			const settings = storeSettingsFor("ci", cwd, project);
 			settings.assertCurrent();
+			const revision = projection ? settings.selectionRevision() : undefined;
+			const configured = projection
+				? await fileSettingsStore(secretStoreLocatorPath(project)).read()
+				: {};
+			settings.assertCurrent();
 			if (
+				(projection && settings.selectionRevision() !== revision) ||
 				sessionChoices.has(key) ||
 				sessionSettings.has(key) ||
 				settings.hasPendingWrites()
 			)
 				return false;
-			const vault = vaultForProject("ci", project);
-			const saved = restoreDeviceStore(project, vault);
-			if (!saved) return false;
-			settings.assertCurrent();
+			if (projection && familyVaults.get(key)?.names().length) return false;
+			const vault = projection
+				? scopeRunVault(createTrustedVault())
+				: vaultForProject("ci", project);
+			let saved: ReturnType<typeof restoreDeviceStore>;
+			try {
+				saved = restoreDeviceStore(project, vault);
+				settings.assertCurrent();
+				if (!saved) return false;
+				if (projection) {
+					if (
+						saved.HOBO_SECRET_STORE !== "bitwarden" ||
+						(Object.keys(configured).some(isOwnerStoreSetting) &&
+							!sameOwnerSettings(configured, saved))
+					)
+						return false;
+					familyVaults.get(key)?.clear();
+					familyVaults.set(key, vault);
+					pairedVaults.add(vault);
+				}
+			} finally {
+				if (projection && familyVaults.get(key) !== vault) vault.clear();
+			}
 			sessionSettings.set(key, saved);
 			selectionRequiredScopes.delete(key);
 			sessionChoices.add(key);
@@ -1131,6 +1202,7 @@ export function composeHoboMcp(options: {
 				}
 				restored =
 					result.status === "established" &&
+					(!projection || result.store === "Bitwarden") &&
 					sessions.status(cwd, "ci").established;
 				return restored;
 			} finally {
@@ -1138,6 +1210,10 @@ export function composeHoboMcp(options: {
 					sessionChoices.delete(key);
 					sessionSettings.delete(key);
 					selectionRequiredScopes.add(key);
+					if (projection) {
+						invalidateSession?.(project, "ci");
+						if (familyVaults.get(key) === vault) familyVaults.delete(key);
+					}
 					vault.clear();
 				}
 				if (session && previous) session.request = previous;

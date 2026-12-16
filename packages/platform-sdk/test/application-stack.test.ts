@@ -10,8 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	type ApplicationStackHost,
+	assessHost,
 	createApplicationStack,
 	type DomainObservation,
+	HostController,
+	inspectLocalHost,
 	openPrivateDatabase,
 	openReleaseStation,
 	planCompose,
@@ -482,4 +485,47 @@ it("prevents exposure if authority lapses during backup or after a DNS write", a
 	await expect(delayed.apply(digest)).rejects.toThrow();
 	expect(flags.dns).toBe(1);
 	expect(route()).toBeNull();
+});
+
+it("uses the operator SDK to approve and revoke an existing host without changing its workload", ({
+	onTestFinished,
+}) => {
+	const root = mkdtempSync(join(tmpdir(), "operator-host-"));
+	onTestFinished(() => rmSync(root, { force: true, recursive: true }));
+	const application = join(root, "app");
+	writeFileSync(application, "healthy");
+	const sample = inspectLocalHost(root, false);
+	expect(assessHost(sample, sample).status).toBe("ready");
+	expect(readdirSync(root)).toEqual(["app"]);
+	const db = installNodeSqlite().open(":memory:");
+	onTestFinished(() => db.close());
+	const owner = { tenant: "lab", host: "node", principal: "operator" };
+	let approved = "";
+	const controller = new HostController(
+		db,
+		(scope, decision) =>
+			scope.tenant === owner.tenant &&
+			scope.host === owner.host &&
+			scope.principal === owner.principal &&
+			decision.digest === approved,
+	);
+	const review = controller.review(owner, "enroll", sample, sample);
+	expect(review).toMatchObject({ transport: "outbound-only", scope: owner });
+	expect(() => controller.change(owner, review, sample, sample)).toThrow(
+		/approval/,
+	);
+	approved = review.digest;
+	const lease = controller.change(owner, review, sample, sample);
+	if (!lease) throw new Error("missing lease");
+	controller.heartbeat(owner, lease);
+	expect(controller.status(owner).automation).toBe("available");
+	const revoke = controller.review(owner, "revoke", sample);
+	approved = revoke.digest;
+	controller.change(owner, revoke, sample);
+	expect(() => controller.heartbeat(owner, lease)).toThrow(/Stale/);
+	expect(controller.status(owner)).toMatchObject({
+		state: "revoked",
+		automation: "unavailable",
+	});
+	expect(readFileSync(application, "utf8")).toBe("healthy");
 });
