@@ -347,3 +347,59 @@ for (const [from, to] of [
 console.log(
 	"Required and optional wire transitions accept exactly the declared repetition interval",
 );
+
+const automaton = parse(
+	ts.transpileModule(read("language.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const machine = automaton.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "machine",
+);
+ok(machine && ts.isFunctionDeclaration(machine) && machine.body);
+const traversal = machine.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "closure",
+);
+const expectedTraversal = parse(`function closure(initial){
+const result=new Set(initial);
+for(const from of result)
+ for(const e of edges[from]??[])
+  if($empty) result.add(e.to);
+return [...result].sort((a,b)=>a-b);
+}`).statements[0];
+ok(traversal && expectedTraversal);
+const edgeFields = new Map<string, ts.Node>();
+bind(expectedTraversal, traversal, edgeFields);
+const empty = edgeFields.get("$empty")?.getText();
+ok(empty === "!e.symbol" || empty === "e.symbol");
+const reachability = read("EpsilonClosure.smt2").replace(
+	"@empty",
+	empty === "!e.symbol" ? "epsilon" : "(not epsilon)",
+);
+strictEqual(check(reachability), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and edge epsilon (not", "(and edge (not epsilon) (not"],
+	["(store ranks target (+ size 1))", "(store ranks source (+ size 1))"],
+	["(not (included ranks target))", "true"],
+	["(+ size (ite add 1 0))", "size"],
+	["(ite finish (+ cursor 1) cursor)", "(+ cursor 1)"],
+	["(ite finish 0 (+ offset 1))", "0"],
+	["(<= cursor size)", "(< cursor size)"],
+	[
+		"(=> (and edge epsilon (select closed source)) (select closed target))",
+		"true",
+	],
+] as const) {
+	ok(reachability.includes(from), from);
+	strictEqual(
+		check(reachability.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Insertion ordered traversal computes the least epsilon closure of every seed set",
+);
