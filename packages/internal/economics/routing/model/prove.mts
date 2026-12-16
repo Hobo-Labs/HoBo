@@ -1,7 +1,9 @@
-import { ok, strictEqual, throws } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { parseComparisonRequest } from "@hobo/economics-calculator";
 import { type Network, parseNetwork, route, simulate } from "../dist/index.js";
 import { verify } from "./certify.mts";
+import { micros, verifyPrices } from "./quote.mts";
 
 function mapNonEmpty<A, B>(
 	[first, ...rest]: [A, ...A[]],
@@ -64,12 +66,83 @@ if (paths[0] === "--trace") {
 			verify(parseNetwork(JSON.parse(readFileSync(path, "utf8")))),
 		);
 } else {
+	strictEqual(micros("0.000300000000000000000000000000000000"), 300n);
+	throws(
+		() => micros("0.000300000000000000000000000000000001"),
+		/fractional micro/,
+	);
 	const pact = JSON.parse(
 		readFileSync(
 			new URL("../contracts/pacts/network.pact.json", import.meta.url),
 			"utf8",
 		),
 	);
+	const network = parseNetwork(pact.interactions[0].request.body);
+	const pricing = parseComparisonRequest({
+		at: 100,
+		budget: "0.000300000000000000000000000000000000",
+		usage: [{ dimension: "tokens", quantity: "1000", unit: "token" }],
+		offers: [
+			["west", "0.00001"],
+			["east", "0.0002"],
+		].map(([id, price]) => ({
+			id,
+			currency: "USD",
+			fixed: "0",
+			rates: [
+				{
+					dimension: "tokens",
+					unit: "token",
+					per: "1000",
+					baseline: "0",
+					mode: "graduated",
+					settlement: "cash",
+					adjustments: [],
+					bands: [{ from: "0", price, flat: "0" }],
+				},
+			],
+			balances: [],
+			bundles: [],
+			reserves: [],
+			adjustments: [],
+		})),
+	});
+	const quoted = verifyPrices({ network, pricing }, "USD");
+	ok(quoted.pricing > 0);
+	deepStrictEqual(
+		quoted.network.resources.map((r) => [r.id, r.fixedMicros]),
+		[
+			["east", "200"],
+			["west", "10"],
+		],
+	);
+	const decision = route(quoted.network);
+	strictEqual(decision.status, "optimal");
+	ok(verify(quoted.network, decision) > 0);
+	for (const invalid of [
+		{ ...pricing, offers: [pricing.offers[0]] },
+		{ ...pricing, at: 101 },
+		{ ...pricing, budget: "0.000301" },
+		{
+			...pricing,
+			offers: pricing.offers.map((o) => ({ ...o, currency: "EUR" })),
+		},
+		{
+			...pricing,
+			offers: pricing.offers.map((o) => ({
+				...o,
+				id: o.id === "west" ? "other" : o.id,
+			})),
+		},
+	])
+		throws(
+			() =>
+				verifyPrices(
+					{ network, pricing: parseComparisonRequest(invalid) },
+					"USD",
+				),
+			{ name: "AssertionError" },
+		);
 	for (const item of pact.interactions) {
 		const input = parseNetwork(item.request.body);
 		const base = input.demands[0];
@@ -170,4 +243,5 @@ if (paths[0] === "--trace") {
 	}
 }
 
+if (!paths.length) await import("./check-micros.mts");
 if (!paths.length) await import("./discovery.mts");
