@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureCueBinary, vetCueConstraints } from "./cue.js";
+import { ensureCueBinary, vetPackageFixtures } from "./cue.js";
 import { cueDefinitions, emitCuePackage } from "./cue-ts.js";
 import { discoverDataModelPackages, hydrateCueSchemas } from "./discover.js";
 import {
@@ -86,6 +86,15 @@ interface BufCommand {
 function resolveBufCommand(repoRoot: string): BufCommand {
 	const bufBin = resolveBufBin(repoRoot);
 	if (bufBin) {
+		const platformPackage = `@bufbuild/buf-${process.platform}-${process.arch}`;
+		const executable = process.platform === "win32" ? "buf.exe" : "buf";
+		try {
+			const command = createRequire(bufBin).resolve(
+				`${platformPackage}/bin/${executable}`,
+			);
+			return { command, args: [] };
+		} catch {}
+
 		if (process.platform === "win32") {
 			return { command: process.execPath, args: [bufBin] };
 		}
@@ -130,6 +139,7 @@ async function generatePackageProtos(
 	pkg: DataModelPackage,
 	invocation: CodegenInvocation,
 	outputDir: string,
+	env: NodeJS.ProcessEnv,
 ): Promise<void> {
 	await mkdir(outputDir, { recursive: true });
 	const buf = resolveBufCommand(invocation.repoRoot);
@@ -149,7 +159,7 @@ async function generatePackageProtos(
 			outputDir,
 		],
 		invocation.repoRoot,
-		pluginPathEnv(invocation.repoRoot),
+		env,
 	);
 	if (result.code !== 0) {
 		const message = result.stderr || result.stdout;
@@ -291,16 +301,25 @@ async function compareTrees(
 	return drift;
 }
 
-async function collectCueViolations(
+async function checkPackages<T>(
 	packages: readonly DataModelPackage[],
-	repoRoot: string,
-): Promise<CueViolation[]> {
-	const violations: CueViolation[] = [];
-	for (const pkg of packages) {
-		const result = await vetCueConstraints(pkg, repoRoot);
-		violations.push(...result.violations);
+	check: (pkg: DataModelPackage) => Promise<readonly T[]>,
+): Promise<T[]> {
+	const results: (readonly T[])[] = [];
+	let next = 0;
+	async function worker() {
+		while (next < packages.length) {
+			const index = next++;
+			const pkg = packages[index];
+			if (!pkg) throw new Error(`missing codegen package at index ${index}`);
+			results[index] = await check(pkg);
+		}
 	}
-	return violations;
+	const workers = await Promise.allSettled([worker(), worker()]);
+	for (const result of workers) {
+		if (result.status === "rejected") throw result.reason;
+	}
+	return results.flat();
 }
 
 async function generateAll(
@@ -308,38 +327,35 @@ async function generateAll(
 	invocation: CodegenInvocation,
 	write: boolean,
 ): Promise<{ drift: DriftEntry[]; cueViolations: CueViolation[] }> {
-	const cueViolations = await collectCueViolations(
+	const cueBinary = await ensureCueBinary(invocation.repoRoot);
+	const cueViolations = await checkPackages(
 		packages,
-		invocation.repoRoot,
+		async (pkg) => (await vetPackageFixtures(pkg, cueBinary)).violations,
 	);
 	if (cueViolations.length > 0) return { drift: [], cueViolations };
 	const stagingRoot = write
 		? undefined
 		: await mkdtemp(join(tmpdir(), "hobo-codegen-check-"));
-	const drift: DriftEntry[] = [];
-
+	const env = pluginPathEnv(invocation.repoRoot);
+	env.GOMAXPROCS ??= "2";
+	if (stagingRoot) env.NODE_COMPILE_CACHE ??= join(stagingRoot, ".node-cache");
+	async function generate(pkg: DataModelPackage, output: string) {
+		await generatePackageProtos(pkg, invocation, output, env);
+		await generatePackageCue(pkg, invocation, join(output, "cue"));
+	}
+	if (stagingRoot === undefined) {
+		for (const pkg of packages) await generate(pkg, pkg.generatedDir);
+		return { drift: [], cueViolations };
+	}
 	try {
-		for (const pkg of packages) {
-			const stagingDir =
-				write || stagingRoot === undefined
-					? pkg.generatedDir
-					: join(stagingRoot, pkg.name, "src", "_generated");
-			const outputDir = stagingDir;
-			await generatePackageProtos(pkg, invocation, outputDir);
-			await generatePackageCue(pkg, invocation, join(outputDir, "cue"));
-
-			if (!write) {
-				const pkgDrift = await compareTrees(
-					stagingDir,
-					pkg.generatedDir,
-					pkg.name,
-				);
-				drift.push(...pkgDrift);
-			}
-		}
+		const drift = await checkPackages(packages, async (pkg) => {
+			const output = join(stagingRoot, pkg.name, "src", "_generated");
+			await generate(pkg, output);
+			return compareTrees(output, pkg.generatedDir, pkg.name);
+		});
 		return { drift, cueViolations };
 	} finally {
-		if (stagingRoot) await rm(stagingRoot, { recursive: true, force: true });
+		await rm(stagingRoot, { recursive: true, force: true });
 	}
 }
 
