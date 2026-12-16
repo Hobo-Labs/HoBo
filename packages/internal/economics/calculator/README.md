@@ -242,6 +242,17 @@ nonnegative binary64 values.
 
 ### Compose the bill
 
+CommercialAdmission.smt2 checks the duplicate identifier and common
+clock scans, normalized probability mass, repeating windows and objective
+requirements. It bounds the probability accumulator even for a rejected
+array at the host length limit. Positive probability bounds the number
+of admitted scenarios and therefore the number of history identifiers.
+
+MeterFold.smt2 follows the emitted sum and peak kernels through each
+sample. The peak is an observed value that bounds every prefix member.
+The latest index points to the appended sample. A key changes the unique
+count exactly when its prior occurrence count was zero.
+
 Each plan is a complete configuration, potentially spanning services and accounts.
 Process its decision groups in order at every frame. An `all` group runs every
 eligible rule in order. A `one` group requires exactly one eligible choice.

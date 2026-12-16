@@ -65,6 +65,8 @@ const registered = new Set([
 	"Atomic",
 	"PolicyPrefix",
 	"Decision",
+	"CommercialAdmission",
+	"MeterFold",
 	"Units",
 	"Parser",
 	"Validation",
