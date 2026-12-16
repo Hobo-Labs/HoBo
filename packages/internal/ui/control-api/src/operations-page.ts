@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
 
+import { serviceClient, servicePanel } from "./stack-panel.js";
+
 const style = `
 :root{--ink:#101010;--paper:#fff;--cream:#f2f1ec;--mute:#4a4a46;--spark:#c5301c;--go:#14672c;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--ink:#f2f1ec;--paper:#0a0a0a;--cream:#1c1c1a;--mute:#c4c3bc;--spark:#ff7a63;--go:#57c777;color-scheme:dark}}
@@ -30,7 +32,10 @@ a:hover{text-decoration-thickness:2px}
 #facts{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto auto;grid-auto-flow:column;gap:.2rem 1rem;background:var(--cream);padding:1rem 1.2rem}
 #facts:empty{display:none}
 #next{flex:1 1 20rem;margin:0}
-#context,.grid,details{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
+#services .row { margin-top:1rem }
+#services details { padding-top:0;border:0;margin:.4rem 0 1rem }
+#services dt {color:var(--mute)}
+#context,#services,.grid,details{margin-top:1.6rem;border-top:2px solid;padding-top:1.3rem}
 .grid,.overview{display:grid;gap:2.1rem;grid-template-columns:1fr 1fr}
 .overview{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1.5rem}
 .overview section>p{margin:.35rem 0 .8rem}
@@ -68,6 +73,7 @@ const content = `
 <dl id="facts"></dl>
 <div class="row"><p id="next"></p><button id="restore" hidden>Plan restore</button><a href="#plan">Plan a change</a></div>
 <div id="context" hidden></div>
+${servicePanel}
 <div class="grid">
 <section>
 <h2>Plan a change</h2>
@@ -181,6 +187,10 @@ async function send(body,done) {
   const section=page.querySelector("section[data-observation]")
   const result=JSON.parse(section.dataset.observation)
   done(result)
+  if(fact&&reply.headers.get("x-hobo-application-stack")==="available"){
+   serviceSource={resource:result.scope.resource,revision:fact.revision}
+   get("services").hidden=false
+  }
   get("context").replaceChildren(...section.childNodes)
   get("context").hidden=false
   message("Result · "+result.status,result.status==="escalate")
@@ -249,7 +259,9 @@ function suggest(){
  if(!fact)return
  get("target").value=value("action")==="promote"?"":value("action")==="restore"?fact.rollbackRef:fact.revision
 }
+${serviceClient}
 function clearObservation(){
+ clearServices()
  fact=deployment=undefined
  text("application","Deployment controls")
  for(const id of ["context","health","next","scope","history","audit","facts"])text(id,"")
