@@ -894,7 +894,8 @@ console.log(
 const maximum = lines.find((term) => term.startsWith("(define-fun maximum "));
 ok(maximum);
 const edgeKernel = deficitKeys.split("(push)")[0];
-ok(edgeKernel?.includes("(define-fun updated"));
+ok(edgeKernel);
+ok(edgeKernel.includes("(define-fun updated"));
 const identities =
 	edgeKernel.replace("(amount Int)", "(amount Real)") +
 	maximum +
