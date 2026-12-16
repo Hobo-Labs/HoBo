@@ -42,6 +42,7 @@ const registered = new Set([
 	"Purchase",
 	"StageFunding",
 	"DeficitKeys",
+	"DeficitIdentity",
 	"FundingExtension",
 	"FundingMap",
 	"FundingTransfer",

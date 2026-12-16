@@ -749,10 +749,7 @@ function keys(script: string) {
 	}).trim();
 }
 const deficitKeys = read("DeficitKeys.smt2");
-strictEqual(
-	keys(deficitKeys),
-	"unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
-);
+strictEqual(keys(deficitKeys), "unsat\nunsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(+ size 1)", "size"],
 	["(ite known (select links source) fresh)", "fresh"],
@@ -815,16 +812,7 @@ function collectWrites(node: ts.Node) {
 collectWrites(replayFunction);
 strictEqual(writes.length, 1);
 strictEqual(writes[0]?.getText(), "frontier.set(identity(target), target)");
-for (const [from, to] of [
-	["(- remaining increment)", "remaining"],
-	["(+ balance increment)", "balance"],
-	["(or oldUnpaid (> projected 0.0))", "(> projected 0.0)"],
-	["(> projected 0.0)", "(>= projected 0.0)"],
-] as const)
-	strictEqual(keys(deficitKeys.replace(from, to)).split("\n")[5], "sat", from);
-console.log(
-	"Deficit vector key equality reflects component equality for arbitrary asset counts",
-);
+
 const update = purchase
 	.split("\n")
 	.find((line) => line.startsWith("(define-fun replaceWallet "));
@@ -905,6 +893,35 @@ console.log(
 );
 const maximum = lines.find((term) => term.startsWith("(define-fun maximum "));
 ok(maximum);
+const edgeKernel = deficitKeys.split("(push)")[0];
+ok(edgeKernel?.includes("(define-fun updated"));
+const identities =
+	edgeKernel.replace("(amount Int)", "(amount Real)") +
+	maximum +
+	"\n" +
+	read("DeficitIdentity.smt2").replace("@deficit", invoiceTerm("deficit"));
+strictEqual(keys(identities), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(- (owed wallet) increment)", "(owed wallet)"],
+	["(+ wallet increment)", "wallet"],
+	["(or oldUnpaid (> (residual balance) 0.0))", "(> (residual balance) 0.0)"],
+	["(> (residual balance) 0.0)", "(>= (residual balance) 0.0)"],
+	[
+		"replayParent replayRival prefixEqual",
+		"replayParent replayParent prefixEqual",
+	],
+	["(store replays fromReplay replayKey)", "replays"],
+	["(+ replaySize 1)", "replaySize"],
+	["(select updated probe)", "(select links probe)"],
+	["(valid links size probe source)", "true"],
+	["(valid replays replaySize otherReplay fromReplay)", "true"],
+] as const) {
+	ok(identities.includes(from), from);
+	strictEqual(keys(identities.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Runtime and replay deficit keys identify exactly the same wallet classes under independent allocation",
+);
 const settlement = `${maximum + invoiceKernel}\n${read("SettlementMap.smt2")
 	.replace("@credit", invoiceTerm("credit"))
 	.replace("@balance", invoiceTerm("balance"))
