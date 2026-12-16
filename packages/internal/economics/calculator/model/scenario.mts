@@ -1,6 +1,8 @@
+import { checkAmount } from "../dist/_generated/cue/data_models/parse.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
+	CommercialRule,
 	MarketScenario,
 	Measurement,
 	optimizeCommercialPlan,
@@ -21,6 +23,23 @@ import {
 	tariff,
 	windowAt,
 } from "./terms.mts";
+
+export function chosenIteration(
+	pick: string,
+	rule: string,
+	times: string,
+	iteration: string,
+) {
+	return all(equal(pick, rule), `(> ${times} ${iteration})`);
+}
+export function requiresEligibility(
+	run: string,
+	entry: string,
+	live: string,
+	first: string,
+) {
+	return implies(run, choose(first, entry, live));
+}
 
 type Best = Extract<
 	ReturnType<typeof optimizeCommercialPlan>,
@@ -105,7 +124,7 @@ export function scenario(
 		if (ref === "subtotal") return subtotal;
 		const [tag, ...rest] = ref.split(":");
 		const key = rest.join(":");
-		if (!rest.length && /^[0-9]/.test(ref)) return decimal(ref);
+		if (!rest.length && checkAmount(ref).ok) return decimal(ref);
 		if (key)
 			switch (tag) {
 				case "meter":
@@ -146,6 +165,22 @@ export function scenario(
 			);
 		}
 		return valid;
+	}
+	function active(rule: CommercialRule) {
+		return (
+			windowAt(rule, at) &&
+			(rule.cycleSeconds === undefined ||
+				(at - (rule.starts ?? 0)) % rule.cycleSeconds <
+					(rule.activeSeconds ?? 0))
+		);
+	}
+	function eligible(rule: CommercialRule, guard: string) {
+		return matches(
+			rule.conditions,
+			rule.limit
+				? all(guard, `(< ${counts.get(rule.id) ?? "0"} ${rule.limit})`)
+				: guard,
+		);
 	}
 	function assess(spec: Valuation, guard: string) {
 		const get = (ref: string) => read(ref, guard);
@@ -205,30 +240,32 @@ export function scenario(
 							group.mode === "one" ? 0 : -1,
 							group.rules.length - 1,
 						);
+			const entry = pick
+				? group.rules.map((rule) =>
+						active(rule) ? eligible(rule, "true") : "false",
+					)
+				: [];
 			for (const [k, rule] of group.rules.entries()) {
 				const width = rule.repeat ?? 1;
 				const times =
 					pick && width > 1 ? p.choice(`${key}/${k}`, 1, width) : "1";
-				if (
-					!windowAt(rule, at) ||
-					(rule.cycleSeconds !== undefined &&
-						(at - (rule.starts ?? 0)) % rule.cycleSeconds >=
-							(rule.activeSeconds ?? 0))
-				) {
+				if (!active(rule)) {
 					if (pick) p.requireTerm(`(distinct ${pick} ${k})`);
 					continue;
 				}
 				for (let i = 0; i < width; i++) {
-					const eligible = matches(
-						rule.conditions,
-						rule.limit
-							? `(< ${counts.get(rule.id) ?? "0"} ${rule.limit})`
-							: "true",
-					);
 					const run = pick
-						? p.term(all(equal(pick, String(k)), `(> ${times} ${i})`), "Bool")
-						: eligible;
-					if (pick) p.requireTerm(implies(run, eligible));
+						? p.term(chosenIteration(pick, String(k), times, String(i)), "Bool")
+						: eligible(rule, "true");
+					if (pick)
+						p.requireTerm(
+							requiresEligibility(
+								run,
+								entry[k] ?? "false",
+								i === 0 ? "false" : eligible(rule, run),
+								String(i === 0),
+							),
+						);
 					for (const posting of rule.postings ?? []) {
 						const kind = posting.kind,
 							account = posting.account,

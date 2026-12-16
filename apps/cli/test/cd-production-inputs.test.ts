@@ -3,6 +3,7 @@ import { chmod, writeFile } from "node:fs/promises";
 import { APPLICATION_DECLARATION_HASH } from "@hobo/cd-core/ingest";
 import {
 	CI_RESULT_EVENT,
+	type HttpsSourceTransport,
 	SOURCE_CREDENTIAL_SCOPE,
 } from "@hobo/cd-core/sources";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -20,7 +21,13 @@ const customNpm = "https://packages.example.org:9443/team";
 const customGit = "https://git.example.org/release/team/app.git";
 const customOci = "https://registry.example.org";
 const tokenRealm = "https://login.example.org/protocol/token";
+const privateUrl = "https://releases.internal:9443/feed/site.tgz";
 const custom = {
+	privateHttps: {
+		kind: "https",
+		url: privateUrl,
+		scope: "anonymous",
+	},
 	privateNpm: {
 		kind: "npm",
 		registry: customNpm,
@@ -55,6 +62,7 @@ it.each([
 	"github",
 	"git",
 	"ci",
+	"privateHttps",
 	"privateNpm",
 	"privateOci",
 	"privateGit",
@@ -63,6 +71,7 @@ it.each([
 	"adopts enrolled signed %s content and stages offline after restart",
 	async (family) => {
 		const customSource =
+			family === "privateHttps" ||
 			family === "privateNpm" ||
 			family === "privateOci" ||
 			family === "privateGit" ||
@@ -71,11 +80,47 @@ it.each([
 		const { home, path, body } = structuredClone(
 			await profile(customSource ? custom[family].kind : family),
 		);
+		const pins = new Map<string, string>();
+		function pin(location: string, address: string) {
+			pins.set(new URL(location).origin, address);
+		}
+		switch (family) {
+			case "privateHttps":
+				pin(privateUrl, "10.1.1.1");
+				break;
+			case "privateNpm":
+				pin(customNpm, "10.1.1.2");
+				break;
+			case "privateOci":
+				pin(customOci, "172.16.1.1");
+				pin(tokenRealm, "172.16.1.2");
+				break;
+			case "privateGit":
+				pin(customGit, "192.168.1.2");
+				pin(fixture.location, "fd71::5");
+				break;
+		}
+		const resolutions = new Map(
+			[...pins].map(([origin, address]) => [new URL(origin).hostname, address]),
+		);
+		const lookup = async (host: string) => [
+			resolutions.get(host) ?? "93.184.216.34",
+		];
+		const checkAddress = (url: string, address: string) => {
+			expect(address).toBe(pins.get(new URL(url).origin) ?? "93.184.216.34");
+		};
 		if (variant) {
 			const { scope, ...settings } = variant;
 			const input = body.candidates[0]?.outputs[0]?.input;
 			if (!input || !scope) throw new Error("Missing configuration");
 			Object.assign(input, settings);
+			if (pins.size)
+				Object.assign(input, {
+					privateOrigins: [...pins].map(([origin, address]) => ({
+						origin,
+						addresses: [address],
+					})),
+				});
 			await writeFile(path, JSON.stringify(body));
 		}
 		const basic = (username: string) =>
@@ -112,13 +157,13 @@ it.each([
 				},
 			},
 			{
-				async resolve() {
-					return ["93.184.216.34"];
-				},
-				async get({ url, headers }) {
+				resolve: lookup,
+				async get({ url, address, headers }) {
+					checkAddress(url, address);
 					return transfer(url, { method: "GET", headers });
 				},
-				async uploadPack({ url, headers, body }) {
+				async uploadPack({ url, address, headers, body }) {
+					checkAddress(url, address);
 					return transfer(url, {
 						method: "POST",
 						headers,
@@ -198,7 +243,7 @@ it.each([
 						return new Response(archive);
 				}
 			}
-			if (url === fixture.location)
+			if (url === fixture.location || url === privateUrl)
 				return new Response(archive, {
 					headers: { "content-type": mediaType },
 				});
@@ -270,13 +315,13 @@ it.each([
 		};
 		Object.assign(applicationSources.httpIndexResolution, {
 			transport: {
-				async resolve() {
-					return ["93.184.216.34"];
-				},
-				async get({ url }: { url: string }) {
+				resolve: lookup,
+				async get({ url, address, headers }) {
+					checkAddress(url, address);
+					expect(new Headers(headers).get("authorization")).toBeNull();
 					return transfer(url);
 				},
-			},
+			} satisfies HttpsSourceTransport,
 		});
 		const opened = await openCdRuntime({ ...options, ...enrolled.runtime });
 		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
@@ -364,6 +409,30 @@ it.each([
 				true,
 			);
 			expect(reads).toBe(count);
+			if (pins.size && reload) {
+				const previous = await reload.inspect(
+					"shop",
+					"site",
+					reopened.value.ctx,
+				);
+				if (!previous) throw new Error("Missing previous selection");
+				const changed = JSON.stringify(body).replace(
+					[...pins.values()][0] ?? "",
+					"10.9.9.9",
+				);
+				await writeFile(path, changed);
+				expect(
+					await reload.inspect("shop", "site", reopened.value.ctx),
+				).toBeUndefined();
+				const updated = await openProductionInputs(home);
+				const selection = await updated?.inspect(
+					"shop",
+					"site",
+					reopened.value.ctx,
+				);
+				expect(selection?.releaseId).toBe(previous.releaseId);
+				expect(selection?.candidateId).not.toBe(previous.candidateId);
+			}
 			await chmod(path, 0o644);
 			expect(
 				await reload?.inspect("shop", "site", reopened.value.ctx),
@@ -462,5 +531,35 @@ it("refuses another package, registry realm, repository or stale enrollment befo
 		oci.credentials.resolve(access.credentialRef, SOURCE_CREDENTIAL_SCOPE),
 	).rejects.toThrow("Invalid release registry enrollment");
 	expect(lookup).not.toHaveBeenCalled();
+	expect(resolve).not.toHaveBeenCalled();
+});
+
+it("rejects pins outside the enrolled source, forbidden networks and private overrides of public defaults before credentials", async () => {
+	const { home, path, body } = structuredClone(await profile("npm"));
+	const input = body.candidates[0]?.outputs[0]?.input;
+	if (!input) throw new Error("Missing npm source");
+	const resolve = vi.fn();
+	const origin = new URL(customNpm).origin;
+	for (const [registry, pin, ip] of [
+		[customNpm, "https://packages.example.org", "10.0.0.1"],
+		[customNpm, "https://different.example.org", "10.0.0.1"],
+		[customNpm, origin, "169.254.169.254"],
+		[customNpm, origin, "fd00:ec2::254"],
+		[undefined, "https://registry.npmjs.org", "10.0.0.1"],
+		["https://registry.npmjs.org", "https://registry.npmjs.org", "10.0.0.1"],
+		[
+			"https://metadata.google.internal",
+			"https://metadata.google.internal",
+			"10.0.0.1",
+		],
+	]) {
+		Object.assign(input, {
+			registry,
+			access,
+			privateOrigins: [{ origin: pin, addresses: [ip] }],
+		});
+		await writeFile(path, JSON.stringify(body));
+		await expect(openProductionInputs(home, { resolve })).rejects.toThrow();
+	}
 	expect(resolve).not.toHaveBeenCalled();
 });

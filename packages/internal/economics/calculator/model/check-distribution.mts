@@ -5,6 +5,7 @@ import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { chosenIteration, requiresEligibility } from "./scenario.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -890,3 +891,22 @@ for (const [from, to] of [
 	["(store prior size sample)", "prior"],
 ] as const)
 	strictEqual(check(meter.replace(from, to)).split("\n")[1], "sat", from);
+const snapshot =
+	decision.slice(0, decision.indexOf("(check-sat)")) +
+	read("ChoiceSnapshot.smt2")
+		.replace("@chosen", chosenIteration("index", "rule", "count", "i"))
+		.replace(
+			"@predicate",
+			requiresEligibility("chosen", "entryEligible", "eligible", "(= i 0)"),
+		);
+strictEqual(check(snapshot), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(> count i)", "(>= count i)"],
+	["(= index rule)", "true"],
+	["(and chosen (> i 0))", "(> i 0)"],
+	["(=> chosen (ite", "(=> true (ite"],
+	["(ite chosen updated working)", "updated"],
+	["(= i 0) entryEligible eligible", "(= i 0) entryEligible entryEligible"],
+	["(and readableAtEntry\n", "(and readableNow\n"],
+] as const)
+	strictEqual(check(snapshot.replace(from, to)).split("\n")[1], "sat", from);

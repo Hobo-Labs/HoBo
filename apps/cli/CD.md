@@ -752,9 +752,13 @@ export const providers = [
 ];
 ```
 
-CD discovers compatible prebuilt products through the server-side
-`@hobo-labs/platform-sdk/providers/prebuilt` catalog. Supply scope on each
-registered Yard or in `native.options`. Conflicting values stop registration.
+CD uses `parseYardDeliveries(station, { providers, deliveries })` from
+`@hobo-labs/platform-sdk/providers/prebuilt` to combine provider discovery
+with any explicit deliveries. Server-side SDK consumers can reuse the same
+registration or call `discoverYardDeliveries(station, providers)` for the
+provider list alone. Supply scope on each registered Yard or in
+`native.options`. Conflicting values stop registration. The CLI checks
+Junction connectivity and Camp eligibility before routing to a product.
 
 | Native product | Scope | Retained application |
 | --- | --- | --- |
@@ -908,8 +912,20 @@ For a progressive rollout export `traffic` entries with `yard`, `id`,
 returns the live Station routing context with the incumbent plan and both
 verified physical backends. Configure an explicit verification suite on
 the pipeline node. Keep the predecessor running until the rollout settles.
-Station must confirm each shift. A manual rollback also checks that the
-stable revision is serving all traffic.
+Station must confirm each shift with one unfiltered rule covering all
+serving backends. Use static weights when splitting traffic. Return the
+actual plan and validation identity on every read. CD reads them again
+after authorization and checkpointing. If the plan, target, policy,
+validation or rollout changes, CD stops before writing. This also applies
+when compensating for a failed health check.
+
+A manual rollback verifies that the active plan belongs to the preceding
+Set before changing traffic. CD records restoration once the healthy
+stable revision serves all traffic. If the provider response is lost,
+restart reconciliation against the same Station journal.
+CD observes the pending route without repeating
+the write. If it remains unresolved, inspect the active plan and provider
+operation before restoring the approved revision.
 
 For reviewed Yard upgrades, register exactly one pipeline node for the
 Bindle and Camp with a canary or blue-green strategy. The review pins
@@ -1084,6 +1100,13 @@ Configure at least one of the following before startup.
   If the original session expires or is revoked, the service stops. After
   renewing authority, submit the still-approved plan with a fresh key.
 
+The CLI binds the SDK reviewed delivery controller to the owner store,
+provider adapters and Yard runtime. An accepted command may still be
+waiting for the worker. Check its operation ID before retrying. If the
+controller rejects a stale generation, inspect the newest reviewed plan
+for the same tenant and application. A newer accepted generation prevents
+an older worker from writing.
+
 Use the first target ID to propose the entire graph. One plan digest binds
 all assignments, their order and their policies. Each step must name an
 exact release member. Use the same release, tenant, app, generation, expiry,
@@ -1165,7 +1188,7 @@ is read does not change who may sign it.
 | `oci` | `repository`, SHA-256 `manifest`, `artifactType` and signed content digest | Set `registry` to an HTTPS origin such as `https://registry.example.org`. Omit it for GHCR. For a bearer challenge, the token URL defaults to `/token` on the registry. Set `tokenRealm` to the exact trusted HTTPS URL without a query if different. Only the selected repository's pull scope is accepted. |
 | `git` | `branch`, immutable `commit`, declaration `path` and independent HTTPS artifact `url` | Set `repository` to the smart HTTP v2 URL ending in `.git`. HoBo checks that the ref still matches the pin. Git credentials stay on the Git origin. |
 
-For a private source, add `"access": {"credentialRef": "owner://HOBO_CD_SOURCE_TEAM"}`
+For an authenticated registry, add `"access": {"credentialRef": "owner://HOBO_CD_SOURCE_TEAM"}`
 to its input. Enroll the read-only credential through the owner's store.
 By default HoBo uses bearer authentication. Add a public `username` inside
 `access` to use the stored value as a Basic password. A separate OCI token
@@ -1177,10 +1200,38 @@ For a private GitHub repository, use the installed HoBo GitHub App via
 input. Use the actual installation and repository IDs. GitHub and GHCR
 reject owner credential overrides.
 
-Use canonical HTTPS locations with public DNS addresses, no redirects,
-and no trailing slash on registry bases. Private access here means
-authenticated reads. Hosts resolving to private network addresses are
-excluded. Reinspect and adopt the new candidate after changing a binding.
+Use canonical HTTPS locations with no redirects and no trailing slash on
+registry bases. By default, all DNS answers must be public. To read from a
+private network, enroll the exact HTTPS origin and every permitted private
+address on the individual `input` in the owner-only release file.
+
+```json
+{
+  "kind": "npm",
+  "name": "@team/shop",
+  "version": "1.0.0",
+  "registry": "https://packages.internal:9443/team",
+  "access": { "credentialRef": "owner://HOBO_CD_SOURCE_TEAM" },
+  "privateOrigins": [
+    { "origin": "https://packages.internal:9443", "addresses": ["10.23.4.18", "fd71::5"] }
+  ]
+}
+```
+
+Use the same `privateOrigins` field for `oci`, `git` and direct `https` inputs.
+If an OCI token realm or Git artifact URL uses a second private origin,
+enroll it separately on that input. Git credentials stay on the repository
+requests. GitHub, GHCR and the public npm registry require public routing.
+
+Each entry accepts up to 16 exact RFC 1918 IPv4 or locally assigned IPv6
+addresses (`fd00::/8`, excluding `fd00:ec2::/32`). Omit the default port
+443. A wildcard, CIDR, IP literal in the URL, metadata endpoint, loopback or
+link-local address cannot be enrolled. Arrange DNS, routing and TLS trust
+on the host that reads the package. On every connection HoBo requires all
+DNS answers for an enrolled origin to match its pins and verifies the
+certificate against the original hostname. A public fallback also fails.
+Update the pins before rotating addresses, then inspect and adopt the new
+candidate. The signed digest and release identity stay the same.
 
 ### Reviewed delivery to a Yard
 
@@ -1334,6 +1385,18 @@ approved digest at version 2. These are review versions, distinct from a rollout
 generation. Do not increase a rejected version to bypass a stale plan.
 
 The CLI waits up to 60 seconds for an `execute` or `recover` receipt.
+The authenticated host returns HTTP 202 once it records the approved
+submission and decision in the journal. The service tick applies the first
+change after checking authority and plan freshness again. The receipt's
+`operationId` identifies the first step. Its `evidenceRefs` list the plan,
+each step's operation ID in plan order, then the authorization digest.
+
+Read any of these operations immediately. Before the first tick the operation
+shows `running` and `PENDING` without provider evidence. After a restart the
+service resumes work from the same journal. If a worker loses its result
+after claiming a write, the service holds the operation as `uncertain` after
+the claim expires. Reconcile provider evidence before further writes.
+
 Other operator requests have a 15-second limit. A timeout can follow a
 successful write. On `UNKNOWN_OUTCOME`, check the operation or replay the
 identical request with the original idempotency key before any new write.

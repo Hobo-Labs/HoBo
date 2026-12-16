@@ -10,6 +10,7 @@ import { parseCapabilityRequirement } from "@hobo/manifest-profiles";
 import { yardToContract } from "@hobo/yards";
 import type { ResourceMutationJournal } from "@hobo-labs/core";
 import { canonicalJson } from "@hobo-labs/core";
+import { yardArtifact } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { z } from "zod";
 import type { ApplicationBundle } from "./cd-application.js";
 import { serviceName } from "./cd-application-services.js";
@@ -34,50 +35,11 @@ export const yardTarget = z.strictObject({
 		.optional(),
 });
 
-function digest(parts: readonly (string | readonly string[])[]) {
+function digest(parts: readonly string[]) {
 	return sha256Digest(Buffer.from(JSON.stringify(parts)));
 }
 
-export function yardArtifact(app: ApplicationBundle) {
-	if (app.spec.kind !== "oci")
-		return {
-			artifactDigest:
-				app.files.size === 1
-					? sha256Digest(app.entry)
-					: digest(
-							app.spec.files.map((path) => {
-								const data = app.files.get(path);
-								if (!data)
-									throw new Error("Missing retained application file.");
-								return [path, sha256Digest(data)];
-							}),
-						),
-		};
-	if (app.files.size !== 1 || app.entry.length > 1024)
-		throw new Error("Invalid OCI descriptor.");
-	const image = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-		.decode(app.entry)
-		.replace(/\r?\n$/u, "");
-	const [repository, hash, extra] = image.split("@");
-	const artifactDigest = parseDigest(hash ?? "");
-	const [authority, ...parts] = (repository ?? "").split("/");
-	const [registry, port, tail] = (authority ?? "").split(":");
-	if (
-		!artifactDigest ||
-		extra !== undefined ||
-		tail !== undefined ||
-		!registry ||
-		!parts.length ||
-		(port !== undefined &&
-			(!/^[1-9]\d{0,4}$/u.test(port) || Number(port) > 65535)) ||
-		registry
-			.split(".")
-			.some((part) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(part)) ||
-		parts.some((part) => !/^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/u.test(part))
-	)
-		throw new Error("Supply a repository and immutable OCI image digest.");
-	return { image, artifactDigest };
-}
+export { yardArtifact };
 
 type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 	Readonly<{

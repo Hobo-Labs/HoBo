@@ -24,6 +24,23 @@ const current = {
 };
 const unexpected = async () => assert.fail("unexpected port probe");
 
+test("a setup-only relay takes the read-only diagnostic even with a configured preview", async () => {
+	const decision = await next(
+		{ ...remote, auth: "setup-only", status: current, port },
+		unexpected,
+	);
+	assert.deepEqual(decision, { action: "relay_preflight" });
+	assert.equal(
+		(
+			await next(
+				{ ...remote, auth: "setup-only", afterLogin: true },
+				unexpected,
+			)
+		).action,
+		"stop",
+	);
+});
+
 test("only a failed browser return in the right context can reach discovery", async () => {
 	for (const cloudWeb of [false, true])
 		for (const flow of [
@@ -36,6 +53,7 @@ test("only a failed browser return in the right context can reach discovery", as
 			for (const auth of [
 				"verified",
 				"unavailable",
+				"setup-only",
 				"declined",
 				"failed",
 				"callback-unreachable",
@@ -45,6 +63,10 @@ test("only a failed browser return in the right context can reach discovery", as
 					cloudWeb && flow === "relay-mcp" && auth === "callback-unreachable";
 				assert.equal(action === "environment_status", eligible);
 				assert.equal(action === "done", auth === "verified");
+				assert.equal(
+					action === "relay_preflight",
+					flow === "relay-mcp" && auth === "setup-only",
+				);
 			}
 		}
 	assert.equal(

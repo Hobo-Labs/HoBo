@@ -38,7 +38,7 @@ import type {
 	ApplicationSources,
 } from "./cd-release-sources.js";
 import type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
-import { registryBinding } from "./cd-source-registry.js";
+import { registryBinding, sourceOrigins } from "./cd-source-registry.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
 type CandidatePin = Readonly<{ candidateId: Digest; releaseId: string }>;
@@ -116,6 +116,10 @@ function enroll(candidate: CdInputCandidate, authority: Digest) {
 		return {
 			output,
 			registry,
+			privateOrigins:
+				input.kind === "https"
+					? sourceOrigins(input)
+					: registry?.privateOrigins,
 			version,
 			digest,
 			evidence: [sha256Digest(bundle), sha256Digest(statement)],
@@ -163,6 +167,7 @@ function select(
 		case "https":
 			return {
 				kind: "https",
+				...(member.privateOrigins && { privateOrigins: member.privateOrigins }),
 				selection: {
 					source,
 					name,
@@ -345,6 +350,10 @@ export async function openProductionInputs(
 		sourceHttp: async () => invalid(),
 		httpIndexResolution: {
 			approvedPaths: https,
+			async privateAccessValid() {
+				const entry = active.getStore();
+				return !!entry && (await valid(entry.ctx));
+			},
 			async trustedDigest(request, ctx) {
 				const candidate = current();
 				if (
@@ -481,10 +490,8 @@ export async function openProductionInputs(
 				const artifact =
 					found.ok &&
 					found.value.artifacts.find((item) => item.commit === input.commit);
-				if (!artifact || !applicationSources.httpIndexResolution) return;
-				const driver = createHttpIndexDriver({
-					httpIndexResolution: applicationSources.httpIndexResolution,
-				});
+				const { httpIndexResolution } = applicationSources;
+				if (!artifact || !httpIndexResolution) return;
 				return {
 					kind: "git",
 					access,
@@ -494,14 +501,23 @@ export async function openProductionInputs(
 					evidence: {
 						proof: async (item) =>
 							candidate.members.find((m) => m.digest === item.digest)?.proof,
-						async external(url, expected) {
+						async external(url, expected, _ctx, memberKey) {
 							const linked = candidate.members.find(
 								(m) =>
+									m.output.key === memberKey &&
 									m.digest === expected &&
 									m.output.input.kind === "git" &&
 									m.output.input.url === url,
 							);
 							if (!linked) return;
+							const { privateOrigins } = linked;
+							const driver = createHttpIndexDriver({
+								httpIndexResolution: {
+									...httpIndexResolution,
+									approvedPaths: [url],
+									...(privateOrigins && { privateOrigins }),
+								},
+							});
 							const { key: name, mediaType, size } = linked.output;
 							const { version } = linked;
 							return {
