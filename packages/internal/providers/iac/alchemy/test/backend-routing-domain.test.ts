@@ -386,8 +386,13 @@ import {
 	SignalRefused,
 } from "../src/domain/backend-routing/index.js";
 
+const signals = Story.make(RoutingSignals);
+
+it("validates the routing signal model layer", async () => {
+	await Effect.runPromise(signals());
+});
+
 it("replays a reserved network action and only settles matching evidence", async () => {
-	const signals = Story.make(RoutingSignals);
 	const aggregateId = FleetId.make("routing");
 	const ref = RoutingSignal.ref(aggregateId);
 	const revision = decodeEpochNumber(2);

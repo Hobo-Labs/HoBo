@@ -35,6 +35,13 @@ async function main(argv: readonly string[]): Promise<number> {
 		if (stderr) process.stderr.write(stderr);
 		return exitCode;
 	}
+	if (request?.verb === "import" && request.args[0] === "inspect") {
+		const { runImportInspection } = await import("../import-inspection.js");
+		const { stdout, stderr, exitCode } = await runImportInspection(args);
+		if (stdout) process.stdout.write(stdout);
+		if (stderr) process.stderr.write(stderr);
+		return exitCode;
+	}
 	if (request?.verb === "ci" && request.help && request.args.length === 0) {
 		const { CI_HELP } = await import("../ci-help.js");
 		process.stdout.write(CI_HELP);

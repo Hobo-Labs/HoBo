@@ -4,6 +4,7 @@ import {
 	createReleaseActionEndpoint,
 	createReleaseActionHandler,
 	createReleaseActionService,
+	createReleaseContinuation,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	type ReleaseActionIntent,
@@ -552,6 +553,69 @@ describe("release actions", () => {
 			]).toContain(status);
 			expect(remedy.length).toBeGreaterThan(15);
 			expect(remedy).not.toMatch(/Bearer|token=|password|https?:/i);
+		}
+	});
+});
+
+describe("reviewed release continuation", () => {
+	const driver = (h: ReturnType<typeof host>, valid = true) =>
+		createReleaseContinuation({
+			tenant: TENANT,
+			app,
+			store: h.journal,
+			ports: h.ports,
+			holderId: "test",
+			restore: async (authority) =>
+				valid && authority === targetId ? h.ctx.principal : undefined,
+		});
+	async function issued() {
+		const h = host("executor");
+		const accepted = await h.service.dispatch(request("execute"), h.ctx);
+		expect(accepted.reason).toBe("ACCEPTED");
+		const command = h.commands[0];
+		if (!command) throw new Error("No accepted plan");
+		await driver(h).record(command, h.ctx, targetId, true);
+		return { h, command };
+	}
+	it("resumes the exact accepted operation after restart and stops on convergence", async () => {
+		const { h, command } = await issued();
+		const { dispatch } = h.ports.controller;
+		const advance = vi
+			.spyOn(h.ports.controller, "dispatch")
+			.mockImplementationOnce(async (c, ctx) => ({
+				...(await dispatch(c, ctx)),
+				pending: true,
+			}));
+		await driver(h).tick(h.ctx);
+		await driver(h).tick(h.ctx);
+		await driver(h).tick(h.ctx);
+		expect(advance.mock.calls.map(([c]) => c.operationId)).toEqual([
+			command.operationId,
+			command.operationId,
+		]);
+	});
+	it("never resumes revoked, expired or superseded work", async () => {
+		for (const reason of ["revoke", "drift", "pause", "expire", "unknown"]) {
+			const { h, command } = await issued();
+			if (reason === "drift")
+				h.ports.current = async () => ({
+					...command.subject,
+					targetId: evidenceDigest,
+				});
+			if (reason === "pause")
+				h.ports.current = async () => ({ ...command.subject, state: "paused" });
+			if (reason === "expire")
+				h.ports.current = async () => ({ ...command.subject, expiresAt: T0 });
+			if (reason === "unknown")
+				await driver(h).record(
+					{ ...command, requestDigest: targetId },
+					h.ctx,
+					targetId,
+					true,
+				);
+			await driver(h, reason !== "revoke").tick(h.ctx);
+			await driver(h).tick(h.ctx);
+			expect(h.commands, reason).toHaveLength(1);
 		}
 	});
 });

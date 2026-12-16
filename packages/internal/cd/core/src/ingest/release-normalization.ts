@@ -197,7 +197,7 @@ function applicationIndex(
 		JSON.stringify({
 			schemaVersion: applicationSchema,
 			bindle: release.app,
-			version: release.version,
+			version: member.version ?? release.version,
 			kind: member.type,
 			platform: member.os,
 			arch: member.arch,
@@ -345,7 +345,7 @@ export async function normalizeApplicationRelease(
 		return invalid("a pinned application member is required");
 	if (
 		release.app.length > 96 ||
-		release.version.length > 80 ||
+		(member.version ?? release.version).length > 80 ||
 		release.app.includes("+")
 	)
 		return invalid("unsupported application name or version");
