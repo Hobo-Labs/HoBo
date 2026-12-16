@@ -146,6 +146,28 @@ const ports: AgentEnginePorts = {
 }
 ```
 
+The optional `queueProfile` on those ports adds an owner policy. Its version
+1 contract uses role `queue`, a list of permitted `hosts` from `relay`, `daemon`
+and `embedded`, `tools: "none"`, `maxMode`, a `publish` boolean, ceilings for
+all five `budget` fields and an `engines` allowlist of exact `id`, `kind` and
+`model` triples. Compose these limits from the applicable tenant, environment,
+owner and task restrictions on the host. Keep the profile outside the
+repository. Supply the separately parsed approved configuration,
+a live engine grant and a bound runner for any harness. Each model API
+requires an explicit named credential. For example, approving Claude Code
+alone denies startup with the existing paid Anthropic fallback. Approve
+both separately or remove the fallback in the owner and project files.
+
+Use `resolveQueueProfile(request, trustedConfig, queueProfile, host)` from
+`@hobo/ci-agent/ai-sdk` to inspect effective settings without endpoints or
+credential references. A narrower approved request stays narrow. Any
+excess, unsupported version, role mismatch or change to the approved
+configuration stops startup before loading an engine. Nothing reorders or
+drops a fallback, raises a budget or changes a mode. Disable publishing only
+with `observe`. This grant cannot start reviews, issue writes or deployments.
+Omit the host profile to restore legacy behavior with the original file.
+A missing agent block and `hobo ci serve --no-agent` still bypass the agent.
+
 Construct `registry` with `createHarnessRegistry()` and register trusted
 `HarnessFactory` implementations in the host. Bind model, account, workspace
 and allowed destinations in the factory. Its `authorize` checks those bindings
