@@ -163,7 +163,7 @@ jobs:
           HOBO_CI_PART: ${{ matrix.part }}
           HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           HOBO_CI_SCOPE_INSTALL: "true"
-          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: &plugin-only ${{ steps.group-tree.outputs.unchanged == 'true' || (steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true') }}
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: &plugin-only ${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
