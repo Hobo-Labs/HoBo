@@ -144,3 +144,20 @@ explains what stays on the host. See Nod’s
 [license](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/LICENSE)
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
+
+## Record reachability during a server move
+
+For an approved move, keep the source offline and available for recovery
+while you verify the restored installation. Use the
+[upstream server procedure](https://nod.n8n.io/docs/deploy/server-operations/).
+Record both host versions, verified archive size and checksum, Vault
+readability, workspace checksums, and which scheduler owns the schedule.
+
+From a third machine, observe the owner-facing route before, during and
+after cutover. Record elapsed milliseconds and `reachable` or
+`unreachable` on each line, for example `1000,reachable`. Keep hostnames,
+account identifiers and conversation samples out of the probe file.
+Run `node examples/nod/src/move-evidence.mts probes.csv` to summarize it
+offline. The command brackets one observed outage using adjacent successful
+probes. Incomplete or multiple interruptions are reported separately. No
+failed probes means none were observed between the sampled start and end.
