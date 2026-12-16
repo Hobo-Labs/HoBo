@@ -249,7 +249,7 @@ for(const [i,work]of pending.entries()){
 if($stop)break;
 if(seen.has(work.lane))continue;
 seen.add(work.lane);
-ready.push(i);
+ready.push($append);
 }
 const choice=ready.length>1&&options.choose?options.choose(ready.map((i)=>pending[i].label)):0;
 const [work]=pending.splice(ready[choice]??$fallback,$width);
@@ -304,18 +304,29 @@ for (const file of ["lib/InMemory.js", "src/InMemory.ts"]) {
 		ok(value && /^\d+$/.test(value));
 		return value;
 	};
+	const appended = capture.get("$append");
+	ok(appended);
+	const indexTerm = translator(new Map([["i", "scanned"]]));
 	const script = read("ViewQueue.smt2")
+		.replace("@append", indexTerm(appended))
 		.replace("@lane", writer(lane.condition))
 		.replace("@break", stop(gate))
 		.replace("@width", number("$width"))
 		.replace("@fallback", number("$fallback"));
-	strictEqual(run(script), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	strictEqual(
+		run(script),
+		"unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+	);
 	for (const [from, to, index] of [
 		["(= 0 1)", "true", 0],
 		["(= hasLane false)", "false", 0],
 		["(ite available chosen 0)", "(ite available chosen later)", 0],
 		["(- i 1)", "i", 0],
 		["(- waiting 1)", "waiting", 4],
+		["stored () Int scanned", "stored () Int (+ scanned 1)", 7],
+		["stored () Int scanned", "stored () Int 0", 7],
+		["(= slot count)", "(<= slot count)", 7],
+		["(ite append (+ count 1) count)", "(+ count 1)", 7],
 		["(+ position 1) position", "position position", 4],
 	] as const)
 		strictEqual(run(script.replace(from, to)).split("\n")[index], "sat", from);
@@ -362,6 +373,18 @@ for (const [folder, ext] of [
 		ts.isBinaryExpression,
 		(n) => compact(n) === "current.version=result.version",
 	);
+	const block = save.parent.parent;
+	ok(ts.isBlock(block));
+	ok(ts.isExpressionStatement(save.parent));
+	const at = block.statements.indexOf(save.parent);
+	ok(at >= 3);
+	strictEqual(
+		block.statements
+			.slice(at - 3, at + 1)
+			.map(compact)
+			.join(""),
+		`constlive=yield*${compact(route)};current.routed=live.routed;current.state=result.state;current.version=result.version;`,
+	);
 	const committed = invoke(commit, "commits.push");
 	const write = invoke(commit, "current.events.push");
 	strictEqual(compact(write), "current.events.push(...result.events)");
@@ -392,6 +415,15 @@ for (const [folder, ext] of [
 		(n) => compact(n.left) === "next[target]",
 	);
 	ok(ts.isIfStatement(update.parent.parent));
+	const loop = update.parent.parent.parent;
+	ok(ts.isForOfStatement(loop) && !loop.awaitModifier);
+	strictEqual(compact(loop.initializer), "consttarget");
+	strictEqual(compact(loop.expression), "targets");
+	strictEqual(
+		compact(loop.statement),
+		"if(live(target))" + compact(update) + ";",
+	);
+	strictEqual(update.operatorToken.kind, ts.SyntaxKind.EqualsToken);
 	strictEqual(compact(update.parent.parent.expression), "live(target)");
 	strictEqual(
 		compact(field(live, "deliveries")),
@@ -442,6 +474,7 @@ for (const [folder, ext] of [
 console.log(
 	"Live Alchemy view enqueue preserves every contiguous source prefix and withholds lagging deliveries",
 );
+const moreByEntry = new Map<string, string>();
 for (const [folder, ext] of [
 	["lib", "js"],
 	["src", "ts"],
@@ -535,6 +568,7 @@ for (const [folder, ext] of [
 			["routed[target] ?? 0", "routed"],
 		]),
 	);
+	moreByEntry.set(folder, term(guard.expression));
 	const script = read("ViewHandoff.smt2")
 		.replace(
 			"@through",
@@ -686,12 +720,28 @@ for (const [folder, ext] of [
 			["routed[target] ?? 0", "cursor"],
 		]),
 	);
+	const more = moreByEntry.get(folder);
+	ok(more);
 	const proof = read("ViewPage.smt2")
+		.replace("@more", more)
 		.replace("@limit", limit.text)
 		.replace("@cursor", term(cursor))
 		.replace("@filter", term(predicate.body))
 		.replace("@lag", term(lag.body));
-	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(and retained match", "(and true match"],
+		["(< size limit)", "(<= size limit)"],
+		["(ite take seq last)", "seq"],
+		["(or gap (and take", "(or false (and take"],
+		["(> seq (+ last 1))", "(>= seq (+ last 1))"],
+		["(> current checkpoint)", "(>= current checkpoint)"],
+		["(or missed more)", "missed"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[5], "sat", from);
+	strictEqual(
+		run(proof),
+		"unsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+	);
 	for (const [from, to] of [
 		["(> seq after)", "(>= seq after)"],
 		["(- seq 1)", "seq"],
