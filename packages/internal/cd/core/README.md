@@ -21,6 +21,11 @@ the declared release member and the tenant artifact store. Keep the original
 archive digest and the normalized file index digest for later verification.
 The reader never invokes a package manager or a build command.
 
+A content member may pin its own `version` when several services ship on
+different schedules. If omitted, the member inherits the release version.
+The member version is part of the release identity and retained application
+index. The published bytes and their digest stay unchanged.
+
 The default limits are 512 MiB downloaded, 1 GiB expanded, 64 MiB per file,
 10,000 members, 240 bytes per path and a 100-fold expansion ratio. If the
 reader rejects a path, a link or a limit violation, correct the distribution
@@ -167,3 +172,14 @@ stateDiagram-v2
   Evaluate --> PendingOrMissing: evaluate gates and slots
   Evaluate --> NoEligibleWork: evaluate gates and slots
 ```
+
+### Continuing a reviewed operation
+
+A host can pass `advanceReviewedRelease` to the CD service. Use
+`createReleaseContinuation` with the application's durable store and existing
+controller. Record pending execution or recovery before returning the command
+decision. Only a committed acceptance enables subsequent observation. Each pass
+revalidates the original grant, release identity, revision and budget. A changed
+plan, expired grant, refusal or uncertain result stops the continuation.
+Inspect the operation before requesting another execution. Never persist a bearer
+token or rebuild artifacts to resume delivery.
