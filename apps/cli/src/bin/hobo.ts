@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseCliRequest } from "@hobo/commands/argv";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
+import { localFleetRequest } from "../fleet-local.js";
 import { withoutRelayFlag } from "../relay-args.js";
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -56,7 +57,10 @@ async function main(argv: readonly string[]): Promise<number> {
 		withoutCredentials,
 		workingDirOf,
 	} = await import("../credentials-opensesame.js");
-	const relaunch = wantsOpenSesameRelaunch(process.env);
+	const relaunch =
+		!request?.flags.logout &&
+		!localFleetRequest(argv) &&
+		wantsOpenSesameRelaunch(process.env);
 	if (relaunch && runsAVerb(args))
 		return relaunchUnderOpenSesame(
 			relaunchInputFor(process, workingDirOf(args, process.cwd())),

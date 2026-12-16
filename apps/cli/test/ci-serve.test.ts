@@ -729,6 +729,56 @@ describe("hobo ci serve with a CI agent", () => {
 		},
 	);
 
+	it("releases event subscriptions on failed startup and clean restart", async () => {
+		const config = {
+			mode: "observe",
+			engines: [{ id: "primary", kind: "harness", model: "codex" }],
+		};
+		const { input } = await serveInput({ ...minimalProject, agent: config });
+		const { parseAgentConfig } = await import("@hobo/ci-agent/config");
+		const closed = vi.fn();
+		const start = (fail: boolean) =>
+			startCiServe({
+				...input,
+				env: { HOBO_SESSION_MODE: "required" },
+				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+				agentHost: codexAgentHost({
+					trustedConfig: parseAgentConfig(JSON.stringify(config)),
+					profile: "unused",
+					executable: "unused",
+					grant: {
+						identity: "fixture",
+						verify: async () => {
+							throw new Error("no runner");
+						},
+					},
+					engineering: {
+						schedules: {},
+						authorize: () => false,
+						queueEnabled: () => false,
+						events: {
+							ownActorId: 3,
+							subscribe: async (_, signal) => {
+								signal.addEventListener("abort", closed, { once: true });
+								if (fail) throw new Error("sensitive");
+							},
+						},
+					},
+				}),
+			});
+		await expect(start(true)).rejects.toThrow(
+			"CI engineering event subscription failed.",
+		);
+		expect(closed).toHaveBeenCalledTimes(1);
+		const handle = await start(false);
+		try {
+			expect(closed).toHaveBeenCalledTimes(1);
+		} finally {
+			await Promise.all([handle.stop(), handle.stop()]);
+		}
+		expect(closed).toHaveBeenCalledTimes(2);
+	});
+
 	it("serves without the agent when there is no block, or with --no-agent", async () => {
 		for (const { project, options } of [
 			{ project: minimalProject, options: {} },

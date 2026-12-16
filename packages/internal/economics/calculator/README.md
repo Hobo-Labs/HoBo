@@ -197,12 +197,26 @@ renewals, requests, expirations or any other relevant boundary. Include idle
 checkpoints for standing charges. Supply calendar or local-time events on the
 timeline when a fixed UTC cycle would drift. No future checkpoints are inferred.
 
+SampleWindow.smt2 derives the visible suffix from the emitted recency
+predicate and reverse cursor. It checks append order, source isolation,
+strict progress and exclusion of the left endpoint. RiskFold.smt2 uses
+the compiled tail share, weighted cost and units, quantile update, and
+breach comparisons. At each prefix the greedy tail has at least the
+advantage of the last price times its excess allocated probability.
+At equal final mass this proves maximal upper-tail cost even for refunds.
+
 Each observation supplies an unsigned decimal value and optional multiplier.
 For GPU-hours use GPU count times duration in hours. For GiB-seconds use memory
 times elapsed seconds. For revenue share, provide eligible revenue. For a success
 meter, emit one event per qualifying result. Specify the canonical units in the
 manifest and convert before combining streams. Names can include account and
 region. Use a shared name only for a real shared pool.
+
+The percentile meter computes the one-based nearest rank by integer
+division after adding 9999 to the basis-point product. The checker reads
+both bigint constants from the emitted expression and proves the exact
+lower and upper bounds. The quotient fits a JavaScript array length, so
+conversion to a number and subtraction of one are exact.
 
 A measurement selects a source and aggregates its samples at the current
 checkpoint or in the trailing interval `(at - seconds, at]`. Optional event
@@ -389,6 +403,12 @@ and PACT examples exercise serialization. Neither establishes financial safety.
   reach a bad state. The abstraction accepts arbitrary refund amounts and
   expiration amounts up to the available balance. Entitlement to those flows
   depends on supplied terms.
+- TreeRank.smt2 uses leaf counts as subtree widths for a finite deterministic
+  decision tree. Appending a child extends the covered interval by precisely
+  its number of leaves. The first leaf of the next sibling has rank one
+  greater than the last leaf of the exhausted child. Carry propagates that
+  endpoint to the parent, including the single-leaf case. The emitted sibling
+  test therefore identifies the final leaf even when branch depths differ.
 - ConfigurationSearch and PolicyTree check signed incumbent replacement,
   left-biased composition of feasible subtree minima and leaf budgets.
   The composition step assumes the two subtrees enumerate their leaves in
