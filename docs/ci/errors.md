@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-181 codes.
+184 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -170,7 +170,10 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_RELAY_CONFIG_UNVERIFIED`](#hobo_ci_relay_config_unverified) | `apps/cli/src/ci-relay-preflight.ts` |
 | [`HOBO_CI_RELAY_CONFIG_WRITE_UNVERIFIED`](#hobo_ci_relay_config_write_unverified) | `apps/cli/src/ci-relay-preflight.ts` |
 | [`HOBO_CI_RELAY_ERROR`](#hobo_ci_relay_error) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-runners.ts` |
+| [`HOBO_CI_RELAY_GRANT_UNCONFIRMED`](#hobo_ci_relay_grant_unconfirmed) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_RELAY_PLACEMENT_INVALID`](#hobo_ci_relay_placement_invalid) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts` |
+| [`HOBO_CI_RELAY_PROJECTION_REQUIRED`](#hobo_ci_relay_projection_required) | `apps/cli/src/ci-relay-preflight.ts` |
+| [`HOBO_CI_RELAY_STAGE_UNCONFIRMED`](#hobo_ci_relay_stage_unconfirmed) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_RERUN_AMBIGUOUS`](#hobo_ci_rerun_ambiguous) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `apps/cli/src/ci-route.ts` |
 | [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `apps/cli/src/ci-runs.ts` |
@@ -178,7 +181,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `apps/cli/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_API`](#hobo_ci_secret_store_api) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_BINDING_EXISTS`](#hobo_ci_secret_store_binding_exists) | `apps/cli/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `apps/cli/src/ci-secret-store.ts` |
@@ -1291,6 +1294,10 @@ vercel {…} failed (exit {result.code}) trying to {what}:
 vercel deploy reported success, but project {input.project} lists no production build with {VERCEL_PREBUILT_META.freight}={input.freightId}.
 ```
 
+```text
+The staged relay build does not match the Vercel upload receipt.
+```
+
 What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_TEAM_MISMATCH
@@ -2279,11 +2286,31 @@ CI relay request failed ({error.status}). {guidance}
 
 What to do: follow the message.
 
+### HOBO_CI_RELAY_GRANT_UNCONFIRMED
+
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
+
+Messages:
+
+```text
+Delivery did not verify the expected workload. Check the deployment journal before retrying.
+```
+
+```text
+Production was verified but the workload grant could not be finalized. Check the active deployment and the projection host.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_RELAY_PLACEMENT_INVALID
 
 Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts`.
 
 Messages:
+
+```text
+Bitwarden relay delivery requires the bound production team, project and origin, a prebuilt preview and verified promotion.
+```
 
 ```text
 HoBo could not verify the production Yard for this preview.
@@ -2294,7 +2321,35 @@ Production requires a public origin and the runtime configuration binding. Remov
 ```
 
 ```text
+The Bitwarden projection requires the bound production project without a configuration override.
+```
+
+```text
 The relay has no deployment Yard.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_PROJECTION_REQUIRED
+
+Returned from `apps/cli/src/ci-relay-preflight.ts`.
+
+Message:
+
+```text
+Connect the trusted Bitwarden projection host for this CI session before deployment.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_STAGE_UNCONFIRMED
+
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
+
+Message:
+
+```text
+The preview was staged but workload authorization could not be confirmed. Do not promote it.
 ```
 
 What to do: follow the message.
@@ -2402,9 +2457,13 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_BINDING_INVALID
 
-Returned from `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts`.
 
 Messages:
+
+```text
+Invalid workload binding.
+```
 
 ```text
 hobo-ci-deploy-reader must be a different identity from both hobo-ci-writer and hobo-ci-relay; the writer's identity would read the deploy token with the writer's privileges, and the relay's would reach it from the relay's sign-in.
