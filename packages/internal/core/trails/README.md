@@ -5,21 +5,20 @@ runbooks/recipes. Platform continuous identity duals remain hands-off (zero
 Bindle config); app-authored Trails cover schema/data transforms and cross-cloud
 moves over junctions.
 
-`executeDataHandover` resumes a journaled data copy between independently
-scoped Yard endpoints. It rechecks authorization at each phase, uses the
-data engines' fencing and a compare-and-set routing authority for cutover, and
-holds retirement until the supplied soak decision permits finalization.
-Every engine call and journal write requires current authorization. If it
-lapses while a source is fenced, the run leaves the fence in place for an
-independently authorized successor; it does not guess that a delayed cleanup
-still owns the Camp. The routing receiver checks the journaled decision and
-native fence token, and conditionally appends against a single logical-Camp
-generation. Its journal must be the authoritative route for every reader and
-writer, and the host must enroll independent native-fence and funding checks.
-The native fence and route journal may belong to different providers. Their
-checks are not atomic together. The SDK does not expose a routing receiver
-until a provider can enforce a logical-Camp operation lock and funding through
-completion, so handover execution remains unavailable in production.
+Use `executeCampDataHandover` to copy a dataset between Yard resources.
+The host must hold an exclusive Camp operation lock and funding for the
+approved request through completion of each call. Supply the observed source
+resource and expected route generation, starting at zero. Enroll the receiver's
+Ed25519 key with the source engine's native `fence.operation` port. Every reader
+and writer must resolve `readCampDataAuthority` from the same durable journal.
+
+Trails rechecks authorization at each engine call and journal write. Cutover
+claims the native fence, conditionally commits the route, then checks that
+route before requesting a signed receipt. The journal and engine may use
+different providers. If interrupted, resume with the same Set, generation,
+receiver and endpoints. Leave the native fence intact for recovery. During
+soak, choose `hold`, `rollback` or `finalize`. Only finalization retires the
+source.
 
 ## Quick start
 

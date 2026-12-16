@@ -3,9 +3,12 @@ import { execFileSync } from "node:child_process";
 import type ts from "typescript";
 import { bind, parse, read } from "./syntax.mts";
 
-const holes = new Map<string, ts.Node>();
-bind(
-	parse(`import { compareProviders, parseDecimal, } from "@hobo/economics-calculator";
+let verified = false;
+export function verifyExpansion() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { compareProviders, parseDecimal, } from "@hobo/economics-calculator";
 import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 export function quoteNetwork(network, request) {
 const n=parseNetwork(network);const charges=new Map();
@@ -35,59 +38,67 @@ else pending.push({node:r.to,visited:new Set([...state.visited,r.to]),hops,});
 }
 return paths;
 }`),
-	parse(read("../dist/network.js")),
-	holes,
-);
-function expr(id: string) {
-	const n = holes.get(`$${id}`);
-	ok(n);
-	return n.getText();
-}
-const formulas = new Map([
-	[
-		"r.from !== state.node || state.visited.has(r.to)",
-		"(or (distinct from node) known)",
-	],
-	[
-		"r.from !== state.node && state.visited.has(r.to)",
-		"(and (distinct from node) known)",
-	],
-	["++work > limit", "(> (+ work 1) limit)"],
-	["++work >= limit", "(>= (+ work 1) limit)"],
-	["r.to === target", "(= dest target)"],
-	["r.to !== target", "(distinct dest target)"],
-]);
-const definitions = ["skip", "abort", "finish"].map((id) => {
-	const body = formulas.get(expr(id));
-	ok(body);
-	return `(define-fun ${id} () Bool ${body})`;
-});
-const radix = expr("radix"),
-	digits = expr("digits");
-ok(/^\d{1,2}n$/.test(radix) && /^\d$/.test(digits) && Number(digits) >= 6);
-const exact = Array.from({ length: 7 }, (_, scale) => {
-	const factor = BigInt(radix.slice(0, -1)) ** BigInt(Number(digits) - scale);
-	return `(= (* coefficient ${factor} ${10 ** scale}) (* coefficient 1000000))`;
-});
-definitions.push(`(define-fun exact () Bool (and ${exact.join(" ")}))`);
-const script = read("Expansion.smt2").replace(
-	"; executable",
-	definitions.join("\n"),
-);
-const check = (program: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
-		encoding: "utf8",
-		input: program,
-	}).trim();
-strictEqual(check(script), "sat\nunsat");
-for (const definition of definitions) {
+		parse(read("../dist/network.js")),
+		holes,
+	);
+	function expr(id: string) {
+		const n = holes.get(`$${id}`);
+		ok(n);
+		return n.getText();
+	}
+	const formulas = new Map([
+		[
+			"r.from !== state.node || state.visited.has(r.to)",
+			"(or (distinct from node) known)",
+		],
+		[
+			"r.from !== state.node && state.visited.has(r.to)",
+			"(and (distinct from node) known)",
+		],
+		["++work > limit", "(> (+ work 1) limit)"],
+		["++work >= limit", "(>= (+ work 1) limit)"],
+		["r.to === target", "(= dest target)"],
+		["r.to !== target", "(distinct dest target)"],
+	]);
+	const definitions = ["skip", "abort", "finish"].map((id) => {
+		const body = formulas.get(expr(id));
+		ok(body);
+		return `(define-fun ${id} () Bool ${body})`;
+	});
+	const radix = expr("radix"),
+		digits = expr("digits");
+	ok(/^\d{1,2}n$/.test(radix) && /^\d$/.test(digits) && Number(digits) >= 6);
+	const exact = Array.from({ length: 7 }, (_, scale) => {
+		const factor = BigInt(radix.slice(0, -1)) ** BigInt(Number(digits) - scale);
+		return `(= (* coefficient ${factor} ${10 ** scale}) (* coefficient 1000000))`;
+	});
+	definitions.push(`(define-fun exact () Bool (and ${exact.join(" ")}))`);
+	const script = read("Expansion.smt2").replace(
+		"; executable",
+		definitions.join("\n"),
+	);
+	const check = (program: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+			encoding: "utf8",
+			input: program,
+		}).trim();
+	strictEqual(check(script), "sat\nunsat\nsat\nsat\nsat");
+	for (const definition of definitions) {
+		strictEqual(
+			check(
+				script.replace(
+					definition,
+					definition.replace(/Bool .+$/, "Bool false)"),
+				),
+			).split("\n")[1],
+			"sat",
+		);
+	}
 	strictEqual(
 		check(
-			script.replace(definition, definition.replace(/Bool .+$/, "Bool false)")),
-		),
-		"sat\nsat",
+			script.replace("(> (+ work 1) limit)", "(>= (+ work 1) limit)"),
+		).split("\n")[1],
+		"sat",
 	);
+	verified = true;
 }
-console.log(
-	"Path extension, witness partition, strict work descent and exact price conversion proved",
-);
