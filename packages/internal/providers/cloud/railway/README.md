@@ -147,8 +147,8 @@ per question.
 5. `inventorySnapshotFromFold` produces `YardInventorySnapshot`, the
    **materialized view** the placement **projection** reads, and
    `YardPlacementDecisionRow` / `YardGenerationAttemptRow` are the **read store**
-   rows `hobo yard status` renders. Nothing this package emits reaches those rows
-   as anything but a port name, a resource class, a locator, or a refusal code.
+   rows for placements and generation attempts. This package contributes
+   only a port name, a resource class, a locator or a refusal code.
 
 Because the refusal is a fact rather than a silence, a projection cannot show a
 Railway yard as pending a temporary station that will never arrive.
