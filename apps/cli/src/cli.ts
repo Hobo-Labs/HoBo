@@ -446,6 +446,7 @@ export function createComposedHoboCli(
 										owner: {
 											credentials: (cwd: string) =>
 												ownerSession.credentials(cwd, "ci"),
+											channel: (cwd: string) => familyOwner("ci", cwd),
 											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
 										},
 									}
@@ -622,7 +623,16 @@ export function createComposedHoboCli(
 			),
 			messaging: createMessagingCommand(),
 			verify: createVerifyCommand(),
-			"can-deploy": createCanDeployCommand(),
+			"can-deploy": createCanDeployCommand({
+				async checkConfiguration(cwd) {
+					const { checkRelayDeployment } = await import(
+						"./ci-relay-preflight.js"
+					);
+					return checkRelayDeployment(cwd, () =>
+						ownerSession?.entries(cwd, "ci"),
+					);
+				},
+			}),
 			// The broker (the Conductor) resolves against the same live,
 			// approval-gated registry the Planner matches over.
 			broker: createBrokerCommand({ catalog: runtime.registry }),
