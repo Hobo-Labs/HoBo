@@ -3,6 +3,65 @@ import { preview } from "astro";
 import { chromium, type Page } from "playwright";
 import { verifyButtons } from "./buttons-verify-dist.mts";
 
+async function verifySelfHost(page: Page, directory: string) {
+	await page.getByRole("link", { name: "Explore Nod" }).press("Enter");
+	await page.waitForURL(`${directory}nod/`);
+	await page.getByRole("heading", { name: "Nod", exact: true }).waitFor();
+	assert(await page.getByText(/Managed hosting is unavailable/).isVisible());
+	assert(await page.getByText(/Reference only/).isVisible());
+	assert(await page.getByText(/Make that fifteen minutes/).isVisible());
+	assert.equal(await page.locator("form, input, select, iframe").count(), 0);
+	const source = page.getByRole("link", { name: "Review the Nod source" });
+	assert(await source.isVisible());
+	const sharing = page.getByText("Sharing and permissions");
+	await sharing.press("Enter");
+	assert(await page.getByText(/Privacy & data/).isVisible());
+	assert(await page.getByText(/n8n and Composio/).isVisible());
+	await sharing.press("Enter");
+	assert(await sharing.evaluate((node) => document.activeElement === node));
+	await page.getByText("Storage and access").press("Enter");
+	assert(
+		await page.getByText(/Closing the tab leaves the app running/).isVisible(),
+	);
+	await page.getByText("Model costs and privacy").press("Enter");
+	assert(
+		await page.getByText(/price, quota, region and data policy/).isVisible(),
+	);
+	await page.getByText("Version and technical details").press("Enter");
+	const entry = page.getByRole("link", { name: /n8n-io\/nod/ });
+	const pin = (await entry.getAttribute("href"))?.split("/").at(-1);
+	assert(pin && /^[a-f0-9]{40}$/.test(pin));
+	assert.equal(
+		await source.getAttribute("href"),
+		`https://github.com/n8n-io/nod/tree/${pin}`,
+	);
+	assert((await entry.textContent())?.endsWith(pin.slice(0, 9)));
+	assert(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	);
+	await page.goto(
+		`${directory}nod/?address=https://unverified.example&ready=true`,
+	);
+	assert.equal(
+		await page
+			.getByRole("link", { name: /Open my Nod|Review hosting/ })
+			.count(),
+		0,
+	);
+	assert.equal(await page.locator('a[href*="unverified.example"]').count(), 0);
+	await page
+		.getByRole("link", { name: /account-free browser example/ })
+		.press("Enter");
+	await page.waitForURL(`${directory}?trial=yes`);
+	await page.getByRole("form").waitFor();
+	assert.equal(
+		await page.getByRole("link", { name: "Nod", exact: true }).count(),
+		0,
+	);
+}
+
 async function verify(page: Page, origin: string) {
 	page.setDefaultTimeout(90000);
 	const unexpected: string[] = [];
@@ -25,7 +84,22 @@ async function verify(page: Page, origin: string) {
 	await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
 	for (const width of [390, 1440]) {
 		await page.setViewportSize({ width, height: 930 });
+		await page.goto(`${origin}/HoBo/examples/`);
+		const feature = page.getByRole("link", { name: "Explore Nod" });
+		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
+		assert(
+			await page.getByRole("button", { name: "Try the list" }).isVisible(),
+		);
+		assert(
+			await page.getByRole("button", { name: "Try Hello World" }).isVisible(),
+		);
+		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
+		await verifySelfHost(page, base);
 		await page.goto(base);
+		assert.equal(
+			await page.locator("article[data-app]").first().getAttribute("data-app"),
+			"nod",
+		);
 		const form = page.getByRole("form");
 		await form.waitFor();
 		const count = await page.evaluate(async () => {
@@ -76,7 +150,7 @@ async function verify(page: Page, origin: string) {
 		);
 		console.log(
 			width,
-			"px · directory, filtering, history, trial and reset passed",
+			"px · Self-hosting guide, privacy, version, directory, filters, trial and reset passed",
 		);
 	}
 	await verifyButtons(page, origin);
