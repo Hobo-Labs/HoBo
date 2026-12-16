@@ -3262,3 +3262,42 @@ for (const [from, to, slot] of [
 console.log(
 	"Normalized signed decimal admission agrees with the certificate across integer, fractional and overprecision values",
 );
+
+const verdictSource = parse(
+	[
+		'const p=problem();let result="0";',
+		'const expected=reason===undefined?"0":"1";',
+		'p.check("admission exists","true","sat");',
+		'p.check("first commercial rejection",`(distinct ${result} ${expected})`,"unsat",);',
+		"return p.prove();",
+	].join("\n"),
+);
+const admissionSteps = certify.body.statements;
+strictEqual(admissionSteps.length, 18);
+const endpoints = [...admissionSteps.slice(0, 2), ...admissionSteps.slice(-4)];
+for (const [index, pattern] of verdictSource.statements.entries()) {
+	const actual = endpoints[index];
+	ok(actual);
+	bind(pattern, actual, new Map());
+}
+const verdictProof = read("AdmissionVerdict.smt2").replace(
+	"@advance",
+	firstFailure("prior", "bad", "code"),
+);
+strictEqual(check(verdictProof), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite reported 1 0)", "(ite reported 0 1)"],
+	["(and reported message cause)", "(and reported message)"],
+	["(and reported message cause)", "(and reported cause)"],
+	["(distinct result expected)", "(distinct prior expected)"],
+	[firstFailure("prior", "bad", "code"), "(ite bad code prior)"],
+	["(ite same 1 2)", "1"],
+] as const)
+	strictEqual(
+		check(verdictProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Commercial admission verdict preserves first failure identity and cause at every prefix",
+);
