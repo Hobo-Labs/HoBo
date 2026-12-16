@@ -68,13 +68,16 @@ describe("continuityBudgetCheck", () => {
 });
 
 describe("continuityShortfalls", () => {
-	it("reports unverified failure domains even when multiple members are configured", () => {
+	it("reports unverified failure domains and backup placement", () => {
 		const plan = continuityFleetPlan(standard);
 		expect(
 			continuityShortfalls(plan, { standbys: 2, tickEveryMs: 60_000 }).map(
 				(shortfall) => shortfall.code,
 			),
-		).toEqual(["continuity-vendor-diversity-unknown"]);
+		).toEqual([
+			"continuity-vendor-diversity-unknown",
+			"continuity-backups-unplaced",
+		]);
 	});
 
 	it("reports a fleet that cannot keep the promise", () => {
@@ -84,6 +87,7 @@ describe("continuityShortfalls", () => {
 				standbys: 0,
 				tickEveryMs: 60_000,
 				vendors: 1,
+				backupsPlaced: true,
 			}).map((s) => s.code),
 		).toEqual(["continuity-standbys-short"]);
 		expect(
@@ -91,6 +95,7 @@ describe("continuityShortfalls", () => {
 				standbys: 1,
 				tickEveryMs: 900_000,
 				vendors: 1,
+				backupsPlaced: true,
 			}).map((s) => s.code),
 		).toEqual([
 			"continuity-copy-too-slow",
@@ -102,6 +107,7 @@ describe("continuityShortfalls", () => {
 				standbys: 1,
 				tickEveryMs: 60_000,
 				vendors: 2,
+				backupsPlaced: true,
 				witnesses: 1,
 			}),
 		).toEqual([]);

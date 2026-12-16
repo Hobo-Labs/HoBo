@@ -19,12 +19,13 @@
 (define-fun enough () Bool (or (< time 0) (>= time required)))
 (define-fun pressure () Bool @pressure)
 (define-fun signals () Int (+ (ite pressure 1 0) (ite ok 0 1)))
+(declare-const disabled Bool)
 (define-fun early () Bool @early)
 (define-fun action () Int
  (ite (not ready) 0
  (ite failing (ite (not mature) 0 (ite (not best) 0 3))
- (ite (= signals 0) 1 (ite early 1 (ite (not best) 1 2))))))
-(define-fun switch () Bool (and ready (not failing) best
+ (ite (= signals 0) 1 (ite (or @disabled early) 1 (ite (not best) 1 2))))))
+(define-fun switch () Bool (and ready (not failing) (not disabled) best
  (or (not ok) (<= 0 time horizon)) (>= now (+ previous dwell))))
 (define-fun failover () Bool (and ready failing mature best))
 (push)
@@ -45,3 +46,5 @@
 (push)(assert (and switch (not ok) (= time (- 1))))(check-sat)(pop)
 (push)(assert (and (= action 1) best early pressure))(check-sat)(pop)
 (push)(assert (and (= action 0) ready best))(check-sat)(pop)
+
+(push)(assert (and disabled best pressure ready (not failing) (= previous 0) (= now dwell 9007199254740991) (= action 1)))(check-sat)(pop)
