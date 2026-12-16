@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { isJsonObject } from "@hobo/core/json";
+import type { ApplicationStackHost } from "@hobo-labs/platform-sdk/operators";
 import { operationPage } from "./operations-page.js";
 import { html, type ProjectReader, projectOverview } from "./projects.js";
 
@@ -11,9 +12,11 @@ type Argument =
 	| null
 	| Argument[]
 	| { readonly [key: string]: Argument };
-type Handler = (
+type Handler = ((
 	input: Argument,
-) => Promise<{ readonly status: string; readonly reason?: string }>;
+) => Promise<{ readonly status: string; readonly reason?: string }>) & {
+	readonly stack?: ApplicationStackHost;
+};
 export interface OperationsMount {
 	readonly origin?: string;
 	resolve(req: IncomingMessage): Promise<Handler | undefined>;
@@ -44,7 +47,7 @@ async function parse(req: IncomingMessage) {
 	return { body };
 }
 
-function observation(result: Awaited<ReturnType<Handler>>) {
+export function observation(result: Awaited<ReturnType<Handler>>) {
 	if (
 		!("scope" in result) ||
 		!("fact" in result) ||
@@ -134,6 +137,11 @@ export async function operationRoute(
 			return json(res, 413, { status: "refused", reason: "size" });
 		const run = await mount.resolve(req);
 		if (!run) return json(res, 403, denied);
+		if (req.url === "/v1/operations/stack") {
+			const { stackOperation } = await import("./stack.js");
+			const response = await stackOperation(req, mount, run, parsed.body);
+			return json(res, response.code, response.body);
+		}
 		const result = await run(parsed.body);
 		const status =
 			result.status === "denied"
@@ -157,6 +165,7 @@ export async function operationRoute(
 			if (project === 403) return json(res, 403, denied);
 			if (project === 409)
 				return json(res, 409, { status: "refused", reason: "stale" });
+			if (run.stack) res.setHeader("x-hobo-application-stack", "available");
 			res.writeHead(200, {
 				"content-type": "text/html; charset=utf-8",
 				"content-security-policy":

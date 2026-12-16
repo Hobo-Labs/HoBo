@@ -197,7 +197,11 @@ export async function createControlApiServer(
 				});
 				return;
 			}
-			if (req.url === "/operations" || req.url === "/v1/operations") {
+			if (
+				req.url === "/operations" ||
+				req.url === "/v1/operations" ||
+				req.url === "/v1/operations/stack"
+			) {
 				const { operationRoute } = await import("./operations.js");
 				await operationRoute(req, res, options.operations, options.projects);
 				return;
@@ -697,6 +701,63 @@ function controlApiDocument(
 								summary:
 									"Review deployment actions in the authenticated console",
 								responses: { "200": { description: "Deployment console" } },
+							},
+						},
+						"/v1/operations/stack": {
+							post: {
+								summary:
+									"Inspect, publish or verify recovery for the authenticated application",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												oneOf: [
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent"],
+														properties: {
+															intent: { type: "string", enum: ["status"] },
+														},
+													},
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent", "digest", "confirm"],
+														properties: {
+															intent: {
+																type: "string",
+																enum: ["apply", "backup", "drill"],
+															},
+															digest: {
+																type: "string",
+																pattern: "^[0-9a-f]{64}$",
+															},
+															confirm: { type: "boolean", enum: [true] },
+														},
+													},
+												],
+											},
+										},
+									},
+								},
+								responses: {
+									"200": {
+										description:
+											"Reviewed stack, publication and recovery evidence",
+									},
+									"400": {
+										description: "Invalid command or missing confirmation",
+									},
+									"403": { description: "Resource access denied" },
+									"404": {
+										description:
+											"Application stack unavailable for this session",
+									},
+									"409": { description: "Stale review or observation" },
+									"503": { description: "Refresh before retrying" },
+								},
 							},
 						},
 						"/v1/operations": {

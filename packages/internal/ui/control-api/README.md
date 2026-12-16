@@ -182,3 +182,51 @@ the request. Status 409 covers stale approvals, budgets and unsupported
 actions. A completed request can still report a failed health check.
 Reconcile an uncertain outcome with `inspect` before creating another plan.
 See `contracts/pacts/control-operations.pact.json` for wire examples.
+
+### Bind the application stack
+
+Attach the Platform SDK host inside the authenticated operations resolver.
+Resolve the resource and stack for the same principal on every request.
+The SDK host must enforce action-specific grants and check approvals
+against the supplied digest. Keep DNS authority, owner key references,
+private session bindings and storage handles on the server.
+
+```ts
+import {
+  type ApplicationStackHost,
+  type ResourceCommandHost,
+  resourceCommands,
+} from "@hobo-labs/platform-sdk/operators";
+
+function forSession(resource: ResourceCommandHost, stack: ApplicationStackHost) {
+  return Object.assign(resourceCommands(resource), { stack });
+}
+```
+
+In the authenticated `/operations` page, refresh the resource and select
+**Review services** under **Data and domain**. Check the service revision,
+retained volumes, backup goals, DNS target and fallback. Expand **Deployment
+and plan identifiers** to compare the digest. **Set up services** asks for
+confirmation before applying that exact plan. Wait for **Verified HTTPS**
+and the recovery result before routing users to the app.
+
+Use **Check scheduled backup** to run a due backup or verify the latest
+snapshot. The owner must also schedule this operation on the host.
+**Test restore** checks a separate copy and leaves the active data intact.
+Refresh the resource after a change to discard earlier approvals.
+
+A successful HTML observation advertises an attached host through
+`x-hobo-application-stack: available`. Send `{"intent":"status"}` as JSON
+to `POST /v1/operations/stack`. The observed tenant, project, environment
+and public service must match the plan. The observed revision must match
+the generation and the observation must be less than five minutes old.
+The server rechecks access and evidence during the operation.
+
+Display the review and ask the operator to confirm each action. Send only
+`intent` (`apply`, `backup` or `drill`), the exact `digest` from the review
+and `confirm` set to `true`. Check the returned `active` state and
+`receipt` for verified DNS, certificate and publication details. The
+`recovery` field reports the measured restore time and backup age.
+The backup command runs the approved schedule when due. A drill validates
+the latest sealed point in isolation. A missing stack returns 404.
+Refresh the review after a 409 or an uncertain outcome before retrying.
