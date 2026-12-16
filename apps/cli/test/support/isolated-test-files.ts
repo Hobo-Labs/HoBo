@@ -4,6 +4,8 @@ export const ISOLATED_TEST_FILES = [
 	"test/bare-metal-yard.test.ts",
 	"test/broker-local-containers.test.ts",
 	"test/cd-listener.test.ts",
+	"test/cd-mcp-delegation.test.ts",
+	"test/cd-production-inputs.test.ts",
 	"test/cd-yard-alchemy.test.ts",
 	"test/cd-yard-migration.test.ts",
 	"test/cd-yard-runtime.test.ts",

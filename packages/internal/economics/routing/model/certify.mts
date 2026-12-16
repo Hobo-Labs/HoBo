@@ -10,6 +10,7 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { interpret } from "../dist/program.js";
+import { verifyNetworkParser } from "./check-parser.mts";
 import { verifySimulation } from "./check-simulation.mts";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyExpansion } from "./expansion.mts";
@@ -30,6 +31,7 @@ export function verify(input: Network, report = route(input)) {
 	verifyCompiler();
 	verifyExpansion();
 	verifySimulation();
+	verifyNetworkParser();
 	const n = parseNetwork(input);
 	const model = compile(n);
 	const stale = n.resources

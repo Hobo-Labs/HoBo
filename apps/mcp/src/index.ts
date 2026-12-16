@@ -1,3 +1,4 @@
+export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
 export {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -30,6 +31,7 @@ export {
 } from "./injection-corpus.js";
 export { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
 export type {
+	ObservationApproval,
 	ObservationProjection,
 	ObservationProjections,
 } from "./observations.js";

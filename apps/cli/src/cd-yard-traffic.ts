@@ -347,6 +347,7 @@ export function yardTrafficAdapter(
 	scope: RoutingScope,
 	routes: ReadonlyMap<string, YardRoute> | undefined,
 	fallback: TrafficShifter = unconfiguredTraffic(),
+	authorize?: (camp: string, freight: string, plan: string) => Promise<void>,
 ): TrafficShifter {
 	async function stage(
 		route: YardRoute,
@@ -357,6 +358,7 @@ export function yardTrafficAdapter(
 		const set = await scope.desired.current(campId);
 		if (!set || set.origin === SetOrigin.ROLLBACK)
 			throw new Error("Stale traffic request.");
+		if (!observe) await authorize?.(campId, set.freightId, set.planHash);
 		const stage = await requestedStage(scope, campId, planId, set, observe);
 		return {
 			...(await cutover(
