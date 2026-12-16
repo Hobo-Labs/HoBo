@@ -126,9 +126,13 @@ pricing fields. This manual audit requires a complete set of same-currency,
 same-instant offers, one per resource. It invokes the existing calculator
 proof, translates decimal costs to micros independently, compares every
 resource with the actual quote binding, and checks the resulting plan.
+The JSON output includes the decision and status alongside the obligation counts.
+An unknown decision with stale resources has zero routing obligations.
 A comparison budget, if supplied, must equal the network ceiling. The
 certificate API in model/certify.mts also accepts an external decision
 for independent auditing. None of these tools load in production.
+
+ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at every schema scale. The proof reads the conversion factor from the certificate, verifies the divisibility and quotient steps, and requires a counterexample when fractional micros are silently truncated.
 
 ### Register induction
 
@@ -335,7 +339,10 @@ increase the two counts by at most one in total unless it contributes
 to the intersection. Consequently two quorums of the same writer share
 at least twice the quorum threshold minus the membership size in voters.
 AdmissionSets.smt2 checks nested domain union and the voter intersection
-count. With unique voters, equal cardinality and no missing member imply
+count. A second induction scans the first voter list before and after
+adding one distinct voter to the other list. A new match increases the
+intersection by one and keeps it within the first list’s size.
+With unique voters, equal cardinality and no missing member imply
 equal sets. This avoids flattening the domain lists or serializing voter
 identifiers. The proof uses the membership equality and unique identifiers
 checked at compilation. Whether a voter actually enforces a fencing
@@ -344,6 +351,8 @@ token remains a property of the provider.
 DwellHistory.smt2 tracks the last stateless cutover time across ordered snapshots. A repeated assignment preserves the deadline. Writer and absent demands drop stored state. LatencyRank.smt2 checks the compiled outage comparator and proves that a percentile is at most a given threshold exactly when cumulative weight through that threshold reaches the rank. The proof includes ties and zero weights and assumes native sorting honors the comparator.
 
 The quote certificate uses integer divisibility with the compiled micro conversion factor. ExactMicros.smt2 compares it with decimal alignment and budget order for every scale in the pricing schema. A 300 micro budget padded to 36 places now verifies, while adding one unit in the last place fails the exactness check.
+
+For each admitted decimal scale, appending a zero preserves the whole micro value, exactness and budget decision while multiplying the remainder by ten. At six or more decimal places, adding a final one to the padded representation of any exact amount creates a fractional micro. The checker mutates the numerator, divisor and final digit at both precision boundaries.
 
 Rejection.smt2 checks first occurrence under the compiled failure guards. For a search with no plan the certificate replays visited ranks, proves a first failing position for each reported rule and excludes any occurrence of an omitted rule within the prefix. Removed and reordered diagnostics fail verification. Incomplete searches retain unknown status.
 
@@ -365,7 +374,11 @@ Pareto combines the compiled dominance and objective comparisons with the insert
 
 EventFold.smt2 checks the empty accumulator, arbitrary prefix extension and normalized result against emitted routing terms. It holds reservation prices fixed across events and tracks expected spend, worst delay, failed probability and constraint failures independently. Witnesses include a zero-weight event over budget and a one-point availability miss.
 
+Tape iteration preserves the prefix of every fixed sequence of defined register values. The proof checks the emitted append length, read bounds, iterator condition, position update and index, including positions above the safe integer limit.
+
 IndependentFolds.smt2 extends usage, movement, eligibility and recovery, shared rental or final latency one entry at a time. The empty relation and preservation proof cover unequal collection lengths and arbitrary interleavings of the summaries with final loads and reservations. Ten emitted term mutations must break agreement.
+
+The emitted selector extends a partial route list at the demand position. Each served demand contributes exactly its selected path in input order. Unserved scenarios emit no routes, even at the maximum demand count.
 
 Instructions and evaluated registers use matching bigint positions. Tape.smt2 proves termination, address uniqueness, and the read after append law by descent through base 256 digits. Separate child and value arrays permit a terminal slot and a longer path to share a digit. The verifier binds the emitted traversal, append and iteration to the register induction and checks mutations.
 
