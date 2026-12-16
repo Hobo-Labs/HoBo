@@ -145,6 +145,51 @@ the journal before authorizing another action. The audit sink receives
 correlated decisions. These tools never dispatch CLI arguments or grant
 the monitoring profiles write access.
 
+### Service monitoring sources
+
+Create a projection set per authorized service and investigation. Pass
+`createSignalProjections({tenant, subject, cwd, camp, grantVersion, now,
+fromMs, toMs, readers, investigation})` as the server's `projections`. Match
+`grantVersion` to the monitoring grant's explicit `version`. Pin each reader to
+the registered service, environment and Camp before opening the session.
+Use UTC milliseconds, a closed window of up to five minutes and a trusted
+clock. The window must end within the last minute, even on resume. Rotate
+the grant and projection set for a new target, window or detail trace.
+
+Grant only required `tool:monitoring-*` names individually. Delivery advisors
+can read `monitoring-health`, `monitoring-releases`, `monitoring-slo` and
+`monitoring-compare`. SRE can also read the following sources.
+
+- Use separate `monitoring-application` and `monitoring-provider` readers for
+  application errors and infrastructure pressure. Compare each with
+  `monitoring-metrics`, `monitoring-alerts` and `monitoring-incidents` over the
+  same window. Missing evidence leaves the cause unknown.
+- Pass the scoped HoBo CD investigation's `search` as `investigation.search`
+  for `monitoring-traces`, `monitoring-dependencies` and `monitoring-logs`.
+  Set `investigation.traceId` in the host for `monitoring-trace-detail`.
+  Join parent and span references within one trace. Log search returns
+  severity, timestamp and opaque references. Message text and attributes
+  never enter the response. The adapter scans up to 16 pages of 16 events
+  per request and rejects truncated evidence.
+
+Each summary reader receives the authorized window and normal projection
+request. Use paired `amount` and `unit`, including unit `1` for an SLO
+fraction. Use `releaseComparisonReader({project, service, environment,
+compare: monitor.compare})` for `monitoring-compare`. Pin the window to five
+complete UTC minutes. Each pair carries the baseline, candidate amount,
+revision references and an evidence digest. The adapter leaves policy
+interpretation to the caller. Only supply trusted, validated query ports.
+Reject unavailable sources. An empty page means no matching observations.
+Completeness only covers pagination. Check timestamps and sample coverage
+before drawing conclusions.
+
+A local in-memory HoBo CD run with 10 warmups and 100 measured reads yielded
+median/p95 projection latency of 0.43/0.91 ms for five comparison rows
+(2,147 JSON bytes) and 0.50/2.97 ms for 25 log rows (9,639 bytes). Both
+used zero network requests and zero model tokens. Measure transport and
+collector charges separately at onboarding. For rollback, revoke the grant,
+remove these projections and retain deterministic HoBo CD checks and alerts.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`
