@@ -17,7 +17,11 @@ export type InboxDrainResult = Readonly<{
 
 export type InboxDrainOptions = Readonly<{
 	store: HostedInboxStore;
-	processWebhook: (rawBody: Buffer, event: string) => Promise<string>;
+	processWebhook: (
+		rawBody: Buffer,
+		event: string,
+		deliveryId: string,
+	) => Promise<string>;
 	now: () => string;
 	deliveryTimeoutMs?: number;
 	budgetMs?: number;
@@ -112,7 +116,11 @@ export async function drainWebhookInbox(
 			Math.max(1, remainingBudget),
 		);
 		const result = await runWithTimeout(
-			options.processWebhook(Buffer.from(claim.rawBody), claim.event),
+			options.processWebhook(
+				Buffer.from(claim.rawBody),
+				claim.event,
+				claim.deliveryId,
+			),
 			attemptTimeout,
 		);
 		const durationMs = Date.now() - deliveryStartedAt;
