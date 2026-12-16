@@ -63,6 +63,12 @@ export {
 	registerInstallable,
 } from "./add-command.js";
 export {
+	agentAutonomy,
+	createAgentOperator,
+	type OperatorPorts,
+	operatorDigest,
+} from "./agent-operator.js";
+export {
 	buildAlchemyAuthDoctorSection,
 	DEFAULT_HOBO_AUTH_OWNER_CREDENTIAL_LOCATOR,
 	DEFAULT_HOBO_AUTH_SESSION_COOKIE_LOCATOR,
@@ -193,6 +199,13 @@ export {
 	cdDeployUsage,
 	runCdDeploySubcommand,
 } from "./cd-deploy.js";
+export { runCdReleaseCommand } from "./cd-release-cli.js";
+export {
+	CD_RELEASE_HELP,
+	type CdReleaseCommand,
+	parseCdReleaseArguments,
+} from "./cd-release-command.js";
+export type { CdReleaseClient } from "./cd-release-session.js";
 export { type CdFormat, cdWire, parseCdFormat } from "./cd-render.js";
 // The CD runtime loads @hobo/cd/compose lazily (deploy-command.openDefaultCdHost).
 export type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
@@ -419,6 +432,7 @@ export {
 	createLogsCommand,
 	type LogsCommandDeps,
 } from "./logs-command.js";
+export { handleMonitoringPost, serveMcpStdio } from "./mcp-stdio.js";
 export {
 	evaluateMessagingCanDeploy,
 	type MessagingCanDeployReason,
@@ -473,6 +487,12 @@ export {
 	createFileOneTimeActionStore,
 	type FileOneTimeActionStoreOptions,
 } from "./one-time-action-store-file.js";
+export {
+	createAgentOperationSession,
+	type OperationResolver,
+	operationBinding,
+} from "./operation-binding.js";
+export type { OperationsSession } from "./operations.js";
 export {
 	type LoadedPluginExtension,
 	type LoadedPluginReport,
@@ -562,6 +582,7 @@ export {
 	createSandboxCommand,
 	type SandboxCommandDeps,
 } from "./sandbox-command.js";
+export type { ControlMounts } from "./serve-control-command.js";
 export { createStationCommand } from "./station-command.js";
 export {
 	createTrailsCommand,
@@ -583,4 +604,3 @@ export {
 	serveProjectOnLocalYard,
 	type WasmHostProbe,
 } from "./wasm-host.js";
-export { createYardCommand } from "./yard-command.js";

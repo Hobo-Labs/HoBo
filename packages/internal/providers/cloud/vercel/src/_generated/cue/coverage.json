@@ -1,6 +1,6 @@
 {
-  "supported": 21,
-  "total": 27,
+  "supported": 23,
+  "total": 29,
   "definitions": [
     {
       "name": "VercelAnonymousDeploymentEvidenceRecord",
@@ -208,6 +208,18 @@
       "name": "VercelDropClassificationRecord",
       "file": "provider_vercel.cue",
       "line": 158,
+      "supported": true
+    },
+    {
+      "name": "VercelProductionSelection",
+      "file": "vercel_production_selection.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "VercelProductionObservation",
+      "file": "vercel_production_selection.cue",
+      "line": 11,
       "supported": true
     }
   ]

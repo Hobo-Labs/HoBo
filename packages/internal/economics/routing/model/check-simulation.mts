@@ -2,14 +2,17 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type ts from "typescript";
-import { pricingTerms } from "./compiler.mts";
+import { verifyCompiler } from "./compiler.mts";
 import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
-const holes = new Map<string, ts.Node>();
-bind(
-	parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
+let verified = false;
+export function verifySimulation() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
 import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { route } from "./solver.js";
 export function summarize(input, plan) {
@@ -104,11 +107,11 @@ export function simulate(snapshots, dwellSeconds) {
     });
 }
 `),
-	parse(read("../dist/simulation.js")),
-	holes,
-);
-const projection =
-	parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
+		parse(read("../dist/simulation.js")),
+		holes,
+	);
+	const projection =
+		parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
 import { compile } from "./compile.js";
 import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
@@ -141,79 +144,80 @@ export function project(model, choices) {
     };
 }
 `);
-const implementation = parse(read("../dist/solver.js"));
-for (const [index, part] of projection.statements.entries()) {
-	const statement = implementation.statements[index];
-	ok(statement);
-	bind(part, statement, holes);
-}
-const exponent = holes.get("$scale")?.getText();
-ok(exponent && /^[0-9]$/.test(exponent));
-holes.delete("$scale");
-const values = new Map(
-	Object.entries({
-		"mass >= rank": "(>= mass rank)",
-		"10000 - plan.unavailableBps": "(- 10000 risk)",
-		"n.now <= last": "(<= now last)",
-		"Math.max(prior.until, d.lockedUntil ?? 0)":
-			"(ite (> prior requested) prior requested)",
-		'decision.status === "optimal"': "optimal",
-		"prior?.id !== assignment.path": "(distinct previous target)",
-		"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
-		"n.now + dwellSeconds": "(+ now dwell)",
-		"Number(read(model.scores.risk))": "risk",
-		"read(key) > 0n": "(> reserved 0)",
-		"read(s.served) === 1n": "(= served 1)",
-		"read(a.selected) === 1n": "(= selected 1)",
-		"Number(read(a.recovery))": "recovery",
-	}),
-);
-const definitions = [...holes].map(([id, n]) => {
-	const expr = values.get(n.getText());
-	ok(expr, n.getText());
-	const numeric = [
-		"$risk",
-		"$recovery",
-		"$uptime",
-		"$lock",
-		"$expiry",
-	].includes(id);
-	const define = (value: string) =>
-		`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
-	return {
-		actual: define(expr),
-		mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
-	};
-});
-const proof = read("Simulation.smt2").replace(
-	"; compiled",
-	definitions.map((x) => x.actual).join("\n"),
-);
-const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input,
-		encoding: "utf8",
-	}).trim();
-strictEqual(run(proof), "sat\nunsat");
-for (const { actual, mutant } of definitions)
-	strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
-console.log(
-	"Simulation dwell, percentile crossing and plan projection obligations passed",
-);
-const { terms } = pricingTerms();
-function compile(key: string) {
-	const expression = terms.get(key);
-	ok(expression);
-	return expression;
-}
-function project(key: string) {
-	const expression = holes.get(`$${key}`);
-	ok(expression);
-	const term = values.get(expression.getText());
-	ok(term);
-	return term;
-}
-const outputs = `
+	const implementation = parse(read("../dist/solver.js"));
+	for (const [index, part] of projection.statements.entries()) {
+		const statement = implementation.statements[index];
+		ok(statement);
+		bind(part, statement, holes);
+	}
+	const exponent = holes.get("$scale")?.getText();
+	ok(exponent && /^[0-9]$/.test(exponent));
+	holes.delete("$scale");
+	const values = new Map(
+		Object.entries({
+			"mass >= rank": "(>= mass rank)",
+			"10000 - plan.unavailableBps": "(- 10000 risk)",
+			"n.now <= last": "(<= now last)",
+			"Math.max(prior.until, d.lockedUntil ?? 0)":
+				"(ite (> prior requested) prior requested)",
+			'decision.status === "optimal"': "optimal",
+			"prior?.id !== assignment.path": "(distinct previous target)",
+			"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
+			"n.now + dwellSeconds": "(+ now dwell)",
+			"Number(read(model.scores.risk))": "risk",
+			"read(key) > 0n": "(> reserved 0)",
+			"read(s.served) === 1n": "(= served 1)",
+			"read(a.selected) === 1n": "(= selected 1)",
+			"Number(read(a.recovery))": "recovery",
+		}),
+	);
+	const definitions = [...holes].map(([id, n]) => {
+		const expr = values.get(n.getText());
+		ok(expr, n.getText());
+		const numeric = [
+			"$risk",
+			"$recovery",
+			"$uptime",
+			"$lock",
+			"$expiry",
+		].includes(id);
+		const define = (value: string) =>
+			`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
+		return {
+			actual: define(expr),
+			mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
+		};
+	});
+	const proof = read("Simulation.smt2").replace(
+		"; compiled",
+		definitions.map((x) => x.actual).join("\n"),
+	);
+	const run = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	strictEqual(run(proof), "sat\nunsat");
+	for (const { actual, mutant } of definitions)
+		strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
+	console.log(
+		"Simulation dwell, percentile crossing and plan projection obligations passed",
+	);
+
+	const { terms } = verifyCompiler();
+	function compile(key: string) {
+		const expression = terms.get(key);
+		ok(expression);
+		return expression;
+	}
+	function project(key: string) {
+		const expression = holes.get(`$${key}`);
+		ok(expression);
+		const term = values.get(expression.getText());
+		ok(term);
+		return term;
+	}
+	const outputs = `
 (define-fun chosen () Int ${compile("select")})
 (define-fun recoveryOk () Int ${compile("recover")})
 (define-fun outage () Int ${compile("risk")})
@@ -222,18 +226,21 @@ const outputs = `
 (define-fun displayedRecovery () Int ${project("recovery")})
 (define-fun includeRoute () Bool ${project("selected")})
 (define-fun includeEvent () Bool ${project("served")})`;
-const plan = read("PlanProjection.smt2")
-	.replace("@scale", String(10 ** Number(exponent)))
-	.replace("; projection", outputs);
-strictEqual(run(plan), "sat\nunsat\nsat\nsat");
-for (const [term, mutation] of [
-	["scale () Int 10000", "scale () Int 1000"],
-	["(= recoveryOk 1)", "true"],
-	["(= selected chosen)", "true"],
-	["(div amount factor)", "amount"],
-	["(<= priorRisk priorMass)", "true"],
-] as const)
-	strictEqual(run(plan.replace(term, mutation)).split("\n")[1], "sat", term);
-console.log(
-	"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
-);
+	const plan = read("PlanProjection.smt2")
+		.replace("@scale", String(10 ** Number(exponent)))
+		.replace("; projection", outputs);
+	strictEqual(run(plan), "sat\nunsat\nsat\nsat");
+	for (const [term, mutation] of [
+		["scale () Int 10000", "scale () Int 1000"],
+		["(= recoveryOk 1)", "true"],
+		["(= selected chosen)", "true"],
+		["(div amount factor)", "amount"],
+		["(<= priorRisk priorMass)", "true"],
+	] as const)
+		strictEqual(run(plan.replace(term, mutation)).split("\n")[1], "sat", term);
+	console.log(
+		"Plan projection recovers exact amounts, safe recovery times and one route per served demand",
+	);
+
+	verified = true;
+}
