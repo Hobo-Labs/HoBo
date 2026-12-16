@@ -110,7 +110,12 @@ function effects(text: string) {
 	return names;
 }
 export function verifyParser(root: URL, required: string[]) {
-	const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+	const inputs = new Set<string>();
+	const read = (path: string) => {
+		const url = new URL(path, root);
+		if (path.endsWith(".js")) inputs.add(url.href);
+		return readFileSync(url, "utf8");
+	};
 	const validators = read("data_models/validate.js");
 	const names = effects(validators);
 	const coverage: {
@@ -150,7 +155,9 @@ export function verifyParser(root: URL, required: string[]) {
 		names.length,
 		"generated parser bindings and validator write sets checked",
 	);
+	return inputs;
 }
+
 function verifyRuntime(code: string) {
 	const holes = new Map<string, ts.Node>();
 	bind(
