@@ -11,6 +11,7 @@ import {
 	type TransportResponse,
 } from "@hobo/core";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
+import { SECRET_STORE_BINDING_ENTRY } from "@hobo/secrets-claim-adapters";
 import { describe, expect, it } from "vitest";
 
 import { createDeployCommand } from "../src/deploy-command.js";
@@ -71,6 +72,56 @@ function signedIn(owner: OwnerStore): OwnerSignIn {
 }
 
 describe("owner store session", () => {
+	it("restricts projection reads to the original CI session, binding and runtime keys", async () => {
+		const bitwarden = {
+			kind: "bitwarden-oidc",
+			endpoint: "https://projection.example.test",
+			vercelTeamId: "team_hobo",
+			vercelTeamSlug: "hobo-labs",
+			vercelProjectId: "prj_relay",
+			vercelProjectName: "hobo-ci",
+			environment: "production",
+		} as const;
+
+		const config = { HOBO_CI_PUBLIC_URL: "https://hobo-ci.vercel.app" };
+		const text = JSON.stringify(bitwarden);
+		const port = await storeHolding({
+			...config,
+			VERCEL_TOKEN: STORE_SIGN_IN,
+		});
+		let getConfig: () => Promise<Readonly<Record<string, string>>> =
+			async () => ({});
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn(ownerStoreFor({ chosen: true, id: "bitwarden", port })),
+			bitwardenBinding: { cwd: CWD, binding: bitwarden },
+			async pinBitwardenDeployment(_binding, _id, _phase, read) {
+				getConfig = read;
+			},
+		});
+		await sessions.establish(CWD, "ci");
+		const entries = sessions.entries(CWD, "ci");
+		expect(sessions.entries(CWD, "cd").pinBitwardenDeployment).toBeUndefined();
+		expect(
+			sessions.entries("/other", "ci").pinBitwardenDeployment,
+		).toBeUndefined();
+		expect(await entries.read(SECRET_STORE_BINDING_ENTRY)).toBe(text);
+		expect((await port.access(SECRET_STORE_BINDING_ENTRY)).status).toBe(
+			"denied",
+		);
+		await entries.pinBitwardenDeployment?.(bitwarden, "dpl_staged", "stage");
+		expect(await getConfig()).toEqual(config);
+		await port.put(
+			SECRET_STORE_BINDING_ENTRY,
+			JSON.stringify({ ...bitwarden, vercelProjectId: "prj_other" }),
+		);
+		await expect(getConfig()).rejects.toThrow(OwnerCredentialUnavailable);
+		await port.put(SECRET_STORE_BINDING_ENTRY, text);
+		sessions.invalidate?.(CWD, "ci");
+		await sessions.establish(CWD, "ci");
+		await expect(getConfig()).rejects.toThrow(OwnerCredentialUnavailable);
+		await sessions.close();
+	});
+
 	it("opens the requested CI or CD family folder during owner sign-in", async () => {
 		const folders: string[] = [];
 		const port = await storeHolding({});
