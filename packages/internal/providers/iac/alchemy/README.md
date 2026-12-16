@@ -1012,6 +1012,8 @@ StationEndpoints.smt2 proves that the first matching path supplies the last hop 
 
 JournalReplay.smt2 compares each emitted event with its expected journal entry across arbitrary histories. Refusals preserve state. After acceptance, a repeat observation or repeat settlement for the same revision stays inadmissible. Independent fleet writes commute. These guarantees assume ordered atomic delivery within a fleet and preservation of event data by storage.
 
+StationWindow.smt2 compares the emitted proposal and completion counters against independent replay from the stored timestamp and prior window. The view agrees for command-generated events, including the exact window boundary. An altered event count can corrupt the view while the aggregate still recomputes its own count. Replay assumes the event store preserves committed fields.
+
 BudgetMigrationProposed now carries the admitted swapsInWindow value. The view exposes that current window count as swapsCompleted, including when the proposal resets it to zero. The station proof checks both initial states and compares guards and projected fields for all eight compiled reducers. Replay assumes the same ordered command events reach both reducers. Earlier proposal records lacking the new field need regeneration.
 
 The cutover workflow requires a strict TTL reduction, the full prior TTL wait and the exact requested weight before advancing. Rollback requires confirmation of the incumbent and the original TTL. Contradictory receipts trigger reconciliation. StationReceipts.smt2 checks the emitted guards for each provider response. The proof assumes schema-valid responses and truthful observations of external state.

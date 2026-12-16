@@ -160,7 +160,7 @@ ProposeBudgetMigration: (state, cmd, ctx) => {
 							to: cmd.to,
 							reason: cmd.reason,
 							proposedAtMs: cmd.nowMs,
-							swapsInWindow: windowed.swapsInWindow,
+							swapsInWindow: $proposalRecord,
 							previousTtlSeconds: state.ttlSeconds,
 						}),
 					];
@@ -181,7 +181,7 @@ BudgetMigrationProposed: (state, event) => {
 				ttlSeconds: state.ttlSeconds,
 				registeredTtlSeconds: event.previousTtlSeconds,
                 proposedAtMs: event.proposedAtMs,
-				swapsInWindow: windowed.swapsInWindow,
+				swapsInWindow: $proposalReplay,
 				flipWindowStartMs: windowed.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
 			};
@@ -214,7 +214,7 @@ CompleteTrafficCutover: (state, cmd, ctx) => {
 				new CutoverCompleted({
 					incumbent: state.challenger,
 					completedAtMs: cmd.completedAtMs,
-					swapsInWindow: nextWindow.swapsInWindow,
+					swapsInWindow: $completionRecord,
 				}),
 			];
 		},
@@ -235,7 +235,7 @@ CutoverCompleted: (state, event) => {
 				incumbent: event.incumbent,
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
-				swapsInWindow: nextWindow.swapsInWindow,
+				swapsInWindow: $completionReplay,
 				flipWindowStartMs: nextWindow.flipWindowStartMs,
 				lastCompletedAtMs: event.completedAtMs,
 			};
@@ -404,4 +404,33 @@ for (const [a, b] of [
 	strictEqual(check(reconciliation.replace(a, b)).split("\n")[1], "sat", a);
 console.log(
 	"Reconciliation clock and rollback cooldown preservation proved with five mutations",
+);
+
+export const stationWindow = read("StationWindow.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const node = capture.get(`$${key}`);
+		ok(node, key);
+		const clock =
+			key === "proposalReplay"
+				? "incomingProposal"
+				: key === "completionReplay"
+					? "completed"
+					: "commandTime";
+		return translator(
+			new Map(
+				Object.entries({
+					nowMs: "t",
+					"state.flipWindowStartMs": "start",
+					"state.policy.flipWindowMs": "span",
+					"decayed.swapsInWindow": "effective",
+					"state.swapsInWindow": "swapsInWindow",
+					"windowed.swapsInWindow": `(decayed ${clock})`,
+					"nextWindow.swapsInWindow": `(completedCount ${clock})`,
+					"event.swapsInWindow": "count",
+					"1": "1",
+				}),
+			),
+		)(node);
+	},
 );
