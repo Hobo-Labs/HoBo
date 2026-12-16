@@ -284,3 +284,10 @@ rank, comparison, outcome and frontier definitions and their prefix
 hypotheses to downstream proofs. It stops before the optimality
 postcondition. All four solver outcomes must remain reachable so that
 consumers cannot prove dispatch safety by excluding partial searches.
+
+Witness.smt2 labels each frontier entry with its visit rank. The forward
+scan records the first blocking member. Reverse deletion filters a suffix,
+preserving the relative order of survivors by the splice index lemma.
+Absent ranks leave both scans unchanged. The insertion step transfers
+each removed witness to its dominator, keeping a feasible representative
+for every feasible rank and preserving pairwise incomparability.
