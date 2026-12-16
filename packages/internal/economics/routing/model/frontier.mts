@@ -1,13 +1,16 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import type ts from "typescript";
-import { defs } from "./instructions.mts";
+import { verifyInstructions } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-const file = parse(read("../dist/solver.js"));
-const holes = new Map<string, ts.Node>();
-const grammar =
-	parse(`function covers(x,y){return dominates(...x.values,...y.values);}
+let verified: string | undefined;
+export function verifyFrontier() {
+	if (verified) return verified;
+	const file = parse(read("../dist/solver.js"));
+	const holes = new Map<string, ts.Node>();
+	const grammar =
+		parse(`function covers(x,y){return dominates(...x.values,...y.values);}
 export function route(network){
 const m=compile(network);
 if(m.stale.length)return {status:"unknown",stale:m.stale};
@@ -35,227 +38,242 @@ frontier.push(candidate);
 }
 return {cost:candidate.score,value:candidate};
 });
-const best=frontier.reduce((prior,v)=>(!prior||$better?$take:$keep),undefined);
+const best=frontier.reduce((prior,v)=>($seed||$better?$take:$keep),undefined);
 const verdict=outcome(visits,size,!!best);
 if(visits!==(size<BigInt(m.limit)?size:BigInt(m.limit))||
 (result.status==="incomplete")!==verdict<2n)throw new Error("inconsistent solver coverage");
 if(!best)return {status:verdict===$empty?"infeasible":"unknown",rejected:[...rejected],};
 return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choices),frontier:frontier.map((c)=>project(m,c.choices)),};
 }`);
-const imports = parse(
-	`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";`,
-);
-for (const [i, s] of imports.statements.entries()) {
-	const node = file.statements[i];
-	ok(node);
-	bind(s, node, holes);
-}
-const routeStatements = file.statements.slice(5);
-deepStrictEqual(routeStatements.length, grammar.statements.length);
-for (const [i, s] of grammar.statements.entries()) {
-	const node = routeStatements[i];
-	ok(node);
-	bind(s, node, holes);
-}
-function lookup(name: string, table: Record<string, string>) {
-	const expr = holes.get(`$${name}`);
-	ok(expr);
-	const key = expr.getText().replaceAll(/\s+/g, "");
-	ok(Object.hasOwn(table, key), key);
-	return table[key];
-}
-const skip = lookup("skip", {
-	"covers(f,candidate)": "(le f y)",
-	"covers(candidate,f)": "(le y f)",
-});
-const remove = lookup("remove", {
-	"covers(candidate,other)": "(le y f)",
-	"covers(other,candidate)": "(le f y)",
-});
-const better = lookup("better", {
-	"v.score<prior.score": "(< next prior)",
-	"v.score>prior.score": "(> next prior)",
-	"v.score<=prior.score": "(<= next prior)",
-});
-const score = { v: "next", prior: "prior" };
-const identity = { v: "true", prior: "false" };
-const verdict = { "0n": "0", "1n": "1", "2n": "2", "3n": "3" };
-const lines = [
-	defs.join("\n"),
-	`
+	const imports = parse(
+		`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";`,
+	);
+	for (const [i, s] of imports.statements.entries()) {
+		const node = file.statements[i];
+		ok(node);
+		bind(s, node, holes);
+	}
+	const routeStatements = file.statements.slice(5);
+	deepStrictEqual(routeStatements.length, grammar.statements.length);
+	for (const [i, s] of grammar.statements.entries()) {
+		const node = routeStatements[i];
+		ok(node);
+		bind(s, node, holes);
+	}
+	function lookup(name: string, table: Record<string, string>) {
+		const expr = holes.get(`$${name}`);
+		ok(expr);
+		const key = expr.getText().replaceAll(/\s+/g, "");
+		ok(Object.hasOwn(table, key), key);
+		return table[key];
+	}
+	const skip = lookup("skip", {
+		"covers(f,candidate)": "(le f y)",
+		"covers(candidate,f)": "(le y f)",
+	});
+	const remove = lookup("remove", {
+		"covers(candidate,other)": "(le y f)",
+		"covers(other,candidate)": "(le f y)",
+	});
+	const better = lookup("better", {
+		"v.score<prior.score": "(< next prior)",
+		"v.score>prior.score": "(> next prior)",
+		"v.score<=prior.score": "(<= next prior)",
+	});
+	const seed = lookup("seed", {
+		"!prior": "(not hasPrior)",
+		prior: "hasPrior",
+	});
+	const score = { v: "next", prior: "prior" };
+	const identity = { v: "true", prior: "false" };
+	const verdict = { "0n": "0", "1n": "1", "2n": "2", "3n": "3" };
+	const lines = [
+		verifyInstructions().join("\n"),
+		`
 (define-fun skip ((f Point)(y Point)) Bool ${skip})
 (define-fun removePoint ((y Point)(f Point)) Bool ${remove})
 (define-fun replaceBest ((next Int)(prior Int)) Bool (ite ${better} ${lookup("take", identity)} ${lookup("keep", identity)}))
+(define-fun chooseNext ((hasPrior Bool)(next Int)(prior Int)) Bool (ite (or ${seed} ${better}) ${lookup("take", identity)} ${lookup("keep", identity)}))
 (define-fun pick ((next Int)(prior Int)) Int (ite ${better} ${lookup("take", score)} ${lookup("keep", score)}))
 (define-fun emptyCode () Int ${lookup("empty", verdict)})
 (define-fun successCode () Int ${lookup("success", verdict)})`,
-];
-const script = read("Frontier.smt2")
-	.replace("; operations", lines[0] ?? "")
-	.replace("; selection", lines[1] ?? "");
-const run = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
-		input: body,
-		encoding: "utf8",
-	}).trim();
-deepStrictEqual(run(script), "sat\nunsat");
-for (const [from, to] of [
-	[skip, "false"],
-	[remove, "true"],
-	[better, "false"],
-	["(= emptyCode 2)", "false"],
-	["(= successCode 3)", "false"],
-] as const) {
-	ok(from);
-	deepStrictEqual(run(script.replace(from, to)), "sat\nsat");
-}
-console.log(
-	"Frontier insertion, reverse removal, earliest minimum and completeness proved with mutation controls",
-);
-
-const globalProof =
-	script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
-deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
-for (const condition of [
-	"(le f rival) (<= (value chosen) (value f))",
-	"(feasible bestRank visits)))",
-]) {
-	const weakened = globalProof.replace(
-		condition,
-		condition.endsWith(")))") ? "true))" : "true",
+	];
+	const script = read("Frontier.smt2")
+		.replace("; operations", lines[0] ?? "")
+		.replace("; selection", lines[1] ?? "");
+	const run = (body: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+			input: body,
+			encoding: "utf8",
+		}).trim();
+	deepStrictEqual(run(script), "sat\nunsat");
+	for (const [from, to] of [
+		[seed, "false"],
+		[
+			"(or (not hasPrior) (< next prior))",
+			"(or (not hasPrior) (<= next prior))",
+		],
+		[skip, "false"],
+		[remove, "true"],
+		[better, "false"],
+		["(define-fun emptyCode () Int 2)", "(define-fun emptyCode () Int 3)"],
+		["(define-fun successCode () Int 3)", "(define-fun successCode () Int 2)"],
+	] as const) {
+		ok(from);
+		deepStrictEqual(run(script.replace(from, to)), "sat\nsat");
+	}
+	const globalProof =
+		script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
+	deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const condition of [
+		"(le f rival) (<= (value chosen) (value f))",
+		"(feasible bestRank visits)))",
+	]) {
+		const weakened = globalProof.replace(
+			condition,
+			condition.endsWith(")))") ? "true))" : "true",
+		);
+		deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	}
+	console.log(
+		"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
 	);
-	deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
-}
-console.log(
-	"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
-);
-const rankProof = read("Rank.smt2").replace("; operations", defs.join("\n"));
-deepStrictEqual(run(rankProof), "sat\nunsat\nunsat");
-deepStrictEqual(
-	run(
-		rankProof.replace("(appendDigit prefix width digit)", "(* prefix width)"),
-	),
-	"sat\nsat\nunsat",
-);
-deepStrictEqual(
-	run(rankProof.replace("(mod rank width)", "0")),
-	"sat\nunsat\nsat",
-);
-console.log("Mixed radix bijection and lexicographic order proved");
-const sections = globalProof.split("; postcondition");
-deepStrictEqual(sections.length, 2);
-const assumptions = sections[0];
-ok(assumptions);
-export const solverContext = assumptions.replaceAll("(check-sat)", "");
-deepStrictEqual(
-	run(
-		solverContext +
-			`
+
+	const rankProof = read("Rank.smt2").replace(
+		"; operations",
+		verifyInstructions().join("\n"),
+	);
+	deepStrictEqual(run(rankProof), "sat\nunsat\nunsat");
+	deepStrictEqual(
+		run(
+			rankProof.replace("(appendDigit prefix width digit)", "(* prefix width)"),
+		),
+		"sat\nsat\nunsat",
+	);
+	deepStrictEqual(
+		run(rankProof.replace("(mod rank width)", "0")),
+		"sat\nunsat\nsat",
+	);
+	console.log("Mixed radix bijection and lexicographic order proved");
+
+	const sections = globalProof.split("; postcondition");
+	deepStrictEqual(sections.length, 2);
+	const assumptions = sections[0];
+	ok(assumptions);
+	const solverContext = assumptions.replaceAll("(check-sat)", "");
+	deepStrictEqual(
+		run(
+			solverContext +
+				`
 (push)(assert (= answer successCode))(check-sat)(pop)
 (push)(assert (= answer emptyCode))(check-sat)(pop)
 (push)(assert (and found (< visits exact)))(check-sat)(pop)
 (push)(assert (and (not found) (< visits exact)))(check-sat)(pop)`,
-	),
-	"sat\nsat\nsat\nsat",
-);
-const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
-const insertion = prefix + read("Witness.smt2");
-deepStrictEqual(
-	run(insertion),
-	"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
-);
-for (const [original, faulty] of [
-	["(ite (removed witness) k witness)", "witness"],
-	["(ite blocked blocker k)", "k"],
-	["(and (select valid k) (not blocked))", "(not blocked)"],
-	["(not (removed r))", "true"],
-	["(not (skip (pointAt r) candidate))", "true"],
-] as const)
-	deepStrictEqual(
-		run(insertion.replace(original, faulty)).split("\n")[2],
-		"sat",
-		original,
-	);
-console.log(
-	"Arbitrary-prefix frontier soundness, witness preservation and incomparability proved",
-);
-for (const [original, faulty] of [
-	["(or seen (matchAt pos))", "seen"],
-	["(ite seen hit pos)", "pos"],
-	["(removed pos)", "(removed (+ pos 1))"],
-] as const)
-	deepStrictEqual(
-		run(insertion.replace(original, faulty)).split("\n")[6],
-		"sat",
-		original,
-	);
-const requirements = assumptions.split("; invariant");
-deepStrictEqual(requirements.length, 2);
-const block = requirements[1]?.trim();
-ok(block);
-const clauses = block.split(/\n(?=\(assert )/).map((line) => {
-	ok(line.startsWith("(assert ") && line.endsWith(")"));
-	return line.slice(8, -1);
-});
-deepStrictEqual(clauses.length, 2);
-const reduction =
-	insertion +
-	read("Reduction.smt2").replace("; obligations", clauses.join("\n"));
-deepStrictEqual(run(reduction).split("\n").slice(8), [
-	"unsat",
-	"sat",
-	"unsat",
-	"sat",
-	"unsat",
-	"sat",
-	"sat",
-]);
-for (const [original, faulty, index] of [
-	["(ite win k bestRank)", "bestRank", 2],
-	[
-		"(replaceBest (value candidate) (value chosen))",
-		"(<= (value candidate) (value chosen))",
-		2,
-	],
-	["(represented rank visits witness)", "true", 4],
-	["(soundAt bestRank visits)", "true", 4],
-	["(minimumAt visits found bestRank witness)", "true", 4],
-	["(= f (pointAt witness))", "true", 4],
-] as const)
-	deepStrictEqual(
-		run(reduction.replace(original, faulty)).split("\n")[8 + index],
-		"sat",
-		original,
-	);
-console.log(
-	"Earliest frontier minimum entails both exported optimality premises",
-);
-const rejection = read("Rejection.smt2")
-	.replace(
-		"@invalid",
-		String(
-			lookup("invalid", {
-				"!read(m.valid)": "(not valid)",
-				"read(m.valid)": "valid",
-			}),
 		),
-	)
-	.replace(
-		"@failed",
-		String(
-			lookup("failed", {
-				"!read(check.term)": "(not passed)",
-				"read(check.term)": "passed",
-			}),
-		),
+		"sat\nsat\nsat\nsat",
 	);
-deepStrictEqual(run(rejection), "unsat\nsat\nunsat\nsat\nsat");
-for (const [from, to] of [
-	["(and (not valid) (not passed))", "(not passed)"],
-	["(and failed (not (reported label)))", "failed"],
-	["(store first label cursor)", "(store first probe cursor)"],
-] as const)
-	deepStrictEqual(run(rejection.replace(from, to)).split("\n")[2], "sat");
-console.log(
-	"Emitted rejection guards preserve first occurrence and ordered diagnostics",
-);
+	const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
+	const insertion = prefix + read("Witness.smt2");
+	deepStrictEqual(
+		run(insertion),
+		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
+	);
+	for (const [original, faulty] of [
+		["(ite (removed witness) k witness)", "witness"],
+		["(ite blocked blocker k)", "k"],
+		["(and (select valid k) (not blocked))", "(not blocked)"],
+		["(not (removed r))", "true"],
+		["(not (skip (pointAt r) candidate))", "true"],
+	] as const)
+		deepStrictEqual(
+			run(insertion.replace(original, faulty)).split("\n")[2],
+			"sat",
+			original,
+		);
+	console.log(
+		"Arbitrary-prefix frontier soundness, witness preservation and incomparability proved",
+	);
+	for (const [original, faulty] of [
+		["(or seen (matchAt pos))", "seen"],
+		["(ite seen hit pos)", "pos"],
+		["(removed pos)", "(removed (+ pos 1))"],
+	] as const)
+		deepStrictEqual(
+			run(insertion.replace(original, faulty)).split("\n")[6],
+			"sat",
+			original,
+		);
+	const requirements = assumptions.split("; invariant");
+	deepStrictEqual(requirements.length, 2);
+	const block = requirements[1]?.trim();
+	ok(block);
+	const clauses = block.split(/\n(?=\(assert )/).map((line) => {
+		ok(line.startsWith("(assert ") && line.endsWith(")"));
+		return line.slice(8, -1);
+	});
+	deepStrictEqual(clauses.length, 2);
+	const reduction =
+		insertion +
+		read("Reduction.smt2").replace("; obligations", clauses.join("\n"));
+	deepStrictEqual(run(reduction).split("\n").slice(8), [
+		"unsat",
+		"sat",
+		"unsat",
+		"sat",
+		"unsat",
+		"sat",
+		"sat",
+	]);
+	for (const [original, faulty, index] of [
+		["(ite win k bestRank)", "bestRank", 2],
+		[
+			"(replaceBest (value candidate) (value chosen))",
+			"(<= (value candidate) (value chosen))",
+			2,
+		],
+		["(represented rank visits witness)", "true", 4],
+		["(soundAt bestRank visits)", "true", 4],
+		["(minimumAt visits found bestRank witness)", "true", 4],
+		["(= f (pointAt witness))", "true", 4],
+	] as const)
+		deepStrictEqual(
+			run(reduction.replace(original, faulty)).split("\n")[8 + index],
+			"sat",
+			original,
+		);
+	console.log(
+		"Earliest frontier minimum entails both exported optimality premises",
+	);
+	const rejection = read("Rejection.smt2")
+		.replace(
+			"@invalid",
+			String(
+				lookup("invalid", {
+					"!read(m.valid)": "(not valid)",
+					"read(m.valid)": "valid",
+				}),
+			),
+		)
+		.replace(
+			"@failed",
+			String(
+				lookup("failed", {
+					"!read(check.term)": "(not passed)",
+					"read(check.term)": "passed",
+				}),
+			),
+		);
+	deepStrictEqual(run(rejection), "unsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to] of [
+		["(and (not valid) (not passed))", "(not passed)"],
+		["(and failed (not (reported label)))", "failed"],
+		["(store first label cursor)", "(store first probe cursor)"],
+	] as const)
+		deepStrictEqual(run(rejection.replace(from, to)).split("\n")[2], "sat");
+	console.log(
+		"Emitted rejection guards preserve first occurrence and ordered diagnostics",
+	);
+
+	verified = solverContext;
+	return verified;
+}
