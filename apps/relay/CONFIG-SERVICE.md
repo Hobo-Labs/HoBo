@@ -97,7 +97,7 @@ hobo claim finalize secret-store
 | 2 | Infisical on the owner's compute fleet, bootstrapped by HoBo (chosen by naming `--fleet-host`) | a sealed sign-in, revealed once by `hobo claim open`; finalize revokes HoBo's bootstrap identity | yes |
 | 3 | Any store that publishes auth.md with anonymous agent registration | the store's own claim page, opened through `hobo claim open` | designed |
 | 4 | HoBo's config-service Worker on a Cloudflare temporary account (an experiment) | Cloudflare's claim page, within 60 minutes | designed |
-| 5, 6 | 1Password, Bitwarden Secrets Manager | the owner's own account | never for the relay: a workload needs a stored token |
+| 5, 6 | 1Password, Bitwarden Secrets Manager | the owner's own account | no direct workload login. Bitwarden supports the owner-operated reader above |
 
 HoBo routes to the first offer whose evidence is present, whose runtime
 binding is built and whose workloads sign in without a stored token;
