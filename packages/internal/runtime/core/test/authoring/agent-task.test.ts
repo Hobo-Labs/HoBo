@@ -571,3 +571,253 @@ it("rejects an approval expiring between reservation and send", async () => {
 	);
 	expect(dispatch).not.toHaveBeenCalled();
 });
+
+import {
+	type AgentActionProof,
+	type AgentAuthoritySnapshot,
+	withdrawAgentAuthority,
+} from "../../src/agent-authority.js";
+
+function authorized(role = "ci-publisher", action = "publish-review") {
+	const input = fixture(role);
+	input.role.capabilities = [action];
+	input.proposal.action = action;
+	input.decision.proposalDigest = agentProposalDigest(input.proposal);
+	const snapshot: AgentAuthoritySnapshot = {
+		grant: {
+			id: "g-1",
+			ceiling: "apply",
+			taskDigest: input.proposal.taskDigest,
+			action,
+			environmentDigest: input.task.context,
+			opensAtMs: 5,
+			closesAtMs: 100,
+			expiresAtMs: 120,
+			cap: 2,
+			cooldownMs: 5,
+		},
+		head: input.decision.proposalDigest,
+		policy: input.task.policy,
+		confident: true,
+		invalidatedAtMs: 0,
+		used: 0,
+		lastClaimAtMs: null,
+	};
+	const verification: AgentActionProof = {
+		principal: "inspector",
+		reviewer: input.decision.principal,
+		reviewerKind: "user",
+		proposalDigest: input.decision.proposalDigest,
+		testedReversal: input.proposal.reversal,
+		verifiedAtMs: 16,
+		expiresAtMs: 80,
+	};
+	const ports = worker();
+	const consume = vi.fn(() => true);
+	const dispatch = vi.spyOn(ports, "dispatch");
+	const authority = {
+		current: vi.fn(() => snapshot),
+		verify: vi.fn(() => verification),
+		consume,
+		verifyReceipt: vi.fn((_: AgentApproval, r: ReturnType<typeof receipt>) => ({
+			...r,
+			principal: "inspector",
+		})),
+	};
+	ports.authority = authority;
+	return {
+		ports,
+		input,
+		snapshot,
+		verification,
+		authority,
+		dispatch,
+		consume,
+		run: () => executeAgentOperation(ports, input, "dispatch"),
+	};
+}
+
+describe("supervised operation authority", () => {
+	it.each([
+		["observer", "publish-review"],
+		["ci-publisher", "deploy"],
+		["ci-queue", "workflow"],
+		["ci-queue", "merge"],
+		["sre", "delete"],
+		["sre", "infrastructure"],
+		["ci-publisher", "grant"],
+		["sre", "publish-issue"],
+	])("refuses %s requesting %s even with approval", async (role, action) => {
+		const { run, consume, dispatch } = authorized(role, action);
+		await expect(run()).rejects.toThrow("approval denied");
+		expect(consume).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it.each([
+		["ci-publisher", "publish-review"],
+		["ci-publisher", "publish-issue"],
+		["ci-queue", "queue"],
+		["sre", "reverse"],
+	])(
+		"requires a current human decision and independent receipt for %s/%s",
+		async (role, action) => {
+			const { run, input, authority, consume, dispatch } = authorized(
+				role,
+				action,
+			);
+			input.decision.decision = "deny";
+			await expect(run()).rejects.toThrow("approval denied");
+			input.decision.decision = "approve";
+			expect((await run()).state).toBe("confirmed");
+			expect((await run()).state).toBe("confirmed");
+			expect(consume).toHaveBeenCalledOnce();
+			expect(dispatch).toHaveBeenCalledOnce();
+			expect(authority.verifyReceipt).toHaveBeenCalledOnce();
+		},
+	);
+	it("does not turn suggestions into publication or accept overprivileged manifests", async () => {
+		const { ports, input, authority, snapshot, run, dispatch } = authorized();
+		for (const ceiling of ["observe", "suggest"] as const) {
+			authority.current.mockReturnValueOnce({
+				...snapshot,
+				grant: { ...snapshot.grant, ceiling },
+			});
+			await expect(run()).rejects.toThrow("grant denied");
+		}
+		delete ports.authority;
+		await expect(run()).rejects.toThrow("grant required");
+		ports.authority = authority;
+		input.role.capabilities?.push("merge");
+		await expect(run()).rejects.toThrow("approval denied");
+		input.task.principal = input.task.owner;
+		input.proposal.taskDigest = agentTaskDigest(input.task);
+		input.decision.proposalDigest = agentProposalDigest(input.proposal);
+		input.role.capabilities = ["publish-review"];
+		await expect(run()).rejects.toThrow("approval denied");
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it("checks scope, cap, cooling, maintenance and expiry before any reservation", async () => {
+		const { snapshot, authority, run, dispatch, consume } = authorized();
+		for (const override of [
+			{ action: "publish-issue" },
+			{ taskDigest: "a".repeat(64) },
+			{ environmentDigest: "b".repeat(64) },
+			{ opensAtMs: 21 },
+			{ closesAtMs: 20 },
+			{ expiresAtMs: 20 },
+			{ cap: 0 },
+			{ cooldownMs: 0 },
+		]) {
+			authority.current.mockReturnValueOnce({
+				...snapshot,
+				grant: { ...snapshot.grant, ...override },
+			});
+			await expect(run()).rejects.toThrow("grant denied");
+		}
+		for (const override of [
+			{ used: 2, lastClaimAtMs: 14 },
+			{ used: 1, lastClaimAtMs: 16 },
+			{ used: 1, lastClaimAtMs: null },
+		]) {
+			authority.current.mockReturnValueOnce({ ...snapshot, ...override });
+			await expect(run()).rejects.toThrow("grant denied");
+		}
+		expect(consume).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it("rejects conflicted or stale proofs, untested reversals and reviewers acting as verifiers", async () => {
+		const { authority, verification, run, input, dispatch } = authorized();
+		for (const override of [
+			{ principal: input.decision.principal },
+			{ principal: input.task.owner },
+			{ principal: input.task.principal },
+			{ reviewer: "other" },
+			{ testedReversal: "different" },
+			{ proposalDigest: "a".repeat(64) },
+			{ verifiedAtMs: 9 },
+			{ expiresAtMs: 20 },
+		]) {
+			authority.verify.mockReturnValueOnce({ ...verification, ...override });
+			await expect(run()).rejects.toThrow("verification denied");
+		}
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it("withdraws conflicting or superseded proposals and requires evidence newer than the loss of confidence", async () => {
+		const { snapshot, authority, input, run, dispatch } = authorized();
+		for (const change of [
+			{ head: "a".repeat(64) },
+			{ policy: "p2" },
+			{ confident: false },
+		]) {
+			authority.current.mockReturnValueOnce({ ...snapshot, ...change });
+			await expect(run()).rejects.toThrow("grant denied");
+		}
+		const withdrawn = withdrawAgentAuthority(snapshot, 12);
+		expect(() => withdrawAgentAuthority(withdrawn, 11)).toThrow();
+		authority.current.mockReturnValue({
+			...withdrawn,
+			confident: true,
+			head: snapshot.head,
+		});
+		await expect(run()).rejects.toThrow("grant denied");
+		expect(dispatch).not.toHaveBeenCalled();
+		input.evidence.capturedAt = 14;
+		input.evidence.digest = "f".repeat(64);
+		input.proposal.evidenceDigest = input.evidence.digest;
+		input.decision.proposalDigest = agentProposalDigest(input.proposal);
+		authority.current.mockReturnValue({
+			...withdrawn,
+			confident: true,
+			head: input.decision.proposalDigest,
+		});
+		authority.verify.mockReturnValue({
+			...authority.verify(),
+			proposalDigest: input.decision.proposalDigest,
+		});
+		expect((await run()).state).toBe("confirmed");
+	});
+	it("rechecks revocation and grant replacement at the dispatch fence and never sends on failed atomic consumption", async () => {
+		for (const change of ["revoked", "replaced", "spent"]) {
+			const { snapshot, authority, run, dispatch, consume } = authorized();
+			authority.current.mockReturnValueOnce(snapshot);
+			if (change === "spent") consume.mockReturnValueOnce(false);
+			else
+				authority.current.mockReturnValueOnce(
+					change === "revoked"
+						? withdrawAgentAuthority(snapshot, 19)
+						: { ...snapshot, grant: { ...snapshot.grant, id: "other" } },
+				);
+			await expect(run()).rejects.toThrow(/grant/);
+			expect(dispatch).not.toHaveBeenCalled();
+		}
+	});
+	it("blocks confirmation on a mismatched witness and recovers through independently verified lookup only", async () => {
+		const { authority, run, ports, input, dispatch, consume } = authorized();
+		authority.verifyReceipt.mockImplementationOnce((_, r) => ({
+			...r,
+			receiptDigest: "b".repeat(64),
+			principal: "inspector",
+		}));
+		await expect(run()).rejects.toThrow("unverified");
+		await expect(run()).rejects.toThrow("reconciliation");
+		ports.nowMs = () => 130;
+		expect((await executeAgentOperation(ports, input, "reconcile")).state).toBe(
+			"confirmed",
+		);
+		expect(consume).toHaveBeenCalledOnce();
+		expect(dispatch).toHaveBeenCalledOnce();
+	});
+});
+
+it("fences an independent destination lookup which completes outside the lease", async () => {
+	const { ports, authority, run, dispatch } = authorized();
+	ports.authority = {
+		...authority,
+		verifyReceipt: async (_, r) => {
+			ports.nowMs = () => 30;
+			return { ...r, principal: "inspector" };
+		},
+	};
+	await expect(run()).rejects.toThrow("verification fenced");
+	expect(dispatch).toHaveBeenCalledOnce();
+});
