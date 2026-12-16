@@ -35,15 +35,15 @@ function project(bound, divisor = 1n) {
     };
     const fits = (number) => {
         const value = wireDecimal(number);
-        const scale = Math.max(bound.scale, value.scale);
+        const scale = $normal;
         return affordable(units(value, scale), divisor, units(bound, scale));
     };
     if (divisor === 1n) {
         const exact = Number(formatDecimal(bound));
         if (Number.isFinite(exact)) {
             const value = wireDecimal(exact);
-            const scale = Math.max(value.scale, bound.scale);
-            if (units(value, scale) === units(bound, scale))
+            const scale = $fast;
+            if ($equal)
                 return exact;
         }
     }
@@ -308,6 +308,20 @@ function sentinel(key: string) {
 }
 const start = sentinel("$start");
 const limit = sentinel("$limit");
+wireAtoms.set("value.scale", "a");
+wireAtoms.set("bound.scale", "b");
+const normal = holes.get("$normal");
+const fast = holes.get("$fast");
+const equal = holes.get("$equal");
+ok(normal && fast && equal && ts.isBinaryExpression(equal));
+strictEqual(equal.operatorToken.kind, ts.SyntaxKind.EqualsEqualsEqualsToken);
+strictEqual(equal.left.getText(), "units(value, scale)");
+strictEqual(equal.right.getText(), "units(bound, scale)");
+const wireComparison = read("WireCompare.smt2")
+	.replace("@normal", scaleTerm(normal))
+	.replace("@fast", scaleTerm(fast))
+	.replace("@equal", "(= x y)");
+for (const key of ["$normal", "$fast", "$equal"]) holes.delete(key);
 const terms = [...holes].map(([key, n]) => {
 	const type = ["$guard", "$chosen"].includes(key)
 		? "Bool"
@@ -490,4 +504,19 @@ for (const [from, to, index] of [
 	strictEqual(check(search.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
 	"Allocation preserves the affordable bracket and stops within 63 midpoint steps",
+);
+const aligned = wireComparison.replace("@affordable", affordable);
+strictEqual(check(aligned), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[scaleTerm(normal), "b", 0],
+	[scaleTerm(fast), "a", 0],
+	[affordable, "(< (* wire divisor) bound)", 1],
+	["(= x y)", "(<= x y)", 1],
+	["(> radix 0)", "(>= radix 0)", 1],
+	["(fits (* radix wire) (* radix bound))", "(fits wire (* radix bound))", 1],
+	["(exact (* radix wire) (* radix bound))", "(exact (* radix wire) bound)", 1],
+] as const)
+	strictEqual(check(aligned.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Both emitted allocation scale choices preserve exact equality and affordability",
 );
