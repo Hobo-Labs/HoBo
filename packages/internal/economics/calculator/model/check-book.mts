@@ -1,0 +1,303 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { bind, parse } from "./bind.mts";
+
+const read = (file: string) =>
+	readFileSync(new URL(file, import.meta.url), "utf8");
+const holes = new Map<string, ts.Node>();
+bind(
+	parse(`import { parseAmount } from "./_generated/cue/data_models/parse.js";
+import { compareDecimal as cmp, formatDecimal as fmt, multiplyDecimal as mul, DECIMAL_ZERO as zero, } from "./decimal.js";
+import { accrue, active, amounts } from "./funding.js";
+import { adjust, initial, interpret, lower, settled } from "./interpreter.js";
+import { rebateDue, validAt } from "./kernel.js";
+import { bounded, quantize } from "./measurement.js";
+import { amount, incrementalRate } from "./rates.js";
+function requireValue(values, name) {
+    const value = values.get(name);
+    if (!value)
+        throw new RangeError(\`unknown value: \${name}\`);
+    return value;
+}
+export function journal(plan, currency) {
+    const grants = plan.balances ?? [];
+    const lots = grants.map((grant, index) => ({
+        account: grant.asset,
+        starts: grant.starts ?? 0,
+        expires: grant.expires ?? Number.MAX_SAFE_INTEGER,
+        key: String(index),
+    }));
+    if (lots.some((lot) => lot.expires <= lot.starts))
+        throw new RangeError("empty grant window");
+    const tariffs = new Map((plan.tariffs ?? []).map((rate) => [rate.dimension, rate]));
+    let state = interpret(initial(), grants.map((grant, index) => ({
+        kind: "credit",
+        key: String(index),
+        amount: amount(grant.amount),
+    })));
+    function apply(kind, key = "", quantity = zero) {
+        state = interpret(state, [{ kind, key, amount: quantity }]);
+    }
+    const entries = [];
+    let at = 0;
+    let meters = new Map();
+    function balances() {
+        const assets = new Map();
+        for (const lot of lots)
+            if (validAt(BigInt(at), BigInt(lot.starts), BigInt(lot.expires)))
+                accrue(assets, lot.account, requireValue(state.lots, lot.key));
+        return assets;
+    }
+    function read(ref) {
+        if (ref === "subtotal")
+            return state.subtotal;
+        if (ref === "total")
+            return state.total;
+        if (ref === "at")
+            return amount(String(at));
+        const colon = ref.indexOf(":");
+        const key = ref.slice(colon + 1);
+        if (colon < 0)
+            return amount(parseAmount(ref));
+        if (!key)
+            throw new RangeError("empty reference");
+        switch (ref.slice(0, colon)) {
+            case "meter":
+                return requireValue(meters, key);
+            case "balance":
+                return balances().get(key) ?? zero;
+            case "count":
+                return state.counts.get(key) ?? zero;
+            case "line":
+                return state.lines.get(key) ?? zero;
+            case "paid":
+                return state.paid.get(key) ?? zero;
+            case "var":
+                return requireValue(state.variables, key);
+            default:
+                throw new RangeError(\`unknown reference \${ref}\`);
+        }
+    }
+    function matches(conditions = []) {
+        return conditions.every((test) => {
+            const order = cmp(read(test.left), read(test.right));
+            return {
+                lt: $lt,
+                le: $le,
+                eq: $eq,
+                ne: $ne,
+                ge: $ge,
+                gt: $gt,
+            }[test.relation];
+        });
+    }
+    function value(spec) {
+        let result = read(spec.quantity);
+        let delta = 0n;
+        if (spec.tariff !== undefined) {
+            const rate = tariffs.get(spec.tariff);
+            if (!rate || rate.adjustments?.length)
+                throw new RangeError("expected a named base tariff without adjustments");
+            if (result.coefficient < 0n)
+                throw new RangeError("negative metered usage");
+            result = incrementalRate({
+                ...rate,
+                baseline: spec.baseline === undefined
+                    ? rate.baseline
+                    : fmt(read(spec.baseline)),
+            }, result);
+            delta = result.coefficient;
+        }
+        else if (spec.baseline !== undefined)
+            throw new RangeError("baseline requires a tariff");
+        if (spec.price !== undefined)
+            result = bounded(mul(result, read(spec.price)));
+        const basis = read(spec.per ?? "1");
+        if (basis.coefficient <= 0n)
+            throw new RangeError("nonpositive denominator");
+        const deduction = read(spec.deduct ?? "0");
+        const low = read(spec.minimum ?? "0");
+        const high = read(spec.maximum ?? "0");
+        if (spec.minimum !== undefined &&
+            spec.maximum !== undefined &&
+            cmp(low, high) > 0)
+            throw new RangeError("inverted valuation limits");
+        result = adjust(result, spec.per !== undefined, basis, deduction, spec.minimum !== undefined, low, spec.maximum !== undefined, high);
+        return { amount: quantize(result, spec), delta };
+    }
+    function post(rule, posting) {
+        const { account, exchange, lifetime } = posting;
+        const assessed = value(posting.value);
+        const source = posting.currency ?? currency;
+        const resolved = lower(posting.kind, rebateDue(assessed.delta, assessed.amount.coefficient), assessed.amount, lifetime !== undefined, posting.currency !== undefined, source !== currency, exchange !== undefined, read(exchange ?? "1"));
+        if (!resolved.valid)
+            throw new RangeError("invalid posting direction, lifetime or currency exchange");
+        const { action: kind, magnitude: quantity } = resolved;
+        const entry = { at, rule, account, kind, amount: fmt(quantity) };
+        if (kind === "set")
+            apply(kind, account, quantity);
+        else if (kind === "credit") {
+            const key = String(lots.length);
+            apply(kind, key, quantity);
+            lots.push({
+                account,
+                starts: at,
+                expires: lifetime === undefined ? Number.MAX_SAFE_INTEGER : $expiry,
+                key,
+            });
+        }
+        else if (kind === "debit") {
+            apply(kind, account, quantity);
+            for (const lot of lots.slice().sort((a, b) => $sort)) {
+                if (settled(state))
+                    break;
+                if ($owner &&
+                    validAt(BigInt(at), BigInt(lot.starts), BigInt(lot.expires)))
+                    apply("consume", lot.key);
+            }
+            if (!settled(state))
+                return false;
+        }
+        else {
+            const cash = bounded(resolved.converted);
+            apply(kind, account, resolved.units);
+            bounded(state.total);
+            bounded(state.subtotal);
+            entries.push({ ...entry, currency: source, converted: fmt(cash) });
+            return true;
+        }
+        entries.push(entry);
+        return true;
+    }
+    function eligible(rule) {
+        if (!active(rule, at))
+            return false;
+        if (rule.cycleSeconds !== undefined &&
+            $cycle)
+            return false;
+        return ((rule.limit === undefined ||
+            cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit))) <
+                0) &&
+            matches(rule.conditions));
+    }
+    return {
+        begin(time, measured) {
+            at = time;
+            meters = measured;
+            apply("begin");
+        },
+        eligible,
+        matches,
+        execute(rule) {
+            const prior = state;
+            const size = lots.length;
+            const length = entries.length;
+            let committed = false;
+            try {
+                for (const posting of rule.postings ?? [])
+                    if (!post(rule.id, posting))
+                        return false;
+                apply("count", rule.id);
+                committed = true;
+                return true;
+            }
+            finally {
+                if ($guard) {
+                    state = prior;
+                    lots.length = size;
+                    entries.length = length;
+                }
+            }
+        },
+        close() {
+            apply("close");
+            return matches(plan.requirements);
+        },
+        finish(outcome) {
+            return {
+                currency,
+                units: outcome === undefined ? "0" : fmt(read(outcome)),
+                cash: fmt(state.total),
+                exposure: fmt(state.peak),
+                remaining: amounts(balances()),
+                counts: amounts(state.counts),
+                variables: amounts(state.variables),
+                entries: entries.slice(),
+            };
+        },
+    };
+}
+`),
+	parse(read("../dist/journal.js")),
+	holes,
+);
+const bindings = new Map(
+	Object.entries({
+		order: "ord",
+		"lot.account": "owner",
+		account: "account",
+		"a.expires": "a",
+		"b.expires": "b",
+		at: "stamp",
+		lifetime: "lifetime",
+		"rule.starts ?? 0": "start",
+		"rule.cycleSeconds": "cycle",
+		"rule.activeSeconds ?? 0": "duration",
+		committed: "committed",
+		"0": "0",
+	}),
+);
+const operators = new Map(
+	Object.entries({
+		"===": "=",
+		"!==": "distinct",
+		"<": "<",
+		"<=": "<=",
+		">": ">",
+		">=": ">=",
+		"+": "+",
+		"-": "-",
+		"%": "mod",
+	}),
+);
+function emit(n: ts.Node): string {
+	const v = bindings.get(n.getText());
+	if (v) return v;
+	if (
+		ts.isPrefixUnaryExpression(n) &&
+		n.operator === ts.SyntaxKind.ExclamationToken
+	)
+		return `(not ${emit(n.operand)})`;
+	if (ts.isParenthesizedExpression(n)) return emit(n.expression);
+	ok(ts.isBinaryExpression(n), n.getText());
+	const op = operators.get(n.operatorToken.getText());
+	ok(op);
+	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
+}
+const lines = [...holes].map(([name, node]) => {
+	const int = name === "$sort" || name === "$expiry";
+	const expr = emit(node);
+	const define = (term: string) =>
+		`(define-fun impl_${name.slice(1)} () ${int ? "Int" : "Bool"} ${term})`;
+	return {
+		actual: define(expr),
+		mutant: define(int ? `(+ 1 ${expr})` : `(not ${expr})`),
+	};
+});
+const proof = read("Atomic.smt2").replace(
+	"; predicates",
+	lines.map((l) => l.actual).join("\n"),
+);
+const check = (text: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		encoding: "utf8",
+		input: text,
+	}).trim();
+strictEqual(check(proof), "sat\nunsat");
+for (const { actual, mutant } of lines)
+	strictEqual(check(proof.replace(actual, mutant)), "sat\nsat", actual);
+console.log(
+	"Compiled journal predicates, debit prefix and transaction rollback proved",
+);

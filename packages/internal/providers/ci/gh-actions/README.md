@@ -2404,3 +2404,22 @@ earlier worker can proceed after a later claim. The model checks a single
 durable dispatch, acknowledgment by the current token only, and completion
 before issuing a receipt. It assumes a stable CI claim, transaction isolation
 and unique tokens. It does not establish liveness or actual provider behavior.
+
+### Qualify an account for monitoring
+
+Use `checkRelayMcp({ origin, accountBearer, signal })` with a trusted canonical
+HTTPS origin and the account's read-only bearer from the owner store. The check
+rejects redirects, discovers the server and read tools, verifies the Actions
+engine and reads one bounded event page followed by its cursor. It returns a
+status only. Keep the bearer and event contents out of reports. A streaming
+host should return `ready-streaming` and Vercel should return `ready-stateless`.
+Neither result grants write permission.
+
+On `setup` or `unconfigured`, the relay owner should inspect the entry names
+from `/readyz` and follow the [relay bootstrap](../../../../../apps/relay/BOOTSTRAP.md)
+with the approved config store and a pinned revision. Keep the previous build
+and configuration until the preview and production checks agree. On a failed
+promotion, restore the previous revision and configuration through the same
+deployment journal, revoke the pilot grant and repeat the read check. On 401
+refresh the account grant, on 403 verify account membership and read scope,
+and on 404 verify the host mounted /mcp. A timeout is inconclusive.

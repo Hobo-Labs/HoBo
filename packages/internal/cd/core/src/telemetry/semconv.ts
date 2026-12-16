@@ -80,6 +80,13 @@ export const CICD_METRICS = Object.freeze({
 
 // public-contract: HoBo CD metric names (DORA, reconcile, fleet and policy).
 export const CD_METRICS = Object.freeze({
+	releaseDecision: "hobo.cd.release.decision",
+	releaseAlert: "hobo.cd.release.alert",
+	releaseExposure: "hobo.cd.release.observed_exposure",
+	ingest: "hobo.cd.release.ingest_to_eligible",
+	approval: "hobo.cd.release.approve_to_accepted",
+	provider: "hobo.cd.release.provider_wait",
+	stop: "hobo.cd.release.detection_to_stop",
 	doraDeploymentFrequency: "hobo.cd.dora.deployment_frequency",
 	doraLeadTime: "hobo.cd.dora.lead_time",
 	doraChangeFailureRate: "hobo.cd.dora.change_failure_rate",

@@ -48,6 +48,11 @@ export {
 	otlpAttributes,
 } from "./otlp.js";
 export {
+	createReleaseSignals,
+	type ReleaseCohort,
+	type ReleaseSignalOptions,
+} from "./release-signals.js";
+export {
 	CD_INSTRUMENTATION_SCOPE,
 	CD_METRICS,
 	CICD,

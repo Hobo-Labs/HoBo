@@ -1,3 +1,4 @@
+import "./check-distribution.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {

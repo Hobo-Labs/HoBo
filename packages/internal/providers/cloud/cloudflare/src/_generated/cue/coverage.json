@@ -1,6 +1,6 @@
 {
-  "supported": 13,
-  "total": 13,
+  "supported": 20,
+  "total": 20,
   "definitions": [
     {
       "name": "D1JournalName",
@@ -78,6 +78,48 @@
       "name": "EquivalenceClass",
       "file": "provider_cloudflare.cue",
       "line": 48,
+      "supported": true
+    },
+    {
+      "name": "WorkerVersionId",
+      "file": "worker_version_ref.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "WorkerVersionDigest",
+      "file": "worker_version_ref.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "WorkerVersionOperation",
+      "file": "worker_version_ref.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "WorkerVersionRef",
+      "file": "worker_version_ref.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "WorkerVersionUpload",
+      "file": "worker_version_ref.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "WorkerAllocationStep",
+      "file": "worker_version_ref.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "WorkerAllocationObservation",
+      "file": "worker_version_ref.cue",
+      "line": 33,
       "supported": true
     }
   ]
