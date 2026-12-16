@@ -240,3 +240,30 @@ it("keeps workflow analytics separate from authorized issue proposals", async ()
 	await roles.issues?.run(evidence, signal);
 	expect(intents).toHaveLength(1);
 });
+
+it("retires closed work without requesting inference, writing or resolving a live publication target", async () => {
+	const { host, intents, current, run } = fixture();
+	const retired = vi.fn(async () => {});
+	const schedules = createEngineeringSchedules({
+		...host,
+		stewardship: {
+			intervalMs: 10000,
+			enabled: () => true,
+			retired,
+			observe: async () => {
+				throw new Error("unexpected readiness scan");
+			},
+		},
+	});
+	const closed = {
+		...evidence,
+		state: "merged",
+		review: { ...evidence.review, complete: false, files: [] },
+	};
+	await schedules.review?.run(closed, signal);
+	await schedules.stewardship?.run(closed, signal);
+	expect(retired).toHaveBeenCalledOnce();
+	expect(current).not.toHaveBeenCalled();
+	expect(run).not.toHaveBeenCalled();
+	expect(intents).toHaveLength(0);
+});
