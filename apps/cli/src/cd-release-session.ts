@@ -78,11 +78,12 @@ export async function openCdReleaseSession(client: CdReleaseClient) {
 		endpoint.password
 	)
 		return;
-	const timeoutMs = 15000;
+	const defaultTimeoutMs = 15_000;
+	const deliveryTimeoutMs = 60_000;
 	const maxResponseBytes = 4 * 1024 * 1024;
 	async function send(
 		path: string,
-		requestTimeout = timeoutMs,
+		requestTimeout: number,
 		body?: string,
 		signal?: AbortSignal | null,
 	) {
@@ -113,7 +114,7 @@ export async function openCdReleaseSession(client: CdReleaseClient) {
 					"/v1/cd/operations/",
 					"/v1/cd/actions/",
 				],
-				maxTimeoutMs: timeoutMs,
+				maxTimeoutMs: body === undefined ? defaultTimeoutMs : deliveryTimeoutMs,
 				maxResponseBytes,
 			},
 		);
@@ -126,7 +127,7 @@ export async function openCdReleaseSession(client: CdReleaseClient) {
 				...(body !== undefined && { "content-type": "application/json" }),
 			},
 			...(body !== undefined && { body }),
-			timeoutMs: Math.min(requestTimeout, timeoutMs),
+			timeoutMs: requestTimeout,
 			maxResponseBytes,
 		});
 		if (
@@ -139,12 +140,19 @@ export async function openCdReleaseSession(client: CdReleaseClient) {
 	}
 	return {
 		read(path: string, timeout?: number) {
-			return send(path, timeout);
+			return send(
+				path,
+				Math.min(timeout ?? defaultTimeoutMs, defaultTimeoutMs),
+			);
 		},
 		async action(request: ReleaseActionRequest) {
 			const { releaseOperator } = await import(
 				"@hobo-labs/platform-sdk/operators"
 			);
+			const timeoutMs =
+				request.verb === "execute" || request.verb === "recover"
+					? deliveryTimeoutMs
+					: defaultTimeoutMs;
 			return releaseOperator({
 				app: request.app,
 				deadlineMs: Date.now() + timeoutMs,

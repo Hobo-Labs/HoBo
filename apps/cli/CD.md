@@ -1279,6 +1279,11 @@ operator inspect the plan and approve its exact digest at version 1. Execute the
 approved digest at version 2. These are review versions, distinct from a rollout
 generation. Do not increase a rejected version to bypass a stale plan.
 
+The CLI waits up to 60 seconds for an `execute` or `recover` receipt.
+Other operator requests have a 15-second limit. A timeout can follow a
+successful write. On `UNKNOWN_OUTCOME`, check the operation or replay the
+identical request with the original idempotency key before any new write.
+
 Use `operations show` with `--wait` and a limit of 1 to 300 seconds to follow
 a pending operation. It polls only that operation and returns one final result.
 Exit 3 can indicate pending work at the deadline or an uncertain outcome.

@@ -68,7 +68,7 @@ export function reviewedYardClient(
 			!receipt.operationId ||
 			receipt.evidenceRefs[0] !== evidence
 		)
-			return unavailable();
+			throw new Error(`Reviewed operator trial refused (${receipt.reason})`);
 		return { ...receipt, operationId: receipt.operationId };
 	}
 	return {

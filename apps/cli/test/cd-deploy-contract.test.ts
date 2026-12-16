@@ -109,6 +109,64 @@ describe("PACT hobo-mcp → hobo-deploy-cd", () => {
 });
 
 describe("release operator commands", () => {
+	it("waits for a reviewed recovery receipt and never retries an uncertain write", async () => {
+		async function delayedReceipt(delayMs: number) {
+			const op = operatorFixture();
+			op.actor("responder");
+			const dispatch = op.client.fetch;
+			if (!dispatch) throw new Error("Missing operator transport");
+			const committed = Promise.withResolvers<void>();
+			const result = runCdReleaseCommand(
+				[
+					"recover",
+					"--app",
+					"checkout",
+					"--subject",
+					release,
+					"--expected-version",
+					"2",
+					"--plan-digest",
+					plan,
+					"--reason",
+					"reviewed",
+					"--idempotency-key",
+					"restore",
+					"--reviewed",
+					"--json",
+				],
+				{
+					...op.client,
+					env: {},
+					cwd: process.cwd(),
+					async fetch(input, init) {
+						const receipt = await dispatch(input, init);
+						committed.resolve();
+						await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+						return receipt;
+					},
+				},
+			);
+			await committed.promise;
+			await vi.advanceTimersByTimeAsync(delayMs);
+			const output = await result;
+			expect(op.effects).toHaveLength(1);
+			expect(op.history).toEqual(["POST /v1/cd/actions/recover"]);
+			return output;
+		}
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			expect(await delayedReceipt(16_000)).toMatchObject({
+				exitCode: 0,
+				stdout: expect.stringContaining("ACCEPTED"),
+			});
+			expect(await delayedReceipt(60_001)).toMatchObject({
+				exitCode: 3,
+				stdout: expect.stringContaining("UNKNOWN_OUTCOME"),
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 	it("runs an independently reviewed external release from an empty directory and replays one lost receipt across restart", async () => {
 		const cwd = mkdtempSync(join(tmpdir(), "cd-operator-"));
 		try {
