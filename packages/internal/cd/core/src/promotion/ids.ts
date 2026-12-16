@@ -33,6 +33,8 @@ export function previewCampIdFor(
 	sourceCampId: string,
 	idempotencyKey: string,
 ): CampId {
+	if (/^pr-v1:sha256:[a-f0-9]{64}$/u.test(idempotencyKey))
+		return `${sourceCampId + PREVIEW_CAMP_SEPARATOR}pr-${idempotencyKey.slice(13, 45)}` as CampId;
 	return `${sourceCampId}${PREVIEW_CAMP_SEPARATOR}${short({ tenant, sourceCampId, key: idempotencyKey }).slice(0, 10)}` as CampId;
 }
 

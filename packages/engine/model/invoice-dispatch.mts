@@ -2,14 +2,12 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { invoiceKernel } from "../../internal/economics/calculator/model/check-wallet.mts";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import {
-	quoteContext,
-	quoteFactors,
-} from "../../internal/economics/routing/model/expansion.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
 import { dispatchContext } from "./mailbox.mts";
 
-const { terms } = pricingTerms();
+const { terms } = verifyCompiler();
+const { quoteContext, quoteFactors } = verifyQuote();
 function compile(key: string, bindings: string) {
 	const body = terms.get(key);
 	ok(body, key);

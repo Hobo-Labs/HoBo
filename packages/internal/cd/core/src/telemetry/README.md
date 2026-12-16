@@ -126,3 +126,117 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
 - **Upgrading semantic conventions.** Bump `STANDARDS.lock.json` and
   `SEMCONV`, regenerate `test/telemetry/semconv-registry.ts` from the new
   tag, and keep the golden tests green.
+
+### Opt in to local release observations
+
+Construct one `createReleaseMonitor` per authorized service, target and
+signal in a trusted collector. Resolve placement and both release identities
+from the deployment ledger. Bind each producer to its own cohort callback.
+Keep the factory and callbacks private. Expose only the authenticated read
+operation to an incident investigator.
+
+```ts
+const monitor = createReleaseMonitor({
+  tenant: ctx.tenant, project, service, environment, deployment,
+  layer: "application", metric: "errors", exporter,
+});
+const condition = await monitor.candidate({
+  atMs: minuteEnd, traffic: requests, value: errors / requests,
+  unit: "1", attributes: {},
+}, ctx);
+const evidence = monitor.compare(ctx);
+```
+
+Feed the baseline from its own trusted probe. For infrastructure use
+`infrastructure/health` with the fraction of successful checks. For control
+use `control/reconciliation` with elapsed seconds. Latency, network and
+reconciliation use seconds, other signals use fractions in [0, 1]. Traffic
+counts requests or attempts in the preceding UTC minute. Deliver the actual
+bucket end within 30 seconds after close. Never substitute the query clock.
+Five consecutive completed buckets on both sides are required. An observed
+result contains paired measurements, with no judgment about health.
+
+Correlation v1 keeps resource identity outside metric labels. Configure the
+collector to disable promotion of resource fields into labels. Use the tenant,
+project, region, Camp, revision and cohort together to scope a lookup, then
+follow the promotion trace and Camp span IDs within that scope. Never use a
+trace ID alone as authorization. Without a deployment, register only the
+candidate callback for basic service metrics. Release attribution stays unknown.
+
+For optional export, inject a registered HTTPS endpoint, tenant-scoped headers
+resolved from a credential reference, and a TLS-verifying transport that
+allows only the registered route and rejects redirects. Never accept these
+options from a probe or agent. Budget per monitor is ten retained values,
+two requests per minute total, one in flight per cohort, five seconds per
+request and a 1 MiB response limit. Observe the returned export condition
+separately from local coverage. Busy, refused, unavailable and partially
+rejected exports are dropped without retry. Omit the exporter to disable
+network traffic. Detach callbacks and discard the monitor to stop collection
+or rotate a target, revision or credential.
+
+The fixture in `test/telemetry/observations.test.ts` uses an in-process OTLP
+receiver. This collector does not perform external provider discovery or
+query Prometheus, CloudWatch, New Relic, Datadog or HTTP JSON directly.
+Untimestamped metering and posture query results cannot establish coverage.
+
+### Investigate a candidate and watch a release
+
+Use `createReleaseInvestigation(options, subject, dependency)` for an
+ephemeral, in-process candidate trace and log index. Feed authenticated
+spans and log events via their separate service callbacks. The index
+discards all free text and attribute values. Only trace and span identifiers,
+timings, severity and registered service names survive. It retains 256
+events per registration for up to 15 minutes of query history. Expired
+events are pruned on access. Call `clear()` on revocation. A five-minute
+search returns up to 16 records, ordered by local sequence. Use the last
+sequence as the exclusive offset on that same authorized reader. Sampling
+and eviction mean an empty page cannot prove absence of errors.
+
+Use `createReleaseWatch(options, policy)` in the deterministic collector.
+Feed the two cohort callbacks as above. Call `evaluate(ctx)` each minute
+after collection. The environment owner supplies the threshold, maintenance
+calendar, initial severity and a bounded notification receiver. A health,
+routing, dependency, business or deployment success fraction has a lower
+bound. Other signals have upper bounds. Breaches require both of the last
+two intervals and three of the last five. One noisy sample cannot trigger
+a breach. Missing coverage raises a separate alert. A continuing alert
+escalates after five minutes. Recovery requires five clean minutes.
+Maintenance suppresses delivery. A failed delivery is eligible for retry
+on the next tick. Resetting a process also resets deduplication.
+
+The watch exposes `health` for the MCP `monitoring-health` projection.
+Register this read function alone for the authorized tenant, subject,
+working directory and Camp. Readers receive at most 25 of the last 60
+evaluations per page. Each has a digest of the scoped decision inputs.
+Monitor the last evaluation timestamp independently to detect a stopped
+collector. Measure noise against historical service traffic before routing
+pages. No production false-positive rate has been established.
+
+### Replay incident transitions
+
+Construct `createReleaseObserver(application, infrastructure, control, enqueueOnce)`
+from three watches sharing tenant, target, release pair, subject and working
+directory. Supply error fraction, infrastructure success fraction and
+reconciliation duration in that order. Bind the read methods as follows.
+
+| MCP source | Injected read |
+|---|---|
+| `monitoring-health` | `application.health` |
+| `monitoring-incidents` | `observer.incidents` |
+| `monitoring-releases` | `observer.releases` |
+
+Do not expose `dispatch` as an MCP read. Call it after all three collectors
+have evaluated the same closed bucket. Store its returned sequence only
+after the queue acknowledges delivery. The queue must deduplicate the event
+key durably before requesting analysis. Retry from the last acknowledged
+sequence on failure. One worker reads at most three pages per signal per
+invocation. The in-memory watches have a 60-evaluation recovery horizon.
+For restart recovery, inject authorized readers over the same retained
+history. Reconcile older outages against the incident journal before
+resuming. An empty history supplies no proof of health.
+
+Signals are correlations. Concurrent breaches and gaps call for human
+escalation. Five consecutive joint clean evaluations after the rolling
+thresholds have cleared request recovery verification. A regression check
+is a proposal only. Require a responder to verify recovery on the running
+release and authorize the CI destination before publication.
