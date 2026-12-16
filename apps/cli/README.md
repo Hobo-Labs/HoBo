@@ -1344,3 +1344,35 @@ project. For a workspace, add `root=apps/web`. To inspect an image, supply
 settings for a staging example. Append `--json` for automation. This command
 runs before account setup, runtime initialization or source execution.
 If detection is incomplete, correct the reported inputs before building.
+
+## Monitoring transports and operator control
+
+A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to
+`serveMcpStdio` or use `handleMonitoringPost` with a verifier that checks
+the request credential, audience, project, tenant and live role. The POST
+adapter rejects local operator authority. It supports JSON-RPC POST and
+cursor polling. There is no server-sent event stream. Discovery and
+`hobo://monitoring/` resources reflect the current grant. See
+[the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+Keep monitoring separate from `createAgentOperator`. A trusted host must
+resolve the latest run, actor grant and independent human decision inside
+an exclusive run and environment lease. The review service authenticates
+a different human from the requesting agent and its owner, then grants
+the selected action on the exact `operatorDigest` resource at
+`hobo:agent-control` until the earlier of the approval and proposal expiry.
+Never accept lease or reviewer fields from a tool request.
+
+The supplied `consumeOnce` must atomically claim the current decision,
+debit its rate budget and append audit evidence before dispatch. Preserve
+that claim across restart. Invalidate `current()` on session revocation,
+supersession or lease loss. Reconcile uncertain delivery by digest before
+considering a new proposal. Set the role ceiling to observe when verification,
+policy or tested recovery is unavailable. Human cancel, deny and quarantine
+do not depend on model health. Resume requires a fresh decision.
+
+Queue access cannot publish. A publisher cannot reverse a deployment.
+Pass `operator.reversal(runId)` as the authorization callback to the
+supervised delivery advisor for the exact current Set and predecessor.
+The operator initiates a request only. Verify actual recovery independently
+before closing an incident.
