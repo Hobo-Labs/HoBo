@@ -144,17 +144,21 @@ const catalogCache: Map<
 > = sharedScope[CATALOG_CACHE] ?? new Map();
 sharedScope[CATALOG_CACHE] = catalogCache;
 
+type Surface = "console" | "directory";
+
 export function loadExamplesCatalog(
 	repoRoot = examplesWorkspaceRoot(),
+	surface: Surface = "console",
 ): Promise<readonly ExampleCatalogEntry[]> {
-	const cached = catalogCache.get(repoRoot);
+	const key = `${surface}:${repoRoot}`;
+	const cached = catalogCache.get(key);
 	if (cached) return cached;
-	const loaded = loadExamplesCatalogUncached(repoRoot);
-	catalogCache.set(repoRoot, loaded);
+	const loaded = loadExamplesCatalogUncached(repoRoot, surface);
+	catalogCache.set(key, loaded);
 	return loaded;
 }
 
-async function* exampleDefinitions(trySiteRoot: string) {
+async function* exampleDefinitions(trySiteRoot: string, surface: Surface) {
 	const examplesRoot = path.join(trySiteRoot, "apps");
 	const directories = (await readdir(examplesRoot, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory())
@@ -169,8 +173,9 @@ async function* exampleDefinitions(trySiteRoot: string) {
 			if (error instanceof Error && isMissingFile(error)) continue;
 			throw error;
 		}
-		const metadata = parseJsonTree(metaText);
-		if (!publicMetadata(metadata)) continue;
+		const metadata = record(parseJsonTree(metaText), "meta.json");
+		if (!publicMetadata(metadata, surface)) continue;
+		const directoryOnly = metadata.visibility === "directory";
 		const meta = parseMeta(metadata, directory);
 		const descriptor = readDescriptor(
 			parseJsonTree(
@@ -178,7 +183,7 @@ async function* exampleDefinitions(trySiteRoot: string) {
 			),
 			directory,
 		);
-		yield { exampleRoot, meta, descriptor };
+		yield { exampleRoot, meta, descriptor, directoryOnly };
 	}
 }
 
@@ -188,6 +193,7 @@ export async function validateExampleDefinitions(
 	const ids: string[] = [];
 	for await (const { exampleRoot, meta } of exampleDefinitions(
 		path.join(repoRoot, "examples", "try-site"),
+		"directory",
 	)) {
 		const file = await lstat(path.join(exampleRoot, meta.entry)).catch(
 			() => undefined,
@@ -202,6 +208,7 @@ export async function validateExampleDefinitions(
 
 async function loadExamplesCatalogUncached(
 	repoRoot: string,
+	surface: Surface,
 ): Promise<readonly ExampleCatalogEntry[]> {
 	const trySiteRoot = path.join(repoRoot, "examples", "try-site");
 	const pool = await parseYardPool(
@@ -214,8 +221,20 @@ async function loadExamplesCatalogUncached(
 		exampleRoot,
 		meta,
 		descriptor: data,
-	} of exampleDefinitions(trySiteRoot)) {
+		directoryOnly,
+	} of exampleDefinitions(trySiteRoot, surface)) {
 		const descriptor = parseDescriptor(data, pool);
+		const members = descriptor.topology.junction.yardIds;
+		if (
+			directoryOnly &&
+			(meta.deployKind !== "browser-wit" ||
+				members.length !== 1 ||
+				members[0] !== "yard:browser-wasm")
+		) {
+			throw new TypeError(
+				`Directory trial ${meta.id} must use only the browser Yard`,
+			);
+		}
 		const appPath = path.join(exampleRoot, meta.entry);
 		const appSource = await readFile(appPath, "utf8");
 		let handlersFile = "";
@@ -354,10 +373,11 @@ function resolveExampleRuntime(
 	);
 }
 
-export function publicMetadata(value: JsonValue) {
-	const meta = record(value, "meta.json");
+export function publicMetadata(meta: JsonObject, surface: Surface = "console") {
 	return (
-		(meta.visibility === undefined || meta.visibility === "public") &&
+		(meta.visibility === undefined ||
+			meta.visibility === "public" ||
+			(surface === "directory" && meta.visibility === "directory")) &&
 		(meta.retired === undefined || meta.retired === false)
 	);
 }
