@@ -1201,29 +1201,20 @@ describe("PR batch routing", () => {
 		const validate =
 			workflow
 				.split("\n  validate:\n")[1]
-				?.split("\n  relay-required-checks:\n")[0] ?? "";
+				?.split("\n  relay-validate-parts:\n")[0] ?? "";
 		assert.match(
 			validate,
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
-		const relay =
-			workflow
-				.split("\n  relay-required-checks:\n")[1]
-				?.split("\n  required-checks:\n")[0] ?? "";
-		assert.match(relay, /^ {4}with:\n {6}os: linux\n*$/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
-		assert.doesNotMatch(relay, /^ {4}needs:/mu);
+		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/needs\.relay-required-checks\.outputs\.runner \|\| 'ubuntu-latest'/u,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, validation-evidence\]$/mu,
 		);
 		assert.match(
 			report,
-			/^ {4}needs: \[relay-required-checks, validate, validate-retry, validate-parts, validation-evidence\]$/mu,
-		);
-		assert.match(
-			report,
-			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\|\s+\(needs\.validate\.result == 'success' &&/u,
+			/GATE: >-\s+\$\{\{ needs\.validate-retry\.result == 'success' \|\| needs\.validate-direct\.result == 'success' \|\|\s+\(needs\.validate\.result == 'success' &&/u,
 		);
 		assert.match(
 			report,
