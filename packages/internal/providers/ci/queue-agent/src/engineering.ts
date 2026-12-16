@@ -21,7 +21,11 @@ import {
 } from "./improvement.js";
 import {
 	createPublicationPorts,
+	digest,
+	type Lease,
+	type Proposal,
 	type Publication,
+	PublicationDigest,
 	type PublicationHost,
 	type PullTarget,
 	readinessPublication,
@@ -332,11 +336,69 @@ export function createEngineeringSchedules(host: EngineeringHost) {
 	return schedules;
 }
 
+type Approval = Proposal & {
+	role: { role: string; profile: string };
+	task: { role: string };
+	proposal: { taskDigest: string; evidenceDigest: string };
+	decision: { proposalDigest: string; policy: string };
+};
+
+type Reservation = Lease & {
+	state: string;
+	policy: string;
+	taskDigest: string;
+	evidenceDigest: string;
+};
+
 export function engineeringOperationPorts(
 	intent: EngineeringIntent,
-	hosts: { publication: PublicationHost; improvement: ImprovementHost },
+	hosts: { publication?: PublicationHost; improvement?: ImprovementHost },
 ) {
-	return intent.action === "ci.issue"
-		? createImprovementPorts(hosts.improvement, intent)
-		: createPublicationPorts(hosts.publication, intent);
+	const ports =
+		intent.action === "ci.issue"
+			? hosts.improvement && createImprovementPorts(hosts.improvement, intent)
+			: hosts.publication && createPublicationPorts(hosts.publication, intent);
+	if (!ports) throw new Error("Missing publication host");
+	const action =
+		intent.action === "ci.review" ? "publish-review" : "publish-issue";
+	function bind(
+		input: Approval,
+		lease: Reservation,
+		state: "reserved" | "reconciling",
+	) {
+		if (
+			input.role.role !== "ci-publisher" ||
+			input.role.profile !== "operation" ||
+			input.task.role !== input.role.role ||
+			input.proposal.action !== action ||
+			lease.state !== state ||
+			![lease.taskDigest, lease.evidenceDigest, lease.proposalDigest].every(
+				(value) => PublicationDigest.safeParse(value).success,
+			) ||
+			lease.operationDigest !==
+				digest([
+					String(intent.installation),
+					intent.target,
+					intent.revision,
+					action,
+					intent.intentDigest,
+				]) ||
+			lease.taskDigest !== input.proposal.taskDigest ||
+			lease.evidenceDigest !== input.proposal.evidenceDigest ||
+			lease.proposalDigest !== input.decision.proposalDigest ||
+			lease.policy !== input.task.policy ||
+			lease.policy !== input.decision.policy
+		)
+			throw new Error("Publication reservation mismatch");
+		return { ...input, proposal: { ...input.proposal, action: intent.action } };
+	}
+	return {
+		action,
+		async dispatch(input: Approval, lease: Reservation) {
+			return ports.dispatch(bind(input, lease, "reserved"), lease);
+		},
+		async lookup(input: Approval, lease: Reservation) {
+			return ports.lookup(bind(input, lease, "reconciling"), lease);
+		},
+	};
 }
