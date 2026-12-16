@@ -1049,3 +1049,5 @@ The signal checker enumerates every command registered in the standalone Alchemy
 The receipt checker matches each of the twelve provider failure guards in execution order to its compiled reconciliation activity, including the weight suffix, reason, and early return. The separate abort check covers the command sent by the shared helper.
 
 StationClock.smt2 binds the health branch to terminal timestamps. Given successful provider receipts, exactly one clock decision applies at each step. A healthy terminal probe permits promotion. An unhealthy probe can only roll back after restoration, even at full weight. A stale restoration timestamp matters only on that recovery path.
+
+A proposal must leave enough representable time to wait out the registered TTL. StationTtl.smt2 verifies the duration bound before multiplication and checks the inclusive last possible proposal timestamp. A provider that waits longer can still trigger reconciliation.

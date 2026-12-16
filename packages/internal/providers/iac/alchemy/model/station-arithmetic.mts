@@ -27,9 +27,9 @@ ResolveTrafficCutoverReconciliation: (state, cmd) => {
  return new CutoverPreconditionRefused({reason:"not-awaiting-reconciliation",});
  }
  if(staleResolution(state,cmd.resolvedAtMs)){
- return new CutoverPreconditionRefused({reason:"preconditions-failed",});
- }
- return [new CutoverReconciliationResolved({
+						return new CutoverPreconditionRefused({ reason: "preconditions-failed", });
+					}
+					return [new CutoverReconciliationResolved({
  incumbent:state.incumbent,
  ttlSeconds:state.ttlSeconds,
  policy:state.policy,
@@ -153,6 +153,9 @@ ProposeBudgetMigration: (state, cmd, ctx) => {
 					}
 					if ($ttlFloor) {
 						return new CutoverPreconditionRefused({ reason: "ttl-not-lowered", });
+					}
+					if ($duration || $deadline) {
+						return new CutoverPreconditionRefused({ reason: "preconditions-failed", });
 					}
 					return [
 						new BudgetMigrationProposed({
@@ -333,6 +336,10 @@ const ttlTerms = translator(
 	new Map(
 		Object.entries({
 			"state.ttlSeconds": "previous",
+			"cmd.nowMs": "now",
+			"9007199254740": "9007199254740",
+			"9007199254740991": "9007199254740991",
+			"1000": "1000",
 			"event.previousTtlSeconds": "previous",
 			"30": "30",
 			"5": "5",
@@ -358,11 +365,32 @@ function policy(node: ts.Node) {
 }
 policy(parse(read("../dist/domain/stations/model.js")));
 ok(request);
+const duration = capture.get("$duration"),
+	deadline = capture.get("$deadline");
+ok(duration && deadline);
+strictEqual(duration.getText(), "state.ttlSeconds > 9007199254740");
+strictEqual(
+	deadline.getText(),
+	"cmd.nowMs > 9007199254740991 - state.ttlSeconds * 1000",
+);
 const ttl = read("StationTtl.smt2")
+	.replace("@duration", ttlTerms(duration))
+	.replace("@deadline", ttlTerms(deadline))
 	.replace("@floor", ttlFloor)
 	.replace("@blocked", ttlTerms(refusal))
 	.replace("@request", request);
-strictEqual(check(ttl), "sat\nunsat\nsat\nsat\nsat\nsat");
+strictEqual(check(ttl), "sat\nunsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(> previous 9007199254740)", "false"],
+	["(> previous 9007199254740)", "(>= previous 9007199254740)"],
+	["(> now (- 9007199254740991 (* previous 1000)))", "false"],
+	[
+		"(> now (- 9007199254740991 (* previous 1000)))",
+		"(>= now (- 9007199254740991 (* previous 1000)))",
+	],
+	["(- 9007199254740991 (* previous 1000))", "(- 9007199254740991 previous)"],
+] as const)
+	strictEqual(check(ttl.replace(from, to)).split("\n")[6], "sat", from);
 for (const [from, to] of [
 	["(<= previous 5)", "false"],
 	["(- previous 1)", "previous"],
