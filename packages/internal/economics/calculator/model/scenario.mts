@@ -1,3 +1,4 @@
+import { checkAmount } from "../dist/_generated/cue/data_models/parse.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -123,7 +124,7 @@ export function scenario(
 		if (ref === "subtotal") return subtotal;
 		const [tag, ...rest] = ref.split(":");
 		const key = rest.join(":");
-		if (!rest.length && /^[0-9]/.test(ref)) return decimal(ref);
+		if (!rest.length && checkAmount(ref).ok) return decimal(ref);
 		if (key)
 			switch (tag) {
 				case "meter":
