@@ -18,7 +18,7 @@ export async function post<T>(path: string, input: object = {}): Promise<T> {
 		cache: "no-store",
 		headers: { "Content-Type": "application/json", "X-Relay-Request": surface },
 		body: JSON.stringify(input),
-		signal: AbortSignal.timeout(10000),
+		signal: AbortSignal.timeout(path === "/github" ? 90000 : 10000),
 	});
 	if (!response.ok) throw new Error(String(response.status));
 	return response.json();

@@ -1,3 +1,4 @@
+import { journey } from "../scripts/github-journey.mts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtempDisposable } from "node:fs/promises";
@@ -14,11 +15,11 @@ const host = "fixture--4311--preview.chatgpt.site",
 const revision = "c".repeat(40);
 const names = [
 	"HOBO_CI_GITHUB_APP_ID",
-	"HOBO_CI_GITHUB_APP_CLIENT_ID",
-	"HOBO_CI_WEBHOOK_SECRET",
+	"HOBO_CI_BOOTSTRAP_ACCOUNT_ID",
+	"HOBO_CI_CONFIG_JSON",
 ];
 const title = "CI relay";
-const owner = "fixture-owner";
+
 const sentinel = "synthetic-value-".repeat(3);
 const result = (
 	status: RelayResult["status"],
@@ -32,6 +33,15 @@ let accessible = false,
 	approvals = 0,
 	installed = false;
 await using http = service({
+	github: journey({
+		repo: "widget/relay",
+		origin,
+		revision,
+		record: join(work.path, "journal"),
+		owner: async () => undefined,
+		signal: new AbortController().signal,
+		ready: () => false,
+	}),
 	host,
 	revision,
 	cwd: work.path,
@@ -54,7 +64,7 @@ await using http = service({
 						...result("blocked", true, "HOBO_CI_RELAY_CONFIG_INCOMPLETE"),
 						missing: names,
 					};
-		const keys = mode === "repair" ? names : ["approved"];
+		const keys = mode === "repair" ? [names[2]] : ["approved"];
 		const response = await request?.("elicitation/create", {
 			mode: "form",
 			requestedSchema: {
@@ -74,7 +84,7 @@ await using http = service({
 				isJsonObject(response.content),
 		);
 		if (mode === "repair") {
-			assert.equal(response.content[names[0]], "1234");
+			assert.deepEqual(Object.keys(response.content), [names[2]]);
 			assert.equal(response.content[names[2]], sentinel);
 			beforeMutation?.();
 			answers++;
@@ -230,42 +240,37 @@ try {
 			),
 		),
 	);
-	assert.equal(await f.locator("input").count(), 2);
-	await f.getByRole("button", { name: "Check settings" }).click();
-	await f
-		.getByText(/Enter GitHub App ID/)
-		.first()
-		.waitFor({ timeout: 2500 });
-	assert(
+	assert.equal(await f.locator("input").count(), 0);
+	assert.equal(
 		await f
-			.locator("input")
-			.first()
-			.evaluate((el) => el === document.activeElement),
+			.getByText(/GitHub App ID|GitHub App client ID|Owner account ID/)
+			.count(),
+		0,
 	);
-	assert(
+	assert.equal(
 		await f
-			.locator("input")
-			.first()
-			.evaluate(
-				(el) =>
-					getComputedStyle(el).outlineStyle !== "none" ||
-					getComputedStyle(el).boxShadow !== "none",
-			),
+			.getByRole("link", { name: /View installed Apps/ })
+			.getAttribute("href"),
+		"https://github.com/organizations/widget/settings/installations",
 	);
+	const check = f.getByRole("button", { name: "Check installation" });
+	await check.focus();
+	await check.press("Enter");
 	await f
-		.getByText(/Enter GitHub App ID/)
-		.first()
-		.waitFor();
-	await f.locator("input").first().fill("1234");
-	await f.locator("input").last().fill(owner);
-	await f.locator("input").last().press("Enter");
-	await f.getByText(/passed format checks/).waitFor();
+		.getByText(/The saved connection is still unavailable/)
+		.waitFor({ timeout: 4000 });
+	assert.equal(
+		await f
+			.getByRole("button", { name: /install app|new app|create|authorize/i })
+			.count(),
+		0,
+	);
 	offline = true;
 	await f.getByText(/^Reconnecting/).waitFor();
 	offline = false;
 	await shell.evaluate(() => window.dispatchEvent(new Event("online")));
 	await f.getByText("3 settings need attention").waitFor();
-	assert.equal(await f.locator("input").first().inputValue(), "1234");
+	assert.equal(await f.locator("input").count(), 0);
 	if (process.argv[2])
 		await shell.screenshot({ path: process.argv[2] + "/confirmation.png" });
 	const popup = context.waitForEvent("page");
@@ -289,22 +294,16 @@ try {
 	);
 	await external.getByLabel("Pairing code").press("Enter");
 	await external.getByText("Complete the missing settings").waitFor();
-	await external.getByLabel("GitHub App ID", { exact: true }).fill("1234");
-	await external
-		.getByLabel("GitHub App client ID", { exact: true })
-		.fill(owner);
+	assert.equal(await external.locator("input").count(), 1);
 	await external.locator("input[type=password]").fill(sentinel);
 	const stored = await external.evaluate(() =>
 		JSON.stringify([localStorage, sessionStorage]),
 	);
-	assert(!stored.includes(sentinel) && !stored.includes(owner));
+	assert(!stored.includes(sentinel));
 	await external.getByRole("button", { name: "Save securely" }).click();
 	await external.getByText("Complete the missing settings").waitFor();
 	await external.locator("input[type=password]").fill(sentinel);
-	await external.getByLabel("GitHub App ID", { exact: true }).fill("1234");
-	await external
-		.getByLabel("GitHub App client ID", { exact: true })
-		.fill(owner);
+	assert.equal(await external.locator("input").count(), 1);
 	await external.getByRole("button", { name: "Save securely" }).click();
 	assert(!dropBefore && !dropAfter);
 

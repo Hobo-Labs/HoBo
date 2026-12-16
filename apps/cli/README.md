@@ -1758,6 +1758,8 @@ delivery journal. HoBo does not automatically retry that deployment.
 
 ### Reuse Bitwarden for Vercel relay delivery
 
+On Linux, install the [persistent owner service](deploy/owner-host/README.md) to keep the private MCP session and reader together across terminal disconnects. The service restores compatible saved access without prompting and checks the completed production receipt before serving configuration.
+
 A trusted, continuously running owner host can use one CI session for
 deployment and runtime reads. Keep the existing private MCP transport and
 mount only the read handler on a stable HTTPS origin. The operator supplies
