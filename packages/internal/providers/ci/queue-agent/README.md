@@ -348,6 +348,47 @@ the original queue policy. Omitting `queueEnabled` enables legacy queue
 behavior. Run the queue-agent evidence and relay tests for transport,
 capture, scheduling and shutdown fixtures.
 
+### Maintain an offline evidence journal
+
+Stop the scheduler and revoke its grants. Use the trusted host’s
+`maintainEvidenceJournal` from `@hobo/ci-agent/relay` with an existing private
+absolute journal path, a verified connection and the host clock in milliseconds.
+Never accept a journal path or an authorization decision from a model.
+
+```ts
+const report = maintainEvidenceJournal({
+  path: approvedJournal,
+  connection: { installationId, repository },
+  action: "export",
+  nowMs: Date.now(),
+  check: request => ownerPolicy.checkMaintenance(request),
+})
+```
+
+The synchronous policy must bind the path, exact repository spelling,
+installation, operation and time to the operator’s permission. Return
+`authorized`, `offline` and `revoked` as true and `held` as false only after
+checking the current grant and legal holds. The host checks twice, including
+immediately before commit. Keep hold decisions and tombstones outside the
+journal. A missing decision or a policy change stops the operation.
+
+- `export` returns counts and selected metadata, including pull numbers,
+  times, digests and cursor positions. Thread snapshots stay private. An
+  invalid row or more than 10,000 rows per category fails the export.
+- `expire` removes acknowledged deliveries older than seven days and
+  review receipts and thread checkpoints at thirty days. Pending
+  deliveries, active tracking and cursors remain.
+- `erase` removes all five categories for that connection, including
+  pending work. Reconcile uncertain publications before erasing. Retain
+  mutation receipts and exception records under the owner’s separate policy.
+
+Repeat for every repository and private journal of the installation, including
+preview copies. Before activating any restored backup, apply the independent
+deletion register again. Require zero counts from a fresh export for every
+erased connection and compare unaffected tenant counts. Keep a failed restore
+offline. SQL deletion is logical. Separately retire encrypted volume keys,
+WAL copies, backups and prior exports under the owner’s retention policy.
+
 ## Run it on its own
 
 The agent also runs as a process of its own, beside any relay host: the box
