@@ -3,6 +3,7 @@ import type { PinBitwardenDeployment } from "./owner-store-session.js";
 
 interface Grant {
 	readonly id: string;
+	readonly profile: string;
 	readonly abort: AbortController;
 	readonly read: Parameters<PinBitwardenDeployment>[3];
 	handle?: (request: Request) => Promise<Response>;
@@ -14,6 +15,7 @@ async function loadProjection() {
 export function createBitwardenRelayHost(
 	input: BitwardenBinding,
 	load = loadProjection,
+	completed?: (id: string, profile: string) => void,
 ) {
 	const binding = Object.freeze({ ...input });
 	let current: Grant | undefined;
@@ -21,7 +23,10 @@ export function createBitwardenRelayHost(
 	let closed = false;
 	const refused = () =>
 		new Error("Bitwarden relay deployment is not authorized");
-	const pin: PinBitwardenDeployment = async (target, id, phase, read) => {
+	const pin = async (
+		...args: [...Parameters<PinBitwardenDeployment>, string?]
+	) => {
+		const [target, id, phase, read, profile = ""] = args;
 		const { parseBitwardenBinding, parseRelayRuntimeConfig } = await import(
 			"@hobo/relay/preflight"
 		);
@@ -44,13 +49,21 @@ export function createBitwardenRelayHost(
 		if (phase === "stage") {
 			if (pending?.handle || current?.id === id) throw refused();
 			pending?.abort.abort();
-			pending = { id, abort: new AbortController(), read };
+			if (completed && !profile) throw refused();
+			pending = { id, profile, abort: new AbortController(), read };
 			return;
 		}
 		const grant = pending;
-		if (!grant || grant.id !== id) throw refused();
+		if (!grant || grant.id !== id || grant.profile !== profile) throw refused();
 		if (phase === "complete") {
 			if (!grant.handle) throw refused();
+			try {
+				completed?.(id, profile);
+			} catch {
+				grant.abort.abort();
+				pending = undefined;
+				throw refused();
+			}
 			current?.abort.abort();
 			current = grant;
 			pending = undefined;
@@ -68,6 +81,7 @@ export function createBitwardenRelayHost(
 		});
 	};
 	return {
+		persistent: !!completed,
 		binding,
 		pin,
 		async handle(request: Request): Promise<Response> {
