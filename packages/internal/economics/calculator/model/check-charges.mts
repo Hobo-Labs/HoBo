@@ -39,6 +39,7 @@ const registered = new Set([
 	"PlacementForecast",
 	"PlacementRanking",
 	"PlacementModelCost",
+	"PlacementExtras",
 	"Interpreter",
 	"Journal",
 	"Redemption",
