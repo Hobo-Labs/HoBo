@@ -14,8 +14,8 @@ export const CD_RELEASE_HELP = `HoBo CD • completed releases
   hobo cd releases list [--app NAME] [--limit 1..200] [--cursor TOKEN]
   hobo cd releases show RELEASE_ID
   hobo cd plans show PLAN_ID
-  hobo cd operations show OPERATION_ID
-  hobo cd inspect-source --app NAME --subject SOURCE --subscription NAME
+  hobo cd operations show OPERATION_ID [--wait SECONDS]
+  hobo cd inspect-source --app NAME --subject SOURCE [--subscription NAME]
   hobo cd inspect-expo --project PROJECT_ID --channel NAME --group GROUP_ID
   hobo cd adopt --app NAME --subject SOURCE --candidate-id DIGEST
   hobo cd propose --app NAME --subject RELEASE_ID --target-id DIGEST
@@ -23,9 +23,12 @@ export const CD_RELEASE_HELP = `HoBo CD • completed releases
   hobo cd resolve-uncertain --app NAME --subject OPERATION_ID --plan-digest DIGEST --evidence-digest DIGEST --outcome accepted|absent
 
 Every write requires --expected-version N --reason TEXT --idempotency-key KEY --reviewed.
+Inspect an enrolled source by name. The subscription defaults to the same name.
 Use plans show before writing to review reasons, target and generation.
+Use the release ID as the subject for proposal, independent approval, execution and recovery.
 Use the same key and exact arguments to retrieve an interrupted request's receipt.
 Accepted work is pending observation. Follow its ID with operations show.
+--wait polls reads for 1 to 300 seconds and stops on uncertainty or a blocked rollout.
 Use --json or --format json for machine output. Default is --format text.
 Aliases include cd actions VERB, plans preview, --subject-id and --expected-generation.
 Connect owner://HOBO_CD_OPERATOR_SESSION with a trusted HTTPS origin and token.
@@ -61,7 +64,12 @@ export function isCdReleaseCommand(value: string | undefined) {
 }
 export type CdReleaseCommand =
 	| Readonly<{ kind: "action"; request: ReleaseActionRequest; json: boolean }>
-	| Readonly<{ kind: "read"; path: string; json: boolean }>
+	| Readonly<{
+			kind: "read";
+			path: string;
+			json: boolean;
+			waitSeconds?: number;
+	  }>
 	| Readonly<{ kind: "help"; text: string; json: boolean }>
 	| Readonly<{ kind: "invalid"; json: boolean }>;
 
@@ -110,9 +118,12 @@ function readPath(
 		return;
 	const flags = argumentFlags(
 		list ? args : args.slice(1),
-		list ? ["app", "limit", "cursor"] : [],
+		list ? ["app", "limit", "cursor"] : group === "operations" ? ["wait"] : [],
 	);
 	if (!flags) return;
+	const wait = flags.get("wait");
+	if (wait && (!/^[1-9][0-9]{0,2}$/u.test(wait) || Number(wait) > 300)) return;
+	flags.delete("wait");
 	const query = new URLSearchParams();
 	for (const [key, value] of flags) if (key !== "format") query.set(key, value);
 	const id = args[0];
@@ -127,7 +138,9 @@ function readPath(
 		headers: {},
 		body: new Uint8Array(),
 	});
-	return parsed.ok && parsed.value.kind === "read" ? path : undefined;
+	return parsed.ok && parsed.value.kind === "read"
+		? { path, ...(wait && { waitSeconds: Number(wait) }) }
+		: undefined;
 }
 
 export function parseExpoInspection(argv: readonly string[]) {
@@ -161,8 +174,8 @@ export function parseCdReleaseArguments(
 		return { kind: "help", text: CD_RELEASE_HELP, json };
 	if (!command) return invalid;
 	if (!alias && !verb(group)) {
-		const path = readPath(group, rest[0], rest.slice(1));
-		return path ? { kind: "read", path, json } : invalid;
+		const read = readPath(group, rest[0], rest.slice(1));
+		return read ? { kind: "read", ...read, json } : invalid;
 	}
 	if (!verb(command)) return invalid;
 	const write = command !== "inspect-source";
@@ -170,6 +183,8 @@ export function parseCdReleaseArguments(
 	if (write)
 		required.push("expected-version", "reason", "idempotency-key", "reviewed");
 	const flags = argumentFlags(alias ? rest.slice(1) : rest, required);
+	if (flags && !write && !flags.has("subscription"))
+		flags.set("subscription", flags.get("subject") ?? "");
 	if (!flags || required.some((key) => !flags.has(key))) return invalid;
 	const params = Object.fromEntries(
 		fields[command].map((key) => [

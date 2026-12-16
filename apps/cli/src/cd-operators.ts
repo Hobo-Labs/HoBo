@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import {
+	type CdContext,
 	type Digest,
 	type FeedRequest,
 	ReasonRecordSchema,
@@ -42,6 +43,7 @@ export type CdReleaseOperators = Pick<
 > &
 	Omit<ReleaseReadAccess, "authenticate"> &
 	Readonly<{
+		advanceReviewedRelease?: (ctx: CdContext) => Promise<void>;
 		cutover?: ReleaseCutover;
 		capacity?: ReleaseCapacity;
 		reprice?: ReleaseReprice;

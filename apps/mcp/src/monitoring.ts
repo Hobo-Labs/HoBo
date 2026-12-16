@@ -77,6 +77,13 @@ export function restrictMonitoring(
 			checkObservationSource(name).ok &&
 			((profile === "governance-observer" &&
 				(name.startsWith("governance-") || name.startsWith("agent-"))) ||
+				(profile === "delivery-advisor" &&
+					[
+						"monitoring-health",
+						"monitoring-releases",
+						"monitoring-slo",
+						"monitoring-compare",
+					].includes(name)) ||
 				(profile === "sre" && name.startsWith("monitoring-")));
 		if (
 			validProfile &&

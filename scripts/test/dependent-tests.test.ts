@@ -3245,6 +3245,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
 	const merging = [
+		"tools/fuzz",
 		"tools/control-plane-integration",
 		"tools/provider-conformance",
 		"tools/provider-planning",

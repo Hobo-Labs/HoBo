@@ -1,6 +1,7 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { admissionProof } from "./eligibility.mts";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
@@ -68,7 +69,7 @@ function parseResourceIndex(n) {
     return get;
 }
 function live(r, event) {
-    return r.healthy && !r.domains.some((x) => event.failed?.includes(x));
+    return $live;
 }
 export function compile(input) {
     const n = parseNetwork(input), get = parseResourceIndex(n);
@@ -102,17 +103,9 @@ export function compile(input) {
                 const hops = path.hops.map(get), voters = (path.voters ?? []).map(get);
                 const allowed = (r) => n.regions.includes(r.region);
                 const old = d.paths.find((x) => x.id === d.incumbent);
-                const locked = (!index || d.writer) &&
-                    old &&
-                    old.hops.every((id) => live(get(id), event)) &&
-                    (d.lockedUntil ?? 0) > n.now;
+                const locked = $locked;
                 const votes = voters.filter((r) => live(r, event)).length;
-                const eligible = hops.every((r) => allowed(r) && live(r, event)) &&
-                    voters.every(allowed) &&
-                    votes >= (d.quorum ?? 0) &&
-                    (!locked || path.id === d.incumbent) &&
-                    (!d.writer ||
-                        mayPromote(BigInt(votes), BigInt(voters.length), BigInt(path.epoch ?? 0), BigInt(d.epoch ?? 0), BigInt(path.lagMs ?? -1), BigInt(n.rpoMs), BigInt(n.now), BigInt(path.id === d.incumbent ? 0 : (d.lockedUntil ?? 0)), !old || old.hops.some((id) => !live(get(id), event)), path.fenced === true, hops.every((r) => live(r, event))));
+                const eligible = $eligible;
                 requireRule(\`\${event.id}/\${d.id}/\${path.id}: eligibility\`, $admission);
                 for (const r of [...hops, ...voters])
                     reserve.set(r.id, $reserve);
@@ -306,6 +299,7 @@ const latency = $latency;
 (push)(assert (distinct ${mutant} ${spec}))(check-sat)(pop)`);
 		answers.push("unsat", "sat");
 	}
+	admissionProof(holes, terms.get("admission"));
 	deepStrictEqual(holes.size, 0);
 	const collections = read("Collections.smt2");
 	lines.push("(push)", collections, "(pop)");

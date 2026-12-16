@@ -2,7 +2,6 @@ import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	type CapabilitySlot,
-	type createResolverRegistry,
 	type HttpTransport,
 	type JsonObject,
 	type JsonValue,
@@ -18,7 +17,11 @@ import {
 	slotOf,
 	type YardBinding,
 } from "@hobo-labs/platform-sdk/orchestration";
-import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
+import {
+	nativeWorkload,
+	type PrebuiltRegistry,
+} from "@hobo-labs/platform-sdk/providers/prebuilt";
+import { resolveAwsCredential } from "./cd-production-authority.js";
 import type {
 	YardDelivery,
 	YardOperation,
@@ -46,10 +49,7 @@ type NativeProjection = Readonly<{
 
 export type NativeYardOptions = Readonly<{
 	credentialRef: `owner://${string}`;
-	registry: (
-		resolveCredential: (ref: string) => Promise<string>,
-		resolveFields: (ref: string) => Promise<Readonly<Record<string, string>>>,
-	) => Pick<ReturnType<typeof createResolverRegistry>, "get">;
+	registry: PrebuiltRegistry;
 	prebuilt?: (binding: YardBinding) => NativeProjection | undefined;
 }>;
 
@@ -69,7 +69,7 @@ function refuseBuilds(value: JsonValue): void {
 	}
 }
 
-function imageProjection(binding: YardBinding): NativeProjection | undefined {
+function nativeProjection(binding: YardBinding): NativeProjection | undefined {
 	const parameters = binding.properties.prebuilt;
 	if (parameters === undefined) return undefined;
 	if (
@@ -77,9 +77,9 @@ function imageProjection(binding: YardBinding): NativeProjection | undefined {
 		!isJsonString(parameters.name) ||
 		!parameters.name
 	)
-		throw new Error("A prebuilt image binding needs its native resource name.");
+		throw new Error("A prebuilt binding needs its native resource name.");
 	if (
-		["image", "artifactDigest", "ownershipRef"].some((key) =>
+		["script", "image", "artifactDigest", "ownershipRef"].some((key) =>
 			Object.hasOwn(parameters, key),
 		)
 	)
@@ -88,6 +88,20 @@ function imageProjection(binding: YardBinding): NativeProjection | undefined {
 		);
 	const desired: JsonObject = parameters;
 	refuseBuilds(desired);
+	if (binding.productId && nativeWorkload(binding.productId) === "worker")
+		return {
+			kinds: ["worker"],
+			slot: "service",
+			logicalId: parameters.name,
+			desired: ({ app, logicalId }) => ({
+				...desired,
+				name: logicalId,
+				script: new TextDecoder("utf-8", {
+					fatal: true,
+					ignoreBOM: true,
+				}).decode(app.entry),
+			}),
+		};
 	return {
 		kinds: ["oci"],
 		logicalId: parameters.name,
@@ -116,9 +130,18 @@ function nativeResolver(
 	async function resolveFields(ref: string) {
 		if (ref !== options.credentialRef)
 			throw new Error("Unbound native Yard credential.");
-		if (!release) return { token: NATIVE_ROUTE_PROBE };
+		if (!release)
+			return {
+				token: NATIVE_ROUTE_PROBE,
+				accessKeyId: NATIVE_ROUTE_PROBE,
+				secretAccessKey: NATIVE_ROUTE_PROBE,
+			};
 		release.signal.throwIfAborted();
-		return release.credentials.resolve(ref, `cd-realize:${release.camp}`);
+		const scope = `cd-realize:${release.camp}`;
+		const fields = await release.credentials.resolve(ref, scope);
+		if (nativeWorkload(productId) === "lambda" && fields.token)
+			return resolveAwsCredential({ resolve: async () => fields }, ref, scope);
+		return fields;
 	}
 	const registry = options.registry(async (ref) => {
 		const { token } = await resolveFields(ref);
@@ -146,7 +169,7 @@ function nativeOperation(
 ): YardOperation {
 	const destination = nativeDestination(request, release.projectionDigest);
 	const deployment =
-		request.ref.productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID
+		nativeWorkload(request.ref.productId) === "deployment"
 			? deploymentReadback(request, release.http, release.signal)
 			: undefined;
 	const transport =
@@ -228,7 +251,7 @@ export function nativeYardDeliveries(
 	for (const binding of yard.bindings) {
 		const { productId } = binding;
 		if (!productId) continue;
-		const projection = (options.prebuilt ?? imageProjection)(binding);
+		const projection = (options.prebuilt ?? nativeProjection)(binding);
 		if (!projection || !nativeResolver(yard, productId, options)) continue;
 		const slot =
 			slotOf(yard, binding.profile) ??
@@ -245,11 +268,12 @@ export function nativeYardDeliveries(
 			owner,
 			artifactDigest,
 		}: Parameters<NonNullable<YardDelivery["projectionDigest"]>>[0]) => {
+			const workload = nativeWorkload(productId);
 			const revision = app.resource
 				? sha256Digest(Buffer.from(JSON.stringify([owner, freight])))
 				: freight;
 			const logicalId =
-				productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID
+				workload === "deployment"
 					? projection.logicalId
 					: `${projection.logicalId}-${revision.slice(7, 23)}`;
 			const desired = projection.desired({
@@ -270,7 +294,37 @@ export function nativeYardDeliveries(
 				throw new Error(
 					"Native resolver input conflicts with the approved release.",
 				);
-			if (productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID) {
+			if (workload === "lambda") {
+				const { platform, arch, kind } = app.spec;
+				if (
+					kind !== "oci" ||
+					!image ||
+					desired.image !== image ||
+					!isJsonString(desired.executionRoleArn) ||
+					image.split(".")[0] !== desired.executionRoleArn.split(":")[4] ||
+					!["portable", "linux"].includes(platform) ||
+					(arch !== "universal" &&
+						(arch === "x64" ? "x86_64" : arch) !== desired.architecture) ||
+					desired.ownershipRef !== owner ||
+					desired.artifactDigest !== artifactDigest
+				)
+					throw new Error(
+						"Lambda needs a matching ECR image, architecture and ownership.",
+					);
+			}
+			if (
+				workload === "worker" &&
+				(app.spec.kind !== "worker" ||
+					app.spec.platform !== "portable" ||
+					app.spec.arch !== "universal" ||
+					app.files.size !== 1 ||
+					app.entry.length > 1048576 ||
+					!isJsonString(desired.script) ||
+					desired.script.includes("\0") ||
+					sha256Digest(Buffer.from(desired.script)) !== artifactDigest)
+			)
+				throw new Error("Worker needs the approved prebuilt module.");
+			if (workload === "deployment") {
 				if (!image)
 					throw new Error(
 						"A Kubernetes Deployment requires an approved image.",

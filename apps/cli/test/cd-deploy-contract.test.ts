@@ -2,7 +2,7 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { runCdReleaseCommand } from "../src/cd-release-cli.js";
 import { createComposedHoboCli } from "../src/cli.js";
@@ -109,6 +109,64 @@ describe("PACT hobo-mcp → hobo-deploy-cd", () => {
 });
 
 describe("release operator commands", () => {
+	it("waits for a reviewed recovery receipt and never retries an uncertain write", async () => {
+		async function delayedReceipt(delayMs: number) {
+			const op = operatorFixture();
+			op.actor("responder");
+			const dispatch = op.client.fetch;
+			if (!dispatch) throw new Error("Missing operator transport");
+			const committed = Promise.withResolvers<void>();
+			const result = runCdReleaseCommand(
+				[
+					"recover",
+					"--app",
+					"checkout",
+					"--subject",
+					release,
+					"--expected-version",
+					"2",
+					"--plan-digest",
+					plan,
+					"--reason",
+					"reviewed",
+					"--idempotency-key",
+					"restore",
+					"--reviewed",
+					"--json",
+				],
+				{
+					...op.client,
+					env: {},
+					cwd: process.cwd(),
+					async fetch(input, init) {
+						const receipt = await dispatch(input, init);
+						committed.resolve();
+						await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+						return receipt;
+					},
+				},
+			);
+			await committed.promise;
+			await vi.advanceTimersByTimeAsync(delayMs);
+			const output = await result;
+			expect(op.effects).toHaveLength(1);
+			expect(op.history).toEqual(["POST /v1/cd/actions/recover"]);
+			return output;
+		}
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			expect(await delayedReceipt(16_000)).toMatchObject({
+				exitCode: 0,
+				stdout: expect.stringContaining("ACCEPTED"),
+			});
+			expect(await delayedReceipt(60_001)).toMatchObject({
+				exitCode: 3,
+				stdout: expect.stringContaining("UNKNOWN_OUTCOME"),
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 	it("runs an independently reviewed external release from an empty directory and replays one lost receipt across restart", async () => {
 		const cwd = mkdtempSync(join(tmpdir(), "cd-operator-"));
 		try {
@@ -123,7 +181,11 @@ describe("release operator commands", () => {
 				"--subject",
 				id,
 				"--expected-version",
-				"1",
+				verb === "propose"
+					? "0"
+					: verb === "execute" || verb === "recover"
+						? "2"
+						: "1",
 				"--reason",
 				"reviewed",
 				"--idempotency-key",
@@ -131,10 +193,21 @@ describe("release operator commands", () => {
 				"--reviewed",
 			];
 			const planAction = (verb: string, key = verb) => [
-				...write(verb, plan, key),
+				...write(verb, release, key),
 				"--plan-digest",
 				plan,
 			];
+			const inspected = await cli.run(
+				["cd", "inspect-source", "--app", "checkout", "--subject", "npm"],
+				{ cwd, env: {} },
+			);
+			expect(inspected.exitCode).toBe(0);
+			expect(inspected.stdout).toContain(`Candidate ${candidate}`);
+			expect(inspected.stdout).toContain(`Release ${release}`);
+			expect(inspected.stdout).toContain(
+				`hobo cd adopt --app checkout --subject npm --candidate-id ${candidate}`,
+			);
+			expect(op.effects).toHaveLength(0);
 			expect(
 				(
 					await run(
@@ -149,7 +222,7 @@ describe("release operator commands", () => {
 				).stdout,
 			).toContain("INSPECTED");
 			expect(
-				(await run(...write("adopt", "external"), "--candidate-id", candidate))
+				(await run(...write("adopt", "npm"), "--candidate-id", candidate))
 					.stdout,
 			).toContain("ACCEPTED");
 			expect(
@@ -293,6 +366,101 @@ describe("release operator commands", () => {
 			expect(bad.stdout + bad.stderr).not.toMatch(/READY|private-code/);
 		}
 	});
+	it("only polls pending reads and rejects stale or unrelated observations", async () => {
+		const op = operatorFixture();
+		const pending = {
+			v: 1,
+			app: "checkout",
+			version: "2.4.0",
+			releaseId: release,
+			operationId: candidate,
+			planId: plan,
+			state: "running",
+			stateVersion: 1,
+			desired: [
+				{
+					targetId: target,
+					stepId: "publish",
+					memberKey: "web",
+					revision: "2.4.0",
+					operationId: candidate,
+					evidenceRefs: [],
+					dependencyIds: [],
+				},
+			],
+		};
+		const verified = {
+			...pending,
+			state: "accepted",
+			stateVersion: 2,
+			health: "healthy",
+			observed: { targetId: target, revision: "2.4.0", observedAt: 1234 },
+		};
+		type Snapshot = typeof pending & {
+			withdrawn?: boolean;
+			observed?: typeof verified.observed;
+		};
+		const run = async (
+			initial: Snapshot,
+			final: Snapshot,
+			reads: number,
+			exitCode: number,
+		) => {
+			const requests: string[] = [];
+			const result = runCdReleaseCommand(
+				["operations", "show", candidate, "--wait", "2", "--json"],
+				{
+					...op.client,
+					env: {},
+					cwd: process.cwd(),
+					fetch: async (input, init) => {
+						const request = new Request(input, init);
+						requests.push(`${request.method} ${request.url}`);
+						return Response.json({
+							ok: true,
+							value: requests.length === 1 ? initial : final,
+						});
+					},
+				},
+			);
+			await vi.advanceTimersByTimeAsync(2100);
+			const output = await result;
+			expect(requests).toEqual(
+				Array.from(
+					{ length: reads },
+					() =>
+						`GET https://operator.example.test/v1/cd/operations/${candidate}`,
+				),
+			);
+			expect(output.exitCode).toBe(exitCode);
+			return output.stdout;
+		};
+		vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+		try {
+			expect(await run(pending, verified, 2, 0)).toContain("healthy");
+			expect(await run(pending, pending, 2, 3)).toContain("running");
+			expect(
+				await run({ ...pending, state: "uncertain" }, verified, 1, 3),
+			).toContain("uncertain");
+			expect(
+				await run({ ...pending, withdrawn: true }, verified, 1, 1),
+			).toContain("withdrawn");
+			expect(
+				await run(pending, { ...verified, stateVersion: 0 }, 2, 1),
+			).toContain("UNAVAILABLE");
+			expect(
+				await run(pending, { ...verified, releaseId: target }, 2, 1),
+			).toContain("UNAVAILABLE");
+			await run(
+				pending,
+				{ ...verified, observed: { ...verified.observed, targetId: release } },
+				2,
+				3,
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 	it("rejects invalid argv before resolving credentials, suppresses transport text, and never prompts", async () => {
 		const op = operatorFixture();
 		const client = { ...op.client, env: {}, cwd: process.cwd() };
@@ -322,6 +490,15 @@ describe("release operator commands", () => {
 			reviewed.map((a) => (a === "ready" ? "Bearer CANARY_TOKEN" : a)),
 			["releases", "show", "latest"],
 			["plans", "show", plan, "--json"],
+			["plans", "show", plan, "--wait", "1"],
+			[...reviewed, "--wait", "1"],
+			...["01", "1.5", "301", "0", "-1", "yes"].map((wait) => [
+				"operations",
+				"show",
+				candidate,
+				"--wait",
+				wait,
+			]),
 		]) {
 			const result = await runCdReleaseCommand([...argv, "--json"], client);
 			expect(result).toMatchObject({

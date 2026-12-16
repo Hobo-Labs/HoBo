@@ -172,6 +172,78 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		),
 		"sat\nsat\nsat\nsat",
 	);
+	const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
+	const insertion = prefix + read("Witness.smt2");
+	deepStrictEqual(
+		run(insertion),
+		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
+	);
+	for (const [original, faulty] of [
+		["(ite (removed witness) k witness)", "witness"],
+		["(ite blocked blocker k)", "k"],
+		["(and (select valid k) (not blocked))", "(not blocked)"],
+		["(not (removed r))", "true"],
+		["(not (skip (pointAt r) candidate))", "true"],
+	] as const)
+		deepStrictEqual(
+			run(insertion.replace(original, faulty)).split("\n")[2],
+			"sat",
+			original,
+		);
+	console.log(
+		"Arbitrary-prefix frontier soundness, witness preservation and incomparability proved",
+	);
+	for (const [original, faulty] of [
+		["(or seen (matchAt pos))", "seen"],
+		["(ite seen hit pos)", "pos"],
+		["(removed pos)", "(removed (+ pos 1))"],
+	] as const)
+		deepStrictEqual(
+			run(insertion.replace(original, faulty)).split("\n")[6],
+			"sat",
+			original,
+		);
+	const requirements = assumptions.split("; invariant");
+	deepStrictEqual(requirements.length, 2);
+	const block = requirements[1]?.trim();
+	ok(block);
+	const clauses = block.split(/\n(?=\(assert )/).map((line) => {
+		ok(line.startsWith("(assert ") && line.endsWith(")"));
+		return line.slice(8, -1);
+	});
+	deepStrictEqual(clauses.length, 2);
+	const reduction =
+		insertion +
+		read("Reduction.smt2").replace("; obligations", clauses.join("\n"));
+	deepStrictEqual(run(reduction).split("\n").slice(8), [
+		"unsat",
+		"sat",
+		"unsat",
+		"sat",
+		"unsat",
+		"sat",
+		"sat",
+	]);
+	for (const [original, faulty, index] of [
+		["(ite win k bestRank)", "bestRank", 2],
+		[
+			"(replaceBest (value candidate) (value chosen))",
+			"(<= (value candidate) (value chosen))",
+			2,
+		],
+		["(represented rank visits witness)", "true", 4],
+		["(soundAt bestRank visits)", "true", 4],
+		["(minimumAt visits found bestRank witness)", "true", 4],
+		["(= f (pointAt witness))", "true", 4],
+	] as const)
+		deepStrictEqual(
+			run(reduction.replace(original, faulty)).split("\n")[8 + index],
+			"sat",
+			original,
+		);
+	console.log(
+		"Earliest frontier minimum entails both exported optimality premises",
+	);
 	verified = solverContext;
 	return verified;
 }

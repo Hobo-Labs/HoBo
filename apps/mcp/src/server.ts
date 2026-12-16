@@ -119,8 +119,8 @@ export function createHoboMcpServer(
 	const nextSeq = (): number => (seq += 1);
 
 	function record(event: AuthDecisionEvent): void {
-		auditEvents.push(event);
-		options.auditSink?.(event);
+		auditEvents.push(structuredClone(event));
+		options.auditSink?.(structuredClone(event));
 	}
 
 	const controls = agentControls({
@@ -139,8 +139,8 @@ export function createHoboMcpServer(
 		record,
 	});
 	function recordThrottle(event: RateLimitEvent): void {
-		rateLimitEvents.push(event);
-		options.rateLimitAuditSink?.(event);
+		rateLimitEvents.push(structuredClone(event));
+		options.rateLimitAuditSink?.(structuredClone(event));
 	}
 
 	function authorize(
@@ -460,10 +460,10 @@ export function createHoboMcpServer(
 			return observeToolOutput({ ...input, surface });
 		},
 		getAuditEvents() {
-			return [...auditEvents];
+			return structuredClone(auditEvents);
 		},
 		getRateLimitEvents() {
-			return [...rateLimitEvents];
+			return structuredClone(rateLimitEvents);
 		},
 	};
 }

@@ -333,6 +333,13 @@ export async function publishToYard(
 	let observed = await observe();
 	if (observed && observed.artifactDigest !== artifactDigest) {
 		if (
+			pin.traffic ||
+			input.resolved.plan.resources[0]?.realizationParameters?.yardMigration
+		)
+			throw new Error(
+				"This rollout must preserve the incumbent in a separate revision.",
+			);
+		if (
 			!desired.predecessorSetId ||
 			(await journal.inspect(receipt(desired.predecessorSetId, observed)))
 				.status !== "acknowledged"

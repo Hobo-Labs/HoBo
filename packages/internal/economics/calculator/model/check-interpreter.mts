@@ -240,6 +240,8 @@ const source = readFileSync(
 	"utf8",
 );
 const definitions = translate(source);
+export const adjustmentTerm = definitions.get("adjust");
+ok(adjustmentTerm);
 const step = definitions.get("transition");
 const commands = [
 	`(push)(assert sourceDomain)(assert (distinct lowered ${definitions.get("lower")}))(check-sat)(pop)`,

@@ -8,6 +8,16 @@ message Observation {
   string evidence = 3;
   string state = 4;
   optional double amount = 5;
+  optional double baseline = 6;
+  optional string unit = 7;
+  optional string severity = 8;
+  optional string trace_ref = 9;
+  optional string span_ref = 10;
+  optional string parent_ref = 11;
+  optional string service_ref = 12;
+  optional string revision_ref = 13;
+  optional string baseline_ref = 14;
+  optional string metric = 15;
 }
 
 message ObservationQuery {

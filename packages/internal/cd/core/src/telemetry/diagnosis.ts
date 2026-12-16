@@ -54,6 +54,21 @@ const rules: readonly Rule[] = [
 	},
 ];
 const windowMs = 300000;
+function symptom(cause: string, row: Observation) {
+	if (row.source === "traffic" && row.condition === "errors") return true;
+	return (
+		row.source === "application" &&
+		row.condition === "errors" &&
+		cause === "dependency-latency"
+	);
+}
+
+function corroborates(rule: Rule, row: Observation) {
+	if (row.source === "trace" && row.condition === "auth-denied")
+		return rule.cause === "stale-credential";
+	return rule.pair.includes(row.source);
+}
+
 export function createIncidentDiagnosis(
 	options: ReleaseMonitorOptions,
 	binding: Binding,
@@ -130,18 +145,27 @@ export function createIncidentDiagnosis(
 		);
 		const candidates = rules
 			.flatMap((rule) => {
-				const support = failures.filter(
-					(row) =>
-						rule.pair.includes(row.source) &&
-						(row.source !== "trace" || row.condition === "database-wait"),
-				);
+				const support = failures.filter((row) => corroborates(rule, row));
 				if (!support.length) return [];
-				const counter = healthy.filter((row) => rule.pair.includes(row.source));
-				const strength = new Set(support.map((row) => row.source)).size;
+				const counter = healthy.filter(
+					(row) =>
+						rule.pair.includes(row.source) ||
+						support.some((r) => r.source === row.source),
+				);
+				const strength = new Set(
+					support.map((row) =>
+						row.condition === "auth-denied" ? "auth-denied" : row.source,
+					),
+				).size;
 				return [
 					{
 						...rule,
-						pair: [...rule.pair],
+						pair:
+							rule.cause === "stale-credential" &&
+							support.some((r) => r.source === "trace") &&
+							!support.some((r) => r.source === "log")
+								? ["credential", "trace"]
+								: [...rule.pair],
 						strength,
 						support: support.map((r) => r.evidence),
 						counter: counter.map((r) => r.evidence),
@@ -169,12 +193,14 @@ export function createIncidentDiagnosis(
 			!best ||
 			best.strength < 2 ||
 			best.counter.length ||
-			candidates.length !== 1 ||
+			candidates.some(
+				(candidate) => candidate !== best && candidate.strength >= 2,
+			) ||
 			failures.some(
 				(row) =>
 					row.atMs < release.atMs ||
 					now - row.atMs > 30000 ||
-					!best.support.includes(row.evidence),
+					(!best.support.includes(row.evidence) && !symptom(best.cause, row)),
 			) ||
 			now - (timeline.at(-1)?.atMs ?? 0) > 30000
 		)

@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isObject, type Json } from "../lib/pins-json.ts";
 
+export const CLI_BUILD_TEST = "test/mcp-cold-start.test.ts";
+
 export type WorkspaceDurationTable = Readonly<{
 	defaultSeconds: number;
 	seconds: ReadonlyMap<string, number>;

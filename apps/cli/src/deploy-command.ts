@@ -6,7 +6,7 @@ import {
 	cdDeployUsage,
 	runCdDeploySubcommand,
 } from "./cd-deploy.js";
-import { cdFlagsOf, cdRefused, parseCdFormat } from "./cd-render.js";
+import { cdFlagsOf, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import type { createProductionHostingExecution } from "./hosting-execution.js";
@@ -77,7 +77,23 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 	if (!runtime.ok) return runtime;
 	return {
 		ok: true,
-		value: { host: runtime.value.host, close: runtime.value.close },
+		value: {
+			host: {
+				...runtime.value.host,
+				async inspectYard(camp, releaseId, memberKey) {
+					const { inspectYard } = await import("./cd-yard-inspect.js");
+					return inspectYard(
+						runtime.value,
+						input.home,
+						camp,
+						releaseId,
+						memberKey,
+						input.env.HOBO_STATION,
+					);
+				},
+			},
+			close: runtime.value.close,
+		},
 	};
 };
 
@@ -162,12 +178,33 @@ export function createDeployCommand(
 			const simulate = isSimulate(f);
 			const format = parseCdFormat(f);
 			const cwd = (isJsonString(f.cwd) && f.cwd) || context.cwd;
+			const inspect =
+				args[0] === "camp" && args[1] === "show" && args.length > 3;
+			const topologyFiles = cdTopologyFiles(args, f, env);
+			if (
+				inspect &&
+				(args.length !== 5 ||
+					!format.ok ||
+					simulate ||
+					env.HOBO_AGENT_ID ||
+					f.yard !== undefined ||
+					topologyFiles.length ||
+					env.HOBO_CD_APPLICATION_TARGETS ||
+					env.HOBO_CD_KUBE_FLEET)
+			)
+				return cdUsage({
+					code: "HOBO_DEPLOY_USAGE",
+					subcommand: "camp show",
+					message:
+						"Inspect a release from the local owner host without simulation, agents or topology overrides.",
+					usage: ["hobo deploy camp show <camp> <release-id> <member>"],
+				});
 			const opened = await (deps.openCd ?? openDefaultCdHost)({
 				simulate,
 				cwd,
 				env,
 				home: deps.hoboHome ?? defaultHoboHome(env),
-				topologyFiles: cdTopologyFiles(args, f, env),
+				topologyFiles,
 				...(deps.credentialsFor !== undefined
 					? { credentials: deps.credentialsFor(cwd) }
 					: undefined),
@@ -175,7 +212,7 @@ export function createDeployCommand(
 			if (!opened.ok)
 				return cdRefused({
 					reasons: opened.reasons,
-					subcommand: args.join(" "),
+					subcommand: inspect ? "camp show" : args.join(" "),
 					format: format.ok ? format.format : "text",
 				});
 			try {

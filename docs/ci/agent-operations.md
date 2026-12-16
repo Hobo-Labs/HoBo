@@ -34,6 +34,8 @@ the test grants, revoke access, swap scripted providers and verify zero
 publication. Stop here for an offline walkthrough. The remaining steps
 require a separately provisioned test tenant.
 
+Run the [worker recovery drill](agent-recovery.md) before replacing an enrolled worker.
+
 ## Connect the test tenant
 
 1. **Operator.** Use a separate OS identity, private state directory and

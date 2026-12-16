@@ -148,6 +148,15 @@ const proof = read("Normalization.smt2").replace(
 	"; terms",
 	definitions.join("\n"),
 );
+const alphabet = `${proof.split("(check-sat)")[0]}
+(declare-const i Int)
+(assert (and (>= c 0) (>= i 0)))
+(define-fun code () Int (ite (and (> l 0) (= i split)) 46 (+ 48 digit)))
+(assert (not (and (not negative) (> split 0)
+(or (= code 46) (and (<= 48 code) (<= code 57))))))
+(check-sat)`;
+strictEqual(check(alphabet), "unsat");
+strictEqual(check(alphabet.replace("46 (+ 48", "44 (+ 48")), "sat");
 strictEqual(check(proof), "sat\nunsat");
 for (const definition of definitions) {
 	const faulty = definition.replace(/Int (.*)\)$/, "Int (+ 1 $1))");

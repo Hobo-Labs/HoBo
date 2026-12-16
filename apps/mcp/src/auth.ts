@@ -183,7 +183,7 @@ export function toolDecision(input: {
 		tenant: auth.tenant,
 		seq: input.seq,
 		time,
-		actor: auth.principal,
+		actor: structuredClone(auth.principal),
 		correlationId: input.correlationId,
 		retention: CREDENTIAL_AUDIT_RETENTION,
 		data: { tool: name, subject: auth.subject, effect, reason },

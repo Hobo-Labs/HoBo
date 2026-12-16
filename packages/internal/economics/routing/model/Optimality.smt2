@@ -32,6 +32,7 @@
 )))
 (check-sat)
 (pop)
+; invariant
 (assert (=> found (feasible bestRank visits)))
 (assert (=> (feasible rank visits)
  (and found (le f rival) (<= (value chosen) (value f)))))

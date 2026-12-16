@@ -11,6 +11,7 @@ import {
 	isProviderYard,
 	type ProviderYard,
 } from "@hobo-labs/platform-sdk/orchestration";
+import { prebuiltAlchemyMapping } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import {
 	type BindleRequirements,
 	bindle,
@@ -324,17 +325,7 @@ export function alchemyYardDeliveries<Services extends ProviderServices>({
 			continue;
 		const product = { ...override, productId, ...binding.data };
 		const mapping = yard.mappings[product.primitive];
-		const container = product.primitive === "container";
-		if (
-			mapping?.bindsEntrypoint !== false ||
-			!mapping.resourceTypes.length ||
-			mapping.resourceTypes.some((type) => commands.has(type)) ||
-			!mapping.annotations.includes(
-				container ? "hobo:dependency" : "hobo:prebuilt",
-			) ||
-			(container && (product.kind !== "oci" || !product.port))
-		)
-			continue;
+		if (!mapping || !prebuiltAlchemyMapping(mapping, product)) continue;
 		deliveries.push({
 			mode: "prebuilt",
 			bindingKey: yardBindingRowKey(row),

@@ -125,3 +125,21 @@ dispatch and an unresolved submission.
 This uses the frontier coverage and winner invariants from the routing
 proof. Feasibility and objective values refer to the compiled network.
 The caller still supplies the observations and provider evidence.
+
+### Invoice to dispatch
+
+The routing verification command composes the calculator's translated
+cash and adjustment operations with the routing compiler's fixed,
+marginal, scenario and budget operations and the actor's dispatch guards.
+InvoiceDispatch.smt2 chooses an arbitrary resource and scenario in the
+winning assignment. Other fixed and variable charges are arbitrary
+nonnegative totals. The budget check is one factor of the compiler's
+validity product. The proof checks that the resulting bill equals the
+independent decimal bill and stays within the ceiling on dispatch.
+
+For each accepted scale there must be witnesses for an exact-budget
+dispatch with a negative line adjustment, an active discount and a
+dispatch that leaves an expensive resource unused. The proof uses the
+invoice prefix invariant, the quote key and conversion laws, and the
+solver's frontier hypotheses. It concerns the action sent to the
+provider. Actual provider billing and execution are outside the model.
