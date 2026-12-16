@@ -87,7 +87,8 @@ export function assessReadiness(input: ReadinessObservation) {
 		!diff.paths.length ||
 		diff.headSha !== entry.headSha ||
 		diff.baseSha !== expectedBase(input) ||
-		(queued && queued.headSha !== entry.headSha)
+		(queued &&
+			(queued.headSha !== entry.headSha || queued.baseRef !== entry.baseRef))
 	) {
 		return { ...summary, status: "refresh-evidence", remind: false } as const;
 	}

@@ -27,6 +27,7 @@ import {
 import { harness } from "../promotion/harness.js";
 import { APPROVER, fid, HOUR, TENANT } from "../promotion/store.js";
 import { FakeTraffic } from "../rollout/fakes.js";
+import { releaseFixture } from "../rollout/release-fixture.js";
 import {
 	asCamp,
 	base,
@@ -421,6 +422,28 @@ describe("wireContinuousDelivery", () => {
 		expect(out.reasons[0]?.code).toBe("compose-runbook-unconfigured");
 	});
 
+	it("defaults reviewed releases to no lease or provider write and binds configured diagnostics to the sink", async () => {
+		const f = await releaseFixture();
+		const sink = recordingSink();
+		const releaseSignals = { diagnostics: async () => true };
+		const cd = wireContinuousDelivery(
+			input(log, calls, {
+				base: { tenant: f.ctx.tenant, store: f.ports.store, now: f.time.now },
+				telemetry: sink,
+				releaseSignals,
+			}),
+		);
+		const guarded = cd.releaseGate.controller(f.plan, f.ports);
+		const step = f.plan.assignments[0];
+		if (!step) throw new Error("Missing assignment");
+		await expect(guarded.lease(step, f.ctx)).rejects.toThrow();
+		expect((await cd.releaseGate.simulate(f.plan, step, f.ctx)).ok).toBe(false);
+		expect(argsOf(calls, "createCdTelemetry").sink).toBe(sink);
+		expect(argsOf(calls, "createCdTelemetry").releaseSignals).toBe(
+			releaseSignals,
+		);
+		expect(f.sent).toHaveLength(0);
+	});
 	it("uses the telemetry factory sink when no sink is supplied", () => {
 		const { telemetry: _drop, ...rest } = input(log, calls);
 		wireContinuousDelivery({

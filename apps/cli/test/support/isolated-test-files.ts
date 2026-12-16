@@ -2,6 +2,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/auth-md-https.test.ts",
 	"test/bare-metal-router.test.ts",
 	"test/bare-metal-yard.test.ts",
+	"test/broker-local-containers.test.ts",
 	"test/cd-listener.test.ts",
 	"test/cd-yard-alchemy.test.ts",
 	"test/cd-yard-migration.test.ts",

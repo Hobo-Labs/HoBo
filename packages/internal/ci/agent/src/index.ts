@@ -54,6 +54,11 @@ export {
 	overlappingPairs,
 	planQueue,
 } from "./planner.js";
+export {
+	type QualityPolicy,
+	qualifyEngineering,
+	type ValidationSample,
+} from "./quality.js";
 export { assessReadiness, type ReadinessObservation } from "./readiness.js";
 export {
 	type ConflictFile,
