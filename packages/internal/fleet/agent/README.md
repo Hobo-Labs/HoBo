@@ -65,3 +65,71 @@ A library at layer 3. It handles no command and emits no events: the agent
 history. Its only state is the device's key store and agent state file, written
 by atomic replace; it keeps no projection, materialized view, snapshot or read
 store.
+
+## Offline worker promotion and recovery
+
+The fleet release owner supplies a self-contained UTF-8 Node ES module, a
+dependency and license inventory, provenance with source revision, and a
+`WorkerRelease` manifest signed over `workerReleaseBytes` by an Ed25519 release
+key. Obtain the public key independently from the release channel. The operator
+must approve the revision and verify the inventory, provenance and absence of
+undeclared provider dependencies. The signed manifest pins the SHA-256 digest
+of each input. Current host support covers Node 22, 24 and 26 on x64 and arm64
+Linux, macOS and Windows with state schema 1. The local rehearsal covers the
+running host only. No optional inference provider is required to stage a release.
+
+1. Enroll the service user with the minimum fleet and destination grants.
+   Keep the release directory outside all checkouts and separate from the key
+   store. Pass its absolute private path, the approved bundle and pinned public
+   key to `stageWorkerRelease`. Keep the previous verified bundle for rollback.
+2. Use the returned `install()` to write a user service definition. Enable it
+   through the [platform installer procedure](src/install/README.md). Start
+   read-only. Validate the signed enrollment, relay connection, worker version,
+   journal compatibility, health and spare capacity before accepting work.
+3. Serialize changes under a host maintenance lease. To patch or roll back,
+   stage both versions and call `replaceFleetWorker` with a supervisor that
+   fences claims, drains the agent and stops the service, starts the selected
+   definition read-only and checks readiness under a deadline. An unsuccessful
+   candidate restores the old definition. If either stop is uncertain, leave
+   the host fenced. The function never enables writes.
+4. For a backup, drain the worker. Call `snapshotFleetWorker` with the enrolled
+   key store, trusted scope, monotonic lease epoch, capture time in Unix ms and
+   an independent AES-256 backup key. Preserve the recovery point in the
+   authority catalog separately from the encrypted blob. The 8 MiB limit
+   applies to the serialized sequence cursors, order IDs and pending receipts.
+   Recover the authority journal and deletion records separately.
+5. For recovery revoke the old worker and rotate operational credentials
+   through a fresh enrollment. Keep monitoring independent. Supply the latest
+   catalog point, encrypted blob, backup key and approved maximum age to
+   `restoreFleetWorker`. The reconciliation callback must verify each receipt
+   against the destination without resending an action. The installation
+   callback must atomically check the source epoch, tenant, worker, deletion
+   history and current high-water marks before committing the projection to
+   the new enrollment. Preserve the new trust and credential generation.
+   Unknown outcomes, unavailable coordination and stale backups block recovery.
+6. Record snapshot age and elapsed restore time against approved recovery
+   objectives. Reconcile destination and authority histories before explicitly
+   enabling writes. On decommission revoke enrollment and destination access,
+   stop the service and retire local keys according to retention policy.
+
+### Admission and sizing rehearsal
+
+Use `createWorkerAdmission` for bounded, host-local admission after verifying
+the delivery. Supply the authenticated tenant and immutable task ID. Store the
+payload in the durable queue. Reject saturation before fetching context. Call
+`next` only for spare capacity, with the fleet refusal and a synchronous,
+side-effect-free availability check covering provider cooldown, storage and
+budget. Eligible tenants rotate in FIFO order. Blocked tenants retain their
+place. Handle expired tickets without invoking a model. Keep the authoritative
+lease, quota reservation and terminal acknowledgement in the host adapter.
+
+The fixed-seed test in `test/capacity/admission.test.ts` offers one or two
+tickets per tick for 1,000 ticks. It limits each tenant to 32 pending tickets
+and the host to 80, throttles batch work for 200 ticks and pauses storage for
+20. At one ticket per tick 978 completed with p95/p99 wait of 74/146 ticks.
+At two, 1,017 completed with p95/p99 wait of 92/189 ticks. Both runs retained
+all 100 alerts. These synthetic ticks have no production latency conversion.
+Measure actual provider and platform durations separately before sizing.
+Alarm on oldest eligible ticket age, saturation, missing heartbeats, disk,
+inodes and unreported usage. Pause batch inference first, preserve deterministic
+checks and alerts, and add capacity only after checking provider quota.

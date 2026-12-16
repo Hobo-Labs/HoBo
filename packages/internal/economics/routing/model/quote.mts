@@ -5,16 +5,19 @@ import {
 	parseComparisonRequest,
 } from "@hobo/economics-calculator";
 import { certifyComparison } from "../../calculator/model/verify-comparison.mts";
-import { type Network, parseNetwork, quoteNetwork } from "../dist/index.js";
+import {
+	type Network,
+	parseNetwork,
+	quoteNetwork,
+	route,
+} from "../dist/index.js";
 import { verify } from "./certify.mts";
-import { quoteFactors } from "./expansion.mts";
 
 function fraction(s: string) {
 	ok(/^\d+(\.\d+)?$/.test(s));
 	const [whole, part = ""] = s.split(".");
 	ok(whole);
-	const factor = quoteFactors[0];
-	ok(factor);
+	const factor = 1000000n;
 	const numerator = BigInt(whole + part) * factor;
 	const scale = 10n ** BigInt(part.length);
 	return { numerator, scale };
@@ -119,6 +122,16 @@ if (import.meta.main) {
 	if ("rejection" in result) {
 		console.log(result);
 		process.exitCode = 1;
-	} else
-		console.log({ pricing: result.pricing, routing: verify(result.network) });
+	} else {
+		const { network, pricing } = result;
+		const decision = route(network);
+		console.log(
+			JSON.stringify({
+				pricing,
+				routing: verify(network, decision),
+				status: decision.status,
+				decision,
+			}),
+		);
+	}
 }
