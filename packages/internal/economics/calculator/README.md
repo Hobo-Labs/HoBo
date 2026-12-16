@@ -48,6 +48,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
+### Purchase witnesses
+
+Purchase.smt2 checks the purchase loop at an arbitrary legal count.
+The next stage becomes active at its inclusive threshold. Each advance
+shortens the remaining stage list. The cumulative payment uses the
+compiled discount scale and adds a nonnegative amount no larger than
+the undiscounted price. The two work checks stop at the first overrun.
+
+The retained cost must equal the receipt total of the retained history.
+For any asset, its residual need must match the competing extension's
+need. The step starts with a cheaper or equal representative of the
+prior deficit vector and permits either a fresh entry or a competing
+entry in the next frontier. When purchases stop at coverage, nonnegative
+later payments cannot improve that prefix. These properties use a common
+active schedule for wallets evaluated at the same purchase count.
+
 ## Commercial references
 
 | Published terms | Representation |
@@ -58,6 +74,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 | [HoYoverse](https://genshin.hoyoverse.com/en/news/detail/113023) and [Supercell](https://support.supercell.com/supercell-store/en/articles/bonus-tracks-stamp-cards.html) | Per-bundle counters, staged bonuses, rewards, and externally reset season snapshots. |
 | [PlayFab](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/catalog/bundles) | One price can grant several named assets. |
 | [Higgsfield credits](https://higgsfield.ai/creator-hub/help-center/credits/top-up-credits-expire) and [auto-refill](https://higgsfield.ai/creator-hub/help-center/credits/how-does-auto-refill-work) | Separate dated subscription and purchased balances. Use one enabled refill bundle and a reserve for threshold funding at a checkpoint. A single snapshot cannot forecast a sequence of triggers or future cancellations. |
+
+### Decimal text
+
+The decimal checker extracts both regular expressions from the emitted
+parser. The language checker translates their restricted syntax into
+finite automata and exhausts the reachable product with an independent
+decimal state machine. Zero, nonzero ASCII digits, minus, point and all
+other characters are the complete alphabet partition for those expressions.
+The comparison includes leading zeros, signed zero, empty fractions and
+arbitrary lengths. Unsupported syntax fails verification. Negative controls
+change the leading digit, fraction and signed-zero rules.
+
+Normalization.smt2 checks the sign multiplier, decimal split and padding
+using the emitted constants, and the successor equation for extending a
+fraction by a digit. Native bigint conversion of digit strings and string
+slicing retain their standard ECMAScript meanings.
 
 ## Verification boundary
 
@@ -596,8 +628,19 @@ These are estimates assuming constant usage and rates from the dated quote.
 The totals include day-one moving costs and round once, half up, at the
 specified minor unit. Break-even is the first day the move costs no more
 than staying through the rest of the 90-day window. A separate 90-day
-projection doubles migration traffic. No feed, exchange rate, application
-model fee or provider commitment is inferred.
+projection doubles migration traffic. No feed, exchange rate or provider
+commitment is inferred.
+
+Supply an optional `model` to report model costs separately. Local and
+user-managed subscription access identify how the model is paid for without
+assuming a price. For a metered model, supply a dated same-currency quote
+and expected daily token usage. The model line gives a daily estimate or
+the reason it is unavailable. Hosting credits and placement ranking apply
+to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
+recommendation under a cap in the comparison currency. It compares the
+estimated first 30 days, including any planned transfer and overlap charges.
+The response identifies options above the cap and withholds a recommendation
+when eligible serving rates are incomplete. It does not place the workload.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer

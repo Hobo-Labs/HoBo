@@ -48,6 +48,8 @@ export {
 	type OtlpKeyValue,
 	otlpAttributes,
 } from "./otlp.js";
+export { createAvailabilityProbe } from "./probe.js";
+export { createIncidentRecovery } from "./recovery.js";
 export {
 	createReleaseSignals,
 	type ReleaseCohort,

@@ -1,6 +1,6 @@
 {
-  "supported": 8,
-  "total": 8,
+  "supported": 9,
+  "total": 9,
   "definitions": [
     {
       "name": "BrowserCheck",
@@ -9,15 +9,21 @@
       "supported": true
     },
     {
-      "name": "AppListing",
+      "name": "FirstRun",
       "file": "app_directory.cue",
       "line": 14,
       "supported": true
     },
     {
+      "name": "AppListing",
+      "file": "app_directory.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
       "name": "AppDirectory",
       "file": "app_directory.cue",
-      "line": 30,
+      "line": 39,
       "supported": true
     },
     {

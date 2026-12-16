@@ -45,6 +45,13 @@ the independent approver role and the read command for the plan. A proposal
 does not execute the remedy. Reuse the key and arguments after a disconnect.
 A stale plan requires a new inspection and decision.
 
+On a host with preview support, send `propose --preview` with the app,
+subject, target ID, expected version and reason under the same scoped grant.
+Omit `--reviewed` and `--idempotency-key`. The dedicated preview handler
+returns the inspected plan, target and `preview.idempotencyKey`. Verify the
+evidence before requesting review with that key under the same identity.
+A host without preview support refuses the request without dispatching it.
+
 Use the full `yard/environment` Camp identifier for a registered Yard.
 The CD service validates requests with its generated release action
 contract. `test/cd-release-capabilities.test.ts` replays
