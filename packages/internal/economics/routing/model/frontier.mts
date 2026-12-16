@@ -271,6 +271,24 @@ for (const [from, to] of [
 console.log(
 	"Emitted rejection guards preserve first occurrence and ordered diagnostics",
 );
+const counts = rejection.split("(push)")[0] + read("RejectionCount.smt2");
+deepStrictEqual(run(counts), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(< label n)", "(<= label n)", 0],
+	["(reported cut)", "(reported label)", 1],
+	["(select next cut)", "(select first cut)", 1],
+	["(store first label cursor)", "(store first probe cursor)", 1],
+	["(+ before (bit append))", "(+ before (bit failed))", 2],
+	["(+ before (bit append))", "before", 2],
+] as const)
+	deepStrictEqual(
+		run(counts.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Reported check count equals diagnostic tape length at every scan step",
+);
 const pareto =
 	prefix +
 	read("Witness.smt2").split("(push)")[0] +
