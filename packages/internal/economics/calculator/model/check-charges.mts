@@ -55,6 +55,7 @@ const registered = new Set([
 	"SettlementMap",
 	"CommercialOrder",
 	"CommercialWinner",
+	"VisitCertificate",
 	"ScoreOrder",
 	"StableRank",
 	"History",
