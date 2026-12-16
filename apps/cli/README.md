@@ -898,6 +898,22 @@ What it deliberately does not do:
 - **Schedule anything.** The Bindle declares the repair schedule; this verb
   does not create a platform schedule or an external trigger for it.
 
+For the hosted CI relay, run `hobo can-deploy` in the relay Bindle directory
+through the same HoBo MCP session that selected the CI store with
+`choose_secret_store`. This check reads the bound production folder, validates
+the runtime configuration and checks the owner account and public origin.
+Missing and invalid entries are reported by name only. A dry run describes
+the plan without verifying that folder.
+
+Live relay delivery checks the folder before calling Vercel, including when
+staging a preview. If the owner channel supports private forms and authorized
+writes, HoBo requests only the affected entries and a one-use writer sign-in.
+It validates the proposed configuration, writes to the bound folder and reads
+it again before proceeding. Use `hobo ci app create` for a new GitHub App.
+Keep credentials out of chat, command arguments, project files and deployment
+variables. If the store cannot be verified, reconnect in the owner session
+and rerun `hobo can-deploy`.
+
 The dry run prints the plan, and `--json` carries it as `data.plan`: a
 `VercelGitDeploymentPlan` (`data-models/vercel_git_deployment.proto`, generated
 into `src/_generated/vercel_git_deployment_pb.ts`) with its requests formed by
