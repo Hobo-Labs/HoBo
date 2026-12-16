@@ -1120,6 +1120,13 @@ does, and an App created earlier needs it added in its GitHub settings.
 to an accepted `/mcp` request and a refresh. In setup mode these routes answer
 404 like the rest of `/.well-known/*`.
 
+### Bitwarden workload access
+
+The [Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader)
+lets a deployment read its configuration through Vercel workload identity.
+It requires an online, authorized owner host. The relay cannot change the
+vault through this read-only connection.
+
 ### Setup mode
 
 While the relay cannot start (its config-service folder is incomplete, or the

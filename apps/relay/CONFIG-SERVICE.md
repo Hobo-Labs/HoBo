@@ -6,7 +6,7 @@ read-only, and holds no secret to do it. Which service is decided when the
 HoBo deployment runs, not beforehand: HoBo routes `secrets.config-service/v1`
 to a store, provisions it and hands it to the owner by claim
 ([below](#where-the-store-comes-from-chosen-at-deploy-handed-over-by-claim)).
-The relay reads it through [`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
+For a direct OIDC store the relay reads through [`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
 
 What exists now: the loader (`src/relay-runtime-config.ts`), the adapter,
 `hobo ci app create`, and (phase 6) the relay's Yard and its delivery through
@@ -15,6 +15,40 @@ through this loader (see [The stateless relay](README.md#the-stateless-relay)),
 and the queue consumers read the handoff origin and `CRON_SECRET` from it.
 Nothing here has been run against Infisical, GitHub or Vercel; the tests use
 local stand-ins.
+
+## Bitwarden through an owner-operated reader
+
+A Vercel Function cannot decrypt a Bitwarden vault with a Vercel token.
+For a Bitwarden deployment, use the existing owner session on a trusted,
+continuously running host. Mount the Fetch handler from
+`createBitwardenProjection` at `GET /v1/hobo/relay-config` on that host's
+HTTPS origin. Keep authorization headers and responses out of access logs,
+traces, intermediaries and caches. A browser pairing page is unsuitable for
+this endpoint. The reader must remain reachable across function cold starts.
+
+The owner store supplies the strict `bitwarden-oidc` binding. It contains
+only the reader's HTTPS origin (`endpoint`), `vercelTeamId`, `vercelTeamSlug`,
+`vercelProjectId`, `vercelProjectName` and `environment` in addition to `kind`.
+The Bitwarden junction selects the existing connection to this reader.
+Use team issuer mode. The trusted host independently pins the approved
+deployment ID from the verified Vercel delivery result. Never accept a pin
+from an incoming request. The host supplies a read function scoped to the
+approved store and an abort signal for revocation. A new deployment needs
+its own approval. A preview must never inherit the production grant.
+
+Each read requests a unique Vercel token for the full reader URL. The reader
+checks the signature against the team's keys and verifies the workload,
+deployment, lifetime and one-time identifier. Use a single long-lived handler
+per deployment. Its replay history is process-local and lost on restart.
+Revoke access before restarting or changing hosts and review the deployment
+again before resuming. Replicas require shared replay protection.
+The handler returns only relay runtime entries. The Bitwarden decryption
+material and the Vercel deployment credential stay with the owner.
+An expired or revoked owner session, a reader outage or failed token exchange
+prevents subsequent loads. HTTP and queue work cannot reuse an expired
+configuration. Readiness returns 503 on failed startup. Check the host and
+its authorization before pairing again. Roll back to the last qualified
+deployment with a valid grant if the new deployment cannot pass readiness.
 
 ## How the relay signs in
 
@@ -83,8 +117,8 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   `secrets.config-service/v1` behind the `SecretsPort`, with three providers:
   Infisical (OIDC Auth trusts the relay's Vercel OIDC token: no stored
   credential), 1Password and Bitwarden Secrets Manager (a workload needs a
-  stored token, so they serve the owner's side and are never the relay's
-  runtime store). Routing records each offer's `runtimeAuth` and passes over
+  stored token, so they serve the owner's side and cannot be read directly by
+  the relay. The Bitwarden reader above can project the approved entries). Routing records each offer's `runtimeAuth` and passes over
   `stored-token` ones. The Cloudflare Worker (offer 2) is an experiment.
 - **Fewer runtime secrets.** `HOBO_CI_SESSION_KEY`,
   `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` and `CRON_SECRET` are derived from the App

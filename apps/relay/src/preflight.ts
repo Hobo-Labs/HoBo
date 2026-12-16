@@ -227,3 +227,10 @@ export function relayConfigurationGaps(
 		invalid.push("HOBO_CI_PUBLIC_URL");
 	return { missing: [], invalid };
 }
+
+export {
+	type BitwardenBinding,
+	bitwardenAudience,
+	parseBitwardenBinding,
+} from "./bitwarden-binding.js";
+export { RELAY_RUNTIME_CONFIG_KEYS } from "./relay-runtime-config-schema.js";
