@@ -1,4 +1,11 @@
-import { parseDocument } from "yaml";
+import {
+	isAlias,
+	isMap,
+	isScalar,
+	isSeq,
+	type ParsedNode,
+	parseDocument,
+} from "yaml";
 import { z } from "zod";
 import { parseRepository } from "./_generated/cue/agent/parse.js";
 
@@ -109,6 +116,52 @@ function inspectJob(
 	return priority.filter((p) => problems.has(p));
 }
 
+type Expansion = { nodes: number; bytes: number; depth: number };
+
+function checkExpansion(root: ParsedNode | null) {
+	const anchors = new Map<string, Expansion>();
+	let aliases = 0;
+	function measure(node: ParsedNode | null, depth: number): Expansion {
+		if (depth > 64) throw new Error("workflow too deep");
+		if (isAlias(node)) {
+			const target = anchors.get(node.source);
+			aliases++;
+			if (!target || aliases > 256)
+				throw new Error("unresolved or excessive aliases");
+			return target;
+		}
+		const budget = {
+			nodes: 1,
+			bytes: isScalar(node) ? Buffer.byteLength(node.source) : 0,
+			depth: 1,
+		};
+		function include(child: ParsedNode | null) {
+			const cost = measure(child, depth + 1);
+			budget.nodes += cost.nodes;
+			budget.bytes += cost.bytes;
+			budget.depth = Math.max(budget.depth, 1 + cost.depth);
+			if (budget.nodes > 32768 || budget.bytes > 1048576 || budget.depth > 64)
+				throw new Error("workflow expansion too large");
+		}
+		if (isMap(node)) {
+			for (const { key, value } of node.items) {
+				if (!isScalar(key)) throw new Error("complex workflow key");
+				include(key);
+				include(value);
+			}
+		} else if (isSeq(node)) {
+			for (const child of node.items) include(child);
+		}
+		if (node?.anchor) {
+			if (anchors.has(node.anchor))
+				throw new Error("ambiguous workflow anchor");
+			anchors.set(node.anchor, budget);
+		}
+		return budget;
+	}
+	measure(root, 1);
+}
+
 export function inspectWorkflow(source: string) {
 	if (Buffer.byteLength(source) > 512 * 1024)
 		return { status: "too-large" } as const;
@@ -116,7 +169,8 @@ export function inspectWorkflow(source: string) {
 		const document = parseDocument(source, { schema: "core" });
 		if (document.errors.length || document.warnings.length)
 			return { status: "invalid" } as const;
-		const workflow = Workflow.parse(document.toJS({ maxAliasCount: 0 }));
+		checkExpansion(document.contents);
+		const workflow = Workflow.parse(document.toJS({ maxAliasCount: 100 }));
 		const jobs = Object.entries(workflow.jobs);
 		if (
 			!jobs.length ||
