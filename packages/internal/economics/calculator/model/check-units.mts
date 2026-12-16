@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { forecast, forecastPattern } from "./forecast.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -113,6 +114,7 @@ export function allocationQuote(available, consumed, minutes, price) {
         throw new RangeError("unsafe settlement cost");
     return { free: project(free), reservedFree, paid: Number(paid) };
 }
+${forecastPattern}
 `),
 	parse(read("../dist/allocation.js")),
 	holes,
@@ -155,6 +157,7 @@ export function convertUnits(value, source, target) {
 	parse(read("../dist/settlement.js")),
 	holes,
 );
+forecast(holes);
 const conversions = holes.get("$conversions");
 ok(conversions && ts.isArrayLiteralExpression(conversions));
 const factors = new Map<string, bigint>(
@@ -533,6 +536,7 @@ for (const [from, to, index] of [
 	["(not (canPay high))", "true", 2],
 	["(roundTrips high rival)", "true", 2],
 	["(assert (roundTrips low rival))", "(assert true)", 2],
+	["(assert (roundTrips rival low))", "(assert true)", 2],
 ] as const)
 	strictEqual(check(order.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
