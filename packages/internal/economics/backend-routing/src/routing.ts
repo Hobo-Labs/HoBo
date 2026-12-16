@@ -304,10 +304,13 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 				backend,
 				tier: projection.tier,
 				eligible: reachable && known && !nearStop && !tooDear,
-				projectedFraction: projection.fraction,
+				projectedFraction: Number.isFinite(projection.fraction)
+					? projection.fraction
+					: undefined,
 				projectedCostMicros: projection.costMicros,
 				reasons,
 			} satisfies FleetRouteCandidate,
+			known,
 			failoverTarget: reachable && !hardStop && !tooDear,
 			rank: [
 				projection.tier === undefined ? 3 : TIER_RANK[projection.tier],
@@ -357,7 +360,7 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 	}
 
 	const best = others.find((entry) => entry.candidate.eligible);
-	const knownActive = current.candidate.projectedFraction !== undefined;
+	const knownActive = current.known;
 	if (knownActive && !current.candidate.eligible) {
 		const signals = current.candidate.reasons.filter(
 			(reason) => reason.includes("projected") || reason === "over-budget-cap",

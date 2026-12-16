@@ -68,10 +68,11 @@ const pattern = `export function routeFleetByBudget(input) {
                 backend,
                 tier: projection.tier,
                 eligible: $eligible,
-                projectedFraction: projection.fraction,
+                projectedFraction: $show ? projection.fraction : undefined,
                 projectedCostMicros: projection.costMicros,
                 reasons,
             },
+            known,
             failoverTarget: $fallback,
             rank: [
                 projection.tier === undefined ? 3 : TIER_RANK[projection.tier],
@@ -108,7 +109,7 @@ const pattern = `export function routeFleetByBudget(input) {
             : route("failover", target.candidate.backend, [cause]);
     }
     const best = others.find((entry) => entry.candidate.eligible);
-    const knownActive = current.candidate.projectedFraction !== undefined;
+    const knownActive = current.known;
     if ($forced) {
         const signals = current.candidate.reasons.filter((reason) => reason.includes("projected") || reason === "over-budget-cap");
         return best === undefined
@@ -153,6 +154,7 @@ const atoms = new Map(
 		known: "known",
 		reachable: "reachable",
 		fraction: "share",
+		"Number.isFinite(projection.fraction)": "finiteField",
 		mark: "mark",
 		"1": "1",
 		"projection.costMicros === undefined": "overflow",
@@ -209,9 +211,11 @@ const proof = read("FleetAction.smt2").replace(/@(\w+)/g, (_, key: string) => {
 strictEqual(holes.size, 0);
 strictEqual(
 	solve(proof),
-	"unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
+	"unsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to, index] of [
+	["() Bool finiteField)", "() Bool known)", 0],
+	["() Bool finiteField)", "() Bool (and finiteField (not empty)))", 0],
 	["(ite active high low)", "high", 0],
 	["(>= share 1)", "(> share 1)", 0],
 	["(>= share mark)", "(> share mark)", 0],
@@ -219,12 +223,12 @@ for (const [from, to, index] of [
 	["(or overflow", "(or false", 0],
 	["(and reachable known)", "reachable", 0],
 	["(not hard)", "true", 0],
-	["(and known (not admitted))", "(not admitted)", 4],
-	["(< other tier)", "(<= other tier)", 4],
-	["(< rival price)", "(<= rival price)", 4],
-	["(< (- now previous) dwell)", "(<= (- now previous) dwell)", 4],
-	["(or best backup)", "best", 4],
-	["(ite sealed hold", "(ite sealed keep", 4],
+	["(and known (not admitted))", "(not admitted)", 6],
+	["(< other tier)", "(<= other tier)", 6],
+	["(< rival price)", "(<= rival price)", 6],
+	["(< (- now previous) dwell)", "(<= (- now previous) dwell)", 6],
+	["(or best backup)", "best", 6],
+	["(ite sealed hold", "(ite sealed keep", 6],
 ] as const) {
 	ok(proof.includes(from), from);
 	strictEqual(solve(proof.replace(from, to)).split("\n")[index], "sat", from);
