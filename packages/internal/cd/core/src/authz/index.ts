@@ -24,6 +24,16 @@ export {
 	parseAuthzDecision,
 } from "./events.js";
 export {
+	createReleaseAuthority,
+	RELEASE_DECIDED,
+	type ReleaseAction,
+	type ReleaseAuthorityDeps,
+	type ReleaseAuthorization,
+	type ReleaseDecision,
+	type ReleaseDispatch,
+	type ReleaseRole,
+} from "./release.js";
+export {
 	agentGrantScope,
 	CD_ACTION_SPECS,
 	CD_ACTIONS,
