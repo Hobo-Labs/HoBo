@@ -76,7 +76,8 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-const proof = compile(source);
+export const activityTransition = compile(source);
+const proof = activityTransition;
 strictEqual(check(proof), "unsat" + "\nsat".repeat(5));
 for (const [from, to] of [
 	["(not (distinct prior absent))", "true"],

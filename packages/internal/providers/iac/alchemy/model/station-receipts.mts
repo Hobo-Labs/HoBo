@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { activityTransition } from "./sqlite-activity.mts";
 
 const emit = translator(
 	new Map(
@@ -331,4 +332,37 @@ for (const term of [
 }
 console.log(
 	"Ramp continuation, completion, restoration and reconciliation partition all provider outcomes",
+);
+
+const journal = activityTransition.split("(push)")[0];
+ok(journal);
+const decision =
+	journal.replace(
+		"(success (value Int))",
+		"(success (value Int) (stamp Int) (verified Bool) (detail Int))",
+	) +
+	read("ActivityDecision.smt2").replace(/@(\w+)/g, (_, name: string) => {
+		const guard = checks.get(name);
+		ok(guard, name);
+		return guard;
+	});
+strictEqual(run(decision), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(ite inserted computed (select next key))", "computed"],
+	["(select next (location i))", "(select stored (location i))"],
+	["(= i stage) reply", "(= i stage) computed"],
+	["(activityName i) (retry i)", "(name key) (retry i)"],
+	["(retry i)", "0"],
+	["(live 1) (live 2)", "(live 2) (live 1)"],
+	["(replay 3) (replay 4)", "(replay 4) (replay 3)"],
+	["(= requested 100) promote advance", "true promote advance"],
+	["(not healthy)", "healthy"],
+	["(distinct ttl previous)", "false"],
+	["(= low absent) pending", "(= low absent) flag"],
+] as const) {
+	ok(decision.includes(from), from);
+	strictEqual(run(decision.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"SQLite activity publication preserves the compiled cutover decision across every receipt slot and restart",
 );
