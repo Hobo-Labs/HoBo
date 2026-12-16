@@ -185,7 +185,11 @@ const names = new Map(
 		"Number.isSafeInteger(loss)": "safeLoss",
 		"n.now": "tick",
 		"c.backend === decision.target": "matching",
-		"c.eligible": "eligible",
+		"c.eligible === true": "eligible",
+		'"writer" in decision': "fenced",
+		'"lagMs" in c': "measuredLagPresent",
+		"Number.isSafeInteger(decision.lossWindowMs)": "reportedLossSafe",
+		"c.lagMs === decision.lossWindowMs": "(= measuredLag loss)",
 		current: "present",
 		"current !== d.incumbent": "(not incumbent)",
 		"current === decision.target": "unchanged",
@@ -281,9 +285,12 @@ for (const { actual, bad } of definitions)
 	strictEqual(run(proof.replace(actual, bad)), "sat\nsat", actual);
 console.log("Fleet admission and budget comparison obligations passed");
 const scan = `${admissionContext}\n${read("FleetScan.smt2")}`;
-strictEqual(run(scan), "sat\nunsat\nsat\nsat");
+strictEqual(run(scan), "sat\nunsat\nsat\nsat\nunsat\nunsat\nsat\nsat");
 for (const [from, to] of [
 	["(or priorMatch impl_candidate)", "impl_candidate"],
+	["(and measuredLagPresent reportedLossSafe)", "measuredLagPresent"],
+	["(and measuredLagPresent reportedLossSafe)", "reportedLossSafe"],
+	["(= measuredLag loss)", "true"],
 	["(ite priorFound firstIndex index)", "index"],
 	["(or priorFound hit)", "hit"],
 	["(=> hit (not priorFound))", "true"],

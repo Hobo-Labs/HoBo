@@ -165,3 +165,17 @@ for (const definition of definitions) {
 console.log(
 	"Decimal normalization, scale alignment, product and division exponent laws proved",
 );
+const textProof =
+	proof.slice(0, proof.indexOf("(check-sat)")).replace("QF_NIA", "ALL") +
+	read("DecimalText.smt2");
+strictEqual(check(textProof), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< i split)", "(<= i split)"],
+	["(- i zeros)", "i"],
+	["(< i zeros) 0", "(< i zeros) 1"],
+	["(ite (< j signWidth) 45", "(ite (< j signWidth) 43"],
+	["(point j) 46", "(point j) 44"],
+	["(- length signWidth split 1)", "(- length split 1)"],
+	["(+ 48 (digitAt", "(+ 49 (digitAt"],
+] as const)
+	strictEqual(check(textProof.replace(from, to)).split("\n")[1], "sat", from);
