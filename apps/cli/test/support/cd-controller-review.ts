@@ -418,7 +418,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		cutover,
 		planIdentity({ camps, freight, holds }),
 	);
-	async function dispatchFirst() {
+	async function enableFirst() {
 		await enable(active, targetId);
 		roles.delete("approver");
 		expect((await command("execute", "revoked", "executor")).reason).toBe(
@@ -426,14 +426,21 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		);
 		expect(site.posts).toBe(0);
 		roles.set("approver", "approver");
+	}
+	async function dispatchFirst() {
 		const result = await command("execute", "dispatch", "executor");
 		expect(result.reason).toBe("ACCEPTED");
+		expect(site.posts).toBe(1);
+		return result;
+	}
+	async function replayFirst(
+		result: Awaited<ReturnType<typeof dispatchFirst>>,
+	) {
 		expect(await command("execute", "dispatch", "executor")).toEqual(result);
 		expect((await command("execute", "advance", "executor")).reason).toBe(
 			"ACCEPTED",
 		);
 		expect(site.posts).toBe(1);
-		return result;
 	}
 
 	async function advance(result: Awaited<ReturnType<typeof dispatchFirst>>) {
@@ -474,5 +481,5 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		active.sourceEvidence = hash("incorrect");
 		expect(await bound.current(inspect, ctx)).toBeUndefined();
 	};
-	return { dispatchFirst, advance, assertStale };
+	return { enableFirst, dispatchFirst, replayFirst, advance, assertStale };
 }
