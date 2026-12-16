@@ -680,3 +680,27 @@ for (const [before, after] of [
 console.log(
 	"Compiled signal invariant and all six transition rules hold on the actor journal projection with guarded field reads",
 );
+
+const rankBoundary = progress.indexOf(
+	"(check-sat)",
+	progress.indexOf("(define-fun nextPosition"),
+);
+ok(rankBoundary > 0);
+const horizon = progress.slice(0, rankBoundary) + read("JournalHorizon.smt2");
+strictEqual(check(horizon), "unsat\nunsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(* 2 (- maxRevision version))", "(- maxRevision version)"],
+	["(ite open 1 0)", "0"],
+	["(< space steps)", "(> space steps)"],
+	["(>= leftNow 2)", "(>= leftNow 1)"],
+	["(= incoming (+ revision 1))", "(= incoming revision)"],
+	["(ite accepted (+ stream 1) stream)", "(+ stream 1)"],
+	["(>= stamp observed)))", "(> stamp observed)))"],
+	["(>= stream (- capacity 1))", "(>= stream capacity)"],
+] as const) {
+	ok(horizon.includes(from), from);
+	strictEqual(check(horizon.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"The journal horizon bounds every accepted suffix and a matching next command attains it",
+);
