@@ -16,7 +16,7 @@
   (=> (and (inRange watched size) (= (select keys watched) probe))
    (and has (or (< amount (spent (select candidate watched)))
     (and (= amount (spent (select candidate watched))) (<= (sourceRank choice) watched)))))))
-(define-fun incoming () Receipt (receipt cursor incomingReceipt purchaseList assetMap))
+(define-fun incoming () Receipt (receipt cursor @writtenPrice @writtenOrders assetMap))
 (define-fun observed () Receipt (select owners probe))
 (define-fun updatedOwners () (Array Int Receipt) (ite write (store owners target incoming) owners))
 (define-fun selected () Receipt (select updatedOwners probe))
