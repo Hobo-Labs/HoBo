@@ -239,6 +239,7 @@ async function readMaterial(
 }
 
 async function mintInstallationToken(input: {
+	readonly scope: string;
 	readonly ref: string;
 	readonly repository: GithubAppRepository;
 	readonly relay: OpenedSecretStore | undefined;
@@ -251,10 +252,37 @@ async function mintInstallationToken(input: {
 		(await readMaterial(input.relay.port, GITHUB_APP_PRIVATE_KEY_ENTRY));
 	if (!appId || !privateKey)
 		throw new OwnerCredentialUnavailable(input.ref, "github-app-missing");
+	const release = input.scope.startsWith("cd-release-asset:");
+	const scoped = /^cd-release-asset:([1-9][0-9]*):([1-9][0-9]*)$/u.exec(
+		input.scope,
+	);
+	const installationId = Number(scoped?.[1]);
+	const repositoryId = Number(scoped?.[2]);
+	if (
+		release &&
+		(!Number.isSafeInteger(installationId) ||
+			!Number.isSafeInteger(repositoryId))
+	)
+		throw new OwnerCredentialUnavailable(input.ref, "github-app-refused");
+	const send = input.fetch ?? fetch;
 	const app = createGithubAppTransport({
 		appId: appId.trim(),
 		privateKey,
-		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+		fetch: async (url, init) => {
+			if (!release || init?.method !== "POST") return send(url, init);
+			if (
+				String(url) !==
+				`https://api.github.com/app/installations/${installationId}/access_tokens`
+			)
+				throw new OwnerCredentialUnavailable(input.ref, "github-app-refused");
+			return send(url, {
+				...init,
+				body: JSON.stringify({
+					repository_ids: [repositoryId],
+					permissions: { contents: "read" },
+				}),
+			});
+		},
 	});
 	const installation = await app
 		.appRequest(
@@ -270,7 +298,11 @@ async function mintInstallationToken(input: {
 				await installation.json().catch(() => undefined),
 			)
 		: undefined;
-	if (parsed === undefined || !parsed.success)
+	if (
+		parsed === undefined ||
+		!parsed.success ||
+		(release && parsed.data.id !== installationId)
+	)
 		throw new OwnerCredentialUnavailable(input.ref, "github-app-refused");
 	return app.installationToken(parsed.data.id).catch(() => {
 		throw new OwnerCredentialUnavailable(input.ref, "github-app-refused");
@@ -493,7 +525,7 @@ export function createOwnerStoreSessions(options: {
 		credentials(cwd, family = "cd") {
 			const project = projectOf(cwd);
 			return {
-				async resolve(ref) {
+				async resolve(ref, scope) {
 					const repository = parseGithubAppInstallationRef(ref);
 					const name = repository === undefined ? entryOf(ref) : undefined;
 					const current = currentFor(project, family);
@@ -504,6 +536,7 @@ export function createOwnerStoreSessions(options: {
 							.relayFolder?.({ cwd: project, vault: current.vault })
 							.catch(() => undefined);
 						const token = await mintInstallationToken({
+							scope,
 							ref,
 							repository,
 							relay,
