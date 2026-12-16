@@ -367,6 +367,8 @@ rules settle against each actual outcome. The initial plan is fixed across
 scenarios. Use alternatives inside it to route adaptively. A no-op alternative
 can represent delaying a job when a closing obligation guarantees completion.
 
+ScoreOrder.smt2 checks the emitted objective selector, cost comparison and unit cross product against exact financial ordering. The common scaling factor is positive for every scale from zero through 512. The proof allows negative weighted costs and compares unit ratios before display rounding.
+
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
 boundary scenario. Unit cost divides expected cash by expected final `outcome`
