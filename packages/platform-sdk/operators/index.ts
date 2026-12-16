@@ -21,7 +21,12 @@ export {
 	openReleaseStation,
 	planCompose,
 } from "@hobo/control-plane/release";
-export type { DomainObservation } from "@hobo/management/operations";
+export {
+	assessHost,
+	type DomainObservation,
+	HostController,
+	inspectLocalHost,
+} from "@hobo/management/operations";
 export * from "@hobo/sdk";
 export { createApplicationStack } from "./application-stack.js";
 export type {
