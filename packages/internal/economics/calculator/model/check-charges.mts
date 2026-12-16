@@ -120,6 +120,7 @@ const registered = new Set([
 	"PrecisionReplay",
 	"Provider",
 	"ProviderOrder",
+	"IdentifierOrder",
 	"InvoiceFold",
 	"InvoiceReplay",
 	"BandFold",

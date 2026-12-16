@@ -1603,6 +1603,35 @@ const orderReplay =
 	read("OrderReplay.smt2");
 const pairs = (input: string) => run(input).slice(expected.length);
 strictEqual(pairs(orderReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+const identifiers =
+	orderReplay.slice(0, orderReplay.indexOf("(declare-const failed")) +
+	read("IdentifierOrder.smt2");
+strictEqual(
+	mapProof(identifiers).slice(expected.length),
+	"unsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["65537.0", "65536.0"],
+	["(+ (to_real unit) 1.0 rest)", "(+ (to_real unit) rest)"],
+	["(+ (to_real unit) 1.0 rest)", "(+ (to_real unit) 1.0)"],
+	["(< headA headB)", "(> headA headB)"],
+	["(compare suffixA suffixB)", "0"],
+	["(compare leftId rightId)", "(compare rightId leftId)"],
+	["(ite (< i j) (<= x y) (< x y))", "(<= x y)"],
+	["(and (not b) (< i j))", "(not b)"],
+] as const) {
+	ok(identifiers.includes(from), from);
+	strictEqual(
+		mapProof(identifiers.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"UTF-16 provider identifiers preserve emitted tie order and adjacent replay at every suffix",
+);
 for (const [from, to] of [
 	["(ite (< i j) (<= x y) (< x y))", "(<= x y)"],
 	["(<= x y) (< x y)", "(< x y) (< x y)"],
