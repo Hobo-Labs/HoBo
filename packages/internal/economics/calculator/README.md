@@ -763,6 +763,8 @@ and validated numbers. The request is processed locally.
 Run `pnpm verify` to repeat both checks for every calculator pact request.
 The same commands accept additional customer manifests as file arguments.
 
+FundingWork.smt2 follows the emitted deletion predicate and key through an arbitrary prefix of the pending map. It checks that each unpaid original wallet survives even if its updated deficit coincides with another. Counting insertions against charged work bounds the frontier at 100001 entries and keeps both work additions exact for any array length. The initialization proof counts unpaid entries from an empty map, checks the emitted exclusion key, and derives the singleton case where the loop does no work.
+
 The symbolic checks also use arbitrary integers for the prior purchase
 count and stage boundaries. The stage intersection is empty at zero
 purchases and grows by one exactly when the next purchase falls in that
