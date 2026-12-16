@@ -205,6 +205,22 @@ offline. The command brackets one observed outage using adjacent successful
 probes. Incomplete or multiple interruptions are reported separately. No
 failed probes means none were observed between the sampled start and end.
 
+### Review an interrupted move
+
+Keep the source and destination stopped for writes while you verify the
+last committed state. Run `node examples/nod/src/move-return.mts` to review
+the next recovery path. Supply `--fenced` only when writers and schedulers
+are stopped, and `--destinationWrites none` or `--destinationWrites observed`
+only when confirmed. Give the last verified commit digest as
+`--lastCommitted` and the matching digest from each verified copy as
+`--sourceSnapshot` or `--destinationSnapshot` using `sha256:<hex>` values.
+
+Before any destination write, a matching source can be considered for
+return. After a destination write, recover from the copy verified against
+the latest committed record. Missing evidence holds the decision. Review
+the output with the owner before opening one writer and scheduler. The
+command neither changes DNS nor touches either installation.
+
 ## Review an upgrade on an isolated host
 
 Before stopping a healthy installation, follow the upstream
