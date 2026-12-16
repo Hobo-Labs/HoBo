@@ -43,7 +43,7 @@ return interpret(code,{
 ...kernel,
 literal:(value)=>value,
 input(slot,width){
-const x=choices.find((entry)=>entry.slot===String(slot))?.digit??0;
+const x=choices.find((entry)=>entry.slot===String(slot))?.digit??$fallback;
 if(!Number.isInteger(x)||x<0||x>=width)throw new RangeError($choiceError);
 return BigInt(x);
 },
@@ -124,4 +124,33 @@ deepStrictEqual(output.trim().split(/\s+/), answers);
 console.log(
 	answers.length / 3,
 	"register extension and fold laws proved with nonvacuity and mutation controls",
+);
+const sparse = read("SparseDigits.smt2");
+function checkSparse(input: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+}
+const findProof =
+	sparse.slice(0, sparse.indexOf("(check-sat)")).replace("QF_AUFNIA", "ALL") +
+	read("SparseLookup.smt2").replace("@fallback", num("fallback"));
+deepStrictEqual(checkSparse(findProof), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(= (bigint (decimal query)) query)", "true"],
+	["(and stored matches)", "matches"],
+	["(or hit appended)", "appended"],
+	["(ite hit priorDigit digit)", "digit"],
+	["(ite present value 0)", "(ite present value 1)"],
+	["(=> (= query slot) (= queryWidth width))", "true"],
+	["(=> present (< query end))", "true"],
+	["(store digits slot digit)", "(store digits (+ slot 1) digit)"],
+] as const)
+	deepStrictEqual(
+		checkSparse(findProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Sparse choice lookup recovers every interpreter input by decimal slot identity",
 );
