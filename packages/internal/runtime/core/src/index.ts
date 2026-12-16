@@ -80,6 +80,10 @@ export {
 	executeAgentOperation,
 } from "./agent-operation.js";
 export {
+	createOutboundWorker,
+	type OutboundWorkerPorts,
+} from "./agent-outbound.js";
+export {
 	type AgentBudgetMeasures,
 	AgentProviderFailure,
 } from "./agent-pressure.js";

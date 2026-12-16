@@ -6,6 +6,7 @@ import type {
 	AgentTask,
 } from "../../src/_generated/cue/data_models/types.js";
 import { createAgentBudget } from "../../src/agent-budget.js";
+import { createOutboundWorker } from "../../src/agent-outbound.js";
 import { agentTaskDigest, registerAgentRole } from "../../src/agent-task.js";
 import { createAgentWorker } from "../../src/agent-worker.js";
 import { createWorkflowEngine } from "../../src/workflow.js";
@@ -467,4 +468,118 @@ it("redacts adapter setup errors before charging and closes malformed usage once
 		successes: 0,
 	});
 	pool.reserve({ ...task, trigger: "other" }, route, request).settle(null);
+});
+
+describe("outbound worker admission", () => {
+	const response = {
+		version: "v1" as const,
+		generation: "g1",
+		authorized: true,
+		providerReady: true,
+		expiresAtMs: 2000,
+	};
+	const proof = new Uint8Array([42]);
+	it("holds writes across disconnection, reconnect, expired subscription and key rotation", async () => {
+		const { worker, reason } = host();
+		let now = 20;
+		const heartbeat = vi.fn(async () => ({
+			...response,
+			expiresAtMs: now + 2000,
+		}));
+		const service = createOutboundWorker({
+			worker,
+			generation: "g1",
+			heartbeat,
+			nowMs: () => now,
+		});
+		expect(() => service.setWrites(true)).toThrow();
+		expect(await service.pulse()).toBe(true);
+		service.setWrites(true);
+		const guard = service.writeGuard(task, claim, proof);
+		expect(guard()).toBe(true);
+		const run = service.receive(task, claim, proof);
+		expect(service.receive(task, claim, proof)).toBe(run);
+		await run;
+		expect(reason).toHaveBeenCalledTimes(1);
+		heartbeat.mockRejectedValueOnce(new Error("private"));
+		expect(await service.pulse()).toBe(false);
+		expect(guard()).toBe(false);
+		expect(await service.pulse()).toBe(false);
+		expect(heartbeat).toHaveBeenCalledTimes(2);
+		now += 1000;
+		expect(await service.pulse()).toBe(true);
+		expect(service.status().writable).toBe(false);
+		heartbeat.mockResolvedValueOnce({
+			...response,
+			generation: "g2",
+			expiresAtMs: now + 2000,
+		});
+		expect(await service.pulse()).toBe(false);
+		now += 1000;
+		heartbeat.mockResolvedValueOnce({
+			...response,
+			providerReady: false,
+			expiresAtMs: now + 2000,
+		});
+		expect(await service.pulse()).toBe(false);
+		expect(service.status()).toMatchObject({
+			connected: false,
+			writable: false,
+			retryAfterMs: 2000,
+		});
+		await service.stop();
+	});
+	it("bounds an unresponsive heartbeat, rejects overlapping polls and never reopens after stop", async () => {
+		vi.useFakeTimers();
+		try {
+			const { worker } = host();
+			const service = createOutboundWorker({
+				worker,
+				generation: "g1",
+				nowMs: Date.now,
+				heartbeat: async () => new Promise(() => {}),
+			});
+			const first = service.pulse();
+			expect(await service.pulse()).toBe(false);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(await first).toBe(false);
+			await vi.advanceTimersByTimeAsync(1000);
+			const next = service.pulse();
+			await service.stop();
+			expect(await next).toBe(false);
+			expect(service.status()).toMatchObject({
+				ready: false,
+				connected: false,
+				stopped: true,
+			});
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("fences stale proof, overlong leases and missing heartbeats independently of inference", async () => {
+		vi.useFakeTimers();
+		try {
+			const { worker } = host();
+			const service = createOutboundWorker({
+				worker,
+				generation: "g1",
+				nowMs: () => 20,
+				heartbeat: async () => response,
+			});
+			expect(await service.pulse()).toBe(true);
+			expect(() => service.receive(task, claim, new Uint8Array([0]))).toThrow();
+			expect(() =>
+				service.receive(task, { ...claim, leaseUntil: 3000 }, proof),
+			).toThrow();
+			service.setWrites(true);
+			const guard = service.writeGuard(task, claim, proof);
+			await vi.advanceTimersByTimeAsync(1980);
+			expect(service.status().connected).toBe(false);
+			expect(guard()).toBe(false);
+			await service.stop();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
