@@ -80,7 +80,15 @@ export function createDoctorCommand(
 				isJsonString(flags.home) && flags.home.length > 0
 					? flags.home
 					: defaultHoboHome(env);
-			const localHosting = await buildLocalHostingDoctorSection(hoboHome, env);
+			const cwd = isJsonString(context.cwd) ? context.cwd : process.cwd();
+			const projectDir = isJsonString(context.projectDir)
+				? context.projectDir
+				: cwd;
+			const localHosting = await buildLocalHostingDoctorSection(
+				hoboHome,
+				env,
+				projectDir,
+			);
 			const summary = `${localHosting.summary} ${target.summary}`;
 			emitProgress(summary);
 			const profile = loadHoboProfile(hoboHome);
@@ -132,7 +140,6 @@ export function createDoctorCommand(
 				...localHosting.remediation,
 				...remediationFor(target),
 			];
-			const cwd = isJsonString(context.cwd) ? context.cwd : process.cwd();
 			const ownerStoreSession: OwnerSessionStatus = deps.ownerSession?.(
 				cwd,
 			) ?? { established: false };
@@ -239,9 +246,6 @@ export function createDoctorCommand(
 			const messaging = buildMessagingDoctorSection(env);
 			remediation.push(...messaging.remediation);
 
-			const projectDir = isJsonString(context.projectDir)
-				? context.projectDir
-				: cwd;
 			const toolchain = (
 				deps.toolchain ??
 				((dir: string) => buildToolchainDoctorSection({ projectDir: dir }))
