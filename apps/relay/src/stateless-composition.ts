@@ -19,11 +19,10 @@
  *   evidence on the cache (`worker-health-cache.ts`).
  */
 import { createHash, createPrivateKey } from "node:crypto";
-import { create, fromJsonString } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import {
 	type Configuration,
 	ConfigurationStateSchema,
-	ControlCredentialsSchema,
 	parseConfiguration,
 } from "@hobo/ci-core";
 import {
@@ -85,6 +84,7 @@ import {
 	type LeaseLifecycleDriver,
 } from "./lifecycle-driver.js";
 import { createOwnerControlDelegation } from "./owner-control.js";
+import { relayOwnerAccount } from "./preflight.js";
 import { createQueueHandoffHandler } from "./queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
@@ -99,13 +99,10 @@ import {
 	type RelayQueueSend,
 	sendDelivery,
 } from "./relay-queue.js";
-import {
-	parseRelayRuntimeConfig,
-	type RelayConfigGaps,
-	type RelayConfigSource,
-	type RelayRuntimeConfig,
-	RelayRuntimeConfigError,
-	type RelayRuntimeConfigLoader,
+import type {
+	RelayConfigSource,
+	RelayRuntimeConfig,
+	RelayRuntimeConfigLoader,
 } from "./relay-runtime-config.js";
 import { runtimeDiagnostic } from "./runtime-diagnostic.js";
 import {
@@ -211,72 +208,6 @@ function publicOrigin(value: string): string {
 	)
 		throw new Error("relay public URL must be an HTTPS origin");
 	return url.origin;
-}
-
-export function relayOwnerAccount(
-	controlTokensJson: string,
-	accountId: string,
-): RelayOwnerAccount | undefined {
-	const credentials = fromJsonString(
-		ControlCredentialsSchema,
-		controlTokensJson,
-	).tokens.filter((credential) => credential.accountId === accountId);
-	if (credentials.length === 0) return undefined;
-	return {
-		accountId,
-		installationIds: [
-			...new Set(credentials.flatMap((entry) => entry.installationIds)),
-		],
-		scopes: [...new Set(credentials.flatMap((entry) => entry.scopes))],
-	};
-}
-
-export function relayConfigurationGaps(
-	entries: Readonly<Record<string, string>>,
-	expectedOrigin: string,
-): RelayConfigGaps {
-	let config: RelayRuntimeConfig;
-	try {
-		config = parseRelayRuntimeConfig(entries);
-	} catch (error) {
-		if (
-			error instanceof RelayRuntimeConfigError &&
-			error.gaps &&
-			(error.gaps.missing.length || error.gaps.invalid.length)
-		)
-			return error.gaps;
-		return { missing: [], invalid: ["(document)"] };
-	}
-	const invalid: string[] = [];
-	try {
-		const parsed = parseConfiguration(
-			config.HOBO_CI_CONFIG_JSON,
-			githubCiProviders,
-		);
-		if (
-			!parsed.accounts.some(
-				(account) => account.id === config.HOBO_CI_BOOTSTRAP_ACCOUNT_ID,
-			)
-		)
-			invalid.push("HOBO_CI_CONFIG_JSON");
-	} catch {
-		invalid.push("HOBO_CI_CONFIG_JSON");
-	}
-	try {
-		const credentials = config.HOBO_CI_CONTROL_TOKENS_JSON;
-		createControlAuthenticator(credentials);
-		const owner = relayOwnerAccount(
-			credentials,
-			config.HOBO_CI_BOOTSTRAP_ACCOUNT_ID,
-		);
-		if (!owner?.installationIds.length || !owner.scopes.includes("policy:read"))
-			invalid.push("HOBO_CI_CONTROL_TOKENS_JSON");
-	} catch {
-		invalid.push("HOBO_CI_CONTROL_TOKENS_JSON");
-	}
-	if (config.HOBO_CI_PUBLIC_URL !== expectedOrigin)
-		invalid.push("HOBO_CI_PUBLIC_URL");
-	return { missing: [], invalid };
 }
 
 /** A revision for a config document: stable across instances, nonzero, uint32. */
@@ -885,3 +816,5 @@ export async function composeStatelessRelay(
 		},
 	});
 }
+
+export { relayConfigurationGaps, relayOwnerAccount } from "./preflight.js";
