@@ -8,7 +8,7 @@
  (ite pending release
   (and observe (= incoming (+ revision 1)) (= stamp observed)
        (= reserve (>= leftNow 2)))))
-(assert (and (<= maxRevision capacity) (<= maxObserved capacity)))
+(assert (and (<= maxRevision 9007199254740991) (<= maxObserved 9007199254740991)))
 (push)
 (assert (not (and
  (<= 0 leftAfter leftNow capacity)
