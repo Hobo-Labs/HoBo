@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { kernelTerms } from "./check-kernel.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -366,3 +367,28 @@ for (const [from, to] of [
 	["(= target 1)", "true"],
 ] as const)
 	strictEqual(check(lookupProof.replace(from, to)).split("\n")[0], "sat", from);
+const affordable = kernelTerms.get("affordable");
+const guard = holes.get("$guard");
+ok(affordable && guard);
+const order = read("WireOrder.smt2")
+	.replace("@affordable", affordable)
+	.replace("@guard", emit(guard));
+strictEqual(check(order), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(< a b)", "true", 0],
+	["(<= (distance x a) (distance x b))", "true", 0],
+	["(<= (distance y b) (distance y a))", "true", 0],
+	["(=> (= x y) (= a b))", "true", 0],
+	["(= (printed 0) 0)", "true", 1],
+	[affordable, "(< (* wire divisor) bound)", 1],
+	[emit(guard), "false", 2],
+	["(= divisor 1)", "true", 2],
+	["(= (printed low) bound)", "true", 2],
+	["(not (canPay high))", "true", 2],
+	["(roundTrips high rival)", "true", 2],
+	["(assert (roundTrips low rival))", "(assert true)", 2],
+] as const)
+	strictEqual(check(order.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Nearest round trips preserve wire order and the compiled allocation guard selects the greatest affordable value",
+);

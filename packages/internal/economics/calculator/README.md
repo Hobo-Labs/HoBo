@@ -392,7 +392,7 @@ Projection.smt2 checks the increasing numerical order of nonnegative finite
 binary64 encodings. Reservation.smt2 checks bracket preservation, strict
 progress and the ceiling against a persisted reservation. A wire value means
 the exact decimal spelling that survives JSON serialization. The search
-assumes monotonic round-trip serialization and uses the infinity encoding as
+uses the wire order proved by WireOrder and the infinity encoding as
 an exclusive sentinel. The numeric adapter only accepts safe integer prices
 and rejects charges above the safe integer range.
 
@@ -576,7 +576,7 @@ factor has a failing control. The emitted settlement expressions conserve
 the available and billed amounts and clamp the current amount due. The
 allocation checks bind the search guard, branch direction, common scale
 and consumed prefix to the reservation and bigint laws. Number projection
-assumes correctly rounded, monotone decimal serialization of finite
+uses nearest rounding and round-trip decimal serialization of finite
 nonnegative binary64 values.
 
 ### Parser boundary
@@ -1002,3 +1002,5 @@ DecimalAcceptance uses the transition and acceptance functions checked against t
 The language verifier now shares the atom list with its regex compiler. It compares each native single-unit match vector with the automaton transitions for the nine representative symbols. Every UTF-16 code unit must agree with its independent character class. Every class must be reachable and distinct. This check runs once per verifier process before the decimal, identifier and wire language products.
 
 The regex verifier requires one anchored sequence at the root. Alternatives inside groups retain both anchors. A top-level alternative can let a native regex accept 12junk while the automaton still recognizes exactly the intended decimal language. The verifier rejects this form and lazy bounded repetitions before expansion. Six negative controls cover the emitted decimal mutation, alternative placement and empty input.
+
+WireOrder derives strict decimal order for distinct finite nonnegative binary64 values. A decimal that rounds back to its original value is at least as close to that value as to any rival. Deterministic parsing rules out equal decimals for distinct values. The compiled affordability term and stop guard then establish maximality against every affordable rival, including the exact shortcut, zero and the infinity sentinel. Four witnesses and twelve mutations check the proof. The host supplies standard nearest rounding, decimal round trips and DataView semantics.
