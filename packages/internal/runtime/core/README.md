@@ -1307,6 +1307,57 @@ the full ordered stream including outstanding reservations, verify it with
 read-only lookup and retain deduplication keys for the entire retry horizon.
 Encrypt the store and separately control retention of referenced evidence.
 
+### Durable worker dispatch
+
+Use `createAgentDispatch` per authenticated tenant and project. Supply a
+shared core event store with atomic expected-sequence writes, the host
+actor, a monotone Unix millisecond clock and the current fleet authority.
+Resolve `enrollment` from verified unexpired fleet membership and heartbeat
+observations. Bind generation to the member key generation. Return nothing
+for revoked members. Never accept capabilities from a caller. The host
+authorizer checks each caller, worker identity, task, trigger and billing
+route before access. Refresh `providerReady` from live provider health.
+Separate developer and dedicated single-owner workers from shared metered
+workers and target-local workers. Each registration matches one exact target,
+role version, provider and billing lane.
+
+1. On an authenticated event, immediate request or scheduled submission,
+   put the unique trigger ID in the task and call `submit(work)`. Set a
+   lower owner limit than the total queue limit to reserve room for other
+   owners. A duplicate task digest cannot allocate another slot.
+2. On each outbound worker poll, call `claim(worker)`. The least recently
+   served eligible owner gets the next turn. Urgent work wins ties before
+   availability time and insertion order. A claim returns a task-bound
+   checkpoint from the host and a lease limited by heartbeat and deadline.
+   Sign the v1 delivery and use the existing fleet transport. Resume from
+   the checkpoint. For verify mode perform only read-only reconciliation.
+   An empty result permits a later poll. No resident scheduler is required.
+3. Check `current(delivery)` before releasing work or results. Enforce the
+   live lease generation and epoch atomically at publication. An earlier
+   read alone cannot protect a later write. Call `settle` for completion,
+   retry or permanent failure. Expired leases consume attempts. The original
+   retry delay survives restarts. On a sequence conflict reload before
+   retrying. Never repeat external effects after an uncertain commit.
+4. Stop advertising readiness before draining. Cancel queued or running
+   work by digest and propagate the cancellation to the worker. Use
+   `drain(true)` to cancel all local attempts and invalidate write guards.
+   Review `deadLetters()` before authorized recovery with a new task and
+   `submit(replacement, oldDigest)`. Recovery retains the old tombstone.
+
+The stream contains task references and routing metadata. Restrict reads
+to the scheduler and protect storage at rest. Reuse a dispatcher across
+polls where possible. Cold starts replay the full stream. Warm reads verify
+the previous head and fold only newer rows. The event store must implement
+inclusive sequence reads, immutable history and atomic expected-sequence
+appends. A changed or missing head blocks progress. A matching head alone
+cannot prove that older rows were never rewritten.
+
+The projection keeps active and unresolved dead-letter records, one turn
+per owner and a digest per retired task to prevent duplicate submission.
+Retired task bodies are released. Keep ordered history across failover
+and the full deduplication horizon. Dimension retention for unique tasks
+and review unresolved dead letters regularly.
+
 ### Single-process budget and worker controls
 
 Construct one `createAgentBudget` pool per accounting window and inject
@@ -1346,8 +1397,15 @@ the signature on a v1 delivery binding the task digest, worker, epoch and expiry
 as well as current enrollment, tenant and lease ownership. Keep signing keys
 out of the worker. On authenticated connection set connected and advertise
 readiness. Limit queue delivery to spare capacity. Writes start disabled.
-Capture a write guard when granting a claim and compose it with operation
-authorization. Never recreate guards for older claims after a stop.
+Supply the worker's `current` callback to enable writes. For each call,
+read fresh fleet membership, policy, generation and provider state, then
+check the delivery through the dispatcher against the current journal.
+Never reuse a request snapshot. Capture `publicationGuard` when granting
+a claim. Await its result immediately before each effect and require
+literal true along with independent operation authorization. Never
+recreate guards for older claims after a stop. Missing authority, errors
+or a three-second timeout deny the write. The destination must still
+atomically enforce its own lease and idempotency checks.
 
 On lost heartbeat set disconnected, which cancels local work and invalidates
 write guards. Require fresh signed claims and explicit write enablement on
@@ -1390,6 +1448,33 @@ read the journal again before advancing. After a crash or an expired
 reservation, take over with a read-only lookup. Escalate unknown results to
 an operator. An ambiguous attempt cannot authorize another send.
 
+For resource operations, inject `AgentOperationPorts.watermark` on every
+writer and reconciler. Without it, an older complete snapshot can hide an
+earlier send. Keep the marker in a separate, strongly consistent store
+outside the journal's restore domain. Fence older clients before enabling
+the port. Provision `initialOperationWatermark(tenant, target)` exactly once
+for a new, verified empty stream. For an existing stream, freeze submissions
+and verify the full ledger against a trusted archive and destination receipts
+before backfilling the marker. Keep the stream disabled without that evidence.
+
+- `matches(expected)` must compare the stream, sequence and digest together.
+  Missing or unreadable records must fail closed. Never provision on read.
+- `advance(expected, next)` must perform a durable atomic compare-and-swap.
+  Return true only to the writer that made the change. An already matching
+  next value cannot authorize a second sender. The digest chains the previous
+  digest, decimal sequence and canonical v1 operation protobuf bytes.
+- Each journal append precedes its marker update. A reservation must pass
+  both writes before dispatch. If acknowledgement is lost, reread both
+  stores. With matching heads, replay a confirmed receipt or reconcile
+  an expired reservation by lookup. An interrupted reservation can have
+  no receipt. Keep unknown outcomes fenced.
+- On any mismatch, stop all writers for the stream and retain both records.
+  Verify the original log and independent receipt history, restore missing
+  journal entries and compare the heads again. A journal ahead of its marker
+  needs independent review of the unmatched suffix before an authorized
+  operator advances the marker by compare-and-swap. Never reset the marker,
+  retry a send to test it, or omit the port to resume operations.
+
 The operation model explores one approval and two worker epochs. It checks
 send count, authority and stale confirmation at the reachable fixed point.
 The reservation append serializes competing roles. Destination acceptance
@@ -1408,3 +1493,83 @@ host authority and any required fencing options. The adapter stores
 `agent.CheckpointAdvanced` v2 and `agent.OperationRecorded` v1, retaining
 the logical event ID in metadata. After an ambiguous append, recover
 from the stream before deciding whether to retry.
+
+### Outbound agent supervision
+
+Use `createOutboundWorker` with a fresh disconnected worker per enrollment.
+Keep the raw worker private. The service supervisor must survive terminal
+closure. Resolve enrollment from the trusted fleet store. Bind the heartbeat
+adapter to that outbound authenticated channel, check the remote signature
+and tenant, and supply the current verified credential generation. The
+adapter must honor cancellation, enforce provider eligibility and reject
+replayed responses. Never send provider credentials over this channel.
+
+Call `pulse` at startup and before the current heartbeat expires. Schedule
+renewal every 10 seconds for a 30-second grant. Respect `retryAfterMs` on
+failure. A request has five seconds to complete. Grants are at most one
+minute. The wrapper fences active writes and cancels active tasks on loss
+of authorization or heartbeat. Reconnect read-only. Enable writes only on
+an independent operator decision. Route signed deliveries through
+`receive`, verify their issuer and epoch in the worker verifier, and check
+the awaited `publicationGuard` plus the authoritative destination lease immediately before
+any effect. A delivery cannot outlive its heartbeat grant.
+
+| Host | Installation and renewal |
+| --- | --- |
+| Developer | Install as the enrolled user's service. Pause on device session expiry until owner sign-in. |
+| Dedicated subscription | Pin the approved owner, account and provider. Drain on loss of eligibility. |
+| Shared workload | Bind a workload identity and a metered route. Keep personal profiles off the host. |
+| Target-local | Install in the approved environment with outbound access. Retain deterministic probes and alerts during disconnects. |
+
+For each host use the fleet agent signed release procedure. Disable writes
+before maintenance. Call `stop` and wait for drain. Revoke the old generation
+before rotating credentials. Stage the new verified bundle or restore the
+last compatible bundle with a fresh generation. Reconcile incomplete
+operations by receipt and check read-only health before authorizing writes.
+To retire, revoke enrollment and destination authority, stop the service,
+remove scheduled restarts and retire keys under retention policy.
+
+### Supervise a single worker slot
+
+Use `startAgentWorkerService` in the installed host process to manage the
+pulse and delivery loop. Supply a fresh worker with capacity one, a durable
+workflow journal and the same clock as the supervisor. Keep the enrollment,
+task lookup and signature verification in trusted adapters. The example
+uses the host's verified transport and shutdown signal.
+
+```ts
+const service = startAgentWorkerService({
+  worker,
+  generation: enrollment.generation,
+  nowMs: Date.now,
+  signal: supervisor.signal,
+  heartbeat: request => transport.verifiedHeartbeat(request),
+  async next(signal) {
+    const offer = await transport.claim(signal)
+    if (!offer) return
+    const task = await catalog.resolve(offer.delivery.taskDigest, signal)
+    return [task, offer.delivery, offer.signature]
+  },
+  async settle({ delivery, result, signal }) {
+    await transport.recordReceipt(delivery, result.status, signal)
+  },
+})
+await service.done
+```
+
+The service polls once after each successful pulse when idle. It waits
+one second between healthy pulses and limits each transport exchange to
+five seconds. Use a 30-second heartbeat grant. Failed exchanges back off to
+30 seconds. The host must honor request cancellation. A failed pulse or
+expired task lease cancels reasoning and fences pending settlement.
+Call `service.status()` for health. Abort the supervisor or await
+`service.stop()` to stop intake and drain.
+
+The example records an idempotent receipt without publishing. For an
+approved writer, enable `service.setWrites(true)` after connection and
+before admission. Inside settlement, await the supplied `guard()` and
+check destination authority immediately before a separately approved
+effect. A reconnect requires a fresh write decision. Keep the destination
+receipt keyed by task digest and epoch. A process suppresses duplicate
+admissions through the original lease, including a lost acknowledgement.
+After failure, reconcile durable receipts and resume with a fresh epoch.
