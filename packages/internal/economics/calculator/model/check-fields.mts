@@ -6,6 +6,7 @@ const path = (relative: string) =>
 	fileURLToPath(new URL(relative, import.meta.url));
 const models = [
 	"scenario",
+	"verify-placement",
 	"terms",
 	"verify-commercial",
 	"verify-comparison",

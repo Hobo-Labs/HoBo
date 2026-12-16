@@ -1,4 +1,8 @@
-import type { AgentEngine } from "@hobo/ci-agent-core/records";
+import { equals } from "@bufbuild/protobuf";
+import {
+	AgentConfigSchema,
+	type AgentEngine,
+} from "@hobo/ci-agent-core/records";
 import type {
 	EngineRequest,
 	ResolutionEngine,
@@ -128,6 +132,18 @@ async function languageModel(
 	}
 }
 
+export {
+	createAiSdkHarnessRunner,
+	HARNESS_ANSWER_FORMAT,
+	type HarnessRunner,
+} from "./harness-engine.js";
+
+export interface AgentEnginePorts {
+	readonly trustedConfig?: ParsedAgentConfig;
+	readonly harnessRunner?: (adapter: string) => Promise<HarnessRunner>;
+	readonly authorizeEngine?: (engine: Readonly<AgentEngine>) => boolean;
+}
+
 /**
  * Build the configured engines in order. A provider package is imported only
  * when an engine names it. A named credential that the host cannot supply
@@ -136,22 +152,31 @@ async function languageModel(
  */
 export async function createConfiguredEngines(
 	config: ParsedAgentConfig,
-	options: {
+	options: AgentEnginePorts & {
 		credential: (reference: string) => string | undefined;
-		/**
-		 * Builds the runner for a `harness` entry. By default the AI SDK
-		 * harness agent with the runtime's built-in tools switched off; the
-		 * runtime signs in on its own host.
-		 */
-		harnessRunner?: (adapter: string) => Promise<HarnessRunner>;
 	},
 ): Promise<readonly ResolutionEngine[]> {
+	if (
+		options.trustedConfig &&
+		!equals(AgentConfigSchema, options.trustedConfig, config)
+	)
+		throw new Error("CI agent configuration differs from trusted host profile");
+	const { authorizeEngine, harnessRunner = createAiSdkHarnessRunner } = options;
+	const configured = config.engines.map((engine) =>
+		Object.freeze({ ...engine }),
+	);
+	function authorize() {
+		if (
+			authorizeEngine &&
+			!configured.every((engine) => authorizeEngine(engine) === true)
+		)
+			throw new Error("CI agent engine chain denied by host policy");
+	}
+	authorize();
 	const engines: ResolutionEngine[] = [];
-	for (const engine of config.engines) {
+	for (const engine of configured) {
 		if (engine.kind === "harness") {
-			const runner = await (options.harnessRunner ?? createAiSdkHarnessRunner)(
-				engine.model,
-			);
+			const runner = await harnessRunner(engine.model);
 			engines.push(
 				createHarnessEngine({ id: engine.id, adapter: engine.model, runner }),
 			);
@@ -170,5 +195,24 @@ export async function createConfiguredEngines(
 			}),
 		);
 	}
-	return engines;
+	if (!authorizeEngine) return engines;
+	return engines.map((engine) => ({
+		...engine,
+		async resolve(request: EngineRequest) {
+			request.signal.throwIfAborted();
+			authorize();
+			const result = await engine.resolve(request);
+			request.signal.throwIfAborted();
+			authorize();
+			return result;
+		},
+	}));
 }
+
+export {
+	createHarnessRegistry,
+	type HarnessCapabilities,
+	type HarnessFactory,
+	HarnessFailure,
+	type HarnessSession,
+} from "./harness-registry.js";
