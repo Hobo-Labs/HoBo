@@ -126,6 +126,20 @@ uses demo prices. Replay reports billed cost as unknown and makes no
 provider calls. The Nod server moves persistent conversations and files
 through a separate migration procedure.
 
+### Recover failed emulator cleanup
+
+The checkout deployment example writes `checkout-teardown.json` in its
+private temporary state directory before each apply. If the process
+stops during apply, `apply-pending` means a target may have been created.
+After a confirmed apply, the target stays `teardown-pending` until
+destruction succeeds. The ledger contains only the local stage and Yard
+names, statuses, and observation time. Live charges are unknown.
+
+On cleanup failure, keep the directory named in the error and use its
+original stage and emulator configuration to retry destruction. Read the
+ledger alongside Alchemy state. Keep both until the remaining targets
+have been reconciled. A normal emulator run removes its private state.
+
 ### Save and reopen an issue
 
 After `pnpm exec turbo run build --filter=@hobo/data-node-sqlite`, run
