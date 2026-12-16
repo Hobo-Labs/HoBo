@@ -162,6 +162,8 @@ Use `optimizeCommercialPlan` for a sequence of bills or decisions. Import it and
 The solver is synchronous and deterministic. Use a worker for large inputs.
 It has no clock, live feeds, checkout, persisted wallet or spending authority.
 
+`Unicode.smt2` checks both generated parsers’ UTF-16 filters against a decoder for arbitrary finite code-unit sequences, including field names. The induction delays high-surrogate lookahead until the next unit and rejects a pending high surrogate at end of input. Each of the four emitted ranges has a negative control.
+
 Three complete JSON requests with synthetic prices are in the executable pacts.
 
 | Request | Meaning |

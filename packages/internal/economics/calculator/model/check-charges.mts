@@ -55,6 +55,7 @@ const registered = new Set([
 	"CommercialOrder",
 	"History",
 	"Separable",
+	"Unicode",
 	"SampleWindow",
 	"RiskFold",
 	"Provider",

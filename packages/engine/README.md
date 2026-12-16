@@ -143,3 +143,10 @@ dispatch that leaves an expensive resource unused. The proof uses the
 invoice prefix invariant, the quote key and conversion laws, and the
 solver's frontier hypotheses. It concerns the action sent to the
 provider. Actual provider billing and execution are outside the model.
+
+ResourceExpiry.smt2 instantiates the actor's emitted minimum cutoff and
+the routing compiler's stale predicate. For each prefix it proves both
+that every resource bounds the expiry and that the chosen expiry comes
+from the original deadline or a specific resource. A stale result retains
+a witness. These invariants imply the exact freshness premises consumed
+by Dispatch.smt2 and the safe millisecond range at station dispatch.
