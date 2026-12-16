@@ -113,8 +113,12 @@ resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_
 because the process environment never holds credentials. Hostinger's resolvers receive
 the owner's `HOSTINGER_API_TOKEN` only in their request header. `choose_secret_store` tool results and `ownerSecretsStatus` carry only
 `established`, an optional agent-vault summary, and an optional relay session hint —
-never which third-party vault is selected. `doctor`'s `ownerStoreSession` follows the
-same opaque shape. A host
+never which third-party vault is selected. In the CLI, `hobo doctor --json`
+reports the project's CI and CD connections separately under
+`ownerStoreSessions.ci` and `ownerStoreSessions.cd`. Both fields contain only an
+`established` boolean. The legacy `ownerStoreSession` still describes CD alone.
+A CI connection does not grant CD access. Doctor suggests `choose_secret_store`
+only when it can check both connections and neither is established. A host
 without form elicitation or MCP Apps gets `secure-form-unavailable`: nothing is asked
 or saved. Successful sign-ins are sealed on disk beside the owner's
 write guard and restored into the next HoBo MCP, CI, or CD run for the same project
