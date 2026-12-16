@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "../../calculator/model/bind.mts";
 
+import { identifierPattern } from "../../calculator/model/language.mts";
+
 const read = (path: string) =>
 	readFileSync(new URL(path, import.meta.url), "utf8");
 const solve = (input: string) =>
@@ -22,6 +24,7 @@ function refuse(message, field) {
     });
 }
 export function memberName(value, field = "backend") {
+    if ($badBackend) return refuse(\`\${field} must be a short lower-case token\`, field);
     try {
         return parseMemberName(value, field);
     }
@@ -41,7 +44,7 @@ function price(value, field) {
 
 export function parseFleetFinancialModel(input) {
     const backend = memberName(input.backend);
-    if (!/^[a-z0-9][a-z0-9 ._-]{0,63}$/u.test(input.plan))
+    if ($badPlan)
         refuse("plan must be a short lower-case name", "plan");
     quantity(input.fixedMonthlyFeeMicros, "fixedMonthlyFeeMicros");
     const units = new Set();
@@ -58,9 +61,7 @@ export function parseFleetFinancialModel(input) {
         if ($mismatch)
             refuse("exactly a metered allowance carries a price", "beyond");
     }
-    if (input.evidence.source.length === 0 ||
-        input.evidence.source.length > 300 ||
-        !/^\\d{4}-\\d{2}-\\d{2}$/u.test(input.evidence.observedAt))
+    if ($badEvidence)
         refuse("evidence needs a source and a YYYY-MM-DD date", "evidence");
     return Object.freeze({
         backend,
@@ -130,12 +131,77 @@ export function parseFleetRoutingMarks(input) {
     return Object.freeze({ ...input });
 }
 `;
+const core = new URL(import.meta.resolve("@hobo/fleet-core"));
+const index = readFileSync(core, "utf8");
+ok(index.includes('export * from "./ids.js";'));
+const ids = parse(readFileSync(new URL("ids.js", core), "utf8"));
+const name = "^[a-z0-9][a-z0-9_-]{0,62}$";
+for (const [target, source] of [
+	["const SHORT_NAME =", `const SHORT_NAME = /${name}/u;`],
+	[
+		"function isMemberName(",
+		"function isMemberName(value){return SHORT_NAME.test(value);}",
+	],
+	[
+		"export function parseMemberName(",
+		'export function parseMemberName(value,field="name"){if(!isMemberName(value)) throw new FleetParseError(field,`${field} must be a short lower-case token`); return value;}',
+	],
+] as const) {
+	const matches = ids.statements.filter((s) => s.getText().startsWith(target));
+	const statement = matches[0];
+	ok(statement && matches.length === 1);
+	bind(parse(source), parse(statement.getText()), new Map());
+}
+identifierPattern(name);
+const planFirst = "[a-z0-9]";
+const planRest = "[a-z0-9 ._-]";
+const sourceUnit = "[^\\n]";
+const cue = read("../data-models/backend_routing.cue");
+for (const [field, expression] of [
+	["#FleetBackendId", name],
+	["plan", `^${planFirst}${planRest}{0,63}$`],
+	["source", "^.{1,300}$"],
+	["observedAt", "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"],
+] as const)
+	ok(
+		cue
+			.split("\n")
+			.some(
+				(line) =>
+					line.trim().replace(/\s+/g, " ") ===
+					`${field}: string & =~"${expression}"`,
+			),
+		field,
+	);
+const first = new RegExp(planFirst, "u");
+const rest = new RegExp(planRest, "u");
+const source = new RegExp(sourceUnit, "u");
+for (let point = 0; point <= 0x10ffff; ++point) {
+	const symbol = String.fromCodePoint(point);
+	const token = (point >= 48 && point <= 57) || (point >= 97 && point <= 122);
+	strictEqual(first.test(symbol), token);
+	strictEqual(rest.test(symbol), token || " ._-".includes(symbol));
+	strictEqual(source.test(symbol), point !== 10);
+}
+const primitive = parse(read("../dist/json.js")).statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "isJournalString",
+);
+ok(primitive);
+bind(
+	parse(
+		'export function isJournalString(value){return typeof value === "string";}',
+	),
+	parse(primitive.getText()),
+	new Map(),
+);
 const holes = new Map<string, ts.Node>();
 for (const [file, pattern, imports] of [
 	[
 		"policy",
 		policy,
 		[
+			'import {isJournalString} from "./json.js";',
+			'import {forecastCostMicros,forecastHeadroomMs,forecastUsage,isBillingDay,} from "@hobo/economics-calculator";',
 			'import {Health,parseMemberName,} from "@hobo/fleet-core";',
 			'import {FLEET_LEVEL_UNITS,FLEET_USAGE_UNITS,} from "./usage.js";',
 		],
@@ -166,7 +232,7 @@ for (const [file, pattern, imports] of [
 		);
 		const actual = matches[0];
 		ok(actual && matches.length === 1);
-		bind(expected, actual, holes);
+		bind(parse(expected.getText()), parse(actual.getText()), holes);
 	}
 }
 const ops = new Map(
@@ -191,6 +257,13 @@ function emit(n: ts.Node, key: string): string {
 					: "amount";
 	const atom = new Map(
 		Object.entries({
+			"isJournalString(value)": "backendText",
+			"isJournalString(input.plan)": "planText",
+			[`/^${planFirst}${planRest}{0,63}$/u.test(input.plan)`]: "planSyntax",
+			"isJournalString(input.evidence?.source)": "sourceText",
+			[`/^${sourceUnit}{1,300}$/u.test(input.evidence.source)`]: "sourceSyntax",
+			"isJournalString(input.evidence.observedAt)": "dayText",
+			"isBillingDay(input.evidence.observedAt)": "calendar",
 			"value !== undefined": key === "badPrice" ? "priced" : "present",
 			"Number.isSafeInteger(value)": "safe",
 			"input.migration !== undefined": "(distinct migration 0)",
@@ -229,21 +302,36 @@ const proof = read("FleetInputs.smt2").replace(/@(\w+)/g, (_, key: string) => {
 	return emit(term, key);
 });
 strictEqual(holes.size, 0);
-strictEqual(solve(proof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+strictEqual(solve(proof), "unsat" + "\nsat".repeat(7) + "\nunsat\nsat\nsat");
 for (const [from, to, index] of [
-	["(distinct migration 0)", "true", 4],
-	["(distinct migration 1)", "true", 4],
-	["(distinct migration 2)", "true", 4],
-	["(< duration 0)", "(<= duration 0)", 4],
+	["(distinct migration 0)", "true", 8],
+	["(distinct migration 1)", "true", 8],
+	["(distinct migration 2)", "true", 8],
+	["(< duration 0)", "(<= duration 0)", 8],
+	...[
+		"backendText",
+		"planText",
+		"planSyntax",
+		"sourceText",
+		"sourceSyntax",
+		"dayText",
+		"calendar",
+	].map((name) => [`(not ${name})`, "false", 0] as const),
 	["(not safe)", "false", 0],
 	["(< price 0)", "(<= price 0)", 0],
 	["(distinct metered priced)", "false", 0],
 	["(not seen)", "true", 0],
 	["(store used unit true)", "used", 0],
+	["(and backendSyntax (not", "(and true (not", 0],
+	["(or (not step) accept)", "accept", 0],
+	["(and priorOK (or", "(and true (or", 0],
+	["(ite step next used)", "used", 0],
+	["(ite step 1 0)", "0", 0],
+	["(=> (= processed 0) priorOK)", "true", 0],
 	["capOK hasModel", "capOK true", 0],
-	["(>= low high)", "(> low high)", 4],
-	["(<= v 1)", "(< v 1)", 4],
-	["(< factor 1)", "(<= factor 1)", 4],
+	["(>= low high)", "(> low high)", 8],
+	["(<= v 1)", "(< v 1)", 8],
+	["(< factor 1)", "(<= factor 1)", 8],
 ] as const) {
 	ok(proof.includes(from), from);
 	strictEqual(solve(proof.replace(from, to)).split("\n")[index], "sat", from);
