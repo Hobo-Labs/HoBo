@@ -165,7 +165,8 @@ function verify(source: string, projection: string) {
 					return value;
 				}
 				if (expr.startsWith("state.") && expr !== "state._tag") {
-					const [, key, mark] = expr.split(".");
+					const [, key, mark, extra] = expr.split(".");
+					strictEqual(extra, undefined, expr);
 					ok(key);
 					const types = new Set(possible.map((i) => states[i]?.get(key)));
 					strictEqual(types.size, 1, expr);
@@ -249,6 +250,10 @@ const override =
 throws(() => verify(override, view));
 for (const [from, to] of [
 	['Domain.Event("FleetSwitchCompleted"', 'Domain.Event("FleetSwitchSealed"'],
+	[
+		"requiredUtilization: state.marks.switchAt,",
+		"requiredUtilization: state.marks.switchAt.extra,",
+	],
 	["requiredUtilization: UnitFraction", "requiredUtilization: EpochMs"],
 	["active: state.active", "active: state.target"],
 	["export class FleetAssignment extends", "class FleetAssignment extends"],
