@@ -1045,3 +1045,5 @@ The station endpoint proof carries the first matching row for every path identif
 Journal replay also checks equality of the entire fleet map from an idle journal through arbitrary command sequences. The selected row retains the exact revision, clock and live evidence used by the next settlement. Rejection preserves both maps and a failed settlement clears its ticket. Eight additional mutations check these obligations.
 
 The signal checker enumerates every command registered in the standalone Alchemy model and API. Each public RPC must resolve to the same command object with the declared events and rejection. Removing a command or redirecting it to either other handler must fail verification.
+
+The receipt checker matches each of the twelve provider failure guards in execution order to its compiled reconciliation activity, including the weight suffix, reason, and early return. The separate abort check covers the command sent by the shared helper.
