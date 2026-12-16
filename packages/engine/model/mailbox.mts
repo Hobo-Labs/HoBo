@@ -1498,3 +1498,27 @@ for (const [from, to] of [
 console.log(
 	"Each delayed grant retains exactly one live state or immutable actor outcome across all subsequent writes",
 );
+
+const originPrefix = delayedReceipts.slice(0, outcomeCut);
+ok(savedContext && delivery.startsWith(savedContext));
+const origin =
+	originPrefix +
+	delivery.slice(savedContext.length, payloadStart) +
+	read("DelayOrigin.smt2");
+strictEqual(check(origin), "unsat\n".repeat(4) + "sat\n".repeat(4) + "sat");
+for (const [from, to] of [
+	["(ite invoke suspended sentPayload)", "sentPayload"],
+	["(ite invoke saved sentSnapshot)", "saved"],
+	["(ite invoke now sentAt)", "now"],
+	["(ite invoke savedEvidence actionToken)", "actionToken"],
+	["(= p (decoded ticket))", "true"],
+	["(= e (issuedEvidence s))", "true"],
+	["(and won replied)", "replied"],
+	["(and attemptClose delivered)", "attemptClose"],
+] as const) {
+	ok(origin.includes(from), from);
+	strictEqual(check(origin.replace(from, to)).split("\n")[3], "sat", from);
+}
+console.log(
+	"Delayed actor replies retain the original quoted payload, optimum and invocation-time freshness",
+);
