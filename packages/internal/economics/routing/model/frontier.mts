@@ -122,5 +122,39 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		ok(from);
 		deepStrictEqual(run(script.replace(from, to)), "sat\nsat");
 	}
+	const globalProof =
+		script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
+	deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const condition of [
+		"(le f rival) (<= (value chosen) (value f))",
+		"(feasible bestRank visits)))",
+	]) {
+		const weakened = globalProof.replace(
+			condition,
+			condition.endsWith(")))") ? "true))" : "true",
+		);
+		deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	}
+	console.log(
+		"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
+	);
+
+	const rankProof = read("Rank.smt2").replace(
+		"; operations",
+		verifyInstructions().join("\n"),
+	);
+	deepStrictEqual(run(rankProof), "sat\nunsat\nunsat");
+	deepStrictEqual(
+		run(
+			rankProof.replace("(appendDigit prefix width digit)", "(* prefix width)"),
+		),
+		"sat\nsat\nunsat",
+	);
+	deepStrictEqual(
+		run(rankProof.replace("(mod rank width)", "0")),
+		"sat\nunsat\nsat",
+	);
+	console.log("Mixed radix bijection and lexicographic order proved");
+
 	verified = true;
 }

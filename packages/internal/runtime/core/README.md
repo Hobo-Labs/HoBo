@@ -1270,10 +1270,31 @@ Construct one `createAgentBudget` pool per accounting window and inject
 the exact provider and billing mode and set tenant, target, role, task and
 provider ceilings. Reserve worst-case usage. The adapter must enforce those
 bounds while executing. Settle from trusted usage reports. Missing reports
-charge the full reservation and release the worker slot. On rate limits call
-`throttle` with the provider and absolute retry time. Pools retain keys for
-the window. Drain all work before replacing one. A shared worker fleet needs
-a shared transactional quota authority.
+charge the full reservation and release the worker slot. A task changing
+billing mode must also pass the policy's explicit `consent` check. Carry the
+authorized source across windows in the host policy.
+
+Throw the original HTTP Response on 429 or 5xx to honor Retry-After seconds
+or dates, or throw `AgentProviderFailure` with a reason, absolute retry
+time and trusted partial usage. Without a retry time the pool pauses the
+provider for 60 seconds on rate limits or 30 seconds on outage. Quota
+exhaustion pauses just that tenant, provider and billing mode until the
+specified instant or the end of the window. Use `throttle` to extend a
+provider pause. Generic errors are redacted and charged as unknown.
+Adapters must stop on the supplied signal. A cancelled or timed-out call
+holds its slot until the adapter settles, and late proposals are discarded.
+
+Supply `queuedAtMs` from the trusted scheduler for each attempt. Read
+`pool.measures(role, route, targets)` at window close with the previous
+window's baseline and the operator's thresholds in micros per successful
+inference and milliseconds per queued attempt. Platform economics owns
+the thresholds. Compare the same role, provider and billing mode. The
+numerator includes failed attempts. Subscription use, any missing receipt
+or no successful inference leaves cost unknown. Absent queue timestamps
+are excluded from the mean and the sample count is returned. Export
+aggregates only. Pools retain keys for the window. Drain all work before
+replacing one. A shared worker fleet needs a shared transactional quota
+authority.
 
 Deploy the runtime with a host-owned verifier and an outbound transport.
 Create one `createAgentWorker` per registration. The verifier must check
@@ -1292,3 +1313,54 @@ with the same journal for rollback. Reconcile pending operations by lookup
 before opening writes. For removal revoke enrollment, drain, revoke destination
 access and remove local credentials. Keep deterministic CI and monitoring
 outside the worker readiness check.
+
+### Checkpoint recovery and approval fencing
+
+Use `createAgentHistory` with a durable event store that provides linearizable
+expected-sequence appends. Keep one writer authority for each partition.
+The authorizer checks the authenticated caller against tenant, owner, role,
+revision and current policy separately for inspect, advance and consume.
+The stream key hashes the complete task. Sequence one is the deterministic
+queued checkpoint. One append publishes each subsequent checkpoint and
+its outbox entry together. Persist the last consumed cursor only after
+durable acknowledgement and deduplicate by event digest. A read or replay
+does no I/O beyond the journal and the authority check.
+
+Restore events in sequence. Version one puts the fact digest in the
+checkpoint and the chain digest in the envelope ID. Version two stores the
+fact digest in metadata and repeats the chain digest in the checkpoint.
+Upgrade readers before writers. After the first version two write the reader
+rejects older records in the suffix. Preserve the complete prefix on restore.
+Restore the high-water mark from independent trusted storage and compare
+the projected head before resuming. A digest chain alone cannot detect
+truncation or malicious replacement of the entire stream.
+
+Size for one envelope per transition plus the operation ledger, multiplied by
+retained tasks and replicas. Reads validate the complete stream in memory.
+Bound task duration, retry count and total journal bytes at admission. Store
+only digests here. Encrypt evidence separately and erase its keys at the
+tenant retention deadline. Compact only closed streams after all consumers
+acknowledge the terminal checkpoint and a verified archive exists. Retain
+operation receipts across retries and restores. On an uncertain append,
+read the journal again before advancing. After a crash or an expired
+reservation, take over with a read-only lookup. Escalate unknown results to
+an operator. An ambiguous attempt cannot authorize another send.
+
+The operation model explores one approval and two worker epochs. It checks
+send count, authority and stale confirmation at the reachable fixed point.
+The reservation append serializes competing roles. Destination acceptance
+is the effect boundary. Receipt append establishes local confirmation.
+Cancellation wins before reservation. Deadline expiry blocks fresh
+execution but permits verification. After suspension, restart authorization
+with a new epoch. A valid receipt converges in at most two progress steps
+assuming fair scheduling, eventual authorized lookup and durable writes.
+There is no liveness guarantee when the destination cannot prove the outcome.
+The mutation witnesses and generated checkpoint transitions run with the
+authoring tests. This finite model does not prove a remote store's consistency.
+
+Hosts can bind the journal to a durable core EventStore with
+`createAgentEventStore(store, { tenant, actor, project })`. Supply trusted
+host authority and any required fencing options. The adapter stores
+`agent.CheckpointAdvanced` v2 and `agent.OperationRecorded` v1, retaining
+the logical event ID in metadata. After an ambiguous append, recover
+from the stream before deciding whether to retry.

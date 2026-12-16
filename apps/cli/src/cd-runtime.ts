@@ -1,5 +1,12 @@
+import { createHttpTransport } from "@hobo/cd-core/agent";
 import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
+import {
+	type MachineAgentHost,
+	machineAgentRealizer,
+} from "./cd-machine-agent.js";
+import type { YardDriver, YardEnrollment } from "./cd-production-yard.js";
 import { checkYardCapacity } from "./cd-yard-selection.js";
+
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: config files and CLI flags read here are untrusted JSON narrowed before use; @hobo/cd-kube-fleet parses each realizer record itself. */
 /**
  * The HoBo host's CD runtime (ADR-0182 C2): opens the journal, builds
@@ -127,12 +134,14 @@ import {
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
+	BINDLE_DESCRIPTOR,
 	readApplication,
 } from "./cd-application.js";
 import { applicationServices } from "./cd-application-services.js";
 import {
 	applicationGrant,
 	applicationRealizer,
+	type PlayContext,
 } from "./cd-application-target.js";
 import {
 	declaredRailCatalog,
@@ -141,6 +150,31 @@ import {
 } from "./cd-declared-rails.js";
 import { defaultModuleImporter } from "./cd-delivery-module.js";
 import type { CdDeployHost } from "./cd-deploy.js";
+import {
+	bindAppleObservation,
+	bindNativeRelease,
+	bindNativeTarget,
+	type NativeReleaseHost,
+} from "./cd-native-release-bindings.js";
+import {
+	createRepositoryPreviews,
+	type PreviewAuthority,
+} from "./cd-preview-release.js";
+import {
+	createPublishedUpdateAdapter,
+	type PublishedUpdateHost,
+} from "./cd-published-update.js";
+import type { DesktopFeedTrust } from "./cd-release-feed.js";
+import {
+	bindHostedRelease,
+	type HostedReleaseAuthority,
+} from "./cd-release-hosts.js";
+import {
+	type AdoptGitDirectory,
+	type ApplicationSources,
+	bindApplicationSources,
+	stageReleaseApplication,
+} from "./cd-release-sources.js";
 import {
 	type CdSecretReader,
 	type CdStoreOpener,
@@ -175,7 +209,19 @@ import {
 
 export { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 
+type EnrolledMachine = Readonly<{
+	host: MachineAgentHost;
+	store: ComposedContinuousDelivery["scope"]["artifacts"];
+}>;
+
 export type CdRuntimeOptions = Readonly<{
+	yardEnrollment?: YardEnrollment;
+	machineAgent?: MachineAgentHost;
+	releaseContent?: Parameters<
+		typeof composeContinuousDelivery
+	>[0]["releaseContent"];
+	nativeRelease?: NativeReleaseHost;
+	publishedUpdates?: PublishedUpdateHost;
 	env: Readonly<Record<string, string | undefined>>;
 	/** HOBO_HOME. */
 	home: string;
@@ -186,6 +232,7 @@ export type CdRuntimeOptions = Readonly<{
 	openSigningKey?: (origin: string) => Promise<CdIssuerSigningKey>;
 	now?: () => number;
 	principal?: PrincipalRef;
+	playContext?: PlayContext;
 	/** Share an already-open journal (e.g. the Yard runtime's, for `hobo up`). */
 	store?: DurableEventStore;
 	openStore?: CdStoreOpener;
@@ -206,6 +253,7 @@ export type CdRuntimeOptions = Readonly<{
 	verificationHttp?: HttpTransport;
 	probeHttp?: HttpTransport;
 	credentials?: CredentialResolver;
+	desktopTrust?: DesktopFeedTrust;
 	registry?: PlannerRegistry;
 	realizers?: CdHostInputs["realizers"];
 	routing?: CdHostInputs["routing"];
@@ -221,6 +269,9 @@ export type CdRuntimeOptions = Readonly<{
 	fanoutCost?: FanoutCostAuthority;
 	deliveryHooks?: Pick<CdComposeAdapters, "suites" | "runbooks" | "notify">;
 	trustPolicy?: CdJsonObject;
+	applicationSources?: ApplicationSources;
+	previewAuthority?: PreviewAuthority;
+	hostedRelease?: Omit<HostedReleaseAuthority, "credentials" | "http">;
 	readCiEvents?: Parameters<
 		typeof composeContinuousDelivery
 	>[0]["readCiEvents"];
@@ -245,7 +296,16 @@ export type CdRuntimeOptions = Readonly<{
 }>;
 
 export type CdRuntime = Readonly<{
+	productionYard?: YardDriver;
+	nativeRelease?: ReturnType<typeof bindNativeRelease>;
+	publishedUpdates?: ReturnType<typeof createPublishedUpdateAdapter>;
 	cd: ComposedContinuousDelivery;
+	releaseRetention?: ApplicationSources["retention"];
+	hostedRelease?: (
+		plan: Parameters<typeof bindHostedRelease>[1],
+	) => ReturnType<typeof bindHostedRelease>;
+	adoptGitDirectory?: AdoptGitDirectory;
+	previewDelivery?: ReturnType<typeof createRepositoryPreviews>["handle"];
 	config: CdComposeConfig;
 	publicOrigin?: string;
 	issuerKeyId?: string;
@@ -418,9 +478,26 @@ async function openComposedCdRuntime(
 ): Promise<Outcome<CdRuntime>> {
 	// Declared topology is read before the journal opens: a malformed file
 	// refuses the command with nothing opened.
-	const files = options.topologyFiles ?? [];
+	const enrollment = options.yardEnrollment;
+	if (
+		enrollment &&
+		(options.simulate ||
+			options.topologyFiles?.length ||
+			options.topology?.length ||
+			options.yards?.length ||
+			options.env.HOBO_CD_APPLICATION_TARGETS ||
+			options.env.HOBO_CD_TOPOLOGY ||
+			options.env.HOBO_CD_KUBE_FLEET ||
+			config.stationId !== enrollment.station ||
+			options.realizers ||
+			options.registry)
+	)
+		throw new Error("Untrusted Yard configuration");
+	const files = enrollment ? [enrollment.path] : (options.topologyFiles ?? []);
 	// One evaluation per module: Camps and Rails are read from the same files.
-	const importModule = memoizedImporter(defaultModuleImporter);
+	const importModule = memoizedImporter(
+		enrollment?.importModule ?? defaultModuleImporter,
+	);
 	const declared = await loadTopologyFiles(files, {
 		cwd: options.cwd,
 		stationId: config.stationId,
@@ -436,6 +513,12 @@ async function openComposedCdRuntime(
 		}[declared.code];
 		return refusal(declared.code, message, declared.remediation);
 	}
+	if (
+		enrollment &&
+		(!declared.routes?.size ||
+			declared.value.some((c) => !declared.routes?.has(c.campId)))
+	)
+		throw new Error("Missing enrolled Yard");
 	const declaredRails =
 		files.length === 0
 			? ({ ok: true, value: [] } as const)
@@ -530,7 +613,17 @@ async function openComposedCdRuntime(
 	const resolvePack = options.resolvePack ?? (async () => policyPack);
 	// Camps declared on a catalogued publication provider (npm, OCI registry,
 	// GitHub Pages) are realized by that provider's shipped resolver.
-	const applicationFile = options.env.HOBO_CD_APPLICATION_TARGETS?.trim();
+	const nativeHost = options.nativeRelease;
+	const nativeRuntime = () => ({
+		cd,
+		http,
+		credentials,
+		desktopTrust: options.desktopTrust,
+		publishedUpdates: options.publishedUpdates,
+		releaseRetention: options.applicationSources?.retention,
+	});
+	const applicationFile =
+		enrollment?.file ?? options.env.HOBO_CD_APPLICATION_TARGETS?.trim();
 	const applications = (
 		scope: ComposedContinuousDelivery["scope"],
 		fallback?: Realizer,
@@ -541,9 +634,23 @@ async function openComposedCdRuntime(
 				file: applicationFile ?? "",
 				routes: declared.routes,
 				station: config.stationId,
-				credentials,
+				...(enrollment && { authorize: enrollment.authorize }),
+				...(options.desktopTrust
+					? { desktopTrust: options.desktopTrust }
+					: undefined),
+				credentials: enrollment?.credentials(credentials) ?? credentials,
 				http,
 				id: (value) => value as FreightId,
+				playContext: options.playContext,
+				...(nativeHost && !config.simulate
+					? {
+							...(nativeHost.apple
+								? { appleContext: bindAppleObservation(nativeHost.apple) }
+								: undefined),
+							nativeTarget: (...args) =>
+								bindNativeTarget(nativeRuntime(), nativeHost)(...args),
+						}
+					: undefined),
 			},
 			fallback,
 		);
@@ -655,10 +762,51 @@ async function openComposedCdRuntime(
 	// The Station's Rail decides provider approval for Placement (I5): the
 	// active declared Rail's approvedProviders, else undefined (fail closed).
 	// Accepted runner-host reports also reach Camp inventory as health.
+	let runtimeArtifacts: ComposedContinuousDelivery["artifacts"];
+	const applicationSources =
+		options.applicationSources &&
+		bindApplicationSources(options.applicationSources, {
+			...base,
+			http,
+			credentials,
+			trustPolicy: options.trustPolicy ?? {},
+			artifacts: () => runtimeArtifacts,
+		});
+	const previewAuthority = options.previewAuthority;
+	const previews =
+		previewAuthority && !config.simulate
+			? createRepositoryPreviews(
+					{
+						...base,
+						credentials,
+						eligible: (id, ctx) => cd.releases.isEligible(id, ctx),
+						async stage(lease, ctx) {
+							const staged = await stageReleaseApplication(
+								{
+									cd,
+									ctx,
+									...(options.applicationSources
+										? { releaseRetention: options.applicationSources.retention }
+										: undefined),
+								},
+								lease.releaseId,
+								lease.memberKey,
+							);
+							return staged.ok ? staged.value : undefined;
+						},
+					},
+					previewAuthority,
+				)
+			: undefined;
 	const factories = withRunnerHostHealthIngest(
 		{
 			...defaultCdFactories,
 			...sourceAdapterFactories,
+			...applicationSources?.factories,
+			createArtifactStore(config, deps) {
+				runtimeArtifacts = defaultCdFactories.createArtifactStore(config, deps);
+				return runtimeArtifacts;
+			},
 			createPlacementEngine: (deps) =>
 				createPlacementEngine({
 					...deps,
@@ -674,7 +822,16 @@ async function openComposedCdRuntime(
 						declared.routes,
 						config.stationId,
 						applicationFile,
+						async ({ manifest }) =>
+							manifest?.artifacts.some(
+								(a) => a.name === "files/" + BINDLE_DESCRIPTOR,
+							)
+								? (await readApplication(manifest, runtimeArtifacts)).spec
+										.migrationId
+								: undefined,
+						enrollment?.authorize,
 					),
+					...(previews ? { previewHost: previews.host } : undefined),
 					hooks: {
 						async run(request, ctx) {
 							return runner.run(
@@ -770,27 +927,40 @@ async function openComposedCdRuntime(
 	);
 	const fanoutCost = options.fanoutCost;
 	const adapters = defaultCdAdapters(host);
-	const cd = composeContinuousDelivery({
+	let yardResolver: SetResolver | undefined;
+	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
+		...(options.releaseContent
+			? { releaseContent: options.releaseContent }
+			: undefined),
 		base,
 		factories,
 		adapters: {
 			registrySources,
 			...adapters,
+			...applicationSources?.adapters,
 			...options.deliveryHooks,
 			...(declared.routes?.size && {
 				traffic: (scope) =>
-					yardTrafficAdapter(scope, declared.routes, adapters.traffic?.(scope)),
+					yardTrafficAdapter(
+						scope,
+						declared.routes,
+						adapters.traffic?.(scope),
+						enrollment?.authorize,
+					),
 			}),
 			diagnostics: releaseDiagnostics,
 			// A runner-host row carries the controller its Freight pins.
-			resolver: (scope) =>
-				withYardResolution(
+			resolver: (scope) => {
+				const resolver = withYardResolution(
 					withRunnerHostRealization(adapters.resolver(scope), scope.desired),
 					scope,
 					declared.routes,
 					applicationFile,
 					config.stationId,
-				),
+				);
+				yardResolver = resolver;
+				return resolver;
+			},
 
 			suites: (scope) =>
 				createRunnerHostVerifySuite({
@@ -847,10 +1017,60 @@ async function openComposedCdRuntime(
 		campIds: readonly CampId[],
 		holderId = `hobo-cli:${process.pid}`,
 	) => conductorFor(cd, { campIds, holderId });
+	const authority = options.hostedRelease;
+	const retained = options.applicationSources?.retention;
+	const hostedRelease =
+		authority && !config.simulate
+			? (plan: Parameters<typeof bindHostedRelease>[1]) =>
+					bindHostedRelease(
+						{ cd, ctx, store },
+						plan,
+						{ ...authority, credentials, http },
+						(runtime, id, key) =>
+							stageReleaseApplication(
+								{
+									...runtime,
+									...(retained ? { releaseRetention: retained } : undefined),
+								},
+								id,
+								key,
+							),
+					)
+			: undefined;
 	return {
 		ok: true,
 		value: Object.freeze({
 			cd,
+			...(enrollment &&
+				yardResolver && {
+					productionYard: { enrollment, resolver: yardResolver },
+				}),
+			...(hostedRelease ? { hostedRelease } : undefined),
+			...(previews ? { previewDelivery: previews.handle } : undefined),
+			...(options.applicationSources && applicationSources
+				? {
+						releaseRetention: options.applicationSources.retention,
+						adoptGitDirectory: (
+							reference: Parameters<AdoptGitDirectory>[0],
+							key: string,
+						) => applicationSources.adoptDirectory(cd, ctx, reference, key),
+					}
+				: undefined),
+			...(nativeHost && !config.simulate
+				? {
+						nativeRelease: bindNativeRelease(nativeRuntime(), nativeHost),
+					}
+				: undefined),
+			...(options.publishedUpdates
+				? {
+						publishedUpdates: createPublishedUpdateAdapter(
+							options.publishedUpdates,
+							credentials,
+							store,
+							config.tenant,
+						),
+					}
+				: undefined),
 			config,
 			...(publicOrigin === undefined ? undefined : { publicOrigin }),
 			...(agentIssuer === undefined
@@ -881,7 +1101,7 @@ async function openComposedCdRuntime(
 					const kubeRealizer = kube?.value.realizer;
 					const agentCamps = campsOf(flags);
 					const onApplication =
-						applicationFile &&
+						(applicationFile || options.machineAgent) &&
 						agentCamps.length > 0 &&
 						agentCamps.every((id) =>
 							catalogCamps.some(
@@ -908,6 +1128,9 @@ async function openComposedCdRuntime(
 					if (!chosen.ok) return chosen;
 					const realizer = chosen.value;
 					return runAgentProcess({
+						...(!config.simulate && onApplication && options.machineAgent
+							? { machine: { host: options.machineAgent, store: cd.artifacts } }
+							: undefined),
 						flags,
 						cwd: options.cwd,
 						realizer,
@@ -1342,6 +1565,22 @@ function withYardResolution(
 					(!sourceRoute || !route.members.includes(sourceRoute.yard))
 				)
 					throw new Error("The source must be a member of the same Junction.");
+				const sourceGrant = source
+					? await applicationGrant(
+							file,
+							ctx.tenant,
+							source.campId,
+							input.freight.freightId,
+						)
+					: undefined;
+				if (
+					sourceGrant &&
+					(sourceGrant.bindle !== manifest.bindle ||
+						sourceGrant.delivery.type !== "yard" ||
+						(sourceGrant.delivery.products &&
+							sourceGrant.delivery.products.length !== services.length))
+				)
+					throw new Error("Invalid Yard source grant.");
 				const migration = yardMigrationPin({
 					routes,
 					station,
@@ -1349,6 +1588,7 @@ function withYardResolution(
 					campId: input.campId,
 					sourceCampId: input.sourceCampId,
 					sourceSetId: source?.setId,
+					migrationId: app.spec.migrationId,
 					freight: input.freight,
 				});
 				const resources = [];
@@ -1370,14 +1610,10 @@ function withYardResolution(
 							? await yardSource(scope.desired, input.sourceCampId, source, pin)
 							: undefined;
 					if (from && sourceRoute) {
+						if (sourceGrant?.delivery.type !== "yard")
+							throw new Error("Missing source grant.");
 						const current = await resolveYardBinding(
-							{
-								type: "yard",
-								station,
-								junction: pin.junction,
-								yard: from.yard,
-								productId: from.productId,
-							},
+							sourceGrant.delivery,
 							sourceRoute,
 							station,
 							service,
@@ -1849,6 +2085,7 @@ export function agentReconciler(
 		credential?: () => Promise<string>;
 		campIds: readonly CampId[];
 		realizer: Realizer;
+		machine?: EnrolledMachine;
 		store: DurableEventStore;
 		tenant: string;
 		now: () => number;
@@ -1860,7 +2097,7 @@ export function agentReconciler(
 		input.http ?? createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
 	// SAFETY: an enrolled reconciler id (the feed verifies it on every request).
 	const reconcilerId = input.reconcilerId as ReconcilerId;
-	const transport = defaultCdFactories.createHttpTransport({
+	const transport = createHttpTransport({
 		baseUrl: stationOriginOf(input.feedUrl),
 		http,
 		reconcilerId,
@@ -1879,7 +2116,9 @@ export function agentReconciler(
 		campIds: input.campIds,
 		holderId: `agent:${input.reconcilerId}`,
 		transport,
-		realizer: input.realizer,
+		realizer: input.machine
+			? machineAgentRealizer(input.machine.host, transport, input.machine.store)
+			: input.realizer,
 		drift: createDriftPolicy(),
 		telemetry: input.telemetryEndpoint
 			? defaultCdFactories.createTelemetrySink({
@@ -2022,6 +2261,7 @@ async function runAgentProcess(
 		flags: CdJsonObject;
 		cwd: string;
 		realizer: Realizer;
+		machine?: EnrolledMachine;
 		store: DurableEventStore;
 		tenant: string;
 		now: () => number;
@@ -2080,6 +2320,7 @@ async function runAgentProcess(
 		// SAFETY: opaque Camp ids; the feed refuses Camps the agent was not accepted for.
 		campIds: camps as CampId[],
 		realizer: input.realizer,
+		...(input.machine ? { machine: input.machine } : undefined),
 		store: input.store,
 		tenant: input.tenant,
 		now: input.now,
