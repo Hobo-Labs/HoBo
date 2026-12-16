@@ -719,7 +719,7 @@ reconstructs measurements, rule guards, ledger updates, expiring lots and
 journal entries. It computes each scenario's rank from the probability of
 more expensive scenarios, resolving ties in input order.
 
-VisitCertificate.smt2 now uses the compiled branch, terminal, successor and continuation expressions. It derives the latest open depth from the prefix and current digit. Pending siblings each contribute a leaf, with arbitrary additional descendants. The solver checks that terminal progress wins over the visit limit and that advancing consumes exactly one pending sibling.
+VisitCertificate.smt2 now uses the compiled branch, terminal, successor and continuation expressions. It derives the latest open depth from the prefix and current digit. Pending siblings each contribute a leaf, with arbitrary additional descendants. The solver checks that terminal progress wins over the visit limit and that advancing consumes exactly one pending sibling. A separate obligation checks evaluators that return without choosing a branch. For every positive safe visit limit, the first evaluation is terminal and a feasible candidate wins even at limit one.
 
 For each reported policy the solver must find one legal strategy matching
 all scenarios, postings, balances, counters, variables and risk fields.
