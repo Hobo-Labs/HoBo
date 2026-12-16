@@ -348,6 +348,8 @@ establish the control flow of each generated validator.
 
 ### Choose a policy
 
+ChoiceSnapshot.smt2 checks required and optional group eligibility before any chosen rule changes the ledger. The symbolic interpreter now reads each initial predicate at group entry and guards subsequent reads with the selected repetition. This fixes a false rejection when choosing one offer would activate a later predicate with an unavailable variable.
+
 Only the sequence of frame `signal` values distinguishes scenarios for selectable
 decisions. Give identical signals to outcomes the router cannot yet distinguish.
 History.smt2 discharges the node identity used by Information.smt2. Starting
