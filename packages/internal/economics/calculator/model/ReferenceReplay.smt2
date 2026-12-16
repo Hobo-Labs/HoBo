@@ -18,7 +18,6 @@
 (reset)
 @operand
 (declare-const guard Bool)
-(assert (=> scalar (= key "")))
 (define-fun typed () Bool (or (= ref "at") (= ref "total") (= ref "subtotal")))
 (define-fun named () Bool (and (distinct key "") (> index 0)))
 (define-fun permitted () Bool

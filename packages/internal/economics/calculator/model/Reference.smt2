@@ -15,9 +15,9 @@
 (define-fun valid () Bool
  (ite literal amountValid (and (> size 0) recognized (or (not required) present))))
 (define-fun accepted () Bool (or (not active) valid))
+@parsed
 (define-fun shape ((s String)(p Int)(t String)(k String)) Bool
- (ite (= p (- 1)) (and (= s t) (= k ""))
-      (and (= p (str.len t)) (= s (str.++ t ":" k)))))
+ (and (parsed s (= p (- 1)) t k) (or (= p (- 1)) (= p (str.len t)))))
 (define-fun separator () Bool (= token ":"))
 (define-fun split () Bool (and literal separator))
 (define-fun nextColon () Int (ite split (str.len input) colon))
@@ -30,6 +30,10 @@
  (shape "" (- 1) "" "")
  (shape (str.++ input token) nextColon nextTag nextKey)
  (= literal (= colon (- 1)))
+ (parsed input literal tag key)
+ (=> literal (= key ""))
+ (not (str.contains nextTag ":"))
+ (=> (= nextColon (- 1)) (= nextKey ""))
  (=> (not literal) (and (= size (str.len key)) (= offset (+ 1 (str.len tag))) (= colon (str.len tag)) (= input (str.++ tag ":" key))))
  (= accepted (or (not active) (ite (= colon (- 1)) amountValid
   (and (> (str.len key) 0) recognized (=> required present))))))))
