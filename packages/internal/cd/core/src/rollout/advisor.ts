@@ -131,7 +131,9 @@ export function createDeliveryAdvisor(binding: Binding) {
 			)
 				return { action: "hold", reason: "coverage" } as const;
 			const { candidate, baseline, pairs } = result;
+			const promotionId = candidate[HOBO_ATTR.promotionId];
 			if (
+				!promotionId ||
 				[candidate, baseline].some(
 					(identity) =>
 						identity[R.tenant] !== tenant ||
@@ -178,6 +180,9 @@ export function createDeliveryAdvisor(binding: Binding) {
 				.digest("hex");
 			return {
 				action,
+				tenant,
+				environment,
+				promotionId,
 				evidence,
 				expiresAtMs,
 				campId,

@@ -71,3 +71,9 @@ export {
 	reviewChanges,
 	summarizeReviewQuality,
 } from "./review.js";
+export {
+	compareJobHistory,
+	inspectWorkflow,
+	type JobSample,
+	type JobWindow,
+} from "./workflows.js";
