@@ -218,6 +218,36 @@ export function verifySubmission(decisions: string, targets: string) {
 	ok(callStart > 0 && claimStart > callStart);
 	const context = race.slice(0, claimStart);
 	ok(context.includes("(assert actor_called)"));
+	const expiryPremise = "(<= expires (+ sample age 1))";
+	strictEqual(context.split(expiryPremise).length, 2);
+	const fresh =
+		context.replace(expiryPremise, "true") + read("StationFreshness.smt2");
+	strictEqual(check(fresh), "unsat\nsat\nsat\nsat\nsat");
+	for (const term of [
+		"(= sample actor_probeTime)",
+		"(= age actor_maxAge)",
+		"(= actor_observed now)",
+		"(= actor_until expires)",
+		"(= stamp millis)",
+		"(>= at expires)",
+		"(< at now)",
+		"(<= actor_until actor_cutoff)",
+	]) {
+		ok(fresh.includes(term), term);
+		strictEqual(
+			check(
+				fresh.replace(
+					term,
+					term.startsWith("(>=") || term.startsWith("(< ") ? "false" : "true",
+				),
+			).split("\n")[0],
+			"sat",
+			term,
+		);
+	}
+	console.log(
+		"Actor dispatch establishes the station expiry premise and the accepted stamp lies inside every resource window",
+	);
 	const priced = [context, stationPrice(), read("StationPrice.smt2")].join(
 		"\n",
 	);
