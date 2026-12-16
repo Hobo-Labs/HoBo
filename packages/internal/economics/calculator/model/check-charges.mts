@@ -114,6 +114,7 @@ const registered = new Set([
 	"PackageRoundTrip",
 	"TariffWitness",
 	"ScoreOrder",
+	"DisplayOrder",
 	"SignedPrecision",
 	"StableRank",
 	"History",
