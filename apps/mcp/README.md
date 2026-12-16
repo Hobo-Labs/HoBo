@@ -90,6 +90,16 @@ a burst of ten reads per principal and one additional read per second.
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
+Schedule `scheduleGovernanceObserver` with a dedicated read-only grant.
+Each tick reads one page per visible source in rotation, up to ten pages.
+A budget error means the scan is incomplete. Schedule the next tick in
+10–30 seconds to replenish the read allowance and resume pending pages.
+After an expired cursor the affected source restarts on the following tick.
+Keep the proposal sink idempotent by proposal ID across ticks and restarts.
+Alert the assigned owner on persistent incomplete scans or unavailable
+projections. Stop the schedule and revoke the grant to roll back observation.
+Proposals confer no permission to change resources.
+
 ### Delegation and private approval
 
 Monitoring snapshots the acting identity and up to eight delegating principals.

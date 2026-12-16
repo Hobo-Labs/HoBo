@@ -288,3 +288,13 @@ their local traces. For an approved study, retain raw timing traces only
 through validation, for at most 30 days, and keep only cohort-level counts
 and timings thereafter. Record synthetic test results separately from observed
 pilot results.
+
+
+### Preview a support report
+
+Run `node examples/nod/src/support-report.mts` to preview a report from
+the local readiness probe. It prints its own correlation ID, the expected
+app revision, the observation time, and the status and reason. Review it
+in the terminal. The command sends nothing, saves nothing and does not
+restart the installation. If you choose to share it, copy the report
+alone. Avoid adding terminal output from other commands.

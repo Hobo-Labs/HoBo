@@ -13,6 +13,7 @@ import nod from "../src/bindle.js";
 import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
 import { localNodStatus } from "../src/status.mts";
+import { formatLocalNodSupportReport } from "../src/support-report.mts";
 
 it("waits for all eight healthy containers before exposing one local assistant", async () => {
 	const path = new URL("../local.compose.json", import.meta.url);
@@ -217,6 +218,28 @@ it("forwards the WebSocket upgrade and upgraded connection bytes", async () => {
 	} finally {
 		socket.destroy();
 	}
+});
+
+it("previews only allowlisted fields from the local Nod status", () => {
+	const observation = {
+		observedAt: "2026-12-16T12:00:00.000Z",
+		ownerAccess: "unverified",
+		model: "unverified",
+		status: "degraded",
+		reason: "unexpected-session-response",
+		next: "not part of the report",
+		owner: "fixture-private-owner",
+		contents: "fixture-private-message",
+		auth: "fixture-private-access",
+		file: "fixture-private-file",
+	} as const;
+	const report = formatLocalNodSupportReport(observation);
+	expect(report).toContain("Reachability: degraded");
+	expect(report).toContain("Reason: unexpected-session-response");
+	expect(report).toContain("Observed: 2026-12-16T12:00:00.000Z");
+	expect(report).toMatch(/Correlation ID: [a-f0-9-]{36}/u);
+	expect(report).toMatch(/Expected Nod revision: [a-f0-9]{40}/u);
+	expect(report).not.toMatch(/fixture-private|not part of the report/u);
 });
 
 it("reports the active llama.cpp context and rejects a missing or mismatched model", () => {
