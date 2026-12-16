@@ -59,7 +59,11 @@ export {
 	qualifyEngineering,
 	type ValidationSample,
 } from "./quality.js";
-export { assessReadiness, type ReadinessObservation } from "./readiness.js";
+export {
+	assessReadiness,
+	measureReadiness,
+	type ReadinessObservation,
+} from "./readiness.js";
 export {
 	type ConflictFile,
 	type EngineAnswer,

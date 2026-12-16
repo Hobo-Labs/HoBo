@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import {
 	directoryMatch,
 	matchingCheck,
@@ -26,6 +27,25 @@ describe("public app directory", () => {
 			["todo-api", "browser-wasm"],
 			["hello-world", "browser-wasm"],
 		]);
+		expect(directory.apps.map((app) => app.firstRun?.firstTask)).toEqual([
+			expect.stringContaining("Make that fifteen minutes"),
+			expect.stringContaining("Pack a picnic"),
+			expect.stringContaining("Bo"),
+		]);
+		const [first, ...rest] = directory.apps;
+		const legacyApps = directory.apps.map(
+			({ firstRun: _firstRun, ...app }) => app,
+		);
+		expect(parseAppDirectory({ ...directory, apps: legacyApps }).apps).toEqual(
+			legacyApps,
+		);
+		if (!first) throw new Error("missing listing");
+		expect(() =>
+			parseAppDirectory({
+				...directory,
+				apps: [{ ...first, firstRun: { firstTask: "<script>" } }, ...rest],
+			}),
+		).toThrow();
 		expect(directoryFor([...examples].reverse())).toEqual(directory);
 		expect(() => directoryFor([...examples, ...examples])).toThrow(
 			"examples.id",

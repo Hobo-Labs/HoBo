@@ -14,6 +14,8 @@ Use `summarizeReviewQuality` on independently adjudicated outcomes, including mi
 
 ## PR readiness
 
+Use `measureReadiness` on 1–512 consecutive observations from one queue enrollment. Supply a sample after each notification with the confirmed cumulative delivery count. The initial count is the baseline. The result records elapsed time to the first assessment without a pending action, or null if still blocked. Eligible and suppressed counts exclude passive waits. Repeated notifications are a fatigue indicator for the same head, parent and next step. They assume the preceding assessment triggered each delivery. Split histories at closure, re-enrollment or counter reset.
+
 Use `assessReadiness` with the current queue observation, a complete diff from the immediate parent and scope policy from the trusted base. Specify the package root without a trailing slash and list required shared inputs explicitly. A missing parent, stale revision or incomplete diff requires evidence refresh. The output is one advisory summary per PR with the most urgent next step first. Queue age and prior reminder count are available for tracking latency and notification volume. No result authorizes a merge or changes the queue.
 
 ## Workflow diagnostics

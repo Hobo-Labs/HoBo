@@ -144,3 +144,38 @@ explains what stays on the host. See Nod’s
 [license](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/LICENSE)
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
+
+## Measure a first session
+
+Use the [first-use reducer](src/first-use.ts) with synthetic traces or with
+explicitly opted-in owners during an approved study. The reducer runs offline
+and stores or sends nothing. An observer can record milestones directly or get
+owner confirmation when Nod has no signal. Do not record the conversation.
+
+| Event | When to record it |
+| --- | --- |
+| `review-confirmed` | Hosting review is confirmed. Start the attempt timer at zero. |
+| `server-ready` | The Nod server completes its readiness check. |
+| `owner-accessed` | The owner reaches the signed-in Nod interface. |
+| `model-connected` | The owner confirms a working model connection. |
+| `first-reply` | The owner confirms Nod returned a real reply. |
+| `cancelled` | The owner stops a reviewed attempt. |
+| `failed` | The reviewed attempt fails before the reply. |
+
+Each event contains only its name and elapsed milliseconds. Deployment time
+ends at server readiness. Report the wait between readiness and owner access
+separately. Treat an unfinished trace as abandoned when the observation
+window closes. Keep retries together for one observation session so only the
+first successful reply counts. Keep counts of terminal commands and
+configuration-file edits separately. Both need to be zero to meet both
+requirements.
+
+Start with five consenting first-time owners in a formative round. After
+addressing its findings, run a separate pilot with ten consenting first-time
+owners. Report how many reached a reply out of consenting owners who confirmed
+the review, including those who abandoned or failed. Also report attempts and
+retries separately. Exclude sessions that opt out or withdraw, and discard
+their local traces. For an approved study, retain raw timing traces only
+through validation, for at most 30 days, and keep only cohort-level counts
+and timings thereafter. Record synthetic test results separately from observed
+pilot results.
