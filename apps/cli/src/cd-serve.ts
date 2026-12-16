@@ -5,6 +5,7 @@ import {
 	sanitizedCdHealth,
 	startCdListener,
 } from "./cd-listener.js";
+import type { CdReleaseOperators } from "./cd-operators.js";
 import type { CdRuntime } from "./cd-runtime.js";
 
 export type { CdListenerAccess, CdOperatorRequest } from "./cd-listener.js";
@@ -24,6 +25,7 @@ export async function startCdServer(
 		port: number;
 		log: (line: string) => void;
 		access?: CdListenerAccess;
+		operators?: CdReleaseOperators;
 	}>,
 ): Promise<CdServer> {
 	const { runtime } = input;
@@ -43,6 +45,7 @@ export async function startCdServer(
 		let host: Awaited<ReturnType<typeof composeCdHost>>;
 		try {
 			host = await composeCdHost({
+				...(input.operators ? { operators: input.operators } : undefined),
 				runtime,
 				holderId: `hobo-serve-cd:${config.stationId}:${randomUUID()}`,
 				principalId: `hobo-serve-cd:${config.stationId}`,
@@ -76,6 +79,12 @@ export async function startCdServer(
 		refused = refusals;
 		const listener = await startCdListener({
 			host: input.host,
+			...(host.handleOperatorAction
+				? { handleOperatorAction: host.handleOperatorAction }
+				: undefined),
+			...(host.drainOperatorActions
+				? { drainOperatorActions: host.drainOperatorActions }
+				: undefined),
 			port: input.port,
 			access: input.access ?? { kind: "loopback" },
 			...(runtime.publicOrigin === undefined
