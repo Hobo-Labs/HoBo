@@ -314,3 +314,31 @@ describe("CLI startup", () => {
 		}
 	});
 });
+
+describe("local sign-out", () => {
+	it("does not echo unexpected values", () => {
+		expect(() => parse(["login", "--logout=untrusted"])).toThrow(
+			/^--logout takes no value\.$/,
+		);
+	});
+	it("keeps global flags and explicit home on login", () => {
+		expect(
+			parse(["login", "--logout", "--home", "/work/test", "--json"]).flags,
+		).toMatchObject({ logout: true, home: "/work/test", json: true });
+	});
+	it.each([
+		["up", "--logout"],
+		["login", "--", "--logout"],
+		["login", "logout"],
+		["login", "--logout", "--home", ""],
+		["login", "--logout", "--home", "a", "--home", "b"],
+		["login", "--cwd", "a", "--logout", "--cwd", "b"],
+		["login", "--logout", "--logout"],
+		["login", "--logout", "extra"],
+		["login", "--broker", "https://broker.example", "--logout"],
+		["login", "--logout", "--broker-uri", "https://broker.example"],
+		["login", "--relay", "https://relay.example", "--logout"],
+	])("rejects ambiguous arguments %s %s", (...args) => {
+		expect(() => parse(args)).toThrow(UsageError);
+	});
+});

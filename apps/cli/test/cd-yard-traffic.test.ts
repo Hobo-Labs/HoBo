@@ -7,6 +7,7 @@ import {
 	CD_RAMP_DEFAULTS,
 	PromotionState,
 	ReconcileStatus,
+	RolloutStrategy,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import {
@@ -28,14 +29,20 @@ import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
 import type { YardDelivery, YardObservation } from "../src/cd-yard-contract.js";
-import type { YardTraffic } from "../src/cd-yard-traffic.js";
+import { reviewedYardRollout } from "../src/cd-yard-status.js";
+import {
+	YARD_SERVING_SUITE,
+	type YardTraffic,
+	yardServing,
+} from "../src/cd-yard-traffic.js";
 
 const tenantId = parseTenantId("acme");
 const stationId = "ops";
 const service = "checkout";
 const campId = campIdOf("edge", "production");
 
-async function setup() {
+async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
+	const reviewed = mode === "reviewed";
 	const home = await mkdtemp(join(tmpdir(), "hobo-traffic-"));
 	const file = join(home, "grants.json");
 	let now = Date.UTC(2026, 0, 9);
@@ -74,7 +81,8 @@ async function setup() {
 		mode: "prebuilt",
 		kinds: ["oci"],
 		prepare({ app, artifactDigest }) {
-			const physicalId = `revision-${app.spec.version}`;
+			const physicalId =
+				mode === "in-place" ? "revision-1" : `revision-${app.spec.version}`;
 			return {
 				observe: async () => targets.get(physicalId),
 				apply: async () => {
@@ -233,6 +241,18 @@ async function setup() {
 	};
 	let runtime = await open();
 	let conductor = runtime.conductor([campId]);
+	const route = {
+		yard: edge,
+		members: yards,
+		junction: "link",
+		deliveries: [delivery],
+		traffic,
+	};
+	async function desiredSet() {
+		const set = await runtime.cd.desired.current(campId);
+		if (!set) throw new Error("Missing desired Set");
+		return set;
+	}
 	onTestFinished(async () => {
 		importer.mockRestore();
 		await runtime.close();
@@ -295,7 +315,37 @@ async function setup() {
 		expect(promotion.ok, JSON.stringify(promotion)).toBe(true);
 		await cd.promotions.tick(ctx);
 		await cd.rollouts.tick(ctx);
+		if (mode === "in-place" && version === "2") {
+			const prior = targets.get("revision-1");
+			await reconcile(ReconcileStatus.BLOCKED);
+			expect(targets.get("revision-1")).toEqual(prior);
+			return;
+		}
 		await reconcile();
+		if (reviewed) {
+			const set = await desiredSet();
+			expect(await yardServing(cd.scope, route, set, true)).toBe(
+				version === "1",
+			);
+			const resolved = await cd.desired.resolved(set);
+			if (version === "1") {
+				await expect(
+					reviewedYardRollout(cd, route, resolved, service, set, false),
+				).rejects.toThrow("one registered pipeline node");
+			} else {
+				const base = (await cd.desired.history(campId, 2))[1];
+				expect(
+					await reviewedYardRollout(cd, route, resolved, service, base, false),
+				).toMatchObject({
+					request: {
+						pipeline: "shipping",
+						node: "live",
+						strategy: RolloutStrategy.CANARY,
+					},
+					digest: expect.stringMatching(/^sha256:/u),
+				});
+			}
+		}
 	}
 	async function reconcile(expected = ReconcileStatus.CONVERGED) {
 		const report = await conductor.reconcileOnce(campId, runtime.ctx);
@@ -309,7 +359,22 @@ async function setup() {
 		await cd.verification.tick(ctx);
 		await cd.rollouts.tick(ctx);
 		await cd.promotions.tick(ctx);
-		return (await cd.promotions.list({ campId }))[0];
+		const promotion = (await cd.promotions.list({ campId }))[0];
+		if (
+			reviewed &&
+			promotion?.state === PromotionState.PROMOTED &&
+			shifts.length
+		) {
+			expect(await yardServing(cd.scope, route, await desiredSet(), true)).toBe(
+				true,
+			);
+			state.stale = true;
+			expect(await yardServing(cd.scope, route, await desiredSet(), true)).toBe(
+				false,
+			);
+			state.stale = false;
+		}
+		return promotion;
 	}
 	async function restart() {
 		await runtime.close();
@@ -324,6 +389,10 @@ async function setup() {
 		});
 		expect(result.ok, JSON.stringify(result)).toBe(true);
 		await reconcile(expected);
+		if (reviewed)
+			expect(
+				await yardServing(runtime.cd.scope, route, await desiredSet(), true),
+			).toBe(true);
 	}
 	await deploy("1", "all-at-once");
 	expect((await tick())?.state).toBe(PromotionState.PROMOTED);
@@ -337,7 +406,9 @@ async function setup() {
 			nodes: [
 				{
 					strategy: "ROLLOUT_STRATEGY_CANARY",
-					verification: { suites: [{ suite: "app-smoke" }] },
+					verification: {
+						suites: [{ suite: reviewed ? YARD_SERVING_SUITE : "app-smoke" }],
+					},
 					name: "live",
 					campIds: [campId],
 					fromSources: ["origin:manifest"],
@@ -352,22 +423,48 @@ async function setup() {
 	);
 	expect(applied.ok, JSON.stringify(applied)).toBe(true);
 	await deploy("2", "canary");
-	return { state, shifts, checkpoints, tick, restart, rollback, reconcile };
+	async function receipts() {
+		const result = [];
+		for await (const { event } of runtime.store.readAll({
+			tenant: tenantId,
+			filter: { type: "cd.YardTrafficRestored" },
+		}))
+			result.push(event.data);
+		return result;
+	}
+	return {
+		state,
+		shifts,
+		checkpoints,
+		tick,
+		restart,
+		rollback,
+		reconcile,
+		receipts,
+	};
 }
 
 it("uses the Station cutover saga at each approved share and restores the old target on rollback", async () => {
-	const { shifts, checkpoints, tick, restart, rollback, reconcile } =
+	const { shifts, checkpoints, tick, restart, rollback, reconcile, receipts } =
 		await setup();
 	await tick();
 	await restart();
 	for (let i = 0; i < CD_RAMP_DEFAULTS.canary.length + 1; i++) await tick();
 	expect(shifts).toEqual(CD_RAMP_DEFAULTS.canary);
 	expect((await tick())?.state).toBe(PromotionState.PROMOTED);
+	expect(await receipts()).toEqual([]);
 	await rollback();
 	await restart();
 	await reconcile();
 	expect(shifts).toEqual([...CD_RAMP_DEFAULTS.canary, 0]);
 	expect(checkpoints).toHaveLength(shifts.length);
+	expect(await receipts()).toEqual([
+		{
+			camp: expect.any(String),
+			setId: expect.stringMatching(/^set_/u),
+			freightId: expect.stringMatching(/^sha256:/u),
+		},
+	]);
 });
 
 it("compensates an unhealthy first stage before any further traffic movement", async () => {
@@ -375,6 +472,22 @@ it("compensates an unhealthy first stage before any further traffic movement", a
 	state.healthy = false;
 	await tick();
 	expect(shifts).toEqual([5, 0]);
+});
+
+it("refuses an in-place update before overwriting the serving revision", async () => {
+	const { shifts } = await setup("in-place");
+	expect(shifts).toEqual([]);
+});
+
+it("binds reviewed delivery to the SDK rollout, effective Station split and final restoration", async () => {
+	const { shifts, tick, restart, rollback } = await setup("reviewed");
+	await tick();
+	await restart();
+	for (let i = 0; i < CD_RAMP_DEFAULTS.canary.length + 1; i++) await tick();
+	expect((await tick())?.state).toBe(PromotionState.PROMOTED);
+	expect(shifts).toEqual(CD_RAMP_DEFAULTS.canary);
+	await rollback();
+	expect(shifts).toEqual([...CD_RAMP_DEFAULTS.canary, 0]);
 });
 
 it("refuses substituted provider identities before traffic writes", async () => {

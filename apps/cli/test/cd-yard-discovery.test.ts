@@ -13,6 +13,7 @@ import {
 	deployment,
 	service,
 } from "@hobo-labs/platform-sdk/providers/kubernetes";
+import { createPrebuiltCatalog } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { inMemoryState } from "alchemy/State";
 import { expect, it } from "vitest";
 import type { ApplicationBundle } from "../src/cd-application.js";
@@ -288,44 +289,45 @@ it("accepts explicitly configured SDK registries on an independent prebuilt host
 			properties: { prebuilt: { name: "app" } },
 		},
 	]);
-	const [delivery] = discoverYardDeliveries(
-		defineStation("station", { yards: [host] }),
-		[
+	const registry = () =>
+		createResolverRegistry([
 			{
-				yard: host,
-				native: {
-					credentialRef,
-					registry: () =>
-						createResolverRegistry([
-							{
-								providerId: "custom",
-								productId,
-								async read(request, http) {
-									await http({
-										method: "GET",
-										timeoutMs: 5000,
-										maxResponseBytes: 65536,
-										url: `https://host.example/releases/${request.ref.logicalId}`,
-										headers: {},
-									});
-									return undefined;
-								},
-								async reconcile() {
-									throw new Error("No mutation in discovery");
-								},
-								async delete() {
-									throw new Error("No deletion in discovery");
-								},
-							},
-						]),
+				providerId: "custom",
+				productId,
+				async read(request, http) {
+					await http({
+						method: "GET",
+						timeoutMs: 5000,
+						maxResponseBytes: 65536,
+						url: `https://host.example/releases/${request.ref.logicalId}`,
+						headers: {},
+					});
+					return undefined;
+				},
+				async reconcile() {
+					throw new Error("No mutation in discovery");
+				},
+				async delete() {
+					throw new Error("No deletion in discovery");
 				},
 			},
-		],
-	);
-	expect(delivery?.productId).toBe(productId);
-	expect(await delivery?.projectionDigest?.(release)).toMatch(
-		/^sha256:[a-f0-9]{64}$/u,
-	);
+		]);
+	const catalog = createPrebuiltCatalog([
+		{ providerId: "custom", products: [productId], registry: () => registry },
+	]);
+	const registration = defineStation("station", { yards: [host] });
+	for (const native of [
+		{ credentialRef, registry },
+		{ credentialRef, catalog },
+	]) {
+		const [delivery] = discoverYardDeliveries(registration, [
+			{ yard: host, native },
+		]);
+		expect(delivery?.productId).toBe(productId);
+		expect(await delivery?.projectionDigest?.(release)).toMatch(
+			/^sha256:[a-f0-9]{64}$/u,
+		);
+	}
 });
 
 it("refuses Alchemy port substitution and ambiguous Kubernetes endpoints", () => {

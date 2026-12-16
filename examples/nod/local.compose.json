@@ -17,16 +17,16 @@
 			"pids_limit": 64,
 			"command": [
 				"node",
-				"/app/ingress.mjs"
+				"/app/ingress.mts"
 			],
 			"ports": [
-				"127.0.0.1:4311:4311"
+				"127.0.0.1:4312:4312"
 			],
 			"volumes": [
 				{
 					"type": "bind",
-					"source": "./ingress.mjs",
-					"target": "/app/ingress.mjs",
+					"source": "./src/ingress.mts",
+					"target": "/app/ingress.mts",
 					"read_only": true,
 					"bind": {
 						"create_host_path": false
@@ -46,8 +46,8 @@
 				"test": [
 					"CMD",
 					"node",
-					"-e",
-					"fetch('http://127.0.0.1:4311/api/session', {redirect:'manual'}).then(r => process.exit(r.status === 401 ? 0 : 1))"
+					"/app/ingress.mts",
+					"--check"
 				],
 				"interval": "10s",
 				"timeout": "5s",
@@ -72,8 +72,8 @@
 				"NODE_ENV": "production",
 				"NOD_ENVIRONMENT": "production",
 				"NOD_HOST": "0.0.0.0",
-				"PORT": "4311",
-				"NOD_PUBLIC_URL": "http://127.0.0.1:4311",
+				"PORT": "4312",
+				"NOD_PUBLIC_URL": "http://127.0.0.1:4312",
 				"NOD_DATA_ROOT": "/var/lib/nod",
 				"NOD_AUTH_TOKEN": "${NOD_AUTH_TOKEN}",
 				"NOD_VAULT_KEY": "${NOD_VAULT_KEY}",

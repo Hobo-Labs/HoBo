@@ -75,6 +75,11 @@ const CD_AGENT_VERSION = "1.0.0";
 /** What the subcommands run against. */
 export interface CdDeployHost {
 	readonly cd: ContinuousDelivery;
+	readonly inspectYard?: (
+		camp: CampId,
+		releaseId: string,
+		memberKey: string,
+	) => Promise<JsonObject>;
 	readonly readYardTrail?: (
 		set: SetRecord,
 		resource?: string,
@@ -1550,8 +1555,8 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			},
 		},
 		"camp show": {
-			usage: "hobo deploy camp show <camp>",
-			summary: "Show a Camp's inventory, desired Set and observed drift",
+			usage: "hobo deploy camp show <camp> [<release-id> <member>]",
+			summary: "Show Camp status or derive a local Yard assignment for review",
 			run: async (host, args, _flags, format) => {
 				const campId = asCamp(
 					need(
@@ -1560,6 +1565,43 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						CD_DEPLOY_SUBCOMMANDS["camp show"]?.usage ?? "",
 					),
 				);
+				if (args.length > 1) {
+					const [, releaseId, memberKey] = args;
+					if (
+						!host.inspectYard ||
+						host.simulated ||
+						host.ctx.principal.kind !== "user" ||
+						args.length !== 3 ||
+						!releaseId ||
+						!memberKey
+					)
+						throw new Usage(
+							"Yard inspection requires the local host owner, a release ID and a member.",
+							CD_DEPLOY_SUBCOMMANDS["camp show"]?.usage ?? "",
+						);
+					try {
+						const assignment = await host.inspectYard(
+							campId,
+							releaseId,
+							memberKey,
+						);
+						return done(
+							host,
+							"camp show",
+							format,
+							"HOBO_CD_YARD_ASSIGNMENT",
+							"Yard assignment for owner review",
+							{ assignment },
+						);
+					} catch {
+						return moduleRefusal("camp show", format, {
+							code: "cd-yard-assignment-unavailable",
+							message: "Cannot derive a reviewed Yard assignment.",
+							remediation:
+								"Check the retained release and member, Station, managed Camp, private topology and exact application grant.",
+						});
+					}
+				}
 				const status = await host.cd.inventory.status(campId);
 				if (!status)
 					return notFound(

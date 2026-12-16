@@ -46,6 +46,10 @@
 			"types": "./dist/runtimes/rivet/index.d.ts",
 			"default": "./dist/runtimes/rivet/index.js"
 		},
+		"./providers/prebuilt": {
+			"types": "./dist/providers/prebuilt/index.d.ts",
+			"default": "./dist/providers/prebuilt/index.js"
+		},
 		"./providers/aws/cryptography-mapper": {
 			"types": "./dist/providers/aws/cryptography-mapper/index.d.ts",
 			"default": "./dist/providers/aws/cryptography-mapper/index.js"
@@ -235,7 +239,9 @@
 		"test": "vitest run --config ../../vitest.config.ts test/"
 	},
 	"dependencies": {
+		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/cloud-azure": "workspace:*",
+		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/cloud-gcp": "workspace:*",
 		"@hobo/cloud-kubernetes": "workspace:*",
 		"@hobo/cloud-local": "workspace:*",
@@ -253,7 +259,8 @@
 		"@hobo/yard-aws": "workspace:*",
 		"@hobo/yard-cloudflare": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
-		"@hobo/yards": "workspace:*"
+		"@hobo/yards": "workspace:*",
+		"zod": "^4.1.13"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

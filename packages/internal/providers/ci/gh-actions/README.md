@@ -383,7 +383,7 @@ the one tool that writes is authorized by the config service itself.
 | Tool | What it does |
 | --- | --- |
 | `relay_setup_status` | `RelayMcpSetupStatus`: the start state, the `missing` and `invalid` entry names, which of them the owner may `provide`, and whether this host can write to its config service |
-| `relay_setup_provide` | Sends one form-mode elicitation (MCP 2025-11-25) with a field per outstanding entry (or only `names`) plus the store writer's client ID and one-use client secret, then hands the accepted values to the host's writer. Returns `RelayMcpSetupResult`: an `outcome` and the `written`, `refused` and `remaining` names |
+| `relay_setup_provide` | Available only when the host has a writer. Sends one form-mode elicitation (MCP 2025-11-25) with a field per outstanding entry (or only `names`) plus the store writer's client ID and one-use client secret, then hands the accepted values to the host's writer. Returns `RelayMcpSetupResult`: an `outcome` and the `written`, `refused` and `remaining` names |
 
 The host decides which entries are offered and parses each value (`accept`);
 a value it refuses is named in `refused` and never written. Outcomes besides
@@ -391,8 +391,9 @@ a value it refuses is named in `refused` and never written. Outcomes besides
 `form-unavailable` (the client declared no form elicitation, or the answer
 did not arrive), `store-not-writable`, `writer-refused` and
 `store-unavailable`. A failed write logs `hobo_ci_relay_setup_write_failed`
-with its code and the number of entries, never a name's value. Sessions are
-held in the process (a form's answer must reach the instance that asked;
+with its code and the number of entries, never a name's value. Read-only hosts handle
+each POST independently so discovery works across serverless instances.
+Writable hosts keep sessions in the process (a form's answer must reach the instance that asked;
 otherwise the form times out and the owner retries), at most 16, closed after
 15 idle minutes; an unknown session answers 404 so the client initializes
 again. A browser `Origin` other than the host's public origin is refused.
@@ -2414,6 +2415,16 @@ engine and reads one bounded event page followed by its cursor. It returns a
 status only. Keep the bearer and event contents out of reports. A streaming
 host should return `ready-streaming` and Vercel should return `ready-stateless`.
 Neither result grants write permission.
+
+On `setup`, call `diagnoseRelaySetup({ origin, signal })` without credentials.
+It reads the advertised read-only status tool and returns counts and a suggested
+action. A host without a writer advertises only status and no providable entries.
+For `verify-prebuilt-binding`, verify the owner store connection and qualify the
+prebuilt deployment through HoBo CD. For `private-owner-form`, use only a verified
+private MCP form. Never request store fields or credentials in chat. If the
+config service refuses access, verify workload trust before retrying. A 404
+during setup discovery after a successful connection triggers one fresh session
+within the same 15-second deadline. Persistent session loss is inconclusive.
 
 On `setup` or `unconfigured`, the relay owner should inspect the entry names
 from `/readyz` and follow the [relay bootstrap](../../../../../apps/relay/BOOTSTRAP.md)

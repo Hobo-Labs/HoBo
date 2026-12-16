@@ -49,11 +49,18 @@ it("distinguishes an unconfigured writer from inaccessible or malformed authorit
 
 describe("single-target production review", () => {
 	let reviewed: PreparedReview;
+	let first: Awaited<ReturnType<PreparedReview["dispatchFirst"]>>;
 	beforeEach(async (context) => {
 		reviewed = await prepareReview(false, context);
 	});
+	beforeEach(async function enableCohort() {
+		await reviewed.enableFirst();
+	});
+	beforeEach(async function dispatchApprovedRelease() {
+		first = await reviewed.dispatchFirst();
+	});
 	it("pins a real adopted release, persists independent review and denies stale authorization or missing cohort approval", async () => {
-		await reviewed.dispatchFirst();
+		await reviewed.replayFirst(first);
 		await reviewed.assertStale();
 	});
 });

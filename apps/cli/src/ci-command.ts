@@ -551,6 +551,7 @@ export function createCiCommand(
 		/** The Yard runtime `hobo ci secret-store provision` records its claim in. */
 		runtime?: YardRuntime;
 		serve?: typeof runCiServe;
+		agentHost?: import("./ci-serve.js").CiAgentHost;
 		ownerCredentials?: (cwd: string) => CredentialResolver;
 		fleetAgentVault?: (cwd: string) => AgentVaultRouter | undefined;
 		ownerEntries?: (cwd: string) => OwnerStoreEntries;
@@ -1037,6 +1038,7 @@ export function createCiCommand(
 				return (deps.serve ?? runCiServe)({
 					cwd: root,
 					options: ciServeOptions(values),
+					...(deps.agentHost && { agentHost: deps.agentHost }),
 					env,
 					git,
 					emitProgress,

@@ -331,6 +331,7 @@ test("uses plugin dependencies only when no other lane needs a workspace install
 		"",
 		"secret-scan",
 		"pr-gate-validation,workspace-tests:1/2",
+		"pr-gate-validation,artifact-trust",
 		"pr-gate-validation,release-integration",
 		"pr-gate-validation,unknown",
 	])
@@ -367,6 +368,38 @@ test("includes the hello-bindle fixture when installing for CLI tests", () => {
 		["apps/cli"],
 	);
 	assert.ok(dirs?.includes("./examples/hello-bindle"));
+});
+
+test("includes the CD Vercel Yard workspace and its declared dependencies for CLI tests", () => {
+	const workspaces = readWorkspace(process.cwd());
+	const dirs = workspaceInstallDirs(workspaces, [], ["apps/cli"]);
+	assert.ok(dirs);
+	const selected = new Set(
+		workspaces
+			.filter(({ dir }) => dirs.includes(`./${dir}`))
+			.map(({ name }) => name),
+	);
+	const yard = workspaces.find(({ name }) => name === "@hobo/cd-vercel");
+	assert.ok(yard);
+	assert.ok(selected.has(yard.name));
+	for (const dependency of [
+		"@hobo/camps",
+		"@hobo/cd",
+		"@hobo/core",
+		"@hobo/junctions",
+		"@hobo/yard-vercel",
+	]) {
+		assert.ok(yard.dependencies.includes(dependency));
+		assert.ok(selected.has(dependency), dependency);
+	}
+	assert.equal(
+		workspaceInstallDirs(
+			workspaces.filter(({ name }) => name !== yard.name),
+			[],
+			["apps/cli"],
+		),
+		undefined,
+	);
 });
 
 test("redistributes only when the outstanding queue work is still broad", () => {

@@ -1212,6 +1212,9 @@ importers:
       '@hobo/cloud-webernetes':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/webernetes
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/node-sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -5832,9 +5835,15 @@ importers:
 
   packages/platform-sdk:
     dependencies:
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../internal/providers/cloud/aws
       '@hobo/cloud-azure':
         specifier: workspace:*
         version: link:../internal/providers/cloud/azure
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../internal/providers/cloud/cloudflare
       '@hobo/cloud-gcp':
         specifier: workspace:*
         version: link:../internal/providers/cloud/gcp
@@ -5889,6 +5898,9 @@ importers:
       '@hobo/yards':
         specifier: workspace:*
         version: link:../internal/core/yards
+      zod:
+        specifier: ^4.1.13
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 24.19.5

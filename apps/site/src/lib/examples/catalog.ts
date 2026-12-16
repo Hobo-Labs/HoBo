@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -154,21 +154,12 @@ export function loadExamplesCatalog(
 	return loaded;
 }
 
-async function loadExamplesCatalogUncached(
-	repoRoot: string,
-): Promise<readonly ExampleCatalogEntry[]> {
-	const trySiteRoot = path.join(repoRoot, "examples", "try-site");
+async function* exampleDefinitions(trySiteRoot: string) {
 	const examplesRoot = path.join(trySiteRoot, "apps");
-	const pool = await parseYardPool(
-		repoRoot,
-		parseJsonTree(await readFile(path.join(trySiteRoot, "yards.json"), "utf8")),
-	);
 	const directories = (await readdir(examplesRoot, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name)
 		.sort();
-	const catalog: ExampleCatalogEntry[] = [];
-
 	for (const directory of directories) {
 		const exampleRoot = path.join(examplesRoot, directory);
 		let metaText: string;
@@ -180,17 +171,51 @@ async function loadExamplesCatalogUncached(
 		}
 		const metadata = parseJsonTree(metaText);
 		if (!publicMetadata(metadata)) continue;
-		const topologyText = await readFile(
-			path.join(exampleRoot, "yard.json"),
-			"utf8",
-		);
-
 		const meta = parseMeta(metadata, directory);
-		const descriptor = parseDescriptor(
-			parseJsonTree(topologyText),
+		const descriptor = readDescriptor(
+			parseJsonTree(
+				await readFile(path.join(exampleRoot, "yard.json"), "utf8"),
+			),
 			directory,
-			pool,
 		);
+		yield { exampleRoot, meta, descriptor };
+	}
+}
+
+export async function validateExampleDefinitions(
+	repoRoot = examplesWorkspaceRoot(),
+) {
+	const ids: string[] = [];
+	for await (const { exampleRoot, meta } of exampleDefinitions(
+		path.join(repoRoot, "examples", "try-site"),
+	)) {
+		const file = await lstat(path.join(exampleRoot, meta.entry)).catch(
+			() => undefined,
+		);
+		if (!file?.isFile()) {
+			throw new TypeError(`meta.entry for ${meta.id} must name a regular file`);
+		}
+		ids.push(meta.id);
+	}
+	return ids;
+}
+
+async function loadExamplesCatalogUncached(
+	repoRoot: string,
+): Promise<readonly ExampleCatalogEntry[]> {
+	const trySiteRoot = path.join(repoRoot, "examples", "try-site");
+	const pool = await parseYardPool(
+		repoRoot,
+		parseJsonTree(await readFile(path.join(trySiteRoot, "yards.json"), "utf8")),
+	);
+	const catalog: ExampleCatalogEntry[] = [];
+
+	for await (const {
+		exampleRoot,
+		meta,
+		descriptor: data,
+	} of exampleDefinitions(trySiteRoot)) {
+		const descriptor = parseDescriptor(data, pool);
 		const appPath = path.join(exampleRoot, meta.entry);
 		const appSource = await readFile(appPath, "utf8");
 		let handlersFile = "";
@@ -339,6 +364,11 @@ export function publicMetadata(value: JsonValue) {
 
 function parseMeta(value: JsonValue, directory: string): ParsedMeta {
 	const input = record(value, `${directory}/meta.json`);
+	for (const field of ["verified", "evidence", "check"]) {
+		if (Object.hasOwn(input, field)) {
+			throw new TypeError(`meta.${field} belongs in reviewed evidence`);
+		}
+	}
 	const id = string(input.id, "meta.id");
 	if (!ID.test(id) || id !== directory) {
 		throw new TypeError(
@@ -376,15 +406,19 @@ function parseMeta(value: JsonValue, directory: string): ParsedMeta {
 	};
 }
 
-function parseDescriptor(
-	value: JsonValue,
-	directory: string,
-	pool: ParsedYardPool,
-): ParsedDescriptor {
+function readDescriptor(value: JsonValue, directory: string) {
 	const input = record(value, `${directory}/yard.json`);
 	if (input.schemaVersion !== "hobo.try-example/v1") {
 		throw new TypeError("yard.schemaVersion must be hobo.try-example/v1");
 	}
+	record(input.topology, "yard.topology");
+	return input;
+}
+
+function parseDescriptor(
+	input: JsonObject,
+	pool: ParsedYardPool,
+): ParsedDescriptor {
 	return {
 		appPolicy: parsePolicy(input.appPolicy, "appPolicy"),
 		deploymentPolicy: parsePolicy(input.deploymentPolicy, "deploymentPolicy"),

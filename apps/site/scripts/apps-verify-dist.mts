@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import { preview } from "astro";
-import { chromium, type Page } from "playwright";
+import { chromium, type Page, type Route } from "playwright";
 import { verifyButtons } from "./buttons-verify-dist.mts";
+
+async function verifyBrowserRetry(page: Page, directory: string) {
+	const index = "**/HoBo/examples/index.json";
+	const refuseOnce = (route: Route) => route.abort();
+	await page.route(index, refuseOnce, { times: 1 });
+	await page.goto(`${directory}hello-world/`);
+	await page
+		.getByRole("button", { name: "Start Personal greeting" })
+		.press("Enter");
+	await page.getByText(/Retry here to check the same app again/).waitFor();
+	assert.equal(await page.locator("#trial").isVisible(), false);
+	await page
+		.getByRole("button", { name: "Retry browser trial" })
+		.press("Enter");
+	await page.getByText("Running in this tab.").waitFor();
+	assert(await page.locator("#trial").isVisible());
+	await page.getByRole("button", { name: "Reset and close" }).press("Enter");
+	assert.equal(await page.locator("#trial").isVisible(), false);
+}
 
 async function verifySelfHost(page: Page, directory: string) {
 	await page.getByRole("link", { name: "Explore Nod" }).press("Enter");
@@ -13,6 +32,10 @@ async function verifySelfHost(page: Page, directory: string) {
 	assert.equal(await page.locator("form, input, select, iframe").count(), 0);
 	const source = page.getByRole("link", { name: "Review the Nod source" });
 	assert(await source.isVisible());
+	await page.getByText("Sign-in and generated settings").press("Enter");
+	assert(
+		await page.getByText(/Enter the access token in Nod itself/).isVisible(),
+	);
 	const sharing = page.getByText("Sharing and permissions");
 	await sharing.press("Enter");
 	assert(await page.getByText(/Privacy & data/).isVisible());
@@ -95,6 +118,7 @@ async function verify(page: Page, origin: string) {
 		);
 		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
 		await verifySelfHost(page, base);
+		await verifyBrowserRetry(page, base);
 		await page.goto(base);
 		assert.equal(
 			await page.locator("article[data-app]").first().getAttribute("data-app"),

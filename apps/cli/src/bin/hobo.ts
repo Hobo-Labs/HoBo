@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseCliRequest } from "@hobo/commands/argv";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
+import { localFleetRequest } from "../fleet-local.js";
 import { withoutRelayFlag } from "../relay-args.js";
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -35,6 +36,13 @@ async function main(argv: readonly string[]): Promise<number> {
 		if (stderr) process.stderr.write(stderr);
 		return exitCode;
 	}
+	if (request?.verb === "import" && request.args[0] === "inspect") {
+		const { runImportInspection } = await import("../import-inspection.js");
+		const { stdout, stderr, exitCode } = await runImportInspection(args);
+		if (stdout) process.stdout.write(stdout);
+		if (stderr) process.stderr.write(stderr);
+		return exitCode;
+	}
 	if (request?.verb === "ci" && request.help && request.args.length === 0) {
 		const { CI_HELP } = await import("../ci-help.js");
 		process.stdout.write(CI_HELP);
@@ -49,7 +57,10 @@ async function main(argv: readonly string[]): Promise<number> {
 		withoutCredentials,
 		workingDirOf,
 	} = await import("../credentials-opensesame.js");
-	const relaunch = wantsOpenSesameRelaunch(process.env);
+	const relaunch =
+		!request?.flags.logout &&
+		!localFleetRequest(argv) &&
+		wantsOpenSesameRelaunch(process.env);
 	if (relaunch && runsAVerb(args))
 		return relaunchUnderOpenSesame(
 			relaunchInputFor(process, workingDirOf(args, process.cwd())),

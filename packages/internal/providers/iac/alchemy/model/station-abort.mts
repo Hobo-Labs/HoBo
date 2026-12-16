@@ -1,0 +1,129 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import ts from "typescript";
+import { matcher, parse, read, translator } from "./routing-syntax.mts";
+
+const root = parse(`function* compensate(){
+const flagReconciliation=(reason)=>routes.send(new FlagCutoverReconciliation({aggregateId:key,reason})).pipe(
+ Effect.catchTag("CutoverPreconditionRefused",()=>Effect.void),
+ Effect.asVoid
+);
+let recorded=$initial;
+yield* Effect.void.pipe(
+ ExecuteProgressiveCutover.withCompensation(()=>Effect.gen(function*(){
+ yield* Activity.make({
+ name:"flag-aborted-cutover",
+ execute:flagReconciliation(NonEmptyReason.make("cutover-aborted")),
+ });
+ if($skip){return;}
+ yield* Activity.make({
+ name:"compensate-restore-ttl-after-record",
+ execute:backend.restoreTtl({
+ routeId:key,
+ ttlSeconds:$requested,
+ }).pipe(
+ Effect.catchTag("RoutingMutationAmbiguous",()=>Effect.void),
+ Effect.asVoid
+ ),
+ });
+ }))
+);
+recorded=$marked;
+}
+`).statements[0];
+ok(root && ts.isFunctionDeclaration(root) && root.body);
+const expected = root.body;
+const { match, capture } = matcher();
+const order = new Map<string, number>();
+function locate(node: ts.Node) {
+	if (ts.isForOfStatement(node)) {
+		ok(ts.isBlock(node.parent) && !order.has("ramp"));
+		const steps = node.parent.statements;
+		const registration = steps.findIndex((s) =>
+			s.getText().includes("withCompensation"),
+		);
+		const record = steps.findIndex((s) =>
+			s.getText().includes('"record-ttl-lowered"'),
+		);
+		const firstCall = steps.findIndex((s) =>
+			s.getText().includes("backend.lowerTtl"),
+		);
+		const ramp = steps.indexOf(node);
+		for (const [key, index] of Object.entries({
+			registration,
+			record,
+			firstCall,
+			ramp,
+			mark: record + 1,
+		})) {
+			ok(index >= 0, key);
+			order.set(key, index);
+		}
+		for (const [i, position] of [0, 1, registration, record + 1].entries()) {
+			const pattern = expected.statements[i],
+				step = steps[position];
+			ok(pattern && step);
+			match(pattern, step);
+		}
+		strictEqual(node.getText().includes("recorded"), false);
+	}
+	if (
+		ts.isBlock(node) &&
+		node.statements.some(
+			(s) =>
+				s.getText().includes('"flag-aborted-cutover"') &&
+				s.getText().startsWith("yield* Activity.make"),
+		)
+	) {
+		for (const [i, step] of node.statements.entries()) {
+			if (step.getText().includes('"flag-aborted-cutover"'))
+				order.set("noticeOrder", i);
+			if (step.getText().includes("compensate-restore-ttl-after-record"))
+				order.set("restoreOrder", i);
+		}
+	}
+	ts.forEachChild(node, locate);
+}
+locate(parse(read("../dist/domain/stations/ProgressiveCutover.saga.js")));
+const emit = translator(
+	new Map(
+		Object.entries({
+			true: "true",
+			false: "false",
+			recorded: "recorded",
+			previousTtlSeconds: "previous",
+			lowTtlSeconds: "current",
+		}),
+	),
+);
+function run(mutation?: string, change?: string) {
+	const input = read("StationAbort.smt2").replace(
+		/@(\w+)/g,
+		(_, key: string) => {
+			if (key === mutation && change) return change;
+			const index = order.get(key);
+			if (index !== undefined) return String(index);
+			const term = capture.get(`$${key}`);
+			ok(term, key);
+			return emit(term);
+		},
+	);
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		encoding: "utf8",
+		input,
+	}).trim();
+}
+strictEqual(run(), "sat\nunsat\nsat\nsat\nsat");
+for (const [key, value] of [
+	["initial", "true"],
+	["marked", "false"],
+	["skip", "recorded"],
+	["requested", "current"],
+	["noticeOrder", "3"],
+	["registration", "4"],
+	["mark", "0"],
+] as const)
+	strictEqual(run(key, value).split("\n")[1], "sat", key);
+console.log(
+	"Abort compensation precedes provider work and requests reconciliation before any recorded TTL repair",
+);

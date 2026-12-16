@@ -1,12 +1,12 @@
 import {
 	isProviderYard,
 	type ProviderYard,
-	providerKey,
 	type StationManifest,
 } from "@hobo-labs/platform-sdk/orchestration";
-import { azureResolverRegistry } from "@hobo-labs/platform-sdk/providers/azure";
-import { gcpResolverRegistry } from "@hobo-labs/platform-sdk/providers/gcp";
-import { kubernetesResolverRegistry } from "@hobo-labs/platform-sdk/providers/kubernetes";
+import {
+	prebuiltCatalog,
+	prebuiltNativeOptions,
+} from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { isLayer } from "effect/Layer";
 import { z } from "zod";
 import {
@@ -14,33 +14,20 @@ import {
 	alchemyYardProduct,
 } from "./cd-yard-alchemy.js";
 import type { YardDelivery } from "./cd-yard-contract.js";
-import { nativeWorkload } from "./cd-yard-destination.js";
 import {
 	type NativeYardOptions,
 	nativeYardDeliveries,
 } from "./cd-yard-native.js";
 import { isJsonString } from "./json.js";
 
-const kubernetes = z.object({
-	apiServerUrl: z.url({ protocol: /^https$/u }).refine((value) => {
-		if (!URL.canParse(value)) return false;
-		const url = new URL(value);
-		return url.href === `${url.origin}/`;
-	}),
-});
-const gcp = z.object({ projectId: z.string().min(1) });
-const azure = z.object({
-	subscriptionId: z.string().min(1),
-	resourceGroup: z.string().min(1),
-});
-
 const nativeProvider = z
 	.strictObject({
 		credentialRef: z.custom<NativeYardOptions["credentialRef"]>(
 			(value) => isJsonString(value) && value.startsWith("owner://"),
 		),
-		options: z
-			.union([kubernetes.strict(), gcp.strict(), azure.strict()])
+		options: prebuiltNativeOptions.optional(),
+		catalog: z
+			.custom<typeof prebuiltCatalog>((value) => value instanceof Function)
 			.optional(),
 		registry: z
 			.custom<NativeYardOptions["registry"]>(
@@ -53,7 +40,7 @@ const nativeProvider = z
 			)
 			.optional(),
 	})
-	.refine((entry) => !(entry.registry && entry.options));
+	.refine((entry) => !(entry.registry && (entry.options || entry.catalog)));
 type NativeProvider = z.infer<typeof nativeProvider>;
 
 type AlchemyOptions = Parameters<typeof alchemyYardDeliveries>[0];
@@ -77,47 +64,6 @@ export const yardProviderDiscovery = z
 
 export type YardProviderDiscovery = z.infer<typeof yardProviderDiscovery>;
 
-function providerScope<Fields extends Record<string, z.ZodType>>(
-	yard: ProviderYard,
-	schema: z.ZodObject<Fields>,
-	options: NativeProvider["options"],
-) {
-	if (!options) return schema.parse(yard.properties);
-	for (const [key, value] of Object.entries(options)) {
-		if (Object.hasOwn(yard.properties, key) && yard.properties[key] !== value)
-			throw new Error(
-				"Native provider configuration conflicts with its registered Yard.",
-			);
-	}
-	return schema.strict().parse(options);
-}
-
-function registryFor(
-	yard: ProviderYard,
-	native: NativeProvider,
-): NativeYardOptions["registry"] {
-	if (native.registry) return native.registry;
-	switch (providerKey(yard.providerId)) {
-		case "kubernetes": {
-			const scope = providerScope(yard, kubernetes, native.options);
-			return (resolveCredential) =>
-				kubernetesResolverRegistry({ ...scope, resolveCredential });
-		}
-		case "gcp": {
-			const scope = providerScope(yard, gcp, native.options);
-			return (resolveCredential) =>
-				gcpResolverRegistry({ ...scope, resolveCredential });
-		}
-		case "azure": {
-			const scope = providerScope(yard, azure, native.options);
-			return (resolveCredential) =>
-				azureResolverRegistry({ ...scope, resolveCredential });
-		}
-		default:
-			throw new Error("Supply the SDK resolver registry for this native Yard.");
-	}
-}
-
 const mapper = z.object({
 	build: z.custom((value) => value instanceof Function),
 	bindsEntrypoint: z.boolean(),
@@ -135,15 +81,14 @@ const alchemyYard = z.custom<AlchemyOptions["yard"]>(
 );
 
 function nativeDeliveries(yard: ProviderYard, native: NativeProvider) {
-	const registry = registryFor(yard, native);
+	const registry =
+		native.registry ??
+		(native.catalog ?? prebuiltCatalog)(yard, native.options);
 	const options = { registry, credentialRef: native.credentialRef };
-	const available = nativeYardDeliveries(
+	return nativeYardDeliveries(
 		yard,
 		native.prebuilt ? { ...options, prebuilt: native.prebuilt } : options,
 	);
-	return native.registry
-		? available
-		: available.filter((delivery) => nativeWorkload(delivery.productId));
 }
 
 function alchemyDeliveries(

@@ -1126,8 +1126,8 @@ While the relay cannot start (its config-service folder is incomplete, or the
 store refuses or does not answer), `/mcp` is served by the relay's
 [setup-mode MCP server](../../packages/internal/providers/ci/gh-actions/README.md#setup-mode) instead of 503,
 so an MCP client such as a claude.ai custom connector can connect without
-credentials, read `relay_setup_status` and let the owner fill the folder with
-`relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
+credentials and read `relay_setup_status`. Only a host with a configured writer
+can offer the owner a private form through `relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
 connects without authorization), and `/readyz`, webhooks, the account API and
 every other route still answer 503, so CI traffic is refused exactly as before.
 Setup mode needs the production host name Vercel sets
@@ -1147,7 +1147,9 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   token. Possession of that one-use secret is the owner's authentication: the
   relay stores no credential and verifies nothing itself. Without an Infisical
   config source (the `env` source of local runs and previews), nothing is
-  writable and the status says so.
+  writable. If `writable` is false in production, verify the owner store
+  binding and qualify a prebuilt deployment through HoBo CD. Never request
+  values or store coordinates in chat.
 - **What leaves the relay**: names and outcome codes only. The form's values go
   from the owner's client to the relay and on to the store; they are never in a
   tool result, an error or a log line (`test/relay-setup.test.ts`,

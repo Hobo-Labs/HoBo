@@ -185,3 +185,23 @@ for (const [from, to] of [
 	],
 ] as const)
 	strictEqual(check(tokens.replace(from, to)).split("\n")[8], "sat", from);
+const boundary = history.indexOf("(assert accepted)");
+ok(boundary > 0);
+const replay =
+	history.slice(0, boundary).replace("QF_AUFLIA", "ALL") +
+	read("JournalReplay.smt2");
+strictEqual(check(replay), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(updated replay key event)", "replay"],
+	["(row 3 revision observed ticket)", "(row 3 revision stamp ticket)"],
+	["(row 2 incoming stamp receipt)", "(row 2 incoming stamp ticket)"],
+	["(row 1 revision observed 0)", "(row 1 revision observed ticket)"],
+	["(updated journal key expectedEntry)", "(updated journal foreignKey event)"],
+	["(distinct foreignKey key)", "true"],
+	["(ite accepted incoming revision)", "incoming"],
+	["(ite (and accepted observe) stamp observed)", "stamp"],
+	["(ite reserve 2 1)", "1"],
+	["(ite guardfailure 1 3)", "2"],
+	["(or obs (< r latest) (distinct tag 2))", "true"],
+] as const)
+	strictEqual(check(replay.replace(from, to)).split("\n")[3], "sat", from);

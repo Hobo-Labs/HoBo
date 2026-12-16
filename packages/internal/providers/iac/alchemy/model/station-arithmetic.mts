@@ -18,8 +18,60 @@ function swapsAfterCompletion(state,completedAtMs) {
  }
  return {swapsInWindow:decodeNonNegativeCount($increment),flipWindowStartMs:decayed.flipWindowStartMs,};
 }
+export function staleResolution(state,resolvedAtMs) {
+ return $stale;
+}
 const handlers={
-ProposeBudgetMigration: (state, cmd) => {
+ResolveTrafficCutoverReconciliation: (state, cmd) => {
+ if(state._tag!=="ReconciliationRequired"){
+ return new CutoverPreconditionRefused({reason:"not-awaiting-reconciliation",});
+ }
+ if(staleResolution(state,cmd.resolvedAtMs)){
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+ return [new CutoverReconciliationResolved({
+ incumbent:state.incumbent,
+ ttlSeconds:state.ttlSeconds,
+ policy:state.policy,
+ resolvedAtMs:cmd.resolvedAtMs,
+ }),];
+},
+CutoverReconciliationRequired: (state,event)=>{
+ if(state._tag==="Unregistered") {return state;}
+ return {
+ _tag:"ReconciliationRequired",
+ incumbent:state.incumbent,
+ policy:state.policy,
+ ttlSeconds:state.ttlSeconds,
+ swapsInWindow:state.swapsInWindow,
+ lastCompletedAtMs:state.lastCompletedAtMs,
+ lastRollbackAtMs:state._tag==="Ramping" || state._tag==="TtlLowering" ? null : state.lastRollbackAtMs,
+ proposedAtMs:state._tag==="Steady" || state._tag==="RolledBack" ? null : state.proposedAtMs,
+ flipWindowStartMs:state.flipWindowStartMs,
+ reason:event.reason,
+ };
+},
+CutoverReconciliationResolved: (state,event)=>{
+ if(state._tag!=="ReconciliationRequired" || staleResolution(state,event.resolvedAtMs)) {return state;}
+ return {
+ _tag:"Steady",
+ incumbent:state.incumbent,
+ policy:state.policy,
+ ttlSeconds:state.ttlSeconds,
+ swapsInWindow:state.swapsInWindow,
+ flipWindowStartMs:state.flipWindowStartMs,
+ lastCompletedAtMs:event.resolvedAtMs,
+ lastRollbackAtMs:$retained,
+ };
+},
+
+ProposeBudgetMigration: (state, cmd, ctx) => {
+ if(ctx.version > 9007199254740991 - 103) {
+ return new CutoverPreconditionRefused({
+ reason:"preconditions-failed",
+ });
+ }
+
 			switch (state._tag) {
 				case "Unregistered":
 					return new CutoverPreconditionRefused({
@@ -76,7 +128,6 @@ ProposeBudgetMigration: (state, cmd) => {
 						});
 					}
 					if (
-						state._tag === "RolledBack" &&
 						state.lastRollbackAtMs !== null &&
 						$overflowRollback
 					) {
@@ -85,7 +136,6 @@ ProposeBudgetMigration: (state, cmd) => {
 						});
 					}
 					if (
-						state._tag === "RolledBack" &&
 						state.lastRollbackAtMs !== null &&
 						$coolingRollback
 					) {
@@ -101,12 +151,16 @@ ProposeBudgetMigration: (state, cmd) => {
 							maxSwapsPerWindow: state.policy.maxSwapsPerWindow,
 						});
 					}
+					if ($ttlFloor) {
+						return new CutoverPreconditionRefused({ reason: "ttl-not-lowered", });
+					}
 					return [
 						new BudgetMigrationProposed({
 							from: state.incumbent,
 							to: cmd.to,
 							reason: cmd.reason,
 							proposedAtMs: cmd.nowMs,
+							swapsInWindow: windowed.swapsInWindow,
 							previousTtlSeconds: state.ttlSeconds,
 						}),
 					];
@@ -126,13 +180,18 @@ BudgetMigrationProposed: (state, event) => {
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
 				registeredTtlSeconds: event.previousTtlSeconds,
+                proposedAtMs: event.proposedAtMs,
 				swapsInWindow: windowed.swapsInWindow,
 				flipWindowStartMs: windowed.flipWindowStartMs,
 				lastCompletedAtMs: state.lastCompletedAtMs,
 			};
 		},
 
-CompleteTrafficCutover: (state, cmd) => {
+CompleteTrafficCutover: (state, cmd, ctx) => {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+
 			if (state._tag !== "Ramping") {
 				return new CutoverNotInProgress({ phase: state._tag });
 			}
@@ -141,7 +200,10 @@ CompleteTrafficCutover: (state, cmd) => {
 					reason: "ramp-incomplete",
 				});
 			}
-			const nextWindow = swapsAfterCompletion(
+			if (cmd.completedAtMs < state.proposedAtMs) {
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+ const nextWindow = swapsAfterCompletion(
 				{
 					swapsInWindow: state.swapsInWindow,
 					flipWindowStartMs: state.flipWindowStartMs,
@@ -169,7 +231,7 @@ CutoverCompleted: (state, event) => {
 				},
 				event.completedAtMs);
 			return {
-				_tag: "Steady",
+				_tag: "Steady",lastRollbackAtMs:null,
 				incumbent: event.incumbent,
 				policy: state.policy,
 				ttlSeconds: state.ttlSeconds,
@@ -189,6 +251,10 @@ function declarations(node: ts.Node, pattern: boolean) {
 		if (
 			key &&
 			[
+				"staleResolution",
+				"ResolveTrafficCutoverReconciliation",
+				"CutoverReconciliationRequired",
+				"CutoverReconciliationResolved",
 				"decayFlipWindow",
 				"swapsAfterCompletion",
 				"ProposeBudgetMigration",
@@ -209,7 +275,7 @@ function declarations(node: ts.Node, pattern: boolean) {
 	ts.forEachChild(node, (part) => declarations(part, pattern));
 }
 declarations(expected, true);
-strictEqual(patterns.size, 6);
+strictEqual(patterns.size, 10);
 declarations(source, false);
 strictEqual(patterns.size, 0);
 const check = (script: string) =>
@@ -259,3 +325,83 @@ for (const [tag, ms] of [
 	] as const)
 		strictEqual(check(proof.replace(from, to)).split("\n")[1], "sat", from);
 }
+const ttlFloor = read("../dist/domain/stations/ids.js").match(
+	/export const TtlSeconds = Schema\.Int\.check\(Schema\.isGreaterThanOrEqualTo\((\d+)\)\)/,
+)?.[1];
+ok(ttlFloor);
+const ttlTerms = translator(
+	new Map(
+		Object.entries({
+			"state.ttlSeconds": "previous",
+			"event.previousTtlSeconds": "previous",
+			"30": "30",
+			"5": "5",
+			"1": "1",
+		}),
+	),
+);
+const refusal = capture.get("$ttlFloor");
+ok(refusal);
+let request: string | undefined;
+function policy(node: ts.Node) {
+	if (
+		ts.isPropertyAssignment(node) &&
+		node.name.getText() === "lowTtlSeconds"
+	) {
+		ok(request === undefined && ts.isCallExpression(node.initializer));
+		strictEqual(node.initializer.expression.getText(), "decodeTtlSeconds");
+		const value = node.initializer.arguments[0];
+		ok(value);
+		request = ttlTerms(value);
+	}
+	ts.forEachChild(node, policy);
+}
+policy(parse(read("../dist/domain/stations/model.js")));
+ok(request);
+const ttl = read("StationTtl.smt2")
+	.replace("@floor", ttlFloor)
+	.replace("@blocked", ttlTerms(refusal))
+	.replace("@request", request);
+strictEqual(check(ttl), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= previous 5)", "false"],
+	["(- previous 1)", "previous"],
+	["(ite (> previous 30) 30", "(ite (> previous 30) 29"],
+	["(>= x 5)", "(>= x 6)"],
+] as const)
+	strictEqual(check(ttl.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Station TTL admission and maximal strict decrease under the 30 second cap proved",
+);
+
+const clockTerm = translator(
+	new Map(
+		Object.entries({
+			"state.lastCompletedAtMs": "last",
+			"state.lastRollbackAtMs": "rollback",
+			"state.proposedAtMs": "proposed",
+			resolvedAtMs: "resolved",
+			null: "(- 1)",
+		}),
+	),
+);
+const reconciliation = read("Reconciliation.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const node = capture.get(`$${key}`);
+		ok(node, key);
+		return clockTerm(node);
+	},
+);
+strictEqual(check(reconciliation), "sat\nunsat\nsat\nsat\nsat");
+for (const [a, b] of [
+	["(< resolved proposed)", "false"],
+	["(< resolved last)", "false"],
+	["(< resolved rollback)", "false"],
+	["(< resolved rollback)", "(<= resolved rollback)"],
+	["retained () Int rollback", "retained () Int (- 1)"],
+] as const)
+	strictEqual(check(reconciliation.replace(a, b)).split("\n")[1], "sat", a);
+console.log(
+	"Reconciliation clock and rollback cooldown preservation proved with five mutations",
+);

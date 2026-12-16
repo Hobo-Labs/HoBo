@@ -79,12 +79,19 @@ export async function startAgentDaemonFromEnvironment(
 	if (!Number.isInteger(seconds) || seconds < 10 || seconds > 86_400)
 		throw new Error("invalid agent interval");
 	const credential = environmentCredentials(env);
-	const engines = await createConfiguredEngines(config, {
-		...(ports.trustedConfig && { trustedConfig: ports.trustedConfig }),
-		...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
-		...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
-		credential,
-	});
+	const engines = await createConfiguredEngines(
+		config,
+		{
+			...(ports.queueProfile !== undefined && {
+				queueProfile: ports.queueProfile,
+			}),
+			...(ports.trustedConfig && { trustedConfig: ports.trustedConfig }),
+			...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
+			...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
+			credential,
+		},
+		"daemon",
+	);
 	const structured = await configuredStructuredMerger(config);
 	const signingReference = agentPolicies(config).commit.signingKey;
 	const signingText = signingReference

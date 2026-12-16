@@ -32,12 +32,8 @@ const browser = {
 	persistent: false,
 } as const;
 
-type Listing = Omit<AppListing, "recipes"> & {
-	guide: {
-		firstTask: string;
-		details?: readonly { title: string; text: string }[];
-	};
-};
+type Listing = Omit<AppListing, "recipes" | "firstRun"> &
+	Required<Pick<AppListing, "firstRun">>;
 
 const listings: readonly Listing[] = [
 	{
@@ -59,10 +55,14 @@ const listings: readonly Listing[] = [
 			"Review the app’s permissions before you run it. Keep your sign-in token private.",
 			"Once you have Nod running, skip email and calendar connections for your first conversation.",
 		],
-		guide: {
+		firstRun: {
 			firstTask:
 				"Ask “Draft a text saying I’m ten minutes late to the library. Ask my friend to wait inside. Don’t send it.” Then say “Make that fifteen minutes.” Check that the library and the request to wait are still there.",
 			details: [
+				{
+					title: "Sign-in and generated settings",
+					text: "For HoBo’s local edition, choose a host and connect your owner store. The setup creates the sign-in token, database password and encryption key in that store. Enter the access token in Nod itself, then finish model setup there.",
+				},
 				{
 					title: "Sharing and permissions",
 					text: "Review Settings → Privacy & data in Nod before sharing anything personal. Optional app connections can pass requests and results through n8n and Composio. Disconnect unused apps and revoke access with the provider.",
@@ -86,7 +86,7 @@ const listings: readonly Listing[] = [
 		outcome: "Make a list and check off a task.",
 		custody: "Tasks stay in this tab. Reset or reload to clear them.",
 		steps: ["Type a task and press Enter.", "Check the box next to the task."],
-		guide: {
+		firstRun: {
 			firstTask: "Open an empty list, add “Pack a picnic” and check it off.",
 		},
 		check: {
@@ -104,7 +104,7 @@ const listings: readonly Listing[] = [
 		outcome: "See a welcome message with your name.",
 		custody: "Your name stays in this tab. Reset or reload to clear it.",
 		steps: ["Enter a name and press Enter to see the greeting."],
-		guide: {
+		firstRun: {
 			firstTask: "Type “Bo” and check that the greeting includes your name.",
 		},
 		check: {
@@ -115,12 +115,6 @@ const listings: readonly Listing[] = [
 		},
 	},
 ];
-
-export function guideFor(id: string) {
-	const listing = listings.find((item) => item.id === id);
-	if (!listing) throw new Error(`Missing guide for ${id}`);
-	return listing.guide;
-}
 
 function hash(input: string) {
 	return `sha256:${createHash("sha256").update(input).digest("hex")}`;
@@ -154,7 +148,7 @@ export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 	const byId = new Map(examples.map((example) => [example.id, example]));
 	if (byId.size !== examples.length)
 		throw new TypeError("examples.id must be unique");
-	for (const { check, guide: _guide, ...app } of listings) {
+	for (const { check, ...app } of listings) {
 		const example = byId.get(app.id);
 		if (app.mode === "browser" && !example) continue;
 		if (apps.some((entry) => entry.id === app.id))
