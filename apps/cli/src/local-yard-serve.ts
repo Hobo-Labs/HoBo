@@ -17,6 +17,7 @@ import {
 	createWasmtimeCliEngine,
 	HTTP_INCOMING_HANDLER,
 } from "@hobo-labs/platform-sdk/runtimes/local";
+import type { BindleDefinition } from "@hobo-labs/sdk";
 import {
 	type BareMetalServeResult,
 	type ComponentEndpoint,
@@ -179,6 +180,7 @@ async function listen(
 export async function serveBindleOnLocalYard(options: {
 	readonly projectDir: string;
 	readonly yard?: BareMetalYard;
+	readonly definition?: BindleDefinition;
 	readonly port?: number;
 	readonly hoboHome?: string;
 	readonly emitProgress?: (message: string) => void;
@@ -201,7 +203,8 @@ export async function serveBindleOnLocalYard(options: {
 		`hobo dev: local Yard '${yardHandle.config.name}' placing Camp (component host=local, engine=${engineInfo.source} ${engineInfo.version})`,
 	);
 
-	const definition = await loadBindleDefinition(options.projectDir);
+	const definition =
+		options.definition ?? (await loadBindleDefinition(options.projectDir));
 	if (definition === null) {
 		ownedYard?.close();
 		throw new NoBindleError(options.projectDir);

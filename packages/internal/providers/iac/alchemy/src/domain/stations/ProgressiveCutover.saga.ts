@@ -97,8 +97,10 @@ export class TrafficRoutingBackend extends Domain.ExternalSystem(
 export class ExecuteProgressiveCutover extends Domain.Saga(
 	"ExecuteProgressiveCutover",
 	{
-		key: TrafficRouteId,
+		key: Schema.NonEmptyString,
 		input: {
+			proposalVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+			routeId: TrafficRouteId,
 			to: CloudBackendTarget,
 			rampPlan: ProgressiveRampPlan,
 			lowTtlSeconds: TtlSeconds,
@@ -119,7 +121,8 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 		const backend = yield* TrafficRoutingBackend;
 
 		return Effect.fn(function* ({
-			key,
+			routeId: key,
+			proposalVersion,
 			to,
 			rampPlan,
 			lowTtlSeconds,
@@ -133,6 +136,37 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						Effect.catchTag("CutoverPreconditionRefused", () => Effect.void),
 						Effect.asVoid,
 					);
+			let recorded = false;
+			yield* Effect.void.pipe(
+				ExecuteProgressiveCutover.withCompensation(() =>
+					Effect.gen(function* () {
+						yield* Activity.make({
+							name: "flag-aborted-cutover",
+							execute: flagReconciliation(
+								NonEmptyReason.make("cutover-aborted"),
+							),
+						});
+						if (!recorded) {
+							return;
+						}
+						yield* Activity.make({
+							name: "compensate-restore-ttl-after-record",
+							execute: backend
+								.restoreTtl({
+									routeId: key,
+									ttlSeconds: previousTtlSeconds,
+								})
+								.pipe(
+									Effect.catchTag(
+										"RoutingMutationAmbiguous",
+										() => Effect.void,
+									),
+									Effect.asVoid,
+								),
+						});
+					}),
+				),
+			);
 			const lowered = yield* Activity.make({
 				name: "lower-dns-ttl",
 				success: Schema.Struct({
@@ -189,6 +223,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					.send(
 						new RecordTtlLowered({
 							aggregateId: key,
+							expectedVersion: proposalVersion,
 							evidence: decodeLoweredTtlEvidence({
 								previousTtlSeconds,
 								loweredTtlSeconds: lowered.success.appliedTtlSeconds,
@@ -199,23 +234,9 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						}),
 					)
 					.pipe(Effect.asVoid),
-			}).pipe(
-				ExecuteProgressiveCutover.withCompensation(() =>
-					Activity.make({
-						name: "compensate-restore-ttl-after-record",
-						execute: backend
-							.restoreTtl({
-								routeId: key,
-								ttlSeconds: previousTtlSeconds,
-							})
-							.pipe(
-								Effect.catchTag("RoutingMutationAmbiguous", () => Effect.void),
-								Effect.asVoid,
-							),
-					}),
-				),
-			);
-
+			});
+			recorded = true;
+			let expectedVersion = proposalVersion + 1;
 			let lastObserved = proposedAtMs;
 			for (const weightPercent of rampPlan) {
 				const applied = yield* Activity.make({
@@ -255,12 +276,14 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						.send(
 							new RecordRampStep({
 								aggregateId: key,
+								expectedVersion,
 								targetWeightPercent: applied.success.appliedWeightPercent,
 							}),
 						)
 						.pipe(Effect.asVoid),
 				});
 
+				expectedVersion = expectedVersion + 1;
 				const health = yield* Activity.make({
 					name: `observe-health-${weightPercent}`,
 					success: Schema.Struct({
@@ -373,6 +396,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 							.send(
 								new RollbackTrafficCutover({
 									aggregateId: key,
+									expectedVersion,
 									reason: health.success.summary,
 									rolledBackAtMs: ttlRestored.success.restoredAtMs,
 								}),
@@ -392,6 +416,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 							.send(
 								new CompleteTrafficCutover({
 									aggregateId: key,
+									expectedVersion,
 									completedAtMs: health.success.observedAtMs,
 								}),
 							)
