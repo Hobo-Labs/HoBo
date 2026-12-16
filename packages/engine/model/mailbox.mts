@@ -513,6 +513,39 @@ for (const [from, to] of [
 console.log(
 	"Solver and actor composition excludes suboptimal, stale and incomplete dispatch",
 );
+const previousPlan = read(
+	"../../internal/economics/routing/model/BudgetRoute.smt2",
+).split("(push)")[0];
+ok(previousPlan?.includes("(possible currentBudget)"));
+const budgetDispatch = [
+	dispatchContext,
+	previousPlan,
+	read("BudgetDispatch.smt2"),
+].join("\n");
+strictEqual(check(budgetDispatch), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	["(= answer successCode)", "found"],
+	["(and (not staleInput) (= answer successCode))", "(= answer successCode)"],
+	["(and reserved (not expired))", "reserved"],
+	["(and reserve accepted)", "reserve"],
+	["(and ready accepted fresh committed", "(and ready accepted fresh"],
+	["(or reject stale writerBlock veto)", "(or reject stale veto)"],
+	[
+		"(<= 0 previousBudget currentBudget)",
+		"(<= 0 currentBudget previousBudget)",
+	],
+	["(and found (le f rival) (<= (value chosen) (value f)))", "found"],
+] as const) {
+	ok(budgetDispatch.includes(from), from);
+	strictEqual(
+		check(budgetDispatch.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"A retained feasible rank under a relaxed cap gives the exact actor reservation, dispatch and application gates",
+);
 const journalTrace = [
 	gates,
 	read("JournalPort.smt2"),
