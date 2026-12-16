@@ -15,6 +15,16 @@ cursor's high-water mark, oldest first. Rate limits carry
 | `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci-core` import) | sha256 of the output from the configured CI reader, inline CI artifact or content store, checked against the recorded digest before ingestion |
 | `HOBO_RAIL` | `hobo-rail.ts` | `RailEventReader` approvals | The Rail digest (D24) |
 
+For an approved registry member, call `createRegistryTransport` with an
+authorization callback scoped to that member, an abort signal and the response
+encoding. Pass its `http` to the driver and `readTarball` to the npm content
+reader. Use `utf-8` for npm metadata and `latin1` for OCI and Git. The
+transport preserves ranged responses, pins DNS per connection and refuses
+redirects. The only accepted POST is a Git upload-pack request. The caller
+must authorize each exact path, method and origin, including any token realm.
+An injected `RegistrySourceTransport` must honor the selected address and
+abort signal.
+
 For verified HTTP retention, pass `httpIndexResolution` to
 `createHttpIndexDriver` or `createSubscriptionDrivers` and `resolution` to
 `createFreightSources`. Include `size` and `mediaType` in each index entry.

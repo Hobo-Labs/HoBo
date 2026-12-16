@@ -21,6 +21,7 @@ import {
 	checkoutStack,
 	withCheckoutDeployments,
 } from "../checkout-deployment.js";
+import { replayCheckoutTrace } from "../checkout-replay.js";
 import { TeamService, teamCheckout, teamYard } from "./fixtures/team-yard.js";
 
 beforeAll(async () => {
@@ -128,6 +129,17 @@ it.each([
 			"  GET /checkout -> 200 Cloudflare",
 			"  GET /checkout -> 503 budget-exhausted",
 		]);
+		const trace = receipts.map((receipt) => JSON.stringify(receipt)).join("\n");
+		const replay = replayCheckoutTrace(trace);
+		expect(replay.billedMicros).toBeNull();
+		expect(replay.timeline.map(({ result }) => result.status)).toEqual([
+			200, 200, 503,
+		]);
+		expect(replay.timeline[0]?.attempts).toHaveLength(
+			awsStatus === 200 ? 1 : 2,
+		);
+		const altered = trace.replace('"netMicros":0', '"netMicros":1');
+		expect(() => replayCheckoutTrace(altered)).toThrow("line 1");
 		expect(aws.requests).toEqual(["HEAD", "GET"]);
 		expect(cloudflare.requests).toEqual(cloudflareRequests);
 	},
