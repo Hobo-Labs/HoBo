@@ -291,7 +291,8 @@ const proof = read("Admission.smt2").replace(
 	definitions.map((d) => d.actual).join("\n"),
 );
 export const admissionContext = proof.split("(define-fun preferred")[0];
-ok(admissionContext?.includes("(define-fun admission"));
+ok(admissionContext);
+ok(admissionContext.includes("(define-fun admission"));
 const run = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
 		input,
@@ -313,6 +314,34 @@ for (const [from, to] of [
 	["(=> hit (not priorFound))", "true"],
 ] as const)
 	strictEqual(run(scan.replace(from, to)).split("\n")[1], "sat", from);
+const contextEnd = scan.indexOf("(assert (and (= matching");
+ok(contextEnd > 0);
+const admissionStart = admissionContext.indexOf("(define-fun admission");
+ok(admissionStart > 0);
+const allows = admissionContext
+	.slice(admissionStart)
+	.replace("admission ()", "allows ((matched Bool))")
+	.replace("impl_candidate", "matched");
+const witness = [
+	scan.slice(0, contextEnd).replace("QF_LIA", "QF_UFLIA"),
+	allows,
+	read("FleetWitness.smt2"),
+].join("\n");
+strictEqual(run(witness), "unsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite priorMatch priorIndex index)", "index"],
+	["(or priorMatch impl_candidate)", "priorMatch"],
+	["(or priorMatch impl_candidate)", "impl_candidate"],
+	["(= eligible (eligibleAt index))", "true"],
+	["(= matching (= (targetAt index) chosenTarget))", "true"],
+	["(= measuredLag (lagAt index))", "true"],
+	["(= measuredLagPresent (measuredAt index))", "true"],
+	["(allows candidateAfter)", "(allows impl_candidate)"],
+] as const)
+	strictEqual(run(witness.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Fleet admission retains the first eligible target and its own failover evidence",
+);
 const budget = read("BudgetOrder.smt2").replace(
 	/@(\w+)/g,
 	(_, name: string) => {
