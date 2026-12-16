@@ -48,6 +48,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
+### Purchase witnesses
+
+Purchase.smt2 checks the purchase loop at an arbitrary legal count.
+The next stage becomes active at its inclusive threshold. Each advance
+shortens the remaining stage list. The cumulative payment uses the
+compiled discount scale and adds a nonnegative amount no larger than
+the undiscounted price. The two work checks stop at the first overrun.
+
+The retained cost must equal the receipt total of the retained history.
+For any asset, its residual need must match the competing extension's
+need. The step starts with a cheaper or equal representative of the
+prior deficit vector and permits either a fresh entry or a competing
+entry in the next frontier. When purchases stop at coverage, nonnegative
+later payments cannot improve that prefix. These properties use a common
+active schedule for wallets evaluated at the same purchase count.
+
 ## Commercial references
 
 | Published terms | Representation |
@@ -58,6 +74,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 | [HoYoverse](https://genshin.hoyoverse.com/en/news/detail/113023) and [Supercell](https://support.supercell.com/supercell-store/en/articles/bonus-tracks-stamp-cards.html) | Per-bundle counters, staged bonuses, rewards, and externally reset season snapshots. |
 | [PlayFab](https://learn.microsoft.com/en-us/xbox/playfab/economy-monetization/economy-v2/catalog/bundles) | One price can grant several named assets. |
 | [Higgsfield credits](https://higgsfield.ai/creator-hub/help-center/credits/top-up-credits-expire) and [auto-refill](https://higgsfield.ai/creator-hub/help-center/credits/how-does-auto-refill-work) | Separate dated subscription and purchased balances. Use one enabled refill bundle and a reserve for threshold funding at a checkpoint. A single snapshot cannot forecast a sequence of triggers or future cancellations. |
+
+### Decimal text
+
+The decimal checker extracts both regular expressions from the emitted
+parser. The language checker translates their restricted syntax into
+finite automata and exhausts the reachable product with an independent
+decimal state machine. Zero, nonzero ASCII digits, minus, point and all
+other characters are the complete alphabet partition for those expressions.
+The comparison includes leading zeros, signed zero, empty fractions and
+arbitrary lengths. Unsupported syntax fails verification. Negative controls
+change the leading digit, fraction and signed-zero rules.
+
+Normalization.smt2 checks the sign multiplier, decimal split and padding
+using the emitted constants, and the successor equation for extending a
+fraction by a digit. Native bigint conversion of digit strings and string
+slicing retain their standard ECMAScript meanings.
 
 ## Verification boundary
 

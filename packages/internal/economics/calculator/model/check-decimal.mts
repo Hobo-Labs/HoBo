@@ -3,13 +3,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { verifyLanguage } from "./language.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
 const holes = new Map<string, ts.Node>();
 bind(
 	parse(`import { addAligned, cashFlow, compareAligned, peakAfter, product, roundingOffset, subtractAligned, takeAvailable, } from "./kernel.js";
-const DECIMAL_PATTERN = /^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$/;
+const DECIMAL_PATTERN = $language;
 const DIVISION_SCALE = $precision;
 function powerOfTen(exponent) {
     return $base ** BigInt(exponent);
@@ -26,23 +27,23 @@ function normalize(coefficient, scale) {
     return { coefficient: normalizedCoefficient, scale: normalizedScale };
 }
 export function parseDecimal(value) {
-    if (!DECIMAL_PATTERN.test(value) || /^-0(\\.0+)?$/.test(value)) {
+    if (!DECIMAL_PATTERN.test(value) || $forbidden.test(value)) {
         return undefined;
     }
     const negative = value.startsWith("-");
     const unsigned = negative ? value.slice(1) : value;
     const [integer = "", fraction = ""] = unsigned.split(".");
-    const coefficient = BigInt(\`\${integer}\${fraction}\`) * (negative ? -1n : 1n);
+    const coefficient = BigInt(\`\${integer}\${fraction}\`) * (negative ? $minus : $plus);
     return normalize(coefficient, fraction.length);
 }
 export function decimalFromBigInt(value) {
     return { coefficient: value, scale: 0 };
 }
 export function formatDecimal(value) {
-    const negative = value.coefficient < 0n;
+    const negative = value.coefficient < $threshold;
     const digits = (negative ? -value.coefficient : value.coefficient)
         .toString()
-        .padStart(value.scale + 1, "0");
+        .padStart(value.scale + $padding, "0");
     const integer = value.scale === 0 ? digits : digits.slice(0, -value.scale);
     const fraction = value.scale === 0 ? "" : \`.\${digits.slice(-value.scale)}\`;
     return \`\${negative ? "-" : ""}\${integer}\${fraction}\`;
@@ -115,6 +116,12 @@ export const DECIMAL_ZERO = Object.freeze({
 	parse(read("../dist/decimal.js")),
 	holes,
 );
+const language = holes.get("$language"),
+	forbidden = holes.get("$forbidden");
+ok(language && forbidden);
+verifyLanguage(language.getText(), forbidden.getText());
+holes.delete("$language");
+holes.delete("$forbidden");
 const expressions = new Map([
 	["Math.max(left.scale, right.scale)", "(ite (> l r) l r)"],
 	["Math.min(left.scale, right.scale)", "(ite (< l r) l r)"],
@@ -125,8 +132,8 @@ const expressions = new Map([
 ]);
 const definitions = [...holes].map(([id, node]) => {
 	const raw = node.getText();
-	const expr = /^[0-9]+n?$/.test(raw)
-		? raw.replace(/n$/, "")
+	const expr = /^-?[0-9]+n?$/.test(raw)
+		? raw.replace(/n$/, "").replace(/^-([0-9]+)$/, "(- $1)")
 		: expressions.get(raw);
 	ok(expr, raw);
 	return `(define-fun ${id.slice(1)} () Int ${expr})`;

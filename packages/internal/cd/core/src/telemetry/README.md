@@ -157,6 +157,19 @@ Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
   `SEMCONV`, regenerate `test/telemetry/semconv-registry.ts` from the new
   tag, and keep the golden tests green.
 
+### Verify collector acknowledgements
+
+Use an OTLP/HTTP JSON receiver returning HTTP 200 and an export response
+object. A full acknowledgement can be `{}`. For a partial acknowledgement
+send a nonnegative integer or decimal integer string in
+`partialSuccess.rejectedSpans` for traces or
+`partialSuccess.rejectedDataPoints` for metrics. The sink subtracts those
+items from the exported count and records them as dropped. It never replays
+partially accepted batches. A malformed response, a count over the batch
+size or a rejection count for the other signal leaves delivery unconfirmed.
+The sink counts that batch as dropped and reports `otlp-rejected`. Check
+receiver logs before resending anything. Collector diagnostics stay local.
+
 ### Opt in to local release observations
 
 Construct one `createReleaseMonitor` per authorized service, target and
