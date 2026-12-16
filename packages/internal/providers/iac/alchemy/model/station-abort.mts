@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { activityTransition } from "./sqlite-activity.mts";
 import { appendContext, flagFull } from "./station-version.mts";
 
 const root = parse(`function* compensate(){
@@ -118,7 +119,9 @@ function render(mutation?: string, change?: string) {
 	});
 }
 function run(mutation?: string, change?: string) {
-	const input = render(mutation, change);
+	return solve(render(mutation, change));
+}
+function solve(input: string) {
 	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
 		encoding: "utf8",
 		input,
@@ -168,11 +171,6 @@ for (const command of ["RecordTtlLowered", "RecordRampStep"] as const) {
 			.replace("@ramp", String(rampIndex))
 			.replace("@record", String(recordIndex)),
 	].join("\n");
-	const solve = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
-			input,
-			encoding: "utf8",
-		}).trim();
 	strictEqual(solve(script), "unsat" + "\nsat".repeat(6), command);
 	for (const [from, to] of [
 		["(ite ramping after postTtl)", "expected"],
@@ -192,4 +190,26 @@ for (const command of ["RecordTtlLowered", "RecordRampStep"] as const) {
 }
 console.log(
 	"Unacknowledged TTL and ramp appends suppress stale compensation at the reconciliation flag",
+);
+
+const cachePrefix = activityTransition.split("(push)")[0];
+ok(cachePrefix);
+const cacheProof =
+	cachePrefix + read("AbortCache.smt2").replace("@skip", emit(skip));
+strictEqual(solve(cacheProof), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	["(ite inserted computed (select next key))", "computed"],
+	["(not interrupted)", "true"],
+	["(store stored key rival)", "(store stored key computed)"],
+	["(store latest key computed)", "(store latest probe computed)"],
+	["(distinct (- flaggedAt 1) expected)", "(distinct flaggedAt expected)"],
+	["(not recorded)", "false"],
+	["((_ is success) r) (let", "true (let"],
+	["(preserved prefix stored)", "true"],
+] as const) {
+	ok(cacheProof.includes(from), from);
+	strictEqual(solve(cacheProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Compensation follows the durable flag receipt through races, interruption and replay",
 );
