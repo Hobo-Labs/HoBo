@@ -48,6 +48,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
+### Purchase witnesses
+
+Purchase.smt2 checks the purchase loop at an arbitrary legal count.
+The next stage becomes active at its inclusive threshold. Each advance
+shortens the remaining stage list. The cumulative payment uses the
+compiled discount scale and adds a nonnegative amount no larger than
+the undiscounted price. The two work checks stop at the first overrun.
+
+The retained cost must equal the receipt total of the retained history.
+For any asset, its residual need must match the competing extension's
+need. The step starts with a cheaper or equal representative of the
+prior deficit vector and permits either a fresh entry or a competing
+entry in the next frontier. When purchases stop at coverage, nonnegative
+later payments cannot improve that prefix. These properties use a common
+active schedule for wallets evaluated at the same purchase count.
+
 ## Commercial references
 
 | Published terms | Representation |
