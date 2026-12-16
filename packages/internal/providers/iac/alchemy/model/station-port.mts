@@ -20,10 +20,10 @@ const demands=action.network.demands,d=demands[0];
 const baseline=action.plan.scenarios[0];
 const assignment=baseline?.routes[0];
 if($invalid)return refused;
-const endpoint=(id)=>d.paths.find((p)=>p.id===id)?.hops.at(-1);
-const current=endpoint(d.incumbent),next=endpoint(assignment.path);
-const expectedIncumbent=current&&targets.get(current);
-const to=next&&targets.get(next);
+const endpoint=(id)=>d.paths.find((p)=>$hit)?.hops.at($offset);
+const current=endpoint($old),next=endpoint($next);
+const expectedIncumbent=current&&targets.get($currentKey);
+const to=next&&targets.get($newKey);
 const at=now();
 if($unavailable)return refused;
 const outcome=await run(client.ProposeBudgetMigration({
@@ -64,6 +64,28 @@ const emit = translator(
 		}),
 	),
 );
+const endpointEmit = translator(
+	new Map(
+		Object.entries({
+			"p.id": "pathId",
+			id: "lookup",
+			"-1": "(- 1)",
+			"d.incumbent": "priorPath",
+			"assignment.path": "plannedPath",
+			current: "old",
+			next: "next",
+		}),
+	),
+);
+const endpointTerms = read("StationEndpoints.smt2").replace(
+	/@(\w+)/g,
+	(_, id: string) => {
+		const node = capture.get(`$${id}`);
+		ok(node, id);
+		capture.delete(`$${id}`);
+		return endpointEmit(node);
+	},
+);
 const definitions = [...capture]
 	.map(
 		([key, node]) =>
@@ -100,3 +122,24 @@ for (const term of [
 console.log(
 	"Station proposal admission, receipt binding and exact epoch conversion checked",
 );
+const endpoints =
+	script
+		.slice(0, script.indexOf("(check-sat)"))
+		.replace("QF_LIA", "QF_AUFLIA") + endpointTerms;
+strictEqual(check(endpoints), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(= pathId lookup)", "true", 1],
+	["(ite found first index)", "index", 1],
+	["(+ (select lengths path) (- 1))", "0", 3],
+	["(endpoint priorPath)", "(endpoint plannedPath)", 3],
+	["(endpoint plannedPath)", "(endpoint priorPath)", 3],
+	["(select bindings old)", "(select bindings next)", 3],
+	["(select bindings next)", "(select bindings old)", 3],
+	["(= old 0)", "false", 3],
+	["(= next 0)", "false", 3],
+] as const)
+	strictEqual(
+		check(endpoints.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
