@@ -395,6 +395,8 @@ counts evaluated leaves, not wall time. Exhaustion returns `incomplete` without
 a winner. Optimality covers only supplied alternatives and scenarios. The solver
 does not estimate the distribution or certify that an external catalog is complete.
 
+CommercialWinner.smt2 combines the compiled replacement guard, visit limit and branch advancement with tree rank and all six commercial objectives. The prefix winner comes from a feasible visit and precedes every tied rival. The final leaf takes priority over budget exhaustion. A partial traversal cannot publish a winner. Remaining leaf counts constrain the tree independently of the branch guard.
+
 Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
 package. The proof runner checks the Z3 obligations, mutations and compiled
 refinements. The commercial pacts exercise the CUE and protobuf boundary.
