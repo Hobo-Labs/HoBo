@@ -403,6 +403,12 @@ and PACT examples exercise serialization. Neither establishes financial safety.
   reach a bad state. The abstraction accepts arbitrary refund amounts and
   expiration amounts up to the available balance. Entitlement to those flows
   depends on supplied terms.
+- TreeRank.smt2 uses leaf counts as subtree widths for a finite deterministic
+  decision tree. Appending a child extends the covered interval by precisely
+  its number of leaves. The first leaf of the next sibling has rank one
+  greater than the last leaf of the exhausted child. Carry propagates that
+  endpoint to the parent, including the single-leaf case. The emitted sibling
+  test therefore identifies the final leaf even when branch depths differ.
 - ConfigurationSearch and PolicyTree check signed incumbent replacement,
   left-biased composition of feasible subtree minima and leaf budgets.
   The composition step assumes the two subtrees enumerate their leaves in
