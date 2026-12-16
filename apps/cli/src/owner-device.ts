@@ -68,6 +68,8 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 	let next = 0;
 	let closed = false;
 	let session: Buffer | undefined;
+	let ticket: Buffer | undefined;
+	const usedPeerXCoordinates = new Set<string>();
 	let stage = "Connecting";
 	let peer: string | undefined;
 	const controller = new AbortController();
@@ -78,6 +80,8 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 	function close() {
 		if (closed) return;
 		closed = true;
+		ticket?.fill(0);
+		usedPeerXCoordinates.clear();
 		session?.fill(0);
 		pending?.resolve(undefined);
 		pending = undefined;
@@ -122,27 +126,63 @@ export function createOwnerDevice(scope: string, now = Date.now) {
 		const parsed = Packet.safeParse(input);
 		if (!active() || !parsed.success) return;
 		const { seq, key, body } = parsed.data;
-		if (seq !== next || (peer !== undefined && peer !== key)) return;
 		try {
-			if (!session) {
-				const candidate = exchange.computeSecret(key, "base64");
-				const challenge = open(candidate, seq, body);
+			if (seq === 0) {
+				const point = Buffer.from(key, "base64");
 				if (
-					!isJsonString(challenge.code) ||
-					Buffer.byteLength(challenge.code) !== code.length ||
-					!timingSafeEqual(Buffer.from(challenge.code), Buffer.from(code))
-				) {
-					candidate.fill(0);
-					if (--remaining === 0) close();
+					point.length !== 65 ||
+					point[0] !== 4 ||
+					point.toString("base64") !== key
+				)
 					return;
+				const x = point.subarray(1, 33).toString("hex");
+				if (usedPeerXCoordinates.has(x) || usedPeerXCoordinates.size >= 1024)
+					return;
+				const candidate = exchange.computeSecret(point);
+				let adopted = false;
+				try {
+					const challenge = open(candidate, seq, body);
+					if (session) {
+						if (
+							!ticket ||
+							!isJsonString(challenge.resume) ||
+							Buffer.byteLength(challenge.resume) !== ticket.length ||
+							!timingSafeEqual(Buffer.from(challenge.resume), ticket)
+						)
+							return;
+					} else {
+						if (
+							!isJsonString(challenge.code) ||
+							Buffer.byteLength(challenge.code) !== code.length ||
+							!timingSafeEqual(Buffer.from(challenge.code), Buffer.from(code))
+						) {
+							if (--remaining === 0) close();
+							return;
+						}
+						deadline = now() + 1800000;
+						approved(true);
+					}
+					usedPeerXCoordinates.add(x);
+					session?.fill(0);
+					ticket?.fill(0);
+					ticket = Buffer.from(randomBytes(32).toString("hex"));
+					session = candidate;
+					adopted = true;
+					peer = key;
+					next = 0;
+				} finally {
+					if (!adopted) candidate.fill(0);
 				}
-				session = candidate;
-				peer = key;
-				deadline = now() + 1800000;
-				approved(true);
-			} else if (!accept(open(session, seq, body))) return;
+			} else if (
+				!session ||
+				seq !== next ||
+				peer !== key ||
+				!accept(open(session, seq, body))
+			)
+				return;
 			next++;
 			return seal(session, seq, {
+				resume: seq === 0 && ticket ? ticket.toString() : null,
 				scope,
 				stage,
 				deadline,

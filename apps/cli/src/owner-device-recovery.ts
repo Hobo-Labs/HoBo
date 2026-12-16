@@ -1,4 +1,4 @@
-import { isJsonObject, type JsonObject } from "./json.js";
+import { isJsonObject, isJsonString, type JsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 
 function guidance(detail: JsonObject | undefined) {
@@ -33,6 +33,7 @@ export async function recoverStore<
 	signal: AbortSignal,
 	choose: (prompt: ClientRequest) => Promise<T | undefined>,
 ) {
+	let selected: string | undefined;
 	for (;;) {
 		signal.throwIfAborted();
 		let back = false,
@@ -45,12 +46,37 @@ export async function recoverStore<
 			if (!isJsonObject(fields) || fields.done || fields.link)
 				approvalStarted = true;
 			const canGoBack = ++step > 1 && !approvalStarted;
+			const picker =
+				step === 1 &&
+				isJsonObject(fields) &&
+				Object.keys(fields).length === 1 &&
+				isJsonObject(fields.store)
+					? fields.store
+					: undefined;
+			const choices = picker?.oneOf;
+			const offered = (value: string) =>
+				Array.isArray(choices) &&
+				choices.some(
+					(choice) => isJsonObject(choice) && choice.const === value,
+				);
+			if (selected && offered(selected))
+				return { action: "accept", content: { store: selected } };
 			const reply = await request(
 				method,
 				canGoBack ? { ...params, canGoBack: true } : params,
 			);
-			if (canGoBack && isJsonObject(reply) && reply.action === "decline")
+			if (
+				isJsonObject(reply) &&
+				reply.action === "accept" &&
+				isJsonObject(reply.content) &&
+				isJsonString(reply.content.store) &&
+				offered(reply.content.store)
+			)
+				selected = reply.content.store;
+			if (canGoBack && isJsonObject(reply) && reply.action === "decline") {
 				back = true;
+				selected = undefined;
+			}
 			return reply;
 		};
 		const result = await choose(prompt);
@@ -63,7 +89,7 @@ export async function recoverStore<
 		const answer = await request("elicitation/create", {
 			mode: "form",
 			retry: true,
-			message: `${message} No deployment started. Try again to choose the store without pairing again.`,
+			message: `${message} No deployment started. Try again to correct the settings. Use Back to change stores.`,
 			requestedSchema: { type: "object", properties: {} },
 		});
 		signal.throwIfAborted();

@@ -20,7 +20,10 @@ function countdown(){
  remaining.textContent='Code expires in '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
  setTimeout(countdown,1000)
 }
-const fingerprint=location.pathname.slice(1);
+const fingerprint=location.pathname.slice(1),slot='hobo.owner.'+fingerprint;
+let resuming=false;
+function remember(value){try{if(value)sessionStorage.setItem(slot,value);else sessionStorage.removeItem(slot)}catch{}}
+function saved(){try{return sessionStorage.getItem(slot)}catch{return null}}
 
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), enc=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 let seq=0,key,pub,id,waiting=false,stopped=false,outgoing;
@@ -48,6 +51,7 @@ function refusal(code){
  note.hidden=false;note.textContent=code;
 }
 function end(text){
+ remember(null);
  const success=text==='Completed';
  card.dataset.tone=success?'success':text==='Cancelled'?'':'error';
  $('scope').hidden=true;note.hidden=true;
@@ -129,6 +133,7 @@ async function cycle(){
  try{
   const message=outgoing||{};outgoing=null;
   const reply=await send(message);
+  if(reply.resume){remember(reply.resume);resuming=false}
   if(stopped)return;
   if(outgoing){setTimeout(cycle,0);return}
   $('scope').textContent=reply.scope;
@@ -138,6 +143,13 @@ async function cycle(){
   setTimeout(cycle,850);
  }catch(error){
  if(stopped)return;
+ if(error.message!=='refused'&&saved()&&!message.cancel){
+  stopped=true;key=null;outgoing=null;fields.replaceChildren();form.hidden=true;
+  $('heading').textContent='Connection interrupted';
+  $('message').textContent='Reload this tab to reconnect. HoBo will check the current step without resubmitting the last action.';
+  return
+ }
+ if(resuming)return end('This tab can no longer resume the owner session. Check for another connected tab or an expired session.');
  if(seq===0&&Date.now()>=expiry)return end('Code expired. Request a fresh pairing link.');
  if(seq===0&&error.message==='refused'&&Date.now()<expiry){
  key=null;pub=null;fields.replaceChildren(pin,remaining);
@@ -169,8 +181,13 @@ form.onsubmit=async event=>{
  }
  fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
 };
-countdown();
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');
+else if(saved()){
+ resuming=true;fields.replaceChildren();submit.hidden=true;
+ $('heading').textContent='Reconnecting';
+ $('message').textContent='Checking your existing HoBo session…';
+ start().then(()=>{if(!stopped){outgoing={resume:saved()};cycle()}}).catch(()=>end('Unable to reconnect securely.'));
+}else countdown();
 </script></html>`
 	);
 }

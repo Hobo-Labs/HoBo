@@ -1557,7 +1557,13 @@ tunnel or use an untrusted checkout.
 
 Deliver the verification URI and user code from `announce` privately to
 the requesting owner. Never log either. Pair within ten minutes and keep
-the same tab open. Five incorrect attempts or a lost session require a new
+the same tab open. Reloading it uses a rotating, single-use reconnect
+ticket in sessionStorage. Treat the tab and origin as private. The host
+retains the selected store, scoped vault and pending step in memory. A
+reload replaces the previous transport without extending expiry or
+replaying an answer. No provider credentials, PIN or form values are saved
+in browser storage. If tab storage is disabled, stay on the original page.
+Five incorrect attempts or a lost session require a new
 invocation. Review the revision and targets before selecting the store.
 This pairs HoBo’s MCP forms. Bitwarden still requires its own enrollment
 and device approval. Provisioning can create a project or collection, grant
@@ -1581,8 +1587,8 @@ requires deployment consent and a working store session. A `refused` report
 means neither deployment started. Only share the public result code.
 
 Before provider approval, **Back** discards the current form and returns
-to store selection. **Try again** restarts store selection after a
-correctable sign-in or settings error. Neither step extends the paired
+to store selection. **Try again** keeps the selected store after a
+correctable sign-in or settings error if it is still offered. Neither step extends the paired
 session or resubmits a deployment. Enter credentials again when prompted.
 For Bitwarden cloud, select a region. Only select self-hosting if you run
 your own server. Confirm Bitwarden organization membership before approval.

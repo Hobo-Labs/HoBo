@@ -221,9 +221,9 @@ it.skipIf(!supportsOwnerGuard())(
 							expect(JSON.stringify(params)).not.toContain("bad-address");
 							return { action: "accept", content: {} };
 						}
-						if (form === 8)
+						if (form === 7)
 							return { action: "accept", content: { BWS_SERVER: "us" } };
-						expect([2, 4, 7]).toContain(form);
+						expect([2, 4]).toContain(form);
 						return { action: "accept", content: { store: "bitwarden" } };
 					},
 					signal,
@@ -239,7 +239,7 @@ it.skipIf(!supportsOwnerGuard())(
 			});
 			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
 			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
-			expect(form).toBe(8);
+			expect(form).toBe(7);
 			const approve = vi.fn(async () => ({
 				action: "accept",
 				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },
@@ -556,4 +556,52 @@ it("rechecks the owner session before resuming a paused delivery", async () => {
 		),
 	).rejects.toThrow("Owner session closed.");
 	expect(send).not.toHaveBeenCalled();
+});
+
+it("resumes a pending form, rotates the encrypted ticket and keeps the original expiry", async () => {
+	let time = 1000;
+	const device = createOwnerDevice("relay", () => time);
+	const first = client(device);
+	const opened = device.packet(first.packet(0, { code: device.code }));
+	if (!opened) throw Error();
+	const original = first.answer(0, opened);
+	const resume = original.resume;
+	if (!isJsonString(resume)) throw Error();
+	expect(opened).not.toContain(resume);
+	const pending = device.request("elicitation/create", {
+		mode: "form",
+		message: "retry",
+	});
+	time += 700000;
+	const next = client(device);
+	expect(
+		device.packet(client(device).packet(0, { code: device.code })),
+	).toBeUndefined();
+	expect(
+		device.packet(client(device).packet(0, { resume: "z".repeat(64) })),
+	).toBeUndefined();
+	expect(device.packet(first.packet(1, {}))).toBeTruthy();
+	const handshake = next.packet(0, { resume });
+	const reply = device.packet(handshake);
+	if (!reply) throw Error();
+	const restored = next.answer(0, reply);
+	expect(restored.deadline).toBe(original.deadline);
+	expect(restored.resume).not.toBe(resume);
+	expect(device.packet(first.packet(2, {}))).toBeUndefined();
+	expect(device.packet(handshake)).toBeUndefined();
+	expect(device.packet(client(device).packet(0, { resume }))).toBeUndefined();
+	if (!isJsonObject(restored.prompt)) throw Error();
+	expect(
+		device.packet(
+			next.packet(1, {
+				answer: { id: restored.prompt.id, action: "accept", content: {} },
+			}),
+		),
+	).toBeTruthy();
+	expect(await pending).toEqual({ action: "accept", content: {} });
+	time = 1801000;
+	expect(
+		device.packet(client(device).packet(0, { resume: restored.resume })),
+	).toBeUndefined();
+	expect(device.signal.aborted).toBe(true);
 });

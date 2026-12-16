@@ -20,7 +20,7 @@ const beforeDispatch = new Map([
 	],
 	[
 		"HOBO_CI_SECRET_STORE_NOT_CONNECTED",
-		"Connect the relay configuration binding in the owner store.",
+		"Your store is connected. The relay has no runtime configuration binding. Signing in again will not create it.",
 	],
 	[
 		"HOBO_CI_SECRET_STORE_BINDING_INVALID",
