@@ -1047,3 +1047,53 @@ for (const [from, to, index] of [
 console.log(
 	"Fixed-clock audit agrees with both actor reads at every fresh resource prefix",
 );
+
+const interruption = read("ActorInterrupt.smt2");
+const guardsStart = interruption.indexOf("(define-fun lateFault");
+const guardsEnd = interruption.indexOf("(define-fun settleAttempt");
+ok(guardsStart > 0 && guardsEnd > guardsStart);
+const delayedFaults = interruption
+	.slice(guardsStart, guardsEnd)
+	.replaceAll(/\bsecondRead\b/g, "resume")
+	.replaceAll(/\bexpired\b/g, "delayedExpiry")
+	.replaceAll(/\bcalled\b/g, "invoke");
+const beforeBalance =
+	savedContext +
+	consistency +
+	tally +
+	read("DelayBalance.smt2").split("(push)")[0];
+ok(beforeBalance.includes("(define-fun moreCloses"));
+const delayFaultProof =
+	beforeBalance.replace(
+		"(define-fun invoke () Bool (and resume (delayedValid validNow savedFirst now)))",
+		`(declare-const clockTwo Bool)
+ (declare-const copied Bool)
+ (define-fun delayedExpiry () Bool (not (delayedValid validNow savedFirst now)))
+ ${delayedFaults}`,
+	) + read("DelayFaults.smt2");
+strictEqual(check(delayFaultProof), "unsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	[
+		"(and resume clockTwo (not delayedExpiry) copied)",
+		"(and resume clockTwo (not delayedExpiry))",
+	],
+	["(and resume (not clockTwo))", "(not clockTwo)"],
+	["(and resume clockTwo delayedExpiry)", "(and resume delayedExpiry)"],
+	["(not copied)", "true"],
+	["(count cloneFault)", "0"],
+	["(count lateFault)", "0"],
+	["(count lapsed)", "0"],
+	["(count invoke)", "(count resume)"],
+	["(and waiting release)", "release"],
+	["(and resume (not invoke))", "(and resume delayedExpiry)"],
+] as const) {
+	ok(delayFaultProof.includes(from), from);
+	strictEqual(
+		check(delayFaultProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Delayed grants account separately for interrupted clock reads, expired checks, failed action copies and actual provider calls",
+);
