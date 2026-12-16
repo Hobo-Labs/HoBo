@@ -1,9 +1,5 @@
 import type { JsonObject, PositionedEvent, PrincipalRef } from "@hobo/core";
 import {
-	containsProviderCredential,
-	EMBEDDED_ACCESS_CREDENTIAL,
-} from "@hobo/secrets-locators/credential-patterns";
-import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 } from "../_generated/cd_pb.js";
@@ -29,22 +25,12 @@ import {
 	type OperationStatus,
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
+import { safeText } from "./release-label.js";
+import { releaseTrailProjection } from "./release-trails.js";
 import type { ReleaseReader } from "./release-views.js";
+import type { ReleaseReadRoute } from "./routes.js";
 import { recordJson } from "./wire.js";
 
-const textPattern = /^[A-Za-z0-9][A-Za-z0-9_+:./-]{0,255}$/u;
-export function safeText<T>(v: T) {
-	if (
-		!isJsonString(v) ||
-		!textPattern.test(v) ||
-		v.includes("://") ||
-		/^eyJ[A-Za-z0-9_-]+\.eyJ/u.test(v) ||
-		containsProviderCredential(v) ||
-		EMBEDDED_ACCESS_CREDENTIAL.test(v)
-	)
-		return;
-	return v;
-}
 function count<T>(v: T) {
 	return isJsonNumber(v) && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
 }
@@ -201,7 +187,14 @@ function opState(type: string): OperationStatus | undefined {
 			return;
 	}
 }
-export function releaseProjection(reader: ReleaseReader) {
+export function releaseProjection(
+	reader: ReleaseReader,
+	scope: ReleaseReadRoute | "stream",
+) {
+	const trails =
+		scope !== "stream" && scope.kind === "releases"
+			? undefined
+			: releaseTrailProjection(reader.ctx.tenant, scope);
 	const releases = new Map<string, ReleaseEntry>();
 	const plans = new Map<string, PlanEntry>();
 	const operations = new Map<string, OperationEntry>();
@@ -232,13 +225,18 @@ export function releaseProjection(reader: ReleaseReader) {
 		position,
 	}: PositionedEvent): TimelineEntry | undefined {
 		const { type, streamId, data, seq } = event;
-		if (
-			event.tenant !== tenant ||
-			event.v !== 1 ||
-			!type.startsWith("release.") ||
-			!isJsonObject(data)
-		)
+		if (event.tenant !== tenant || event.v !== 1 || !isJsonObject(data)) return;
+		if (!type.startsWith("release.")) {
+			const item = trails?.observe(event, data, position);
+			if (item)
+				return {
+					type,
+					position: item.position,
+					at: item.at,
+					releaseId: item.releaseId,
+				};
 			return;
+		}
 		const common = { type, position: String(position), at: event.ts };
 		if (
 			type === CD_EVENTS.ReleaseRecorded ||
@@ -406,6 +404,26 @@ export function releaseProjection(reader: ReleaseReader) {
 					review = verb === "approve" ? "approved" : "rejected";
 				}
 			}
+			if (review === "accepted" && trails) {
+				for (const target of desired) {
+					const freight = release.bindings.find(
+						(b) => b.key === target.memberKey,
+					)?.freightId;
+					const key =
+						desired.length === 1
+							? planId
+							: steps.get(target.stepId)?.operationId;
+					if (key && freight)
+						trails.accept(
+							target,
+							planId,
+							key,
+							id,
+							freight,
+							steps.get(target.stepId)?.operationId,
+						);
+				}
+			}
 			plans.set(planId, {
 				steps,
 				rolloutVersion: 0,
@@ -555,5 +573,5 @@ export function releaseProjection(reader: ReleaseReader) {
 		releases.get(plan.releaseId)?.timeline.push(item);
 		return item;
 	}
-	return { releases, plans, operations, apply, destinations };
+	return { releases, plans, operations, apply, destinations, trails };
 }

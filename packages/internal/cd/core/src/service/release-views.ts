@@ -6,10 +6,10 @@ import type { CdContext, Digest, FeedRequest, Outcome } from "../ports.js";
 import type { InstallationView } from "../verification/installation-projection.js";
 import type { ReleaseHealthDecision } from "../verification/release-health.js";
 import { serviceRefusal } from "./errors.js";
+import { safeText } from "./release-label.js";
 import {
 	type ReleaseDestination,
 	releaseProjection,
-	safeText,
 } from "./release-projection.js";
 import { RELEASE_MAX_LIMIT, type ReleaseReadRoute } from "./routes.js";
 import type { WireValue } from "./wire.js";
@@ -330,7 +330,7 @@ export async function releaseView(
 			? cursorFields(reader, access.cursorKey, route)
 			: undefined;
 	if (route.kind === "releases" && !cursor) return invalidCursor();
-	const index = releaseProjection(reader);
+	const index = releaseProjection(reader, route);
 	let watermark = 0n;
 	for await (const e of journalPages(store, tenant)) {
 		signal.throwIfAborted();
@@ -490,7 +490,9 @@ export async function releaseView(
 	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");
 	if (decisionReason !== undefined && !facts.reasons.includes(decisionReason))
 		facts.reasons.push(decisionReason);
+	const trails = index.trails?.history(subject, operation?.stepId);
 	const summary = {
+		trails: trails?.length ? trails : undefined,
 		v: 1,
 		...subject,
 		version,
@@ -540,7 +542,7 @@ export async function releaseStreamAccess(
 ): Promise<Outcome<import("./stream.js").ReleaseStream>> {
 	const auth = await releaseReader(access, request, tenant, signal);
 	if (!auth.ok || !access) return unauthenticated();
-	const projection = releaseProjection(auth.value);
+	const projection = releaseProjection(auth.value, "stream");
 	const compacted = async (position: EventPosition | undefined) => {
 		if (position === undefined) return false;
 		const through = await access.compactedThrough?.(tenant);

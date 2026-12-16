@@ -173,7 +173,10 @@ export interface ReleaseActionPorts {
 	releases: { adopt(command: ReleaseActionIntent, ctx: CdContext): Result };
 	decisions: { review(command: ReleaseActionIntent, ctx: CdContext): Result };
 	controller: {
-		dispatch(command: ReleaseActionIntent, ctx: CdContext): Result;
+		dispatch(
+			command: ReleaseActionIntent,
+			ctx: CdContext,
+		): Promise<Awaited<Result> & { readonly pending?: boolean }>;
 	};
 }
 

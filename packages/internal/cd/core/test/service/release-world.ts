@@ -186,7 +186,7 @@ export function releaseWorld() {
 		);
 		return { release, id };
 	}
-	async function prepare() {
+	async function prepare(provider = "host") {
 		const { release, id } = await add("3.1.0");
 		const expiresAt = T0 + 60000;
 		const target = {
@@ -194,7 +194,7 @@ export function releaseWorld() {
 			campId: "eu",
 			account: "team-a",
 			project: "front",
-			provider: "host",
+			provider,
 			environment: "production",
 			resourceId: "main",
 		};
@@ -261,8 +261,8 @@ export function releaseWorld() {
 		targetId = assignment.targetId;
 		return { plan, id, expiresAt, targetId };
 	}
-	async function deploy(uncertain = false) {
-		const { plan, id, expiresAt } = await prepare();
+	async function deploy(uncertain = false, provider = "host") {
+		const { plan, id, expiresAt } = await prepare(provider);
 		const claimed = await createPlanGeneration(store, tenant, app).claim(
 			plan,
 			ctx,
