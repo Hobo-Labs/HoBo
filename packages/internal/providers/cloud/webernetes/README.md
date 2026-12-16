@@ -104,10 +104,9 @@ The durable machinery is the yard placement plane in `@hobo/economics-broker`
 5. `inventorySnapshotFromFold` produces `YardInventorySnapshot`, the
    **materialized view** the placement **projection** reads, and
    `YardPlacementDecisionRow` / `YardGenerationAttemptRow` are the **read store**
-   rows the Examples console and `hobo yard status` render. What this package
-   contributes to those rows is a port name, a resource class, a local station
-   URL, and an expiry — never a credential, because a URL carrying one cannot
-   get past the parser.
+   rows the Examples console renders. This package contributes a port name,
+   a resource class, a local station URL and an expiry. The parser rejects
+   URLs containing credentials.
 
 The station lease is what keeps the read model honest over time: `expiresAt` and
 `ttlSeconds` come from the shared `TEMPORARY_STATION_TTL_MS` in `@hobo/core`, so

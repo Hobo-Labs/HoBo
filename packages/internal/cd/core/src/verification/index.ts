@@ -1,4 +1,10 @@
 export {
+	type InstallationReportRecord,
+	InstallationReportRecordSchema,
+	type InstallationWindowRecord,
+	InstallationWindowRecordSchema,
+} from "../_generated/installed_pb.js";
+export {
 	createVerificationEngine,
 	type VerificationEngineDeps,
 } from "./engine.js";
@@ -10,11 +16,27 @@ export {
 	holds,
 	qualifies,
 } from "./evaluate.js";
+export type { InstallationView } from "./installation-projection.js";
+export {
+	createInstalledObservations,
+	type InstallationAuthority,
+	type InstallationDeps,
+	type InstallationInput,
+	type InstalledObservations,
+} from "./installed-observations.js";
 export { foldVerification, type VerificationState } from "./journal.js";
 export {
 	VERIFICATION_REASONS,
 	type VerificationReasonCode,
 } from "./reasons.js";
+export {
+	evaluateReleaseHealth,
+	REQUEST_CANARY_DEFAULTS,
+	type ReleaseHealthDecision,
+	type ReleaseHealthObservation,
+	type ReleaseHealthPolicy,
+	type ReleaseHealthTarget,
+} from "./release-health.js";
 export {
 	replayVerification,
 	replayVerificationFromStore,
