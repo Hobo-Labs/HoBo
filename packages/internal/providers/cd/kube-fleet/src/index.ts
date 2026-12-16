@@ -45,6 +45,11 @@ export {
 	type KarmadaRealizerDeps,
 	karmadaRealizer,
 } from "./karmada/realizer.js";
+export {
+	type KubeImageChange,
+	type KubeImageDeps,
+	kubeImageRealizer,
+} from "./kube/image.js";
 export { KNOWN_KINDS } from "./kube/objects.js";
 export {
 	type ObserveFieldsReader,
