@@ -207,11 +207,64 @@ describe("createTelemetrySink", () => {
 			},
 		]);
 		const sink = createTelemetrySink({ http: r.http, sleep: r.sleep });
-		await expect(sink.metrics([point(1)])).rejects.toMatchObject({
+		await expect(
+			sink.metrics([point(1), point(2), point(3)]),
+		).rejects.toMatchObject({
 			code: "otlp-partial-success",
+		});
+		expect(sink.stats()).toMatchObject({
+			exportedPoints: 1,
+			droppedPoints: 2,
+			requests: 1,
+			retries: 0,
 		});
 	});
 
+	it.each([
+		"",
+		"null",
+		"[1]",
+		"not json",
+		'{"partialSuccess":false}',
+		...["-1", "1.2", "2", "true", "null", '"0x0"'].map(
+			(value) => `{"partialSuccess":{"rejectedDataPoints":${value}}}`,
+		),
+	])(
+		"rejects malformed or impossible acknowledgements without replaying the batch (%s)",
+		async (body) => {
+			const r = recorder([{ ...ok(), body }]);
+			const sink = createTelemetrySink({ http: r.http, sleep: r.sleep });
+			await expect(sink.metrics([point(1)])).rejects.toMatchObject({
+				code: "otlp-rejected",
+			});
+			expect(sink.stats()).toMatchObject({
+				exportedPoints: 0,
+				droppedPoints: 1,
+				requests: 1,
+				retries: 0,
+			});
+		},
+	);
+	it("counts rejected spans separately and continues exporting the next batch", async () => {
+		const r = recorder([
+			{ ...ok(), body: '{"partialSuccess":{"rejectedSpans":1}}' },
+			ok(),
+		]);
+		const sink = createTelemetrySink({
+			http: r.http,
+			sleep: r.sleep,
+			maxBatch: 2,
+		});
+		await expect(sink.spans([span(1), span(2), span(3)])).rejects.toMatchObject(
+			{ code: "otlp-partial-success" },
+		);
+		expect(sink.stats()).toMatchObject({
+			exportedSpans: 2,
+			droppedSpans: 1,
+			requests: 2,
+			retries: 0,
+		});
+	});
 	it("keeps transport and collector diagnostics out of errors and stats", async () => {
 		const marker = "synthetic-private-provider.invalid";
 		const failed = createTelemetrySink({
