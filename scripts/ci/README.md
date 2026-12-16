@@ -144,9 +144,9 @@ shared build succeeds, the shards run concurrently with separate
 scratch directories under one runner worker budget. Other Turbo lanes wait for
 the batch, and graphs that require non-build predecessor tasks retain the
 serial execution path.
-The CLI cold-start test rebuilds the MCP launcher. It runs in its own
-slice after parallel readers finish so no reader sees partial build
-output. The release integration scope recognizes the external Yard loader
+The CLI cold-start and owner-ceremony smoke tests launch MCP from source
+and rebuild workspace dependencies. They share the first CLI shard, which
+runs after parallel readers finish so no reader sees partial build output. The release integration scope recognizes the external Yard loader
 only for the complete fleet fixture set and its verified owner-file import.
 A changed loader triggers the lane.
 

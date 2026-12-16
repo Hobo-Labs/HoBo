@@ -455,8 +455,13 @@ test("keeps the installed lockfile complete for the registered MCP launcher", ()
 	);
 	plan.subsets.set(cli, ["test/help.test.ts"]);
 	assert.equal(needsWorkspaceLockfile(plan), false);
-	plan.subsets.get(cli)?.push("test/mcp-cold-start.test.ts");
-	assert.ok(needsWorkspaceLockfile(plan));
+	for (const file of [
+		"test/mcp-cold-start.test.ts",
+		"test/evals/owner-ceremony-smoke.eval.test.ts",
+	]) {
+		plan.subsets.set(cli, [file]);
+		assert.ok(needsWorkspaceLockfile(plan));
+	}
 });
 
 test("provider installs cover every lane build filter and exclude unrelated apps", () => {
