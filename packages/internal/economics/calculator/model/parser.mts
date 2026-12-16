@@ -275,6 +275,19 @@ export function verifyParserContract(
 	};
 	const validators = read(`${group}/validate.js`);
 	const names = effects(validators);
+	if (names.includes("PlacementTerms")) {
+		for (const [from, to] of [
+			['"/credit/expires"', '"/credit"'],
+			['"/credit/expires"', '"/credit/starts"'],
+			[
+				"#/properties/credit/allOf/1/properties/expires/",
+				"#/properties/credit/allOf/0/properties/expires/",
+			],
+		] as const) {
+			ok(validators.includes(from), from);
+			throws(() => effects(validators.replace(from, to)));
+		}
+	}
 	const init = /^validate\d+\.evaluated = .*;$/m.exec(validators)?.[0];
 	ok(init);
 	for (const change of [
