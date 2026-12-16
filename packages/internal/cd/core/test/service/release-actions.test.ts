@@ -1,0 +1,557 @@
+import { describe, expect, it, vi } from "vitest";
+import { releaseOperationId } from "../../src/reconcile/release-operations.js";
+import {
+	createReleaseActionEndpoint,
+	createReleaseActionHandler,
+	createReleaseActionService,
+	parseReleaseActionResponse,
+	RELEASE_ACTION_REASONS,
+	type ReleaseActionIntent,
+	type ReleaseActionPorts,
+	type ReleaseActionRequest,
+	type ReleaseActionRole,
+	type ReleaseActionSubject,
+	type ReleaseActionVerb,
+} from "../../src/service/index.js";
+import {
+	clock,
+	context,
+	digestOf,
+	MemoryEventStore,
+	signal,
+	T0,
+	TENANT,
+} from "../sources/support.js";
+
+const app = "checkout";
+const subjectId = digestOf("release");
+const targetId = digestOf("target");
+const planDigest = digestOf("plan");
+const evidenceDigest = digestOf("provider");
+const write = {
+	v: 1 as const,
+	app,
+	subjectId,
+	reason: "Review release 2.3",
+	idempotencyKey: "key-1",
+	expectedVersion: 3,
+};
+function request(verb: ReleaseActionVerb): ReleaseActionRequest {
+	switch (verb) {
+		case "inspect-source":
+			return {
+				v: 1,
+				app,
+				verb,
+				subjectId: "registry",
+				params: { subscription: "stable" },
+			};
+		case "adopt":
+			return {
+				...write,
+				verb,
+				subjectId: "registry",
+				params: { candidateId: digestOf("candidate") },
+			};
+		case "propose":
+			return { ...write, verb, params: { targetId } };
+		case "resolve-uncertain":
+			return {
+				...write,
+				verb,
+				params: { planDigest, evidenceDigest, outcome: "accepted" },
+			};
+		default:
+			return { ...write, verb, params: { planDigest } };
+	}
+}
+
+const routes = {
+	"inspect-source": "inspect",
+	adopt: "adopt",
+	propose: "review",
+	approve: "review",
+	reject: "review",
+	execute: "dispatch",
+	pause: "dispatch",
+	resume: "dispatch",
+	retry: "dispatch",
+	recover: "dispatch",
+	"resolve-uncertain": "dispatch",
+} satisfies Record<ReleaseActionVerb, string>;
+const verbs = [
+	"inspect-source",
+	"adopt",
+	"propose",
+	"approve",
+	"reject",
+	"execute",
+	"pause",
+	"resume",
+	"retry",
+	"recover",
+	"resolve-uncertain",
+] as const;
+type Role = ReleaseActionRole | "unscoped";
+const allowed = {
+	reader: ["inspect-source"],
+	"proposal-agent": ["inspect-source", "adopt", "propose"],
+	approver: ["inspect-source", "approve", "reject"],
+	executor: ["inspect-source", "execute", "pause", "resume", "retry"],
+	"incident-operator": [
+		"inspect-source",
+		"pause",
+		"recover",
+		"resolve-uncertain",
+	],
+	unscoped: [],
+} satisfies Record<Role, readonly ReleaseActionVerb[]>;
+const roles = [
+	"reader",
+	"proposal-agent",
+	"approver",
+	"executor",
+	"incident-operator",
+	"unscoped",
+] as const;
+
+function host(role: Role) {
+	const time = clock();
+	const ctx = context(time.now, {
+		kind: role === "proposal-agent" ? "agent" : "user",
+		id: "operator",
+	});
+	const journal = new MemoryEventStore();
+	const append = vi.spyOn(journal, "append");
+	const calls: string[] = [];
+	const commands: ReleaseActionIntent[] = [];
+	const invoke = async (port: string, command?: ReleaseActionIntent) => {
+		calls.push(port);
+		if (command) commands.push(command);
+		return { ok: true as const, value: [evidenceDigest] };
+	};
+	const subject: ReleaseActionSubject = {
+		tenant: TENANT,
+		app,
+		subjectId,
+		generation: 6,
+		version: 3,
+		state: "ready",
+		targetId,
+		planDigest,
+		stepId: "publish",
+		expiresAt: T0 + 60000,
+		proposer: { kind: "user", id: "maker" },
+	};
+	const ports: ReleaseActionPorts = {
+		tenant: TENANT,
+		journal,
+		role: async () => (role === "unscoped" ? undefined : role),
+		current: async (action) => ({
+			...subject,
+			subjectId: action.subjectId,
+			state:
+				action.verb === "retry"
+					? "retryable"
+					: action.verb === "resume"
+						? "paused"
+						: action.verb === "resolve-uncertain"
+							? "uncertain"
+							: "ready",
+			retrySafe: true,
+		}),
+		authorize: async () => ({ allowed: true, reason: "AUTHORIZED" }),
+		providerEvidence: async () => ({ status: "accepted", evidenceDigest }),
+		sources: { inspect: () => invoke("inspect") },
+		releases: { adopt: (command) => invoke("adopt", command) },
+		decisions: { review: (command) => invoke("review", command) },
+		controller: { dispatch: (command) => invoke("dispatch", command) },
+	};
+	const service = createReleaseActionService(ports);
+	const handle = createReleaseActionHandler(service, async () => ctx, time.now);
+	return {
+		ctx,
+		journal,
+		append,
+		calls,
+		commands,
+		subject,
+		ports,
+		time,
+		service,
+		handle,
+	};
+}
+function rawPost(body: string, verb = "execute") {
+	return {
+		method: "POST",
+		path: `/v1/cd/actions/${verb}`,
+		headers: { "content-type": "application/json" },
+		body: new TextEncoder().encode(body),
+	};
+}
+
+function post<T>(body: T, verb = "execute") {
+	return rawPost(JSON.stringify(body), verb);
+}
+describe("release actions", () => {
+	it.each(
+		roles.flatMap((role) =>
+			verbs.map((verb) => ({
+				role,
+				verb,
+				allow: allowed[role].some((item) => item === verb),
+			})),
+		),
+	)("$role $verb permitted = $allow", async ({ role, verb, allow }) => {
+		const h = host(role);
+		const result = await h.service.dispatch(request(verb), h.ctx);
+		expect(h.calls).toEqual(allow ? [routes[verb]] : []);
+		expect(result.reason).toBe(
+			!allow ? "DENIED" : verb === "inspect-source" ? "INSPECTED" : "ACCEPTED",
+		);
+		expect(result.evidenceRefs).toEqual(allow ? [evidenceDigest] : []);
+		if (allow && verb !== "inspect-source") {
+			expect(result.operationId).toMatch(/^sha256:[a-f0-9]{64}$/);
+			expect(h.commands[0]).toMatchObject({
+				operationId: result.operationId,
+				subject: { generation: 6, targetId },
+				request: request(verb),
+			});
+			expect(h.append).toHaveBeenCalledTimes(2);
+		} else {
+			expect(result.operationId).toBeUndefined();
+			expect(h.append).not.toHaveBeenCalled();
+		}
+	});
+	it("links execute and its approved retry to the same reviewed provider operation", async () => {
+		const h = host("executor");
+		const op = "deploy";
+		const expected = releaseOperationId({
+			plan: h.subject,
+			targetId,
+			stepId: h.subject.stepId,
+			action: op,
+		});
+		const service = createReleaseActionService({
+			...h.ports,
+			current: async (action, ctx) => {
+				const subject = await h.ports.current(action, ctx);
+				return subject && { ...subject, operation: op };
+			},
+		});
+		for (const verb of ["execute", "retry"] as const) {
+			const value = await service.dispatch(
+				{ ...write, verb, params: { planDigest }, idempotencyKey: verb },
+				h.ctx,
+			);
+			expect(value).toMatchObject({
+				reason: "ACCEPTED",
+				operationId: expected,
+			});
+		}
+	});
+	it("claims once before work, returns the same receipt after restart and rejects a changed body", async () => {
+		const h = host("executor");
+		const req = request("execute");
+		const results = await Promise.all(
+			Array.from({ length: 50 }, () => h.service.dispatch(req, h.ctx)),
+		);
+		expect(results).toEqual(Array(50).fill(results[0]));
+		expect(results[0]?.reason).toBe("ACCEPTED");
+		expect(h.append.mock.calls[0]?.[1][0]).toMatchObject({
+			type: "release.CommandClaimed",
+			data: { operationId: results[0]?.operationId },
+		});
+		h.time.advance(5000);
+		const restarted = createReleaseActionService(h.ports);
+		expect(await restarted.dispatch(req, h.ctx)).toEqual(results[0]);
+		const changed = {
+			...write,
+			verb: "execute" as const,
+			params: { planDigest },
+			reason: "changed",
+		};
+		expect((await restarted.dispatch(changed, h.ctx)).reason).toBe("CONFLICT");
+		expect(h.calls).toEqual(["dispatch"]);
+		expect(h.append).toHaveBeenCalledTimes(2);
+	});
+	it("never dispatches without durable ownership or retries unknown effects", async () => {
+		const h = host("executor");
+		h.append.mockRejectedValueOnce(new Error("secret provider failure"));
+		expect((await h.service.dispatch(request("execute"), h.ctx)).reason).toBe(
+			"UNAVAILABLE",
+		);
+		expect(h.calls).toEqual([]);
+		const dispatch = vi
+			.spyOn(h.ports.controller, "dispatch")
+			.mockRejectedValue(new Error("secret provider failure"));
+		const result = await h.service.dispatch(request("execute"), h.ctx);
+		expect(result.reason).toBe("UNKNOWN_OUTCOME");
+		expect(result.operationId).toBeTruthy();
+		expect(JSON.stringify(result)).not.toContain("secret");
+		expect(
+			await createReleaseActionService(h.ports).dispatch(
+				request("execute"),
+				h.ctx,
+			),
+		).toEqual(result);
+		expect(dispatch).toHaveBeenCalledTimes(1);
+	});
+	it("reconciles interrupted decisions after restart without duplicating the effect", async () => {
+		const h = host("executor");
+		h.ports.controller.dispatch = async () => {
+			h.append.mockRejectedValueOnce(new Error("unavailable"));
+			return { ok: true, value: [] };
+		};
+		const result = await h.service.dispatch(request("execute"), h.ctx);
+		expect(result.reason).toBe("UNKNOWN_OUTCOME");
+		expect(result.operationId).toBeTruthy();
+		expect(
+			await createReleaseActionService(h.ports).dispatch(
+				request("execute"),
+				h.ctx,
+			),
+		).toEqual(result);
+		expect(h.append).toHaveBeenCalledTimes(2);
+	});
+	it("rejects delegated self approval, an agent override and a foreign tenant", async () => {
+		const h = host("approver");
+		const delegated = context(h.time.now, {
+			kind: "user",
+			id: "approver",
+			delegatedBy: { kind: "user", id: "maker" },
+		});
+		expect(
+			(await h.service.dispatch(request("approve"), delegated)).reason,
+		).toBe("SELF_APPROVAL");
+		expect(
+			(
+				await h.service.dispatch(
+					request("approve"),
+					context(h.time.now, { kind: "agent", id: "agent" }),
+				)
+			).reason,
+		).toBe("DENIED");
+		expect(
+			(
+				await h.service.dispatch(request("approve"), {
+					...h.ctx,
+					tenant: "other",
+				})
+			).reason,
+		).toBe("DENIED");
+		expect(h.calls).toEqual([]);
+	});
+	it("checks authority again between proposal and execution and immediately before dispatch", async () => {
+		const h = host("proposal-agent");
+		expect((await h.service.dispatch(request("propose"), h.ctx)).reason).toBe(
+			"ACCEPTED",
+		);
+		h.ports.role = async () => "reader";
+		const execute = {
+			...write,
+			idempotencyKey: "key-2",
+			verb: "execute" as const,
+			params: { planDigest },
+		};
+		const ctx = context(h.time.now);
+		expect((await h.service.dispatch(execute, ctx)).reason).toBe("DENIED");
+		h.ports.role = async () => "executor";
+		h.ports.authorize = async () => {
+			h.ports.role = async () => undefined;
+			return { allowed: true, reason: "AUTHORIZED" };
+		};
+		expect((await h.service.dispatch(execute, ctx)).reason).toBe("REVOKED");
+		expect(h.calls).toEqual(["review"]);
+	});
+	it("rejects a changed generation between claim and dispatch", async () => {
+		const h = host("executor");
+		let generation = 7;
+		h.ports.current = async () => ({ ...h.subject, generation: generation++ });
+		expect((await h.service.dispatch(request("execute"), h.ctx)).reason).toBe(
+			"STALE_PLAN",
+		);
+		expect(h.calls).toEqual([]);
+	});
+	it.each([
+		[{ app: "other" }, "NOT_FOUND"],
+		[{ tenant: "other" }, "NOT_FOUND"],
+		[{ version: 4 }, "STALE_PLAN"],
+		[{ expiresAt: T0 }, "STALE_PLAN"],
+		[{ planDigest: digestOf("old") }, "STALE_PLAN"],
+		[{ state: "ready", retrySafe: true }, "CONFLICT"],
+		[{ state: "retryable", retrySafe: false }, "CONFLICT"],
+		[{ state: "uncertain" }, "UNKNOWN_OUTCOME"],
+	] as const)("guards retry for %j", async (patch, reason) => {
+		const h = host("executor");
+		h.ports.current = async () => ({ ...h.subject, ...patch });
+		expect((await h.service.dispatch(request("retry"), h.ctx)).reason).toBe(
+			reason,
+		);
+		expect(h.calls).toEqual([]);
+	});
+	it.each([
+		{ status: "unknown" },
+		{ status: "absent", evidenceDigest },
+		{ status: "accepted", evidenceDigest: digestOf("other") },
+	] as const)("requires matching provider evidence %j", async (evidence) => {
+		const h = host("incident-operator");
+		h.ports.providerEvidence = async (id) => {
+			expect(id).toBe(subjectId);
+			return evidence;
+		};
+		expect(
+			(await h.service.dispatch(request("resolve-uncertain"), h.ctx)).reason,
+		).toBe("INSUFFICIENT_EVIDENCE");
+		expect(h.calls).toEqual([]);
+	});
+	it("closes the request and nested params and rejects spoofed identity, credentials and program overrides", async () => {
+		const h = host("executor");
+		const req = request("execute");
+		for (const patch of [
+			{ actor: "owner" },
+			{ tenant: "other" },
+			{ unknown: true },
+			{ v: undefined },
+			{ v: 2 },
+			{ expectedVersion: undefined },
+			{ expectedVersion: -1 },
+			{ idempotencyKey: "" },
+			{ idempotencyKey: " " },
+			{ idempotencyKey: "x".repeat(129) },
+			{ program: "build" },
+			{ params: { planDigest, path: "../app" } },
+			{ reason: "Bearer synthetic" },
+			{ reason: "../app" },
+			{ idempotencyKey: "token=synthetic" },
+			{ subjectId: "../../entry" },
+			{ params: { planDigest: "broken" } },
+		])
+			expect(
+				(await h.handle(post({ ...req, ...patch }), signal))?.status,
+				JSON.stringify(patch),
+			).toBe(400);
+		for (const body of [
+			JSON.stringify(req).replace('"v":1', '"v":2,"v":1'),
+
+			"{",
+		]) {
+			expect((await h.handle(rawPost(body), signal))?.status).toBe(400);
+		}
+		expect((await h.handle(post(req, "pause"), signal))?.status).toBe(400);
+		expect(
+			(await h.handle(post({ ...req, verb: "rebuild" }, "rebuild"), signal))
+				?.status,
+		).toBe(400);
+		expect(h.calls).toEqual([]);
+		expect(h.append).not.toHaveBeenCalled();
+	});
+	it("requires a scoped durable operation and rejects substituted response text or decision", async () => {
+		const h = host("executor");
+		const receipt = await h.service.dispatch(request("execute"), h.ctx);
+		expect(parseReleaseActionResponse(receipt)).toEqual(receipt);
+		expect(
+			parseReleaseActionResponse({ ...receipt, decision: "denied" }),
+		).toBeUndefined();
+		expect(
+			parseReleaseActionResponse({
+				...receipt,
+				remediation: "Bearer synthetic",
+			}),
+		).toBeUndefined();
+		const missing = { ...receipt };
+		delete missing.operationId;
+		expect(parseReleaseActionResponse(missing)).toBeUndefined();
+		const endpoint = createReleaseActionEndpoint(
+			{ dispatch: async () => ({ ...receipt, subjectId: digestOf("other") }) },
+			h.time.now,
+		);
+		expect(
+			(await endpoint.invoke("execute", post(request("execute")).body, h.ctx))
+				.status,
+		).toBe(503);
+	});
+	it("binds the endpoint to one strict OpenAPI operation and rejects invalid transport before service", async () => {
+		const h = host("executor");
+		const dispatch = vi.spyOn(h.service, "dispatch");
+		const endpoint = createReleaseActionEndpoint(h.service, h.time.now);
+		const req = post(request("execute"));
+		expect(endpoint.openapi()).toMatchObject({
+			paths: {
+				"/v1/cd/actions/{verb}": {
+					post: {
+						parameters: [{ in: "path", name: "verb", schema: { enum: verbs } }],
+						responses: Object.fromEntries(
+							[
+								200, 202, 400, 401, 403, 404, 405, 409, 413, 415, 422, 429, 503,
+							].map((code) => [String(code), expect.anything()]),
+						),
+					},
+				},
+			},
+		});
+		expect(
+			(await endpoint.invoke("execute", new Uint8Array(65537), h.ctx)).status,
+		).toBe(413);
+		expect(
+			(
+				await endpoint.invoke("execute", req.body, {
+					...h.ctx,
+					signal: AbortSignal.abort(),
+				})
+			).status,
+		).toBe(503);
+		expect(
+			(
+				await endpoint.invoke(
+					"execute",
+					post({ ...request("execute"), reason: "Bearer synthetic" }).body,
+					h.ctx,
+				)
+			).status,
+		).toBe(400);
+		expect((await h.handle({ ...req, headers: {} }, signal))?.status).toBe(415);
+		expect(endpoint.error("METHOD_NOT_ALLOWED")).toMatchObject({
+			status: 405,
+			headers: { allow: "POST" },
+		});
+		expect(endpoint.error("THROTTLED").status).toBe(429);
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+	it("mounts authenticated POST separately and sanitizes all documented reasons", async () => {
+		const h = host("executor");
+		const req = post(request("execute"));
+		expect(await h.handle({ ...req, method: "GET" }, signal)).toBeUndefined();
+		expect(
+			await h.handle({ ...req, path: "/v1/cd/feed" }, signal),
+		).toBeUndefined();
+		expect(
+			(
+				await createReleaseActionHandler(h.service, async () => undefined)(
+					req,
+					signal,
+				)
+			)?.status,
+		).toBe(401);
+		expect(
+			(
+				await h.handle(
+					post(request("inspect-source"), "inspect-source"),
+					signal,
+				)
+			)?.status,
+		).toBe(200);
+		expect((await h.handle(req, signal))?.status).toBe(202);
+		expect(
+			(await h.handle(post(request("approve"), "approve"), signal))?.status,
+		).toBe(403);
+		for (const [status, remedy] of Object.values(RELEASE_ACTION_REASONS)) {
+			expect([
+				200, 202, 400, 401, 403, 404, 405, 409, 413, 415, 422, 429, 503,
+			]).toContain(status);
+			expect(remedy.length).toBeGreaterThan(15);
+			expect(remedy).not.toMatch(/Bearer|token=|password|https?:/i);
+		}
+	});
+});
