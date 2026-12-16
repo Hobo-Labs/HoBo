@@ -154,3 +154,27 @@ for (const [from, to] of [
 console.log(
 	"Sparse choice lookup recovers every interpreter input by decimal slot identity",
 );
+ok(
+	/^\s*paths:\s+\[#Path, \.\.\.#Path\]$/m.test(
+		read("../data-models/routing.cue"),
+	),
+);
+const widths = read("InputWidths.smt2");
+deepStrictEqual(checkSparse(widths), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(store widths count width)", "(store widths n width)"],
+	["(store owners count n)", "(store owners count count)"],
+	["(ite input count (- 1))", "(ite input n (- 1))"],
+	["(store operands n width)", "(store operands n (+ width 1))"],
+	["(ite input (+ count 1) count)", "(+ count 1)"],
+	["(=> input (allowed width))", "true"],
+	["(covers slot reg n count widths owners code operands)", "true"],
+] as const)
+	deepStrictEqual(
+		checkSparse(widths.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Every search width has exactly one matching compiled input register and conversely",
+);
