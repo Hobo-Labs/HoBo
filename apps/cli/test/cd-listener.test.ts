@@ -4,6 +4,7 @@ import {
 	createPrivateKey,
 	createPublicKey,
 	generateKeyPairSync,
+	randomBytes,
 } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
@@ -16,6 +17,7 @@ import {
 	type FeedRequest,
 	type FeedResponse,
 } from "@hobo/cd-core";
+import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type CdListenerAccess,
@@ -25,6 +27,8 @@ import {
 import { CD_SVID_SIGNING_KEY } from "../src/cd-svid-issuer.js";
 import { campIdOf, staticTopologyReader } from "../src/cd-topology.js";
 import { isJsonString } from "../src/json.js";
+import { profile } from "./support/cd-production-profile.js";
+import { published } from "./support/cd-release-inputs.js";
 
 const origin = "https://cd.example.test";
 type TestTls = Readonly<{ cert: string; key: string }>;
@@ -116,6 +120,7 @@ async function call(
 	path: string,
 	headers: Record<string, string> = {},
 	method = "GET",
+	body?: string,
 ) {
 	return new Promise<{ status: number; body: string }>((resolve, reject) => {
 		const req = httpsRequest(
@@ -133,7 +138,7 @@ async function call(
 			},
 		);
 		req.on("error", reject);
-		req.end();
+		req.end(body);
 	});
 }
 
@@ -586,6 +591,227 @@ describe("CD listener", () => {
 });
 
 describe("composed CD server", () => {
+	it("binds owner grants to HTTPS source inspection and idempotent adoption, then refuses revoked access", async () => {
+		const { productionAccess } = await import("../src/cd-production-host.js");
+		const { openProductionInputs } = await import(
+			"../src/cd-production-inputs.js"
+		);
+		const { openCdRuntime } = await import("../src/cd-runtime.js");
+		const { startCdServer } = await import("../src/cd-serve.js");
+		const { home } = await profile("https");
+		const inputs = await openProductionInputs(home);
+		const source = inputs?.runtime.applicationSources;
+		if (!inputs || !source?.httpIndexResolution)
+			throw new Error("Expected approved input");
+		const pin = published.fixture.id;
+		const bearer = randomBytes(32).toString("base64url");
+		const grant = {
+			actor: "publisher",
+			apps: ["shop"],
+			role: "proposal-agent",
+			sessionDigest: sha256Digest(Buffer.from(bearer)),
+			issuedAt: Date.now(),
+			expiresAt: Date.now() + 60000,
+		};
+		const host = {
+			v: 1,
+			audience: "cd-operator",
+			tenant: "local",
+			origin: "https://127.0.0.1",
+			grants: [grant],
+		};
+		const cursor = randomBytes(32).toString("hex");
+		async function read(entry: string) {
+			switch (entry) {
+				case "HOBO_CD_OPERATOR_HOST":
+					return JSON.stringify(host);
+				case "HOBO_CD_OPERATOR_TLS_KEY":
+					return tls.key;
+				case "HOBO_CD_OPERATOR_TLS_CERT":
+					return tls.cert;
+				case "HOBO_CD_OPERATOR_CURSOR_KEY":
+					return cursor;
+				default:
+					throw new Error("Unexpected owner entry");
+			}
+		}
+		await expect(productionAccess(read, "foreign")).rejects.toThrow(
+			"unavailable",
+		);
+		const access = await productionAccess(read, "local");
+		const get = vi.fn(async ({ url }: { url: string }) => {
+			if (url !== published.fixture.location)
+				throw new Error("Unexpected source");
+			return new Response(published.archive, {
+				headers: { "content-type": published.mediaType },
+			});
+		});
+		const opened = await openCdRuntime({
+			...inputs.runtime,
+			applicationSources: {
+				...source,
+				httpIndexResolution: {
+					...source.httpIndexResolution,
+					transport: { resolve: async () => ["93.184.216.34"], get },
+				},
+			},
+			env: {},
+			home,
+			cwd: home,
+			simulate: false,
+			now: () => Date.UTC(2026, 10, 1, 9, 31),
+			publicOrigin: access.origin,
+			readSecret: async (name) =>
+				name === CD_SVID_SIGNING_KEY ? issuerKey : undefined,
+		});
+		if (!opened.ok) throw new Error("Expected owner runtime");
+		const server = await startCdServer({
+			runtime: opened.value,
+			host: "127.0.0.1",
+			port: 0,
+			log: () => {},
+			access: access.access,
+			operators: access.operators(opened.value, { inputs }),
+		});
+		try {
+			const headers = {
+				host: "127.0.0.1",
+				authorization: `Bearer ${bearer}`,
+				"content-type": "application/json",
+			};
+			const inspect = {
+				app: "shop",
+				subjectId: "site",
+				verb: "inspect-source",
+				params: { subscription: "site" },
+				v: 1,
+			};
+			const post = <T extends { verb: string }>(command: T) =>
+				call(
+					server.port,
+					`/v1/cd/actions/${command.verb}`,
+					headers,
+					"POST",
+					JSON.stringify(command),
+				);
+			const observed = await post(inspect);
+			expect(observed.status, observed.body).toBe(200);
+			const selected = await inputs.inspect("shop", "site", opened.value.ctx);
+			expect(JSON.parse(observed.body)).toMatchObject({
+				reason: "INSPECTED",
+				evidenceRefs: [selected?.candidateId, pin],
+			});
+			const adopt = {
+				app: "shop",
+				subjectId: "site",
+				verb: "adopt",
+				params: { candidateId: selected?.candidateId },
+				v: 1,
+				expectedVersion: 1,
+				reason: "publish exact release",
+				idempotencyKey: "shop-adoption",
+			};
+			expect(
+				(
+					await post({
+						...adopt,
+						params: { candidateId: pin },
+						idempotencyKey: "changed-candidate",
+					})
+				).status,
+			).toBe(409);
+			expect(get).not.toHaveBeenCalled();
+			const accepted = await post(adopt);
+			expect(accepted.status, accepted.body).toBe(202);
+			expect(JSON.parse(accepted.body)).toMatchObject({
+				reason: "ACCEPTED",
+				evidenceRefs: [pin],
+			});
+			expect(await post(adopt)).toEqual(accepted);
+			expect(get).toHaveBeenCalledOnce();
+			expect(
+				(await call(server.port, `/v1/cd/releases/${pin}`, headers)).status,
+			).toBe(200);
+			expect((await call(server.port, "/v1/cd/camps", headers)).status).toBe(
+				401,
+			);
+			grant.role = "reader";
+			expect((await post(adopt)).status).toBe(403);
+			host.grants = [];
+			expect((await post(inspect)).status).toBe(401);
+			expect((await call(server.port, "/v1/cd/releases", headers)).status).toBe(
+				401,
+			);
+		} finally {
+			await server.close();
+		}
+		host.grants = [grant];
+		const { createMemorySecretsPort } = await import("@hobo/identity-core");
+		const { createOwnerStoreSessions } = await import(
+			"../src/owner-store-session.js"
+		);
+		const releaseSession = await import("../src/cd-release-session.js");
+		const { serveProductionCd } = await import("../src/cd-production-host.js");
+		const port = createMemorySecretsPort();
+		for (const entry of [
+			"HOBO_CD_OPERATOR_HOST",
+			"HOBO_CD_OPERATOR_TLS_KEY",
+			"HOBO_CD_OPERATOR_TLS_CERT",
+			"HOBO_CD_OPERATOR_CURSOR_KEY",
+		])
+			await port.put(entry, await read(entry));
+		await port.put(CD_SVID_SIGNING_KEY, issuerKey);
+		const sessions = createOwnerStoreSessions({
+			async signIn() {
+				return {
+					kind: "owner",
+					owner: {
+						id: "infisical",
+						chosen: true,
+						missing: [],
+						handOffSignIn: undefined,
+						opened: {
+							id: "infisical",
+							port,
+							reference: (name) => `owner://${name}`,
+						},
+						infisicalFolder: undefined,
+						unopened: undefined,
+						stage: async () => {
+							throw new Error("No stage");
+						},
+					},
+				};
+			},
+		});
+		const sessionFactory = vi
+			.spyOn(releaseSession, "createCdOwnerSessions")
+			.mockReturnValue(sessions);
+		try {
+			const restarted = await serveProductionCd({
+				env: { HOBO_CD_SQLITE_PATH: join(home, "cd", "journal.sqlite") },
+				hoboHome: home,
+				cwd: home,
+				simulate: false,
+				host: "127.0.0.1",
+				port: 0,
+				log: () => {},
+			});
+			try {
+				const released = await call(restarted.port, `/v1/cd/releases/${pin}`, {
+					host: "127.0.0.1",
+					authorization: `Bearer ${bearer}`,
+				});
+				expect(released.status, released.body).toBe(200);
+			} finally {
+				await restarted.close();
+			}
+			expect(sessions.status(home, "cd").established).toBe(false);
+		} finally {
+			sessionFactory.mockRestore();
+			await sessions.close();
+		}
+	});
 	it("starts the non-simulated runtime with authenticated reads and closes its journal", async () => {
 		const { openCdRuntime } = await import("../src/cd-runtime.js");
 		const { startCdServer } = await import("../src/cd-serve.js");
