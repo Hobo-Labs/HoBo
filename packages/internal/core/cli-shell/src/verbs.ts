@@ -197,11 +197,6 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		summary: "Resolve placements through the broker (the Conductor)",
 	},
 	{
-		name: "yard",
-		role: "control plane",
-		summary: "Install and inspect the default bare-metal Yard",
-	},
-	{
 		name: "station",
 		role: "control plane",
 		summary:
@@ -262,7 +257,6 @@ export const projectScopedVerbs = new Set(
 				"generate",
 				"derivative",
 				"broker",
-				"yard",
 				"station",
 				"replay",
 
@@ -535,6 +529,22 @@ Example:
 `;
 	}
 
+	if (verb.name === "doctor") {
+		return `HoBo doctor
+
+Usage:
+  hobo doctor [global flags] [--offline] [--home <path>]
+
+Role: ${verb.role}
+${statusLine}
+Check local hosting readiness, the selected deployment target and the
+toolchain. Use the same --home path as hobo up to inspect that installation.
+
+Example:
+  hobo doctor --json
+`;
+	}
+
 	if (verb.name === "dev") {
 		return `HoBo dev
 
@@ -607,11 +617,14 @@ Usage:
 
 Role: ${verb.role}
 ${statusLine}
-Realize the current object graph: plan, then drive provisioning through the
-Conductor with progress on stderr. --to pins a revision, --rollback selects
-the previous one (mutually exclusive), --anonymous (alias --temporary)
-deploys without an account, --broker targets a remote Conductor
-(--broker-uri alias), --hold stages without applying.
+Deploy the project Bindle through the Conductor with progress on stderr.
+HoBo sets up local hosting automatically when needed.
+Run hobo doctor to check readiness.
+
+Choose --to to pin a revision or --rollback to restore the previous one.
+Use --anonymous (alias --temporary) to deploy without an account.
+Use --broker (alias --broker-uri) to target a remote Conductor.
+Use --hold to stage without applying.
 
 Example:
   hobo up --anonymous
