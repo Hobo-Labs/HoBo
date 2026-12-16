@@ -342,6 +342,20 @@ it("pins workflow attempts and retains links without job output or runner names"
 		],
 	});
 	expect(JSON.stringify(result)).not.toContain("canary");
+	job.completed_at = "2026-01-01T00:59:59Z";
+	expect(await collectWorkflowEvidence(api, evidence, signal)).toBeUndefined();
+	job.conclusion = "skipped";
+	const skipped = await collectWorkflowEvidence(api, evidence, signal);
+	expect(skipped?.runs[0]?.jobs[0]).toMatchObject({
+		id: 36,
+		conclusion: "skipped",
+		startedMs: null,
+		queueMs: null,
+		durationMs: null,
+	});
+	job.status = "in_progress";
+	expect(await collectWorkflowEvidence(api, evidence, signal)).toBeUndefined();
+	job.status = "completed";
 	job.run_attempt = 1;
 	expect(await collectWorkflowEvidence(api, evidence, signal)).toBeUndefined();
 });
