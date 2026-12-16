@@ -36,6 +36,7 @@ export function verifyRoster(
 		const state = properties(returned(replay.get(event.expression.getText())));
 		function resolve(field: string) {
 			let term = state.get(field)?.getText();
+			if (!term && field === "sealedAtMs") return "sealed";
 			if (!term && field === "target") return "target";
 			if (term?.startsWith("event."))
 				term = values.get(term.slice(6))?.getText();
@@ -49,6 +50,12 @@ export function verifyRoster(
 				["state.members", "prior"],
 				["state.target", "target"],
 				["state.active", "active"],
+				["EPOCH_ONE", "1"],
+				["state.epoch", "epoch"],
+				["decodeEpochNumber(state.epoch + 1)", "(+ epoch 1)"],
+				["cmd.nowMs", "now"],
+				["cmd.completedAtMs", "completed"],
+				["state.decidedAtMs", "decided"],
 			]).get(term);
 			ok(symbol, term);
 			return symbol;
@@ -59,22 +66,59 @@ export function verifyRoster(
 			active: resolve("active"),
 			target: resolve("target"),
 			members: resolve("members"),
+			epoch: resolve("epoch"),
+			decided: resolve("decidedAtMs"),
+			sealed: resolve("sealedAtMs"),
 		};
 	});
-	let script = read("FleetRoster.smt2");
-	for (const key of [
-		"decision",
-		"phase",
-		"active",
-		"target",
-		"members",
-	] as const) {
-		const expression = rows
-			.map((row) => row[key])
-			.reduceRight((rest, term, i) => `(ite (= action ${i}) ${term} ${rest})`);
-		script = script.replace("@" + key, expression);
+	const roster = read("FleetRoster.smt2");
+	function instantiate(input: string) {
+		let script = input;
+		for (const key of [
+			"decision",
+			"phase",
+			"active",
+			"target",
+			"members",
+			"epoch",
+			"decided",
+			"sealed",
+		] as const) {
+			const expression = rows
+				.map((row) => row[key])
+				.reduceRight(
+					(rest, term, i) => `(ite (= action ${i}) ${term} ${rest})`,
+				);
+			script = script.replace("@" + key, expression);
+		}
+		return context + script;
 	}
-	const proof = context + script;
+	const proof = instantiate(roster);
+	const cut = roster.indexOf("(push)");
+	ok(cut > 0);
+	const history = instantiate(roster.slice(0, cut) + read("FleetHistory.smt2"));
+	strictEqual(solve(history), `unsat${"\nsat".repeat(6)}`);
+	for (const [field, term, prior] of [
+		["nextE", "epoch", "epoch"],
+		["nextE", "(+ epoch 1)", "epoch"],
+		["nextD", "decided", "decided"],
+		["nextD", "now", "decided"],
+		["nextS", "decided", "sealed"],
+		["nextV", "version", "version"],
+	] as const) {
+		const line = history
+			.split("\n")
+			.find((row) => row.startsWith("(define-fun " + field + " () Int "));
+		ok(line);
+		const changed = history.replace(
+			line,
+			`(define-fun ${field} () Int (ite admitted ${term} ${prior}))`,
+		);
+		strictEqual(solve(changed).split("\n")[0], "sat", field);
+	}
+	console.log(
+		"Emitted fleet epochs and clocks preserve the capacity and chronology premises at every prefix",
+	);
 	strictEqual(solve(proof), `unsat${"\nsat".repeat(6)}\nunsat\nsat\nsat\nsat`);
 	for (const [from, to, index] of [
 		["(ite admitted", "(ite true", 0],
