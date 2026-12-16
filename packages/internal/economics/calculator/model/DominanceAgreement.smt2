@@ -1,0 +1,17 @@
+(define-fun unitCost ((s Score)) Real
+ (ite (> (units s) 0) (/ (expected s) (units s)) 0.0))
+(define-fun certificate ((s Score)(t Score)) Bool @certificate)
+(push)
+(assert (not (and
+ (= (covers a b) (certificate a b))
+ (= (covers b a) (certificate b a))
+ (= (and (covers a b) (not (covers b a)))
+    (and (certificate a b) (not (certificate b a))))
+ (=> (and (hasUnits a) (hasUnits b))
+     (= (ratioLess a b) (< (unitCost a) (unitCost b)))))))
+(check-sat)(pop)
+(push)(assert (and (hasUnits a) (not (hasUnits b)) (certificate a b)))(check-sat)(pop)
+(push)(assert (and (not (hasUnits a)) (hasUnits b) (not (certificate a b))))(check-sat)(pop)
+(push)(assert (and (= objective 5) (< (expected a) 0) (ratioLess a b) (certificate a b)))(check-sat)(pop)
+(push)(assert (and (= objective 5) (distinct (units a) (units b)) (certificate a b) (certificate b a)))(check-sat)(pop)
+(push)(assert (and (not (hasUnits a)) (not (hasUnits b)) (certificate a b) (not (certificate b a))))(check-sat)(pop)

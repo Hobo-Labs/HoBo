@@ -67,6 +67,7 @@ const registered = new Set([
 	"RecordReplay",
 	"SettlementMap",
 	"CommercialOrder",
+	"DominanceAgreement",
 	"CommercialFrontier",
 	"FrontierScan",
 	"ComparisonWinner",
