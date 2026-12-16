@@ -9,6 +9,14 @@ import {
 } from "@hobo-labs/core";
 import { z } from "zod";
 import {
+	type AppleBuildBindings,
+	type AppleBuildHost,
+	type AppleBuildTarget,
+	appleBuildTarget,
+	reconcileTestFlight,
+	StoreThrottle,
+} from "./cd-apple-build-adoption.js";
+import {
 	applyDesktopUpdate,
 	desktopTarget,
 	publishDesktop,
@@ -16,11 +24,40 @@ import {
 } from "./cd-desktop.js";
 import type { MachineRelease } from "./cd-machine.js";
 import {
+	MissingPlayEdit,
+	type PlayBindings,
+	type PlayVersionTarget,
+	playVersionTarget,
+	reconcilePlayVersion,
+} from "./cd-play-version-adoption.js";
+import type { DesktopFeedTrust } from "./cd-release-feed.js";
+import {
 	readTestFlight,
 	sendTestFlight,
 	testFlightTarget,
 } from "./cd-testflight.js";
 import { type JsonValue, parseJsonValue } from "./json.js";
+
+export {
+	type AppleBuildBindings,
+	type AppleBuildHost,
+	type AppleBuildObservation,
+	type AppleBuildTarget,
+	appleBuildTarget,
+} from "./cd-apple-build-adoption.js";
+
+export async function reconcileAppleBuild(
+	target: AppleBuildTarget,
+	host: AppleBuildHost,
+	ipa?: Uint8Array,
+) {
+	return reconcileTestFlight(
+		target,
+		host,
+		(token) => storeRequest(apple, token, host, host),
+		ipa,
+	);
+}
 
 const playTarget = z.strictObject({
 	type: z.literal("google-play"),
@@ -28,19 +65,35 @@ const playTarget = z.strictObject({
 	track: z.literal("internal"),
 	versionCode: z.number().int().positive().max(2100000000),
 	credentialRef: z.string().regex(/^owner:\/\/[a-zA-Z0-9_-]+$/u),
+	review: playVersionTarget
+		.omit({
+			type: true,
+			packageName: true,
+			track: true,
+			versionCode: true,
+			credentialRef: true,
+		})
+		.optional(),
 });
 export const distributionTarget = z.discriminatedUnion("type", [
+	z.strictObject({
+		type: z.literal("testflight-build"),
+		selection: appleBuildTarget,
+	}),
 	playTarget,
 	testFlightTarget,
 	desktopTarget,
 	updateTarget,
 ]);
 type Distribution = Readonly<{
+	appleBuild?: AppleBuildBindings & Pick<AppleBuildHost, "tenant" | "now">;
 	camp: string;
+	desktopTrust?: DesktopFeedTrust;
 	environment: string;
 	http: HttpTransport;
 	credentials: CredentialResolver;
 	mutationJournal: ResourceMutationJournal;
+	play?: Omit<PlayBindings, "mutationJournal"> | undefined;
 }>;
 export type StoreRequest = (
 	method: TransportMethod,
@@ -53,8 +106,8 @@ const play = "androidpublisher.googleapis.com";
 function storeRequest(
 	domain: string,
 	token: string,
-	host: Distribution,
-	release: MachineRelease,
+	host: Pick<Distribution, "http">,
+	release: Pick<MachineRelease, "signal" | "write">,
 ): StoreRequest {
 	const bounded = guardTransport(ociLatin1Transport(host.http), {
 		allowedHosts: [domain],
@@ -65,6 +118,15 @@ function storeRequest(
 		maxTimeoutMs: 120000,
 		maxResponseBytes: 4194304,
 	});
+	const send: HttpTransport =
+		domain !== apple
+			? bounded
+			: async (call) => {
+					const result = await bounded(call);
+					if (result.status === 429)
+						throw new StoreThrottle(result.headers["retry-after"]);
+					return result;
+				};
 	return async (method, path, body) => {
 		release.signal.throwIfAborted();
 		if (!release.write && method !== "GET")
@@ -80,7 +142,7 @@ function storeRequest(
 			timeoutMs: 120000,
 			maxResponseBytes: 4194304,
 		};
-		const response = await bounded(
+		const response = await send(
 			body === undefined
 				? options
 				: {
@@ -90,6 +152,13 @@ function storeRequest(
 						),
 					},
 		);
+		if (
+			domain === play &&
+			method === "GET" &&
+			response.status === 404 &&
+			/\/edits\/[a-zA-Z0-9_-]+$/u.test(path)
+		)
+			throw new MissingPlayEdit("Play edit unavailable.");
 		if (response.status < 200 || response.status >= 300)
 			throw new Error("Store request refused.");
 		if (response.status === 204) return null;
@@ -180,10 +249,56 @@ export async function publishNative(
 		host.mutationJournal.persistence !== "durable-cas"
 	)
 		throw new Error("Distribution requires a durable candidate target.");
+	if (target.type === "testflight-build") {
+		const { selection } = target;
+		const { spec, entry } = release.app;
+		if (
+			!host.appleBuild ||
+			spec.kind !== "ios" ||
+			spec.version !== selection.marketingVersion ||
+			release.fence < 1n
+		)
+			throw new Error("TestFlight requires an authorized matching release.");
+		const result = await reconcileAppleBuild(
+			selection,
+			{
+				...host.appleBuild,
+				camp: host.camp,
+				environment: host.environment,
+				http: host.http,
+				credentials: host.credentials,
+				signal: release.signal,
+				write: release.write,
+			},
+			selection.mode === "upload" ? entry : undefined,
+		);
+		if (result.state === "blocked") throw new Error(result.reason);
+		return result.state === "available";
+	}
 	if (target.type === "desktop-update")
-		return applyDesktopUpdate(target, release);
+		return applyDesktopUpdate(target, release, undefined, host.desktopTrust);
 	if (target.type === "desktop-feed")
-		return publishDesktop(target, release, host.credentials, host.camp);
+		return publishDesktop(
+			target,
+			release,
+			host.credentials,
+			host.camp,
+			host.desktopTrust,
+		);
+	if (target.type === "google-play" && target.review) {
+		if (!host.play)
+			throw new Error(
+				"Reviewed Play delivery requires an authorized controller.",
+			);
+		const { review, ...base } = target;
+		const result = await publishPlayVersion({ ...base, ...review }, release, {
+			...host,
+			...host.play,
+		});
+		if (result === "blocked" || result === "uncertain")
+			throw new Error(`Play delivery ${result}.`);
+		return result === "available";
+	}
 	const ios = target.type === "testflight";
 	const { spec, entry } = release.app;
 	if (
@@ -258,4 +373,22 @@ export async function publishNative(
 		else await sendPlay(target, release, request);
 	});
 	return false;
+}
+
+export async function publishPlayVersion(
+	target: PlayVersionTarget,
+	release: MachineRelease,
+	host: Distribution & PlayBindings,
+) {
+	if (host.environment !== "candidate" || host.lease.campId !== host.camp)
+		return "blocked";
+	return reconcilePlayVersion(target, release, host, async (credentialRef) => {
+		const { token } = await host.credentials.resolve(
+			credentialRef,
+			`cd-realize:${host.camp}`,
+		);
+		if (!token || /[\r\n]/u.test(token))
+			throw new Error("A scoped store credential is required.");
+		return storeRequest(play, token, host, release);
+	});
 }

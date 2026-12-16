@@ -11,6 +11,7 @@ type Schema = {
 	required?: string[];
 	allOf?: Schema[];
 	additionalProperties?: boolean;
+	unevaluatedProperties?: boolean;
 	not?: { const: string };
 	pattern?: string;
 	$ref?: string;
@@ -65,6 +66,20 @@ function range(text: string, schema: Schema) {
  (push)(assert (distinct ${source} (not ${target})))(check-sat)(pop)`;
 }
 function scalar(type: string): Schema {
+	if (type === "#Grant & {expires: uint32}")
+		return {
+			allOf: [
+				scalar("#Grant"),
+				{
+					type: "object",
+					required: ["expires"],
+					properties: {
+						expires: { type: "integer", minimum: 0, maximum: 4294967295 },
+					},
+				},
+			],
+			unevaluatedProperties: false,
+		};
 	if (type === "bool") return { type: "boolean" };
 	if (type === 'string & !=""') return { type: "string", not: { const: "" } };
 	if (type.startsWith("string & =~")) {

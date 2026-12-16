@@ -279,6 +279,7 @@ export type DiscoveryResult = Readonly<{
 }>;
 
 export interface SubscriptionDriver {
+	readonly resolution?: import("./sources/resolution.js").SourceResolutionPort;
 	readonly kind: SubscriptionKind;
 	discover(
 		input: Readonly<{
@@ -299,6 +300,11 @@ export interface FreightSources {
 	list(): Promise<readonly FreightSourceRecord[]>;
 	poll(
 		name: string,
+		ctx: CdContext,
+	): Promise<Outcome<readonly FreightRecord[]>>;
+	retryResolution?(
+		name: string,
+		candidateId: string,
 		ctx: CdContext,
 	): Promise<Outcome<readonly FreightRecord[]>>;
 	/** Webhook receiver. Authenticates, maps to sources, schedules polls. Never creates Freight. */
@@ -547,6 +553,7 @@ export interface PromotionService {
 			reason: string;
 			idempotencyKey: string;
 			toSetId?: SetId;
+			expectedCurrentSetId?: SetId;
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<PromotionRecord>>;
@@ -578,7 +585,10 @@ export interface PreviewEnvironments {
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<PreviewEnvironmentRecord>>;
-	expirePreviews(ctx: CdContext): Promise<readonly PreviewEnvironmentRecord[]>;
+	expirePreviews(
+		ctx: CdContext,
+		closeCampId?: CampId,
+	): Promise<readonly PreviewEnvironmentRecord[]>;
 	listPreviews(): Promise<readonly PreviewEnvironmentRecord[]>;
 }
 
@@ -874,6 +884,7 @@ export type DeliveryFleet = Readonly<{
 }>;
 
 export interface AgentEnrollment {
+	active?(record: ReconcilerRecord, campId: string): Promise<boolean>;
 	issueToken(
 		input: Readonly<{
 			campSet: string;
@@ -955,7 +966,10 @@ export type CdAction =
 	| "failover.approve"
 	| "rebalance"
 	| "posture.enforce"
-	| "rail.promote";
+	| "rail.promote"
+	| "installation.observe"
+	| "installation.read"
+	| "installation.delete";
 
 export interface CdAuthorizer {
 	authorize(
@@ -1334,6 +1348,8 @@ export interface CdFactories {
 			readonly provenance: ProvenanceVerifier;
 			readonly authorizer: CdAuthorizer;
 			readonly webhookSecrets: CredentialResolver;
+			readonly resolution?: import("./sources/resolution.js").SourceResolutionBindings;
+			readonly resolutionJitter?: boolean;
 			readonly registrySources?: RegistrySources;
 			readonly webhookReceivers?: readonly import("./sources/webhooks/receivers.js").WebhookReceiver[];
 		},
@@ -1471,6 +1487,7 @@ export interface CdFactories {
 	): ReconcilerTransport;
 	createDeliveryFeedHandler(
 		d: CdBase & {
+			readonly releaseContent?: import("./feed/release-content.js").ReleaseContentAuthority;
 			readonly desired: DesiredStateReader;
 			readonly enrollment: AgentEnrollment;
 			readonly artifacts: ArtifactStore;
