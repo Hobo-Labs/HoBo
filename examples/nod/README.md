@@ -161,3 +161,61 @@ Run `node examples/nod/src/move-evidence.mts probes.csv` to summarize it
 offline. The command brackets one observed outage using adjacent successful
 probes. Incomplete or multiple interruptions are reported separately. No
 failed probes means none were observed between the sampled start and end.
+
+## Review an upgrade on an isolated host
+
+Before stopping a healthy installation, follow the upstream
+[Nod server operations guide](https://nod.n8n.io/docs/deploy/server-operations/)
+and test an encrypted archive from the current revision in a separate
+project. Record when the verified upgrade bundle expires. Include room
+for restored volumes and both image sets in the disk estimate.
+
+Check the resulting evidence with `node examples/nod/src/upgrade-preflight.mts`.
+Supply `--current`, `--candidate` and `--archiveRevision` as full Git
+revisions, `--architecture` as the bundle's Node architecture name (such as
+`x64`), `--validUntil` as a UTC ISO timestamp with milliseconds, and
+`--availableBytes` and `--requiredBytes` as whole bytes on the isolated
+host. Use `--restoreVerified` only after testing the matching archive.
+The preflight checks the supplied evidence and makes no changes.
+
+If a canary fails after database migration, stop its writers. Restore the
+previous revision and its matching pre-update archive into a separate
+project. Verify history, files and native owner access, and confirm only one
+scheduler is active before changing traffic. Keep the upgraded volumes
+separate from the recovery installation. Expand rollout only after review
+of the canary and a fresh approval.
+
+## Measure a first session
+
+Use the [first-use reducer](src/first-use.ts) with synthetic traces or with
+explicitly opted-in owners during an approved study. The reducer runs offline
+and stores or sends nothing. An observer can record milestones directly or get
+owner confirmation when Nod has no signal. Do not record the conversation.
+
+| Event | When to record it |
+| --- | --- |
+| `review-confirmed` | Hosting review is confirmed. Start the attempt timer at zero. |
+| `server-ready` | The Nod server completes its readiness check. |
+| `owner-accessed` | The owner reaches the signed-in Nod interface. |
+| `model-connected` | The owner confirms a working model connection. |
+| `first-reply` | The owner confirms Nod returned a real reply. |
+| `cancelled` | The owner stops a reviewed attempt. |
+| `failed` | The reviewed attempt fails before the reply. |
+
+Each event contains only its name and elapsed milliseconds. Deployment time
+ends at server readiness. Report the wait between readiness and owner access
+separately. Treat an unfinished trace as abandoned when the observation
+window closes. Keep retries together for one observation session so only the
+first successful reply counts. Keep counts of terminal commands and
+configuration-file edits separately. Both need to be zero to meet both
+requirements.
+
+Start with five consenting first-time owners in a formative round. After
+addressing its findings, run a separate pilot with ten consenting first-time
+owners. Report how many reached a reply out of consenting owners who confirmed
+the review, including those who abandoned or failed. Also report attempts and
+retries separately. Exclude sessions that opt out or withdraw, and discard
+their local traces. For an approved study, retain raw timing traces only
+through validation, for at most 30 days, and keep only cohort-level counts
+and timings thereafter. Record synthetic test results separately from observed
+pilot results.
