@@ -85,8 +85,8 @@ export function createAgentWorker(ports: AgentWorkerPorts) {
 			return current.result;
 		}
 		if (active.size >= capacity) throw new FatalError("agent worker busy");
-		const result = runtime
-			.submit(task)
+		const run = delivery.epoch > 1 ? runtime.resume : runtime.submit;
+		const result = run(task)
 			.then((handle) => {
 				if (!accepts(task, delivery, signature))
 					throw new FatalError("agent delivery fenced");
@@ -118,9 +118,11 @@ export function createAgentWorker(ports: AgentWorkerPorts) {
 			return () =>
 				writable && epoch === writeEpoch && accepts(task, delivery, signature);
 		},
-		async drain() {
+		async drain(cancelActive = false) {
 			draining = true;
 			invalidate();
+			if (cancelActive)
+				for (const { task } of active.values()) runtime.cancel(task);
 			await Promise.allSettled(
 				Array.from(active.values(), (entry) => entry.result),
 			);

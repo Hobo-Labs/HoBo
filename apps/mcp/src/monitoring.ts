@@ -15,6 +15,21 @@ export type MonitoringProfile =
 	| "ci-reader"
 	| "ci-publisher";
 
+function principalChain(
+	node: AuthContext["principal"]["delegatedBy"],
+	depth = 0,
+): AuthContext["principal"]["delegatedBy"] {
+	if (!node) return;
+	if (depth >= 8 || !node.id || !node.kind)
+		throw new Error("Invalid monitoring delegation");
+	const parent = principalChain(node.delegatedBy, depth + 1);
+	return Object.freeze({
+		id: node.id,
+		kind: node.kind,
+		...(parent ? { delegatedBy: parent } : undefined),
+	});
+}
+
 export function restrictMonitoring(
 	auth: AuthContext,
 	options: {
@@ -26,6 +41,7 @@ export function restrictMonitoring(
 	},
 ): AuthContext {
 	const { cwd, camp, profile, isCurrent } = options;
+	const delegatedBy = principalChain(auth.principal.delegatedBy);
 	const {
 		tenant,
 		subject,
@@ -40,6 +56,8 @@ export function restrictMonitoring(
 		camp.startsWith("-") ||
 		!tenant ||
 		!subject ||
+		!kind ||
+		options.version === "" ||
 		!id
 	)
 		throw new Error(
@@ -90,12 +108,17 @@ export function restrictMonitoring(
 			caller.subject === subject &&
 			caller.principal.id === id &&
 			caller.principal.kind === kind &&
+			caller.principal.delegatedBy === delegatedBy &&
 			current()
 		);
 	}
 	return Object.freeze({
 		...auth,
-		principal: Object.freeze({ id, kind }),
+		principal: Object.freeze({
+			id,
+			kind,
+			...(delegatedBy ? { delegatedBy } : undefined),
+		}),
 		scope,
 		monitoring: Object.freeze({
 			cwd,
