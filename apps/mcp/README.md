@@ -106,6 +106,37 @@ Alert the assigned owner on persistent incomplete scans or unavailable
 projections. Stop the schedule and revoke the grant to roll back observation.
 Proposals confer no permission to change resources.
 
+### Bind governance reads
+
+Create one server per verified observer grant. Pass the same restricted
+auth object to `createGovernanceProjections(auth, host)` and to tool calls.
+Supply the returned map as `projections`. The host selects the authorized
+tenant, principal, Camp, workspace and resource before it binds any reader.
+Give each immutable snapshot a new grant version and an observation time in
+milliseconds. Revoke the old grant when access or the snapshot changes.
+Omit unsupported readers. Each reader accepts an abort signal and must stop
+on cancellation. Index the authorized records first. The adapter rejects
+lists above 250 entries and changes during pagination.
+
+- Bind `policy` to the effective pack including baseline rules. Bind
+  `evaluate` to `evaluatePolicyPack({request, pack})` with a fixed trusted
+  request and pure rules. Discard the event. Missing packs fail closed.
+  Each active rule has a digest. Resolve it in the authorized host.
+- Use `decisions` for scoped authorization history and `approvals` for
+  requests with their current status and original request time. Only denied
+  decisions and pending requests appear. Inspect the original record in the
+  host by digest for reasons. Tool responses omit free text and identities.
+- Use `health` for release health as in `hobo cd releases show`. Use `drift`
+  for the observed resource differences in `hobo deploy camp show`. Use
+  `compliance` for the latest active posture state and findings in
+  `hobo deploy compliance show`. Amount counts resources or total findings.
+  Return undefined for missing observations.
+- Use `measures` from an isolated budget for the authorized workload.
+  Shared process totals can include other tenants. Unknown cost stays unknown.
+
+The TypeScript host stays in process. The catalog tests exercise the consumer
+through the existing CUE observation page. No Protobuf messages change.
+
 ### Delegation and private approval
 
 Monitoring snapshots the acting identity and up to eight delegating principals.

@@ -16,6 +16,7 @@ export {
 	type ToolDecision,
 	type ToolDecisionEffect,
 } from "./auth.js";
+export { createGovernanceProjections, type GovernanceHost } from "./catalog.js";
 export {
 	type CdAgentContext,
 	type CdAgentHost,
