@@ -9,6 +9,7 @@ type Action = "inspect-source" | "propose";
 type AgentCommand =
 	| Readonly<{
 			kind: "action";
+			preview?: true;
 			request: Readonly<{
 				app: string;
 				verb: string;
@@ -54,6 +55,12 @@ export type CdReviewEvidence = Readonly<{
 export type CdAgentHost = Readonly<{
 	parse(argv: readonly string[]): AgentCommand | undefined;
 	current(context: CdAgentContext): Promise<CdReviewEvidence | undefined>;
+	preview?(
+		body: Uint8Array,
+		context: CdAgentContext,
+	): Promise<
+		Readonly<{ status: number; body: Uint8Array | AsyncIterable<Uint8Array> }>
+	>;
 	invoke(
 		verb: Action,
 		body: Uint8Array,
@@ -207,6 +214,17 @@ export async function callCdTool(
 			)
 		)
 			return denied();
+		const preview = parsed.preview === true;
+		if (
+			preview !== input.args.includes("--preview") ||
+			(preview &&
+				(verb !== "propose" ||
+					input.args.includes("--reviewed") ||
+					input.args.includes("--idempotency-key")))
+		)
+			return denied();
+		const inspect = host.preview;
+		if (preview && !inspect) return denied();
 		const ctx: CdAgentContext = Object.freeze({
 			tenant: auth.tenant,
 			subject: auth.subject,
@@ -224,8 +242,8 @@ export async function callCdTool(
 		);
 		if (!review) return denied();
 		if (!safeEvidence(review, ctx)) return refusal("INSUFFICIENT_EVIDENCE");
-		const proposing = verb === "propose";
-		if (proposing) {
+		const proposing = verb === "propose" && !preview;
+		if (verb === "propose") {
 			if (
 				request.expectedVersion !== review.expectedVersion ||
 				request.subjectId !== review.predecessor ||
@@ -239,7 +257,11 @@ export async function callCdTool(
 			params.subscription !== review.subscription
 		)
 			return denied();
-		const result = await checked(signal, () => host.invoke(verb, encoded, ctx));
+		const result = await checked(signal, () => {
+			if (!preview) return host.invoke(verb, encoded, ctx);
+			if (!host.preview) throw new Error("Preview unavailable");
+			return host.preview(encoded, ctx);
+		});
 		if (!(result.body instanceof Uint8Array) || result.body.length > 65536)
 			return refusal("UNAVAILABLE");
 		const response: JsonValue = JSON.parse(
@@ -280,6 +302,15 @@ export async function callCdTool(
 			!response.evidenceRefs.every(digest)
 		)
 			return refusal("UNAVAILABLE");
+		const refs = response.evidenceRefs;
+		if (
+			preview &&
+			(refs.length !== 6 ||
+				refs[1] !== review.planDigest ||
+				refs[2] !== review.targetId ||
+				response.operationId !== undefined)
+		)
+			return refusal("STALE_PLAN");
 		const live = await checked(signal, () => host.current(ctx));
 		if (
 			!live ||
@@ -294,6 +325,16 @@ export async function callCdTool(
 		)
 			return refusal("STALE_PLAN");
 		const output = {
+			...(preview && {
+				preview: {
+					idempotencyKey: refs[0],
+					planDigest: refs[1],
+					targetId: refs[2],
+					sourceDigest: refs[3],
+					policyVersion: refs[4],
+					predecessor: refs[5],
+				},
+			}),
 			app,
 			camp: ctx.camp,
 			reason: code,

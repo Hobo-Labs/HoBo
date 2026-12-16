@@ -13,6 +13,7 @@ import {
 	writeSync,
 } from "node:fs";
 import path from "node:path";
+import { toUSVString } from "node:util";
 import type { TrustedVault } from "@hobo-labs/core";
 import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
@@ -53,6 +54,7 @@ export function scopeForOwnerProject(
 	if (
 		(family !== "ci" && family !== "cd") ||
 		projectCanonicalPath.length === 0 ||
+		toUSVString(projectCanonicalPath) !== projectCanonicalPath ||
 		projectCanonicalPath.includes("\u0000")
 	)
 		throw new TypeError("owner sign-in cache: invalid scope");
@@ -64,7 +66,7 @@ export function scopeForOwnerProject(
 
 function requireScope(scope: string): string {
 	const parsed = z.string().min(1).max(MAX_SCOPE_LENGTH).safeParse(scope);
-	if (!parsed.success)
+	if (!parsed.success || toUSVString(parsed.data) !== parsed.data)
 		throw new TypeError("owner sign-in cache: invalid scope");
 	const parts = parsed.data.split("\u0000");
 	if (
@@ -121,7 +123,9 @@ function guardGeneration(file: string): string | undefined {
 		info = lstatSync(file);
 	} catch (error) {
 		if (error instanceof Error && hasCode(error, "ENOENT")) return undefined;
-		throw new OwnerSignInCacheUnavailableError();
+		throw new OwnerSignInCacheUnavailableError(
+			error instanceof Error ? error : undefined,
+		);
 	}
 	if (
 		info.isSymbolicLink() ||
@@ -142,7 +146,9 @@ function guardGeneration(file: string): string | undefined {
 		return parsed.data.generation;
 	} catch (error) {
 		if (error instanceof OwnerSignInCacheUnavailableError) throw error;
-		throw new OwnerSignInCacheUnavailableError();
+		throw new OwnerSignInCacheUnavailableError(
+			error instanceof Error ? error : undefined,
+		);
 	} finally {
 		database?.close();
 	}
@@ -151,11 +157,16 @@ function guardGeneration(file: string): string | undefined {
 function readSealKey(file: string): Uint8Array | undefined {
 	let handle: number;
 	try {
-		handle = openSync(file, constants.O_RDONLY | noFollow());
+		handle = openSync(
+			file,
+			constants.O_RDONLY | constants.O_NONBLOCK | noFollow(),
+		);
 	} catch (error) {
 		if (error instanceof Error && hasCode(error, "ENOENT")) return undefined;
 		if (error instanceof Error && hasCode(error, "ELOOP")) return undefined;
-		throw new OwnerSignInCacheUnavailableError();
+		throw new OwnerSignInCacheUnavailableError(
+			error instanceof Error ? error : undefined,
+		);
 	}
 	const key = Buffer.alloc(32);
 	try {
@@ -173,7 +184,9 @@ function readSealKey(file: string): Uint8Array | undefined {
 	} catch (error) {
 		key.fill(0);
 		if (error instanceof OwnerSignInCacheUnavailableError) throw error;
-		throw new OwnerSignInCacheUnavailableError();
+		throw new OwnerSignInCacheUnavailableError(
+			error instanceof Error ? error : undefined,
+		);
 	} finally {
 		closeSync(handle);
 	}

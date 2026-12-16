@@ -125,6 +125,11 @@ export function createDeliveryAdvisor(binding: Binding) {
 				result.pairs.some(
 					(pair, i) =>
 						pair.atMs !== result.fromMs + 60000 * (i + 1) ||
+						!Number.isSafeInteger(pair.candidateTraffic) ||
+						!Number.isSafeInteger(pair.baselineTraffic) ||
+						![pair.baseline, pair.candidate].every(
+							(rate) => Number.isFinite(rate) && rate >= 0 && rate <= 1,
+						) ||
 						pair.candidateTraffic < minTraffic ||
 						pair.baselineTraffic < minTraffic,
 				)
@@ -185,6 +190,17 @@ export function createDeliveryAdvisor(binding: Binding) {
 				promotionId,
 				evidence,
 				expiresAtMs,
+				candidateDigest: target.freightId,
+				baselineDigest: prior.freightId,
+				observations: pairs.map(
+					({ candidate, baseline, candidateTraffic, baselineTraffic }) => ({
+						candidate,
+						baseline,
+						candidateTraffic,
+						baselineTraffic,
+					}),
+				),
+				limit,
 				campId,
 				current,
 				predecessor,
