@@ -34,30 +34,65 @@ describe("harness engine", () => {
 		).toThrow();
 	});
 
-	it("sends the same document as a model engine and returns the runtime's usage", async () => {
-		const prompts: string[] = [];
-		const engine = createHarnessEngine({
-			id: "cc",
-			adapter: "claude-code",
-			runner: {
-				run: async ({ prompt }) => {
-					prompts.push(prompt);
-					return {
-						text: JSON.stringify(answer),
-						usage: { inputTokens: 50, outputTokens: 10 },
-					};
+	it.each(["claude-code", "codex"])(
+		"validates the same conflict and usage with %s",
+		async (adapter) => {
+			const prompts: string[] = [];
+			const engine = createHarnessEngine({
+				id: "cc",
+				adapter,
+				runner: {
+					run: async ({ prompt }) => {
+						prompts.push(prompt);
+						return {
+							text: JSON.stringify(answer),
+							usage: { inputTokens: 50, outputTokens: 10 },
+						};
+					},
 				},
-			},
-		});
-		expect(await engine.resolve(request)).toEqual({
-			regions: answer.regions,
-			usage: { inputTokens: 50, outputTokens: 10 },
-		});
-		expect(JSON.parse(prompts[0] ?? "")).toMatchObject({
-			path: "src/a.ts",
-			regions: [{ id: 0 }],
-		});
-	});
+			});
+			expect(await engine.resolve(request)).toEqual({
+				regions: answer.regions,
+				usage: { inputTokens: 50, outputTokens: 10 },
+			});
+			expect(JSON.parse(prompts[0] ?? "")).toMatchObject({
+				path: "src/a.ts",
+				regions: [{ id: 0 }],
+			});
+		},
+	);
+
+	it.each(["claude-code", "codex"])(
+		"redacts %s errors and denies unknown usage",
+		async (adapter) => {
+			const engine = createHarnessEngine({
+				id: "cc",
+				adapter,
+				runner: {
+					run: async () => {
+						throw new Error("private provider output");
+					},
+				},
+			});
+			await expect(engine.resolve(request)).rejects.toMatchObject({
+				code: "failed",
+				message: "Harness failed",
+			});
+			const unknown = createHarnessEngine({
+				id: "cc",
+				adapter,
+				runner: {
+					run: async () => ({
+						text: JSON.stringify(answer),
+						usage: { inputTokens: Number.NaN, outputTokens: 10 },
+					}),
+				},
+			});
+			await expect(unknown.resolve(request)).rejects.toMatchObject({
+				code: "invalid-output",
+			});
+		},
+	);
 
 	it("builds the AI SDK harness agent for an installed runtime without starting it", async () => {
 		const runner = await createAiSdkHarnessRunner("claude-code");
