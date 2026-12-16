@@ -517,7 +517,31 @@ For each pinned pull snapshot, resolve the current installation, account,
 policy, visibility, author, App, base and head through `host.target`.
 Return no target when access is missing or ambiguous. The review runner
 must be a fresh, tool-free session. Provide known finding IDs from the
-current review thread to avoid repeated feedback. Stewardship reads the
+current review thread to avoid repeated feedback.
+
+For scheduler-managed reconciliation, set `review.verifyFixes` in place of
+`review.known`. Pass the complete schedules to `createEvidenceScheduler`
+with a private persistent `journalPath` owned by one scheduler. The verifier
+receives the current evidence, previous thread snapshot and cancellation
+signal. Return an empty array unless an independent check confirms a fix.
+Each confirmation must identify the installation, repository, pull number,
+prior head, current base and head, and outstanding finding ID. Never use the
+review runner's own response to confirm a fix. The runner gets no thread
+history. A recurring finding remains open even with a confirmation.
+
+After proposals succeed and the target is rechecked, SQLite commits the
+receipt and reviewed snapshot together. A snapshot retains base and head
+hashes and up to 4,096 unresolved finding IDs per installation, repository
+and pull for 30 days. Reads enforce expiry of both receipts and snapshots
+even after an idle restart. The next receipt write prunes expired rows.
+Overflow stops proposals. Abstention leaves the last
+reviewed snapshot intact. Before migration or after expiry, reconcile
+against existing publications at the proposal sink. Keep that sink idempotent
+by marker so a crash between proposal and local commit can safely retry.
+These records grant no GitHub write or thread-resolution authority.
+Remove the verifier to return to host-managed finding IDs.
+
+Stewardship reads the
 queue, checks, ownership and reminder history. Analytics inspects supplied
 workflow text as data and reports comparable job windows. Only the separate
 issues role can propose an improvement. Supply measured windows for the
