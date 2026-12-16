@@ -1036,3 +1036,5 @@ CertificateBatch binds the manifest verifier loop and its exit assignments. Star
 The lookup and replay proofs now share the parsed operand predicate with the compiled reference scanner. Every prefix has a delimiter-free tag. A scalar has no key. The first colon fixes the offset and every later colon belongs to the key. The proof covers empty tags, trailing separators and repeated separators while preserving the original rejection order.
 
 The SMT numeral helper accepted negative zero strings that the executable decimal parser rejects. The two regex guards must now match the language verified by product reachability. DecimalLiteral checks that the emitted unary sign and integer suffix preserve the exact rational value for arbitrary accepted coefficients and fractional widths. The argument uses standard ECMAScript string operations and SMT real literal semantics.
+
+DecimalLiteral now starts with empty digits and checks each integer digit, first fractional digit and subsequent fractional digit before using the coefficient identity. Sign and scale come from the compiled parser. A negative zero prefix can grow into a valid fraction before the final zero check.
