@@ -784,6 +784,9 @@ export async function startCiServe(input: {
 	fetch?: typeof fetch;
 	/** Relay startup seam for lifecycle tests. */
 	startRelay?: RelayStarter;
+	codex?: import("./codex-runner.js").CodexHost & {
+		trustedConfig: import("@hobo/ci-agent/config").ParsedAgentConfig;
+	};
 	/** The worker script to run (test seam); the isolated worker daemon by default. */
 	workerScript?: string;
 }): Promise<CiServeHandle> {
@@ -922,7 +925,10 @@ export async function startCiServe(input: {
 			engines: plan.engines,
 			agent: agentBlock !== undefined,
 		});
-		const running = await startRelay(relayEnv, { secrets });
+		const running =
+			agentBlock !== undefined && input.codex
+				? await startWithCodex(relayEnv, secrets, input.codex)
+				: await startRelay(relayEnv, { secrets });
 		startupRelay = running;
 		if (plan.admission === "pull") {
 			if (plan.installationId === undefined)
@@ -1041,6 +1047,9 @@ export async function runCiServe(input: {
 	waitUntilSignal?: boolean;
 	/** Relay startup seam for lifecycle tests. */
 	startRelay?: RelayStarter;
+	codex?: import("./codex-runner.js").CodexHost & {
+		trustedConfig: import("@hobo/ci-agent/config").ParsedAgentConfig;
+	};
 }): Promise<CommandResult> {
 	try {
 		if (input.options.printConfig) {
@@ -1087,4 +1096,35 @@ export async function runCiServe(input: {
 			error instanceof Error ? error.message : "hobo ci serve failed",
 		);
 	}
+}
+
+async function startWithCodex(
+	env: NodeJS.ProcessEnv,
+	secrets: RelaySecrets,
+	host: import("./codex-runner.js").CodexHost & {
+		trustedConfig: import("@hobo/ci-agent/config").ParsedAgentConfig;
+	},
+) {
+	const [
+		{ createCodexRunner },
+		{ RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT },
+		start,
+	] = await Promise.all([
+		import("./codex-runner.js"),
+		import("@hobo/ci-agent/ai-sdk"),
+		loadAgentRelay(),
+	]);
+	return start(env, {
+		secrets,
+		trustedConfig: host.trustedConfig,
+		authorizeEngine: (engine) =>
+			engine.kind === "harness" && engine.model === "codex",
+		harnessRunner: async (adapter) => {
+			if (adapter !== "codex") throw new Error("Unapproved harness");
+			return createCodexRunner(
+				host,
+				[RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT].join("\n"),
+			);
+		},
+	});
 }
