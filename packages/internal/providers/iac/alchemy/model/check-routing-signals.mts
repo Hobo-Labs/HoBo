@@ -1,3 +1,4 @@
+import "./routing-imports.mts";
 import "./view-gap.mts";
 import { keyChecks } from "./routing-key.mts";
 import "./fleet-schemas.mts";
