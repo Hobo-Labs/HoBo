@@ -7,6 +7,14 @@
 (declare-const power Int)
 (declare-const joint Int)
 ; terms
+(declare-const digit Int)
+(declare-const width Int)
+(define-fun negative () Bool (< c threshold))
+(define-fun magnitude () Int (ite negative (- c) c))
+(define-fun signed () Int (* magnitude (ite negative minus plus)))
+(define-fun padded () Int (ite (< width (+ l padding)) (+ l padding) width))
+(define-fun split () Int (- padded l))
+(assert (and (>= width 1) (<= 0 digit) (< digit 10)))
 (assert (and (>= l 0) (>= r 0) (> units 0) (> factor 0)
  (> power 0) (= joint (* factor power))))
 (define-fun stripping () Bool (and (> l 0) (distinct c 0) (= (mod c modulus) 0)))
@@ -14,6 +22,12 @@
 (check-sat)
 (assert (not (and
  (= base 10) (= precision 18)
+ (= negative (< c 0)) (>= magnitude 0) (= signed c)
+ (>= split 1) (= (+ split l) padded)
+ (=> (> padded width) (= split 1))
+ (=> (>= width (+ 1 l)) (= width padded))
+ (= (+ (* (+ (* c factor) power) base) digit)
+    (+ (* c (* factor 10)) (+ (* power 10) digit)))
  (=> stripping (and
     (<= 0 (- l step)) (< (- l step) l)
     (= (- l step) (- l 1))

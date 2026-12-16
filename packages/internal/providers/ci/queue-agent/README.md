@@ -146,6 +146,28 @@ const ports: AgentEnginePorts = {
 }
 ```
 
+The optional `queueProfile` on those ports adds an owner policy. Its version
+1 contract uses role `queue`, a list of permitted `hosts` from `relay`, `daemon`
+and `embedded`, `tools: "none"`, `maxMode`, a `publish` boolean, ceilings for
+all five `budget` fields and an `engines` allowlist of exact `id`, `kind` and
+`model` triples. Compose these limits from the applicable tenant, environment,
+owner and task restrictions on the host. Keep the profile outside the
+repository. Supply the separately parsed approved configuration,
+a live engine grant and a bound runner for any harness. Each model API
+requires an explicit named credential. For example, approving Claude Code
+alone denies startup with the existing paid Anthropic fallback. Approve
+both separately or remove the fallback in the owner and project files.
+
+Use `resolveQueueProfile(request, trustedConfig, queueProfile, host)` from
+`@hobo/ci-agent/ai-sdk` to inspect effective settings without endpoints or
+credential references. A narrower approved request stays narrow. Any
+excess, unsupported version, role mismatch or change to the approved
+configuration stops startup before loading an engine. Nothing reorders or
+drops a fallback, raises a budget or changes a mode. Disable publishing only
+with `observe`. This grant cannot start reviews, issue writes or deployments.
+Omit the host profile to restore legacy behavior with the original file.
+A missing agent block and `hobo ci serve --no-agent` still bypass the agent.
+
 Construct `registry` with `createHarnessRegistry()` and register trusted
 `HarnessFactory` implementations in the host. Bind model, account, workspace
 and allowed destinations in the factory. Its `authorize` checks those bindings
@@ -162,6 +184,7 @@ when constructing a runner for another role.
 
 | Host route | Credential and spend | Offline evidence |
 | --- | --- | --- |
+| Native Claude Code 2.1.348 | API key from the owner broker, separate Anthropic billing | Local protocol fixture plus process and budget tests |
 | AI SDK Claude Code 1.0.184 | Runtime-managed, host must approve billing | Adapter loads, conflict contract with a double |
 | AI SDK Codex 1.0.182 | Runtime can discover gateway, API or native credentials | Conflict double only, no subscription assurance |
 | OpenCode and Pi 1.0.183 | Runtime-managed, subscriptions unverified | Conflict doubles only |
@@ -178,6 +201,53 @@ separately on an authorized host. To revert, stop and drain the host,
 restore the original approved agent file and engine ports, then restart
 with the same state directory. The journal format and queue policy are
 unchanged. An absent agent block still starts the relay without the agent.
+
+### Opt in to native Claude Code
+
+Use `createClaudeCodeFactory` from `@hobo/ci-agent/ai-sdk` only on a trusted
+POSIX worker with a pinned executable and private OS identity. Configure
+the host with a single `harness` engine named `claude-code`. Keep the
+existing AI SDK path for other installations. Register the native factory
+in a dedicated registry and supply its runner through the engine ports.
+
+```ts
+const native = createClaudeCodeFactory({
+  executable: approvedClaudeBinary,
+  model: "claude-sonnet-4-5-20250929",
+  authorize: signal => grant.check(signal),
+  credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
+  maxInputTokens: 16000,
+  maxOutputTokens: 2048,
+  timeoutMs: 30000,
+})
+const registry = createHarnessRegistry()
+registry.register(native)
+const ports: AgentEnginePorts = {
+  trustedConfig,
+  authorizeEngine: engine =>
+    engine.kind === "harness" && engine.model === native.id && grant.active(),
+  harnessRunner: async id => registry.resolve(id, native.capabilities),
+}
+```
+
+The callback must check the same account, role, model and billing grant on
+each invocation. Supply an owner-store broker scoped to that grant. Each
+turn uses bare print mode, private temporary home and working directories,
+no tools, and a single-use API key helper over a private Unix socket.
+The runner supplies the key through the helper's output and sends the
+prompt over stdin. It supports no subscription login, continuation, model
+fallback or endpoint override. The host must isolate the executable,
+restrict network egress and provide a short private temporary path.
+Process groups cover descendants that remain in the group.
+
+The default instructions cover conflict resolution. For code review,
+construct a separate factory with trusted review `instructions` and apply
+the review schema to the returned JSON. The runner requests an output cap,
+checks reported input including cache creation and reads, and rejects
+unknown usage, model changes and over-budget results. Reported usage
+arrives after inference. Enforce hard spend limits independently at the
+provider and set an overall deadline on the caller's abort signal.
+Disable the native port and drain active turns before replacing the binary.
 
 **Policy** (all optional):
 
@@ -347,6 +417,47 @@ active evidence work. To downgrade, remove the scheduler port and restore
 the original queue policy. Omitting `queueEnabled` enables legacy queue
 behavior. Run the queue-agent evidence and relay tests for transport,
 capture, scheduling and shutdown fixtures.
+
+### Maintain an offline evidence journal
+
+Stop the scheduler and revoke its grants. Use the trusted host’s
+`maintainEvidenceJournal` from `@hobo/ci-agent/relay` with an existing private
+absolute journal path, a verified connection and the host clock in milliseconds.
+Never accept a journal path or an authorization decision from a model.
+
+```ts
+const report = maintainEvidenceJournal({
+  path: approvedJournal,
+  connection: { installationId, repository },
+  action: "export",
+  nowMs: Date.now(),
+  check: request => ownerPolicy.checkMaintenance(request),
+})
+```
+
+The synchronous policy must bind the path, exact repository spelling,
+installation, operation and time to the operator’s permission. Return
+`authorized`, `offline` and `revoked` as true and `held` as false only after
+checking the current grant and legal holds. The host checks twice, including
+immediately before commit. Keep hold decisions and tombstones outside the
+journal. A missing decision or a policy change stops the operation.
+
+- `export` returns counts and selected metadata, including pull numbers,
+  times, digests and cursor positions. Thread snapshots stay private. An
+  invalid row or more than 10,000 rows per category fails the export.
+- `expire` removes acknowledged deliveries older than seven days and
+  review receipts and thread checkpoints at thirty days. Pending
+  deliveries, active tracking and cursors remain.
+- `erase` removes all five categories for that connection, including
+  pending work. Reconcile uncertain publications before erasing. Retain
+  mutation receipts and exception records under the owner’s separate policy.
+
+Repeat for every repository and private journal of the installation, including
+preview copies. Before activating any restored backup, apply the independent
+deletion register again. Require zero counts from a fresh export for every
+erased connection and compare unaffected tenant counts. Keep a failed restore
+offline. SQL deletion is logical. Separately retire encrypted volume keys,
+WAL copies, backups and prior exports under the owner’s retention policy.
 
 ## Run it on its own
 
@@ -601,7 +712,15 @@ The provider defaults to no engineering publication. A pilot requires an authori
 
 ### Local rehearsal
 
-From a clean checkout with repository tools and dependencies installed, run `pnpm --filter @hobo/ci-agent test -- test/pilot.test.ts test/publication.test.ts test/improvement.test.ts`. These tests use a synthetic repository, separate mock credentials and intercepted requests. Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
+From a clean checkout with repository tools and dependencies installed, run
+
+```sh
+pnpm --filter @hobo/ci-agent test test/pilot.test.ts test/publication.test.ts test/improvement.test.ts
+```
+
+Confirm that Vitest selects three test files. The fixtures use a synthetic repository, mock credentials and intercepted requests. A verifier callback simulates signature decisions. Before enrollment, separately verify the complete signed scope against the trusted release key and confirm that changing the owner invalidates the signature.
+
+Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
 
 ### Enrollment and staging
 

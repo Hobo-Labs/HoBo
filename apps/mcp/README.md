@@ -45,6 +45,13 @@ the independent approver role and the read command for the plan. A proposal
 does not execute the remedy. Reuse the key and arguments after a disconnect.
 A stale plan requires a new inspection and decision.
 
+On a host with preview support, send `propose --preview` with the app,
+subject, target ID, expected version and reason under the same scoped grant.
+Omit `--reviewed` and `--idempotency-key`. The dedicated preview handler
+returns the inspected plan, target and `preview.idempotencyKey`. Verify the
+evidence before requesting review with that key under the same identity.
+A host without preview support refuses the request without dispatching it.
+
 Use the full `yard/environment` Camp identifier for a registered Yard.
 The CD service validates requests with its generated release action
 contract. `test/cd-release-capabilities.test.ts` replays
@@ -89,6 +96,16 @@ a burst of ten reads per principal and one additional read per second.
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
+Schedule `scheduleGovernanceObserver` with a dedicated read-only grant.
+Each tick reads one page per visible source in rotation, up to ten pages.
+A budget error means the scan is incomplete. Schedule the next tick in
+10–30 seconds to replenish the read allowance and resume pending pages.
+After an expired cursor the affected source restarts on the following tick.
+Keep the proposal sink idempotent by proposal ID across ticks and restarts.
+Alert the assigned owner on persistent incomplete scans or unavailable
+projections. Stop the schedule and revoke the grant to roll back observation.
+Proposals confer no permission to change resources.
+
 ### Delegation and private approval
 
 Monitoring snapshots the acting identity and up to eight delegating principals.
@@ -103,6 +120,19 @@ receives `MCP_OWNER_APPROVAL_PENDING` and can repeat the same read after
 approval. The host retains the challenge in the owner session. Never use
 client request IDs for routing or include a code, login URL or token in a result.
 Read approval cannot widen a monitoring grant or confer write access.
+
+### Workload enrollment for remote reads
+
+Pass `createMonitoringVerifier(identity, binding)` to
+`handleMonitoringPost` as the verifier for a single trusted enrollment.
+Resolve the binding at the host from a verified session and policy.
+Pin the tenant, workload subject, identity ID, audience, profile, version,
+workspace and Camp. Never copy these from tool arguments or HTTP headers.
+The host must have the active issued SVID record. Use a TLS endpoint,
+keep bearer values out of logs and check the current policy and HoBo
+session in `isCurrent`. Loss of that state denies access. Removing or
+replacing the active identity record invalidates old handles. Rebind
+on rotation. The verifier grants no owner authority or secret access.
 
 ### Interrupt a supervised agent
 
@@ -120,6 +150,51 @@ model. A lost acknowledgement yields `MCP_CONTROL_UNCERTAIN`. Reconcile
 the journal before authorizing another action. The audit sink receives
 correlated decisions. These tools never dispatch CLI arguments or grant
 the monitoring profiles write access.
+
+### Service monitoring sources
+
+Create a projection set per authorized service and investigation. Pass
+`createSignalProjections({tenant, subject, cwd, camp, grantVersion, now,
+fromMs, toMs, readers, investigation})` as the server's `projections`. Match
+`grantVersion` to the monitoring grant's explicit `version`. Pin each reader to
+the registered service, environment and Camp before opening the session.
+Use UTC milliseconds, a closed window of up to five minutes and a trusted
+clock. The window must end within the last minute, even on resume. Rotate
+the grant and projection set for a new target, window or detail trace.
+
+Grant only required `tool:monitoring-*` names individually. Delivery advisors
+can read `monitoring-health`, `monitoring-releases`, `monitoring-slo` and
+`monitoring-compare`. SRE can also read the following sources.
+
+- Use separate `monitoring-application` and `monitoring-provider` readers for
+  application errors and infrastructure pressure. Compare each with
+  `monitoring-metrics`, `monitoring-alerts` and `monitoring-incidents` over the
+  same window. Missing evidence leaves the cause unknown.
+- Pass the scoped HoBo CD investigation's `search` as `investigation.search`
+  for `monitoring-traces`, `monitoring-dependencies` and `monitoring-logs`.
+  Set `investigation.traceId` in the host for `monitoring-trace-detail`.
+  Join parent and span references within one trace. Log search returns
+  severity, timestamp and opaque references. Message text and attributes
+  never enter the response. The adapter scans up to 16 pages of 16 events
+  per request and rejects truncated evidence.
+
+Each summary reader receives the authorized window and normal projection
+request. Use paired `amount` and `unit`, including unit `1` for an SLO
+fraction. Use `releaseComparisonReader({project, service, environment,
+compare: monitor.compare})` for `monitoring-compare`. Pin the window to five
+complete UTC minutes. Each pair carries the baseline, candidate amount,
+revision references and an evidence digest. The adapter leaves policy
+interpretation to the caller. Only supply trusted, validated query ports.
+Reject unavailable sources. An empty page means no matching observations.
+Completeness only covers pagination. Check timestamps and sample coverage
+before drawing conclusions.
+
+A local in-memory HoBo CD run with 10 warmups and 100 measured reads yielded
+median/p95 projection latency of 0.43/0.91 ms for five comparison rows
+(2,147 JSON bytes) and 0.50/2.97 ms for 25 log rows (9,639 bytes). Both
+used zero network requests and zero model tokens. Measure transport and
+collector charges separately at onboarding. For rollback, revoke the grant,
+remove these projections and retain deterministic HoBo CD checks and alerts.
 
 ## Scripts
 

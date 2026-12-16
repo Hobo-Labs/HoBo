@@ -256,6 +256,7 @@ cpuMilliPerService: number
 currency: string
 dailyBuildMinutes: Amount
 dailyEgressGib: Amount
+maxFirstMonthCost?: Amount
 memoryMibPerService: number
 migrationGib: Amount
 minorDigits: number
