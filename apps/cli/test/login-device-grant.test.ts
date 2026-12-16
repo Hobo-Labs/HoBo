@@ -192,7 +192,7 @@ describe("hobo login — device-code grant (issuer configured)", () => {
 		const data = result.data as JsonObject;
 		expect(data.authMethod).toBe("device-code");
 		expect(data.issuer).toBe(ISSUER);
-		expect(data.token).toBe(jwt);
+		expect(JSON.stringify(data)).not.toContain(jwt);
 		expect(data.tenant).toBe("acme");
 		expect(data.principal).toEqual({ kind: "user", id: "user:tyler" });
 		// The user was told where to approve the device.
