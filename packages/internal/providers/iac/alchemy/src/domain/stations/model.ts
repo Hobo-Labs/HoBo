@@ -5,11 +5,11 @@ import * as Schema from "effect/Schema";
 import { RoutingSignal } from "../backend-routing/RoutingSignal.aggregate.js";
 import {
 	CloudBackendTarget,
-	decodeEpochMs,
 	decodeNonNegativeCount,
 	decodeProgressiveRampPlan,
 	decodeRampWeightPercent,
 	decodeTtlSeconds,
+	EpochMs,
 	NonEmptyReason,
 	NonNegativeCount,
 	RampWeightPercent,
@@ -21,6 +21,7 @@ import {
 } from "./ProgressiveCutover.saga.js";
 import {
 	BudgetMigrationProposed,
+	staleResolution,
 	TrafficRoute,
 } from "./TrafficRoute.aggregate.js";
 
@@ -29,7 +30,6 @@ const DEFAULT_RAMP_PLAN = decodeProgressiveRampPlan([
 	decodeRampWeightPercent(50),
 	decodeRampWeightPercent(100),
 ]);
-const DEFAULT_LOW_TTL = decodeTtlSeconds(30);
 const ZERO_SWAPS = decodeNonNegativeCount(0);
 const ZERO_WEIGHT = decodeRampWeightPercent(0);
 
@@ -41,14 +41,21 @@ export class StartCutoverPolicy extends Domain.Policy("StartCutoverPolicy", {
 export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 	Effect.gen(function* () {
 		const runCutover = yield* ExecuteProgressiveCutover;
-		return Effect.fn(function* ({ source, event }) {
-			yield* runCutover.start(source, {
-				to: event.to,
-				rampPlan: DEFAULT_RAMP_PLAN,
-				lowTtlSeconds: DEFAULT_LOW_TTL,
-				previousTtlSeconds: event.previousTtlSeconds,
-				completedAtMs: decodeEpochMs(event.proposedAtMs + 4_000),
-			});
+		return Effect.fn(function* ({ source, event, envelope }) {
+			yield* runCutover.start(
+				`${String(envelope.seq).padStart(16, "0")}/${source.id}`,
+				{
+					routeId: source.id,
+					proposalVersion: envelope.seq,
+					to: event.to,
+					rampPlan: DEFAULT_RAMP_PLAN,
+					lowTtlSeconds: decodeTtlSeconds(
+						event.previousTtlSeconds > 30 ? 30 : event.previousTtlSeconds - 1,
+					),
+					previousTtlSeconds: event.previousTtlSeconds,
+					proposedAtMs: event.proposedAtMs,
+				},
+			);
 		});
 	}),
 );
@@ -58,6 +65,8 @@ export const UnregisteredRouteView = Schema.TaggedStruct("Unregistered", {});
 export const SteadyRouteView = Schema.TaggedStruct("Steady", {
 	incumbent: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	lastRollbackAtMs: Schema.NullOr(EpochMs),
 	swapsCompleted: NonNegativeCount,
 });
 
@@ -65,6 +74,8 @@ export const TtlLoweringRouteView = Schema.TaggedStruct("TtlLowering", {
 	incumbent: CloudBackendTarget,
 	challenger: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	proposedAtMs: EpochMs,
 	swapsCompleted: NonNegativeCount,
 });
 
@@ -73,12 +84,16 @@ export const RampingRouteView = Schema.TaggedStruct("Ramping", {
 	challenger: CloudBackendTarget,
 	targetWeightPercent: RampWeightPercent,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	proposedAtMs: EpochMs,
 	swapsCompleted: NonNegativeCount,
 });
 
 export const RolledBackRouteView = Schema.TaggedStruct("RolledBack", {
 	incumbent: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	lastRollbackAtMs: Schema.NullOr(EpochMs),
 	swapsCompleted: NonNegativeCount,
 	reason: NonEmptyReason,
 });
@@ -86,7 +101,11 @@ export const RolledBackRouteView = Schema.TaggedStruct("RolledBack", {
 export const ReconciliationRequiredRouteView = Schema.TaggedStruct(
 	"ReconciliationRequired",
 	{
-		incumbent: Schema.NullOr(CloudBackendTarget),
+		incumbent: CloudBackendTarget,
+		ttlSeconds: TtlSeconds,
+		lastCompletedAtMs: Schema.NullOr(EpochMs),
+		lastRollbackAtMs: Schema.NullOr(EpochMs),
+		proposedAtMs: Schema.NullOr(EpochMs),
 		swapsCompleted: NonNegativeCount,
 		reason: NonEmptyReason,
 	},
@@ -116,6 +135,11 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 			_tag: "Steady" as const,
 			incumbent: event.incumbent,
 			ttlSeconds: event.ttlSeconds,
+			lastRollbackAtMs: null,
+			lastCompletedAtMs:
+				state._tag === "Unregistered" || state._tag === "ReconciliationRequired"
+					? null
+					: state.lastCompletedAtMs,
 			swapsCompleted:
 				state._tag === "Unregistered" ? ZERO_SWAPS : state.swapsCompleted,
 		}),
@@ -128,6 +152,8 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				incumbent: state.incumbent,
 				challenger: event.to,
 				ttlSeconds: state.ttlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				proposedAtMs: event.proposedAtMs,
 				swapsCompleted: event.swapsInWindow,
 			};
 		},
@@ -142,6 +168,8 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				targetWeightPercent:
 					state._tag === "Ramping" ? state.targetWeightPercent : ZERO_WEIGHT,
 				ttlSeconds: event.ttlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				proposedAtMs: state.proposedAtMs,
 				swapsCompleted: state.swapsCompleted,
 			};
 		},
@@ -155,6 +183,8 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				challenger: state.challenger,
 				targetWeightPercent: event.targetWeightPercent,
 				ttlSeconds: state.ttlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				proposedAtMs: state.proposedAtMs,
 				swapsCompleted: state.swapsCompleted,
 			};
 		},
@@ -166,6 +196,8 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				_tag: "Steady" as const,
 				incumbent: event.incumbent,
 				ttlSeconds: state.ttlSeconds,
+				lastCompletedAtMs: event.completedAtMs,
+				lastRollbackAtMs: null,
 				swapsCompleted: event.swapsInWindow,
 			};
 		},
@@ -177,26 +209,53 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				_tag: "RolledBack" as const,
 				incumbent: event.restored,
 				ttlSeconds: event.restoredTtlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				lastRollbackAtMs: event.rolledBackAtMs,
 				swapsCompleted: state.swapsCompleted,
 				reason: event.reason,
 			};
 		},
-		CutoverReconciliationRequired: (state, event) => ({
-			_tag: "ReconciliationRequired" as const,
-			incumbent: state._tag === "Unregistered" ? null : state.incumbent,
-			swapsCompleted:
-				state._tag === "Unregistered" ? ZERO_SWAPS : state.swapsCompleted,
-			reason: event.reason,
-		}),
-		CutoverReconciliationResolved: (state, event) => ({
-			_tag: "Steady" as const,
-			incumbent: event.incumbent,
-			ttlSeconds: event.ttlSeconds,
-			swapsCompleted:
-				state._tag === "ReconciliationRequired"
-					? state.swapsCompleted
-					: ZERO_SWAPS,
-		}),
+		CutoverReconciliationRequired: (state, event) => {
+			if (state._tag === "Unregistered") {
+				return state;
+			}
+			return {
+				_tag: "ReconciliationRequired" as const,
+				incumbent: state.incumbent,
+
+				ttlSeconds: state.ttlSeconds,
+				swapsCompleted: state.swapsCompleted,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				lastRollbackAtMs:
+					state._tag === "Ramping" || state._tag === "TtlLowering"
+						? null
+						: state.lastRollbackAtMs,
+				proposedAtMs:
+					state._tag === "Steady" || state._tag === "RolledBack"
+						? null
+						: state.proposedAtMs,
+
+				reason: event.reason,
+			};
+		},
+		CutoverReconciliationResolved: (state, event) => {
+			if (
+				state._tag !== "ReconciliationRequired" ||
+				staleResolution(state, event.resolvedAtMs)
+			) {
+				return state;
+			}
+			return {
+				_tag: "Steady" as const,
+				incumbent: state.incumbent,
+
+				ttlSeconds: state.ttlSeconds,
+				swapsCompleted: state.swapsCompleted,
+
+				lastCompletedAtMs: event.resolvedAtMs,
+				lastRollbackAtMs: state.lastRollbackAtMs,
+			};
+		},
 	},
 }) {}
 

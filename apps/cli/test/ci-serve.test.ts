@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci";
+import type { QueueProfile } from "@hobo/ci-agent/ai-sdk";
 import {
 	ConfigurationSchema,
 	ConfigurationStateSchema,
@@ -27,6 +28,7 @@ import { z } from "zod";
 import { importGithubKey } from "../src/ci-github-keys.js";
 import {
 	ciWorkerEnvironment,
+	codexAgentHost,
 	resolveCiServePlan,
 	runCiServe,
 	startCiServe,
@@ -617,6 +619,166 @@ describe("hobo ci serve with a CI agent", () => {
 		}
 	});
 
+	it("requires a trusted host for managed agents and opens no harness until a turn", async () => {
+		const config = {
+			mode: "observe",
+			engines: [{ id: "primary", kind: "harness", model: "codex" }],
+		};
+		const { input } = await serveInput({ ...minimalProject, agent: config });
+		const common = {
+			...input,
+			env: { HOBO_SESSION_MODE: "required" },
+			openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+		};
+		await expect(startCiServe(common)).rejects.toThrow("approved agent host");
+		const { parseAgentConfig } = await import("@hobo/ci-agent/config");
+		const harnessRunner = vi.fn(async () => {
+			throw new Error("no inference on startup");
+		});
+		const agentHost = vi.fn(async () => ({
+			trustedConfig: parseAgentConfig(JSON.stringify(config)),
+			authorizeEngine: () => true,
+			harnessRunner,
+		}));
+		const handle = await startCiServe({ ...common, agentHost });
+		try {
+			expect(agentHost).toHaveBeenCalledWith(
+				expect.objectContaining({ environment: "local" }),
+			);
+			expect(harnessRunner).not.toHaveBeenCalled();
+		} finally {
+			await handle.stop();
+		}
+	});
+
+	it.each(["injected", "codex"])(
+		"enforces the owner's relay profile for the %s host before opening a runner",
+		async (kind) => {
+			const primary = {
+				id: "primary",
+				kind: "harness",
+				model: "codex",
+			} as const;
+			const config = { mode: "observe", engines: [primary] };
+			const { input, agentState } = await serveInput({
+				...minimalProject,
+				agent: config,
+			});
+			const { parseAgentConfig } = await import("@hobo/ci-agent/config");
+			const trustedConfig = parseAgentConfig(JSON.stringify(config));
+			const profile: QueueProfile = {
+				version: 1,
+				role: "queue",
+				hosts: ["relay"],
+				tools: "none",
+				maxMode: "observe",
+				publish: false,
+				engines: [primary],
+				budget: {
+					maxInputTokens: 60000,
+					maxOutputTokens: 8000,
+					maxTokensPerDay: 2000000,
+					timeoutSeconds: 120,
+					maxResolutionsPerTick: 2,
+				},
+			};
+			const verify = vi.fn(async () => {
+				throw new Error("no inference on startup");
+			});
+			const start = (queueProfile: QueueProfile) =>
+				startCiServe({
+					...input,
+					env: { HOBO_SESSION_MODE: "required" },
+					openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+					agentHost:
+						kind === "codex"
+							? codexAgentHost({
+									trustedConfig,
+									queueProfile,
+									executable: "unused",
+									profile: "unused",
+									grant: { identity: "fixture", verify },
+								})
+							: async () => ({
+									trustedConfig,
+									queueProfile,
+									authorizeEngine: () => true,
+									harnessRunner: verify,
+								}),
+				});
+			await expect(start({ ...profile, hosts: ["embedded"] })).rejects.toThrow(
+				"approved host",
+			);
+			await expect(
+				start({
+					...profile,
+					budget: { ...profile.budget, maxOutputTokens: 1 },
+				}),
+			).rejects.toThrow("queue budget");
+			await expect(start(JSON.parse("null"))).rejects.toThrow(
+				"version 1 queue profile",
+			);
+			expect(await exists(join(agentState, "agent.sqlite"))).toBe(false);
+			const handle = await start(profile);
+			try {
+				expect(await exists(join(agentState, "agent.sqlite"))).toBe(true);
+				expect(verify).not.toHaveBeenCalled();
+			} finally {
+				await handle.stop();
+			}
+		},
+	);
+
+	it("releases event subscriptions on failed startup and clean restart", async () => {
+		const config = {
+			mode: "observe",
+			engines: [{ id: "primary", kind: "harness", model: "codex" }],
+		};
+		const { input } = await serveInput({ ...minimalProject, agent: config });
+		const { parseAgentConfig } = await import("@hobo/ci-agent/config");
+		const closed = vi.fn();
+		const start = (fail: boolean) =>
+			startCiServe({
+				...input,
+				env: { HOBO_SESSION_MODE: "required" },
+				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
+				agentHost: codexAgentHost({
+					trustedConfig: parseAgentConfig(JSON.stringify(config)),
+					profile: "unused",
+					executable: "unused",
+					grant: {
+						identity: "fixture",
+						verify: async () => {
+							throw new Error("no runner");
+						},
+					},
+					engineering: {
+						schedules: {},
+						authorize: () => false,
+						queueEnabled: () => false,
+						events: {
+							ownActorId: 3,
+							subscribe: async (_, signal) => {
+								signal.addEventListener("abort", closed, { once: true });
+								if (fail) throw new Error("sensitive");
+							},
+						},
+					},
+				}),
+			});
+		await expect(start(true)).rejects.toThrow(
+			"CI engineering event subscription failed.",
+		);
+		expect(closed).toHaveBeenCalledTimes(1);
+		const handle = await start(false);
+		try {
+			expect(closed).toHaveBeenCalledTimes(1);
+		} finally {
+			await Promise.all([handle.stop(), handle.stop()]);
+		}
+		expect(closed).toHaveBeenCalledTimes(2);
+	});
+
 	it("serves without the agent when there is no block, or with --no-agent", async () => {
 		for (const { project, options } of [
 			{ project: minimalProject, options: {} },
@@ -626,8 +788,10 @@ describe("hobo ci serve with a CI agent", () => {
 			const handle = await startCiServe({
 				...input,
 				options: { ...input.options, ...options },
-				// No model key: without the agent, none is needed.
-				env: {},
+				env: { HOBO_SESSION_MODE: "required" },
+				agentHost: async () => {
+					throw new Error("deterministic CI must not need a host");
+				},
 				openStore: memoryStore({ HOBO_CI_ACCOUNT_TOKEN: accountToken }),
 			});
 			try {

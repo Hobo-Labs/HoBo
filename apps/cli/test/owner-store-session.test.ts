@@ -426,6 +426,45 @@ describe("owner store session", () => {
 		expect(sessions.status(CWD)).toEqual({ established: false });
 	});
 
+	it("checks the bound runtime folder only in a current CI owner session", async () => {
+		const { parseInfisicalBinding } = await import("@hobo/secrets-infisical");
+		const binding = parseInfisicalBinding({
+			siteUrl: "https://store.example",
+			projectId: PRIVATE_PROJECT,
+			environment: "prod",
+			secretPath: "/relay",
+		});
+		const owner = ownerStoreFor({ chosen: true, port: await storeHolding({}) });
+		if (!owner.opened) throw new Error("missing fixture store");
+		let reads = 0;
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn({
+				...owner,
+				opened: {
+					...owner.opened,
+					readInfisicalFolder: async (target) => {
+						expect(target).toEqual(binding);
+						reads++;
+						return {};
+					},
+				},
+			}),
+		});
+		const inspect = sessions.entries(CWD, "ci").inspectRelay;
+		if (!inspect) throw new Error("missing reader");
+		const origin = "https://relay.example";
+		await expect(inspect(binding, origin)).rejects.toBeInstanceOf(
+			OwnerCredentialUnavailable,
+		);
+		await sessions.establish(CWD, "ci");
+		const checked = await inspect(binding, origin);
+		expect(checked.missing).toContain("HOBO_CI_GITHUB_APP_CLIENT_ID");
+		await sessions.close();
+		await expect(inspect(binding, origin)).rejects.toBeInstanceOf(
+			OwnerCredentialUnavailable,
+		);
+		expect(reads).toBe(1);
+	});
 	it("reads and writes owner store entries only inside an established session", async () => {
 		const port = await storeHolding({});
 		const sessions = createOwnerStoreSessions({
@@ -538,10 +577,47 @@ describe("owner store session", () => {
 		expect(resolved).toEqual({ token: HOSTINGER_TOKEN });
 	});
 
-	it("doctor reports whether the owner store session is established, label only", async () => {
+	it("reports the connected CI store without treating it as CD access or asking for sign-in again", async () => {
+		const scopes: string[] = [];
+		const report = await createDoctorCommand({
+			env: {},
+			ownerSession: (cwd, family) => {
+				expect(cwd).toBe(CWD);
+				scopes.push(family ?? "default");
+				return family === "ci"
+					? { established: true, store: "Bitwarden" }
+					: { established: false };
+			},
+		}).run({
+			context: { cwd: CWD },
+			flags: {},
+			args: [],
+			verb: "doctor",
+			emitProgress: () => undefined,
+		});
+		expect(scopes.sort()).toEqual(["cd", "ci"]);
+		expect(report.data).toMatchObject({
+			ownerStoreSession: { established: false },
+			ownerStoreSessions: {
+				ci: { established: true },
+				cd: { established: false },
+			},
+		});
+		expect(report.message).toContain("CI owner store connected.");
+		expect(JSON.stringify(report)).not.toContain("Bitwarden");
+		expect(report.message).toContain("CD owner store disconnected.");
+		expect(report.remediation?.join(" ") ?? "").not.toContain(
+			"choose_secret_store",
+		);
+	});
+
+	it("retains CD status for legacy clients and prompts only when neither store is connected", async () => {
 		const established = await createDoctorCommand({
 			env: {},
-			ownerSession: () => ({ established: true, store: "Infisical" }),
+			ownerSession: (_, family) =>
+				family === "cd"
+					? { established: true, store: "Infisical" }
+					: { established: false },
 		}).run({
 			context: { cwd: CWD },
 			flags: {},
@@ -552,6 +628,16 @@ describe("owner store session", () => {
 		expect(established.data).toMatchObject({
 			ownerStoreSession: { established: true, store: "Infisical" },
 		});
+		expect(established.message).toContain("CI owner store disconnected.");
+		expect(established.message).toContain("CD owner store connected.");
+		expect(established.message).not.toContain("Infisical");
+		expect(established.data).toHaveProperty("ownerStoreSessions", {
+			ci: { established: false },
+			cd: { established: true },
+		});
+		expect(established.remediation?.join(" ") ?? "").not.toContain(
+			"choose_secret_store",
+		);
 		const missing = await createDoctorCommand({
 			env: {},
 			ownerSession: () => ({ established: false }),
