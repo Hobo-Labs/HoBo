@@ -209,6 +209,20 @@ the full search. The compiled refinements vary that unlock threshold.
 `Outcome.smt2` proves the unrounded ratio identity for positive denominators.
 The executable solver compares the weighted totals before division.
 
+### Policy and distribution checks
+
+PolicyPrefix.smt2 and the compiled distribution checker cover fresh prefix
+allocation, repeat indexes, the additive choice step, measurement ranks,
+cost ordering, breach and percentile boundaries, and the five independent
+scalar dominance comparisons. The existing information and distribution
+laws supply action replay and tail mass conservation. These proofs assume
+the common decision clock and positive normalized probabilities accepted
+by the commercial validator.
+
+For each nonempty measurement series the percentile rank must be
+positive, lie within the array and satisfy both nearest-rank bounds.
+The rank proof checks these limits for every accepted basis-point value.
+
 ### State and search obligations
 
 Run `pnpm build && pnpm verify` with Z3 4.15.4 on the path. Formal checks
