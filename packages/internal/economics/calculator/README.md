@@ -157,6 +157,8 @@ estimated row does not certify an unresolved offer's eventual price.
 
 ## Commercial plans
 
+The commercial certificate excludes an equal objective in every earlier plan and matches the choice to its comparison row. CommercialWinner.smt2 proves strict superiority over feasible visits before the winning plan starts. The checker rejects a substituted winner for each of the six objectives, including unit ratios before rounding. A prefix induction assigns each visit to its plan using its local offset, including the last visit before a boundary and the first one after it.
+
 Use `optimizeCommercialPlan` for a sequence of bills or decisions. Import it and
 `parseCommercialRequest` from `@hobo-labs/engine/calculator` in a browser bundle.
 The solver is synchronous and deterministic. Use a worker for large inputs.
