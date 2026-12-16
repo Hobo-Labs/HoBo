@@ -13,12 +13,26 @@ loopback interface. Use synthetic data when trying it out.
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
-Compose v2, Git, tar, Node 24 and [HoBo](../../README.md#quickstart).
-Allow 50 GB of free disk for the model, images and builds. A machine with
-16 GB RAM and four or more CPU cores is recommended. Keep port 4312 free.
+Compose v2, Git, tar, Node 24, pnpm 10.33.4 and a `hobo` CLI with local
+container support. Allow 50 GB of free disk for the model, images and
+builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
+4312 free.
 
-1. From a trusted checkout, review the [local services](local.compose.json)
-   and [preparation script](prepare.mts). The restricted runtime proxy needs
+1. Get the Bindle from the HoBo repository. If you already have the
+   checkout, start at its root and skip the first two lines. The installed
+   CLI handles deployment. This example also imports the workspace’s
+   `@hobo/bindles` library, so install and build its dependencies once.
+
+   ```sh
+   git clone --depth 1 https://github.com/Hobo-Labs/HoBo.git
+   cd HoBo
+   pnpm --filter hobo-design --filter '@hobo/example-nod...' install --frozen-lockfile --ignore-scripts
+   pnpm exec turbo run build --filter=@hobo/example-nod
+   cd examples/nod
+   ```
+
+   Review the [local services](local.compose.json) and
+   [preparation script](prepare.mts). The restricted runtime proxy needs
    the host Docker socket. Docker administrators can access this installation,
    including its credentials. Use a dedicated host you control.
 2. Connect your [owner store](../../docs/development/agent-tooling.md) for
@@ -26,22 +40,22 @@ Allow 50 GB of free disk for the model, images and builds. A machine with
    `choose_secret_store` with family `cd`. Sign in through your private
    owner channel. The store holds the sign-in token, database password
    and encryption key for this project.
-3. Run these commands from the repository root. Use the same HoBo home
-   and project directory for every command.
+3. Run these commands from `examples/nod`. Use the same HoBo home and
+   project directory for every command.
 
-```sh
-cd examples/nod
-export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"
-node prepare.mts --approve-local --home "$HOBO_HOME"
-hobo doctor
-hobo up
-```
+   ```sh
+   export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"
+   node prepare.mts --approve-local --home "$HOBO_HOME"
+   hobo doctor
+   hobo up
+   ```
 
-Preparation downloads and verifies the model and proxy, builds the three Nod
-images from the pinned upstream commit and records your approval outside the
-project. It prints the name of the sign-in entry. HoBo starts the services,
-creates the owner entries on first deployment and waits for readiness.
-Recheck the files and repeat preparation if the approved assets change.
+   Preparation fetches the pinned Nod source, verifies the model and proxy,
+   builds three images and records approval outside the project. You don’t
+   need a separate Nod checkout, n8n installation or HoBo CD setup.
+   The script prints the name of the sign-in entry. HoBo starts the services,
+   creates the owner entries on first deployment and waits for readiness.
+   Recheck the files and repeat preparation if the approved assets change.
 
 4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
