@@ -103,6 +103,15 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 						],
 					}),
 					available: () => [FREIGHT],
+					autoPromotionHolds: () => [
+						{
+							pipeline: "web",
+							node: "preview",
+							slot: "release",
+							freightId: "pinned",
+						},
+						{ pipeline: "unrelated", node: "preview", freightId: "private" },
+					],
 				},
 			},
 			calls,
@@ -121,6 +130,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 					fromSources: ["ci"],
 					fromNodes: ["build"],
 					available: [{ freightId: FREIGHT.freightId }],
+					holds: [{ slot: "release", freightId: "pinned" }],
 					camps: [{ campId: "preview-a" }],
 				},
 			],
@@ -202,6 +212,82 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		expect(matchCdSubcommand(["nope"])).toBeUndefined();
 	});
 
+	it("promotes a source candidate and keeps pending decisions distinct from lineage exceptions", async () => {
+		const calls: Call[] = [];
+		const cd = fakeCd(
+			{
+				pipelines: {
+					promoteByOrigin: () => ({
+						ok: true,
+						value: { freightId: FREIGHT.freightId },
+					}),
+				},
+				promotions: {
+					approve: () => ({ ok: true, value: promotion() }),
+					reject: () => refusal("promotion-unauthorized", "Ask a human"),
+				},
+			},
+			calls,
+		);
+		const runtime = host(cd);
+		const flags = { pipeline: "web", node: "preview" };
+		const command = createDeployCommand({
+			env: {},
+			hoboHome: "/tmp/h",
+			openCd: async () => ({
+				ok: true,
+				value: { host: runtime, close: async () => {} },
+			}),
+		});
+		const selected = await command.run(
+			runInput(["promote", "origin", "ci"], {
+				subcommandOptions: flags,
+				cwd: "/work",
+			}),
+		);
+		expect(selected.ok).toBe(true);
+		expect(calls[0]).toEqual({
+			module: "pipelines",
+			method: "promoteByOrigin",
+			args: [{ ...flags, origin: "ci", idempotencyKey: "" }, ctx],
+		});
+		for (const args of [
+			["promote", "reject", "prm-1"],
+			["promote", "approve", "prm-1", "other"],
+		])
+			expect((await runCdDeploySubcommand(runtime, args, {})).ok).toBe(false);
+		expect(
+			(
+				await runCdDeploySubcommand(runtime, ["promote", "origin", "ci"], {
+					...flags,
+					propose: true,
+				})
+			).ok,
+		).toBe(false);
+		expect(
+			(
+				await runCdDeploySubcommand(
+					runtime,
+					["promote", "approve", "prm-1"],
+					{},
+				)
+			).ok,
+		).toBe(true);
+		const denied = await runCdDeploySubcommand(
+			runtime,
+			["promote", "reject", "prm-1", "smoke test failed"],
+			{},
+		);
+		expect(denied.ok).toBe(false);
+		expect(calls.slice(1)).toEqual([
+			{ module: "promotions", method: "approve", args: ["prm-1", ctx] },
+			{
+				module: "promotions",
+				method: "reject",
+				args: ["prm-1", "smoke test failed", ctx],
+			},
+		]);
+	});
 	it("promote calls PromotionService with a deterministic idempotency key (I12)", async () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(

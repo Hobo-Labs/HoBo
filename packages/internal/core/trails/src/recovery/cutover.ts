@@ -6,7 +6,7 @@ import {
 	realpathSync,
 	unlinkSync,
 } from "node:fs";
-import { basename, join, sep } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { directory, fingerprint, publishOnce } from "./files.js";
 import {
 	assessMove,
@@ -43,8 +43,10 @@ export function localMoveAuthority(
 	sourceDirectory: string,
 	destinationRoot: string,
 ) {
-	const root = directory(location);
 	const source = realpathSync(sourceDirectory);
+	if (source !== sourceDirectory || dirname(source) === source)
+		throw new Error("Use a canonical source below the filesystem root");
+	const root = directory(location);
 	const destinations = directory(destinationRoot);
 	const paths = [root, source, destinations];
 	if (
