@@ -73,6 +73,14 @@ owner entries together. A different project path identifies a new installation.
 If credentials are missing, reconnect the same store and recover the original
 entries from its history.
 
+To preview local storage before pausing or deleting an installation, run
+`node examples/nod/src/teardown-preview.mts pause` or
+`node examples/nod/src/teardown-preview.mts delete` from the repository root.
+The command lists named volumes from the shipped layout so you can review
+what to keep or back up. Verify the actual installation before removing
+anything. Hosting charges, retained backups and separate model billing
+require their own checks.
+
 ## Open Nod from another computer
 
 The Bindle leaves port 4311 free for a separate private preview. It starts
