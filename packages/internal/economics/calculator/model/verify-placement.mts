@@ -56,15 +56,13 @@ function admission(q: PlacementComparison, t: PlacementTerms) {
 function modelReceipt(q: PlacementComparison) {
 	const model = q.model;
 	if (!model) return {};
-	const {
-		kind,
-		source,
-		currency,
-		quotedDay,
-		validUntilDay,
-		pricePerToken,
-		tokensPerDay,
-	} = model;
+	const kind = model.kind;
+	const source = model.source;
+	const currency = model.currency;
+	const quotedDay = model.quotedDay;
+	const validUntilDay = model.validUntilDay;
+	const pricePerToken = model.pricePerToken;
+	const tokensPerDay = model.tokensPerDay;
 	if (kind !== "metered") return { model: { kind } };
 	if (
 		source === undefined ||
