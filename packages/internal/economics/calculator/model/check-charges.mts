@@ -1,3 +1,4 @@
+import "./month.mts";
 import "./certificate-batch.mts";
 import "./check-parser.mts";
 import "./check-units.mts";
@@ -202,6 +203,7 @@ const registered = new Set([
 	"UnitLookup",
 	"UnitChain",
 	"Forecast",
+	"BillingMonth",
 	"WireInteger",
 	"ValidatorPath",
 	"ValidatorPayload",
