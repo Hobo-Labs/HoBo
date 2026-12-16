@@ -162,6 +162,16 @@ package data_models
 	overlap?:       #Amount
 	credit?:        #Grant & {expires: uint32}
 }
+#PlacementModel: {
+	kind:           "local" | "user-managed-subscription" | "metered"
+	source?:        #Name
+	currency?:      string & =~"^[A-Z]{3}$"
+	quotedDay?:     uint32
+	validUntilDay?: uint32
+	tokensPerDay?:  #Amount
+	pricePerToken?: #Amount
+}
+
 #PlacementComparison: {
 	startDay:            uint32
 	workload:            #Name
@@ -180,4 +190,5 @@ package data_models
 	dailyBuildMinutes:   #Amount
 	migrationGib:        #Amount
 	terms:               [#PlacementTerms, ...#PlacementTerms]
+	model?:              #PlacementModel
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import {
 	directoryMatch,
 	matchingCheck,
@@ -7,6 +8,7 @@ import {
 } from "./app-directory.js";
 import { publicMetadata } from "./catalog.js";
 import { appDirectory, directoryFor } from "./directory-source.js";
+import { executionEvidenceLabel } from "./execution-evidence.js";
 
 describe("public app directory", () => {
 	it("publishes usable and untested jobs without source, private or retired records", async () => {
@@ -26,6 +28,25 @@ describe("public app directory", () => {
 			["todo-api", "browser-wasm"],
 			["hello-world", "browser-wasm"],
 		]);
+		expect(directory.apps.map((app) => app.firstRun?.firstTask)).toEqual([
+			expect.stringContaining("Make that fifteen minutes"),
+			expect.stringContaining("Pack a picnic"),
+			expect.stringContaining("Bo"),
+		]);
+		const [first, ...rest] = directory.apps;
+		const legacyApps = directory.apps.map(
+			({ firstRun: _firstRun, ...app }) => app,
+		);
+		expect(parseAppDirectory({ ...directory, apps: legacyApps }).apps).toEqual(
+			legacyApps,
+		);
+		if (!first) throw new Error("missing listing");
+		expect(() =>
+			parseAppDirectory({
+				...directory,
+				apps: [{ ...first, firstRun: { firstTask: "<script>" } }, ...rest],
+			}),
+		).toThrow();
 		expect(directoryFor([...examples].reverse())).toEqual(directory);
 		expect(() => directoryFor([...examples, ...examples])).toThrow(
 			"examples.id",
@@ -95,4 +116,57 @@ describe("public app directory", () => {
 		expect(admitted).toBe(2);
 		expect(testWindow("2026-02-29", Date.parse("2026-03-02"))).toBe(false);
 	}, 60000);
+});
+
+it("requires current execution evidence before labeling a live target verified", () => {
+	const now = Date.parse("2026-12-15");
+	const run = {
+		url: "https://github.com/example/demo/actions/runs/42",
+		revision: "a".repeat(40),
+		target: "disposable-stage",
+		checked: "2026-12-14",
+		outcome: "passed",
+	} as const;
+	expect(
+		executionEvidenceLabel({ mode: "live", availability: "available" }, now),
+	).toBe("Live unverified");
+	expect(
+		executionEvidenceLabel(
+			{ mode: "live", availability: "available", run },
+			now,
+		),
+	).toBe("Live verified");
+	expect(
+		executionEvidenceLabel(
+			{ mode: "live", availability: "available", run },
+			Date.parse("2027-01-15"),
+		),
+	).toBe("Live unverified");
+	expect(
+		executionEvidenceLabel(
+			{ mode: "live", availability: "credential-required", run },
+			now,
+		),
+	).toBe("Credentials required");
+	expect(
+		executionEvidenceLabel(
+			{ mode: "browser", availability: "unsupported" },
+			now,
+		),
+	).toBe("Unsupported");
+	expect(
+		executionEvidenceLabel({ mode: "browser", availability: "available" }, now),
+	).toBe("Runs in this browser");
+	expect(
+		executionEvidenceLabel(
+			{ mode: "emulator", availability: "available" },
+			now,
+		),
+	).toBe("Local emulator");
+	expect(
+		executionEvidenceLabel(
+			{ mode: "simulation", availability: "available" },
+			now,
+		),
+	).toBe("Simulation");
 });
