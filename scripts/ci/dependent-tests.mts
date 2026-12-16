@@ -33,7 +33,7 @@ import {
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
 import { spawnTurbo, workspaceTurbo } from "./turbo-invoke.mts";
 import {
-	CLI_BUILD_TEST,
+	buildsCliWorkspace,
 	commandTestSeconds,
 	loadWorkspaceDurations,
 	type WorkspaceDurationTable,
@@ -2083,7 +2083,7 @@ function buildsWorkspace(
 ) {
 	return (
 		dir === "apps/cli" &&
-		(!files || files.includes(CLI_BUILD_TEST)) &&
+		(!files || files.some(buildsCliWorkspace)) &&
 		(!shard || shard.startsWith("--shard=1/"))
 	);
 }
