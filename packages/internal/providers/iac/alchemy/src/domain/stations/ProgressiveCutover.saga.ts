@@ -97,8 +97,10 @@ export class TrafficRoutingBackend extends Domain.ExternalSystem(
 export class ExecuteProgressiveCutover extends Domain.Saga(
 	"ExecuteProgressiveCutover",
 	{
-		key: TrafficRouteId,
+		key: Schema.NonEmptyString,
 		input: {
+			proposalVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+			routeId: TrafficRouteId,
 			to: CloudBackendTarget,
 			rampPlan: ProgressiveRampPlan,
 			lowTtlSeconds: TtlSeconds,
@@ -119,7 +121,8 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 		const backend = yield* TrafficRoutingBackend;
 
 		return Effect.fn(function* ({
-			key,
+			routeId: key,
+			proposalVersion,
 			to,
 			rampPlan,
 			lowTtlSeconds,
@@ -137,13 +140,24 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 			yield* Effect.void.pipe(
 				ExecuteProgressiveCutover.withCompensation(() =>
 					Effect.gen(function* () {
-						yield* Activity.make({
+						const flaggedAt = yield* Activity.make({
 							name: "flag-aborted-cutover",
-							execute: flagReconciliation(
-								NonEmptyReason.make("cutover-aborted"),
-							),
+							success: Schema.Int,
+							execute: routes
+								.send(
+									new FlagCutoverReconciliation({
+										aggregateId: key,
+										reason: NonEmptyReason.make("cutover-aborted"),
+									}),
+								)
+								.pipe(
+									Effect.map((receipt) => receipt.version),
+									Effect.catchTag("CutoverPreconditionRefused", () =>
+										Effect.succeed(0),
+									),
+								),
 						});
-						if (!recorded) {
+						if (!recorded || flaggedAt - 1 !== expectedVersion) {
 							return;
 						}
 						yield* Activity.make({
@@ -220,6 +234,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					.send(
 						new RecordTtlLowered({
 							aggregateId: key,
+							expectedVersion: proposalVersion,
 							evidence: decodeLoweredTtlEvidence({
 								previousTtlSeconds,
 								loweredTtlSeconds: lowered.success.appliedTtlSeconds,
@@ -232,6 +247,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					.pipe(Effect.asVoid),
 			});
 			recorded = true;
+			let expectedVersion = proposalVersion + 1;
 			let lastObserved = proposedAtMs;
 			for (const weightPercent of rampPlan) {
 				const applied = yield* Activity.make({
@@ -271,12 +287,14 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						.send(
 							new RecordRampStep({
 								aggregateId: key,
+								expectedVersion,
 								targetWeightPercent: applied.success.appliedWeightPercent,
 							}),
 						)
 						.pipe(Effect.asVoid),
 				});
 
+				expectedVersion = expectedVersion + 1;
 				const health = yield* Activity.make({
 					name: `observe-health-${weightPercent}`,
 					success: Schema.Struct({
@@ -389,6 +407,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 							.send(
 								new RollbackTrafficCutover({
 									aggregateId: key,
+									expectedVersion,
 									reason: health.success.summary,
 									rolledBackAtMs: ttlRestored.success.restoredAtMs,
 								}),
@@ -408,6 +427,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 							.send(
 								new CompleteTrafficCutover({
 									aggregateId: key,
+									expectedVersion,
 									completedAtMs: health.success.observedAtMs,
 								}),
 							)

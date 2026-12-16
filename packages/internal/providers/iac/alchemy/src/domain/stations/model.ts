@@ -41,16 +41,21 @@ export class StartCutoverPolicy extends Domain.Policy("StartCutoverPolicy", {
 export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 	Effect.gen(function* () {
 		const runCutover = yield* ExecuteProgressiveCutover;
-		return Effect.fn(function* ({ source, event }) {
-			yield* runCutover.start(source, {
-				to: event.to,
-				rampPlan: DEFAULT_RAMP_PLAN,
-				lowTtlSeconds: decodeTtlSeconds(
-					event.previousTtlSeconds > 30 ? 30 : event.previousTtlSeconds - 1,
-				),
-				previousTtlSeconds: event.previousTtlSeconds,
-				proposedAtMs: event.proposedAtMs,
-			});
+		return Effect.fn(function* ({ source, event, envelope }) {
+			yield* runCutover.start(
+				`${String(envelope.seq).padStart(16, "0")}/${source.id}`,
+				{
+					routeId: source.id,
+					proposalVersion: envelope.seq,
+					to: event.to,
+					rampPlan: DEFAULT_RAMP_PLAN,
+					lowTtlSeconds: decodeTtlSeconds(
+						event.previousTtlSeconds > 30 ? 30 : event.previousTtlSeconds - 1,
+					),
+					previousTtlSeconds: event.previousTtlSeconds,
+					proposedAtMs: event.proposedAtMs,
+				},
+			);
 		});
 	}),
 );
