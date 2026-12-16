@@ -1,3 +1,4 @@
+import { createSecretKey } from "node:crypto";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,10 @@ import {
 	normalizeApplicationRelease,
 } from "@hobo/cd-core/ingest";
 import { planIdentity } from "@hobo/cd-core/promotion";
-import { createReleaseContinuation } from "@hobo/cd-core/service";
+import {
+	createCdControlApi,
+	createReleaseContinuation,
+} from "@hobo/cd-core/service";
 import { beforeEach, expect, it, type TestContext } from "vitest";
 import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { openProductionController } from "../src/cd-production-controller.js";
@@ -33,6 +37,7 @@ import {
 } from "../src/cd-release-sources.js";
 import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
+import { parseJsonObject } from "../src/json.js";
 import {
 	netlifySite,
 	releaseGates,
@@ -357,17 +362,11 @@ async function prepareGraph(context: TestContext) {
 			{
 				...bound,
 				controller: {
+					...bound.controller,
 					async dispatch(command, ctx) {
-						const result = await bound.controller.dispatch(command, ctx);
-						if (command.request.verb === "execute" && result.ok) {
-							await follow.record(
-								command,
-								ctx,
-								authority,
-								result.pending === true,
-							);
-						}
-						return result;
+						return command.request.verb === "execute"
+							? follow.submit(command, ctx, authority)
+							: bound.controller.dispatch(command, ctx);
 					},
 				},
 			},
@@ -382,6 +381,32 @@ async function prepareGraph(context: TestContext) {
 			...actions,
 			tick: () => follow.tick(runtime.ctx),
 		};
+	}
+	async function readOperation(operationId: string | undefined) {
+		const api = createCdControlApi({
+			cd: runtime.cd,
+			tenant,
+			store: runtime.store,
+			now: runtime.ctx.now,
+			releaseReads: {
+				cursorKey: createSecretKey(Buffer.alloc(32)),
+				async authenticate() {
+					return { apps: [app], ctx: runtime.ctx };
+				},
+			},
+		});
+		const page = await api.handle(
+			{
+				method: "GET",
+				headers: {},
+				path: `/v1/cd/operations/${operationId}`,
+				body: new Uint8Array(),
+			},
+			AbortSignal.timeout(5000),
+		);
+		if (!(page.body instanceof Uint8Array))
+			throw new Error("Missing operation");
+		return parseJsonObject(new TextDecoder().decode(page.body)).value;
 	}
 	const start = await restart();
 	const { base, targetId, service, command, controller, writes } = start;
@@ -430,6 +455,30 @@ async function prepareGraph(context: TestContext) {
 	const submit = await command("execute", "stage", "executor");
 	expect(submit.reason).toBe("ACCEPTED");
 	expect(new Set(submit.evidenceRefs.slice(1, 4)).size).toBe(3);
+	expect(submit.operationId).toBe(submit.evidenceRefs[1]);
+	expect(writes).toHaveLength(0);
+	expect(site.posts).toBe(0);
+	const accepted = await restart();
+	for (const operationId of submit.evidenceRefs.slice(1, 4)) {
+		expect(await readOperation(operationId)).toMatchObject({
+			operationId,
+			state: "running",
+			stateVersion: 1,
+			desired: [{ operationId, rolloutStatus: "PENDING" }],
+			reasons: [],
+		});
+	}
+	expect(await accepted.command("execute", "stage", "executor")).toEqual(
+		submit,
+	);
+	expect(writes).toHaveLength(0);
+	await accepted.tick();
+	expect(await readOperation(submit.operationId)).toMatchObject({
+		state: "accepted",
+		stateVersion: 3,
+		evidenceDigest: expect.any(String),
+		desired: [{ rolloutStatus: "PENDING" }],
+	});
 	expect(writes).toMatchObject([
 		{ physicalId: "north-web", freight: first.freightId },
 	]);
@@ -437,6 +486,7 @@ async function prepareGraph(context: TestContext) {
 	clock += CD_DEFAULTS.verificationWindowMs;
 	return {
 		restart,
+		readOperation,
 		start,
 		submit,
 		writes,
@@ -461,6 +511,11 @@ beforeEach(async function resumeAndAdvanceSouth() {
 	expect(resumed.planDigest).toBe(start.planDigest);
 	expect(await resumed.command("execute", "stage", "executor")).toEqual(submit);
 	await resumed.tick();
+	expect(await graph.readOperation(submit.operationId)).toMatchObject({
+		state: "accepted",
+		reasons: [],
+		desired: [{ rolloutStatus: "READY" }],
+	});
 	expect(writes).toMatchObject([
 		{},
 		{ physicalId: "south-web", freight: second.freightId },

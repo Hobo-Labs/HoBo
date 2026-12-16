@@ -1,4 +1,5 @@
 import { camp } from "@hobo/camps";
+import { junction } from "@hobo/junctions";
 import { yard } from "@hobo/yards/catalog";
 import { createResolverRegistry } from "@hobo-labs/core";
 import {
@@ -13,14 +14,19 @@ import {
 	deployment,
 	service,
 } from "@hobo-labs/platform-sdk/providers/kubernetes";
-import { createPrebuiltCatalog } from "@hobo-labs/platform-sdk/providers/prebuilt";
+import {
+	createPrebuiltCatalog,
+	parseYardDeliveries,
+	type YardProviderDiscovery,
+} from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { inMemoryState } from "alchemy/State";
 import { expect, it } from "vitest";
 import type { ApplicationBundle } from "../src/cd-application.js";
 import {
 	discoverYardDeliveries,
 	yardProviderDiscovery,
-} from "../src/cd-yard-discovery.js";
+} from "../src/cd-yard.js";
+import { parseYardRoutes } from "../src/cd-yard-routes.js";
 
 const apiServerUrl = "https://schema.example";
 const credentialRef = "owner://DEPLOY";
@@ -158,7 +164,7 @@ const release = {
 };
 
 it("derives compatible bound products and native destination pins without builds or sessions", async () => {
-	const deliveries = discoverYardDeliveries(station, [
+	const providers = [
 		{ yard: kubernetes, native: { credentialRef } },
 		{
 			yard: gcp,
@@ -172,7 +178,17 @@ it("derives compatible bound products and native destination pins without builds
 			},
 		},
 		{ yard: alchemy, alchemy: { state: inMemoryState() } },
-	]);
+	] satisfies YardProviderDiscovery;
+	const deliveries = discoverYardDeliveries(station, providers);
+	const registration = {
+		station,
+		junctions: [
+			junction("express", { yards: [kubernetes, gcp, azure, alchemy] }),
+		],
+		providers,
+	};
+	const { byYard } = parseYardRoutes(registration);
+	const sdk = parseYardDeliveries(station, registration);
 	expect(deliveries.map((d) => d.productId)).toEqual([
 		deployment().productId,
 		cloudRunJob().productId,
@@ -183,6 +199,15 @@ it("derives compatible bound products and native destination pins without builds
 	for (const [i, delivery] of deliveries.entries()) {
 		expect(delivery.yard).toBe([kubernetes, gcp, gcp, azure, alchemy][i]);
 		expect(delivery.bindingKey).toContain(delivery.productId);
+		const route = byYard.get(delivery.yard.name);
+		const cli = route?.deliveries.find(
+			(candidate) => candidate.productId === delivery.productId,
+		);
+		expect(cli?.yard).toBe(sdk[i]?.yard);
+		expect(cli?.bindingKey).toBe(sdk[i]?.bindingKey);
+		expect(await cli?.projectionDigest?.(release)).toBe(
+			await sdk[i]?.projectionDigest?.(release),
+		);
 		expect(delivery.kinds).toEqual(["oci"]);
 		expect(await delivery.projectionDigest?.(release)).toMatch(
 			/^sha256:[a-f0-9]{64}$/u,

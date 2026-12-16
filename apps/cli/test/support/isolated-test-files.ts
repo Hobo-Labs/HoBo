@@ -7,6 +7,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/cd-listener.test.ts",
 	"test/cd-mcp-delegation.test.ts",
 	"test/cd-production-inputs.test.ts",
+	"test/cd-production-yard.test.ts",
 	"test/cd-yard-alchemy.test.ts",
 	"test/cd-yard-migration.test.ts",
 	"test/cd-yard-runtime.test.ts",
