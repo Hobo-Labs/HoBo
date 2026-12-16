@@ -144,6 +144,12 @@ shared build succeeds, the shards run concurrently with separate
 scratch directories under one runner worker budget. Other Turbo lanes wait for
 the batch, and graphs that require non-build predecessor tasks retain the
 serial execution path.
+The CLI cold-start test rebuilds the MCP launcher. It runs in its own
+slice after parallel readers finish so no reader sees partial build
+output. The release integration scope recognizes the external Yard loader
+only for the complete fleet fixture set and its verified owner-file import.
+A changed loader triggers the lane.
+
 Distributed runs use the existing Turbo dry run to count build misses.
 If every prerequisite misses and there is no remote cache, a worker can
 batch compile even when an unrelated archive was restored. A hit or an
