@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import type { JsonObject } from "@hobo/core";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -5,7 +7,7 @@ import {
 import type { ReleaseRecord } from "../_generated/cd_pb.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { canonicalJson } from "../freight/canonical.js";
-import { jsonOf } from "../freight/json.js";
+import { isJsonObject, jsonOf } from "../freight/json.js";
 import { refuse } from "../freight/reasons.js";
 import { parseRelease, releaseId } from "../freight/release.js";
 import {
@@ -344,8 +346,9 @@ export function createPlanGeneration(
 	app: string,
 ) {
 	const stream = "cd-release-generation-" + hash(encode([tenant, app]));
-	async function current() {
+	async function head() {
 		let generation = 0;
+		let data: JsonObject | undefined;
 		for await (const event of store.read(stream)) {
 			if (
 				event.tenant !== tenant ||
@@ -355,8 +358,29 @@ export function createPlanGeneration(
 			)
 				throw new Error("Invalid release generation");
 			generation = event.seq;
+			data = isJsonObject(event.data) ? event.data : undefined;
 		}
-		return generation;
+		return { generation, data };
+	}
+	async function current() {
+		return (await head()).generation;
+	}
+	async function accepted(plan: ReviewedPlan) {
+		if (
+			plan.tenant !== tenant ||
+			plan.app !== app ||
+			!hasReviewedIdentity(plan)
+		)
+			return false;
+		const { generation, data } = await head();
+		return (
+			generation === plan.generation + 1 &&
+			!!data &&
+			data.generation === generation &&
+			data.planDigest === plan.planDigest &&
+			data.releaseId === plan.releaseId &&
+			isDeepStrictEqual(data.plan, plan)
+		);
 	}
 	async function claim(plan: ReviewedPlan, ctx: CdContext) {
 		if (
@@ -397,5 +421,5 @@ export function createPlanGeneration(
 			return { accepted: false, generation: observed };
 		}
 	}
-	return { current, claim };
+	return { current, claim, accepted };
 }
