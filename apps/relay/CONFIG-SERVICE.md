@@ -74,9 +74,10 @@ once their runtime binding lands (the amendments say what is built).
 
 ### The relay's store today: secretless first
 
-Secretless first narrows the table above for the hosted relay. It deploys to its Vercel
-project `hobo-ci` through Vercel's Git integration (no deploy token), and the
-owner handles no secret value on the default path:
+The hosted relay runs on Vercel in the `hobo-ci` project. HoBo CD deploys
+a prebuilt bundle from an authenticated owner session. The relay uses
+workload identity to read its runtime settings. Keep the Vercel deploy
+credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md).
 
 - **A secrets manager, chosen secretless first.** The requirement is
   `secrets.config-service/v1` behind the `SecretsPort`, with three providers:
@@ -85,7 +86,7 @@ owner handles no secret value on the default path:
   stored token, so they serve the owner's side and are never the relay's
   runtime store). Routing records each offer's `runtimeAuth` and passes over
   `stored-token` ones. The Cloudflare Worker (offer 2) is an experiment.
-- **Fewer secrets.** No `VERCEL_TOKEN`; `HOBO_CI_SESSION_KEY`,
+- **Fewer runtime secrets.** `HOBO_CI_SESSION_KEY`,
   `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` and `CRON_SECRET` are derived from the App
   private key (`src/relay-derived-keys.ts`; a stored value still wins); the
   GitHub App's key, webhook secret and client secret go from GitHub's
@@ -420,30 +421,28 @@ has no push or manual trigger: it keeps only the reusable `app-credentials`
 job that [`app-credentials.yml`](../../.github/workflows/app-credentials.yml)
 calls, and a `route` job that picks its runner.
 
-How `VERCEL_TOKEN` gets into the store is a claim step that is not built: Vercel offers no flow in which an agent obtains a token for a
-team it does not own, and its claimable deployments cannot target an existing
-project. Until then the owner's own `vercel login` session is the only source,
-used once, and the token goes nowhere but the deploy project.
+### Recovering an unconfigured relay
 
-### What the workflow does, and the claim steps the skill drives
+Use [BOOTSTRAP.md](BOOTSTRAP.md) for the supported deployment commands.
+A successful MCP initialization may reach the setup server. Its
+`relay_setup_status` tool reports which configuration entries are missing
+and whether this deployment can accept a private setup form.
 
-Automated, on every deploy: the setting of the production Camp's non-secret
-configuration, the deployment of the pushed commit, the wait for READY, a smoke
-check (a 5xx from `/healthz` fails the job; `/readyz` is reported, and answers
-`config-unavailable` until the folder above is filled), and the attachment of
-the cache.
+- If `writable` is false, the setup tool cannot write. Verify the prebuilt
+  binding and the runtime identity through the owner workflow. A list of
+  missing entries alone does not identify where the binding failed.
+- If `writable` is true, use the private owner form offered by the setup
+  server. Keep the writer credential and all settings out of messages, PRs
+  and logs.
+- If the owner store session is missing, use a HoBo MCP host with private
+  owner forms and start with `choose_secret_store` in `apps/relay`. If the
+  session has no deployment credential, follow the `hobo cd up` recovery
+  instructions in [the relay guide](README.md#deploying-the-relay-with-hobo).
 
-**Today the workflow adopts instead** (Vercel's Git integration deploys; no
-deploy token): `hobo ci deploy --adopt` replaces the smoke check with HoBo CD's
-fail-closed verification: preview by the deployment's GitHub record (READY, of
-the commit), production at the relay's production domain (the Yard's
-`productionOrigin`, public under Standard Deployment Protection), whose
-`/healthz` must name the commit and whose `/readyz` must answer 200. So
-production is not qualified until the folder above is filled; until then the
-run fails as `HOBO_CI_DEPLOY_RELAY_NOT_CONFIGURED` (`/readyz` reports
-`state: "not-configured"`), and a store that refuses the relay identity as
-`HOBO_CI_DEPLOY_RELAY_NOT_READY` (`config-service-denied`), each with its
-remediation ([README](README.md#token-free-relay-mode-hobo-ci-deploy---adopt)).
+Do not copy the missing names into Vercel as environment secrets, link
+the project to Git, or adopt an unrelated deployment. Verify production
+at the intended SHA, then check the authenticated CI tools with a scoped
+identity. A setup response cannot qualify the relay for CI.
 
 **`hobo ci deploy` delivers through HoBo CD.** Run with a deploy token
 (by hand, see the [README](README.md#deploying-the-relay-with-hobo)), it
@@ -453,10 +452,8 @@ records the commit as Freight, delivers it to preview and verifies it there
 because preview qualified it, sets the production Camp's non-secret
 configuration, waits for READY and verifies `/healthz` and `/readyz` (each must
 answer 200). Production is not deployed until preview qualifies the commit.
-With `--build git` a production deployment that fails verification stays live
-on Vercel (nothing rolls it back) and is not qualified; with `--build prebuilt`
-HoBo attempts the rollback the [README](README.md#deploying-the-relay-with-hobo)
-describes. With `HOBO_CI_RELAY_STAGED_PRODUCTION=true` production is staged
+For the prebuilt recovery path, HoBo attempts the rollback described in
+[the relay guide](README.md#deploying-the-relay-with-hobo). With `HOBO_CI_RELAY_STAGED_PRODUCTION=true` production is staged
 without assigning domains, verified on the staged deployment, and promoted
 only after it passes; every promotion is confirmed by a fresh production read
 naming the staged candidate, then the public origin `HOBO_CI_RELAY_PUBLIC_URL`
