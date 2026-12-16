@@ -89,9 +89,20 @@ export type UsageMeter = {
 
 export function createUsageMeter(): UsageMeter {
 	const counts = new Map<string, number>();
+	const active = new Set<string>();
 	return {
 		record(backendId, statements = 1) {
-			counts.set(backendId, (counts.get(backendId) ?? 0) + statements);
+			const total = (counts.get(backendId) ?? 0) + statements;
+			if (
+				!Number.isSafeInteger(statements) ||
+				statements < 0 ||
+				!Number.isSafeInteger(total)
+			)
+				throw new PostgresDataError(
+					"FLEET_RECORD_INVALID",
+					"usage increment or total is outside the safe count range",
+				);
+			counts.set(backendId, total);
 		},
 		pending(backendId) {
 			return counts.get(backendId) ?? 0;
@@ -100,9 +111,10 @@ export function createUsageMeter(): UsageMeter {
 			const period = billingPeriod(nowMs).id;
 			await Promise.all(
 				backends.map(async (backend) => {
-					const used = counts.get(backend.id) ?? 0;
-					if (used === 0) return;
-					counts.set(backend.id, 0);
+					const id = backend.id;
+					const used = counts.get(id) ?? 0;
+					if (used === 0 || active.has(id)) return;
+					active.add(id);
 					try {
 						await addUsage(backend, layout, {
 							period,
@@ -110,8 +122,11 @@ export function createUsageMeter(): UsageMeter {
 							used,
 						});
 					} catch {
-						counts.set(backend.id, (counts.get(backend.id) ?? 0) + used);
+						return;
+					} finally {
+						active.delete(id);
 					}
+					counts.set(id, (counts.get(id) ?? 0) - used);
 				}),
 			);
 		},
