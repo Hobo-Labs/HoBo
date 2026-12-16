@@ -341,3 +341,31 @@ for (const [from, to, index] of [
 console.log(
 	"Reverse splicing preserves the order of surviving ranks, their membership and the next scan position",
 );
+const dense =
+	prefix +
+	read("Witness.smt2").split("(push)")[0] +
+	read("Reduction.smt2").split("(push)")[0] +
+	read("DenseMinimum.smt2").replace("@first", String(lookup("take", identity)));
+deepStrictEqual(run(dense), "unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	[
+		"(replaceBest (price row) (price bestRank)) true",
+		"(replaceBest (price row) (price bestRank)) false",
+		1,
+	],
+	[
+		"(replaceBest (price row) (price bestRank))",
+		"(<= (price row) (price bestRank))",
+		1,
+	],
+	["(= (slot row) cursor)", "true", 1],
+	["(= (= (slot rank) cursor) (= rank row))", "true", 1],
+	["(=> found (< bestRank row))", "true", 1],
+	["(packedAt rank)", "true", 5],
+	["(packedAt bestRank)", "true", 5],
+	["(assert (= cursor total))", "", 5],
+] as const)
+	deepStrictEqual(run(dense.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"Dense frontier reduction yields the earliest minimum over surviving search ranks",
+);
