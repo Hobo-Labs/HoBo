@@ -76,6 +76,7 @@ export type OpenApiDocument = { readonly [key: string]: OpenApiValue };
 export type ControlApiServerOptions = Readonly<{
 	projects?: import("./projects.js").ProjectReader;
 	hoboHome: string;
+	operations?: import("./operations.js").OperationsMount;
 	/** Mount the CD read API, SSE stream and delivery feed under `/v1/cd/`. */
 	cd?: CdHttpMount;
 	host?: string;
@@ -176,6 +177,7 @@ export async function createControlApiServer(
 	const context =
 		options.context ?? createManagementContext({ hoboHome: options.hoboHome });
 
+	const controlApiOpenApi = () => controlApiDocument(options.operations);
 	const server = createServer(async (req, res) => {
 		try {
 			if (!req.url || !req.method) {
@@ -184,6 +186,11 @@ export async function createControlApiServer(
 					code: "bad-request",
 					message: "missing url",
 				});
+				return;
+			}
+			if (req.url === "/operations" || req.url === "/v1/operations") {
+				const { operationRoute } = await import("./operations.js");
+				await operationRoute(req, res, options.operations);
 				return;
 			}
 			if (req.method === "OPTIONS") {
@@ -649,7 +656,9 @@ function mergeSurface(
 	};
 }
 
-function controlApiOpenApi() {
+function controlApiDocument(
+	operations?: import("./operations.js").OperationsMount,
+) {
 	return {
 		openapi: "3.0.3",
 		info: {
@@ -659,6 +668,59 @@ function controlApiOpenApi() {
 				"Local-first control-plane HTTP+SSE surface over @hobo/management (ADR-0135).",
 		},
 		paths: {
+			...(operations
+				? {
+						"/operations": {
+							get: {
+								summary:
+									"Review deployment actions in the authenticated console",
+								responses: { "200": { description: "Deployment console" } },
+							},
+						},
+						"/v1/operations": {
+							post: {
+								summary: "Dispatch an authenticated deployment operation",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												type: "object",
+												required: ["intent"],
+												properties: {
+													intent: {
+														type: "string",
+														enum: [
+															"status",
+															"diagnose",
+															"audit",
+															"preview",
+															"invite",
+															"accept",
+															"revoke",
+															"propose",
+															"approve",
+															"execute",
+															"cancel",
+															"inspect",
+														],
+													},
+												},
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Command outcome" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Denied" },
+									"409": { description: "Rejected plan" },
+									"503": { description: "Unavailable" },
+								},
+							},
+						},
+					}
+				: undefined),
 			"/v1/station/init": { post: { summary: "station init" } },
 			"/v1/station/up": { post: { summary: "station up" } },
 			"/v1/station/down": { post: { summary: "station down" } },

@@ -642,12 +642,18 @@ importers:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../packages/internal/core/contracts
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/core
       '@hobo/data-events':
         specifier: workspace:*
         version: link:../../packages/internal/data/events
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -1118,6 +1124,16 @@ importers:
       '@hobo/commands':
         specifier: workspace:*
         version: link:../../packages/internal/core/commands
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
+  examples/nod:
+    dependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
     devDependencies:
       '@types/node':
         specifier: 24.19.5
