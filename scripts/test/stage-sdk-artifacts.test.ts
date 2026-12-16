@@ -355,10 +355,18 @@ describe("stage-sdk-artifacts", () => {
 				expect(existsSync(join(root, entry + ".ts")), name + "/" + entry).toBe(
 					true,
 				);
-				expect(pkg.exports[sub]).toEqual({
+				const expected = {
 					types: "./dist/" + entry + ".d.ts",
 					default: "./dist/" + entry + ".js",
-				});
+				};
+				if (name === "platform-sdk" && sub === ".") {
+					expect(existsSync(join(root, "browser.ts"))).toBe(true);
+					const browser = {
+						types: "./dist/browser.d.ts",
+						default: "./dist/browser.js",
+					};
+					expect(pkg.exports[sub]).toEqual({ browser, ...expected });
+				} else expect(pkg.exports[sub]).toEqual(expected);
 			}
 		}
 	});
