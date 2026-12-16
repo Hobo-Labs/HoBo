@@ -2,6 +2,8 @@
 
 `selectBudgetTarget` selects a healthy offer from the Yards supplied by the Station and returns that same offer, including its target object and endpoint. It subtracts the remaining credits from the monthly estimate and compares the net cost with the cap, all in integer micros. Equal cost and credits follow the Station’s declared order. Pass an incumbent target object to retain it until the minimum savings threshold is met. The selector runs synchronously. Catch `BudgetRouterError` and inspect its `reason`. `no-healthy-offers` means every endpoint is unavailable or the Station has no offers, and `budget-exhausted` means every healthy offer exceeds the cap.
 
+Fallback uses the same target object identity as incumbent selection. It returns the highest-ranked healthy, affordable offer with a different target, or `undefined` when there is none. Distinct handles can still share an endpoint or a failure domain. `BudgetFallback.smt2` checks the first distinct rank, including repeated offers and retention of the incumbent.
+
 Cost-based choosing for a one-active fleet: whether to keep the active member,
 hold, switch to another or fail over, and which eligible member to prefer, by
 what each member costs. Nothing here knows an engine.
