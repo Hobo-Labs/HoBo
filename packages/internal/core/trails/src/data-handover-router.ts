@@ -130,8 +130,9 @@ export function createDurableHandoverRouter(options: {
 			head: number;
 			direction: "to-source" | "to-target";
 			fenceToken: string;
+			committed: boolean;
 		}>,
-	) => Promise<void>;
+	) => Promise<void | (() => Promise<void>)>;
 }) {
 	if (
 		!(options.journal?.load instanceof Function) ||
@@ -337,7 +338,9 @@ export function createDurableHandoverRouter(options: {
 				throw new Error(
 					"handover route decision or fence token does not match the migration journal",
 				);
-			await verifyNativeFence({
+			const committed = head === current.state.active.head;
+			const complete = await verifyNativeFence({
+				committed,
 				scope,
 				source,
 				target,
@@ -348,15 +351,28 @@ export function createDurableHandoverRouter(options: {
 				fenceToken,
 			});
 			await authorize();
-			if (head === current.state.active.head) return;
-			await journal.append(
-				key,
-				{
-					type: "trails.RouteFlipped",
-					data: { generation, migrationId, head, direction },
-				},
-				current.count,
-			);
+			if (!committed)
+				await journal.append(
+					key,
+					{
+						type: "trails.RouteFlipped",
+						data: { generation, migrationId, head, direction },
+					},
+					current.count,
+				);
+			if (complete) {
+				const observed = (await read()).state;
+				if (
+					observed?.generation !== generation ||
+					observed.active?.migrationId !== migrationId ||
+					observed.active.head !== head ||
+					observed.active.direction !== direction ||
+					!same(observed.current, direction === "to-target" ? target : source)
+				)
+					throw new Error("handover route commit was not observed");
+				await authorize();
+				await complete();
+			}
 		};
 		boundReceivers.set(flip, binding);
 		return Object.freeze(flip);
