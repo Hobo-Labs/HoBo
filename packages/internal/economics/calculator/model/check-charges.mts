@@ -54,6 +54,8 @@ const registered = new Set([
 	"FundingMap",
 	"SettlementMap",
 	"CommercialOrder",
+	"CommercialWinner",
+	"ScoreOrder",
 	"History",
 	"Separable",
 	"Unicode",
