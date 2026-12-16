@@ -164,7 +164,8 @@ deepStrictEqual(
 	"sat\nsat\nsat\nsat",
 );
 const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
-const insertion = prefix + read("Witness.smt2");
+const witnessProof = read("Witness.smt2");
+const insertion = prefix + witnessProof;
 deepStrictEqual(
 	run(insertion),
 	"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
@@ -368,4 +369,27 @@ for (const [from, to, index] of [
 	deepStrictEqual(run(dense.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
 	"Dense frontier reduction yields the earliest minimum over surviving search ranks",
+);
+const some =
+	prefix +
+	witnessProof.split("(push)")[0] +
+	witnessProof.slice(
+		witnessProof.indexOf("(define-fun matchAt"),
+		witnessProof.indexOf("(define-fun suffix"),
+	) +
+	read("DenseBlocker.smt2");
+deepStrictEqual(run(some), "unsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(skip (pointAt row) candidate)", "(skip candidate (pointAt row))", 1],
+	["(member row)", "true", 1],
+	["(soundAt row k)", "true", 1],
+	["(= (= (slot i) cursor) (= i row))", "true", 1],
+	["(assert (clear cursor))", "", 1],
+	["(clear (+ cursor 1))", "(clear (+ cursor 2))", 1],
+	["(- total 1)", "total", 5],
+	["(assert (= cursor total))", "", 5],
+] as const)
+	deepStrictEqual(run(some.replace(from, to)).split("\n")[index], "sat", from);
+console.log(
+	"The first dense blocker or exhaustion supplies the sparse frontier scan invariant",
 );
