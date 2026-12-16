@@ -1086,6 +1086,34 @@ console.log(
 );
 const handoffPrefix = actorHandoff.split("(push)")[0];
 ok(handoffPrefix?.includes("(define-fun canStartNext"));
+const ownershipStart = queuePayload.indexOf("(declare-const snapshots");
+const ownershipEnd = queuePayload.indexOf("(assert (and (owned probe)");
+ok(ownershipStart > 0 && ownershipEnd > ownershipStart);
+const queueOwnership = queuePayload
+	.slice(ownershipStart, ownershipEnd)
+	.replace("(step received enqueue)", "(queueStep received enqueue)");
+const replies = handoffPrefix + queueOwnership + read("QueueReplies.smt2");
+strictEqual(check(replies), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(select promises started)", "received"],
+	["(store history destination reply)", "(store history queueReleased reply)"],
+	["(ite rejected faultReply", "(ite false faultReply"],
+	["(= answer successAck) appliedReply", "(= answer successAck) refusedReply"],
+	["(= answer awaiting) pendingReply", "(= answer awaiting) holdReply"],
+	["(and called confirmed committed)", "(and called confirmed)"],
+	[
+		"(and called returned matchesRevision matchesEvidence (= result 3))",
+		"(and called returned matchesRevision (= result 3))",
+	],
+	["(and normal resolved)", "resolved"],
+	["(ite rejected true true)", "(ite rejected false true)"],
+] as const) {
+	ok(replies.includes(from), from);
+	strictEqual(check(replies.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Actor replies settle only their originating promise and preserve the completed prefix",
+);
 const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
 strictEqual(check(balanceTrace), `unsat${"\nsat".repeat(6)}`);
 for (const [from, to] of [
