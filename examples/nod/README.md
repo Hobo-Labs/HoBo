@@ -144,3 +144,26 @@ explains what stays on the host. See Nod’s
 [license](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/LICENSE)
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
+
+## Review an upgrade on an isolated host
+
+Before stopping a healthy installation, follow the upstream
+[Nod server operations guide](https://nod.n8n.io/docs/deploy/server-operations/)
+and test an encrypted archive from the current revision in a separate
+project. Record when the verified upgrade bundle expires. Include room
+for restored volumes and both image sets in the disk estimate.
+
+Check the resulting evidence with `node examples/nod/src/upgrade-preflight.mts`.
+Supply `--current`, `--candidate` and `--archiveRevision` as full Git
+revisions, `--architecture` as the bundle's Node architecture name (such as
+`x64`), `--validUntil` as a UTC ISO timestamp with milliseconds, and
+`--availableBytes` and `--requiredBytes` as whole bytes on the isolated
+host. Use `--restoreVerified` only after testing the matching archive.
+The preflight checks the supplied evidence and makes no changes.
+
+If a canary fails after database migration, stop its writers. Restore the
+previous revision and its matching pre-update archive into a separate
+project. Verify history, files and native owner access, and confirm only one
+scheduler is active before changing traffic. Keep the upgraded volumes
+separate from the recovery installation. Expand rollout only after review
+of the canary and a fresh approval.
