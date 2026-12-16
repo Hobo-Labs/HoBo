@@ -129,6 +129,6 @@ immediately. The replacement receives a higher fence token. A released
 worker cannot renew or checkpoint with its previous token.
 
 The crash recovery test starts a child process with the SQLite installer.
-The local test build includes `@hobo/data-node-sqlite` as a development
-dependency so the child can load it from a clean checkout. Applications
-still select the provider through the runtime configuration.
+The test build explicitly builds `@hobo/data-node-sqlite` so the child can
+load it from a clean checkout. Applications select the provider through
+the runtime configuration.
