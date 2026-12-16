@@ -1,25 +1,26 @@
-import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import {
-	lstat,
-	mkdir,
-	mkdtemp,
-	readdir,
-	readFile,
-	realpath,
-	rename,
-	rm,
-	writeFile,
-} from "node:fs/promises";
-import { get } from "node:http";
-import { dirname, isAbsolute, join } from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
-import { promisify } from "node:util";
-import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
-import type { ApplicationBundle } from "./cd-application.js";
-import { parseJsonValue } from "./json.js";
+import type { ApplicationBundle, ApplicationSpec } from "./cd-application.js";
+import {
+	checkMachineRoot,
+	collect,
+	digest,
+	intact,
+	machinePointer,
+	type Pointer,
+	readState,
+	type State,
+	stage,
+	update,
+} from "./cd-machine-files.js";
+import {
+	type MachineServices,
+	startService,
+	systemServices,
+} from "./cd-machine-service.js";
 import { acquireLocalStateLock } from "./local-state-lock.js";
+
+export { systemServices };
 
 const service = z.strictObject({
 	name: z.string().regex(/^[a-zA-Z0-9][\w.-]{0,99}$/u),
@@ -29,153 +30,10 @@ export const machineTarget = z.strictObject({
 	type: z.literal("machine"),
 	root: z.string().refine(isAbsolute),
 	service: service.optional(),
+	stagingBytes: z.number().int().min(0).safe().optional(),
+	rollbackHolds: z.array(digest).max(512).optional(),
 });
-type Service = z.infer<typeof service>;
-const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
-const pointer = z.strictObject({ freight: digest, entry: z.string().min(1) });
-const state = z.strictObject({
-	owner: z.string(),
-	fence: z.string().regex(/^\d+$/u),
-	active: pointer.optional(),
-	recovery: pointer.nullable().optional(),
-});
-type State = z.infer<typeof state>;
-const run = promisify(execFile);
-export const systemServices = {
-	async change(name: string, action: "stop" | "restart") {
-		const options = { timeout: 30000, windowsHide: true, maxBuffer: 65536 };
-		if (process.platform === "linux") {
-			await run("/usr/bin/systemctl", ["--user", action, "--", name], options);
-		} else if (process.platform === "darwin") {
-			const target = `gui/${process.getuid?.()}/${name}`;
-			await run(
-				"/bin/launchctl",
-				action === "restart"
-					? ["kickstart", "-k", target]
-					: ["kill", "SIGTERM", target],
-				options,
-			);
-		} else if (process.platform === "win32") {
-			const script = action === "restart" ? "Restart-Service" : "Stop-Service";
-			await run(
-				"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-				[
-					"-NoLogo",
-					"-NonInteractive",
-					"-NoProfile",
-					"-Command",
-					script,
-					"-Name",
-					name,
-					"-ErrorAction",
-					"Stop",
-				],
-				options,
-			);
-		} else throw new Error("Unsupported service platform.");
-	},
-	async healthy(port: number, freight: string, signal: AbortSignal) {
-		return new Promise<boolean>((resolve) => {
-			const request = get(
-				{
-					hostname: "127.0.0.1",
-					port,
-					path: "/healthz",
-					agent: false,
-					signal: AbortSignal.any([signal, AbortSignal.timeout(1500)]),
-				},
-				(response) => {
-					resolve(
-						response.statusCode === 200 &&
-							response.headers["x-hobo-freight"] === freight,
-					);
-					response.destroy();
-				},
-			);
-			request.on("error", () => resolve(false));
-		});
-	},
-};
-
-async function readState(path: string, owner: string): Promise<State> {
-	try {
-		const saved = state.parse(parseJsonValue(await readFile(path, "utf8")));
-		if (saved.owner !== owner)
-			throw new Error("The installation is owned by another Camp.");
-		return saved;
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT")
-			return { owner, fence: "0" };
-		throw error;
-	}
-}
-
-async function update(path: string, value: State) {
-	const temp = `${path}.${randomUUID()}`;
-	try {
-		await writeFile(temp, JSON.stringify(value), {
-			flag: "wx",
-			mode: 0o600,
-			flush: true,
-		});
-		await rename(temp, path);
-	} finally {
-		await rm(temp, { force: true });
-	}
-}
-
-async function intact(directory: string, app: ApplicationBundle) {
-	try {
-		if ((await realpath(directory)) !== directory) return false;
-		const entries = await readdir(directory, {
-			recursive: true,
-			withFileTypes: true,
-		});
-		if (
-			entries.some((e) => !e.isDirectory() && !e.isFile()) ||
-			entries.filter((e) => e.isFile()).length !== app.files.size
-		)
-			return false;
-		for (const [name, bytes] of app.files) {
-			const path = join(directory, name);
-			const stat = await lstat(path);
-			if (
-				!stat.isFile() ||
-				stat.nlink !== 1 ||
-				stat.size !== bytes.length ||
-				(await realpath(path)) !== path ||
-				sha256Digest(await readFile(path)) !== sha256Digest(bytes)
-			)
-				return false;
-		}
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-async function stage(root: string, directory: string, app: ApplicationBundle) {
-	if (await intact(directory, app)) return;
-	const temp = await mkdtemp(join(root, ".install-"));
-	try {
-		for (const [name, bytes] of app.files) {
-			const path = join(temp, name);
-			await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-			await writeFile(path, bytes, {
-				flag: "wx",
-				mode:
-					app.spec.kind === "native" && name === app.spec.entry ? 0o500 : 0o400,
-				flush: true,
-			});
-		}
-		if (!(await intact(temp, app)))
-			throw new Error("Staged application verification failed.");
-		await rename(temp, directory);
-	} finally {
-		await rm(temp, { recursive: true, force: true });
-	}
-}
-
+export type MachineTarget = z.infer<typeof machineTarget>;
 export type MachineRelease = Readonly<{
 	app: ApplicationBundle;
 	owner: string;
@@ -184,102 +42,171 @@ export type MachineRelease = Readonly<{
 	write: boolean;
 	signal: AbortSignal;
 }>;
-export async function installMachine(
-	target: z.infer<typeof machineTarget>,
-	release: MachineRelease,
-	services = systemServices,
+export type MachineAuthority = Readonly<{
+	current(): Promise<boolean>;
+	restore(freight: string): Promise<boolean>;
+	checkpoint?(
+		phase: "before-switch" | "after-switch" | "during-health",
+	): Promise<void>;
+}>;
+
+export async function checkMachine(
+	target: MachineTarget,
+	spec: ApplicationSpec,
+	{
+		owner,
+		freight,
+		fence,
+	}: Pick<MachineRelease, "owner" | "freight" | "fence">,
+	services: MachineServices,
+	enrolled: boolean,
 ) {
-	const { app, freight, fence, owner, write, signal } = release;
-	const { platform, arch, kind } = app.spec;
-	const { service, root } = target;
+	const { platform, arch, kind } = spec;
+	const { root, service } = target;
 	if (
+		!owner ||
 		!digest.safeParse(freight).success ||
 		fence < 1n ||
 		(platform !== "portable" && platform !== process.platform) ||
 		(arch !== "universal" && arch !== process.arch) ||
 		!(service
 			? kind === "native" || kind === "service"
-			: kind === "static" || kind === "native")
+			: kind === "native" || kind === "static")
 	)
 		throw new Error("Incompatible machine target.");
-	if ((await realpath(root)) !== root || !(await lstat(root)).isDirectory())
-		throw new Error("Use a private existing machine directory.");
-	const directory = join(root, freight.slice(7));
-	const entry = join(directory, app.spec.entry);
-	const path = join(root, "active.json");
+	await checkMachineRoot(root);
+	if (
+		service &&
+		((enrolled && !services.available) ||
+			(services.available && !(await services.available(service.name))))
+	)
+		throw new Error("Service supervisor unavailable.");
+}
+
+export async function installMachine(
+	raw: MachineTarget,
+	release: MachineRelease,
+	services: MachineServices = systemServices,
+	authority?: MachineAuthority,
+) {
+	const target = machineTarget.parse(raw);
+	const { app, freight, fence, owner, write, signal } = release;
+	const { root, service } = target;
+	const next = machinePointer(root, freight, app);
+	const guard = async () => {
+		signal.throwIfAborted();
+		if (authority && !(await authority.current()))
+			throw new Error("Machine lease or enrollment expired.");
+		signal.throwIfAborted();
+	};
+	await guard();
+	await checkMachine(target, app.spec, release, services, !!authority);
+	const statePath = join(root, "active.json");
 	const unlock = write
 		? acquireLocalStateLock(join(root, "lease.sqlite"))
 		: undefined;
+	const persist = async (saved: State) => {
+		await guard();
+		await update(statePath, saved);
+	};
+	const restore = async (saved: State, prior: Pointer | null) => {
+		await guard();
+		if (prior) {
+			await intact(root, prior);
+			if (authority && !(await authority.restore(prior.freight)))
+				throw new Error("Recovery approval unavailable.");
+		}
+		const restoring = {
+			...saved,
+			active: prior ?? undefined,
+			recovery: prior,
+			fence: String(fence),
+		};
+		await persist(restoring);
+		if (service) {
+			await guard();
+			if (prior) await startService(service, prior.freight, signal, services);
+			else await services.change(service.name, "stop");
+		}
+		await persist({ ...restoring, recovery: undefined });
+	};
+	const finish = async (saved: State, changed = true) => {
+		if (changed) await persist(saved);
+		const installed = await collect(
+			root,
+			saved,
+			target.rollbackHolds ?? [],
+			guard,
+		);
+		if (installed.length !== saved.installed?.length)
+			await persist({ ...saved, installed });
+	};
 	try {
-		signal.throwIfAborted();
-		let previous = await readState(path, owner);
+		const previous = await readState(statePath, owner);
 		if (BigInt(previous.fence) > fence)
 			throw new Error("Stale installation fence.");
 		if (previous.recovery !== undefined) {
 			if (!write) return false;
-			const restore = previous.recovery;
-			previous = {
-				owner,
-				fence: String(fence),
-				active: restore ?? undefined,
-			};
-			await update(path, previous);
-			if (service)
-				await services.change(service.name, restore ? "restart" : "stop");
+			await restore(previous, previous.recovery);
+			return previous.recovery?.freight === freight;
 		}
 		const active =
-			previous.active?.freight === freight && previous.active.entry === entry;
-		const verified = active && (await intact(directory, app));
+			previous.active?.freight === freight &&
+			previous.active.entry === next.entry;
+		if (active) await intact(root, next);
 		const ready =
-			verified &&
+			active &&
 			(!service || (await services.healthy(service.port, freight, signal)));
 		if (!write) return ready;
-		const retained = { ...previous, fence: String(fence) };
-		if (previous.fence !== retained.fence) await update(path, retained);
-		if (ready) return true;
-		await stage(root, directory, app);
-		signal.throwIfAborted();
-		await update(path, {
-			owner,
+		await guard();
+		const retained: State = {
+			...previous,
 			fence: String(fence),
-			active: { freight, entry },
-			recovery: service ? (previous.active ?? null) : undefined,
-		});
-		try {
-			if (service) await startService(service, freight, signal, services);
-			signal.throwIfAborted();
-			if (service)
-				await update(path, {
-					owner,
-					fence: String(fence),
-					active: { freight, entry },
-				});
+			active: active ? next : previous.active,
+			installed: [...new Set([...(previous.installed ?? []), freight])],
+		};
+		if (ready) {
+			await finish(
+				retained,
+				previous.fence !== retained.fence || !previous.active?.files,
+			);
 			return true;
+		}
+		if (retained.active && service) await intact(root, retained.active);
+		await stage(root, next, app, target.stagingBytes);
+		await persist(retained);
+		await authority?.checkpoint?.("before-switch");
+		const pending: State = {
+			...retained,
+			active: next,
+			recovery: service ? (retained.active ?? null) : undefined,
+		};
+		await persist(pending);
+		await authority?.checkpoint?.("after-switch");
+		let interrupted = false;
+		try {
+			if (service) {
+				await guard();
+				await startService(service, freight, signal, services, async () => {
+					interrupted = true;
+					await authority?.checkpoint?.("during-health");
+					interrupted = false;
+				});
+			}
+			await intact(root, next);
+			await guard();
 		} catch (error) {
-			await update(path, retained);
-			if (service)
-				await services.change(
-					service.name,
-					previous.active ? "restart" : "stop",
-				);
+			if (!interrupted && service)
+				await restore(pending, retained.active ?? null);
 			throw error;
 		}
+		await finish({
+			...pending,
+			predecessor: active ? previous.predecessor : retained.active,
+			recovery: undefined,
+		});
+		return true;
 	} finally {
 		unlock?.();
 	}
-}
-
-async function startService(
-	service: Service,
-	freight: string,
-	signal: AbortSignal,
-	services: typeof systemServices,
-) {
-	await services.change(service.name, "restart");
-	for (let attempt = 0; attempt < 12; attempt++) {
-		signal.throwIfAborted();
-		if (await services.healthy(service.port, freight, signal)) return;
-		await wait(500, undefined, { signal });
-	}
-	throw new Error("Service did not report the new release.");
 }
