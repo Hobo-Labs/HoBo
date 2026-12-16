@@ -186,6 +186,28 @@ describe("MCP owner setup privacy", () => {
 			expect(
 				(await f.call("cd", ["up", "--hand-off", "--help"])).body.code,
 			).toBe("HOBO_MCP_SETUP_HELP");
+			const staged = [
+				"--staged-team",
+				"team_owner",
+				"--staged-project",
+				"prj_cd",
+				"--staged-deployment",
+				"dpl_staged0",
+				"--staged-sha",
+				"1".repeat(40),
+				"--from",
+				"none",
+			];
+			for (const suffix of [
+				staged.slice(0, -2),
+				[...staged, "--from", "dpl_other"],
+				[...staged, "--project", "/tmp"],
+				[...staged.slice(0, -3), "main", "--from", "none"],
+			]) {
+				expect(
+					(await f.call("cd", ["up", "--hand-off", ...suffix])).body.code,
+				).toBe("HOBO_MCP_INPUT_INVALID");
+			}
 			expect(f.run).not.toHaveBeenCalled();
 		} finally {
 			await f.owner.close();
