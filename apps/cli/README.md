@@ -1755,3 +1755,50 @@ lookup. A later interruption uses the current ticket and a fresh browser key
 to check progress without resending the previous form. The ticket rotates
 without extending the session deadline. If delivery is uncertain, check the
 delivery journal. HoBo does not automatically retry that deployment.
+
+### Reuse Bitwarden for Vercel relay delivery
+
+A trusted, continuously running owner host can use one CI session for
+deployment and runtime reads. Keep the existing private MCP transport and
+mount only the read handler on a stable HTTPS origin. The operator supplies
+the origin and Vercel project metadata through trusted host configuration.
+Never take those values from a tool request.
+
+```ts
+import { composeHoboMcp } from "@hobo/cli/owner-host";
+
+const owner = composeHoboMcp({
+  projectDir: relayDirectory,
+  output: privateTransportOutput,
+  remote: true,
+  bitwardenRelay: {
+    kind: "bitwarden-oidc",
+    endpoint: readerOrigin,
+    vercelTeamId, vercelTeamSlug, vercelProjectId, vercelProjectName,
+    environment: "production",
+  },
+});
+if (!owner.bitwardenRelay) throw new Error("Missing relay reader");
+router.get("/v1/hobo/relay-config", owner.bitwardenRelay);
+```
+
+Pass the original Fetch Request with the canonical public URL. Disable
+caching and request and response logging on this route. Use one process
+for this route and the private MCP server and session. Select Bitwarden
+through the existing owner flow. The host uses that selection for the
+canonical relay project only. A missing binding uses the supplied metadata
+without a vault write. A conflicting Bitwarden entry or an access failure
+blocks delivery. Use separate owner access to isolate CI from CD.
+
+Run the prebuilt preview and promote the same receipt through this session.
+A staged deployment cannot read production configuration. Promotion
+authorizes its ID and verifies the production origin before retiring the
+previous grant. A failed promotion revokes the candidate. For an uncertain
+result inspect the journal and the active Vercel deployment before retrying.
+A replacement preview can supersede a stranded, unauthorized preview.
+
+Call `await owner.close()` when ending the session. This stops runtime
+reads. Expiry, a change of vault or process loss also requires a fresh
+qualification. Keep the reader available throughout production service.
+Transient pairing pages and delegated CD processes cannot host it. See
+[reader requirements](../relay/CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).

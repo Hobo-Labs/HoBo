@@ -19,6 +19,22 @@ export type Status =
 type Report = (status: Status, code?: string) => void;
 const beforeDispatch = new Map([
 	[
+		"HOBO_CI_RELAY_PROJECTION_REQUIRED",
+		"Connect the Bitwarden workload projection to this CI session.",
+	],
+	[
+		"HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+		"Complete the missing or invalid relay entries in your selected store.",
+	],
+	[
+		"HOBO_CI_RELAY_CONFIG_UNVERIFIED",
+		"Verify access to the selected store and the current relay binding.",
+	],
+	[
+		"HOBO_CI_RELAY_PLACEMENT_INVALID",
+		"Correct the relay origin, team and project binding.",
+	],
+	[
 		"HOBO_CI_DEPLOY_YARD_UNREADABLE",
 		"Check the Yard module and its dependencies.",
 	],

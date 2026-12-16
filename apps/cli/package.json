@@ -20,6 +20,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./owner-host": {
+			"types": "./dist/owner-host.d.ts",
+			"default": "./dist/owner-host.js"
+		},
 		"./owner-device": {
 			"types": "./dist/owner-device-session.d.ts",
 			"default": "./dist/owner-device-session.js"

@@ -9,9 +9,11 @@ import { type CommandResult, loadBindleDefinition } from "@hobo/commands";
 import {
 	acceptRelaySetupValue,
 	createInfisicalRelaySetupWriter,
+	parseBitwardenBinding,
 	parseBundledStoreCoordinates,
 	RELAY_SETUP_ENTRIES,
 	type RelayConfigGaps,
+	relayConfigurationGaps,
 } from "@hobo/relay/preflight";
 import type { ParsedInfisicalBinding } from "@hobo/secrets-infisical";
 import { capability } from "@hobo-labs/core";
@@ -108,6 +110,13 @@ export function relaySetupRefusal(
 				action: "reconcile-store-operation",
 				message:
 					"The configuration write is unverified. Check the selected store with hobo can-deploy before retrying.",
+			};
+		case "HOBO_CI_RELAY_PROJECTION_REQUIRED":
+			return {
+				...refused,
+				action: "connect-projection",
+				message:
+					"Connect the Bitwarden projection host to the existing CI owner session.",
 			};
 		case "HOBO_CI_RELAY_PLACEMENT_INVALID":
 			return {
@@ -247,6 +256,42 @@ export async function relayPreflight(
 			"Connect the relay binding through hobo ci secret-store connect in the owner's private session.",
 		);
 	try {
+		const binding = parseBitwardenBinding(text);
+		if (binding) {
+			if (
+				binding.environment !== "production" ||
+				!placement.bindings.some(
+					(row) =>
+						row.selected &&
+						row.profile === capability.secretRef.runtimeProjection &&
+						row.productId === "bitwarden.secrets-manager/v1" &&
+						row.connectivityId === "vercel.oidc-projection/v1",
+				) ||
+				binding.vercelProjectName !== placement.project ||
+				placement.settings.has("HOBO_CI_CONFIG_SERVICE")
+			)
+				return reject(
+					"HOBO_CI_RELAY_PLACEMENT_INVALID",
+					"The Bitwarden projection requires the bound production project without a configuration override.",
+				);
+			if (
+				!store?.readBitwardenRelay ||
+				!store.pinBitwardenDeployment ||
+				(await store.read()) !== text
+			)
+				return reject(
+					"HOBO_CI_RELAY_PROJECTION_REQUIRED",
+					"Connect the trusted Bitwarden projection host for this CI session before deployment.",
+				);
+			const gaps = relayConfigurationGaps(
+				await store.readBitwardenRelay(),
+				origin,
+			);
+			if ((await store.read()) !== text) throw Error("Binding changed");
+			return gaps.missing.length || gaps.invalid.length
+				? incomplete(gaps)
+				: undefined;
+		}
 		const coordinates = parseBundledStoreCoordinates(text);
 		const check = store?.inspectRelay;
 		if (!coordinates || !check || (await store.read()) !== text)
@@ -293,15 +338,21 @@ export async function checkRelayDeployment(
 				"HOBO_CI_RELAY_PLACEMENT_INVALID",
 				"The relay has no deployment Yard.",
 			);
-		const placement = resolveRelayPlacement(
-			yard,
-			"production",
-			await loadRelayJoinedYards(cwd, yard),
-		);
 		const entries = ownerEntries();
 		const store = entries ? ownerSecretStoreBindingStore(entries) : undefined;
 		const text = await readSecretStoreBindingText(store);
-		if (text !== undefined) parseOwnerStoreBinding(text);
+		const binding =
+			text === undefined ? undefined : parseBitwardenBinding(text);
+		if (text !== undefined && !binding) parseOwnerStoreBinding(text);
+		const placement = resolveRelayPlacement(
+			yard,
+			"production",
+			await loadRelayJoinedYards(
+				cwd,
+				yard,
+				binding ? "bitwardenRelayJunction" : undefined,
+			),
+		);
 		return await relayPreflight({ placement, store, text });
 	} catch (error) {
 		if (error instanceof SecretStoreBindingRefusal)
