@@ -21,6 +21,7 @@ import {
 import {
 	createReleaseOperations,
 	type OperationProvider,
+	type OperationRef,
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
 import {
@@ -45,6 +46,15 @@ export function releaseStepPolicyDigest(policy: ReleaseStepPolicy) {
 		new TextEncoder().encode(`hobo.step.v1\n${canonicalJson(encoded)}`),
 	);
 }
+export type ReleaseStepProvider = OperationProvider &
+	Readonly<{
+		reconcile?(
+			operation: OperationRef,
+			lease: ReconcilerLease,
+			ctx: CdContext,
+		): Promise<"pending" | "verified" | "breach" | "probe">;
+	}>;
+
 export interface ReleaseControllerPorts {
 	readonly store: DurableEventStore;
 	readonly tenant: string;
@@ -64,7 +74,7 @@ export interface ReleaseControllerPorts {
 			compatibility?: ReleaseCompatibilityEvidence;
 		}>
 	>;
-	provider(step: Step): OperationProvider;
+	provider(step: Step): ReleaseStepProvider;
 	observe(
 		step: Step,
 		ctx: CdContext,
@@ -327,14 +337,15 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 					);
 				}
 				async function execute(): Promise<StepStatus> {
-					if (prior?.status === "READY" || prior?.status === "HEALTH_BREACH")
-						return prior.status;
+					if (prior?.status === "HEALTH_BREACH") return prior.status;
 					if (current.paused) return "PAUSED";
 					if (
 						(stopped && !policy.independent) ||
 						step.dependencyIds.some((id) => !done.has(id))
 					)
 						return "DEPENDENCY";
+					if (prior?.status === "READY" && !d.provider(step).reconcile)
+						return prior.status;
 					if (!(await safe()) || !intact()) return "POLICY";
 					const lease = await d.lease(step, ctx);
 					if (lease.campId !== step.target.campId) return "REVOKED";
@@ -357,10 +368,11 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							(await active()),
 					});
 					const idempotencyKey = releaseOperationId(request);
+					const provider = d.provider(step);
 					const effect = await operations.perform(
 						{ ...request, idempotencyKey },
 						lease,
-						d.provider(step),
+						provider,
 						ctx,
 					);
 					if (!effect.ok)
@@ -369,6 +381,24 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							: "UNKNOWN_OUTCOME";
 					if (effect.value.status !== "accepted") return "UNKNOWN_OUTCOME";
 					if (!startedAt) startedAt = ctx.now();
+					if (provider.reconcile) {
+						if (policy.health.kind !== "probe" || !(await active()))
+							return "REVOKED";
+						const convergence = await provider.reconcile(
+							{
+								operationId: effect.value.operationId,
+								requestDigest: effect.value.requestDigest,
+								fence: lease.fence,
+							},
+							lease,
+							ctx,
+						);
+						if (!(await active()) || !(await d.holds(lease, step, ctx)))
+							return "REVOKED";
+						if (convergence === "verified") return "READY";
+						if (convergence === "breach") return "HEALTH_BREACH";
+						if (convergence !== "probe") return "PENDING";
+					}
 					const verdict = evaluateReleaseHealth(
 						{
 							tenant: d.tenant,

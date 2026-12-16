@@ -1397,8 +1397,15 @@ the signature on a v1 delivery binding the task digest, worker, epoch and expiry
 as well as current enrollment, tenant and lease ownership. Keep signing keys
 out of the worker. On authenticated connection set connected and advertise
 readiness. Limit queue delivery to spare capacity. Writes start disabled.
-Capture a write guard when granting a claim and compose it with operation
-authorization. Never recreate guards for older claims after a stop.
+Supply the worker's `current` callback to enable writes. For each call,
+read fresh fleet membership, policy, generation and provider state, then
+check the delivery through the dispatcher against the current journal.
+Never reuse a request snapshot. Capture `publicationGuard` when granting
+a claim. Await its result immediately before each effect and require
+literal true along with independent operation authorization. Never
+recreate guards for older claims after a stop. Missing authority, errors
+or a three-second timeout deny the write. The destination must still
+atomically enforce its own lease and idempotency checks.
 
 On lost heartbeat set disconnected, which cancels local work and invalidates
 write guards. Require fresh signed claims and explicit write enablement on
@@ -1459,3 +1466,38 @@ host authority and any required fencing options. The adapter stores
 `agent.CheckpointAdvanced` v2 and `agent.OperationRecorded` v1, retaining
 the logical event ID in metadata. After an ambiguous append, recover
 from the stream before deciding whether to retry.
+
+### Outbound agent supervision
+
+Use `createOutboundWorker` with a fresh disconnected worker per enrollment.
+Keep the raw worker private. The service supervisor must survive terminal
+closure. Resolve enrollment from the trusted fleet store. Bind the heartbeat
+adapter to that outbound authenticated channel, check the remote signature
+and tenant, and supply the current verified credential generation. The
+adapter must honor cancellation, enforce provider eligibility and reject
+replayed responses. Never send provider credentials over this channel.
+
+Call `pulse` at startup and before the current heartbeat expires. Schedule
+renewal every 10 seconds for a 30-second grant. Respect `retryAfterMs` on
+failure. A request has five seconds to complete. Grants are at most one
+minute. The wrapper fences active writes and cancels active tasks on loss
+of authorization or heartbeat. Reconnect read-only. Enable writes only on
+an independent operator decision. Route signed deliveries through
+`receive`, verify their issuer and epoch in the worker verifier, and check
+the awaited `publicationGuard` plus the authoritative destination lease immediately before
+any effect. A delivery cannot outlive its heartbeat grant.
+
+| Host | Installation and renewal |
+| --- | --- |
+| Developer | Install as the enrolled user's service. Pause on device session expiry until owner sign-in. |
+| Dedicated subscription | Pin the approved owner, account and provider. Drain on loss of eligibility. |
+| Shared workload | Bind a workload identity and a metered route. Keep personal profiles off the host. |
+| Target-local | Install in the approved environment with outbound access. Retain deterministic probes and alerts during disconnects. |
+
+For each host use the fleet agent signed release procedure. Disable writes
+before maintenance. Call `stop` and wait for drain. Revoke the old generation
+before rotating credentials. Stage the new verified bundle or restore the
+last compatible bundle with a fresh generation. Reconcile incomplete
+operations by receipt and check read-only health before authorizing writes.
+To retire, revoke enrollment and destination authority, stop the service,
+remove scheduled restarts and retire keys under retention policy.
