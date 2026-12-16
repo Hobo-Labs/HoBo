@@ -132,12 +132,14 @@ never which third-party vault is selected. In the CLI, `hobo doctor --json`
 reports the project's CI and CD connections separately under
 `ownerStoreSessions.ci` and `ownerStoreSessions.cd`. Both fields contain only an
 `established` boolean. The legacy `ownerStoreSession` still describes CD alone.
-A CI connection does not grant CD access. Doctor suggests `choose_secret_store`
-only when it can check both connections and neither is established. A host
-without form elicitation or MCP Apps gets `secure-form-unavailable`: nothing is asked
-or saved. Successful sign-ins are sealed on disk beside the owner's
-write guard and restored into the next HoBo MCP, CI, or CD run for the same project
-scope. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
+Doctor reports open connections without opening another one. To use the other
+family, call `choose_secret_store` with that family. HoBo tries eligible access
+first. Doctor suggests `choose_secret_store` only when it can check both
+connections and neither is established. When a new sign-in requires private
+input and the host cannot show a form or MCP App, HoBo returns
+`secure-form-unavailable`. Standard hosts seal the original sign-in beside the
+owner's write guard for later runs in the same scope. Browser pairing keeps
+both connections in memory for the active session. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
 message.
 
 `store_owner_entries` is the optional later step that joins a Hostinger fleet: it fills the store with the provider entries HoBo reads
