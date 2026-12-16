@@ -680,6 +680,8 @@ then costs zero. The numeric API reserves the largest representable JSON
 quantity within the exact entitlement and charges against that reservation.
 The exact API never projects through a floating-point number.
 
+RoundingRefinement.smt2 checks the translated bigint rounding offset against the symbolic interpreter for ceiling, floor and signed half-up ties. It proves invariance under positive denominator scaling and agreement with 18-place display rounding for arbitrary truncated quotients and signed residuals.
+
 The kernel checker uses integer arithmetic for the emitted midpoint and
 payment ceiling. It proves the numerator is nonnegative and the divisor
 positive before interpreting bigint division as integer floor. The ordered
