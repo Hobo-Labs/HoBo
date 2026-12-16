@@ -108,3 +108,20 @@ Z3 available.
 ```sh
 node packages/internal/economics/routing/model/prove.mts examples/try-site/apps/route-lab/network.json
 ```
+
+### Replay checkout receipts offline
+
+After building the checkout example, capture a local run and verify its
+receipt sequence from the repository root.
+
+```sh
+node --import ./scripts/lib/ts-loader.mts examples/try-site/budget-route.ts --local --receipts > checkout.ndjson
+node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts checkout.ndjson
+```
+
+The replay recomputes selection from the recorded health flags, cap,
+credit, and cost inputs. It checks retries and the final status against
+the receipt. The checkout fixture switches stateless HTTP handlers and
+uses demo prices. Replay reports billed cost as unknown and makes no
+provider calls. The Nod server moves persistent conversations and files
+through a separate migration procedure.
