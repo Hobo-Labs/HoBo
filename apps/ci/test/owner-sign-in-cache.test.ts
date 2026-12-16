@@ -18,10 +18,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KEPT_STORE_SIGN_INS } from "../src/owner-channel.js";
 import {
+	OwnerSelectionInvalidError,
 	OwnerSignInCacheUnavailableError,
 	type OwnerSignInEntries,
 	ownerSignInCache,
 } from "../src/owner-sign-in-cache.js";
+import {
+	deriveOwnerSignInCacheKey,
+	scopeForOwnerProject,
+} from "../src/owner-sign-in-cache-scope.js";
 
 const SECRET = "synthetic-infisical-token";
 const OTHER_SECRET = "synthetic-bw-client-secret";
@@ -324,5 +329,78 @@ describe("owner-approved store selection", () => {
 		expect(cache.unsealSelection()?.entries).toEqual({
 			OP_SERVICE_ACCOUNT_TOKEN: OTHER_SECRET,
 		});
+	});
+
+	it("keeps missing, rejected, and inaccessible selections distinct in strict mode", () => {
+		const open = (key: number) =>
+			ownerSignInCache({ scope, sealingKey: sealingKey(key) });
+		const cache = open(5);
+		const read = () => cache.unsealSelection({ strict: true });
+		expect(read()).toBeUndefined();
+		cache.sealSelection(entries, settings);
+		expect(read()).toEqual({ entries, settings });
+		expect(() => open(6).unsealSelection({ strict: true })).toThrow(
+			OwnerSelectionInvalidError,
+		);
+		expect(read()).toEqual({ entries, settings });
+		cache.seal(entries);
+		expect(read).toThrow(OwnerSelectionInvalidError);
+		const file = cacheFile(scope);
+		writeFileSync(file, SECRET);
+		expect(read).toThrow(
+			expect.objectContaining({
+				code: "HOBO_OWNER_SELECTION_INVALID",
+				message: "The saved owner selection could not be verified.",
+			}),
+		);
+		expect(cache.unsealSelection()).toBeUndefined();
+		cache.clear();
+		expect(read()).toBeUndefined();
+		cache.sealSelection(entries, settings);
+		chmodSync(file, 0o640);
+		expect(read).toThrow(OwnerSelectionInvalidError);
+		chmodSync(join(state, "hobo", "owner-write-guards"), 0o755);
+		expect(read).toThrow(OwnerSignInCacheUnavailableError);
+	});
+	it("rejects scope identifiers that collapse to the same UTF-8 bytes", () => {
+		const project = "synthetic-project\ud800";
+		const ambiguous = `ci\u0000${project}`;
+		expect(() => scopeForOwnerProject("ci", project)).toThrow(TypeError);
+		expect(() => deriveOwnerSignInCacheKey(ambiguous)).toThrow(TypeError);
+		expect(() =>
+			ownerSignInCache({ scope: ambiguous, sealingKey: sealingKey(5) }),
+		).toThrow(TypeError);
+		expect(existsSync(state)).toBe(false);
+	});
+	it("rejects ambiguous Bitwarden modes without replacing an existing selection", () => {
+		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(5) });
+		cache.sealSelection(entries, settings);
+		const vault = {
+			BW_CLIENTID: SECRET,
+			BW_CLIENTSECRET: OTHER_SECRET,
+			BITWARDEN_ORG_KEY: SECRET,
+		};
+		const manager = { BWS_ACCESS_TOKEN: OTHER_SECRET };
+		const bitwarden = { HOBO_SECRET_STORE: "bitwarden", BWS_SERVER: "us" };
+		for (const mode of ["vault", "secrets-manager"]) {
+			expect(() =>
+				cache.sealSelection(
+					{ ...vault, ...manager },
+					{ ...bitwarden, BITWARDEN_STORAGE: mode },
+				),
+			).toThrow(TypeError);
+		}
+		expect(() =>
+			cache.sealSelection(manager, {
+				...bitwarden,
+				BITWARDEN_STORAGE: "unknown",
+			}),
+		).toThrow(TypeError);
+		expect(cache.unsealSelection({ strict: true })).toEqual({
+			entries,
+			settings,
+		});
+		cache.sealSelection(vault, { ...bitwarden, BITWARDEN_STORAGE: "vault" });
+		expect(cache.unsealSelection({ strict: true })?.entries).toEqual(vault);
 	});
 });
