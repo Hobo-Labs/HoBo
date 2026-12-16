@@ -68,6 +68,7 @@ const registered = new Set([
 	"RuleEligibility",
 	"PolicyPrefix",
 	"Decision",
+	"ChoiceSnapshot",
 	"CommercialAdmission",
 	"MeterFold",
 	"Units",

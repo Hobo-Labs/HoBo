@@ -21,6 +21,7 @@ import {
 	registerProviderYard,
 } from "@hobo-labs/platform-sdk/orchestration";
 import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
+import { projectDeployment } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -42,8 +43,7 @@ import {
 	openCdRuntime,
 } from "../src/cd-runtime.js";
 import { campIdOf, loadTopologyFiles } from "../src/cd-topology.js";
-import { discoverYardDeliveries } from "../src/cd-yard-discovery.js";
-import { projectDeployment } from "../src/cd-yard-kubernetes.js";
+import { discoverYardDeliveries } from "../src/cd-yard.js";
 import { resolveYardBinding, yardArtifact } from "../src/cd-yard-release.js";
 import type { YardRoute } from "../src/cd-yard-routes.js";
 import { trailLabel } from "../src/cd-yard-trail.js";
