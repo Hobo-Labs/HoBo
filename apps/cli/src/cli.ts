@@ -152,6 +152,7 @@ export interface ComposedHoboCliOptions {
 		"credentials" | "status" | "entries" | "agentVault"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
+	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
 	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
@@ -359,6 +360,7 @@ export function createComposedHoboCli(
 		ownerForFamily(options.ownerChannel, family, cwd);
 	const ownerSession = options.ownerSession;
 	const ci = createCiCommand({
+		...(options.ciAgentHost && { agentHost: options.ciAgentHost }),
 		runtime,
 		ownerFor: (cwd) => familyOwner("ci", cwd),
 		ownerInfisicalSessionFor: (cwd) => {

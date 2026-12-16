@@ -1,3 +1,8 @@
+export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
+export {
+	type AgentJournalHost,
+	createAgentProjections,
+} from "./agent-journal.js";
 export {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -15,6 +20,7 @@ export {
 	type ToolDecision,
 	type ToolDecisionEffect,
 } from "./auth.js";
+export { createGovernanceProjections, type GovernanceHost } from "./catalog.js";
 export {
 	type CdAgentContext,
 	type CdAgentHost,
@@ -30,6 +36,7 @@ export {
 } from "./injection-corpus.js";
 export { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
 export type {
+	ObservationApproval,
 	ObservationProjection,
 	ObservationProjections,
 } from "./observations.js";
@@ -60,6 +67,12 @@ export {
 	type ToolCallResult,
 } from "./server.js";
 export {
+	createSignalProjections,
+	releaseComparisonReader,
+	type SignalReader,
+	type SignalSearch,
+} from "./signals.js";
+export {
 	assertToolSurfaceParity,
 	type CapabilityScope,
 	capabilityForTool,
@@ -75,3 +88,4 @@ export {
 
 // public-contract: the package id consumers assert against.
 export const HOBO_MCP_PACKAGE = "@hobo/mcp";
+export { createMonitoringVerifier } from "./monitoring-gateway.js";
