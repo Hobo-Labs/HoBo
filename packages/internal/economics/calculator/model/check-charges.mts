@@ -123,6 +123,7 @@ const registered = new Set([
 	"SampleWindow",
 	"RiskFold",
 	"RiskPartition",
+	"BudgetRisk",
 	"ScoreReplay",
 	"PrecisionReplay",
 	"Provider",
