@@ -153,6 +153,15 @@ const template = read("StationVersion.smt2").replace(
 		return step;
 	},
 );
+export function appendContext(command: string) {
+	const guard = terms.get(command);
+	const context = template.split("(check-sat)")[0];
+	ok(guard && room && context);
+	return context
+		.replace("@guard", guard)
+		.replace("@full", room)
+		.replace("@flag", flagFull);
+}
 function run(body: string) {
 	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
 		input: body,
