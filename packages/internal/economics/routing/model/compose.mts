@@ -385,3 +385,34 @@ for (const [from, to] of [
 console.log(
 	"The ordered stale resource receipt blocks search exactly on future or expired observations",
 );
+
+const threshold =
+	declarations +
+	"\n" +
+	read("BudgetThreshold.smt2")
+		.replace("@price", term("scenario"))
+		.replace("@priced", term("budget", ["bill", "price"]));
+strictEqual(run(threshold), "unsat" + "\nsat".repeat(3));
+const expansion = solverContext + read("BudgetRoute.smt2");
+strictEqual(run(expansion), "unsat" + "\nsat".repeat(5));
+for (const [source, from, to] of [
+	[threshold, "(bill price)", "(bill cash)"],
+	[threshold, "(gate rule)", "1"],
+	[threshold, "(* accepted", "(* 1"],
+	[threshold, "(> largest price)", "(< largest price)"],
+	[threshold, "(gate rule) priced", "(gate rule) (ite (= weight 0) 1 priced)"],
+	[expansion, "(<= required cap)", "(< required cap)"],
+	[expansion, "(<= 0 oldVisits visits)", "(<= 0 oldVisits exact)"],
+	[expansion, "(possible currentBudget)", "false"],
+	[
+		expansion,
+		"(and found (le f rival) (<= (value chosen) (value f)))",
+		"(and found (le f rival))",
+	],
+] as const) {
+	ok(source.includes(from), from);
+	strictEqual(run(source.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"The peak scenario bill is the exact hard budget threshold and relaxing it preserves the visited objective bound",
+);
