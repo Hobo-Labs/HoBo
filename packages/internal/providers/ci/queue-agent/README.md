@@ -386,6 +386,35 @@ const agent = createRelayAgent({
 createRelayHost({ ...relayOptions, agent });
 ```
 
+### Engineering role composition
+
+Use `createEngineeringSchedules(host)` for optional review, stewardship,
+analytics and issue handlers. Supply the returned schedule map to a trusted
+host scheduler. Each entry defines its own interval, a live installation
+grant and a cancellable handler. Omitted roles stay off. Keep the in-flight
+limit and job deadlines in the host scheduler.
+
+For each pinned pull snapshot, resolve the current installation, account,
+policy, visibility, author, App, base and head through `host.target`.
+Return no target when access is missing or ambiguous. The review runner
+must be a fresh, tool-free session. Provide known finding IDs from the
+current review thread to avoid repeated feedback. Stewardship reads the
+queue, checks, ownership and reminder history. Analytics inspects supplied
+workflow text as data and reports comparable job windows. Only the separate
+issues role can propose an improvement. Supply measured windows for the
+same workflow and job. Missing history, uncertain routing or small samples
+must never be filled with invented measurements.
+
+The `propose` callback receives a prepared intent after a second identity
+and revision check. In a preview this callback records the action and digest
+only. Production hosts must bind the intent digest to an approved operation
+and use `engineeringOperationPorts(intent, hosts)` for its GitHub lookup and
+dispatch functions. These functions require the original prepared object.
+Keep write credentials in the operation executor. Confirm current authority
+there before dispatch and reconcile lost acknowledgements before retrying.
+Never grant review, issue or approval rights from the queue's apply mode.
+Pause roles by revoking their grants and cancelling their active signals.
+
 ## Guardrails
 
 What the agent will not do, and where that is enforced:
