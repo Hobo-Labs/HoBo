@@ -48,6 +48,7 @@ const registered = new Set([
 	"Normalization",
 	"Wallet",
 	"Purchase",
+	"DeficitKeys",
 	"Provider",
 	"InvoiceFold",
 	"Atomic",
