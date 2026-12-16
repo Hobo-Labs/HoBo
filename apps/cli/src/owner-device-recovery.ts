@@ -1,5 +1,6 @@
 import { isJsonObject, isJsonString, type JsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
+import { checkOwnerSignal } from "./owner-device-failure.js";
 
 function guidance(detail: JsonObject | undefined) {
 	if (detail?.status === "invalid")
@@ -35,7 +36,7 @@ export async function recoverStore<
 ) {
 	let selected: string | undefined;
 	for (;;) {
-		signal.throwIfAborted();
+		checkOwnerSignal(signal);
 		let back = false,
 			step = 0,
 			approvalStarted = false;
@@ -80,7 +81,7 @@ export async function recoverStore<
 			return reply;
 		};
 		const result = await choose(prompt);
-		signal.throwIfAborted();
+		checkOwnerSignal(signal);
 		const detail = result?.structuredContent;
 		if (approvalStarted || detail?.status === "established") return result;
 		if (back) continue;
@@ -92,7 +93,7 @@ export async function recoverStore<
 			message: `${message} No deployment started. Try again to correct the settings. Use Back to change stores.`,
 			requestedSchema: { type: "object", properties: {} },
 		});
-		signal.throwIfAborted();
+		checkOwnerSignal(signal);
 		if (!isJsonObject(answer) || answer.action !== "accept") return result;
 	}
 }

@@ -1,3 +1,4 @@
+import { OWNER_READ_ATTEMPTS } from "./owner-device-failure.js";
 import { deviceFrame } from "./owner-device-frame.js";
 export function ownerDeviceView(nonce: string, expiresAt: number) {
 	return (
@@ -21,14 +22,15 @@ function countdown(){
  setTimeout(countdown,1000)
 }
 const fingerprint=location.pathname.slice(1),slot='hobo.owner.'+fingerprint;
-let resuming=false;
-function remember(value){try{if(value)sessionStorage.setItem(slot,value);else sessionStorage.removeItem(slot)}catch{}}
-function saved(){try{return sessionStorage.getItem(slot)}catch{return null}}
+let resuming=false,inMemory=null,resumeCount=0;
+function remember(value){inMemory=value;try{if(value)sessionStorage.setItem(slot,value);else sessionStorage.removeItem(slot)}catch{}}
+function saved(){if(inMemory)return inMemory;try{return sessionStorage.getItem(slot)}catch{return null}}
 
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), enc=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 let seq=0,key,pub,id,waiting=false,stopped=false,outgoing;
 const iv=dir=>{const b=new Uint8Array(12);new DataView(b.buffer).setUint32(8,seq*2+dir);return {name:'AES-GCM',iv:b}};
 async function start(){
+ seq=0;
  const params={name:'ECDH',namedCurve:'P-256'},sub=crypto.subtle;
  const server=await sub.importKey('raw',bytes(fingerprint.replaceAll('-','+').replaceAll('_','/')),params,false,[]);
  const client=await sub.generateKey(params,false,['deriveKey']);
@@ -43,6 +45,15 @@ function refusal(code){
  HOBO_CI_BITWARDEN_ACCOUNT:'The Bitwarden account could not be used for this project.',
  HOBO_CI_BITWARDEN_ORGANIZATION:'HoBo could not select an eligible Bitwarden organization.',
  HOBO_CI_BITWARDEN_NOT_APPROVED:'The Bitwarden device request was not approved in time.',
+ HOBO_OWNER_SELECTION_INVALID:'The saved selection could not be verified. The original file is unchanged.',
+ HOBO_OWNER_PROVIDER_REJECTED:'The provider rejected the saved session. HoBo stopped without requesting another login.',
+ HOBO_OWNER_PROVIDER_UNAVAILABLE:'HoBo could not verify the saved session with the provider. The saved connection was kept.',
+ HOBO_OWNER_STORAGE_BUSY:'The private profile is still busy. HoBo kept the existing connection.',
+ HOBO_OWNER_SESSION_EXPIRED:'The provider session has expired. HoBo did not request another login.',
+ HOBO_OWNER_SESSION_CHANGED:'The store changed during this operation. HoBo stopped before using it.',
+ HOBO_OWNER_PERSISTENCE_FAILED:'HoBo could not verify the saved sign-in. No changes were sent to the relay.',
+ HOBO_OWNER_REUSE_UNAVAILABLE:'The saved owner sign-in is unavailable. HoBo stopped without requesting another login.',
+ HOBO_OWNER_PERSISTENCE_UNAVAILABLE:'HoBo could not verify the saved owner sign-in on this host.',
  HOBO_STORE_INVALID:'Check the store settings you selected.',
  HOBO_STORE_GUARD:'HoBo could not safely update the store settings on this host.'
  }[code]||'HoBo could not establish a session with your store.';
@@ -119,21 +130,38 @@ function render(prompt,stage,deadline){
  }
  submit.textContent=prompt.params.retry?'Try again':'Continue';submit.disabled=false;(fields.querySelector('input,select,a')||submit).focus();
 }
+const attempts=${OWNER_READ_ATTEMPTS};
+async function exchange(packet){
+ const res=await fetch('/exchange',{method:'POST',signal:AbortSignal.timeout(6500),redirect:'error',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify(packet)});
+ if(res.status===403)throw Error('refused');
+ if(!res.ok)throw Error([408,429,500,502,503,504].includes(res.status)?'offline':'closed');
+ const plain=await crypto.subtle.decrypt(iv(1),key,bytes(await res.text()));
+ const result=JSON.parse(new TextDecoder().decode(plain));seq++;
+ return result
+}
 async function send(data){
  const body=enc(await crypto.subtle.encrypt(iv(0),key,new TextEncoder().encode(JSON.stringify(data))));
- const res=await fetch('/exchange',{method:'POST',redirect:'error',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({seq,key:pub,body})});
- if(res.status===403&&seq===0)throw Error('refused');
- if(!res.ok)throw Error();
- const plain=await crypto.subtle.decrypt(iv(1),key,bytes(await res.text()));seq++;
- return JSON.parse(new TextDecoder().decode(plain));
+ const packet={seq,key:pub,body};
+ let denied=false,unprocessed=false;
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{return await exchange(attempt&&!unprocessed?{recover:packet}:packet)}
+  catch(error){
+   if(seq===0&&attempt===0&&error.message==='refused'){denied=true;continue}
+   if(seq===0&&attempt===1&&!denied&&error.message==='refused'){unprocessed=true;continue}
+   if(seq>0&&error.message==='refused')throw Error('offline');
+   if(error.message==='refused'||error.message==='closed')throw Error(denied?'refused':'closed');
+   if(seq!==0||attempt+1===attempts)throw Error('offline');
+   await new Promise(resolve=>setTimeout(resolve,250*2**attempt))
+  }
+ }
 }
 async function cycle(){
  if(waiting||stopped)return;
  waiting=true;
+ const message=outgoing||{};outgoing=null;
  try{
-  const message=outgoing||{};outgoing=null;
   const reply=await send(message);
-  if(reply.resume){remember(reply.resume);resuming=false}
+  if(reply.resume){remember(reply.resume);resuming=false}else{resumeCount=0}
   if(stopped)return;
   if(outgoing){setTimeout(cycle,0);return}
   $('scope').textContent=reply.scope;
@@ -143,12 +171,21 @@ async function cycle(){
   setTimeout(cycle,850);
  }catch(error){
  if(stopped)return;
- if(error.message!=='refused'&&saved()&&!message.cancel){
-  stopped=true;key=null;outgoing=null;fields.replaceChildren();form.hidden=true;
+ if(message.cancel||outgoing?.cancel)return end('The connection closed during cancellation. Verify the operation status before retrying.');
+ if(saved()&&error.message==='offline'){
+  fields.replaceChildren();submit.hidden=true;back.hidden=true;id=null;
   $('heading').textContent='Connection interrupted';
+  if(!resuming&&seq>0&&resumeCount<attempts-1){
+   resumeCount++;
+   resuming=true;outgoing=null;
+   $('message').textContent='Checking the current step without resubmitting your last action.';
+   try{await start();if(stopped)return;outgoing={resume:saved()};setTimeout(cycle,250);return}catch{}
+  }
+  stopped=true;key=null;outgoing=null;form.hidden=true;
   $('message').textContent='Reload this tab to reconnect. HoBo will check the current step without resubmitting the last action.';
   return
  }
+ if(error.message==='closed')return end('The pairing response could not be recovered. No action was resubmitted.');
  if(resuming)return end('This tab can no longer resume the owner session. Check for another connected tab or an expired session.');
  if(seq===0&&Date.now()>=expiry)return end('Code expired. Request a fresh pairing link.');
  if(seq===0&&error.message==='refused'&&Date.now()<expiry){
