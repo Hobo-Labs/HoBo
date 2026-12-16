@@ -191,4 +191,5 @@ package data_models
 	migrationGib:        #Amount
 	terms:               [#PlacementTerms, ...#PlacementTerms]
 	model?:              #PlacementModel
+	maxFirstMonthCost?:  #Amount
 }

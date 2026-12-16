@@ -209,6 +209,9 @@ export async function composeCdHost(
 		}
 	}
 	const service = createCdService({
+		...(input.operators?.advanceReviewedRelease
+			? { advanceReviewedRelease: input.operators.advanceReviewedRelease }
+			: undefined),
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,
@@ -410,7 +413,9 @@ export async function composeCdHost(
 			if (signal.aborted) throw abortErrorOf(signal);
 			const reconciled: CdPassCampReport[] = [];
 			const [reconciler] = reconcilers;
-			if (managed.length > 0 && reconciler === undefined) {
+			const reviewed =
+				runtime.productionYard && input.operators?.advanceReviewedRelease;
+			if (managed.length > 0 && reconciler === undefined && !reviewed) {
 				throw new Error(refusals[0] ?? "cd conductor did not compose");
 			}
 			if (reconciler !== undefined)
@@ -443,13 +448,14 @@ export async function composeCdHost(
 			const reconcilesOk =
 				refusals.length === 0 &&
 				managed.length > 0 &&
-				reconciled.length === managed.length &&
+				(!!reviewed || reconciled.length === managed.length) &&
 				reconciled.every((entry) => entry.ok);
 			const tick = reconcilesOk ? await service.tick() : undefined;
 			if (signal.aborted) throw abortErrorOf(signal);
 			const journal = await maintainJournal();
 			if (signal.aborted) throw abortErrorOf(signal);
-			const passCounts = reconcilesOk && tick?.store;
+			const passCounts =
+				reconcilesOk && tick?.store && tick.steps.every((step) => step.ok);
 			if (passCounts && allowRecord()) {
 				if (signal.aborted) throw abortErrorOf(signal);
 				await recordSuccessfulPass(managed, allowRecord);

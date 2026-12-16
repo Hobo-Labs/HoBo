@@ -77,3 +77,4 @@ export {
 
 // public-contract: the package id consumers assert against.
 export const HOBO_MCP_PACKAGE = "@hobo/mcp";
+export { createMonitoringVerifier } from "./monitoring-gateway.js";
