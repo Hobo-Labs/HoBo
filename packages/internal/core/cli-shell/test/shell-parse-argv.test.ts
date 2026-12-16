@@ -342,3 +342,11 @@ describe("local sign-out", () => {
 		expect(() => parse(args)).toThrow(UsageError);
 	});
 });
+
+it("keeps Yard enrollment review positional and refuses options from other commands", () => {
+	const request = ["deploy", "camp", "enroll", "restore", "review"];
+	expect(parse([...request, "--json"]).args).toEqual(request.slice(1));
+	for (const flag of ["--management", "--file", "--station"]) {
+		expect(() => parse([...request, flag, "override"])).toThrow(UsageError);
+	}
+});

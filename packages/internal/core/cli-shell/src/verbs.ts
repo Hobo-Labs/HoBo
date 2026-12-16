@@ -397,7 +397,7 @@ Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
   member accept|run|member revoke; --token <value> is refused
 Fleet and policy:
   hobo deploy campset define|list
-  hobo deploy camp list|show|taint|untaint|manage
+  hobo deploy camp list|show|enroll|taint|untaint|manage
   hobo deploy placement define|decide|show
   hobo deploy scores report --file <snapshot.json>
   hobo deploy fanout show|halt|resume|rollback
