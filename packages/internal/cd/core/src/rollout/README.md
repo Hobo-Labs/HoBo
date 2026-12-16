@@ -192,6 +192,50 @@ precondition. A returned promotion is a request. Confirm recovery from the
 actual application and target before resolving any incident. Production
 composition and staging qualification are separate from this library.
 
+### Supervised predecessor recovery
+
+Use `createSupervisedRemediation` only for one incident and one Camp.
+Bind the same stable incident digest for all alerts and actor retries.
+Keep the feature disabled by default. The host supplies the trusted
+delivery advisor, desired state reader, promotion service, durable event
+store, independent running-application probe and on-call outbox destination.
+
+1. Authenticate the enrolled agent and map `authorizeAndLease` to the
+   operator's single-use reversal approval. Use the same exclusive Camp
+   lease as ordinary CD. Verify the exact incident, evidence, predecessor,
+   current Set and policy. Never source actor identities from agent output.
+2. Have `current` return the live lease, authenticated human reviewer and
+   preauthorized service executor only while that approval remains valid.
+   They must be distinct from one another, the agent and the owner. Keep
+   the fence valid through dispatch and enforce it at the destination.
+   The existing promotion service authorizes the service principal and
+   enforces expected-current, retention, freeze and rollback gates.
+3. Call `attempt(evidence, ctx)` once. A reservation is durable before
+   dispatch. An accepted rollback only means a request was recorded.
+   Run `verify(ctx)` independently after restart and until the deadline.
+   Require fresh Crew convergence and a separate healthy application probe
+   on the exact restored Set and Freight. Bound the probe with a host timeout.
+   Read observations only from the trusted Camp reconciler. Each v2
+   remediation record carries the reservation's positive decimal fence.
+   A matching or later lease in that Camp can confirm convergence. Stale
+   or malformed observations cannot confirm recovery. Keep polling until
+   the deadline, then escalate once.
+
+   Before switching journal versions, pause admission and drain outstanding
+   v1 attempts with the original watchdog. Reconcile their destination
+   receipts and running applications independently. The v2 reader refuses
+   histories without a consistent fence floor. Preserve incompatible
+   streams for manual review and never invent a floor or replay a dispatch.
+4. On uncertainty, stop writes and reconcile the promotion and actual
+   destination. A failed or expired attempt records one escalation with
+   an atomic outbox message. Deduplicate paging by that message key.
+   Inspect `timeline(ctx)` and retain the ordered journal. Never erase
+   a reservation or mint another incident to retry the same rollback.
+
+Disable new attempts on policy or budget loss. Continue the verification
+watchdog for outstanding work. Manual and deterministic rollback retain
+their existing authorization and execution paths.
+
 ### Offline canary reduction rehearsal
 
 `createCanaryRehearsal` evaluates simulated decisions only. It holds no
@@ -228,3 +272,21 @@ independent watchdog, a shared rollout lease, durable receipts and attempt
 accounting, verified identity and grant adapters, and owner-approved live
 measurements. Discard the simulation after restoring its initial state.
 This package does not enable autonomous traffic control.
+
+## Optional release review
+
+Pass the trusted delivery advisor and a session-bound runner resolver to
+`createReleaseReview`. The host selects the authorized provider, enforces
+the budget before inference and accounts for usage even on invalid replies.
+Use a tool-free runner with a 4,096 input and 512 output token ceiling.
+Only the five paired rates, request counts, limit, artifact digests, evidence
+digest and expiry enter the prompt. The runner receives no deployment port,
+credential or suggested answer.
+
+Scope, compatibility, provenance and capacity checks run before resolution.
+Advice requires high confidence, matching evidence and agreement with the
+deterministic recommendation after a second read. The inference deadline
+is the earlier of 15 seconds or evidence expiry. Disagreement, provider
+failure and malformed output return a hold. Treat the summary as advisory.
+To disable inference, stop invoking the review and keep the original
+advisor, promotion gate and supervised reversal in service.
