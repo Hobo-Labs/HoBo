@@ -108,6 +108,11 @@ import type { PlacedCamps } from "./placed.js";
 import { PROMOTION_METRIC, PROMOTION_REASON, reason } from "./reasons.js";
 import { releaseNodeHash, releasePlanHash } from "./release.js";
 import {
+	createReleasePreviews,
+	previewEnvironment,
+	type ReleasePreviewHost,
+} from "./release-preview.js";
+import {
 	type CampProgress,
 	compensatedFact,
 	completedFact,
@@ -136,6 +141,7 @@ export type PromotionServiceDeps = Parameters<
 	readonly aggregate?: FanoutAggregateGate;
 	readonly hooks?: HookRunner;
 	readonly placed?: PlacedCamps;
+	readonly previewHost?: ReleasePreviewHost;
 };
 
 const ORIGIN = {
@@ -272,9 +278,16 @@ function isDriverOnly(request: PromotionRecord): boolean {
 	return request.idempotencyKey.startsWith(DRIVER_ONLY_PREFIX);
 }
 
+type PromotionWithPreviews = PromotionService &
+	PreviewEnvironments & {
+		readonly releasePreviews:
+			| ReturnType<typeof createReleasePreviews>
+			| undefined;
+	};
+
 export function createPromotionService(
 	d: PromotionServiceDeps,
-): PromotionService & PreviewEnvironments {
+): PromotionWithPreviews {
 	const hooks =
 		d.hooks ??
 		createHookRunner({
@@ -2258,7 +2271,11 @@ export function createPromotionService(
 		};
 	}
 
-	const service: PromotionService & PreviewEnvironments = {
+	const releasePreviews = d.previewHost
+		? createReleasePreviews(d, d.previewHost)
+		: undefined;
+	const service: PromotionWithPreviews = {
+		releasePreviews,
 		promote(input, ctx) {
 			return request(
 				input,
@@ -2780,6 +2797,11 @@ export function createPromotionService(
 
 		async expirePreviews(ctx, closeCampId) {
 			const expired: PreviewEnvironmentRecord[] = [];
+			if (releasePreviews)
+				for (const preview of await releasePreviews.sweep(ctx)) {
+					if (preview.state === "closed" && preview.freightId)
+						expired.push(previewEnvironment(preview));
+				}
 			for (const view of await views()) {
 				const preview = view.preview;
 				if (!preview || view.previewExpired) continue;
@@ -2848,9 +2870,15 @@ export function createPromotionService(
 		},
 
 		async listPreviews() {
+			const managed = releasePreviews
+				? (await releasePreviews.list())
+						.filter((p) => p.freightId)
+						.map(previewEnvironment)
+				: [];
 			return (await views())
 				.filter((v) => v.preview && !v.previewExpired)
-				.flatMap((v) => (v.preview ? [v.preview] : []));
+				.flatMap((v) => (v.preview ? [v.preview] : []))
+				.concat(managed);
 		},
 	};
 
