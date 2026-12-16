@@ -345,3 +345,72 @@ it("pins workflow attempts and retains links without job output or runner names"
 	job.run_attempt = 1;
 	expect(await collectWorkflowEvidence(api, evidence, signal)).toBeUndefined();
 });
+
+it("rechecks nested job hints and catches missed closure after restart without replaying review", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-history-"));
+	let time = 1;
+	let head = pull.head;
+	let closed = false;
+	const observed: string[] = [];
+	const reviews: string[] = [];
+	const grant = { intervalMs: 10000, enabled: () => true };
+	const start = () =>
+		createEvidenceScheduler({
+			journalPath: join(dir, "journal.sqlite"),
+			now: () => time,
+			events: { ownActorId: 7, verify: () => true },
+			read: async (connection, path, sig) =>
+				path.includes("pulls?")
+					? []
+					: path.endsWith("/3")
+						? { ...pull, head, state: closed ? "closed" : "open" }
+						: fixture(connection, path, sig),
+			schedules: {
+				review: {
+					...grant,
+					run: async (e) => {
+						reviews.push(e.review.headSha);
+					},
+				},
+				stewardship: {
+					...grant,
+					run: async (e) => {
+						observed.push(e.state);
+					},
+				},
+			},
+		});
+	const notify = (id: number) =>
+		scheduler.receive(
+			"workflow_run",
+			Buffer.from(
+				JSON.stringify({
+					sender: { id },
+					installation: { id: 24 },
+					repository: ref.repo,
+					workflow_run: { pull_requests: [{ number: 3 }] },
+				}),
+			),
+			"verified",
+		);
+	let scheduler = start();
+	try {
+		expect(notify(1)).toBe(true);
+		await scheduler.pass(target);
+		head = { ...ref, sha: "c".repeat(40) };
+		expect(notify(2)).toBe(true);
+		await scheduler.pass(target);
+		scheduler.close();
+		closed = true;
+		scheduler = start();
+		time += 10001;
+		await scheduler.pass(target);
+		time += 10001;
+		await scheduler.pass(target);
+		expect(observed).toEqual(["open", "open", "closed"]);
+		expect(reviews).toEqual([pull.head.sha, head.sha]);
+	} finally {
+		scheduler.close();
+		rmSync(dir, { force: true, recursive: true });
+	}
+});
