@@ -16,7 +16,7 @@ export function verifyCompiler() {
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 function unique(ids) {
-    if (new Set(ids).size !== ids.length)
+    if ($duplicate)
         throw new RangeError("duplicate routing identifier");
 }
 function parseResourceIndex(n) {
@@ -57,7 +57,7 @@ function parseResourceIndex(n) {
             unique(voters);
             for (const id of voters)
                 get(id);
-            if (d.writer && (d.quorum ?? 0) * 2 <= voters.length)
+            if ($minority)
                 throw new RangeError("writer requires strict majority");
             if (d.writer &&
                 JSON.stringify([...voters].sort()) !==
