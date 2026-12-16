@@ -231,8 +231,13 @@ among visited assignments. The solver must exhibit a cheaper unseen
 assignment on some limited search. Removing either witness coverage or
 winner feasibility must break the proof.
 
+Reduction.smt2 derives both premises above from witness preservation and
+an induction over the ordered survivors. Equal scores retain the earlier
+visit rank. The checker extracts both premises directly from Optimality.smt2
+and requires their conjunction at the end of the reduction.
+
 The result is conditional on correct lowering of the network to those
-arrays and the frontier invariant. The per-network audit checks lowering
+arrays. The per-network audit checks lowering
 against independent formulas for a supplied input.
 
 ### Assignment ranks
