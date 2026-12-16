@@ -53,6 +53,80 @@ function admission(q: PlacementComparison, t: PlacementTerms) {
 		? { ...context, status: "unpriced", missing }
 		: { ...context, status: "estimated" };
 }
+function modelReceipt(q: PlacementComparison) {
+	const model = q.model;
+	if (!model) return {};
+	const kind = model.kind;
+	const source = model.source;
+	const currency = model.currency;
+	const quotedDay = model.quotedDay;
+	const validUntilDay = model.validUntilDay;
+	const pricePerToken = model.pricePerToken;
+	const tokensPerDay = model.tokensPerDay;
+	if (kind !== "metered") return { model: { kind } };
+	if (
+		source === undefined ||
+		currency === undefined ||
+		quotedDay === undefined ||
+		validUntilDay === undefined ||
+		pricePerToken === undefined
+	)
+		return { model: { kind, reason: "missing-model-quote" } };
+	if (q.currency !== currency)
+		return { model: { kind, reason: "model-currency" } };
+	if (!(quotedDay <= q.startDay && q.startDay < validUntilDay))
+		return { model: { kind, reason: "model-quote-outside-validity" } };
+	const quote = { kind, source, currency, quotedDay, validUntilDay };
+	if (tokensPerDay === undefined)
+		return { model: { ...quote, reason: "missing-model-usage" } };
+	return {
+		model: {
+			...quote,
+			tokensPerDay,
+			pricePerToken,
+			dailyEstimate: text(value(pricePerToken) * value(tokensPerDay)),
+		},
+	};
+}
+function hostingReceipt(q: PlacementComparison) {
+	const maxFirstMonthCost = q.maxFirstMonthCost;
+	if (maxFirstMonthCost === undefined) return {};
+	const cap = value(maxFirstMonthCost) * scale;
+	const overBudgetIds: string[] = [];
+	let blocked = false;
+	let selectedId: string | null = null;
+	let minimum = cap + 1n;
+	for (const term of q.terms) {
+		if (term.choice === "pause") continue;
+		const row = admission(q, term);
+		if (row.status === "unpriced") blocked = true;
+		if (row.status !== "estimated") continue;
+		const day30 = forecast(q, term).day30;
+		if (day30 > cap) overBudgetIds.push(term.id);
+		else if (
+			day30 < minimum ||
+			(day30 === minimum && selectedId !== null && term.id < selectedId)
+		) {
+			minimum = day30;
+			selectedId = term.id;
+		}
+	}
+	const reason = blocked
+		? "unpriced-hosting"
+		: selectedId !== null
+			? "lowest-estimated-first-month"
+			: overBudgetIds.length
+				? "over-budget"
+				: "no-compatible-hosting";
+	return {
+		recommendation: {
+			maxFirstMonthCost,
+			selectedId: blocked ? null : selectedId,
+			reason,
+			overBudgetIds: overBudgetIds.sort(),
+		},
+	};
+}
 export function verifyPlacement(q: PlacementComparison) {
 	if (
 		new Set(q.terms.map((t) => t.id)).size < q.terms.length ||
@@ -68,6 +142,8 @@ export function verifyPlacement(q: PlacementComparison) {
 		currency: q.currency,
 		region: q.region,
 		workload: q.workload,
+		...modelReceipt(q),
+		...hostingReceipt(q),
 	});
 	equal(options.length, q.terms.length);
 	const stay = q.terms.find((t) => t.choice === "stay");
@@ -167,6 +243,7 @@ function forecast(q: PlacementComparison, t: PlacementTerms) {
 		throw Error("forecast horizon");
 	return {
 		costs,
+		day30,
 		day90,
 		totals: {
 			dailyAfterCreditExpiry: text(rounded(daily)),

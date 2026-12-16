@@ -228,3 +228,21 @@ independent watchdog, a shared rollout lease, durable receipts and attempt
 accounting, verified identity and grant adapters, and owner-approved live
 measurements. Discard the simulation after restoring its initial state.
 This package does not enable autonomous traffic control.
+
+## Optional release review
+
+Pass the trusted delivery advisor and a session-bound runner resolver to
+`createReleaseReview`. The host selects the authorized provider, enforces
+the budget before inference and accounts for usage even on invalid replies.
+Use a tool-free runner with a 4,096 input and 512 output token ceiling.
+Only the five paired rates, request counts, limit, artifact digests, evidence
+digest and expiry enter the prompt. The runner receives no deployment port,
+credential or suggested answer.
+
+Scope, compatibility, provenance and capacity checks run before resolution.
+Advice requires high confidence, matching evidence and agreement with the
+deterministic recommendation after a second read. The inference deadline
+is the earlier of 15 seconds or evidence expiry. Disagreement, provider
+failure and malformed output return a hold. Treat the summary as advisory.
+To disable inference, stop invoking the review and keep the original
+advisor, promotion gate and supervised reversal in service.
