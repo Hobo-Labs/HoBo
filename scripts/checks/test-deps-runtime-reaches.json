@@ -202,6 +202,13 @@
 			"why": "finds the bundled relay project at ../relay beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
+			"from": "apps/cli/src/owner-device-operations.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "requires the approved apps/relay checkout to run both deployment preflights before pairing"
+		},
+		{
 			"from": "apps/cli/test/agent-plugin-bundle.test.ts",
 			"needs": [
 				"@hobo/relay#build"

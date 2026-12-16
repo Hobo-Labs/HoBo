@@ -16,8 +16,9 @@ HoBo’s self-hosted runner image provides the pinned shell under
 
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
-`check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-and the bundled agent plugin test both name `apps/relay` at run time.
+`check-test-workspace-deps` gate schedules the right builds.
+`owner-ceremony-smoke`, the bundled agent plugin test and owner-device preflight
+all name `apps/relay` at run time.
 The owner ceremony starts `hobo-mcp` without the runner's
 `ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
 Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
