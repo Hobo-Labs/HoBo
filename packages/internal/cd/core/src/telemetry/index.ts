@@ -31,6 +31,12 @@ export {
 	failoverCountPoints,
 	fanoutCampsPoints,
 } from "./fleet.js";
+export { createReleaseInvestigation } from "./investigation.js";
+export {
+	createReleaseMonitor,
+	type ReleaseMonitorOptions,
+} from "./observations.js";
+export { createReleaseObserver } from "./observer.js";
 export {
 	encodeMetrics,
 	encodeTraces,
@@ -41,6 +47,11 @@ export {
 	type OtlpKeyValue,
 	otlpAttributes,
 } from "./otlp.js";
+export {
+	createReleaseSignals,
+	type ReleaseCohort,
+	type ReleaseSignalOptions,
+} from "./release-signals.js";
 export {
 	CD_INSTRUMENTATION_SCOPE,
 	CD_METRICS,
@@ -53,6 +64,7 @@ export {
 	DEPLOYMENT_ENVIRONMENT_NAME,
 	ERROR_TYPE,
 	HOBO_ATTR,
+	RELEASE_RESOURCE,
 	SEMCONV,
 } from "./semconv.js";
 export {
@@ -78,3 +90,4 @@ export {
 	createCdTelemetry,
 	DORA_DEFAULT_WINDOW_MS,
 } from "./telemetry.js";
+export { createReleaseWatch } from "./watch.js";
