@@ -65,6 +65,24 @@ Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the sea
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
+### Nested validation
+
+The structural checker links each exported definition, scalar reference
+and array element to its validator. It recognizes the control flow for
+closed objects, missing fields, optional skips, nonempty heads, open
+tails, string patterns, enum alternatives and Boolean fields. Compiler
+temporary names are normalized. Diagnostic text is excluded from the
+acceptance claim.
+
+Validation.smt2 checks the success and error-count invariant for one
+arbitrary child, including propagation of a child failure through a
+reference. Empty lists start with a valid empty prefix. Nonempty lists
+require the first child before entering the tail. Each successful
+iteration consumes one element, and a failed child prevents success.
+Iterating this argument over the finite input tree composes the local
+checks. This assumes ordinary data properties on plain JSON objects,
+standard intrinsic functions and no exception from diagnostic formatting.
+
 ## Time and uncertainty
 
 The financial model uses fixed observations and bounded choices. The Z3 obligations in
