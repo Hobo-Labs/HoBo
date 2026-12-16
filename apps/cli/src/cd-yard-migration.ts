@@ -252,10 +252,11 @@ export function yardMigrationPin(
 		freight: FreightRecord;
 		sourceCampId?: string | undefined;
 		sourceSetId?: string | undefined;
+		migrationId?: string | undefined;
 	},
 ) {
 	const { manifest, freightId } = input.freight;
-	const id = manifest?.labels[MIGRATION_LABEL];
+	const id = manifest?.labels[MIGRATION_LABEL] ?? input.migrationId;
 	if (!id || !manifest) return {};
 	const { yardMigration } = pin(
 		input,
@@ -575,8 +576,15 @@ export function yardTrails(
 	routes: Routes | undefined,
 	station: string,
 	file: string | undefined,
+	retainedMigration?: (freight: FreightRecord) => Promise<string | undefined>,
+	authorize?:
+		| ((camp: string, freight: string, plan: string) => Promise<void>)
+		| undefined,
 ) {
 	const tenant = deps.tenant;
+	const migration = async (freight: FreightRecord) =>
+		freight.manifest?.labels[MIGRATION_LABEL] ??
+		(await retainedMigration?.(freight));
 	const gate: DeployGate = {
 		async evaluate(input, ctx) {
 			const verdict = await deps.gate.evaluate(input, ctx);
@@ -591,7 +599,9 @@ export function yardTrails(
 			try {
 				if (ctx.tenant !== tenant) throw new Error("Foreign migration.");
 				const params = resolved.plan.resources[0]?.realizationParameters;
-				const id = freight.manifest?.labels[MIGRATION_LABEL];
+				if (authorize && routes?.has(campId))
+					await authorize(campId, freight.freightId, resolved.planHash);
+				const id = await migration(freight);
 				if (input.intent === "rollback" && current)
 					await verifyRollback(deps, scope, current, ctx);
 				if (!id && !params?.yardMigration) return verdict;
@@ -654,7 +664,7 @@ export function yardTrails(
 	};
 	const trails: TrailsMigrations = {
 		async migrationFor({ freight, campId }) {
-			if (!freight.manifest?.labels[MIGRATION_LABEL]) return undefined;
+			if (!(await migration(freight))) return undefined;
 			const migrationId = handle(tenant, campId, freight.freightId);
 			try {
 				const record = await read(deps, migrationId);
@@ -674,6 +684,7 @@ export function yardTrails(
 					const record = await read(deps, migrationId);
 					if (!record || record.source || ctx.tenant !== tenant)
 						throw new Error("No active migration.");
+					await authorize?.(campId, record.freight, record.plan);
 					return run(
 						deps,
 						{ tenant, station, campId, routes },

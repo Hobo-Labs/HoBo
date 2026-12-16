@@ -4,6 +4,19 @@ import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { withoutRelayFlag } from "../relay-args.js";
 
 async function main(argv: readonly string[]): Promise<number> {
+	if (argv[0] === "cd" && argv[1]) {
+		const { isCdReleaseCommand } = await import("../cd-release-command.js");
+		if (isCdReleaseCommand(argv[1])) {
+			const { runCdReleaseCommand } = await import("../cd-release-cli.js");
+			const { exitCode, stdout, stderr } = await runCdReleaseCommand(
+				argv.slice(1),
+				{ cwd: process.cwd(), env: process.env },
+			);
+			if (stdout) process.stdout.write(stdout);
+			if (stderr) process.stderr.write(stderr);
+			return exitCode;
+		}
+	}
 	const args = argv[0] === "cd" ? withoutRelayFlag(argv) : argv;
 	const parsed = args[0] === "fleet" ? undefined : parseCliRequest(args);
 	if (parsed && "result" in parsed) {
@@ -18,6 +31,13 @@ async function main(argv: readonly string[]): Promise<number> {
 			"@hobo/commands/inspect-source"
 		);
 		const { stdout, stderr, exitCode } = await runSourceInspection(args);
+		if (stdout) process.stdout.write(stdout);
+		if (stderr) process.stderr.write(stderr);
+		return exitCode;
+	}
+	if (request?.verb === "import" && request.args[0] === "inspect") {
+		const { runImportInspection } = await import("../import-inspection.js");
+		const { stdout, stderr, exitCode } = await runImportInspection(args);
 		if (stdout) process.stdout.write(stdout);
 		if (stderr) process.stderr.write(stderr);
 		return exitCode;

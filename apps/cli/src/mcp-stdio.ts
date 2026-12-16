@@ -15,6 +15,7 @@ import {
 } from "@hobo/mcp";
 import { initializeResult } from "@hobo/mcp/handshake";
 import { z } from "zod";
+import { isStagedCdSelection } from "./cd-staged-selection.js";
 import { parseCiArgs } from "./ci-command.js";
 import {
 	isJsonObject,
@@ -109,6 +110,7 @@ export function localOperatorAuth(
 // the app, and what the client said it supports at `initialize` (MCP Apps,
 // URL-mode elicitation). Absent, the server is the CLI verb surface only.
 export interface McpStdioSession {
+	delegatedCd?: boolean;
 	readonly capture: SecretCaptureApp;
 	support: SecretCaptureHostSupport;
 	/** The secret-store choice: an elicitation, a widget or the host's picker. */
@@ -136,6 +138,11 @@ function captureAllowed(auth: AuthContext, tool: string): boolean {
 }
 
 const OWNER_SETUP_CODES = new Set([
+	"BUILD_REQUIRED",
+	"INTEGRITY_MISMATCH",
+	"STALE_PLAN",
+	"WRONG_TARGET",
+	"SOURCE_PENDING",
 	"HOBO_OK",
 	"HOBO_UP_INCOMPLETE",
 	"HOBO_UP_FAILED",
@@ -374,6 +381,8 @@ export async function handleMcpMessage(
 	session?: McpStdioSession,
 	signal?: AbortSignal,
 ): Promise<JsonRpcResponse | null> {
+	const delegated = session?.delegatedCd === true;
+	if (delegated) session = undefined;
 	let request: JsonRpcRequest;
 	try {
 		// SAFETY: assertion required at this I/O or test boundary.
@@ -586,6 +595,30 @@ export async function handleMcpMessage(
 					},
 				};
 			}
+			if (delegated && params.name !== "cd")
+				return ownerSetupRefusal(
+					id,
+					"MCP_SCOPE_DENIED",
+					"Only a scoped release inspection or review is available.",
+				);
+			if (params.name === "cd") {
+				const input = params.arguments;
+				if (
+					!isJsonObject(input) ||
+					Object.keys(input).some(
+						(k) => k !== "args" && k !== "camp" && k !== "cwd",
+					) ||
+					(input.args !== undefined &&
+						(!Array.isArray(input.args) || !input.args.every(isJsonString))) ||
+					(input.cwd !== undefined && !isJsonString(input.cwd)) ||
+					(input.camp !== undefined && !isJsonString(input.camp))
+				)
+					return ownerSetupRefusal(
+						id,
+						"HOBO_MCP_INPUT_INVALID",
+						"Invalid CD tool arguments.",
+					);
+			}
 			if (session?.storeChoice?.handles(params.name)) {
 				if (!captureAllowed(auth, params.name))
 					return {
@@ -736,13 +769,30 @@ export async function handleMcpMessage(
 					"HOBO_MCP_LEGACY_SETUP_BLOCKED",
 					"Use hobo ci up --hand-off through the secure owner channel.",
 				);
+			if (
+				ownerUp &&
+				params.name === "cd" &&
+				(delegated ||
+					auth.principal.kind !== "user" ||
+					auth.principal.delegatedBy !== undefined)
+			)
+				return refuseSetup(
+					"MCP_SCOPE_DENIED",
+					"CD setup requires an undelegated owner.",
+				);
 			if (ownerUp && help)
 				return refuseSetup(
 					"HOBO_MCP_SETUP_HELP",
 					"Help does not run the setup ceremony.",
 				);
 			if (ownerUp) {
-				const lifecycle = parseLifecycleArgs(familyArgs.slice(1));
+				const staged =
+					params.name === "cd" &&
+					familyArgs[1] === "--hand-off" &&
+					isStagedCdSelection(familyArgs.slice(2));
+				const lifecycle = parseLifecycleArgs(
+					staged ? ["--hand-off"] : familyArgs.slice(1),
+				);
 				if (!lifecycle.ok)
 					return refuseSetup(
 						"HOBO_MCP_INPUT_INVALID",
@@ -771,6 +821,7 @@ export async function handleMcpMessage(
 							: undefined),
 					},
 					auth,
+					signal ? { signal } : undefined,
 				);
 			} catch (error) {
 				if (ownerUp && error instanceof OwnerStoreOperationUncertainError)
@@ -867,6 +918,7 @@ export async function serveMcpStdio(options: {
 	// cancel is the event; the form deadline above is the one timer).
 	const asking = new AsyncLocalStorage<Set<string>>();
 	const askedFor = new Map<string, Set<string>>();
+	const requests = new Map<string, AbortController>();
 	let next = 0;
 	if (options.session !== undefined) {
 		options.session.notify = (method, params) => {
@@ -902,9 +954,8 @@ export async function serveMcpStdio(options: {
 		};
 	}
 	/** The client cancelled one of its requests: withdraw what it asked for. */
-	const active = new Map<string, AbortController>();
 	const cancelled = (requestId: string) => {
-		active.get(requestId)?.abort();
+		requests.get(requestId)?.abort();
 		for (const id of askedFor.get(requestId) ?? []) {
 			const resolve = waiting.get(id);
 			if (resolve === undefined) continue;
@@ -977,22 +1028,24 @@ export async function serveMcpStdio(options: {
 				isJsonObject(parsed) ? parsed.id : undefined,
 			);
 			const incoming = parsedId.success ? parsedId.data : undefined;
-			const controller =
-				options.auth.monitoring && incoming !== undefined
-					? new AbortController()
-					: undefined;
-			if (controller && incoming !== undefined) {
-				if (active.has(incoming)) {
+			const controller = new AbortController();
+			if (incoming !== undefined) {
+				if (requests.has(incoming)) {
 					write({
 						jsonrpc: "2.0",
 						id: null,
-						error: { code: -32600, message: "Duplicate request id" },
+						error: {
+							code: -32600,
+							message: options.auth.monitoring
+								? "Duplicate request id"
+								: "Duplicate active request",
+						},
 					});
 					continue;
 				}
-				active.set(incoming, controller);
+				askedFor.set(incoming, own);
+				requests.set(incoming, controller);
 			}
-			if (incoming !== undefined) askedFor.set(incoming, own);
 			const handled = asking
 				.run(own, () =>
 					handleMcpMessage(
@@ -1000,16 +1053,20 @@ export async function serveMcpStdio(options: {
 						options.auth,
 						line,
 						options.session,
-						controller?.signal,
+						controller.signal,
 					),
 				)
 				.then((response) => {
-					if (response !== null && !controller?.signal.aborted) write(response);
+					if (
+						response !== null &&
+						(!options.auth.monitoring || !controller.signal.aborted)
+					)
+						write(response);
 				})
 				.finally(() => {
 					if (incoming !== undefined) {
 						askedFor.delete(incoming);
-						active.delete(incoming);
+						requests.delete(incoming);
 					}
 				});
 			inFlight.add(handled);

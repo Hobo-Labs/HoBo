@@ -217,3 +217,64 @@ recovery time. For a retained stateless demand, effective dwell is the
 later of its stored and requested deadlines. An optimal path change
 replaces only that demand's deadline. The proof checks arbitrary keys,
 chronology and overflow. Writer state is supplied by each snapshot.
+
+### Global minimum
+
+Optimality.smt2 uses arbitrary arrays of feasibility bits and score
+triples indexed by configuration rank. It checks the empty prefix and
+successor split, the witness retained on a skip or removal, and reduction
+of the selected objective. At exit it instantiates frontier coverage at
+an arbitrary rival rank and feasibility at the returned rank. Exhaustive
+success excludes every strictly better feasible rival. Exhaustive failure
+excludes any feasible rank. A shorter prefix guarantees a minimum only
+among visited assignments. The solver must exhibit a cheaper unseen
+assignment on some limited search. Removing either witness coverage or
+winner feasibility must break the proof.
+
+The result is conditional on correct lowering of the network to those
+arrays and the frontier invariant. The per-network audit checks lowering
+against independent formulas for a supplied input.
+
+### Assignment ranks
+
+Rank.smt2 connects configuration coverage to arbitrary rank witnesses.
+The empty assignment is the sole rank in a space of size one. For any
+positive next width, the emitted appendDigit operation preserves order
+and is injective on the product. Division and remainder recover an
+in-range predecessor and digit for every rank in the enlarged space.
+Induction therefore gives a bijection for every finite list of positive
+widths, including dimensions with only one choice. A missing digit and
+a decoder that always chooses zero must each admit a counterexample.
+
+### Parser checks
+
+The verification command applies the calculator's parser proof to the
+routing package's own emitted runtime, validator module and CUE coverage
+inventory. All generated definitions must have a matching check and parse
+binding. The proof checks that an admitted plain JSON network retains
+its data through validation, cloning and recursive freezing.
+
+The same command checks routing.cue against the generated schema objects.
+It compares the network and all nested record shapes and applies Z3 to
+each integer range, including probability, capacity and visit limits.
+Open lists of voters and failed domains allow omission on the wire and
+are interpreted as empty in the routing compiler.
+
+### Quoted routing costs
+
+QuoteCount.smt2 counts unpriced resources over an arbitrary prefix.
+Initially each resource contributes one. Inserting a previously unseen
+bound offer removes exactly one contribution because resource IDs are
+unique. A missing resource implies a positive count. QuoteKeys.smt2
+tracks writes to the price map and the complementary count. Under the
+actor's equal-length check, distinct offer IDs and successful binding of
+every offer, no original fixed price can survive through the fallback.
+Direct callers may still supply partial quotes.
+
+QuoteComposition.smt2 substitutes the compiled scale conversion into the
+translated reservation, unit, movement, scenario, budget and expectation
+terms. At all seven accepted scales it compares the resulting bill with
+an independent rational amount, including exact budget equality and a
+one-micro overrun. Normalized scenario weights charge the fixed component
+once. This proof starts at an estimated calculator row and assumes its
+cash can be represented as nonnegative integer micros.
