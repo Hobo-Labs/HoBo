@@ -65,6 +65,7 @@ export type CdServiceDeps = CdBase & {
 	readonly reconcilers: readonly CampReconciler[];
 	readonly retention: readonly RetentionPolicyRecord[];
 	readonly tickIntervalMs: number;
+	readonly advanceReviewedRelease?: (ctx: CdContext) => Promise<void>;
 	readonly principal: PrincipalRef;
 	readonly telemetry?: TelemetrySink;
 	readonly reconcilerBackoff?: Readonly<{ baseMs: number; maxMs: number }>;
@@ -175,7 +176,10 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 			case "pipelines":
 				return () => cd.pipelines.tick(c);
 			case "promotions":
-				return () => cd.promotions.tick(c);
+				return async () => {
+					await cd.promotions.tick(c);
+					await d.advanceReviewedRelease?.(c);
+				};
 			case "verification":
 				return async () => {
 					await cd.verification.tick(c);
