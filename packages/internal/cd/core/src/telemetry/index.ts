@@ -6,6 +6,7 @@ export {
 	type CdSlo,
 } from "./alerts.js";
 export { createIncidentDiagnosis } from "./diagnosis.js";
+export { createIncidentDispatcher } from "./dispatcher.js";
 export {
 	computeDora,
 	computeReconcileLag,

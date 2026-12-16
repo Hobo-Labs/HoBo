@@ -1,0 +1,102 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { matcher, parse, read, translator } from "./routing-syntax.mts";
+
+const { match, capture } = matcher();
+match(
+	parse(`import * as Effect from "effect/Effect";
+import { decodeEpochMs, NonEmptyReason, TrafficRouteId, } from "./ids.js";
+import { StationRoutingApi } from "./model.js";
+export const stationRoutingPort=Effect.gen(function*(){
+const client=yield* StationRoutingApi.clientInProcess;
+const run=Effect.runPromiseWith(yield* Effect.context());
+return(routeId,bindings,now)=>{
+const aggregateId=TrafficRouteId.make(routeId);
+const targets=structuredClone(new Map(bindings));
+return async(action)=>{
+const {revision,evidence}=action;
+const refused={revision,evidence,outcome:"refused"};
+const demands=action.network.demands,d=demands[0];
+const baseline=action.plan.scenarios[0];
+const assignment=baseline?.routes[0];
+if($invalid)return refused;
+const endpoint=(id)=>d.paths.find((p)=>p.id===id)?.hops.at(-1);
+const current=endpoint(d.incumbent),next=endpoint(assignment.path);
+const expectedIncumbent=current&&targets.get(current);
+const to=next&&targets.get(next);
+const at=now();
+if($unavailable)return refused;
+const outcome=await run(client.ProposeBudgetMigration({
+aggregateId,to,expectedIncumbent,preconditionsMet:true,
+nowMs:decodeEpochMs($millis),
+reason:NonEmptyReason.make(\`network revision \${revision}\`),
+}).pipe(Effect.as("submitted"),Effect.catchTag([
+"CutoverPreconditionRefused","CutoverCooldownActive","CutoverFlipLimitExceeded",
+],()=>Effect.succeed("refused"))));
+return {revision,evidence,outcome};
+};
+};
+});`),
+	parse(read("../dist/domain/stations/routing-action.js")),
+);
+const emit = translator(
+	new Map(
+		Object.entries({
+			"action.fleetId": "fleet",
+			routeId: "route",
+			"demands.length": "count",
+			"1": "1",
+			d: "demand",
+			"d.writer": "writer",
+			"d.incumbent": "incumbent",
+			"baseline?.served": "served",
+			"baseline.routes.length": "routes",
+			assignment: "assignment",
+			"assignment.demand": "assigned",
+			"d.id": "requested",
+			expectedIncumbent: "current",
+			to: "target",
+			"Number.isSafeInteger(at)": "safe",
+			at: "at",
+			"action.network.now": "now",
+			"action.expires": "expires",
+			"1000": "1000",
+		}),
+	),
+);
+const definitions = [...capture]
+	.map(
+		([key, node]) =>
+			`(define-fun ${key.slice(1)} () ${key === "$millis" ? "Int" : "Bool"} ${emit(node)})`,
+	)
+	.join("\n");
+const script = read("StationPort.smt2").replace("; compiled", definitions);
+const check = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(check(script), "sat\nunsat\nsat\nsat\nsat");
+for (const term of [
+	"(distinct fleet route)",
+	"(distinct count 1)",
+	"(distinct assigned requested)",
+	"(not current)",
+	"(not target)",
+	"(not safe)",
+	"(< at now)",
+	"(>= at expires)",
+	"(* at 1000)",
+]) {
+	ok(definitions.includes(term), term);
+	strictEqual(
+		check(script.replace(term, term.startsWith("(*") ? "at" : "false")).split(
+			"\n",
+		)[1],
+		"sat",
+		term,
+	);
+}
+console.log(
+	"Station proposal admission, receipt binding and exact epoch conversion checked",
+);

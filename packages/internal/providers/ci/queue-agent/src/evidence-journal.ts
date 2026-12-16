@@ -1,5 +1,20 @@
+import type { ReviewThreads } from "@hobo/ci-agent-core";
 import { openSqlite } from "@hobo/core/sqlite";
 import { z } from "zod";
+
+export interface ReviewCheckpoint {
+	previous?: ReviewThreads;
+	next?: ReviewThreads;
+}
+
+export const unresolvedLimit = 4096;
+const reviewLifetimeMs = 30 * 86400000;
+const revision = z.string().regex(/^[a-f0-9]{40}$/);
+const snapshot = z.object({
+	baseSha: revision,
+	headSha: revision,
+	unresolved: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(unresolvedLimit),
+});
 
 const hint = z.object({ digest: z.string(), number: z.int().nonnegative() });
 
@@ -19,6 +34,9 @@ export function createEvidenceJournal(path: string) {
  );
  CREATE TABLE IF NOT EXISTS evidence_cursor(
             target TEXT PRIMARY KEY, page INTEGER NOT NULL, due INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS evidence_threads(
+            target TEXT PRIMARY KEY, snapshot TEXT NOT NULL, completed INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS evidence_review(
             target TEXT PRIMARY KEY, digest TEXT NOT NULL, completed INTEGER NOT NULL
@@ -86,20 +104,52 @@ export function createEvidenceJournal(path: string) {
 				due,
 			);
 		},
-		reviewed(target: string, digest: string) {
+		reviewed(target: string, digest: string, time: number) {
 			return !!statement(
-				"SELECT 1 FROM evidence_review WHERE target=? AND digest=?",
-			).get(target, digest);
+				"SELECT 1 FROM evidence_review WHERE target=? AND digest=? AND completed>?",
+			).get(target, digest, time - reviewLifetimeMs);
 		},
-		remember(target: string, digest: string, time: number) {
-			statement("DELETE FROM evidence_review WHERE completed<?").run(
-				time - 30 * 86400000,
-			);
-			statement("INSERT OR REPLACE INTO evidence_review VALUES(?,?,?)").run(
-				target,
-				digest,
-				time,
-			);
+		checkpoint(
+			target: string,
+			repository: string,
+			number: number,
+			time: number,
+		): ReviewCheckpoint {
+			const row = statement(
+				"SELECT snapshot FROM evidence_threads WHERE target=? AND completed>?",
+			).get(target, time - reviewLifetimeMs);
+			if (!row) return {};
+			const state = snapshot.parse(JSON.parse(z.string().parse(row.snapshot)));
+			return { previous: { repository, number, ...state } };
+		},
+		remember(
+			target: string,
+			digest: string,
+			time: number,
+			next?: ReviewThreads,
+		) {
+			db.exec("BEGIN IMMEDIATE");
+			try {
+				statement("DELETE FROM evidence_threads WHERE completed<=?").run(
+					time - reviewLifetimeMs,
+				);
+				if (next)
+					statement(
+						"INSERT OR REPLACE INTO evidence_threads VALUES(?,?,?)",
+					).run(target, JSON.stringify(snapshot.parse(next)), time);
+				statement("DELETE FROM evidence_review WHERE completed<=?").run(
+					time - reviewLifetimeMs,
+				);
+				statement("INSERT OR REPLACE INTO evidence_review VALUES(?,?,?)").run(
+					target,
+					digest,
+					time,
+				);
+				db.exec("COMMIT");
+			} catch (error) {
+				db.exec("ROLLBACK");
+				throw error;
+			}
 		},
 		close: () => db.close(),
 	};

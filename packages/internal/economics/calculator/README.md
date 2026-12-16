@@ -57,6 +57,7 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Graduated bands charge their covered units and one flat amount per entered band. Volume uses the band containing the total. Package rounds up to whole packages. The rate basis `per` is the quantity covered by the price. Nonterminating decimal unit prices reject.
 - Apply adjustments in order. Each active step multiplies by a factor, subtracts a deduction and clamps to the supplied limits. A condition tests a workload dimension against an inclusive threshold. Rate adjustments apply to incremental line amounts. Offer adjustments apply to total cash after funding. Minimum spend and promotional caps use the same rule.
 - Settlement is `cash` or an asset identifier scoped to the offer. A balance is a dated grant. A reserve is a requested closing balance. Use Unix seconds with inclusive starts and exclusive expiry. Supply the current period's balances and purchase counters. Expired and future grants cannot fund current usage.
+- FundingMap.smt2 checks an arbitrary wallet update at both the destination and a separately chosen key. The copied frontier supplies zero purchases. Each update retains a receipt at its recorded price and preserves the bounds for both previously scanned competitors and the current extension. Once funded, subsequent nonnegative rewards keep every deficit zero and subsequent payments cannot improve the bound. The proof applies to completed enumeration. The work limit can still return incomplete.
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Wallet deficit keys use the fixed iteration order of the needed asset map. DeficitKeys.smt2 checks equality at the first component boundary and at arbitrary offsets in the head and suffix. Removing a nonempty component strictly shortens the key. Nonnegative decimals contain only digits and the decimal point. Using either as a separator breaks the proof.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
@@ -315,6 +316,15 @@ A budget caps the peak cumulative net outlay after each checkpoint, including
 the initial zero. Separate charges and refunds into different frames if cash is
 needed between them. Default allowed breach probability is zero. Raise
 `breachBps` explicitly to admit risk.
+
+CommercialOrder.smt2 checks the compiled comparison terms and exact
+ratio kernel for arbitrary signed costs. It proves transitivity of
+dominance and compatibility with all six ranking objectives, including
+missing unit values on non-unit objectives. A per-plan update preserves
+every earlier competitor bound and keeps the first equal score. Removing
+a dominated representative transfers its covered policies to the
+incoming policy. Witnesses include equal ratios at different scales
+and negative expected cash.
 
 The result includes a winner, best feasible policy per plan, nondominated risk
 vectors and scenario journals. Equal scores keep the first policy in declaration

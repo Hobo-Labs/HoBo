@@ -1,5 +1,9 @@
 export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
 export {
+	type AgentJournalHost,
+	createAgentProjections,
+} from "./agent-journal.js";
+export {
 	type AuthContext,
 	type AuthDecisionEvent,
 	type AuthResolution,
