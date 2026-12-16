@@ -167,4 +167,6 @@ FleetDispatch.smt2 combines the emitted backend admission predicate, actor guard
 
 A dispatched writer failover must have an eligible candidate whose observed lag matches the explicit loss window. The actor checks cover absent and understated loss, evidence split across candidates, a genuine zero, and planned switches. The provider still enforces fencing.
 
+Receipt classification is checked before commitment. Only matching revision and evidence with a submitted outcome can return pending. After dispatch, settlement requires a matching final receipt.
+
 The actor reads the receipt outcome once before settlement. Mailbox.smt2 checks that an arbitrary later provider mutation cannot change the returned outcome or contradict the journal success bit. The old implementation admitted a counterexample where settlement recorded success and the caller saw refusal. The compiled actor checks exercise both mutation directions.
