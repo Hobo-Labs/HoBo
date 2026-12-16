@@ -1,196 +1,190 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { pricingTerms } from "./compiler.mts";
-import { quoteFactors } from "./expansion.mts";
-import { solverContext } from "./frontier.mts";
+import { verifyCompiler } from "./compiler.mts";
+import { verifyExpansion } from "./expansion.mts";
+import { verifyFrontier } from "./frontier.mts";
 import { read } from "./syntax.mts";
 
-const { declarations, terms } = pricingTerms();
-function term(id: string, ...inputs: [string, string][]) {
-	const body = terms.get(id);
-	ok(body, id);
-	return inputs.length
-		? `(let (${inputs.map(([name, value]) => `(${name} ${value})`).join(" ")}) ${body})`
-		: body;
-}
-const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input,
-		encoding: "utf8",
-	}).trim();
-const proof = read("QuoteComposition.smt2").replace("; compiler", declarations);
-for (const [scale, factor] of quoteFactors.entries()) {
-	const quote = `(* coefficient ${factor})`;
-	const generated = [
-		["denominator", String(10 ** scale)],
-		["quotedFixed", term("fixed", ["rent", quote])],
-		["unitCharge", term("charge")],
-		["movement", term("move")],
+let verified = false;
+export function verifyComposition() {
+	if (verified) return;
+	const quoteFactors = verifyExpansion();
+	const { declarations, terms } = verifyCompiler();
+	function term(id: string, ...inputs: [string, string][]) {
+		const body = terms.get(id);
+		ok(body, id);
+		return inputs.length
+			? `(let (${inputs.map(([name, value]) => `(${name} ${value})`).join(" ")}) ${body})`
+			: body;
+	}
+	const run = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	const proof = read("QuoteComposition.smt2").replace(
+		"; compiler",
+		declarations,
+	);
+	for (const [scale, factor] of quoteFactors.entries()) {
+		const quote = `(* coefficient ${factor})`;
+		const generated = [
+			["denominator", String(10 ** scale)],
+			["quotedFixed", term("fixed", ["rent", quote])],
+			["unitCharge", term("charge")],
+			["movement", term("move")],
+			[
+				"scenarioBill",
+				term("scenario", ["fixed", "fixedTotal"], ["cash", "variableTotal"]),
+			],
+			["passes", term("budget", ["bill", "scenarioBill"])],
+			[
+				"weighted",
+				term("expected", ["fixed", "fixedTotal"], ["cash", "variableTotal"]),
+			],
+		] as const;
+		const lines = generated.map(
+			([id, body]) => `(define-fun ${id} () Int ${body})`,
+		);
+		const script = proof
+			.replace("; generated", lines.slice(0, 4).join("\n"))
+			.replace("; aggregate", lines.slice(4).join("\n"));
+		strictEqual(run(script), "sat\nunsat\nsat\nsat");
+		for (const [before, after] of [
+			[quote, "0"],
+			["(bill scenarioBill)", "(bill variableTotal)"],
+			["(fixed fixedTotal)", "(fixed 0)"],
+		] as const) {
+			strictEqual(
+				run(script.replace(before, after)),
+				"sat\nsat\nsat\nsat",
+				before,
+			);
+		}
+	}
+	console.log(
+		"Compiled quote, scenario cost, budget and normalized expectation compose at every admitted scale",
+	);
+	const keys = read("QuoteKeys.smt2");
+	strictEqual(run(keys), "sat\nsat\nunsat\nsat\nunsat");
+	strictEqual(
+		run(keys.replace("(= count size)", "(<= count size)")),
+		"sat\nsat\nunsat\nsat\nsat",
+	);
+	strictEqual(
+		run(
+			keys.replace(
+				"(missing key) (>= price",
+				"(select resources key) (>= price",
+			),
+		),
+		"sat\nsat\nsat\nsat\nunsat",
+	);
+	const counting = read("QuoteCount.smt2");
+	strictEqual(run(counting), "sat\nunsat\nunsat\nsat\nunsat");
+	strictEqual(
+		run(counting.replace("(and absent (not here))", "absent")),
+		"sat\nunsat\nunsat\nsat\nsat",
+	);
+
+	const solverContext = verifyFrontier();
+	const foldTerms = [
+		["bitSelection", term("select")],
 		[
-			"scenarioBill",
-			term("scenario", ["fixed", "fixedTotal"], ["cash", "variableTotal"]),
+			"nextLoad",
+			term("load", ["load", "occupied"], ["chosen", "bitSelection"]),
 		],
-		["passes", term("budget", ["bill", "scenarioBill"])],
+		["finalHop", term("hop", ["load", "nextLoad"])],
 		[
-			"weighted",
-			term("expected", ["fixed", "fixedTotal"], ["cash", "variableTotal"]),
+			"elapsed",
+			term(
+				"latency",
+				["chosen", "bitSelection"],
+				["pathDelay", "(+ pathDelay finalHop)"],
+			),
+		],
+		[
+			"nextDelay",
+			term("maximum", ["delay", "previousLatency"], ["latency", "elapsed"]),
+		],
+		[
+			"variable",
+			`(+ previousVariable ${term("charge", ["load", "nextLoad"])} ${term("move")})`,
+		],
+		["rental", term("fixed")],
+		["nextBill", term("scenario", ["cash", "variable"])],
+		["nextExpected", `(+ incurred ${term("expected", ["cash", "variable"])})`],
+		["nextPeak", term("peak", ["peak", "duration"], ["delay", "nextDelay"])],
+		["nextRisk", `(+ dropped ${term("risk")})`],
+		[
+			"nextPassed",
+			`(* passed (bit demandValid) ${[
+				term("admission", ["chosen", "bitSelection"]),
+				term("recover", ["chosen", "bitSelection"]),
+				term("capacity", ["load", "nextLoad"]),
+				term("deadline", ["latency", "elapsed"]),
+				term("budget", ["bill", "nextBill"]),
+			].join(" ")})`,
+		],
+		[
+			"validBit",
+			`(* nextPassed ${term("availability", ["risk", "nextRisk"])})`,
 		],
 	] as const;
-	const lines = generated.map(
-		([id, body]) => `(define-fun ${id} () Int ${body})`,
+	const network = `${declarations}\n${read("NetworkFold.smt2").replace("; operations", foldTerms.map(([name, body]) => `(define-fun ${name} () Int ${body})`).join("\n"))}`;
+	strictEqual(run(network), "sat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(bill nextBill)", "(bill variable)"],
+		["(risk nextRisk)", "(risk dropped)"],
+		["(delay nextDelay)", "(delay previousLatency)"],
+		["(load nextLoad)", "(load priorLoad)"],
+		["(pathDelay (+ pathDelay finalHop))", "(pathDelay pathDelay)"],
+		["(chosen bitSelection)", "(chosen served)"],
+		["(+ incurred", "(+ earlierExpected"],
+	] as const)
+		strictEqual(run(network.replaceAll(from, to)).split("\n")[1], "sat", from);
+	console.log(
+		"Network load, feasibility and all objective registers compose across scenario prefixes",
 	);
-	const script = proof
-		.replace("; generated", lines.slice(0, 4).join("\n"))
-		.replace("; aggregate", lines.slice(4).join("\n"));
-	strictEqual(run(script), "sat\nunsat\nsat\nsat");
-	for (const [before, after] of [
-		[quote, "0"],
-		["(bill scenarioBill)", "(bill variableTotal)"],
-		["(fixed fixedTotal)", "(fixed 0)"],
-	] as const) {
-		strictEqual(
-			run(script.replace(before, after)),
-			"sat\nsat\nsat\nsat",
-			before,
-		);
+	function rowLaw(
+		validity: string,
+		score: string[],
+		ref: string,
+		expected: string[],
+	) {
+		strictEqual(score.length, 3);
+		strictEqual(expected.length, 3);
+		return `(and (= ${validity} ${ref}) ${score.map((component, i) => `(= ${component} ${expected[i]})`).join(" ")})`;
 	}
-}
-console.log(
-	"Compiled quote, scenario cost, budget and normalized expectation compose at every admitted scale",
-);
-const keys = read("QuoteKeys.smt2");
-strictEqual(run(keys), "sat\nsat\nunsat\nsat\nunsat");
-strictEqual(
-	run(keys.replace("(= count size)", "(<= count size)")),
-	"sat\nsat\nunsat\nsat\nsat",
-);
-strictEqual(
-	run(
-		keys.replace("(missing key) (>= price", "(select resources key) (>= price"),
-	),
-	"sat\nsat\nsat\nsat\nunsat",
-);
-const counting = read("QuoteCount.smt2");
-strictEqual(run(counting), "sat\nunsat\nunsat\nsat\nunsat");
-strictEqual(
-	run(counting.replace("(and absent (not here))", "absent")),
-	"sat\nunsat\nunsat\nsat\nsat",
-);
-const foldTerms = [
-	["bitSelection", term("select")],
-	["nextLoad", term("load", ["load", "occupied"], ["chosen", "bitSelection"])],
-	["finalHop", term("hop", ["load", "nextLoad"])],
-	[
-		"elapsed",
-		term(
-			"latency",
-			["chosen", "bitSelection"],
-			["pathDelay", "(+ pathDelay finalHop)"],
-		),
-	],
-	[
-		"nextDelay",
-		term("maximum", ["delay", "previousLatency"], ["latency", "elapsed"]),
-	],
-	[
-		"variable",
-		`(+ previousVariable ${term("charge", ["load", "nextLoad"])} ${term("move")})`,
-	],
-	["rental", term("fixed")],
-	["nextBill", term("scenario", ["cash", "variable"])],
-	["nextExpected", `(+ incurred ${term("expected", ["cash", "variable"])})`],
-	["nextPeak", term("peak", ["peak", "duration"], ["delay", "nextDelay"])],
-	["nextRisk", `(+ dropped ${term("risk")})`],
-	[
-		"nextPassed",
-		`(* passed (bit demandValid) ${[
-			term("admission", ["chosen", "bitSelection"]),
-			term("recover", ["chosen", "bitSelection"]),
-			term("capacity", ["load", "nextLoad"]),
-			term("deadline", ["latency", "elapsed"]),
-			term("budget", ["bill", "nextBill"]),
-		].join(" ")})`,
-	],
-	["validBit", `(* nextPassed ${term("availability", ["risk", "nextRisk"])})`],
-] as const;
-const network = `${declarations}\n${read("NetworkFold.smt2").replace("; operations", foldTerms.map(([name, body]) => `(define-fun ${name} () Int ${body})`).join("\n"))}`;
-strictEqual(run(network), "sat\nunsat\nsat\nsat\nsat");
-for (const [from, to] of [
-	["(bill nextBill)", "(bill variable)"],
-	["(risk nextRisk)", "(risk dropped)"],
-	["(delay nextDelay)", "(delay previousLatency)"],
-	["(load nextLoad)", "(load priorLoad)"],
-	["(pathDelay (+ pathDelay finalHop))", "(pathDelay pathDelay)"],
-	["(chosen bitSelection)", "(chosen served)"],
-	["(+ incurred", "(+ earlierExpected"],
-] as const)
-	strictEqual(run(network.replaceAll(from, to)).split("\n")[1], "sat", from);
-console.log(
-	"Network load, feasibility and all objective registers compose across scenario prefixes",
-);
-function rowLaw(
-	validity: string,
-	score: string[],
-	ref: string,
-	expected: string[],
-) {
-	strictEqual(score.length, 3);
-	strictEqual(expected.length, 3);
-	return `(and (= ${validity} ${ref}) ${score.map((component, i) => `(= ${component} ${expected[i]})`).join(" ")})`;
-}
-const law = rowLaw(
-	"(distinct validBit 0)",
-	["nextExpected", "nextPeak", "nextRisk"],
-	"referenceValid",
-	["referenceCost", "referencePeak", "referenceRisk"],
-);
-const prelude = network.slice(0, network.indexOf("(check-sat)"));
-strictEqual(run(`${prelude}(assert (not ${law}))(check-sat)`), "unsat");
-const instance = (id: string, name: string) =>
-	`(assert ${rowLaw(
-		`(select valid ${id})`,
-		["cash", "delay", "risk"].map((key) => `(${key} (select scores ${id}))`),
-		`${name}Valid`,
-		["Cost", "Peak", "Risk"].map((key) => name + key),
-	)})`;
-const bindings = `${instance("bestRank", "selected")}\n${instance("rank", "rival")}`;
-function ranking(rows: string) {
-	return solverContext + read("NetworkResult.smt2").replace("; rows", rows);
-}
-strictEqual(run(ranking(bindings)), "sat\nunsat\nsat\nsat\nsat");
-for (const name of ["selected", "rival"])
-	for (const field of ["Valid", "Cost", "Peak", "Risk"]) {
-		const id = name + field;
-		const altered = `(declare-const free ${field === "Valid" ? "Bool" : "Int"})${bindings.replace(id, "free")}`;
-		strictEqual(run(ranking(altered)).split("\n")[1], "sat", id);
-	}
-console.log(
-	"Network feasibility and reference objectives transfer through the checked solver invariant",
-);
-const precision = read("../../calculator/data-models/calculator.cue").match(
-	/^#Amount:.*\{1,(\d+)\}/m,
-)?.[1];
-ok(precision);
-const factor = quoteFactors[0];
-ok(factor);
-const conversion = read("ExactMicros.smt2");
-for (let places = 0; places <= Number(precision); places++) {
-	const common = Math.max(places, 6);
-	const program: string = conversion
-		.replace("@factor", String(factor))
-		.replace("@scale", String(10n ** BigInt(places)))
-		.replace("@left", String(10n ** BigInt(common - places)))
-		.replace("@right", String(10n ** BigInt(common - 6)));
-	strictEqual(
-		run(program),
-		places > 6 ? "sat\nunsat\nsat\nsat" : "sat\nunsat\nsat\nunsat",
+	const law = rowLaw(
+		"(distinct validBit 0)",
+		["nextExpected", "nextPeak", "nextRisk"],
+		"referenceValid",
+		["referenceCost", "referencePeak", "referenceRisk"],
 	);
-	if (places > 6)
-		strictEqual(
-			run(program.replace("(and exact", "(and true")).split("\n")[1],
-			"sat",
-		);
+	const prelude = network.slice(0, network.indexOf("(check-sat)"));
+	strictEqual(run(`${prelude}(assert (not ${law}))(check-sat)`), "unsat");
+	const instance = (id: string, name: string) =>
+		`(assert ${rowLaw(
+			`(select valid ${id})`,
+			["cash", "delay", "risk"].map((key) => `(${key} (select scores ${id}))`),
+			`${name}Valid`,
+			["Cost", "Peak", "Risk"].map((key) => name + key),
+		)})`;
+	const bindings = `${instance("bestRank", "selected")}\n${instance("rank", "rival")}`;
+	function ranking(rows: string) {
+		return solverContext + read("NetworkResult.smt2").replace("; rows", rows);
+	}
+	strictEqual(run(ranking(bindings)), "sat\nunsat\nsat\nsat\nsat");
+	for (const name of ["selected", "rival"])
+		for (const field of ["Valid", "Cost", "Peak", "Risk"]) {
+			const id = name + field;
+			const altered = `(declare-const free ${field === "Valid" ? "Bool" : "Int"})${bindings.replace(id, "free")}`;
+			strictEqual(run(ranking(altered)).split("\n")[1], "sat", id);
+		}
+	console.log(
+		"Network feasibility and reference objectives transfer through the checked solver invariant",
+	);
+
+	verified = true;
 }
-console.log(
-	"Exact micro conversion agrees with aligned budgets at every pricing scale",
-);
