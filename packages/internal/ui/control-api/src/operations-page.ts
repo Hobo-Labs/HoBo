@@ -1,0 +1,239 @@
+import { randomBytes } from "node:crypto";
+import type { ServerResponse } from "node:http";
+
+const style = `
+:root{--ink:#101010;--paper:#fff;--cream:#f2f1ec;--mute:#4a4a46;--spark:#c5301c;--go:#14672c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f1ec;--paper:#0a0a0a;--cream:#1c1c1a;--mute:#c4c3bc;--spark:#ff7a63;--go:#57c777;color-scheme:dark}}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:1rem/1.5 system-ui,sans-serif;margin:0}
+main{max-width:69rem;margin:auto;padding:1.5rem}
+header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
+header{border-bottom:2px solid;justify-content:space-between;padding-bottom:.8rem}
+header b{font-size:1.5rem;letter-spacing:-.04em}
+header span,small,dt{color:var(--mute)}
+h1{font-size:clamp(1.8rem,5vw,3rem);letter-spacing:-.04em;line-height:1.1;margin:1.7rem 0 1rem}
+h2{font-size:1.2rem;margin:0 0 1rem}
+strong{color:var(--go)}
+#message{background:var(--cream);padding:.8rem 1rem;border-left:4px solid var(--go);font-weight:600}
+#message[data-alert]{border-color:var(--spark)}
+.grid{display:grid;gap:1.5rem;grid-template-columns:1fr 1fr}
+@media(max-width:46rem){.grid{grid-template-columns:1fr}main{padding:1rem}}
+section,details{border:2px solid;border-radius:.5rem;padding:1.25rem;min-width:0;overflow-wrap:anywhere}
+section:first-child{box-shadow:4px 4px 0 var(--ink)}
+details{margin-top:1.5rem}
+summary{cursor:pointer;font-weight:700}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.7rem}
+dd{margin:0;font-weight:600}
+button,input,select,textarea{border:1.5px solid var(--ink);border-radius:.25rem;background:var(--paper);color:var(--ink);font:inherit;min-height:2.7rem;padding:.48rem .7rem;max-width:100%}
+button{cursor:pointer;font-weight:600}
+button.primary{background:var(--ink);color:var(--paper)}
+button.danger{color:var(--spark);border-color:var(--spark)}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid var(--spark);outline-offset:3px}
+button:enabled:hover{text-decoration:underline}
+input,select,textarea{display:block;width:100%;margin-top:.25rem}
+label{display:block;font-weight:600;margin:1rem 0}
+.row+.row{margin-top:.8rem}.row label{flex:1 1 10rem;margin:0}
+pre{padding:1rem;background:var(--cream);white-space:pre-wrap;overflow-wrap:anywhere}
+code{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+`;
+
+const content = `
+<main>
+<header><b>HoBo <span>/ Operations</span></b><nav><button id="status">Refresh status</button><button id="diagnose">Diagnose</button></nav></header>
+<h1>Deployment controls</h1>
+<p id="message" role="status" aria-live="polite">Checking access…</p>
+<div class="grid">
+<section>
+<h2>Current deployment</h2><dl id="facts"></dl>
+<p id="next"></p>
+<h2>Plan a change</h2>
+<form id="plan">
+<div class="row"><label>Action<select id="action">
+<option value="retry">Retry deployment</option><option value="promote">Promote revision</option><option value="restore">Restore backup</option><option value="cleanup">Remove revision</option><option value="renew-certificate">Renew certificate</option><option value="expand-volume">Replace full volume</option><option value="refresh-binding">Refresh binding</option>
+</select></label>
+<label>Target<input id="target" required maxlength="128" autocomplete="off"></label></div>
+<div class="row"><label>Spending limit<input required id="budget" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,6})?" maxlength="17" value="0"></label>
+<label>Valid for<select id="ttl"><option value="60">1 minute</option><option value="120">2 minutes</option><option value="240">4 minutes</option></select></label></div>
+<p><small>Use the deployment’s billing currency. A budget of zero permits free operations only. The owner approves each change before it runs.</small></p>
+<button class="primary">Review change</button></form>
+</section>
+<section>
+<h2>Review and decision</h2>
+<p id="hint">Create a plan or paste a proposal from a collaborator. Check the deployment, cost and recovery options before approving.</p>
+<dl id="review"></dl>
+<div class="row"><button class="primary" disabled id="approve">Approve</button><button disabled id="execute">Run change</button><button class="danger" disabled id="cancel">Cancel approval</button></div>
+<label>Operation ID<input id="id" autocomplete="off" maxlength="64"></label>
+<button id="inspect">Check progress</button>
+<label>Approval to share or review<textarea rows="3" id="approval" spellcheck="false" autocomplete="off"></textarea></label>
+<button id="load">Review pasted proposal</button>
+<pre id="audit" hidden></pre>
+</section>
+</div>
+<details>
+<summary>Share access</summary>
+<form id="sharing">
+<div class="row"><label>Identity type<select id="kind"><option>user</option><option>agent</option><option>service</option></select></label>
+<label>Identity<input id="recipient" maxlength="128" required></label>
+<label>Role<select id="role"><option>viewer</option><option>operator</option><option>automation</option></select></label></div>
+<label>Allowed actions<select id="actions" multiple size="4" required><option selected>read</option><option>deploy</option><option>configure</option><option>restore</option></select></label>
+<small>Hold Ctrl or Command to select several actions. Users can be viewers or operators. Agents and services use automation with read or deploy.</small>
+<div class="row"><label>Purpose<input id="purpose" required maxlength="180"></label><label>Expires at (local time)<input type="datetime-local" id="expiry" required></label></div>
+<p id="summary"></p><div class="row"><button>Preview invitation</button><button type="button" disabled id="invite">Create invitation</button></div>
+</form>
+<label>Invitation ID<input id="grant" maxlength="64" autocomplete="off"></label>
+<div class="row"><button id="accept">Accept</button><button class="danger" id="revoke">Revoke</button><button id="grants">View access history</button></div>
+<pre id="history" hidden></pre>
+</details></main>
+`;
+
+const client = `
+"use strict";
+const get = id => document.getElementById(id)
+const value = id => get(id).value
+const text = (id,s) => { get(id).textContent=s }
+const click = (id,fn) => { get(id).onclick=fn }
+const local = ms => new Date(ms).toLocaleString()
+const labels={"health-failed":"Health check failed","certificate-expired":"Certificate expired","volume-full":"Storage full","credential-stale":"Credential needs renewal",healthy:"Healthy",unknown:"Needs investigation"}
+const money = micros => {
+ if(!Number.isSafeInteger(micros)||micros<0)throw Error("Invalid amount")
+ const digits=String(micros).padStart(7,"0")
+ return digits.slice(0,-6)+"."+digits.slice(-6)
+}
+const path = s => [s.tenant,s.project,s.environment,s.resource].join(" / ")
+let fact, approval, invitation, busy=false
+const message = (s,warn=false) => {
+ get("message").toggleAttribute("data-alert",warn)
+ text("message",s)
+}
+function show(id,entries) {
+ const panel=get(id)
+ panel.replaceChildren()
+ for(const [key,value] of entries) {
+  const name=document.createElement("dt"), description=document.createElement("dd")
+  name.textContent=key
+  description.textContent=value
+  panel.append(name,description)
+ }
+}
+const alerts={
+ stale:"The plan or observation changed or expired. Diagnose again and request a new plan.",
+ resource_access:"You do not have access to this action. Ask the owner to check your invitation.",
+ unsupported:"This deployment does not support that action.",
+ budget:"The maximum cost exceeds the budget.",
+ invalid:"Check the fields and try again.",
+ refresh_before_retry:"The result is uncertain. Check progress before trying again."
+}
+async function send(body,done) {
+ if(busy)return
+ busy=true
+ get("message").setAttribute("aria-busy","true")
+ document.querySelector("main").inert=true
+ try {
+ const reply=await fetch("/v1/operations",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+ const r=await reply.json()
+ if(!reply.ok){message(alerts[r.reason]||"Request refused.",true);return}
+ message("Result · "+r.status,r.status==="failed"||r.status==="escalate")
+ done(r)
+ } catch { message(alerts.refresh_before_retry,true) }
+ finally { document.querySelector("main").inert=false;busy=false;get("message").removeAttribute("aria-busy") }
+}
+function reset(){
+ approval=undefined
+ get("approve").disabled=get("execute").disabled=get("cancel").disabled=true
+ get("hint").hidden=false
+ get("audit").hidden=true
+ show("review",[])
+}
+function review(r){
+ reset()
+ const p=r.approval.plan,q=p.request,b=p.before
+ const items=[
+ ["Deployment",path(p.scope)],["Action",q.action],["Target",q.target],
+ ["Executor",p.executor.kind+" / "+p.executor.id],["Budget",money(q.budgetMicros)],
+ ["Valid until",local(q.expiresAtMs)],["Revision",b.revision],
+ ["Evidence",b.evidenceRef+" · "+local(b.observedAtMs)],["Condition",labels[b.condition]],
+ ["Effect",r.effect||q.action+" "+q.target],
+ ["Rollback",q.action==="cleanup"?"Destructive. Requires a verified backup.":r.rollback||"Restore "+b.rollbackRef],
+ ["Rollback reference",b.rollbackRef],["Approval digest",r.approval.approvalDigest]
+ ]
+ if(r.maximumCostMicros!==undefined)items.splice(5,0,["Maximum cost",money(r.maximumCostMicros)])
+ if(r.evidenceRef)items.push(["Latest evidence",r.evidenceRef])
+ show("review",items)
+ get("hint").hidden=true
+ get("id").value=p.operationId
+ get("approval").value=JSON.stringify(r.approval)
+ approval=r.approval
+ get("approve").disabled=r.status!=="proposed"
+ get("execute").disabled=get("cancel").disabled=r.status!=="approved"
+ get("execute").textContent=q.action==="cleanup"?"Remove revision":"Run change"
+ get("execute").classList.toggle("danger",q.action==="cleanup")
+ if(r.audit){get("audit").hidden=false;text("audit",JSON.stringify(r.audit,null,2))}
+}
+function suggest(){
+ if(!fact)return
+ get("target").value=value("action")==="promote"?"":value("action")==="restore"?fact.rollbackRef:fact.revision
+}
+function observe(intent){
+ reset()
+ send({intent},r=>{
+ fact=r.fact
+ show("facts",[["Deployment",path(r.scope)],["Revision",fact.revision],["Health",labels[fact.condition]],["Verified",local(fact.observedAtMs)],["Evidence",fact.evidenceRef]])
+ text("next",r.remedy?.next||"")
+ if(r.remedy?.action)get("action").value=r.remedy.action
+ suggest()
+ })
+}
+click("status",()=>observe("status"))
+click("diagnose",()=>observe("diagnose"))
+get("action").onchange=suggest
+get("plan").oninput=reset
+get("plan").onsubmit=event=>{
+ event.preventDefault()
+ reset()
+ const [units,fraction=""]=value("budget").split(".")
+ const budgetMicros=Number(units+fraction.padEnd(6,"0"))
+ if(!Number.isSafeInteger(budgetMicros)){message("Enter a smaller spending limit.",true);return}
+ send({intent:"propose",request:{action:value("action"),target:value("target"),budgetMicros,expiresAtMs:Date.now()+Number(value("ttl"))*1000}},review)
+}
+get("id").oninput=get("approval").oninput=reset
+click("load",()=>{
+ try {review({status:"proposed",approval:JSON.parse(value("approval"))});message("Check the deployment and terms before approving.")}
+ catch {reset();message(alerts.invalid,true)}
+})
+click("approve",()=>{if(approval)send({intent:"approve",approval},review)})
+for(const intent of ["inspect","execute","cancel"])click(intent,()=>send({intent,operationId:value("id")},review))
+function forget(){
+ invitation=undefined
+ get("invite").disabled=true
+ text("summary","")
+}
+get("sharing").oninput=get("grant").oninput=forget
+get("sharing").onsubmit=e=>{
+ e.preventDefault()
+ forget()
+ const next={recipient:{kind:value("kind"),id:value("recipient")},role:value("role"),actions:Array.from(get("actions").selectedOptions,o=>o.value),purpose:value("purpose"),expiresAtMs:Date.parse(value("expiry"))}
+ send({intent:"preview",invitation:next},r=>{
+ invitation=next
+ get("grant").value=r.grantId
+ text("summary",r.summary)
+ get("invite").disabled=false
+ })
+}
+click("invite",()=>send({intent:"invite",invitation,grantId:value("grant")},()=>{forget();message("Invitation created. Share its ID with the named recipient.")}))
+for(const intent of ["accept","revoke"])click(intent,()=>send({intent,grantId:value("grant")},forget))
+click("grants",()=>send({intent:"audit"},r=>{get("history").hidden=false;text("history",JSON.stringify(r.grants,null,2))}))
+observe("diagnose")
+`;
+
+export function operationPage(res: ServerResponse) {
+	const nonce = randomBytes(24).toString("base64");
+	res.writeHead(200, {
+		"content-type": "text/html; charset=utf-8",
+		"content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+	});
+	res.end(
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployment controls · HoBo</title><style nonce="${nonce}">${style}</style></head><body>${content}<script nonce="${nonce}">${client}</script></body></html>`,
+	);
+}
