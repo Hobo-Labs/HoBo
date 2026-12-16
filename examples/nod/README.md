@@ -298,3 +298,21 @@ app revision, the observation time, and the status and reason. Review it
 in the terminal. The command sends nothing, saves nothing and does not
 restart the installation. If you choose to share it, copy the report
 alone. Avoid adding terminal output from other commands.
+
+### Can an agent host this edition for free?
+
+For a zero-dollar deployment, keep managed hosting unavailable until the
+provider supports the complete stack, private access for the intended owner,
+and a verified way to stop before any charge. A temporary URL alone does
+not establish that the owner can use or retain this installation.
+
+| Candidate | What the agent can start | Why this edition cannot use it yet |
+| --- | --- | --- |
+| [Railway trial VM](https://railway.com/free-vm) | Anonymous SSH, 60 minutes of build time and a 24-hour claim window | The 2 vCPU, 2 GB machine falls below the local model recommendation. Before claim, the preview is restricted to the creating IP, which may belong to a remote agent. Free operation after transfer is unverified. |
+| [Cloudflare temporary account](https://developers.cloudflare.com/workers/platform/claim-deployments/) | An agent can publish a Worker and give the owner a private claim link | Worker deployment does not supply the dedicated Linux host, container network and persistent volumes used here. |
+| [DigitalOcean and Hetzner](../../docs/reference/live-provider-matrix.md) | HoBo tests the resource resolvers with simulated transports | Neither has a verified anonymous VM allocation and claim path with a zero-dollar guarantee. |
+
+On a homelab server with capacity already available, the local CPU model
+avoids a hosted inference subscription. Electricity and hardware remain the
+owner's responsibility. Keep the installation on loopback. Never forward a
+claim link in public output or automatically convert a trial to paid hosting.
