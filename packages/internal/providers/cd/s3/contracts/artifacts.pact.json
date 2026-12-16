@@ -704,6 +704,108 @@
           "content": "<CompleteMultipartUploadResult><Key>blobs/sha256/d1cc3064379fca32757730461bd728cb7de430e46a0046aa59ab55c65be7ce3b</Key></CompleteMultipartUploadResult>"
         }
       }
+    },
+    {
+      "type": "Synchronous/HTTP",
+      "description": "list external release inputs",
+      "providerStates": [
+        {
+          "name": "the release prefix spans two pages"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/publisher-outputs",
+        "query": {
+          "list-type": [
+            "2"
+          ],
+          "prefix": [
+            "checkout/"
+          ]
+        },
+        "headers": {
+          "x-amz-expected-bucket-owner": "111122223333"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "contentType": "application/xml",
+          "encoded": false,
+          "content": "<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>checkout/app.bin</Key></Contents><NextContinuationToken>next+/=&amp;</NextContinuationToken></ListBucketResult>"
+        }
+      }
+    },
+    {
+      "type": "Synchronous/HTTP",
+      "description": "continue listing external release inputs",
+      "providerStates": [
+        {
+          "name": "the release prefix spans two pages"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/publisher-outputs",
+        "query": {
+          "list-type": [
+            "2"
+          ],
+          "prefix": [
+            "checkout/"
+          ],
+          "continuation-token": [
+            "next+/=&"
+          ]
+        },
+        "headers": {
+          "x-amz-expected-bucket-owner": "111122223333"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "contentType": "application/xml",
+          "encoded": false,
+          "content": "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>checkout/index.json</Key></Contents></ListBucketResult>"
+        }
+      }
+    },
+    {
+      "type": "Synchronous/HTTP",
+      "description": "read the approved release index version",
+      "providerStates": [
+        {
+          "name": "a versioned release index exists"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/publisher-outputs/checkout/index.json",
+        "query": {
+          "versionId": [
+            "v+/1"
+          ]
+        },
+        "headers": {
+          "x-amz-expected-bucket-owner": "111122223333"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "x-amz-version-id": "v+/1",
+          "content-type": "application/json"
+        },
+        "body": {
+          "contentType": "application/json",
+          "encoded": false,
+          "content": {
+            "version": "2.4.0"
+          }
+        }
+      }
     }
   ]
 }
