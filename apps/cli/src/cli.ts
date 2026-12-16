@@ -397,6 +397,8 @@ export function createComposedHoboCli(
 			: undefined),
 	});
 	const deploy = createDeployCommand({
+		remoteOwner:
+			options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 		hosting: options.hosting?.supervisor,
 		...(options.ownerSession !== undefined
 			? { credentialsFor: options.ownerSession.credentials }
