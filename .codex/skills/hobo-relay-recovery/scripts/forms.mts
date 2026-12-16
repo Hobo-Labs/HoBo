@@ -1,3 +1,4 @@
+import { managed } from "./managed.mts";
 import {
 	isJsonObject,
 	type JsonObject,
@@ -10,7 +11,7 @@ const entries = new Map(RELAY_SETUP_ENTRIES.map((item) => [item.name, item]));
 export function fields(names: readonly string[]) {
 	return names.flatMap((name) => {
 		const entry = entries.get(name);
-		if (!entry) return [];
+		if (!entry || managed(name)) return [];
 		return [
 			{
 				name,
@@ -47,7 +48,7 @@ export function form(params: JsonObject) {
 		if (
 			!isJsonObject(prop) ||
 			prop.type !== (review ? "boolean" : "string") ||
-			(!review && !entries.has(key))
+			(!review && (!entries.has(key) || managed(key)))
 		)
 			return;
 	}
