@@ -57,6 +57,8 @@ for (const [index, pattern] of expected.statements.entries()) {
 	bind(pattern, node, holes);
 }
 const uses = new Map([
+	["answers", 0],
+	["labels", 0],
 	["names", 0],
 	["serial", 0],
 ]);
@@ -66,6 +68,8 @@ function countReads(node: ts.Node) {
 	ts.forEachChild(node, countReads);
 }
 countReads(factory);
+strictEqual(uses.get("answers"), 7);
+strictEqual(uses.get("labels"), 3);
 strictEqual(uses.get("names"), 3);
 strictEqual(uses.get("serial"), 2);
 const atoms = new Map(
@@ -137,3 +141,54 @@ export function verifyChoiceDomain() {
 		"Shared decision and quantity keys preserve certificate bounds in every scenario of one plan",
 	);
 }
+
+const answerPattern = parse(
+	[
+		"const answers=[];const labels=[];",
+		"function check(label,predicate,answer){",
+		"lines.push(`(push)(assert ${predicate})(check-sat)(pop)`);",
+		"labels.push(label);answers.push(answer);",
+		"}",
+		"function prove(){",
+		"if(answers.length===0)return 0;",
+		'const output=execFileSync(process.env.HOBO_Z3??"z3",["-in","-T:120"],{',
+		'input:lines.join("\\n"),encoding:"utf8",maxBuffer:Math.max(1048576,7*answers.length),',
+		"}).trim().split(/\\s+/);",
+		"for(const [i,expected] of answers.entries())strictEqual(output[i],expected,labels[i]);",
+		"strictEqual(output.length,answers.length);return answers.length;",
+		"}",
+	].join("\n"),
+);
+const answerStatements = factory.body.statements.filter((n) =>
+	ts.isVariableStatement(n)
+		? n.declarationList.declarations.some((d) =>
+				["answers", "labels"].includes(d.name.getText()),
+			)
+		: ts.isFunctionDeclaration(n) &&
+			n.name !== undefined &&
+			["check", "prove"].includes(n.name.text),
+);
+strictEqual(answerStatements.length, answerPattern.statements.length);
+for (const [index, pattern] of answerPattern.statements.entries()) {
+	const actual = answerStatements[index];
+	ok(actual);
+	bind(pattern, actual, new Map());
+}
+const answersProof = read("SolverAnswers.smt2");
+strictEqual(check(answersProof), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(and running (= token expected))", "(= token expected)"],
+	["(= token expected)", "(or (> token 2) (= token expected))"],
+	["(select requested cursor)", "(select requested 0)"],
+	["(select received cursor)", "(select received 0)"],
+	["(and next (= length size))", "next"],
+	["(< cursor length)", "(<= cursor length)"],
+] as const)
+	strictEqual(
+		check(answersProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Solver batches require exact ordered answers and reject unknown, missing and extra tokens",
+);

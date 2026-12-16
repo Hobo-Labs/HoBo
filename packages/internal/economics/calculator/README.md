@@ -1064,3 +1064,5 @@ MeterVerdict joins the emitted quantization and measurement predicates with the 
 RecordReplay proves the partition of ledger keys among values, explicit presence and reported fields. Every key contributes once in the original insertion order. The verifier builds the conjunction directly without a combined array or a second set. The solver input still has to fit in host memory and the runtime string limit.
 
 ReportCoverage verifies that every accepted row consumes a distinct offered identifier and uses its original offer. The remaining count detects omissions. Replay indexes offers once and removes each match as it checks the report, avoiding repeated searches and sorted copies. Provider order remains a separate adjacent comparison.
+
+SolverAnswers binds the emitted query registration, invocation and result loop. A nonempty batch passes exactly when its token count and every ordered answer match. Unknown, missing, extra or differing tokens fail closed. Empty batches issue no queries. This relies on Z3 answering the submitted predicates in order.
