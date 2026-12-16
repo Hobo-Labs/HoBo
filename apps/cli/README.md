@@ -107,7 +107,19 @@ through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never thro
 arguments, writes the choice to the owner's locator for the project `cwd`
 (`ownerLocator` in `@hobo/ci`), and signs in with `signInOwnerStore` over the MCP
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
-family. Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
+family.
+
+By default, call `choose_secret_store` for the other family in the same
+project to reuse the current provider sign-in. HoBo opens that family's
+store with its own write guard and folder. The second connection lives
+only in memory and ends when the original sign-in is revoked or replaced.
+The owner can select another account or vault through the same tool with
+`reselect: true`. Existing choices take priority. Start the trusted server
+with `hobo-mcp --separate-owner-stores` to require independent selections
+for CI and CD. Embedders set `ownerAccess` to `"separate"`. Delegated CD
+hosts always disable reuse. Tool requests cannot relax host policy.
+
+Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
 the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
 resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
 because the process environment never holds credentials. Hostinger's resolvers receive

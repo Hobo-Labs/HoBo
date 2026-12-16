@@ -1599,3 +1599,108 @@ describe("MCP owner store session", () => {
 		}
 	});
 });
+
+describe("owner access across delivery families", () => {
+	for (const source of ["ci", "cd"] as const) {
+		test.each(["reuse", "separate"] as const)(
+			`applies %s on first use from ${source}`,
+			async (policy) => {
+				const project = await mkdtemp(join(tmpdir(), "hobo-owner-reuse-"));
+				vi.stubEnv("XDG_CONFIG_HOME", project);
+				const target = source === "ci" ? "cd" : "ci";
+				const port = createMemorySecretsPort({ id: "bitwarden" });
+				const opened: string[] = [];
+				const mcp = composeHoboMcp({
+					output: new PassThrough(),
+					projectDir: project,
+					remote: true,
+					...(policy === "separate" && { ownerAccess: policy }),
+					ownerSignIn: async ({ family, vault }) => {
+						opened.push(family ?? "missing");
+						if (family === source) {
+							vault.put("BWS_ACCESS_TOKEN", "fixture-session");
+							vault.put("BW_CLIENTSECRET", "private-fixture");
+						} else if (
+							vault.reveal("BWS_ACCESS_TOKEN") !== "fixture-session" ||
+							vault.has("BW_CLIENTSECRET")
+						)
+							throw Error("unexpected access");
+						return {
+							kind: "owner",
+							owner: {
+								id: "bitwarden",
+								chosen: true,
+								missing: [],
+								handOffSignIn: undefined,
+								opened: {
+									id: "bitwarden",
+									port,
+									reference: (name) => `owner://${name}`,
+								},
+								infisicalFolder: undefined,
+								unopened: undefined,
+								stage: async () => {
+									throw Error("unused");
+								},
+							},
+						};
+					},
+				});
+				try {
+					const choose = async (
+						family: "ci" | "cd",
+						reselect = false,
+						cwd = project,
+					) =>
+						mcp.session.storeChoice?.callTool(
+							"choose_secret_store",
+							{ family, cwd, reselect },
+							{ formElicitation: true, apps: false },
+							async (_method, params) => {
+								if (family === target)
+									return { action: "decline", content: {} };
+								return {
+									action: "accept",
+									content: JSON.stringify(params).includes("BWS_SERVER")
+										? { BWS_SERVER: "us" }
+										: { store: "bitwarden" },
+								};
+							},
+						);
+					await choose(source);
+					expect(mcp.sessions.status(project, source).established).toBe(true);
+					const other = join(project, "other");
+					await mkdir(other);
+					await choose(target, false, other);
+					expect(mcp.sessions.status(other, target).established).toBe(false);
+					const result = await Promise.all([choose(target), choose(target)]);
+					expect(JSON.stringify(result)).not.toContain("fixture");
+					expect(mcp.sessions.status(project, target).established).toBe(
+						policy === "reuse",
+					);
+					await choose(target);
+					expect(opened).toEqual(
+						policy === "reuse" ? [source, target] : [source],
+					);
+					const scoped = mcp.owner.vaultFor?.(target, project);
+					if (policy === "reuse") {
+						expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(true);
+						expect(scoped?.has("BW_CLIENTSECRET")).toBe(false);
+						expect(
+							await mcp.owner.storeSettingsFor?.(target, project).read(),
+						).toMatchObject({
+							HOBO_SECRET_STORE: "bitwarden",
+							BWS_SERVER: "us",
+						});
+					}
+					mcp.sessions.invalidate?.(project, source);
+					expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(false);
+					expect(mcp.sessions.status(project, target).established).toBe(false);
+				} finally {
+					await mcp.close();
+					await rm(project, { recursive: true, force: true });
+				}
+			},
+		);
+	}
+});
