@@ -2,7 +2,7 @@ import "./route-traversal.mts";
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import type ts from "typescript";
-import { defs } from "./instructions.mts";
+import { defs, semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 const file = parse(read("../dist/solver.js"));
@@ -288,6 +288,32 @@ for (const [from, to, index] of [
 	);
 console.log(
 	"Reported check count equals diagnostic tape length at every scan step",
+);
+const diagnostic =
+	rejection.split("(push)")[0]?.replace("QF_AUFLIA", "QF_AUFNIA") +
+	read("RejectionWitness.smt2").replace("@times", semantics.times);
+deepStrictEqual(
+	run(diagnostic),
+	"unsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to, index] of [
+	["(evidence 1 false", "(evidence 0 false", 0],
+	["(* a b)", "(+ a b)", 1],
+	["(or seen failed)", "(or seen append)", 1],
+	["(or seen failed)", "failed", 1],
+	["(ite seen witness label)", "label", 1],
+	["(ite seen witness label)", "witness", 1],
+	["(select terms label)", "(select terms probe)", 1],
+	["(distinct term 0)", "(= term 0)", 1],
+	["(distinct product 0)", "(= product 0)", 2],
+] as const)
+	deepStrictEqual(
+		run(diagnostic.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Every invalid candidate has a reported failing check, including repeats",
 );
 const pareto =
 	prefix +
