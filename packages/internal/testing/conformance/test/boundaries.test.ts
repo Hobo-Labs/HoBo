@@ -13,6 +13,7 @@ import {
 	isDataEnginePackage,
 	mergeWorkspaceEdges,
 	parseWorkspaceEdge,
+	providerSdkOf,
 	validateBoundaryImports,
 	type WorkspaceEdge,
 } from "../src/boundaries.js";
@@ -1150,5 +1151,46 @@ describe("every refusal is a record under the rule that raised it", () => {
 		expect(
 			[...comment.matchAll(/([a-z]+(?:-[a-z]+)+)/gu)].map((match) => match[1]),
 		).toEqual([...BOUNDARY_RULES]);
+	});
+});
+
+describe("portable packages delegate provider SDKs", () => {
+	const from = "packages/internal/cd/core";
+	const to = "@alchemy.run/cloudflare";
+
+	it("reports a runtime import even when the SDK is declared for tests", () => {
+		const edges = mergeWorkspaceEdges([
+			{ from, to, dev: true },
+			{ from, to },
+		]);
+		expect(validateBoundaryImports(edges).violations).toEqual([
+			{
+				rule: "outward-dependency",
+				from_path: from,
+				to_path: to,
+				effect: "deny",
+			},
+		]);
+	});
+
+	it("allows provider implementations, composition roots and test dependencies", () => {
+		expect(
+			validateBoundaryImports([
+				{ from: "packages/internal/providers/iac/alchemy", to },
+				{ from: "apps/cli", to },
+				{ from, to, dev: true },
+			]).errors,
+		).toEqual([]);
+	});
+
+	it("tracks SDK subpaths without matching adjacent names", () => {
+		expect(providerSdkOf("alchemy/Stack")).toBe("alchemy");
+		expect(providerSdkOf("@aws-sdk/client-s3/dist/index.js")).toBe(
+			"@aws-sdk/client-s3",
+		);
+		expect(providerSdkOf("@vercel/sdk/core")).toBe("@vercel/sdk");
+		expect(providerSdkOf("@aws-sdk-extra/client-s3")).toBeUndefined();
+		expect(providerSdkOf("cloudflare-worker")).toBeUndefined();
+		expect(providerSdkOf("@vercel/sdk-extra")).toBeUndefined();
 	});
 });

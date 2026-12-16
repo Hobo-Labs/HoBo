@@ -13,6 +13,7 @@ export {
 	incomingRequestPath,
 	runCdPass,
 } from "./entry.js";
+export { type DashboardReview, REVIEW_PATH } from "./reviewed-actions.js";
 export {
 	CD_STORE_BINDING_URL,
 	CdStoreBindingError,
