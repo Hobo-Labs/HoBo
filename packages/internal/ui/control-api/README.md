@@ -92,16 +92,43 @@ const server = await createControlApiServer({
 The server passes method, path with query, lower-cased headers and the raw
 body (≤ 8 MiB, else 413) through; streams async-iterable bodies chunk by
 chunk; aborts the handler when the client disconnects; and merges the mount's
-OpenAPI paths and schemas into `/v1/openapi.json`. Without `cd`, `/v1/cd/` is
-a plain 404. Routes, envelopes, typed failures and the runbook:
+OpenAPI paths and schemas into `/v1/openapi.json`. Without `cd`, read and feed routes return 404. Routes, envelopes, typed failures and the runbook:
 [`packages/internal/cd/core/src/service/README.md`](../../cd/core/src/service/README.md). PACT:
 `contracts/pacts/control-api-cd.pact.json`; envelope and view shapes: the
 `Cd*` messages in `data-models/control_api.{proto,cue}`.
 
+### Authenticated release commands
+
+Mount `cdActions` separately for `POST /v1/cd/actions/{verb}`. Supply a
+fixed `tenant`, a trusted `authenticate` resolver and
+`endpoint: createReleaseActionEndpoint(service)` from `@hobo/cd-core/service`.
+Use a resolver that verifies the operator session, audience and expiry.
+Return `audience: "cd-operator"` with the verified tenant, principal and
+credential kind. Resolve bearer and cookie sessions separately. Cookie
+sessions require a configured canonical `origin` and a session-bound
+`verifyCsrf` callback that checks the `X-CSRF-Token` header. The listener
+refuses forwarded identity, feed credentials and mixed sessions. Preserve
+the public host at trusted ingress and strip forwarding headers.
+
+Use a canonical path without query parameters and send UTF-8
+`application/json` up to 65,536 bytes. The defaults are 60 requests per
+principal per minute on this listener and a 15-second deadline. The service
+records each write under its idempotency key. After a disconnect, repeat the
+identical command with that key to recover its operation ID. Inspect
+`GET /v1/cd/operations/{operationId}` through an authorized read mount before
+acting on any uncertain outcome.
+
+The mounted endpoint supplies its generated CD action contract to
+`/v1/openapi.json`. The source contracts are `release_actions.proto` and
+`release_action_request.cue` in CD core. The TypeScript listener test
+`test/cd-mount.test.ts` replays
+`contracts/pacts/control-api-cd-actions.pact.json` and checks durable
+recovery after a dropped response.
+
 ### Runbook
 
-- **`/v1/cd/*` returns 404 `not-found` from the control API.** No `cd` mount
-  was passed; start the server through `hobo serve cd` / composition.
+- **A CD route returns 404.** Check `cdActions` for commands and `cd` for reads
+  and the delivery feed. Verify the session grants access to the subject.
 - **SSE through a proxy stalls.** Responses are `text/event-stream` with
   `cache-control: no-cache, no-transform`; disable proxy buffering for
   `/v1/cd/stream` and `/v1/cd/feed`.

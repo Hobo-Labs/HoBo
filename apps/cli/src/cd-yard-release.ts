@@ -6,14 +6,18 @@ import {
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
+import { parseCapabilityRequirement } from "@hobo/manifest-profiles";
 import { yardToContract } from "@hobo/yards";
 import type { ResourceMutationJournal } from "@hobo-labs/core";
 import { canonicalJson } from "@hobo-labs/core";
 import { z } from "zod";
 import type { ApplicationBundle } from "./cd-application.js";
+import { serviceName } from "./cd-application-services.js";
 import type { MachineRelease } from "./cd-machine.js";
 import type { YardObservation, YardRelease } from "./cd-yard-contract.js";
 import type { YardRoute } from "./cd-yard-routes.js";
+import { selectYardDelivery } from "./cd-yard-selection.js";
+import { yardTrafficPin } from "./cd-yard-traffic.js";
 import { cloneAsJson } from "./json.js";
 
 const name = z.string().min(1).max(512);
@@ -23,6 +27,11 @@ export const yardTarget = z.strictObject({
 	junction: name,
 	yard: name,
 	productId: name.optional(),
+	products: z
+		.array(z.strictObject({ resource: serviceName, productId: name }))
+		.min(1)
+		.max(32)
+		.optional(),
 });
 
 function digest(parts: readonly (string | readonly string[])[]) {
@@ -73,6 +82,7 @@ export function yardArtifact(app: ApplicationBundle) {
 type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 	Readonly<{
 		route: YardRoute;
+		now: () => number;
 		camp: CampTopology;
 		input: RealizeInput;
 		journal: ResourceMutationJournal;
@@ -90,33 +100,38 @@ export async function resolveYardBinding(
 	freight: string,
 	tenant: string,
 	camp: string,
+	nowMs: number,
 ) {
 	const { yard, junction } = route;
-	const matches = route.deliveries.filter(
-		(d) =>
-			d.mode === "prebuilt" &&
-			d.yard === yard &&
-			(target.productId === undefined || d.productId === target.productId) &&
-			d.kinds.includes(app.spec.kind),
-	);
-	const [delivery] = matches;
+	const resource = app.resource ?? "application";
 	if (
-		!delivery ||
-		matches.length !== 1 ||
 		station !== target.station ||
 		junction !== target.junction ||
 		yard.name !== target.yard
 	)
-		throw new Error("The grant must select one reachable prebuilt product.");
-	const bindings = yard.bindings.filter(
-		(row) =>
-			row.productId === delivery.productId &&
-			(delivery.bindingKey === undefined ||
-				delivery.bindingKey === yardBindingRowKey(row)),
-	);
-	const [binding] = bindings;
-	if (!binding || bindings.length !== 1)
-		throw new Error("The product must resolve to one registered Yard binding.");
+		throw new Error("The grant must address this Station, Junction and Yard.");
+	const configured = target.products?.filter((p) => p.resource === resource);
+	if (configured && (configured.length !== 1 || target.productId))
+		throw new Error("The grant requires a unique product per service.");
+	const { delivery, binding, evidence } = await selectYardDelivery({
+		route,
+		app,
+		station,
+		camp,
+		tenant,
+		freight,
+		resource,
+		nowMs,
+		productId: configured?.[0]?.productId ?? target.productId,
+		policy: route.selection,
+		requirement: app.spec.requirement
+			? parseCapabilityRequirement(app.spec.requirement)
+			: undefined,
+	});
+	const traffic =
+		route.traffic?.resource === resource
+			? yardTrafficPin(route.traffic)
+			: undefined;
 	const artifact = yardArtifact(app);
 	const owner = digest([
 		tenant,
@@ -127,6 +142,7 @@ export async function resolveYardBinding(
 		camp,
 		app.spec.bindle,
 		delivery.productId,
+		...(app.resource ? [app.resource] : []),
 	]);
 	const projectionDigest = await delivery.projectionDigest?.({
 		app,
@@ -140,6 +156,9 @@ export async function resolveYardBinding(
 		cloneAsJson({
 			...yardToContract(yard),
 			bindings: [binding],
+			evidence,
+			traffic,
+			resource: app.resource,
 			projectionDigest,
 		}),
 	);
@@ -157,6 +176,9 @@ export async function resolveYardBinding(
 			binding: yardBindingRowKey(binding),
 			configurationDigest: sha256Digest(Buffer.from(configuration)),
 			service: app.spec.bindle,
+			...(app.resource && { resource: app.resource }),
+			...(traffic && { traffic }),
+			...(evidence && { selection: evidence }),
 			kind: app.spec.kind,
 			freight,
 			artifactDigest: artifact.artifactDigest,
@@ -164,7 +186,7 @@ export async function resolveYardBinding(
 	};
 }
 
-async function selectRelease(
+export async function prepareYardRelease(
 	target: z.infer<typeof yardTarget>,
 	release: MachineRelease,
 	host: Host,
@@ -182,8 +204,11 @@ async function selectRelease(
 			freight,
 			tenant,
 			input.campId,
+			host.now(),
 		);
-	const [resource] = resolved.plan.resources;
+	const resource = resolved.plan.resources.find(
+		(r) => r.name === (app.resource ?? "application"),
+	);
 	if (
 		resource?.provider !== pin.provider ||
 		resource.productId !== pin.productId ||
@@ -245,7 +270,14 @@ async function selectRelease(
 		!(operation.observe instanceof Function)
 	)
 		throw new Error("A Yard must support apply and observation.");
-	return { operation, owner, artifactDigest: artifact.artifactDigest, pin };
+	return {
+		operation,
+		owner,
+		artifactDigest: artifact.artifactDigest,
+		pin,
+		host,
+		release,
+	};
 }
 
 const physicalId = z
@@ -259,28 +291,28 @@ const observation = z.strictObject({
 	ready: z.boolean(),
 });
 export async function publishToYard(
-	target: z.infer<typeof yardTarget>,
-	release: MachineRelease,
-	host: Host,
+	prepared: Awaited<ReturnType<typeof prepareYardRelease>>,
 ) {
+	const { operation, owner, artifactDigest, pin, host, release } = prepared;
 	const { journal, input } = host;
 	const { desired } = input;
 	const { signal, write } = release;
+	const suffix = release.app.resource ? ":" + release.app.resource : "";
 	signal.throwIfAborted();
-	const { operation, owner, artifactDigest, pin } = await selectRelease(
-		target,
-		release,
-		host,
-	);
+	if (
+		pin.selection?.expiresAtMs !== undefined &&
+		host.now() >= pin.selection.expiresAtMs
+	)
+		throw new Error("Expired Yard quote.");
 	const mutation = {
-		mutationId: `yard-apply:${desired.setId}`,
+		mutationId: `yard-apply:${desired.setId}${suffix}`,
 		requestDigest: digest([owner, release.freight, artifactDigest]),
 	};
 	const receipt = (
 		setId: string,
 		observed: Pick<YardObservation, "physicalId" | "artifactDigest">,
 	) => ({
-		mutationId: `yard-result:${setId}`,
+		mutationId: `yard-result:${setId}${suffix}`,
 		requestDigest: digest([
 			owner,
 			observed.physicalId,

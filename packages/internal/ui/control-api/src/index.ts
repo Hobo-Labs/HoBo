@@ -1,3 +1,9 @@
+export type {
+	CdActionContext,
+	CdActionEndpoint,
+	CdActionMount,
+	CdOperatorSession,
+} from "./cd-actions.js";
 export type { ProjectReader } from "./projects.js";
 export {
 	type CdHttpMount,
@@ -5,6 +11,7 @@ export {
 	type CdHttpResponse,
 	type ControlApiServer,
 	type ControlApiServerOptions,
+	createActionListener,
 	createControlApiServer,
 	PayloadTooLargeError,
 } from "./server.js";

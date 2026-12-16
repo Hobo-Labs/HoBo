@@ -63,6 +63,12 @@ export {
 	registerInstallable,
 } from "./add-command.js";
 export {
+	agentAutonomy,
+	createAgentOperator,
+	type OperatorPorts,
+	operatorDigest,
+} from "./agent-operator.js";
+export {
 	buildAlchemyAuthDoctorSection,
 	DEFAULT_HOBO_AUTH_OWNER_CREDENTIAL_LOCATOR,
 	DEFAULT_HOBO_AUTH_SESSION_COOKIE_LOCATOR,
@@ -419,6 +425,7 @@ export {
 	createLogsCommand,
 	type LogsCommandDeps,
 } from "./logs-command.js";
+export { handleMonitoringPost, serveMcpStdio } from "./mcp-stdio.js";
 export {
 	evaluateMessagingCanDeploy,
 	type MessagingCanDeployReason,
@@ -590,4 +597,3 @@ export {
 	serveProjectOnLocalYard,
 	type WasmHostProbe,
 } from "./wasm-host.js";
-export { createYardCommand } from "./yard-command.js";
