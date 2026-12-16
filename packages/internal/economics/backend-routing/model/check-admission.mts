@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "../../calculator/model/bind.mts";
+import { baselineProjection } from "../../routing/model/check-simulation.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -45,16 +46,16 @@ export function selectNetworkTarget(network, offers) {
         }),
     });
     const decision = route(priced);
-    if (decision.status !== "optimal")
+    if ($omit)
         return { decision, selected: undefined, contingencies: undefined };
     const contingencies = decision.plan.scenarios.map((e) => {
         const path = e.routes[0]?.path;
         return {
             event: e.event,
-            offer: path === undefined ? undefined : offers.get(path),
+            offer: $empty ? undefined : offers.get(path),
         };
     });
-    return { decision, selected: contingencies[0]?.offer, contingencies };
+    return { decision, selected: contingencies[$primary]?.offer, contingencies };
 }
 export function admitFleetTransition(network, decision) {
     const n = single(network);
@@ -262,6 +263,16 @@ ok(fallback);
 holes.delete("$fallback");
 names.set("entry.offer.target", "(select targets cursor)");
 names.set("best.offer.target", "head");
+const primary = holes.get("$primary");
+ok(primary && ts.isNumericLiteral(primary));
+holes.delete("$primary");
+const omit = holes.get("$omit"),
+	empty = holes.get("$empty");
+ok(omit && empty);
+holes.delete("$omit");
+holes.delete("$empty");
+names.set('decision.status !== "optimal"', "(not optimal)");
+names.set("path === undefined", "(= routeCount 0)");
 const definitions = [...holes].reverse().map(([name, node]) => {
 	const integer = ["$net", "$order", "$tie"].includes(name);
 	const term =
@@ -334,4 +345,61 @@ for (const [from, to] of [
 }
 console.log(
 	"Budget fallback is the first affordable healthy alternative to the selected target in stable score order",
+);
+const rows = baselineProjection.split("(check-sat)")[0];
+const price = budget.match(/^\(define-fun net .*$/m)?.[0];
+const health = holes.get("$healthy");
+ok(rows && price && health);
+ok(rows.includes("(not invalid)"));
+const adapter =
+	rows
+		.replace(
+			"(ite (< pick position) 1 0)",
+			"(ite (and (= served 1) (< pick position)) 1 0)",
+		)
+		.replace("(not invalid)", "(=> baseline (not invalid))")
+		.replace(
+			"(declare-const required Bool)",
+			"(declare-const baseline Bool)(declare-const required Bool)",
+		) +
+	price +
+	"\n" +
+	read("OfferProjection.smt2")
+		.replace("@index", primary.text)
+		.replace("@healthy", emit(health))
+		.replace("@omit", emit(omit))
+		.replace("@empty", emit(empty));
+strictEqual(
+	run(adapter),
+	("unsat" + "\nsat".repeat(4) + "\n").repeat(2).trim(),
+);
+for (const [from, to] of [
+	["(store prices pathKey", "(store prices watched"],
+	["(quote pathKey)", "(quote picked)"],
+	["(select ids position)", "(select ids 0)"],
+	["(and resource provider)", "resource"],
+	["(not (not optimal))", "true"],
+	["(= routeCount 0)", "false"],
+	["(select offers plannedPath)", "(select offers priorPath)"],
+	["(=> baseline (not invalid))", "true"],
+] as const) {
+	ok(adapter.includes(from), from);
+	strictEqual(run(adapter.replace(from, to)).split("\n")[0], "sat", from);
+}
+
+for (const [from, to] of [
+	["(select report 0)", "(select report current)"],
+	["(store reported current", "(store reported 0"],
+	["(row (select events current) result)", "(row (select events 0) result)"],
+	[
+		"(row (select events current) result)",
+		"(row (select events current) offered)",
+	],
+	["(ite publish (store reported", "(ite true (store reported"],
+] as const) {
+	ok(adapter.includes(from), from);
+	strictEqual(run(adapter.replace(from, to)).split("\n")[5], "sat", from);
+}
+console.log(
+	"Network offer pricing and projection preserve the selected handle across required and optional events",
 );

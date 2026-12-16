@@ -160,3 +160,5 @@ qualifying competitor. A retained incumbent stays within budget and
 its extra cost is strictly below the switching threshold.
 
 A writer failover requires a nonnegative safe integer loss window equal to the observed lag of an eligible candidate for that target. The selected path must cover that window. A planned switch can still omit the window. The proof checks the candidate scan, including a reported zero and absent or inconsistent evidence. Candidate measurements and provider fencing remain external inputs.
+
+OfferProjection joins the emitted adapter guards and net price with the routing allocation projection. An arbitrary path prefix preserves provider cost and combined health at every priced key. For an optimal decision each served event returns the exact offer handle for its selected path. Unserved events have no offer, later rows preserve the baseline choice and nonoptimal decisions expose no target. Eight witnesses and thirteen mutations cover price keys, the first event, missing service and later events. Assumes immutable validated inputs and standard Map and array operations.
