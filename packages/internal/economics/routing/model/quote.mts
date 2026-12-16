@@ -6,13 +6,23 @@ import {
 	parseComparisonRequest,
 } from "@hobo/economics-calculator";
 import { verifyComparison } from "../../calculator/model/verify-comparison.mts";
-import { type Network, parseNetwork, quoteNetwork } from "../dist/index.js";
+import {
+	type Network,
+	parseNetwork,
+	quoteNetwork,
+	route,
+} from "../dist/index.js";
 import { verify } from "./certify.mts";
 
-function micros(s: string) {
-	ok(/^\d+(\.\d{1,6})?$/.test(s));
+export function micros(s: string) {
+	ok(/^\d+(\.\d+)?$/.test(s));
 	const [whole, part = ""] = s.split(".");
-	return BigInt((whole ?? "") + part.padEnd(6, "0"));
+	ok(whole);
+	const factor = 1000000n;
+	const numerator = BigInt(whole + part) * factor;
+	const scale = 10n ** BigInt(part.length);
+	strictEqual(numerator % scale, 0n, "fractional micro");
+	return numerator / scale;
 }
 export function verifyPrices(
 	input: { network: Network; pricing: ComparisonRequest },
@@ -42,5 +52,13 @@ if (import.meta.main) {
 		JSON.parse(readFileSync(file, "utf8")),
 		currency,
 	);
-	console.log({ pricing, routing: verify(network) });
+	const decision = route(network);
+	console.log(
+		JSON.stringify({
+			pricing,
+			routing: verify(network, decision),
+			status: decision.status,
+			decision,
+		}),
+	);
 }

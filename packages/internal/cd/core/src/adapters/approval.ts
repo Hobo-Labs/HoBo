@@ -7,7 +7,12 @@
 // and replay read one journal. There is no second approval system: every
 // decision is authorized as the governed `approve` action (D15).
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { DurableEventStore, HttpTransport, JsonObject } from "@hobo/core";
+import type {
+	DurableEventStore,
+	HttpTransport,
+	JsonObject,
+	PrincipalRef,
+} from "@hobo/core";
 import { createSagaStepEmittedEvent } from "@hobo/data-events";
 import { CD_STREAMS } from "../events.js";
 import type {
@@ -76,6 +81,8 @@ export function parseApprovalSubject(
 }
 
 type ApprovalFacts = Readonly<{
+	requestedBy: PrincipalRef | undefined;
+	decisionActor: PrincipalRef | undefined;
 	requestedExpiresAtMs: number | undefined;
 	decision: "approved" | "denied" | undefined;
 	decidedBy: string;
@@ -87,13 +94,19 @@ export function createApprovalLedger(
 ) {
 	async function facts(subject: ApprovalSubject): Promise<ApprovalFacts> {
 		let requestedExpiresAtMs: number | undefined;
+		let requestedBy: PrincipalRef | undefined;
+		let decisionActor: PrincipalRef | undefined;
 		let decision: ApprovalFacts["decision"];
 		let decidedBy = "";
 		for (const event of await readStream(
 			d.store,
 			CD_STREAMS.promotion(subject.promotionId),
 		)) {
-			if (event.type !== SAGA_FACT.stepEmitted || !isJsonObject(event.data))
+			if (
+				event.tenant !== d.tenant ||
+				event.type !== SAGA_FACT.stepEmitted ||
+				!isJsonObject(event.data)
+			)
 				continue;
 			if (event.data.sagaId !== sagaIdOf(subject.promotionId)) continue;
 			const step = isText(event.data.step) ? String(event.data.step) : "";
@@ -106,17 +119,26 @@ export function createApprovalLedger(
 			) {
 				const ms = Number(handle.split(" ").at(-1));
 				requestedExpiresAtMs = Number.isFinite(ms) ? ms : 0;
+				requestedBy = event.actor;
 			}
 			if (decision !== undefined) continue;
 			if (step === `${subject.scope}|${STEP.approved}`) {
 				decision = "approved";
 				decidedBy = handle;
+				decisionActor = event.actor;
 			} else if (step === `${subject.scope}|${STEP.approvalDenied}`) {
 				decision = "denied";
 				decidedBy = handle;
+				decisionActor = event.actor;
 			}
 		}
-		return { requestedExpiresAtMs, decision, decidedBy };
+		return {
+			requestedExpiresAtMs,
+			decision,
+			decidedBy,
+			requestedBy,
+			decisionActor,
+		};
 	}
 
 	async function append(
