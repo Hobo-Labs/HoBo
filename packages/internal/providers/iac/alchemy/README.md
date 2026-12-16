@@ -1219,3 +1219,5 @@ RoutingSignals carries evidence through reservation and successful settlement. A
 JournalLimits ranges stream capacity independently of the revision and observation bounds. The command guards, TLA+ step, accounting, safety, progress and exact horizon obligations run at both the compiled limit and arbitrary safe limits. Witnesses include empty storage, a single hold slot, two slots for a reservation and its settlement, the TLC capacity and the executable maximum.
 
 The station rule proof checks each evaluated command and prior state access against the emitted schemas. Short circuiting must establish the phase, the command and any optional target before dereferencing it. Unsafe reads hidden in tautologies now produce counterexamples.
+
+The aggregate stores swapsInWindow and its view stores swapsCompleted. The replay proof checks state reads against the correct source schema before comparing symbolic values. It follows guards and conditional branches through all six phases and rejects swapped field names and unguarded reads.
