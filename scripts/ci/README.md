@@ -481,6 +481,11 @@ root `package.json` `pnpm.patchedDependencies` points there and pnpm fails with 
 missing patch file. `pnpmPatchFiles` in `scripts/lib/release-sparse-cone.mts` reads those paths for
 the cone contracts.
 
+The MCP image job reuses the CLI image and skips the full package checkout.
+Runner preflight still runs `scripts/ci/memory-env.mts` before loading the image.
+Keep its runtime import `job-memory-config.ts` in the MCP checkout alongside the
+hosted mise version file. The release sparse checkout test checks both paths.
+
 Pages release sparse checkout lists directory cones only in `RELEASE_PAGES_SPARSE_PATHS`
 (including `src` for the gh-pages deps checkout-key path and `examples` for
 `examples/browser-runtime/wit/station.wit`); `hobo-checkout` routes
