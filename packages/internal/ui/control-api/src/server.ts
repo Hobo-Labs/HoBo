@@ -199,7 +199,7 @@ export async function createControlApiServer(
 			}
 			if (req.url === "/operations" || req.url === "/v1/operations") {
 				const { operationRoute } = await import("./operations.js");
-				await operationRoute(req, res, options.operations);
+				await operationRoute(req, res, options.operations, options.projects);
 				return;
 			}
 			const url = new URL(req.url, `http://${host}`);
