@@ -12,9 +12,11 @@ import {
 } from "@hobo/cd-core/service";
 import { expect, type TestContext } from "vitest";
 import type { ManagedRelease } from "../../src/_generated/cue/controller/types.js";
+import type { ProductionController } from "../../src/cd-production-controller.js";
 import { openProductionController } from "../../src/cd-production-controller.js";
 import { bindHostedRelease } from "../../src/cd-release-hosts.js";
 import { stageReleaseApplication } from "../../src/cd-release-sources.js";
+import type { CdRuntime } from "../../src/cd-runtime.js";
 import { configuration } from "./cd-production-controller.js";
 import { published, releaseFixture } from "./cd-release-inputs.js";
 import { servePublishedSources } from "./cd-source-server.js";
@@ -25,6 +27,204 @@ const app = "shop";
 const credentialRef = "owner://NETLIFY_RELEASE";
 const register = "owner://HOBO_CD_RELEASE_CONTROLLER";
 
+export function netlifySite(files: ReadonlyMap<string, Uint8Array>) {
+	let posts = 0;
+	let title = "";
+	const fetchImpl: typeof fetch = async (url, init) => {
+		const req = new Request(url, init);
+		const u = new URL(req.url);
+		const site = u.pathname.includes("/sites/sitetwo") ? "sitetwo" : "site";
+		const name = site === "site" ? "checkout" : "second";
+		if (
+			["draft--checkout.netlify.app", "draft--second.netlify.app"].includes(
+				u.hostname,
+			)
+		) {
+			const content = files.get(u.pathname.slice(1));
+			return content
+				? new Response(Uint8Array.from(content))
+				: new Response(null, { status: 404 });
+		}
+		if (u.hostname !== "api.netlify.com") throw new Error("Unexpected host");
+		if (u.pathname.endsWith(`/sites/${site}`))
+			return Response.json({
+				id: site,
+				name,
+				account_id: "team",
+				ssl_url: `https://${name}.netlify.app`,
+				published_deploy: {
+					state: "ready",
+					id: "old",
+					site_id: site,
+					locked: false,
+				},
+				build_settings: {},
+			});
+		if (u.pathname.endsWith("/files"))
+			return Response.json(
+				[...files].map(([path, bytes]) => ({
+					path: `/${path}`,
+					size: bytes.length,
+					sha: createHash("sha1").update(bytes).digest("hex"),
+				})),
+			);
+		if (req.method === "POST") {
+			posts++;
+			title = u.searchParams.get("title") ?? "";
+		}
+		return Response.json({
+			id: "draft",
+			site_id: site,
+			locked: false,
+			state: "ready",
+			draft: true,
+			title,
+			deploy_ssl_url: `https://draft--${name}.netlify.app`,
+			required: [],
+		});
+	};
+	return {
+		fetchImpl,
+		get posts() {
+			return posts;
+		},
+	};
+}
+export async function reviewedActions(
+	runtime: CdRuntime,
+	bound: ReturnType<ProductionController["bind"]>,
+	id: string,
+) {
+	const { ctx } = runtime;
+	const base = {
+		v: 1 as const,
+		app,
+		reason: "review staged release",
+		subjectId: id,
+	};
+	const inspect = parseReleaseActionRequest({
+		...base,
+		verb: "propose",
+		idempotencyKey: "lookup",
+		expectedVersion: 0,
+		params: { targetId: hash("unselected") },
+	});
+	if (!inspect) throw new Error("Bad request");
+	const subject = await bound.current(inspect, ctx);
+	if (!subject) throw new Error("Missing subject");
+	const { targetId, planDigest } = subject;
+	const service = createReleaseActionService({
+		...bound,
+		tenant,
+		journal: runtime.store,
+		async role(actor) {
+			return actor.id === "author"
+				? "proposal-agent"
+				: actor.id === "approver"
+					? "approver"
+					: "executor";
+		},
+		sources: {
+			async inspect() {
+				throw new Error("Unexpected source");
+			},
+		},
+		releases: {
+			async adopt() {
+				throw new Error("Unexpected write");
+			},
+		},
+	});
+	const command = (verb: "approve" | "execute", key: string, actor: string) =>
+		service.dispatch(
+			{
+				...base,
+				verb,
+				idempotencyKey: key,
+				expectedVersion: verb === "approve" ? 1 : 2,
+				params: { planDigest },
+			},
+			{ ...ctx, principal: { kind: "user", id: actor } },
+		);
+	return { base, inspect, targetId, planDigest, service, command };
+}
+export function releaseGates(
+	{ ctx }: CdRuntime,
+	cutover: ProductionController["cutover"],
+	legacyDigest: ReturnType<typeof hash>,
+) {
+	const administrator = {
+		...ctx,
+		principal: { kind: "user" as const, id: "admin" },
+	};
+	async function enable(
+		row: ManagedRelease,
+		targetId: ReturnType<typeof hash>,
+	) {
+		if (!cutover) throw new Error("Missing cohort");
+		const { expiresAt } = row;
+		const cohort = {
+			tenant,
+			app,
+			targetId,
+			capability: row.target.provider === "yard" ? "deploy" : "stage",
+		};
+		row.gate = {
+			legacyDigest,
+			approvals: hash("approvals"),
+			retention: hash("retention"),
+			recovery: hash("recovery"),
+			observedRevision: row.predecessorId,
+			expectedRevision: row.predecessorId,
+			generation: 1,
+			version: 0,
+			approvedAt: ctx.now(),
+			expiresAt,
+			allowed: true,
+			credentialsReady: true,
+			writers: [{ version: 2, drained: false }],
+			administrator: "admin",
+		};
+		const comparison = await cutover.administer(
+			{ cohort, action: "compare", version: 0 },
+			administrator,
+		);
+		expect(comparison).toMatchObject({ ok: true, value: { canEnable: true } });
+		if (
+			!comparison.ok ||
+			!("comparison" in comparison.value) ||
+			!comparison.value.comparison
+		)
+			throw new Error("No comparison");
+		for (const mode of ["shadow", "enabled"] as const) {
+			const approval = hash(mode + targetId);
+			const { version } = row.gate;
+			row.gate.change = {
+				approval,
+				mode,
+				comparison: comparison.value.comparison,
+				proposer: hash("a"),
+				approver: hash("b"),
+				approvedAt: ctx.now(),
+				expiresAt,
+			};
+			const change = await cutover.administer(
+				{
+					cohort,
+					version,
+					approval,
+					comparison: comparison.value.comparison,
+					action: mode === "shadow" ? "shadow" : "enable",
+				},
+				administrator,
+			);
+			expect(change).toMatchObject({ ok: true });
+			row.gate.version++;
+		}
+	}
+
+	return enable;
+}
 export type PreparedReview = Awaited<ReturnType<typeof prepareReview>>;
 
 export async function prepareReview(graph: boolean, context: TestContext) {
@@ -102,61 +302,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 	const staged = await stageReleaseApplication(runtime, id, "web");
 	if (!staged.ok) throw new Error("Missing retained content");
 	const files = staged.value.application.files;
-	let posts = 0;
-	let title = "";
-	const fetchImpl: typeof fetch = async (url, init) => {
-		const req = new Request(url, init);
-		const u = new URL(req.url);
-		const site = u.pathname.includes("/sites/sitetwo") ? "sitetwo" : "site";
-		const name = site === "site" ? "checkout" : "second";
-		if (
-			["draft--checkout.netlify.app", "draft--second.netlify.app"].includes(
-				u.hostname,
-			)
-		) {
-			const content = files.get(u.pathname.slice(1));
-			return content
-				? new Response(Uint8Array.from(content))
-				: new Response(null, { status: 404 });
-		}
-		if (u.hostname !== "api.netlify.com") throw new Error("Unexpected host");
-		if (u.pathname.endsWith(`/sites/${site}`))
-			return Response.json({
-				id: site,
-				name,
-				account_id: "team",
-				ssl_url: `https://${name}.netlify.app`,
-				published_deploy: {
-					state: "ready",
-					id: "old",
-					site_id: site,
-					locked: false,
-				},
-				build_settings: {},
-			});
-		if (u.pathname.endsWith("/files"))
-			return Response.json(
-				[...files].map(([path, bytes]) => ({
-					path: `/${path}`,
-					size: bytes.length,
-					sha: createHash("sha1").update(bytes).digest("hex"),
-				})),
-			);
-		if (req.method === "POST") {
-			posts++;
-			title = u.searchParams.get("title") ?? "";
-		}
-		return Response.json({
-			id: "draft",
-			site_id: site,
-			locked: false,
-			state: "ready",
-			draft: true,
-			title,
-			deploy_ssl_url: `https://draft--${name}.netlify.app`,
-			required: [],
-		});
-	};
+	const site = netlifySite(files);
 	const bound = controller.bind({
 		...runtime,
 		hostedRelease: (plan) =>
@@ -165,7 +311,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 				plan,
 				{
 					...hosted,
-					fetchImpl,
+					fetchImpl: site.fetchImpl,
 					credentials: {
 						async resolve(ref) {
 							reads.push(ref);
@@ -182,56 +328,8 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 					stageReleaseApplication({ ...runtime, ctx: session.ctx }, id, key),
 			),
 	});
-	const base = {
-		v: 1 as const,
-		app,
-		reason: "review staged release",
-		subjectId: id,
-	};
-	const inspect = parseReleaseActionRequest({
-		...base,
-		verb: "propose",
-		idempotencyKey: "lookup",
-		expectedVersion: 0,
-		params: { targetId: hash("unselected") },
-	});
-	if (!inspect) throw new Error("Bad request");
-	const subject = await bound.current(inspect, ctx);
-	if (!subject) throw new Error("Missing subject");
-	const { targetId, planDigest } = subject;
-	const service = createReleaseActionService({
-		...bound,
-		tenant,
-		journal: runtime.store,
-		async role(actor) {
-			return actor.id === "author"
-				? "proposal-agent"
-				: actor.id === "approver"
-					? "approver"
-					: "executor";
-		},
-		sources: {
-			async inspect() {
-				throw new Error("Unexpected source");
-			},
-		},
-		releases: {
-			async adopt() {
-				throw new Error("Unexpected write");
-			},
-		},
-	});
-	const command = (verb: "approve" | "execute", key: string, actor: string) =>
-		service.dispatch(
-			{
-				...base,
-				verb,
-				idempotencyKey: key,
-				expectedVersion: verb === "approve" ? 1 : 2,
-				params: { planDigest },
-			},
-			{ ...ctx, principal: { kind: "user", id: actor } },
-		);
+	const { base, inspect, targetId, planDigest, service, command } =
+		await reviewedActions(runtime, bound, id);
 	const proposed = await service.dispatch(
 		{
 			...base,
@@ -291,77 +389,18 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 	});
 	if (!projection.ok) throw new Error("Cannot project");
 	const { camps, freight, holds } = projection.value;
-	const administrator = {
-		...ctx,
-		principal: { kind: "user" as const, id: "admin" },
-	};
-	async function enable(
-		row: ManagedRelease,
-		targetId: ReturnType<typeof hash>,
-	) {
-		if (!cutover) throw new Error("Missing cohort");
-		const cohort = { tenant, app, targetId, capability: "stage" };
-		row.gate = {
-			legacyDigest: planIdentity({ camps, freight, holds }),
-			approvals: hash("approvals"),
-			retention: hash("retention"),
-			recovery: hash("recovery"),
-			observedRevision: "old",
-			expectedRevision: "old",
-			generation: 1,
-			version: 0,
-			approvedAt: ctx.now(),
-			expiresAt,
-			allowed: true,
-			credentialsReady: true,
-			writers: [{ version: 2, drained: false }],
-			administrator: "admin",
-		};
-		const comparison = await cutover.administer(
-			{ cohort, action: "compare", version: 0 },
-			administrator,
-		);
-		expect(comparison).toMatchObject({ ok: true, value: { canEnable: true } });
-		if (
-			!comparison.ok ||
-			!("comparison" in comparison.value) ||
-			!comparison.value.comparison
-		)
-			throw new Error("No comparison");
-		for (const mode of ["shadow", "enabled"] as const) {
-			const approval = hash(mode + targetId);
-			const { version } = row.gate;
-			row.gate.change = {
-				approval,
-				mode,
-				comparison: comparison.value.comparison,
-				proposer: hash("a"),
-				approver: hash("b"),
-				approvedAt: ctx.now(),
-				expiresAt,
-			};
-			const change = await cutover.administer(
-				{
-					cohort,
-					version,
-					approval,
-					comparison: comparison.value.comparison,
-					action: mode === "shadow" ? "shadow" : "enable",
-				},
-				administrator,
-			);
-			expect(change).toMatchObject({ ok: true });
-			row.gate.version++;
-		}
-	}
-
+	const enable = releaseGates(
+		runtime,
+		cutover,
+		planIdentity({ camps, freight, holds }),
+	);
 	async function dispatchFirst() {
 		await enable(active, targetId);
 		roles.delete("approver");
 		expect((await command("execute", "revoked", "executor")).reason).toBe(
 			"REVOKED",
 		);
-		expect(posts).toBe(0);
+		expect(site.posts).toBe(0);
 		roles.set("approver", "approver");
 		const result = await command("execute", "dispatch", "executor");
 		expect(result.reason).toBe("ACCEPTED");
@@ -369,7 +408,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		expect((await command("execute", "advance", "executor")).reason).toBe(
 			"ACCEPTED",
 		);
-		expect(posts).toBe(1);
+		expect(site.posts).toBe(1);
 		return result;
 	}
 
@@ -393,18 +432,18 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		expect((await command("execute", "soaked", "executor")).reason).toBe(
 			"ACCEPTED",
 		);
-		expect(posts).toBe(1);
+		expect(site.posts).toBe(1);
 		const secondId = hash(
 			`hobo.target.v1\n${canonicalJson({ ...second.target })}`,
 		);
 		await enable(second, secondId);
 		const done = await command("execute", "gated", "executor");
 		expect(done.reason).toBe("ACCEPTED");
-		expect(posts).toBe(2);
+		expect(site.posts).toBe(2);
 		expect((await command("execute", "reconcile", "executor")).reason).toBe(
 			"ACCEPTED",
 		);
-		expect(posts).toBe(2);
+		expect(site.posts).toBe(2);
 	}
 
 	const assertStale = async () => {
