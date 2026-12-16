@@ -1,0 +1,159 @@
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import type {
+	CommercialPlan,
+	CommercialRequest,
+	optimizeCommercialPlan,
+} from "../dist/index.js";
+import { journal } from "../dist/journal.js";
+import { observations } from "../dist/measurement.js";
+import { problem } from "./terms.mts";
+
+function collapsed(r: CommercialRequest, plan: CommercialPlan) {
+	if (
+		r.scenarios.length !== 1 ||
+		r.outcome ||
+		plan.requirements?.length ||
+		plan.closing?.length ||
+		plan.decisions.length !== 1
+	)
+		return false;
+	const group = plan.decisions[0];
+	if (group.mode !== "one") return false;
+	const external = (ref?: string) =>
+		ref === undefined || /^(at$|meter:|[0-9])/.test(ref);
+	for (const rule of group.rules) {
+		if (rule.limit || rule.repeat) return false;
+		for (const test of rule.conditions ?? [])
+			if (!external(test.left) || !external(test.right)) return false;
+		for (const p of rule.postings ?? []) {
+			const v = p.value;
+			if (
+				p.kind !== "charge" ||
+				![
+					p.exchange,
+					v.quantity,
+					v.price,
+					v.per,
+					v.minimum,
+					v.maximum,
+					v.deduct,
+					v.baseline,
+				].every(external)
+			)
+				return false;
+		}
+	}
+	return true;
+}
+
+export function verifyVisits(
+	r: CommercialRequest,
+	report: ReturnType<typeof optimizeCommercialPlan>,
+) {
+	const frames = r.scenarios.map((s) => observations(s, r.measurements ?? []));
+	const shortcut = r.plans.map((plan) => collapsed(r, plan));
+	const stack: { width: number; digit: number }[] = [];
+	let pending = 0n;
+	let leaves = 1n;
+	let cursor = 0;
+	function select(width: number) {
+		ok(Number.isSafeInteger(width) && width > 0);
+		const prior = stack[cursor++];
+		if (prior) {
+			strictEqual(prior.width, width, "unstable choice width");
+			return prior.digit;
+		}
+		stack.push({ width, digit: 0 });
+		pending += BigInt(width - 1);
+		leaves += BigInt(width) - 1n;
+		return 0;
+	}
+	function leaf() {
+		const id = select(r.plans.length);
+		const plan = r.plans[id];
+		ok(plan);
+		if (shortcut[id]) return;
+		const decisions = new Map<string, number>();
+		for (const path of frames) {
+			const book = journal(plan, r.currency);
+			const signals: (string | null)[] = [];
+			for (const frame of path) {
+				signals.push(frame.signal);
+				book.begin(frame.at, frame.measured);
+				for (const [groupIndex, group] of plan.decisions.entries()) {
+					if (group.mode === "all") {
+						for (const rule of group.rules) {
+							for (let left = rule.repeat ?? 1; left > 0; left--) {
+								if (!book.eligible(rule)) break;
+								if (!book.execute(rule)) return;
+							}
+						}
+						continue;
+					}
+					const key = JSON.stringify([signals, groupIndex]);
+					const options: number[] = group.mode === "optional" ? [-1] : [];
+					for (const [i, rule] of group.rules.entries())
+						if (book.eligible(rule)) options.push(i);
+					let index = decisions.get(key);
+					if (index === undefined) {
+						if (!options.length) return;
+						index = options[select(options.length)];
+						ok(index !== undefined);
+						decisions.set(key, index);
+					}
+					if (index === -1) continue;
+					if (!options.includes(index)) return;
+					const rule = group.rules[index];
+					ok(rule);
+					let quantity = 1;
+					if (rule.repeat !== undefined) {
+						const slot = `${key}/quantity`;
+						quantity = decisions.get(slot) ?? select(rule.repeat) + 1;
+						decisions.set(slot, quantity);
+					}
+					for (let i = 0; i < quantity; i++)
+						if (!book.eligible(rule) || !book.execute(rule)) return;
+				}
+				if (!book.close()) return;
+			}
+			if (!book.matches(plan.closing)) return;
+		}
+	}
+	let visits = 0;
+	for (;;) {
+		cursor = 0;
+		leaf();
+		strictEqual(cursor, stack.length);
+		visits++;
+		if (pending === 0n || visits === r.limit) break;
+		let next = stack.at(-1);
+		while (next && next.digit + 1 === next.width) {
+			stack.pop();
+			next = stack.at(-1);
+		}
+		ok(next);
+		next.digit++;
+		pending--;
+	}
+	const incomplete = pending > 0n;
+	strictEqual(report.visits, visits, "wrong number of evaluated policies");
+	strictEqual(
+		report.status === "incomplete",
+		incomplete,
+		"wrong search completion status",
+	);
+	if (report.status !== "optimal")
+		deepStrictEqual(Object.keys(report).sort(), ["status", "visits"]);
+	const p = problem();
+	const unseen = p.fresh("Int");
+	p.requireTerm(`(and (>= ${unseen} 0) (=> (= ${pending} 0) (= ${unseen} 0)))`);
+	const total = `(+ ${leaves} ${unseen})`;
+	p.check(
+		"traversal accounting",
+		`(or (distinct (+ ${report.visits} ${pending}) ${leaves})
+ (distinct ${report.visits} (ite (< ${total} ${r.limit}) ${total} ${r.limit}))
+ (distinct ${report.status === "incomplete"} (> ${total} ${r.limit})))`,
+		"unsat",
+	);
+	return p.prove();
+}

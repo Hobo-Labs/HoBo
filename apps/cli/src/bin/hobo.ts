@@ -28,9 +28,7 @@ async function main(argv: readonly string[]): Promise<number> {
 	}
 	const request = parsed?.request;
 	if (request?.verb === "inspect" && request.args[0] === "source") {
-		const { runSourceInspection } = await import(
-			"@hobo/commands/inspect-source"
-		);
+		const { runSourceInspection } = await import("../source-inspection.js");
 		const { stdout, stderr, exitCode } = await runSourceInspection(args);
 		if (stdout) process.stdout.write(stdout);
 		if (stderr) process.stderr.write(stderr);
