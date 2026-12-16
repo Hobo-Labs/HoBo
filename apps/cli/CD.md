@@ -1298,6 +1298,13 @@ takes a separate value after a flag. The aliases `--subject-id`,
 `--expected-generation`, `plans preview`, `actions` before a verb and
 `--format json` are also accepted.
 
+Hosts with verified proposal inventory require a [read-only preview](README.md#review-a-cd-proposal)
+before submitting a proposal. In the examples below, first replace
+`--idempotency-key KEY --reviewed` on the proposal with `--preview`. Check
+the returned digests and use the response's exact key in place of the
+example key. Agent proposals require this inventory even if the operator
+can submit a proposal without it.
+
 | Step | Actor and expected result |
 | --- | --- |
 | Inspect | A reader gets `INSPECTED` and scoped evidence references. |

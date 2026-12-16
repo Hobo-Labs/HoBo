@@ -145,6 +145,15 @@ export async function openCdReleaseSession(client: CdReleaseClient) {
 				Math.min(timeout ?? defaultTimeoutMs, defaultTimeoutMs),
 			);
 		},
+		preview(request: ReleaseActionRequest) {
+			if (request.verb !== "propose")
+				throw new Error("Invalid proposal preview.");
+			return send(
+				"/v1/cd/actions/preview-proposal",
+				defaultTimeoutMs,
+				JSON.stringify(request),
+			);
+		},
 		async action(request: ReleaseActionRequest) {
 			const { releaseOperator } = await import(
 				"@hobo-labs/platform-sdk/operators"

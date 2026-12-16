@@ -17,7 +17,10 @@ import {
 	parseProductionGrants,
 	resolveAwsCredential,
 } from "./cd-production-authority.js";
-import type { ProductionController } from "./cd-production-controller.js";
+import type {
+	ProductionController,
+	ProductionProposalInventory,
+} from "./cd-production-controller.js";
 import type { ProductionInputs } from "./cd-production-inputs.js";
 import { releaseWithinBudget } from "./cd-release-capacity.js";
 import { createCdOwnerSessions } from "./cd-release-session.js";
@@ -74,6 +77,7 @@ function bindActions(
 ): Omit<ReleaseActionPorts, "tenant" | "journal"> {
 	const controls = controller?.bind(runtime);
 	return {
+		...(controls?.proposals ? { proposals: controls.proposals } : undefined),
 		async role(actor, scope, ctx) {
 			const grant = ctx.signal && grants.get(ctx.signal);
 			if (
@@ -363,7 +367,9 @@ export async function productionAccess(read: Reader, tenant: string) {
 	};
 }
 
-export async function serveProductionCd(input: ServeInput) {
+export async function serveProductionCd(
+	input: ServeInput & { proposalInventory?: ProductionProposalInventory },
+) {
 	if (input.simulate || input.topologyFiles?.length) return unavailable();
 	const sessions = createCdOwnerSessions(input);
 	try {
@@ -393,6 +399,7 @@ export async function serveProductionCd(input: ServeInput) {
 				hoboHome,
 				tenant,
 				credentials,
+				input.proposalInventory,
 			);
 			if (!inputs && !controller) return unavailable();
 			const allowed = new Set([

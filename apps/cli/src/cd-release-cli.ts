@@ -2,6 +2,7 @@ import { parseRelease, releaseId } from "@hobo/cd-core/freight";
 import {
 	isReleaseHistory,
 	isReleaseTrail,
+	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionResponse,
@@ -471,6 +472,64 @@ async function readRelease(
 		if (delay < 1000) return last;
 	}
 }
+async function previewProposal(
+	command: Extract<CdReleaseCommand, { kind: "action" }>,
+	session: NonNullable<Awaited<ReturnType<typeof openCdReleaseSession>>>,
+) {
+	const response = await session.preview(command.request);
+	const body = parseBudgetPolicyDocumentJson(response.body);
+	const { json } = command;
+	const action = parseReleaseActionResponse(body);
+	if (
+		!action ||
+		RELEASE_ACTION_REASONS[action.reason][0] !== response.status ||
+		(action.app &&
+			(action.app !== command.request.app ||
+				action.subjectId !== command.request.subjectId)) ||
+		(action.decision !== "inspected" &&
+			(action.decision !== "denied" || action.evidenceRefs.length !== 0))
+	)
+		throw new Error("Mismatched release receipt.");
+	if (action.decision === "inspected") {
+		const [
+			idempotencyKey,
+			planDigest,
+			targetId,
+			sourceDigest,
+			policyVersion,
+			predecessor,
+		] = action.evidenceRefs;
+		if (
+			command.request.verb !== "propose" ||
+			action.evidenceRefs.length !== 6 ||
+			!action.evidenceRefs.every((ref) => id.safeParse(ref).success) ||
+			targetId !== command.request.params.targetId
+		)
+			throw new Error("Invalid proposal preview");
+		const preview = {
+			idempotencyKey,
+			planDigest,
+			targetId,
+			sourceDigest,
+			policyVersion,
+			predecessor,
+		};
+		return result(
+			0,
+			[
+				"Proposal preview. No review requested.",
+				`Plan ${planDigest}`,
+				`Target ${targetId}`,
+				`Source ${sourceDigest}`,
+				`Policy ${policyVersion}`,
+				`Predecessor ${predecessor}`,
+				`After review, replace --preview with --reviewed --idempotency-key ${idempotencyKey}`,
+			].join("\n"),
+			json ? JSON.stringify({ ...action, preview }) : undefined,
+		);
+	}
+	return actionResult(action, json, command.request.verb);
+}
 export async function runCdReleaseCommand(
 	argv: readonly string[],
 	client: CdReleaseClient,
@@ -499,7 +558,7 @@ export async function runCdReleaseCommand(
 			command.json ? JSON.stringify(response) : undefined,
 		);
 	}
-	const command = parseCdReleaseArguments(argv);
+	const command = parseCdReleaseArguments(argv, true);
 	if (!command || command.kind === "invalid")
 		return failure("INVALID_REQUEST", command?.json ?? false);
 	if (command.kind === "help") return result(0, command.text);
@@ -507,6 +566,7 @@ export async function runCdReleaseCommand(
 	if (!session) return failure("UNAUTHENTICATED", command.json);
 	try {
 		if (command.kind === "read") return await readRelease(command, session);
+		if (command.preview) return await previewProposal(command, session);
 		const receipt = await session.action(command.request);
 		if ("response" in receipt)
 			return actionResult(receipt.response, command.json, command.request.verb);
@@ -519,7 +579,9 @@ export async function runCdReleaseCommand(
 		);
 	} catch {
 		return failure(
-			command.kind === "action" && command.request.verb !== "inspect-source"
+			command.kind === "action" &&
+				!command.preview &&
+				command.request.verb !== "inspect-source"
 				? "UNKNOWN_OUTCOME"
 				: "UNAVAILABLE",
 			command.json,

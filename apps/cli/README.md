@@ -1480,6 +1480,38 @@ settings for a staging example. Append `--json` for automation. This command
 runs before account setup, runtime initialization or source execution.
 If detection is incomplete, correct the reported inputs before building.
 
+## Review a CD proposal
+
+Use `hobo cd propose` with `--preview`, the release and target digests,
+the expected version and a reason. The preview requests no approval and
+performs no deployment. For example, with the identifiers from a scoped
+release read, run
+
+```sh
+hobo cd propose --app "$APP" --subject "$RELEASE_ID" --target-id "$TARGET_ID" \
+  --expected-version "$VERSION" --reason "$REASON" --preview --json
+```
+
+Review the returned plan, source, destination, policy and predecessor.
+Then replace `--preview` with `--reviewed --idempotency-key "$KEY"`,
+using the exact `preview.idempotencyKey` from that response. Keep the
+other arguments and identity unchanged. The delegated MCP CD tool uses
+the same arguments and requires the matching Camp and proposal grant.
+An agent must use its own preview key. A stale plan requires a fresh
+read and review. A lost write receipt should be retried with the original
+arguments and key.
+
+The authenticated operator listener accepts a read-only POST to
+`/v1/cd/actions/preview-proposal` with a v1 proposal draft. Its inspected
+receipt lists the derived key, plan, target, source, policy and predecessor
+digests in that order. The preview uses the same request limits and
+session checks as action submission. Bind the controller's
+`proposalInventory` to a verified reader of current tenant, target,
+state version, revision, exposure and promotion digests. Health counts
+alone cannot establish exposure. Without that reader, preview and
+agent proposals fail closed. Human bearer grants remain user-only.
+Delegate an agent through a separately authenticated operator session.
+
 ## Monitoring transports and operator control
 
 A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to

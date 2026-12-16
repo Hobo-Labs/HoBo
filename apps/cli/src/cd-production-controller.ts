@@ -42,6 +42,8 @@ import type {
 	ReleaseActionIntent,
 	ReleaseActionPorts,
 	ReleaseActionSubject,
+	ReleaseProposalReads,
+	ReleaseReadDetails,
 } from "@hobo/cd-core/service";
 import { REQUEST_CANARY_DEFAULTS } from "@hobo/cd-core/verification";
 import {
@@ -90,9 +92,26 @@ import { isJsonObject } from "./json.js";
 import { OwnerCredentialUnavailable } from "./owner-store-session.js";
 import { createTrustRootVerifier, SIGNATURE_PREFIX } from "./trust-root.js";
 
+export type ProductionProposalInventory = (
+	subject: ReleaseActionSubject,
+	ctx: CdContext,
+) => Promise<
+	| Readonly<{
+			tenant: string;
+			stateVersion: string;
+			observed: NonNullable<ReleaseReadDetails["observed"]>;
+			promotions: readonly Digest[];
+	  }>
+	| undefined
+>;
 type Actions = Pick<
 	ReleaseActionPorts,
-	"current" | "authorize" | "providerEvidence" | "decisions" | "controller"
+	| "current"
+	| "authorize"
+	| "providerEvidence"
+	| "decisions"
+	| "controller"
+	| "proposals"
 >;
 export type ProductionController = Pick<
 	CdReleaseOperators,
@@ -905,6 +924,18 @@ function same(r: Review, plan: ReviewedPlan) {
 	if (!isDeepStrictEqual(r.plan, plan)) return unavailable();
 	return r;
 }
+function currentEvidence(current: Current): ReleaseProposalReads["evidence"] {
+	return async (plan, step, ctx) => {
+		const r = select(same(await current(ctx), plan), step.stepId);
+		if (!isDeepStrictEqual(step, r.step)) return unavailable();
+		return {
+			trusted: true,
+			compatible: true,
+			buildRequired: false,
+			expiresAt: r.plan.expiresAt,
+		};
+	};
+}
 function controllerAuthority(
 	runtime: Backend,
 	credentials: CredentialResolver,
@@ -930,16 +961,7 @@ function controllerAuthority(
 		async refresh(plan, ctx) {
 			return same(await current(ctx), plan).inspect;
 		},
-		async evidence(plan, step, ctx) {
-			const r = select(same(await current(ctx), plan), step.stepId);
-			if (!isDeepStrictEqual(step, r.step)) return unavailable();
-			return {
-				trusted: true,
-				compatible: true,
-				buildRequired: false,
-				expiresAt: r.plan.expiresAt,
-			};
-		},
+		evidence: currentEvidence(current),
 	});
 }
 function report(r: NodeReview) {
@@ -956,6 +978,7 @@ export async function openProductionController(
 	home: string,
 	tenant: string,
 	credentials: CredentialResolver,
+	inventory?: ProductionProposalInventory,
 ): Promise<ProductionController | undefined> {
 	async function read() {
 		const token = (
@@ -1506,7 +1529,49 @@ export async function openProductionController(
 				return unavailable();
 			return r;
 		}
+		const proposals: ReleaseProposalReads | undefined = inventory
+			? {
+					async mayRead(expected, ctx) {
+						return (
+							expected.tenant === tenant &&
+							ctx.tenant === tenant &&
+							expected.version === 0 &&
+							(await granted(
+								credentials,
+								tenant,
+								expected.app,
+								ctx.principal,
+								"propose",
+								ctx.now(),
+							)) &&
+							isDeepStrictEqual(await subject(ctx), expected)
+						);
+					},
+					async snapshot(expected, ctx) {
+						const state = await inventory(expected, ctx);
+						if (!state || state.tenant !== tenant) return;
+						const live = await current(ctx);
+						if (
+							live.plan.planDigest !== expected.planDigest ||
+							state.stateVersion !== live.step.stateVersion ||
+							state.observed.targetId !== live.step.targetId
+						)
+							return;
+						const history = await reviewed(instance, live.plan);
+						if (history.version !== expected.version || history.decision)
+							return;
+						return {
+							current: live.inspect,
+							pendingApprovals: 0,
+							observed: state.observed,
+							promotions: state.promotions,
+						};
+					},
+					evidence: currentEvidence(current),
+				}
+			: undefined;
 		return {
+			...(proposals ? { proposals } : undefined),
 			async current(request, ctx) {
 				const result = await subject(ctx).catch(() => undefined);
 				if (
