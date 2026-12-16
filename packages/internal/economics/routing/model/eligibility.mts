@@ -1,7 +1,7 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
-import { promotion } from "./instructions.mts";
+import { verifyPromotion } from "./instructions.mts";
 import { read } from "./syntax.mts";
 
 const atoms = new Map(
@@ -61,6 +61,7 @@ function emit(n: ts.Node): string {
 	)
 		return emit(n.arguments[0]);
 	deepStrictEqual(n.expression.getText(), "mayPromote");
+	const promotion = verifyPromotion();
 	deepStrictEqual(n.arguments.length, promotion.parameters.length);
 	const bindings = n.arguments.map(
 		(arg, i) => `(${promotion.parameters[i]} ${emit(arg)})`,

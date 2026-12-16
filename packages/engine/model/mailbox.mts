@@ -2,7 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { solverContext } from "../../internal/economics/routing/model/frontier.mts";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -205,7 +205,7 @@ const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
 const combined = [
-	solverContext,
+	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
 	read("Dispatch.smt2"),
 ].join("\n");

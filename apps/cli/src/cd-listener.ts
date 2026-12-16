@@ -16,6 +16,7 @@ import {
 	parseReadRequest,
 	serviceReason,
 } from "@hobo/cd-core/service";
+import type { CdOperatorHost } from "./cd-operators.js";
 import { isJsonString } from "./json.js";
 
 export type CdOperatorRequest = Omit<FeedRequest, "body">;
@@ -213,18 +214,19 @@ function closeServer(server: Server): Promise<void> {
 }
 
 export async function startCdListener(
-	input: Readonly<{
-		host: string;
-		port: number;
-		access: CdListenerAccess;
-		runtimeOrigin?: string;
-		issuerKeyId?: string;
-		service: Pick<CdServiceHost, "start" | "ready" | "health" | "drain">;
-		api: Pick<CdControlApi, "handle" | "pathPrefix">;
-		simulated: boolean;
-		refusals: readonly string[];
-		onRequestError?: (detail: string) => void;
-	}>,
+	input: Pick<CdOperatorHost, "handleOperatorAction" | "drainOperatorActions"> &
+		Readonly<{
+			host: string;
+			port: number;
+			access: CdListenerAccess;
+			runtimeOrigin?: string;
+			issuerKeyId?: string;
+			service: Pick<CdServiceHost, "start" | "ready" | "health" | "drain">;
+			api: Pick<CdControlApi, "handle" | "pathPrefix">;
+			simulated: boolean;
+			refusals: readonly string[];
+			onRequestError?: (detail: string) => void;
+		}>,
 ): Promise<CdListener> {
 	const { access, service, api } = input;
 	if (access.kind === "loopback" && !loopback(input.host))
@@ -325,6 +327,25 @@ export async function startCdListener(
 							json(401, { ok: false, code: "unauthorized" }),
 						);
 				}
+				if (input.handleOperatorAction && !agentFeed) {
+					if (
+						(access.kind === "authenticated" && input.simulated) ||
+						abort.signal.aborted
+					)
+						return await sendCdResponse(
+							res,
+							json(503, { ok: false, code: "not-ready" }),
+						);
+					if (
+						(req.headersDistinct.authorization?.length ?? 0) > 1 ||
+						(req.headersDistinct.cookie?.length ?? 0) > 1
+					)
+						return await sendCdResponse(
+							res,
+							json(400, { ok: false, code: "invalid-credentials" }),
+						);
+					if (await input.handleOperatorAction(req, res, path)) return;
+				}
 				const parsed = parseReadRequest({ ...request, body: new Uint8Array() });
 				if (
 					access.kind === "authenticated" &&
@@ -419,6 +440,7 @@ export async function startCdListener(
 				abort.abort();
 				const closed = closeServer(server);
 				try {
+					await input.drainOperatorActions?.();
 					await service.drain(signal ?? AbortSignal.timeout(30_000));
 				} finally {
 					server.closeAllConnections();

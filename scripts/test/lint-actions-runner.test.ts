@@ -273,33 +273,17 @@ describe("Actions runner policy", () => {
 		);
 	});
 
-	it("routes the Fabric reporter early but requires validation before publication", async () => {
-		const validation = relayed({
-			id: "validate",
-			request: osLinuxRequest,
-		});
-		const report = relayed({
-			id: "required-checks",
-			request: osLinuxRequest,
-			condition: "${{ always() }}",
-			needs: ["validate"],
-		});
+	it("requires independent hosted reporting after validation", async () => {
 		const header = "name: Fabric\non: push\njobs:\n";
-		const early = report.replace("    needs: [validate]\n", "");
-		assert.equal(await lintFile("hobo-ci.yml", header + validation + early), 0);
+		const report =
+			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, validation-evidence]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
+		assert.equal(await lint(report), 0);
+		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);
+		assert.notEqual(await lint(report.replace("validate, ", "")), 0);
 		assert.notEqual(
-			await lintFile("hobo-ci.yml", header + validation + report),
-			0,
-		);
-		assert.notEqual(
-			await lintFile(
-				"hobo-ci.yml",
-				header +
-					validation +
-					early.replace(
-						"relay-required-checks, validate",
-						"relay-required-checks",
-					),
+			await lint(
+				relayed({ id: "required-checks", condition: "${{ always() }}" }),
 			),
 			0,
 		);
@@ -321,9 +305,14 @@ describe("Actions runner policy", () => {
 	it("limits GitHub-hosted requests to the exact allowlisted workflow and relay", async () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
-		assert.equal(await lintCi(relayed({ id: "validate", request: "" })), 0);
+		assert.notEqual(await lintCi(relayed({ id: "validate", request: "" })), 0);
 		assert.equal(
-			await lintCi(relayed({ id: "validate", request: osLinuxRequest })),
+			await lintCi(
+				relayed({
+					id: "validate",
+					request: osLinuxRequest + "\ngithub: ubuntu-latest",
+				}),
+			),
 			0,
 		);
 		assert.notEqual(
@@ -332,7 +321,10 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const heavy = { id: "validate-parts", request: "os: linux\ncpus: 4" };
+		const heavy = {
+			id: "validate-parts",
+			request: "os: linux\ncpus: 4\ngithub: ubuntu-latest",
+		};
 		assert.equal(await lintCi(relayed(heavy)), 0);
 		assert.notEqual(await lintCi(relayed({ ...heavy, id: "validate" })), 0);
 		for (const extra of ["8", "'4'", "4\nlabels: hobo"]) {
