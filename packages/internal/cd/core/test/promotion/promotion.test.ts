@@ -968,3 +968,35 @@ describe("promotion saga (WP6)", () => {
 		expect(await h.service.list({ limit: 1 })).toHaveLength(1);
 	});
 });
+
+it("requires an explicit authorization result for both approval and rejection", async () => {
+	const h = harness();
+	h.freight.add("f1");
+	const proposed = await h.service.promote(
+		{
+			freightId: fid("f1"),
+			targets: [camp("dev-1")],
+			idempotencyKey: "decision",
+		},
+		h.ctx(AGENT),
+	);
+	if (!proposed.ok) throw new Error("Expected proposal");
+	const id = pid(proposed.value.promotionId);
+	for (const result of [
+		{ ok: "false", value: { proposalOnly: false } },
+		{ ok: true, value: {} },
+	]) {
+		Object.defineProperty(h.authorizer, "authorize", {
+			value: async () => result,
+			configurable: true,
+		});
+		expect((await h.service.approve(id, h.ctx(APPROVER))).ok).toBe(false);
+		expect((await h.service.reject?.(id, "stop", h.ctx(APPROVER)))?.ok).toBe(
+			false,
+		);
+	}
+	expect((await h.service.get(id))?.state).toBe(
+		PromotionState.AWAITING_APPROVAL,
+	);
+	expect(h.desired.applied).toHaveLength(0);
+});
