@@ -7,15 +7,15 @@ You don’t need a hosted model account.
 
 This local edition can chat and work with files. Its browser and workspace
 have no network access, so web research, connected apps, external sites and
-hosted models are unavailable. Only this machine can reach the sign-in page.
-Use synthetic data when trying it out.
+hosted models are unavailable. The sign-in page listens only on this machine’s
+loopback interface. Use synthetic data when trying it out.
 
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
 Compose v2, Git, tar, Node 24 and [HoBo](../../README.md#quickstart).
 Allow 50 GB of free disk for the model, images and builds. A machine with
-16 GB RAM and four or more CPU cores is recommended. Keep port 4311 free.
+16 GB RAM and four or more CPU cores is recommended. Keep port 4312 free.
 
 1. From a trusted checkout, review the [local services](local.compose.json)
    and [preparation script](prepare.mts). The restricted runtime proxy needs
@@ -43,7 +43,7 @@ project. It prints the name of the sign-in entry. HoBo starts the services,
 creates the owner entries on first deployment and waits for readiness.
 Recheck the files and repeat preparation if the approved assets change.
 
-4. Open [Nod on this computer](http://127.0.0.1:4311/). Copy the value of
+4. Open [Nod on this computer](http://127.0.0.1:4312/). Copy the value of
    the printed sign-in entry from your owner store into Nod’s access form.
    Keep it out of chat and the terminal. Finish onboarding with the local
    **Qwen3.5-2B** model. You can skip connecting accounts.
@@ -58,6 +58,38 @@ Run `hobo up` again to resume. Keep backups of the volumes and your original
 owner entries together. A different project path identifies a new installation.
 If credentials are missing, reconnect the same store and recover the original
 entries from its history.
+
+## Open Nod from another computer
+
+The Bindle leaves port 4311 free for a separate private preview. It starts
+no public listener or pairing service. To use your own computer with a
+remote station, first start the Bindle there. If you have SSH access, run
+the following command **on your computer**. Replace `owner@station` with
+your SSH destination and verify the station’s host key.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4312:127.0.0.1:4312 owner@station
+```
+
+Keep the tunnel open and use [the same Nod address](http://127.0.0.1:4312/)
+in your browser. Sign in as in step 4. If the tunnel fails, stop before
+entering your token. Another program may be listening on that port. Close
+the tunnel with Ctrl+C when finished.
+
+Nod checks the request host and origin. A public port forward or a preview
+that simply passes its own hostname to Nod can fail even when the Bindle
+is healthy. Never publish the port or share the owner token. A private
+preview gateway must authenticate the owner, enforce its own origin before
+forwarding requests and preserve streamed responses. An authenticated
+browser has full access to the assistant.
+
+## Upgrade from port 4311
+
+Run `hobo down` from the old project before updating it. Keep the same
+directory, HoBo home, owner store and volumes. Review the changed files,
+repeat preparation to approve the new relay and service configuration,
+then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
+targets to port 4312. Sign in again and check that your history is present.
 
 ## Use a prepared machine offline
 
