@@ -4106,7 +4106,7 @@ describe("the workflows that route", () => {
 			);
 		});
 
-	it("leave runner choice to their relay jobs instead of the routing script", () => {
+	it("use RelayRunner first and load direct validation routing only from trusted main", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
 		assert.deepEqual([...needed].sort(), [
 			"packages/internal/ci/core/src/pool-authorization.ts",
@@ -4118,7 +4118,20 @@ describe("the workflows that route", () => {
 			".github/workflows/release-hobo.yml",
 		]);
 		const fabric = read(".github/workflows/hobo-ci.yml");
-		assert.doesNotMatch(fabric, /scripts\/ci\/route-runner\.mts/u);
+		const probe =
+			fabric
+				.split("  validation-probe:\n")[1]
+				?.split("  validate-direct:\n")[0] ?? "";
+		assert.match(
+			probe,
+			/ref: refs\/heads\/main\n +persist-credentials: false/u,
+		);
+		for (const path of loadedBy("scripts/ci/validation-fallback.mts"))
+			assert.ok(probe.includes("            " + path + "\n"), path);
+		assert.doesNotMatch(
+			fabric.replace(probe, ""),
+			/scripts\/ci\/route-runner\.mts/u,
+		);
 		assert.match(
 			fabric,
 			/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
