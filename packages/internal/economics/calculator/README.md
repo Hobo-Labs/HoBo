@@ -65,6 +65,24 @@ Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the sea
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
+### Nested validation
+
+The structural checker links each exported definition, scalar reference
+and array element to its validator. It recognizes the control flow for
+closed objects, missing fields, optional skips, nonempty heads, open
+tails, string patterns, enum alternatives and Boolean fields. Compiler
+temporary names are normalized. Diagnostic text is excluded from the
+acceptance claim.
+
+Validation.smt2 checks the success and error-count invariant for one
+arbitrary child, including propagation of a child failure through a
+reference. Empty lists start with a valid empty prefix. Nonempty lists
+require the first child before entering the tail. Each successful
+iteration consumes one element, and a failed child prevents success.
+Iterating this argument over the finite input tree composes the local
+checks. This assumes ordinary data properties on plain JSON objects,
+standard intrinsic functions and no exception from diagnostic formatting.
+
 ## Time and uncertainty
 
 The financial model uses fixed observations and bounded choices. The Z3 obligations in
@@ -88,6 +106,24 @@ Three complete JSON requests with synthetic prices are in the executable pacts.
 | [GPU market](contracts/pacts/market.pact.json) | Choose a spot quote, on-demand rate or off-peak rate, then one of two limited coupons. Four GPU-hours at the second instant cost USD 8 or USD 16 before discounts. The flat coupon is used first and the half-price coupon later. After tax, the outcomes cost USD 5.50 and USD 9.90, with mean USD 6.60. A hard USD 8 budget rejects both plans. |
 | [Wallet](contracts/pacts/wallet.pact.json) | Expiring included credits, two EUR purchases at different exchange rates, extra stamp rewards, gem-to-compute exchange, automatic replenishment, cashback and a closing reserve. USD 21 net outlay and four usable credits left. |
 | [Commitment](contracts/pacts/commitment.pact.json) | A shared pool pays part of egress. Nearest-rank p95 excludes one spike in twenty. Migration, termination, a partial refund and a minimum-spend true-up bring the total to USD 25. |
+
+### Parser boundary
+
+The calculator verification command inspects the generated ESM bindings
+for every public CUE parser and checks that each calls the corresponding
+validator. The write analysis restricts the emitted validator code to
+local variables and private error and evaluation records. A synthetic
+write to a submitted field must fail this check. Parser.smt2 checks
+admission for all combinations of JSON representability and validator
+result. For any field disjoint from the private records, metadata writes
+preserve its value. During recursive freezing, every member of the
+processed prefix is frozen, including the last member on completion.
+
+This checks value preservation and exception routing for finite plain
+JSON trees under standard clone and freeze semantics. It treats the
+generated validation predicate as the admission decision. Equivalence
+between that predicate and the source CUE constraints is a separate
+obligation.
 
 ### Record the workload
 
@@ -180,6 +216,23 @@ foreign currency and a positive exchange operand together. Use the actual
 effective exchange quote including spread. Record one-time or recurring
 purchase fees separately. No implied tax jurisdiction, exchange market,
 contractual entitlement or refund restriction is supplied by the calculator.
+
+### Schema correspondence
+
+The manual proof reads the source CUE definitions and the JSON schemas
+embedded in the emitted validator. It checks closed fields, required keys,
+references, array elements and lower bounds, enumerations, booleans and
+string constraints for the current CUE subset. For the anchored decimal
+and currency expressions the only permitted rewrites are noncapturing
+groups around existing grouped expressions and repeated character classes.
+Integer bounds are compared as predicates over arbitrary real numbers,
+including nonintegral inputs, with satisfiability and mutation checks.
+
+A list with only an open tail has an empty default in CUE. Its generated
+wire representation permits omission. The comparison treats that omission
+as the empty list for computation. A list with a required head must be
+present and nonempty. This check compares schema meanings and does not
+establish the control flow of each generated validator.
 
 ### Choose a policy
 
@@ -446,6 +499,19 @@ positive before interpreting bigint division as integer floor. The ordered
 search needs at most 63 bisections. The native number serializer and DataView
 remain part of the trusted runtime.
 
+### Emitted record predicates
+
+The parser proof walks every generated record validator, including repeated
+specializations. It compares the required-key disjunction, extra-key guard
+and field dispatch names with the corresponding embedded record schema.
+For a present numeric field it translates the emitted branch sequence
+into a Boolean formula with explicit rejection exits. The incoming
+error count is unchanged along continuing paths through this fragment.
+The query checks equivalence to the declared range on arbitrary finite
+real numbers and nonnumeric values. It must also find a valid number
+and a rejected nonnumber for every site. This local result assumes
+entry to the field guard and plain JSON data.
+
 ### Certifying a commercial manifest
 
 After building, call `verifyCommercial(request)` in
@@ -530,8 +596,15 @@ These are estimates assuming constant usage and rates from the dated quote.
 The totals include day-one moving costs and round once, half up, at the
 specified minor unit. Break-even is the first day the move costs no more
 than staying through the rest of the 90-day window. A separate 90-day
-projection doubles migration traffic. No feed, exchange rate, application
-model fee or provider commitment is inferred.
+projection doubles migration traffic. No feed, exchange rate or provider
+commitment is inferred.
+
+Supply an optional `model` to report model costs separately. Local and
+user-managed subscription access identify how the model is paid for without
+assuming a price. For a metered model, supply a dated same-currency quote
+and expected daily token usage. The model line gives a daily estimate or
+the reason it is unavailable. Hosting credits and placement ranking apply
+to the hosting lines alone.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
