@@ -6,6 +6,8 @@ metadata:
   version: "0.1.0"
 ---
 
+Follow [PR evidence](../sdlc/pr-evidence.md) for each draft or open layer. Refresh affected reports after syncing or restacking and verify before merging.
+
 # gh-stack (agent CLI)
 
 Official extension: https://github.com/github/gh-stack · Docs: https://gh.io/stacks

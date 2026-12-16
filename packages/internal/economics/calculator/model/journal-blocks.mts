@@ -84,11 +84,14 @@ for (let i = 142; i >= 0; i--)
 const blocks = read("JournalBlocks.smt2")
 	.replaceAll("@repeat", repeat)
 	.replace("@powers", powers)
-	.replace("@factor", factor.slice(0, -1))
+	.replaceAll("@factor", factor.slice(0, -1))
 	.replace("@carry", "(= last width)")
 	.replace("@double", `(* width ${factor.slice(0, -1)})`)
 	.replace("@shift", "(+ width i)");
-strictEqual(check(blocks), "unsat\nsat\nsat\nunsat\nunsat\nsat\nsat");
+strictEqual(
+	check(blocks),
+	"unsat\nsat\nsat\nunsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
 for (const [from, to] of [
 	["(= last width)", "(>= last width)"],
 	["(* width 2)", "(* width 3)"],
@@ -102,6 +105,13 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+for (const [from, to] of [
+	["(ite empty 0 (+ h 1))", "(+ h 1)"],
+	["(ite empty 1 (* (width h) 2))", "(ite empty 1 (width h))"],
+	["(- (width h) 1)", "(width h)"],
+	["(<= 0 resultHeight 141)", "(<= 0 resultHeight 140)"],
+] as const)
+	strictEqual(check(blocks.replace(from, to)).split("\n")[7], "sat", from);
 const merge = read("MeterRuns.smt2").replace(
 	"@pick",
 	"(or (= right 0) (and (distinct left 0) (<= (- a b) 0)))",
