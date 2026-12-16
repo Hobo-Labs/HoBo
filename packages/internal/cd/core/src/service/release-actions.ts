@@ -419,7 +419,12 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		subject: ReleaseActionSubject,
 		ctx: CdContext,
 	) {
-		if (request.verb !== "propose" || !ports.proposals) return;
+		if (
+			request.verb !== "propose" ||
+			(!ports.proposals &&
+				!chain(ctx.principal).some((p) => p.kind === "agent"))
+		)
+			return;
 		const result = await readProposal(ports.proposals, request, subject, ctx);
 		if (!result.ok) return result.reason;
 		const live = await ports.current(request, ctx);
