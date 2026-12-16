@@ -11,7 +11,7 @@ const grammar =
 	parse(`function covers(x,y){return dominates(...x.values,...y.values);}
 export function route(network){
 const m=compile(network);
-if(m.stale.length)return {status:"unknown",stale:m.stale};
+if($staleGate)return {status:"unknown",stale:m.stale};
 const frontier=[];const rejected=new Tape();let visits=0n;
 let size=1n;
 for(const width of m.p.widths) if(size<=BigInt(m.limit))size*=BigInt(width);
@@ -69,6 +69,10 @@ function lookup(name: string, table: Record<string, string>) {
 	ok(Object.hasOwn(table, key), key);
 	return table[key];
 }
+export const staleGate = lookup("staleGate", {
+	"m.stale.length": "(distinct emitted 0)",
+	"!m.stale.length": "(= emitted 0)",
+});
 const skip = lookup("skip", {
 	"covers(f,candidate)": "(le f y)",
 	"covers(candidate,f)": "(le y f)",
