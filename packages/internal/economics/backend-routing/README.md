@@ -142,6 +142,16 @@ Database moves also need the expected previous epoch, a fenced successor
 and replication lag covering the reported loss window. This check cannot
 issue a lease or perform a promotion. Keep the fleet assignment CAS.
 
+Network admission rejects fractional, unsafe or negative decision
+timestamps and reported loss windows. The time comparison uses integer
+milliseconds, including the last millisecond of a valid second.
+Admission.smt2 checks absent targets, paths, lag and epochs.
+FleetScan.smt2 checks eligible candidates and the unique path index
+during a scan. BudgetOrder.smt2 checks credit tie breaking, the signed
+difference range and the savings threshold against an arbitrary
+qualifying competitor. A retained incumbent stays within budget and
+its extra cost is strictly below the switching threshold.
+
 The network package owns the CUE and Protobuf boundary and manual Z3 proof.
 The network Pact checks offer identity and the two zone-loss contingencies.
 
