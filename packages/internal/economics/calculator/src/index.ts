@@ -1,6 +1,7 @@
 export {
 	parseCommercialRequest,
 	parseComparisonRequest,
+	parsePlacementComparison,
 } from "./_generated/cue/data_models/parse.js";
 export type {
 	Adjustment,
@@ -32,5 +33,10 @@ export {
 	searchConfigurations,
 } from "./configuration-search.js";
 export * from "./decimal.js";
+export {
+	comparePlacementCosts,
+	type PlacementComparison,
+	type PlacementTerms,
+} from "./placement-costs.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
