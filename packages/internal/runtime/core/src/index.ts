@@ -94,6 +94,10 @@ export {
 	AgentProviderFailure,
 } from "./agent-pressure.js";
 export {
+	type AgentWorkerServicePorts,
+	startAgentWorkerService,
+} from "./agent-service.js";
+export {
 	type AgentApproval,
 	type AgentTaskPorts,
 	agentProposalDigest,

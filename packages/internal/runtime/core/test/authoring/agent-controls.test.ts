@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
 	AgentCapacity,
 	AgentDelivery,
@@ -7,6 +7,10 @@ import type {
 } from "../../src/_generated/cue/data_models/types.js";
 import { createAgentBudget } from "../../src/agent-budget.js";
 import { createOutboundWorker } from "../../src/agent-outbound.js";
+import {
+	type AgentWorkerServicePorts,
+	startAgentWorkerService,
+} from "../../src/agent-service.js";
 import { agentTaskDigest, registerAgentRole } from "../../src/agent-task.js";
 import { createAgentWorker } from "../../src/agent-worker.js";
 import { createWorkflowEngine } from "../../src/workflow.js";
@@ -641,4 +645,166 @@ it("denies publication when a live authority check times out", async () => {
 	} finally {
 		timeout.mockRestore();
 	}
+});
+
+describe("supervised worker", () => {
+	function supervise(ports: Partial<AgentWorkerServicePorts> = {}) {
+		vi.useFakeTimers();
+		vi.setSystemTime(20);
+		const { worker, reason } = host();
+		const controller = new AbortController();
+		const heartbeat = vi.fn(async () => ({
+			version: "v1" as const,
+			generation: "g1",
+			authorized: true,
+			providerReady: true,
+			expiresAtMs: Date.now() + 5000,
+		}));
+		const next = vi.fn(
+			async () =>
+				[task, { ...claim, leaseUntil: 4500 }, new Uint8Array([42])] as const,
+		);
+		const checks: boolean[] = [];
+		const service = startAgentWorkerService({
+			worker,
+			signal: controller.signal,
+			generation: "g1",
+			nowMs: Date.now,
+			heartbeat,
+			next,
+			settle: async ({ guard }) => {
+				checks.push(await guard());
+			},
+			...ports,
+		});
+		onTestFinished(async () => {
+			await service.stop();
+			vi.useRealTimers();
+		});
+		return { service, controller, reason, next, heartbeat, checks };
+	}
+	it("starts read-only, settles a lease once, and stops on shutdown", async () => {
+		const { service, controller, reason, next, checks } = supervise();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(next).toHaveBeenCalledTimes(3);
+		expect(reason).toHaveBeenCalledTimes(1);
+		expect(checks).toEqual([false]);
+		controller.abort();
+		await service.done;
+		expect(service.status()).toMatchObject({
+			stopped: true,
+			draining: true,
+			connected: false,
+			writable: false,
+		});
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("continues heartbeats during work and fences settlement on provider loss", async () => {
+		const gates: Array<() => Promise<boolean>> = [];
+		let admit = false;
+		const { service, heartbeat } = supervise({
+			next: async () =>
+				admit
+					? [task, { ...claim, leaseUntil: 4500 }, new Uint8Array([42])]
+					: undefined,
+			settle: async ({ guard, signal }) => {
+				gates.push(guard);
+				await new Promise<void>((resolve) =>
+					signal.addEventListener("abort", () => resolve(), { once: true }),
+				);
+			},
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		service.setWrites(true);
+		admit = true;
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await gates[0]?.()).toBe(true);
+		heartbeat.mockRejectedValueOnce(new Error("offline"));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(heartbeat).toHaveBeenCalledTimes(3);
+		expect(service.status().connected).toBe(false);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(service.status()).toMatchObject({
+			connected: true,
+			writable: false,
+		});
+		expect(await gates[0]?.()).toBe(false);
+	});
+	it("bounds transport waits and backs off failed polls", async () => {
+		const next = vi.fn(async () => {
+			throw new Error("offline");
+		});
+		supervise({ next });
+		await vi.advanceTimersByTimeAsync(6999);
+		expect(next).toHaveBeenCalledTimes(3);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(next).toHaveBeenCalledTimes(4);
+	});
+	it("abandons stalled transport on timeout or shutdown", async () => {
+		const pending: AbortSignal[] = [];
+		const { service, controller } = supervise({
+			next: async (signal) => {
+				pending.push(signal);
+				return new Promise(() => {});
+			},
+		});
+		await vi.advanceTimersByTimeAsync(7000);
+		expect(pending[0]?.aborted).toBe(true);
+		expect(pending[1]?.aborted).toBe(false);
+		controller.abort();
+		await service.done;
+		expect(pending[1]?.aborted).toBe(true);
+	});
+	it("cancels unfinished reasoning at lease expiry even with healthy heartbeats", async () => {
+		const { service, reason, checks, heartbeat } = supervise();
+		reason.mockImplementationOnce(async () => new Promise<never>(() => {}));
+		await vi.advanceTimersByTimeAsync(4000);
+		expect(heartbeat).toHaveBeenCalledTimes(5);
+		expect(service.status().active).toBe(1);
+		await vi.advanceTimersByTimeAsync(480);
+		expect(service.status()).toMatchObject({ active: 0, connected: false });
+		expect(checks).toEqual([]);
+	});
+	it("keeps a disconnected claim fenced across reconnect before settlement", async () => {
+		const { service, reason, heartbeat, checks, next } = supervise();
+		reason.mockImplementationOnce(async () => new Promise<never>(() => {}));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(service.status().active).toBe(1);
+		heartbeat.mockRejectedValueOnce(new Error("offline"));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(service.status()).toMatchObject({ connected: false, active: 0 });
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(service.status().connected).toBe(true);
+		expect(next).toHaveBeenCalledTimes(3);
+		expect(reason).toHaveBeenCalledTimes(1);
+		expect(checks).toEqual([]);
+	});
+	it("does not retry an ambiguous settlement within a lease", async () => {
+		const settle = vi.fn(async () => {
+			throw new Error("lost acknowledgement");
+		});
+		const { reason } = supervise({ settle });
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(settle).toHaveBeenCalledTimes(1);
+		expect(reason).toHaveBeenCalledTimes(1);
+	});
+	it("drains active reasoning on supervisor cancellation", async () => {
+		const { controller, reason, service, checks } = supervise();
+		reason.mockImplementationOnce(async () => new Promise<never>(() => {}));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(service.status().active).toBe(1);
+		controller.abort();
+		await service.done;
+		expect(service.status()).toMatchObject({ active: 0, stopped: true });
+		expect(checks).toEqual([]);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("refuses invalid proofs without invoking inference", async () => {
+		const { reason, checks } = supervise({
+			next: async () => [task, claim, new Uint8Array([1])],
+		});
+		await vi.advanceTimersByTimeAsync(100);
+		expect(reason).not.toHaveBeenCalled();
+		expect(checks).toEqual([]);
+	});
 });
