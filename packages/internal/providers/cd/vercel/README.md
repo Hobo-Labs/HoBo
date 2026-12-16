@@ -141,3 +141,15 @@ Operator-enabled mounts serve a read-only topology at
 Freight, and current Sets by Camp. The public Vercel entry denies operator
 reads by default. Enable operator reads only on a host with its own
 operator authentication.
+
+### Review an application release
+
+Open `/v1/cd/dashboard?view=releases` with an authorized session. Select a
+version to compare requested exposure, observed revisions, health evidence
+and recovery choices for each target. Refresh a stale page before acting.
+
+When the host enables reviewed commands, open `/v1/cd/dashboard/review`.
+Check the exact member revisions, target, exposure and cost before confirming.
+An accepted operation has an ID. Follow its observations to verify delivery.
+Review a changed selection again. If the outcome is unknown, reconcile the
+provider record before another write.
