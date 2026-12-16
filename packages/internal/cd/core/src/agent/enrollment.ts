@@ -615,6 +615,19 @@ export function createAgentEnrollment(d: AgentEnrollmentDeps): AgentEnrollment {
 
 	// ── Port ─────────────────────────────────────────────────────────────
 	const enrollment: AgentEnrollment = {
+		async active(record, campId) {
+			const fleet = fleetOrRefuse();
+			if (!fleet.ok) return false;
+			const member = parseMemberId(record.reconcilerId);
+			if (!(await fleet.value.assertMemberActive(member)).ok) return false;
+			const view = await load(record.reconcilerId);
+			return (
+				!!view &&
+				!stateRefusal(view) &&
+				view.record.keyThumbprint === record.keyThumbprint &&
+				view.record.campIds.includes(campId)
+			);
+		},
 		async issueToken(input, ctx) {
 			if (
 				input.mode !== ReconcilerMode.AGENT &&
