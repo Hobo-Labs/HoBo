@@ -221,6 +221,7 @@ export {
 	type CiRelayDeployInput,
 	runCiRelayDeploy,
 } from "./ci-relay-deploy.js";
+export { type CiAgentHost, codexAgentHost } from "./ci-serve.js";
 export {
 	type ClaimCommandDeps,
 	createClaimCommand,
@@ -492,6 +493,7 @@ export {
 	type OperationResolver,
 	operationBinding,
 } from "./operation-binding.js";
+export { inferenceGrant } from "./operational-session.js";
 export type { OperationsSession } from "./operations.js";
 export {
 	type LoadedPluginExtension,
