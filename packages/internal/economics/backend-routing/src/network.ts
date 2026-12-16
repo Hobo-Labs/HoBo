@@ -74,7 +74,14 @@ export function admitFleetTransition(
 		BigInt(decision.decidedAtMs) / 1000n !== BigInt(n.now) ||
 		!decision.target ||
 		!decision.candidates.some(
-			(c) => c.backend === decision.target && c.eligible,
+			(c) =>
+				c.backend === decision.target &&
+				c.eligible === true &&
+				(!("writer" in decision) ||
+					decision.action !== "failover" ||
+					("lagMs" in c &&
+						Number.isSafeInteger(decision.lossWindowMs) &&
+						c.lagMs === decision.lossWindowMs)),
 		)
 	)
 		return false;
