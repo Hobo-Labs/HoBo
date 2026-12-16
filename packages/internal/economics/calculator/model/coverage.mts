@@ -4,6 +4,11 @@ import ts from "typescript";
 
 const rounding = { floor: "Rounding", ceil: "Rounding", "half-up": "Rounding" };
 const evidence = {
+	"PlacementModel.kind": {
+		local: "PlacementModelCost",
+		"user-managed-subscription": "PlacementModelCost",
+		metered: "PlacementModelCost",
+	},
 	"PlacementTerms.choice": {
 		stay: "PlacementAdmission",
 		move: "PlacementAdmission",

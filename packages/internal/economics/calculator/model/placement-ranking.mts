@@ -22,8 +22,11 @@ export function comparePlacementCosts(request){
  const complete=$complete;
  const ranked=complete?results.filter((r)=>$eligible).sort((a,b)=>$compare):[];
  const low=ranked[0]?.totals.day90;
+ const model=modelCost(input);
+ const recommendation=input.maxFirstMonthCost===undefined?undefined:recommend(input.maxFirstMonthCost,results);
  return {
  workload:input.workload,currency:input.currency,startDay:input.startDay,region:input.region,
+ ...(model && {model}),...(recommendation && {recommendation}),
  lowestEstimated90DayIds:ranked.filter((r)=>$tie).map((r)=>r.id),
  options:results.map((r)=>{
  if(r.status!=="estimated")return r;
@@ -32,7 +35,12 @@ export function comparePlacementCosts(request){
  }),
  };
 }`,
-	program.statements.slice(7),
+	program.statements.filter(
+		(statement) =>
+			ts.isFunctionDeclaration(statement) &&
+			(statement.name?.text === "breakEven" ||
+				statement.name?.text === "comparePlacementCosts"),
+	),
 );
 const terms = new Map(
 	Object.entries({

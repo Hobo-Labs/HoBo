@@ -428,6 +428,12 @@ tracks review scope. A link to a model only implies the property described
 by that model. For example, the window and index lemmas apply to latest
 samples while choosing the last matching event still depends on input order.
 
+`PlacementModelCost` binds the compiled model-cost decision to its symbolic
+guard proof, including absent and non-metered models, missing quote fields,
+currency, quote validity and missing usage. The return structure and decimal
+multiplication are checked against the compiled function; the proof assumes
+the generated CUE parser and decimal arithmetic meet their own contracts.
+
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
   to the final quotient using truncation and signed remainder assumptions.
@@ -645,8 +651,19 @@ These are estimates assuming constant usage and rates from the dated quote.
 The totals include day-one moving costs and round once, half up, at the
 specified minor unit. Break-even is the first day the move costs no more
 than staying through the rest of the 90-day window. A separate 90-day
-projection doubles migration traffic. No feed, exchange rate, application
-model fee or provider commitment is inferred.
+projection doubles migration traffic. No feed, exchange rate or provider
+commitment is inferred.
+
+Supply an optional `model` to report model costs separately. Local and
+user-managed subscription access identify how the model is paid for without
+assuming a price. For a metered model, supply a dated same-currency quote
+and expected daily token usage. The model line gives a daily estimate or
+the reason it is unavailable. Hosting credits and placement ranking apply
+to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
+recommendation under a cap in the comparison currency. It compares the
+estimated first 30 days, including any planned transfer and overlap charges.
+The response identifies options above the cap and withholds a recommendation
+when eligible serving rates are incomplete. It does not place the workload.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
