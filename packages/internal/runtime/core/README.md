@@ -1501,3 +1501,48 @@ last compatible bundle with a fresh generation. Reconcile incomplete
 operations by receipt and check read-only health before authorizing writes.
 To retire, revoke enrollment and destination authority, stop the service,
 remove scheduled restarts and retire keys under retention policy.
+
+### Supervise a single worker slot
+
+Use `startAgentWorkerService` in the installed host process to manage the
+pulse and delivery loop. Supply a fresh worker with capacity one, a durable
+workflow journal and the same clock as the supervisor. Keep the enrollment,
+task lookup and signature verification in trusted adapters. The example
+uses the host's verified transport and shutdown signal.
+
+```ts
+const service = startAgentWorkerService({
+  worker,
+  generation: enrollment.generation,
+  nowMs: Date.now,
+  signal: supervisor.signal,
+  heartbeat: request => transport.verifiedHeartbeat(request),
+  async next(signal) {
+    const offer = await transport.claim(signal)
+    if (!offer) return
+    const task = await catalog.resolve(offer.delivery.taskDigest, signal)
+    return [task, offer.delivery, offer.signature]
+  },
+  async settle({ delivery, result, signal }) {
+    await transport.recordReceipt(delivery, result.status, signal)
+  },
+})
+await service.done
+```
+
+The service polls once after each successful pulse when idle. It waits
+one second between healthy pulses and limits each transport exchange to
+five seconds. Use a 30-second heartbeat grant. Failed exchanges back off to
+30 seconds. The host must honor request cancellation. A failed pulse or
+expired task lease cancels reasoning and fences pending settlement.
+Call `service.status()` for health. Abort the supervisor or await
+`service.stop()` to stop intake and drain.
+
+The example records an idempotent receipt without publishing. For an
+approved writer, enable `service.setWrites(true)` after connection and
+before admission. Inside settlement, await the supplied `guard()` and
+check destination authority immediately before a separately approved
+effect. A reconnect requires a fresh write decision. Keep the destination
+receipt keyed by task digest and epoch. A process suppresses duplicate
+admissions through the original lease, including a lost acknowledgement.
+After failure, reconcile durable receipts and resume with a fresh epoch.
