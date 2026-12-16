@@ -166,3 +166,65 @@ previous Set: tear them down with intent `down` if needed.
 **Capacity refusals.** `canary-capacity-unavailable` comes from the hosting
 budget authority; `canary-capacity-unconfigured` means the gate attached a
 `hosting-budget` obligation but no capacity port is composed (WP18).
+
+### Optional delivery advice and supervised reversal
+
+Construct `createDeliveryAdvisor` only inside the trusted delivery service.
+Bind a tenant-authorized desired state reader and an application error-rate
+release monitor to one Camp, current Set, predecessor Set and policy digest.
+The injected checks must verify both artifact identities, CI, compatibility,
+tested reversal, capacity, windows, posture and budget for that exact binding.
+Re-evaluate against authoritative state on every call. Never pass checks
+from agent output. The advisor returns a recommendation and digest, with
+a lifetime capped at one minute from observation. It cannot deploy or build.
+
+Keep reversal disabled unless an independent approval service and the
+existing exclusive rollout lease are available. Wire
+`createSupervisedReversal` to the governed promotion service and a trusted
+`authorizeAndLease` implementation. That implementation must authenticate
+the owner, check the current policy digest and exact single-use approval,
+and hold the environment lease until the supplied callback finishes.
+Return without invoking the callback on denial or loss of ownership.
+The callback checks expiry, separation from the requesting principal,
+current reconciliation fence, traffic and artifact evidence again, then
+requests rollback to the verified predecessor with an expected-current
+precondition. A returned promotion is a request. Confirm recovery from the
+actual application and target before resolving any incident. Production
+composition and staging qualification are separate from this library.
+
+### Offline canary reduction rehearsal
+
+`createCanaryRehearsal` evaluates simulated decisions only. It holds no
+traffic credentials, starts no timer and cannot call a provider. Its only
+eligible action is the first 5% canary stage of one staging Camp, reduced
+to 0% for up to two minutes. Other environments stay supervised. The fixture
+uses the rollout orchestrator for the opening shift and the same routing
+plan builder and test traffic adapter for reduction and restoration. Full
+rollout rollback would also change the desired Set and is outside this grant.
+
+Use one instance per trusted binding across all proposals. Obtain the
+current plan, snapshot and delivery advice from the service. The candidate
+must have exceeded the error objective for five complete minutes while the
+baseline remained within it. Require a separate traffic observer, at least
+100 requests measured within 30 seconds and a tested return path. The
+operator must differ from both agent and observer. With no verified grant
+the result is shadow only. Manual approval covers one incident and evidence
+digest. A verified preauthorization may cover only the exact action ceiling
+unless manual review is required. The rehearsal assumes the caller already
+verified the grant and actor identities. A digest is never an approval.
+
+The approval and window must cover the entire interval. Rehearsal grants
+expire within an hour of issue. A changed policy, stale advice, competing
+attempt, unsupported target or missing measurement blocks reduction. One
+attempt is allowed per incident, capped at 32 unique trials per instance.
+An independent operator may halt the rehearsal early. At the deadline or
+on stop, verify the reduced share independently before requesting the
+approved return to 5%. Escalate uncertain outcomes and stop further
+reductions. Require a newer recovery measurement before the 15-minute
+cooldown begins. A stopped instance cannot resume.
+
+The fixture clock drives every deadline. Production use would require an
+independent watchdog, a shared rollout lease, durable receipts and attempt
+accounting, verified identity and grant adapters, and owner-approved live
+measurements. Discard the simulation after restoring its initial state.
+This package does not enable autonomous traffic control.
