@@ -12,6 +12,14 @@ write self-documenting code, track outstanding work in HoBo Linear, and keep
 planning and design documents outside the repository. Create and retain
 them in HoBo Linear or another authorized external tool.
 
+At session start, Codex, Claude Code, Gemini and Cursor load the Bindles
+and Yards section of [the repository rules](../../AGENTS.md#bindles-and-yards).
+The hook accepts LF and CRLF checkouts. Copilot reads the same rule in
+its repository instructions. A Bindle is an application package. A Yard
+represents a cloud hosting provider. Local hosting is the only exception.
+For a deployment claim, check the Bindle, selected Yard, deployment
+record and running application together.
+
 Agent edit hooks, the shared pre-commit hook, and CI run the
 common `source:guard` ([`scripts/checks/source-policy.mts`](../../scripts/checks/source-policy.mts)) on new
 comments (a comment whose text changed only in whitespace, as a formatter
@@ -571,7 +579,7 @@ applies this limit to individual PRs.
 
 The **repo** skill lives in `.agents/skills/repo`; `.claude/skills/repo` links to it. Use it for setup, cleanup, search, implementation iteration, validation, commits, PRs, deployment, and final handoff. It encodes the repo's performance-first loop: search before validate, validate changed scope before package scope, validate package scope before repo scope, use fast approximate tools first, and leave exact or slow compatibility tools for final proof. Search defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when available, `rg`, `fd`, `ast-grep`, `git grep`, and memory or semantic tooling only after exact or structural search narrows the target. It does not use Google ingestion or query products by default; LlamaIndex Index v2 is documented as an optional beta/cloud path, not the default.
 
-The **sdlc** skill coordinates implementation, validation, incremental commits, and stacked pull requests. It keeps planning state and design documents outside the repository. Every cross-package feature requires a stack of small PRs. Squash-merge each layer bottom up. Merge the current base into pushed branches. Never rebase or force-push them. Verify the changes on `main` after each squash. **`/sdlc --finish`** lands the current session the same way. A merge is pushed only when `git merge-tree --write-tree origin/main HEAD` is clean, because GitHub runs no pull request checks on a conflicting head or on one moved by the update-branch API; agents sharing a machine commit with `HOBO_TURBO_CONCURRENCY=1` and `HOBO_RELEVANT_CHECK_CONCURRENCY=1` so the pre-commit checks run serially.
+The **sdlc** skill coordinates implementation, validation, incremental commits, and stacked pull requests. It keeps planning state and design documents outside the repository. Every cross-package feature requires a stack of small PRs. Squash-merge each layer bottom up. Merge the current base into pushed branches. Never rebase or force-push them. Verify the changes on `main` after each squash. The coordinating agent has standing permission to review its own assigned work and squash-merge each layer without asking again. Resolve feedback and wait for all required checks and independent approvals. Respect any request to hold. **`/sdlc --finish`** resumes this process and is optional. Deployment, publication and live trials each require separate authorization. A merge is pushed only when `git merge-tree --write-tree origin/main HEAD` is clean, because GitHub runs no pull request checks on a conflicting head or on one moved by the update-branch API; agents sharing a machine commit with `HOBO_TURBO_CONCURRENCY=1` and `HOBO_RELEVANT_CHECK_CONCURRENCY=1` so the pre-commit checks run serially.
 
 Its landing rules also cover this repository's merge queue: list the session's workstreams first, merge groups test from a detached checkout without `GITHUB_HEAD_REF`, a group past the queue's time limit is re-queued rather than rerun, the supersession workflow reports candidates for review and keeps distinct stack layers open, the merge driver regenerates the error catalog, and merged pull requests are checked against the `PRODUCT.md` delivery goal. The **hobo-setup** skill's "Working with the owner" section shows owner forms through the channel that displays them, verifies results without asking the owner to retest, never stops the process that holds an open form, and checks existing mechanisms and hard constraints before building.
 

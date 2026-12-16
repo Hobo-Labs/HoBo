@@ -1,4 +1,46 @@
 export {
+	AgentAttemptSchema,
+	AgentCapacitySchema,
+	AgentCheckpointSchema,
+	AgentDecisionSchema,
+	AgentDefinitionSchema,
+	AgentDeliverySchema,
+	AgentEvidenceSchema,
+	AgentOperationSchema,
+	AgentProposalSchema,
+	AgentReceiptSchema,
+	AgentRouteSchema,
+	AgentTaskSchema,
+} from "./_generated/agent_task_pb.js";
+export {
+	parseAgentAttempt,
+	parseAgentCapacity,
+	parseAgentCheckpoint,
+	parseAgentDecision,
+	parseAgentDefinition,
+	parseAgentDelivery,
+	parseAgentEvidence,
+	parseAgentOperation,
+	parseAgentProposal,
+	parseAgentReceipt,
+	parseAgentRoute,
+	parseAgentTask,
+} from "./_generated/cue/data_models/parse.js";
+export type {
+	AgentAttempt,
+	AgentCapacity,
+	AgentCheckpoint,
+	AgentDecision,
+	AgentDefinition,
+	AgentDelivery,
+	AgentEvidence,
+	AgentOperation,
+	AgentProposal,
+	AgentReceipt,
+	AgentRoute,
+	AgentTask,
+} from "./_generated/cue/data_models/types.js";
+export {
 	type ActorDefinition,
 	type ActorHandlerContext,
 	type ActorInstance,
@@ -11,6 +53,29 @@ export {
 	agent,
 	type DefineAgentInput,
 } from "./agent.js";
+export {
+	type AgentBudgetPolicy,
+	type AgentInferenceBudget,
+	budgetedAgentReasoning,
+	createAgentBudget,
+} from "./agent-budget.js";
+export {
+	advanceAgentCheckpoint,
+	initialAgentCheckpoint,
+} from "./agent-checkpoint.js";
+export {
+	type AgentOperationPorts,
+	executeAgentOperation,
+} from "./agent-operation.js";
+export {
+	type AgentApproval,
+	type AgentTaskPorts,
+	agentProposalDigest,
+	agentTaskDigest,
+	checkAgentApproval,
+	registerAgentRole,
+} from "./agent-task.js";
+export { type AgentWorkerPorts, createAgentWorker } from "./agent-worker.js";
 export {
 	type Boundary,
 	type BoundaryExample,
