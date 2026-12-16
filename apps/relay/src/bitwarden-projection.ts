@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
+import { verifyVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
 import {
 	type BitwardenBinding,
@@ -31,7 +31,15 @@ export function createBitwardenProjection(
 		binding: BitwardenBinding;
 		deploymentId: string;
 		read: () => Promise<Readonly<Record<string, string>>>;
-		fetch?: typeof fetch;
+		verify?: (
+			token: string,
+			options: NonNullable<Parameters<typeof verifyVercelOidcToken>[1]>,
+		) => Promise<
+			Pick<
+				Awaited<ReturnType<typeof verifyVercelOidcToken>>,
+				"payload" | "protectedHeader"
+			>
+		>;
 		signal?: AbortSignal;
 	}>,
 ) {
@@ -49,14 +57,14 @@ export function createBitwardenProjection(
 		"environment",
 		binding.environment,
 	].join(":");
-	const keys = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks`), {
-		timeoutDuration: 3000,
-		...(options.fetch && { [customFetch]: options.fetch }),
-	});
+	const verify = options.verify ?? verifyVercelOidcToken;
 	const consume = singleUse();
 	let inFlight = 0;
 	const authorize = async (token: string) => {
-		const { payload: p, protectedHeader } = await jwtVerify(token, keys, {
+		const { payload: p, protectedHeader } = await verify(token, {
+			projectId: binding.vercelProjectId,
+			ownerId: binding.vercelTeamId,
+			environment: binding.environment,
 			algorithms: ["RS256"],
 			issuer,
 			audience,

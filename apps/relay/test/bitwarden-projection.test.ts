@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { type JWTPayload, SignJWT } from "jose";
+import { type JWTPayload, jwtVerify, SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type BitwardenBinding,
@@ -61,32 +61,40 @@ function fixture() {
 		}),
 	);
 	const controller = new AbortController();
-	const fetch = vi.fn(async () =>
-		Response.json({
-			keys: [{ ...keys.publicKey.export({ format: "jwk" }), kid: "test" }],
-		}),
-	);
 	const handle = createBitwardenProjection({
 		binding,
 		deploymentId,
 		read,
-		fetch,
+		verify: async (token, options) => {
+			const {
+				issuer,
+				audience,
+				algorithms,
+				subject,
+				requiredClaims,
+				maxTokenAge,
+			} = options;
+			return jwtVerify(token, keys.publicKey, {
+				issuer,
+				audience,
+				algorithms,
+				subject,
+				requiredClaims,
+				maxTokenAge,
+			});
+		},
 		signal: controller.signal,
 	});
-	return { handle, read, fetch, controller };
+	return { handle, read, controller };
 }
 
 describe("Bitwarden projection", () => {
-	it("pins the team JWKS, projects runtime keys only and reads afresh", async () => {
-		const { handle, read, fetch } = fixture();
+	it("checks the signed workload, projects runtime keys only and reads afresh", async () => {
+		const { handle, read } = fixture();
 		const reply = await handle(await request());
 		expect(reply.status).toBe(200);
 		expect(reply.headers.get("cache-control")).toContain("no-store");
 		expect(await reply.json()).toEqual({ entries });
-		expect(fetch).toHaveBeenCalledWith(
-			`${issuer}/.well-known/jwks`,
-			expect.objectContaining({ redirect: "manual" }),
-		);
 		read.mockRejectedValueOnce(new Error("sensitive"));
 		const failed = await handle(await request());
 		expect(failed.status).toBe(503);
