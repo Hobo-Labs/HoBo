@@ -23,13 +23,15 @@ describe("verb and positional arguments", () => {
 	});
 
 	it("collects later bare tokens as arguments", () => {
-		const request = parse(["yard", "init", "local"]);
-		expect(request.verb).toBe("yard");
-		expect(request.args).toEqual(["init", "local"]);
+		const request = parse(["deploy", "pipeline", "list", "--yard", "yard.ts"]);
+		expect(request.verb).toBe("deploy");
+		expect(request.args).toEqual(["pipeline", "list"]);
+		expect(request.flags.subcommandOptions.yard).toBe("yard.ts");
 	});
 
 	it("keeps argument order", () => {
-		expect(parse(["yard", "a", "b", "c"]).args).toEqual(["a", "b", "c"]);
+		const request = parse(["deploy", "pipeline", "show", "production"]);
+		expect(request.args).toEqual(["pipeline", "show", "production"]);
 	});
 
 	it("stops interpreting flags after a bare double dash", () => {
@@ -118,8 +120,8 @@ describe("verb-scoped flags", () => {
 		{ flag: "--offline", value: false, verbs: ["doctor"] },
 		{ flag: "--once", value: false, verbs: ["dev", "serve"] },
 		{ flag: "--region", value: true, verbs: ["verify", "up"] },
-		{ flag: "--port", value: true, verbs: ["dev", "yard", "serve"] },
-		{ flag: "--host", value: true, verbs: ["yard", "dev", "serve"] },
+		{ flag: "--port", value: true, verbs: ["dev", "serve"] },
+		{ flag: "--host", value: true, verbs: ["dev", "serve"] },
 		{ flag: "--broker", value: true, verbs: ["up", "claim", "login"] },
 		{ flag: "--broker-uri", value: true, verbs: ["up", "claim", "login"] },
 		{ flag: "--config", value: true, verbs: ["broker"] },
@@ -176,11 +178,10 @@ describe("verb-scoped flags", () => {
 		expect(parse(["up", "--temporary"]).flags.temporary).toBe(true);
 	});
 
-	it("accepts --home for each of its six verbs", () => {
-		for (const verb of ["yard", "dev", "up", "claim", "login", "serve"]) {
+	it("passes --home through to setup, diagnostics and deployment", () => {
+		for (const verb of ["doctor", "dev", "up", "claim", "login", "serve"]) {
 			expect(parse([verb, "--home", "/tmp/hobo"]).flags.home).toBe("/tmp/hobo");
 		}
-		expect(() => parse(["doctor", "--home", "/tmp/hobo"])).toThrow(UsageError);
 	});
 
 	it("maps the broker value flags onto their own fields", () => {
