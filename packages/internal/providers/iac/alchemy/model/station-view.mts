@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { parse, read, translator } from "./routing-syntax.mts";
 
+import { stationWindow } from "./station-arithmetic.mts";
+
 const phases = [
 	"Unregistered",
 	"Steady",
@@ -34,10 +36,25 @@ const inputs = [
 	"ttl",
 	"why",
 	"count",
+	"lastCompletedAtMs",
+	"lastRollbackAtMs",
+	"proposedAtMs",
+	"incomingProposal",
+	"completed",
+	"rolledBack",
+	"resolved",
+	"stale",
 ];
+for (const clock of ["lastCompletedAtMs", "lastRollbackAtMs", "proposedAtMs"])
+	names.set(`state.${clock}`, clock);
+names.set("staleResolution(state, event.resolvedAtMs)", "(= stale 1)");
 for (const key of inputs.slice(1, 7)) names.set(`state.${key}`, key);
 names.set("state.swapsCompleted", "swapsInWindow");
 for (const [key, term] of Object.entries({
+	proposedAtMs: "incomingProposal",
+	completedAtMs: "completed",
+	rolledBackAtMs: "rolledBack",
+	resolvedAtMs: "resolved",
 	incumbent: "incoming",
 	restored: "restored",
 	to: "to",
@@ -48,8 +65,8 @@ for (const [key, term] of Object.entries({
 	swapsInWindow: "count",
 }))
 	names.set(`event.${key}`, term);
-names.set("windowed.swapsInWindow", "count");
-names.set("nextWindow.swapsInWindow", "count");
+names.set("windowed.swapsInWindow", "proposalReplay");
+names.set("nextWindow.swapsInWindow", "completionReplay");
 const emit = translator(names);
 
 function fields(obj: ts.Expression) {
@@ -142,6 +159,7 @@ strictEqual(view.size, 8);
 const header = [
 	"(set-logic QF_LIA)",
 	...inputs.map((x) => `(declare-const ${x} Int)`),
+	stationWindow,
 	"(assert (and (>= phase 0) (< phase 6)))",
 ].join("\n");
 function check(predicate: string) {
@@ -164,30 +182,61 @@ for (const [name, fn] of view) {
 		"targetWeightPercent",
 		"reason",
 		"swapsCompleted",
+		"lastCompletedAtMs",
+		"lastRollbackAtMs",
+		"proposedAtMs",
 	];
 	for (const field of v.values.keys()) ok(keys.includes(field), field);
 	for (const key of keys) {
 		const left = a.values.get(key === "swapsCompleted" ? "swapsInWindow" : key);
 		const right = v.values.get(key);
-		if (
-			!right &&
-			key === "ttlSeconds" &&
-			name === "CutoverReconciliationRequired"
-		)
-			continue;
 		if (!left && !right) continue;
 		ok(left && right, `${name}.${key}`);
 		equal.push(`(=> (not ${a.guard}) (= ${emit(left)} ${emit(right)}))`);
 	}
-	if (name === "BudgetMigrationProposed") {
+	let emitted = "true";
+	if (name === "BudgetMigrationProposed" || name === "CutoverCompleted") {
+		const proposal = name === "BudgetMigrationProposed";
+		const record = proposal ? "proposalRecord" : "completionRecord";
+		const replay = proposal ? "proposalReplay" : "completionReplay";
+		const expected = proposal ? "expectedProposal" : "expectedCompletion";
+		const clock = proposal ? "incomingProposal" : "completed";
+		emitted = `(and (= ${clock} commandTime) (= count ${record}))`;
+		const valid = `(and (= count ${expected}) (= ${replay} ${expected}))`;
+		const replayClock = `(= ${clock} commandTime)`;
 		strictEqual(
-			check(
-				`(and (not ${a.guard}) (distinct count swapsInWindow) (= count 0) (= swapsInWindow 1))`,
-			),
-			"sat",
+			check(`(and ${replayClock} (distinct ${replay} ${expected}))`),
+			"unsat",
+			name,
 		);
+		strictEqual(
+			check(`(and ${replayClock} (not ${a.guard}) (distinct count ${replay}))`),
+			"sat",
+			name,
+		);
+		equal.push(valid);
+		for (const example of [
+			"(and opened (= commandTime (+ start span)))",
+			"(and opened (= commandTime (+ start span 1)) (= swapsInWindow 2))",
+			"(and (not opened) (= swapsInWindow 0))",
+		])
+			strictEqual(
+				check(`(and ${emitted} (not ${a.guard}) ${example} ${valid})`),
+				"sat",
+				name,
+			);
+		for (const change of [
+			emitted.replace(record, "swapsInWindow"),
+			emitted.replace("commandTime", "(+ commandTime 1)"),
+			emitted.replace(record, `(+ ${record} 1)`),
+		])
+			strictEqual(
+				check(`(and ${change} (not ${a.guard}) (not ${valid}))`),
+				"sat",
+				name,
+			);
 	}
-	const mismatch = `(not (and ${equal.join(" ")}))`;
+	const mismatch = `(and ${emitted} (not (and ${equal.join(" ")})))`;
 	strictEqual(check(mismatch), "unsat", name);
 	strictEqual(
 		check(mismatch.replace(/(\(=> \(not .*?\) \(= \d+ )\d+\)/, "$1(- 1))")),

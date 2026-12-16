@@ -293,3 +293,32 @@ it("halts on partition and leaves recovery to the independent operator", async (
 	expect(guard.trial(input, agent).decision).toBe("denied");
 	expect(r.traffic.percents(binding.campId)).toEqual([5, 0]);
 });
+
+it("escalates a telemetry blackout and requires fresh evidence through restoration", async () => {
+	const { guard, trial, grant, agent, r, shift, advance, measure, binding } =
+		await fixture();
+	const input = { ...trial, grant };
+	const reduction = guard.trial(input, agent);
+	expect(reduction.decision).toBe("reduce");
+	if (reduction.decision !== "reduce") return;
+	const { receipt } = reduction;
+	await shift(reduction.to);
+	advance(1000);
+	const lastGood = measure(0);
+	expect(guard.verify(receipt, lastGood, r.ctx)).toBe("reduced");
+	advance(30000);
+	expect(guard.verify(receipt, lastGood, r.ctx)).toBe("escalate");
+	expect(guard.trial(input, agent).decision).toBe("denied");
+	expect(guard.restored(receipt, measure(5), r.ctx)).toBe(false);
+	expect(guard.verify(receipt, measure(0), r.ctx)).toBe("restore");
+	const beforeRestore = measure(5);
+	await shift(reduction.from);
+	advance(1000);
+	expect(guard.restored(receipt, beforeRestore, r.ctx)).toBe(false);
+	expect(guard.restored(receipt, { ...measure(5), requests: 0 }, r.ctx)).toBe(
+		false,
+	);
+	expect(guard.restored(receipt, measure(5), r.ctx)).toBe(true);
+	expect(guard.restored(receipt, measure(5), r.ctx)).toBe(false);
+	expect(r.traffic.percents(binding.campId)).toEqual([5, 0, 5]);
+});

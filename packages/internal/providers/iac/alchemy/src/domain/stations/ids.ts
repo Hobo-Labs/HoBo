@@ -73,22 +73,17 @@ export const ProgressiveRampPlan = Schema.NonEmptyArray(RampWeightPercent)
 	.check(
 		Schema.makeFilter(
 			(steps) => {
-				for (let index = 1; index < steps.length; index += 1) {
-					const previous = steps[index - 1];
-					const current = steps[index];
-					if (previous === undefined || current === undefined) {
-						return false;
-					}
-					if (current <= previous) {
-						return false;
-					}
+				let previous = 0;
+				for (const current of steps) {
+					if (current <= previous) return false;
+					previous = current;
 				}
-				return steps[steps.length - 1] === 100;
+				return previous === 100;
 			},
 			{
 				title: "ProgressiveRampPlan",
 				description:
-					"Strictly increasing ramp percentages between 0 and 100 ending at 100.",
+					"Strictly increasing ramp percentages from 1 through 100 ending at 100.",
 			},
 		),
 	)
