@@ -95,4 +95,5 @@ export type {
 	OciResolutionBindings,
 	OciSelection,
 } from "./oci-resolution.js";
+export { PrivateSourceOrigins } from "./private-origins.js";
 export { createRegistryTransport } from "./registry-transport.js";
