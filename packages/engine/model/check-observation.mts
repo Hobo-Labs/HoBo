@@ -26,6 +26,7 @@ async function certify(
 					},
 				};
 	let reads = 0;
+
 	const events: string[] = [];
 	const attempts: RoutingAction[] = [];
 	let reserved = "";
@@ -34,14 +35,23 @@ async function certify(
 			reads++;
 			return at;
 		},
-		journal: () => async (message) => {
-			strictEqual(message.revision, input.revision);
-			events.push(message.kind);
-			if (message.kind === "reserve") reserved = message.evidence;
-			else if (message.kind === "settle") {
-				ok(message.success);
-				strictEqual(message.evidence, reserved);
-			}
+
+		journal: (key) => {
+			strictEqual(key, "audit");
+			return async (message) => {
+				events.push(message.kind);
+				if (message.kind !== "settle")
+					strictEqual(message.observed, network.now);
+				strictEqual(message.revision, input.revision);
+
+				if (message.kind === "reserve") {
+					ok(message.evidence.length > 0);
+					reserved = message.evidence;
+				} else if (message.kind === "settle") {
+					ok(message.success);
+					strictEqual(message.evidence, reserved);
+				}
+			};
 		},
 		apply: async (action) => {
 			events.push("apply");
@@ -63,7 +73,13 @@ async function certify(
 		return "rejected";
 	}
 	const { network, pricing } = certificate;
-	const result = await actor.receive(input);
+	let result: Awaited<ReturnType<typeof actor.receive>>;
+	try {
+		result = await actor.receive(input);
+	} catch (error) {
+		deepStrictEqual(events, []);
+		throw error;
+	}
 	const routing = verify(network, result.decision);
 	const valid = network.resources.every(
 		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
@@ -78,7 +94,8 @@ async function certify(
 			!!d.incumbent &&
 			d.incumbent !== baseline &&
 			f.target === baseline &&
-			selected?.hops.at(-1) === baseline &&
+			d.paths.every((p) => p.hops.at(-1) === p.id) &&
+			!!selected &&
 			Number.isSafeInteger(f.decidedAtMs) &&
 			f.decidedAtMs >= network.now * 1000 &&
 			f.decidedAtMs < (network.now + 1) * 1000 &&
@@ -116,13 +133,21 @@ async function certify(
 		strictEqual(action.currency, currency);
 		strictEqual(action.fleetId, "audit");
 		deepStrictEqual(action.fleet, input.fleet);
-		strictEqual(
-			action.expires,
-			network.resources.reduce(
-				(v, r) => Math.min(v, 1 + network.maxAge + r.observedAt),
-				input.expires,
-			),
+		const expires = network.resources.reduce(
+			(v, r) => Math.min(v, 1 + network.maxAge + r.observedAt),
+			input.expires,
 		);
+		strictEqual(action.expires, expires);
+		const expected = JSON.stringify({
+			fleetId: "audit",
+			revision: input.revision,
+			expires,
+			currency,
+			network,
+			plan: result.decision.plan,
+			fleet: input.fleet,
+		});
+		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
 		deepStrictEqual(action.plan, result.decision.plan);
 		strictEqual(result.status, "applied");
@@ -132,8 +157,13 @@ async function certify(
 		routing,
 		decision: result.decision.status,
 		dispatch: result.status,
+		reason: result.status === "held" ? result.reason : undefined,
 	});
-	return result.status;
+	return [
+		result.decision.status,
+		result.status,
+		result.status === "held" ? result.reason : undefined,
+	] as const;
 }
 const [file, currency, when] = process.argv.slice(2);
 if (file) {
@@ -153,7 +183,11 @@ if (file) {
 			"utf8",
 		),
 	).interactions[0].request.body;
-	strictEqual(await certify(sample, "USD", 100), "applied");
+	deepStrictEqual(await certify(sample, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
 	const huge = `1${"0".repeat(34)}`;
 	const changes: ((input: RoutingObservation) => void)[] = [
 		(x) => {
@@ -257,7 +291,11 @@ if (file) {
 		change(input);
 		strictEqual(await certify(input, "USD", 100), "rejected");
 	}
-	await certify(sample, "USD", 120);
+	deepStrictEqual(await certify(sample, "USD", 120), [
+		"optimal",
+		"held",
+		"expired",
+	]);
 	const writer = structuredClone(sample);
 	writer.network.objective = "latency";
 	const demand = writer.network.demands[0];
@@ -318,11 +356,27 @@ if (file) {
 		);
 	}
 	deepStrictEqual(events, []);
-	await certify({ ...writer, fleet: move }, "USD", 100);
+	deepStrictEqual(await certify({ ...writer, fleet: move }, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
+	]);
 	for (const decidedAtMs of [99999, 100000.5, 100999, 101000, Number.NaN])
-		await certify({ ...writer, fleet: { ...move, decidedAtMs } }, "USD", 100);
+		deepStrictEqual(
+			await certify({ ...writer, fleet: { ...move, decidedAtMs } }, "USD", 100),
+			decidedAtMs === 100999
+				? ["optimal", "applied", undefined]
+				: ["optimal", "held", "fleet veto"],
+		);
 	for (const lossWindowMs of [undefined, -1, 0, 0.5, Number.NaN, 19, 21])
-		await certify({ ...writer, fleet: { ...move, lossWindowMs } }, "USD", 100);
+		deepStrictEqual(
+			await certify(
+				{ ...writer, fleet: { ...move, lossWindowMs } },
+				"USD",
+				100,
+			),
+			["optimal", "held", "fleet veto"],
+		);
 	const standby = move.candidates[0];
 	for (const candidates of [
 		[{ ...standby, lagMs: undefined }],
@@ -357,19 +411,39 @@ if (file) {
 		"USD",
 		100,
 	);
-	await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100);
-	await certify(
-		{
-			...sample,
-			network: { ...sample.network, budgetMicros: "1" },
-			pricing: { ...sample.pricing, budget: "0.000001" },
-		},
-		"USD",
-		100,
+	deepStrictEqual(
+		await certify({ ...writer, fleet: { ...move, epoch: 0 } }, "USD", 100),
+		["optimal", "held", "fleet veto"],
 	);
-	await certify(
-		{ ...sample, network: { ...sample.network, limit: 1 } },
-		"USD",
-		100,
+	const malformed = structuredClone(writer);
+	const alternative = malformed.network.demands[0].paths.find(
+		(p) => p.id === "east",
+	);
+	ok(alternative);
+	alternative.id = "alias";
+	malformed.network.demands[0].incumbent = "alias";
+	await rejects(
+		certify({ ...malformed, fleet: { ...move, writer: "alias" } }, "USD", 100),
+		{ name: "RangeError", message: "path must end at its named backend" },
+	);
+	deepStrictEqual(
+		await certify(
+			{
+				...sample,
+				network: { ...sample.network, budgetMicros: "1" },
+				pricing: { ...sample.pricing, budget: "0.000001" },
+			},
+			"USD",
+			100,
+		),
+		["infeasible", "held", "infeasible"],
+	);
+	deepStrictEqual(
+		await certify(
+			{ ...sample, network: { ...sample.network, limit: 1 } },
+			"USD",
+			100,
+		),
+		["feasible", "held", "feasible"],
 	);
 }
