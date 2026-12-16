@@ -5,6 +5,7 @@ export {
 	type CdAlertRule,
 	type CdSlo,
 } from "./alerts.js";
+export { createIncidentDiagnosis } from "./diagnosis.js";
 export {
 	computeDora,
 	computeReconcileLag,
@@ -47,6 +48,7 @@ export {
 	type OtlpKeyValue,
 	otlpAttributes,
 } from "./otlp.js";
+export { createAvailabilityProbe } from "./probe.js";
 export {
 	createReleaseSignals,
 	type ReleaseCohort,
