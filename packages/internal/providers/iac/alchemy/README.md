@@ -1225,3 +1225,5 @@ The aggregate stores swapsInWindow and its view stores swapsCompleted. The repla
 Fleet and station replay start with the emitted module constants. The verifier now matches the declaration and initializer syntax, including literal contents. A change inside either initial tag fails even when it only adds a space. Mutable and nested declarations cannot supply an initial state.
 
 Each verified reducer table must be the configuration of the named exported aggregate or view from the Alchemy Domain import. The checker rejects repeated and computed keys and checks the state schema, view version and exclusive use of the initial binding. Mutation checks change the registration, override the initial field, add an alias and substitute the Domain module.
+
+The emitted TrafficRoute aggregate must register exactly the eight phase-checked handlers and use TrafficRouteId. The API must reference StationRouting, expose TrafficRoutingView and select exactly registration, proposal, reconciliation flagging and reconciliation resolution. Seven mutations cover missing and duplicate names, additional commands, wrong scope and exposure of internal transitions.

@@ -345,7 +345,30 @@ console.log(
 	"Migration binding preserves both provider and backend identity for every accepted proposal",
 );
 const schemas = read("../dist/domain/stations/ids.js");
-const outputCheck = verifyStationOutputs(emitted, parse(schemas));
+const surface = read("../dist/domain/stations/model.js");
+const projection = parse(surface);
+const outputCheck = verifyStationOutputs(emitted, parse(schemas), projection);
+for (const [before, after] of [
+	["model: StationRouting,", "model: Other,"],
+	['"ProposeBudgetMigration",', '"RecordRampStep",'],
+	['"RegisterTrafficIncumbent",', '"ProposeBudgetMigration",'],
+	['views: ["TrafficRoutingView"]', "views: []"],
+	["commands: [", 'commands: ["CompleteTrafficCutover",'],
+] as const) {
+	ok(surface.includes(before));
+	throws(
+		() =>
+			verifyStationOutputs(
+				emitted,
+				parse(schemas),
+				parse(surface.replace(before, after)),
+			),
+		{ code: "ERR_ASSERTION" },
+	);
+}
+console.log(
+	"Station API exposes exactly four registered commands and the checked view across eight handlers",
+);
 const reachability = tests.map((t) => t.split("(push)")[0]).join("\n");
 verifySubmission(spec + "\n" + reachability, targets);
 const checks: string[] = [];
@@ -364,6 +387,8 @@ strictEqual(
 );
 const body = emitted.getFullText();
 for (const [from, to] of [
+	["commands: [", "commands: [Other,"],
+	["id: TrafficRouteId,", "id: Other,"],
 	["incumbent: CloudBackendTarget,", "incumbent: NonEmptyReason,"],
 	["ttlSeconds: TtlSeconds,", "ttlSeconds: EpochMs,"],
 	["events: [TrafficIncumbentRegistered]", "events: [BudgetMigrationProposed]"],
@@ -372,12 +397,17 @@ for (const [from, to] of [
 	["reason: CutoverRefusalReason", "reason: NonEmptyReason"],
 ] as const)
 	throws(() =>
-		verifyStationOutputs(parse(body.replace(from, to)), parse(schemas)),
+		verifyStationOutputs(
+			parse(body.replace(from, to)),
+			parse(schemas),
+			projection,
+		),
 	);
 throws(() =>
 	verifyStationOutputs(
 		emitted,
 		parse(schemas.replace('"ramp-incomplete"', '"unexpected"')),
+		projection,
 	),
 );
 console.log(
