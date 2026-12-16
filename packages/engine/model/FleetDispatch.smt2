@@ -10,6 +10,7 @@
   safeTime (<= (* observed 1000) at) (< at (* 1000 (+ observed 1)))
   (= writer fencing)
   (=> writer (and pathPresent lagPresent epochPresent successorPresent
+   (=> failover (and reportedLossSafe measuredLagPresent (= measuredLag loss)))
    (= reported epoch) (< reported 4294967295) (= (- pathEpoch epoch) 1)
    safeLoss (<= 0 loss) (<= loss lag)))))
 (push)
@@ -25,3 +26,7 @@
 (push)(assert (and (not writer) fleet applied (= at (* observed 1000))))(check-sat)(pop)
 (push)(assert (and (not fleet) applied))(check-sat)(pop)
 (push)(assert (and writer fleet optimal (not safeLoss) held))(check-sat)(pop)
+
+(push)(assert (and writer applied failover (= loss 0) (= measuredLag 0)))(check-sat)(pop)
+(push)(assert (and writer applied switching (not failover) (not reportedLossSafe)))(check-sat)(pop)
+(push)(assert (and writer failover optimal (not reportedLossSafe) held))(check-sat)(pop)
