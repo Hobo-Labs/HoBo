@@ -495,7 +495,7 @@ export function optimizeCommercialPlan(input) {
         if (!value)
             return undefined;
         const previous = comparisons.get(plan.id);
-        if (!previous || less(value, previous))
+        if ($planGuard)
             comparisons.set(plan.id, value);
         if (!frontier.some((other) => dominates(other, value))) {
             frontier = frontier.filter((other) => !dominates(value, other));
@@ -758,6 +758,14 @@ const admission = read("CommercialAdmission.smt2").replace(
 		return emit(node);
 	},
 );
+const rowGuard = holes.get("$planGuard");
+ok(rowGuard);
+holes.delete("$planGuard");
+atoms.set("previous", "hasRow");
+atoms.set("less(value, previous)", "(less a savedRow)");
+const rowTerm = emit(rowGuard);
+atoms.delete("previous");
+atoms.delete("less(value, previous)");
 const duplicateRule = holes.get("$duplicateRule");
 ok(duplicateRule);
 holes.delete("$duplicateRule");
@@ -2516,6 +2524,59 @@ for (const [from, to] of [
 	);
 console.log(
 	"First feasible optimal receipt is retained globally and within every plan, including signed unit ties",
+);
+const planPrefix = winner.split("(check-sat)")[0];
+ok(planPrefix);
+ok(planPrefix.includes("(define-fun report"));
+const helpers = replayChoice.slice(
+	replayChoice.indexOf("(define-fun numerator"),
+	replayChoice.indexOf("(define-fun better"),
+);
+ok(helpers.includes("(define-fun weight"));
+const replayRow = emit(improvement).replaceAll(/\bb\b/g, "savedRow");
+const rowDefinition =
+	"(define-fun change () Bool (and feasible sameKey " + rowTerm + "))";
+const replayDefinition =
+	"(define-fun certifyRow () Bool (and sameKey feasible (or (not hasRow) " +
+	replayRow +
+	")))";
+const agree = [
+	scoredOrder,
+	helpers,
+	"(declare-const savedRow Score)(declare-const hasRow Bool)(declare-const sameKey Bool)",
+	"(assert (=> hasRow (eligibleScore savedRow)))",
+	rowDefinition,
+	replayDefinition,
+	"(assert (distinct change certifyRow))(check-sat)",
+].join("\n");
+strictEqual(check(agree), "unsat");
+for (const [from, to] of [
+	["(weight savedRow)", "(weight a)"],
+	["(not hasRow)", "false"],
+	["(less a savedRow)", "(not (less savedRow a))"],
+] as const) {
+	ok(agree.includes(from));
+	strictEqual(check(agree.replace(from, to)), "sat", from);
+}
+const planScript =
+	planPrefix + read("ComparisonWinner.smt2").replace("@row", rowDefinition);
+strictEqual(check(planScript), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and feasible sameKey", "(and true sameKey"],
+	["(and feasible sameKey", "(and feasible true"],
+	["(less a savedRow)", "(not (less savedRow a))"],
+	["(not hasRow)", "false"],
+	["(ite change a savedRow)", "savedRow"],
+	["(ite change position savedRank)", "position"],
+	["(ite replaceWinner planKey globalPlan)", "globalPlan"],
+	["(leads best at scoreAt rankAt)", "true"],
+	["(= rankAt at)", "true"],
+] as const) {
+	ok(planScript.includes(from), from);
+	strictEqual(check(planScript.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"The first global optimum has the identical per-plan comparison row at every commercial visit",
 );
 const gridDeclaration = parse("const clock=r.scenarios[0].frames;")
 	.statements[0];
