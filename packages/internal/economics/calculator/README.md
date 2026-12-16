@@ -1116,3 +1116,5 @@ isBillingDay accepts Gregorian calendar dates in YYYY-MM-DD format with years 00
 LeafPartition.smt2 derives the TreeRank sibling bounds from the sum of the positive leaf counts of each child. At every prefix the selected subtree owns its exact interval and the next child retains its size. The last step equates the compiled successor condition with a nonempty right partition, including single-child nodes.
 
 VisitDescent.smt2 follows any path from the root through finite sibling forests. Left subtrees account for earlier visits. Every pending right subtree contributes one branch plus its remaining leaves. At a leaf these counts imply the accounting premise shared with VisitCertificate.smt2. The emitted continuation and exhaustion guards distinguish a final visit at the limit from a truncated search, including the one-leaf root.
+
+FundingOrder.smt2 tracks the earliest minimum-cost receipt at each observed deficit key. Induction over queued candidates preserves the exact purchase sequence and asset map on equal cost, replaces both on strict improvement, and leaves other keys unchanged. The order is discovery order among queued candidates.

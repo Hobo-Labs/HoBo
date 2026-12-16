@@ -831,6 +831,41 @@ const mapProof = (body: string) =>
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
 		encoding: "utf8",
 	}).trim();
+const orderedReceipts =
+	dictionary.slice(0, dictionary.indexOf("(check-sat)")) +
+	read("FundingOrder.smt2");
+strictEqual(mapProof(orderedReceipts), expected + "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	[
+		"(and queued replaceWallet)",
+		"(and queued (or replaceWallet (= cost best)))",
+	],
+	["(store owners target incoming)", "(store owners probe incoming)"],
+	["(store owners target incoming)", "owners"],
+	[
+		"(receipt cursor incomingReceipt purchaseList assetMap)",
+		"(receipt cursor incomingReceipt assetMap purchaseList)",
+	],
+	["(ite queued (+ cursor 1) cursor)", "cursor"],
+	["(= (select keys cursor) target)", "true"],
+	["(= (select candidate cursor) incoming)", "true"],
+	[
+		"(ite write (store owners target incoming) owners)",
+		"(store owners target incoming)",
+	],
+] as const) {
+	ok(orderedReceipts.includes(from), from);
+	strictEqual(
+		mapProof(orderedReceipts.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Equal funding costs retain the first receipt and its asset map at every visited deficit key",
+);
 strictEqual(
 	mapProof(dictionary),
 	`${expected}sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat`,
