@@ -1104,6 +1104,25 @@ function riskTerm(id: string) {
 }
 const share = kernelTerms.get("tailShare");
 ok(share);
+const partition = read("RiskPartition.smt2").replace(
+	/@(\w+)/g,
+	(_, term: string) => (term === "share" ? share : riskTerm(term)),
+);
+strictEqual(check(partition), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	[share, "(ite (< prefix mass) prob 0)"],
+	[riskTerm("mean"), "(* x prob)"],
+	[riskTerm("unit"), "(* value prob)"],
+	[riskTerm("percentile"), "(< prefix mass)"],
+	[riskTerm("breach"), "false"],
+	["step first p2", "step first p1"],
+] as const) {
+	ok(partition.includes(from), from);
+	strictEqual(check(partition.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Equal-cost outcomes commute and splitting identical probability mass preserves every risk accumulator",
+);
 const interval = tailInterval("mass", "prefix", "prob");
 const risk = read("RiskFold.smt2").replace(
 	"; risk",
