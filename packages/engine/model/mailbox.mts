@@ -209,12 +209,31 @@ for (const [from, to] of [
 	["positive) negative", "positive) false"],
 	["(distinct keys size)", "false"],
 	["(and (or (= tag 5) (= tag 7)) (= tag 7))", "false"],
-	["(=> (= tag 6) (= gaps 0))", "true"],
+	["(=> (= tag 6) (slotsPass gaps))", "true"],
 	["(and prefixValid childValid)", "prefixValid"],
 ] as const)
 	strictEqual(check(fieldsProof.replace(from, to)).split("\n")[1], "sat", from);
 console.log(
 	"Evidence fields preserve finite JSON data and reject lossy serialization",
+);
+const arrayProof =
+	fieldsProof.split("(check-sat)")[0] + read("EvidenceSlots.smt2");
+strictEqual(check(arrayProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite occupied valueTag 0)", "valueTag"],
+	["(slotMissing readTag true)", "(slotMissing readTag false)"],
+	["(and previousPass (not", "(and true (not"],
+	["(ite occupied 0 1)", "0"],
+	["(+ keys (ite occupied 1 0))", "(+ keys 1)"],
+	["(or (not occupied) valuePass)", "true"],
+	["(not (slotMissing 0 true))", "true"],
+	["(= keysAfter lengthAfter)", "true"],
+] as const) {
+	ok(arrayProof.includes(from), from);
+	strictEqual(check(arrayProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Array evidence checks every index even when extra properties mask missing slots",
 );
 const treeProof = [
 	fieldsProof
