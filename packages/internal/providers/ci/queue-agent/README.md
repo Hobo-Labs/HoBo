@@ -116,6 +116,69 @@ example); a harness entry takes no `credential`. `credential` is a reference, `e
 written into the file is rejected, by this package and by the relay's
 project-config parser. A referenced name that is not set stops startup.
 
+### Host-managed inference
+
+Both `startRelayWithAgentFromEnvironment` and `startAgentDaemonFromEnvironment`
+accept the same optional `AgentEnginePorts` from `@hobo/ci-agent/ai-sdk`.
+Keep the configuration file under host control. Where a repository supplies
+a request, pass `trustedConfig` from an independent, owner-approved
+`parseAgentConfig` call. Startup requires an exact match after defaults are
+applied, including mode, budget, protected paths, commit identity, secrets
+references, endpoints and ordered engines. No new wire fields are needed.
+
+Use `authorizeEngine` to check a revocable grant. The entire chain must pass
+before credential lookup, before each turn and before accepting the answer.
+Each fallback needs its own authorization. For instance, this repository's
+apply profile names Claude Code and a separately billed Anthropic fallback.
+For subscription-only use, approve a single harness and inject a dedicated
+runner. A queue grant confers no permission to publish reviews or deploy.
+
+```ts
+const ports: AgentEnginePorts = {
+  trustedConfig,
+  authorizeEngine: ({ kind, model }) =>
+    kind === "harness" && model === "codex" && grant.active(),
+  harnessRunner: async (id) => registry.resolve(id, {
+    output: "json", tools: "none", sandbox: "empty", streaming: false,
+    continuation: false, accounting: "tokens", login: "subscription",
+    unattended: true,
+  }),
+}
+```
+
+Construct `registry` with `createHarnessRegistry()` and register trusted
+`HarnessFactory` implementations in the host. Bind model, account, workspace
+and allowed destinations in the factory. Its `authorize` checks those bindings
+on every turn before `open`. A session streams text then one usage event.
+Honor the signal while opening and streaming, terminate outstanding work
+on abort and release resources on dispose. Do not advertise capabilities
+without transport-level enforcement. The registry accepts only fresh
+tool-free sessions with an empty workspace and reported token counts.
+It caps assembled text at 1 MiB. The conflict engine checks the token limit
+and validates the answer against the existing resolution contract.
+For conflict runners combine `RESOLUTION_INSTRUCTIONS` and
+`HARNESS_ANSWER_FORMAT` as instructions. Supply separate trusted instructions
+when constructing a runner for another role.
+
+| Host route | Credential and spend | Offline evidence |
+| --- | --- | --- |
+| AI SDK Claude Code 1.0.184 | Runtime-managed, host must approve billing | Adapter loads, conflict contract with a double |
+| AI SDK Codex 1.0.182 | Runtime can discover gateway, API or native credentials | Conflict double only, no subscription assurance |
+| OpenCode and Pi 1.0.183 | Runtime-managed, subscriptions unverified | Conflict doubles only |
+| Grok Build | Optional adapter absent, subscriptions unverified | Missing-peer diagnostic and injected double |
+| AI SDK 7.0.169 gateway and model providers | Independently approved service keys and billing | Model construction and mock generation |
+| OpenAI-compatible 3.0.90 | Approved HTTPS endpoint and optional named key | Intercepted local-model HTTP fixture |
+
+The legacy SDK path requests no tools and creates an empty Just Bash
+sandbox per turn. Native runtimes may require a different sandbox. A
+successful import does not verify native execution or billing. Before
+upgrading peers, run the registry, harness, AI SDK and resolution consumer
+contract tests. Verify real identity, cancellation, tool isolation and spend
+separately on an authorized host. To revert, stop and drain the host,
+restore the original approved agent file and engine ports, then restart
+with the same state directory. The journal format and queue policy are
+unchanged. An absent agent block still starts the relay without the agent.
+
 **Policy** (all optional):
 
 | Setting | Default | Meaning |
@@ -213,6 +276,69 @@ The relay's GitHub App needs `contents: write` and `pull_requests: write` for
 requests both), and `apply` needs the merge queue enabled on the base branch.
 Git reaches GitHub with a short-lived installation token sent as a header on
 each fetch and push; it is never written to the clone.
+
+### Scheduled evidence
+
+An embedded relay or daemon can pass an optional `evidence` scheduler
+from `@hobo/ci-agent/relay`. No role starts from a repository setting,
+including an existing `apply` grant. Start with an installation scoped to
+metadata and pull requests (read only). Use a separate transport from any
+publisher. The existing GitHub App transport fixes the origin and refuses
+redirects. The evidence reader allows only pull list, detail and files GETs
+for the connected repository, up to 2 MiB per response.
+
+```ts
+const evidence = createEvidenceScheduler({
+  read: githubEvidenceRead(readOnlyApp),
+  queueEnabled: () => false,
+  schedules: {
+    review: {
+      intervalMs: 60000,
+      enabled: connection => grants.canReview(connection),
+      run: async ({ review }, signal) => {
+        signal.throwIfAborted()
+        preview({ number: review.number, files: review.files.length })
+      },
+    },
+  },
+})
+```
+
+Use the same convention for `stewardship`, `analytics` and `issues`.
+Each grant is checked before dispatch. The scheduler grants no write
+authority. Keep publication behind separate approval, revision checks
+and durable reconciliation. A failed role cools down for its interval.
+The relay tick bounds the schedule resolution. Each pass scans five open
+pulls per due page with independent, role cursors. Supply `journalPath` in a private host directory
+for SQLite persistence. A single scheduler owns that file. Pending hints
+survive restart. Completed delivery hashes expire after seven days and
+review digests after thirty days. Without a path all state is in memory.
+No patch text, log body, credential or raw event goes into this journal.
+For analytics, `collectWorkflowEvidence` additionally requires Actions read.
+It links jobs to one head and run attempt, retaining timings and references
+only. More than ten runs or 100 jobs per run marks evidence incomplete. Only stewardship receives incomplete or closed
+observations. Draft and cross-repository pulls skip file reads. This path
+does no checkout, workflow validation, workflow edits or model calls.
+Changed revisions discard the capture. Missing patches, sensitive-looking
+added lines and budget overruns withhold the review text. Apply any further
+repository-specific data policy before sending content to a provider.
+
+Hosts with a separate authenticated event endpoint can supply `events`
+with the App's actor ID and a signature verifier over the original body.
+Call `receive(event, body, signature)` on the scheduler to prioritize a pull
+or request a rescan on the next tick. The verifier must authenticate the raw
+bytes with a trusted webhook secret. Delivery bodies never supply diff
+content or authorization. The scheduler coalesces notifications and ignores
+the App's own events. Without that endpoint the existing workflow ingress
+is unchanged and only periodic scans run. Missed closure notifications need
+a separate reconciliation source because the scan lists open pulls.
+
+For an emergency pause return false from all grant callbacks, including
+`queueEnabled` to also pause the existing queue. Stop the host to cancel
+active evidence work. To downgrade, remove the scheduler port and restore
+the original queue policy. Omitting `queueEnabled` enables legacy queue
+behavior. Run the queue-agent evidence and relay tests for transport,
+capture, scheduling and shutdown fixtures.
 
 ## Run it on its own
 
@@ -394,3 +520,19 @@ HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qw
 
 With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
 well, the same run also makes a pass against that GitHub repository.
+
+## Advisory publication
+
+`reviewPublications` and `readinessPublication` construct comment intents from redacted review output or a readiness assessment. Render the complete proposed body for approval. The trusted host must verify current installation, bot ID, repository visibility, PR author, head and base, changed-line evidence, applicable grants, opt-out, cooldown and policy. Only explicitly allowed actions in suggest mode can write. Legacy apply grants no rights here.
+
+Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `createPublicationPorts` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
+
+Current policy is checked again after minting the write token. GitHub does not support an atomic PR-head precondition on general issue comments. The visible summary includes its revision and inline comments pin the reviewed commit. Resolved or moved findings never get re-opened automatically. The default relay does not enable these ports.
+
+## Workflow improvement issues
+
+`improvementProposal(scope, before, after)` evaluates a single matched job cohort. Supply the stable workflow and job identifiers and the applicable deterministic CI health signal when one exists. The issue omits private identifiers and logs. It includes run links, matched sample counts and latency percentiles. `verify-closure` is an advisory signal for an operator to verify an implemented fix. The adapter has no close or reopen action.
+
+Use `createImprovementPorts` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
+
+For updates, retain the acknowledged issue number and returned body digest. Set `priorNumber` and `priorDigest` from that record when preparing a new approval. A missing or modified thread, owner edit, ambiguous match, deterministic health issue or incomplete search stops publication. Rate limits and ambiguous writes require reconciliation. Verify owner overrides again when handling concurrent edits, as GitHub issue updates lack an atomic body precondition.

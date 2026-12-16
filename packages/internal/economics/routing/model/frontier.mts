@@ -1,13 +1,16 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import type ts from "typescript";
-import { defs } from "./instructions.mts";
+import { verifyInstructions } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-const file = parse(read("../dist/solver.js"));
-const holes = new Map<string, ts.Node>();
-const grammar =
-	parse(`function covers(x,y){return dominates(...x.values,...y.values);}
+let verified = false;
+export function verifyFrontier() {
+	if (verified) return;
+	const file = parse(read("../dist/solver.js"));
+	const holes = new Map<string, ts.Node>();
+	const grammar =
+		parse(`function covers(x,y){return dominates(...x.values,...y.values);}
 export function route(network){
 const m=compile(network);
 if(m.stale.length)return {status:"unknown",stale:m.stale};
@@ -35,97 +38,105 @@ frontier.push(candidate);
 }
 return {cost:candidate.score,value:candidate};
 });
-const best=frontier.reduce((prior,v)=>(!prior||$better?$take:$keep),undefined);
+const best=frontier.reduce((prior,v)=>($seed||$better?$take:$keep),undefined);
 const verdict=outcome(visits,size,!!best);
 if(visits!==(size<BigInt(m.limit)?size:BigInt(m.limit))||
 (result.status==="incomplete")!==verdict<2n)throw new Error("inconsistent solver coverage");
 if(!best)return {status:verdict===$empty?"infeasible":"unknown",rejected:[...rejected],};
 return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choices),frontier:frontier.map((c)=>project(m,c.choices)),};
 }`);
-const imports = parse(
-	`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";`,
-);
-for (const [i, s] of imports.statements.entries()) {
-	const node = file.statements[i];
-	ok(node);
-	bind(s, node, holes);
-}
-const routeStatements = file.statements.slice(5);
-deepStrictEqual(routeStatements.length, grammar.statements.length);
-for (const [i, s] of grammar.statements.entries()) {
-	const node = routeStatements[i];
-	ok(node);
-	bind(s, node, holes);
-}
-function lookup(name: string, table: Record<string, string>) {
-	const expr = holes.get(`$${name}`);
-	ok(expr);
-	const key = expr.getText().replaceAll(/\s+/g, "");
-	ok(Object.hasOwn(table, key), key);
-	return table[key];
-}
-const skip = lookup("skip", {
-	"covers(f,candidate)": "(le f y)",
-	"covers(candidate,f)": "(le y f)",
-});
-const remove = lookup("remove", {
-	"covers(candidate,other)": "(le y f)",
-	"covers(other,candidate)": "(le f y)",
-});
-const better = lookup("better", {
-	"v.score<prior.score": "(< next prior)",
-	"v.score>prior.score": "(> next prior)",
-	"v.score<=prior.score": "(<= next prior)",
-});
-const score = { v: "next", prior: "prior" };
-const identity = { v: "true", prior: "false" };
-const verdict = { "0n": "0", "1n": "1", "2n": "2", "3n": "3" };
-const lines = [
-	defs.join("\n"),
-	`
+	const imports = parse(
+		`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";`,
+	);
+	for (const [i, s] of imports.statements.entries()) {
+		const node = file.statements[i];
+		ok(node);
+		bind(s, node, holes);
+	}
+	const routeStatements = file.statements.slice(5);
+	deepStrictEqual(routeStatements.length, grammar.statements.length);
+	for (const [i, s] of grammar.statements.entries()) {
+		const node = routeStatements[i];
+		ok(node);
+		bind(s, node, holes);
+	}
+	function lookup(name: string, table: Record<string, string>) {
+		const expr = holes.get(`$${name}`);
+		ok(expr);
+		const key = expr.getText().replaceAll(/\s+/g, "");
+		ok(Object.hasOwn(table, key), key);
+		return table[key];
+	}
+	const skip = lookup("skip", {
+		"covers(f,candidate)": "(le f y)",
+		"covers(candidate,f)": "(le y f)",
+	});
+	const remove = lookup("remove", {
+		"covers(candidate,other)": "(le y f)",
+		"covers(other,candidate)": "(le f y)",
+	});
+	const better = lookup("better", {
+		"v.score<prior.score": "(< next prior)",
+		"v.score>prior.score": "(> next prior)",
+		"v.score<=prior.score": "(<= next prior)",
+	});
+	const seed = lookup("seed", {
+		"!prior": "(not hasPrior)",
+		prior: "hasPrior",
+	});
+	const score = { v: "next", prior: "prior" };
+	const identity = { v: "true", prior: "false" };
+	const verdict = { "0n": "0", "1n": "1", "2n": "2", "3n": "3" };
+	const lines = [
+		verifyInstructions().join("\n"),
+		`
 (define-fun skip ((f Point)(y Point)) Bool ${skip})
 (define-fun removePoint ((y Point)(f Point)) Bool ${remove})
 (define-fun replaceBest ((next Int)(prior Int)) Bool (ite ${better} ${lookup("take", identity)} ${lookup("keep", identity)}))
+(define-fun chooseNext ((hasPrior Bool)(next Int)(prior Int)) Bool (ite (or ${seed} ${better}) ${lookup("take", identity)} ${lookup("keep", identity)}))
 (define-fun pick ((next Int)(prior Int)) Int (ite ${better} ${lookup("take", score)} ${lookup("keep", score)}))
 (define-fun emptyCode () Int ${lookup("empty", verdict)})
 (define-fun successCode () Int ${lookup("success", verdict)})`,
-];
-const script = read("Frontier.smt2")
-	.replace("; operations", lines[0] ?? "")
-	.replace("; selection", lines[1] ?? "");
-const run = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
-		input: body,
-		encoding: "utf8",
-	}).trim();
-deepStrictEqual(run(script), "sat\nunsat");
-for (const [from, to] of [
-	[skip, "false"],
-	[remove, "true"],
-	[better, "false"],
-	["(= emptyCode 2)", "false"],
-	["(= successCode 3)", "false"],
-] as const) {
-	ok(from);
-	deepStrictEqual(run(script.replace(from, to)), "sat\nsat");
-}
-console.log(
-	"Frontier insertion, reverse removal, earliest minimum and completeness proved with mutation controls",
-);
-
-const globalProof =
-	script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
-deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
-for (const condition of [
-	"(le f rival) (<= (value chosen) (value f))",
-	"(feasible bestRank visits)))",
-]) {
-	const weakened = globalProof.replace(
-		condition,
-		condition.endsWith(")))") ? "true))" : "true",
+	];
+	const script = read("Frontier.smt2")
+		.replace("; operations", lines[0] ?? "")
+		.replace("; selection", lines[1] ?? "");
+	const run = (body: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+			input: body,
+			encoding: "utf8",
+		}).trim();
+	deepStrictEqual(run(script), "sat\nunsat");
+	for (const [from, to] of [
+		[seed, "false"],
+		[
+			"(or (not hasPrior) (< next prior))",
+			"(or (not hasPrior) (<= next prior))",
+		],
+		[skip, "false"],
+		[remove, "true"],
+		[better, "false"],
+		["(define-fun emptyCode () Int 2)", "(define-fun emptyCode () Int 3)"],
+		["(define-fun successCode () Int 3)", "(define-fun successCode () Int 2)"],
+	] as const) {
+		ok(from);
+		deepStrictEqual(run(script.replace(from, to)), "sat\nsat");
+	}
+	const globalProof =
+		script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
+	deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const condition of [
+		"(le f rival) (<= (value chosen) (value f))",
+		"(feasible bestRank visits)))",
+	]) {
+		const weakened = globalProof.replace(
+			condition,
+			condition.endsWith(")))") ? "true))" : "true",
+		);
+		deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	}
+	console.log(
+		"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
 	);
-	deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	verified = true;
 }
-console.log(
-	"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
-);

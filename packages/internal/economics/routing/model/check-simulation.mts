@@ -6,9 +6,12 @@ import { bind, parse } from "./syntax.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
-const holes = new Map<string, ts.Node>();
-bind(
-	parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
+let verified = false;
+export function verifySimulation() {
+	if (verified) return;
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
 import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { route } from "./solver.js";
 export function summarize(input, plan) {
@@ -103,11 +106,11 @@ export function simulate(snapshots, dwellSeconds) {
     });
 }
 `),
-	parse(read("../dist/simulation.js")),
-	holes,
-);
-const projection =
-	parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
+		parse(read("../dist/simulation.js")),
+		holes,
+	);
+	const projection =
+		parse(`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";
 import { compile } from "./compile.js";
 import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
@@ -140,59 +143,62 @@ export function project(model, choices) {
     };
 }
 `);
-const implementation = parse(read("../dist/solver.js"));
-for (const [index, part] of projection.statements.entries()) {
-	const statement = implementation.statements[index];
-	ok(statement);
-	bind(part, statement, holes);
+	const implementation = parse(read("../dist/solver.js"));
+	for (const [index, part] of projection.statements.entries()) {
+		const statement = implementation.statements[index];
+		ok(statement);
+		bind(part, statement, holes);
+	}
+	const values = new Map(
+		Object.entries({
+			"mass >= rank": "(>= mass rank)",
+			"10000 - plan.unavailableBps": "(- 10000 risk)",
+			"n.now <= last": "(<= now last)",
+			"Math.max(prior.until, d.lockedUntil ?? 0)":
+				"(ite (> prior requested) prior requested)",
+			'decision.status === "optimal"': "optimal",
+			"prior?.id !== assignment.path": "(distinct previous target)",
+			"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
+			"n.now + dwellSeconds": "(+ now dwell)",
+			"Number(read(model.scores.risk))": "risk",
+			"read(key) > 0n": "(> reserved 0)",
+			"read(s.served) === 1n": "(= served 1)",
+			"read(a.selected) === 1n": "(= selected 1)",
+			"Number(read(a.recovery))": "recovery",
+		}),
+	);
+	const definitions = [...holes].map(([id, n]) => {
+		const expr = values.get(n.getText());
+		ok(expr, n.getText());
+		const numeric = [
+			"$risk",
+			"$recovery",
+			"$uptime",
+			"$lock",
+			"$expiry",
+		].includes(id);
+		const define = (value: string) =>
+			`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
+		return {
+			actual: define(expr),
+			mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
+		};
+	});
+	const proof = read("Simulation.smt2").replace(
+		"; compiled",
+		definitions.map((x) => x.actual).join("\n"),
+	);
+	const run = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	strictEqual(run(proof), "sat\nunsat");
+	for (const { actual, mutant } of definitions)
+		strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
+	console.log(
+		"Simulation dwell, percentile crossing and plan projection obligations passed",
+	);
+
+	verified = true;
 }
-const values = new Map(
-	Object.entries({
-		"mass >= rank": "(>= mass rank)",
-		"10000 - plan.unavailableBps": "(- 10000 risk)",
-		"n.now <= last": "(<= now last)",
-		"Math.max(prior.until, d.lockedUntil ?? 0)":
-			"(ite (> prior requested) prior requested)",
-		'decision.status === "optimal"': "optimal",
-		"prior?.id !== assignment.path": "(distinct previous target)",
-		"n.now + dwellSeconds > 4294967295": "(> (+ now dwell) 4294967295)",
-		"n.now + dwellSeconds": "(+ now dwell)",
-		"Number(read(model.scores.risk))": "risk",
-		"read(key) > 0n": "(> reserved 0)",
-		"read(s.served) === 1n": "(= served 1)",
-		"read(a.selected) === 1n": "(= selected 1)",
-		"Number(read(a.recovery))": "recovery",
-	}),
-);
-const definitions = [...holes].map(([id, n]) => {
-	const expr = values.get(n.getText());
-	ok(expr, n.getText());
-	const numeric = [
-		"$risk",
-		"$recovery",
-		"$uptime",
-		"$lock",
-		"$expiry",
-	].includes(id);
-	const define = (value: string) =>
-		`(define-fun impl_${id.slice(1)} () ${numeric ? "Int" : "Bool"} ${value})`;
-	return {
-		actual: define(expr),
-		mutant: define(`${(numeric ? "(+ 1 " : "(not ") + expr})`),
-	};
-});
-const proof = read("Simulation.smt2").replace(
-	"; compiled",
-	definitions.map((x) => x.actual).join("\n"),
-);
-const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input,
-		encoding: "utf8",
-	}).trim();
-strictEqual(run(proof), "sat\nunsat");
-for (const { actual, mutant } of definitions)
-	strictEqual(run(proof.replace(actual, mutant)), "sat\nsat", actual);
-console.log(
-	"Simulation dwell, percentile crossing and plan projection obligations passed",
-);
