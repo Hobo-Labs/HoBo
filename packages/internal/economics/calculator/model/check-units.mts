@@ -71,8 +71,8 @@ export function divideDecimalAtMost(value, divisor) {
     return project(wireDecimal(value), BigInt(divisor));
 }
 function allocate(available, consumed, duration) {
-    const scale = consumed.reduce((max, item) => Math.max(max, item.scale), Math.max(available.scale, duration.scale));
-    const used = consumed.reduce((sum, item) => $used, 0n);
+    const scale = consumed.reduce((max, item) => $next, $first);
+    const used = consumed.reduce((sum, item) => $used, $zero);
     const free = freeRemaining(units(available, scale), used);
     return {
         free: { coefficient: free, scale },
@@ -322,6 +322,33 @@ const wireComparison = read("WireCompare.smt2")
 	.replace("@fast", scaleTerm(fast))
 	.replace("@equal", "(= x y)");
 for (const key of ["$normal", "$fast", "$equal"]) holes.delete(key);
+wireAtoms.set("available.scale", "supply");
+wireAtoms.set("duration.scale", "duration");
+wireAtoms.set("max", "previous");
+wireAtoms.set("item.scale", "places");
+const firstScale = holes.get("$first");
+const nextScale = holes.get("$next");
+const initial = holes.get("$zero");
+const usedTerm = holes.get("$used");
+const remaining = kernelTerms.get("freeRemaining");
+const take = kernelTerms.get("takeAvailable");
+ok(
+	firstScale &&
+		nextScale &&
+		initial &&
+		ts.isBigIntLiteral(initial) &&
+		usedTerm &&
+		remaining &&
+		take,
+);
+const allocation = read("AllocationFold.smt2")
+	.replace("@first", scaleTerm(firstScale))
+	.replace("@next", scaleTerm(nextScale))
+	.replace("@zero", BigInt(initial.text.slice(0, -1)).toString())
+	.replace("@used", emit(usedTerm))
+	.replace("@free", remaining)
+	.replace("@take", take);
+for (const key of ["$first", "$next", "$zero"]) holes.delete(key);
 const terms = [...holes].map(([key, n]) => {
 	const type = ["$guard", "$chosen"].includes(key)
 		? "Bool"
@@ -519,4 +546,23 @@ for (const [from, to, index] of [
 	strictEqual(check(aligned.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
 	"Both emitted allocation scale choices preserve exact equality and affordability",
+);
+strictEqual(check(allocation), "unsat\nunsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	[scaleTerm(firstScale), "duration", 0],
+	[scaleTerm(nextScale), "previous", 0],
+	["(invariant 0 total)", "(invariant 1 total)", 1],
+	[emit(usedTerm), "sum", 1],
+	[emit(usedTerm), "item", 1],
+	[remaining, "(- a used)", 2],
+	[take, "a", 2],
+	[take, "b", 2],
+] as const)
+	strictEqual(
+		check(allocation.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Allocation scale and consumption folds preserve every prefix and the final reservation",
 );
