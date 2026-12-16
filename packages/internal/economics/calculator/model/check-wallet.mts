@@ -508,6 +508,11 @@ for (const [from, to] of [
 	["(ite replaceWallet cost best)", "best"],
 	["(ite replaceWallet impl_credit oldAssets)", "oldAssets"],
 	["(> (+ work pending rewards) 100000)", "false"],
+	[
+		"(< (- 100000 work pending) rewards)",
+		"(<= (- 100000 work pending) rewards)",
+	],
+	["(<= impl_deficit value)", "(< impl_deficit value)"],
 ] as const) {
 	strictEqual(
 		run(purchase.replace(from, to)).slice(expected.length).split("\n")[1],

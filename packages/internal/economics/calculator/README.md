@@ -709,6 +709,8 @@ entry to the field guard and plain JSON data.
 
 ### Certifying a commercial manifest
 
+The comparison verifier checks replay demand against symbolic tariffs, then counts pending wallets and reward entries using residual vectors. Paths that converge within a bundle still count separately until the next bundle. Purchase.smt2 connects the residual update and remaining work to compiled funding expressions. At 100000 units the normal funding checks still apply. Exhaustion beyond that boundary permits only an incomplete row without an invoice.
+
 After building, call `verifyCommercial(request)` in
 `model/verify-commercial.mts` with Node and Z3 on PATH. The checker runs
 the built optimizer and constructs a second interpretation from the parsed

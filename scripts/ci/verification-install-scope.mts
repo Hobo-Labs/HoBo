@@ -16,7 +16,7 @@ import {
 } from "./dependent-tests.mts";
 import { remainingLanes } from "./workflow.mts";
 
-import { CLI_BUILD_TEST } from "./workspace-test-durations.mts";
+import { buildsCliWorkspace } from "./workspace-test-durations.mts";
 
 const ROOT_CHECKS = new Set([
 	"architecture:guard",
@@ -43,7 +43,7 @@ export function needsWorkspaceLockfile(plan: TestPlan): boolean {
 	const cli = "apps/cli";
 	return (
 		plan.full.includes(cli) ||
-		(plan.subsets.get(cli)?.includes(CLI_BUILD_TEST) ??
+		(plan.subsets.get(cli)?.some(buildsCliWorkspace) ??
 			plan.vitestShards?.has(cli) ??
 			false)
 	);
