@@ -17,6 +17,11 @@ import {
 	type TickReport,
 } from "@hobo/cd-core/service";
 import { EventStoreError, type SubscriptionLease } from "@hobo-labs/core";
+import {
+	type CdOperatorHost,
+	type CdReleaseOperators,
+	composeReleaseOperators,
+} from "./cd-operators.js";
 import type { CdRuntime } from "./cd-runtime.js";
 
 export function cdJson(status: number, value: unknown): FeedResponse {
@@ -70,17 +75,18 @@ export type CdPassReport = Readonly<{
 	skipReason?: string;
 }>;
 
-export type CdHost = Readonly<{
-	service: CdServiceHost;
-	holderId: string;
-	managed: readonly CampId[];
-	reconcilers: number;
-	refusals: readonly string[];
-	pathPrefix: "/v1/cd/";
-	passDeadlineMs: number;
-	handle(request: FeedRequest, signal: AbortSignal): Promise<FeedResponse>;
-	pass(signal?: AbortSignal): Promise<CdPassReport>;
-}>;
+export type CdHost = CdOperatorHost &
+	Readonly<{
+		service: CdServiceHost;
+		holderId: string;
+		managed: readonly CampId[];
+		reconcilers: number;
+		refusals: readonly string[];
+		pathPrefix: "/v1/cd/";
+		passDeadlineMs: number;
+		handle(request: FeedRequest, signal: AbortSignal): Promise<FeedResponse>;
+		pass(signal?: AbortSignal): Promise<CdPassReport>;
+	}>;
 
 const LEASE_CONFLICT_CODES: ReadonlySet<string> = new Set([
 	"STALE_FENCE",
@@ -162,6 +168,7 @@ function abortErrorOf(signal: AbortSignal): Error {
 export async function composeCdHost(
 	input: Readonly<{
 		runtime: CdRuntime;
+		operators?: CdReleaseOperators;
 		holderId: string;
 		principalId?: string;
 		readiness?: CdReadiness;
@@ -194,7 +201,7 @@ export async function composeCdHost(
 	)
 		refusals.push(CD_NO_MANAGED_CAMPS);
 	const reconcilers: CampReconciler[] = [];
-	if (managed.length > 0) {
+	if (managed.length > 0 && !runtime.productionYard) {
 		try {
 			reconcilers.push(runtime.conductor(managed, input.holderId));
 		} catch (error) {
@@ -213,7 +220,11 @@ export async function composeCdHost(
 		telemetry: cd.sink,
 	});
 	const decorate = input.health;
+	const operators = input.operators
+		? composeReleaseOperators(runtime, input.operators)
+		: undefined;
 	const api = createCdControlApi({
+		...(operators ? { releaseReads: operators.releaseReads } : undefined),
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,
@@ -519,6 +530,17 @@ export async function composeCdHost(
 	}
 
 	return Object.freeze({
+		...(operators
+			? {
+					...(operators.administerRelease
+						? { administerRelease: operators.administerRelease }
+						: undefined),
+					actions: operators.actions,
+					authenticateOperator: operators.authenticateOperator,
+					handleOperatorAction: operators.handleOperatorAction,
+					drainOperatorActions: operators.drainOperatorActions,
+				}
+			: undefined),
 		service,
 		holderId: input.holderId,
 		managed,
@@ -542,6 +564,12 @@ export async function composeCdHost(
 				});
 			}
 			const prefix = api.pathPrefix;
+			const previewRoot = `${prefix.replace(/\/$/u, "")}/previews`;
+			if (runtime.previewDelivery && path.startsWith(`${previewRoot}/`))
+				return runtime.previewDelivery(
+					{ ...request, path: request.path.slice(previewRoot.length) },
+					{ ...runtime.ctx, signal, principal: servicePrincipal },
+				);
 			const onMount =
 				path === prefix ||
 				path === prefix.replace(/\/$/u, "") ||

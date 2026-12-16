@@ -28,6 +28,17 @@ const AUTHZ_RUNBOOK = "packages/internal/cd/core/src/authz/README.md#runbook";
 
 export const CD_ALERT_RULES: readonly CdAlertRule[] = Object.freeze([
 	{
+		name: "CdReleaseHold",
+		metric: CD_METRICS.releaseAlert,
+		op: ">",
+		threshold: 0,
+		forMs: 0,
+		severity: "page",
+		summary:
+			"A release has an unresolved operation, missed two verification intervals or changed outside authority.",
+		runbook: RUNBOOK,
+	},
+	{
 		name: "CdReconcileLagHigh",
 		metric: CD_METRICS.reconcileLag,
 		op: ">",

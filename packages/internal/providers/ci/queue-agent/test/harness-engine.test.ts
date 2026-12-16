@@ -69,4 +69,45 @@ describe("harness engine", () => {
 			"needs @ai-sdk/harness-grok-build installed",
 		);
 	});
+
+	it.each([
+		{ text: " ".repeat(1_048_577), outputTokens: 1 },
+		{ text: JSON.stringify(answer), outputTokens: -1 },
+		{ text: JSON.stringify(answer), outputTokens: request.maxOutputTokens + 1 },
+	])(
+		"rejects unsafe output or usage ($outputTokens tokens)",
+		async ({ text, outputTokens }) => {
+			const engine = createHarnessEngine({
+				id: "cc",
+				adapter: "codex",
+				runner: {
+					run: async () => ({ text, usage: { inputTokens: 1, outputTokens } }),
+				},
+			});
+			await expect(engine.resolve(request)).rejects.toThrow();
+		},
+	);
+	it("does not run cancelled work or accept a late answer", async () => {
+		const controller = new AbortController();
+		let calls = 0;
+		const engine = createHarnessEngine({
+			id: "cc",
+			adapter: "codex",
+			runner: {
+				run: async () => {
+					calls++;
+					controller.abort();
+					return {
+						text: JSON.stringify(answer),
+						usage: { inputTokens: 1, outputTokens: 1 },
+					};
+				},
+			},
+		});
+		for (let i = 0; i < 2; i++)
+			await expect(
+				engine.resolve({ ...request, signal: controller.signal }),
+			).rejects.toMatchObject({ name: "AbortError" });
+		expect(calls).toBe(1);
+	});
 });
