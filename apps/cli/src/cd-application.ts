@@ -11,15 +11,23 @@ import {
 	FreightManifestRecordSchema,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
+import { MIGRATION_LABEL } from "@hobo/cd-core/promotion";
 import {
 	canonicalManifestHash,
 	parseManifest,
 	serializeManifest,
 } from "@hobo-labs/sdk";
 import { z } from "zod";
+import {
+	retainedFiles,
+	serviceName,
+	serviceOrder,
+	serviceRequirements,
+} from "./cd-application-services.js";
 import { type JsonValue, parseJsonValue } from "./json.js";
 
 export const APPLICATION_PORT = "hobo.application/v1";
+export const APPLICATION_PROVIDER = "hobo-application";
 const declaration = parseManifest({
 	schema: "hobo.manifest/v1",
 	componentHost: { kind: "application", version: "1" },
@@ -44,45 +52,77 @@ function safeName(name: string) {
 			.every((p) => pathPart.test(p) && !reserved.test(p) && !/[. ]$/u.test(p))
 	);
 }
-const filename = z.string().refine(safeName);
-const spec = z.strictObject({
-	schemaVersion: z.literal(APPLICATION_PORT),
-	bindle: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/u),
-	version: z.string().regex(/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,79}$/u),
-	kind: z.enum([
-		"static",
-		"service",
-		"native",
-		"oci",
-		"worker",
-		"lambda",
-		"desktop",
-		"ios",
-		"android",
-	]),
+export const applicationFileName = z.string().refine(safeName);
+export const applicationKind = z.enum([
+	"static",
+	"service",
+	"native",
+	"oci",
+	"worker",
+	"lambda",
+	"desktop",
+	"ios",
+	"android",
+]);
+const serviceFields = {
+	kind: applicationKind,
 	platform: z.enum(["linux", "darwin", "win32", "android", "ios", "portable"]),
 	arch: z.enum(["arm64", "x64", "universal"]),
-	entry: filename,
-	files: z.array(filename).min(1).max(maxFiles),
+	entry: applicationFileName,
+	files: z.array(applicationFileName).min(1).max(maxFiles),
+	...serviceRequirements,
+};
+const spec = z.strictObject({
+	schemaVersion: z.literal(APPLICATION_PORT),
+	migrationId: z
+		.string()
+		.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/u)
+		.optional(),
+	bindle: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/u),
+	version: z.string().regex(/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,79}$/u),
+	...serviceFields,
+	services: z
+		.array(
+			z.strictObject({
+				...serviceFields,
+				name: serviceName,
+				directory: applicationFileName,
+			}),
+		)
+		.min(1)
+		.max(31)
+		.optional(),
 });
 export type ApplicationSpec = z.infer<typeof spec>;
 export type ApplicationBundle = Readonly<{
 	spec: ApplicationSpec;
+	resource?: string;
 	files: ReadonlyMap<string, Uint8Array>;
 	entry: Uint8Array;
 }>;
 
-function validate(input: JsonValue) {
+export function validateApplication(input: JsonValue | ApplicationSpec) {
 	const parsed = spec.safeParse(input);
 	if (!parsed.success)
 		throw new Error(
 			"Invalid application manifest. Check the package fields and relative file names.",
 		);
 	const value = parsed.data;
-	const { kind, entry, platform, files } = value;
+	serviceOrder(value);
+	const all = retainedFiles(value);
+	if (all.length > maxFiles || all.some((path) => !safeName(path)))
+		throw new Error("Invalid Bindle member paths.");
+	for (const service of [value, ...(value.services ?? [])]) {
+		const { kind, entry, platform, files } = service;
+		if (!files.includes(entry)) throw new Error("Missing service entry.");
+		validateService(kind, entry, platform, files);
+	}
+	validatePaths(all);
+	return value;
+}
+function validatePaths(files: string[]) {
 	const paths = new Set(files.map((f) => f.toLowerCase()));
 	if (
-		!files.includes(entry) ||
 		paths.size !== files.length ||
 		[...paths].some((f) =>
 			f
@@ -90,9 +130,14 @@ function validate(input: JsonValue) {
 				.some((_, i, parts) => i > 0 && paths.has(parts.slice(0, i).join("/"))),
 		)
 	)
-		throw new Error(
-			"Applications need unique, non-overlapping file paths and a listed entry.",
-		);
+		throw new Error("Overlapping Bindle member paths.");
+}
+function validateService(
+	kind: ApplicationSpec["kind"],
+	entry: string,
+	platform: string,
+	files: string[],
+) {
 	if (
 		(kind === "ios" && (platform !== "ios" || !entry.endsWith(".ipa"))) ||
 		(kind === "android" &&
@@ -108,7 +153,6 @@ function validate(input: JsonValue) {
 			"The entry or platform is incompatible with the requested package kind.",
 		);
 	files.sort();
-	return value;
 }
 
 async function readMember(root: string, name: string, remaining: number) {
@@ -157,7 +201,7 @@ export async function packageApplication(
 	cd: Pick<ContinuousDelivery, "authorizer" | "artifacts">,
 	ctx: CdContext,
 ) {
-	const app = validate(input);
+	const app = validateApplication(input);
 	const permission = await cd.authorizer.authorize(
 		"freight.record",
 		{ bindle: app.bindle, origin: "MANIFEST", declarationHash },
@@ -168,12 +212,15 @@ export async function packageApplication(
 	const root = await realpath(dirname(path));
 	const files = new Map<string, Uint8Array>();
 	let remaining = maxBytes;
-	for (const name of app.files) {
+	for (const name of retainedFiles(app)) {
 		const data = await readMember(root, name, remaining);
 		remaining -= data.byteLength;
 		files.set(name, data);
 	}
-	if (!files.get(app.entry)?.length)
+	if (
+		!files.get(app.entry)?.length ||
+		app.services?.some((s) => !files.get(`${s.directory}/${s.entry}`)?.length)
+	)
 		throw new Error("Missing application entry.");
 	const index = Buffer.from(JSON.stringify(app));
 	if (index.length > 65536)
@@ -213,10 +260,13 @@ export async function packageApplication(
 	return create(FreightManifestRecordSchema, {
 		schemaVersion: "hobo.freight-manifest/v1",
 		bindle: app.bindle,
+		...(app.migrationId && { labels: { [MIGRATION_LABEL]: app.migrationId } }),
 		declarationHash,
 		artifacts,
 	});
 }
+
+export const BINDLE_DESCRIPTOR = "hobo.application.json";
 
 export async function readApplication(
 	manifest: FreightManifestRecord,
@@ -253,7 +303,7 @@ export async function readApplication(
 		declarationHash
 	)
 		throw new Error("Invalid application declaration.");
-	const app = validate(
+	const app = validateApplication(
 		parseJsonValue(
 			new TextDecoder("utf-8", { fatal: true }).decode(
 				await load("application.index", 65536),
@@ -262,17 +312,44 @@ export async function readApplication(
 	);
 	if (
 		manifest.bindle !== app.bindle ||
-		manifest.artifacts.length !== app.files.length + 2
+		(manifest.labels[MIGRATION_LABEL] !== app.migrationId &&
+			!app.files.includes(BINDLE_DESCRIPTOR)) ||
+		manifest.artifacts.length !== retainedFiles(app).length + 2
 	)
 		throw new Error("Application membership mismatch.");
 	let remaining = maxBytes;
 	const files = new Map<string, Uint8Array>();
-	for (const name of app.files) {
+	for (const name of retainedFiles(app)) {
 		const bytes = await load(`files/${name}`, remaining);
 		remaining -= bytes.byteLength;
 		files.set(name, bytes);
 	}
 	const entry = files.get(app.entry);
 	if (!entry?.length) throw new Error("Missing application entry.");
-	return { spec: app, files, entry };
+	const descriptor = files.get(BINDLE_DESCRIPTOR);
+	if (!descriptor) return { spec: app, files, entry };
+	if (app.services || descriptor.byteLength > 65536)
+		throw new Error("Invalid retained Bindle descriptor.");
+	const declared = validateApplication(
+		parseJsonValue(
+			new TextDecoder("utf-8", { fatal: true }).decode(descriptor),
+		),
+	);
+	const migration = manifest.labels[MIGRATION_LABEL] ?? app.migrationId;
+	const payload = retainedFiles(declared);
+	if (
+		declared.bindle !== app.bindle ||
+		declared.version !== app.version ||
+		declared.kind !== app.kind ||
+		declared.arch !== app.arch ||
+		declared.entry !== app.entry ||
+		declared.platform !== app.platform ||
+		(migration !== undefined && declared.migrationId !== migration) ||
+		(app.migrationId !== undefined &&
+			declared.migrationId !== app.migrationId) ||
+		payload.length + 1 !== files.size ||
+		payload.some((name) => name === BINDLE_DESCRIPTOR || !files.has(name))
+	)
+		throw new Error("Retained Bindle does not match the reviewed application.");
+	return { spec: declared, files, entry };
 }
