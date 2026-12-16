@@ -426,6 +426,45 @@ describe("owner store session", () => {
 		expect(sessions.status(CWD)).toEqual({ established: false });
 	});
 
+	it("checks the bound runtime folder only in a current CI owner session", async () => {
+		const { parseInfisicalBinding } = await import("@hobo/secrets-infisical");
+		const binding = parseInfisicalBinding({
+			siteUrl: "https://store.example",
+			projectId: PRIVATE_PROJECT,
+			environment: "prod",
+			secretPath: "/relay",
+		});
+		const owner = ownerStoreFor({ chosen: true, port: await storeHolding({}) });
+		if (!owner.opened) throw new Error("missing fixture store");
+		let reads = 0;
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn({
+				...owner,
+				opened: {
+					...owner.opened,
+					readInfisicalFolder: async (target) => {
+						expect(target).toEqual(binding);
+						reads++;
+						return {};
+					},
+				},
+			}),
+		});
+		const inspect = sessions.entries(CWD, "ci").inspectRelay;
+		if (!inspect) throw new Error("missing reader");
+		const origin = "https://relay.example";
+		await expect(inspect(binding, origin)).rejects.toBeInstanceOf(
+			OwnerCredentialUnavailable,
+		);
+		await sessions.establish(CWD, "ci");
+		const checked = await inspect(binding, origin);
+		expect(checked.missing).toContain("HOBO_CI_GITHUB_APP_CLIENT_ID");
+		await sessions.close();
+		await expect(inspect(binding, origin)).rejects.toBeInstanceOf(
+			OwnerCredentialUnavailable,
+		);
+		expect(reads).toBe(1);
+	});
 	it("reads and writes owner store entries only inside an established session", async () => {
 		const port = await storeHolding({});
 		const sessions = createOwnerStoreSessions({

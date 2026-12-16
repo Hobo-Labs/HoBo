@@ -530,7 +530,11 @@ export function createCiCommand(
 					Partial<
 						Pick<
 							OwnerChannel,
-							"askForm" | "privateCaptureAllowed" | "openUrl" | "captureSecret"
+							| "askForm"
+							| "canConfirm"
+							| "privateCaptureAllowed"
+							| "openUrl"
+							| "captureSecret"
 						>
 					>)
 			| undefined;
@@ -567,7 +571,7 @@ export function createCiCommand(
 	return {
 		help: CI_HELP,
 		implemented: true,
-		async run({ args, flags, context, emitProgress }) {
+		async run({ args, flags, emitProgress }) {
 			if (args.length === 0) return { message: CI_HELP };
 			if (args[0] === "fleet") {
 				const [, verb, ...rest] = args;
@@ -665,7 +669,7 @@ export function createCiCommand(
 				});
 			}
 			if (command === "deploy") {
-				const owner = deps.ownerFor?.(context.cwd);
+				const owner = deps.ownerFor?.(flags.cwd);
 				const ownerSession = owner?.vault ?? deps.ownerSession;
 				const ownerSettings = owner?.storeSettings ?? deps.ownerSettings;
 				if (positionals.length !== 1)
@@ -683,6 +687,7 @@ export function createCiCommand(
 							`--${unsupported[0]} does not apply to hobo ci deploy --managed.`,
 						);
 					return runCiRelayManaged({
+						owner,
 						cwd: flags.cwd,
 						values,
 						env: deps.env ?? process.env,
@@ -741,6 +746,7 @@ export function createCiCommand(
 				if (unsupported)
 					return usage(`--${unsupported[0]} does not apply to hobo ci deploy.`);
 				return runCiRelayDeploy({
+					owner,
 					cwd: flags.cwd,
 					values,
 					env: deps.env ?? process.env,
