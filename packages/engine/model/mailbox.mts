@@ -910,6 +910,36 @@ ok(settlementStart > 0 && settlementEnd > settlementStart);
 export const settlementContext = interleaving
 	.slice(settlementStart, settlementEnd)
 	.replaceAll(/\b(issued|prior|answer|enabled)\b/g, "journal_$1");
+const tally = read("ActorBalance.smt2").split("(define-fun holdWrite")[0];
+ok(tally?.includes("(define-fun balanced"));
+const raceBalance =
+	interleaving.slice(0, settlementEnd) + tally + read("ActorRaceBalance.smt2");
+strictEqual(check(raceBalance), `unsat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to, index] of [
+	[
+		"(balanced stored holds (+ grants 1) closes)",
+		"(balanced stored holds grants closes)",
+		0,
+	],
+	["(unit otherHold)", "0", 1],
+	["(unit otherGrant)", "0", 1],
+	["(unit otherClose)", "0", 1],
+	["(unit actorWon)", "(unit attempted)", 1],
+	["(unit actorWon)", "(unit (and actorWon acknowledgeLast))", 1],
+	["(unit (and appended (not nextReserve)))", "0", 1],
+	["(unit (and appended nextReserve))", "0", 1],
+	["(unit (or otherClose actorWon))", "(unit installed)", 1],
+	["(<= grants g1 g3 4503599627370495)", "(< g3 4503599627370495)", 1],
+	["(+ (position currentRow) 2)", "(+ (position currentRow) 1)", 1],
+] as const)
+	strictEqual(
+		check(raceBalance.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"A competing settlement, actor retry and next reservation preserve journal counts without double settlement",
+);
 strictEqual(check(interleaving), "unsat" + "\nsat".repeat(7));
 for (const [from, to] of [
 	[
