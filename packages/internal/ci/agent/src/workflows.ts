@@ -59,12 +59,23 @@ const priority = [
 ] as const;
 type Problem = (typeof priority)[number];
 
-function mutable(ref: string | undefined) {
-	if (!ref || ref.startsWith("./")) return false;
-	return !(
-		/@[0-9a-f]{40}$/i.test(ref) ||
-		(ref.startsWith("docker://") && /@sha256:[0-9a-f]{64}$/i.test(ref))
+function safeSegment(segment: string) {
+	return (
+		/^\.?[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(segment) && !segment.endsWith(".")
 	);
+}
+
+function mutable(ref: string | undefined) {
+	if (ref === undefined) return false;
+	if (ref.startsWith("$/")) {
+		const prefix = "$/.github/actions/";
+		return !ref.startsWith(prefix) || !safeSegment(ref.slice(prefix.length));
+	}
+	if (ref.startsWith("./")) return !ref.slice(2).split("/").every(safeSegment);
+	if (ref.startsWith("docker://")) return !/@sha256:[0-9a-f]{64}$/i.test(ref);
+	if (!/@[0-9a-f]{40}$/i.test(ref)) return true;
+	const path = ref.slice(0, ref.lastIndexOf("@")).split("/");
+	return path.length < 2 || !path.every(safeSegment);
 }
 
 function duplicateAxes(job: z.infer<typeof Job>) {

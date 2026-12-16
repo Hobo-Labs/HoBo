@@ -186,3 +186,49 @@ it("rejects cycles, ambiguous anchors and oversized expansions before validating
 		).toBe("invalid");
 	}
 });
+
+it("accepts repository-local actions without suppressing mutable or malformed references", () => {
+	const sha = "a".repeat(40);
+	const safe = [
+		"$/.github/actions/ci-runner-preflight",
+		"./.github/actions/install-sjq",
+		"./.ci-trusted/.github/actions/route-runner",
+		`actions/checkout@${sha}`,
+		`docker://alpine@sha256:${"b".repeat(64)}`,
+	];
+	const unsafe = [
+		"actions/checkout@main",
+		"actions/checkout@v4",
+		"docker://alpine:latest",
+		"$/external/task",
+		"$/.github/actions/..",
+		"$/.github/actions/../task",
+		"$/.github/actions/task/child",
+		"$/.github/actions/task@main",
+		"$/.github/actions/%2e%2e",
+		"$/.github/actions/task\\other",
+		"./../task",
+		"./a//b",
+		`./../task@${sha}`,
+		`owner/repo/../task@${sha}`,
+		`$/.github/actions/task@${sha}`,
+	];
+	const jobs = [...safe, ...unsafe].map(
+		(ref, i) => `  job-${i}:
+    timeout-minutes: 5
+    steps:
+      - uses: ${JSON.stringify(ref)}`,
+	);
+	const result = inspectWorkflow(`on: push
+permissions: {contents: read}
+concurrency: validation
+jobs:
+${jobs.join("\n")}`);
+	expect(result).toEqual({
+		status: "analyzed",
+		recommendations: unsafe.map((_, i) => ({
+			job: `job-${i + safe.length}`,
+			problem: "mutable-reference",
+		})),
+	});
+});
