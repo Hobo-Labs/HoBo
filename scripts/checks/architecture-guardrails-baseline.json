@@ -1,8 +1,6 @@
 {
 	"missing-parse-derived-type": [
 		"packages/internal/manifest/profiles",
-		"packages/internal/ui/control-api",
-		"packages/internal/core/management",
 		"packages/internal/providers/cloud/defaults"
 	],
 	"missing-event-architecture": [
