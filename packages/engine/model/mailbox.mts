@@ -273,6 +273,30 @@ const gatesTemplate = read("Observation.smt2").replace(
 	/@(invalid|time|different|missing)\b/g,
 	(_, key: string) => emit(observationField(key)),
 );
+const currencyScan = read("CurrencyScan.smt2").replace(
+	"@currency",
+	gatesTemplate.slice(
+		gatesTemplate.indexOf("(define-fun mismatch"),
+		gatesTemplate.indexOf("(define-fun aligned"),
+	),
+);
+strictEqual(check(currencyScan), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(select values cursor)", "(select values 0)"],
+	["(distinct current currency)", "false"],
+	["(ite prefixMismatch first", "(ite prefixMismatch cursor"],
+	["(ite prefixMismatch visits", "(ite prefixMismatch (+ visits 1)"],
+	["(ite mismatch cursor", "(ite mismatch 0"],
+	["(and allPriorMatch", "(and true"],
+] as const)
+	strictEqual(
+		check(currencyScan.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Currency admission stops at the first mismatch across all offer prefixes",
+);
 export const observationContexts: string[] = [];
 for (let places = 0; places <= Number(maxFraction); places++) {
 	const align = Math.max(places, scale);
