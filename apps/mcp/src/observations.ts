@@ -245,6 +245,8 @@ export function createObservationReader(options: {
 			if (!batch.rows || (batch.more && !batch.rows.length))
 				return refuse("MCP_INVALID_PROJECTION");
 			for (const row of batch.rows) {
+				if (row.agentPhase !== undefined && name !== "agent-activity")
+					return refuse("MCP_INVALID_PROJECTION");
 				if (row.seq <= after) return refuse("MCP_INVALID_PROJECTION");
 				after = row.seq;
 			}

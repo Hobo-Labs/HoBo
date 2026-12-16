@@ -17,6 +17,7 @@ import {
 	withoutSecretEnv,
 	workloadOidcOf,
 } from "@hobo/ci";
+import type { AgentEnginePorts } from "@hobo/ci-agent/ai-sdk";
 import { ConfigurationSchema } from "@hobo/ci-core";
 import {
 	type CiJobAdmission,
@@ -79,6 +80,25 @@ interface ServeLogEntry {
 	readonly engines?: readonly string[];
 	readonly agent?: boolean;
 }
+
+type CiHostPolicy = Required<Pick<AgentEnginePorts, "trustedConfig">> &
+	Pick<AgentEnginePorts, "queueProfile">;
+type CiCodexHost = import("./codex-runner.js").CodexHost & CiHostPolicy;
+type CiAgentPorts = CiHostPolicy &
+	Required<Pick<AgentEnginePorts, "authorizeEngine" | "harnessRunner">>;
+
+function agentPolicy({
+	trustedConfig,
+	queueProfile,
+}: CiHostPolicy): CiHostPolicy {
+	return { trustedConfig, ...(queueProfile !== undefined && { queueProfile }) };
+}
+
+export type CiAgentHost = (target: {
+	readonly repository: string;
+	readonly environment: string;
+	readonly installationId: number | undefined;
+}) => Promise<CiAgentPorts>;
 
 export interface CiServeOptions {
 	readonly host?: string;
@@ -784,9 +804,8 @@ export async function startCiServe(input: {
 	fetch?: typeof fetch;
 	/** Relay startup seam for lifecycle tests. */
 	startRelay?: RelayStarter;
-	codex?: import("./codex-runner.js").CodexHost & {
-		trustedConfig: import("@hobo/ci-agent/config").ParsedAgentConfig;
-	};
+	codex?: CiCodexHost;
+	agentHost?: CiAgentHost;
 	/** The worker script to run (test seam); the isolated worker daemon by default. */
 	workerScript?: string;
 }): Promise<CiServeHandle> {
@@ -911,7 +930,43 @@ export async function startCiServe(input: {
 		if (agentBlock !== undefined) {
 			relayEnv.HOBO_CI_AGENT_CONFIG = plan.configPath;
 			relayEnv.HOBO_CI_AGENT_DIR = join(stateDir, "agent");
-			startRelay = await loadAgentRelay();
+			if (input.agentHost && input.codex)
+				throw new Error("Choose one trusted CI agent host.");
+			const host =
+				input.agentHost ??
+				(input.codex ? codexAgentHost(input.codex) : undefined);
+			if (!host && input.env.HOBO_SESSION_MODE === "required")
+				throw new Error(
+					"CI inference requires an approved agent host. Use --no-agent for deterministic CI.",
+				);
+			const start = await loadAgentRelay();
+			if (host) {
+				const ports = await host({
+					repository: plan.repository,
+					environment: plan.environmentName,
+					installationId: plan.installationId,
+				});
+				if (
+					!ports?.trustedConfig ||
+					!ports.authorizeEngine ||
+					!ports.harnessRunner
+				)
+					throw new Error("Incomplete CI agent host authorization.");
+				startRelay = (env, { secrets }) =>
+					start(env, {
+						secrets,
+						...agentPolicy(ports),
+						authorizeEngine: ports.authorizeEngine,
+						harnessRunner: async (adapter) => ({
+							run: async (turn) => {
+								turn.signal.throwIfAborted();
+								const runner = await ports.harnessRunner(adapter);
+								turn.signal.throwIfAborted();
+								return runner.run(turn);
+							},
+						}),
+					});
+			} else startRelay = start;
 		}
 		serveLog(input.emitProgress, {
 			ts: new Date().toISOString(),
@@ -925,10 +980,7 @@ export async function startCiServe(input: {
 			engines: plan.engines,
 			agent: agentBlock !== undefined,
 		});
-		const running =
-			agentBlock !== undefined && input.codex
-				? await startWithCodex(relayEnv, secrets, input.codex)
-				: await startRelay(relayEnv, { secrets });
+		const running = await startRelay(relayEnv, { secrets });
 		startupRelay = running;
 		if (plan.admission === "pull") {
 			if (plan.installationId === undefined)
@@ -1047,9 +1099,8 @@ export async function runCiServe(input: {
 	waitUntilSignal?: boolean;
 	/** Relay startup seam for lifecycle tests. */
 	startRelay?: RelayStarter;
-	codex?: import("./codex-runner.js").CodexHost & {
-		trustedConfig: import("@hobo/ci-agent/config").ParsedAgentConfig;
-	};
+	codex?: CiCodexHost;
+	agentHost?: CiAgentHost;
 }): Promise<CommandResult> {
 	try {
 		if (input.options.printConfig) {
@@ -1098,29 +1149,22 @@ export async function runCiServe(input: {
 	}
 }
 
-async function startWithCodex(
-	env: NodeJS.ProcessEnv,
-	secrets: RelaySecrets,
-	host: import("./codex-runner.js").CodexHost & {
-		trustedConfig: import("@hobo/ci-agent/config").ParsedAgentConfig;
-	},
-) {
-	const [
-		{ createCodexRunner },
-		{ RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT },
-		start,
-	] = await Promise.all([
-		import("./codex-runner.js"),
-		import("@hobo/ci-agent/ai-sdk"),
-		loadAgentRelay(),
-	]);
-	return start(env, {
-		secrets,
-		trustedConfig: host.trustedConfig,
+export function codexAgentHost(host: CiCodexHost): CiAgentHost {
+	return async () => ({
+		...agentPolicy(host),
 		authorizeEngine: (engine) =>
 			engine.kind === "harness" && engine.model === "codex",
 		harnessRunner: async (adapter) => {
-			if (adapter !== "codex") throw new Error("Unapproved harness");
+			if (adapter !== "codex" || !host.grant.identity)
+				throw new Error("Unapproved harness");
+			await host.grant.verify(host.grant.identity);
+			const [
+				{ createCodexRunner },
+				{ RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT },
+			] = await Promise.all([
+				import("./codex-runner.js"),
+				import("@hobo/ci-agent/ai-sdk"),
+			]);
 			return createCodexRunner(
 				host,
 				[RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT].join("\n"),

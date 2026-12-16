@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { adjustmentTerm } from "./check-interpreter.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -32,7 +33,7 @@ function grant(assets, grants, at) {
     }
 }
 function deficits(needed, assets) {
-    return Array.from(needed, ([id, n]) => fmt($deficit)).join(",");
+    return Array.from(needed, ([id, n]) => fmt($deficit)).join($separator);
 }
 function merge(left, right) {
     const sum = new Map(left);
@@ -222,7 +223,7 @@ import { amount, incrementalRate } from "./rates.js";
 import { convertUnits } from "./settlement.js";
 function adjust(value, steps, usage, at) {
     for (const step of steps ?? []) {
-        if (!active(step, at))
+        if ($inactive)
             continue;
         if (step.dimension !== undefined) {
             const measured = usage.get(step.dimension);
@@ -306,11 +307,11 @@ export function compareProviders(input) {
             if (cost)
                 return cost;
         }
-        else if (a.status === "estimated")
-            return -1;
-        else if (b.status === "estimated")
-            return 1;
-        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+        else if ($leftEstimated)
+            return $first;
+        else if ($rightEstimated)
+            return $last;
+        return $tie;
     });
 }
 function signed(value) {
@@ -411,11 +412,13 @@ const lines = [
 	"(define-fun maximum ((x Real)(y Real)) Real (ite (>= x y) x y))",
 	...symbols.map((x) => `(declare-const ${x} Real)`),
 ];
+const invoiceTerms = new Map<string, string>();
 for (const [name, expected] of Object.entries(spec)) {
 	const node = holes.get(`$${name}`);
 	ok(node, name);
 	holes.delete(`$${name}`);
 	const term = emit(node);
+	invoiceTerms.set(name, term);
 	const bool = ["window", "replace", "threshold", "budget"].includes(name);
 	lines.push(`(define-fun impl_${name} () ${bool ? "Bool" : "Real"} ${term})
 (push)(assert (distinct impl_${name} ${expected}))(check-sat)(pop)
@@ -433,6 +436,22 @@ function workGuard(name: string, total: string) {
 	ok(m, raw);
 	return `(${m[1]} ${total} ${m[2]})`;
 }
+const priority = (name: string) => {
+	const code = captured(name);
+	ok(code === "1" || code === "-1");
+	return code === "1" ? "1.0" : "(- 1.0)";
+};
+const first = priority("first"),
+	last = priority("last");
+const inactive = captured("inactive");
+strictEqual(inactive, "!active(step, at)");
+strictEqual(captured("leftEstimated"), 'a.status === "estimated"');
+strictEqual(captured("rightEstimated"), 'b.status === "estimated"');
+strictEqual(captured("tie"), "a.id < b.id ? -1 : a.id > b.id ? 1 : 0");
+const separator = holes.get("$separator");
+ok(separator && ts.isStringLiteral(separator));
+strictEqual(separator.text.length, 1);
+holes.delete("$separator");
 const stage = captured("upcoming");
 strictEqual(stage, "(bundle.stages[index + 1]?.after ?? Infinity)");
 const scale = captured("scale");
@@ -488,3 +507,110 @@ for (const [from, to] of [
 	);
 }
 console.log("Purchase schedule, funding witness and work bound passed");
+
+ok(adjustmentTerm);
+const provider = read("Provider.smt2")
+	.replace("; adjustment", adjustmentTerm)
+	.replaceAll("@first", first)
+	.replaceAll("@last", last);
+strictEqual(run(provider), `${expected}sat\nunsat\nsat\nsat`);
+for (const [from, to] of [
+	["(divide false)", "(divide true)"],
+	["(hasFloor true)", "(hasFloor false)"],
+	["(adjustment impl_factor)", "(adjustment value)"],
+	["(not impl_threshold)", "impl_threshold"],
+	["(<= funding alternative)", "true"],
+	["(ite leftEstimated (- 1.0)", "(ite leftEstimated 1.0"],
+	["(>= factor 0)", "true"],
+] as const)
+	strictEqual(
+		run(provider.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Funding order, emitted adjustments and provider budget checks compose",
+);
+
+function invoiceTerm(name: string) {
+	const expression = invoiceTerms.get(name);
+	ok(expression, name);
+	return expression;
+}
+export const invoiceKernel = `
+(define-fun compare ((x Real)(y Real)) Real (ite (< x y) (- 1.0) (ite (> x y) 1.0 0.0)))
+(declare-const ignoredRatio Real)
+(define-fun roundedRatio ((a Real)(b Real)) Real ignoredRatio)
+(define-fun appendCash ((cash Real)(delta Real)) Real ${invoiceTerm("cash")})
+(define-fun fundedTotal ((cash Real)(funding Real)) Real ${invoiceTerm("total")})
+(define-fun priceStep ((value Real)(start Real)(end Real)(at Real)(conditional Bool)(measured Real)(threshold Real)(factor Real)(deduction Real)(low Real)(hasCap Bool)(high Real)) Real
+ (ite (and ${invoiceTerm("window")} (or (not conditional) (not ${invoiceTerm("threshold")})))
+  (let ((gross ${invoiceTerm("factor")})(divide false)(basis 1.0)(hasFloor true)) ${adjustmentTerm})
+  value))
+(define-fun priceFits ((total Real)(ceiling Real)) Bool ${invoiceTerm("budget")})`;
+const fold = `${invoiceKernel}\n${read("InvoiceFold.smt2")}`;
+function verifyFold(script: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input: script,
+		encoding: "utf8",
+	}).trim();
+}
+strictEqual(verifyFold(fold), "sat\nunsat\nsat\nsat");
+for (const [before, after] of [
+	["(appendCash cash delta)", "cash"],
+	["(fundedTotal running funding)", "running"],
+	["(divide false)", "(divide true)"],
+	["(not conditional)", "true"],
+	["(hasFloor true)", "(hasFloor false)"],
+] as const)
+	strictEqual(
+		verifyFold(fold.replace(before, after)).split("\n")[1],
+		"sat",
+		before,
+	);
+console.log(
+	"Invoice prefix, funding handoff and ordered adjustment fold proved",
+);
+function keys(code: number) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input: read("DeficitKeys.smt2").replace("@separator", String(code)),
+		encoding: "utf8",
+	}).trim();
+}
+strictEqual(keys(separator.text.charCodeAt(0)), "sat\nunsat\nunsat");
+for (const code of [46, 48, 57]) strictEqual(keys(code), "sat\nsat\nunsat");
+console.log(
+	"Deficit vector key equality reflects component equality for arbitrary asset counts",
+);
+const update = purchase
+	.split("\n")
+	.find((line) => line.startsWith("(define-fun replaceWallet "));
+ok(update);
+const dictionary = read("FundingMap.smt2").replace("; replace", update);
+const mapProof = (body: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:40"], {
+		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
+		encoding: "utf8",
+	}).trim();
+strictEqual(
+	mapProof(dictionary),
+	`${expected}sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat`,
+);
+for (const [from, to] of [
+	["(store prices target cost)", "(store prices probe cost)"],
+	["(store receipts target incomingReceipt)", "receipts"],
+	["(store old target true)", "old"],
+	["(and queued replaceWallet)", "queued"],
+	["(and queued (not finished))", "queued"],
+	["(>= laterCash cash)", "true"],
+] as const)
+	strictEqual(
+		mapProof(dictionary.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Funding frontier preserves arbitrary competing receipts and funded-prefix pruning",
+);

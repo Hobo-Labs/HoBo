@@ -149,3 +149,59 @@ it("rejects cross-scope, inaccessible, cancelled and over-budget reads", () => {
 		status: "invalid",
 	});
 });
+
+it("keeps secondary symptoms in the timeline without promoting them to independent diagnoses", () => {
+	const traffic = { source: "traffic", condition: "errors" } as const;
+	const app = { source: "application", condition: "errors" } as const;
+	for (const [facts, next] of scenarios) {
+		const extra: Fact[] = [traffic];
+		if (next === "compare-database-spans") extra.push(app);
+		if (next === "compare-credential-versions")
+			extra.push({ source: "trace", condition: "auth-denied" });
+		const { rows, run } = fixture([...facts, ...extra]);
+		const report = run();
+		expect(report).toMatchObject({
+			next,
+			blastRadius: "read-only",
+			causality: "unconfirmed",
+		});
+		if (report.status !== "investigate") throw Error();
+		expect(report.timeline).toHaveLength(rows.length);
+	}
+	expect(fixture([traffic, app]).run()).toMatchObject({ next: "page-owner" });
+	expect(
+		fixture([
+			...database,
+			traffic,
+			{ source: "disk", condition: "full" },
+		]).run(),
+	).toMatchObject({ next: "page-owner" });
+	expect(
+		fixture([
+			...database,
+			traffic,
+			{ source: "trace", condition: "auth-denied" },
+		]).run(),
+	).toMatchObject({ next: "page-owner" });
+});
+
+it("accepts an access denial from trace or log only with credential evidence", () => {
+	const trace = { source: "trace", condition: "auth-denied" } as const;
+	const log = { source: "log", condition: "auth-denied" } as const;
+	const credential = { source: "credential", condition: "outdated" } as const;
+	expect(fixture([trace, credential]).run()).toMatchObject({
+		next: "compare-credential-versions",
+		candidates: [{ pair: ["credential", "trace"], strength: 2 }],
+	});
+	expect(
+		fixture([
+			trace,
+			credential,
+			{ source: "trace", condition: "healthy" },
+		]).run(),
+	).toMatchObject({ next: "page-owner" });
+	expect(fixture([trace, log]).run()).toMatchObject({ next: "page-owner" });
+	expect(
+		fixture([trace, credential, { source: "log", condition: "healthy" }]).run(),
+	).toMatchObject({ next: "page-owner" });
+});
