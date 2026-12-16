@@ -119,8 +119,8 @@ export function verifyPrices(
 	currency: string,
 ) {
 	const result = certifyPrices(input, currency);
-	ok("network" in result);
-	return result;
+	ok("network" in result && result.network !== undefined);
+	return { network: result.network, pricing: result.pricing };
 }
 if (import.meta.main) {
 	const [file, currency] = process.argv.slice(2);
