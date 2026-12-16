@@ -331,6 +331,7 @@ test("uses plugin dependencies only when no other lane needs a workspace install
 		"",
 		"secret-scan",
 		"pr-gate-validation,workspace-tests:1/2",
+		"pr-gate-validation,artifact-trust",
 		"pr-gate-validation,release-integration",
 		"pr-gate-validation,unknown",
 	])

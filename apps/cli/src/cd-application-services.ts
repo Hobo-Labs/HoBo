@@ -116,9 +116,9 @@ export function retainedFiles(spec: ApplicationSpec) {
 
 export function applicationServices(app: ApplicationBundle) {
 	const { services, ...primary } = app.spec;
-	if (!services) return [app];
+	if (!services && app.files.size === primary.files.length) return [app];
 	return serviceOrder(app.spec).map((resource) => {
-		const service = services.find((s) => s.name === resource);
+		const service = services?.find((s) => s.name === resource);
 		const spec = service
 			? {
 					...primary,

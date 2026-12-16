@@ -138,3 +138,86 @@ it("limits reads per principal", async () => {
 		"MCP_RATE_LIMITED",
 	);
 });
+it("pins the delegation chain across clients and permits only the same grant to resume", async () => {
+	const read = vi.fn<ObservationProjection>(async ({ after }) => ({
+		rows: [{ ...row, seq: after + 1 }],
+		more: !after,
+	}));
+	const { server, grant } = setup(read);
+	function client(id: string) {
+		const delegatedBy = { kind: "user", id } as const;
+		return restrictMonitoring(
+			{ ...grant, principal: { ...grant.principal, delegatedBy } },
+			{
+				cwd: "/yard",
+				camp: "prod",
+				profile: "governance-observer",
+				version: "v1",
+				isCurrent: () => true,
+			},
+		);
+	}
+	const first = client("owner");
+	const page = parseObservationPage(
+		(await server.callTool(source, {}, first)).output,
+	);
+	const resume = { args: [page.cursor ?? ""] };
+	expect((await server.callTool(source, resume, client("another"))).code).toBe(
+		"MCP_CURSOR_INVALID",
+	);
+	expect(server.getAuditEvents().at(-1)?.data.effect).toBe("deny");
+	expect((await server.callTool(source, resume, client("owner"))).ok).toBe(
+		true,
+	);
+	expect(read).toHaveBeenCalledTimes(2);
+	expect(read.mock.calls[1]?.[0].principal.delegatedBy?.id).toEqual("owner");
+	expect(server.getAuditEvents().at(-1)?.actor.delegatedBy?.id).toBe("owner");
+	expect(JSON.stringify(page)).not.toContain("owner");
+});
+it("isolates owner handoffs across simultaneous clients and rechecks a resumed capability", async () => {
+	const approved = new Set<string>();
+	const revoked = new Set<string>();
+	const read = vi.fn<ObservationProjection>(async () => ({
+		rows: [row],
+		more: false,
+	}));
+	function client(subject: string) {
+		return restrictMonitoring(authGranting([source], { subject }), {
+			profile: "governance-observer",
+			cwd: "/yard",
+			camp: "prod",
+			version: "v1",
+			isCurrent: () => !revoked.has(subject),
+		});
+	}
+	const server = createHoboMcpServer({
+		cli: createHoboCli(),
+		projections: { [source]: read },
+		observationApproval: async ({ auth }) => {
+			if (auth.subject === "offline") throw new Error("private challenge");
+			if (auth.subject === "revoked") revoked.add(auth.subject);
+			return approved.has(auth.subject) ? "approved" : "pending";
+		},
+	});
+	const call = (subject: string, signal?: AbortSignal) =>
+		server.callTool(source, {}, client(subject), {
+			correlationId: "shared-request",
+			signal,
+		});
+	approved.add("ready");
+	approved.add("revoked");
+	const [ready, pending, stale, offline] = await Promise.all(
+		["ready", "waiting", "revoked", "offline"].map((id) => call(id)),
+	);
+	expect(ready?.ok).toBe(true);
+	expect(pending?.code).toBe("MCP_OWNER_APPROVAL_PENDING");
+	expect(stale?.code).toBe("MCP_SCOPE_DENIED");
+	expect(JSON.stringify(offline)).not.toContain("private challenge");
+	approved.add("waiting");
+	expect((await call("waiting", AbortSignal.abort())).ok).toBe(false);
+	expect((await call("waiting")).ok).toBe(true);
+	expect(read.mock.calls.map(([request]) => request.subject)).toEqual([
+		"ready",
+		"waiting",
+	]);
+});
