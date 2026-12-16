@@ -24,6 +24,25 @@ Engine names match exactly on registration and lookup. Duplicate names are rejec
 `conductorFor` uses the composed in-process transport unless the caller supplies
 an explicit `transport` override.
 
+## Signed application delivery
+
+Set `adapters.releaseIntake` with a producer policy and
+`adapters.verifyReleaseSelection` with the release selection authority.
+The composed `adoptDelivery(delivery, ctx)` validates the publisher before
+recording any Freight. CI reads the HoBo journal unless the host supplies
+`readCiEvents`. It uses `readCiArtifact` when configured, otherwise it reads
+inline output or fetches retained bytes by digest from the artifact store.
+Repository, manifest and attestation inputs use the configured
+`readExternal` resolver and need no CI journal.
+
+Each completed output carries a signed SLSA statement with the approved
+workflow. Its build definition's external parameters include
+`hobo.cd/declaration-hash`, `releaseId`, `memberKey`, `runId`, `attempt`,
+`outputPath`, `declarationPath` and `encoding` (`raw` or `archive`).
+CI must report the declaration and each output together for that run and
+attempt. Distinct origin evidence is attached to the same release when
+the signed outputs and declaration match.
+
 ## Wiring order
 
 sink → authorizer → artifacts → artifact verifier → freight → publishers →
