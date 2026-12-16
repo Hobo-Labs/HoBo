@@ -219,6 +219,38 @@ for (const [from, to] of [
 console.log(
 	"Every finite configuration tree decomposes into visited leaves, one current leaf and the pending sibling subtrees",
 );
+const accounted = certificate.slice(
+	certificate.indexOf("(define-fun accounted"),
+	certificate.indexOf("(assert (accounted"),
+);
+if (!accounted.includes("(define-fun accounted"))
+	throw new Error("missing visit accounting");
+const descent =
+	pendingProof.slice(0, pendingProof.indexOf("(query bad)")) +
+	readFileSync(new URL("VisitDescent.smt2", import.meta.url), "utf8")
+		.replace("@accounted", accounted)
+		.replace("@continue", traversal("continue"));
+check(descent, "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(walk total (+ before left)", "(walk total before"],
+	["size (+ pending r)", "size pending"],
+	[
+		"(+ pending r) (+ unseen (- right r))\n  (+ depth 1) (carryIndex",
+		"(+ pending r) unseen\n  (+ depth 1) (carryIndex",
+	],
+	["(carryIndex latest depth l (+ l r 1))", "latest"],
+	["(carryIndex latest depth l (+ l r 1))", "depth"],
+	["(remaining total before)", "pending"],
+	["(let ((visits (+ v 1)))", "(let ((visits v))"],
+	["(walk size 0 size 0 0 0 (- 1))", "(walk size 0 size 1 0 0 (- 1))"],
+] as const) {
+	const query = descent.slice(0, descent.indexOf("(query tiedLimit)"));
+	if (!query.includes(from)) throw new Error(from);
+	check(query.replace(from, to), "sat");
+}
+console.log(
+	"Descent through every finite child forest supplies visit accounting, completion and truncation at the exact limit",
+);
 const sparse = readFileSync(new URL("SparsePath.smt2", import.meta.url), "utf8")
 	.replace("@length", traversal("length").replace("depth", "advance"))
 	.replace("@successor", traversal("successor"))

@@ -89,6 +89,7 @@ const registered = new Set([
 	"CommercialWinner",
 	"ScoreAdmission",
 	"VisitCertificate",
+	"VisitDescent",
 	"ConfigurationWinner",
 	"PendingForest",
 	"SparsePath",
