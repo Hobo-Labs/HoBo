@@ -2528,6 +2528,38 @@ console.log(
 const planPrefix = winner.split("(check-sat)")[0];
 ok(planPrefix);
 ok(planPrefix.includes("(define-fun report"));
+const frontierUpdates = commercialFrontier
+	.slice(
+		commercialFrontier.indexOf("(define-fun insert"),
+		commercialFrontier.indexOf("(define-fun replacement"),
+	)
+	.replace("(covers a b)", "(covers a c)");
+ok(frontierUpdates.includes("(define-fun keep"));
+const frontierWinner =
+	planPrefix + read("FrontierWinner.smt2").replace("@updates", frontierUpdates);
+strictEqual(check(frontierWinner), "unsat\nsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to, step] of [
+	["(covers c a)))", "(covers a c)))", 0],
+	["(and feasible (not blocked))", "feasible", 2],
+	["(and feasible (not blocked))", "(not blocked)", 2],
+	["(not (covers a c))", "(covers a c)", 2],
+	["(or replaceWinner (not keep))", "replaceWinner", 2],
+	["(or replaceWinner (not keep))", "(not keep)", 2],
+	["(ite useNew a c)", "c", 2],
+	["(ite useNew position probe)", "probe", 2],
+	["(=> blocked (and seen (not replaceWinner)))", "true", 2],
+	["(=> (and seen feasible (covers c a)) blocked)", "true", 2],
+] as const) {
+	ok(frontierWinner.includes(from), from);
+	strictEqual(
+		check(frontierWinner.replace(from, to)).split("\n")[step],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every optimal choice has a surviving Pareto representative with identical objective value",
+);
 const helpers = replayChoice.slice(
 	replayChoice.indexOf("(define-fun numerator"),
 	replayChoice.indexOf("(define-fun better"),

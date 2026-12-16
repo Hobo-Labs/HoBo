@@ -62,6 +62,7 @@ const registered = new Set([
 	"CommercialFrontier",
 	"FrontierScan",
 	"ComparisonWinner",
+	"FrontierWinner",
 	"ChoiceMemo",
 	"ChoiceDomain",
 	"ShortcutAdmission",
