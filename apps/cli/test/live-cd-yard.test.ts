@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { camp as defineCamp } from "@hobo/camps";
 import {
 	type CampId,
 	PromotionState,
@@ -8,18 +9,39 @@ import {
 	type SetRecord,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { freightIdentity } from "@hobo/cd-core/freight";
 import { machineRunner, whichOnPath } from "@hobo/ci";
+import { yard as defineYard } from "@hobo/yards/catalog";
 import { createBoundedFetchTransport } from "@hobo-labs/core";
+import {
+	defineStation,
+	registerProviderYard,
+} from "@hobo-labs/platform-sdk/orchestration";
 import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
-import { packageApplication, readApplication } from "../src/cd-application.js";
-import { applicationGrant } from "../src/cd-application-target.js";
+import {
+	applicationKind,
+	packageApplication,
+	readApplication,
+} from "../src/cd-application.js";
+import {
+	applicationGrant,
+	applicationRealizer,
+} from "../src/cd-application-target.js";
 import { defaultModuleImporter } from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
-import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
-import { campIdOf } from "../src/cd-topology.js";
-import { yardArtifact } from "../src/cd-yard-release.js";
+import {
+	type CdRuntime,
+	type CdRuntimeOptions,
+	openCdRuntime,
+} from "../src/cd-runtime.js";
+import { campIdOf, loadTopologyFiles } from "../src/cd-topology.js";
+import { discoverYardDeliveries } from "../src/cd-yard-discovery.js";
+import { projectDeployment } from "../src/cd-yard-kubernetes.js";
+import { resolveYardBinding, yardArtifact } from "../src/cd-yard-release.js";
+import type { YardRoute } from "../src/cd-yard-routes.js";
+import { trailLabel } from "../src/cd-yard-trail.js";
 import { type JsonObject, parseJsonObject } from "../src/json.js";
 import {
 	createOwnerStoreSessions,
@@ -133,14 +155,198 @@ async function record(
 	expect(platform.architecture).toBe("amd64");
 	const result = await cd.ingest.manifest({ manifest }, ctx);
 	if (!result.ok) throw new Error("CD rejected the qualification package.");
+	const { freightId } = freightIdentity(manifest);
+	expect(result.value.freightId).toBe(freightId);
 	return {
-		freight: result.value.freightId,
+		freight: freightId,
+		app,
+		image,
 		artifactDigest,
 		configDigest: config.digest,
 		markerDigest: files.markerDigest,
 	};
 }
 type Recorded = Awaited<ReturnType<typeof record>>;
+
+function refusalBoundary(registration: YardRoute, blockProjection = false) {
+	let attempts = 0;
+	const stop = (): never => {
+		attempts++;
+		throw new Error("Forbidden provider access during refusal checks.");
+	};
+	const route: YardRoute = {
+		yard: registration.yard,
+		junction: registration.junction,
+		members: registration.members,
+		deliveries: registration.deliveries.map(
+			({ mode, bindingKey, yard, productId, kinds }) => ({
+				mode,
+				bindingKey,
+				yard,
+				productId,
+				kinds,
+				projectionDigest: blockProjection ? stop : undefined,
+				prepare: stop,
+			}),
+		),
+	};
+	return { route, stop, attempts: () => attempts };
+}
+
+async function verifyRefusals(
+	trial: Trial,
+	camp: CampId,
+	registered: YardRoute,
+	release: Recorded,
+) {
+	const { route, stop, attempts } = refusalBoundary(registered);
+	const { delivery } = await applicationGrant(
+		trial.grants,
+		trial.tenant,
+		camp,
+		release.freight,
+	);
+	if (delivery.type !== "yard") throw new Error("A Yard grant is required.");
+	const resolve = (candidate: YardRoute, app = release.app) =>
+		resolveYardBinding(
+			delivery,
+			candidate,
+			trial.station,
+			app,
+			release.freight,
+			trial.tenant,
+			camp,
+			Date.now(),
+		);
+	const approved = await resolve(route);
+	const otherKind = applicationKind.options.find(
+		(kind) => !approved.delivery.kinds.includes(kind),
+	);
+	if (otherKind)
+		await expect(
+			resolve(route, {
+				...release.app,
+				spec: { ...release.app.spec, kind: otherKind },
+			}),
+		).rejects.toThrow(/reachable prebuilt product/);
+	const mutable = Buffer.from("registry.invalid/qualification:latest");
+	await expect(
+		resolve(route, {
+			...release.app,
+			entry: mutable,
+			files: new Map([[release.app.spec.entry, mutable]]),
+		}),
+	).rejects.toThrow(/immutable OCI image digest/);
+	await expect(
+		resolve({
+			...route,
+			members: route.members.filter((yard) => yard !== route.yard),
+		}),
+	).rejects.toThrow(/reachable prebuilt product/);
+	await expect(
+		resolve({
+			...route,
+			deliveries: [
+				{
+					...approved.delivery,
+					bindingKey: `${approved.pin.binding}-unregistered`,
+				},
+			],
+		}),
+	).rejects.toThrow(/registered Yard binding/);
+	if (delivery.productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID) {
+		const project = (names: string[]) =>
+			projectDeployment(
+				{
+					name: "probe",
+					namespace: trial.kubernetes.namespace,
+					spec: {
+						template: { spec: { containers: names.map((name) => ({ name })) } },
+					},
+				},
+				release.image,
+				approved.owner,
+				release.freight,
+				false,
+			);
+		expect(project(["app"]).name).toBeTruthy();
+		expect(() => project(["app", "extra"])).toThrow(/single container/);
+	}
+	const local = registerProviderYard(
+		defineYard("local-only", {
+			provider: "bare-metal",
+			componentHosts: ["local"],
+			camps: [defineCamp("preview")],
+		}),
+		{ mappings: { web: { build: stop } }, providers: stop },
+	);
+	const station = defineStation("refusal", { yards: [local] });
+	expect(() =>
+		discoverYardDeliveries(station, [
+			{
+				yard: local,
+				native: { credentialRef: "owner://REFUSAL", registry: stop },
+			},
+		]),
+	).toThrow(/readable prebuilt provider/);
+	expect(attempts()).toBe(0);
+	return {
+		phase: "binding-preflight",
+		providerAttempts: attempts(),
+		refused: [
+			"non-container-host",
+			"unregistered-binding",
+			"disconnected-junction",
+			"mutable-image",
+			...(otherKind ? ["incompatible-kind"] : []),
+			...(delivery.productId === KUBERNETES_DEPLOYMENT_PRODUCT_ID
+				? ["second-container"]
+				: []),
+		],
+	};
+}
+
+function guardedConductor(
+	registered: YardRoute,
+	camp: CampId,
+	release: Recorded,
+	file: string,
+	station: string,
+) {
+	const { route, stop, attempts } = refusalBoundary(registered, true);
+	let checked = false;
+	const options: Pick<CdRuntimeOptions, "credentials" | "http" | "realizers"> =
+		{
+			http: stop,
+			credentials: { resolve: stop },
+			realizers: {
+				conductor: (scope) =>
+					applicationRealizer({
+						file,
+						station,
+						scope,
+						routes: new Map([[camp, route]]),
+						http: stop,
+						credentials: { resolve: stop },
+						id(value) {
+							if (value !== release.freight)
+								throw new Error("Unexpected Freight.");
+							checked = true;
+							return release.freight;
+						},
+					}),
+			},
+		};
+	return {
+		file,
+		options,
+		verify() {
+			expect(checked).toBe(true);
+			expect(attempts()).toBe(0);
+		},
+	};
+}
+
 async function command(runtime: CdRuntime, args: string[], flags: JsonObject) {
 	const result = await runCdDeploySubcommand(runtime.host, args, {
 		...flags,
@@ -208,9 +414,24 @@ async function checkServing(
 	};
 }
 
+function redactedTrial(run: (step: (phase: string) => void) => Promise<void>) {
+	return async () => {
+		let phase = "configuration";
+		try {
+			await run((next) => {
+				phase = next;
+			});
+		} catch {
+			throw new Error(
+				`Mixed-Yard qualification failed during ${phase}. Private diagnostics withheld.`,
+			);
+		}
+	};
+}
+
 it.skipIf(operator === undefined)(
 	"promotes signed OCI Freight across isolated Kubernetes and bare-metal Yards and rolls back",
-	async () => {
+	redactedTrial(async (step) => {
 		if (!operator || !isAbsolute(operator) || !operator.endsWith(".mjs"))
 			throw new Error("An absolute approved trial module path is required.");
 		const trial = trialSchema.parse(
@@ -234,6 +455,7 @@ it.skipIf(operator === undefined)(
 			expect(counters.competing).toBe(first.competing);
 			return counters;
 		};
+		step("owner session");
 		const sessions = createOwnerStoreSessions({
 			signIn: ownerChannelSignIn({
 				owner: {
@@ -254,17 +476,30 @@ it.skipIf(operator === undefined)(
 		expect((await sessions.establish(cwd)).status).toBe("established");
 		const home = await mkdtemp(join(tmpdir(), "hobo-live-yard-"));
 		onTestFinished(() => rm(home, { recursive: true, force: true }));
-		const open = async () => {
+		step("registered topology");
+		const topology = await loadTopologyFiles([trial.topology], {
+			cwd,
+			tenant: trial.tenant,
+			stationId: trial.station,
+		});
+		const registered = (camp: CampId) => {
+			const route = topology.ok && topology.routes?.get(camp);
+			if (!route) throw new Error("Missing registered Yard route.");
+			return route;
+		};
+		const open = async (boundary?: ReturnType<typeof guardedConductor>) => {
 			const result = await openCdRuntime({
 				home,
 				cwd,
 				simulate: false,
-				credentials: sessions.credentials(cwd),
+				...(boundary
+					? boundary.options
+					: { credentials: sessions.credentials(cwd) }),
 				topologyFiles: [trial.topology],
 				env: {
 					HOBO_TENANT: trial.tenant,
 					HOBO_STATION: trial.station,
-					HOBO_CD_APPLICATION_TARGETS: trial.grants,
+					HOBO_CD_APPLICATION_TARGETS: boundary?.file ?? trial.grants,
 				},
 			});
 			if (!result.ok) throw new Error("Failed to open live Yard topology.");
@@ -272,6 +507,7 @@ it.skipIf(operator === undefined)(
 		};
 		let runtime = await open();
 		onTestFinished(() => runtime.close());
+		step("signature, manifest and grant validation");
 		const a = await record(runtime, trial, trial.releases[0]);
 		const b = await record(runtime, trial, trial.releases[1]);
 		expect(a.artifactDigest).not.toBe(b.artifactDigest);
@@ -293,6 +529,23 @@ it.skipIf(operator === undefined)(
 					productId: target.productId,
 				});
 			}
+		for (const camp of [stage, live]) {
+			const target = camp === stage ? "kubernetes" : "native";
+			step(`${target} refusal checks`);
+			const evidence = await verifyRefusals(trial, camp, registered(camp), a);
+			const after = await audit();
+			expect(after).toEqual(first);
+			process.stdout.write(
+				`${JSON.stringify({
+					...evidence,
+					target,
+					observedAt: new Date().toISOString(),
+					kubernetesWrites: after.kubernetesWrites - first.kubernetesWrites,
+					nativeWrites: after.nativeWrites - first.nativeWrites,
+				})}\n`,
+			);
+		}
+		step("pipeline registration");
 		const pipeline = "mixed-yard-qualification";
 		const policy = {
 			strategy: "ROLLOUT_STRATEGY_ALL_AT_ONCE",
@@ -328,11 +581,90 @@ it.skipIf(operator === undefined)(
 		);
 		await command(runtime, ["pipeline", "apply"], { file });
 		let conductor = runtime.conductor([stage, live]);
-		const reopen = async () => {
+		const reopen = async (boundary?: ReturnType<typeof guardedConductor>) => {
 			await runtime.close();
-			runtime = await open();
+			runtime = await open(boundary);
 			conductor = runtime.conductor([stage, live]);
 		};
+		const refuseWrongGrant = async (camp: CampId, current: SetRecord) => {
+			const before = await audit();
+			const wrong = camp === stage ? trial.native : trial.kubernetes;
+			const grants = join(home, "wrong-grant.json");
+			await writeFile(
+				grants,
+				JSON.stringify([
+					{
+						tenant: trial.tenant,
+						camp,
+						bindle: trial.bindle,
+						allowed: [current.freightId],
+						delivery: {
+							type: "yard",
+							station: trial.station,
+							junction: trial.junction,
+							yard: wrong.yard,
+							productId: wrong.productId,
+						},
+					},
+				]),
+				{ mode: 0o600 },
+			);
+			const boundary = guardedConductor(
+				registered(camp),
+				camp,
+				a,
+				grants,
+				trial.station,
+			);
+			await reopen(boundary);
+			const refused = await conductor.reconcileOnce(camp, runtime.ctx);
+			boundary.verify();
+			expect(refused.status).toBe(ReconcileStatus.BLOCKED);
+			expect(await runtime.host.readYardTrail?.(current)).toEqual([]);
+			const after = await audit();
+			expect(after).toEqual(before);
+			await reopen();
+			expect((await runtime.cd.desired.current(camp))?.setId).toBe(
+				current.setId,
+			);
+			return (
+				after.kubernetesWrites -
+				before.kubernetesWrites +
+				after.nativeWrites -
+				before.nativeWrites
+			);
+		};
+		const trailPin = async (set: SetRecord) => {
+			const target = set.campId === stage ? trial.kubernetes : trial.native;
+			const artifact = [a, b].find((entry) => entry.freight === set.freightId);
+			const { plan } = await runtime.cd.desired.resolved(set);
+			const [resource] = plan.resources;
+			const { configurationDigest } = z
+				.object({ configurationDigest: digest })
+				.parse(resource?.realizationParameters?.yardBinding);
+			if (!artifact || (set.campId !== stage && set.campId !== live))
+				throw new Error("Unrecognized Trail endpoint.");
+			const identity = {
+				camp: set.campId,
+				station: trial.station,
+				junction: trial.junction,
+				service: trial.bindle,
+				yard: target.yard,
+				binding: target.binding,
+				productId: target.productId,
+				provider: target.provider,
+				configurationDigest,
+				freight: set.freightId,
+				artifactDigest: artifact.artifactDigest,
+			};
+			return Object.fromEntries(
+				Object.entries(identity).map(([key, value]) => [
+					key,
+					trailLabel(value),
+				]),
+			);
+		};
+		let providerWorkStarted = false;
 		const exercise = async (
 			camp: CampId,
 			expected: Recorded,
@@ -340,6 +672,8 @@ it.skipIf(operator === undefined)(
 			restore?: SetRecord,
 		) => {
 			const kube = camp === stage;
+			const phase = `${kube ? "kubernetes" : "native"} ${restore ? "rollback" : "promotion"}`;
+			step(phase);
 			const { provider, productId, binding, yard } = kube
 				? trial.kubernetes
 				: trial.native;
@@ -370,15 +704,15 @@ it.skipIf(operator === undefined)(
 					...(source && { "source-camp": source.campId }),
 				});
 			let interrupted = false;
+			let wrongGrantWrites: number | undefined;
 			const { set, physicalId } = await vi.waitUntil(
 				async () => {
-					const { cd, ctx } = runtime;
-					await cd.promotions.tick(ctx);
-					await cd.rollouts.tick(ctx);
-					const current = await cd.desired.current(camp);
+					await runtime.cd.promotions.tick(runtime.ctx);
+					await runtime.cd.rollouts.tick(runtime.ctx);
+					const current = await runtime.cd.desired.current(camp);
 					if (!current || current.setId === previous?.setId) return false;
 					expect(current.freightId).toBe(expected.freight);
-					const { plan } = await cd.desired.resolved(current);
+					const { plan } = await runtime.cd.desired.resolved(current);
 					expect(plan.resources).toMatchObject([
 						{
 							provider,
@@ -395,6 +729,13 @@ it.skipIf(operator === undefined)(
 							},
 						},
 					]);
+					if (expected === a && !restore && wrongGrantWrites === undefined) {
+						step(`${phase} grant refusal`);
+						wrongGrantWrites = await refuseWrongGrant(camp, current);
+						step(phase);
+					}
+					const { cd, ctx } = runtime;
+					providerWorkStarted = true;
 					const report = await conductor.reconcileOnce(camp, ctx);
 					if (
 						report.status === ReconcileStatus.CONVERGING &&
@@ -427,12 +768,14 @@ it.skipIf(operator === undefined)(
 				},
 				{ timeout: 150_000, interval: 2_000 },
 			);
+			if (expected === a && !restore) expect(wrongGrantWrites).toBe(0);
 			if (kube && expected === b) expect(interrupted).toBe(true);
+			step(`${phase} readback and replay`);
 			const from = source ?? previous;
 			const common = {
 				setId: set.setId,
 				planHash: set.planHash,
-				gateDecisionId: set.gateDecisionId,
+				gateDecisionId: trailLabel(set.gateDecisionId),
 			};
 			const physicalIdHash = sha256Digest(Buffer.from(physicalId));
 			const deployed = await audit();
@@ -469,13 +812,12 @@ it.skipIf(operator === undefined)(
 								type: "trail.Planned",
 								data: {
 									...common,
-									to: { ...pin, camp },
+									to: await trailPin(set),
 									from: from
 										? {
-												setId: from.setId,
-												camp: from.campId,
-												freight: from.freightId,
-												gateDecisionId: from.gateDecisionId,
+												...(await trailPin(from)),
+												setId: trailLabel(from.setId),
+												gateDecisionId: trailLabel(from.gateDecisionId),
 											}
 										: null,
 									...(restore && { origin: "ROLLBACK" }),
@@ -501,8 +843,10 @@ it.skipIf(operator === undefined)(
 				`${JSON.stringify({
 					observedAt: new Date().toISOString(),
 					...common,
+					setId: trailLabel(set.setId),
 					target: kube ? "kubernetes" : "native",
-					source: from?.setId,
+					wrongGrantWrites,
+					source: from && trailLabel(from.setId),
 					kubernetesWrites: deployed.kubernetesWrites - before.kubernetesWrites,
 					nativeWrites: deployed.nativeWrites - before.nativeWrites,
 					physicalIdHash,
@@ -515,16 +859,20 @@ it.skipIf(operator === undefined)(
 			return set;
 		};
 		expect(await audit()).toEqual(first);
-		onTestFinished(async () => {
-			await trial.teardown();
-			expect((await audit()).activeRevisions).toBe(0);
-		}, 90_000);
+		onTestFinished(
+			redactedTrial(async (mark) => {
+				mark("isolated teardown");
+				if (providerWorkStarted) await trial.teardown();
+				expect((await audit()).activeRevisions).toBe(0);
+			}),
+			90_000,
+		);
 		const stageA = await exercise(stage, a);
 		const liveA = await exercise(live, a, stageA);
 		const stageB = await exercise(stage, b);
 		await exercise(live, b, stageB);
 		await exercise(live, a, undefined, liveA);
 		await exercise(stage, a, undefined, stageA);
-	},
+	}),
 	1_800_000,
 );
