@@ -11,24 +11,17 @@ import type {
 	AlchemyPrimitiveMapper,
 	BindleForAlchemy,
 } from "@hobo/iac-alchemy/bindle-contract";
-import { alchemySourceFor } from "@hobo/iac-alchemy/source-fence";
+import {
+	type PrebuiltLayer,
+	type PrebuiltProviders,
+	type PrebuiltResources,
+	type PrebuiltState,
+	prebuiltResource,
+} from "@hobo/iac-alchemy/prebuilt";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import { isProviderYard, type ProviderYard } from "@hobo/yards";
-import * as Alchemist from "alchemy/Alchemist";
-import { Build, Dev, Exec } from "alchemy/Command";
-import * as Output from "alchemy/Output";
-import {
-	type ProviderServices,
-	Stack,
-	type StackProps,
-	type StackServices,
-} from "alchemy/Stack";
-import { State } from "alchemy/State";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import { MinimumLogLevel } from "effect/References";
-import type { Scope } from "effect/Scope";
 import { z } from "zod";
 import { type ApplicationBundle, applicationKind } from "./application.js";
 import { verifyYardRelease } from "./artifact.js";
@@ -40,11 +33,10 @@ export class PrebuiltApplication extends Context.Service<
 	ApplicationBundle
 >()("hobo/cd/PrebuiltApplication") {}
 
-type LiveResources = Alchemist.Drift.DriftScan["resources"];
 type ReadAccess = Pick<YardRelease, "credentials" | "http" | "signal" | "camp">;
 
 type Readback = (
-	resources: LiveResources,
+	resources: PrebuiltResources,
 	primaryFqn: string,
 	access: ReadAccess,
 ) => YardObservation | undefined | Promise<YardObservation | undefined>;
@@ -54,9 +46,9 @@ type Mapping<Services> = AlchemyPrimitiveMapper<
 	BindleRequirements,
 	Services | PrebuiltApplication
 >;
-type ConfiguredYard<Services extends ProviderServices> = ProviderYard<
+type ConfiguredYard<Services extends PrebuiltProviders> = ProviderYard<
 	Readonly<Record<string, Mapping<Services>>>,
-	Layer.Layer<Services, never, StackServices>
+	PrebuiltLayer<Services>
 >;
 
 const discovery = z.object({
@@ -70,14 +62,8 @@ export const alchemyYardProduct = discovery.strict().extend({
 	readback: z.custom<Readback>((value) => value instanceof Function).optional(),
 });
 export type AlchemyYardProduct = Readonly<z.infer<typeof alchemyYardProduct>>;
-const commands = new Set<string>([Build.Type, Dev.Type, Exec.Type]);
 
 const physicalId = z.string().min(1);
-const receipt = z.object({
-	fqn: z.string().min(1),
-	physicalId,
-	owner: z.string(),
-});
 const observation = z.object({
 	physicalId,
 	artifactDigest: z.string().refine(parseDigest),
@@ -136,8 +122,8 @@ function application(
 }
 
 async function readLive(
-	resources: LiveResources,
-	saved: z.infer<typeof receipt>,
+	resources: PrebuiltResources,
+	saved: { fqn: string; physicalId: string },
 	product: AlchemyYardProduct,
 	resourceTypes: readonly string[],
 	{ credentials, http, signal, camp }: ReadAccess,
@@ -186,12 +172,12 @@ async function readLive(
 	return observed.data;
 }
 
-function operation<Services extends ProviderServices>(
+function operation<Services extends PrebuiltProviders>(
 	release: YardRelease,
 	product: AlchemyYardProduct,
 	yard: ConfiguredYard<Services>,
 	mapping: Mapping<Services>,
-	state: StackProps<Services>["state"],
+	state: PrebuiltState,
 ) {
 	const owner = verifyYardRelease(release, yard, product.productId, [
 		product.kind,
@@ -205,95 +191,39 @@ function operation<Services extends ProviderServices>(
 			assessRequirements: () => ({ status: "supported" }),
 		},
 	);
-	const id = identifier(product);
-	const program = mapped.pipe(
-		Effect.provideService(PrebuiltApplication, release.app),
-		Effect.map(({ primary, resources }) => {
-			const app = primary.app;
-			if (!app)
-				throw new Error("The Yard mapping must return a primary resource.");
-			if (
-				resources.some(
-					(resource) =>
-						commands.has(resource.Type) || alchemySourceFor(resource),
-				)
-			)
-				throw new Error("CD cannot execute commands or deploy source inputs.");
-			return {
-				owner,
-				fqn: app.FQN,
-				physicalId: Output.map(Output.of(app), (attributes) =>
-					id.parse(attributes),
-				),
-			};
-		}),
-	);
-	const stack = Stack(name, { state, providers: yard.providers() }, program);
-	const target = { stack, stage: "cd", dev: false, adopt: false };
-	const apply = Effect.gen(function* () {
-		const plan = yield* Alchemist.plan({ ...target, operation: "deploy" });
-		if (
-			Object.keys(plan.native.actions).length ||
-			Object.keys(plan.native.deletions).length ||
-			Object.keys(plan.native.actionDeletions).length ||
-			Object.values(plan.native.resources).some(
-				(node) =>
-					!node.provider.read ||
-					!mapping.resourceTypes.includes(node.resource.Type),
-			)
-		)
-			throw new Error(
-				"CD requires a readable prebuilt resource plan without actions or removals.",
-			);
-		release.signal.throwIfAborted();
-		return receipt.parse(yield* Alchemist.apply(plan)).physicalId;
+	const resource = prebuiltResource<Services>({
+		name,
+		owner,
+		mapped: Effect.provideService(mapped, PrebuiltApplication, release.app),
+		physicalIdAttribute: product.physicalIdAttribute ?? "physicalId",
+		providers: yard.providers(),
+		resourceTypes: mapping.resourceTypes,
+		state,
+		signal: release.signal,
 	});
-	const observe = Effect.gen(function* () {
-		const scan = yield* Alchemist.Drift.scan(target);
-		const store = yield* Context.get(scan.context, State);
-		const scope = { stack: name, stage: target.stage };
-		const rows = yield* store.list(scope);
-		const output = yield* store.getOutput(scope);
-		if (output === undefined && !rows.length && !scan.resources.length)
-			return undefined;
-		const saved = receipt.safeParse(output);
-		if (
-			!saved.success ||
-			saved.data.owner !== owner ||
-			rows.length !== scan.resources.length
-		)
-			throw new Error("The Alchemy Yard state has no matching owner receipt.");
-		return yield* Effect.promise(() =>
-			readLive(
-				scan.resources,
-				saved.data,
+	return {
+		apply: resource.apply,
+		async observe() {
+			const result = await resource.observe();
+			if (!result) return undefined;
+			return readLive(
+				result.resources,
+				result.saved,
 				product,
 				mapping.resourceTypes,
 				release,
-			),
-		);
-	});
-	const run = <T>(
-		effect: Effect.Effect<T, unknown, Alchemist.Services | Scope>,
-	) =>
-		Effect.runPromise(
-			effect.pipe(
-				Effect.provide(Alchemist.layer()),
-				Effect.provideService(MinimumLogLevel, "None"),
-				Effect.scoped,
-			),
-			{ signal: release.signal },
-		);
-	return { apply: () => run(apply), observe: () => run(observe) };
+			);
+		},
+	};
 }
 
-export function alchemyYardDeliveries<Services extends ProviderServices>({
+export function alchemyYardDeliveries<Services extends PrebuiltProviders>({
 	yard,
 	state,
 	products: configured = [],
 }: {
 	yard: ConfiguredYard<Services>;
-	state: StackProps<Services>["state"];
+	state: PrebuiltState;
 	products?: readonly AlchemyYardProduct[];
 }): YardDelivery[] {
 	if (!isProviderYard(yard))

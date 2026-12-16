@@ -78,6 +78,12 @@ Use `prebuiltAlchemyMapping(mapping, product)` to check the primitive and
 prebuilt annotations before planning an Alchemy delivery. Resource reads,
 artifact identity and health still require verification at deployment time.
 
+Retain both the resource records and the stack output in the Alchemy state backend.
+The Alchemy integration checks the saved owner and resource name before a
+write. After a restart, reopen the same backend and call `observe()` to read
+the live resource. If the receipt is missing or belongs to a different owner,
+reconcile the state with the enrolled Yard before attempting another release.
+
 ## Run reviewed deliveries from an operator host
 
 Import `createReviewedDelivery` and `ReviewedDeliveryPorts` from

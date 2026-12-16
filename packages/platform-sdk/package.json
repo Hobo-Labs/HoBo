@@ -269,11 +269,11 @@
 		"@hobo/yard-cloudflare": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
 		"@hobo/yards": "workspace:*",
-		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1",
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
+		"alchemy": "2.0.0-beta.88",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	}

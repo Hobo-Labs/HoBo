@@ -1,4 +1,5 @@
 import { isJsonString } from "@hobo/core/json";
+import type { PrebuiltState } from "@hobo/iac-alchemy/prebuilt";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	isProviderYard,
@@ -7,7 +8,11 @@ import {
 } from "@hobo/yards";
 import { isLayer } from "effect/Layer";
 import { z } from "zod";
-import { alchemyYardDeliveries, alchemyYardProduct } from "./alchemy.js";
+import {
+	type AlchemyYardProduct,
+	alchemyYardDeliveries,
+	alchemyYardProduct,
+} from "./alchemy.js";
 import { applicationKind } from "./application.js";
 import { prebuiltCatalog, prebuiltNativeOptions } from "./catalog.js";
 import type { YardDelivery } from "./contract.js";
@@ -37,7 +42,10 @@ const nativeProvider = z
 type NativeProvider = z.infer<typeof nativeProvider>;
 
 type AlchemyOptions = Parameters<typeof alchemyYardDeliveries>[0];
-const alchemyProvider = z.strictObject({
+const alchemyProvider: z.ZodType<{
+	state: PrebuiltState;
+	products?: readonly AlchemyYardProduct[] | undefined;
+}> = z.strictObject({
 	state: z.custom<AlchemyOptions["state"]>(isLayer),
 	products: z.array(alchemyYardProduct).readonly().optional(),
 });
