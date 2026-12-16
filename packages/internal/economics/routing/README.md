@@ -231,8 +231,13 @@ among visited assignments. The solver must exhibit a cheaper unseen
 assignment on some limited search. Removing either witness coverage or
 winner feasibility must break the proof.
 
+Reduction.smt2 derives both premises above from witness preservation and
+an induction over the ordered survivors. Equal scores retain the earlier
+visit rank. The checker extracts both premises directly from Optimality.smt2
+and requires their conjunction at the end of the reduction.
+
 The result is conditional on correct lowering of the network to those
-arrays and the frontier invariant. The per-network audit checks lowering
+arrays. The per-network audit checks lowering
 against independent formulas for a supplied input.
 
 ### Assignment ranks
@@ -259,3 +264,42 @@ It compares the network and all nested record shapes and applies Z3 to
 each integer range, including probability, capacity and visit limits.
 Open lists of voters and failed domains allow omission on the wire and
 are interpreted as empty in the routing compiler.
+
+### Quoted routing costs
+
+QuoteCount.smt2 counts unpriced resources over an arbitrary prefix.
+Initially each resource contributes one. Inserting a previously unseen
+bound offer removes exactly one contribution because resource IDs are
+unique. A missing resource implies a positive count. QuoteKeys.smt2
+tracks writes to the price map and the complementary count. Under the
+actor's equal-length check, distinct offer IDs and successful binding of
+every offer, no original fixed price can survive through the fallback.
+Direct callers may still supply partial quotes.
+
+QuoteComposition.smt2 substitutes the compiled scale conversion into the
+translated reservation, unit, movement, scenario, budget and expectation
+terms. At all seven accepted scales it compares the resulting bill with
+an independent rational amount, including exact budget equality and a
+one-micro overrun. Normalized scenario weights charge the fixed component
+once. This proof starts at an estimated calculator row and assumes its
+cash can be represented as nonnegative integer micros.
+
+The verification-only export `solverContext` supplies the compiled
+rank, comparison, outcome and frontier definitions and their prefix
+hypotheses to downstream proofs. It stops before the optimality
+postcondition. All four solver outcomes must remain reachable so that
+consumers cannot prove dispatch safety by excluding partial searches.
+
+Witness.smt2 labels each frontier entry with its visit rank. The forward
+scan records the first blocking member. Reverse deletion filters a suffix,
+preserving the relative order of survivors by the splice index lemma.
+Absent ranks leave both scans unchanged. The insertion step transfers
+each removed witness to its dominator, keeping a feasible representative
+for every feasible rank and preserving pairwise incomparability.
+
+Eligibility.smt2 composes the emitted resource liveness, lock and path
+predicates with the actual promotion arguments and the compiled admission
+term. A selected writer must retain a live locked incumbent, obtain a
+majority of the configured membership, advance the epoch and satisfy the
+fence and recovery point constraints. Witness queries cover retention,
+failure during the hold and stateless rerouting in secondary scenarios.
