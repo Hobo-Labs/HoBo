@@ -36,6 +36,53 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
+## Serve a prebuilt website on a local Yard
+
+If your checkout already has a folder of public files with `index.html`,
+point HoBo at that folder. For example, from the checkout root run
+
+```sh
+hobo up --cwd ./dist
+```
+
+Open the printed loopback URL. HoBo wraps the files in a web Bindle in memory,
+places it through the embedded broker and checks that HTTP GET returns 200
+and the exact bytes of the approved index. Browser scripts stay in the browser.
+HoBo runs no build, installs no application dependencies and publishes nothing
+to a remote broker. Use a local component host. If hosting fails, run
+`hobo doctor --cwd ./dist`.
+
+| To | Run |
+|---|---|
+| Review files offline | `hobo inspect source --cwd ./dist --json` |
+| Check the digest before starting a worker | `hobo up --cwd ./dist --what-if --json` |
+| Recheck the same lease or replace it after files change | `hobo up --cwd ./dist --json` |
+| Stop the local deployment | `hobo down --cwd ./dist` |
+
+Read `data.staticSite` for the entry file, file count and total bytes.
+Preview and deployment report `data.contentFingerprint`. A running deployment
+also returns `data.primaryUrl`, `data.probe.status`, `data.reused`, the lease
+in `data.deploymentId` and the selected Yard, provider, Camp and broker.
+The worker serves a snapshot. Stop it before deleting the folder. Keep its
+private `.hobo` state out of any public upload.
+
+Use a dedicated output folder with a nonempty `index.html`. It can contain
+HTML, CSS, JS, MJS, WASM, SVG, ICO, PNG, JPEG, WebP, AVIF, GIF, WOFF, WOFF2,
+TTF, OTF, web manifests (`.webmanifest`) and a root `robots.txt`. A trailing
+slash requests that directory's `index.html`. The limits are 4,096 entries,
+16 directory levels, 16 MiB per file and 64 MiB total. Keep repository
+metadata, hidden files, links, source maps, source directories, manifests
+such as `package.json` and server configuration outside the folder. Check
+the contents of the assets yourself for secrets.
+
+For an existing trusted Bindle, run `hobo up --what-if` and `hobo up` from
+its project root. For an immutable app package, choose the destination with
+`hobo deploy camp list --yard ./yard.ts` using your trusted operator module.
+Record its Freight with `hobo deploy freight record --file freight.json --yard ./yard.ts` and
+promote that exact version with `hobo deploy promote <freight> --camp <camp>
+--yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
+covers matching the package to an authorized Station, Junction and Yard.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
