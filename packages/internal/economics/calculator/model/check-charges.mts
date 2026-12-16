@@ -162,6 +162,7 @@ const registered = new Set([
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
+	"WireOrder",
 	"UnitLookup",
 	"Parser",
 	"ParserExit",
