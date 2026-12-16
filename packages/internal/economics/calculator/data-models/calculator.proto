@@ -226,4 +226,5 @@ message PlacementComparison {
   string migration_gib = 16;
   repeated PlacementTerms terms = 17;
   PlacementModel model = 18;
+  optional string max_first_month_cost = 19;
 }
