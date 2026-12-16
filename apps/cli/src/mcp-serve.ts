@@ -23,6 +23,8 @@ import { createHoboMcpServer } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import type { AgentVaultProxyDeps } from "./agent-vault-broker.js";
+import type { CdMcpDelegation } from "./cd-mcp-delegation.js";
+import { isStagedCdSelection } from "./cd-staged-selection.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
 import { createComposedHoboCli, ownerForFamily } from "./cli.js";
 import {
@@ -158,6 +160,7 @@ export function composeHoboMcp(options: {
 	readonly retrySleep?: (ms: number) => Promise<void>;
 	readonly ownerWriteGuardFor?: typeof ownerWriteGuard;
 	readonly ownerSignIn?: OwnerSignIn;
+	readonly delegatedCd?: CdMcpDelegation;
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 }) {
@@ -838,18 +841,32 @@ export function composeHoboMcp(options: {
 		held: () => relay.held(),
 		now,
 	});
+	const cli = createComposedHoboCli({
+		...(options.delegatedCd ? { delegatedCd: options.delegatedCd } : undefined),
+		ownerChannel: owner,
+		ownerSession,
+		...(options.clock !== undefined ? { clock: options.clock } : undefined),
+		...(options.retrySleep !== undefined
+			? { retrySleep: options.retrySleep }
+			: undefined),
+	});
 	const server = createHoboMcpServer({
+		isStagedCdSelection,
 		...(options.operations
 			? { resolveOperations: operationBinding(options.operations) }
 			: undefined),
-		cli: createComposedHoboCli({
-			ownerChannel: owner,
-			ownerSession,
-			...(options.clock !== undefined ? { clock: options.clock } : undefined),
-			...(options.retrySleep !== undefined
-				? { retrySleep: options.retrySleep }
-				: undefined),
-		}),
+		cli,
+		...(cli.delegatedCd
+			? {
+					cd: cli.delegatedCd,
+					clock: now,
+					rateLimit: {
+						capacity: 120,
+						refillTokens: 120,
+						refillIntervalMs: 60000,
+					},
+				}
+			: undefined),
 	});
 	// The secret-capture MCP App (ADR-0179 amendment "Deploy secrets captured
 	// by an MCP App into the secret store"): values the owner types go from
@@ -890,6 +907,7 @@ export function composeHoboMcp(options: {
 			}),
 		}),
 	);
+	if (cli.delegatedCd) session.delegatedCd = true;
 	const ready = capture;
 	return {
 		owner,
