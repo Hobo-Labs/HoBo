@@ -73,8 +73,11 @@ export {
 	REVIEW_INSTRUCTIONS,
 	type ReviewJudgment,
 	type ReviewRunner,
+	type ReviewThreads,
+	reReviewChanges,
 	reviewChanges,
 	summarizeReviewQuality,
+	type VerifiedFix,
 } from "./review.js";
 export {
 	compareJobHistory,
