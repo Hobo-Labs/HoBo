@@ -7,11 +7,25 @@ export {
 	parseAgentConfig,
 } from "./config.js";
 export {
+	createEngineeringSchedules,
+	type EngineeringEvidence,
+	type EngineeringHost,
+	type EngineeringIntent,
+	engineeringOperationPorts,
+} from "./engineering.js";
+export {
 	createImprovementPorts,
 	type Improvement,
 	type ImprovementHost,
 	improvementProposal,
 } from "./improvement.js";
+export {
+	type PilotObservation,
+	type PilotScope,
+	type PilotWindow,
+	pilotDashboard,
+	pilotPermissions,
+} from "./pilot.js";
 export {
 	createPublicationPorts,
 	type Publication,

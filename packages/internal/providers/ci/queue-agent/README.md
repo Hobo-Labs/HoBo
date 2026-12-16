@@ -386,6 +386,35 @@ const agent = createRelayAgent({
 createRelayHost({ ...relayOptions, agent });
 ```
 
+### Engineering role composition
+
+Use `createEngineeringSchedules(host)` for optional review, stewardship,
+analytics and issue handlers. Supply the returned schedule map to a trusted
+host scheduler. Each entry defines its own interval, a live installation
+grant and a cancellable handler. Omitted roles stay off. Keep the in-flight
+limit and job deadlines in the host scheduler.
+
+For each pinned pull snapshot, resolve the current installation, account,
+policy, visibility, author, App, base and head through `host.target`.
+Return no target when access is missing or ambiguous. The review runner
+must be a fresh, tool-free session. Provide known finding IDs from the
+current review thread to avoid repeated feedback. Stewardship reads the
+queue, checks, ownership and reminder history. Analytics inspects supplied
+workflow text as data and reports comparable job windows. Only the separate
+issues role can propose an improvement. Supply measured windows for the
+same workflow and job. Missing history, uncertain routing or small samples
+must never be filled with invented measurements.
+
+The `propose` callback receives a prepared intent after a second identity
+and revision check. In a preview this callback records the action and digest
+only. Production hosts must bind the intent digest to an approved operation
+and use `engineeringOperationPorts(intent, hosts)` for its GitHub lookup and
+dispatch functions. These functions require the original prepared object.
+Keep write credentials in the operation executor. Confirm current authority
+there before dispatch and reconcile lost acknowledgements before retrying.
+Never grant review, issue or approval rights from the queue's apply mode.
+Pause roles by revoking their grants and cancelling their active signals.
+
 ## Guardrails
 
 What the agent will not do, and where that is enforced:
@@ -536,3 +565,24 @@ Current policy is checked again after minting the write token. GitHub does not s
 Use `createImprovementPorts` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
 
 For updates, retain the acknowledged issue number and returned body digest. Set `priorNumber` and `priorDigest` from that record when preparing a new approval. A missing or modified thread, owner edit, ambiguous match, deterministic health issue or incomplete search stops publication. Rate limits and ambiguous writes require reconciliation. Verify owner overrides again when handling concurrent edits, as GitHub issue updates lack an atomic body precondition.
+
+## Engineering pilot operator runbook
+
+The provider defaults to no engineering publication. A pilot requires an authorized installation owner, a separate backup operator, a designated relay host, signed scope and prior approval for each effect. No pilot is selected by this package.
+
+### Local rehearsal
+
+From a clean checkout with repository tools and dependencies installed, run `pnpm --filter @hobo/ci-agent test -- test/pilot.test.ts test/publication.test.ts test/improvement.test.ts`. These tests use a synthetic repository, separate mock credentials and intercepted requests. Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
+
+### Enrollment and staging
+
+1. Record repository, installation, app and bot IDs, owner, backup, escalation channel, host, policy version, boundary for code and log retention, expiry, observation window and token, comment and issue limits. Pin the tested relay image and a different known-good rollback image by SHA-256. Keep this record and approval signatures outside the repository.
+2. Restrict the GitHub App to this repository. Start with metadata, contents, pull requests, issues, checks and Actions read permissions as needed. Verify webhook signatures and ignore self-generated events. Keep signing material in the host credential store and mint short-lived installation tokens on demand. Never pass GitHub credentials into inference.
+3. Supply a verifier of the complete signed `PilotScope` against a trusted release key. Refresh `PilotWindow` from the host’s durable quota ledger. Call `pilotPermissions` before scheduling and when rechecking publication. Its flags cap the existing policy. Intersect them with grants and approved roles. Reserve capacity atomically before spending. A new window requires a fresh observation.
+4. Set only `observe` after enrollment. Keep comments and issues off while confirming queue isolation, redaction, both selected harnesses, independent review quality and matched measurement windows. Record exceptions and operator approvals. Enable `comments` and `issues` separately only after explicit authorization and the corresponding restricted app grants. Route each approved operation through the runtime store. Never give the pilot merge, branch or workflow editing rights.
+
+### Monitoring and response
+
+Feed ordered, deduplicated role observations for the active window into `pilotDashboard`. Use per-event deltas for writes and prevented duplicates. The resulting view shows latest role state, peak wait for an owner and queue lag, failure categories, write counts and quota use. Missing observations mean unknown health. Investigate transport errors through read-only reconciliation. Escalate missing scope, authorization errors, stalled queues or missing telemetry to the owner and backup before resuming.
+
+On any unauthorized or stale publication, lost protection, unexplained duplicate or boundary breach, set the host pause flag and disable the schedules. Revoke write grants and stop issuing tokens. Drain or cancel outstanding work, preserve the sealed journal and reconcile in-flight effects. Rotate compromised app keys and webhook secrets, verify read-only connectivity, then revoke superseded credentials. Deploy the pinned rollback image with publication disabled and verify the ordinary queue still operates. Retire pilot-only app grants, schedules, temporary checkouts and expired evidence under the approved retention policy. Re-enrollment requires a fresh signed scope.
