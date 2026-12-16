@@ -294,3 +294,31 @@ it("serializes a native fence release against operation claims from a worker", a
 	worker.postMessage({ stop: true });
 	expect(await exited).toEqual([0]);
 }, 45_000);
+
+it("opens an engine while another connection briefly holds a write lock", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-fence-open-"));
+	const path = join(dir, "source.db");
+	const initial = createSqliteEngine({ path, operationReceivers: receivers });
+	await initial.close();
+	const { Worker } = await import("node:worker_threads");
+	const { once } = await import("node:events");
+	const worker = new Worker(
+		`
+		const { parentPort, workerData } = require('node:worker_threads');
+		const { DatabaseSync } = require('node:sqlite');
+		const db = new DatabaseSync(workerData.path);
+		db.exec('BEGIN IMMEDIATE');
+		parentPort.postMessage({ locked: true });
+		setTimeout(() => { db.exec('COMMIT'); db.close(); parentPort.close(); }, 250);
+		`,
+		{ eval: true, workerData: { path } },
+	);
+	try {
+		expect((await once(worker, "message"))[0]).toEqual({ locked: true });
+		const engine = createSqliteEngine({ path, operationReceivers: receivers });
+		await engine.close();
+	} finally {
+		await worker.terminate();
+		rmSync(dir, { recursive: true, force: true });
+	}
+}, 15_000);

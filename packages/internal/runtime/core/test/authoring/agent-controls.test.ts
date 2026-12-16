@@ -193,12 +193,278 @@ it("charges an interrupted inference once and releases capacity conservatively",
 		capturedAt: 10,
 		source: "snapshot",
 	};
-	await expect(reason(task, evidence, signal)).rejects.toThrow("offline");
+	await expect(reason(task, evidence, signal)).rejects.toThrow(
+		"inference failed",
+	);
 	await expect(reason(task, evidence, signal)).rejects.toThrow(
 		"budget exhausted",
 	);
 	await expect(
 		reason({ ...task, trigger: "retry" }, evidence, signal),
-	).rejects.toThrow("offline");
+	).rejects.toThrow("inference failed");
 	expect(infer).toHaveBeenCalledTimes(2);
+});
+
+import { AgentProviderFailure } from "../../src/agent-pressure.js";
+
+const evidence = {
+	tenant: task.tenant,
+	target: task.target,
+	revision: task.revision,
+	digest: "c".repeat(64),
+	capturedAt: 10,
+	source: "snapshot",
+};
+const proposal = {
+	taskDigest: claim.taskDigest,
+	action: "report",
+	target: task.target,
+	revision: task.revision,
+	policy: task.policy,
+	evidenceDigest: evidence.digest,
+	expiresAt: 900,
+	reversal: "withdraw",
+	intentDigest: "d".repeat(64),
+};
+const targets = {
+	baseline: { costPerSuccessMicros: 3, meanQueueWaitMs: 10 },
+	threshold: { costPerSuccessMicros: 5, meanQueueWaitMs: 12 },
+};
+const partial = { ...request, concurrent: 0, tokens: 10 };
+const metered: AgentRoute = { ...route, billing: "metered" };
+const priced = { ...request, spendMicros: 8 };
+function poolAt(nowMs: () => number, consent = () => false) {
+	return createAgentBudget({
+		nowMs,
+		permit: () => true,
+		consent,
+		limit: () => ({
+			...request,
+			attempts: 6,
+			concurrent: 2,
+			durationMs: 2000,
+			contextBytes: 1000,
+			tokens: 600,
+			toolCalls: 20,
+			spendMicros: 10,
+		}),
+	});
+}
+
+describe("provider backpressure", () => {
+	it.each([
+		[429, "rate limited", "1", 1020],
+		[503, "unavailable", "Thu, 01 Jan 1970 00:00:02 GMT", 2000],
+	] as const)(
+		"blocks only the affected provider on HTTP %i until Retry-After",
+		async (status, reason, retry, until) => {
+			let now = 20;
+			const pool = poolAt(() => now);
+			const infer = vi.fn(async () => {
+				throw new Response("secret", {
+					status,
+					headers: { "Retry-After": retry },
+				});
+			});
+			const run = budgetedAgentReasoning({
+				budget: pool,
+				route,
+				estimate: () => request,
+				infer,
+			});
+			const signal = new AbortController().signal;
+			await expect(run(task, evidence, signal)).rejects.toThrow(reason);
+			const other = { ...task, trigger: "retry" };
+			now = until - 1;
+			await expect(run(other, evidence, signal)).rejects.toThrow("cooling");
+			pool
+				.reserve(other, { ...route, provider: "backup" }, request)
+				.settle(partial);
+			expect(infer).toHaveBeenCalledOnce();
+			now = until;
+			pool.reserve(other, route, request).settle(partial);
+			expect(pool.measures(task.role, route, targets)).toMatchObject({
+				unknown: 1,
+				costPerSuccessMicros: null,
+			});
+		},
+	);
+	it("isolates exhausted quotas to the affected tenant and billing source", async () => {
+		const pool = poolAt(() => 20);
+		const run = budgetedAgentReasoning({
+			budget: pool,
+			route,
+			estimate: () => request,
+			infer: async () => {
+				throw new AgentProviderFailure("quota", undefined, partial);
+			},
+		});
+		await expect(
+			run(task, evidence, new AbortController().signal),
+		).rejects.toThrow("quota exhausted");
+		expect(() =>
+			pool.reserve({ ...task, trigger: "second" }, route, request),
+		).toThrow("quota exhausted");
+		pool
+			.reserve({ ...task, tenant: "another" }, route, request)
+			.settle(partial);
+		pool.reserve({ ...task, trigger: "second" }, metered, priced).settle(null);
+	});
+	it("requires explicit consent on source changes even if each route is permitted", () => {
+		let allowed = false;
+		const pool = poolAt(
+			() => 20,
+			() => allowed,
+		);
+		pool.reserve(task, route, request).settle(partial);
+		expect(() => pool.reserve(task, metered, priced)).toThrow("denied");
+		allowed = true;
+		pool.reserve(task, metered, priced).settle(null);
+	});
+	it("refuses concurrent overcommit and includes partial attempts in metered cost per success", async () => {
+		const pool = poolAt(() => 20);
+		const control = new AbortController();
+		const run = budgetedAgentReasoning({
+			budget: pool,
+			route: metered,
+			estimate: () => priced,
+			queuedAtMs: () => 5,
+			infer: async () => {
+				throw new AgentProviderFailure("cancelled", undefined, {
+					...partial,
+					spendMicros: 2,
+				});
+			},
+		});
+		const first = run(task, evidence, control.signal);
+		expect(() =>
+			pool.reserve({ ...task, trigger: "second" }, metered, priced),
+		).toThrow("exhausted");
+		await expect(first).rejects.toThrow("cancelled");
+		const retry = budgetedAgentReasoning({
+			budget: pool,
+			route: metered,
+			estimate: () => priced,
+			queuedAtMs: () => 7,
+			infer: async () => ({
+				proposal,
+				reported: { ...partial, spendMicros: 6 },
+			}),
+		});
+		await expect(retry(task, evidence, control.signal)).resolves.toEqual(
+			proposal,
+		);
+		expect(pool.measures(task.role, metered, targets)).toEqual({
+			owner: "Platform economics",
+			dimensions: { role: task.role, ...metered },
+			...targets,
+			attempts: 2,
+			successes: 1,
+			unknown: 0,
+			queued: 2,
+			costPerSuccessMicros: 8,
+			meanQueueWaitMs: 14,
+			overCost: true,
+			overWait: true,
+		});
+		expect(() =>
+			pool.reserve(task, metered, { ...priced, spendMicros: 1 }),
+		).toThrow("exhausted");
+	});
+	it("redacts rejected values, charging unknown metered use without asserting a price", async () => {
+		const pool = poolAt(() => 20);
+		const run = budgetedAgentReasoning({
+			budget: pool,
+			route: metered,
+			estimate: () => priced,
+			infer: async () => {
+				throw new Error("unsafe access token");
+			},
+		});
+		await expect(
+			run(task, evidence, new AbortController().signal),
+		).rejects.toThrow(/^inference failed$/);
+		expect(pool.measures(task.role, metered, targets)).toMatchObject({
+			attempts: 1,
+			unknown: 1,
+			successes: 0,
+			costPerSuccessMicros: null,
+			meanQueueWaitMs: null,
+		});
+		expect(() =>
+			pool.reserve({ ...task, trigger: "other" }, metered, priced),
+		).toThrow("exhausted");
+	});
+	it("rejects cancelled responses and never forwards the caller's abort reason", async () => {
+		const pool = poolAt(() => 20);
+		const control = new AbortController();
+		const infer = vi.fn(async () => {
+			control.abort("unsafe");
+			return { proposal, reported: partial };
+		});
+		const run = budgetedAgentReasoning({
+			budget: pool,
+			route,
+			estimate: () => request,
+			infer,
+		});
+		for (let i = 0; i < 2; i++)
+			await expect(run(task, evidence, control.signal)).rejects.toThrow(
+				/^inference cancelled$/,
+			);
+		expect(infer).toHaveBeenCalledOnce();
+		expect(pool.measures(task.role, route, targets)).toMatchObject({
+			attempts: 1,
+			successes: 0,
+			unknown: 0,
+		});
+		pool.reserve(task, route, request).settle(null);
+	});
+	it("times out within the reserved duration and releases worker capacity on provider termination", async () => {
+		const pool = budget();
+		const run = budgetedAgentReasoning({
+			budget: pool,
+			route,
+			estimate: () => ({ ...request, durationMs: 5 }),
+			infer: async (_, __, signal) =>
+				new Promise((_, reject) =>
+					signal.addEventListener("abort", () => reject(signal.reason), {
+						once: true,
+					}),
+				),
+		});
+		await expect(
+			run(task, evidence, new AbortController().signal),
+		).rejects.toThrow("timed out");
+		pool.reserve({ ...task, trigger: "new" }, route, request).settle(null);
+	});
+});
+it("redacts adapter setup errors before charging and closes malformed usage once", async () => {
+	const pool = budget();
+	const setup = {
+		budget: pool,
+		route,
+		estimate: () => request,
+		infer: async () => ({ proposal, reported: request }),
+	};
+	const signal = new AbortController().signal;
+	const bad = budgetedAgentReasoning({
+		...setup,
+		estimate: () => {
+			throw new Error("private provider error");
+		},
+	});
+	await expect(bad(task, evidence, signal)).rejects.toThrow(
+		/^invalid inference estimate$/,
+	);
+	const run = budgetedAgentReasoning(setup);
+	await expect(run(task, evidence, signal)).rejects.toThrow(
+		/^invalid inference usage$/,
+	);
+	expect(pool.measures(task.role, route, targets)).toMatchObject({
+		attempts: 1,
+		unknown: 1,
+		successes: 0,
+	});
+	pool.reserve({ ...task, trigger: "other" }, route, request).settle(null);
 });
