@@ -1012,6 +1012,8 @@ StationEndpoints.smt2 proves that the first matching path supplies the last hop 
 
 JournalReplay.smt2 compares each emitted event with its expected journal entry across arbitrary histories. Refusals preserve state. After acceptance, a repeat observation or repeat settlement for the same revision stays inadmissible. Independent fleet writes commute. These guarantees assume ordered atomic delivery within a fleet and preservation of event data by storage.
 
+StationWindow.smt2 compares the emitted proposal and completion counters against independent replay from the stored timestamp and prior window. The view agrees for command-generated events, including the exact window boundary. An altered event count can corrupt the view while the aggregate still recomputes its own count. Replay assumes the event store preserves committed fields.
+
 BudgetMigrationProposed now carries the admitted swapsInWindow value. The view exposes that current window count as swapsCompleted, including when the proposal resets it to zero. The station proof checks both initial states and compares guards and projected fields for all eight compiled reducers. Replay assumes the same ordered command events reach both reducers. Earlier proposal records lacking the new field need regeneration.
 
 The cutover workflow requires a strict TTL reduction, the full prior TTL wait and the exact requested weight before advancing. Rollback requires confirmation of the incumbent and the original TTL. Contradictory receipts trigger reconciliation. StationReceipts.smt2 checks the emitted guards for each provider response. The proof assumes schema-valid responses and truthful observations of external state.
@@ -1041,3 +1043,7 @@ Registered handlers now use the SQLite activity journal. Each completed attempt 
 The station endpoint proof carries the first matching row for every path identifier through each prefix, then binds that row to the last hop and the exact provider binding. A later duplicate cannot mask a missing hop on the first match. The empty index, row zero, duplicates, exhausted paths and both proposal directions are checked with 19 endpoint mutations.
 
 Journal replay also checks equality of the entire fleet map from an idle journal through arbitrary command sequences. The selected row retains the exact revision, clock and live evidence used by the next settlement. Rejection preserves both maps and a failed settlement clears its ticket. Eight additional mutations check these obligations.
+
+The signal checker enumerates every command registered in the standalone Alchemy model and API. Each public RPC must resolve to the same command object with the declared events and rejection. Removing a command or redirecting it to either other handler must fail verification.
+
+The receipt checker matches each of the twelve provider failure guards in execution order to its compiled reconciliation activity, including the weight suffix, reason, and early return. The separate abort check covers the command sent by the shared helper.
