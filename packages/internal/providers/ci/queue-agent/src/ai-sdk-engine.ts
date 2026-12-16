@@ -246,6 +246,10 @@ export async function createConfiguredEngines(
 }
 
 export {
+	type ClaudeCodeOptions,
+	createClaudeCodeFactory,
+} from "./claude-code.js";
+export {
 	createHarnessRegistry,
 	type HarnessCapabilities,
 	type HarnessFactory,
