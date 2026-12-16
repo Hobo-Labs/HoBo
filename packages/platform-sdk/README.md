@@ -17,6 +17,68 @@ and its plan before proposing a change. Follow accepted actions with
 The browser entry point exposes Station configuration. Keep authenticated
 operator transports and their credentials on the server.
 
+## Publish a stateful application
+
+On a trusted server, bind one `ApplicationStackHost` per authenticated
+session and release generation. Use a digest-pinned Compose source with
+one published web endpoint, a private database on a retained named volume
+and optional workers. The web service must depend on that database. The
+Station registry owns placement, image roles and volume acceptance.
+
+```ts
+import {
+  createApplicationStack,
+  type ApplicationStackHost,
+} from "@hobo-labs/platform-sdk/operators";
+
+export function forOperator(host: ApplicationStackHost) {
+  const stack = createApplicationStack(host);
+  return {
+    review: () => stack.review(),
+    apply: (approved: string) => stack.apply(approved),
+    status: () => stack.status(),
+    backup: (approved: string) => stack.backup(approved),
+    drill: (approved: string) => stack.drill(approved),
+  };
+}
+```
+
+Show the proposed service, published port, domain, fallback, TTL, database,
+volumes and backup objectives before requesting approval. Accept only the
+reviewed digest from the client. Check the authenticated principal, tenant,
+environment, generation and action in `authorize` on every call. Keep actor,
+placement, challenge proof, vault locations, key resolver and predecessor
+grant on the server. Reuse the durable Station connection, event store and
+actor journal across restarts. The `/storage/sqlite` entry point exports
+`installNodeSqlite`, `SqliteJournal`, `createNodeSqliteDriver` and
+`withSqliteLease`. Use a dedicated journal file and a separate application
+database. Use `planCompose`, `openReleaseStation` and `openPrivateDatabase`
+from `/operators` for the host's route and consumer session adapters.
+
+Use transactional or owner-idempotent private resource preparation. Supply
+the SQLite private binding profile and probe each consumer in `bind` using
+its opaque reference. Keep binding changes in the Station transaction. For
+an upgrade, supply the current attempt, plan hash and grant in `predecessor`.
+The Station commits the route, grant transfer and receipt together after
+all probes pass. A failed handoff preserves the preceding publication.
+
+Point DNS only at a stable, dedicated Station ingress. The provider must
+conditionally replace the reviewed record at its observed revision. Probe
+the proposed revision privately and report ownership, certificate and HTTPS
+evidence in `observe`. On an interrupted response, repeat the same approved
+operation. An ambiguous write waits for authoritative readback. Check the
+`hold` field of the review before choosing a fresh generation. Read `status()` for
+current service health and the publication receipt.
+
+Supply a consistent database and volume snapshot in `capture`. Resolve
+the encryption key through the owner reference. Validate restored data
+with application reads in an isolated scratch directory. The first backup
+must be due at deployment time. Set the interval within the recovery point
+objective. Call `backup(digest)` from the host scheduler on that interval
+and `drill(digest)` to test the latest sealed point. Both return measured
+age and restore time. They require the current route and grant and can run
+during an ingress outage. Drills leave live data untouched.
+
 ## Discover prebuilt Yard products
 
 Use the same trusted provider registration on the server and in the CLI

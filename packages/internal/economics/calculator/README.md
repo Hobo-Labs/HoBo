@@ -367,6 +367,8 @@ rules settle against each actual outcome. The initial plan is fixed across
 scenarios. Use alternatives inside it to route adaptively. A no-op alternative
 can represent delaying a job when a closing obligation guarantees completion.
 
+ScoreOrder.smt2 checks the emitted objective selector, cost comparison and unit cross product against exact financial ordering. The common scaling factor is positive for every scale from zero through 512. The proof allows negative weighted costs and compares unit ratios before display rounding.
+
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
 boundary scenario. Unit cost divides expected cash by expected final `outcome`
@@ -677,6 +679,8 @@ For example, 1.1 free minutes less 0.6 and 0.1 leaves 0.4. A 0.4 minute job
 then costs zero. The numeric API reserves the largest representable JSON
 quantity within the exact entitlement and charges against that reservation.
 The exact API never projects through a floating-point number.
+
+RoundingRefinement.smt2 checks the translated bigint rounding offset against the symbolic interpreter for ceiling, floor and signed half-up ties. It proves invariance under positive denominator scaling and agreement with 18-place display rounding for arbitrary truncated quotients and signed residuals.
 
 The kernel checker uses integer arithmetic for the emitted midpoint and
 payment ceiling. It proves the numerator is nonnegative and the divisor
