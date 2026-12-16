@@ -25,6 +25,20 @@ function setup() {
 	return { write, verify, approve, receive: session.receive };
 }
 describe("Codex session", () => {
+	it("withholds evidence if approval is revoked between thread creation and prompt submission", async () => {
+		const { receive, verify, write } = setup();
+		await receive({ id: 1, result: {} });
+		await receive({ id: 2, result: account });
+		await receive({ id: 5, result: limits });
+		verify.mockRejectedValueOnce(new Error("revoked"));
+		await expect(
+			receive({ id: 6, result: { thread: { id: "thread" } } }),
+		).rejects.toThrow("revoked");
+		expect(write).not.toHaveBeenCalledWith(
+			expect.objectContaining({ method: "turn/start" }),
+		);
+	});
+
 	it("renews once, ignores a stale approval and binds usage to the approved turn", async () => {
 		const { receive, write, approve, verify } = setup();
 		await receive({ id: 1, result: {} });
