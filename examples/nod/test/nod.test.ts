@@ -1,8 +1,15 @@
 import { Buffer } from "node:buffer";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { expect, it } from "vitest";
+import { createServer } from "node:http";
+import type { Server } from "node:net";
+import { assert, expect, it } from "vitest";
 
+import pact from "../contracts/pacts/ingress-to-nod.pact.json" with {
+	type: "json",
+};
 import nod from "../src/bindle.js";
+import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
 
 it("waits for all eight healthy containers before exposing one local assistant", async () => {
@@ -40,10 +47,59 @@ it("waits for all eight healthy containers before exposing one local assistant",
 	expect(reachable).toEqual(new Set(Object.keys(nod.resources)));
 	expect(reachable).toEqual(new Set(Object.keys(services)));
 	expect(internet).toEqual(new Set(["ingress"]));
-	expect(publicPorts).toEqual(["127.0.0.1:4311:4311"]);
-	expect(services.server.environment.NOD_PUBLIC_URL).toBe(
-		"http://127.0.0.1:4311",
-	);
+	const port = 4312;
+	expect(nod.resources.ingress?.annotations[0]?.config).toMatchObject({
+		endpoints: { http: { port, external: true } },
+	});
+	expect(publicPorts).toEqual([`127.0.0.1:${port}:${port}`]);
+	expect(services.server.environment).toMatchObject({
+		PORT: String(port),
+		NOD_PUBLIC_URL: `http://127.0.0.1:${port}`,
+	});
+});
+
+async function listen(server: Server) {
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	assert(address instanceof Object);
+	return address.port;
+}
+
+it("accepts only a direct sign-in challenge through the loopback relay", async () => {
+	const [challenge] = pact.interactions;
+	assert(challenge);
+	const { request, response } = challenge;
+	let status = response.status;
+	let contentType = response.headers["content-type"];
+	await using server = createServer((incoming, outgoing) => {
+		outgoing.setHeader("connection", "close");
+		if (incoming.url === "/challenge") {
+			outgoing.writeHead(response.status, response.headers).end();
+			return;
+		}
+		if (
+			incoming.method !== request.method ||
+			incoming.url !== request.path ||
+			incoming.headers.accept !== request.headers.accept ||
+			incoming.headers.authorization ||
+			incoming.headers.cookie
+		) {
+			outgoing.writeHead(400).end();
+			return;
+		}
+		if (status === 302) outgoing.setHeader("location", "/challenge");
+		outgoing
+			.writeHead(status, { ...response.headers, "content-type": contentType })
+			.end(JSON.stringify(response.body));
+	});
+	await using ingress = createIngress("127.0.0.1", await listen(server));
+	const port = await listen(ingress);
+	expect(await ready(port)).toBe(true);
+	contentType = "text/html";
+	expect(await ready(port)).toBe(false);
+	contentType = response.headers["content-type"];
+	for (status of [200, 302, 403, 500]) expect(await ready(port)).toBe(false);
 });
 
 it("reports the active llama.cpp context and rejects a missing or mismatched model", () => {

@@ -41,6 +41,7 @@ const REASONS = [
 	"UNKNOWN_OUTCOME",
 	"INSUFFICIENT_EVIDENCE",
 	"RECOVERY_UNAVAILABLE",
+	"window-closed",
 	"REVOKED",
 ];
 export type ReleaseReader = Readonly<{
@@ -475,6 +476,20 @@ export async function releaseView(
 			(reason) => reason !== "APPROVAL_REQUIRED",
 		);
 	}
+	const decisionReason = withdrawn
+		? "REVOKED"
+		: review === "rejected"
+			? "DENIED"
+			: facts.reasons.includes("window-closed")
+				? "CONFLICT"
+				: (facts.pendingApprovals ?? 0) > 0
+					? "APPROVAL_REQUIRED"
+					: facts.health !== "healthy" && facts.reasons.length === 0
+						? "INSUFFICIENT_EVIDENCE"
+						: undefined;
+	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");
+	if (decisionReason !== undefined && !facts.reasons.includes(decisionReason))
+		facts.reasons.push(decisionReason);
 	const summary = {
 		v: 1,
 		...subject,
