@@ -606,6 +606,11 @@ the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
 
+For a hosted Vercel release interrupted after submission, resume observation
+of the original operation. HoBo checks the saved job identity, current production
+revision and all approved aliases before clearing its project lock. A conflicting
+job, a changed alias or an offline project keeps the release on hold.
+
 For the HoBo.CD Vercel service, stage the production deployment upstream
 without assigning domains. Supply its immutable identity and the current
 production deployment to `hobo cd up` using the flags below.
