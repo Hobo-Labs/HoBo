@@ -16,6 +16,7 @@
  (= issuedSize rNext)
  (= settledSize sNext)
  (= (- issuedSize settledSize) (bit (= finalPhase 2)))
+ (= tlaPosition nextStream)
  (= nextStream (+ hNext issuedSize settledSize))
  (=> (not accepted) (and (= issuedSize reservations) (= settledSize settlements) (= nextStream stream)))
  (=> (and closed (not success)) (and (= finalPhase 1) (= settledSize (+ settlements 1)))))))
