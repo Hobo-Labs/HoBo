@@ -1070,3 +1070,5 @@ SolverAnswers binds the emitted query registration, invocation and result loop. 
 BoundedTerms links the complete solver factory to its emitted statements. Given the decimal certificate invariant, skipping certified terms preserves the conjunction of all guarded precision requirements. Every other bounded term gets its own assertion and the predicate is declared exactly once before first use.
 
 PrecisionGrid proves the fractional part of the certificate invariant for arbitrary signed coefficients. It uses the extracted combine scales, proves decimal power composition by induction, and checks cross products for addition, subtraction, multiplication, negation and either branch of a selection. This complements the strict magnitude bounds in PrecisionBounds.
+
+PlanCertificate binds the emitted plan loop through solver dispatch. For each feasible alternative, its queries exclude a better objective, earlier equal winner, missed coverage or strict domination of a frontier member. For infeasible reports the plan must have no feasible alternative. Ledger witnesses remain separate satisfiability obligations.
