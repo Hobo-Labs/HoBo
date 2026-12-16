@@ -1,3 +1,4 @@
+import { verifyRoster } from "./fleet-roster.mts";
 import "./fleet-capacity.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -173,6 +174,7 @@ console.log(
 	"Five emitted fleet commands respect membership, hysteresis, dwell, failure duration and rejection precedence",
 );
 const context = proof.slice(0, proof.indexOf("(check-sat)"));
+verifyRoster(context, solve);
 const chronology = context + read("FleetChronology.smt2");
 strictEqual(solve(chronology), "unsat\nsat\nsat\nsat\nsat\nsat");
 
