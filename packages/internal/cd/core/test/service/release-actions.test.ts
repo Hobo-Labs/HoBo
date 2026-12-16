@@ -262,6 +262,12 @@ describe("release actions", () => {
 	)("$role $verb permitted = $allow", async ({ role, verb, allow }) => {
 		const h = host(role);
 		const result = await h.service.dispatch(request(verb), h.ctx);
+		if (verb === "propose" && allow) {
+			expect(result.reason).toBe("INSUFFICIENT_EVIDENCE");
+			expect(h.append).not.toHaveBeenCalled();
+			expect(h.calls).toEqual([]);
+			return;
+		}
 		expect(h.calls).toEqual(allow ? [routes[verb]] : []);
 		expect(result.reason).toBe(
 			!allow ? "DENIED" : verb === "inspect-source" ? "INSPECTED" : "ACCEPTED",
@@ -370,6 +376,18 @@ describe("release actions", () => {
 			),
 		).toEqual(result);
 		expect(h.append).toHaveBeenCalledTimes(2);
+	});
+	it("requires evidence when an agent delegates to a user", async () => {
+		const h = host("proposal-agent");
+		const ctx = context(h.time.now, {
+			kind: "user",
+			id: "author",
+			delegatedBy: h.ctx.principal,
+		});
+		const result = await h.service.dispatch(request("propose"), ctx);
+		expect(result.reason).toBe("INSUFFICIENT_EVIDENCE");
+		expect(h.append).not.toHaveBeenCalled();
+		expect(h.calls).toEqual([]);
 	});
 	it("rejects delegated self approval, an agent override and a foreign tenant", async () => {
 		const h = host("approver");
