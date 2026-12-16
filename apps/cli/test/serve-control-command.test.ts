@@ -52,6 +52,17 @@ describe("the command module", () => {
 });
 
 describe("target selection", () => {
+	it("does not downgrade the release host to an unauthenticated simulation", async () => {
+		const { result, lines } = await serve(["cd"], {
+			env: { HOBO_CD_RELEASE_HOST: "enabled" },
+			flags: { simulate: true },
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: "cd-operator-host-refused",
+		});
+		expect(lines).toEqual([]);
+	});
 	it("serves the control plane", async () => {
 		const { result } = await serve(["control"]);
 		expect(result.ok).toBe(true);

@@ -4,9 +4,9 @@ import type ts from "typescript";
 import { verifyInstructions } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-let verified = false;
+let verified: string | undefined;
 export function verifyFrontier() {
-	if (verified) return;
+	if (verified) return verified;
 	const file = parse(read("../dist/solver.js"));
 	const holes = new Map<string, ts.Node>();
 	const grammar =
@@ -122,5 +122,56 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		ok(from);
 		deepStrictEqual(run(script.replace(from, to)), "sat\nsat");
 	}
-	verified = true;
+	const globalProof =
+		script.slice(0, script.indexOf("(check-sat)")) + read("Optimality.smt2");
+	deepStrictEqual(run(globalProof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const condition of [
+		"(le f rival) (<= (value chosen) (value f))",
+		"(feasible bestRank visits)))",
+	]) {
+		const weakened = globalProof.replace(
+			condition,
+			condition.endsWith(")))") ? "true))" : "true",
+		);
+		deepStrictEqual(run(weakened), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	}
+	console.log(
+		"Arbitrary-rank optimality and infeasibility checks passed, including a cheaper unvisited witness",
+	);
+
+	const rankProof = read("Rank.smt2").replace(
+		"; operations",
+		verifyInstructions().join("\n"),
+	);
+	deepStrictEqual(run(rankProof), "sat\nunsat\nunsat");
+	deepStrictEqual(
+		run(
+			rankProof.replace("(appendDigit prefix width digit)", "(* prefix width)"),
+		),
+		"sat\nsat\nunsat",
+	);
+	deepStrictEqual(
+		run(rankProof.replace("(mod rank width)", "0")),
+		"sat\nunsat\nsat",
+	);
+	console.log("Mixed radix bijection and lexicographic order proved");
+
+	const sections = globalProof.split("; postcondition");
+	deepStrictEqual(sections.length, 2);
+	const assumptions = sections[0];
+	ok(assumptions);
+	const solverContext = assumptions.replaceAll("(check-sat)", "");
+	deepStrictEqual(
+		run(
+			solverContext +
+				`
+(push)(assert (= answer successCode))(check-sat)(pop)
+(push)(assert (= answer emptyCode))(check-sat)(pop)
+(push)(assert (and found (< visits exact)))(check-sat)(pop)
+(push)(assert (and (not found) (< visits exact)))(check-sat)(pop)`,
+		),
+		"sat\nsat\nsat\nsat",
+	);
+	verified = solverContext;
+	return verified;
 }

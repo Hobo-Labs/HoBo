@@ -314,6 +314,9 @@ for SQLite persistence. A single scheduler owns that file. Pending hints
 survive restart. Completed delivery hashes expire after seven days and
 review digests after thirty days. Without a path all state is in memory.
 No patch text, log body, credential or raw event goes into this journal.
+For repository context, `collectRepositoryEvidence` requires Contents read.
+It fetches commit and tree metadata for both reviewed revisions, with up to 32 GETs per pull. It returns paths and object IDs for known package manifests along changed paths, changed test files and the highest priority CODEOWNERS file. These references confer no approval authority. The collector never downloads blobs or checks out pull code. Treat an undefined result as unavailable evidence, including when trees are truncated or the request budget is exhausted.
+
 For analytics, `collectWorkflowEvidence` additionally requires Actions read.
 It links jobs to one head and run attempt, retaining timings and references
 only. More than ten runs or 100 jobs per run marks evidence incomplete. Only stewardship receives incomplete or closed
@@ -330,8 +333,13 @@ or request a rescan on the next tick. The verifier must authenticate the raw
 bytes with a trusted webhook secret. Delivery bodies never supply diff
 content or authorization. The scheduler coalesces notifications and ignores
 the App's own events. Without that endpoint the existing workflow ingress
-is unchanged and only periodic scans run. Missed closure notifications need
-a separate reconciliation source because the scan lists open pulls.
+is unchanged and only periodic scans run. A signed check or workflow event pointing to one pull prioritizes that pull.
+Stewardship rotates through two previously observed pulls per page in addition
+to the open list. The SQLite journal retains their numbers across restarts.
+On a closed or merged observation, use the optional `retired` callback to
+discard local reminders. Make it idempotent by installation, repository,
+pull number and revision. It grants no publishing permission. Pulls never
+observed before closure require a separate historical backfill.
 
 For an emergency pause return false from all grant callbacks, including
 `queueEnabled` to also pause the existing queue. Stop the host to cancel
@@ -563,6 +571,27 @@ Current policy is checked again after minting the write token. GitHub does not s
 `improvementProposal(scope, before, after)` evaluates a single matched job cohort. Supply the stable workflow and job identifiers and the applicable deterministic CI health signal when one exists. The issue omits private identifiers and logs. It includes run links, matched sample counts and latency percentiles. `verify-closure` is an advisory signal for an operator to verify an implemented fix. The adapter has no close or reopen action.
 
 Use `createImprovementPorts` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
+
+For a single writer host, open `openIssueLedger(path)` on a durable private
+SQLite file and pass its `claimMutation` to all issue hosts. Close it after
+the last in-flight operation drains. Multi-host writers need an equivalent
+shared atomic insert-if-absent authority. The key binds the issue fingerprint
+and prior acknowledged version, independent of the triggering detector or
+run. Retain claims after timeouts, restarts and lost responses. A failed
+lookup cannot authorize another create. Require manual reconciliation when
+the target state remains uncertain. Preserve this ledger on downgrade.
+
+When a fix lands, set `issues.observe` to return a `resolution` containing
+the prior approved proposal and verified implementation time in epoch
+milliseconds. Reconstruct that proposal from the original approved inputs
+on restart. Bind `priorNumber` and `priorDigest` to the confirmed GitHub
+receipt. Supply the original baseline and an equal-length window entirely
+after the fix. The optional `issues.closure` host validates the active scope
+and re-reads the open, unlocked thread before recommending human review.
+The recommendation requires a different revision, lower p95, no median
+regression and complete successful first attempts without runner fallback.
+Owner edits or ambiguous matches halt the recommendation. Do not translate
+a recommendation into an automatic close.
 
 For updates, retain the acknowledged issue number and returned body digest. Set `priorNumber` and `priorDigest` from that record when preparing a new approval. A missing or modified thread, owner edit, ambiguous match, deterministic health issue or incomplete search stops publication. Rate limits and ambiguous writes require reconciliation. Verify owner overrides again when handling concurrent edits, as GitHub issue updates lack an atomic body precondition.
 

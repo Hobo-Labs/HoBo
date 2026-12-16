@@ -53,6 +53,13 @@ export {
 	agent,
 	type DefineAgentInput,
 } from "./agent.js";
+export type {
+	AgentActionProof,
+	AgentAuthorityPorts,
+	AgentAuthoritySnapshot,
+	AgentScopeGrant,
+} from "./agent-authority.js";
+export { withdrawAgentAuthority } from "./agent-authority.js";
 export {
 	type AgentBudgetPolicy,
 	type AgentInferenceBudget,
@@ -64,9 +71,28 @@ export {
 	initialAgentCheckpoint,
 } from "./agent-checkpoint.js";
 export {
+	type AgentDispatchPorts,
+	type AgentEnrollment,
+	type AgentWork,
+	createAgentDispatch,
+} from "./agent-dispatch.js";
+export {
+	type AgentHistoryPorts,
+	createAgentEventStore,
+	createAgentHistory,
+} from "./agent-history.js";
+export {
 	type AgentOperationPorts,
 	executeAgentOperation,
 } from "./agent-operation.js";
+export {
+	createOutboundWorker,
+	type OutboundWorkerPorts,
+} from "./agent-outbound.js";
+export {
+	type AgentBudgetMeasures,
+	AgentProviderFailure,
+} from "./agent-pressure.js";
 export {
 	type AgentApproval,
 	type AgentTaskPorts,

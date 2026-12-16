@@ -55,11 +55,18 @@ import { createBrokerAwareUpCommand } from "./broker-up-command.js";
 import { createCanDeployCommand } from "./can-deploy-command.js";
 import { defaultJournalProvisioners } from "./cd-journal-provisioners.js";
 import {
+	type CdMcpDelegation,
+	createCdAgentHost,
+} from "./cd-mcp-delegation.js";
+import {
 	cdPlacementRuntime,
+	createCdLifecycleCommand,
 	createCdPlanCommand,
 	createCdVercelUpCommand,
 	retainPreparedOnDown,
 } from "./cd-placement.js";
+import { isCdReleaseCommand } from "./cd-release-command.js";
+import type { CdReleaseClient } from "./cd-release-session.js";
 import { createCiCommand } from "./ci-command.js";
 import { openBrowser } from "./ci-github-connect.js";
 import { secretStoreOwnershipVerifier } from "./ci-secret-store.js";
@@ -132,6 +139,8 @@ export { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 export interface ComposedHoboCliOptions {
 	readonly operations?: OperationsSession;
 	readonly controlMounts?: ControlMounts;
+	readonly delegatedCd?: CdMcpDelegation;
+	readonly cdOperator?: Pick<CdReleaseClient, "credentials" | "fetch">;
 	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
 	 * How a ceremony reaches an owner who is not at this machine (the HoBo MCP
@@ -251,7 +260,7 @@ export function ownerForFamily(
 
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
-): HoboCli {
+): HoboCli & Readonly<{ delegatedCd?: ReturnType<typeof createCdAgentHost> }> {
 	const baseRuntime = options.yardRuntime ?? createDefaultYardRuntime();
 	const runtime: YardRuntime = options.hosting
 		? {
@@ -452,7 +461,7 @@ export function createComposedHoboCli(
 			}),
 			// `hobo cd up|down|plan|status` converge the CD project; any other
 			// subcommand is `hobo deploy` (freight, pipeline, promote, ...).
-			cd: createLifecycleFamilyCommand({
+			cd: createCdLifecycleCommand({
 				family: "cd",
 				resolveProject: resolveCdProject,
 				up,
@@ -471,15 +480,11 @@ export function createComposedHoboCli(
 				// executor whose IaC provider deploys with the junction's token,
 				// resolved from the owner's secret store for this run only.
 				// hobo cd up also provisions the CD journal's fleet.
+				upUnavailable: () =>
+					runtime.deployment.kind === "cd" || runtime.hostingExecution
+						? cdUnavailableResult("up")
+						: undefined,
 				prepare: (input) => {
-					if (
-						!input.whatIf &&
-						(runtime.deployment.kind === "cd" || runtime.hostingExecution)
-					)
-						return Promise.resolve({
-							kind: "refused" as const,
-							result: cdUnavailableResult("up"),
-						});
 					const cdOwner = familyOwner("cd", input.run.context.cwd);
 					return prepareVercelConnection(input, {
 						journalProvisioners: defaultJournalProvisioners(),
@@ -495,13 +500,13 @@ export function createComposedHoboCli(
 						which: (bin) => whichOnPath(bin),
 					});
 				},
-				upWith: (credentials) =>
+				upWith: (credentials, revision) =>
 					runtime.deployment.kind === "cd" || runtime.hostingExecution
 						? cdUnavailable("up")
 						: createCdVercelUpCommand({
 								credentials,
 								runtime,
-								prebuilt: { env: process.env },
+								revision,
 								upWith: (placed) =>
 									createBrokerAwareUpCommand({
 										runtime: placed,
@@ -658,7 +663,24 @@ export function createComposedHoboCli(
 		...options.regionJurisdictions,
 	});
 	return {
-		run: (...args) => withRegionJurisdictions(catalog, () => cli.run(...args)),
+		...(options.delegatedCd
+			? { delegatedCd: createCdAgentHost(options.delegatedCd) }
+			: undefined),
+		async run(argv, runOptions) {
+			if (argv[0] === "cd" && isCdReleaseCommand(argv[1])) {
+				const { runCdReleaseCommand } = await import("./cd-release-cli.js");
+				const cwd = runOptions?.cwd ?? process.cwd();
+				return runCdReleaseCommand(argv.slice(1), {
+					cwd,
+					env: runOptions?.env ?? process.env,
+					...(ownerSession
+						? { credentials: ownerSession.credentials(cwd, "cd") }
+						: undefined),
+					...options.cdOperator,
+				});
+			}
+			return withRegionJurisdictions(catalog, () => cli.run(argv, runOptions));
+		},
 		dispatchCommand: (...args) =>
 			withRegionJurisdictions(catalog, () => cli.dispatchCommand(...args)),
 	};

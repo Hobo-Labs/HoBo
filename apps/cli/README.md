@@ -386,6 +386,17 @@ in separate owner-only files; receipts and lifecycle facts contain references.
 Live provider acceptance requires a reachable target and that provider's
 credentials when applicable.
 
+## Review an existing app before importing
+
+Run `hobo import inspect --cwd ./checkout` to review an ordinary application
+checkout. For a local Compose service export, use
+`hobo import inspect --cwd ./checkout file=compose-export.json --json`.
+Use the JSON format emitted by Compose. The preview reads the export as data
+and shows each service, named volume, hostname and secret reference once.
+Prepare a verified backup and restore before moving state. Keep ownership and
+traffic at the source until the destination passes health checks. Unknown
+data size and downtime remain explicit, and the preview does not apply changes.
+
 ## Deployment and build execution
 
 Without a selected live cloud backend, product `up` hosts the source Bindle in
@@ -448,6 +459,30 @@ opening a form, verify that its owner settings remain private; otherwise report
 the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
+
+For the HoBo.CD Vercel service, stage the production deployment upstream
+without assigning domains. Supply its immutable identity and the current
+production deployment to `hobo cd up` using the flags below.
+
+```text
+hobo cd up --staged-team team_ID --staged-project prj_ID --staged-deployment dpl_ID --staged-sha SHA --from dpl_PREVIOUS
+```
+
+Use the full lowercase commit SHA and `--from none` only for an empty
+production target. The upstream build must bundle the owner-authorized CD
+store binding. Its Vercel metadata must include `hoboSha` (the SHA),
+`hoboFreight` (`hobo-cd-` followed by the SHA), and `hoboCdBindingSha256`
+(the lowercase SHA-256 hex digest of the exact UTF-8 binding text).
+For the direct owner's MCP setup call, start with `up --hand-off` and
+supply the same five pairs in the same call. An agent with delegated
+release access cannot use this setup flow.
+Keep the binding itself private. CD checks these values, project, team,
+readiness and predecessor before promotion, then verifies production by ID.
+It never creates the project or runs a build. A preview returns
+`BUILD_REQUIRED`. For recovery, select the previous verified production
+deployment with its own metadata and supply the current ID as `--from`.
+Resolve `UNKNOWN_OUTCOME` against the production pointer and original
+operation before issuing any other change.
 
 Changing the selection invalidates the old session and prevents an earlier
 sign-in from restoring it after the change.
