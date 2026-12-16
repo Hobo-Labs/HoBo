@@ -4,9 +4,9 @@ import type ts from "typescript";
 import { verifyInstructions } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-let verified = false;
+let verified: string | undefined;
 export function verifyFrontier() {
-	if (verified) return;
+	if (verified) return verified;
 	const file = parse(read("../dist/solver.js"));
 	const holes = new Map<string, ts.Node>();
 	const grammar =
@@ -156,5 +156,22 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	);
 	console.log("Mixed radix bijection and lexicographic order proved");
 
-	verified = true;
+	const sections = globalProof.split("; postcondition");
+	deepStrictEqual(sections.length, 2);
+	const assumptions = sections[0];
+	ok(assumptions);
+	const solverContext = assumptions.replaceAll("(check-sat)", "");
+	deepStrictEqual(
+		run(
+			solverContext +
+				`
+(push)(assert (= answer successCode))(check-sat)(pop)
+(push)(assert (= answer emptyCode))(check-sat)(pop)
+(push)(assert (and found (< visits exact)))(check-sat)(pop)
+(push)(assert (and (not found) (< visits exact)))(check-sat)(pop)`,
+		),
+		"sat\nsat\nsat\nsat",
+	);
+	verified = solverContext;
+	return verified;
 }
