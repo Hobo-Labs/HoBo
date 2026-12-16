@@ -17,7 +17,7 @@ dt,.history time{color:var(--quiet);font-size:.9rem}dd{margin:0}.release-state{f
 .summary{padding:.7rem 0 1.1rem;border-bottom:1px solid var(--line)}
 .summary p,.stage p{margin:.5rem 0 0}
 .history{padding:0;list-style:none;border-left:2px solid var(--ink)}
-.history li{padding:.3rem 1rem 1rem}.history time{display:block}
+.history li{padding:.3rem 1rem 1rem}.history time{display:block}.history li:target{outline:2px solid var(--accent);outline-offset:2px}.history details{margin:.4rem 0}.history p{margin:.4rem 0}
 .next{display:inline-block;margin:1.2rem 0;padding:.5rem 0}
 `;
 
@@ -28,7 +28,7 @@ const stale=()=>{
  statusLine.dataset.stale='';
 };
 document.addEventListener('click',event=>{
- if(event.target.closest('a') && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button===0){
+ if(event.target.closest('a:not([href^="#"])') && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button===0){
    statusLine.textContent='Loading…';
  }
 });
@@ -38,7 +38,7 @@ if(statusLine.dataset.after && 'EventSource' in window){
  const stop=()=>{stream.close();stale()};
  stream.onopen=()=>{statusLine.textContent='Connected · Watching for changes.'};
  for(const event of ['error','end','gap'])stream.addEventListener(event,stop);
- for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled']){
+ for(const event of ['release.Recorded','release.EvidenceAttached','release.Withdrawn','release.PlanAccepted','release.OperationIntent','release.OperationAccepted','release.OperationUncertain','release.OperationCancelled','release.PlanProposed','release.PlanApproved','release.PlanRejected','release.StepObserved','release.ControlChanged','trail.Planned','trail.Validated','saga.StepEmitted','deployment.Converged','deployment.ReconcileBlocked','rollout.ShiftRequested','rollout.TrafficObserved','cd.YardAuthorityObserved','cd.YardTrafficRestored','env.PromoteRequested','env.PromoteRejected','env.PromoteSuperseded','env.Promoted','env.PromoteRolledBack']){
   stream.addEventListener(event,message=>{
    try{
     if(JSON.parse(message.data).data.releaseId===statusLine.dataset.release)stop();
