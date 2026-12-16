@@ -21,6 +21,7 @@ import {
 } from "./deploy-preflight.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString } from "./json.js";
+import { buildLocalHostingDoctorSection } from "./local-hosting-doctor.js";
 import { buildMessagingDoctorSection } from "./messaging-doctor.js";
 import type { OwnerSessionStatus } from "./owner-store-session.js";
 import {
@@ -68,32 +69,36 @@ function remediationFor(target: DeployTargetDescription): string[] {
 	});
 }
 
-// `hobo doctor` — report the deploy target the current environment selects and,
-// when on the in-memory fallback, exactly what to set to go live. It calls the
-// pure `describeDeployTarget` preflight (presence-only credential inspection),
-// so it never reads a secret value and is safe to run anywhere. This makes the
-// composed binary self-describing: the same precedence `hobo up` uses is
-// surfaced as a diagnostic before anything is deployed.
 export function createDoctorCommand(
 	deps: DoctorCommandDeps = {},
 ): CommandModule {
 	return {
-		run: async ({ emitProgress, context }) => {
+		run: async ({ emitProgress, context, flags }) => {
 			const env = deployEnvironment(deps.env);
 			const target = describeDeployTarget(env);
-			emitProgress(target.summary);
-
 			const hoboHome =
-				isJsonString(env.HOBO_HOME) && env.HOBO_HOME.length > 0
-					? env.HOBO_HOME
-					: defaultHoboHome();
+				isJsonString(flags.home) && flags.home.length > 0
+					? flags.home
+					: defaultHoboHome(env);
+			const cwd = isJsonString(context.cwd) ? context.cwd : process.cwd();
+			const projectDir = isJsonString(context.projectDir)
+				? context.projectDir
+				: cwd;
+			const localHosting = await buildLocalHostingDoctorSection(
+				hoboHome,
+				env,
+				projectDir,
+			);
+			const summary = `${localHosting.summary} ${target.summary}`;
+			emitProgress(summary);
 			const profile = loadHoboProfile(hoboHome);
 			const stationId =
 				(isJsonString(env.HOBO_STATION) && env.HOBO_STATION) ||
 				profile?.defaultStation?.id;
 			let stationReport: StationDoctorReport = {
 				present: false,
-				remediation: "hobo station init",
+				remediation:
+					"Local hosting bootstraps a Station on the first `hobo up`.",
 			};
 			if (stationId) {
 				try {
@@ -131,8 +136,10 @@ export function createDoctorCommand(
 				}
 			}
 
-			const remediation = remediationFor(target);
-			const cwd = isJsonString(context.cwd) ? context.cwd : process.cwd();
+			const remediation = [
+				...localHosting.remediation,
+				...remediationFor(target),
+			];
 			const ownerStoreSession: OwnerSessionStatus = deps.ownerSession?.(
 				cwd,
 			) ?? { established: false };
@@ -140,7 +147,7 @@ export function createDoctorCommand(
 				remediation.push(
 					"Connect the owner's secret store with HoBo MCP's choose_secret_store so verbs can use the credentials it holds.",
 				);
-			if (!stationReport.present) {
+			if (!stationReport.present && stationId) {
 				remediation.push(
 					"Run `hobo station init` for Station occupancy setup.",
 				);
@@ -239,9 +246,6 @@ export function createDoctorCommand(
 			const messaging = buildMessagingDoctorSection(env);
 			remediation.push(...messaging.remediation);
 
-			const projectDir = isJsonString(context.projectDir)
-				? context.projectDir
-				: cwd;
 			const toolchain = (
 				deps.toolchain ??
 				((dir: string) => buildToolchainDoctorSection({ projectDir: dir }))
@@ -257,13 +261,14 @@ export function createDoctorCommand(
 				ok: true,
 				status: target.live ? "live" : "in-memory",
 				code: target.live ? "HOBO_DEPLOY_LIVE" : "HOBO_DEPLOY_MOCKED",
-				message: target.summary,
+				message: summary,
 				...(remediation.length > 0 ? { remediation } : undefined),
 				data: {
 					command: "doctor",
 					backend: target.backend,
 					live: target.live,
 					activate: target.activate,
+					localHosting: localHosting.report,
 					station: stationReport,
 					identityMigration: identityMigrationReport,
 					trails: trailsReport,
