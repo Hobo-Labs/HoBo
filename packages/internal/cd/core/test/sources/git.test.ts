@@ -385,8 +385,13 @@ function siteFixture(
 			tenant: TENANT,
 			policy: { required: "byte-verified", version: digestOf("policy") },
 		},
-		async external(url) {
-			if (url !== coordinate) return;
+		async external(url, expected, _ctx, key) {
+			if (
+				url !== coordinate ||
+				key !== externalMember.key ||
+				expected !== digest
+			)
+				return;
 			const kind =
 				options.external === "oci"
 					? SubscriptionKind.OCI_REPOSITORY

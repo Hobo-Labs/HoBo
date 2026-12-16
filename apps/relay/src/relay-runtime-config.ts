@@ -276,16 +276,17 @@ export function relayConfigSourceFromEnv(
 	}> = {},
 ): RelayConfigSource {
 	const declared = env.HOBO_CI_CONFIG_SERVICE;
-	if (declared === "env") return envRelayConfigSource(env);
+	if (declared === "env" && env.VERCEL_ENV !== "production")
+		return envRelayConfigSource(env);
 	if (declared !== undefined && declared !== "infisical")
-		throw new RelayRuntimeConfigError("unknown config service", [
-			"HOBO_CI_CONFIG_SERVICE",
-		]);
+		throw new RelayRuntimeConfigError(
+			"unsupported config service for this environment",
+			["HOBO_CI_CONFIG_SERVICE"],
+		);
 	if (declared === undefined && env.VERCEL_ENV !== "production")
 		return envRelayConfigSource(env);
 	const bundled = (options.bundled ?? readBundledStoreCoordinates)();
 	if (bundled !== undefined) return bundledRelayConfigSource(bundled, options);
-	if (declared === undefined) return envRelayConfigSource(env);
 	throw new RelayRuntimeConfigError(
 		"no store binding is bundled with this deployment; HoBo bundles it into a prebuilt build from the owner's store session",
 		[BUNDLED_STORE_BINDING_FILE],

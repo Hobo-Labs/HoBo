@@ -99,10 +99,13 @@ import {
 	type RelayQueueSend,
 	sendDelivery,
 } from "./relay-queue.js";
-import type {
-	RelayConfigSource,
-	RelayRuntimeConfig,
-	RelayRuntimeConfigLoader,
+import {
+	parseRelayRuntimeConfig,
+	type RelayConfigGaps,
+	type RelayConfigSource,
+	type RelayRuntimeConfig,
+	RelayRuntimeConfigError,
+	type RelayRuntimeConfigLoader,
 } from "./relay-runtime-config.js";
 import { runtimeDiagnostic } from "./runtime-diagnostic.js";
 import {
@@ -226,6 +229,54 @@ export function relayOwnerAccount(
 		],
 		scopes: [...new Set(credentials.flatMap((entry) => entry.scopes))],
 	};
+}
+
+export function relayConfigurationGaps(
+	entries: Readonly<Record<string, string>>,
+	expectedOrigin: string,
+): RelayConfigGaps {
+	let config: RelayRuntimeConfig;
+	try {
+		config = parseRelayRuntimeConfig(entries);
+	} catch (error) {
+		if (
+			error instanceof RelayRuntimeConfigError &&
+			error.gaps &&
+			(error.gaps.missing.length || error.gaps.invalid.length)
+		)
+			return error.gaps;
+		return { missing: [], invalid: ["(document)"] };
+	}
+	const invalid: string[] = [];
+	try {
+		const parsed = parseConfiguration(
+			config.HOBO_CI_CONFIG_JSON,
+			githubCiProviders,
+		);
+		if (
+			!parsed.accounts.some(
+				(account) => account.id === config.HOBO_CI_BOOTSTRAP_ACCOUNT_ID,
+			)
+		)
+			invalid.push("HOBO_CI_CONFIG_JSON");
+	} catch {
+		invalid.push("HOBO_CI_CONFIG_JSON");
+	}
+	try {
+		const credentials = config.HOBO_CI_CONTROL_TOKENS_JSON;
+		createControlAuthenticator(credentials);
+		const owner = relayOwnerAccount(
+			credentials,
+			config.HOBO_CI_BOOTSTRAP_ACCOUNT_ID,
+		);
+		if (!owner?.installationIds.length || !owner.scopes.includes("policy:read"))
+			invalid.push("HOBO_CI_CONTROL_TOKENS_JSON");
+	} catch {
+		invalid.push("HOBO_CI_CONTROL_TOKENS_JSON");
+	}
+	if (config.HOBO_CI_PUBLIC_URL !== expectedOrigin)
+		invalid.push("HOBO_CI_PUBLIC_URL");
+	return { missing: [], invalid };
 }
 
 /** A revision for a config document: stable across instances, nonzero, uint32. */
