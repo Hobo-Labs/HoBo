@@ -1,4 +1,9 @@
 export {
+	infisicalRelayConfigSource,
+	parseBundledStoreCoordinates,
+	type RelayConfigGaps,
+} from "./relay-runtime-config.js";
+export {
 	acceptRelaySetupValue,
 	createInfisicalRelaySetupWriter,
 	RELAY_SETUP_ENTRIES,
@@ -6,6 +11,7 @@ export {
 } from "./relay-setup.js";
 export {
 	composeStatelessRelay,
+	relayConfigurationGaps,
 	type StatelessRelay,
 	type StatelessRelayOptions,
 	type StatelessRelayReadiness,

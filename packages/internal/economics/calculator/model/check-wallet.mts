@@ -77,7 +77,7 @@ export function fund(usage, offer, at) {
         let cash = zero, index = 0;
         let stage = bundle.stages[0];
         const pending = new Map(frontier);
-        pending.delete(funded);
+        pending.delete($excluded);
         for (let count = 1; pending.size && count <= $limit; count++) {
             work += pending.size;
             if ($pendingLimit)
@@ -459,6 +459,7 @@ const scale = captured("scale");
 ok(/^\d$/.test(scale));
 const missing = captured("missing");
 ok(missing === "!best" || missing === "best");
+const excluded = captured("excluded");
 const finished = captured("finished"),
 	deleted = captured("deleted");
 ok(finished === "state === funded" || finished === "state !== funded");
@@ -636,21 +637,35 @@ const stop = purchase
 	.split("\n")
 	.find((line) => line.startsWith("(define-fun stop "));
 ok(stop);
+ok(excluded === "funded" || excluded === "initial");
 const workModel = read("FundingWork.smt2")
+	.replaceAll("@excluded", excluded === "funded" ? "zeroKey" : "initialKey")
 	.replace("; stop", stop)
 	.replace(
 		"@finished",
 		finished === "state === funded" ? "finished" : "(not finished)",
 	)
 	.replace("@deleted", deleted === "key" ? "original" : "targetId");
+for (const [from, to] of [
+	["(store extended zeroKey false)", "(store extended other false)"],
+	["(store frontier original true)", "frontier"],
+	["(ite (= original zeroKey) 0 1)", "1"],
+	["(- initialSize (ite fundedPresent 1 0))", "initialSize"],
+	["(ite (select extended zeroKey) 1 0)", "0"],
+] as const)
+	strictEqual(
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[0],
+		"sat",
+		from,
+	);
 strictEqual(
 	mapProof(workModel),
-	`${expected}sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
+	`${expected}unsat\nsat\nsat\nsat\nsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
 );
 strictEqual(
 	mapProof(workModel.replace("(ite inserted 1 0)", "(ite inserted 2 0)"))
 		.slice(expected.length)
-		.split("\n")[7],
+		.split("\n")[11],
 	"sat",
 );
 for (const [from, to] of [
@@ -661,7 +676,7 @@ for (const [from, to] of [
 	["(< remainingWork 0)", "(<= remainingWork 0)"],
 ] as const)
 	strictEqual(
-		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[3],
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[7],
 		"sat",
 		from,
 	);
