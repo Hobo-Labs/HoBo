@@ -26,6 +26,7 @@ import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
 	createObservationReader,
 	type ObservationApproval,
+	type ObservationBudget,
 	type ObservationProjections,
 } from "./observations.js";
 import {
@@ -88,6 +89,7 @@ export interface CreateHoboMcpServerOptions {
 	readonly projections?: ObservationProjections;
 	readonly controls?: AgentControlHost;
 	readonly observationApproval?: ObservationApproval;
+	readonly observationBudget?: ObservationBudget;
 	readonly resolveOperations?: (
 		auth: AuthContext,
 	) => Promise<CommandModule | undefined>;
@@ -133,6 +135,7 @@ export function createHoboMcpServer(
 	const observations = createObservationReader({
 		projections: options.projections,
 		approval: options.observationApproval,
+		budget: options.observationBudget,
 		clock,
 		now,
 		nextSeq,

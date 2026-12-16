@@ -85,8 +85,20 @@ An absent projection is hidden. The domain catalog is separate from CLI verbs.
 Pass no arguments initially and then one returned cursor in `args`.
 Pages contain at most 25 rows and indicate completeness. Cursors expire
 after 60 seconds and are bound to this server, grant and source. Restart a
-query after expiry or a server restart. The query budget is three seconds,
-a burst of ten reads per principal and one additional read per second.
+query after expiry or a server restart. Each query has three seconds.
+Within a tenant, each budget limits both the verified subject and the acting
+principal to ten reads each, with one read restored per second. Switching
+principals shares the same subject budget across all observation tools.
+If either budget is empty, the server returns `MCP_RATE_LIMITED` without
+charging the other budget.
+
+By default each server has its own budget. If the host creates a server per
+grant, call `createObservationBudget()` once at host startup. Pass the result
+as `observationBudget` to every `createHoboMcpServer` call, including after
+grant rotation. Use the same clock for all participating servers. This shares
+only the in-process limits. Cursors and audit windows stay private to each
+server. Use a gateway limit for deployments with multiple processes.
+
 Disable a profile by revoking its session or version. A revoked grant cannot
 release an in-flight result. Do not fall back to the local operator.
 
