@@ -190,6 +190,23 @@ BudgetMigrationProposed: (state, event) => {
 			};
 		},
 
+RollbackTrafficCutover: (state, cmd, ctx) => {
+ if (ctx.version !== cmd.expectedVersion || ctx.version >= 9007199254740991) {
+  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+ if(state._tag!=="TtlLowering" && state._tag!=="Ramping"){
+  return new CutoverNotInProgress({phase:state._tag});
+ }
+ if($earlyRollback){
+  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
+ return [new CutoverRolledBack({
+  restored:state.incumbent,
+  reason:cmd.reason,
+  rolledBackAtMs:cmd.rolledBackAtMs,
+  restoredTtlSeconds:state.registeredTtlSeconds,
+ }),];
+},
 CompleteTrafficCutover: (state, cmd, ctx) => {
  if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
@@ -203,7 +220,7 @@ CompleteTrafficCutover: (state, cmd, ctx) => {
 					reason: "ramp-incomplete",
 				});
 			}
-			if (cmd.completedAtMs < state.proposedAtMs) {
+			if ($earlyCompletion) {
  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
  }
  const nextWindow = swapsAfterCompletion(
@@ -263,6 +280,7 @@ function declarations(node: ts.Node, pattern: boolean) {
 				"ProposeBudgetMigration",
 				"BudgetMigrationProposed",
 				"CompleteTrafficCutover",
+				"RollbackTrafficCutover",
 				"CutoverCompleted",
 			].includes(key)
 		) {
@@ -278,7 +296,7 @@ function declarations(node: ts.Node, pattern: boolean) {
 	ts.forEachChild(node, (part) => declarations(part, pattern));
 }
 declarations(expected, true);
-strictEqual(patterns.size, 10);
+strictEqual(patterns.size, 11);
 declarations(source, false);
 strictEqual(patterns.size, 0);
 const check = (script: string) =>
@@ -296,6 +314,13 @@ for (const [tag, ms] of [
 				[`state.last${tag}AtMs`]: "last",
 				[`state.policy.${ms}`]: "cooldown",
 				"cmd.nowMs": "now",
+				"cmd.completedAtMs": "completed",
+				"cmd.rolledBackAtMs": "rolledBack",
+				"state.proposedAtMs": "now",
+				"state.ttlSeconds": "previous",
+				"5": "5",
+				"9007199254740": "9007199254740",
+				"1000": "1000",
 				"9007199254740991": "cap",
 				nowMs: "t",
 				"state.flipWindowStartMs": "start",
@@ -311,13 +336,26 @@ for (const [tag, ms] of [
 		/@(\w+)/g,
 		(_, key: string) => {
 			const node = capture.get(
-				`$${key}${["overflow", "cooling", "deadline"].includes(key) ? tag : ""}`,
+				`$${key === "waitDeadline" ? "deadline" : key}${["overflow", "cooling", "deadline"].includes(key) ? tag : ""}`,
 			);
 			ok(node, key);
 			return emit(node);
 		},
 	);
-	strictEqual(check(proof), "sat\nunsat\nsat\nsat\nsat\nsat");
+	strictEqual(
+		check(proof),
+		"sat\nunsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(< completed now)", "false"],
+		["(< rolledBack now)", "false"],
+		["(< completed now)", "(<= completed now)"],
+		["(< rolledBack now)", "(<= rolledBack now)"],
+		["admitted (not blocked)", "admitted true"],
+		["(not (<= previous 5))", "true"],
+		["(not (> now (- cap (* previous 1000))))", "true"],
+	] as const)
+		strictEqual(check(proof.replace(from, to)).split("\n")[6], "sat", from);
 	for (const [from, to] of [
 		["(> last (- cap cooldown))", "false"],
 		["(< now (+ last cooldown))", "(<= now (+ last cooldown))"],
