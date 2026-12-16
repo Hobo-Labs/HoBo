@@ -271,6 +271,20 @@ agent and its credentials separate.
 A scheduler calls `dispatch(signal)` when work is pending. Each call leases
 one item per target for up to eight targets, advancing round-robin across
 at most 128 registered targets. An empty queue never triggers reasoning.
+For more than eight targets the scheduler sorts queues by name and uses
+one SQLite actor lease per registration set as a durable turn counter.
+The key and holder are digests. The reservation increments the counter
+and releases the lease before reading any queue. Keep that row across
+worker replacements. A change to queue membership, tenant or binding
+starts a new rotation. Retire the old counter with the registration set.
+
+Custom journals for more than eight targets must implement
+`acquireActorLease` and `releaseActorLease` with atomic, consecutive,
+positive fence tokens that survive release. Retry a failed reservation
+after one second. A crash during reservation can delay the next turn
+by that lease interval. Work in an unclaimed batch stays queued until
+the next rotation. Queue leases and their authority remain independent.
+
 Use one active scheduler per registration set with a unique lease ID
 and increasing lease fence. Replacement workers may reclaim unfinished
 leases after 30 seconds. The journal records the result before queue

@@ -15,6 +15,12 @@ type Message = Readonly<{
 	deliveryAttempt: number;
 }>;
 type Journal = Pick<DurableEventStore, "getStreamHead" | "read" | "commit"> & {
+	acquireActorLease?(input: {
+		key: string;
+		holderId: string;
+		leaseTtlMs: number;
+	}): { fenceToken: bigint };
+	releaseActorLease?(key: string, holderId: string, fenceToken: bigint): void;
 	leaseMessages(input: {
 		queueName: string;
 		leaseId: string;
@@ -115,6 +121,29 @@ async function review(
 	}
 }
 
+const batchSize = 8;
+
+function rotation(store: Journal, routes: readonly Route[], leaseId: string) {
+	if (routes.length <= batchSize) return () => 0;
+	if (!store.acquireActorLease || !store.releaseActorLease)
+		throw new RangeError("Missing durable incident rotation");
+	const acquire = store.acquireActorLease.bind(store);
+	const release = store.releaseActorLease.bind(store);
+	const key = `cd.incident.rotation/${hash(
+		...routes.map(({ tenant, binding, queueName }) =>
+			hash(tenant, binding, queueName),
+		),
+	)}`;
+	const holderId = hash(leaseId);
+	const batches = BigInt(Math.ceil(routes.length / batchSize));
+	return () => {
+		const { fenceToken } = acquire({ key, holderId, leaseTtlMs: 1000 });
+		release(key, holderId, fenceToken);
+		if (fenceToken < 1n) throw new RangeError("Invalid incident rotation");
+		return Number((fenceToken - 1n) % batches) * batchSize;
+	};
+}
+
 export function createIncidentDispatcher(
 	options: Readonly<{
 		store: Journal;
@@ -153,7 +182,19 @@ export function createIncidentDispatcher(
 		const retirement = `cd.incident.retired/${hash(tenant, binding)}`;
 		return { route: Object.freeze({ ...route }), controller, retirement };
 	});
-	let offset = 0;
+	if (lanes.length > batchSize)
+		lanes.sort((a, b) =>
+			a.route.queueName < b.route.queueName
+				? -1
+				: a.route.queueName > b.route.queueName
+					? 1
+					: 0,
+		);
+	const nextOffset = rotation(
+		store,
+		lanes.map(({ route }) => route),
+		leaseId,
+	);
 	let running = false;
 	const worker = new AbortController();
 	async function consume(lane: (typeof lanes)[number], signal: AbortSignal) {
@@ -270,8 +311,8 @@ export function createIncidentDispatcher(
 		if (running || worker.signal.aborted || signal.aborted) return [];
 		running = true;
 		try {
-			const batch = lanes.slice(offset, offset + 8);
-			offset = (offset + batch.length) % lanes.length;
+			const offset = nextOffset();
+			const batch = lanes.slice(offset, offset + batchSize);
 			return await Promise.all(
 				batch.map(async (lane) => ({
 					binding: lane.route.binding,

@@ -14,18 +14,44 @@ function host(count = 1) {
 	const reviews: string[] = [];
 	const queues = new Map<string, Message[]>();
 	let lost = false;
+	const counters = new Map<string, bigint>();
+	const holders = new Map<string, string>();
+	const claims = new Map<string, { leaseId: string; leaseFence: bigint }>();
 	const store: Options["store"] = {
 		...journal,
-		leaseMessages: ({ queueName, maxMessages }) =>
-			queues.get(queueName)?.slice(0, maxMessages) ?? [],
+		acquireActorLease: ({ key, holderId }) => {
+			if (holders.has(key)) throw Error("Busy");
+			const fenceToken = (counters.get(key) ?? 0n) + 1n;
+			counters.set(key, fenceToken);
+			holders.set(key, holderId);
+			return { fenceToken };
+		},
+		releaseActorLease: (key, id, token) => {
+			if (holders.get(key) !== id || counters.get(key) !== token)
+				throw Error("Stale");
+			holders.delete(key);
+		},
+		leaseMessages: ({ queueName, maxMessages, leaseId, leaseFence }) => {
+			const batch = queues.get(queueName)?.slice(0, maxMessages) ?? [];
+			for (const item of batch)
+				claims.set(item.messageId, { leaseId, leaseFence });
+			return batch;
+		},
 		completeMessage: (id, lease, fence, attempt) => {
 			if (lost) {
 				lost = false;
 				return false;
 			}
-			if (lease !== "worker" || fence !== 1n || attempt !== 1) return false;
+			const claim = claims.get(id);
+			if (
+				claim?.leaseId !== lease ||
+				claim.leaseFence !== fence ||
+				attempt !== 1
+			)
+				return false;
 			for (const messages of queues.values()) {
 				if (messages[0]?.messageId !== id) continue;
+				claims.delete(id);
 				messages.shift();
 				return true;
 			}
@@ -65,12 +91,16 @@ function host(count = 1) {
 			},
 		} satisfies Options["routes"][number];
 	});
-	const worker = (registered: Options["routes"] = routes) =>
+	const worker = (
+		registered: Options["routes"] = routes,
+		leaseId = "worker",
+		leaseFence = 1n,
+	) =>
 		createIncidentDispatcher({
 			store,
 			actor: { kind: "service", id: "sre" },
-			leaseId: "worker",
-			leaseFence: 1n,
+			leaseId,
+			leaseFence,
 			routes: registered,
 		});
 	function send(
@@ -86,7 +116,7 @@ function host(count = 1) {
 		const key = sha256Hex(JSON.stringify([incident, evidence, transition]));
 		queues.get(route.queueName)?.push({
 			queueName: route.queueName,
-			messageId: key,
+			messageId: sha256Hex(JSON.stringify([route.queueName, key])),
 			idempotencyKey: key,
 			deliveryAttempt: 1,
 			body: {
@@ -101,6 +131,9 @@ function host(count = 1) {
 	}
 	return {
 		worker,
+		counters,
+		holders,
+		store,
 		send,
 		reviews,
 		pages,
@@ -193,4 +226,63 @@ it("pages on deadline even when a provider ignores cancellation", async () => {
 		active.close();
 		vi.useRealTimers();
 	}
+});
+
+it("resumes each turn across reordered registrations and nonconsecutive lease fences", async () => {
+	const { worker, send, routes, reviews, counters, holders } = host(128);
+	for (let i = 0; i < 128; i++) send(i, 1);
+	for (let i = 2; i <= 80; i++) send(0, i);
+	for (let turn = 0; turn < 16; turn++) {
+		const next = worker(
+			turn % 2 ? routes : [...routes].reverse(),
+			`worker-${turn}`,
+			BigInt(1 + turn * 16),
+		);
+		const results = await next.dispatch(signal);
+		expect(results).toHaveLength(8);
+		expect(results.every((item) => item.status === "accepted")).toBe(true);
+		next.close();
+	}
+	expect(new Set(reviews).size).toBe(128);
+	expect(holders.size).toBe(0);
+	expect([...counters.values()]).toEqual([16n]);
+	expect([...counters.keys()][0]).toMatch(
+		/^cd\.incident\.rotation\/[0-9a-f]{64}$/,
+	);
+});
+it("requires durable rotation only for multi-batch registries", async () => {
+	const { worker, store, routes } = host(9);
+	delete store.acquireActorLease;
+	expect(() => worker()).toThrow("durable incident rotation");
+	expect(await worker(routes.slice(0, 8)).dispatch(signal)).toHaveLength(8);
+});
+it("fails before leasing queue work if the turn cannot be reserved", async () => {
+	const { worker, store, reviews, send } = host(9);
+	send(0, 1);
+	const lease = vi.spyOn(store, "leaseMessages");
+	const acquire = store.acquireActorLease;
+	if (!acquire) throw Error("Missing lease");
+	store.acquireActorLease = () => {
+		throw Error("Busy");
+	};
+	await expect(worker().dispatch(signal)).rejects.toThrow("Busy");
+	expect(lease).not.toHaveBeenCalled();
+	store.acquireActorLease = acquire;
+	await worker().dispatch(signal);
+	expect(reviews).toHaveLength(1);
+});
+
+it("separates rotation keys across tenants and reserves distinct concurrent batches", async () => {
+	const { worker, routes, counters, holders } = host(9);
+	const [a, b] = await Promise.all([
+		worker().dispatch(signal),
+		worker(routes, "worker-b", 2n).dispatch(signal),
+	]);
+	expect(new Set([...a, ...b].map((item) => item.binding)).size).toBe(9);
+	expect([...counters.values()]).toEqual([2n]);
+	await worker(routes.map((route) => ({ ...route, tenant: "other" }))).dispatch(
+		signal,
+	);
+	expect([...counters.values()]).toEqual([2n, 1n]);
+	expect(holders.size).toBe(0);
 });
