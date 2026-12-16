@@ -68,6 +68,8 @@ const registered = new Set([
 	"Atomic",
 	"RuleTransaction",
 	"RoundingRefinement",
+	"LotRefinement",
+	"LedgerRefinement",
 	"RuleEligibility",
 	"Reference",
 	"PolicyPrefix",

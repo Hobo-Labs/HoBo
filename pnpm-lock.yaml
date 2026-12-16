@@ -5813,6 +5813,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo-labs/platform-sdk':
+        specifier: workspace:*
+        version: link:../../../platform-sdk
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
