@@ -12,3 +12,46 @@ node --test manual/recovery.mts
 Use a private temporary directory outside any Git worktree. The provider emulation constructs its own encrypted profiles, signed checkout fixtures and one-use grants. It must report zero sign-in prompts. Check both successful readback and response loss after a write. The recovery tests cover all ten-entry masks, crash recovery, cancellation, backoff and approval expiry.
 
 The manual harness can repair the hosted Infisical folder only with an existing matching token session, a trusted binding or authorized discovery, and an existing, scoped one-use writer grant. It must never issue replacement identities, collect a provider password, write to another store or substitute a deployment token for a configuration credential. Bitwarden installations require the separate continuously available, deployment-pinned owner host in the relay and CLI guides. This private portal does not publish a production reader.
+
+## Verify the private experience
+
+Use the project UI SDK and the checked-in Connect stylesheet. The component registry is shared by draft, pairing, private value and approval forms. Render only allowlisted fields from trusted schema data. Keep answers out of the JSON Render tree and local storage. An encrypted channel can resume via a short-lived browser ticket. No authentication material belongs in a URL, screenshot or model context.
+
+Install the manual dependencies into this ignored skill directory. Run from the same directory as above with the Codex CLI on PATH.
+
+```sh
+npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @json-render/core@0.24.0 @json-render/react@0.24.0 react@19.2.3 react-dom@19.2.3 @openai/codex-sdk@0.178.0
+node scripts/build.mts
+../../../node_modules/.bin/tsc -p manual/tsconfig.json
+node --test manual/sdk.mts
+node manual/browser.mts
+```
+
+The SDK loads the skill in a disposable project and uses loopback Responses and MCP fixtures. It checks actual SDK tool events and runs the real controller against simulated observations. The fixture directs tool selection. It cannot establish what an arbitrary model would choose. The Chromium test runs the real service using a simulated proxy, scoped fake provider and synthetic values. It drops a handshake response and interrupts submission. Only an explicitly confirmed retry may reach the store. Verify the clipboard by pasting into a second tab. No live secrets or paid services are needed.
+
+## Run on an authorized private preview
+
+Only launch on a private ChatGPT preview under the owner's access controls. The host and forwarding headers must come from the configured private proxy. Never serve this listener on a public interface outside that isolation. Run with a clean checkout at the approved main revision and a stable, owner-only journal directory outside the checkout. Use an existing authorized profile. Do not start a new login.
+
+```sh
+node --use-env-proxy scripts/serve.mts "$RELAY_CHECKOUT" "$APPROVED_REVISION" "$PRIVATE_DIR/dispatch.journal"
+```
+
+Set PORT and CODEX_PREVIEW_HOST from the selected HTTPS preview. RELAY_CHECKOUT is the absolute canonical apps/relay directory. APPROVED_REVISION is its complete Git commit. Use the Cloud runtime preview supervisor for wake recovery. Preserve approved network routing without copying credentials. Keep the journal and owner session scope stable across restarts. It is safe to poll both pages. A retry checks current state. A partial or ambiguous write requires receipt reconciliation and cannot be replayed by retrying.
+
+The live status reports the production release separately from the requested revision. Settings prepared in the tab are only drafts. A successful dry run, staged value, simulated release, readiness response or connected browser does not prove an authenticated operation on production.
+
+## Experience acceptance
+
+Acceptance rubric for the private relay recovery journey. The initial release floor is 5/10 per area. Full credit requires each additional observed check. An unobserved outcome earns no credit. The first five points require the entire named foundation, with one further point per check in the right column.
+
+| Metric | Foundation worth 5 | Five additional checks |
+|---|---|---|
+| Orientation | Named target, truthful state, plain language explanation | Existing brand mark, official illustration, correct revision, accurate count, clear next action |
+| Elicitation | The requested missing inputs appear using the design system and JSON Render | Correct labels, inline validation, focus first error, drafts survive polling, no repeated questions for resolved fields |
+| Access and privacy | No credential prompts, leaked answers or unverified writes | No answers in storage, no URLs with answers, reject foreign origin, one-use encrypted answers, expiry clears pending approval |
+| Interaction | Useful in both preview and external page | Keyboard submission, visible focus, 320px fit, dark theme, external window opens to the same workflow |
+| Recovery | Real rechecks with actionable results | Single in-flight check, bounded backoff, reconnect on network restoration, recover after host restart, no blind write replay |
+| Delivery | No deployment on a failed preflight and no unsupported success claim | Verified store change, qualified preview, identical artifact promotion, production readiness matching the revision, authenticated operation on live relay |
+
+Run three unchanged baselines, then up to five local rounds, one change per round. Accept at least one additional check with no regression. Stop after three rejected changes or when no safe progress remains. Train on the reported 10 gaps at tablet width. Select using narrow, wide and dark cases, confirm on a fresh viewport with a changed subset and a transport interruption. Local tests use synthetic answers only. Live delivery points require live evidence. No model API or new infrastructure spend.
