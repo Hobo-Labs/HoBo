@@ -440,3 +440,5 @@ The rejection certificate tracks each compiled check by bigint slot and compares
 ReportEquivalence binds the public verifier to parsing, certificate execution and structural comparison with route. Equality with the first frontier point at the chosen objective already entails membership. Removing the serialized choice lookup accepts equivalent object field orders while preserving choice array order and the earlier tie rule.
 
 ScenarioWitness checks the ordered reservation filter by induction and the exact route and outage cases at each event. The certificate binds demand and path identity, recovery time, cash, latency, served flags and both percentile crossings to the emitted verifier.
+
+RegisterQueries instantiates the instruction semantics used by the certificate with arbitrary signed operands. Every register operation preserves equality with the compiled kernel, and each appended allocation contributes a discrepancy exactly when its selected flag or recovery differs. The emitted checker binds all score, budget and allocation comparisons.
