@@ -152,6 +152,23 @@ public HTTPS origin. The default origin is the local loopback listener.
 Use secure, HTTP-only, same-site session cookies. Requests using cookies
 require a matching Origin for every command.
 
+Supply both `operations` and `projects` to show the active release, service
+routes and storage, dependency failures, recent releases and redacted
+request history beside the SDK observation. Both readers must resolve the
+same authenticated session. Use the project links for the full history and
+service request windows. The console requests `text/html` on the existing
+`status` and `diagnose` commands. The server selects the project from the SDK
+result and rechecks resource access, observation and project grant after
+reading the inventory. Render only complete, current, same-revision project
+activity. When access or evidence is missing, refresh after checking the
+Yard connection. JSON callers keep their original SDK result.
+
+The spending limit and maximum cost cover one proposed change. They do
+not report accumulated charges. Plan restore fills in the recorded restore
+point for review. Approval, execution and verified recovery are separate
+states. Use Check progress for a running operation and refresh health after
+it completes.
+
 The console diagnoses the deployment, shows the proposed effect, executor,
 spending cap, expiry, rollback and digest, and separates approval from the
 execution button. Share a proposal with the owner for review and use its
