@@ -296,3 +296,10 @@ preserving the relative order of survivors by the splice index lemma.
 Absent ranks leave both scans unchanged. The insertion step transfers
 each removed witness to its dominator, keeping a feasible representative
 for every feasible rank and preserving pairwise incomparability.
+
+Eligibility.smt2 composes the emitted resource liveness, lock and path
+predicates with the actual promotion arguments and the compiled admission
+term. A selected writer must retain a live locked incumbent, obtain a
+majority of the configured membership, advance the epoch and satisfy the
+fence and recovery point constraints. Witness queries cover retention,
+failure during the hold and stateless rerouting in secondary scenarios.

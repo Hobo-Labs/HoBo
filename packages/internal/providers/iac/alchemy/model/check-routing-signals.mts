@@ -1,3 +1,4 @@
+import "./journal.mts";
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";

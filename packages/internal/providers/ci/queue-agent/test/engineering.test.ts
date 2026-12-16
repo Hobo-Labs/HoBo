@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type JobWindow, observeQueue } from "@hobo/ci-agent-core";
 import { expect, it, vi } from "vitest";
 import {
@@ -6,6 +9,8 @@ import {
 	type EngineeringHost,
 	type EngineeringIntent,
 } from "../src/engineering.js";
+import { createEvidenceJournal } from "../src/evidence-journal.js";
+import { createEvidenceScheduler } from "../src/evidence-scheduler.js";
 import type { PullTarget } from "../src/publication.js";
 
 const target: PullTarget = {
@@ -266,4 +271,159 @@ it("retires closed work without requesting inference, writing or resolving a liv
 	expect(current).not.toHaveBeenCalled();
 	expect(run).not.toHaveBeenCalled();
 	expect(intents).toHaveLength(0);
+});
+
+it("reconciles only verified fixes across restarts and scopes receipts to the installation", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-thread-"));
+	const journalPath = join(dir, "scheduler.sqlite");
+	let now = 0;
+	const { host, intents, run } = fixture();
+	const failures: string[] = [];
+	const previousHeads: string[] = [];
+	let verify = false;
+	let wrong = false;
+	let stale = false;
+	let changed = false;
+	const schedules = createEngineeringSchedules({
+		...host,
+		target: async ({ review, installationId }) => ({
+			...target,
+			installation: installationId,
+			revision: changed ? "0".repeat(40) : review.headSha,
+		}),
+		review: {
+			intervalMs: 10000,
+			enabled: () => true,
+			runner: { run },
+			async verifyFixes({ review, installationId }, previous) {
+				previousHeads.push(previous.headSha[0] ?? "");
+				changed = stale;
+				return verify
+					? previous.unresolved.map((id) => ({
+							id,
+							installationId: wrong ? 99 : installationId,
+							repository: review.repository,
+							number: review.number,
+							previousHead: previous.headSha,
+							headSha: review.headSha,
+							baseSha: review.baseSha,
+						}))
+					: [];
+			},
+		},
+	});
+	async function pass(char: string, installationId = 1) {
+		now += 10001;
+		changed = false;
+		const repo = { full_name: target.repository };
+		const scheduler = createEvidenceScheduler({
+			schedules,
+			journalPath,
+			now: () => now,
+			onFailure: (role) => failures.push(role),
+			read: async (_, path) =>
+				path.includes("pulls?")
+					? [{ number: target.number }]
+					: path.includes("/files?")
+						? [
+								{
+									filename: finding.path,
+									status: "modified",
+									additions: 1,
+									deletions: 1,
+									patch: "@@ -3,2 +3,2 @@\n context\n-old\n+test.skip()",
+								},
+							]
+						: {
+								number: target.number,
+								base: { repo, sha: target.baseSha },
+								head: { repo, sha: char.repeat(40) },
+								draft: false,
+								state: "open",
+								merged: false,
+								changed_files: 1,
+								updated_at: "2026-01-01T00:00:00Z",
+							},
+		});
+		try {
+			await scheduler.pass({ repository: target.repository, installationId });
+		} finally {
+			scheduler.close();
+		}
+	}
+	const clean = { text: JSON.stringify({ findings: [] }) };
+	try {
+		await pass("a");
+		await pass("a");
+		expect(run).toHaveBeenCalledOnce();
+		await pass("b");
+		expect(intents).toHaveLength(1);
+		run.mockResolvedValueOnce(clean);
+		await pass("c");
+		verify = true;
+		wrong = true;
+		await pass("d");
+		wrong = false;
+		stale = true;
+		run.mockResolvedValueOnce(clean);
+		await pass("d");
+		stale = false;
+		run.mockResolvedValueOnce({ text: "invalid" });
+		await pass("d");
+		await pass("e");
+		expect(failures).toEqual(["review", "review"]);
+		expect(previousHeads).toEqual(["a", "b", "c", "c", "c", "c"]);
+		expect(intents).toHaveLength(1);
+		run.mockResolvedValueOnce(clean);
+		await pass("f");
+		await pass("1");
+		await pass("1", 2);
+		expect(intents).toHaveLength(3);
+		expect(previousHeads.at(-1)).toBe("e");
+		const bytes = readFileSync(journalPath).toString();
+		expect(bytes).not.toContain("test.skip");
+		expect(bytes).not.toContain("missing coverage");
+	} finally {
+		rmSync(dir, { force: true, recursive: true });
+	}
+});
+
+it("expires review receipts and checkpoints on an idle restart without a cleanup write", () => {
+	const dir = mkdtempSync(join(tmpdir(), "hobo-idle-"));
+	const path = join(dir, "reviews.sqlite");
+	const journal = createEvidenceJournal(path);
+	const issued = 1000;
+	const expiry = issued + 30 * 86400000;
+	const { repository, number, baseSha, headSha } = evidence.review;
+	const previous = {
+		repository,
+		number,
+		baseSha,
+		headSha,
+		unresolved: ["a".repeat(64)],
+	};
+	try {
+		try {
+			journal.remember("pull", "digest", issued, previous);
+		} finally {
+			journal.close();
+		}
+		const reopened = createEvidenceJournal(path);
+		try {
+			expect(reopened.reviewed("pull", "digest", expiry - 1)).toBe(true);
+			expect(
+				reopened.checkpoint("pull", repository, number, expiry - 1).previous,
+			).toEqual(previous);
+			for (const time of [expiry, expiry + 86400000]) {
+				expect(reopened.reviewed("pull", "digest", time)).toBe(false);
+				expect(reopened.checkpoint("pull", repository, number, time)).toEqual(
+					{},
+				);
+			}
+		} finally {
+			reopened.close();
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
