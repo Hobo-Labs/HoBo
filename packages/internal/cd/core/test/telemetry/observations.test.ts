@@ -1,6 +1,10 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { isText } from "../../src/promotion/journal.js";
 import {
+	createAvailabilityProbe,
 	createReleaseInvestigation,
 	createReleaseMonitor,
 	createReleaseWatch,
@@ -311,4 +315,115 @@ it("delivers sustained breach, recovery and missing alerts independently of reas
 	await expect(
 		watch.health({ ...request, signal: AbortSignal.abort() }),
 	).rejects.toThrow();
+});
+
+it("probes both cohorts and delivers OTLP and independent alerts to isolated receivers without inference", async () => {
+	const alerts: string[] = [];
+	const metrics: string[] = [];
+	let status = 200;
+	let probes = 0;
+	const server = createServer(async (req, res) => {
+		if (req.method === "HEAD") {
+			probes++;
+			res.writeHead(req.url === "/health/prior" ? 204 : status).end();
+			return;
+		}
+		let body = "";
+		req.setEncoding("utf8");
+		for await (const chunk of req) body += chunk;
+		if (req.url === "/v1/metrics") metrics.push(body);
+		else if (req.url === "/alerts") alerts.push(body);
+		else return res.writeHead(404).end();
+		res.end("{}");
+	});
+	server.listen(0, "127.0.0.1");
+	try {
+		await once(server, "listening");
+		const address = server.address();
+		if (!address || isText(address)) throw Error("No loopback");
+		const http: HttpTransport = async ({
+			url,
+			method,
+			headers,
+			body,
+			timeoutMs,
+		}) => {
+			const response = await fetch(
+				`http://127.0.0.1:${address.port}${new URL(url).pathname}`,
+				{
+					method,
+					headers,
+					body,
+					redirect: "manual",
+					signal: AbortSignal.timeout(timeoutMs),
+				},
+			);
+			return {
+				status: response.status,
+				headers: {},
+				body: await response.text(),
+			};
+		};
+		const route = {
+			http,
+			baseline: "https://target.example/health/prior",
+			candidate: "https://target.example/health/new",
+			egress: {
+				allowedHosts: ["target.example"],
+				allowedPathPrefixes: ["/health/"],
+				maxTimeoutMs: 2000,
+				maxResponseBytes: 1024,
+			},
+		};
+		const options = { ...service, deployment, exporter: exporter(http) };
+		const policy: Parameters<typeof createAvailabilityProbe>[1] = {
+			limit: 0.99,
+			severity: "ticket",
+			subject: "sre",
+			cwd: "/app",
+			maintenance: (ms) => ms < 300000,
+			notify: async (transition, severity, evidence) => {
+				await http({
+					url: "https://alerts.example/alerts",
+					method: "POST",
+					headers: {},
+					body: JSON.stringify({ transition, severity, evidence }),
+					timeoutMs: 2000,
+					maxResponseBytes: 1024,
+				});
+			},
+		};
+		expect(() =>
+			createAvailabilityProbe(options, policy, {
+				...route,
+				candidate: "https://other.example/health/new",
+			}),
+		).toThrow();
+		const probe = createAvailabilityProbe(options, policy, route);
+		expect(await probe.tick({ ...ctx, tenant: "other" })).toBe("denied");
+		for (let minute = 1; minute <= 15; minute++) {
+			status = minute === 15 ? 403 : minute >= 6 && minute <= 9 ? 503 : 200;
+			const clock = { ...ctx, now: () => minute * 60000 };
+			const tick = probe.tick(clock);
+			expect(await probe.tick(clock)).toBe("duplicate");
+			expect(await tick).toMatchObject({
+				baseline: "exported",
+				candidate: minute === 15 ? "unknown" : "exported",
+			});
+		}
+		expect(probes).toBe(30);
+		expect(metrics).toHaveLength(29);
+		expect(
+			metrics.every((body) => body.includes("hobo.infrastructure.health")),
+		).toBe(true);
+		expect(alerts.map((body) => JSON.parse(body).transition)).toEqual([
+			"breach",
+			"recovered",
+			"missing",
+		]);
+		expect(alerts.join("")).not.toContain("target.example");
+	} finally {
+		server.closeAllConnections();
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	}
 });

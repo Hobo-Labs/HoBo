@@ -4,9 +4,11 @@ import ts from "typescript";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-let verified = false;
+let verified:
+	| (() => { declarations: string; terms: Map<string, string> })
+	| undefined;
 export function verifyCompiler() {
-	if (verified) return;
+	if (verified) return verified();
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
@@ -287,12 +289,15 @@ const latency = $latency;
 	for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
 		lines.push(`(assert (<= ${x} 1))`);
 	}
+	const declarations = lines.join("\n");
+	const terms = new Map<string, string>();
 	const answers: string[] = [];
 	for (const [id, spec] of Object.entries(obligations)) {
 		const node = holes.get(`$${id}`);
 		ok(node, id);
 		holes.delete(`$${id}`);
 		const term = emit(node);
+		terms.set(id, term);
 		lines.push(
 			`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
 		);
@@ -322,5 +327,6 @@ const latency = $latency;
 		input: lines.join("\n"),
 	});
 	deepStrictEqual(result.trim().split(/\s+/), answers);
-	verified = true;
+	verified = () => ({ declarations, terms: new Map(terms) });
+	return verified();
 }
