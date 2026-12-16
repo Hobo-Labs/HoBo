@@ -172,7 +172,6 @@ describe("the public redaction gate's linear rules", () => {
 		["secret-assignment", { alphabet: "aZ9", words: ["token=", "password:"] }],
 	]);
 
-	const screenPastBoundedLookbehind = 16_384;
 	// The inputs a review found the hostname and email rules quadratic on,
 	// screened once each; the deep tier measures their growth.
 	it.each([
@@ -194,9 +193,6 @@ describe("the public redaction gate's linear rules", () => {
 			},
 			input,
 			name,
-			name === "@b.io.b.io.b.io…"
-				? { length: screenPastBoundedLookbehind }
-				: undefined,
 		);
 	});
 
