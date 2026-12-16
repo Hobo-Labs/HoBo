@@ -29,6 +29,12 @@ interface InventoryEntry {
 	readonly reason: string;
 }
 
+const transferReasons = {
+	volume: "Verify ownership, data size and restore before moving this volume.",
+	database:
+		"Measure data, check backup and restore, then rehearse a separate cutover.",
+} as const;
+
 const MAX_EXPORT_BYTES = 1024 * 1024;
 const resourceName = /^[a-z0-9][a-z0-9_.-]{0,127}$/iu;
 const databaseImages = new Set([
@@ -98,7 +104,15 @@ function migrationInventory(input: JsonObject) {
 		const unsupported =
 			service.privileged === true ||
 			service.network_mode === "host" ||
-			mounts.some((mount) => !isJsonObject(mount) || mount.type === "bind");
+			mounts.some(
+				(mount) =>
+					!isJsonObject(mount) ||
+					mount.type === "bind" ||
+					(mount.type === "volume" &&
+						(!isJsonString(mount.source) ||
+							!isJsonObject(input.volumes) ||
+							!Object.hasOwn(input.volumes, mount.source))),
+			);
 		record(
 			`service/${name}`,
 			kind,
@@ -171,29 +185,104 @@ function migrationInventory(input: JsonObject) {
 				);
 		}
 	}
-	return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id));
+	return [...entries.values()];
 }
 
+function providerInventory(input: JsonObject, source: "railway" | "vercel") {
+	if (input.source !== source) return undefined;
+	const groups = [
+		[
+			"services",
+			"service",
+			"web",
+			"recreate",
+			"Review and redeploy the application at the destination.",
+		],
+		["volumes", "volume", "volume", "move-separately", transferReasons.volume],
+		[
+			"databases",
+			"database",
+			"database",
+			"move-separately",
+			transferReasons.database,
+		],
+		[
+			"environmentNames",
+			"secret",
+			"secret-reference",
+			"unsupported",
+			"Reauthorize this setting privately with the destination owner.",
+		],
+		[
+			"domains",
+			"hostname",
+			"hostname",
+			"adopt",
+			"Confirm the DNS owner and keep the source route until cutover.",
+		],
+		[
+			"functions",
+			"function",
+			"worker",
+			"unsupported",
+			"Review runtime compatibility and recreate the function manually.",
+		],
+	] as const;
+	const entries: InventoryEntry[] = [];
+	for (const [field, prefix, kind, disposition, reason] of groups) {
+		const names = input[field] ?? [];
+		if (!Array.isArray(names)) return undefined;
+		if (new Set(names).size !== names.length) return undefined;
+		for (const name of names) {
+			if (!isJsonString(name) || !resourceName.test(name)) return undefined;
+			entries.push({ id: `${prefix}/${name}`, kind, disposition, reason });
+		}
+	}
+	return entries.some((entry) => entry.id.startsWith("service/"))
+		? entries
+		: undefined;
+}
+
+const sourceGuides = {
+	railway:
+		"Review service start commands and volume ownership in the source project.",
+	vercel:
+		"Review the framework runtime, functions and external data providers separately.",
+	compose: "Review named volumes, image sources and any host-specific mounts.",
+} as const;
+
 async function inspectImport(input: CommandRunInput): Promise<CommandResult> {
-	const [file] = input.args.slice(1);
+	const [file, sourceArg] = input.args.slice(1);
 	if (!file?.startsWith("file=")) return inspectSourceCommand(input);
+	const source =
+		sourceArg === undefined
+			? "compose"
+			: sourceArg === "source=railway"
+				? "railway"
+				: sourceArg === "source=vercel"
+					? "vercel"
+					: undefined;
 	const exported =
-		input.args.length === 2
+		source && input.args.length <= 3
 			? await readExport(resolve(input.context.cwd, file.slice(5))).catch(
 					() => undefined,
 				)
 			: undefined;
-	const entries = isJsonObject(exported)
-		? migrationInventory(exported)
-		: undefined;
-	if (!entries)
+	const entries =
+		source && isJsonObject(exported)
+			? source === "compose"
+				? migrationInventory(exported)
+				: providerInventory(exported, source)
+			: undefined;
+	if (!source || !entries)
 		return {
 			ok: false,
 			status: "refused",
 			code: "HOBO_IMPORT_INVENTORY_INVALID",
 			message:
-				"Provide a local Compose JSON export under one megabyte using hobo import inspect file=<path>.",
+				"Provide a local JSON export under one megabyte using hobo import inspect file=<path> with source=railway or source=vercel for normalized provider exports.",
 		};
+	entries.sort((a, b) => a.id.localeCompare(b.id));
 	const inventoryDigest = `sha256:${createHash("sha256").update(JSON.stringify(entries)).digest("hex")}`;
 	return {
 		status: "review",
@@ -201,6 +290,29 @@ async function inspectImport(input: CommandRunInput): Promise<CommandResult> {
 		data: {
 			inventoryDigest,
 			entries,
+			source,
+			plan: {
+				id: `${source}-migration-review`,
+				sourceGuide: sourceGuides[source],
+				blockers: entries
+					.filter(
+						(entry) =>
+							entry.disposition === "unsupported" ||
+							entry.kind === "secret-reference",
+					)
+					.map((entry) => entry.id),
+				steps: [
+					"Confirm source and DNS ownership.",
+					"Reauthorize required settings through the destination owner.",
+					"Export and independently verify a restore for each database or named volume.",
+					"Recreate compatible services and run destination health checks.",
+					"Measure downtime in rehearsal before switching the source route.",
+				],
+				dnsOwner: "unverified",
+				dataTransfer: "Owner-managed backup and verified independent restore.",
+				abort:
+					"Stop if a blocker remains or a restore or health check fails. Leave the source route in place.",
+			},
 			applyReady: false,
 			ownership: "source-owner",
 			dataSize: "unknown",
