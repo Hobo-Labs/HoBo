@@ -146,7 +146,7 @@ decision time, writer epoch, lag bound and optimal baseline destination.
 It also checks health conjunction, net cost, budget, tie order and the
 incumbent savings threshold. Each translated expression has a failing
 control. This assumes a valid fleet decision, trusted candidate evidence,
-safe integer prices and a matching network snapshot. It does not certify
+and a matching network snapshot. It does not certify
 that an external provider fenced a writer.
 
 Network admission rejects fractional, unsafe or negative decision
@@ -186,3 +186,5 @@ MeterLookup.smt2 proves both compiled meter searches select the first matching r
 A known zero allowance with positive projected demand blocks placement. The candidate omits the nonfinite projected fraction while retaining the stop reason. Zero demand on a zero allowance remains a known zero. The prefix proofs track the last equal peak and the first equal exhaustion time.
 
 Emergency routing searches for an eligible standby first, then for a reachable fallback within the hard limits. FleetOrder.smt2 proves both searches return their earliest match in stable score order. Since every eligible standby also passes the fallback guard, the searches agree whenever an eligible standby exists.
+
+MoneyAdmission.smt2 checks the compiled micro amount guard for every binary64 value. It compares the JavaScript safe integer and sign checks with the independent exponent and fraction constraints of a nonnegative 53-bit integer. Both zero encodings pass. Subnormal values, fractions, infinities, NaN and the first unsafe integer fail. The guard runs on the budget, switching threshold, monthly prices and remaining credits before scoring.
