@@ -434,3 +434,5 @@ CertificateScope checks the emitted order of unrestricted model comparison, rank
 FrontierQueries proves that the three score comparisons detect strict dominance, that the coverage fold includes exactly the points weakly dominated by a reported point, and that a minimum with no earlier equal score is first in visit order. The verifier binds these queries to the emitted certificate branch.
 
 OrdinalWitness proves equal ranks imply equal prefixes and final digits at every positive width. The certificate scans bigint slots and consumes exactly the positive choices in order, then constrains the solver by rank alone. This removes a dense per-plan witness array and preserves the earliest equal-score query.
+
+The rejection certificate tracks each compiled check by bigint slot and compares Tape receipts, including the tree representation above the array limit. RejectionQueries proves order by visit then slot, the first-position test and the saturation stop with the existing diagnostic index and count invariants.

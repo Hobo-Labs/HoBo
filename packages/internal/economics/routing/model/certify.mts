@@ -18,6 +18,7 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { evaluate, interpret } from "../dist/program.js";
+import { Tape } from "../dist/tape.js";
 import { semantics } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
@@ -255,21 +256,11 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const first = new Map<Check["rule"], bigint>();
 		const width = model.checks.length;
-		function* entries() {
-			let index = 0n;
-			for (const c of model.checks) yield [index++, c] as const;
-		}
-		const failures = new Map<Check["rule"], string[]>();
-		for (const [i, c] of entries()) {
-			const group = failures.get(c.rule) ?? [];
-			group.push(
-				`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`,
-			);
-			failures.set(c.rule, group);
-		}
-		for (let visit = 0; visit < visits && first.size < failures.size; visit++) {
+		const rejected = new Tape<Check["rule"]>();
+		const failures = new Tape<{ c: Check; cursor?: bigint }>();
+		for (const c of model.checks) failures.push({ c });
+		for (let visit = 0; visit < visits && rejected.length < width; visit++) {
 			let remaining = BigInt(visit);
 			const choices = [];
 			for (let i = model.p.widths.length - 1n; i >= 0n; i--) {
@@ -282,21 +273,26 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			strictEqual(remaining, 0n);
 			const read = evaluate(model.p.code, choices);
 			strictEqual(read(model.valid), 0n);
-			for (const [i, c] of entries()) {
-				if (!first.has(c.rule) && read(c.term) === 0n)
-					first.set(c.rule, BigInt(visit) * width + BigInt(i));
+			let i = 0n;
+			for (const row of failures) {
+				if (row.cursor === undefined && read(row.c.term) === 0n) {
+					row.cursor = BigInt(visit) * width + i;
+					rejected.push(row.c.rule);
+				}
+				i++;
 			}
 		}
-		deepStrictEqual(report.rejected, [...first.keys()]);
+		deepStrictEqual(report.rejected, rejected.receipt());
 		lines.push("(declare-const position Int)");
-		for (const [rule, terms] of failures) {
-			const failure = or(terms);
-			const cursor = first.get(rule);
+		let index = 0n;
+		for (const { c, cursor } of failures) {
+			const failure = `(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`;
 			if (cursor === undefined) check(failure, "unsat");
 			else {
 				check(and([failure, `(= position ${cursor})`]), "sat");
 				check(and([failure, `(< position ${cursor})`]), "unsat");
 			}
+			index++;
 		}
 	}
 	lines.push(`(assert ${and(guard)})`);
