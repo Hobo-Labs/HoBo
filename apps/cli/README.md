@@ -1559,3 +1559,67 @@ Pass `operator.reversal(runId)` as the authorization callback to the
 supervised delivery advisor for the exact current Set and predecessor.
 The operator initiates a request only. Verify actual recovery independently
 before closing an incident.
+
+## Pair a browser for relay delivery
+
+A trusted host can import `runOwnerDevice` from `@hobo/cli/owner-device`.
+Supply an owner-only HTTPS `origin` forwarding to an isolated `port`, the
+clean relay checkout’s `apps/relay` directory as `cwd`, and the 40-character
+`revision` on main. The listener binds all interfaces. Block direct access
+to the port and preserve Host and Origin. The host and HTTPS gateway must
+be trusted to serve the browser code. Disable request recording and use a
+dedicated process with isolated HoBo state. Never expose this on a public
+tunnel or use an untrusted checkout.
+
+Deliver the verification URI and user code from `announce` privately to
+the requesting owner. Never log either. Pair within ten minutes and keep
+the same tab open. Reloading it uses a rotating, single-use reconnect
+ticket in sessionStorage. Treat the tab and origin as private. The host
+retains the selected store, scoped vault and pending step in memory. A
+reload replaces the previous transport without extending expiry or
+replaying an answer. No provider credentials, PIN or form values are saved
+in browser storage. If tab storage is disabled, stay on the original page.
+Five incorrect attempts or a lost session require a new
+invocation. Review the revision and targets before selecting the store.
+This pairs HoBo’s MCP forms. Bitwarden still requires its own enrollment
+and device approval. Provisioning can create a project or collection, grant
+machine access and issue a one-day token that survives the session. Never enter a master password or MFA code in HoBo.
+
+The host runs preview and then production with provisioning and the
+existing CI delivery gates. Both use the same in-memory CI owner session.
+Use `report` for status and result codes and `signal` for cancellation.
+The session closes on exit, cancellation or after thirty minutes. Cancellation
+prevents subsequent targets. A target already running may finish. Check the
+delivery journal before retrying.
+
+For a standalone browser, pass an optional `invite(url)` callback to
+`runOwnerDevice`. Deliver that private link to the owner outside an iframe.
+Opening it does not issue a code. The first same-origin **Start pairing**
+submission starts the ten-minute window and calls `announce` immediately.
+Deliver the code separately to the owner. Unused invitations expire after
+thirty minutes. Without `invite`, the host announces a code immediately.
+Keep links, codes and form contents out of logs. A paired browser still
+requires deployment consent and a working store session. A `refused` report
+means neither deployment started. Only share the public result code.
+
+Before provider approval, **Back** discards the current form and returns
+to store selection. **Try again** keeps the selected store after a
+correctable sign-in or settings error if it is still offered. Neither step extends the paired
+session or resubmits a deployment. Enter credentials again when prompted.
+For Bitwarden cloud, select a region. Only select self-hosting if you run
+your own server. Confirm Bitwarden organization membership before approval.
+
+The owner host loads the same TypeScript support as the CLI and checks both
+deployment plans before announcing a code. A successful store sign-in belongs
+to the paired HoBo session for that project and CI family. A failed target
+does not discard it. Keep the paired tab open. **Retry** is available only
+for a failure known to precede dispatch. Recheck the pinned checkout and
+store access before resuming just that target. HoBo requires a promoted
+preview and the same Freight in production. An ambiguous response or an
+existing delivery record blocks replay. Reconcile the journal with Vercel
+before another run.
+
+The result screen retains the in-memory connection until **End session**,
+cancellation, revocation, process exit or the original session deadline.
+A new process must authenticate again. No store credential is written to
+browser storage or the CLI profile by this host.
