@@ -6,7 +6,7 @@ import { bind, parse, read } from "./syntax.mts";
 const holes = new Map<string, ts.Node>();
 bind(
 	parse(`import { compareProviders, parseDecimal, } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { parseNetwork } from "./manifest.js";
 export function quoteNetwork(network, request) {
 const n=parseNetwork(network);const charges=new Map();
 for(const item of compareProviders(request)){
