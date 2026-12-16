@@ -17,7 +17,7 @@ import {
 	type ToolCallInput,
 	toolDecision,
 } from "./auth.js";
-import { createRateLimiter } from "./rate-limit.js";
+import { createReadLimiter } from "./rate-limit.js";
 import type { ToolCallResult } from "./server.js";
 import {
 	capabilityForTool,
@@ -47,7 +47,24 @@ export type ObservationProjections = Partial<
 	Record<ObservationSource, ObservationProjection>
 >;
 
+const admit = Symbol("observation-budget");
+
+export type ObservationBudget = {
+	readonly [admit]: ReturnType<typeof createReadLimiter>;
+};
+
+export function createObservationBudget(): ObservationBudget {
+	return Object.freeze({
+		[admit]: createReadLimiter({
+			capacity: 10,
+			refillTokens: 1,
+			refillIntervalMs: 1000,
+		}),
+	});
+}
+
 export function createObservationReader(options: {
+	budget?: ObservationBudget;
 	projections?: ObservationProjections;
 	approval?: ObservationApproval;
 	clock: () => number;
@@ -65,11 +82,7 @@ export function createObservationReader(options: {
 		}
 		return window;
 	}
-	const limit = createRateLimiter({
-		capacity: 10,
-		refillTokens: 1,
-		refillIntervalMs: 1000,
-	});
+	const limit = (options.budget ?? createObservationBudget())[admit];
 	const sources = new Map<ObservationSource, ObservationProjection>();
 	for (const [name, projection] of Object.entries(options.projections ?? {})) {
 		const source = checkObservationSource(name);
@@ -93,7 +106,7 @@ export function createObservationReader(options: {
 				verb: name,
 				capability: capabilityForTool(name),
 				summary:
-					"Read 25 scoped records per page within 3 seconds. Burst 10, refill 1/s per tenant and principal. Pass no args initially, then just the returned cursor within one minute.",
+					"Read 25 scoped records per page within 3 seconds. Burst 10, refill 1/s per subject and per principal within each tenant. Pass no args initially, then just the returned cursor within one minute.",
 				inputSchema: TOOL_INPUT_SCHEMA,
 			}));
 	}
@@ -135,11 +148,7 @@ export function createObservationReader(options: {
 		if (!allowed || !grant || !visible(auth, name))
 			return refuse("MCP_SCOPE_DENIED");
 		const now = options.clock();
-		if (
-			!limit.check({ tenant: auth.tenant, principal: auth.principal, now })
-				.allowed
-		)
-			return refuse("MCP_RATE_LIMITED");
+		if (!limit(auth, now)) return refuse("MCP_RATE_LIMITED");
 		const query = checkObservationQuery(input);
 		if (!query.ok) return refuse("MCP_INPUT_INVALID");
 		const { camp, cwd, version } = grant;
@@ -259,9 +268,9 @@ export function createObservationReader(options: {
 				output,
 			};
 		} catch {
-			return refuse(
-				signal.aborted ? "MCP_CANCELLED" : "MCP_INVALID_PROJECTION",
-			);
+			if (signal.aborted) return refuse("MCP_CANCELLED");
+			if (!visible(auth, name)) return refuse("MCP_SCOPE_DENIED");
+			return refuse("MCP_INVALID_PROJECTION");
 		} finally {
 			if (abort) signal.removeEventListener("abort", abort);
 		}
