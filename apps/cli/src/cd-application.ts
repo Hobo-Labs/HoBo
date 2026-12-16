@@ -52,7 +52,7 @@ function safeName(name: string) {
 			.every((p) => pathPart.test(p) && !reserved.test(p) && !/[. ]$/u.test(p))
 	);
 }
-const filename = z.string().refine(safeName);
+export const applicationFileName = z.string().refine(safeName);
 export const applicationKind = z.enum([
 	"static",
 	"service",
@@ -68,8 +68,8 @@ const serviceFields = {
 	kind: applicationKind,
 	platform: z.enum(["linux", "darwin", "win32", "android", "ios", "portable"]),
 	arch: z.enum(["arm64", "x64", "universal"]),
-	entry: filename,
-	files: z.array(filename).min(1).max(maxFiles),
+	entry: applicationFileName,
+	files: z.array(applicationFileName).min(1).max(maxFiles),
 	...serviceRequirements,
 };
 const spec = z.strictObject({
@@ -86,7 +86,7 @@ const spec = z.strictObject({
 			z.strictObject({
 				...serviceFields,
 				name: serviceName,
-				directory: filename,
+				directory: applicationFileName,
 			}),
 		)
 		.min(1)
@@ -101,7 +101,7 @@ export type ApplicationBundle = Readonly<{
 	entry: Uint8Array;
 }>;
 
-function validate(input: JsonValue) {
+export function validateApplication(input: JsonValue | ApplicationSpec) {
 	const parsed = spec.safeParse(input);
 	if (!parsed.success)
 		throw new Error(
@@ -201,7 +201,7 @@ export async function packageApplication(
 	cd: Pick<ContinuousDelivery, "authorizer" | "artifacts">,
 	ctx: CdContext,
 ) {
-	const app = validate(input);
+	const app = validateApplication(input);
 	const permission = await cd.authorizer.authorize(
 		"freight.record",
 		{ bindle: app.bindle, origin: "MANIFEST", declarationHash },
@@ -266,6 +266,8 @@ export async function packageApplication(
 	});
 }
 
+export const BINDLE_DESCRIPTOR = "hobo.application.json";
+
 export async function readApplication(
 	manifest: FreightManifestRecord,
 	store: Pick<ArtifactStore, "get">,
@@ -301,7 +303,7 @@ export async function readApplication(
 		declarationHash
 	)
 		throw new Error("Invalid application declaration.");
-	const app = validate(
+	const app = validateApplication(
 		parseJsonValue(
 			new TextDecoder("utf-8", { fatal: true }).decode(
 				await load("application.index", 65536),
@@ -310,7 +312,8 @@ export async function readApplication(
 	);
 	if (
 		manifest.bindle !== app.bindle ||
-		manifest.labels[MIGRATION_LABEL] !== app.migrationId ||
+		(manifest.labels[MIGRATION_LABEL] !== app.migrationId &&
+			!app.files.includes(BINDLE_DESCRIPTOR)) ||
 		manifest.artifacts.length !== retainedFiles(app).length + 2
 	)
 		throw new Error("Application membership mismatch.");
@@ -323,5 +326,30 @@ export async function readApplication(
 	}
 	const entry = files.get(app.entry);
 	if (!entry?.length) throw new Error("Missing application entry.");
-	return { spec: app, files, entry };
+	const descriptor = files.get(BINDLE_DESCRIPTOR);
+	if (!descriptor) return { spec: app, files, entry };
+	if (app.services || descriptor.byteLength > 65536)
+		throw new Error("Invalid retained Bindle descriptor.");
+	const declared = validateApplication(
+		parseJsonValue(
+			new TextDecoder("utf-8", { fatal: true }).decode(descriptor),
+		),
+	);
+	const migration = manifest.labels[MIGRATION_LABEL] ?? app.migrationId;
+	const payload = retainedFiles(declared);
+	if (
+		declared.bindle !== app.bindle ||
+		declared.version !== app.version ||
+		declared.kind !== app.kind ||
+		declared.arch !== app.arch ||
+		declared.entry !== app.entry ||
+		declared.platform !== app.platform ||
+		(migration !== undefined && declared.migrationId !== migration) ||
+		(app.migrationId !== undefined &&
+			declared.migrationId !== app.migrationId) ||
+		payload.length + 1 !== files.size ||
+		payload.some((name) => name === BINDLE_DESCRIPTOR || !files.has(name))
+	)
+		throw new Error("Retained Bindle does not match the reviewed application.");
+	return { spec: declared, files, entry };
 }

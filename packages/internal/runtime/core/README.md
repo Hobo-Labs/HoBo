@@ -1313,3 +1313,54 @@ with the same journal for rollback. Reconcile pending operations by lookup
 before opening writes. For removal revoke enrollment, drain, revoke destination
 access and remove local credentials. Keep deterministic CI and monitoring
 outside the worker readiness check.
+
+### Checkpoint recovery and approval fencing
+
+Use `createAgentHistory` with a durable event store that provides linearizable
+expected-sequence appends. Keep one writer authority for each partition.
+The authorizer checks the authenticated caller against tenant, owner, role,
+revision and current policy separately for inspect, advance and consume.
+The stream key hashes the complete task. Sequence one is the deterministic
+queued checkpoint. One append publishes each subsequent checkpoint and
+its outbox entry together. Persist the last consumed cursor only after
+durable acknowledgement and deduplicate by event digest. A read or replay
+does no I/O beyond the journal and the authority check.
+
+Restore events in sequence. Version one puts the fact digest in the
+checkpoint and the chain digest in the envelope ID. Version two stores the
+fact digest in metadata and repeats the chain digest in the checkpoint.
+Upgrade readers before writers. After the first version two write the reader
+rejects older records in the suffix. Preserve the complete prefix on restore.
+Restore the high-water mark from independent trusted storage and compare
+the projected head before resuming. A digest chain alone cannot detect
+truncation or malicious replacement of the entire stream.
+
+Size for one envelope per transition plus the operation ledger, multiplied by
+retained tasks and replicas. Reads validate the complete stream in memory.
+Bound task duration, retry count and total journal bytes at admission. Store
+only digests here. Encrypt evidence separately and erase its keys at the
+tenant retention deadline. Compact only closed streams after all consumers
+acknowledge the terminal checkpoint and a verified archive exists. Retain
+operation receipts across retries and restores. On an uncertain append,
+read the journal again before advancing. After a crash or an expired
+reservation, take over with a read-only lookup. Escalate unknown results to
+an operator. An ambiguous attempt cannot authorize another send.
+
+The operation model explores one approval and two worker epochs. It checks
+send count, authority and stale confirmation at the reachable fixed point.
+The reservation append serializes competing roles. Destination acceptance
+is the effect boundary. Receipt append establishes local confirmation.
+Cancellation wins before reservation. Deadline expiry blocks fresh
+execution but permits verification. After suspension, restart authorization
+with a new epoch. A valid receipt converges in at most two progress steps
+assuming fair scheduling, eventual authorized lookup and durable writes.
+There is no liveness guarantee when the destination cannot prove the outcome.
+The mutation witnesses and generated checkpoint transitions run with the
+authoring tests. This finite model does not prove a remote store's consistency.
+
+Hosts can bind the journal to a durable core EventStore with
+`createAgentEventStore(store, { tenant, actor, project })`. Supply trusted
+host authority and any required fencing options. The adapter stores
+`agent.CheckpointAdvanced` v2 and `agent.OperationRecorded` v1, retaining
+the logical event ID in metadata. After an ambiguous append, recover
+from the stream before deciding whether to retry.
