@@ -327,7 +327,15 @@ const twin: PlacementTerms = {
 };
 const { serviceDay: omitted, ...unpriced } = twin;
 ok(omitted);
-for (const maxFirstMonthCost of ["0", "86.99", "87", "90", "1000"]) {
+for (const maxFirstMonthCost of [
+	"0",
+	"86.99",
+	"87",
+	"89.99",
+	"90",
+	"90.01",
+	"1000",
+]) {
 	verifyPlacement({ ...request, maxFirstMonthCost, terms: [incumbent, twin] });
 	verifyPlacement({
 		...request,
