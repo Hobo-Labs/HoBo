@@ -867,11 +867,50 @@ const payloadContext = projectionSource
 	.replaceAll(/\bexpires\b/g, "payloadExpiry")
 	.replaceAll(/\bfleet\b/g, "fleetData")
 	.replaceAll(/\breserved\b/g, "actionPayload");
+const selectors = new Map(
+	Object.entries({
+		fleetId: "scope",
+		revisionNumber: "payloadRevision",
+		validUntil: "payloadExpiry",
+		currencyId: "currency",
+		quoted: "network",
+		winner: "plan",
+	}),
+);
+let writes = "vacant";
+for (const [key, term] of projection) {
+	if (key === "present" || key === "fleet") continue;
+	const selector = selectors.get(term);
+	ok(selector, term);
+	writes = `(store ${writes} k_${key} (included (${selector} p)))`;
+}
+const ticketFields = read("TicketFields.smt2").replace("@writes", writes);
+const identity = [
+	"(set-logic ALL)",
+	payloadContext,
+	ticketFields,
+	read("TicketIdentity.smt2"),
+].join("\n");
+strictEqual(check(identity), "unsat" + "\nsat".repeat(4));
+for (const key of projection.keys()) {
+	if (key === "present") continue;
+	const readKey = `(select m k_${key})`;
+	ok(identity.includes(readKey));
+	strictEqual(
+		check(identity.replace(readKey, "omitted")).split("\n")[0],
+		"sat",
+		key,
+	);
+}
+console.log(
+	"Named ticket fields recover the emitted payload and distinguish all different actions",
+);
 const snapshotStart = snapshot.indexOf("(check-sat)");
 ok(snapshotStart > 0);
 const delivery = [
 	snapshot.slice(0, snapshotStart),
 	payloadContext,
+	ticketFields,
 	read("DelayPayload.smt2"),
 ].join("\n");
 strictEqual(check(delivery), "unsat" + "\nsat".repeat(5));
@@ -879,7 +918,7 @@ for (const [from, to] of [
 	["(= revisionNumber revision)", "true"],
 	["(= validUntil until)", "true"],
 	["(= supplied fleet)", "true"],
-	["(= (decoded evidence) actionPayload)", "true"],
+	["(= (ticketFields evidence) (encoded actionPayload))", "true"],
 	["(= p (decoded ticket))", "true"],
 	["(ite schedule actionPayload suspended)", "actionPayload"],
 	["(ite schedule evidence savedEvidence)", "evidence"],

@@ -282,3 +282,5 @@ QueuePayload binds the emitted clone, callback argument and returned promise to 
 QueueReplies combines the queued closure and promise invariant with the emitted completion and handoff rules. Settlement extends the completed prefix by one. Earlier results stay fixed and later promises remain open. A provider result reaches the caller only on the matching acknowledged path. Submitted requests return pending, and faults reject their own promise without blocking queue release.
 
 Routing evidence preserves the sign of zero through JSON replay. Negative zero requires raw JSON support. Without it the actor rejects the observation before reserving an action. EvidenceTree distinguishes both zeros and checks each accepted field against the decoded record or array.
+
+The delayed dispatch proof constructs the evidence record from the emitted payload keys and the fleet guard. Independent named reads reconstruct all seven fields. Equal records must identify the same payload, including optional fleet authorization. DelayPayload uses that reconstruction when a reservation survives interference.
