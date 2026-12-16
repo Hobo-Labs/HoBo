@@ -165,6 +165,7 @@ const registered = new Set([
 	"JsonTree",
 	"JsonForest",
 	"Pointer",
+	"PointerPath",
 	"Freeze",
 	"Validation",
 	"ValidatorErrors",

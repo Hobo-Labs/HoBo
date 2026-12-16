@@ -427,6 +427,26 @@ export function cueParser(definition, validate) {
 		});
 	}
 	strictEqual(run(encoding(pointerLiterals)), "unsat\nsat\nsat\nsat");
+	const tokenRules = encoding(pointerLiterals).split("(push)")[0];
+	ok(tokenRules?.includes("(define-fun decode"));
+	const fullPath =
+		tokenRules +
+		readFileSync(new URL("PointerPath.smt2", import.meta.url), "utf8");
+	strictEqual(run(fullPath), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		['(ite boundary "/"', '(ite boundary "~1"'],
+		["(piece boundary x) suffix", "suffix (piece boundary x)"],
+		['(str.at s 0) "/"', '(str.at s 1) "/"'],
+		['"~") 2 1', '"~") 1 1'],
+		["(str.substr s (width s) (str.len s))", "(str.substr s 1 (str.len s))"],
+		['(= x "~1") "/"', '(= x "~1") "~"'],
+	] as const) {
+		ok(fullPath.includes(from), from);
+		strictEqual(run(fullPath.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Every JSON pointer step recovers its exact boundary or UTF-16 unit and remaining path",
+	);
 	for (const [id, value] of [
 		["from1", "0"],
 		["from2", "~"],
