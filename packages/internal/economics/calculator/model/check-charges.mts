@@ -52,6 +52,7 @@ const registered = new Set([
 	"FundingMap",
 	"CommercialOrder",
 	"History",
+	"Separable",
 	"Provider",
 	"InvoiceFold",
 	"Atomic",
