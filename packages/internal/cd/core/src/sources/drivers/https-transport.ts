@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import type { IncomingMessage } from "node:http";
-import { get } from "node:https";
+import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { assertAllowedEndpoint } from "@hobo/core";
 import { SOURCE_HTTP_TIMEOUT_MS } from "../http.js";
@@ -70,52 +70,65 @@ function responseBody(message: IncomingMessage) {
 	});
 }
 
-const nativeTransport: HttpsSourceTransport = {
+type Read = Parameters<HttpsSourceTransport["get"]>[0];
+type UploadPack = Read & { readonly body: Uint8Array };
+export interface RegistrySourceTransport extends HttpsSourceTransport {
+	uploadPack(input: UploadPack): Promise<Response>;
+}
+
+function send({ url, address, headers, signal }: Read, body?: Uint8Array) {
+	const target = new URL(url);
+	return new Promise<Response>((resolve, reject) => {
+		const request = httpsRequest(
+			{
+				protocol: "https:",
+				hostname: address,
+				servername: target.hostname,
+				port: target.port || 443,
+				method: body === undefined ? "GET" : "POST",
+				path: target.pathname + target.search,
+				headers: {
+					...headers,
+					host: target.host,
+					"accept-encoding": "identity",
+				},
+				agent: false,
+				rejectUnauthorized: true,
+				signal,
+			},
+			(message) => {
+				try {
+					const received = new Headers();
+					for (let i = 0; i < message.rawHeaders.length; i += 2)
+						received.append(
+							message.rawHeaders[i] ?? "",
+							message.rawHeaders[i + 1] ?? "",
+						);
+					const status = message.statusCode ?? 0;
+					const body =
+						status === 200 || status === 206 ? responseBody(message) : null;
+					if (!body) message.destroy();
+					resolve(new Response(body, { status, headers: received }));
+				} catch (error) {
+					message.destroy();
+					reject(error);
+				}
+			},
+		);
+		request.once("error", reject);
+		request.end(body);
+	});
+}
+
+const nativeTransport: RegistrySourceTransport = {
 	async resolve(host, signal) {
 		signal.throwIfAborted();
 		const answers = await lookup(host, { all: true, verbatim: true });
 		return answers.map((answer) => answer.address);
 	},
-	async get({ url, address, headers, signal }) {
-		const target = new URL(url);
-		return new Promise<Response>((resolve, reject) => {
-			const request = get(
-				{
-					protocol: "https:",
-					hostname: address,
-					servername: target.hostname,
-					port: 443,
-					path: target.pathname + target.search,
-					headers: {
-						...headers,
-						host: target.host,
-						"accept-encoding": "identity",
-					},
-					agent: false,
-					rejectUnauthorized: true,
-					signal,
-				},
-				(message) => {
-					try {
-						const received = new Headers();
-						for (let i = 0; i < message.rawHeaders.length; i += 2)
-							received.append(
-								message.rawHeaders[i] ?? "",
-								message.rawHeaders[i + 1] ?? "",
-							);
-						const status = message.statusCode ?? 0;
-						const body = status === 200 ? responseBody(message) : null;
-						if (!body) message.destroy();
-						resolve(new Response(body, { status, headers: received }));
-					} catch (error) {
-						message.destroy();
-						reject(error);
-					}
-				},
-			);
-			request.once("error", reject);
-		});
-	},
+
+	get: (input) => send(input),
+	uploadPack: (input) => send(input, input.body),
 };
 
 export function approvedEndpoint(
@@ -164,11 +177,12 @@ export function approvedEndpoint(
 	return undefined;
 }
 
-export async function openHttps(
+async function connect(
 	endpoint: URL,
 	headers: Readonly<Record<string, string>>,
 	signal: AbortSignal,
-	transport: HttpsSourceTransport = nativeTransport,
+	transport: HttpsSourceTransport,
+	read: HttpsSourceTransport["get"],
 ): Promise<Response | undefined> {
 	const bounded = AbortSignal.any([
 		signal,
@@ -179,7 +193,7 @@ export async function openHttps(
 	const address = addresses[0];
 	if (!address || !addresses.every(publiclyRoutable)) return undefined;
 	bounded.throwIfAborted();
-	const response = await transport.get({
+	const response = await read({
 		url: endpoint.href,
 		address,
 		headers,
@@ -193,4 +207,29 @@ export async function openHttps(
 		return undefined;
 	}
 	return response;
+}
+
+export function openHttps(
+	endpoint: URL,
+	headers: Readonly<Record<string, string>>,
+	signal: AbortSignal,
+	transport: HttpsSourceTransport = nativeTransport,
+) {
+	return connect(endpoint, headers, signal, transport, (input) =>
+		transport.get(input),
+	);
+}
+
+export function openRegistryHttps(
+	endpoint: URL,
+	headers: Readonly<Record<string, string>>,
+	signal: AbortSignal,
+	body: string | undefined,
+	transport: RegistrySourceTransport = nativeTransport,
+) {
+	if (body === undefined)
+		return openHttps(endpoint, headers, signal, transport);
+	return connect(endpoint, headers, signal, transport, (input) =>
+		transport.uploadPack({ ...input, body: Buffer.from(body, "latin1") }),
+	);
 }
