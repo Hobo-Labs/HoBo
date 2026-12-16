@@ -347,8 +347,28 @@ process-local latch; any function instance sees the same record. With
 lease for the pass, with a lease TTL strictly greater than the pass
 deadline so the lease never expires mid-pass.
 
-The CLI listener binds to loopback only and permits unauthenticated operator
-reads; other local processes can read deployment records and event streams.
+By default the CLI listener binds to loopback only. Legacy local deployment
+reads and streams are visible to other local processes. To enable release
+reads and writes, use the [authenticated release host](#starting-an-authenticated-release-host).
+It requires a current operator grant even on loopback.
+
+For a hosted release service, supply `operators` to `composeCdHost` or
+`startCdServer`. The `CdReleaseOperators` contract from
+`@hobo/cli/cd-platform` uses the runtime tenant and journal. Its
+`bind(runtime)` supplies source inspection, adoption, review, authority,
+provider evidence and controller dispatch. Bind the reviewed assignment's
+`operation` to the provider action so execution and retry report its durable
+operation ID. Supply a tenant-scoped cursor signing key from the owner
+session and an authenticator that resolves the caller, delegation chain and
+allowed apps. Do not derive identity from request parameters. Revocations
+take effect on the next authority check. Cookie sessions also require the
+exact configured origin and CSRF verification.
+
+The HTTP listener reserves `POST /v1/cd/actions/{verb}` for that mount.
+Function hosts call `handleOperatorAction(req, res, path)` before reading
+the body and use `handle` for ordinary requests. A 202 receipt confirms
+acceptance. Read `/v1/cd/operations/{operationId}` for the latest effect
+and evidence. Drain operator actions before closing the runtime.
 A hosted Node service can use
 `openCdRuntime` from `@hobo/cli/cd-runtime` and `startCdServer` from
 `@hobo/cli/cd-serve`, with the same public HTTPS origin, a TLS certificate
@@ -953,3 +973,331 @@ prove installation on a device or ongoing track availability. Inspect any
 uncertain submission at the store before proceeding. Publish a corrected
 build with a new build number or version code for recovery. These targets
 do not publish to public app stores.
+
+## Starting an authenticated release host
+
+Run `hobo serve cd` with the non-secret setting `HOBO_CD_RELEASE_HOST=enabled`
+and set `HOBO_TENANT` to the selected tenant. Use a persistent journal, a
+stable `HOBO_HOME` and the owner's configured store. Leave `--simulate`,
+`--yard` and `HOBO_CD_TOPOLOGY` unset. The default listener binds to
+loopback. Set `--host` and `--port` for the HTTPS endpoint. Its host and
+port must match the public origin. Failed setup refuses startup. Without
+the opt-in setting the local server mounts no release actions.
+
+The server reads these entries through the owner store session. Keep the
+server's store separate from client and destination credentials.
+
+| Owner entry | Required contents |
+| --- | --- |
+| `owner://HOBO_CD_OPERATOR_HOST` | A [CdOperatorHost](data-models/cd_operator_host.cue) record with `v` 1, audience `cd-operator`, tenant, HTTPS origin without a trailing slash, and current grants. An empty grant list denies every operator. |
+| `owner://HOBO_CD_OPERATOR_TLS_CERT` and `owner://HOBO_CD_OPERATOR_TLS_KEY` | The PEM certificate chain covering the origin and its matching private key. |
+| `owner://HOBO_CD_SVID_SIGNING_KEY` | A different RSA private key of at least 2048 bits for the agent issuer. |
+| `owner://HOBO_CD_OPERATOR_CURSOR_KEY` | An independent random 32-byte key encoded as 64 lowercase hexadecimal characters. Retain it across restarts to preserve signed read cursors. |
+
+Use one grant per short-lived user session. Bind `actor`, `apps`, and one
+role from `reader`, `proposal-agent`, `approver`, `executor` or
+`incident-operator`. Use Unix milliseconds for `issuedAt` and `expiresAt`,
+with a lifetime of at most 15 minutes. Set `sessionDigest` to the
+`sha256:` digest of the exact client token bytes. Use a high-entropy,
+URL-safe random token of at least 32 characters. Keep the token in the
+client's owner store. Remove the grant to revoke further requests.
+Agent feed identities and cookies do not authenticate this listener.
+
+Configure at least one of the following before startup.
+
+* To inspect and adopt, install the owner's [CdProductionInputs](data-models/cd_production_inputs.cue)
+  at `$HOBO_HOME/cd/release-inputs.json` with mode `0600` as the host user.
+  Use a regular file without links. Include the release record, a unique
+  pinned candidate for each source, the trusted Sigstore root, signed
+  bundles, workflow and revision constraints, mirror residency and copy
+  approval. This file contains public metadata only. A changed or missing
+  file revokes access to the enrolled inputs until the host reloads them
+  on restart. Use the source name for both subject and subscription.
+  Inspection returns the candidate and release digests in that order.
+  Adopt with version 1 and the exact candidate digest. Supported input
+  forms include direct HTTPS, public npm tarballs, digest-pinned GHCR
+  artifacts, GitHub repositories with a pinned commit and external
+  declaration, immutable GitHub Release assets, versioned Amazon S3
+  objects and successful CI journal results. For GitHub Release assets
+  use the installed HoBo GitHub App. For S3 bind a read-only
+  `owner://HOBO_CD_SOURCE_*` entry to the selected account and prefix.
+  Enrollment is a source selection. Verify a successful adoption before
+  relying on the bytes or publisher evidence.
+* To operate a reviewed destination, set `owner://HOBO_CD_RELEASE_CONTROLLER`
+  to a [CdController](data-models/cd_controller.cue) record with either
+  one `active` assignment or an ordered `steps` array of 1–32 assignments.
+  Match an adopted release and its binding evidence for each member.
+  Supply compatibility and recovery constraints, a current cost quote,
+  the approved cutover cohort, and current health evidence. Keep the
+  destination owner credential separate from source credentials. Propose
+  against the release ID at version 0. Have a separate reviewer approve
+  or reject at version 1 and a distinct executor execute at version 2.
+  The controller rechecks live grants, pricing, the plan, the writer gate
+  and the Camp lease. Reuse the command key to retrieve its decision.
+  To reconcile a pending operation, submit the same approved plan with a
+  fresh key. An accepted command does not establish healthy service.
+
+Use the first target ID to propose the entire graph. One plan digest binds
+all assignments, their order and their policies. Each step must name an
+exact release member. Use the same release, tenant, app, generation, expiry,
+currency and aggregate ceiling throughout. Both total cost and total
+reservations must fit the ceiling. A change to the graph requires a fresh
+review. Restart the host to change enrolled targets or credentials.
+
+Give each step a distinct `stepId`. List earlier step IDs in `dependsOn`
+and include compatibility evidence for those dependencies. A required step
+on hold stops later work unless the later step is marked `independent`.
+Explicit dependencies still apply. Set `required` to false for an optional
+destination. Set `originHold` to the exact release digest to pin an origin.
+Keep a separate cutover grant for each target. The command receipt includes
+the plan digest followed by operation IDs in step order and a decision digest.
+An operation ID identifies the reviewed intent even if the step is waiting.
+
+Supply time-ordered sample windows in `history` and the current provider
+readback in `observation`. Bind the exact operation ID and revision.
+Ordinary probes require at least three successes per window and a minute of
+continuous health. For Worker or Lambda weighted rollout, use three required
+steps on the same target with `canaryPercent` set to 5, 25 and 100 in order.
+For the first `stateVersion` use the current deployment ID or alias revision.
+Each successor must depend on its prior step and use `receipt/<priorStepId>`
+as its `stateVersion`. The controller uses only that step’s durable provider
+receipt for the next write precondition. Keep the binding and cutover grant
+identical across the lane. Use error counts for the canary numerator and
+provide a matching `baseline` for the predecessor. Each step requires ten
+minutes of healthy windows, at least 100 requests per revision per window
+and a maximum gap of 90 seconds.
+
+Each graph supports one TestFlight destination, one Play track, one desktop
+feed and one Lambda alias. Each Camp supports one Kubernetes target. Use
+separate credentials across providers and for cluster inventory.
+
+| Destination | Operation and required evidence |
+| --- | --- |
+| Netlify | Stage a static candidate, or separately approve publication of a retained draft using its exact deployment ID. Set the resource ID to the HTTPS site alias. |
+| Vercel | Promote a staged deployment to its approved production domain. |
+| Cloudflare Workers | Shift traffic to an existing Worker version with matching bindings. Pin both versions and the current deployment. |
+| AWS Lambda | Shift the alias to an existing published version. Pin the ZIP or image digest, runtime, role, architecture, alias revision and cost. Use a separate owner entry for the scoped AWS credentials. |
+| Kubernetes | Change one Deployment container from a pinned image to a pinned image. Supply the ClusterProfile import record as JSON in `selectionJson`, a distinct owner credential for inventory, and the exact access provider path in `cluster.profileRef`. The server, UID and resource version must match. |
+| TestFlight | Assign an existing App Store Connect build to the selected internal group using an adoption selection. |
+| Google Play | Assign an existing version code to the internal track using a reviewed edit with uploads disabled. Verify the AAB, package name, upload certificate and Play signing certificate. |
+| Desktop feed | Publish signed metadata for a verified installer on the candidate channel. Use a single pinned feed key and an approved local publication directory. |
+
+For TestFlight, Google Play and desktop feeds, encode the destination
+selection in `selectionJson`. Google Play and desktop feeds also require
+the producer's Ed25519 public key as SPKI PEM in the independent owner
+entry `owner://HOBO_CD_RELEASE_PRODUCER_KEY`. Set `signedProof.payload`
+to JSON matching `SignedNativeProof` in the controller schema. Bind the
+release, member, configuration digest, source evidence, payload digest,
+signer and validity interval. The producer signs the UTF-8 bytes of
+`planIdentity(["hobo.native-proof/v1", parsedPayload])`. Supply that
+signature as standard Base64 in `signedProof.signature`.
+
+This host configuration excludes public store publication, binary
+uploads, device installation and Expo channel changes. Keep Expo
+inspection read-only where the provider cannot atomically guard both
+the channel revision and eligible update heads.
+
+### Reviewed delivery to a Yard
+
+Use one `active` assignment with `target.provider` set to `yard` and one
+adopted content member. Install the trusted Station module at
+`$HOBO_HOME/release-yard.mjs` and the application grants array at
+`$HOBO_HOME/release-yard-grants.json`. Both files must be regular files
+owned by the host user, mode `0600`, without links. Keep
+`HOBO_CD_APPLICATION_TARGETS` and fleet overrides unset. Enroll the
+Station, Junctions and prebuilt deliveries as for `hobo deploy`. Keep
+the source and destination Camp grants in the same file.
+
+Set `target.account` to the Station, `project` to its Junction,
+`resourceId` to the Yard and `campId` to `yard/camp`. Use the package
+version for `revision`. Set `predecessorId` and both gate revisions to
+the current destination Set ID, or `none` for an empty Camp. Encode the
+following fields as a JSON object in `selectionJson`.
+
+| Field | Value |
+| --- | --- |
+| `kind` | The retained application kind, one of `static`, `service`, `oci`, `worker`, `lambda` or `native`. |
+| `topologyDigest`, `grantsDigest` | SHA-256 of each exact file, including its `sha256:` prefix. |
+| `source` | For promotion, an object with the upstream `campId` and converged `setId` carrying the same Freight. |
+| `restoreSetId` | For recovery, the immediate predecessor of the current Set. Omit `source` and select the predecessor’s retained release. |
+
+For a multi-service directory or archive, include `hobo.application.json`
+and exactly its declared files. The descriptor must match the reviewed
+app, version, primary entry, kind and platform. Keep the full immutable
+`registry/repository@sha256:…` reference in each OCI service entry.
+Every service needs a compatible binding. The host validates provider
+readback and records a Trail per service. Follow the usual proposal and
+approval process, then use `execute` for delivery or an incident operator’s
+`recover` for a separately reviewed restoration. Recheck rollout state
+after the verification window and advance the approved plan with a fresh
+command key. Restart the host and review again after any enrollment change.
+
+## Operating a completed release
+
+Use the release commands from an empty directory. The host must have an authenticated
+operator mount with a journal, current application grants and adapters for the
+chosen operation. The default feed credentials grant no operator access. Connect
+the owner-managed store and select the scoped `owner://HOBO_CD_OPERATOR_SESSION`
+entry for the current actor. Its value has a trusted HTTPS `origin` and a short-lived
+`token`. Do not put these values in arguments, environment variables or a file.
+An absent session returns `UNAUTHENTICATED` without opening a prompt.
+
+Start with an existing read-only source connection or a staged provider output.
+Give the operator subscription access to published objects and their signed
+evidence. Keep the destination credential separate. Inspect the immutable
+candidate, publisher, release members and matching destination before adoption.
+A mutable label, Git branch or npm script cannot serve as the approved content.
+For `BUILD_REQUIRED` select a compatible upstream output. For
+`UNTRUSTED_PUBLISHER` obtain valid evidence for those exact bytes.
+
+The three examples use independent fixture sessions with a cold source catalog.
+The identifiers, state versions and operation IDs belong to those fixtures.
+For a real release substitute the host's candidate, release, destination,
+plan digest, current state version and resulting operation ID. Each command
+takes a separate value after a flag. The aliases `--subject-id`,
+`--expected-generation`, `plans preview`, `actions` before a verb and
+`--format json` are also accepted.
+
+| Step | Actor and expected result |
+| --- | --- |
+| Inspect | A reader gets `INSPECTED` and scoped evidence references. |
+| Adopt and inspect | A proposer gets `ACCEPTED`. Read the release ID, exact member identities and assurance. A provider revision is scoped to its account and project. |
+| Propose | A proposer gets `ACCEPTED`. Read the proposed plan and verify its digest, generation, destinations, exposure, predecessors, recovery and expiry. Check approved cost and currency limits separately. An unknown price requires review. |
+| Review | The pending plan reports `APPROVAL_REQUIRED` and exits 1. An independent approver reviews it with their own session. A successful decision returns `ACCEPTED`. `--reviewed` confirms intent and grants no authority. |
+| Execute and observe | An executor receives `ACCEPTED` and an operation ID. Query that ID and compare `desired` with `observed`, including the target and revision. Only healthy verified readback establishes successful delivery. |
+
+### Published npm distribution to a managed machine
+
+The `npm-static` subscription identifies a finished static distribution. The
+operator verifies publisher evidence and retained content before switching
+the managed machine. Check that the selected release has `identical-bytes`
+assurance and that the active revision is `2.4.0` with healthy probes.
+Run the approval and execution lines under the separate roles above.
+
+```sh
+hobo cd inspect-source --app checkout --subject npm-static --subscription npm-static --json
+hobo cd adopt --app checkout --subject npm-static --candidate-id sha256:fc8d6ce4da6228007fc19e53b818339aa036052446a89881fe52d8898c3eef15 --expected-version 1 --reason verified --idempotency-key checkout-adopt --reviewed --json
+hobo cd releases show sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --json
+hobo cd propose --app checkout --subject sha256:77aacabfe306347c214e6d0bc7edb91e760ea0e393afdb7ce7eb5c3be9475824 --target-id sha256:0bb63eef58ae5565bf38818f440ee8568a5fb826ff35cf3def3b615edc3a2186 --expected-version 1 --reason stage --idempotency-key checkout-plan --reviewed --json
+hobo cd plans show sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --json
+hobo cd approve --app checkout --subject sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason checked --idempotency-key checkout-approve --reviewed --json
+hobo cd execute --app checkout --subject sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason deploy --idempotency-key checkout-execute --reviewed --json
+hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --json
+```
+
+### Staged web revision
+
+The `web-stage` connection exposes a deployment already staged for the
+selected Vercel project. Check the account and project before switching
+the pointer. Expect `provider-revision` assurance and observed deployment
+`dpl_A`. A different deployment requires a new review.
+
+```sh
+hobo cd inspect-source --app storefront --subject web-stage --subscription web-stage --json
+hobo cd adopt --app storefront --subject web-stage --candidate-id sha256:bdfa754eda549ca72fbb4fb558c6281ab4bf155415777093fefbdcf3b1cd10db --expected-version 1 --reason verified --idempotency-key storefront-adopt --reviewed --json
+hobo cd releases show sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --json
+hobo cd propose --app storefront --subject sha256:0eee699098f90e7c714e53891e3d7a133113ac807822949aec4655f701d089b4 --target-id sha256:11e4b0e68126d3110e24f8bcdc40c81da40ab3f7732e745ea581b6b12ad3ab66 --expected-version 1 --reason stage --idempotency-key storefront-plan --reviewed --json
+hobo cd plans show sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --json
+hobo cd approve --app storefront --subject sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --plan-digest sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --expected-version 1 --reason checked --idempotency-key storefront-approve --reviewed --json
+hobo cd execute --app storefront --subject sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --plan-digest sha256:fc294ac0fb4a7afcb1330b8b9748af2a8a5460c73cf66abd3b93f3b4f829f2dd --expected-version 1 --reason deploy --idempotency-key storefront-execute --reviewed --json
+hobo cd operations show sha256:e9f1bb27f75eff126eb56afc4a6438b0cf76a5cab3a78b915d74c047952c115f --json
+```
+
+### Existing internal mobile build
+
+The `play-internal` connection selects a previously signed Android build.
+Verify the app, signer, version code and internal audience. Expect
+`provider-revision` assurance and version code `1042`. Read delivery and
+installation counts independently. A store transition does not establish
+how many devices installed or started the update.
+
+```sh
+hobo cd inspect-source --app companion --subject play-internal --subscription play-internal --json
+hobo cd adopt --app companion --subject play-internal --candidate-id sha256:fad838a645b75e35cf5f73bbe8cd739be7cca9b4e089975bfabd1d70cee861c4 --expected-version 1 --reason verified --idempotency-key companion-adopt --reviewed --json
+hobo cd releases show sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --json
+hobo cd propose --app companion --subject sha256:2c0adc0640c43373c6b688cd65fed5197d62c3a98b95440b8ebe40630618c8ad --target-id sha256:f91df02f4a85b340cfcfde4cf7c09b8c5e3b46815b07baf098f5d4a3718fb003 --expected-version 1 --reason stage --idempotency-key companion-plan --reviewed --json
+hobo cd plans show sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --json
+hobo cd approve --app companion --subject sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason checked --idempotency-key companion-approve --reviewed --json
+hobo cd execute --app companion --subject sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason deploy --idempotency-key companion-execute --reviewed --json
+hobo cd operations show sha256:d9ac87780d435b08a25d85cd4f085e42bfa5b31a46e6e58a8be27ba8fba03539 --json
+```
+
+### Lost receipts, expired authority and recovery
+
+If the execution response disappears, query the known operation first. Without
+its ID, repeat the exact original command as the same actor with the same body
+and idempotency key to retrieve the recorded decision. A changed body can return
+`CONFLICT`. A running or uncertain operation exits 3. For `UNKNOWN_OUTCOME`,
+stop additional writes. An incident operator needs fresh provider evidence
+before resolving the outcome. Retry only after confirmed absence and a safe
+retry decision. A rejected request exits 1.
+
+For a policy mismatch or expired approval, read the current plan again. After
+`STALE_PLAN`, prepare a new proposal and obtain a fresh independent decision.
+After `REVOKED`, renew the scoped session or stop. The repeat read below uses
+the same fixture identifiers.
+
+```sh
+hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --json
+hobo cd plans show sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --json
+```
+
+An incident operator can pause additional exposure for a reviewed plan.
+If multiple applications are affected, the authorized administrator stops the
+affected cohort and drains its writers before reconciliation. Confirm the
+stop through the host controls. For the mobile example verify that the store
+halted further offers. Devices already updated still need a compatible service
+or a separately reviewed, signed corrective build with a higher version code.
+
+```sh
+hobo cd pause --app companion --subject sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --plan-digest sha256:6c07623fb8c33ea3a917476bda4b7b92043cb0ac905c8069ab97a95fad1646a0 --expected-version 1 --reason halt --idempotency-key companion-pause --reviewed --json
+```
+
+For a reversible machine switch, check the signed predecessor, retained bytes,
+schema and installed-client compatibility before recovery. The incident
+operator expects `ACCEPTED`, then reads the new operation to verify that
+`2.3.0` is healthy. For `RECOVERY_UNAVAILABLE` or `INCOMPATIBLE`, hold
+exposure and review a forward correction.
+
+```sh
+hobo cd recover --app checkout --subject sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --plan-digest sha256:72968b8b07cc10a7c7ae34a8c8f516c838ed11d22f5515564ace31b54eaaf6a3 --expected-version 1 --reason restore --idempotency-key checkout-recover --reviewed --json
+hobo cd operations show sha256:accf2f76a98cd9a0758a5a2f6a6a2d7f1ac8f2c0f0e1e483f6e800431db489e2 --json
+```
+
+## Inspect a signed Expo snapshot
+
+Sign in as the owner. Replace the sample UUIDs with the EAS project ID
+and the ID of an already published update group.
+
+```sh
+hobo cd inspect-expo --project aaaaaaaa-bbbb-cccc-dddd-000000000001 --channel production --group aaaaaaaa-bbbb-cccc-dddd-000000000021 --json
+```
+
+The response identifies both platform
+updates, the channel revision and the observation time. `live: false`
+means the evidence comes from an independent snapshot. Promotion and
+restoration report `UNSUPPORTED` because this reader cannot atomically
+guard the channel revision and both eligible branch heads.
+
+Configure two entries in the owner's secret store.
+
+* `owner://HOBO_CD_EXPO_INSPECTION` holds JSON with the approved
+  `plan` matching `#PublishedUpdatePlan`, `keyId`, `signingKeyPem`,
+  `observerKeyPem` and `snapshotUrl`. Use SPKI public keys in PEM format.
+  The Expo publisher uses RSA with at least 2048 bits. Pin its SHA-256
+  digest over SPKI DER in the plan. The independent observer uses Ed25519.
+* `owner://HOBO_CD_EXPO_READER` supplies a read-only bearer token
+  for the HTTPS snapshot and its sibling `sha256/<lowercase hex digest>`
+  objects. The mirror serves original manifest and asset bytes without
+  redirects. Use a snapshot URL without credentials, query or fragment.
+
+The mirror returns JSON containing `payload` and `signature`. The payload
+contains `observedAt` in Unix milliseconds, the independently observed
+`plan`, `served` with the current `ios` and `android` update IDs, and a
+`published` array covering both groups. Each update entry contains
+`updateId`, `keyId`, `algorithm` set to `rsa-v1_5-sha256`, and its base64
+Expo manifest `signature`. The outer signature is base64 Ed25519 over the
+UTF-8 bytes of `planIdentity(["hobo.expo-snapshot/v1", payload])`.
+Inspection requires a matching snapshot at most five minutes old before
+and after verification. A successful inspection gives no evidence of
+installation on a device.
