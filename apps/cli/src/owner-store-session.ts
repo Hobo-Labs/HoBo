@@ -50,6 +50,11 @@ export type OwnerSessionStatus = Readonly<{
 }>;
 
 export interface OwnerStoreEntries {
+	readonly inspectRelay?: (
+		binding: import("@hobo/secrets-infisical").ParsedInfisicalBinding,
+		origin: string,
+		proposed?: ReadonlyMap<string, string>,
+	) => Promise<import("@hobo/relay/preflight").RelayConfigGaps>;
 	read(name: string): Promise<string | undefined>;
 	write(name: string, value: string): Promise<void>;
 }
@@ -328,6 +333,7 @@ function keepForNextSignIn(
 export function createOwnerStoreSessions(options: {
 	readonly signIn: OwnerSignIn;
 	readonly relayFolder?: OwnerRelayFolder;
+	readonly useCiStore?: (cwd: string, family: "ci" | "cd") => boolean;
 	readonly fetch?: typeof fetch;
 	readonly kept?: TrustedVault;
 	readonly keptFor?: (cwd: string, family: "ci" | "cd") => TrustedVault;
@@ -532,9 +538,16 @@ export function createOwnerStoreSessions(options: {
 					if (current === undefined)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 					if (repository !== undefined) {
-						const relay = await options
-							.relayFolder?.({ cwd: project, vault: current.vault })
-							.catch(() => undefined);
+						const ci = options.useCiStore?.(project, family)
+							? currentFor(project, "ci")
+							: undefined;
+						if (options.useCiStore && !ci)
+							throw new OwnerCredentialUnavailable(ref, "no-session");
+						const relay = ci
+							? ci.store
+							: await options
+									.relayFolder?.({ cwd: project, vault: current.vault })
+									.catch(() => undefined);
 						const token = await mintInstallationToken({
 							scope,
 							ref,
@@ -542,7 +555,10 @@ export function createOwnerStoreSessions(options: {
 							relay,
 							fetch: options.fetch,
 						});
-						if (currentFor(project, family) !== current)
+						if (
+							currentFor(project, family) !== current ||
+							(ci && currentFor(project, "ci") !== ci)
+						)
 							throw new OwnerCredentialUnavailable(ref, "no-session");
 						return { token };
 					}
@@ -568,6 +584,26 @@ export function createOwnerStoreSessions(options: {
 				return { current, ref };
 			};
 			return {
+				async inspectRelay(binding, origin, proposed) {
+					const { current, ref } = opened(GITHUB_APP_ID_ENTRY);
+					const read = current.store.readInfisicalFolder;
+					if (family !== "ci" || !read)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					const { relayConfigurationGaps } = await import(
+						"@hobo/relay/preflight"
+					);
+					if (currentFor(project, family) !== current)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					const entries = await read(binding);
+					if (currentFor(project, family) !== current)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					return relayConfigurationGaps(
+						proposed
+							? { ...entries, ...Object.fromEntries(proposed) }
+							: entries,
+						origin,
+					);
+				},
 				async read(name) {
 					const { current, ref } = opened(name);
 					const value = await readMaterial(current.store.port, name);

@@ -25,6 +25,48 @@ describe("reviewed release graph", () => {
 		]);
 		expect(f.sent).toEqual(["api", "web", "ios", "android"]);
 	});
+	it("reconciles an accepted step under its current lease before releasing dependents, without resubmitting", async () => {
+		const f = await fixture();
+		const original = f.ports.provider;
+		let ready = false;
+		const fences: bigint[] = [];
+		f.ports.provider = (step) =>
+			step.stepId === "api"
+				? {
+						...original(step),
+						async reconcile(ref, lease) {
+							expect(ref.fence).toBe(lease.fence);
+							expect(ref.requestDigest).toBe(step.configDigest);
+							fences.push(ref.fence);
+							return ready ? "verified" : "pending";
+						},
+					}
+				: original(step);
+		expect((await f.run()).steps.map((s) => s.status)).toEqual([
+			"PENDING",
+			"DEPENDENCY",
+			"DEPENDENCY",
+			"DEPENDENCY",
+		]);
+		expect(f.sent).toEqual(["api"]);
+		ready = true;
+		f.waiting.add("web");
+		expect((await f.run()).state).toBe("partial");
+		f.waiting.clear();
+		expect((await f.run()).state).toBe("succeeded");
+		expect(f.sent).toEqual(["api", "web", "ios", "android"]);
+		expect(fences).toHaveLength(3);
+		ready = false;
+		expect((await f.run()).steps.map((s) => s.status)).toEqual([
+			"PENDING",
+			"DEPENDENCY",
+			"DEPENDENCY",
+			"DEPENDENCY",
+		]);
+		ready = true;
+		expect((await f.run()).state).toBe("succeeded");
+		expect(f.sent).toEqual(["api", "web", "ios", "android"]);
+	});
 	it("retains an origin hold and halts every dependent on breach", async () => {
 		const f = await fixture();
 		const signals = createReleaseSignals({
