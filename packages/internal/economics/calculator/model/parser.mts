@@ -198,7 +198,7 @@ export function verifyParserContract(
 			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors }",
 			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors: null }",
 		],
-		["{ instancePath: instancePath +", '{ instancePath: "wrong" +'],
+		[", { instancePath: instancePath +", ', { instancePath: "wrong" +'],
 		[
 			"parentData: data, parentDataProperty:",
 			"parentData: rootData, parentDataProperty:",
