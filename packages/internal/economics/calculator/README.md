@@ -1048,3 +1048,5 @@ RatioDomain uses the denominator sign normalization and truncation from roundRat
 RatioScale checks the numerator and divisor identities for decimal division and rounding to multiples at arbitrary operand scales. The division factor comes from the emitted precision. The caller checks now supply the nonzero divisor and exact scaled input used by signed truncation and rounding, including negative dividends and negative divisors.
 
 Recording a certified constant and then an unbounded ratio with the same name retained the old certificate. Precision registers now reject reuse before parsing and remember uncertified entries too. PrecisionRegister checks the compiled admission limits at every symbol and preserves prior certifications at arbitrary other keys. The normal problem builder already issues fresh names.
+
+The precision verifier now checks the entire token reader including the operator whitelist, unsupported terms, branch selection and fold order. PrecisionReader bounds both counters by the input width at every subtree. Even maximum-size formulas keep the intermediate counts and final admission sum within the safe integer range.
