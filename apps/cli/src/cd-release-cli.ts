@@ -417,10 +417,24 @@ function readResult(
 		value.state === "uncertain" ||
 		value.reasons?.includes("UNKNOWN_OUTCOME") ||
 		value.desired?.some((step) => step.rolloutStatus === "UNKNOWN_OUTCOME");
+	const ready =
+		value.operationId &&
+		value.evidenceDigest &&
+		value.desired?.some(
+			(step) =>
+				step.rolloutStatus === "READY" &&
+				step.operationId === value.operationId &&
+				step.stepId === value.stepId &&
+				step.targetId === value.targetId &&
+				(!value.observed ||
+					(value.observed.targetId === step.targetId &&
+						value.observed.revision === step.revision)),
+		);
 	const pending =
 		value.state === "running" ||
 		value.desired?.some((step) => step.rolloutStatus === "PENDING") ||
 		(value.state === "accepted" &&
+			!ready &&
 			(!value.observed?.revision ||
 				value.health !== "healthy" ||
 				!value.desired?.some(

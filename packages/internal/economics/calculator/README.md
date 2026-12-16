@@ -281,6 +281,8 @@ rewards in each scenario. Set a variable from a counter to model a streak or a
 guaranteed reward after unsuccessful attempts. Supply actual observations for
 provider resets, spot interruption losses, referrals or negotiated changes.
 
+Reference.smt2 verifies first delimiter splitting across arbitrary prefixes and the validity guard for missing keys and invalid literals. The symbolic interpreter uses the generated amount checker before constructing a decimal term. A skipped posting therefore tolerates an unreadable literal, while a selected posting requires a valid amount.
+
 | Operand | Value when the posting runs |
 | --- | --- |
 | Decimal string, `at` | Literal or checkpoint time |
@@ -348,6 +350,8 @@ establish the control flow of each generated validator.
 
 ### Choose a policy
 
+ChoiceSnapshot.smt2 checks required and optional group eligibility before any chosen rule changes the ledger. The symbolic interpreter now reads each initial predicate at group entry and guards subsequent reads with the selected repetition. This fixes a false rejection when choosing one offer would activate a later predicate with an unavailable variable.
+
 Only the sequence of frame `signal` values distinguishes scenarios for selectable
 decisions. Give identical signals to outcomes the router cannot yet distinguish.
 History.smt2 discharges the node identity used by Information.smt2. Starting
@@ -362,6 +366,8 @@ A price can affect the bill before the user observes it. Automatic contract
 rules settle against each actual outcome. The initial plan is fixed across
 scenarios. Use alternatives inside it to route adaptively. A no-op alternative
 can represent delaying a job when a closing obligation guarantees completion.
+
+ScoreOrder.smt2 checks the emitted objective selector, cost comparison and unit cross product against exact financial ordering. The common scaling factor is positive for every scale from zero through 512. The proof allows negative weighted costs and compares unit ratios before display rounding.
 
 Choose `expected`, `worst`, `percentile`, `tail` (CVaR), `breach` or `unit`.
 Confidence defaults to 95%. Tail cost includes only the required fraction of the
@@ -390,6 +396,8 @@ per-frame minimum. Other policies use bounded configuration search. `limit`
 counts evaluated leaves, not wall time. Exhaustion returns `incomplete` without
 a winner. Optimality covers only supplied alternatives and scenarios. The solver
 does not estimate the distribution or certify that an external catalog is complete.
+
+CommercialWinner.smt2 combines the compiled replacement guard, visit limit and branch advancement with tree rank and all six commercial objectives. The prefix winner comes from a feasible visit and precedes every tied rival. The final leaf takes priority over budget exhaustion. A partial traversal cannot publish a winner. Remaining leaf counts constrain the tree independently of the branch guard.
 
 Run `pnpm codegen`, `pnpm test:schema`, `pnpm build` and `pnpm verify` in this
 package. The proof runner checks the Z3 obligations, mutations and compiled

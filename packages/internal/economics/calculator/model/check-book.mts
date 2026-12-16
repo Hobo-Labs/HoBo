@@ -59,8 +59,8 @@ export function journal(plan, currency) {
         if (ref === "at")
             return amount(String(at));
         const colon = ref.indexOf(":");
-        const key = ref.slice(colon + 1);
-        if (colon < 0)
+        const key = ref.slice($offset);
+        if ($literal)
             return amount(parseAmount(ref));
         if (!key)
             throw new RangeError("empty reference");
@@ -236,6 +236,8 @@ export function journal(plan, currency) {
 const bindings = new Map(
 	Object.entries({
 		order: "ord",
+		colon: "colon",
+		"1": "1",
 		"cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit)))": "ord",
 		"lot.account": "owner",
 		account: "account",
@@ -277,6 +279,11 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const literal = holes.get("$literal"),
+	offset = holes.get("$offset");
+ok(literal && offset);
+holes.delete("$literal");
+holes.delete("$offset");
 const under = holes.get("$under");
 const cycle = holes.get("$cycle");
 ok(under && cycle);
@@ -346,3 +353,17 @@ for (const [from, to] of [
 	["(<= end first)", "(< end first)"],
 ] as const)
 	strictEqual(check(eligibility.replace(from, to)).split("\n")[2], "sat", from);
+const reference = read("Reference.smt2")
+	.replace("@literal", emit(literal))
+	.replace("@offset", emit(offset));
+strictEqual(check(reference), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< colon 0)", "(<= colon 0)"],
+	["(+ colon 1)", "colon"],
+	["(and literal separator)", "separator"],
+	["(str.++ key token)", "key"],
+	["(or (not active) valid)", "valid"],
+	["(or (not required) present)", "present"],
+	["(> size 0)", "true"],
+] as const)
+	strictEqual(check(reference.replace(from, to)).split("\n")[1], "sat", from);

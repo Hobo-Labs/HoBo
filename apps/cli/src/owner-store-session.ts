@@ -50,6 +50,11 @@ export type OwnerSessionStatus = Readonly<{
 }>;
 
 export interface OwnerStoreEntries {
+	readonly inspectRelay?: (
+		binding: import("@hobo/secrets-infisical").ParsedInfisicalBinding,
+		origin: string,
+		proposed?: ReadonlyMap<string, string>,
+	) => Promise<import("@hobo/relay/preflight").RelayConfigGaps>;
 	read(name: string): Promise<string | undefined>;
 	write(name: string, value: string): Promise<void>;
 }
@@ -568,6 +573,26 @@ export function createOwnerStoreSessions(options: {
 				return { current, ref };
 			};
 			return {
+				async inspectRelay(binding, origin, proposed) {
+					const { current, ref } = opened(GITHUB_APP_ID_ENTRY);
+					const read = current.store.readInfisicalFolder;
+					if (family !== "ci" || !read)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					const { relayConfigurationGaps } = await import(
+						"@hobo/relay/preflight"
+					);
+					if (currentFor(project, family) !== current)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					const entries = await read(binding);
+					if (currentFor(project, family) !== current)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					return relayConfigurationGaps(
+						proposed
+							? { ...entries, ...Object.fromEntries(proposed) }
+							: entries,
+						origin,
+					);
+				},
 				async read(name) {
 					const { current, ref } = opened(name);
 					const value = await readMaterial(current.store.port, name);

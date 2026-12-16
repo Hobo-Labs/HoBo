@@ -303,6 +303,7 @@ export async function productionAccess(read: Reader, tenant: string) {
 							return decision;
 						},
 						controller: {
+							...actions.controller,
 							async dispatch(command, ctx) {
 								const grant = ctx.signal && grants.get(ctx.signal);
 								if (
@@ -345,19 +346,12 @@ export async function productionAccess(read: Reader, tenant: string) {
 							async dispatch(command, ctx) {
 								const grant = ctx.signal && grants.get(ctx.signal);
 								if (!grant) return refused("REVOKED");
-								const result = await actions.controller.dispatch(command, ctx);
 								if (
-									result.ok &&
-									(command.request.verb === "execute" ||
-										command.request.verb === "recover")
+									command.request.verb === "execute" ||
+									command.request.verb === "recover"
 								)
-									await follow.record(
-										command,
-										ctx,
-										grantIdentity(grant),
-										result.pending === true,
-									);
-								return result;
+									return follow.submit(command, ctx, grantIdentity(grant));
+								return actions.controller.dispatch(command, ctx);
 							},
 						},
 					};

@@ -5,6 +5,8 @@ import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { ledgerKernel } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { chosenIteration, requiresEligibility } from "./scenario.mts";
+import { traversal } from "./traversal.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -374,7 +376,7 @@ export function optimizeCommercialPlan(input) {
     const comparisons = new Map();
     let frontier = [];
     let visits = 0;
-    const less = (a, b) => request.objective === "unit" ? unitLess(a, b) : a.cost < b.cost;
+    const less = (a, b) => $byUnit ? unitLess(a, b) : $byCost;
     const result = minimize(request.limit, (choose) => {
         visits++;
         const plan = request.plans[choose(request.plans.length)];
@@ -644,6 +646,11 @@ ok(latest);
 holes.delete("$latest");
 const index = holes.get("$rank");
 ok(index);
+const byUnit = holes.get("$byUnit"),
+	byCost = holes.get("$byCost");
+ok(byUnit && byCost);
+holes.delete("$byUnit");
+holes.delete("$byCost");
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
@@ -890,3 +897,81 @@ for (const [from, to] of [
 	["(store prior size sample)", "prior"],
 ] as const)
 	strictEqual(check(meter.replace(from, to)).split("\n")[1], "sat", from);
+const snapshot =
+	decision.slice(0, decision.indexOf("(check-sat)")) +
+	read("ChoiceSnapshot.smt2")
+		.replace("@chosen", chosenIteration("index", "rule", "count", "i"))
+		.replace(
+			"@predicate",
+			requiresEligibility("chosen", "entryEligible", "eligible", "(= i 0)"),
+		);
+strictEqual(check(snapshot), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(> count i)", "(>= count i)"],
+	["(= index rule)", "true"],
+	["(and chosen (> i 0))", "(> i 0)"],
+	["(=> chosen (ite", "(=> true (ite"],
+	["(ite chosen updated working)", "updated"],
+	["(= i 0) entryEligible eligible", "(= i 0) entryEligible entryEligible"],
+	["(and readableAtEntry\n", "(and readableNow\n"],
+] as const)
+	strictEqual(check(snapshot.replace(from, to)).split("\n")[1], "sat", from);
+const successor = read("Successor.smt2");
+const advanceScan = successor.slice(
+	successor.indexOf("(declare-const depth"),
+	successor.indexOf("(define-fun done"),
+);
+ok(advanceScan.includes("(define-fun latest"));
+const winner = [
+	order.slice(0, order.indexOf("(check-sat)")),
+	successor
+		.split("(check-sat)")[0]
+		?.replace("(set-logic QF_LIA)", "")
+		.replace("(< (+ index 1) width)", traversal("open")),
+	read("TreeRank.smt2").split("(check-sat)")[0],
+	advanceScan,
+	"(assert (= earlierPending (> pending 0)))",
+	read("CommercialWinner.smt2")
+		.replace("@replace", traversal("replace"))
+		.replace("@continue", traversal("continue"))
+		.replace("@done", traversal("done")),
+].join("\n");
+strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
+	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
+	["(ite replaceWinner position incumbent)", "position"],
+	["(< visits limit)", "(<= visits limit)"],
+	["(< latest 0)", "(<= latest 0)"],
+	["(ite anyFeasible 1 2)", "1"],
+	["(= earlierPending (> pending 0))", "true"],
+	["(= unvisitedBelow false)", "true"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+] as const)
+	strictEqual(check(winner.replace(from, to)).split("\n")[1], "sat", from);
+for (const key of ["a", "b", "c", "d"]) atoms.set(key, key);
+atoms.set("a.cost", "a");
+atoms.set("b.cost", "c");
+const scaledOrder = read("ScoreOrder.smt2")
+	.replace("@unit", emit(byUnit))
+	.replace("@less", emit(byCost))
+	.replace("@ratio", emit(comparison));
+strictEqual(check(scaledOrder), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite unit (<", "(ite false (<"],
+	["(< a c)", "(<= a c)"],
+	["(* a d)", "(* a b)"],
+	["(scale v)", "(scale u)"],
+	["(> factor 0)", "true"],
+] as const)
+	strictEqual(check(scaledOrder.replace(from, to)).split("\n")[1], "sat", from);
+const scaling = `(set-logic QF_LIA)
+(declare-const scale Int)
+(define-fun exponent () Int ${riskTerm("precision")})
+(assert (and (<= 0 scale) (<= scale 512)))
+(assert (or (< exponent 0) (distinct (+ scale exponent) 512)))
+(check-sat)`;
+strictEqual(check(scaling), "unsat");
+strictEqual(check(scaling.replace("(- 512 scale)", "(- 511 scale)")), "sat");
+for (let scale = 0; scale <= 512; scale++)
+	strictEqual(10n ** BigInt(scale) * 10n ** BigInt(512 - scale), 10n ** 512n);
