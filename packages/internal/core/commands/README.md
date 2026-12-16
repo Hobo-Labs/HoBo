@@ -46,14 +46,10 @@ reservation. Reconnect that supervisor and use the original budget ID to retry.
 
 ## Surface
 
-Canonical verbs: **43**, defined in `src/shell/verbs.ts` — including lifecycle
-(`up`, `down`, `dev`), identity (`login`, `connection`, `identity`, `access`,
-`claim`), delivery (`feature`, `deploy`, `ci`, `incident`), control plane (`broker`,
-`yard`, `station`), observability (`replay`, `logs`, `inspect`), governance
-(`attest`, `erase`, `runbook`), and the authoring/diagnostics set
-(`plan`, `verify`, `can-deploy`, `doctor`, `codegen`, `build`, `collect`, `stub`,
-`drift`, `add`, `registry`, `import`, `generate`, `sandbox`, `test`, `derivative`,
-`trails`, `new`), plus `recipes`, `offer`, `messaging`, and `serve`.
+The [canonical verb list](../../../../docs/reference/cli-verbs.md) comes from
+`@hobo/cli-shell`. The registry and [generated agent references](../../../../docs/agent-docs/llms.txt)
+follow that list. To check local hosting, run `hobo doctor`. Run `hobo up`
+from the Bindle directory to deploy.
 
 Global flags: `--json`, `--camp <camp>`, `--cwd <path>`, `--verbose`, `-q`, `--help`.
 

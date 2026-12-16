@@ -21,7 +21,7 @@ package data_models
 	prerequisite: string & =~"^[^<>]{1,250}$"
 	mode:         "browser" | "self-host"
 	steps!:       [...string & =~"^[^<>]{1,250}$"]
-	repository:   "Hobo-Labs/HoBo" | "n8n-io/nod"
+	repository:   string & =~"^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$"
 	revision:     string & =~"^[a-f0-9]{40}$"
 	recipes!:     [...string]
 	check?:       #BrowserCheck
