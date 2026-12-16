@@ -951,7 +951,18 @@ const winner = [
 		.replace("@continue", traversal("continue"))
 		.replace("@done", traversal("done")),
 ].join("\n");
-strictEqual(check(winner), "sat\nunsat\nsat\nsat\nsat\nsat\nsat");
+strictEqual(
+	check(winner),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(< probe planEnd)", "(<= probe planEnd)"],
+	["(<= planStart probe)", "(< planStart probe)"],
+	["plansSeen owner)", "plansSeen (- 1))"],
+	["(< nextOwner plansSeen)", "(<= nextOwner plansSeen)"],
+	["(+ planStart planWidth)", "(+ planStart planWidth 1)"],
+] as const)
+	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
 	["(and feasible (or (not seen) (less a b)))", "(or (not seen) (less a b))"],
 	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
