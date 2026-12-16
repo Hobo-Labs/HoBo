@@ -2,6 +2,9 @@
 
 export type D1JournalName = string
 export type D1JournalDigest = string
+export type WorkerVersionId = string
+export type WorkerVersionDigest = string
+export type WorkerVersionOperation = string
 
 export interface CueDefinitions {
 D1JournalName?: D1JournalName
@@ -17,6 +20,13 @@ HelloBindleResource?: HelloBindleResource
 HelloBindlePlan?: HelloBindlePlan
 PublishedManifest?: PublishedManifest
 EquivalenceClass?: EquivalenceClass
+WorkerVersionId?: WorkerVersionId
+WorkerVersionDigest?: WorkerVersionDigest
+WorkerVersionOperation?: WorkerVersionOperation
+WorkerVersionRef?: WorkerVersionRef
+WorkerVersionUpload?: WorkerVersionUpload
+WorkerAllocationStep?: WorkerAllocationStep
+WorkerAllocationObservation?: WorkerAllocationObservation
 }
 export interface D1JournalMember {
 accountId: D1JournalName
@@ -130,4 +140,36 @@ features: [string, ...(string)[]]
 port: ("compute" | "kv" | "objectStore")
 providerService: string
 resourceClass: string
+}
+export interface WorkerVersionRef {
+accountId: string
+bindingsDigest: WorkerVersionDigest
+etag: string
+moduleDigest: WorkerVersionDigest
+scriptName: string
+versionId: WorkerVersionId
+}
+export interface WorkerVersionUpload {
+base: WorkerVersionRef
+expectedDeploymentId: WorkerVersionId
+mainModule: string
+moduleDigest: WorkerVersionDigest
+operationId: WorkerVersionOperation
+}
+export interface WorkerAllocationStep {
+candidate: WorkerVersionRef
+candidatePercent: number
+expectedDeploymentId: WorkerVersionId
+operationId: WorkerVersionOperation
+previous: WorkerVersionRef
+previousPercent: number
+}
+export interface WorkerAllocationObservation {
+candidatePercent: number
+candidateVersionId: WorkerVersionId
+deploymentId: WorkerVersionId
+previousPercent: number
+previousVersionId: WorkerVersionId
+requestedDeploymentId?: WorkerVersionId
+status: ("observed" | "pending")
 }
