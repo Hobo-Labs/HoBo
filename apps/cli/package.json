@@ -28,6 +28,10 @@
 			"types": "./dist/hosting-mutation-journal.d.ts",
 			"default": "./dist/hosting-mutation-journal.js"
 		},
+		"./cd-yard": {
+			"types": "./dist/cd-yard.d.ts",
+			"default": "./dist/cd-yard.js"
+		},
 		"./cd-runtime": {
 			"types": "./dist/cd-runtime.d.ts",
 			"default": "./dist/cd-runtime.js"
@@ -144,6 +148,8 @@
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/ci-agent": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/data-core": "workspace:*",
+		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",

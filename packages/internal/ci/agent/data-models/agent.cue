@@ -3,7 +3,7 @@ package agent
 import "list"
 
 // schema-tools vets every fixture against the file-named root definition.
-#Agent: #AgentConfig | #QueueSnapshot | #PairVerdict | #QueuePlan | #Resolution | #AgentEvent
+#Agent: #ReviewAnswer | #ReviewEvidence | #AgentConfig | #QueueSnapshot | #PairVerdict | #QueuePlan | #Resolution | #AgentEvent
 
 #Sha:        string & =~"^[a-f0-9]{40}$"
 #Digest:     string & =~"^[a-f0-9]{64}$"
@@ -181,4 +181,37 @@ import "list"
 		resolution:  #Resolution
 		checksState: "success" | "failure"
 	}
+}
+
+#ReviewLine: {
+	line: #Number
+	text: string
+}
+#ReviewFile: {
+	path: #Path
+	lines: [...#ReviewLine] & list.MaxItems(1000)
+}
+#ReviewEvidence: {
+	repository: #Repository
+	number: #Number
+	baseSha: #Sha
+	headSha: #Sha
+	files: [...#ReviewFile] & list.MaxItems(100)
+	complete: bool
+}
+#ReviewText: string & =~"^[^\\x00-\\x1f]{1,1000}$" & =~"\\S"
+#ReviewCandidate: {
+	path: #Path
+	line: #Number
+	category: "correctness" | "architecture" | "tests" | "security" | "performance" | "reliability" | "compatibility" | "documentation" | "governance"
+	severity: "critical" | "high" | "medium" | "low"
+	confidence: int & >=0 & <=100
+	evidence: #ReviewText
+	observed: #ReviewText
+	expected: #ReviewText
+	impact: #ReviewText
+	fix: #ReviewText
+}
+#ReviewAnswer: {
+	findings: [...#ReviewCandidate] & list.MaxItems(20)
 }
