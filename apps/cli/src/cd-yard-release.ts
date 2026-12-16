@@ -86,6 +86,7 @@ type Host = Pick<YardRelease, "tenant" | "station" | "credentials" | "http"> &
 		camp: CampTopology;
 		input: RealizeInput;
 		journal: ResourceMutationJournal;
+		authorize?: () => Promise<void>;
 		hasValidation: (id: string) => Promise<boolean>;
 		startTrail: (
 			pin: Awaited<ReturnType<typeof resolveYardBinding>>["pin"],
@@ -348,6 +349,7 @@ export async function publishToYard(
 		if (claim.status !== "claimed")
 			throw new Error("A concurrent deployment won the claim.");
 		signal.throwIfAborted();
+		await host.authorize?.();
 		const applied = physicalId.parse(await operation.apply());
 		const expected = receipt(desired.setId, {
 			physicalId: applied,

@@ -88,8 +88,12 @@ export async function collectWorkflowEvidence(
 				return;
 			ids.add(row.id);
 			const created = Date.parse(row.created_at);
-			const started = row.started_at ? Date.parse(row.started_at) : null;
-			const ended = row.completed_at ? Date.parse(row.completed_at) : null;
+			const skipped =
+				row.status === "completed" && row.conclusion === "skipped";
+			const started =
+				!skipped && row.started_at ? Date.parse(row.started_at) : null;
+			const ended =
+				!skipped && row.completed_at ? Date.parse(row.completed_at) : null;
 			if (
 				(started !== null && started < created) ||
 				(ended !== null && (started === null || ended < started))
