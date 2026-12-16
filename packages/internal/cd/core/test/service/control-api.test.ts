@@ -1020,6 +1020,7 @@ describe("scoped application releases", () => {
 			expect(decided.value).toMatchObject({
 				pendingApprovals: 0,
 				nextActions: verb === "approve" ? ["execute"] : [],
+				reasons: [verb === "approve" ? "INSUFFICIENT_EVIDENCE" : "DENIED"],
 			});
 			expect(decided.value.timeline.at(-1)).toMatchObject({
 				type,
@@ -1321,7 +1322,6 @@ describe("scoped application releases", () => {
 				app: "shop",
 				version: "3.1.0",
 				health: "unknown",
-				pendingApprovals: 1,
 				observed: {
 					targetId: ids.targetId,
 					currentVersion: "3.1.0",

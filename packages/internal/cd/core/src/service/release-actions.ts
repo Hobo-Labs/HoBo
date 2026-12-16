@@ -36,6 +36,14 @@ import {
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
 
+import {
+	type ReleaseProposalReads,
+	readProposal,
+	refuseProposal,
+} from "./release-proposal.js";
+
+export type { ReleaseProposalReads } from "./release-proposal.js";
+
 import { releaseActionOpenApi } from "./release-action-openapi.js";
 
 export type {
@@ -147,6 +155,7 @@ export type ReleaseActionIntent = Readonly<{
 }>;
 type Result = Promise<Outcome<readonly Digest[]>>;
 export interface ReleaseActionPorts {
+	readonly proposals?: ReleaseProposalReads;
 	readonly tenant: string;
 	readonly journal: Pick<DurableEventStore, "read" | "append">;
 	role(
@@ -173,7 +182,10 @@ export interface ReleaseActionPorts {
 	releases: { adopt(command: ReleaseActionIntent, ctx: CdContext): Result };
 	decisions: { review(command: ReleaseActionIntent, ctx: CdContext): Result };
 	controller: {
-		dispatch(command: ReleaseActionIntent, ctx: CdContext): Result;
+		dispatch(
+			command: ReleaseActionIntent,
+			ctx: CdContext,
+		): Promise<Awaited<Result> & { readonly pending?: boolean }>;
 	};
 }
 
@@ -373,6 +385,57 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		}
 		return true;
 	}
+	async function preview(input: ReleaseActionRequest, context: CdContext) {
+		try {
+			const request = parseReleaseActionRequest(input);
+			if (request?.verb !== "propose") return refuseProposal("INVALID_REQUEST");
+			const ctx = Object.freeze({
+				...context,
+				principal: structuredClone(context.principal),
+			});
+			if (!(await permitted(request, ctx))) return refuseProposal("DENIED");
+			const subject = structuredClone(await ports.current(request, ctx));
+			if (!subject) return refuseProposal("NOT_FOUND");
+			const reason = guard(request, subject, ctx);
+			if (reason) return refuseProposal(reason);
+			const result = await readProposal(ports.proposals, request, subject, ctx);
+			if (!result.ok) return result;
+			if (!(await permitted(request, ctx))) return refuseProposal("REVOKED");
+			const current = await ports.current(request, ctx);
+			if (
+				!current ||
+				digestOf(current) !== digestOf(subject) ||
+				ctx.now() >= subject.expiresAt
+			)
+				return refuseProposal("STALE_PLAN");
+			if (ctx.signal?.aborted) return refuseProposal("REVOKED");
+			return result;
+		} catch {
+			return refuseProposal("UNAVAILABLE");
+		}
+	}
+	async function checkProposal(
+		request: ParsedReleaseActionRequest,
+		subject: ReleaseActionSubject,
+		ctx: CdContext,
+	) {
+		if (
+			request.verb !== "propose" ||
+			(!ports.proposals &&
+				!chain(ctx.principal).some((p) => p.kind === "agent"))
+		)
+			return;
+		const result = await readProposal(ports.proposals, request, subject, ctx);
+		if (!result.ok) return result.reason;
+		const live = await ports.current(request, ctx);
+		if (
+			!live ||
+			digestOf(live) !== digestOf(subject) ||
+			result.command.idempotencyKey !== request.idempotencyKey
+		)
+			return "STALE_PLAN";
+		return;
+	}
 	async function call(
 		request: ParsedReleaseActionRequest,
 		subject: ReleaseActionSubject,
@@ -398,6 +461,8 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		const decision = await ports.authorize(request, refreshed, ctx);
 		if (!decision.allowed || decision.reason !== "AUTHORIZED")
 			return denied(failure(decision.reason));
+		const issueAfterAuthorization = await checkProposal(request, subject, ctx);
+		if (issueAfterAuthorization) return denied(issueAfterAuthorization);
 		if (
 			!(await permitted(request, ctx)) ||
 			ctx.signal?.aborted ||
@@ -521,6 +586,10 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		if (!subject) return denied("NOT_FOUND");
 		const reason = guard(request, subject, ctx);
 		if (reason) return denied(reason);
+		const issueBeforeClaim = await checkProposal(request, subject, ctx);
+		if (issueBeforeClaim) return denied(issueBeforeClaim);
+		if (ctx.signal?.aborted || ctx.now() >= subject.expiresAt)
+			return denied("REVOKED");
 		const operationId = releaseOperationId({
 			plan: subject,
 			targetId: subject.targetId,
@@ -616,11 +685,12 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 			return response("UNAVAILABLE", at);
 		}
 	}
-	return { dispatch };
+	return { dispatch, preview };
 }
 
-export type ReleaseActionService = ReturnType<
-	typeof createReleaseActionService
+export type ReleaseActionService = Pick<
+	ReturnType<typeof createReleaseActionService>,
+	"dispatch"
 >;
 type HttpError =
 	| "INVALID_REQUEST"
