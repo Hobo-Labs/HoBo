@@ -260,12 +260,15 @@ async function deploy(
 		readonly sleep?: (ms: number) => Promise<void>;
 		readonly now?: () => number;
 		readonly credentialFetch?: typeof fetch;
+		readonly owner?: import("../src/ci-relay-preflight.js").RelayPreflight["owner"];
+		readonly inspectRelay?: import("../src/owner-store-session.js").OwnerStoreEntries["inspectRelay"];
 	},
 ) {
 	const cli = createHoboCli({
 		commands: {
 			ci: createCiCommand({
 				env: options.env,
+				ownerFor: () => options.owner,
 				ownerCredentials: () => ({
 					async resolve(ref) {
 						if (ref !== RELAY_DEPLOY_TOKEN_REF)
@@ -273,7 +276,12 @@ async function deploy(
 						return { token: TOKEN };
 					},
 				}),
-				ownerEntries: () => ownerStoreEntries(OWNER_STORE),
+				ownerEntries: () => ({
+					...ownerStoreEntries(OWNER_STORE),
+					inspectRelay:
+						options.inspectRelay ??
+						(async () => ({ missing: [], invalid: [] })),
+				}),
 				vercelFetch: options.fetch,
 				vercelBuild: options.build,
 				...(options.credentialFetch !== undefined
@@ -332,6 +340,127 @@ async function stage(
 }
 
 describe("hobo ci deploy --build prebuilt: stage on the preview node", () => {
+	it.each(["accepted", "declined", "unchanged", "untrusted"])(
+		"requires verified private repair before staging (%s)",
+		async (mode) => {
+			const vercel = prebuiltVercel();
+			const build = fakeVercelBuild(vercel);
+			const key = "HOBO_CI_WEBHOOK_SECRET";
+			const value = "synthetic-owner-value-".repeat(2);
+			const writerSecret = "synthetic-one-use-signin";
+			let writes = 0;
+			let prompts = 0;
+			let revoked = 0;
+			let reads = 0;
+			const ran = await deploy([...PINNED, "--wait"], {
+				...steppingClock(),
+				fetch: vercel.fetch,
+				build: build.run,
+				env: ENV,
+				hoboHome: freshHome(),
+				inspectRelay: async (_binding, _origin, proposed) => {
+					reads++;
+					return {
+						missing:
+							proposed?.get(key) === value ||
+							(mode === "accepted" && writes === 1)
+								? []
+								: [key],
+						invalid: [],
+					};
+				},
+				owner: {
+					privateCaptureAllowed: mode !== "untrusted",
+					canConfirm: () => true,
+					storeSettings: {
+						read: async () => ({}),
+						write: async () => {},
+						runStoreWrite: async (op) => op(),
+					},
+					askForm: async (params) => {
+						prompts++;
+						if (
+							!JSON.stringify(params).includes(key) ||
+							JSON.stringify(params).includes("HOBO_CI_GITHUB_APP_ID")
+						)
+							throw new Error("incorrect requested fields");
+						return mode === "declined"
+							? { action: "decline" }
+							: {
+									action: "accept",
+									content: {
+										writerClientId: "fixture",
+										writerClientSecret: writerSecret,
+										[key]: value,
+									},
+								};
+					},
+				},
+				credentialFetch: async (url) => {
+					const path = new URL(String(url)).pathname;
+					if (path === "/api/v1/auth/universal-auth/login")
+						return Response.json({
+							accessToken: "fixture-access-token-0123456789",
+							expiresIn: 600,
+							accessTokenMaxTTL: 600,
+							tokenType: "Bearer",
+						});
+					if (path === "/api/v1/auth/token/revoke") {
+						revoked++;
+						return Response.json({});
+					}
+					if (path === `/api/v4/secrets/${key}`) {
+						writes++;
+						return Response.json({ secret: { secretKey: key, version: 1 } });
+					}
+					throw new Error("unexpected writer request");
+				},
+			});
+			expect(prompts).toBe(mode === "untrusted" ? 0 : 1);
+			expect(writes, JSON.stringify(ran.envelope)).toBe(
+				mode === "accepted" || mode === "unchanged" ? 1 : 0,
+			);
+			expect(revoked).toBe(writes);
+			expect(JSON.stringify(ran.envelope)).not.toContain(value);
+			expect(JSON.stringify(ran.envelope)).not.toContain(writerSecret);
+			if (mode === "accepted") {
+				expect(ran.exitCode, JSON.stringify(ran.envelope)).toBe(0);
+				expect(reads).toBeGreaterThanOrEqual(4);
+				expect(build.runs.length).toBeGreaterThan(0);
+			} else {
+				expect(ran.envelope).toMatchObject({
+					ok: false,
+					code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+				});
+				expect(vercel.state.sent).toEqual([]);
+				expect(build.runs).toEqual([]);
+			}
+		},
+	);
+	it("checks the bound production folder before staging even without --wait", async () => {
+		const vercel = prebuiltVercel();
+		const build = fakeVercelBuild(vercel);
+		const ran = await deploy(PINNED, {
+			fetch: vercel.fetch,
+			build: build.run,
+			env: ENV,
+			hoboHome: freshHome(),
+			inspectRelay: async () => ({
+				missing: ["HOBO_CI_GITHUB_APP_CLIENT_ID"],
+				invalid: ["HOBO_CI_CONFIG_JSON"],
+			}),
+		});
+		expect(ran.envelope).toMatchObject({
+			ok: false,
+			code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+		});
+		expect(ran.data).toMatchObject({
+			missing: ["HOBO_CI_GITHUB_APP_CLIENT_ID"],
+			invalid: ["HOBO_CI_CONFIG_JSON"],
+		});
+		expect(vercel.state.sent).toEqual([]);
+		expect(build.runs).toEqual([]);
+	});
 	it("builds the checkout once, stages a production build that serves no domain, and qualifies it by its record", async () => {
 		const vercel = prebuiltVercel();
 		const { ran, build } = await stage(freshHome(), vercel);
