@@ -1724,7 +1724,23 @@ describe("owner access across delivery families", () => {
 					).rejects.toMatchObject({
 						reason: policy === "reuse" ? "github-app-missing" : "no-session",
 					});
-					mcp.sessions.invalidate?.(project, source);
+					if (policy === "reuse" && source === "cd") {
+						const broken = join(guardState, "blocked");
+						await mkdir(join(broken, "hobo"), { recursive: true });
+						await symlink(
+							guardState,
+							join(broken, "hobo", "owner-write-guards"),
+							"dir",
+						);
+						vi.stubEnv("XDG_STATE_HOME", broken);
+						try {
+							expect(() => mcp.sessions.invalidate?.(project, source)).toThrow(
+								/cache is unavailable/u,
+							);
+						} finally {
+							vi.stubEnv("XDG_STATE_HOME", guardState);
+						}
+					} else mcp.sessions.invalidate?.(project, source);
 					expect(sourceVault?.has("BWS_ACCESS_TOKEN")).toBe(false);
 					expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(false);
 					expect(mcp.sessions.status(project, target).established).toBe(

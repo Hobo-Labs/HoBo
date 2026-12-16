@@ -5859,12 +5859,21 @@ importers:
       '@hobo/cloud-local':
         specifier: workspace:*
         version: link:../internal/providers/cloud/local
+      '@hobo/control-plane':
+        specifier: workspace:*
+        version: link:../internal/core/control-plane
       '@hobo/core':
         specifier: workspace:*
         version: link:../internal/core/kernel
+      '@hobo/data-eventstore-sqlite':
+        specifier: workspace:*
+        version: link:../internal/data/eventstore-sqlite
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../internal/providers/data/node-sqlite
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../internal/data/sqlite
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../internal/providers/iac/alchemy
@@ -5874,6 +5883,9 @@ importers:
       '@hobo/iac-pulumi':
         specifier: workspace:*
         version: link:../internal/providers/iac/pulumi
+      '@hobo/management':
+        specifier: workspace:*
+        version: link:../internal/core/management
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../internal/manifest/bindings
@@ -5901,6 +5913,9 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../internal/testing/conformance
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../internal/core/trails
       '@hobo/yard-aws':
         specifier: workspace:*
         version: link:../internal/providers/cloud/aws-yard
