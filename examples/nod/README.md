@@ -188,6 +188,16 @@ explains what stays on the host. See Nod’s
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
 for upstream terms.
 
+## Check local readiness
+
+From the repository root, run `node examples/nod/src/status.mts`. It checks
+the same loopback sign-in challenge used by the ingress readiness probe and
+prints the observation time and next action. A direct sign-in challenge
+shows the server is ready for sign-in. It does not establish a signed-in
+owner session or verify the model. An unexpected response is degraded.
+An unreachable listener is unknown because the probe cannot tell whether
+the installation is paused, starting or unavailable.
+
 ## Record reachability during a server move
 
 For an approved move, keep the source offline and available for recovery
@@ -278,3 +288,13 @@ their local traces. For an approved study, retain raw timing traces only
 through validation, for at most 30 days, and keep only cohort-level counts
 and timings thereafter. Record synthetic test results separately from observed
 pilot results.
+
+
+### Preview a support report
+
+Run `node examples/nod/src/support-report.mts` to preview a report from
+the local readiness probe. It prints its own correlation ID, the expected
+app revision, the observation time, and the status and reason. Review it
+in the terminal. The command sends nothing, saves nothing and does not
+restart the installation. If you choose to share it, copy the report
+alone. Avoid adding terminal output from other commands.

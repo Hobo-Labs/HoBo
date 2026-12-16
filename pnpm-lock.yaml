@@ -1212,6 +1212,9 @@ importers:
       '@hobo/cloud-webernetes':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/webernetes
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/node-sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing

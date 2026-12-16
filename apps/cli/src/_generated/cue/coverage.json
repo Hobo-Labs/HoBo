@@ -1,6 +1,6 @@
 {
-  "supported": 82,
-  "total": 91,
+  "supported": 85,
+  "total": 94,
   "definitions": [
     {
       "name": "Id",
@@ -141,57 +141,75 @@
       "supported": true
     },
     {
-      "name": "CdNpmInput",
+      "name": "CdRegistryAccess",
       "file": "cd_production_inputs.cue",
       "line": 10,
       "supported": true
     },
     {
+      "name": "CdRegistryBase",
+      "file": "cd_production_inputs.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "CdSourceInstallation",
+      "file": "cd_production_inputs.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "CdNpmInput",
+      "file": "cd_production_inputs.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
       "name": "CdOciInput",
       "file": "cd_production_inputs.cue",
-      "line": 16,
+      "line": 30,
       "supported": true
     },
     {
       "name": "CdSignedInput",
       "file": "cd_production_inputs.cue",
-      "line": 23,
+      "line": 40,
       "supported": true
     },
     {
       "name": "CdInputCandidate",
       "file": "cd_production_inputs.cue",
-      "line": 33,
+      "line": 50,
       "supported": true
     },
     {
       "name": "CdProductionInputs",
       "file": "cd_production_inputs.cue",
-      "line": 43,
+      "line": 60,
       "supported": true
     },
     {
       "name": "CdGitInput",
       "file": "cd_production_inputs.cue",
-      "line": 58,
+      "line": 75,
       "supported": true
     },
     {
       "name": "CdGithubInput",
       "file": "cd_production_inputs.cue",
-      "line": 67,
+      "line": 86,
       "supported": true
     },
     {
       "name": "CdBucketInput",
       "file": "cd_production_inputs.cue",
-      "line": 77,
+      "line": 96,
       "supported": true
     },
     {
       "name": "CdJournalInput",
       "file": "cd_production_inputs.cue",
-      "line": 88,
+      "line": 107,
       "supported": true
     },
     {

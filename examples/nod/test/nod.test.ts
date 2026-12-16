@@ -12,6 +12,8 @@ import pact from "../contracts/pacts/ingress-to-nod.pact.json" with {
 import nod from "../src/bindle.js";
 import { createIngress, ready } from "../src/ingress.mts";
 import { completionBody, modelCatalog } from "../src/model-api.mts";
+import { localNodStatus } from "../src/status.mts";
+import { formatLocalNodSupportReport } from "../src/support-report.mts";
 
 it("waits for all eight healthy containers before exposing one local assistant", async () => {
 	const path = new URL("../local.compose.json", import.meta.url);
@@ -97,10 +99,33 @@ it("accepts only a direct sign-in challenge through the loopback relay", async (
 	await using ingress = createIngress("127.0.0.1", await listen(server));
 	const port = await listen(ingress);
 	expect(await ready(port)).toBe(true);
+	expect(await localNodStatus(port)).toMatchObject({
+		status: "ready-for-sign-in",
+		reason: "sign-in-challenge",
+		ownerAccess: "unverified",
+		model: "unverified",
+	});
 	contentType = "text/html";
 	expect(await ready(port)).toBe(false);
+	expect(await localNodStatus(port)).toMatchObject({
+		status: "degraded",
+		reason: "unexpected-session-response",
+		model: "unverified",
+	});
 	contentType = response.headers["content-type"];
 	for (status of [200, 302, 403, 500]) expect(await ready(port)).toBe(false);
+});
+
+it("reports an unreachable local listener as unknown", async () => {
+	const server = createServer();
+	const port = await listen(server);
+	await server[Symbol.asyncDispose]();
+	expect(await localNodStatus(port)).toMatchObject({
+		status: "unknown",
+		reason: "host-not-reachable",
+		ownerAccess: "unverified",
+		model: "unverified",
+	});
 });
 
 it("forwards a streamed event before the upstream ends the response", async () => {
@@ -193,6 +218,28 @@ it("forwards the WebSocket upgrade and upgraded connection bytes", async () => {
 	} finally {
 		socket.destroy();
 	}
+});
+
+it("previews only allowlisted fields from the local Nod status", () => {
+	const observation = {
+		observedAt: "2026-12-16T12:00:00.000Z",
+		ownerAccess: "unverified",
+		model: "unverified",
+		status: "degraded",
+		reason: "unexpected-session-response",
+		next: "not part of the report",
+		owner: "fixture-private-owner",
+		contents: "fixture-private-message",
+		auth: "fixture-private-access",
+		file: "fixture-private-file",
+	} as const;
+	const report = formatLocalNodSupportReport(observation);
+	expect(report).toContain("Reachability: degraded");
+	expect(report).toContain("Reason: unexpected-session-response");
+	expect(report).toContain("Observed: 2026-12-16T12:00:00.000Z");
+	expect(report).toMatch(/Correlation ID: [a-f0-9-]{36}/u);
+	expect(report).toMatch(/Expected Nod revision: [a-f0-9]{40}/u);
+	expect(report).not.toMatch(/fixture-private|not part of the report/u);
 });
 
 it("reports the active llama.cpp context and rejects a missing or mismatched model", () => {

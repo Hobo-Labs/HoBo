@@ -221,3 +221,68 @@ it("isolates owner handoffs across simultaneous clients and rechecks a resumed c
 		"waiting",
 	]);
 });
+it("expires the local projection without compacting security events or skipping a page", async () => {
+	const { server, auth, clock } = setup(async () => ({
+		rows: [],
+		more: false,
+	}));
+	const add = () => server.callTool("deploy", { args: ["rollback"] }, auth);
+	const read = async (cursor?: string) =>
+		server.callTool("governance-audit", cursor ? { args: [cursor] } : {}, auth);
+	for (let i = 0; i < 250; i++) await add();
+	const first = parseObservationPage((await read()).output);
+	expect(first.rows?.length).toBe(25);
+	expect(first.rows?.[0]?.seq).toBe(1);
+	for (let i = 0; i < 25; i++) await add();
+	expect(
+		parseObservationPage((await read(first.cursor)).output).rows?.[0]?.seq,
+	).toBe(26);
+	await add();
+	expect((await read(first.cursor)).code).toBe("MCP_CURSOR_INVALID");
+	expect(parseObservationPage((await read()).output).rows?.[0]?.seq).toBe(27);
+	clock.mockReturnValue(901000);
+	expect(parseObservationPage((await read()).output).rows).toEqual([]);
+	await add();
+	expect(parseObservationPage((await read()).output).rows?.[0]?.seq).toBe(277);
+	expect(server.getAuditEvents().length).toBeGreaterThan(277);
+});
+it("refuses a cursor that expires while the projection is reading", async () => {
+	const { server, auth, clock } = setup(async ({ after }) => {
+		if (after) clock.mockReturnValue(61000);
+		return { rows: [{ ...row, seq: after + 1 }], more: !after };
+	});
+	const first = parseObservationPage(
+		(await server.callTool(source, {}, auth)).output,
+	);
+	expect(
+		(await server.callTool(source, { args: [first.cursor ?? ""] }, auth)).code,
+	).toBe("MCP_CURSOR_INVALID");
+});
+it("rejects local audit cursors across independent windows with identical grant metadata", async () => {
+	const { server, grant } = setup(async () => ({ rows: [], more: false }));
+	const client = () =>
+		restrictMonitoring(grant, {
+			profile: "governance-observer",
+			cwd: "/yard",
+			camp: "prod",
+			version: "v1",
+			isCurrent: () => true,
+		});
+	const first = client(),
+		second = client();
+	for (const auth of [first, second])
+		for (let i = 0; i < 26; i++)
+			await server.callTool("deploy", { args: ["rollback"] }, auth);
+	const page = parseObservationPage(
+		(await server.callTool("governance-audit", {}, first)).output,
+	);
+	expect(
+		(
+			await server.callTool(
+				"governance-audit",
+				{ args: [page.cursor ?? ""] },
+				second,
+			)
+		).code,
+	).toBe("MCP_CURSOR_INVALID");
+});

@@ -48,6 +48,22 @@ Use one dimension per disjoint measured quantity and one common currency and hor
 - Bundles cost cash. The last stage whose `after` threshold has been reached before each purchase sets the basis-point discount and rewards. The limit includes past purchases. A welcome bonus, every-sixth reward, limited sale or simultaneous issue of several assets uses the same schedule. Expand recurring milestones over the finite purchase horizon.
 - Each bundle is processed once. The dynamic program compares every purchase prefix up to coverage or the purchase limit. Identical residual needs retain the cheapest prefix because future bundles are independent. Equal-cost paths keep the first generated. The work guard returns `incomplete` after 100,000 transition and reward entries. No partial candidate is reported. Unfundable needs, missing meters and unsupported credit refunds are explicit results.
 
+### Purchase witnesses
+
+Purchase.smt2 checks the purchase loop at an arbitrary legal count.
+The next stage becomes active at its inclusive threshold. Each advance
+shortens the remaining stage list. The cumulative payment uses the
+compiled discount scale and adds a nonnegative amount no larger than
+the undiscounted price. The two work checks stop at the first overrun.
+
+The retained cost must equal the receipt total of the retained history.
+For any asset, its residual need must match the competing extension's
+need. The step starts with a cheaper or equal representative of the
+prior deficit vector and permits either a fresh entry or a competing
+entry in the next frontier. When purchases stop at coverage, nonnegative
+later payments cannot improve that prefix. These properties use a common
+active schedule for wallets evaluated at the same purchase count.
+
 ## Commercial references
 
 | Published terms | Representation |
@@ -107,6 +123,23 @@ conservation, discounted invoices and exposure, worst-tail mass allocation, and 
 difference between choosing before and after observing an outcome. Each model has
 a negative control. The two-outcome inequalities justify pairwise choices and tail
 allocation. They do not establish the accuracy of a market forecast.
+
+### Funding and provider ordering
+
+Provider.smt2 uses the adjustment expression translated from the executable
+interpreter and the comparison module's factor, threshold, total, budget
+and price comparison expressions. The cheaper funded cost remains no
+larger after adding the same cash charges. An arbitrary adjustment either
+skips both inputs or preserves their order under the common nonnegative
+factor, deduction, floor and optional cap. The step composes over the
+adjustment sequence and preserves affordability of the cheaper result
+whenever the more expensive result fits.
+
+The provider comparison checks transitivity over three arbitrary rows,
+placing estimates before other statuses and using identifier order for
+ties. Identifier variables denote ranks in the native string order.
+The proof assumes successful arithmetic and a single currency. A cheaper
+estimated row does not certify an unresolved offer's eventual price.
 
 ## Commercial plans
 
@@ -395,6 +428,12 @@ tracks review scope. A link to a model only implies the property described
 by that model. For example, the window and index lemmas apply to latest
 samples while choosing the last matching event still depends on input order.
 
+`PlacementModelCost` binds the compiled model-cost decision to its symbolic
+guard proof, including absent and non-metered models, missing quote fields,
+currency, quote validity and missing usage. The return structure and decimal
+multiplication are checked against the compiled function; the proof assumes
+the generated CUE parser and decimal arithmetic meet their own contracts.
+
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
   to the final quotient using truncation and signed remainder assumptions.
@@ -646,3 +685,5 @@ The calculator checks half-up costs at every product scale from zero through 72 
 The placement ranking proof no longer assumes the first price is minimal. The emitted comparator establishes a total preorder. Induction from the first price through every adjacent sorted pair shows that the first price bounds every eligible charge and all exact ties form the winning prefix. The proof relies on JavaScript stable sorting and the canonical minor-unit price representation. Controls reject reversed order, a lost equality and a tie predicate that only agrees on already ranked inputs.
 
 The placement inventory induction starts from no results and tracks the unique incumbent, missing serving quotes, and priced serving options as each assessment arrives. The emitted predicates produce a nonempty ranking exactly when the incumbent is estimated and no serving quote is unpriced. Paused options do not block or enter the ranking. Mutation controls remove the incumbent or ignore missing prices. This assumes standard array filtering and sorting and the checked one-incumbent admission guard.
+
+PlacementExtras checks the compiled serving and price filters, inclusive first-month cap, stable minimum, missing-quote veto, metered validity window and daily token product. Model estimates stay separate from hosting costs. The receipt verifier reconstructs both outputs using integer arithmetic. Thirteen mutations exercise quote precedence, cap equality, product and selection guards.
