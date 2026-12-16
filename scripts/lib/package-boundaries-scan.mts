@@ -6,6 +6,7 @@ import {
 	detectWorkspaceCycles,
 	mergeWorkspaceEdges,
 	parseWorkspaceEdge,
+	providerSdkOf,
 	validateBoundaryImports,
 	type WorkspaceEdge,
 } from "../../packages/internal/testing/conformance/src/boundaries.ts";
@@ -47,7 +48,9 @@ function edgeTarget(
 	packageMap: Map<string, string>,
 ): string | undefined {
 	return (
-		packageMap.get(packageNameOf(specifier)) ?? databaseDriverOf(specifier)
+		packageMap.get(packageNameOf(specifier)) ??
+		databaseDriverOf(specifier) ??
+		providerSdkOf(specifier)
 	);
 }
 
@@ -59,6 +62,7 @@ function collectDeclaredEdges(
 	const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
 		dependencies?: Record<string, string>;
 		devDependencies?: Record<string, string>;
+		optionalDependencies?: Record<string, string>;
 		peerDependencies?: Record<string, string>;
 	};
 
@@ -66,11 +70,13 @@ function collectDeclaredEdges(
 	const edges: WorkspaceEdge[] = [];
 	const runtimeNames = new Set([
 		...Object.keys(pkg.dependencies ?? {}),
+		...Object.keys(pkg.optionalDependencies ?? {}),
 		...Object.keys(pkg.peerDependencies ?? {}),
 	]);
 	const depSections: readonly [Record<string, string> | undefined, boolean][] =
 		[
 			[pkg.dependencies, false],
+			[pkg.optionalDependencies, false],
 			[pkg.peerDependencies, false],
 			[pkg.devDependencies, true],
 		];
