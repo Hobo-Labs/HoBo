@@ -20,6 +20,10 @@ export interface AgentWorkerPorts {
 		task: Readonly<AgentTask>,
 		signature: Uint8Array,
 	): boolean;
+	current?(
+		delivery: Readonly<AgentDelivery>,
+		signal: AbortSignal,
+	): Promise<boolean>;
 	runtime: ReturnType<typeof registerAgentRole>;
 }
 
@@ -85,8 +89,8 @@ export function createAgentWorker(ports: AgentWorkerPorts) {
 			return current.result;
 		}
 		if (active.size >= capacity) throw new FatalError("agent worker busy");
-		const result = runtime
-			.submit(task)
+		const run = delivery.epoch > 1 ? runtime.resume : runtime.submit;
+		const result = run(task)
 			.then((handle) => {
 				if (!accepts(task, delivery, signature))
 					throw new FatalError("agent delivery fenced");
@@ -108,19 +112,42 @@ export function createAgentWorker(ports: AgentWorkerPorts) {
 		}),
 		setWrites(enabled: boolean) {
 			invalidate();
-			writable = enabled && connected && !draining;
+			writable = enabled && connected && !draining && !!ports.current;
 		},
-		writeGuard(value: AgentTask, claim: AgentDelivery, proof: Uint8Array) {
+		publicationGuard(
+			value: AgentTask,
+			claim: AgentDelivery,
+			proof: Uint8Array,
+		) {
 			const task = parseAgentTask(value);
 			const delivery = parseAgentDelivery(claim);
 			const signature = new Uint8Array(proof);
 			const epoch = writeEpoch;
-			return () =>
+			const valid = () =>
 				writable && epoch === writeEpoch && accepts(task, delivery, signature);
+			return async () => {
+				try {
+					if (!valid() || !ports.current) return false;
+					const signal = AbortSignal.timeout(3000);
+					const allowed = await Promise.race([
+						new Promise<false>((resolve) =>
+							signal.addEventListener("abort", () => resolve(false), {
+								once: true,
+							}),
+						),
+						ports.current({ ...delivery }, signal),
+					]);
+					return allowed === true && !signal.aborted && valid();
+				} catch {
+					return false;
+				}
+			};
 		},
-		async drain() {
+		async drain(cancelActive = false) {
 			draining = true;
 			invalidate();
+			if (cancelActive)
+				for (const { task } of active.values()) runtime.cancel(task);
 			await Promise.allSettled(
 				Array.from(active.values(), (entry) => entry.result),
 			);
