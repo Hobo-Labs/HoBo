@@ -237,7 +237,12 @@ if (paths[0] === "--trace") {
 		);
 		const denied = { ...input, budgetMicros: "0" };
 		const refused = route(denied);
-		ok(refused.rejected && refused.rejected.length > 1);
+		ok(
+			refused.status === "infeasible" ||
+				(refused.status === "unknown" && !("stale" in refused)),
+		);
+		ok(Array.isArray(refused.rejected) && refused.rejected.length > 1);
+		const reversed = refused.rejected.slice().reverse();
 		throws(() => verify(denied, { ...refused, rejected: [] }), {
 			name: "AssertionError",
 		});
@@ -245,7 +250,7 @@ if (paths[0] === "--trace") {
 			() =>
 				verify(denied, {
 					...refused,
-					rejected: [...refused.rejected].reverse(),
+					rejected: reversed,
 				}),
 			{ name: "AssertionError" },
 		);
@@ -261,11 +266,12 @@ if (paths[0] === "--trace") {
 		const repeated = route(tied);
 		ok(repeated.status === "optimal");
 		verify(tied, repeated);
-		const alternate = repeated.plan.choices.map((x) =>
-			x === 0 ? base.paths.length : x,
-		);
+		const alternate = [
+			{ slot: "0", digit: base.paths.length },
+			...repeated.plan.choices.filter((x) => x.slot !== "0"),
+		];
 		const later = project(compile(tied), alternate);
-		ok(later.choices[0] !== repeated.plan.choices[0]);
+		ok(repeated.plan.choices.every((x) => x.slot !== "0"));
 		for (const key of [
 			"expectedMicros",
 			"worstLatencyMs",

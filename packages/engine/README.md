@@ -208,3 +208,13 @@ JournalOnce counts reservations and provider calls for an arbitrary revision in 
 JournalDelay.smt2 separates the acknowledgement of an optimal reservation from the resumed provider call. The saved evidence and expiry follow the suspended invocation across intervening writes. There is at most one dispatch per revision. A checked race allows a settled revision to resume after another is admitted. Providers must atomically reject superseded revisions at application time.
 
 JournalSnapshot.smt2 tracks the chosen objective and an arbitrary alternative from reservation until the provider call resumes. A suspended action retains its original eligibility, approval, evidence and sample age bounds even when another observation changes the journal. The optimum is relative to the reserved observation. External providers still need to fence superseded revisions.
+
+JournalEncoding.smt2 carries a field at an arbitrary position through the emitted evidence checks and journal transition. A failed encoder or invalid field prevents reservation and delivery. A reservation with a lost acknowledgement remains pending. The proof treats native JSON completion as an external outcome and checks both outcomes, including a valid value that cannot fit the runtime string representation.
+
+EncodingCapacity.smt2 proves the exact issue and dispatch conditions for encoded evidence. Holds can consume the last safe journal position. A reservation leaves room for settlement and cannot issue against a pending row or a stale revision.
+
+DispatchCoverage.smt2 links the emitted duplicate offer guard to the number of reachable keys. Each unseen offer can add at most one key, so a repeated key leaves too few remaining positions for full coverage. A dispatched resource must obtain its own quote at every supported budget scale.
+
+DispatchBinding composes the price map update with the calculator invoice and the emitted reservation charge across all seven accepted price scales. Writing a new key establishes exact micros for that resource and preserves every preceding amount. An arbitrary prefix of reservations therefore totals the corresponding invoices for used resources. DispatchCoverage checks that a duplicate in any prefix leaves a permanent shortfall in distinct keys. This uses the host sort preserving the input rows.
+
+EventDispatch binds a calculator invoice to the selected event at each quote precision. It derives budget compliance, weighted cash and optimality against every feasible rival from the compiled event folds and actor gates without assuming a validity bit for the invoice. A cheaper rival can remain undiscovered in a partial search, which cannot issue.

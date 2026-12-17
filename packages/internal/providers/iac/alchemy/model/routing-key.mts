@@ -1,4 +1,4 @@
-import { ok, strictEqual, throws } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { FleetId } from "../dist/domain/backend-routing/ids.js";
@@ -71,11 +71,6 @@ for (const [folder, name, codec] of [
 	])
 		strictEqual(decodeURIComponent(encodeURIComponent(codec.make(key))), key);
 }
-for (const path of ["lib/Backfill.js", "src/Backfill.ts"]) {
-	const source = read("../node_modules/@alchemy.run/domain/" + path);
-	ok(source.includes("const enc = encodeURIComponent;"));
-	ok(source.includes("enc(ref.id)"));
-}
 console.log(
 	"Fleet and station identifier filters accept exactly nonempty URI-encodable UTF-16",
 );
@@ -94,3 +89,104 @@ export function keyChecks(file: "TrafficRoute" | "RoutingSignal") {
 	}
 	return fields;
 }
+function namespace(value: string) {
+	return Array.from(value).reduceRight(
+		(suffix, c) => `(put ${c.charCodeAt(0)} ${suffix})`,
+		"s",
+	);
+}
+function verifyBackfill(path: string) {
+	const src = read(`../node_modules/@alchemy.run/domain/${path}`);
+	const module = ts.createSourceFile(path, src, ts.ScriptTarget.ES2022, true);
+	const entries = new Map<string, ts.Expression[]>();
+	function visit(node: ts.Node) {
+		if (ts.isVariableDeclaration(node) && node.initializer) {
+			const name = node.name.getText();
+			entries.set(name, [...(entries.get(name) ?? []), node.initializer]);
+		}
+		ts.forEachChild(node, visit);
+	}
+	visit(module);
+	function get(name: string) {
+		const values = entries.get(name);
+		strictEqual(values?.length, 1, name);
+		const expr = values?.[0];
+		ok(expr);
+		return expr;
+	}
+	strictEqual(get("enc").getText(), "encodeURIComponent");
+	function format(name: string, ...fields: string[]) {
+		const expr = get(name);
+		ok(ts.isArrowFunction(expr));
+		strictEqual(
+			expr.parameters.map((p) => p.name.getText()).join(","),
+			name === "feedKey"
+				? "target,stream"
+				: name === "refKey"
+					? "ref"
+					: "target",
+		);
+		const body = expr.body;
+		ok(ts.isTemplateExpression(body));
+		strictEqual(body.templateSpans.length, fields.length);
+		for (const [i, span] of body.templateSpans.entries())
+			strictEqual(span.expression.getText(), fields[i]);
+		return [
+			body.head.text,
+			...body.templateSpans.map((span) => span.literal.text),
+		];
+	}
+	const [scanner, separator] = format("keysPrefix", "enc(target)");
+	ok(scanner && separator && separator.length === 1);
+	const [feed, split, end] = format("feedKey", "T(target)", "enc(stream)");
+	ok(feed);
+	strictEqual(split, separator);
+	strictEqual(end, "");
+	const wrapper = get("T");
+	ok(ts.isArrowFunction(wrapper));
+	strictEqual(wrapper.parameters.length, 1);
+	strictEqual(wrapper.parameters[0]?.name.getText(), "target");
+	strictEqual(wrapper.body.getText(), "enc(target)");
+	strictEqual(scanner, "bf:sk:");
+	strictEqual(feed, "bf:f:");
+	deepStrictEqual(format("refKey", "enc(ref.source)", "enc(ref.id)"), [
+		"",
+		separator,
+		"",
+	]);
+	strictEqual(separator, ":");
+	for (const fragment of [
+		`keys[\`\${keysPrefix(target)}\${enc(key)}\`] = true;`,
+		"prefix: keysPrefix(target),",
+		"const key = decodeURIComponent(row.slice(keysPrefix(target).length));",
+	])
+		strictEqual(src.split(fragment).length, 2, fragment);
+	const program = read("BackfillKeys.smt2")
+		.replace("@delimiter", String(separator.charCodeAt(0)))
+		.replace("@scanner", namespace(scanner))
+		.replace("@feed", namespace(feed));
+	function check(input: string) {
+		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	}
+	strictEqual(
+		check(program),
+		"unsat\nunsat\nunsat\nsat\nunsat\nunsat\nunsat\nsat\nsat",
+	);
+	for (const [from, to, index] of [
+		["() Int 58", "() Int 59", 0],
+		["(distinct h 58)", "true", 1],
+		["(= (suffix second) y)", "true", 2],
+		["(cut (tail p) (tail s))", "(tail s)", 1],
+		[namespace(feed), namespace(scanner), 6],
+		[namespace(scanner), namespace(feed), 6],
+	] as const)
+		strictEqual(
+			check(program.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+}
+for (const path of ["lib/Backfill.js", "src/Backfill.ts"]) verifyBackfill(path);

@@ -4,13 +4,15 @@ import { all, any, choose, decimal, equal, problem, sum } from "./terms.mts";
 export function firstFailure(prior: string, bad: string, code: string) {
 	return choose(bad, choose(equal(prior, "0"), code, prior), prior);
 }
-export function certifyAdmission(r: CommercialRequest, reason?: string) {
+export function certifyAdmission(
+	r: CommercialRequest,
+	reason?: string,
+	detail?: Error["cause"],
+) {
 	const p = problem();
 	let result = "0";
-	const errors = new Map<string, string>();
-	function reject(message: string, condition: string) {
-		const id = errors.get(message) ?? String(errors.size + 1);
-		errors.set(message, id);
+	function reject(message: string, condition: string, source?: string) {
+		const id = message === reason && source === detail ? "1" : "2";
 		result = p.term(firstFailure(result, condition, id), "Int");
 	}
 	function unique(keys: string[]) {
@@ -27,10 +29,10 @@ export function certifyAdmission(r: CommercialRequest, reason?: string) {
 	for (const s of r.scenarios) {
 		reject(
 			"scenarios require a common decision clock",
-			any([
-				String(s.frames.length !== clock.length),
-				...s.frames.map((f, i) => `(distinct ${f.at} ${clock[i]?.at ?? 0})`),
-			]),
+			String(
+				clock.length !== s.frames.length ||
+					!clock.every((tick, i) => tick.at === s.frames[i]?.at),
+			),
 		);
 	}
 	reject(
@@ -117,18 +119,13 @@ export function certifyAdmission(r: CommercialRequest, reason?: string) {
 				if (m.aggregation === "unique")
 					reject("missing identity for unique meter", present(missing));
 				if (m.aggregation === "latest")
-					reject(
-						`missing market observation: ${m.source}`,
-						`(not ${populated})`,
-					);
+					reject("missing market observation", `(not ${populated})`, m.source);
 				if (m.aggregation === "percentile")
 					reject("empty percentile sample", `(not ${populated})`);
 			}
 		}
 	}
-	const expected = reason === undefined ? "0" : errors.get(reason);
-	if (expected === undefined)
-		throw new RangeError(`uncertified commercial error: ${reason}`);
+	const expected = reason === undefined ? "0" : "1";
 	p.check("admission exists", "true", "sat");
 	p.check(
 		"first commercial rejection",

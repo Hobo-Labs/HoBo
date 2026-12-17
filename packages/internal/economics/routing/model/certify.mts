@@ -1,6 +1,6 @@
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { compile } from "../dist/compile.js";
+import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
 	type Network,
@@ -10,6 +10,7 @@ import {
 	summarize,
 } from "../dist/index.js";
 import { evaluate, interpret } from "../dist/program.js";
+import { Tape } from "../dist/tape.js";
 import { verifyNetworkParser } from "./check-parser.mts";
 import { verifySimulation } from "./check-simulation.mts";
 import { verifyCompiler } from "./compiler.mts";
@@ -70,11 +71,11 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		lines.push(`(define-fun ${id} () Int ${expr})`);
 		return id;
 	}
-	let slot = 0;
+	let slot = 0n;
 	let count = 1n,
 		rank = "0";
 	function variable(width: number) {
-		strictEqual(model.p.widths[slot], width);
+		strictEqual(model.p.widths.get(slot), width);
 		const id = `x${slot++}`;
 		lines.push(
 			`(declare-const ${id} Int)(assert (and (>= ${id} 0) (< ${id} ${width})))`,
@@ -207,7 +208,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const reg = interpret<string>(model.p.code, {
 		literal: String,
 		input: (index, width) => {
-			strictEqual(width, model.p.widths[index]);
+			strictEqual(width, model.p.widths.get(index));
 			return `x${index}`;
 		},
 		plus: apply("plus"),
@@ -224,10 +225,12 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		const e = events[k];
 		ok(e);
 		strictEqual(s.id, n.events[k]?.id);
-		strictEqual(s.allocations.length, e.selections.length);
+		strictEqual(s.allocations.length, n.demands.length);
+		const rows = s.allocations.flat();
+		strictEqual(rows.length, e.selections.length);
 		return [
 			`(distinct ${reg(s.served)} ${when(e.serve, 1)})`,
-			...s.allocations.flatMap((a, i) => {
+			...rows.flatMap((a, i) => {
 				const p = e.selections[i];
 				ok(p);
 				strictEqual(a.demand, p.demand);
@@ -260,43 +263,43 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const first = new Map<string, bigint>();
-		const width = BigInt(model.checks.length);
-		const failures = new Map<string, string[]>();
-		for (const [i, c] of model.checks.entries()) {
-			const group = failures.get(c.rule) ?? [];
-			group.push(
-				`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`,
-			);
-			failures.set(c.rule, group);
-		}
-		for (let visit = 0; visit < visits && first.size < failures.size; visit++) {
+		const width = model.checks.length;
+		const rejected = new Tape<Check["rule"]>();
+		const failures = new Tape<{ c: Check; cursor?: bigint }>();
+		for (const c of model.checks) failures.push({ c });
+		for (let visit = 0; visit < visits && rejected.length < width; visit++) {
 			let remaining = BigInt(visit);
-			const choices = model.p.widths.map(() => 0);
-			for (let i = choices.length - 1; i >= 0; i--) {
-				const radix = model.p.widths[i];
+			const choices = [];
+			for (let i = model.p.widths.length - 1n; i >= 0n; i--) {
+				const radix = model.p.widths.get(i);
 				ok(radix);
-				choices[i] = Number(remaining % BigInt(radix));
+				const digit = Number(remaining % BigInt(radix));
+				if (digit) choices.unshift({ slot: String(i), digit });
 				remaining /= BigInt(radix);
 			}
 			strictEqual(remaining, 0n);
 			const read = evaluate(model.p.code, choices);
 			strictEqual(read(model.valid), 0n);
-			for (const [i, c] of model.checks.entries()) {
-				if (!first.has(c.rule) && read(c.term) === 0n)
-					first.set(c.rule, BigInt(visit) * width + BigInt(i));
+			let i = 0n;
+			for (const row of failures) {
+				if (row.cursor === undefined && read(row.c.term) === 0n) {
+					row.cursor = BigInt(visit) * width + i;
+					rejected.push(row.c.rule);
+				}
+				i++;
 			}
 		}
-		deepStrictEqual(report.rejected, [...first.keys()]);
+		deepStrictEqual(report.rejected, rejected.receipt());
 		lines.push("(declare-const position Int)");
-		for (const [rule, terms] of failures) {
-			const failure = or(terms);
-			const cursor = first.get(rule);
+		let index = 0n;
+		for (const { c, cursor } of failures) {
+			const failure = `(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`;
 			if (cursor === undefined) check(failure, "unsat");
 			else {
 				check(and([failure, `(= position ${cursor})`]), "sat");
 				check(and([failure, `(< position ${cursor})`]), "unsat");
 			}
+			index++;
 		}
 	}
 	lines.push(`(assert ${and(guard)})`);
@@ -331,10 +334,10 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		const seen = new Set<string>();
 		let previous = -1n;
 		const covered = frontier.map((plan) => {
-			strictEqual(plan.choices.length, slot);
 			strictEqual(plan.scenarios.length, events.length);
 			const values = point(plan);
 			const summary = summarize(n, plan);
+			deepStrictEqual(summary.reserved, plan.reserved);
 			strictEqual(summary.availabilityBps, 10000 - plan.unavailableBps);
 			for (const [rank, latency] of [
 				[9500, summary.p95Ms],
@@ -362,12 +365,20 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			ok(!seen.has(key));
 			seen.add(key);
 			let ordinal = 0n;
-			const witness = plan.choices.map((v, i) => {
-				const width = model.p.widths[i];
+			let cursor = 0;
+			const witness = Array.from(model.p.widths, (width, i) => {
+				const entry = plan.choices[cursor];
+				let v = 0;
+				if (entry?.slot === String(i)) {
+					ok(entry.digit > 0);
+					v = entry.digit;
+					cursor++;
+				}
 				ok(width && Number.isSafeInteger(v) && v >= 0 && v < width);
 				ordinal = ordinal * BigInt(width) + BigInt(v);
 				return `(= x${i} ${v})`;
 			});
+			strictEqual(cursor, plan.choices.length);
 			ok(ordinal > previous, "frontier must preserve visit order");
 			previous = ordinal;
 			witness.push(`(= ${rank} ${ordinal})`);

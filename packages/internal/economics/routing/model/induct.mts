@@ -3,10 +3,12 @@ import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
+import { verifyTape } from "./tape.mts";
 
 let verified = false;
 export function verifyRegisters() {
 	if (verified) return;
+	verifyTape();
 	const code = parse(read("../dist/program.js"));
 	const ops = Object.keys(semantics);
 	const builders = ops
@@ -14,21 +16,22 @@ export function verifyRegisters() {
 		.join("\n");
 	const grammar =
 		parse(`import { equal, peak, plus, times, within } from "./kernel.js";
+import { Tape } from "./tape.js";
 const kernel={plus,times,peak,within,equal};
 export class Program {
- code=[];widths=[];
- put(i){return this.code.push(i)-1;}
+ code=new Tape();widths=new Tape();
+ put(i){return this.code.push(i);}
  literal(x){return this.put({op:"literal",value:BigInt(x)});}
- input(width){return this.put({op:"input",width,slot:this.widths.push(width)-1});}
+ input(width){return this.put({op:"input",width,slot:this.widths.push(width)});}
  ${builders}
  sum(xs){return xs.reduce((a,b)=>this.$sum(a,b),this.literal($zero));}
  all(xs){return xs.reduce((a,b)=>this.$all(a,b),this.literal($one));}
  not(x){return this.$not(x,this.literal($false));}
 }
 export function interpret(code,algebra){
-const registers=[];
+const registers=new Tape();
 function read(index){
-const value=registers[index];
+const value=registers.get(index);
 if(value===undefined)throw new RangeError($readError);
 return value;
 }
@@ -44,8 +47,8 @@ return interpret(code,{
 ...kernel,
 literal:(value)=>value,
 input(slot,width){
-const x=choices[slot];
-if(x===undefined||!Number.isInteger(x)||x<0||x>=width)throw new RangeError($choiceError);
+const x=choices.find((entry)=>entry.slot===String(slot))?.digit??0;
+if(!Number.isInteger(x)||x<0||x>=width)throw new RangeError($choiceError);
 return BigInt(x);
 },
 });
