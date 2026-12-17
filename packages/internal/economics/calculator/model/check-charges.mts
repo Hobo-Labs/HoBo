@@ -205,6 +205,7 @@ const registered = new Set([
 	"JsonForest",
 	"JsonWork",
 	"ArrayShape",
+	"ArrayForest",
 	"Pointer",
 	"PointerPath",
 	"Freeze",

@@ -67,3 +67,45 @@ for (const [from, to] of [
 console.log(
 	"Array key coverage, nested validation and active ancestor restoration proved",
 );
+
+export const arrayExit =
+	"(define-fun arrayExit ((badShape Bool)(parsed Bool)) Bool (and (not badShape) parsed))";
+function predicate(name: string) {
+	const prefix = "(define-fun " + name + " () Bool ";
+	const line = model.split("\n").find((row) => row.startsWith(prefix));
+	ok(line);
+	ok(line.endsWith(")"));
+	return line.slice(prefix.length, -1);
+}
+ok(
+	model.includes(
+		"(define-fun entered () (Array Int Bool) (store active node true))",
+	),
+);
+const forest = readFileSync(
+	new URL("ArrayForest.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@visited", predicate("visited"))
+	.replace(
+		"@proceed",
+		predicate("proceed").replace("(select active node)", "cycle"),
+	)
+	.replace("@exit", arrayExit);
+strictEqual(solve(forest), "unsat\nsat\nsat");
+for (const [from, to] of [
+	["(or live (= i n))", "live"],
+	["(or live (= i n))", "true"],
+	["(not cycle)", "true"],
+	["(not invalid)", "true"],
+	["(and priorOK childOK)", "childOK"],
+	["(and priorOK childOK)", "priorOK"],
+	["(and (not badShape) parsed)", "parsed"],
+	["(and (not badShape) parsed)", "(not badShape)"],
+] as const) {
+	ok(forest.includes(from), from);
+	strictEqual(solve(forest.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Fresh object count decreases at each descent and the wrapper rejects exactly the malformed forests or failed parses",
+);
