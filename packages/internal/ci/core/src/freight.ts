@@ -318,6 +318,8 @@ function check(manifest: CiFreightManifest): CiFreightReason[] {
 			out.push(invalid(`${at}.verifier`, "verifier is sigstore or hobo-jwt"));
 		checkText(`${at}.builderId`, ref.builderId, out);
 		checkText(`${at}.signerIdentity`, ref.signerIdentity, out);
+		checkText(`${at}.issuer`, ref.issuer, out);
+		checkText(`${at}.predicateType`, ref.predicateType, out);
 	});
 	for (const [key, value] of Object.entries(manifest.labels)) {
 		if (!LABEL_KEY.test(key))

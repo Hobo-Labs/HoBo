@@ -141,4 +141,44 @@ describe("defineAggregate write-model fold", () => {
 			),
 		).rejects.toBeInstanceOf(AggregateConflictError);
 	});
+
+	it("refuses staged effects on a store without durable commit before writing", async () => {
+		const s = store();
+		const appendOnlyStore = {
+			read: s.read.bind(s),
+			readAll: s.readAll.bind(s),
+			subscribe: s.subscribe.bind(s),
+			append: s.append.bind(s),
+		};
+		const notifier = defineAggregate<OrderState, OrderCommand>({
+			name: "order",
+			initialState: { placed: false, totalCents: 0 },
+			evolve: (state) => state,
+			decide: (_state, command, emitter) => {
+				emitter.emit("order.Placed", {
+					orderId: command.id,
+					totalCents: command.totalCents,
+				});
+				emitter.stageEffect({
+					kind: "outbox",
+					destination: "webhook:acme",
+					idempotencyKey: `notify-${command.id}`,
+					payload: { orderId: command.id },
+				});
+			},
+		});
+
+		await expect(
+			notifier.execute(
+				{ store: appendOnlyStore, actorHost: createInMemoryActorHost() },
+				"order:1005",
+				{ id: "1005", totalCents: 1 },
+				ctx,
+			),
+		).rejects.toThrow(TypeError);
+
+		const written = [];
+		for await (const event of s.read("order:1005")) written.push(event);
+		expect(written).toEqual([]);
+	});
 });
