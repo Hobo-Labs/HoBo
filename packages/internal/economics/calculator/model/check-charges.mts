@@ -162,6 +162,7 @@ const registered = new Set([
 	"RatioScale",
 	"LotRefinement",
 	"OpeningGrants",
+	"CreditFreshness",
 	"LedgerRefinement",
 	"ValuationRefinement",
 	"ValuationAdmission",

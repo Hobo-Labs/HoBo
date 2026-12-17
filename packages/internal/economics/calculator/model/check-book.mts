@@ -448,6 +448,27 @@ for (const [before, after, index] of [
 		"sat",
 		before,
 	);
+const freshness = transaction + read("CreditFreshness.smt2");
+strictEqual(
+	check(freshness),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["(= key (name cursor))", "true"],
+	["(< selected cursor)", "(<= selected cursor)"],
+	["(= (ordinal (name probe)) probe)", "true"],
+	["(+ cursor 1) cursor", "cursor cursor"],
+	["(ite rollback prior", "(ite rollback working"],
+	["(ite rollback checkpoint cursor)", "cursor"],
+	["(aligned prior checkpoint probe)", "true"],
+	["(aligned working cursor probe)", "true"],
+] as const) {
+	ok(freshness.includes(from), from);
+	strictEqual(check(freshness.replace(from, to)).split("\n")[7], "sat", from);
+}
+console.log(
+	"The next credit key is absent after every ledger step, commit and rollback",
+);
 const eligibility =
 	ledgerKernel +
 	read("RuleEligibility.smt2")
