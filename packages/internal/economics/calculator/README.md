@@ -122,7 +122,7 @@ GroupAdmission.smt2 checks nested rule traversal across group boundaries, includ
 
 RuleWindows.smt2 checks the emitted active interval, repeat guard and the actual certificate formulas across the uint32 domain. It proves that a missing expiry behaves like an unbounded end, that paired durations obey their cycle and that the first rejection survives subsequent failures.
 
-RejectionPhase.smt2 compares the replay classifier with the emitted search exceptions. Admission failures and internal guard failures must stay outside the accepted search diagnostics. Every recognized literal and dynamic prefix has a removal control. Rounding errors use the earlier meter phase check. Classification alone does not establish unreachability of internal guards.
+The calculator uses fixed failure messages for unknown references, unknown values and missing observations. The full identifier travels in RangeError.cause and the certificate detail field. RejectionPhase.smt2 checks the emitted categories, identifier sources and first failure across arbitrary prefixes, including mismatches with the same category. Replay compares the complete cause without concatenating names into a single string.
 
 DivisionDomain.smt2 checks the compiled guards on package rounding and pricing, journal adjustment and risk ratios. It links the CUE confidence bounds and the omitted confidence default to positive tail mass and checks the zero unit branch. Ten mutations must produce counterexamples.
 
@@ -972,3 +972,5 @@ The commercial verifier previously compared every pair of scenarios for every sc
 The parser checks now exhaust reachable states for the source CUE and emitted JavaScript patterns against independent character and length rules. They cover three uppercase currency letters, nonnegative amounts with 60 whole and 36 fractional digits, and 40-digit routing micro-prices. Mutation controls change each language separately. The validator must instantiate RegExp with exactly two arguments and the Unicode flag. Both calculator and routing verification suites passed.
 
 Previously an infeasible plan could make later percentile queries vacuous. The verifier now checks all six meter operations before pricing a policy. It requires a satisfiable measurement model and rules out every disagreement with compiled readings, including for incomplete searches. MeterCertificate checks window descent and mismatch accumulation. The calculator suite, corrupted percentile controls, a 10,000-scenario manifest and a 180,000-answer solver run passed.
+
+RejectionPhase.smt2 checks reported identifiers as optional strings across the verifier catch paths. A missing cause remains distinct from an empty cause. The proof checks both the returned detail and the comparison used by first-failure replay.
