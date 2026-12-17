@@ -281,6 +281,12 @@ try {
 	assert(await app.evaluate((input) => document.activeElement === input));
 	assert.equal(flow.get().selection, selection);
 	await app.fill("https://github.com/apps/overlook/installations/new");
+	const owner = local.getByRole("textbox", { name: /App owner/i });
+	const runners = local.getByRole("radio", {
+		name: "Includes organization runners",
+	});
+	await owner.fill("overlook-team");
+	await runners.click();
 	assert(
 		await local
 			.locator("body")
@@ -299,6 +305,8 @@ try {
 	assert.equal(await account.inputValue(), "octo");
 	assert.equal(await repository.inputValue(), "agent");
 	assert.equal(await app.inputValue(), "overlook");
+	assert.equal(await owner.inputValue(), "overlook-team");
+	assert.equal(await runners.getAttribute("aria-checked"), "true");
 	assert.equal(
 		await local
 			.getByRole("radio", { name: "Personal" })

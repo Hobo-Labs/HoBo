@@ -19,6 +19,7 @@ export function fixture(
 	const state = {
 		time: 1000,
 		available: true,
+		missingIdentifiers: false,
 		installed: false,
 		linked: false,
 		eligible: true,
@@ -81,6 +82,9 @@ export function fixture(
 		}
 		assert.equal(init?.method ?? "GET", "GET");
 		if (path === "/users/widget") return Response.json(owner);
+		if (path === "/users/maintainer")
+			return Response.json({ login: "maintainer", id: 44, type: "User" });
+		if (path === "/apps/fixture") return Response.json(meta);
 		assert.match(
 			new Headers(init?.headers).get("authorization") ?? "",
 			/^Bearer /,
@@ -124,6 +128,11 @@ export function fixture(
 				? { accountId: "fixture", installationIds: state.linked ? [456] : [] }
 				: undefined,
 		read: async (name: string) => {
+			if (
+				state.missingIdentifiers &&
+				["HOBO_CI_GITHUB_APP_ID", "HOBO_CI_GITHUB_APP_CLIENT_ID"].includes(name)
+			)
+				return undefined;
 			const value = await port.access(name);
 			return value.status === "ok" ? value.material : undefined;
 		},

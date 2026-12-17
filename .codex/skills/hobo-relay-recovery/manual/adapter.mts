@@ -361,8 +361,25 @@ async function child() {
 	delete sources[appKey];
 	await check("HOBO_CI_GITHUB_APP_SETUP_REQUIRED", "repair");
 	assert.equal(Object.keys(deposited).length, 0);
+	const clientKey = "HOBO_CI_GITHUB_APP_CLIENT_ID";
+	const originalClient = sources[clientKey];
+	delete sources[clientKey];
+	const filled = await recoverRelay({
+		...options,
+		mode: "repair",
+		verifiedField: (key) =>
+			key === appKey
+				? originalApp
+				: key === clientKey
+					? originalClient
+					: undefined,
+	});
+	assert.equal(filled.code, "HOBO_CI_RELAY_CONFIG_REPAIRED");
+	assert.equal(deposited[appKey], originalApp);
+	assert.equal(deposited[clientKey], originalClient);
+	assert.equal(prompts, 0);
 	sources[appKey] = originalApp;
-	await check("HOBO_CI_RELAY_CONFIG_REPAIRED", "repair");
+	sources[clientKey] = originalClient;
 	assert.equal(revocations, 1);
 	assert.deepEqual(Object.keys(deposited).sort(), [...missing.missing].sort());
 	assert.equal(deposited.HOBO_CI_PUBLIC_URL, "https://hobo-ci.vercel.app");

@@ -15,6 +15,12 @@ The manual harness can repair the hosted Infisical folder only with an existing 
 
 A saved Bitwarden connection can verify the existing App and inspect the relay binding without a new approval. A valid `bitwarden-oidc` binding selects the Bitwarden junction. Delivery stays blocked with `HOBO_CI_RELAY_PROJECTION_REQUIRED` until the trusted reader can pin the deployment. A storage error leaves the existing connection intact for the next check. The adapter test exercises encrypted vault reads, permission failures and changes to the App during discovery.
 
+## Workload access
+
+The GitHub App uses its signing key in the shared store to mint short-lived installation tokens. GitHub App registration has no arbitrary secret vault. Keep CI and CD material in the shared store. Do not duplicate credentials into repository settings, Actions secrets or the browser. The CI connection uses the existing noninteractive store binding command. It binds workload trust to the approved release repository and environment. GitHub Actions and the Vercel runtime use their respective OIDC issuers to request short-lived access. A GitHub installation token alone grants neither a cloud identity nor write access to the store.
+
+Changing the installation repository never changes those trust policies. Verify the approved repository, subject, audience and runtime reader separately. A missing binding requires the saved owner authority. A repair must verify the installation and reconcile the writer receipt before any release. An owner or installation change invalidates the check.
+
 ## Verify the private experience
 
 Use the project UI SDK and the checked-in Connect stylesheet. Use the JSON Render registries for GitHub actions, pairing, private values and release approval. Render only allowlisted fields from trusted schema data. Keep answers out of the JSON Render tree and local storage. An encrypted channel can resume via a short-lived browser ticket. No authentication material belongs in a URL, screenshot or model context.
@@ -41,7 +47,7 @@ Emulate 0.14.0 omits `target_id` from GitHub installation records. Discovery mus
 
 ## GitHub App setup
 
-The approved checkout’s GitHub origin supplies the default. In the private preview, choose **Change repository** to set the GitHub account and repository. Leave the account type on **Auto** or require a personal or organization account. If the App is known, choose its name from the inventory or paste its GitHub App URL. **Save and check** saves only these names and the account type beside the private journal, then performs read-only discovery. No GitHub action starts from this button.
+The approved checkout’s GitHub origin supplies the default. In the private preview, choose **Change repository** to set the GitHub account and repository. Leave the account type on **Auto** or require a personal or organization account. If the App is known, choose its name from the inventory or paste its GitHub App URL. **Save and check** saves only these names, account type, App owner and existing permission profile beside the private journal, then performs read-only discovery. No GitHub action starts from this button.
 
 The internal preview alone can change the selection. Both tabs show the selected repository. The external tab rejects stale actions after an edit or host restart. The editor accepts an App slug or a canonical github.com/apps path, including the installation link. Only the slug is retained. Hosts, callback URLs and API endpoints cannot be overridden.
 
@@ -56,6 +62,8 @@ The preview sends the reviewed manifest directly to GitHub. Conversion requires 
 The TypeScript planner is compared with every finite input of the TLA+ model. TLC checks safety and eventual settlement under weak fairness for one reviewed journey. The model assumes accurate observations and a durable receipt. The seeded traces and mutation controls exercise those assumptions separately. Browser fixtures emulate GitHub, validate the real callback redirect, then navigate to its checked destination. They do not prove live permissions. This manual harness adds no protocol, CUE schema or public contract. The existing relay setup MCP pact and production preflight remain authoritative for deployment.
 
 The private host checks repository access even when the owner store is unavailable. It uses the existing Cloud GitHub connection on read-only API requests. If the organization inventory is restricted, the visible user installations can confirm repository coverage. No visible match leaves the installation unconfirmed. The Codex connector is excluded from the choices. This check grants no deployment permissions.
+
+A personal account may register the App for an organization repository. The editor separates the registering account from the repository owner. Earlier pull requests can identify a registration whose homepage matches the relay. They never prove current access or enable deployment. The optional organization runner profile verifies the exact existing permission set and cannot request more permissions. Missing public App identifiers can be resolved from a selected registration only after signing with the saved key, verifying the webhook and checking the installation and account policy. Credentials are never reconstructed from public data.
 
 ## Run on an authorized private preview
 

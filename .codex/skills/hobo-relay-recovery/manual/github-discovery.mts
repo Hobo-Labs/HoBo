@@ -318,6 +318,8 @@ test("private inventory uses existing read access and excludes the hosting conne
 		const request = new URL(String(url));
 		assert.equal(request.origin, "https://api.github.com");
 		calls.push(request.pathname);
+		if (request.pathname.startsWith("/apps/"))
+			return new Response(null, { status: 404 });
 		if (request.pathname === "/repos/" + repo) return Response.json(target);
 		if (request.pathname === "/orgs/Widget/installations")
 			return new Response(null, { status: 403 });
@@ -345,6 +347,7 @@ test("private inventory uses existing read access and excludes the hosting conne
 		"/orgs/Widget/installations",
 		"/user/installations",
 		"/user/installations/5/repositories",
+		"/apps/hobo-ci",
 	]);
 	assert.equal(
 		(await check({ repo, slug: trusted.slug }, base.signal, send)).state,
@@ -366,4 +369,52 @@ test("private inventory uses existing read access and excludes the hosting conne
 			"unknown",
 		);
 	assert.equal(calls.length, count);
+});
+
+test("repository history is evidence of past activity only for an exact bot, relay and repository", async () => {
+	const { inventory: check } = await import("../scripts/github-inventory.mts");
+	const record = {
+		id: 1,
+		slug: "example",
+		client_id: "Iv1.sample",
+		owner,
+		external_url: "https://hobo-ci.vercel.app",
+		permissions: { organization_self_hosted_runners: "write" },
+	};
+	const pull = {
+		number: 9,
+		repository_url: "https://api.github.com/repos/" + repo,
+		user: { login: "example[bot]", type: "Bot" },
+		pull_request: {},
+	};
+	for (const [registration, activity, expected] of [
+		[record, pull, true],
+		[{ ...record, external_url: "https://foreign.invalid" }, pull, false],
+		[record, { ...pull, user: { ...pull.user, type: "User" } }, false],
+		[
+			record,
+			{ ...pull, repository_url: "https://api.github.com/repos/other/repo" },
+			false,
+		],
+		[{ ...record, slug: "another" }, pull, false],
+	] as const) {
+		const result = await check(
+			{ repo, slug: "example" },
+			base.signal,
+			async (url) => {
+				const path = new URL(String(url)).pathname;
+				if (path === "/apps/example") return Response.json(registration);
+				if (path === "/search/issues")
+					return Response.json({
+						incomplete_results: false,
+						items: [activity],
+					});
+				return new Response(null, { status: 403 });
+			},
+		);
+		assert.equal(!!result.previous, expected);
+		if (expected) assert.equal(result.previous?.organizationRunners, true);
+		assert.equal(result.state, "unknown");
+		assert.equal(result.installationId, undefined);
+	}
 });

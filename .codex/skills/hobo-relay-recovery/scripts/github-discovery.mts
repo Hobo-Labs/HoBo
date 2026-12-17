@@ -48,6 +48,12 @@ export type GithubDiscovery = {
 	app?: GithubIdentity;
 	installationId?: string;
 	candidates?: GithubCandidate[];
+	previous?: {
+		slug: string;
+		owner: string;
+		number: number;
+		organizationRunners?: true;
+	};
 };
 
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -91,7 +97,7 @@ function consistent(value: boolean) {
 function same(a: string, b: string) {
 	return a.toLowerCase() === b.toLowerCase();
 }
-async function payload(
+export async function payload(
 	response: Response,
 	signal: AbortSignal,
 ): Promise<unknown> {

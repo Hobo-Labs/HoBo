@@ -330,3 +330,58 @@ test("only a GitHub account, repository, optional App slug and account kind can 
 	);
 	assert.deepEqual(flow.get(), snapshot);
 });
+
+test("personal App registration on an organization repository recovers signed identifiers only with the expected runner scope", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-owners-"));
+	const { flow, state, start, meta } = fixture(join(work.path, "receipt"));
+	const { query, browser } = await start();
+	assert(await flow.callback(query, browser));
+	state.installed = true;
+	state.missingIdentifiers = true;
+	meta.owner = { login: "maintainer", type: "User", id: 44 };
+	meta.permissions = {
+		...meta.permissions,
+		organization_self_hosted_runners: "write",
+	};
+	const selected = {
+		repo,
+		slug: "fixture",
+		ownerType: "Organization" as const,
+		appOwner: "maintainer",
+		organizationRunners: true as const,
+	};
+	const id = "HOBO_CI_GITHUB_APP_ID";
+	for (const input of [
+		{ ...selected, appOwner: "widget" },
+		{ ...selected, organizationRunners: undefined },
+		selected,
+	]) {
+		assert(flow.select(input, flow.get().selection));
+		assert.equal(flow.verifiedField(id), undefined);
+		assert.equal(await flow.confirm(), input === selected);
+	}
+	assert.equal(flow.verifiedField(id), "123");
+	assert.equal(flow.verifiedField("HOBO_CI_GITHUB_APP_CLIENT_ID"), "Iv1.test");
+	assert.equal(flow.verifiedField("HOBO_CI_GITHUB_APP_PRIVATE_KEY"), undefined);
+	state.moved = true;
+	assert(!(await flow.confirm()));
+	assert.equal(flow.verifiedField(id), undefined);
+	assert.equal(state.conversions, 1);
+});
+
+test("past App activity prevents a duplicate even if the saved store is empty", async () => {
+	await using work = await mkdtempDisposable(join(tmpdir(), "github-prior-"));
+	const previous = { slug: "fixture", owner: "maintainer", number: 23 };
+	const { flow, state } = fixture(join(work.path, "receipt"), async () => ({
+		state: "unknown",
+		code: "GITHUB_INCOMPLETE",
+		previous,
+	}));
+	for (const step of ["review", "create", "authorize", "install"] as const) {
+		assert.equal(await flow.inspect(step), undefined);
+		assert.deepEqual(flow.get().previous, previous);
+		assert.equal(flow.get().action, "check");
+		assert(!(await flow.confirm()));
+	}
+	assert.equal(state.conversions, 0);
+});

@@ -58,6 +58,7 @@ export function service(options: {
 					mode,
 					beforeMutation,
 					confirmInstallation: () => github.confirm(),
+					verifiedField: github.verifiedField,
 					request: async (method, params) => {
 						const reply = await forms.request(method, params);
 						if (

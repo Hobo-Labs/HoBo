@@ -15,20 +15,27 @@ import {
 	slugPattern,
 } from "./github-names.mts";
 
-const schema = z.strictObject({
-	repo: z.string().refine((value) => {
-		const [owner, repo, ...rest] = value.split("/");
-		return (
-			!!owner &&
-			!!repo &&
-			!rest.length &&
-			accountPattern.test(owner) &&
-			repositoryPattern.test(repo)
-		);
-	}),
-	ownerType: z.enum(["Organization", "User"]).optional(),
-	slug: z.string().regex(slugPattern).optional(),
-});
+const schema = z
+	.strictObject({
+		repo: z.string().refine((value) => {
+			const [owner, repo, ...rest] = value.split("/");
+			return (
+				!!owner &&
+				!!repo &&
+				!rest.length &&
+				accountPattern.test(owner) &&
+				repositoryPattern.test(repo)
+			);
+		}),
+		ownerType: z.enum(["Organization", "User"]).optional(),
+		slug: z.string().regex(slugPattern).optional(),
+		appOwner: z.string().regex(accountPattern).optional(),
+		organizationRunners: z.literal(true).optional(),
+	})
+	.refine(
+		(target) =>
+			!target.organizationRunners || (!!target.slug && !!target.appOwner),
+	);
 export type GithubTarget = z.infer<typeof schema>;
 export function parseTarget(raw: unknown) {
 	return schema.safeParse(raw).data;

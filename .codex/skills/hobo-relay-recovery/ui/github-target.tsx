@@ -10,21 +10,34 @@ import { post } from "./transport";
 
 export function TargetEditor({
 	value,
+	app,
 	offline,
 	changed,
 	cancel,
 }: {
 	value: GithubView;
+	app: string;
 	offline: boolean;
 	changed: () => Promise<void>;
 	cancel: () => void;
 }) {
 	const [account, repository] = value.repo.split("/");
+	const sameApp = app.toLowerCase() === (value.slug ?? "").toLowerCase();
+	const prior =
+		value.previous?.slug.toLowerCase() === app.toLowerCase()
+			? value.previous
+			: undefined;
 	const [busy, setBusy] = useState(false);
 	const [message, notify] = useState("");
 	const lock = useRef(false);
 	async function choose(values: Record<string, string>) {
 		if (lock.current) return;
+		if (values.runners === "organization" && (!values.app || !values.owner)) {
+			notify(
+				"Choose the existing App and its registered owner to check organization runner access.",
+			);
+			return;
+		}
 		lock.current = true;
 		setBusy(true);
 		notify("");
@@ -35,6 +48,9 @@ export function TargetEditor({
 					repo: values.account + "/" + values.repository,
 					ownerType: values.kind === "auto" ? undefined : values.kind,
 					slug: values.app?.match(appPath)?.[1],
+					appOwner: values.owner || undefined,
+					organizationRunners:
+						values.runners === "organization" ? true : undefined,
 				},
 			});
 			cancel();
@@ -61,7 +77,15 @@ export function TargetEditor({
 					account,
 					repository,
 					kind: value.ownerType ?? "auto",
-					app: value.slug ?? "",
+					app,
+					owner: (sameApp ? value.appOwner : undefined) ?? prior?.owner ?? "",
+					runners: (
+						sameApp && (value.slug || value.appOwner)
+							? value.organizationRunners
+							: prior?.organizationRunners
+					)
+						? "organization"
+						: "standard",
 				}}
 				items={[
 					{
@@ -100,6 +124,25 @@ export function TargetEditor({
 						rule: [
 							appPath,
 							"Enter an App slug or a link like https://github.com/apps/example.",
+						],
+					},
+					{
+						name: "owner",
+						title: "App owner (optional)",
+						hint: "Only needed if a different account registered the App.",
+						optional: true,
+						rule: [
+							accountPattern,
+							"Enter a GitHub username or organization without @.",
+						],
+					},
+					{
+						name: "runners",
+						title: "Existing App permissions",
+						hint: "Match the permissions already granted on GitHub. This does not grant new access.",
+						choices: [
+							["standard", "Standard"],
+							["organization", "Includes organization runners"],
 						],
 					},
 				]}

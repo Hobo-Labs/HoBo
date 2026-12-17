@@ -211,8 +211,11 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 				? "installed"
 				: value.phase
 		];
-	const message =
-		value.issue === "INVENTORY"
+	const message = value.previous
+		? "GitHub confirms earlier activity by " +
+			value.previous.slug +
+			". Current repository access still needs verification. New App creation is off."
+		: value.issue === "INVENTORY"
 			? "GitHub shows " +
 				value.observed +
 				" on this repository. Deployment still requires the matching saved connection."
@@ -231,7 +234,8 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 									: summary;
 	async function press(step: GithubStep | "edit", candidate?: string) {
 		if (lock.current) return;
-		if (step === "edit") return edit(candidate ?? value.slug ?? "");
+		if (step === "edit")
+			return edit(candidate ?? value.slug ?? value.previous?.slug ?? "");
 		lock.current = true;
 		set(true);
 		say("");
@@ -287,7 +291,8 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 			{value.slug && <p className="hobo-muted">Selected App · {value.slug}</p>}
 			{internal && editing !== undefined ? (
 				<TargetEditor
-					value={{ ...value, slug: editing }}
+					value={value}
+					app={editing}
 					offline={offline}
 					changed={changed}
 					cancel={() => edit(undefined)}
@@ -296,6 +301,23 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 				<>
 					<h2>{title}</h2>
 					<p className="hobo-muted">{message}</p>
+					{value.previous && (
+						<p>
+							Registered by {value.previous.owner} ·{" "}
+							<a
+								href={
+									"https://github.com/" +
+									value.repo +
+									"/pull/" +
+									value.previous.number
+								}
+								target="_blank"
+								rel="noreferrer"
+							>
+								View pull request #{value.previous.number}
+							</a>
+						</p>
+					)}
 					{value.candidates?.length ? (
 						<p>
 							Apps with access to {value.repo} include{" "}

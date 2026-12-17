@@ -69,6 +69,7 @@ export interface RelayRecovery {
 	request?: ClientRequest;
 	beforeMutation?: () => void;
 	confirmInstallation: () => Promise<boolean>;
+	verifiedField?: (key: string) => string | undefined;
 	mode?: "probe" | "repair" | "deploy";
 }
 
@@ -606,6 +607,19 @@ export async function recoverRelay(
 							origin,
 							async (name) => {
 								const existing = await saved.entries.read(name);
+								if (
+									name === "HOBO_CI_GITHUB_APP_ID" ||
+									name === "HOBO_CI_GITHUB_APP_CLIENT_ID"
+								) {
+									const checked = options.verifiedField?.(name);
+									if (
+										options.verifiedField &&
+										(!checked ||
+											(existing !== undefined && checked !== existing))
+									)
+										throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+									return checked ?? existing;
+								}
 								if (name !== accountKey || existing || origin !== production)
 									return existing;
 								return (await principal(saved.server, cwd, signal))?.accountId;
