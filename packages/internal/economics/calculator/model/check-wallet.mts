@@ -1989,9 +1989,34 @@ const failureReplay = read("FailureReplay.smt2").replace(
 		return term;
 	},
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(8)}`);
+const endOfOffer = failureReplay.indexOf("(check-sat)");
+ok(endOfOffer > 0);
+const offerDefinitions = failureReplay
+	.slice(0, endOfOffer)
+	.replace("(set-logic QF_LIRA)", "");
+const offerSymbols = new Set(
+	Array.from(
+		offerDefinitions.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
+		(m) => m[1],
+	),
+);
+export const offerContext = offerDefinitions.replace(/\b\w+\b/g, (key) =>
+	offerSymbols.has(key) ? `offer_${key}` : key,
+);
+strictEqual(
+	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
+	"sat",
+);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(16)}`);
 for (const [from, to] of [
 	["(and rate converted)", "rate"],
+	["(ite badUsage 1 (ite badOffers 2", "(ite badOffers 2 (ite badUsage 1"],
+	["(= preflight 0)", "true"],
+	["(= first (- 1))", "true"],
+	["(not laterFailed)", "true"],
+	["(and returned charge)", "returned"],
+	["(and returned charge)", "charge"],
+	["(and complete checkWallet (= funding 2))", "false"],
 	[
 		"(ite invalidRate 2 (ite badStep 3 0))",
 		"(ite badStep 3 (ite invalidRate 2 0))",
