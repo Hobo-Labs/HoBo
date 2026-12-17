@@ -416,3 +416,124 @@ for (const [from, to] of [
 console.log(
 	"Compiled routing journal refines actor port admission and every stored field on acceptance and refusal",
 );
+const terms = new Map(
+	Object.entries({
+		"before._tag": "phase",
+		"after._tag": "(port_phase nextPort)",
+		"s._tag": "(port_phase nextPort)",
+		"before.revision": "revision",
+		"after.revision": "(port_rev nextPort)",
+		"s.revision": "(port_rev nextPort)",
+		"before.observed": "observed",
+		"after.observed": "(port_stamp nextPort)",
+		"before.evidence": "ticket",
+		"after.evidence": "(port_token nextPort)",
+		"command._tag": "kind",
+		"command.evidence": "receipt",
+		"command.revision": "incoming",
+		"command.observed": "stamp",
+		"command.success": "success",
+		'"Idle"': "0",
+		'"Held"': "1",
+		'"Pending"': "2",
+		'"Applied"': "3",
+		'"ReserveRoute"': "1",
+		'"HoldRoute"': "2",
+		'"SettleRoute"': "3",
+		"0": "0",
+	}),
+);
+const expression = translator(terms);
+const reads = new Map(
+	Object.entries({
+		"before.revision": "(distinct phase 0)",
+		"before.observed": "(distinct phase 0)",
+		"before.evidence": "(activeToken phase)",
+		"after.revision": "(distinct (port_phase nextPort) 0)",
+		"s.revision": "(distinct (port_phase nextPort) 0)",
+		"after.observed": "(distinct (port_phase nextPort) 0)",
+		"after.evidence": "(activeToken (port_phase nextPort))",
+		"command.observed": "observe",
+		"command.success": "(not observe)",
+		"command.evidence": "(distinct kind 2)",
+	}),
+);
+function defined(n: ts.Node): string {
+	if (ts.isParenthesizedExpression(n)) return defined(n.expression);
+	if (ts.isConditionalExpression(n))
+		return `(and ${defined(n.condition)} (ite ${expression(n.condition)} ${defined(n.whenTrue)} ${defined(n.whenFalse)}))`;
+	if (ts.isBinaryExpression(n)) {
+		const op = n.operatorToken.getText();
+		const right = defined(n.right);
+		const left = expression(n.left);
+		const next =
+			op === "&&"
+				? `(=> ${left} ${right})`
+				: op === "||"
+					? `(=> (not ${left}) ${right})`
+					: right;
+		return `(and ${defined(n.left)} ${next})`;
+	}
+	ok(terms.has(n.getText()), n.getText());
+	return reads.get(n.getText()) ?? "true";
+}
+const rules = new Map<string, string>();
+const access: string[] = [];
+for (const section of ["invariants", "transitions"]) {
+	const body = property(section).initializer;
+	ok(ts.isObjectLiteralExpression(body));
+	for (const rule of body.properties) {
+		ok(ts.isPropertyAssignment(rule) && ts.isArrowFunction(rule.initializer));
+		const parameters = rule.initializer.parameters.map((p) =>
+			p.getText().replaceAll(" ", ""),
+		);
+		strictEqual(parameters.length, 1);
+		ok(
+			section === "invariants"
+				? parameters[0] === "s"
+				: parameters[0] === "{before,after}" ||
+						parameters[0] === "{before,after,command}",
+		);
+		const id = rule.name.getText();
+		ok(!rules.has(id));
+		rules.set(id, expression(rule.initializer.body));
+		access.push(defined(rule.initializer.body));
+	}
+}
+rules.set("safe", `(and ${access.join(" ")})`);
+const portDomain = handoff.slice(
+	0,
+	handoff.indexOf("(check-sat)", handoff.indexOf("(define-fun projection")),
+);
+const assertions = read("JournalRules.smt2").replace(
+	/@(\w+)/g,
+	(_, id: string) => {
+		const value = rules.get(id);
+		ok(value, id);
+		rules.delete(id);
+		return value;
+	},
+);
+strictEqual(rules.size, 0);
+const journalRules = portDomain + assertions;
+strictEqual(
+	check(journalRules),
+	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+);
+for (const [before, after] of [
+	["(=> (not (= phase 0))", "(=> (= phase 0)"],
+	["(port_stamp nextPort)", "(+ 1 (port_stamp nextPort))"],
+	["(port_token nextPort)", "(+ 1 (port_token nextPort))"],
+	["(port_rev nextPort)", "0"],
+	["(activeToken phase)", "false"],
+	["(distinct kind 2)", "false"],
+	["(not observe)", "false"],
+] as const)
+	strictEqual(
+		check(portDomain + assertions.replaceAll(before, after)).split("\n")[3],
+		"sat",
+		before,
+	);
+console.log(
+	"Compiled signal invariant and all six transition rules hold on the actor journal projection with guarded field reads",
+);

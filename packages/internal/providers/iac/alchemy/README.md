@@ -1116,3 +1116,5 @@ StationDecisions.smt2 checks all eight compiled command handlers over the six de
 StationTargets.smt2 binds the compiled target comparison, phase schema and migrationBinding rule to the emitted proposal handler. Provider and backend identity must both match the expected incumbent, and at least one must change for the challenger. A missing expectation skips only the incumbent comparison. Six negative controls guard these distinctions.
 
 The station verifier checks all 48 command and phase combinations for event reachability. It matches 62 field assignments against the declared command inputs, state phases, event and refusal schemas. The emitted event and rejection sets must equal each command declaration. Seven schema mutations must fail. Computed cooldown and count fields rely on the companion arithmetic proof.
+
+JournalRules.smt2 translates the compiled signal invariant and six transition rules over the engine journal update. It checks that short circuit evaluation reads only fields available on each accepted state and command and that refusals preserve the stored row. Seven mutation controls include an idle state field read and corrupted receipt data.
