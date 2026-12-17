@@ -63,7 +63,7 @@ function resolveEngine() {
 	}
 }
 
-async function webRequestToHttp(request: Request): Promise<HttpRequest> {
+export async function webRequestToHttp(request: Request): Promise<HttpRequest> {
 	const url = new URL(request.url);
 	const body =
 		request.method === "GET" || request.method === "HEAD"

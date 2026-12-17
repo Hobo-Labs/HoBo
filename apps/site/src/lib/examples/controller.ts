@@ -101,10 +101,7 @@ export function canHostStationInPage(
 }
 
 function isInPageStationTarget(targetId: string): boolean {
-	for (const id of IN_PAGE_STATION_TARGETS) {
-		if (id === targetId) return true;
-	}
-	return false;
+	return IN_PAGE_STATION_TARGETS.some((id) => id === targetId);
 }
 
 export type PoolDeployOutcome = {
