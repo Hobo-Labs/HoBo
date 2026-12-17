@@ -219,6 +219,24 @@ for (const definition of definitions) {
 console.log(
 	"Decimal normalization, scale alignment, product and division exponent laws proved",
 );
+const precision = holes.get("$precision")?.getText();
+ok(precision && precision === "18");
+const ratioScale = read("RatioScale.smt2").replace(
+	"@factor",
+	String(10n ** BigInt(precision)) + ".0",
+);
+strictEqual(check(ratioScale), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(* left rPower factor)", "(* left lPower factor)"],
+	["(* right lPower)", "(* right rPower)"],
+	["(ite division 1000000000000000000.0 1.0)", "1.0"],
+	["(distinct right 0)", "true"],
+	["(> right 0)", "(distinct right 0)"],
+] as const)
+	strictEqual(check(ratioScale.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Both compiled roundRatio calls preserve the exact scaled decimal ratio",
+);
 const remainder = proof.split("(check-sat)")[0] + read("SignedRemainder.smt2");
 strictEqual(check(remainder), "unsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
