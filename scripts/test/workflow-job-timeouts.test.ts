@@ -271,7 +271,10 @@ function assertJobTimeout(
 		);
 		return;
 	}
-	if (file === "hobo-ci.yml" && jobId === "validate-retry") {
+	if (
+		file === "hobo-ci.yml" &&
+		["validate-direct", "validate-retry"].includes(jobId)
+	) {
 		assert.equal(
 			raw,
 			"*validation-timeout",
