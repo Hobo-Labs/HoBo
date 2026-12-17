@@ -26,8 +26,9 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
-Scoped installs for CLI tests also include the `hello-bindle` example workspace,
-whose package links are needed when those tests load or copy its Bindle.
+Scoped installs for CLI tests also include the `hello-bindle` example and
+`@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
+tests copy the Bindle or load the Yard source.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
@@ -107,10 +108,27 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   full preflight. Merge groups preflight before checking runtime-bound receipts.
   The evidence job loads preflight and its pinned sjq installer from the sparse
   checkout of the tested merge so it can avoid a second repository download.
-  The planner still groups lanes for callers that use bucket jobs.
+  The planner still packs lanes into buckets, which the jobs below run in
+  order. The reusable `lane-bucket.yml` workflow is no longer called by any
+  workflow; only its tests and `actions:lint` read it.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
+- **Jobs** in `hobo-ci.yml`:
+  - `validate` ("Validate planned checks", or "Main integration" on `main`)
+    plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
+    itself, or outputs `groups` and `indexes` and stops.
+  - `validate-parts` ("Validate group N") is a matrix with one worker per
+    group on a 4-CPU relay. Each worker uploads `validation-part-N`.
+  - `validation-evidence` is the read-only collector for split same-repository
+    PRs whose workers did not record their own evidence.
+  - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
+    form the recovery chain described under **Gate**.
+  - `required-checks` is `PR impact gate`.
+  - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
+
+  The four validation jobs share one step list, so a step change reaches all
+  of them.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
@@ -207,7 +225,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   for the MCP smoke test. Missing outputs keep the prerequisite build.
   When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
-  build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
+  build's workspace closure. An unchanged merge-group tree alone does not select that
+  closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact
@@ -279,7 +298,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   shards, uses the pinned model checker, and gives each checker its own scratch
   directory. The worker pool passes checker paths as arguments and suppresses
   empty batches. A failing checker fails the shard after the pool finishes.
-- **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
+- **Run** (`ci-lanes.mts run --lanes=a,b:0`): the validating job (`validate`, a
+  `validate-parts` worker or a recovery job) checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once. Hosted bootstrap
   installs scoped tools such as Z3 only when requested. It then runs its lanes:
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
@@ -550,8 +570,8 @@ Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
 run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
-requests and merge groups leave it unplanned, and `main-gate-plan` still checks
-the trunk image. The `main` ruleset still requires all six check names.
+requests and merge groups leave it unplanned, and the manual verification
+workflow runs it. The `main` ruleset still requires all six check names.
 The reporting job posts the five alias contexts with the same conclusion as
 `PR impact gate`, including the legacy cold-loop name, because those checks
 no longer run as their own jobs.
