@@ -1556,8 +1556,8 @@ describe("release OCI disk guard", () => {
 			"release-contract",
 			"release-oci-build-tag",
 			"release-oci-build-cli",
-			"release-oci-build-mcp",
 			"release-publish",
+			"release-publish-cli",
 			"release-service-images",
 		];
 		const runnerEnv =
