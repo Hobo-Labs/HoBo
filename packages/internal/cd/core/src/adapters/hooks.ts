@@ -1,10 +1,12 @@
-import type { HttpTransport, JsonObject } from "@hobo/core";
+import type { DurableEventStore, HttpTransport, JsonObject } from "@hobo/core";
+import { createSagaStepEmittedEvent } from "@hobo/data-events";
 import {
 	HookKind,
 	HookPoint,
 	type HookRecord,
 	type ReasonRecord,
 } from "../_generated/cd_pb.js";
+import { CD_STREAMS } from "../events.js";
 import type {
 	CampId,
 	CdContext,
@@ -16,12 +18,17 @@ import type {
 	VerifyPort,
 } from "../ports.js";
 import {
+	appendOnce,
 	canonicalJson,
 	emitMetric,
 	iso,
+	isText,
+	readStream,
 	sha256Hex,
+	toJsonValue,
 } from "../promotion/journal.js";
 import { PROMOTION_METRIC, reason } from "../promotion/reasons.js";
+import { SAGA_FACT, sagaIdOf } from "../promotion/state.js";
 
 export type HookSubject = Readonly<{
 	promotionId: string;
@@ -87,6 +94,7 @@ function forwardedCodes(
 
 export function createHookRunner(
 	d: Readonly<{
+		store?: DurableEventStore;
 		runbooks: RunbookExecutor;
 		suites: VerifyPort;
 		notify: NotificationPort;
@@ -97,9 +105,11 @@ export function createHookRunner(
 		hook: HookRecord,
 		point: HookPoint,
 		subject: HookSubject,
+		idempotencyKey: string,
 		ctx: CdContext,
-	): Promise<readonly ReasonRecord[]> {
+	): Promise<readonly ReasonRecord[] | undefined> {
 		const args: JsonObject = {
+			idempotencyKey,
 			promotionId: subject.promotionId,
 			campId: subject.campId,
 			freightId: subject.freightId,
@@ -125,6 +135,7 @@ export function createHookRunner(
 				const result = await d.suites.run(
 					{
 						suite: hook.ref,
+						idempotencyKey,
 						campId: subject.campId,
 						freightId: subject.freightId,
 					},
@@ -162,6 +173,7 @@ export function createHookRunner(
 						},
 					});
 					void error;
+					return undefined;
 				}
 				return [];
 			}
@@ -181,10 +193,43 @@ export function createHookRunner(
 		async run({ hooks, point, subject }, ctx) {
 			const due = hooks.filter((hook) => hook.point === point);
 			const failures: ReasonRecord[] = [];
-			for (const hook of due) {
+			const streamId = CD_STREAMS.promotion(subject.promotionId);
+			const completed = new Set<string>();
+			if (d.store && due.length) {
+				for (const event of await readStream(d.store, streamId)) {
+					const key = event.meta?.idempotencyKey;
+					if (
+						event.tenant === ctx.tenant &&
+						event.type === SAGA_FACT.stepEmitted &&
+						isText(key)
+					)
+						completed.add(key);
+				}
+			}
+			for (const [index, hook] of due.entries()) {
+				const idempotencyKey = sha256Hex(
+					canonicalJson({
+						tenant: ctx.tenant,
+						subject,
+						point,
+						index,
+						kind: hook.kind,
+						ref: hook.ref,
+					}),
+				);
+				const key = `hook:${idempotencyKey}`;
+				if (completed.has(key)) continue;
 				let failure: readonly ReasonRecord[] = [];
 				try {
-					failure = await runOne(hook, point, subject, ctx);
+					const result = await runOne(
+						hook,
+						point,
+						subject,
+						idempotencyKey,
+						ctx,
+					);
+					if (!result) continue;
+					failure = result;
 				} catch {
 					failure = [
 						reason(
@@ -196,6 +241,25 @@ export function createHookRunner(
 							subject.campId,
 						),
 					];
+				}
+				if (d.store && !failure.length) {
+					const event = await appendOnce({
+						store: d.store,
+						streamId,
+						type: SAGA_FACT.stepEmitted,
+						data: toJsonValue(
+							createSagaStepEmittedEvent({
+								sagaId: sagaIdOf(subject.promotionId),
+								step: `${subject.campId}|${key}`,
+								emittedType: hookPointName(point),
+							}).data,
+						),
+						tenant: ctx.tenant,
+						actor: ctx.principal,
+						idempotencyKey: key,
+					});
+					if (!event && point !== HookPoint.ON_FAILURE)
+						throw new Error("Cannot record the completed promotion hook");
 				}
 				emitMetric(d.telemetry, {
 					name: PROMOTION_METRIC.hookRun,

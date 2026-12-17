@@ -223,7 +223,7 @@ export class SqliteDatasetStore {
 				] as const;
 			}),
 		);
-		this.db = openSqlite(options.path);
+		this.db = openSqlite(options.path, { timeout: 5000 });
 		try {
 			this.bootstrap();
 			this.transaction(() => {
@@ -349,7 +349,7 @@ export class SqliteDatasetStore {
 		this.schemas.clear();
 		this.db.close();
 		replaceFile();
-		this.db = openSqlite(this.path);
+		this.db = openSqlite(this.path, { timeout: 5000 });
 		this.bootstrap();
 	}
 
