@@ -1,10 +1,12 @@
+import type { JsonObject } from "../../../json-inspect.js";
+
 export const providers = [
 	{
 		tag: "anthropic",
 		name: "Anthropic",
 		endpoint: "https://api.anthropic.com/v1/messages",
 		keys: "https://console.anthropic.com/settings/keys",
-		initial: "claude-haiku-4-5",
+		initial: "claude-haiku-5-5",
 	},
 	{
 		tag: "openai",
@@ -37,12 +39,46 @@ export type Offer = Selection & {
 	input: string;
 	output: string;
 	canonical?: string;
+	messagesFields?: JsonObject;
 };
 export type Policy = { routes: Selection[] };
 export type Question = { prompt: string; preference: "economy" | "quality" };
 export type RequestPolicy = Question & { cents: number; policy?: Policy };
 export type Endpoints = Record<string, { url: string; model: Offer }>;
 export const nativeModels: Offer[] = [
+	{
+		tag: "anthropic",
+		provider: "Anthropic",
+		id: "claude-haiku-5-5",
+		name: "Claude Haiku 5.5",
+		input: "0.1",
+		output: "0.5",
+		messagesFields: {
+			thinking: { type: "disabled" },
+			output_config: { effort: "low" },
+		},
+	},
+	{
+		tag: "anthropic",
+		provider: "Anthropic",
+		id: "claude-sonnet-5-5",
+		name: "Claude Sonnet 5.5",
+		input: "2",
+		output: "10",
+		messagesFields: {
+			thinking: { type: "between_tools" },
+			output_config: { effort: "low" },
+		},
+	},
+	{
+		tag: "anthropic",
+		provider: "Anthropic",
+		id: "claude-opus-5-5",
+		name: "Claude Opus 5.5",
+		input: "4",
+		output: "20",
+		messagesFields: { output_config: { effort: "low" } },
+	},
 	{
 		tag: "anthropic",
 		provider: "Anthropic",

@@ -148,6 +148,7 @@ export async function sendQuestion(
 		body: JSON.stringify({
 			model: route.id,
 			messages: [{ role: "user", content: prompt }],
+			...(anthropic && !custom ? route.messagesFields : undefined),
 			...(source.tag === "openai" && !custom
 				? { max_completion_tokens: outputTokens }
 				: { max_tokens: outputTokens }),
