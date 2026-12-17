@@ -7,7 +7,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { checkRelayMcp } from "../src/relay-mcp-readiness.js";
+import {
+	checkRelayMcp,
+	diagnoseRelaySetup,
+} from "../src/relay-mcp-readiness.js";
 import {
 	createRelaySetupMcp,
 	RELAY_SETUP_PROVIDE_TOOL,
@@ -136,6 +139,110 @@ function expectNoValues(texts: readonly string[]) {
 }
 
 describe("relay setup mode MCP", () => {
+	it.each([
+		[true, "private-owner-form"],
+		[false, "verify-prebuilt-binding"],
+	] as const)(
+		"diagnoses setup without credentials, raw keys or writes (writable %s)",
+		async (writable, action) => {
+			const { setup, writes } = harness(writable ? {} : { write: undefined });
+			const input = {
+				origin: ORIGIN,
+				accountBearer: WRITER_SECRET,
+				fetch: async (url: RequestInfo | URL, init?: RequestInit) => {
+					const request = new Request(url, init);
+					expect(request.headers.has("authorization")).toBe(false);
+					return setup.handle(request);
+				},
+			};
+			expect(await diagnoseRelaySetup(input)).toEqual({
+				status: "setup",
+				state: "not-configured",
+				writable,
+				missing: 3,
+				invalid: 0,
+				action,
+			});
+			expect(writes).toHaveLength(0);
+		},
+	);
+	it.each([
+		["config-service-denied", "verify-workload-trust"],
+		["config-service-unavailable", "retry-config-service"],
+		["start-failed", "inspect-startup"],
+		["configured", "retry-readiness"],
+	] as const)("reports %s without offering a form", async (state, action) => {
+		const { setup } = harness({
+			gaps: async () => ({ state, missing: [], invalid: [] }),
+		});
+		expect(
+			await diagnoseRelaySetup({
+				origin: ORIGIN,
+				fetch: async (url, init) => setup.handle(new Request(url, init)),
+			}),
+		).toMatchObject({ status: "setup", state, action });
+	});
+
+	it("serves read-only setup across instances without requiring session affinity", async () => {
+		const report = await diagnoseRelaySetup({
+			origin: ORIGIN,
+			fetch: async (url, init) => {
+				const request = new Request(url, init);
+				expect(request.headers.has("mcp-session-id")).toBe(false);
+				const { setup } = harness({ write: undefined });
+				const response = await setup.handle(request);
+				expect(response.headers.has("mcp-session-id")).toBe(false);
+				return response;
+			},
+		});
+		expect(report).toMatchObject({
+			status: "setup",
+			writable: false,
+			action: "verify-prebuilt-binding",
+		});
+	});
+	it.each([
+		["notifications/initialized", 1],
+		["notifications/initialized", 2],
+		["tools/list", 1],
+		["tools/list", 2],
+	] as const)(
+		"reconnects at most once after session loss at %s (%i failures)",
+		async (method, losses) => {
+			const { setup, writes } = harness({ write: undefined });
+			let reads = 0;
+			const report = await diagnoseRelaySetup({
+				origin: ORIGIN,
+				fetch: async (url, init) => {
+					const req = new Request(url, init);
+					if (
+						req.method === "POST" &&
+						(await req.clone().text()).includes(method) &&
+						++reads <= losses
+					)
+						return new Response(null, { status: 404 });
+					return setup.handle(req);
+				},
+			});
+			expect(reads).toBe(2);
+			expect(report.status).toBe(losses === 1 ? "setup" : "setup-session-lost");
+			expect(writes).toHaveLength(0);
+		},
+	);
+	it("declines contradictory setup gaps without leaking service data", async () => {
+		const { setup } = harness({
+			gaps: async () => ({
+				...INCOMPLETE,
+				invalid: [INCOMPLETE.missing[0] ?? "HOBO_CI_CONFIG_JSON"],
+			}),
+		});
+		expect(
+			await diagnoseRelaySetup({
+				origin: ORIGIN,
+				fetch: async (url, init) => setup.handle(new Request(url, init)),
+			}),
+		).toEqual({ status: "setup-status-unavailable" });
+	});
 	it("reports setup without treating discovery as account readiness", async () => {
 		const { setup, writes } = harness();
 		expect(
@@ -253,9 +360,17 @@ describe("relay setup mode MCP", () => {
 	it("shows no form without a writable store or a form-capable client", async () => {
 		const unwritable = harness({ write: undefined });
 		const first = await unwritable.connect(() => ({ action: "decline" }));
+		expect(first.client.getInstructions()).not.toContain(
+			RELAY_SETUP_PROVIDE_TOOL,
+		);
+		expect(first.client.getInstructions()).toContain("prebuilt");
+		expect((await first.client.listTools()).tools.map((t) => t.name)).toEqual([
+			RELAY_SETUP_STATUS_TOOL,
+		]);
 		expect(
-			(await first.call(RELAY_SETUP_PROVIDE_TOOL)).structuredContent?.outcome,
-		).toBe("store-not-writable");
+			(await first.call(RELAY_SETUP_STATUS_TOOL)).structuredContent,
+		).toMatchObject({ writable: false, providable: [] });
+		expect((await first.call(RELAY_SETUP_PROVIDE_TOOL)).isError).toBe(true);
 		expect(first.asked).toHaveLength(0);
 		const formless = harness();
 		const second = await formless.connect();

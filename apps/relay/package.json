@@ -13,6 +13,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./preflight": {
+			"types": "./dist/preflight.d.ts",
+			"default": "./dist/preflight.js"
+		},
 		"./turbo-ci": {
 			"types": "./dist/turbo-ci.d.ts",
 			"default": "./dist/turbo-ci.js"

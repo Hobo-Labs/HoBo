@@ -397,7 +397,7 @@ Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
   member accept|run|member revoke; --token <value> is refused
 Fleet and policy:
   hobo deploy campset define|list
-  hobo deploy camp list|show|taint|untaint|manage
+  hobo deploy camp list|show|enroll|taint|untaint|manage
   hobo deploy placement define|decide|show
   hobo deploy scores report --file <snapshot.json>
   hobo deploy fanout show|halt|resume|rollback
@@ -533,15 +533,23 @@ Example:
 		return `HoBo doctor
 
 Usage:
-  hobo doctor [global flags] [--offline] [--home <path>]
+  hobo doctor [global flags] [--home <path>] [--offline]
+  hobo doctor [global flags] [--home <path>] [--assist] [--fix]
 
 Role: ${verb.role}
 ${statusLine}
 Check local hosting readiness, the selected deployment target and the
 toolchain. Use the same --home path as hobo up to inspect that installation.
 
-Example:
+Signed-in options:
+  --assist  Ask an authorized agent for advice. The agent cannot apply changes.
+  --fix     Repair local owner-only permissions and recheck them.
+
+Use either option or both together. Neither is available with --offline.
+
+Examples:
   hobo doctor --json
+  hobo doctor --assist --fix
 `;
 	}
 
@@ -573,12 +581,15 @@ Example:
 Usage:
   hobo login [global flags] [--home <path>] [--broker <uri>]
   hobo login --relay <https-origin>
+  hobo login --logout [--home <path>]
 
 Role: ${verb.role}
 ${statusLine}
 Obtain a dev session/identity context and persist it to .hobo/session.json
 so hobo up / hobo down run under it. --broker targets a remote Conductor
 endpoint (--broker-uri is an accepted alias).
+
+--logout clears the local login session. Revoke upstream access at the issuer.
 
 --relay signs in to an already configured HoBo CI relay instead: the owner
 confirms one code with the configured identity provider. The session lives in this process's
@@ -620,6 +631,12 @@ ${statusLine}
 Deploy the project Bindle through the Conductor with progress on stderr.
 HoBo sets up local hosting automatically when needed.
 Run hobo doctor to check readiness.
+
+For a prebuilt static site, use a folder containing only public files,
+with index.html at its root. Review the folder before serving it locally.
+  hobo up --cwd ./dist --what-if
+  hobo up --cwd ./dist
+  hobo down --cwd ./dist
 
 Choose --to to pin a revision or --rollback to restore the previous one.
 Use --anonymous (alias --temporary) to deploy without an account.

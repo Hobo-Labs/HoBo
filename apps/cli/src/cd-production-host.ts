@@ -1,9 +1,10 @@
-import { createSecretKey, X509Certificate } from "node:crypto";
+import { createSecretKey, randomUUID, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
 import { create } from "@bufbuild/protobuf";
 import { type CredentialResolver, ReasonRecordSchema } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import {
+	createReleaseContinuation,
 	parseReadRequest,
 	type ReleaseActionPorts,
 } from "@hobo/cd-core/service";
@@ -16,8 +17,12 @@ import {
 	parseProductionGrants,
 	resolveAwsCredential,
 } from "./cd-production-authority.js";
-import type { ProductionController } from "./cd-production-controller.js";
+import type {
+	ProductionController,
+	ProductionProposalInventory,
+} from "./cd-production-controller.js";
 import type { ProductionInputs } from "./cd-production-inputs.js";
+import { releaseWithinBudget } from "./cd-release-capacity.js";
 import { createCdOwnerSessions } from "./cd-release-session.js";
 import { type CdRuntime, openCdRuntime } from "./cd-runtime.js";
 import { startCdServer } from "./cd-serve.js";
@@ -72,6 +77,7 @@ function bindActions(
 ): Omit<ReleaseActionPorts, "tenant" | "journal"> {
 	const controls = controller?.bind(runtime);
 	return {
+		...(controls?.proposals ? { proposals: controls.proposals } : undefined),
 		async role(actor, scope, ctx) {
 			const grant = ctx.signal && grants.get(ctx.signal);
 			if (
@@ -178,6 +184,10 @@ function bindActions(
 	};
 }
 
+function grantIdentity(grant: CdOperatorGrant) {
+	return sha256Digest(Buffer.from(JSON.stringify(grant)));
+}
+
 export async function productionAccess(read: Reader, tenant: string) {
 	const authority = async () =>
 		parseProductionGrants(await read("HOBO_CD_OPERATOR_HOST"), tenant);
@@ -227,7 +237,7 @@ export async function productionAccess(read: Reader, tenant: string) {
 			audience: "cd-operator",
 			principal: { kind: "user", id: grant.actor },
 			apps: grant.apps,
-			authorityDigest: sha256Digest(Buffer.from(JSON.stringify(grant))),
+			authorityDigest: grantIdentity(grant),
 		};
 	};
 	return {
@@ -263,23 +273,97 @@ export async function productionAccess(read: Reader, tenant: string) {
 				return unavailable();
 			const actions = bindActions(runtime, grants, bindings);
 			const c = bindings.controller;
+			const follow =
+				c &&
+				createReleaseContinuation({
+					tenant,
+					app: c.app,
+					store: runtime.store,
+					holderId: randomUUID(),
+					async restore(identity, signal) {
+						const latest = await authority();
+						if (!latest || latest.origin !== origin || signal.aborted) return;
+						const grant = latest.grants.find(
+							(g) => grantIdentity(g) === identity,
+						);
+						if (!grant || !activeProductionGrant(grant, runtime.ctx.now()))
+							return;
+						grants.set(signal, grant);
+						return { kind: "user", id: grant.actor };
+					},
+					ports: {
+						...actions,
+						async authorize(request, subject, ctx) {
+							const decision = await actions.authorize(request, subject, ctx);
+							if (
+								!decision.allowed ||
+								!(await releaseWithinBudget(request, ctx, c.reprice))
+							)
+								return { allowed: false, reason: "REVOKED" };
+							return decision;
+						},
+						controller: {
+							...actions.controller,
+							async dispatch(command, ctx) {
+								const grant = ctx.signal && grants.get(ctx.signal);
+								if (
+									!grant ||
+									!ctx.signal ||
+									ctx.signal.aborted ||
+									!(await c.cutover?.admitted(command, ctx))
+								)
+									return refused("REVOKED");
+								const current = await authority();
+								if (
+									!current ||
+									current.origin !== origin ||
+									!current.grants.some(
+										(g) =>
+											grantIdentity(g) === grantIdentity(grant) &&
+											activeProductionGrant(g, ctx.now()),
+									)
+								)
+									return refused("REVOKED");
+								return actions.controller.dispatch(command, ctx);
+							},
+						},
+					},
+				});
 			return {
 				origin,
 				cursorKey,
 				authenticate,
+				...(follow ? { advanceReviewedRelease: follow.tick } : undefined),
 				...(c?.reprice ? { reprice: c.reprice } : undefined),
 				...(c?.cutover ? { cutover: c.cutover } : undefined),
 				...(c?.details ? { details: c.details } : undefined),
 				bind(instance) {
 					if (instance !== runtime) return unavailable();
-					return actions;
+					if (!follow) return actions;
+					return {
+						...actions,
+						controller: {
+							async dispatch(command, ctx) {
+								const grant = ctx.signal && grants.get(ctx.signal);
+								if (!grant) return refused("REVOKED");
+								if (
+									command.request.verb === "execute" ||
+									command.request.verb === "recover"
+								)
+									return follow.submit(command, ctx, grantIdentity(grant));
+								return actions.controller.dispatch(command, ctx);
+							},
+						},
+					};
 				},
 			};
 		},
 	};
 }
 
-export async function serveProductionCd(input: ServeInput) {
+export async function serveProductionCd(
+	input: ServeInput & { proposalInventory?: ProductionProposalInventory },
+) {
 	if (input.simulate || input.topologyFiles?.length) return unavailable();
 	const sessions = createCdOwnerSessions(input);
 	try {
@@ -295,93 +379,112 @@ export async function serveProductionCd(input: ServeInput) {
 			return value;
 		};
 		const tenant = env.HOBO_TENANT?.trim() || "local";
-		const access = await productionAccess(read, tenant);
-		const { openProductionInputs } = await import("./cd-production-inputs.js");
-		const { openProductionController } = await import(
-			"./cd-production-controller.js"
-		);
-		const inputs = await openProductionInputs(hoboHome, credentials);
-		if (inputs && inputs.tenant !== tenant) return unavailable();
-		const controller = await openProductionController(
-			hoboHome,
-			tenant,
-			credentials,
-		);
-		if (!inputs && !controller) return unavailable();
-		const allowed = new Set([
-			...(inputs?.credentialRefs ?? []),
-			...(controller?.credentialRefs ?? []),
-		]);
-		const restricted: CredentialResolver = {
-			async resolve(ref, scope) {
-				if (
-					!allowed.has(ref) ||
-					/^owner:\/\/HOBO_CD_(?:OPERATOR|RELEASE|SVID)/iu.test(ref)
-				)
-					return unavailable();
-				if (controller?.awsCredentialRef === ref) {
+		const prepare = async () => {
+			const access = await productionAccess(read, tenant);
+			const { openProductionInputs } = await import(
+				"./cd-production-inputs.js"
+			);
+			const { openProductionController } = await import(
+				"./cd-production-controller.js"
+			);
+			const inputs = await openProductionInputs(hoboHome, credentials);
+			if (inputs && inputs.tenant !== tenant) return unavailable();
+			const controller = await openProductionController(
+				hoboHome,
+				tenant,
+				credentials,
+				input.proposalInventory,
+			);
+			if (!inputs && !controller) return unavailable();
+			const allowed = new Set([
+				...(inputs?.credentialRefs ?? []),
+				...(controller?.credentialRefs ?? []),
+			]);
+			const restricted: CredentialResolver = {
+				async resolve(ref, scope) {
 					if (
-						!controller.awsCredentialScope ||
-						scope !== controller.awsCredentialScope
+						!allowed.has(ref) ||
+						/^owner:\/\/HOBO_CD_(?:OPERATOR|RELEASE|SVID)/iu.test(ref)
 					)
 						return unavailable();
-					return resolveAwsCredential(credentials, ref, scope);
-				}
-				return credentials.resolve(ref, scope);
-			},
-		};
-		const journal = await withOwnerJournalFleet(env, cwd);
-		const station = controller?.runtime.yardEnrollment?.station;
-		if (
-			station &&
-			journal.env.HOBO_STATION?.trim() &&
-			station !== journal.env.HOBO_STATION.trim()
-		)
-			return unavailable();
-		const opened = await openCdRuntime({
-			...inputs?.runtime,
-			...controller?.runtime,
-			env: station ? { ...journal.env, HOBO_STATION: station } : journal.env,
-			home: hoboHome,
-			cwd,
-			credentials: restricted,
-			simulate: false,
-			publicOrigin: access.origin,
-			async readSecret(entry) {
-				return entry === CD_SVID_SIGNING_KEY
-					? read(entry)
-					: journal.readSecret?.(entry);
-			},
-		});
-		if (!opened.ok) return unavailable();
-		const runtime = opened.value;
-		let operators: CdReleaseOperators;
-		try {
-			operators = access.operators(runtime, {
-				...(inputs ? { inputs } : undefined),
-				...(controller ? { controller } : undefined),
+					if (controller?.awsCredentialRef === ref) {
+						if (
+							!controller.awsCredentialScope ||
+							scope !== controller.awsCredentialScope
+						)
+							return unavailable();
+						return resolveAwsCredential(credentials, ref, scope);
+					}
+					return credentials.resolve(ref, scope);
+				},
+			};
+			const journal = await withOwnerJournalFleet(env, cwd);
+			const station = controller?.runtime.yardEnrollment?.station;
+			if (
+				station &&
+				journal.env.HOBO_STATION?.trim() &&
+				station !== journal.env.HOBO_STATION.trim()
+			)
+				return unavailable();
+			const opened = await openCdRuntime({
+				...inputs?.runtime,
+				...controller?.runtime,
+				env: station ? { ...journal.env, HOBO_STATION: station } : journal.env,
+				home: hoboHome,
+				cwd,
+				credentials: restricted,
+				simulate: false,
+				publicOrigin: access.origin,
+				async readSecret(entry) {
+					return entry === CD_SVID_SIGNING_KEY
+						? read(entry)
+						: journal.readSecret?.(entry);
+				},
 			});
-		} catch (error) {
-			await runtime.close();
-			throw error;
+			if (!opened.ok) return unavailable();
+			const runtime = opened.value;
+			let operators: CdReleaseOperators;
+			try {
+				operators = access.operators(runtime, {
+					...(inputs ? { inputs } : undefined),
+					...(controller ? { controller } : undefined),
+				});
+			} catch (error) {
+				await runtime.close();
+				throw error;
+			}
+			return { runtime, access: access.access, operators };
+		};
+		const endpoint = { host: input.host, port: input.port, log: input.log };
+		const server = await startCdServer({ ...(await prepare()), ...endpoint });
+		const { port, url } = server;
+		let closing: Promise<void> | undefined;
+		let refreshing: Promise<void> | undefined;
+		async function replace() {
+			const candidate = await prepare();
+			if (closing) return candidate.runtime.close();
+			await server.reload({ ...candidate, ...endpoint });
 		}
-		const server = await startCdServer({
-			runtime,
-			host: input.host,
-			port: input.port,
-			log: input.log,
-			access: access.access,
-			operators,
-		});
 		return {
-			url: server.url,
-			port: server.port,
-			async close() {
-				try {
-					await server.close();
-				} finally {
-					await sessions.close();
-				}
+			port,
+			url,
+			reload() {
+				if (closing) return Promise.reject(new Error("Release host draining"));
+				refreshing ??= replace().finally(() => {
+					refreshing = undefined;
+				});
+				return refreshing;
+			},
+			close() {
+				closing ??= (async () => {
+					try {
+						await refreshing?.catch(() => undefined);
+						await server.close();
+					} finally {
+						await sessions.close();
+					}
+				})();
+				return closing;
 			},
 		};
 	} catch (error) {

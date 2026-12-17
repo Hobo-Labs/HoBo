@@ -171,6 +171,12 @@ async function take(
 	return (await state.delete(key, entry.version)) ? entry.value : undefined;
 }
 
+export class SessionAlreadyExistsError extends Error {
+	constructor() {
+		super("session record already exists");
+	}
+}
+
 /** Shared plumbing: the key layout and the session crypto. */
 abstract class SessionRecords {
 	protected readonly keys: RelayCacheKeys;
@@ -196,7 +202,7 @@ abstract class SessionRecords {
 			value,
 			relayTtlUntil(expiresAt, this.now()),
 		);
-		if (!write.applied) throw new Error("session record already exists");
+		if (!write.applied) throw new SessionAlreadyExistsError();
 	}
 }
 
@@ -379,6 +385,7 @@ export class CacheVerifiedInstallations implements AppRegistrationVaultPort {
 		appId: number,
 		installationId: number,
 		accountId: string,
+		mode: "refresh" | "reuse" = "refresh",
 	): Promise<void> {
 		if (
 			!ACCOUNT.test(accountId) ||
@@ -404,6 +411,7 @@ export class CacheVerifiedInstallations implements AppRegistrationVaultPort {
 				? decodeRecord(RelayCacheVerifiedInstallationsSchema, current.value)
 				: create(RelayCacheVerifiedInstallationsSchema, { accountId, appId });
 			const ids = new Set(record.appId === appId ? record.verifiedIds : []);
+			if (mode === "reuse" && !owner.applied && ids.has(installationId)) return;
 			ids.add(installationId);
 			const next = encodeRecord(
 				RelayCacheVerifiedInstallationsSchema,
@@ -427,6 +435,19 @@ export class CacheVerifiedInstallations implements AppRegistrationVaultPort {
 			}
 		}
 		throw new Error("verified installations contended");
+	}
+
+	async association(appId: number, installationId: number, accountId: string) {
+		const owner = await this.options.state.get(
+			this.keys.installationOwner(installationId),
+		);
+		if (!owner) return "unconfirmed";
+		if (owner.value !== accountId) return "conflict";
+		return (await this.ownedInstallations(appId, accountId)).includes(
+			installationId,
+		)
+			? "connected"
+			: "unconfirmed";
 	}
 
 	/** Installations of this App the account verified in the last day. */
