@@ -119,8 +119,8 @@ pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`. Package tests let Node load the
 installed Alchemy modules directly. The workerd tests load
 `worker-boundary` from the built `@hobo/iac-alchemy` package.
-The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
-would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
+The root `package.json` overrides every `workerd` to one build, the newest that
+`miniflare`, `wrangler` and `@alchemy.run/cloudflare` pin, so the miniflare tests
 run on the same workerd build as Alchemy and the install keeps one copy.
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
