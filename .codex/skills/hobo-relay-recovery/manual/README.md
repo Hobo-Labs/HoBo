@@ -22,18 +22,20 @@ Use the project UI SDK and the checked-in Connect stylesheet. Use the JSON Rende
 Install the manual dependencies into this ignored skill directory. Run from the same directory as above with the Codex CLI on PATH.
 
 ```sh
-npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @json-render/core@0.24.0 @json-render/react@0.24.0 react@19.2.3 react-dom@19.2.3 @openai/codex-sdk@0.178.0
+npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @json-render/core@0.24.0 @json-render/react@0.24.0 react@19.2.3 react-dom@19.2.3 @openai/codex-sdk@0.178.0 emulate@0.14.0
 node scripts/build.mts
 ../../../node_modules/.bin/tsc -p manual/tsconfig.json
 node --test manual/sdk.mts
 node manual/browser.mts
-node --test manual/github-{discovery,journey}.mts
+node --test manual/github-{discovery,journey,emulator}.mts
 node manual/github-browser.mts
 node manual/tests/github-plan.mts
 (cd ../../.. && bash scripts/checks/state-machine.sh .codex/skills/hobo-relay-recovery/manual)
 ```
 
 The SDK loads the skill in a disposable project and uses loopback Responses and MCP fixtures. It checks actual SDK tool events and runs the real controller against simulated observations. The fixture directs tool selection. It cannot establish what an arbitrary model would choose. The Chromium test runs the real service using a simulated proxy, scoped fake provider and synthetic values. It drops a handshake response and interrupts submission. Only an explicitly confirmed retry may reach the store. Verify the clipboard by pasting into a second tab. No live secrets or paid services are needed.
+
+The GitHub emulator runs on loopback with generated keys, synthetic accounts and two private repositories. The real relay handler authenticates an existing installation and separately links an unbound installation through an emulated OAuth approval. It checks callback replay, administrator authority, reuse after handler reconstruction and denial outside the selected repository. No live installation or sign-in is involved.
 
 ## GitHub App setup
 

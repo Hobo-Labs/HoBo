@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { type TestContext, test } from "node:test";
+import { createEmulator } from "emulate";
+import { createMemoryEphemeralState } from "../../../../packages/internal/data/kv/dist/index.js";
+import { createControlAuthenticator } from "../../../../packages/internal/providers/ci/gh-actions/dist/control-auth.js";
+import { createGithubAppTransport } from "../../../../packages/internal/providers/ci/gh-actions/dist/github.js";
+import { parseRelaySessionKey } from "../../../../packages/internal/providers/ci/gh-actions/dist/relay-cache/index.js";
+import { createStatelessAppOnboarding } from "../../../../packages/internal/providers/ci/gh-actions/dist/stateless-app-onboarding.js";
+
+const origin = "https://relay.example.test";
+const login = "custom-maintainer";
+const repository = login + "/project.private";
+const excluded = login + "/different";
+const appId = 8527,
+	installation = 6195,
+	clientId = "Iv1.local";
+const existing = "/ci/app-registration/existing?repository=";
+const secret = () => randomBytes(32).toString("base64url");
+const digest = (value: string) =>
+	createHash("sha256").update(value).digest("hex");
+
+async function github(t: TestContext) {
+	const clientSecret = secret();
+	const service = await createEmulator({
+		service: "github",
+		port: 0,
+		hostname: "127.0.0.1",
+		seed: {
+			github: {
+				users: [{ login }, { login: "visitor" }],
+				repos: [repository, excluded].map((full) => ({
+					owner: login,
+					name: full.split("/")[1],
+					private: true,
+				})),
+				oauth_apps: [
+					{
+						client_id: clientId,
+						client_secret: clientSecret,
+						name: "Relay",
+						redirect_uris: [origin + "/ci/app-registration/oauth/callback"],
+					},
+				],
+				apps: [
+					{
+						app_id: appId,
+						slug: "custom-relay",
+						name: "Relay",
+						permissions: { metadata: "read", contents: "read" },
+						installations: [
+							{
+								installation_id: installation,
+								account: login,
+								repository_selection: "selected",
+								repositories: [repository],
+							},
+						],
+					},
+				],
+			},
+		},
+	});
+	t.after(() => service.close());
+	const privateKey = service.generatedSecrets.find(
+		(item) =>
+			item.kind === "github.app_private_key" && item.id === String(appId),
+	)?.value;
+	assert(privateKey);
+	const calls: string[] = [];
+	const send: typeof fetch = async (input, init) => {
+		const request = new Request(input, init);
+		const url = new URL(request.url);
+		assert(
+			["https://api.github.com", "https://github.com"].includes(url.origin),
+		);
+		assert(["127.0.0.1", "localhost"].includes(new URL(service.url).hostname));
+		calls.push(request.method + " " + url.pathname);
+		return fetch(
+			new Request(service.url + url.pathname + url.search, request),
+			{ redirect: "manual" },
+		);
+	};
+	const app = { appId: String(appId), privateKey, fetch: send };
+	return {
+		transport: createGithubAppTransport(app),
+		app,
+		clientSecret,
+		send,
+		calls,
+	};
+}
+
+async function session(t: TestContext, installationIds: number[]) {
+	const env = await github(t);
+	const controlToken = secret(),
+		invite = secret(),
+		accountId = "sample";
+	const verified: number[] = [];
+	const options = {
+		state: createMemoryEphemeralState(),
+		environment: "test",
+		sessionKey: parseRelaySessionKey(randomBytes(32)),
+		publicOrigin: origin,
+		appId,
+		clientId,
+		clientSecret: env.clientSecret,
+		github: env.transport,
+		fetch: env.send,
+		authenticate: createControlAuthenticator(
+			JSON.stringify({
+				tokens: [
+					{
+						accountId,
+						installationIds,
+						tokenSha256: digest(controlToken),
+						scopes: ["repositories:write", "policy:read"],
+					},
+				],
+			}),
+		),
+		owner: {
+			accountId,
+			tokenSha256: digest(invite),
+			controlToken,
+			expiresAt: Date.now() + 600000,
+		},
+		onVerified: (_: string, id: number) => verified.push(id),
+	};
+	const route = async (path: string, init?: RequestInit) => {
+		const request = new Request(new URL(path, origin), init);
+		assert.equal(new URL(request.url).origin, origin);
+		const response =
+			await createStatelessAppOnboarding(options).handle(request);
+		assert(response);
+		return response;
+	};
+	const boot = await route("/ci/app-bootstrap/start", {
+		method: "POST",
+		headers: { origin, authorization: "Bearer " + invite },
+	});
+	assert.equal(boot.status, 200);
+	const cookie = cookies(boot);
+	const path = existing + encodeURIComponent(repository);
+	const open = (browser = cookie, target = path) =>
+		route(target, { headers: { cookie: browser } });
+	const submit = async (browser: string, label: string) => {
+		const html = await (await open(browser)).text();
+		assert(html.includes(label));
+		const review = /data-review="([\w.-]+)"/.exec(html)?.[1];
+		assert(review);
+		return route(path, {
+			method: "POST",
+			headers: { cookie: browser, origin, "x-github-review": review },
+		});
+	};
+	const principal = () =>
+		createStatelessAppOnboarding(options).authenticate(
+			"Bearer " + controlToken,
+		);
+	return { ...env, verified, route, open, submit, path, cookie, principal };
+}
+
+function cookies(response: Response) {
+	return response.headers
+		.getSetCookie()
+		.map((value) => value.split(";")[0])
+		.join("; ");
+}
+
+test("emulated GitHub preserves an existing private repository grant through relay restart and limits the App token to selected repositories", async (t) => {
+	const { transport, calls, verified, open } = await session(t, [installation]);
+	for (let reload = 0; reload < 3; reload++) {
+		const response = await open();
+		assert.equal(response.status, 200);
+		assert.deepEqual(response.headers.getSetCookie(), []);
+		assert.match(await response.text(), /GitHub is connected/);
+	}
+	assert.deepEqual(
+		calls,
+		Array(3).fill("GET /repos/" + repository + "/installation"),
+	);
+	const denied = await open(undefined, existing + encodeURIComponent(excluded));
+	assert.equal(denied.status, 503);
+	assert.doesNotMatch(
+		await denied.text(),
+		/Authorize with GitHub|installations\/new|data-review="[^"]/,
+	);
+	assert.deepEqual(verified, []);
+	const read = (name: string) =>
+		transport.request(installation, "/repos/" + name);
+	const [allowed, forbidden] = await Promise.all([
+		read(repository),
+		read(excluded),
+	]);
+	assert.equal(allowed.status, 200);
+	assert.equal((await allowed.json()).full_name, repository);
+	assert.equal(forbidden.status, 403);
+	assert.deepEqual(
+		calls.filter((path) => path.startsWith("POST")),
+		["POST /app/installations/" + installation + "/access_tokens"],
+	);
+});
+
+async function approve(t: TestContext, actor: string) {
+	const relay = await session(t, []);
+	const { cookie, submit, send, route, path, principal } = relay;
+	const start = await submit(cookie, "Authorize with GitHub");
+	const target = new URL((await start.json()).authorizeUrl);
+	assert.equal(target.pathname, "/login/oauth/authorize");
+	assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+	assert.equal((await send(target)).status, 200);
+	const form = target.searchParams;
+	form.set("login", actor);
+	const approved = await send("https://github.com/login/oauth/callback", {
+		method: "POST",
+		body: form,
+	});
+	assert.equal(approved.status, 302);
+	const location = approved.headers.get("location");
+	assert(location);
+	const callback = () =>
+		route(location, {
+			headers: { cookie: cookies(start), accept: "text/html" },
+		});
+	const complete = await callback();
+	assert.equal(complete.status, 303);
+	assert.equal(complete.headers.get("location"), path);
+	assert.equal((await callback()).status, 403);
+	assert.deepEqual((await principal())?.installationIds, []);
+	const consent = await submit(cookies(complete), "Use existing installation");
+	return { ...relay, consent };
+}
+
+test("only an installation administrator can complete the link", async (t) => {
+	const { verified, consent, principal } = await approve(t, "visitor");
+	assert.equal(consent.status, 403);
+	assert.deepEqual(verified, []);
+	assert.deepEqual((await principal())?.installationIds, []);
+});
+
+test("emulated GitHub one-use authorization returns to the selected installation, confirms once and survives reconstruction", async (t) => {
+	const { verified, consent, principal, calls, open } = await approve(t, login);
+	assert.equal(consent.status, 200);
+	assert.deepEqual(verified, [installation]);
+	assert.deepEqual((await principal())?.installationIds, [installation]);
+	assert.match(await (await open()).text(), /GitHub is connected/);
+	assert.deepEqual(
+		calls.filter((path) => path.startsWith("POST")),
+		["POST /login/oauth/callback", "POST /login/oauth/access_token"],
+	);
+});
