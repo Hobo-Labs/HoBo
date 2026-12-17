@@ -1669,8 +1669,27 @@ console.log(
 );
 const encodedIndex =
 	indexProof.slice(0, indexProof.indexOf("(check-sat)")) +
-	read("HistoryEncoding.smt2");
-strictEqual(check(encodedIndex), "sat\nunsat\nsat\nsat\nsat\nsat");
+	read("HistoryEncoding.smt2").replace(
+		"@increment",
+		emit(fresh).replaceAll(/\bnodes\b/g, "size"),
+	);
+strictEqual(
+	check(encodedIndex),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(ite last 0 (+ offset 1))", "0"],
+	["(ite last (+ completed 1) completed)", "completed"],
+	["(<= size limit)", "true"],
+	["(<= rows 10000)", "true"],
+	["(<= width 4294967295)", "true"],
+	["(ite fresh (+ size 1) size)", "(ite fresh (+ size 2) size)"],
+] as const)
+	strictEqual(
+		check(encodedIndex.replace(from, to)).split("\n")[6],
+		"sat",
+		from,
+	);
 for (const [from, to] of [
 	["(select signals (label current))", "(select signals 0)"],
 	["(select bucket (parent current))", "(select bucket 0)"],
