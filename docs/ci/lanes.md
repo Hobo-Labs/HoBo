@@ -641,7 +641,10 @@ request based on its head branch. When one exists, validation and the PR impact
 gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
 gate reports the required check names on the top layer's head. Lower layers are
-validated locally. A pull request into `main` always validates as before. The merge-group lookup below reuses only runs of pull
+validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
+`hobo-ci.yml` names its status condition (`!cancelled()` or another status
+function): GitHub skips a job whose implicit `success()` sees a skipped
+ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
 requests based on `main`, so a stack top's evidence is never reused.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
