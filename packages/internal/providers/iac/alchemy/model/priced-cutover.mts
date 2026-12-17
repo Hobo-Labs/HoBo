@@ -1,5 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
+import { verifyMemory } from "./cutover-memory.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const policy = `
@@ -79,6 +80,7 @@ export function verifyCutover(
 	ok(cut > 0);
 	const script = projection.slice(0, cut) + compile(model);
 	strictEqual(check(script), "unsat" + "\nsat".repeat(4));
+	verifyMemory(script, check);
 	for (const [from, to] of [
 		["(and accepted policyDelivered)", "policyDelivered"],
 		["sagaRoute () Int route", "sagaRoute () Int (+ route 1)"],
