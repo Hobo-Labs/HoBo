@@ -86,6 +86,10 @@ export type ElevatedAccessRefusal = Readonly<{
 	reason: string;
 }>;
 
+export function elevatedSubjectSpiffeId(subject: string): string {
+	return subject.startsWith("spiffe://") ? subject : `spiffe://yard/${subject}`;
+}
+
 export async function mintElevatedAccessCapability(
 	input: MintElevatedInput,
 	options?: {
@@ -104,9 +108,7 @@ export async function mintElevatedAccessCapability(
 	const audience = input.audience ?? `${input.isolationClass}-access`;
 	const id = `elev_${randomBytes(8).toString("hex")}`;
 	const tenant = options?.tenant ?? "local";
-	const spiffeId = input.subject.startsWith("spiffe://")
-		? input.subject
-		: `spiffe://yard/${input.subject}`;
+	const spiffeId = elevatedSubjectSpiffeId(input.subject);
 	const obligations = Object.freeze([
 		...(input.obligations ?? ["short-lived", "audience-bound", "audit"]),
 		`evidence:${input.evidence.kind}`,
