@@ -131,6 +131,14 @@ export function verifyParser(
 	required: string[],
 	group: "data_models" | "approved_move" = "data_models",
 ) {
+	return verifyParserContract(root, required, group).inputs;
+}
+
+export function verifyParserContract(
+	root: URL,
+	required: string[],
+	group: "data_models" | "approved_move" = "data_models",
+) {
 	const inputs = new Set<string>();
 	const read = (path: string) => {
 		const url = new URL(path, root);
@@ -199,19 +207,22 @@ export function verifyParser(
 		`import {cueParser} from "${group === "data_models" ? "../cue.js" : "@hobo/core/cue"}";import {${imports}} from "./validate.js";${wrappers}`,
 	);
 	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
-	if (group === "data_models") verifyRuntime(read("cue.js"));
+	let acceptance: string;
+	if (group === "data_models") acceptance = verifyRuntime(read("cue.js"));
 	else {
 		const core = JSON.parse(
 			read("../../../node_modules/@hobo/core/package.json"),
 		);
 		strictEqual(core.exports["./cue"].default, "./dist/cue.js");
-		verifyRuntime(read("../../../node_modules/@hobo/core/dist/cue.js"));
+		acceptance = verifyRuntime(
+			read("../../../node_modules/@hobo/core/dist/cue.js"),
+		);
 	}
 	console.log(
 		names.length,
 		"generated parser bindings and validator write sets checked",
 	);
-	return inputs;
+	return { inputs, acceptance };
 }
 
 function verifyRuntime(code: string) {
@@ -390,9 +401,11 @@ export function cueParser(definition, validate) {
 		["validate(copy)", "valid"],
 		["result.ok", "ok"],
 	]);
+	const signals = new Map<string, string>();
 	const substitutions = [...holes].map(([name, node]) => {
 		const term = predicates.get(node.getText());
 		ok(term, node.getText());
+		signals.set(name, term);
 		return `(define-fun impl_${name.slice(1)} () Bool ${term})`;
 	});
 	const source = readFileSync(new URL("Parser.smt2", import.meta.url), "utf8");
@@ -540,4 +553,24 @@ export function cueParser(definition, validate) {
 			run(proof.replace(rule, rule.replace(/Bool \w+\)$/, "Bool false)"))),
 			"sat\nsat",
 		);
+
+	const invalid = signals.get("$invalid");
+	const accepted = signals.get("$accepted");
+	const success = signals.get("$success");
+	ok(invalid && accepted && success && signals.size === 3);
+	const acceptance = `(define-fun parserReturns ((invalid Bool)(valid Bool)) Bool (let ((ok (and (not ${invalid}) ${accepted}))) ${success}))`;
+	const exit = readFileSync(
+		new URL("ParserExit.smt2", import.meta.url),
+		"utf8",
+	).replace("@exit", acceptance);
+	strictEqual(run(exit), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(not invalid)", "true"],
+		["invalid) valid", "invalid) true"],
+		[") ok))", ") valid))"],
+	] as const) {
+		ok(exit.includes(from));
+		strictEqual(run(exit.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	return acceptance;
 }
