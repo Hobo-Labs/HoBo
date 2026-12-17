@@ -6,6 +6,7 @@ import {
 	readFile,
 	realpath,
 	rm,
+	stat,
 	symlink,
 	writeFile,
 } from "node:fs/promises";
@@ -427,5 +428,38 @@ describe("enrolled machine activation", () => {
 		});
 		expect(f.changes).toEqual([]);
 		expect(f.probes).toEqual([]);
+	});
+	it("retains the static predecessor across an interrupted switch and restores it without restaging", async () => {
+		const f = await fixture();
+		f.state.static = true;
+		expect((await f.run(1)).status).toBe(ready);
+		const original = (await f.active()).active;
+		if (!original) throw new Error("Missing original installation.");
+		const inode = (await stat(original.entry)).ino;
+		f.state.crash = "after-switch";
+		expect((await f.run(2)).status).toBe(blocked);
+		const switched = await f.active();
+		expect(switched.active?.freight).toBe(freight(2));
+		expect(switched.predecessor?.freight).toBe(freight(1));
+		f.state.crash = "";
+		f.state.budget = 0;
+		const saved = await readFile(f.path);
+		expect((await f.run(2, true)).status).toBe(ready);
+		expect(await readFile(f.path)).toEqual(saved);
+		expect((await f.run(2, false, 3)).status).toBe(ready);
+		expect(await f.active()).toEqual(switched);
+		expect((await f.run(1, false, 4)).status).toBe(ready);
+		const restored = await f.active();
+		expect(restored.active).toEqual(original);
+		expect(restored.predecessor?.freight).toBe(freight(2));
+		expect((await stat(original.entry)).ino).toBe(inode);
+		expect(await readFile(original.entry, "utf8")).toBe("binary-1");
+		if (!switched.active) throw new Error("Missing switched installation.");
+		await rm(switched.active.entry);
+		expect((await f.run(2, false, 5)).status).toBe(blocked);
+		expect(await f.active()).toEqual(restored);
+		f.cache.clear();
+		expect((await f.run(2, false, 5)).status).toBe(blocked);
+		expect([f.state.reads, f.state.writes]).toEqual([2, 2]);
 	});
 });

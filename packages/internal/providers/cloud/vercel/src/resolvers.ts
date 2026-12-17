@@ -192,6 +192,15 @@ export type VercelScheduleCapacityProof = Readonly<{
 }>;
 
 /** What a host hands the resolvers so they can reach the provider at all. */
+type NativeParent = {
+	readonly providerId: string;
+	readonly providerAccountId: string;
+	readonly parentId: string;
+};
+type ProductionOperation = {
+	readonly operation: Parameters<ResourceMutationJournal["claim"]>[0];
+};
+
 export type VercelResolverOptions = {
 	/**
 	 * Resolve a secret **locator** into its value. Injected because custody is
@@ -232,13 +241,10 @@ export type VercelResolverOptions = {
 	readonly mutationScope?: {
 		readonly persistence: "durable-cas";
 		run<T>(
-			scope: {
-				readonly providerId: string;
-				readonly providerAccountId: string;
-				readonly parentId: string;
-			},
+			scope: NativeParent & Partial<ProductionOperation>,
 			action: () => Promise<T>,
 		): Promise<T>;
+		reconcile?(scope: NativeParent & ProductionOperation): Promise<void>;
 	};
 	readonly artifactTransport?: HttpTransport;
 	readonly maxArtifactBytes?: number;

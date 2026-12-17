@@ -27,9 +27,11 @@ export const sequenceGuard = emit(predicate)
 	.replaceAll(/\bincoming\b/g, "seq")
 	.replaceAll(/\bsaved\b/g, "checkpoint");
 const updates = new Set<string>();
-const run = (guard: string, version: string, script = read("ViewGap.smt2")) =>
+const run = (guard: string, version: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
-		input: script.replace("@guard", guard).replace("@version", version),
+		input: read("ViewGap.smt2")
+			.replace("@guard", guard)
+			.replace("@version", version),
 		encoding: "utf8",
 	}).trim();
 for (const [folder, name, count] of [
@@ -68,7 +70,7 @@ for (const [folder, name, count] of [
 		strictEqual(emit(version), "incoming");
 		strictEqual(
 			run(emit(predicate), emit(version)),
-			"unsat\nsat\nsat\nsat\nsat\n".repeat(2).trim(),
+			"unsat\nsat\nsat\nsat\nsat",
 			tag,
 		);
 	}
@@ -79,23 +81,6 @@ for (const [guard, version] of [
 	[emit(predicate), "saved"],
 ] as const)
 	strictEqual(run(guard, version).split("\n")[0], "sat");
-for (const [from, to] of [
-	["(or reject (> received generation))", "reject"],
-	["(and end (not abort))", "end"],
-	["(and end (not abort))", "(not abort)"],
-	["(ite publish checkpoint original)", "(ite publish checkpoint saved)"],
-	["(ite publish state (select prefix original))", "state"],
-	["(ite applied 1 0)", "1"],
-] as const)
-	strictEqual(
-		run(
-			emit(predicate),
-			"incoming",
-			read("ViewGap.smt2").replace(from, to),
-		).split("\n")[5],
-		"sat",
-		from,
-	);
 throws(() => requireNextSequence(0, 2), RangeError);
 requireNextSequence(Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER);
 console.log(

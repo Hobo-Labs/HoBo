@@ -22,6 +22,10 @@
 			"types": "./dist/yard.d.ts",
 			"default": "./dist/yard.js"
 		},
+		"./prebuilt": {
+			"types": "./dist/prebuilt.d.ts",
+			"default": "./dist/prebuilt.js"
+		},
 		"./provider": {
 			"types": "./dist/provider.d.ts",
 			"default": "./dist/provider.js"
