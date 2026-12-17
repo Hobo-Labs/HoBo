@@ -135,8 +135,26 @@ const solve = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(solve(proof), "unsat\nsat\nsat\nsat\nsat");
+strictEqual(
+	solve(proof),
+	"unsat" + "\nsat".repeat(8) + "\nunsat\nsat\nsat\nsat",
+);
 for (const [from, to] of [
+	["(ite replacePeak seen peakAt)", "peakAt"],
+	["(ite replaceTime seen timeAt)", "timeAt"],
+	["(ite replacePeak seen peakAt)", "seen"],
+	["(ite replaceTime seen timeAt)", "seen"],
+	["(>= share peak)", "(> share peak)"],
+	["(< time first)", "(<= time first)"],
+] as const)
+	strictEqual(solve(proof.replace(from, to)).split("\n")[9], "sat", from);
+for (const [from, to] of [
+	[
+		"(and fixed (= included 0) (> raw 0))",
+		"(and fixed (= included 0) (>= raw 0))",
+	],
+	["(or zeroHit", "(or false"],
+	["(and fixed (= included 0)", "(and valid (= included 0)"],
 	["(>= share peak)", "(> share peak)"],
 	["(< time first)", "(<= time first)"],
 	["(> v 9007199254740991)", "(>= v 9007199254740991)"],

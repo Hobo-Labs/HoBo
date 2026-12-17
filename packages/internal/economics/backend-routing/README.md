@@ -182,3 +182,5 @@ An on-failure plan keeps a healthy writer even when the dwell interval has elaps
 Offer admission checks primitive strings before applying the backend, plan and source grammars. Observation dates must pass the calculator calendar. The allowance prefix proof starts from an empty set, rejects a repeated unit and preserves an earlier rejection. A valid list contains at most eight units.
 
 MeterLookup.smt2 proves both compiled meter searches select the first matching reading. It covers absent and empty lists, repeated units, a zero first reading, and the largest array index. Ten mutations check the selection, presence and level rules.
+
+A known zero allowance with positive projected demand blocks placement. The candidate omits the nonfinite projected fraction while retaining the stop reason. Zero demand on a zero allowance remains a known zero. The prefix proofs track the last equal peak and the first equal exhaustion time.
