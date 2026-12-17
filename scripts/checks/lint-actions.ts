@@ -530,7 +530,11 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
+		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true'))",
+	],
+	[
+		"hobo-ci.yml:stack-top",
+		"github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main'",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -987,6 +991,7 @@ function allowedRelayRequest(
 const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
 	["merge-queue-reaper.yml:recovery", []],
+	["hobo-ci.yml:stack-top", []],
 	[
 		"hobo-ci.yml:required-checks",
 		[
@@ -995,6 +1000,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"validate-retry",
 			"validate-parts",
 			"validation-evidence",
+			"stack-top",
 		],
 	],
 	[
@@ -1018,6 +1024,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
+			"stack-top",
 		],
 	],
 ]);

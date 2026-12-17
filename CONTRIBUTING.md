@@ -149,8 +149,9 @@ check requires local review. The command never force-pushes or queues a PR.
 Review and validate locally before marking a draft ready. Land stacks bottom
 up through the squash merge queue. After each merge, verify the change on
 `main`, retarget the next PR to `main`, merge the latest `origin/main` into
-its branch and push. Recheck its diff and tests. CI runs on ready PRs targeting
-`main`. Keep them ready and fix failures on the same branch. Queue each PR
+its branch and push. Recheck its diff and tests. CI runs once per stack, on its
+ready top layer, and validates the whole stack against `main`; validate lower
+layers locally. Keep them ready and fix failures on the same branch. Queue each PR
 only after required checks and applicable release jobs pass.
 
 Every PR should include:

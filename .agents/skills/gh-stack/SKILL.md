@@ -41,7 +41,8 @@ parent. Keep the lower layers compatible with existing consumers. Use as many
 layers as the dependency chain requires. The number of unmerged PRs in a
 session is unrestricted.
 
-Only ready PRs targeting `main` run trunk CI. After each squash, verify the
+Trunk CI runs once per stack, on its ready top layer, and validates the whole
+stack against `main`; validate lower layers locally. After each squash, verify the
 change on `main`, retarget the next PR to `main`, merge `origin/main` into
 its branch and push. Validate the remaining diff and wait for its own checks
 before queueing it. Repeat until all layers land.

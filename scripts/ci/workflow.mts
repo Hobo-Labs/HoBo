@@ -105,7 +105,8 @@ export function verificationContext() {
 	}
 	const base =
 		event === "pull_request"
-			? execFileSync("git", ["rev-parse", "HEAD^1"], {
+			? process.env.PR_STACK_BASE ||
+				execFileSync("git", ["rev-parse", "HEAD^1"], {
 					encoding: "utf8",
 				}).trim()
 			: (process.env.MERGE_GROUP_BASE_SHA ?? "");

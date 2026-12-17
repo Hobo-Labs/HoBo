@@ -48,6 +48,11 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 Pull requests, merge groups and pushes to `main` run one workflow,
 `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
 
+- `stack-top` ("Stack position") runs on `ubuntu-latest` only for a ready
+  pull request into a branch other than `main`. It reports `below=true` when
+  an open pull request uses this one's head branch as its base; validation and
+  the gate then skip, so a stack runs CI once, on its top layer.
+
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
@@ -313,9 +318,11 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` runs only on pull requests into `main`. A stacked pull request
-  based on another branch gets no CI until it targets `main`, so validate its
-  layer locally and retarget it once the layer below lands.
+- `hobo-ci.yml` runs once per stack, on its top layer, and validates the whole
+  stack against `main`. The `stack-top` job skips a pull request into another
+  branch when an open pull request is stacked on its head branch, and the top
+  layer plans and checks from its merge base with `main` (`PR_STACK_BASE`).
+  Validate lower layers locally. A pull request into `main` always runs CI.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Check the draft flag before calling a pull request ready, and verify every
