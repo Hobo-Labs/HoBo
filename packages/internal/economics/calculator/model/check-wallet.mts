@@ -5,6 +5,7 @@ import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { adjustmentTerm } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { arithmetic, invoiceBand, packageInvoice } from "./terms.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -1131,4 +1132,62 @@ for (const [from, to] of [
 	);
 console.log(
 	"Sorted estimates precede unresolved offers and affordable rows form a prefix with deterministic ties",
+);
+function tariffRow(mode: "volume" | "graduated", end?: string) {
+	return invoiceBand(mode, "q", "from", end, "flat", "price", "per");
+}
+const bandContext = bandProof.split("(check-sat)")[0];
+ok(bandContext);
+const smaller = arithmetic.match(/^\(define-fun smaller .*$/m)?.[0];
+ok(smaller);
+const tariffProof = read("TariffReplay.smt2")
+	.replace(
+		"@band",
+		bandContext.replace("(set-logic QF_NRA)", "(set-logic QF_NRA)\n" + smaller),
+	)
+	.replace("@volumeBound", tariffRow("volume", "to"))
+	.replace("@volumeOpen", tariffRow("volume"))
+	.replace("@stepBound", tariffRow("graduated", "to"))
+	.replace("@stepOpen", tariffRow("graduated"))
+	.replace("@arithmetic", arithmetic)
+	.replace("@package", packageInvoice("q", "price", "size"));
+strictEqual(verifyFold(tariffProof), "unsat\nsat\nsat\nunsat\nsat\nsat\nsat");
+
+const termsModule = parse(read("terms.mts"));
+const tariffSource = termsModule.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "tariff",
+);
+const tariffPattern =
+	parse(`export function tariff(rate:MeterRate,quantity:string,baseline=decimal(rate.baseline),){
+const size=decimal(rate.per);
+function invoice(q:string){
+if(rate.mode==="package")return packageInvoice(q,decimal(rate.bands[0].price),size);
+const mode=rate.mode;
+return sum(rate.bands.map((band,index)=>{
+const start=decimal(band.from);
+const next=rate.bands[index+1];
+const end=next?decimal(next.from):undefined;
+return invoiceBand(mode,q,start,end,decimal(band.flat),decimal(band.price),size,);
+}),);
+}
+return \`(- \${invoice(sum([quantity, baseline]))} \${invoice(baseline)})\`;
+}`).statements[0];
+ok(tariffSource && tariffPattern);
+bind(tariffPattern, tariffSource, new Map());
+for (const [from, to, index] of [
+	["(< q to)", "(<= q to)", 0],
+	["(smaller q to)", "q", 0],
+	["(/ price per)", "price", 0],
+	["(= price (* per unit))", "true", 0],
+	["(certificate after)", "(certificate before)", 0],
+	["(ceil (/ q size))", "(floor (/ q size))", 3],
+	["(* price (ceil (/ q size)))", "price", 3],
+] as const)
+	strictEqual(
+		verifyFold(tariffProof.replaceAll(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Certificate tariff rows agree with the compiled band fold and exact package ceiling",
 );

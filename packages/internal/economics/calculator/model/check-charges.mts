@@ -100,6 +100,7 @@ const registered = new Set([
 	"ComparisonFailure",
 	"RefundScan",
 	"TariffAdmission",
+	"TariffReplay",
 	"TariffWitness",
 	"ScoreOrder",
 	"SignedPrecision",
