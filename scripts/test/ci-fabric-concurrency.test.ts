@@ -54,23 +54,23 @@ describe("HoBo CI Fabric concurrency", () => {
 			asObject(asObject(jobs["relay-validate"])?.with)?.cpus,
 			undefined,
 		);
-		const route = asObject(jobs["relay-validation-evidence"]);
-		const evidence = asObject(jobs["validation-evidence"]);
-		assert.deepEqual(route?.needs, ["validate"]);
+		assert.equal(jobs["relay-validation-evidence"], undefined);
+		assert.equal(jobs["validation-evidence"], undefined);
+		const evidence = asObject(jobs["required-checks"]);
 		assert.deepEqual(evidence?.needs, [
-			"relay-validation-evidence",
 			"validate",
+			"validate-direct",
+			"validate-retry",
 			"validate-parts",
 		]);
-		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
-		assert.match(
-			String(route?.if),
+		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
+		for (const clause of [
+			/needs\.validate\.outputs\.groups != ''/u,
 			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
-		);
-		assert.match(
-			String(evidence?.if),
-			/needs.validate-parts.result == 'success'/u,
-		);
+			/needs\.validate-parts\.result == 'success'/u,
+			/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
+		])
+			assert.match(condition, clause);
 		const steps = asList(evidence?.steps)?.map(asObject) ?? [];
 		const checkout = steps[0];
 		assert.match(String(checkout?.uses), /^actions\/checkout@[0-9a-f]{40}$/u);
@@ -106,8 +106,9 @@ describe("HoBo CI Fabric concurrency", () => {
 		])
 			assert.ok(paths.includes(path), path);
 		assert.deepEqual(evidence?.permissions, {
-			contents: "read",
 			actions: "read",
+			checks: "write",
+			contents: "read",
 		});
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
