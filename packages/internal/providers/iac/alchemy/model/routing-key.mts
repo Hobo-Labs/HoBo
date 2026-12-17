@@ -107,7 +107,7 @@ function verifyBackfill(path: string) {
 		ts.forEachChild(node, visit);
 	}
 	visit(module);
-	verifyPages(module);
+	verifyPages(module, get);
 	if (path.endsWith(".js")) verifyBarrier(module);
 	function get(name: string) {
 		const values = entries.get(name);
@@ -192,7 +192,10 @@ function verifyBackfill(path: string) {
 		);
 }
 for (const path of ["lib/Backfill.js", "src/Backfill.ts"]) verifyBackfill(path);
-function verifyPages(module: ts.SourceFile) {
+function verifyPages(
+	module: ts.SourceFile,
+	get: (name: string) => ts.Expression,
+) {
 	const scans: ts.WhileStatement[] = [];
 	function walk(n: ts.Node) {
 		if (
@@ -227,7 +230,7 @@ function verifyPages(module: ts.SourceFile) {
 	const { match, capture } = matcher();
 	const fn = ts.createSourceFile(
 		"scan.ts",
-		`function* scan(){let after${typed ? ": string | undefined" : ""};
+		`function* scan(){const until=$until;let after${typed ? ": string | undefined" : ""};
 let done=true;
 while(true){
 const rows=yield* storage.list({
@@ -239,11 +242,11 @@ if($empty)return done;
 const settled=yield* Effect.forEach(rows,([row])=>Effect.gen(function*(){
 const key=decodeURIComponent(row.slice(keysPrefix(target).length));
 while(true){
-const left=until-(yield* Clock.currentTimeMillis);
+const left=$left;
 const wait=Math.max(0,Math.min(RELAY_KEY_WAIT_MS,left));
-const result=yield* net.consumer.ready(target,key,wait).pipe(Effect.timeout(\`\${wait+CALL_TIMEOUT_MS} millis\`),Effect.orDie);
-if(result==="settled")return true;
-if((yield* Clock.currentTimeMillis)>=until)return false;
+const result=yield* net.consumer.ready(target,key,wait).pipe(Effect.timeout(\`\${$timeout} millis\`),Effect.orDie);
+if($accepted)return true;
+if($expired)return false;
 }
 }),{concurrency:limits.concurrency}${typed ? "," : ""});
 done=$done;
@@ -261,6 +264,13 @@ after=rows[$row]${typed ? "!" : ""}[0];
 	}
 	const emit = translator(
 		new Map([
+			["yield* Clock.currentTimeMillis", "now"],
+			["wait", "wait"],
+			["waitMillis", "budget"],
+			["until", "until"],
+			["CALL_TIMEOUT_MS", "20000"],
+			["result", "reply"],
+			['"settled"', "1"],
 			["rows.length", "size"],
 			["0", "0"],
 			["1", "1"],
@@ -286,6 +296,42 @@ after=rows[$row]${typed ? "!" : ""}[0];
 			input,
 			encoding: "utf8",
 		}).trim();
+	function millis(name: string) {
+		const value = get(name);
+		ok(ts.isNumericLiteral(value));
+		return value.text;
+	}
+	strictEqual(millis("CALL_TIMEOUT_MS"), "20000");
+	const readiness = read("BackfillReady.smt2").replace(
+		/@(\w+)/g,
+		(_, key: string) => {
+			if (key === "cap") return millis("RELAY_KEY_WAIT_MS");
+			const node = capture.get("$" + key);
+			ok(node, key);
+			const term = emit(node);
+			return key === "until"
+				? term.replace(/\bnow\b/g, "start")
+				: key === "expired"
+					? term.replace(/\bnow\b/g, "checked")
+					: term;
+		},
+	);
+	strictEqual(check(readiness), "unsat" + "\nsat".repeat(6));
+	for (const [from, to] of [
+		["(+ start budget)", "start"],
+		["(- until now)", "(- now until)"],
+		["(> left 10000)", "false"],
+		["(+ wait 20000)", "20000"],
+		["(= reply 1)", "true"],
+		["(>= checked until)", "(> checked until)"],
+		[
+			"(ite accepted 1 (ite expired 0 2))",
+			"(ite expired 0 (ite accepted 1 2))",
+		],
+		["(and done pageOK)", "pageOK"],
+		["(and done pageOK)", "done"],
+	] as const)
+		strictEqual(check(readiness.replace(from, to)).split("\n")[0], "sat", from);
 	strictEqual(check(program), "unsat\nsat\nsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(+ cursor 1)", "cursor"],
