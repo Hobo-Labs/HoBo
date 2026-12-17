@@ -89,6 +89,13 @@ export function verifyCommercial(
 	input: CommercialRequest,
 	supplied?: ReturnType<typeof optimizeCommercialPlan>,
 ) {
+	return certifyCommercial(input, supplied).checks;
+}
+
+export function certifyCommercial(
+	input: CommercialRequest,
+	supplied?: ReturnType<typeof optimizeCommercialPlan>,
+) {
 	const r = parseCommercialRequest(input);
 	const actual = optimizeCommercialPlan(r);
 	const report = supplied ?? actual;
@@ -101,7 +108,7 @@ export function verifyCommercial(
 	let checks = verifyVisits(r, report);
 	strictEqual(actual.visits, report.visits);
 	strictEqual(actual.status, report.status);
-	if (report.status === "incomplete") return checks;
+	if (report.status === "incomplete") return { checks, report };
 	ok(report.status === "optimal" || report.status === "infeasible");
 	if (report.status === "optimal") {
 		strictEqual(report.currency, r.currency);
@@ -202,7 +209,7 @@ export function verifyCommercial(
 		);
 	}
 	if (supplied) deepStrictEqual(supplied, actual);
-	return checks;
+	return { checks, report };
 }
 
 function exact(p: Solver, r: CommercialRequest, item: Optimal["choice"]) {

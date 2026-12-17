@@ -211,6 +211,13 @@ export function verifyComparison(
 	input: ComparisonRequest,
 	supplied?: ReturnType<typeof compareProviders>,
 ) {
+	return certifyComparison(input, supplied).checks;
+}
+
+export function certifyComparison(
+	input: ComparisonRequest,
+	supplied?: ReturnType<typeof compareProviders>,
+) {
 	const r = parseComparisonRequest(input);
 	const report = compareProviders(r);
 	if (supplied) deepStrictEqual(supplied, report);
@@ -235,7 +242,7 @@ export function verifyComparison(
 		} else if (prev.status !== "estimated")
 			ok(result.status !== "estimated" && prev.id < result.id);
 	}
-	return checks + p.prove();
+	return { checks: checks + p.prove(), report };
 }
 
 export function stageCount(

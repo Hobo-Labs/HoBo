@@ -1,3 +1,4 @@
+import "./certificate-batch.mts";
 import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
@@ -57,6 +58,7 @@ const registered = new Set([
 	"CommercialOrder",
 	"CommercialWinner",
 	"VisitCertificate",
+	"CertificateBatch",
 	"ComparisonAdmission",
 	"RefundScan",
 	"TariffAdmission",

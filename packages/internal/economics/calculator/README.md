@@ -848,3 +848,7 @@ The commercial precision guard admits up to 1024 coefficient digits and scale 51
 ComparisonAdmission.smt2 checks distinct keys and common currency as the input grows, first missing price and all five estimate statuses. TariffAdmission.smt2 checks rate bases, package shape, band order, window boundaries, conditional adjustments, bundle schedules and grant rejection order. The checker translates the built guards, requires reachable outcomes and detects 21 inverted guards. The status proof uses the funding and conversion results as inputs.
 
 RefundScan.smt2 proves that each noncash posting changes only its settlement asset. The compiled refund predicate rejects exactly when a final total is negative. Intermediate negative postings can cancel before the scan.
+
+The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. Invalid input or a failed proof still aborts verification.
+
+CertificateBatch.smt2 binds both status checks and exit codes to the verifier. Over every normally completed batch, exit code 2 means at least one commercial search or comparison offer was incomplete. The proof starts with a fresh CLI process and includes later files that succeed.
