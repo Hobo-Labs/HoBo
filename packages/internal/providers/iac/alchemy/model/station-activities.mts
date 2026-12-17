@@ -1,3 +1,4 @@
+import "./station-cache.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
 import { matcher, parse, read } from "./routing-syntax.mts";
@@ -191,7 +192,7 @@ function verify(source: string) {
 		}
 		for (let weight = 1; weight <= (weighted ? 100 : 1); weight++) {
 			const key = weighted ? name + weight : name;
-			ok(!keys.has(key), key);
+			ok(!key.includes("/") && !keys.has(key), key);
 			keys.add(key);
 		}
 	}
@@ -203,6 +204,7 @@ const count = verify(source);
 for (const [before, after] of [
 	["lower-dns-ttl", "record-ttl-lowered"],
 	["apply-weight-${weightPercent}", "apply-weight-50"],
+	["apply-weight-", "apply/weight-"],
 	["record-ramp-${weightPercent}", "observe-health-${weightPercent}"],
 	["const lowered =", "const stale ="],
 	[".pipe(Effect.result);", ";"],
