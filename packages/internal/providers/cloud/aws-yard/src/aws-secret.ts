@@ -6,16 +6,10 @@ import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import {
-	AWS_RUNTIME_DEADLINE_MS,
-	AWS_RUNTIME_MAX_IN_FLIGHT,
-	createAwsRuntimeBoundary,
-} from "./aws-runtime-boundary.js";
+import { createAwsRuntimeBoundary } from "./aws-runtime-boundary.js";
 
 export const AWS_SECRET_MAX_VALUE_BYTES = 65_536;
 export const AWS_SECRET_MAX_VERSIONS = 100;
-export const AWS_SECRET_MAX_IN_FLIGHT = AWS_RUNTIME_MAX_IN_FLIGHT;
-export const AWS_SECRET_DEADLINE_MS = AWS_RUNTIME_DEADLINE_MS;
 export type AwsSecretOperation =
 	| "put"
 	| "access"

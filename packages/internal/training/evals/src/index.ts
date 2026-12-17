@@ -527,6 +527,14 @@ export function canonicalJson<T>(
 	}
 	if (seen.has(value)) return '"[Cycle]"';
 	seen.add(value);
+	try {
+		return canonicalObjectJson(value, seen);
+	} finally {
+		seen.delete(value);
+	}
+}
+
+function canonicalObjectJson<T>(value: T, seen: WeakSet<object>): string {
 	if (value instanceof Date) {
 		return JSON.stringify(
 			Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString(),
@@ -664,26 +672,31 @@ function firstDiff<T extends EvaluationValue, U extends EvaluationValue>(
 		}
 		seen.add(expected);
 		seen.add(actual);
-		const length = Math.max(expected.length, actual.length);
-		for (let index = 0; index < length; index += 1) {
-			if (index >= expected.length || index >= actual.length) {
-				return {
-					path: `${path}[${index}]`,
-					expected: expected[index],
-					actual: actual[index],
-				};
+		try {
+			const length = Math.max(expected.length, actual.length);
+			for (let index = 0; index < length; index += 1) {
+				if (index >= expected.length || index >= actual.length) {
+					return {
+						path: `${path}[${index}]`,
+						expected: expected[index],
+						actual: actual[index],
+					};
+				}
+				const diff = firstDiff(
+					expected[index],
+					actual[index],
+					`${path}[${index}]`,
+					seen,
+				);
+				if (diff) {
+					return diff;
+				}
 			}
-			const diff = firstDiff(
-				expected[index],
-				actual[index],
-				`${path}[${index}]`,
-				seen,
-			);
-			if (diff) {
-				return diff;
-			}
+			return null;
+		} finally {
+			seen.delete(expected);
+			seen.delete(actual);
 		}
-		return null;
 	}
 	if (valueKind(expected) === "object") {
 		// SAFETY: the object kind branch guarantees both values are objects here.
@@ -694,22 +707,30 @@ function firstDiff<T extends EvaluationValue, U extends EvaluationValue>(
 			return { path, expected: "[Cycle]", actual: "[Cycle]" };
 		}
 		seen.add(expectedObject);
-		if (actual && valueKind(actual) === "object") seen.add(actualObject);
-		const expectedEntries = new Map(Object.entries(expectedObject));
-		const actualEntries = new Map(Object.entries(actualObject));
-		const keys = new Set([...expectedEntries.keys(), ...actualEntries.keys()]);
-		for (const key of keys) {
-			const diff = firstDiff(
-				expectedEntries.get(key),
-				actualEntries.get(key),
-				joinPath(path, key),
-				seen,
-			);
-			if (diff) {
-				return diff;
+		seen.add(actualObject);
+		try {
+			const expectedEntries = new Map(Object.entries(expectedObject));
+			const actualEntries = new Map(Object.entries(actualObject));
+			const keys = new Set([
+				...expectedEntries.keys(),
+				...actualEntries.keys(),
+			]);
+			for (const key of keys) {
+				const diff = firstDiff(
+					expectedEntries.get(key),
+					actualEntries.get(key),
+					joinPath(path, key),
+					seen,
+				);
+				if (diff) {
+					return diff;
+				}
 			}
+			return null;
+		} finally {
+			seen.delete(expectedObject);
+			seen.delete(actualObject);
 		}
-		return null;
 	}
 	return { path, expected, actual };
 }

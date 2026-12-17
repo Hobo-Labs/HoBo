@@ -310,14 +310,14 @@ describe("as the release workflow runs it", () => {
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-oci-build-cli":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
-			"release-oci-build-mcp":
-				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-publish":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
-			"release-attest":
+			"release-publish-cli":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-npm":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/sdk-v'\)|github\.event_name == 'workflow_dispatch'/u,
+			"release-qualify":
+				/needs\.release-main-train-gate\.outputs\.run == 'true'/u,
 			"release-tag": /needs\.release-main-train-gate\.outputs\.run == 'true'/u,
 			"release-github":
 				/startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)/u,
@@ -368,15 +368,31 @@ describe("as the release workflow runs it", () => {
 			'    - cron: "17 3 * * *"',
 		]);
 		expect(workflow).not.toContain("workflow_run");
-		const qualify = job("release-main-train-gate");
+		const gate = job("release-main-train-gate");
+		expect(gate).toContain("ref: ${{ github.sha }}");
+		expect(gate).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
+		expect(gate).toContain("--since-last-release");
+		const qualify = job("release-qualify");
 		expect(qualify).toContain("ref: ${{ github.sha }}");
 		expect(qualify).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
-		expect(qualify).toContain("--since-last-release");
 		expect(qualify).toContain("betterleaks-main-scan.mts --range");
 		expect(qualify.indexOf("pnpm run test:unit")).toBeGreaterThan(0);
-		expect(
-			qualify.indexOf("scripts/release/compute-release-version.mts"),
-		).toBeGreaterThan(qualify.indexOf("pnpm run test:unit"));
+		expect(jobIf("release-qualify")).toContain(
+			"github.event_name == 'schedule'",
+		);
+		for (const id of [
+			"release-publish",
+			"release-publish-cli",
+			"release-service-images",
+			"release-npm",
+		]) {
+			expect(
+				jobIf(id),
+				`${id} publishes only after the scheduled revision qualifies`,
+			).toContain(
+				"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')",
+			);
+		}
 		expect(jobIf("release-hobo-cli")).toContain(
 			"needs.release-main-train-gate.result == 'success'",
 		);
@@ -400,8 +416,8 @@ describe("as the release workflow runs it", () => {
 		for (const id of [
 			"release-oci-build-tag",
 			"release-oci-build-cli",
-			"release-oci-build-mcp",
 			"release-publish",
+			"release-publish-cli",
 		] as const) {
 			expect(job(id)).not.toContain("scripts/ci/fetch-release-turbo-base.mts");
 		}

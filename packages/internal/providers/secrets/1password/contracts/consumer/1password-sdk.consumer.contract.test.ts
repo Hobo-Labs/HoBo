@@ -65,6 +65,9 @@ const client: OnePasswordSdkClient = {
 		create: async (params) => (await send("items.create", params)) as never,
 		put: async (item: OnePasswordItem) =>
 			(await send("items.put", item)) as never,
+		delete: async (vaultId, itemId) => {
+			await send("items.delete", { vaultId, itemId });
+		},
 	},
 };
 const port = createOnePasswordSecretsPort({
