@@ -284,3 +284,5 @@ QueueReplies combines the queued closure and promise invariant with the emitted 
 Routing evidence preserves the sign of zero through JSON replay. Negative zero requires raw JSON support. Without it the actor rejects the observation before reserving an action. EvidenceTree distinguishes both zeros and checks each accepted field against the decoded record or array.
 
 The delayed dispatch proof constructs the evidence record from the emitted payload keys and the fleet guard. Independent named reads reconstruct all seven fields. Equal records must identify the same payload, including optional fleet authorization. DelayPayload uses that reconstruction when a reservation survives interference.
+
+Actor intake checks the identity of the parser functions exported by the calculator and routing packages, including the backend routing re-export. Both package proofs check the emitted entry points and their reachable modules before the actor composes their validator contracts.
