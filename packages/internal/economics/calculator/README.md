@@ -78,6 +78,8 @@ entry in the next frontier. When purchases stop at coverage, nonnegative
 later payments cannot improve that prefix. These properties use a common
 active schedule for wallets evaluated at the same purchase count.
 
+FundingExtension and FundingTransfer derive the competing purchase condition in FundingMap from equal deficits and ordered prices. A shared reward preserves equal shortfalls even with unequal surpluses. The cheaper prefix covers the same next key, preserves required reserves on funding and remains affordable whenever the competing prefix is. Fourteen mutations produced counterexamples.
+
 ## Commercial references
 
 | Published terms | Representation |
