@@ -676,6 +676,8 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 | `cold` wall / CPU after Oxlint 1.79 → 1.96 | 14,004 ms / 51,456 ms | 13,064 ms / 50,914 ms |
 | Files handed to Biome / Oxlint (lint scope audit) | 12,011 / 10,062 | 7,925 / 7,913 |
 | `cold` wall / CPU after the scope audit | 13,064 ms / 50,914 ms | 11,315 ms / 43,853 ms |
+| One-file Biome check through the platform binary instead of the Node launcher (mean of ten runs) | 89 ms | 47 ms |
+| `lint:all`, nothing changed, after the lint scope became one compiled pattern (17,093 tracked paths: 23 ms → 2 ms) | 237–242 ms | 199–225 ms |
 | `lint:test-deps`, nothing changed | 11,645 ms | 287 ms (653 ms through `pnpm run`) |
 | `lint:boundaries` (runs in every `build:packages`), nothing changed | 5,010 ms | 257 ms (454 ms through `pnpm run`) |
 | `lint:oracles` (ESLint), nothing changed | 4,456 ms | 240–305 ms (519–614 ms through `pnpm run`) |
