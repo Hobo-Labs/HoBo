@@ -7,6 +7,10 @@
 	"type": "module",
 	"exports": {
 		".": {
+			"browser": {
+				"types": "./dist/browser.d.ts",
+				"default": "./dist/browser.js"
+			},
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
@@ -226,7 +230,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.consumer.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run --config ../../vitest.config.ts test/"
 	},
