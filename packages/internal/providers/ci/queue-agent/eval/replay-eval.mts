@@ -69,6 +69,7 @@ type PricedModel = keyof typeof PRICES_PER_MILLION;
 const isPriced = (model: string | undefined): model is PricedModel =>
 	model !== undefined && Object.hasOwn(PRICES_PER_MILLION, model);
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+const VIAS = ["anthropic", "ant", "gateway"] as const;
 type Effort = (typeof EFFORTS)[number];
 const STUBS = new Set(["stub-ours", "stub-theirs"]);
 
@@ -98,7 +99,7 @@ function options() {
 		reps: Number(values.get("reps") ?? 1),
 		concurrency: Number(values.get("concurrency") ?? 4),
 		only: values.get("cases")?.split(","),
-		via: values.get("via") === "gateway" ? "gateway" : "anthropic",
+		via: VIAS.find((via) => via === values.get("via")) ?? "anthropic",
 	};
 }
 
@@ -188,9 +189,31 @@ function claudeEngine(model: string, calls: Call[]): ResolutionEngine {
 					? createGateway()(
 							`anthropic/${model.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`,
 						)
-					: createAnthropic()(model),
+					: settings.via === "ant"
+						? antSignInProvider()(model)
+						: createAnthropic()(model),
 			middleware,
 		}),
+	});
+}
+
+const ANT_TOKEN_LIFETIME_MS = 240_000;
+
+function antSignInProvider() {
+	let accessToken = "";
+	let fetchedAt = 0;
+	return createAnthropic({
+		authToken: () => {
+			if (Date.now() - fetchedAt > ANT_TOKEN_LIFETIME_MS) {
+				accessToken = execFileSync(
+					"ant",
+					["auth", "print-credentials", "--access-token"],
+					{ encoding: "utf8" },
+				).trim();
+				fetchedAt = Date.now();
+			}
+			return accessToken;
+		},
 	});
 }
 

@@ -221,7 +221,7 @@ const native = createClaudeCodeFactory({
   authorize: signal => grant.check(signal),
   credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
   maxInputTokens: 16000,
-  maxOutputTokens: 2048,
+  maxOutputTokens: 8000,
   timeoutMs: 30000,
 })
 const registry = createHarnessRegistry()
@@ -753,7 +753,9 @@ ANTHROPIC_API_KEY=... node --experimental-strip-types eval/replay-eval.mts \
   --variant sonnet-medium --model claude-sonnet-5-5 --effort medium --reps 2
 ```
 
-`--via gateway` sends the same requests through the AI Gateway with
+`--via ant` signs in through the Claude Console's `ant` CLI instead of a key:
+run `ant auth login` once, and each request sends the short-lived access token
+from `ant auth print-credentials --access-token`. `--via gateway` sends the same requests through the AI Gateway with
 `AI_GATEWAY_API_KEY` instead (the model becomes `anthropic/claude-sonnet-5.5`);
 `providerOptions.anthropic.effort` passes through unchanged.
 

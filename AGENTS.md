@@ -102,8 +102,11 @@ application directly proves only that the application runs.
 - Leave every file you touch better than you found it (the Boy Scout rule).
   A problem you find while working — a failing or flaky test, a lint or guard
   finding, a false positive, a stale doc, a broken workflow, an environment
-  mismatch the code can handle — is yours to fix in the same branch, whether
-  or not your change caused it. Fix the root cause, add or adjust a test that
+  mismatch the code can handle — is yours to fix, whether or not your change
+  caused it. Fix it in the same branch when it lies in the package that branch
+  already changes; otherwise fix it in its own PR from `main`, and stack your
+  branch on that PR if your change needs the fix, so every PR keeps to one
+  package. Fix the root cause, add or adjust a test that
   proves it, and validate the fix. Do not hand the owner a list of problems
   you found; report what you fixed. Only a real permission, safety, or access
   boundary justifies leaving one unfixed, and then record it in Linear. Never
