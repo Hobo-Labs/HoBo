@@ -4,7 +4,13 @@ import {
 	type ComponentRegistry,
 } from "@json-render/react";
 import { Button } from "@ui-sdk/react/button";
-import { createContext, useContext, useRef, useState } from "react";
+import {
+	createContext,
+	useContext,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type {
 	GithubView,
 	GithubStep,
@@ -105,7 +111,8 @@ function actions(view: GithubView, internal: boolean): Item[] {
 			check,
 		];
 	}
-	if (view.action === "manage") return [...settings, check];
+	if (view.action === "manage" || view.issue === "INVENTORY")
+		return [...settings, check];
 	if (view.phase === "review")
 		return internal
 			? [open]
@@ -150,6 +157,7 @@ const registry: ComponentRegistry = {
 		return (
 			<Button
 				type="button"
+				data-editor={item.step === "edit" ? (item.candidate ?? "") : undefined}
 				data-variant={index === 0 ? "primary" : "secondary"}
 				disabled={current.busy}
 				onClick={() => current.press(item.step, item.candidate)}
@@ -194,11 +202,54 @@ export function handoff(data: Handoff) {
 	form.submit();
 	form.remove();
 }
-export function GithubPanel({ value, internal, offline, changed }: Panel) {
+export function GithubPanel(props: Panel) {
+	const panel = useRef<HTMLElement>(null);
+	const pending = useRef<string | undefined>(undefined);
+	const { selection } = props.value;
+	useLayoutEffect(() => {
+		if (pending.current && pending.current !== selection) {
+			pending.current = undefined;
+			panel.current?.querySelector<HTMLElement>("h2")?.focus();
+		}
+	}, [selection]);
+	return (
+		<section ref={panel} className="github" aria-label="GitHub App">
+			<GithubControls
+				key={selection}
+				{...props}
+				saved={() => {
+					pending.current = selection;
+				}}
+			/>
+		</section>
+	);
+}
+function GithubControls({
+	value,
+	internal,
+	offline,
+	changed,
+	saved,
+}: Panel & { saved: () => void }) {
 	const [busy, set] = useState(false),
 		lock = useRef(false);
 	const [notice, say] = useState("");
 	const [editing, edit] = useState<string>();
+	const section = useRef<HTMLDivElement>(null);
+	const opener = useRef<string | undefined>(undefined);
+	useLayoutEffect(() => {
+		const container = section.current?.parentElement;
+		if (editing !== undefined) {
+			container?.querySelector<HTMLInputElement>("form input")?.focus();
+		} else if (opener.current !== undefined) {
+			const button = Array.from(
+				container?.querySelectorAll<HTMLButtonElement>("[data-editor]") ?? [],
+			).find((el) => el.dataset.editor === opener.current);
+			if (button && !button.disabled) button.focus();
+			else container?.querySelector<HTMLElement>("h2")?.focus();
+			opener.current = undefined;
+		}
+	}, [editing]);
 	const items = actions(value, internal);
 	if (internal && !value.pending && value.phase !== "uncertain") {
 		for (const candidate of value.candidates ?? [])
@@ -234,8 +285,10 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 									: summary;
 	async function press(step: GithubStep | "edit", candidate?: string) {
 		if (lock.current) return;
-		if (step === "edit")
+		if (step === "edit") {
+			opener.current = candidate ?? "";
 			return edit(candidate ?? value.slug ?? value.previous?.slug ?? "");
+		}
 		lock.current = true;
 		set(true);
 		say("");
@@ -283,8 +336,8 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 		},
 	};
 	return (
-		<section className="github" aria-label="GitHub App">
-			<div className="repository">
+		<>
+			<div ref={section} className="repository">
 				<strong>GitHub App</strong>
 				<span>{value.repo || "Choose a repository"}</span>
 			</div>
@@ -296,10 +349,13 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 					offline={offline}
 					changed={changed}
 					cancel={() => edit(undefined)}
+					saved={saved}
 				/>
 			) : (
 				<>
-					<h2>{title}</h2>
+					<h2 tabIndex={-1} aria-live="polite">
+						{title}
+					</h2>
 					<p className="hobo-muted">{message}</p>
 					{value.previous && (
 						<p>
@@ -332,6 +388,6 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 					{notice && <p role="status">{notice}</p>}
 				</>
 			)}
-		</section>
+		</>
 	);
 }

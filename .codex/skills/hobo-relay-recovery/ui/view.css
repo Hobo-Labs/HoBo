@@ -211,6 +211,8 @@ header a {
 	font-size: 0.88rem;
 }
 @media (max-width: 430px) {
+ .github input {font-size:1rem;}
+ .github .hobo-choice {min-height:44px;}
 	.github .hobo-actions > * {
 		width: 100%;
 	}

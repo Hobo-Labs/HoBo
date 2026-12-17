@@ -31,6 +31,7 @@ type Item = FieldInfo & {
 	rule?: [RegExp, string];
 	choices?: readonly [string, string][];
 	optional?: boolean;
+	requiredWhen?: (fields: Values) => string | undefined;
 };
 type Props = {
 	items: Item[];
@@ -39,6 +40,7 @@ type Props = {
 	busy: boolean;
 	send: (values: Values) => void;
 	cancel?: () => void;
+	cancelBusy?: boolean;
 	edit?: () => void;
 	draft?: boolean;
 };
@@ -90,7 +92,7 @@ const registry: ComponentRegistry = {
 		const control = {
 			value: values[name] ?? "",
 			onValueChange: (text: string) => change(name, text),
-			required: !item.optional,
+			required: !item.optional || !!item.requiredWhen?.(values),
 			disabled: busy,
 		};
 		return (
@@ -126,7 +128,7 @@ const registry: ComponentRegistry = {
 		);
 	},
 	Actions() {
-		const { cancel, busy, label, submit } = useForm();
+		const { cancel, busy, label, submit, cancelBusy } = useForm();
 		return (
 			<div className="hobo-actions">
 				<Button
@@ -141,7 +143,7 @@ const registry: ComponentRegistry = {
 					<Button
 						type="button"
 						data-variant="secondary"
-						disabled={busy}
+						disabled={cancelBusy ?? busy}
 						onClick={cancel}
 					>
 						Cancel
@@ -177,7 +179,18 @@ export function Collection(props: Props) {
 	const root = useRef<HTMLDivElement>(null);
 	function change(name: string, value: string) {
 		setValues((old) => ({ ...old, [name]: value }));
-		setErrors((old) => ({ ...old, [name]: "" }));
+		setErrors((old) => {
+			const next = { ...old, [name]: "" };
+			for (const field of props.items) {
+				if (
+					field.requiredWhen &&
+					!values[field.name]?.trim() &&
+					!field.requiredWhen({ ...values, [name]: value })
+				)
+					next[field.name] = "";
+			}
+			return next;
+		});
 		props.edit?.();
 	}
 	function submit() {
@@ -189,10 +202,15 @@ export function Collection(props: Props) {
 			title,
 			rule = publicRules.get(name),
 			optional,
+			requiredWhen,
 		} of props.items) {
 			const raw = values[name] ?? "";
 			const value = name === "code" ? raw.trim().toUpperCase() : raw.trim();
-			if (optional && !value) continue;
+			if (optional && !value) {
+				const issue = requiredWhen?.(values);
+				if (issue) issues[name] = issue;
+				continue;
+			}
 			if (!value) issues[name] = "Enter " + title + ".";
 			else if (rule && !rule[0].test(value)) issues[name] = rule[1];
 			else if (value.length > 32768)

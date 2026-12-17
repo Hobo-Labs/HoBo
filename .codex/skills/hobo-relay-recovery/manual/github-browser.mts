@@ -259,9 +259,14 @@ try {
 	const repository = local.getByRole("textbox", { name: "Repository" });
 	const app = local.getByRole("textbox", { name: /Existing GitHub App/i });
 	const save = local.getByRole("button", { name: "Save and check" });
-	await local.getByRole("button", { name: "Choose overlook" }).click();
+	const suggested = local.getByRole("button", { name: "Choose overlook" });
+	await suggested.click();
+	assert(await account.evaluate((input) => document.activeElement === input));
 	assert.equal(await app.inputValue(), "overlook");
 	await local.getByRole("button", { name: "Cancel" }).click();
+	assert(
+		await suggested.evaluate((button) => document.activeElement === button),
+	);
 	await edit.click();
 	assert.equal(await account.inputValue(), "widget");
 	assert.equal(await repository.inputValue(), "relay");
@@ -270,21 +275,46 @@ try {
 	await repository.fill("../agent");
 	await local.getByRole("radio", { name: "Personal" }).click();
 	await save.click();
-	await local.getByText(/Enter only the repository/).waitFor();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({ hasText: /Enter only the repository/ })
+		.waitFor();
 	assert(
 		await repository.evaluate((input) => document.activeElement === input),
 	);
 	await repository.fill("agent");
 	await app.fill("https://example.org/apps/fake");
 	await app.press("Enter");
-	await local.getByText(/Enter an App slug/).waitFor();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({ hasText: /Enter an App slug/ })
+		.waitFor();
 	assert(await app.evaluate((input) => document.activeElement === input));
 	assert.equal(flow.get().selection, selection);
-	await app.fill("https://github.com/apps/overlook/installations/new");
 	const owner = local.getByRole("textbox", { name: /App owner/i });
 	const runners = local.getByRole("radio", {
 		name: "Includes organization runners",
 	});
+	await app.fill("");
+	await runners.click();
+	await save.click();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({
+			hasText: "Enter the App name or link to verify organization runners.",
+		})
+		.waitFor();
+	assert(await app.evaluate((input) => document.activeElement === input));
+	assert.equal(flow.get().selection, selection);
+	await local.getByRole("radio", { name: "Standard" }).click();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({
+			hasText: "Enter the App name or link to verify organization runners.",
+		})
+		.waitFor({ state: "hidden" });
+	assert.notEqual(await app.getAttribute("aria-invalid"), "true");
+	await app.fill("https://github.com/apps/overlook/installations/new");
 	await owner.fill("overlook-team");
 	await runners.click();
 	assert(
@@ -294,6 +324,11 @@ try {
 	);
 	await save.click();
 	await local.getByText(/GitHub shows overlook/).waitFor();
+	assert(
+		await local
+			.getByRole("heading", { name: "App installed" })
+			.evaluate((heading) => document.activeElement === heading),
+	);
 	await page.getByText(/GitHub shows overlook/).waitFor();
 	assert.equal(flow.get().repo, "octo/agent");
 	assert.equal(
