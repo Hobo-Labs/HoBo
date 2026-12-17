@@ -161,7 +161,6 @@ function sendJson(res: ServerResponse, status: number, body: JsonBody): void {
 	res.writeHead(status, {
 		"content-type": "application/json; charset=utf-8",
 		"cache-control": "no-store",
-		"access-control-allow-origin": "*",
 		"access-control-allow-headers":
 			"content-type, x-hobo-principal, x-hobo-tenant",
 		"access-control-allow-methods": "GET, POST, OPTIONS",
@@ -187,6 +186,7 @@ export async function createControlApiServer(
 		options.context ?? createManagementContext({ hoboHome: options.hoboHome });
 
 	const commands = createActionListener(options.cdActions);
+	let hosts = new Set<string>();
 	const server = createServer(async (req, res) => {
 		try {
 			if (!req.url || !req.method) {
@@ -209,9 +209,26 @@ export async function createControlApiServer(
 			const url = new URL(req.url, `http://${host}`);
 			const path = url.pathname;
 			if (await commands(req, res, path)) return;
+			const origin = req.headers.origin;
+			const authenticated =
+				(options.cd && path.startsWith(options.cd.pathPrefix)) ||
+				(options.projects &&
+					(path.startsWith("/projects/") || path.startsWith("/v1/projects/")));
+			if (
+				!authenticated &&
+				((hosts.size > 0 && !hosts.has(req.headers.host ?? "")) ||
+					(origin !== undefined &&
+						URL.parse(origin)?.host !== req.headers.host))
+			) {
+				sendJson(res, 403, {
+					ok: false,
+					code: "foreign-origin",
+					message: "the control API answers only its own origin",
+				});
+				return;
+			}
 			if (req.method === "OPTIONS") {
 				res.writeHead(204, {
-					"access-control-allow-origin": "*",
 					"access-control-allow-headers":
 						"content-type, x-hobo-principal, x-hobo-tenant",
 					"access-control-allow-methods": "GET, POST, OPTIONS",
@@ -297,6 +314,12 @@ export async function createControlApiServer(
 	if (!address || typeof address === "string") {
 		throw new Error("control-api failed to bind");
 	}
+	if (["127.0.0.1", "localhost", "::1"].includes(host))
+		hosts = new Set(
+			["127.0.0.1", "localhost", "[::1]"].map(
+				(name) => `${name}:${address.port}`,
+			),
+		);
 
 	return {
 		server,
@@ -496,7 +519,6 @@ function handleYardSse(
 		"content-type": "text/event-stream; charset=utf-8",
 		"cache-control": "no-cache, no-transform",
 		connection: "keep-alive",
-		"access-control-allow-origin": "*",
 	});
 	res.write(": control-api yard stream\n\n");
 
@@ -618,7 +640,6 @@ async function handleCd(
 		controller.signal,
 	);
 	res.writeHead(response.status, {
-		"access-control-allow-origin": "*",
 		...response.headers,
 	});
 	if (isBytes(response.body)) {
