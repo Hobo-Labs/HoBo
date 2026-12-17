@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { fromJsonString, type JsonValue } from "@bufbuild/protobuf";
 import {
 	ApprovalMode,
@@ -547,8 +547,4 @@ export function createAuthorityHandler(
 			? jsonResponse(200, outcome.value)
 			: errorResponse(outcome.error);
 	};
-}
-
-export function randomSessionKey(): Uint8Array {
-	return new Uint8Array(randomBytes(32));
 }
