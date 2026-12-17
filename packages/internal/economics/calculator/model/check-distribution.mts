@@ -748,6 +748,7 @@ const clockSize = holes.get("$width"),
 ok(clockSize && clockTest);
 const clockWidth = emit(clockSize),
 	clockChange = emit(clockTest);
+const requestTerms = new Map<string, string>();
 const admission = read("CommercialAdmission.smt2").replace(
 	/@(\w+)/g,
 	(_, name: string) => {
@@ -755,7 +756,9 @@ const admission = read("CommercialAdmission.smt2").replace(
 		const node = holes.get(key);
 		ok(node, key);
 		holes.delete(key);
-		return emit(node);
+		const term = emit(node);
+		requestTerms.set(name, term);
+		return term;
 	},
 );
 const rowGuard = holes.get("$planGuard");
@@ -2924,6 +2927,55 @@ const clockPattern = parse(`for(const s of r.scenarios){
 reject("scenarios require a common decision clock",String($otherWidth || !clock.every((tick,i)=>$same),),);
 }`).statements[0];
 ok(clocks && clockPattern);
+ok(/^#Name:\s*string & !=""$/m.test(read("../data-models/calculator.cue")));
+ok(/outcome\?:\s*#Name\b/.test(requestSchema));
+const requestPattern = parse(`
+reject("scenario probabilities must sum to 10000",\`(distinct \${sum(r.scenarios.map((s)=>String(s.probabilityBps)))} 10000)\`,);
+reject("breach risk requires a budget",all(String(r.budget===undefined),String(r.breachBps!==undefined||r.objective==="breach"),),);
+reject("unit objective requires an outcome measure",String(r.objective==="unit"&&r.outcome===undefined),);`);
+for (const [index, pattern] of requestPattern.statements.entries()) {
+	const statement =
+		certify.body.statements[
+			certify.body.statements.indexOf(clocks) + 1 + index
+		];
+	ok(statement);
+	bind(pattern, statement, new Map());
+}
+const requestProof = read("CommercialGuards.smt2")
+	.replace("@sum", sum(["previous", "weight"]))
+	.replace("@zero", sum([]))
+	.replace("@first", firstFailure("prior", "(distinct replaySum 10000)", "1"))
+	.replace(
+		"@second",
+		firstFailure(
+			"afterMass",
+			all("(not hasBudget)", "(or boundedRisk breach)"),
+			"2",
+		),
+	)
+	.replace("@third", firstFailure("afterRisk", "(and unit (= length 0))", "3"))
+	.replace(/@(\w+)/g, (_, key: string) => {
+		const term = requestTerms.get(key);
+		ok(term, key);
+		return term;
+	});
+strictEqual(check(requestProof), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(+ 0.0 previous weight)", "(+ 0.0 weight)"],
+	["(distinct replaySum 10000)", "(> replaySum 10000)"],
+	["(or boundedRisk breach)", "breach"],
+	["(and unit (= length 0))", "unit"],
+	["(= afterMass 0)", "true"],
+	["(= afterRisk 0)", "true"],
+] as const)
+	strictEqual(
+		check(requestProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Admission certificate preserves mass, budget and unit failure precedence",
+);
 const clockTerms = new Map<string, ts.Node>();
 bind(clockPattern, clocks, clockTerms);
 const otherWidth = clockTerms.get("$otherWidth"),
