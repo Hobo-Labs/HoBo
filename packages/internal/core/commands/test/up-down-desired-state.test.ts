@@ -942,6 +942,8 @@ describe("hobo up --anonymous deploy-and-claim", () => {
 			expect(anonymous.data.identity).toBe("user:anonymous");
 			expect(anonymous.data.delivery?.mode).toBe("anonymous");
 			expect(anonymous.data.delivery?.claimHint).toContain("hobo claim");
+			expect(anonymous.data.delivery?.claimHint).toContain("--token-file -");
+			expect(anonymous.data.delivery?.claimHint).not.toMatch(/--token </u);
 			const recorded = fake.calls.find((c) => c.port === "freight.record");
 			expect(recorded?.input).toMatchObject({
 				manifest: { labels: { "hobo.dev/anonymous": "true" } },
