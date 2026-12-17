@@ -125,6 +125,7 @@ const registered = new Set([
 	"OperandResolution",
 	"RuleEligibility",
 	"Reference",
+	"PredicateReplay",
 	"ReferenceReplay",
 	"PolicyPrefix",
 	"Decision",

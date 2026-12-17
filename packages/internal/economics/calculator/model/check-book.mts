@@ -789,3 +789,64 @@ for (const [from, to, index] of [
 console.log(
 	"Reference replay preserves guarded values and definedness across every namespace and separator",
 );
+const predicates = scenarioBody.body.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "matches",
+);
+const template = parse(`function matches(tests:Predicate[]=[],guard="true"){
+let valid=guard;
+for(const test of tests){
+const op={lt:$lt,le:$le,eq:$eq,ne:$ne,ge:$ge,gt:$gt,}[test.relation];
+valid=p.term(all(valid,\`(\${op} \${read(test.left, valid)} \${read(test.right, valid)})\`,),"Bool",);
+}
+return valid;
+}`).statements[0];
+ok(template && predicates);
+const relations = new Map<string, ts.Node>();
+bind(template, predicates, relations);
+const orderLine = proof.match(/^\(define-fun ord .*$/m)?.[0];
+const foldLine = eligibility.match(
+	/^\(define-fun fold \(\) Answer\s+\(ite .*$/m,
+)?.[0];
+ok(orderLine && foldLine);
+strictEqual(relations.size, 6);
+for (const [id, op] of relations) {
+	ok(
+		ts.isStringLiteral(op) &&
+			["<", "<=", "=", "distinct", ">=", ">"].includes(op.text),
+	);
+	const name = "impl_" + id.slice(1);
+	const comparison = lines.find((line) =>
+		line.actual.startsWith("(define-fun " + name + " "),
+	)?.actual;
+	ok(comparison);
+	const relationProof: string = read("PredicateReplay.smt2")
+		.replace("@order", orderLine)
+		.replace("@fold", foldLine)
+		.replace("@condition", name)
+		.replace("@runtime", comparison)
+		.replace("@relation", op.text);
+	const unequal = id === "$eq" ? "unsat" : "sat";
+	const equal = ["$le", "$eq", "$ge"].includes(id) ? "sat" : "unsat";
+	strictEqual(
+		check(relationProof),
+		`unsat\nsat\nsat\n${unequal}\n${equal}\nsat`,
+		name,
+	);
+	for (const [from, to] of [
+		["(permitted active knownLeft)", "true"],
+		["(permitted active knownRight)", "knownRight"],
+		["(and accepted (permitted", "(and true (permitted"],
+		["(= left replayLeft)", "true"],
+		["(= right replayRight)", "true"],
+		[`(${op.text} replayLeft replayRight)`, "true"],
+		["(and active (", "(and true ("],
+	] as const)
+		strictEqual(
+			check(relationProof.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+}
+console.log(
+	"All six predicate operators preserve short-circuit guards and reached operand failures in replay",
+);
