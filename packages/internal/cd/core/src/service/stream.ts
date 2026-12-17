@@ -43,7 +43,7 @@ export type StreamOptions = Readonly<{
 function restricted(e: PositionedEvent) {
 	return (
 		/^(release|installation)\./u.test(e.event.type) ||
-		/^cd-(release|operation|installation)-/u.test(e.event.streamId)
+		/^cd-(release|operation|installation|yard)-/u.test(e.event.streamId)
 	);
 }
 
@@ -51,11 +51,17 @@ export function frameOf(e: PositionedEvent, projection?: WireValue): string {
 	const position = e.position.toString();
 	const data = {
 		position,
-		streamId: e.event.streamId,
+		streamId:
+			projection !== undefined && !e.event.type.startsWith("release.")
+				? "cd-yard-history"
+				: e.event.streamId,
 		type: e.event.type,
 		ts: e.event.ts,
 		// SAFETY: @hobo/cd appends only JSON (and 64-bit integer) event bodies.
-		data: restricted(e) ? projection : (e.event.data as WireValue),
+		data:
+			projection !== undefined || restricted(e)
+				? projection
+				: (e.event.data as WireValue),
 	};
 	return `id: ${position}\nevent: ${e.event.type}\ndata: ${stringify(data)}\n\n`;
 }

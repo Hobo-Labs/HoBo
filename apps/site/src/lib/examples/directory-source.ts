@@ -32,12 +32,18 @@ const browser = {
 	persistent: false,
 } as const;
 
-type Listing = Omit<AppListing, "recipes"> & {
-	guide: {
-		firstTask: string;
-		details?: readonly { title: string; text: string }[];
-	};
-};
+const trial = {
+	...browser,
+	revision: "3bf31f2e871c50e974499bd2351035111b5267e7",
+} as const;
+const trialCheck = {
+	...checked,
+	revision: "3bf31f2e871c50e974499bd2351035111b5267e7",
+	checked: "2026-12-16",
+} as const;
+
+type Listing = Omit<AppListing, "recipes" | "firstRun"> &
+	Required<Pick<AppListing, "firstRun">>;
 
 const listings: readonly Listing[] = [
 	{
@@ -59,10 +65,14 @@ const listings: readonly Listing[] = [
 			"Review the app’s permissions before you run it. Keep your sign-in token private.",
 			"Once you have Nod running, skip email and calendar connections for your first conversation.",
 		],
-		guide: {
+		firstRun: {
 			firstTask:
 				"Ask “Draft a text saying I’m ten minutes late to the library. Ask my friend to wait inside. Don’t send it.” Then say “Make that fifteen minutes.” Check that the library and the request to wait are still there.",
 			details: [
+				{
+					title: "Sign-in and generated settings",
+					text: "For HoBo’s local edition, choose a host and connect your owner store. The setup creates the sign-in token, database password and encryption key in that store. Enter the access token in Nod itself, then finish model setup there.",
+				},
 				{
 					title: "Sharing and permissions",
 					text: "Review Settings → Privacy & data in Nod before sharing anything personal. Optional app connections can pass requests and results through n8n and Composio. Disconnect unused apps and revoke access with the provider.",
@@ -86,7 +96,7 @@ const listings: readonly Listing[] = [
 		outcome: "Make a list and check off a task.",
 		custody: "Tasks stay in this tab. Reset or reload to clear them.",
 		steps: ["Type a task and press Enter.", "Check the box next to the task."],
-		guide: {
+		firstRun: {
 			firstTask: "Open an empty list, add “Pack a picnic” and check it off.",
 		},
 		check: {
@@ -104,7 +114,7 @@ const listings: readonly Listing[] = [
 		outcome: "See a welcome message with your name.",
 		custody: "Your name stays in this tab. Reset or reload to clear it.",
 		steps: ["Enter a name and press Enter to see the greeting."],
-		guide: {
+		firstRun: {
 			firstTask: "Type “Bo” and check that the greeting includes your name.",
 		},
 		check: {
@@ -114,13 +124,76 @@ const listings: readonly Listing[] = [
 				"sha256:c7bffce62954c9dcb66c87c291d664eaaddb62092587b6e236e9f192cbc244ab",
 		},
 	},
+	{
+		...trial,
+		id: "quick-notes",
+		title: "Quick notes",
+		job: "Collect ideas",
+		outcome:
+			"Jot down ideas, search your notes and remove the ones you’re done with.",
+		custody:
+			"Notes stay in this tab. Copy any you want to keep before you reset or reload.",
+		steps: [
+			"Type a short note and press Enter. Repeat to add another.",
+			"Search for a word to narrow the list. Use Remove next to a note to delete it.",
+		],
+		firstRun: {
+			firstTask:
+				"Add “Blue paint” and “Green tiles”. Search for “tiles”, remove that note and clear the search. You should still see “Blue paint”.",
+		},
+		check: {
+			...trialCheck,
+			app: "quick-notes",
+			digest:
+				"sha256:7347b099cf0623e0baf43e739d01ffd72eac6a7999d3cc5961a76e8d6ce72309",
+		},
+	},
+	{
+		...trial,
+		id: "tally",
+		title: "Tally counter",
+		job: "Count items",
+		outcome: "Keep a running total, correct a miscount and start over.",
+		custody: "The total stays in this tab. Reset or reload to clear it.",
+		steps: [
+			"Choose Add one for each item. Use Subtract one to undo an extra count.",
+			"Choose Clear total to start a new count.",
+		],
+		firstRun: {
+			firstTask:
+				"Count three boxes. Subtract one and check that the total is two.",
+		},
+		check: {
+			...trialCheck,
+			app: "tally",
+			digest:
+				"sha256:3d829875effdf87fde9a024e88d8118df1acd8a60d03e75e91f555a82aa7d1f5",
+		},
+	},
+	{
+		...trial,
+		id: "waitlist",
+		title: "Waitlist",
+		job: "Manage a line",
+		outcome: "Queue people in arrival order and see whose turn it is.",
+		custody:
+			"Names stay in this tab. Reset or reload to clear the line. The app doesn’t contact anyone.",
+		steps: [
+			"Type a nickname and press Enter for each person who joins.",
+			"Choose Call next to move the first person out of the line and show their name.",
+		],
+		firstRun: {
+			firstTask:
+				"Add “Ira” and then “Jo”. Call next. Ira should be up now and Jo should be the only person waiting.",
+		},
+		check: {
+			...trialCheck,
+			app: "waitlist",
+			digest:
+				"sha256:a7925f7db715eb85ea59655d336005160128fef7741b81391bf79f02bea3b151",
+		},
+	},
 ];
-
-export function guideFor(id: string) {
-	const listing = listings.find((item) => item.id === id);
-	if (!listing) throw new Error(`Missing guide for ${id}`);
-	return listing.guide;
-}
 
 function hash(input: string) {
 	return `sha256:${createHash("sha256").update(input).digest("hex")}`;
@@ -154,7 +227,7 @@ export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 	const byId = new Map(examples.map((example) => [example.id, example]));
 	if (byId.size !== examples.length)
 		throw new TypeError("examples.id must be unique");
-	for (const { check, guide: _guide, ...app } of listings) {
+	for (const { check, ...app } of listings) {
 		const example = byId.get(app.id);
 		if (app.mode === "browser" && !example) continue;
 		if (apps.some((entry) => entry.id === app.id))
@@ -173,7 +246,7 @@ export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 }
 
 export async function appDirectory() {
-	const examples = await loadExamplesCatalog();
+	const examples = await loadExamplesCatalog(undefined, "directory");
 	return {
 		directory: directoryFor(examples),
 		examples,
