@@ -13,6 +13,8 @@ Use a private temporary directory outside any Git worktree. The provider emulati
 
 The manual harness can repair the hosted Infisical folder only with an existing matching token session, a trusted binding or authorized discovery, and an existing, scoped one-use writer grant. It must never issue replacement identities, collect a provider password, write to another store or substitute a deployment token for a configuration credential. Bitwarden installations require the separate continuously available, deployment-pinned owner host in the relay and CLI guides. This private portal does not publish a production reader.
 
+A saved Bitwarden connection can verify the existing App and inspect the relay binding without a new approval. A valid `bitwarden-oidc` binding selects the Bitwarden junction. Delivery stays blocked with `HOBO_CI_RELAY_PROJECTION_REQUIRED` until the trusted reader can pin the deployment. A storage error leaves the existing connection intact for the next check. The adapter test exercises encrypted vault reads, permission failures and changes to the App during discovery.
+
 ## Verify the private experience
 
 Use the project UI SDK and the checked-in Connect stylesheet. Use the JSON Render registries for GitHub actions, pairing, private values and release approval. Render only allowlisted fields from trusted schema data. Keep answers out of the JSON Render tree and local storage. An encrypted channel can resume via a short-lived browser ticket. No authentication material belongs in a URL, screenshot or model context.
