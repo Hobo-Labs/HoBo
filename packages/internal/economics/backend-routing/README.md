@@ -174,3 +174,5 @@ Both fleet policies use calculator forecasts for usage, headroom and total month
 The compiled writer and loss-tolerant policies are checked against separate action tables. A planned switch needs a healthy, feasible choice and enough dwell. Emergency failover waits for the failure threshold and uses the first eligible standby in the policy order. The loss-tolerant fallback cannot cross a known hard limit or budget cap. Missing observations, equal thresholds and overflows are explicit cases.
 
 Billing periods use the calculator UTC calendar for every nonnegative safe integer millisecond, including instants after the JavaScript Date limit. The start is inclusive and the end is exclusive. The admission proof checks that the backend forwards the original instant and preserves the frozen unit list.
+
+Each parsed fleet offer validates and copies the nested financial model before ranking. Later changes to the input cannot change a parsed price. FleetInputs.smt2 checks unique allowance units, explicit prices exactly for metered allowances, headroom and hysteresis against the compiled guards. Nine mutations must produce counterexamples.

@@ -1,0 +1,239 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { bind, parse } from "../../calculator/model/bind.mts";
+
+const read = (path: string) =>
+	readFileSync(new URL(path, import.meta.url), "utf8");
+const solve = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+const policy = `export const FLEET_OVERAGE_KINDS = Object.freeze([
+    "hard-stop",
+    "metered",
+    "unknown",
+]);
+function refuse(message, field) {
+    throw new BackendFleetError("FLEET_CONFIGURATION_INVALID", message, {
+        detail: { field },
+    });
+}
+export function memberName(value, field = "backend") {
+    try {
+        return parseMemberName(value, field);
+    }
+    catch {
+        return refuse(\`\${field} must be a short lower-case token\`, field);
+    }
+}
+function quantity(value, field) {
+    if ($badQuantity)
+        refuse(\`\${field} must be a non-negative integer\`, field);
+}
+
+function price(value, field) {
+    if ($badPrice)
+        refuse(\`\${field} must be a non-negative number\`, field);
+}
+
+export function parseFleetFinancialModel(input) {
+    const backend = memberName(input.backend);
+    if (!/^[a-z0-9][a-z0-9 ._-]{0,63}$/u.test(input.plan))
+        refuse("plan must be a short lower-case name", "plan");
+    quantity(input.fixedMonthlyFeeMicros, "fixedMonthlyFeeMicros");
+    const units = new Set();
+    for (const allowance of input.allowances) {
+        if (!FLEET_USAGE_UNITS.includes(allowance.unit))
+            refuse("allowance unit is not a known unit", "unit");
+        if (units.has(allowance.unit))
+            refuse("each unit has at most one allowance", "unit");
+        units.add(allowance.unit);
+        quantity(allowance.included, "included");
+        price(allowance.meteredMicrosPerUnit, "meteredMicrosPerUnit");
+        if (!FLEET_OVERAGE_KINDS.includes(allowance.beyond))
+            refuse("overage kind is not a known kind", "beyond");
+        if ($mismatch)
+            refuse("exactly a metered allowance carries a price", "beyond");
+    }
+    if (input.evidence.source.length === 0 ||
+        input.evidence.source.length > 300 ||
+        !/^\\d{4}-\\d{2}-\\d{2}$/u.test(input.evidence.observedAt))
+        refuse("evidence needs a source and a YYYY-MM-DD date", "evidence");
+    return Object.freeze({
+        backend,
+        plan: input.plan,
+        fixedMonthlyFeeMicros: input.fixedMonthlyFeeMicros,
+        allowances: Object.freeze(input.allowances.map((allowance) => Object.freeze({ ...allowance }))),
+        evidence: Object.freeze({ ...input.evidence }),
+    });
+}
+export const DEFAULT_FLEET_POLICY = Object.freeze({
+    rpoMs: 20 * 60_000,
+    failoverAfterMs: 60_000,
+    exhaustionHorizonMs: 3 * 24 * 3_600_000,
+    hysteresisFactor: 2,
+    minDwellMs: 3_600_000,
+});
+export function parseFleetPolicy(input) {
+    for (const [field, value] of [
+        ["rpoMs", input.rpoMs],
+        ["failoverAfterMs", input.failoverAfterMs],
+        ["exhaustionHorizonMs", input.exhaustionHorizonMs],
+        ["minDwellMs", input.minDwellMs],
+    ])
+        if (!Number.isSafeInteger(value) || value < 0)
+            refuse(\`\${field} must be a non-negative integer\`, field);
+    if ($factor)
+        refuse("hysteresisFactor must be at least 1", "hysteresisFactor");
+    return Object.freeze({ ...input });
+}
+`;
+const routing = `export const FLEET_OFFER_TIERS = Object.freeze([
+    "free",
+    "prepaid",
+    "payg",
+]);
+export function parseFleetOffer(input) {
+    if (!FLEET_OFFER_TIERS.includes(input.tier))
+        throw new BackendFleetError("FLEET_CONFIGURATION_INVALID", "offer tier is not a known tier", { detail: { field: "tier" } });
+    if (input.capMicros !== undefined &&
+        (!Number.isSafeInteger(input.capMicros) || input.capMicros < 0))
+        throw new BackendFleetError("FLEET_CONFIGURATION_INVALID", "capMicros must be a non-negative integer", { detail: { field: "capMicros" } });
+    return Object.freeze({
+        model: $nested,
+        tier: input.tier,
+        capMicros: input.capMicros,
+    });
+}
+export const DEFAULT_FLEET_ROUTING_MARKS = Object.freeze({
+    switchAt: 0.9,
+    switchBackBelow: 0.8,
+    minDwellMs: 3_600_000,
+    failoverAfterMs: 60_000,
+});
+export function parseFleetRoutingMarks(input) {
+    const fraction = (value) => $fraction;
+    if (!fraction(input.switchAt) || !fraction(input.switchBackBelow))
+        throw new BackendFleetError("FLEET_CONFIGURATION_INVALID", "switchAt and switchBackBelow must be fractions in (0, 1]", { detail: { field: "switchAt" } });
+    if ($overlap)
+        throw new BackendFleetError("FLEET_CONFIGURATION_INVALID", "switchBackBelow must be lower than switchAt, or the fleet flaps", { detail: { field: "switchBackBelow" } });
+    for (const [field, value] of [
+        ["minDwellMs", input.minDwellMs],
+        ["failoverAfterMs", input.failoverAfterMs],
+    ])
+        if (!Number.isSafeInteger(value) || value < 0)
+            throw new BackendFleetError("FLEET_CONFIGURATION_INVALID", \`\${field} must be a non-negative integer\`, { detail: { field } });
+    return Object.freeze({ ...input });
+}
+`;
+const holes = new Map<string, ts.Node>();
+for (const [file, pattern, imports] of [
+	[
+		"policy",
+		policy,
+		[
+			'import {Health,parseMemberName,} from "@hobo/fleet-core";',
+			'import {FLEET_LEVEL_UNITS,FLEET_USAGE_UNITS,} from "./usage.js";',
+		],
+	],
+	[
+		"routing",
+		routing,
+		[
+			'import {healthReason,memberName,parseFleetFinancialModel,} from "./policy.js";',
+		],
+	],
+] as const) {
+	const tree = parse(read(`../dist/${file}.js`));
+	const nodes = tree.statements.filter((s) => !ts.isImportDeclaration(s));
+	const expected = parse(pattern);
+	for (const [index, statement] of expected.statements.entries()) {
+		const actual = nodes[index];
+		ok(actual);
+		bind(parse(statement.getText()), parse(actual.getText()), holes);
+	}
+	for (const source of imports) {
+		const expected = parse(source).statements[0];
+		ok(expected && ts.isImportDeclaration(expected));
+		const matches = tree.statements.filter(
+			(s) =>
+				ts.isImportDeclaration(s) &&
+				s.moduleSpecifier.getText() === expected.moduleSpecifier.getText(),
+		);
+		const actual = matches[0];
+		ok(actual && matches.length === 1);
+		bind(expected, actual, holes);
+	}
+}
+const ops = new Map(
+	Object.entries({
+		"&&": "and",
+		"||": "or",
+		"<": "<",
+		">": ">",
+		"<=": "<=",
+		">=": ">=",
+		"!==": "distinct",
+	}),
+);
+function emit(n: ts.Node, key: string): string {
+	const value =
+		key === "fraction" ? "v" : key === "badPrice" ? "price" : "amount";
+	const atom = new Map(
+		Object.entries({
+			"value !== undefined": key === "badPrice" ? "priced" : "present",
+			"Number.isSafeInteger(value)": "safe",
+			"Number.isFinite(value)": key === "fraction" ? "f" : "finite",
+			"Number.isFinite(input.hysteresisFactor)": "finite",
+			"input.hysteresisFactor": "factor",
+			"input.switchBackBelow": "low",
+			"input.switchAt": "high",
+			'allowance.beyond === "metered"': "metered",
+			"allowance.meteredMicrosPerUnit !== undefined": "priced",
+			"parseFleetFinancialModel(input.model)": "hasModel",
+			"input.model": "true",
+			"0": "0",
+			"1": "1",
+			value,
+		}),
+	).get(n.getText());
+	if (atom) return atom;
+	if (ts.isParenthesizedExpression(n)) return emit(n.expression, key);
+	if (
+		ts.isPrefixUnaryExpression(n) &&
+		n.operator === ts.SyntaxKind.ExclamationToken
+	)
+		return `(not ${emit(n.operand, key)})`;
+	ok(ts.isBinaryExpression(n), n.getText());
+	const op = ops.get(n.operatorToken.getText());
+	ok(op);
+	return `(${op} ${emit(n.left, key)} ${emit(n.right, key)})`;
+}
+const proof = read("FleetInputs.smt2").replace(/@(\w+)/g, (_, key: string) => {
+	const term = holes.get("$" + key);
+	ok(term, key);
+	holes.delete("$" + key);
+	return emit(term, key);
+});
+strictEqual(holes.size, 0);
+strictEqual(solve(proof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(not safe)", "false", 0],
+	["(< price 0)", "(<= price 0)", 0],
+	["(distinct metered priced)", "false", 0],
+	["(not seen)", "true", 0],
+	["(store used unit true)", "used", 0],
+	["capOK hasModel", "capOK true", 0],
+	["(>= low high)", "(> low high)", 4],
+	["(<= v 1)", "(< v 1)", 4],
+	["(< factor 1)", "(<= factor 1)", 4],
+] as const) {
+	ok(proof.includes(from), from);
+	strictEqual(solve(proof.replace(from, to)).split("\n")[index], "sat", from);
+}
+console.log(
+	"Offer admission checks its nested model, unique units, metered prices, thresholds and headroom",
+);

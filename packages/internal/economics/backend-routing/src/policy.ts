@@ -47,7 +47,11 @@ import {
 	type FleetUsageUnit,
 } from "./usage.js";
 
-export const FLEET_OVERAGE_KINDS = ["hard-stop", "metered", "unknown"] as const;
+export const FLEET_OVERAGE_KINDS = Object.freeze([
+	"hard-stop",
+	"metered",
+	"unknown",
+] as const);
 
 /**
  * What happens beyond an allowance: the service stops, bills, or nobody knows.

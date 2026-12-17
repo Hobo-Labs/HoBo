@@ -17,6 +17,7 @@ import {
 	type FleetFinancialModel,
 	healthReason,
 	memberName,
+	parseFleetFinancialModel,
 } from "./policy.js";
 import { safeProjection } from "./projection.js";
 import {
@@ -26,7 +27,11 @@ import {
 	type FleetUsageUnit,
 } from "./usage.js";
 
-export const FLEET_OFFER_TIERS = ["free", "prepaid", "payg"] as const;
+export const FLEET_OFFER_TIERS = Object.freeze([
+	"free",
+	"prepaid",
+	"payg",
+] as const);
 export type FleetOfferTier = (typeof FLEET_OFFER_TIERS)[number];
 
 // domain-view: the parsed offer, constructible only through parseFleetOffer; the generated FleetOffer in backend_routing_pb.ts is its wire form.
@@ -53,7 +58,7 @@ export function parseFleetOffer(input: FleetOffer): FleetOffer {
 			{ detail: { field: "capMicros" } },
 		);
 	return Object.freeze({
-		model: input.model,
+		model: parseFleetFinancialModel(input.model),
 		tier: input.tier,
 		capMicros: input.capMicros,
 	});
