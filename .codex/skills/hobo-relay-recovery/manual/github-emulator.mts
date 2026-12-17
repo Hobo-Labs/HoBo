@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { createEmulator } from "emulate";
-import { createMemoryEphemeralState } from "../../../../packages/internal/data/kv/dist/index.js";
+import fc from "fast-check";
+import {
+	createManualClock,
+	createMemoryEphemeralState,
+} from "../../../../packages/internal/data/kv/dist/index.js";
 import { createControlAuthenticator } from "../../../../packages/internal/providers/ci/gh-actions/dist/control-auth.js";
 import { createGithubAppTransport } from "../../../../packages/internal/providers/ci/gh-actions/dist/github.js";
 import { parseRelaySessionKey } from "../../../../packages/internal/providers/ci/gh-actions/dist/relay-cache/index.js";
 import { createStatelessAppOnboarding } from "../../../../packages/internal/providers/ci/gh-actions/dist/stateless-app-onboarding.js";
+import { discoverGithub } from "../scripts/github-discovery.mts";
 
 const origin = "https://relay.example.test";
 const login = "custom-maintainer";
@@ -97,8 +102,10 @@ async function session(t: TestContext, installationIds: number[]) {
 		invite = secret(),
 		accountId = "sample";
 	const verified: number[] = [];
+	const clock = createManualClock(Date.now());
 	const options = {
-		state: createMemoryEphemeralState(),
+		now: clock.now,
+		state: createMemoryEphemeralState({ now: clock.now }),
 		environment: "test",
 		sessionKey: parseRelaySessionKey(randomBytes(32)),
 		publicOrigin: origin,
@@ -123,7 +130,7 @@ async function session(t: TestContext, installationIds: number[]) {
 			accountId,
 			tokenSha256: digest(invite),
 			controlToken,
-			expiresAt: Date.now() + 600000,
+			expiresAt: clock.now() + 600000,
 		},
 		onVerified: (_: string, id: number) => verified.push(id),
 	};
@@ -158,7 +165,17 @@ async function session(t: TestContext, installationIds: number[]) {
 		createStatelessAppOnboarding(options).authenticate(
 			"Bearer " + controlToken,
 		);
-	return { ...env, verified, route, open, submit, path, cookie, principal };
+	return {
+		...env,
+		verified,
+		route,
+		open,
+		submit,
+		path,
+		cookie,
+		principal,
+		clock,
+	};
 }
 
 function cookies(response: Response) {
@@ -169,7 +186,9 @@ function cookies(response: Response) {
 }
 
 test("emulated GitHub preserves an existing private repository grant through relay restart and limits the App token to selected repositories", async (t) => {
-	const { transport, calls, verified, open } = await session(t, [installation]);
+	const { transport, calls, verified, open, clock } = await session(t, [
+		installation,
+	]);
 	for (let reload = 0; reload < 3; reload++) {
 		const response = await open();
 		assert.equal(response.status, 200);
@@ -180,6 +199,7 @@ test("emulated GitHub preserves an existing private repository grant through rel
 		calls,
 		Array(3).fill("GET /repos/" + repository + "/installation"),
 	);
+	clock.advance(599999);
 	const denied = await open(undefined, existing + encodeURIComponent(excluded));
 	assert.equal(denied.status, 503);
 	assert.doesNotMatch(
@@ -187,6 +207,10 @@ test("emulated GitHub preserves an existing private repository grant through rel
 		/Authorize with GitHub|installations\/new|data-review="[^"]/,
 	);
 	assert.deepEqual(verified, []);
+	const beforeExpiry = calls.length;
+	clock.advance(1);
+	assert.equal((await open()).status, 403);
+	assert.equal(calls.length, beforeExpiry);
 	const read = (name: string) =>
 		transport.request(installation, "/repos/" + name);
 	const [allowed, forbidden] = await Promise.all([
@@ -249,4 +273,86 @@ test("emulated GitHub one-use authorization returns to the selected installation
 		calls.filter((path) => path.startsWith("POST")),
 		["POST /login/oauth/callback", "POST /login/oauth/access_token"],
 	);
+});
+
+test("App discovery rejects incomplete emulator metadata and tenant, grant and suspension mutations", async (t) => {
+	const { app, send, calls, transport } = await github(t);
+	const account = await (await transport.appRequest("/users/" + login)).json();
+	assert.equal(account.login, login);
+	assert(Number.isSafeInteger(account.id) && account.id > 0);
+	const probe = (repo: string, request = send) =>
+		discoverGithub({
+			repo,
+			ownerType: "User",
+			ownerId: account.id,
+			app: { id: app.appId, privateKey: app.privateKey },
+			send: request,
+			signal: new AbortController().signal,
+		});
+	assert.equal((await probe(repository)).code, "GITHUB_INVALID_RESPONSE");
+	const supplyEmulatorTargetId =
+		(mutation: Record<string, unknown> = {}): typeof fetch =>
+		async (input, init) => {
+			const request = new Request(input, init);
+			const response = await send(request);
+			if (!response.ok) return response;
+			const path = new URL(request.url).pathname;
+			const extend = (entry: object) => ({
+				target_id: account.id,
+				...entry,
+				...mutation,
+			});
+			if (path.endsWith("/installation"))
+				return Response.json(extend(await response.json()));
+			if (path === "/app/installations")
+				return Response.json((await response.json()).map(extend));
+			return response;
+		};
+	const installed = await probe(repository, supplyEmulatorTargetId());
+	assert.equal(installed.state, "installed");
+	assert.equal(installed.installationId, String(installation));
+	assert.equal(
+		(await probe(excluded, supplyEmulatorTargetId())).state,
+		"needs-access",
+	);
+	for (const mutation of [
+		{ app_id: appId + 1 },
+		{ app_slug: "some-other-app" },
+		{ target_type: "Organization" },
+		{ id: 0 },
+		{ account: { ...account, login: "visitor" } },
+	]) {
+		assert.equal(
+			(await probe(repository, supplyEmulatorTargetId(mutation))).state,
+			"unknown",
+		);
+	}
+	assert.equal(
+		(
+			await probe(
+				repository,
+				supplyEmulatorTargetId({ suspended_at: "2025-01-01T12:00:00Z" }),
+			)
+		).state,
+		"suspended",
+	);
+	await fc.assert(
+		fc.asyncProperty(
+			fc.integer({ min: 1, max: 100000 }),
+			fc.boolean(),
+			async (offset, both) => {
+				const id = account.id + offset;
+				const mutation = {
+					target_id: id,
+					...(both ? { account: { ...account, id } } : {}),
+				};
+				assert.equal(
+					(await probe(repository, supplyEmulatorTargetId(mutation))).code,
+					"GITHUB_IDENTITY_MISMATCH",
+				);
+			},
+		),
+		{ numRuns: 64, seed: 214731 },
+	);
+	assert(calls.every((path) => path.startsWith("GET ")));
 });

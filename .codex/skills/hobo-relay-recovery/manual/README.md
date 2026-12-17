@@ -35,7 +35,9 @@ node manual/tests/github-plan.mts
 
 The SDK loads the skill in a disposable project and uses loopback Responses and MCP fixtures. It checks actual SDK tool events and runs the real controller against simulated observations. The fixture directs tool selection. It cannot establish what an arbitrary model would choose. The Chromium test runs the real service using a simulated proxy, scoped fake provider and synthetic values. It drops a handshake response and interrupts submission. Only an explicitly confirmed retry may reach the store. Verify the clipboard by pasting into a second tab. No live secrets or paid services are needed.
 
-The GitHub emulator runs on loopback with generated keys, synthetic accounts and two private repositories. The real relay handler authenticates an existing installation and separately links an unbound installation through an emulated OAuth approval. It checks callback replay, administrator authority, reuse after handler reconstruction and denial outside the selected repository. No live installation or sign-in is involved.
+The GitHub emulator runs on loopback with generated keys, synthetic accounts and two private repositories. The real relay handler authenticates an existing installation and separately links an unbound installation through an emulated OAuth approval. It checks callback replay, administrator authority, reuse after handler reconstruction and denial outside the selected repository. The owner session expires at its deadline without another request to GitHub. No live installation or sign-in is involved.
+
+Emulate 0.14.0 omits `target_id` from GitHub installation records. Discovery must reject the incomplete response. The manual test supplies just that field from a separate local owner lookup for positive discovery and exercises identity, scope and suspension changes against that response. The relay route and protected repository calls use unmodified emulator responses.
 
 ## GitHub App setup
 
