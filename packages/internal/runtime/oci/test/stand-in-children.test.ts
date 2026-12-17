@@ -95,7 +95,7 @@ describe("reaping stand-ins", () => {
 			process.execPath,
 			[
 				"-e",
-				`require("node:child_process").spawn(process.execPath, [${JSON.stringify(bin)}], { stdio: "ignore" }).unref(); setTimeout(() => process.exit(0), 500);`,
+				`require("node:child_process").spawn(process.execPath, [${JSON.stringify(bin)}], { stdio: "ignore" }).unref(); const fs = require("node:fs"); setInterval(() => { try { if (fs.readdirSync(${JSON.stringify(join(dir, "pids"))}).length > 0) setTimeout(() => process.exit(0), 300); } catch {} }, 25);`,
 			],
 			{ stdio: "ignore" },
 		);
