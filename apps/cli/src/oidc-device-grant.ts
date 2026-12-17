@@ -296,11 +296,18 @@ async function requestDeviceAuthorization(
 		deviceCode,
 		userCode,
 		verificationUri,
-		expiresInSeconds: isJsonNumber(expiresIn) ? expiresIn : 300,
-		intervalSeconds: isJsonNumber(interval)
-			? interval
-			: DEFAULT_POLL_INTERVAL_SECONDS,
+		expiresInSeconds: positiveWholeSeconds(expiresIn) ?? 300,
+		intervalSeconds:
+			positiveWholeSeconds(interval) ?? DEFAULT_POLL_INTERVAL_SECONDS,
 	};
+}
+
+function positiveWholeSeconds(
+	value: JsonValue | undefined,
+): number | undefined {
+	return isJsonNumber(value) && Number.isSafeInteger(value) && value > 0
+		? value
+		: undefined;
 }
 
 async function pollForToken(input: {
