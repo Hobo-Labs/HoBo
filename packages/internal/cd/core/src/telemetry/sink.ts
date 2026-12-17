@@ -1,4 +1,4 @@
-import type { HttpTransport, JsonValue, TransportResponse } from "@hobo/core";
+import type { HttpTransport, TransportResponse } from "@hobo/core";
 import {
 	isFiniteNumber,
 	isJsonObject,
@@ -114,23 +114,25 @@ function retryAfterMs(response: TransportResponse): number | undefined {
 	return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1_000 : undefined;
 }
 
-type PartialSuccess = Readonly<{ rejected: number }>;
-
-const NO_PARTIAL: PartialSuccess = { rejected: 0 };
-
-function count(value: JsonValue | undefined): number {
-	const n = isText(value) ? Number(value) : isFiniteNumber(value) ? value : 0;
-	return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-function parsePartialSuccess(body: string): PartialSuccess {
+function rejectedItems(body: string, path: string) {
 	const parsed = parseJsonText(body);
-	if (!isJsonObject(parsed)) return NO_PARTIAL;
+	if (!isJsonObject(parsed)) return;
 	const partial = parsed.partialSuccess;
-	if (!isJsonObject(partial)) return NO_PARTIAL;
-	return {
-		rejected: count(partial.rejectedSpans) + count(partial.rejectedDataPoints),
-	};
+	if (partial === undefined) return 0;
+	if (
+		!isJsonObject(partial) ||
+		(partial.errorMessage !== undefined && !isText(partial.errorMessage))
+	)
+		return;
+	const spans = path === OTLP_DEFAULTS.tracesPath;
+	if (
+		(spans ? partial.rejectedDataPoints : partial.rejectedSpans) !== undefined
+	)
+		return;
+	const value = spans ? partial.rejectedSpans : partial.rejectedDataPoints;
+	if (value === undefined) return 0;
+	if (isText(value) && /^(0|[1-9][0-9]*)$/.test(value)) return Number(value);
+	if (isFiniteNumber(value)) return value;
 }
 
 export function createTelemetrySink(
@@ -164,7 +166,11 @@ export function createTelemetrySink(
 		lastError: undefined,
 	};
 
-	async function post(path: string, body: string): Promise<void> {
+	async function post(
+		path: string,
+		body: string,
+		size: number,
+	): Promise<number> {
 		for (let attempt = 1; ; attempt += 1) {
 			stats.requests += 1;
 			let response: TransportResponse | undefined;
@@ -178,15 +184,20 @@ export function createTelemetrySink(
 					maxResponseBytes: OTLP_DEFAULTS.maxResponseBytes,
 				});
 			} catch {}
-			if (response && response.status >= 200 && response.status < 300) {
-				const partial = parsePartialSuccess(response.body);
-				if (partial.rejected > 0)
+			if (response && response.status === 200) {
+				const rejected = rejectedItems(response.body, path);
+				if (
+					rejected === undefined ||
+					!Number.isSafeInteger(rejected) ||
+					rejected < 0 ||
+					rejected > size
+				)
 					throw new TelemetryError(
-						"otlp-partial-success",
-						`collector rejected ${partial.rejected} item(s)`,
+						"otlp-rejected",
+						"Invalid collector acknowledgement",
 						response.status,
 					);
-				return;
+				return rejected;
 			}
 			if (response && !RETRYABLE.has(response.status))
 				throw new TelemetryError(
@@ -217,8 +228,22 @@ export function createTelemetrySink(
 		let firstError: TelemetryError | undefined;
 		for (const batch of chunks(items, maxBatch)) {
 			try {
-				await post(path, JSON.stringify(encode(batch)));
-				onSent(batch.length);
+				const rejected = await post(
+					path,
+					JSON.stringify(encode(batch)),
+					batch.length,
+				);
+				onSent(batch.length - rejected);
+				if (rejected > 0) {
+					onDropped(rejected);
+					const partial = new TelemetryError(
+						"otlp-partial-success",
+						"The collector rejected part of the batch.",
+						200,
+					);
+					stats.lastError = { code: partial.code, message: partial.message };
+					firstError ??= partial;
+				}
 			} catch (error) {
 				let code:
 					| "otlp-rejected"
@@ -246,8 +271,7 @@ export function createTelemetrySink(
 					"The telemetry export could not be completed.",
 					status,
 				);
-				if (typed.code === "otlp-partial-success") onSent(batch.length);
-				else onDropped(batch.length);
+				onDropped(batch.length);
 				stats.lastError = { code: typed.code, message: typed.message };
 				firstError ??= typed;
 			}
