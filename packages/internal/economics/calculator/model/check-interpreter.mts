@@ -402,3 +402,41 @@ for (const [from, to] of [
 		from,
 	);
 console.log("Ledger scale induction covers all registers and arbitrary keys");
+strictEqual(definitions.get("interpret"), "fold");
+const initial = definitions.get("initial");
+ok(initial);
+const orderedFold = readFileSync(
+	new URL("./OrderedFold.smt2", import.meta.url),
+	"utf8",
+).replace("@initial", initial);
+function verifyFold(problem: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+		input: postingKernel + "\n" + problem,
+		encoding: "utf8",
+	})
+		.trim()
+		.split("\n");
+}
+deepStrictEqual(verifyFold(orderedFold), [
+	"unsat",
+	"unsat",
+	"sat",
+	"sat",
+	"sat",
+]);
+const foldPrefix = orderedFold.slice(0, orderedFold.indexOf("(push)(assert"));
+for (const [from, to] of [
+	["(< cursor length)", "(<= cursor length)"],
+	["(+ cursor 1)", "(+ cursor 2)"],
+	["(step accumulator", "(step start"],
+	["(select kinds cursor)", "(select kinds (- length cursor 1))"],
+	["(select keys cursor)", "(select keys (+ cursor 1))"],
+	["(select quantities cursor)", "(select quantities 0)"],
+	["cursor)) accumulator", "cursor)) start"],
+] as const) {
+	ok(foldPrefix.includes(from), from);
+	strictEqual(verifyFold(foldPrefix.replace(from, to))[1], "sat", from);
+}
+console.log(
+	"Every dense instruction prefix preserves the complete reference ledger and decreases remaining work until return",
+);
