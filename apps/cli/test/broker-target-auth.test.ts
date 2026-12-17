@@ -136,6 +136,7 @@ describe("remote anonymous up + claim", () => {
 			mockRemote: mock,
 			discovery,
 			env: { HOBO_HOME: hoboHome },
+			readTokenFile: async (path) => path,
 		});
 
 		const projectDir = await mkdtemp(join(tmpdir(), "hobo-anon-proj-"));
@@ -237,7 +238,8 @@ describe("remote anonymous up + claim", () => {
 				brokerUri: null,
 				anonymous: false,
 				temporary: false,
-				token: data.claimToken,
+				token: null,
+				tokenFile: data.claimToken,
 			},
 			args: ["acme"],
 			verb: "claim",

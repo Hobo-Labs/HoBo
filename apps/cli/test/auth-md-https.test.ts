@@ -419,13 +419,17 @@ it("executes auth.md discovery, registration, scoped proof, temporary placement,
 		const polled = await run(command("poll"));
 		expect(polled.data.postClaimScopes).toEqual(["deploy:write"]);
 		expect(polled.data.infrastructureOwnership).toBe("independent");
+		const claimTokenFile = join(home, "infrastructure-claim.token");
+		await writeFile(claimTokenFile, "infrastructure-claim-secret\n", {
+			mode: 0o600,
+		});
 		await run([
 			"claim",
 			"human-owner",
 			"--broker",
 			origin,
-			"--token",
-			"infrastructure-claim-secret",
+			"--token-file",
+			claimTokenFile,
 		]);
 		expect(infraClaims).toBe(1);
 		const blocked = await run(["up", "--broker", origin, "--anonymous"], false);
