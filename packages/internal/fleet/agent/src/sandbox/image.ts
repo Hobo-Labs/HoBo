@@ -129,6 +129,18 @@ export function shiftOwners(
 			shiftOwners(join(path, entry), shift, seen);
 }
 
+function insideDirectory(root: string, relative: string): string | undefined {
+	let path = root;
+	for (const part of relative.split("/")) {
+		if (part === "" || part === ".") continue;
+		if (part === "..") return undefined;
+		path = join(path, part);
+		const stat = lstatSync(path, { throwIfNoEntry: false });
+		if (stat === undefined || !stat.isDirectory()) return undefined;
+	}
+	return path;
+}
+
 async function opaqueDirectories(archive: string): Promise<readonly string[]> {
 	const listing = await new Promise<string>((resolve, reject) => {
 		const child = spawn("tar", ["-t", "-f", archive], {
@@ -297,8 +309,8 @@ export function createRegistryImageStore(
 				const archive = join(work, `layer-${index}`);
 				writeFileSync(archive, bytes);
 				for (const opaque of await opaqueDirectories(archive)) {
-					const dir = join(unpacked, opaque);
-					if (existsSync(dir))
+					const dir = insideDirectory(unpacked, opaque);
+					if (dir !== undefined)
 						for (const entry of readdirSync(dir))
 							rmSync(join(dir, entry), { recursive: true, force: true });
 				}
