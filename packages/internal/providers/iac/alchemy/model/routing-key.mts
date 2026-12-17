@@ -108,6 +108,7 @@ function verifyBackfill(path: string) {
 	}
 	visit(module);
 	verifyPages(module);
+	if (path.endsWith(".js")) verifyBarrier(module);
 	function get(name: string) {
 		const values = entries.get(name);
 		strictEqual(values?.length, 1, name);
@@ -293,6 +294,179 @@ after=rows[$row]${typed ? "!" : ""}[0];
 		["(and done pageOK)", "pageOK"],
 		["(and done pageOK)", "done"],
 		["empty () Bool (= size 0)", "empty () Bool (< size 256)"],
+	] as const)
+		strictEqual(check(program.replace(from, to)).split("\n")[0], "sat", from);
+}
+
+function verifyBarrier(module: ts.SourceFile) {
+	const marked = `yield* storage.exclusive(Effect.gen(function*(){
+const current=yield* getState(target);
+if(current!==undefined&&!current.readied)
+yield* storage.put({[stateKey(target)]:{...current,readied:true}});
+}));`;
+	const pattern = parse(`function* barrier(){
+if($known)return true;
+if($inactive)return false;
+const phase=yield* net.run.phase(target);
+if(phase!=="ready"&&phase!=="complete")return false;
+${marked}
+return true;
+}
+function* reader(){
+${marked}
+const until=(yield* Clock.currentTimeMillis)+waitMillis;
+let after;
+let done=true;
+while(true){}
+}
+function* writer(){
+const keys={};
+for(const key of byKey.keys())keys[\`\${keysPrefix(target)}\${enc(key)}\`]=true;
+yield* storage.exclusive(storage.put(keys));
+const current=yield* getState(target);
+if(current===undefined||current.through!==state.through)return {pushed:state.scanned,next:"now"};
+if(yield* pastBarrier(target,current))
+yield* Effect.forEach(byKey.keys(),(key)=>bounded(net.consumer.ready(target,key,0)).pipe(Effect.orDie),{concurrency:limits.concurrency,discard:true});
+yield* storage.exclusive(Effect.gen(function*(){
+const latest=yield* getState(target);
+if(latest!==undefined&&latest.through===state.through)
+yield* storage.put({[stateKey(target)]:{...latest,through}});
+}));
+}`);
+	const { match, capture } = matcher();
+	const bodies: ts.Block[] = [];
+	const writes: string[] = [];
+	const starts: string[] = [];
+	function walk(node: ts.Node) {
+		if (
+			ts.isVariableDeclaration(node) &&
+			node.name.getText() === "started" &&
+			node.initializer?.getText().includes("current.through")
+		)
+			starts.push(node.initializer.getText().replaceAll(/\s/g, ""));
+		if (
+			ts.isComputedPropertyName(node) &&
+			node.expression.getText() === "stateKey(target)" &&
+			ts.isPropertyAssignment(node.parent)
+		) {
+			writes.push(node.parent.initializer.getText().replaceAll(/\s/g, ""));
+		}
+		if (
+			ts.isFunctionExpression(node) &&
+			node.asteriskToken &&
+			ts.isCallExpression(node.parent) &&
+			ts.isArrowFunction(node.parent.parent)
+		) {
+			const owner = node.parent.parent.parent;
+			if (
+				ts.isVariableDeclaration(owner) &&
+				owner.name.getText() === "pastBarrier"
+			) {
+				ok(!bodies[0]);
+				bodies[0] = node.body;
+			}
+			if (
+				ts.isPropertyAssignment(owner) &&
+				owner.name.getText() === "ready" &&
+				node.body.getText().includes("keysPrefix(target)")
+			) {
+				ok(!bodies[1]);
+				bodies[1] = node.body;
+			}
+		}
+		if (
+			ts.isVariableDeclaration(node) &&
+			node.name.getText() === "keys" &&
+			ts.isVariableStatement(node.parent.parent) &&
+			ts.isBlock(node.parent.parent.parent) &&
+			node.parent.parent.parent
+				.getText()
+				.includes("pastBarrier(target, current)")
+		) {
+			ok(!bodies[2]);
+			bodies[2] = node.parent.parent.parent;
+		}
+		ts.forEachChild(node, walk);
+	}
+	walk(module);
+	strictEqual(
+		starts.join(""),
+		"{...current,started:true,through:Math.max(current.through,cursor)}",
+	);
+	deepStrictEqual(writes, [
+		"started",
+		"{...current,readied:true}",
+		"fresh",
+		"{...latest,through}",
+		'{...current,scanned:true,live:handoff==="live"}',
+		"{...current,readied:true}",
+	]);
+	for (const [i, fn] of pattern.statements.entries()) {
+		const actual = bodies[i];
+		ok(actual && ts.isFunctionDeclaration(fn) && fn.body);
+		if (i === 0) {
+			match(fn.body, actual);
+			continue;
+		}
+		if (i === 1) {
+			const last = actual.statements.at(-1);
+			ok(
+				last &&
+					ts.isWhileStatement(last) &&
+					last.statement.getText().includes("prefix: keysPrefix(target)"),
+			);
+			strictEqual(actual.statements.length, fn.body.statements.length);
+			for (const [j, item] of fn.body.statements.slice(0, -1).entries()) {
+				const stmt = actual.statements[j];
+				ok(stmt);
+				match(item, stmt);
+			}
+			continue;
+		}
+		const start = actual.statements.findIndex(
+			(n) => n.getText() === "const keys = {};",
+		);
+		ok(
+			start > 0 &&
+				actual.statements[start - 1]
+					?.getText()
+					.includes("net.consumer.push(target, key, deliveries)"),
+		);
+		for (const [j, statement] of fn.body.statements.entries()) {
+			const part = actual.statements[start + j];
+			ok(part);
+			match(statement, part);
+		}
+	}
+	const emit = translator(
+		new Map([
+			["state.readied", "readied"],
+			["state.kicked", "kicked"],
+		]),
+	);
+	const program = read("BackfillBarrier.smt2").replace(
+		/@(\w+)/g,
+		(_, key: string) => {
+			const node = capture.get("$" + key);
+			ok(node);
+			return emit(node);
+		},
+	);
+	const check = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	strictEqual(check(program), "unsat" + "\nsat".repeat(6));
+	for (const [from, to] of [
+		["(ite readied true", "(ite readied false"],
+		["(not kicked)", "kicked"],
+		["(< published observed)", "true"],
+		["(< marked listed)", "true"],
+		["(or (not immediate) notified)", "true"],
+		["sameVersion stillCurrent (or", "sameVersion (or"],
+		["(not finished) (<= key lastKey)", "(not finished) (< key lastKey)"],
+		["(and present (> key cursor) (not finished) (<= key lastKey))", "false"],
 	] as const)
 		strictEqual(check(program.replace(from, to)).split("\n")[0], "sat", from);
 }
