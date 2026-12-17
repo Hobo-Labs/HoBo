@@ -1440,6 +1440,10 @@ for (const [from, to] of [
 console.log(
 	"Independent frame selection dominates every competing single-scenario risk vector and preserves feasibility",
 );
+const winnerStep = read("CommercialWinner.smt2")
+	.replace("@replace", traversal("replace"))
+	.replace("@continue", traversal("continue"))
+	.replace("@done", traversal("done"));
 const winner = [
 	scoredOrder,
 	successor
@@ -1449,10 +1453,7 @@ const winner = [
 	read("TreeRank.smt2").split("(check-sat)")[0],
 	advanceScan,
 	"(assert (= earlierPending (> pending 0)))",
-	read("CommercialWinner.smt2")
-		.replace("@replace", traversal("replace"))
-		.replace("@continue", traversal("continue"))
-		.replace("@done", traversal("done")),
+	winnerStep,
 ].join("\n");
 strictEqual(check(winner), `sat\nunsat${"\nsat".repeat(9)}`);
 for (const [from, to] of [
@@ -1475,6 +1476,37 @@ for (const [from, to] of [
 for (const key of ["a", "b", "c", "d"]) atoms.set(key, key);
 atoms.set("a.cost", "a");
 atoms.set("b.cost", "c");
+const walk = read("VisitDescent.smt2");
+const rankStart = walk.indexOf("(define-fun leafRank");
+const rankEnd = walk.indexOf("(rule", rankStart);
+ok(rankStart >= 0 && rankEnd > rankStart);
+const leafWinner = [
+	scoredOrder,
+	walk.slice(rankStart, rankEnd),
+	"(declare-const total Int)(declare-const position Int)(declare-const latest Int)(declare-const probe Int)",
+	winnerStep.replace(
+		"(= unvisitedBelow false)",
+		"(leafRank total position latest)",
+	),
+].join("\n");
+strictEqual(check(leafWinner), `sat\nunsat${"\nsat".repeat(9)}`);
+for (const [from, to] of [
+	["(leafRank total position latest)", "true"],
+	[
+		"(leafRank total position latest)",
+		"(leafRank total (+ position 1) latest)",
+	],
+	["(< latest 0)", "(<= latest 0)"],
+	["(< visits limit)", "(<= visits limit)"],
+	["(ite anyFeasible 1 2)", "1"],
+	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
+] as const) {
+	ok(leafWinner.includes(from), from);
+	strictEqual(check(leafWinner.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Reachable leaf ranks establish winner, infeasibility and truncation without a pending-branch premise",
+);
 const scaledOrder = read("ScoreOrder.smt2")
 	.replace("@unit", emit(byUnit))
 	.replace("@less", emit(byCost))

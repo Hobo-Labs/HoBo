@@ -22,6 +22,10 @@
   (and (= pending 0) (> unseen 0)))) invalid))
 (define-fun remaining ((n Int)(v Int)) Int (- n (+ v 1)))
 (define-fun continuing ((v Int)(limit Int)) Bool (let ((visits (+ v 1))) @continue))
+(define-fun leafRank ((n Int)(i Int)(carry Int)) Bool
+ (and (<= 0 i) (< i n) (>= carry (- 1)) (= (= carry (- 1)) (= (+ i 1) n))))
+(rule (=> (and (walk total before 1 pending unseen depth latest)
+ (not (leafRank total before latest))) invalid))
 (rule (=> (and (walk total before 1 pending unseen depth latest)
  (< before limit) (<= limit 9007199254740991)
  (or (not (accounted total before pending unseen (remaining total before) (< (+ before 1) total)))
