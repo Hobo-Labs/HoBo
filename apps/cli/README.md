@@ -36,6 +36,48 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
+## Deployment operations
+
+Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
+selected by the authenticated host. The MCP tool is `access` with the same
+two arguments, `operate` and the JSON command. Both return the service
+result in `data`. A missing host returns `unsupported`. A project directory,
+camp or caller-supplied identity cannot select another deployment.
+Pass operation arguments inside the JSON. The CLI refuses deployment flags
+such as `--target`, `--check` or `--force` on this command.
+
+Pass a verified `ResourceCommandHost` from `@hobo-labs/platform-sdk/operators`
+to `createComposedHoboCli({ operations })`. To mount the console and API in
+`hobo serve control`, use `createComposedHoboCli({controlMounts:{operations: mount}})`
+with a per-request resolver as described by `@hobo/ui-control-api`. The server
+owns its listener and home settings. Mounts cannot override them.
+
+Configure `composeHoboMcp({ operations, ... })` with
+a function resolving a fresh host for the authenticated principal on every
+call. The CLI owner session is never reused as an agent grant.
+For signed workload access, use `createAgentOperationSession(host, identity, source)`
+with the existing identity service and an in-memory SVID reader. It rechecks the
+signature, audience, tenant, agent subject and tool capability on every CLI
+call. MCP callers can supply the verified SVID subject from `resolveAuthContext`.
+Direct caller IDs must match the authenticated subject. An agent may also
+use its exact gateway subject as the principal ID, or its short ID if that
+subject names the same tenant and agent. The binding rejects delegation.
+The consumer test exhausts 128 combinations of tenant, principal kind,
+subject and identity aliases for the owner and an agent.
+
+Review the returned action and rollback before forwarding a proposal's
+approval object to the owner. Approval and execution are separate requests.
+The SDK reference documents the allowed actions, five-minute expiry,
+spending cap in millionths and audit lookup. Use `inspect` with the original
+operation ID after any interrupted delivery.
+
+The TypeScript command handler shares the SDK’s generated Protobuf and CUE
+parser. `test/operations.test.ts` replays one decision through the SDK,
+CLI, MCP, console and API. It checks concurrent delivery and refusal paths
+alongside the SDK, MCP and control API PACT fixtures. Set
+`PLAYWRIGHT_CHROMIUM_PATH` to run the narrow-screen browser case on a
+machine without a Playwright browser installation.
+
 Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dist/bin/hobo.js` for a verb) and `dist/bin/hobo-mcp.js`; the `hobo-cli` image bundles all three.
 `createDefaultYardRuntime()` without a `dataDir` keeps its throwaway event store in a
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
@@ -56,6 +98,8 @@ crash are out of reach.
 Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/commands/src/shell/verbs.ts`).
 
 ### Owner store session over MCP
+
+Setup refusals check and audit the caller’s tool authorization before returning handoff or argument guidance. These checks never invoke the CLI.
 
 `hobo-mcp`'s `choose_secret_store` connects the owner's secret store when an agent
 connects (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
@@ -85,6 +129,34 @@ never returned. It needs form elicitation and an established session. The server
 declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
+
+## Command session enforcement
+
+Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
+login is configured on the deployment. Until that rollout, leaving the setting
+unset preserves the existing command behavior. An unrecognized mode fails
+closed. Deployment authorization and broker checks always apply. A launcher
+setting alone cannot secure a server against clients that it does not manage.
+
+The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
+`hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
+origin. Choose only a relay you trust. Complete GitHub approval in your own
+browser. The link and code appear together on stderr. With `--json`, stdout
+contains the final result. The pending command continues once after
+approval. The relay session and its credentials live in the current process
+and end on close or expiry. A separate invocation will need its own approval.
+Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
+legacy fixture profiles by signing in again. If discovery or verification
+fails, restore issuer access before retrying. Remove the profile session
+and revoke its token at the issuer to end OIDC access.
+
+CI never waits for device approval. In required mode use a verified OIDC
+profile or the configured project store with workload identity for CI and
+CD. A failed store lookup or an unavailable relay prevents the command
+from running. Help, source inspection, diagnostics, recipe discovery,
+planning and agent token recovery remain available. Sessions grant no
+model access by themselves. The embedding host authorizes each inference
+turn separately and supplies the CI service through dependency injection.
 
 ## HoBo's relay (`.hobo/hobo.json`)
 
@@ -202,14 +274,43 @@ stateDiagram-v2
   s4 --> s5: return the approved Camp
 ```
 
-The embedded zero-fee policy authorizes local-process work only. A Bindle that
-requires an OCI or Wasm execution host needs separate authorization, even when
-the caller requests a local provider. Declared runtimes and runtimes implied by
-resources are both checked for installation and rechecked through placement.
-Other nonlocal runtime declarations cannot use this local-process proof. This
-proof covers the HoBo service fee, not machine infrastructure or third-party
-charges; execution after placement still depends on the caller preserving the
-approved workload.
+The embedded local-process proof covers HoBo service fees for process
+hosting only. An OCI or Wasm workload needs separate authorization. The broker
+checks both declared and inferred requirements, including during admission.
+Machine costs and third-party charges remain the owner's responsibility.
+
+### Approved local container Bindles
+
+On Linux, a container-only Bindle can use Docker Engine and Compose v2 through
+the same `hobo up` and `hobo down` lifecycle. Run `hobo doctor` in the project
+to check local readiness. The embedded broker requires a distinct zero-fee
+proof bound to the request, graph, project snapshot and private approval.
+A local `container` declaration alone grants no Docker access.
+
+Declare each service with `b.container`, declare its dependencies with
+`.dependsOn`, and expose one HTTP endpoint. Provide `local.compose.json`
+with the same services, images and dependencies, a health check for every
+service and one matching port on 127.0.0.1. All private networks must be
+internal or disabled. Review the full project, including all image sources,
+before preparing an approval on a dedicated local host.
+
+Keep the owner-only approval under
+`$HOBO_HOME/local-containers/<sha256-of-canonical-project-path>.json`
+outside the project. Its schema is `hobo.local-containers/v1`. It pins
+the canonical project path, Compose digest, local image IDs, mounted file
+digests, optional external assets and owner entry encodings. Relative file
+mounts are read-only and served from the approved snapshot. A Docker socket
+mount requires explicit approval of one private service. Even a read-only
+socket mount gives that service control over the daemon. Treat that image
+and every file it executes as trusted host code.
+
+The worker launches without pulling or building images. HoBo generates
+credentials in the selected CD owner store and refuses to replace missing
+keys when data volumes exist. Container administrators can read the service
+environment. Reapplying the same Bindle checks the authenticated lease,
+container identities, health and HTTP response. Stop with `hobo down`
+before changing the approved deployment. Named volumes and owner entries
+survive shutdown. Keep backups of both.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -347,6 +448,30 @@ opening a form, verify that its owner settings remain private; otherwise report
 the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
+
+For the HoBo.CD Vercel service, stage the production deployment upstream
+without assigning domains. Supply its immutable identity and the current
+production deployment to `hobo cd up` using the flags below.
+
+```text
+hobo cd up --staged-team team_ID --staged-project prj_ID --staged-deployment dpl_ID --staged-sha SHA --from dpl_PREVIOUS
+```
+
+Use the full lowercase commit SHA and `--from none` only for an empty
+production target. The upstream build must bundle the owner-authorized CD
+store binding. Its Vercel metadata must include `hoboSha` (the SHA),
+`hoboFreight` (`hobo-cd-` followed by the SHA), and `hoboCdBindingSha256`
+(the lowercase SHA-256 hex digest of the exact UTF-8 binding text).
+For the direct owner's MCP setup call, start with `up --hand-off` and
+supply the same five pairs in the same call. An agent with delegated
+release access cannot use this setup flow.
+Keep the binding itself private. CD checks these values, project, team,
+readiness and predecessor before promotion, then verifies production by ID.
+It never creates the project or runs a build. A preview returns
+`BUILD_REQUIRED`. For recovery, select the previous verified production
+deployment with its own metadata and supply the current ID as `--from`.
+Resolve `UNKNOWN_OUTCOME` against the production pointer and original
+operation before issuing any other change.
 
 Changing the selection invalidates the old session and prevents an earlier
 sign-in from restoring it after the change.
@@ -575,6 +700,13 @@ with `data-models/cd_topology.proto` (`src/cd-topology.ts`); `pipeline apply
 --file <module>` reads the module it applies too. Telemetry is exported only
 when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `test/cd-md-examples.test.ts` runs
 every CD.md example against `dist/bin/hobo.js`.
+
+For [prebuilt applications](CD.md#delivering-through-registered-yards), register
+the Station, Junction and provider Yards in one trusted module. CD resolves each
+service against the destination Camp grant before the first write. Inspect
+`trails` in the JSON deployment logs to follow each service through promotion
+and rollback. Progressive traffic and data handover require their own registered
+Station routing and fenced Trails connections.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
@@ -806,6 +938,17 @@ by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
 messages.
 
+### Local hosting
+
+Run `hobo up` from the application project to deploy its Bindle. For local
+hosting, HoBo configures the local Yard, starts the embedded broker and prepares
+runtime tools automatically. Existing local configuration is preserved.
+
+Use `hobo doctor` to inspect local configuration, broker state and runtime
+tools without installing anything. Pass the same `--home <path>` to both
+commands to use a separate HoBo home. Use `hobo down` from the same project to
+stop the deployment.
+
 ### Runtime hosts
 
 Host runtimes are separate packages under `packages/internal/runtime/*`. The composition
@@ -834,7 +977,7 @@ runtime is not installed:
 ```bash
 hobo add runtime-wasm
 hobo add runtime-oci
-hobo yard ensure
+hobo up
 ```
 
 ### Broker targeting
@@ -1225,3 +1368,35 @@ project. For a workspace, add `root=apps/web`. To inspect an image, supply
 settings for a staging example. Append `--json` for automation. This command
 runs before account setup, runtime initialization or source execution.
 If detection is incomplete, correct the reported inputs before building.
+
+## Monitoring transports and operator control
+
+A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to
+`serveMcpStdio` or use `handleMonitoringPost` with a verifier that checks
+the request credential, audience, project, tenant and live role. The POST
+adapter rejects local operator authority. It supports JSON-RPC POST and
+cursor polling. There is no server-sent event stream. Discovery and
+`hobo://monitoring/` resources reflect the current grant. See
+[the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+Keep monitoring separate from `createAgentOperator`. A trusted host must
+resolve the latest run, actor grant and independent human decision inside
+an exclusive run and environment lease. The review service authenticates
+a different human from the requesting agent and its owner, then grants
+the selected action on the exact `operatorDigest` resource at
+`hobo:agent-control` until the earlier of the approval and proposal expiry.
+Never accept lease or reviewer fields from a tool request.
+
+The supplied `consumeOnce` must atomically claim the current decision,
+debit its rate budget and append audit evidence before dispatch. Preserve
+that claim across restart. Invalidate `current()` on session revocation,
+supersession or lease loss. Reconcile uncertain delivery by digest before
+considering a new proposal. Set the role ceiling to observe when verification,
+policy or tested recovery is unavailable. Human cancel, deny and quarantine
+do not depend on model health. Resume requires a fresh decision.
+
+Queue access cannot publish. A publisher cannot reverse a deployment.
+Pass `operator.reversal(runId)` as the authorization callback to the
+supervised delivery advisor for the exact current Set and predecessor.
+The operator initiates a request only. Verify actual recovery independently
+before closing an incident.
