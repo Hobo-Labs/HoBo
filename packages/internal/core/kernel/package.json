@@ -56,6 +56,10 @@
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
 		},
+		"./untrusted-record": {
+			"types": "./dist/untrusted-record.d.ts",
+			"default": "./dist/untrusted-record.js"
+		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
