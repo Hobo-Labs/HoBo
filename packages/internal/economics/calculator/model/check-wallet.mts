@@ -930,3 +930,52 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+const extension = read("FundingExtension.smt2")
+	.replace("@credit", invoiceTerm("credit"))
+	.replace("@balance", invoiceTerm("balance"))
+	.replace("@deficit", invoiceTerm("deficit"));
+strictEqual(mapProof(extension), `${expected}sat\nunsat\nsat\nsat\nsat`);
+for (const [from, to] of [
+	["(creditTo wallet reward)", "wallet"],
+	["(<= 0 prior rivalPaid)", "(>= prior 0)"],
+	["(= impl_deficit (maximum 0.0 (- n rivalAssets)))", "true"],
+	["(- n reserve)", "n"],
+	["(>= laterFee 0)", "true"],
+	["(>= laterReward 0)", "true"],
+	["(>= reward 0)", "true"],
+] as const)
+	strictEqual(
+		mapProof(extension.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Equal deficits extend to the same next wallet key at no higher cost for every asset",
+);
+const premise = dictionary.match(/\(=> sameExtension (.*)\)\n/);
+ok(premise?.[1]);
+const transfer = [
+	extension.slice(0, extension.indexOf("(check-sat)")),
+	dictionary
+		.slice(0, dictionary.indexOf("(check-sat)"))
+		.replace(premise[0], ""),
+	read("FundingTransfer.smt2").replace("@premise", premise[1]),
+].join("\n");
+strictEqual(mapProof(transfer), `${expected}sat\nunsat\nsat\nsat\nsat`);
+for (const [from, to] of [
+	["(distinct target probe)", "false"],
+	["(= competingPrice nextRivalPrice)", "true"],
+	["(<= (priceAt fundedKey) cost)", "true"],
+	["(store prices target cost)", "prices"],
+	["(and queued replaceWallet)", "false"],
+	["(creditTo wallet reward)", "wallet"],
+	["(<= 0 prior rivalPaid)", "(>= prior 0)"],
+] as const)
+	strictEqual(
+		mapProof(transfer.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"The compiled map update covers each competing extension including prior funded prefixes",
+);
