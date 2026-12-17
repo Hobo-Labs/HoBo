@@ -230,3 +230,33 @@ describe("PAM gateway complete secretless broker", () => {
 		expect(calls).toEqual(["dns", "split"]);
 	});
 });
+
+describe("HS256 PAM session signatures", () => {
+	it("accepts the minted signature and refuses any other, whatever its length", () => {
+		const keys = createSessionBrokerKeys({ hmacSecret: "s".repeat(64) });
+		const { token } = mintSessionToken({
+			claims: {
+				sid: "session-1",
+				sub: "user:dev",
+				tgt: "ssh:box",
+				env: "development",
+				kind: "ssh",
+				station: "s1",
+				ttlSeconds: 60,
+				now: 1_000,
+			},
+			keys,
+		});
+		expect(verifySessionToken({ token, keys, now: 1_010 }).ok).toBe(true);
+		const [header, payload, signature = ""] = token.split(".");
+		const flipped = `${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+		for (const forged of [flipped, signature.slice(1), `${signature}A`])
+			expect(
+				verifySessionToken({
+					token: `${header}.${payload}.${forged}`,
+					keys,
+					now: 1_010,
+				}),
+			).toMatchObject({ ok: false, code: "bad-signature" });
+	});
+});

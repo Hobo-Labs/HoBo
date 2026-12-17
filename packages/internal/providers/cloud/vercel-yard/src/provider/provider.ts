@@ -25,6 +25,12 @@ export class VercelCloudProviderError extends Data.TaggedError(
 	readonly message: string;
 }> {}
 
+const vercelApiFailed = <Cause>(cause: Cause) =>
+	new VercelCloudProviderError({
+		code: "VERCEL_API_FAILED",
+		message: cause instanceof Error ? cause.message : String(cause),
+	});
+
 const PROJECT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/u;
 
 export interface VercelProjectProps {
@@ -261,11 +267,7 @@ export function VercelProjectProvider(options: VercelCloudProviderOptions) {
 							gitLink: "disabled",
 							authorizationHeader,
 						}),
-					catch: (cause) =>
-						new VercelCloudProviderError({
-							code: "VERCEL_API_FAILED",
-							message: cause instanceof Error ? cause.message : String(cause),
-						}),
+					catch: vercelApiFailed,
 				});
 				return {
 					projectId: upserted.projectId,
@@ -288,11 +290,7 @@ export function VercelProjectProvider(options: VercelCloudProviderOptions) {
 							projectId: output.projectId,
 							authorizationHeader,
 						}),
-					catch: (cause) =>
-						new VercelCloudProviderError({
-							code: "VERCEL_API_FAILED",
-							message: cause instanceof Error ? cause.message : String(cause),
-						}),
+					catch: vercelApiFailed,
 				});
 			}),
 	});
@@ -334,11 +332,7 @@ export function VercelServiceDeploymentProvider(
 							target,
 							authorizationHeader,
 						}),
-					catch: (cause) =>
-						new VercelCloudProviderError({
-							code: "VERCEL_API_FAILED",
-							message: cause instanceof Error ? cause.message : String(cause),
-						}),
+					catch: vercelApiFailed,
 				});
 				return {
 					deploymentId: deployed.deploymentId,
@@ -367,11 +361,7 @@ export function VercelServiceDeploymentProvider(
 							deploymentId: output.deploymentId,
 							authorizationHeader,
 						}),
-					catch: (cause) =>
-						new VercelCloudProviderError({
-							code: "VERCEL_API_FAILED",
-							message: cause instanceof Error ? cause.message : String(cause),
-						}),
+					catch: vercelApiFailed,
 				});
 			}),
 	});
@@ -392,11 +382,7 @@ export function VercelAliasProvider(options: VercelCloudProviderOptions) {
 							domain: news.domain,
 							authorizationHeader,
 						}),
-					catch: (cause) =>
-						new VercelCloudProviderError({
-							code: "VERCEL_API_FAILED",
-							message: cause instanceof Error ? cause.message : String(cause),
-						}),
+					catch: vercelApiFailed,
 				});
 				const aliasId =
 					output !== undefined &&
@@ -424,11 +410,7 @@ export function VercelAliasProvider(options: VercelCloudProviderOptions) {
 							aliasId: output.aliasId,
 							authorizationHeader,
 						}),
-					catch: (cause) =>
-						new VercelCloudProviderError({
-							code: "VERCEL_API_FAILED",
-							message: cause instanceof Error ? cause.message : String(cause),
-						}),
+					catch: vercelApiFailed,
 				});
 			}),
 	});

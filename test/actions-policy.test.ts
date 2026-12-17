@@ -399,6 +399,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					"direct-probe",
 					"required-checks",
 					"validate-retry",
+					"stack-top",
 				].includes(id)
 			) {
 				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);
@@ -424,7 +425,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 						"cd-site.yml:relay-candidate",
 						"cd-site.yml:relay-publish",
 						"release-hobo.yml:relay-release-publish",
-						"release-hobo.yml:relay-release-attest",
+						"release-hobo.yml:relay-release-publish-cli",
 						"release-hobo.yml:relay-release-service-images",
 						"release-hobo.yml:relay-release-npm",
 						"release-hobo.yml:relay-release-tag",

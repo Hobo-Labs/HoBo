@@ -29,6 +29,7 @@ export type OnePasswordItemOverview = {
 	readonly id: string;
 	readonly title: string;
 	readonly vaultId: string;
+	readonly createdAt?: string | Date;
 };
 
 export type OnePasswordItemCreateParams = {
@@ -45,5 +46,6 @@ export interface OnePasswordSdkClient {
 		get(vaultId: string, itemId: string): Promise<OnePasswordItem>;
 		create(params: OnePasswordItemCreateParams): Promise<OnePasswordItem>;
 		put(item: OnePasswordItem): Promise<OnePasswordItem>;
+		delete?(vaultId: string, itemId: string): Promise<void>;
 	};
 }
