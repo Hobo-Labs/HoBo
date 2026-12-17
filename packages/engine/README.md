@@ -234,3 +234,5 @@ Every clock read, journal write or provider dispatch now requires agreement on a
 HandoffRaces checks the successor of an issued reservation across arbitrary competing writes. Only the winning actor can acknowledge application. Awaiting can coexist with a newer journal revision. Lost acknowledgements, interrupted calls and a competing settlement still release the next queued message, whose admission uses the durable row. The proof assumes valid journal inputs and atomic journal operations.
 
 The invoice, observation and event obligations now use the same comparison return and charge predicates as dispatch. They link the bundle and reward clock to the quote time and the offer count to resource cardinality. Every issued event requires both funded receipt checks alongside budget compliance and the objective bound at each supported scale.
+
+DispatchCoverage uses the actual distinct offer count and replayed comparison result. Each remaining offer can add at most one key, so a successful comparison must introduce a fresh key at every insertion. All resource lookups require funded replay and the compiled observation checks across every budget scale.
