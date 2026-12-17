@@ -108,7 +108,7 @@ function verifyBackfill(path: string) {
 	}
 	visit(module);
 	verifyPages(module, get);
-	if (path.endsWith(".js")) verifyBarrier(module);
+	if (path.endsWith(".js")) verifyBarrier(module, get("init"));
 	function get(name: string) {
 		const values = entries.get(name);
 		strictEqual(values?.length, 1, name);
@@ -344,7 +344,7 @@ after=rows[$row]${typed ? "!" : ""}[0];
 		strictEqual(check(program.replace(from, to)).split("\n")[0], "sat", from);
 }
 
-function verifyBarrier(module: ts.SourceFile) {
+function verifyBarrier(module: ts.SourceFile, init: ts.Expression) {
 	const marked = `yield* storage.exclusive(Effect.gen(function*(){
 const current=yield* getState(target);
 if(current!==undefined&&!current.readied)
@@ -380,10 +380,32 @@ yield* storage.put({[stateKey(target)]:{...latest,through}});
 }));
 }`);
 	const { match, capture } = matcher();
+	const initial =
+		parse(`const init=(target,ref,kicked=false)=>storage.exclusive(Effect.gen(function*(){
+const state=yield* getState(target);
+if($existing)return state;
+const fresh={ref,through:0,scanned:false,live:false,...(kicked?{kicked}:{}),};
+yield* storage.put({[stateKey(target)]:fresh});
+return fresh;
+}));`).statements[0];
+	ok(initial && ts.isVariableStatement(initial));
+	const expected = initial.declarationList.declarations[0]?.initializer;
+	ok(expected);
+	match(expected, init);
 	const bodies: ts.Block[] = [];
 	const writes: string[] = [];
 	const starts: string[] = [];
+	const calls: string[] = [];
 	function walk(node: ts.Node) {
+		if (ts.isCallExpression(node) && node.expression.getText() === "init") {
+			let owner: ts.Node = node;
+			while (!ts.isPropertyAssignment(owner) && owner.parent)
+				owner = owner.parent;
+			ok(ts.isPropertyAssignment(owner));
+			calls.push(
+				owner.name.getText() + " " + node.getText().replaceAll(/\s/g, ""),
+			);
+		}
 		if (
 			ts.isVariableDeclaration(node) &&
 			node.name.getText() === "started" &&
@@ -439,6 +461,10 @@ yield* storage.put({[stateKey(target)]:{...latest,through}});
 		starts.join(""),
 		"{...current,started:true,through:Math.max(current.through,cursor)}",
 	);
+	deepStrictEqual(calls, [
+		"scan init(target,ref)",
+		"kick init(target,ref,true)",
+	]);
 	deepStrictEqual(writes, [
 		"started",
 		"{...current,readied:true}",
@@ -488,6 +514,8 @@ yield* storage.put({[stateKey(target)]:{...latest,through}});
 		new Map([
 			["state.readied", "readied"],
 			["state.kicked", "kicked"],
+			["state", "existsNow"],
+			["undefined", "false"],
 		]),
 	);
 	const program = read("BackfillBarrier.smt2").replace(
@@ -503,8 +531,12 @@ yield* storage.put({[stateKey(target)]:{...latest,through}});
 			input,
 			encoding: "utf8",
 		}).trim();
-	strictEqual(check(program), "unsat" + "\nsat".repeat(6));
+	strictEqual(check(program), "unsat" + "\nsat".repeat(11));
 	for (const [from, to] of [
+		["(distinct existsNow false)", "false"],
+		["(ite keep firstKick nextKick)", "nextKick"],
+		["(and keep wasReady)", "false"],
+		["(and initialized (< marked observed))", "false"],
 		["(ite readied true", "(ite readied false"],
 		["(not kicked)", "kicked"],
 		["(< published observed)", "true"],
