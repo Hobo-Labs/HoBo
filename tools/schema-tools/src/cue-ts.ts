@@ -318,7 +318,7 @@ export function jsonSchemaSource(
 	pkg: CuePackageSchema,
 	header: string,
 ): string {
-	return `${header}export const definitions = ${JSON.stringify(pkg.schema, null, "\t")} as const;\n`;
+	return `${header}export const definitions = ${JSON.stringify(pkg.schema, null, "\t")};\n`;
 }
 
 export async function emitCuePackage(
