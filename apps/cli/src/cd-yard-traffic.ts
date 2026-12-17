@@ -1,14 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
+import { create } from "@bufbuild/protobuf";
 import {
 	type CampId,
 	CampManagement,
 	CD_STREAMS,
 	type CdContext,
+	ReasonRecordSchema,
 	ReconcileStatus,
 	type RolloutId,
 	SetOrigin,
 	type SetRecord,
 	type TrafficShifter,
+	type VerifyPort,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import {
@@ -23,12 +26,18 @@ import {
 	cutoverPlanId,
 	foldRollout,
 	ROLLOUT_LEDGER,
+	type RolloutLedgerState,
 	stagePlanId,
 	stageRoutingPlan,
 	stageShare,
 	TRAFFIC_LADDER,
 } from "@hobo/cd-core/rollout";
-import { parseApplyResult, type RoutingPlanId } from "@hobo/core";
+import { recordYardObservation } from "@hobo/cd-core/service";
+import {
+	parseApplyResult,
+	parseRoutingPlan,
+	type RoutingPlanId,
+} from "@hobo/core";
 import {
 	isProviderYard,
 	type ProviderYard,
@@ -36,9 +45,10 @@ import {
 import { z } from "zod";
 import type { YardRoute } from "./cd-yard-routes.js";
 import { readYardTrail } from "./cd-yard-trail.js";
-import { isJsonObject, isJsonString } from "./json.js";
+import { cloneAsJson, isJsonObject, isJsonString } from "./json.js";
 
 type RoutingScope = Pick<CdComposeScope, "base" | "desired" | "topology">;
+export const YARD_SERVING_SUITE = "hobo:yard-serving";
 type Revision = Readonly<{
 	setId: string;
 	freight: string;
@@ -88,6 +98,12 @@ function isRollout(id: string): id is RolloutId {
 	return /^rollout-[a-f0-9]{32}$/u.test(id);
 }
 
+function rollbackId(setId: string) {
+	const id = `rollout-${digest(setId).slice(7, 39)}`;
+	if (!isRollout(id)) throw new Error("Invalid rollback Set.");
+	return id;
+}
+
 async function ledger(scope: RoutingScope, stream: string) {
 	const events = [];
 	for await (const event of scope.base.store.read(stream)) {
@@ -98,6 +114,67 @@ async function ledger(scope: RoutingScope, stream: string) {
 	return events;
 }
 
+function ownedRoutes(rollout: RolloutLedgerState, camp: CampId) {
+	const { rolloutId } = rollout;
+	const observed = rollout.observedExposure.get(camp) ?? 0;
+	const routes = new Map<string, number>();
+	if (observed > 0)
+		routes.set(cutoverPlanId(stagePlanId(rolloutId, camp, observed)), observed);
+	const last = [...rollout.stages.values()]
+		.reverse()
+		.map((s) => s.shift)
+		.find((s) => s && s.planId === stagePlanId(rolloutId, camp, s.percent));
+	if (last) {
+		routes.set(cutoverPlanId(last.planId), last.percent);
+		routes.set(`${last.planId}:p0`, observed);
+	}
+	return routes;
+}
+
+async function routeOwner(
+	scope: RoutingScope,
+	camp: CampId,
+	set: SetRecord,
+	planId: RoutingPlanId,
+) {
+	const id = planId.split(":")[0] ?? "";
+	if (!isRollout(id)) throw new Error("Unknown Station route owner.");
+	const rollout = foldRollout(
+		id,
+		await ledger(scope, ROLLOUT_LEDGER.stream(id)),
+	);
+	if (
+		!rollout ||
+		rollout.refused ||
+		rollout.startedAtMs === undefined ||
+		rollout.freightId !== set.freightId ||
+		!rollout.plan.targetCampIds.includes(camp)
+	)
+		throw new Error("The Station route belongs to another rollout.");
+	const { promotionId } = rollout.plan;
+	const events = await ledger(scope, CD_STREAMS.promotion(promotionId));
+	const progress = foldPromotion(promotionId, events)?.camps.get(camp);
+	if (progress?.steps.get(STEP.applied)?.handle !== set.setId)
+		throw new Error("The Station route belongs to another Set.");
+	return { rollout, progress, promotionSeq: events.at(-1)?.seq };
+}
+
+async function rollbackSource(
+	scope: RoutingScope,
+	camp: CampId,
+	set: SetRecord,
+	planId: RoutingPlanId,
+) {
+	if (
+		set.origin === SetOrigin.ROLLBACK &&
+		planId === cutoverPlanId(stagePlanId(rollbackId(set.setId), camp, 0))
+	)
+		return { share: 100 };
+	const { rollout, promotionSeq } = await routeOwner(scope, camp, set, planId);
+	const share = ownedRoutes(rollout, camp).get(planId);
+	return { share, rolloutSeq: rollout.seq, promotionSeq };
+}
+
 async function requestedStage(
 	scope: RoutingScope,
 	camp: CampId,
@@ -105,27 +182,13 @@ async function requestedStage(
 	set: SetRecord,
 	observe: boolean,
 ) {
-	const id = planId.split(":")[0] ?? "";
-	if (!isRollout(id)) throw new Error("Unknown routing plan.");
-	const rollout = foldRollout(
-		id,
-		await ledger(scope, ROLLOUT_LEDGER.stream(id)),
+	const { rollout, progress, promotionSeq } = await routeOwner(
+		scope,
+		camp,
+		set,
+		planId,
 	);
-	if (
-		!rollout ||
-		rollout.finished ||
-		rollout.refused ||
-		rollout.startedAtMs === undefined ||
-		rollout.freightId !== set.freightId ||
-		!rollout.plan.targetCampIds.includes(camp)
-	)
-		throw new Error("Inactive Yard rollout.");
-	const { promotionId } = rollout.plan;
-	const promotion = foldPromotion(
-		promotionId,
-		await ledger(scope, CD_STREAMS.promotion(promotionId)),
-	);
-	const progress = promotion?.camps.get(camp);
+	const id = rollout.rolloutId;
 	const shift = rollout.rollback
 		? rollout.rollback.zero.get(camp)
 		: [...rollout.stages.values()].find(
@@ -135,7 +198,7 @@ async function requestedStage(
 		!shift ||
 		shift.planId !== planId ||
 		shift.observed ||
-		progress?.steps.get(STEP.applied)?.handle !== set.setId ||
+		rollout.finished ||
 		progress.terminal ||
 		planId !== stagePlanId(id, camp, shift.percent) ||
 		(observe
@@ -148,10 +211,62 @@ async function requestedStage(
 		? shift.percent
 		: (rollout.observedExposure.get(camp) ?? 0);
 	return {
+		planId,
+		rolloutSeq: rollout.seq,
+		promotionSeq,
+		routes: ownedRoutes(rollout, camp),
 		percent: shift.percent,
 		expected,
 		activeId: cutoverPlanId(stagePlanId(id, camp, expected)),
 	};
+}
+
+function routeScope(context: CampRoutingContext) {
+	const { topology, policyDecision, precondition } = context;
+	const { decidedAt: _at, ...audit } = policyDecision.audit;
+	return cloneAsJson({
+		provider: context.port.provider,
+		offerings: [...context.offerings].sort(),
+		stable: context.stableBackendId,
+		candidate: context.candidateBackendId,
+		topology: {
+			...topology,
+			backends: topology.backends.map(
+				({ healthy: _healthy, weight: _weight, ...backend }) => backend,
+			),
+		},
+		policy: {
+			engine: policyDecision.engineId,
+			effect: policyDecision.effect,
+			audit,
+			obligations: policyDecision.obligations,
+		},
+		validation: precondition.validation,
+		mechanism: precondition.mechanism,
+		previousTtl: precondition.ttl?.previousTtlSeconds,
+		loweredTtl: precondition.ttl?.loweredTtlSeconds,
+	});
+}
+
+function effectivePlan(context: CampRoutingContext) {
+	const plan = parseRoutingPlan(cloneAsJson(context.incumbentPlan));
+	const [rule] = plan.intent.rules;
+	if (
+		plan.intent.rules.length !== 1 ||
+		!rule ||
+		rule.match ||
+		(plan.backends.length > 1 && rule.weightStrategy !== "static") ||
+		rule.backends.length !== plan.backends.length ||
+		plan.backends.some(
+			(b) =>
+				b.service !== context.topology.service ||
+				!context.topology.backends.some(
+					(live) => live.id === b.id && live.endpoint === b.endpoint,
+				),
+		)
+	)
+		throw new Error("Station rules do not route to the verified backends.");
+	return plan;
 }
 
 async function revision(
@@ -207,6 +322,7 @@ async function cutover(
 	restore: boolean,
 	percent: number,
 	stage?: Awaited<ReturnType<typeof requestedStage>>,
+	authorize?: () => Promise<void>,
 ) {
 	const traffic = route.traffic;
 	const camp = await scope.topology.camp(campId);
@@ -253,15 +369,18 @@ async function cutover(
 			throw new Error("The selected Yard target is no longer ready.");
 	}
 	await confirm();
-	const context = await traffic.routing({
+	const request = Object.freeze({
 		campId,
 		station: camp.stationId,
 		junction: route.junction,
 		stable,
 		candidate,
 	});
-	const { port, topology, stableBackendId, candidateBackendId, incumbentPlan } =
-		context;
+	const context = await traffic.routing(request);
+	const generation = routeScope(context);
+	const waitedSeconds = context.precondition.ttl?.waitedSeconds ?? 0;
+	const incumbentPlan = effectivePlan(context);
+	const { port, topology, stableBackendId, candidateBackendId } = context;
 	if (
 		port.provider !== traffic.provider ||
 		topology.stationId !== camp.stationId ||
@@ -308,6 +427,15 @@ async function cutover(
 			(stage.expected > 0 && incumbentPlan.planId !== stage.activeId))
 	)
 		throw new Error("The active Station route is not the last verified split.");
+	const source =
+		restore && !matches(0)
+			? await rollbackSource(scope, campId, previous, incumbentPlan.planId)
+			: undefined;
+	if (percent === 0 && !matches(0)) {
+		const share = source?.share ?? stage?.routes.get(incumbentPlan.planId);
+		if (!share || !matches(share))
+			throw new Error("The rollout cannot reverse a different Station route.");
+	}
 	async function incumbentActive() {
 		const observed = await port.status(incumbentPlan.planId);
 		return (
@@ -318,14 +446,49 @@ async function cutover(
 	}
 	const shifter = createCutoverTrafficShifter({
 		now: scope.base.now,
+		store: scope.base.store,
 		routing: async () => ({
 			...context,
+			incumbentPlan,
 			async beforeApply(plan, phase, step) {
 				await confirm(phase === "restore");
 				await context.beforeApply(plan, phase, step);
-				if (phase === "ramp" && !(await incumbentActive()))
-					throw new Error("Incumbent route changed during checkpoint.");
+				await authorize?.();
+			},
+			async revalidate(expected, phase, proposed) {
+				await context.revalidate?.(expected, phase, proposed);
+				const fresh = await traffic.routing(request);
+				if (
+					!isDeepStrictEqual(generation, routeScope(fresh)) ||
+					!isDeepStrictEqual(expected, effectivePlan(fresh)) ||
+					proposed.backends.some(
+						(backend) =>
+							!fresh.topology.backends.some(
+								(live) => live.id === backend.id && live.healthy,
+							),
+					) ||
+					!((fresh.precondition.ttl?.waitedSeconds ?? 0) >= waitedSeconds)
+				)
+					throw new Error("Station route changed during checkpoint.");
 				await confirm(phase === "restore");
+				if (
+					(stage &&
+						!isDeepStrictEqual(
+							stage,
+							await requestedStage(scope, campId, stage.planId, set, false),
+						)) ||
+					(source &&
+						!isDeepStrictEqual(
+							source,
+							await rollbackSource(
+								scope,
+								campId,
+								previous,
+								incumbentPlan.planId,
+							),
+						))
+				)
+					throw new Error("The Yard rollout changed during checkpoint.");
 			},
 		}),
 	});
@@ -340,7 +503,158 @@ async function cutover(
 		await confirm();
 		return true;
 	}
-	return { shifter, restored, provider: port.provider };
+	async function serving(final: boolean) {
+		const share = incumbentPlan.backends.find(
+			(b) => b.id === candidateBackendId,
+		)?.weight;
+		const id = incumbentPlan.planId.split(":")[0] ?? "";
+		if (
+			!share ||
+			(final && share !== 100) ||
+			!isRollout(id) ||
+			!matches(share) ||
+			incumbentPlan.planId !== cutoverPlanId(stagePlanId(id, campId, share)) ||
+			!incumbentPlan.backends.every((b) =>
+				topology.backends.some((live) => live.id === b.id && live.healthy),
+			)
+		)
+			return false;
+		const rollout = foldRollout(
+			id,
+			await ledger(scope, ROLLOUT_LEDGER.stream(id)),
+		);
+		if (
+			!rollout ||
+			rollout.refused ||
+			rollout.rollback ||
+			rollout.freightId !== set.freightId ||
+			rollout.observedExposure.get(campId) !== share ||
+			(final && rollout.finished?.status !== "promoted")
+		)
+			return false;
+		const { promotionId } = rollout.plan;
+		const promotion = foldPromotion(
+			promotionId,
+			await ledger(scope, CD_STREAMS.promotion(promotionId)),
+		);
+		const progress = promotion?.camps.get(campId);
+		if (
+			progress?.steps.get(STEP.applied)?.handle !== set.setId ||
+			progress.steps.get(STEP.rollout)?.handle !== id ||
+			(final && progress.terminal !== "promoted") ||
+			!(await incumbentActive())
+		)
+			return false;
+		await confirm();
+		return true;
+	}
+	return { shifter, restored, serving, provider: port.provider };
+}
+
+export async function yardServing(
+	scope: RoutingScope,
+	route: YardRoute,
+	set: SetRecord,
+	final: boolean,
+) {
+	const { traffic } = route;
+	if (!traffic) return false;
+	const campId = asCamp(set.campId);
+	if (set.predecessorSetId) {
+		const restore = set.origin === SetOrigin.ROLLBACK;
+		const status = await cutover(
+			scope,
+			route,
+			campId,
+			set,
+			restore,
+			restore ? 0 : 100,
+		);
+		return restore ? status.restored() : status.serving(final);
+	}
+	const camp = await scope.topology.camp(campId);
+	if (
+		!camp ||
+		traffic.yard !== route.yard ||
+		camp.yardId !== route.yard.name ||
+		camp.provider !== route.yard.providerId ||
+		camp.management !== CampManagement.MANAGED
+	)
+		return false;
+	const stable = await revision(scope, route, traffic, set, camp.stationId);
+	const context = await traffic.routing({
+		campId,
+		station: camp.stationId,
+		junction: route.junction,
+		stable,
+		candidate: stable,
+	});
+	const { port, topology, stableBackendId, offerings } = context;
+	const incumbentPlan = effectivePlan(context);
+	const [active] = incumbentPlan.backends;
+	if (
+		port.provider !== traffic.provider ||
+		!isDeepStrictEqual(
+			[...offerings].sort(),
+			yardTrafficPin(traffic).offerings,
+		) ||
+		topology.stationId !== camp.stationId ||
+		topology.tenantId !== scope.base.tenant ||
+		topology.service !== stable.service ||
+		!topology.backends.some(
+			(b) =>
+				b.id === stableBackendId && b.service === stable.service && b.healthy,
+		) ||
+		digest(stableBackendId) !== stable.physicalIdHash ||
+		incumbentPlan.intent.service !== stable.service ||
+		incumbentPlan.intent.tenantId !== scope.base.tenant ||
+		incumbentPlan.stationId !== camp.stationId ||
+		incumbentPlan.railHash !== topology.railHash ||
+		incumbentPlan.backends.length !== 1 ||
+		active?.id !== stableBackendId ||
+		active.weight !== 100
+	)
+		return false;
+	const observed = await port.status(incumbentPlan.planId);
+	return (
+		observed?.planId === incumbentPlan.planId &&
+		observed.active === true &&
+		observed.realized === "full" &&
+		(await scope.desired.current(campId))?.setId === set.setId
+	);
+}
+
+export function yardVerifySuite(
+	scope: RoutingScope,
+	routes: ReadonlyMap<string, YardRoute> | undefined,
+	fallback: VerifyPort,
+): VerifyPort {
+	return {
+		async run(input, ctx) {
+			if (input.suite !== YARD_SERVING_SUITE) return fallback.run(input, ctx);
+			const route = routes?.get(input.campId);
+			const set = await scope.desired.current(input.campId);
+			if (
+				ctx.tenant === scope.base.tenant &&
+				route?.traffic &&
+				set?.freightId === input.freightId &&
+				(await yardServing(scope, route, set, false))
+			)
+				return { ok: true, value: { setId: set.setId } };
+			return {
+				ok: false,
+				reasons: [
+					create(ReasonRecordSchema, {
+						code: "yard-traffic-unverified",
+						message: "The Station has not confirmed this Yard traffic share.",
+						remediation:
+							"Verify the active routing plan, backend health and rollout journal.",
+						subject: input.campId,
+					}),
+				],
+			};
+		},
+	};
 }
 
 export function yardTrafficAdapter(
@@ -369,6 +683,7 @@ export function yardTrafficAdapter(
 				false,
 				stage.percent,
 				stage,
+				authorize && (() => authorize(campId, set.freightId, set.planHash)),
 			)),
 			percent: stage.percent,
 		};
@@ -434,6 +749,7 @@ export async function restoreYardTraffic(
 	ctx: CdContext,
 	signal: AbortSignal,
 	write: boolean,
+	authorize?: () => Promise<void>,
 ) {
 	if (!route.traffic || set.origin !== SetOrigin.ROLLBACK) return;
 	signal.throwIfAborted();
@@ -446,13 +762,22 @@ export async function restoreYardTraffic(
 		set,
 		true,
 		0,
+		undefined,
+		authorize,
 	);
-	if (await restored()) return;
+	const receipt = () =>
+		recordYardObservation(scope.base.store, ctx, {
+			camp: campId,
+			freightId: set.freightId,
+			setId: set.setId,
+		});
+	if (await restored()) {
+		await receipt();
+		return;
+	}
 	if (!write) throw new Error("Yard traffic needs restoration.");
-	const rolloutId = `rollout-${digest(set.setId).slice(7, 39)}`;
-	if (!isRollout(rolloutId)) throw new Error("Invalid rollback Set.");
 	const plan = stageRoutingPlan({
-		rolloutId,
+		rolloutId: rollbackId(set.setId),
 		campId,
 		tenant: ctx.tenant,
 		percent: 0,
@@ -469,4 +794,5 @@ export async function restoreYardTraffic(
 	const effective = await cutover(scope, route, campId, set, true, 0);
 	if (!(await effective.restored()))
 		throw new Error("The stable Yard target is not serving all traffic.");
+	await receipt();
 }

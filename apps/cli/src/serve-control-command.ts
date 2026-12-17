@@ -51,6 +51,7 @@ export interface ServeControlCommandDeps {
 				readonly ok: true;
 				readonly url: string;
 				readonly port: number;
+				reload?(): Promise<void>;
 				close(): Promise<void>;
 		  }
 		| {
@@ -75,6 +76,7 @@ async function defaultServeCd(
 					url: server.url,
 					port: server.port,
 					close: server.close,
+					reload: server.reload,
 				};
 		}
 		return {
@@ -254,7 +256,18 @@ async function serveCd(
 		};
 	}
 	await new Promise<void>((resolve, reject) => {
+		const refresh = () => {
+			void started.reload?.().then(
+				() => log("hobo serve cd: reloaded owner enrollment"),
+				() =>
+					log(
+						"hobo serve cd: reload refused. Check enrollment, listener health and journal access.",
+					),
+			);
+		};
+		if (started.reload) process.on("SIGHUP", refresh);
 		const stop = () => {
+			process.removeListener("SIGHUP", refresh);
 			process.removeListener("SIGINT", stop);
 			process.removeListener("SIGTERM", stop);
 			void started.close().then(resolve, reject);

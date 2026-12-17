@@ -1115,6 +1115,17 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 4,
+						aggregateId: route.id,
+						resolvedAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 5,
 						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(4999),
 					}),
@@ -1124,6 +1135,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 5,
 						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(5000),
 					}),
@@ -1355,6 +1367,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 8,
 						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(308_000),
 					}),
@@ -1546,6 +1559,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 2,
 						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(8_000),
 					}),

@@ -148,6 +148,12 @@ Open `/v1/cd/dashboard?view=releases` with an authorized session. Select a
 version to compare requested exposure, observed revisions, health evidence
 and recovery choices for each target. Refresh a stale page before acting.
 
+For reviewed Yard deliveries, open **Migration history**. Expand **Route and
+evidence** to check the Station, Junction, service dependencies and digests.
+**Go to source Set** links to the earlier Set when it appears in the latest
+200 events. Compare confirmed traffic shifts with the recorded data authority
+before deciding whether recovery is complete.
+
 When the host enables reviewed commands, open `/v1/cd/dashboard/review`.
 Check the exact member revisions, target, exposure and cost before confirming.
 An accepted operation has an ID. Follow its observations to verify delivery.
