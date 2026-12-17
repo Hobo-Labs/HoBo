@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+	guardLoopbackProxyRequests,
 	guardLoopbackRequests,
 	isSameOriginRedirect,
 	type LoopbackResponse,
@@ -282,5 +283,57 @@ describe("guardLoopbackRequests", () => {
 			recorder().response,
 		);
 		expect(calls).toBe(1);
+	});
+});
+
+describe("guardLoopbackProxyRequests", () => {
+	function respond() {
+		const written: Written = {};
+		const response: LoopbackResponse = {
+			writeHead(status) {
+				written.status = status;
+				return response;
+			},
+			end(body) {
+				written.body = body;
+				return response;
+			},
+		};
+		return { written, response };
+	}
+
+	it("forwards only absolute-form http and https request targets", () => {
+		const forwarded: string[] = [];
+		const handler = guardLoopbackProxyRequests((request) => {
+			forwarded.push(request.url ?? "");
+		});
+		const targets = [
+			["http://example.com/path", true],
+			["HTTPS://example.com:8443/", true],
+			["/", false],
+			["/callback?code=c", false],
+			["//attacker.example/", false],
+			["*", false],
+			["example.com:443", false],
+			["ftp://example.com/", false],
+			["javascript:alert(1)", false],
+			[" http://example.com/", false],
+			["", false],
+		] as const;
+		for (const [url, allowed] of targets) {
+			const { written, response } = respond();
+			handler(
+				{
+					url,
+					headers: { host: `rebind.example:${PORT}` },
+					socket: { localPort: PORT },
+				},
+				response,
+			);
+			expect([url, written.status]).toEqual([url, allowed ? undefined : 400]);
+		}
+		expect(forwarded).toEqual(
+			targets.filter(([, allowed]) => allowed).map(([url]) => url),
+		);
 	});
 });

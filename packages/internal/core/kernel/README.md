@@ -41,8 +41,11 @@ Host. Any other Host gets 421 and any other Origin gets 403, before the
 handler runs. A server reached through a tunnel passes the tunnel's public
 origin as the second argument; that exact Host and Origin are then accepted
 too. `isSameOriginRedirect` checks a redirect target resolves to the
-server's own origin. The anti-slop rule `require-loopback-guard` rejects a
-loopback `listen` whose `createServer` handler is not wrapped.
+server's own origin. A loopback forward proxy, whose Host names the
+destination, wraps its handler in `guardLoopbackProxyRequests` instead: it
+answers 400 to any request target that is not an absolute `http` or `https`
+URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
+loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,

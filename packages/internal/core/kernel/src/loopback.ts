@@ -15,6 +15,7 @@ export interface LoopbackRequest {
 		readonly origin?: string | undefined;
 	};
 	readonly socket: { readonly localPort?: number | undefined };
+	readonly url?: string | undefined;
 }
 
 export interface LoopbackResponse {
@@ -77,7 +78,28 @@ export function isSameOriginRedirect(target: string, origin: string): boolean {
 const REFUSALS = {
 	host: { status: 421, body: "misdirected request" },
 	origin: { status: 403, body: "cross-origin request refused" },
+	target: { status: 400, body: "absolute-form request target required" },
 } as const;
+
+function refuse(response: LoopbackResponse, refusal: keyof typeof REFUSALS) {
+	const { status, body } = REFUSALS[refusal];
+	response
+		.writeHead(status, {
+			"content-type": "text/plain; charset=utf-8",
+			"cache-control": "no-store",
+			connection: "close",
+		})
+		.end(body);
+}
+
+export function isProxyRequestTarget(target: string | undefined): boolean {
+	const url = URL.parse(target ?? "");
+	return (
+		url !== null &&
+		(url.protocol === "http:" || url.protocol === "https:") &&
+		target?.toLowerCase().startsWith(url.protocol) === true
+	);
+}
 
 export function guardLoopbackRequests<
 	Request extends LoopbackRequest = IncomingMessage,
@@ -95,14 +117,21 @@ export function guardLoopbackRequests<
 			publicOrigin?.(),
 		);
 		if (refusal === undefined) return handler(request, response);
-		const { status, body } = REFUSALS[refusal];
-		response
-			.writeHead(status, {
-				"content-type": "text/plain; charset=utf-8",
-				"cache-control": "no-store",
-				connection: "close",
-			})
-			.end(body);
+		refuse(response, refusal);
+		return undefined;
+	};
+}
+
+export function guardLoopbackProxyRequests<
+	Request extends LoopbackRequest = IncomingMessage,
+	Response extends LoopbackResponse = ServerResponse,
+	Answer extends void | Promise<void> = void,
+>(
+	handler: (request: Request, response: Response) => Answer,
+): (request: Request, response: Response) => Answer | undefined {
+	return (request, response) => {
+		if (isProxyRequestTarget(request.url)) return handler(request, response);
+		refuse(response, "target");
 		return undefined;
 	};
 }
