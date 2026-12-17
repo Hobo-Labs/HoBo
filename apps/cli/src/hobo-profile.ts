@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { PrincipalKind, PrincipalRef } from "@hobo-labs/core";
 import {
@@ -8,8 +8,12 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
-	parseJsonValue,
 } from "./json.js";
+import {
+	projectSessionPath,
+	readSessionDocument,
+	writeSessionDocument,
+} from "./profile-files.js";
 
 // public-contract: profile document schema under HOBO_HOME.
 export const HOBO_PROFILE_SCHEMA = "hobo.profile/v1" as const;
@@ -71,12 +75,9 @@ export function profilePath(hoboHome: string): string {
 }
 
 export function loadHoboProfile(hoboHome: string): HoboProfile | null {
-	const path = profilePath(hoboHome);
-	if (!existsSync(path)) return null;
 	try {
-		const text = readFileSync(path, "utf8");
-		JSON.parse(text);
-		return parseHoboProfile(parseJsonValue(text));
+		const raw = readSessionDocument(profilePath(hoboHome));
+		return raw ? parseHoboProfile(raw) : null;
 	} catch {
 		return null;
 	}
@@ -86,10 +87,34 @@ export function saveHoboProfile(
 	hoboHome: string,
 	profile: HoboProfile,
 ): string {
-	mkdirSync(hoboHome, { recursive: true });
 	const path = profilePath(hoboHome);
-	writeFileSync(path, `${JSON.stringify(profile, null, 2)}\n`, "utf8");
+	writeSessionDocument(path, profile);
 	return path;
+}
+
+export function clearLoginProfile(hoboHome: string, projectDir: string) {
+	const path = profilePath(hoboHome);
+	const raw = readSessionDocument(path);
+	if (!raw) return false;
+	const { session } = parseHoboProfile(raw);
+	if (!session) return false;
+	const project = projectSessionPath(projectDir);
+	const copy = readSessionDocument(project);
+	if (
+		copy &&
+		copy.token === session.token &&
+		copy.tenant === session.tenant &&
+		isJsonObject(copy.principal) &&
+		copy.principal.id === session.principal.id &&
+		copy.principal.kind === session.principal.kind
+	)
+		unlinkSync(project);
+	const { session: _removed, ...retained } = raw;
+	writeSessionDocument(path, {
+		...retained,
+		updatedAt: new Date().toISOString(),
+	});
+	return true;
 }
 
 export function upsertLoginProfile(input: {

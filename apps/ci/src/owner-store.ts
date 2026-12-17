@@ -456,8 +456,21 @@ export async function ownerStore(
 					throw error;
 				}
 			});
+		const readFolder = store.readInfisicalFolder;
 		return {
 			...store,
+			...(readFolder
+				? {
+						readInfisicalFolder: async (
+							target: Parameters<typeof readFolder>[0],
+						) => {
+							check();
+							const entries = await readFolder(target);
+							check();
+							return entries;
+						},
+					}
+				: undefined),
 			withWriteLock: write,
 			withPreparedWriteLock: writePrepared,
 			port: {

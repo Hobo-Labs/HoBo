@@ -85,3 +85,56 @@ it.each(adapters)(
 		).toBe(adapter !== "local" && adapter !== "gateway");
 	},
 );
+
+it("denies unrecognized values in both the requested use and persisted review", () => {
+	const use: InferenceUse = {
+		adapter: "codex",
+		version: "1",
+		provider: "provider",
+		account: "account",
+		owner: "owner",
+		tenant: "tenant",
+		host: "worker",
+		mode: "unattended",
+		custody: "workload",
+		billing: "metered",
+		data: "private",
+		forwarded: false,
+	};
+	const review: InferenceReview = {
+		use,
+		reviewer: "policy",
+		sources: ["https://terms.example"],
+		approved: true,
+		revoked: false,
+		reviewedAtMs: 1,
+		reviewDueMs: 5,
+	};
+	for (const key of ["host", "mode", "data", "adapter", "billing", "custody"]) {
+		const candidate = { ...use, [key]: "future-value" };
+		expect(
+			eligibleForInference(candidate, { ...review, use: candidate }, 2),
+		).toBe(false);
+	}
+	for (const patch of [{ account: 123 }, { provider: "untrusted\nsource" }]) {
+		const candidate = JSON.parse(JSON.stringify({ ...use, ...patch }));
+		expect(
+			eligibleForInference(candidate, { ...review, use: candidate }, 2),
+		).toBe(false);
+	}
+	for (const patch of [
+		{ use: null },
+		{ sources: [{}] },
+		{ reviewer: 42 },
+		{ sources: "https://terms.example" },
+		{ sources: ["https://user:password@example.org"] },
+	]) {
+		expect(
+			eligibleForInference(
+				use,
+				JSON.parse(JSON.stringify({ ...review, ...patch })),
+				2,
+			),
+		).toBe(false);
+	}
+});

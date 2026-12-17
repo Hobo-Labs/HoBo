@@ -24,6 +24,7 @@ import {
 	isLocalDeploymentFingerprint,
 	localDeploymentSnapshotDirectory,
 } from "./local-deployment-fingerprint.js";
+import { staticSiteBindle } from "./static-site-bindle.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 const token = process.env.HOBO_LOCAL_CONTROL_TOKEN;
@@ -137,7 +138,24 @@ process.on("message", (message) => {
 			throw new Error("Approved local deployment snapshot is unavailable");
 		const localContainers = approvedLocalContainers(message, launch);
 		const localContainerDigest = localContainers?.digest;
+		const site =
+			message.staticSite === true
+				? await staticSiteBindle(
+						launch.projectDir,
+						executionProjectDir,
+						launch.hoboHome,
+						launch.contentFingerprint,
+					)
+				: undefined;
+		if (
+			site &&
+			(localContainers ||
+				launch.componentHost !== "local" ||
+				launch.bindleName !== site.definition.name)
+		)
+			throw new Error("Static site does not match approved local placement.");
 		const served = await serveProjectOnLocalYard({
+			...(site && { definition: site.definition }),
 			projectDir: executionProjectDir,
 			...(localContainers && { localContainers }),
 			hoboHome: launch.hoboHome,
@@ -145,6 +163,9 @@ process.on("message", (message) => {
 			port: launch.port,
 		});
 		closeServe = served.close;
+		const check = site ? () => site.check(served.primaryUrl) : served.check;
+		if (site && (served.probe.status !== 200 || !(await checkServing(check))))
+			throw new Error("Static site did not serve the approved index.html.");
 		if (localContainers && !served.check)
 			throw new Error("Local container readiness check is missing");
 		if (served.probe.status < 100 || served.probe.status >= 500)
@@ -173,7 +194,7 @@ process.on("message", (message) => {
 					response.writeHead(409).end();
 					return;
 				}
-				void checkServing(served.check).then((healthy) => {
+				void checkServing(check).then((healthy) => {
 					if (!healthy || closing) {
 						response.writeHead(503).end();
 						return;

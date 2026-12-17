@@ -66,6 +66,65 @@ history. Its only state is the device's key store and agent state file, written
 by atomic replace; it keeps no projection, materialized view, snapshot or read
 store.
 
+## Assemble a worker candidate
+
+Release Engineering owns the builder, inventory review, signer policy,
+patches and rollback artifacts. The fleet operator owns enrollment, service
+identity and readiness. For a pilot, accept only a private, read-only
+release export from Release Engineering identified by its full approved
+manifest SHA-256. The approval record must name the immutable export
+location, revision, target tuple and trusted issuer fingerprint. Until that
+record exists, distribution stays disabled. Reject a checkout, mutable
+tag, PR artifact or repository installer as an installation source.
+
+1. Supply an already built, self-contained module of at most 64 MiB as a
+   UTF-8 string. Record the exact merged commit, release version, platform,
+   architecture, Node major, trusted builder ID and lowercase SHA-256 of the
+   build recipe and frozen lockfile. Pin the toolchain in the recipe.
+   Rebuild independently using those pins. Do not embed credentials or
+   host paths. The assembler never imports the module or runs a build step.
+2. List the worker and every included dependency under `components`. For
+   each unique package name and exact version record the reviewed license
+   expression and lowercase SHA-256 of its approved bytes. The worker row
+   must match the module digest and release version. Limit the inventory to
+   16,384 components. Review completeness, licenses and source provenance
+   against the build graph before approving. Syntax checks alone cannot
+   establish redistribution rights. Keep optional model providers outside
+   the artifact and qualify any separate binary by version and digest.
+3. Run `prepareWorkerRelease(input)` in both build environments. Compare
+   `manifestDigest` and inspect the sorted inventory and provenance. The
+   digest covers the domain-separated Protobuf manifest including each
+   content hash. Approve the matching digest through the release authority.
+   Save the approval separately from the artifact. Supply that digest to
+   the signing step from the approved record, never from the build itself.
+
+```ts
+const bundle = await assembleWorkerRelease(input, {
+  manifestDigest: approval.manifestDigest,
+  issuer: trustedReleaseKey,
+  sign: bytes => releaseSigner.signEd25519(bytes),
+})
+```
+
+The signing adapter gets only a copy of the canonical bytes. The assembler
+checks the returned signature against the independently pinned public key.
+Transfer the manifest, signature, module, inventory and provenance without
+re-encoding text or changing line endings. Before staging, compare the
+SHA-256 of `workerReleaseBytes(bundle.release)` to the approved digest and
+verify the issuer remains trusted. Reject a validly signed older release
+unless it is the explicitly approved rollback target.
+
+For patches, issue a new version and repeat build, review and approval.
+Keep both approved exports and compatible public keys until the rollback
+window closes. Rotate the issuer through the independent trust channel.
+After revocation stop distribution, fence affected hosts and require a new
+approval and signature from a trusted key before reactivation.
+
+The `worker_release.proto` and `worker_release.cue` contracts pin the
+manifest and build metadata. `test/install/candidate.test.ts` exercises
+the TypeScript signer and staging contract with an ephemeral key.
+An external signing service still needs its own provider contract replay.
+
 ## Offline worker promotion and recovery
 
 The fleet release owner supplies a self-contained UTF-8 Node ES module, a
