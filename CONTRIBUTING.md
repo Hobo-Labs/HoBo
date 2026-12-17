@@ -116,7 +116,9 @@ Keep each PR small enough to review, test and revert independently. Give it one
 purpose and change at most one pnpm workspace package, including its tests and
 docs. Split unrelated work even within a package. Include shared files such as
 the root lockfile only when required by that change. Send standalone repository
-tooling or documentation changes in a separate PR.
+tooling or documentation changes in a separate PR. A problem you fix under the
+Boy Scout rule in another package gets its own PR too; stack your branch on it
+when your change needs the fix.
 
 A vertical feature spanning packages **requires a PR stack**, even for one
 issue. For example, introduce a compatible contract in `packages/core` against
