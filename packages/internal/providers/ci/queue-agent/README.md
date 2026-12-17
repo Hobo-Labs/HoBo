@@ -221,7 +221,7 @@ const native = createClaudeCodeFactory({
   authorize: signal => grant.check(signal),
   credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
   maxInputTokens: 16000,
-  maxOutputTokens: 2048,
+  maxOutputTokens: 8000,
   timeoutMs: 30000,
 })
 const registry = createHarnessRegistry()
