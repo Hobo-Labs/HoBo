@@ -1278,7 +1278,25 @@ console.log(
 	"Actor replies settle only their originating promise and preserve the completed prefix",
 );
 const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
-strictEqual(check(balanceTrace), `unsat${"\nsat".repeat(6)}`);
+strictEqual(
+	check(balanceTrace),
+	`unsat${"\nsat".repeat(6)}\nunsat${"\nsat".repeat(5)}`,
+);
+for (const [from, to] of [
+	["(unit lostGrant)", "0"],
+	["(unit lateFault)", "0"],
+	["(unit agedGrant)", "0"],
+	["(unit cloneFault)", "0"],
+	["(unit called)", "(unit dispatch)"],
+	["(unit called)", "(* 2 (unit called))"],
+] as const) {
+	ok(balanceTrace.includes(from));
+	strictEqual(
+		check(balanceTrace.replace(from, to)).split("\n")[7],
+		"sat",
+		from,
+	);
+}
 for (const [from, to] of [
 	["(and sentInitial held wrote)", "(and sentInitial held accepted)"],
 	["(and sentInitial issued)", "(and sentInitial issued acknowledgeFirst)"],
