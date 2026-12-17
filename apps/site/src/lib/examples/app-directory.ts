@@ -32,22 +32,37 @@ export function matchingCheck(
 	return check;
 }
 
-export function trialAvailable(
+export const evidenceLabel = {
+	current: "Trial verified",
+	failed: "Trial check failed",
+	stale: "Needs a new check",
+	"never-run": "No HoBo test yet",
+} as const;
+
+export function browserEvidence(
 	app: Pick<AppListing, "mode" | "check" | "id" | "revision">,
 	now: number,
-) {
+): keyof typeof evidenceLabel {
 	const check = app.check;
-	return (
-		app.mode === "browser" &&
-		check !== undefined &&
-		check.app === app.id &&
-		check.revision === app.revision &&
-		check.target === "browser-wasm" &&
-		check.started &&
-		check.firstUse &&
-		check.cleared &&
-		testWindow(check.checked, now)
-	);
+	if (
+		app.mode !== "browser" ||
+		!check ||
+		check.app !== app.id ||
+		check.revision !== app.revision ||
+		check.target !== "browser-wasm"
+	)
+		return "never-run";
+	if (!testWindow(check.checked, now)) return "stale";
+	return check.started && check.firstUse && check.cleared
+		? "current"
+		: "failed";
+}
+
+export function trialAvailable(
+	app: Parameters<typeof browserEvidence>[0],
+	now: number,
+) {
+	return browserEvidence(app, now) === "current";
 }
 
 export function directoryMatch(
@@ -59,7 +74,7 @@ export function directoryMatch(
 	const text = [app.title, app.job, app.outcome, app.custody, app.prerequisite]
 		.join(" ")
 		.toLowerCase();
-	const current = trialAvailable(app, now);
+	const status = browserEvidence(app, now);
 	const job = filters.get("job");
 	const evidence = filters.get("evidence");
 	const storage = filters.get("storage");
@@ -67,8 +82,9 @@ export function directoryMatch(
 	return (
 		terms.every((term) => text.includes(term)) &&
 		(!job || job === app.job) &&
-		(filters.get("trial") !== "yes" || current) &&
-		(!evidence || (evidence === "current" ? current : !current)) &&
+		(filters.get("trial") !== "yes" || status === "current") &&
+		(!evidence ||
+			(evidence === "pending" ? status !== "current" : evidence === status)) &&
 		(!storage || (storage === "saved") === app.persistent) &&
 		(!steps ||
 			(steps === "short" ? app.steps.length <= 2 : app.steps.length > 2))
