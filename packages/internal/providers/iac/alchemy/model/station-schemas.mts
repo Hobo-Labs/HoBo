@@ -178,7 +178,11 @@ const stateNames = [
 	"RolledBack",
 	"ReconciliationRequired",
 ];
-export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
+export function verifyStationOutputs(
+	file: ts.SourceFile,
+	ids: ts.SourceFile,
+	projection: ts.SourceFile,
+) {
 	const states = stateNames.map((tag) => {
 		const expr = schemaValue(file, `${tag}RouteState`);
 		strictEqual(expr.expression.getText(), "Schema.TaggedStruct");
@@ -236,70 +240,83 @@ export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
 		["FlagCutoverReconciliation", [1, 2, 3, 4, 5]],
 		["ResolveTrafficCutoverReconciliation", [5]],
 	]);
+	const registration = contract(file, "TrafficRoute", "Domain.Aggregate");
+	strictEqual(registration.get("id")?.getText(), "TrafficRouteId");
+	const handlers = properties(registration.get("decide"));
+	deepStrictEqual([...handlers.keys()], [...accepted.keys()]);
+	deepStrictEqual(members(registration.get("commands")), [...handlers.keys()]);
+	const api = contract(projection, "StationRoutingApi", "Domain.Api");
+	strictEqual(api.size, 3);
+	strictEqual(api.get("model")?.getText(), "StationRouting");
+	deepStrictEqual(members(api.get("views")), ['"TrafficRoutingView"']);
+	const exposed = [
+		"RegisterTrafficIncumbent",
+		"ProposeBudgetMigration",
+		"FlagCutoverReconciliation",
+		"ResolveTrafficCutoverReconciliation",
+	];
+	deepStrictEqual(
+		members(api.get("commands")),
+		exposed.map((name) => JSON.stringify(name)),
+	);
+	for (const name of exposed) ok(handlers.has(name), name);
 	let fields = 0;
 	const inputs = new Map<string, Map<string, string>>();
-	function inspect(node: ts.Node) {
-		if (!(ts.isPropertyAssignment(node) && node.name.getText() === "decide")) {
-			ts.forEachChild(node, inspect);
-			return;
-		}
-		for (const [command, handler] of properties(node.initializer)) {
-			const phases = accepted.get(command);
-			ok(phases, command);
-			const declaration = contract(file, command, "Domain.Command");
-			const input = receiptFields(declaration.get("input"));
-			inputs.set(command, input);
-			const events = new Set(members(declaration.get("events")));
-			const errors = new Set(members(declaration.get("rejects")));
-			const sent = new Set<string>(),
-				raised = new Set<string>();
-			function visit(term: ts.Node) {
-				if (!ts.isNewExpression(term)) {
-					ts.forEachChild(term, visit);
-					return;
-				}
-				const name = term.expression.getText();
-				const event = ts.isArrayLiteralExpression(term.parent);
-				(event ? sent : raised).add(name);
-				const output = contract(
-					file,
-					name,
-					event ? "Domain.Event" : "Domain.Rejection",
-				);
-				strictEqual(term.arguments?.length, 1);
-				const payload = properties(term.arguments?.[0]);
-				deepStrictEqual(new Set(payload.keys()), new Set(output.keys()));
-				for (const [key, value] of payload) {
-					const expr = value.getText();
-					const target = output.get(key)?.getText();
-					ok(target);
-					let origin = schemas.get(expr);
-					if (ts.isStringLiteral(value)) {
-						ok(reasons.has(expr), expr);
-						used.add(expr);
-						origin = "CutoverRefusalReason";
-					} else if (expr.startsWith("cmd.evidence.")) {
-						strictEqual(input.get("evidence"), "TtlObservation");
-						origin = observation.get(expr.slice("cmd.evidence.".length));
-					} else if (expr.startsWith("cmd.")) origin = input.get(expr.slice(4));
-					else if (!origin && expr.startsWith("state.")) {
-						ok(event);
-						ok(phases);
-						for (const phase of phases)
-							strictEqual(states[phase]?.get(expr.slice(6)), target, expr);
-						fields++;
-						continue;
-					}
-					strictEqual(origin, target, `${command} -> ${name}.${key}`);
-					fields++;
-				}
+	for (const [command, handler] of handlers) {
+		const phases = accepted.get(command);
+		ok(phases, command);
+		const declaration = contract(file, command, "Domain.Command");
+		const input = receiptFields(declaration.get("input"));
+		inputs.set(command, input);
+		const events = new Set(members(declaration.get("events")));
+		const errors = new Set(members(declaration.get("rejects")));
+		const sent = new Set<string>(),
+			raised = new Set<string>();
+		function visit(term: ts.Node) {
+			if (!ts.isNewExpression(term)) {
+				ts.forEachChild(term, visit);
+				return;
 			}
-			visit(handler);
-			deepStrictEqual(sent, events);
-			deepStrictEqual(raised, errors);
+			const name = term.expression.getText();
+			const event = ts.isArrayLiteralExpression(term.parent);
+			(event ? sent : raised).add(name);
+			const output = contract(
+				file,
+				name,
+				event ? "Domain.Event" : "Domain.Rejection",
+			);
+			strictEqual(term.arguments?.length, 1);
+			const payload = properties(term.arguments?.[0]);
+			deepStrictEqual(new Set(payload.keys()), new Set(output.keys()));
+			for (const [key, value] of payload) {
+				const expr = value.getText();
+				const target = output.get(key)?.getText();
+				ok(target);
+				let origin = schemas.get(expr);
+				if (ts.isStringLiteral(value)) {
+					ok(reasons.has(expr), expr);
+					used.add(expr);
+					origin = "CutoverRefusalReason";
+				} else if (expr.startsWith("cmd.evidence.")) {
+					strictEqual(input.get("evidence"), "TtlObservation");
+					origin = observation.get(expr.slice("cmd.evidence.".length));
+				} else if (expr.startsWith("cmd.")) origin = input.get(expr.slice(4));
+				else if (!origin && expr.startsWith("state.")) {
+					ok(event);
+					ok(phases);
+					for (const phase of phases)
+						strictEqual(states[phase]?.get(expr.slice(6)), target, expr);
+					fields++;
+					continue;
+				}
+				strictEqual(origin, target, `${command} -> ${name}.${key}`);
+				fields++;
+			}
 		}
+		visit(handler);
+		deepStrictEqual(sent, events);
+		deepStrictEqual(raised, errors);
 	}
-	inspect(file);
 	deepStrictEqual(used, reasons);
 	return { fields, accepted, inputs, states, stable, observation };
 }
