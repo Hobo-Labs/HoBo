@@ -1,3 +1,4 @@
+import "./fleet-order.mts";
 import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";

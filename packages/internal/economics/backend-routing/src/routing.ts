@@ -308,7 +308,11 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 			(left, right) =>
 				Number(right.candidate.eligible) - Number(left.candidate.eligible) ||
 				better(left.rank, right.rank) ||
-				(left.candidate.backend < right.candidate.backend ? -1 : 1),
+				(left.candidate.backend < right.candidate.backend
+					? -1
+					: left.candidate.backend > right.candidate.backend
+						? 1
+						: 0),
 		);
 	const candidates = [
 		current.candidate,
