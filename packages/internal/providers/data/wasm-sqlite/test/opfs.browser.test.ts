@@ -10,9 +10,19 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { build } from "esbuild";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+function servedFile(directory: string, name: string): string | undefined {
+	try {
+		return resolveInside(directory, name);
+	} catch (error) {
+		if (error instanceof PathEscapeError) return undefined;
+		throw error;
+	}
+}
 
 const STRICT =
 	process.env.CI === "true" || process.env.HOBO_REQUIRE_BROWSER === "1";
@@ -100,8 +110,8 @@ describe.skipIf(browser === undefined)(
 					);
 					return;
 				}
-				const file = join(directory, name);
-				if (!existsSync(file)) {
+				const file = servedFile(directory, name);
+				if (file === undefined || !existsSync(file)) {
 					response.writeHead(404).end();
 					return;
 				}
