@@ -491,7 +491,25 @@ export function cueParser(definition, validate) {
 			"sat",
 			range,
 		);
-	strictEqual(run(translateTree()), "sat\nunsat\nsat\nsat\nsat");
+	strictEqual(
+		run(translateTree()),
+		"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(store done entry true)", "done"],
+		["(store done root true)", "done"],
+		["(store done root true)", "(store fresh root true)"],
+		[
+			"(prefix done width)\n  (and (closed published)",
+			"(prefix done cursor)\n  (and (closed published)",
+		],
+		["(select entries cursor)", "(select entries (+ cursor 1))"],
+		["(Array Int Bool)) false", "(Array Int Bool)) true"],
+	] as const) {
+		const program = translateTree();
+		ok(program.includes(from), from);
+		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
+	}
 	const forest = readFileSync(
 		new URL("JsonForest.smt2", import.meta.url),
 		"utf8",
@@ -516,8 +534,11 @@ export function cueParser(definition, validate) {
 	);
 	const freezeGuard = jsonGuards.get("freeze");
 	ok(freezeGuard);
-	const closure = "(=> (and container frozen) childrenFrozen)";
-	ok(tree.includes(closure));
+	const closedRoot = "(=> (select state root) (prefix state width))";
+	ok(tree.includes(closedRoot));
+	const closure = closedRoot
+		.replace("(select state root)", "(and container frozen)")
+		.replace("(prefix state width)", "childrenFrozen");
 	const freeze = readFileSync(new URL("Freeze.smt2", import.meta.url), "utf8")
 		.replace("@freeze", freezeGuard)
 		.replace("@closure", closure);
