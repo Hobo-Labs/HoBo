@@ -1,5 +1,6 @@
 import type {
 	ApplyResult,
+	DurableEventStore,
 	PolicyDecision,
 	RoutingPlan,
 	RoutingPlanId,
@@ -21,6 +22,7 @@ import {
 	type RoutingTopology,
 } from "@hobo/stations";
 import type { CampId, CdContext, TrafficShifter } from "../ports.js";
+import { planIdentity } from "../promotion/release-plan.js";
 import { isJsonObject, isJsonString } from "../rollout/json.js";
 import { stageShare } from "../rollout/routing.js";
 
@@ -40,6 +42,11 @@ export type CampRoutingContext = Readonly<{
 		phase: "ramp" | "restore",
 		percent: number,
 	) => Promise<void>;
+	revalidate?: (
+		expected: RoutingPlan,
+		phase: "ramp" | "restore",
+		proposed: RoutingPlan,
+	) => Promise<void>;
 	minObservationSeconds?: number;
 	maxObservationAgeSeconds?: number;
 	consecutiveFailuresToRollback?: number;
@@ -48,6 +55,7 @@ export type CampRoutingContext = Readonly<{
 export type CutoverTrafficShifterDeps = Readonly<{
 	routing: (campId: CampId) => Promise<CampRoutingContext | undefined>;
 	now: () => number;
+	store?: DurableEventStore;
 	onFact?: (campId: CampId, fact: DispatchFact) => void;
 }>;
 
@@ -189,15 +197,30 @@ export function createCutoverTrafficShifter(
 
 	async function shift(
 		input: Readonly<{ campId: CampId; plan: RoutingPlan; signal: AbortSignal }>,
-		_ctx: CdContext,
+		ctx: CdContext,
 	): Promise<ApplyResult> {
-		if (input.signal.aborted)
+		const cancelled = () => input.signal.aborted || ctx.signal?.aborted;
+		const streamId = `cd-traffic-dispatch:${planIdentity([ctx.tenant, input.campId, input.plan.planId])}`;
+		if (d.store) {
+			for await (const _event of d.store.read(streamId))
+				return unrealized(
+					input.plan.planId,
+					["traffic-cutover-pending"],
+					"partial",
+				);
+		}
+		if (cancelled())
 			return unrealized(input.plan.planId, ["traffic-shift-cancelled"]);
 		const context = await d.routing(input.campId);
-		if (input.signal.aborted)
+		if (cancelled())
 			return unrealized(input.plan.planId, ["traffic-shift-cancelled"]);
 		if (!context)
 			return unrealized(input.plan.planId, ["traffic-unconfigured"]);
+		if (
+			context.topology.tenantId !== ctx.tenant ||
+			input.plan.intent.tenantId !== ctx.tenant
+		)
+			return unrealized(input.plan.planId, ["traffic-plan-invalid"]);
 		const percent = stageShare(input.plan);
 		if (percent === undefined)
 			return unrealized(input.plan.planId, [
@@ -209,12 +232,13 @@ export function createCutoverTrafficShifter(
 		const acknowledged = new Map<string, ApplyResult>();
 		const verified = new Map<string, ApplyResult>();
 		let boundaryReached = false;
+		let attempted: RoutingPlan | undefined;
 		let applyingPhase: "ramp" | "restore" = "ramp";
 		const provider = parseRoutingProvider(context.port.provider);
 		const port: TrafficRoutingPort = {
 			provider,
 			async apply(plan) {
-				if (applyingPhase === "ramp" && input.signal.aborted)
+				if (applyingPhase === "ramp" && cancelled())
 					throw new Error("Traffic shift was cancelled.");
 				const raw = await context.port.apply(plan);
 				if (
@@ -240,6 +264,8 @@ export function createCutoverTrafficShifter(
 				if (
 					result.planId !== plan.planId ||
 					result.provider !== provider ||
+					(realized === "full" &&
+						result.appliedRules !== plan.intent.rules.length) ||
 					(realized !== "full" && realized !== "partial" && realized !== "none")
 				)
 					throw new Error("Traffic provider response is invalid.");
@@ -316,15 +342,56 @@ export function createCutoverTrafficShifter(
 					boundaryReached = true;
 					throw new StageBoundary(percent);
 				}
-				if (phase === "ramp" && input.signal.aborted)
+				if (phase === "ramp" && cancelled())
+					throw new Error("Traffic shift was cancelled.");
+				const expected = phase === "ramp" ? incumbent : attempted;
+				if (!expected) throw new Error("Missing traffic dispatch.");
+				if (d.store) {
+					const expectedSeq = phase === "ramp" ? 0 : 1;
+					const type = "cd.TrafficDispatchRequested";
+					const data = { phase, planDigest: planIdentity(plan) };
+					const { appended } = await d.store.append(
+						streamId,
+						[{ type, data }],
+						{
+							expectedSeq,
+							actor: ctx.principal,
+							tenant: ctx.tenant,
+						},
+					);
+					const [claim] = appended;
+					if (
+						appended.length !== 1 ||
+						claim?.streamId !== streamId ||
+						claim.seq !== expectedSeq + 1 ||
+						claim.tenant !== ctx.tenant ||
+						claim.type !== type ||
+						!isJsonObject(claim.data) ||
+						claim.data.phase !== phase ||
+						claim.data.planDigest !== data.planDigest
+					)
+						throw new Error("Traffic dispatch could not be checkpointed.");
+				}
+				if (phase === "ramp" && cancelled())
 					throw new Error("Traffic shift was cancelled.");
 				await context.beforeApply(plan, phase, step);
+				await context.revalidate?.(expected, phase, plan);
+				const live = await normalizedStatus(context.port, expected.planId);
+				if (!live?.active || live.realized !== "full")
+					throw new Error("The traffic plan no longer owns this route.");
+				if (phase === "ramp") attempted = plan;
 				applyingPhase = phase;
 			},
 		});
 		const stagePlan = result.plans.find(
 			(plan) => plan.planId === cutoverPlanId(input.plan.planId),
 		);
+		if (cancelled() && (result.ok || boundaryReached))
+			return unrealized(
+				input.plan.planId,
+				["traffic-shift-cancelled"],
+				"partial",
+			);
 		if (result.ok && result.finalApplyResult) {
 			if (stagePlan) remember(input.campId, stagePlan);
 			return { ...result.finalApplyResult, planId: input.plan.planId };
