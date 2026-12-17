@@ -48,6 +48,32 @@ describe("verifyPact", () => {
 		expect(report.failures[0]?.reason).toMatch(/name/);
 	});
 
+	it("reports a declared field named after an Object member as missing", async () => {
+		const memberPact = parsePactDocument({
+			consumer: { name: "TestConsumer" },
+			provider: { name: "TestProvider" },
+			interactions: [
+				{
+					description: "member-named field",
+					request: { method: "GET", path: "/items" },
+					response: { status: 200, body: { constructor: "declared" } },
+				},
+			],
+			metadata: { pactSpecification: { version: "3.0.0" } },
+		});
+		const provider = stubFrom("TestProvider", () => ({
+			status: 200,
+			headers: {},
+			body: {},
+		}));
+
+		const report = await verifyPact(memberPact, provider);
+		expect(report.ok).toBe(false);
+		expect(report.failures[0]?.reason).toMatch(
+			/body field \$\.constructor is missing/,
+		);
+	});
+
 	it("fails on wrong status", async () => {
 		const provider = stubFrom("TestProvider", () => ({
 			status: 500,

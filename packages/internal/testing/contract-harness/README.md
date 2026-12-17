@@ -26,7 +26,7 @@ Status progresses `consumer_tested` → `provider_verified`.
 - `parsePactDocument` — parse-don't-validate entry for pact JSON (mirrors `data-models/contract-harness.cue`)
 - `loadPactDirectory` — load non-recursive `*.pact.json` from a directory
 - `createMockProviderFromPact` — consumer-side in-process mock
-- `verifyPact` — provider verification (exact provider identity/status/headers; response body recursive-subset)
+- `verifyPact` — provider verification (exact provider identity/status/headers; response body recursive-subset over own fields only, so a declared field named `constructor` or `toString` must be present in the provider body)
 - `checkPactInventory` — pact file ↔ inventory drift gate
 - `@hobo/testing-contract-harness/ts-source-loader` — `node --experimental-transform-types --import` hook that resolves a relative `./x.js` import to its `./x.ts` source, so tests spawn TypeScript children on Node alone instead of tsx
 
