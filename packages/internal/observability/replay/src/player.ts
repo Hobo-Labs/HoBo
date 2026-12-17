@@ -97,11 +97,12 @@ export async function loadPlayerPayload(input: {
 	const events: RrwebEvent[] = [];
 	// If explicit blob refs not provided, player consumers typically pass refs
 	// collected during ingest. Dual-fixture tests pass them explicitly.
+	const sessionBlobRefs = (await input.index.listChunks(input.sessionId)).map(
+		(chunk) => chunk.blobRef,
+	);
 	const blobRefs =
-		input.blobRefs ??
-		(await input.index.listChunks(input.sessionId)).map(
-			(chunk) => chunk.blobRef,
-		);
+		input.blobRefs?.filter((ref) => sessionBlobRefs.includes(ref)) ??
+		sessionBlobRefs;
 	for (const ref of blobRefs) {
 		const chunk = await input.blobs.get(ref);
 		if (chunk) events.push(...chunk);

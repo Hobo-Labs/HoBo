@@ -51,7 +51,7 @@ are bounded, and reaching a limit while more work exists is treated as an
 incomplete scan. Duplicate or malformed pages fail the lookup. GitHub can
 change its listings between requests, so pagination is not an atomic snapshot
 and a changing listing can still omit an assignment. The maintained
-[runner-correlation verification skill](../../../../../.agents/skills/verify-ci-runner-correlation/SKILL.md)
+[runner-correlation verification skill](../../../../../.agents/skills/verify-ci-runner-correlation/)
 records the checks and assumptions.
 
 The model explores 22 distinct states. This projection hides 13 internal
