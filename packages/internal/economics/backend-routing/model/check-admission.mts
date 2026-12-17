@@ -1,3 +1,5 @@
+import "./fleet-duration.mts";
+import "./fleet-forecast.mts";
 import "./fleet-order.mts";
 import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";

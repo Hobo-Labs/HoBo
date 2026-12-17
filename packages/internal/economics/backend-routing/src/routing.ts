@@ -1,4 +1,9 @@
 import {
+	type ForecastCharge,
+	forecastCostMicros,
+	forecastUsage,
+} from "@hobo/economics-calculator";
+import {
 	type AssignmentEntry,
 	Health,
 	type NamedObservation,
@@ -13,10 +18,12 @@ import {
 	healthReason,
 	memberName,
 } from "./policy.js";
-import type {
-	BillingPeriod,
-	FleetUsageMeasurement,
-	FleetUsageUnit,
+import { safeProjection } from "./projection.js";
+import {
+	type BillingPeriod,
+	FLEET_LEVEL_UNITS,
+	type FleetUsageMeasurement,
+	type FleetUsageUnit,
 } from "./usage.js";
 
 export const FLEET_OFFER_TIERS = ["free", "prepaid", "payg"] as const;
@@ -176,7 +183,7 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 		};
 	let fraction = 0;
 	let fractionUnit: FleetUsageUnit | undefined;
-	let overage = 0;
+	const charges: ForecastCharge[] = [];
 	for (const allowance of offer.model.allowances) {
 		const workload = amount(input.workload, allowance.unit);
 		if (workload === undefined) {
@@ -184,23 +191,29 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 			continue;
 		}
 		const spent = amount(own?.observation.usage, allowance.unit) ?? 0;
-		const projected = spent + (workload / elapsed) * remaining;
 		if (allowance.included === undefined) {
 			unknowns.push(`${allowance.unit}:allowance-unknown`);
 			continue;
 		}
+		const prediction = forecastUsage({
+			elapsedMs: elapsed,
+			remainingMs: remaining,
+			spent,
+			workload,
+			included: allowance.included,
+			level: FLEET_LEVEL_UNITS.includes(allowance.unit),
+			whole: false,
+		});
 		if (allowance.beyond === "metered") {
-			overage +=
-				Math.max(0, projected - allowance.included) *
-				(allowance.meteredMicrosPerUnit ?? 0);
+			charges.push({
+				windowMs: prediction.windowMs,
+				places: prediction.places,
+				excessTime: prediction.excessTime,
+				priceMicros: allowance.meteredMicrosPerUnit ?? 0,
+			});
 			continue;
 		}
-		const share =
-			allowance.included === 0
-				? projected > 0
-					? Number.POSITIVE_INFINITY
-					: 0
-				: projected / allowance.included;
+		const share = prediction.fraction;
 		if (share >= fraction) {
 			fraction = share;
 			fractionUnit = allowance.unit;
@@ -215,7 +228,7 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 		costMicros:
 			fee === undefined || unknowns.length > 0
 				? undefined
-				: Math.ceil(fee + overage),
+				: safeProjection(forecastCostMicros(elapsed, fee, charges)),
 		capMicros: offer.capMicros ?? 0,
 		unknowns,
 	};
@@ -272,7 +285,9 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 		const hardStop = known && fraction >= 1;
 		const nearStop = known && fraction >= mark;
 		const tooDear =
-			known && (projection.costMicros ?? 0) > projection.capMicros;
+			known &&
+			(projection.costMicros === undefined ||
+				projection.costMicros > projection.capMicros);
 		if (nearStop)
 			reasons.push(
 				`${projection.fractionUnit ?? "allowance"} projected ${percent(fraction)}`,

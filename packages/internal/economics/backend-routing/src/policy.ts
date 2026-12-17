@@ -22,6 +22,12 @@
  * and it is the host's.
  */
 import {
+	type ForecastCharge,
+	forecastCostMicros,
+	forecastHeadroomMs,
+	forecastUsage,
+} from "@hobo/economics-calculator";
+import {
 	type AssignmentEntry,
 	Health,
 	type NamedObservation,
@@ -32,6 +38,7 @@ import {
 	failingLongerThan,
 } from "@hobo/fleet-core/observation";
 import { BackendFleetError } from "./errors.js";
+import { safeProjection } from "./projection.js";
 import {
 	type BillingPeriod,
 	FLEET_LEVEL_UNITS,
@@ -261,7 +268,7 @@ export type FleetDecisionInput = {
 
 type Projection = {
 	/** A number, or "never", or "unknown" when a needed fact is missing. */
-	readonly exhaustsInMs: number | "never" | "unknown";
+	readonly exhaustsInMs: bigint | "never" | "unknown";
 	readonly exhaustedUnit: FleetUsageUnit | undefined;
 	readonly unknowns: readonly string[];
 	readonly verdict: FleetBudgetVerdict;
@@ -297,9 +304,9 @@ function project(
 	const elapsed = Math.max(1, input.nowMs - input.period.startsAtMs);
 	const remaining = Math.max(0, input.period.endsAtMs - input.nowMs);
 	const unknowns: string[] = [];
-	let exhaustsInMs: number | "never" = "never";
+	let exhaustsInMs: bigint | "never" = "never";
 	let exhaustedUnit: FleetUsageUnit | undefined;
-	let overageMicros = 0;
+	const charges: ForecastCharge[] = [];
 	const measurements: FleetUsageMeasurement[] = [];
 	if (model === undefined) unknowns.push("no-financial-model");
 	for (const allowance of model?.allowances ?? []) {
@@ -310,22 +317,33 @@ function project(
 			continue;
 		}
 		const spent = level ? 0 : (measured(own, allowance.unit) ?? 0);
-		const rate = level ? 0 : workload / elapsed;
-		const projected = level ? workload : Math.ceil(spent + rate * remaining);
-		measurements.push({ unit: allowance.unit, used: projected });
+		const prediction = forecastUsage({
+			elapsedMs: elapsed,
+			remainingMs: remaining,
+			spent,
+			workload,
+			included: allowance.included ?? 0,
+			level,
+			whole: true,
+		});
+		const projected = safeProjection(prediction.count);
+		if (projected === undefined)
+			unknowns.push(`${allowance.unit}:forecast-out-of-range`);
+		else measurements.push({ unit: allowance.unit, used: projected });
 		if (allowance.included === undefined) {
 			unknowns.push(`${allowance.unit}:allowance-unknown`);
 			continue;
 		}
 		if (allowance.beyond === "metered") {
-			overageMicros +=
-				Math.max(0, projected - allowance.included) *
-				(allowance.meteredMicrosPerUnit ?? 0);
+			charges.push({
+				windowMs: prediction.windowMs,
+				places: prediction.places,
+				excessTime: prediction.excessTime,
+				priceMicros: allowance.meteredMicrosPerUnit ?? 0,
+			});
 			continue;
 		}
-		const left = allowance.included - (level ? workload : spent);
-		const runsOutIn =
-			left <= 0 ? 0 : rate <= 0 ? undefined : Math.floor(left / rate);
+		const runsOutIn = prediction.runsOut;
 		if (
 			runsOutIn !== undefined &&
 			(exhaustsInMs === "never" || runsOutIn < exhaustsInMs)
@@ -338,12 +356,22 @@ function project(
 	if (model !== undefined && fee === undefined) unknowns.push("fee-unknown");
 	// The budget is asked only about a complete picture. With a fact missing
 	// the answer is "unknown", which never causes a move and is never moved to.
-	const verdict =
+	const costBoundMicros =
 		fee === undefined || unknowns.length > 0
+			? undefined
+			: safeProjection(forecastCostMicros(elapsed, fee, charges));
+	if (
+		costBoundMicros === undefined &&
+		fee !== undefined &&
+		unknowns.length === 0
+	)
+		unknowns.push("cost-out-of-range");
+	const verdict =
+		costBoundMicros === undefined
 			? { ok: true, code: "budget-not-evaluated", reason: "a fact is missing" }
 			: input.checkBudget({
 					backend,
-					costBoundMicros: Math.ceil(fee + overageMicros),
+					costBoundMicros,
 					measurements,
 					nowMs: input.nowMs,
 				});
@@ -361,10 +389,18 @@ function project(
 const FEASIBILITY_RANK = { feasible: 0, unknown: 1, infeasible: 2 } as const;
 
 /** A duration for a reason string: seconds when short, minutes otherwise. */
-function span(ms: number): string {
-	return ms < 120_000
-		? `${Math.round(ms / 1000)}s`
-		: `${Math.round(ms / 60_000)}m`;
+function span(a: bigint) {
+	const count = a < 120_000n ? (a + 500n) / 1000n : (a + 30_000n) / 60_000n;
+	return String(count) + (a < 120000n ? "s" : "m");
+}
+
+function compareDuration(a: bigint, b: bigint) {
+	return a === b ? 0 : a < 0n ? -1 : b < 0n ? 1 : a > b ? -1 : 1;
+}
+function reportDuration(a: bigint) {
+	return a >= 0n && a <= BigInt(Number.MAX_SAFE_INTEGER)
+		? Number(a)
+		: undefined;
 }
 
 export function healthReason(seen: NamedObservation): string {
@@ -402,7 +438,10 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 			candidates: [],
 		};
 	const failing = writer.observation.health !== Health.REACHABLE;
-	const required = policy.exhaustionHorizonMs * policy.hysteresisFactor;
+	const required = forecastHeadroomMs(
+		policy.exhaustionHorizonMs,
+		policy.hysteresisFactor,
+	);
 	const standbys = input.observations.filter(
 		(entry) => entry.name !== assignment.active,
 	);
@@ -429,7 +468,7 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 						: "feasible";
 			if (short)
 				reasons.push(
-					`${projection.exhaustedUnit ?? "allowance"} runs out in ${span(Number(projection.exhaustsInMs))}`,
+					`${projection.exhaustedUnit ?? "allowance"} runs out in ${span(projection.exhaustsInMs)}`,
 				);
 			if (!projection.verdict.ok) reasons.push(projection.verdict.code);
 			reasons.push(...projection.unknowns);
@@ -441,10 +480,10 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 				eligible: eligibleSoFar && (failing || feasibility === "feasible"),
 				feasibility,
 				lagMs: entry.observation.lagMs,
-				exhaustsInMs:
+				duration:
 					projection.exhaustsInMs === "never" ||
 					projection.exhaustsInMs === "unknown"
-						? undefined
+						? -1n
 						: projection.exhaustsInMs,
 				reasons,
 				latency: entry.observation.probeLatencyMs ?? Number.MAX_SAFE_INTEGER,
@@ -458,8 +497,7 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 				(failing
 					? (left.lagMs ?? Number.MAX_SAFE_INTEGER) -
 						(right.lagMs ?? Number.MAX_SAFE_INTEGER)
-					: (right.exhaustsInMs ?? Number.MAX_SAFE_INTEGER) -
-						(left.exhaustsInMs ?? Number.MAX_SAFE_INTEGER)) ||
+					: compareDuration(left.duration, right.duration)) ||
 				left.latency - right.latency ||
 				(left.backend < right.backend
 					? -1
@@ -467,7 +505,10 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 						? 1
 						: 0),
 		)
-		.map(({ latency: _latency, ...candidate }) => candidate);
+		.map(({ latency: _latency, duration, ...candidate }) => ({
+			...candidate,
+			exhaustsInMs: reportDuration(duration),
+		}));
 	const best = candidates.find((candidate) => candidate.eligible);
 
 	if (failing) {
