@@ -8,6 +8,7 @@ import {
 	realpathSync,
 } from "node:fs";
 import type { HarnessRunner } from "@hobo/ci-agent/ai-sdk";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { authorizeSession, type SessionRequest } from "@hobo/identity-core";
 import { loadHoboProfile, profilePath } from "./hobo-profile.js";
 import {
@@ -81,7 +82,7 @@ function protect(
 		const current = snapshot(home);
 		if (
 			!current ||
-			current.session?.token !== before.session?.token ||
+			!constantTimeEqual(current.session?.token, before.session?.token) ||
 			opened.ino !== before.stat.ino ||
 			opened.dev !== before.stat.dev ||
 			opened.ctimeMs !== before.stat.ctimeMs ||
@@ -98,7 +99,7 @@ function protect(
 			after.stat.dev !== opened.dev ||
 			after.stat.ino !== opened.ino ||
 			after.stat.mode & 0o077 ||
-			after.session?.token !== before.session?.token
+			!constantTimeEqual(after.session?.token, before.session?.token)
 		)
 			throw Error("Profile verification failed");
 		return "verified";

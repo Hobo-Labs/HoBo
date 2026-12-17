@@ -10,6 +10,7 @@ import {
 	type ReleaseActionVerb,
 } from "@hobo/cd-core/service";
 import { createCdTelemetry } from "@hobo/cd-core/telemetry";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { capabilityForTool, createHoboMcpServer } from "@hobo/mcp";
 import type { CdReleaseOperators } from "../../src/cd-operators.js";
@@ -225,7 +226,8 @@ export async function privacyOperator(home: string, tenant: string) {
 		if (!controls.active || controls.version !== controls.approved)
 			return false;
 		const resolved = await credentials.resolve(credentialRef, operationId);
-		if (resolved.token !== (await lease.resolveCredential())) return false;
+		if (!constantTimeEqual(resolved.token, await lease.resolveCredential()))
+			return false;
 		await lease.verifyCredentialScope({
 			...scope,
 			operationId,
