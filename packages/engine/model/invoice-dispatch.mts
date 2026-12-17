@@ -6,7 +6,9 @@ import {
 	offerIdentity,
 } from "../../internal/economics/calculator/model/check-wallet.mts";
 import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
 import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { dispatchContext, observationContexts } from "./mailbox.mts";
 
 const { terms } = verifyCompiler();
@@ -238,3 +240,41 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+
+const solverContext = verifyFrontier();
+const ranked = eventRanking();
+ok(ranked.startsWith(solverContext));
+const rows = ranked.slice(solverContext.length).split("(check-sat-using")[0];
+ok(rows?.includes("rival_failedTotal"));
+const eventResult = readFileSync(
+	new URL("EventDispatch.smt2", import.meta.url),
+	"utf8",
+);
+for (const [scale, script] of invoiceScripts.entries()) {
+	const account = script.split("(define-fun validity")[0];
+	ok(account?.includes("(define-fun referenceBill"));
+	const linked = [account, rows, eventResult]
+		.join("\n")
+		.replaceAll(
+			"(check-sat)",
+			"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+		);
+	strictEqual(check(linked), "unsat\nunsat\nsat\nsat", String(scale));
+	if (scale === 6) {
+		for (const [from, to] of [
+			["(+ otherFixed allocated)", "otherFixed"],
+			["(+ otherCharges marginal)", "otherCharges"],
+			["(= selected_budget ceilingMicros)", "true"],
+			["(= answer successCode)", "found"],
+			["(le f rival) (<= (value chosen) (value f))", "true"],
+		] as const)
+			strictEqual(
+				check(linked.replaceAll(from, to)).split("\n")[1],
+				"sat",
+				from,
+			);
+	}
+}
+console.log(
+	"Issued invoices meet the event budget and minimize the selected objective over all feasible rivals",
+);
