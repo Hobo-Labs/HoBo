@@ -101,6 +101,9 @@ type PostedBody =
 	| Readonly<{ kind: "too-large" }>
 	| Readonly<{ kind: "not-json" }>;
 
+const READ_ONLY_INSTRUCTIONS =
+	"HoBo CI is in read-only setup mode. Use relay_setup_status for missing or invalid names. A configuration writer is unavailable. Have the relay operator verify the approved config-store binding and qualify a prebuilt deployment through HoBo CD. Never ask for credentials or store coordinates in chat.";
+
 const INSTRUCTIONS =
 	"This HoBo CI relay is in setup mode: its config service does not yet hold a complete configuration, so CI traffic is refused. relay_setup_status names what is missing or invalid (names only). relay_setup_provide shows the owner a form for those entries together with a one-use client secret of the store's hobo-secret-writer identity; the relay writes what the owner enters straight to its config service. Never ask for any value in chat and never repeat one.";
 
@@ -221,7 +224,10 @@ export function createRelaySetupMcp(
 				state: gaps.state,
 				missing: [...gaps.missing].sort(),
 				invalid: [...gaps.invalid].sort(),
-				providable: open.filter((name) => catalog.has(name)),
+				providable:
+					options.write === undefined
+						? []
+						: open.filter((name) => catalog.has(name)),
 				writable: options.write !== undefined,
 			}),
 		);
@@ -311,7 +317,11 @@ export function createRelaySetupMcp(
 	function createServer(): McpServer {
 		const server = new McpServer(
 			{ name: "hobo-ci-relay-setup", version: "1.0.0" },
-			{ capabilities: { tools: {} }, instructions: INSTRUCTIONS },
+			{
+				capabilities: { tools: {} },
+				instructions:
+					options.write === undefined ? READ_ONLY_INSTRUCTIONS : INSTRUCTIONS,
+			},
 		);
 		server.registerTool(
 			RELAY_SETUP_STATUS_TOOL,
@@ -323,6 +333,7 @@ export function createRelaySetupMcp(
 			},
 			() => status(),
 		);
+		if (options.write === undefined) return server;
 		server.registerTool(
 			RELAY_SETUP_PROVIDE_TOOL,
 			{
@@ -421,6 +432,18 @@ export function createRelaySetupMcp(
 			} else {
 				if (request.method !== "POST")
 					return refuse(400, "an MCP session is required");
+				if (options.write === undefined) {
+					const server = createServer();
+					const transport = new WebStandardStreamableHTTPServerTransport({
+						enableJsonResponse: true,
+					});
+					try {
+						await server.connect(transport);
+						return await transport.handleRequest(request, { parsedBody });
+					} finally {
+						await server.close().catch(() => undefined);
+					}
+				}
 				session = await open();
 				if (session === undefined) return refuse(503, "setup sessions full");
 			}

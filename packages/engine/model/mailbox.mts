@@ -2,8 +2,8 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
-import { solverContext } from "../../internal/economics/routing/model/frontier.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
 const holes = new Map<string, ts.Node>();
@@ -296,7 +296,7 @@ atoms.set("1", "1");
 operators.set("+", "+");
 const bound = emit(expression);
 const shorten = `(define-fun shorten ((old Int)(time Int)) Int (ite (< old ${bound}) old ${bound}))`;
-const stale = pricingTerms().terms.get("stale");
+const stale = verifyCompiler().terms.get("stale");
 ok(stale);
 const invalid = `(define-fun invalid ((time Int)) Bool (let ((observed time)(now observed)(age maxAge)) ${stale}))`;
 const dispatch = read("Dispatch.smt2").replace(
@@ -353,8 +353,26 @@ for (const [from, to] of [
 	["(- index 1)", "index"],
 ] as const)
 	strictEqual(check(queue.replace(from, to)).split("\n")[8], "sat", from);
+const queuePrefix = queue.split("(push)(assert (and begin rejected")[0];
+ok(queuePrefix);
+for (const witness of [
+	"(and (> newSignals 9007199254740991) begin rejected (startAt extended))",
+	"(and (> newSignals 0) release rejected (releaseAt extended))",
+	"(and (> index received) (startAt extended) (> newSignals 1))",
+	"(and finish (> newSignals 0) (= index (+ received 1)) (not (startAt extended)))",
+])
+	strictEqual(
+		check(`${queuePrefix}(assert ${witness})(check-sat)`),
+		"unsat\nsat\nunsat\nunsat\nsat",
+		witness,
+	);
 for (const [from, to] of [
 	["(- index 1)", "0"],
+	["(+ received newSignals)", "received"],
+	["(<= index n)", "(= index n)"],
+	["(startAt extended)", "false"],
+	["(releaseAt extended)", "false"],
+	["(= index (+ received 1))", "(<= index extended)"],
 	["(< released finished)", "(< released received)"],
 	["(ite rejected true true)", "(ite rejected false true)"],
 	["(ite rejected true true)", "(ite rejected true false)"],
@@ -449,6 +467,15 @@ for (const guard of definitions) {
 		guard,
 	);
 }
+for (const [from, to] of [
+	["(distinct result 3)", "(distinct result 1)"],
+	["(distinct result 3)", "false"],
+	["(not matchesEvidence)", "false"],
+	["(not matchesRevision)", "false"],
+] as const) {
+	ok(mailbox.includes(from));
+	strictEqual(check(mailbox.replace(from, to)), "sat\nsat", from);
+}
 const journal = read("Journal.smt2");
 const boundary = journal.lastIndexOf("(assert (not (and");
 ok(boundary > 0);
@@ -482,8 +509,21 @@ console.log(
 const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
+for (const claim of [
+	"(and (not mismatch) submitted (not committed) (distinct result laterOutcome))",
+	"(and (= result 3) (not matchesRevision) matchesEvidence mismatch)",
+	"(and (= result 3) matchesRevision (not matchesEvidence) mismatch)",
+	"(and (= result 4) matchesRevision matchesEvidence mismatch)",
+	"(and confirmed success (not committed))",
+	"(and confirmed (not success) (not committed))",
+])
+	strictEqual(
+		check(`${gates}(assert (and dispatch returned ${claim}))(check-sat)`),
+		"sat",
+		claim,
+	);
 const combined = [
-	solverContext,
+	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
 	dispatch,
 ].join("\n");
@@ -756,6 +796,29 @@ for (const [from, to] of [
 	);
 console.log(
 	"Compiled evidence validation and encoding failure compose with journal reservation, lost acknowledgements and dispatch",
+);
+const capacityTrace =
+	encodingTrace.split("(check-sat)")[0] + read("EncodingCapacity.smt2");
+strictEqual(check(capacityTrace), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite (and observe issue) 2 1)", "1"],
+	["(ite (and observe issue) 2 1)", "2"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(>= t (stamp s))", "(> t (stamp s))"],
+	["(distinct (phase s) 2)", "true"],
+	["(and (or held reserve) deliverFirst)", "(or held reserve)"],
+	["(and wrote acknowledgeFirst)", "wrote"],
+	["(and reserved (not expired))", "reserved"],
+] as const) {
+	ok(capacityTrace.includes(from), from);
+	strictEqual(
+		check(capacityTrace.replace(from, to)).split("\n")[0],
+		"sat",
+		from + " to " + to,
+	);
+}
+console.log(
+	"Encoded reservations need two journal slots and a current revision before acknowledgement can authorize dispatch",
 );
 const queueStep = queue.split("(push)")[0];
 ok(queueStep);
