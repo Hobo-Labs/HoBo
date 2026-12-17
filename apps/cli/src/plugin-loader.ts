@@ -228,13 +228,9 @@ function resolvePluginPackage(specifier: string) {
 			for (;;) {
 				const candidate = path.join(dir, "package.json");
 				try {
-					const parsed = JSON.parse(readFileSync(candidate, "utf8")) as {
-						name?: string;
-					};
-					if (parsed.name === specifier) {
-						packageJsonPath = candidate;
-						break;
-					}
+					const packageJson = JSON.parse(readFileSync(candidate, "utf8"));
+					if (packageJson.name === specifier)
+						return { packageDir: dir, packageJson };
 				} catch {}
 				const parent = path.dirname(dir);
 				if (parent === dir) {
