@@ -89,7 +89,7 @@ an observation timestamp. Expose only read-only, side-effect-free projections.
 An absent projection is hidden. The domain catalog is separate from CLI verbs.
 
 Pass no arguments initially and then one returned cursor in `args`.
-Pages contain at most 25 rows and indicate completeness. Cursors expire
+Pages contain at most 25 `ObservationRow` rows and indicate completeness. Cursors expire
 after 60 seconds and are bound to this server, grant and source. Restart a
 query after expiry or a server restart. Each query has three seconds.
 Within a tenant, each budget limits both the verified subject and the acting

@@ -1210,7 +1210,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, stack-top\]$/mu,
 		);
 		assert.match(
 			report,
@@ -1290,7 +1290,7 @@ describe("PR batch routing", () => {
 				writeFileSync(log, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
 					"bash",
-					["-c", shell],
+					["--noprofile", "--norc", "-c", shell],
 					{
 						encoding: "utf8",
 						env: {

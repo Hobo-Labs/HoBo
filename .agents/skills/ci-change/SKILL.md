@@ -48,10 +48,16 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 Pull requests, merge groups and pushes to `main` run one workflow,
 `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
 
+- `stack-top` ("Stack position") runs on `ubuntu-latest` only for a ready
+  pull request into a branch other than `main`. It reports `below=true` when
+  an open pull request uses this one's head branch as its base; validation and
+  the gate then skip, so a stack runs CI once, on its top layer.
+
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
-  `indexes` and runs nothing else.
+  `indexes` and runs nothing else. A pull request never splits while a
+  merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
@@ -329,8 +335,12 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` runs only on pull requests into `main`. A stacked layer gets
-  CI as part of its stack's unit, so validate it locally. Land stacks with
+- `hobo-ci.yml` runs once per stack, on its top layer, and validates the whole
+  stack against `main`; validate lower layers locally. The `stack-top` job
+  skips a pull request into another branch when an open pull request is
+  stacked on its head branch. The top layer plans and checks from its merge
+  base with `main` (`PR_STACK_BASE`), and the gate posts the required checks
+  on its head. A pull request into `main` always runs CI. Land stacks with
   `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them
