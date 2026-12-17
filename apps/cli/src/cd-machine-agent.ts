@@ -142,12 +142,6 @@ export async function reconcileMachine(
 	const previous = await readState(join(target.root, "active.json"), owner);
 	if (BigInt(previous.fence) > input.fence)
 		throw new Error("Stale installation fence.");
-	if (write && previous.active?.freight !== freight)
-		await checkMachineCapacity(
-			target.root,
-			selection.files,
-			target.stagingBytes,
-		);
 	const missing = [];
 	for (const file of selection.files) {
 		const bytes = await store.get(file.digest);
@@ -155,6 +149,16 @@ export async function reconcileMachine(
 		else if (bytes.length !== file.size || sha256Digest(bytes) !== file.digest)
 			throw new Error("Invalid cached machine content.");
 	}
+	const cachedPredecessor =
+		spec.kind === "static" &&
+		previous.predecessor?.freight === freight &&
+		missing.length === 0;
+	if (write && previous.active?.freight !== freight && !cachedPredecessor)
+		await checkMachineCapacity(
+			target.root,
+			selection.files,
+			target.stagingBytes,
+		);
 	if (write && missing.length) {
 		const staged = await stageReleaseContent(
 			transport,

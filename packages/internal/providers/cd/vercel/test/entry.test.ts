@@ -442,7 +442,16 @@ describe("the CD function's HTTP entry", () => {
 			'aria-live="polite"',
 			"Loading live updates",
 			"Stale · Refresh",
-			'data-after="8"',
+			'data-after="13"',
+			"Migration history",
+			"Go to source Set",
+			'href="#trail-10"',
+			"west/shop → east/shop",
+			"Traffic shift confirmed",
+			"Revision verified",
+			"Data authority transferred",
+			"Required services",
+			"inventory",
 			"/v1/cd/stream?scope=releases&after=",
 		])
 			expect(html).toContain(value);
