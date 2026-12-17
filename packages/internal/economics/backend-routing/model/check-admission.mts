@@ -5,6 +5,7 @@ import "./fleet-action.mts";
 import "./fleet-duration.mts";
 import "./fleet-forecast.mts";
 import "./fleet-order.mts";
+import "./meter-lookup.mts";
 import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
