@@ -11,7 +11,7 @@ span and a `source`: the HoBo MCP observation tool it reads, such as
 `monitoring-health`. Those tools return `hobo.observations/v1` pages and only
 read.
 
-A widget with no view yet reads "Waiting for" its source. A `table` or `log`
+A widget with a view ends with "Updated" and the local time the view was observed. A widget with no view yet reads "Loading" and is marked `aria-busy`. A `table` or `log`
 whose view has no items reads "None reported", so an empty answer is not
 mistaken for a page that is still loading.
 

@@ -86,6 +86,7 @@ export function WidgetFrame({
 			data-slot="widget"
 			data-kind={widget.kind}
 			data-tone={view?.tone ?? "neutral"}
+			aria-busy={view ? undefined : true}
 			style={{ gridColumn: `span ${widget.span ?? 1}` }}
 		>
 			<h3 data-slot="widget-title">{widget.title}</h3>
@@ -96,11 +97,15 @@ export function WidgetFrame({
 						data-slot="widget-freshness"
 						dateTime={new Date(view.observedAtMs).toISOString()}
 					>
-						{new Date(view.observedAtMs).toLocaleTimeString()}
+						Updated{" "}
+						{new Date(view.observedAtMs).toLocaleTimeString([], {
+							hour: "numeric",
+							minute: "2-digit",
+						})}
 					</time>
 				</>
 			) : (
-				<p data-slot="widget-empty">Waiting for {widget.source}</p>
+				<p data-slot="widget-loading">Loading</p>
 			)}
 		</article>
 	);

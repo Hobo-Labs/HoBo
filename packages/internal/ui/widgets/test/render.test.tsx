@@ -30,7 +30,7 @@ health = Widget("health", "status", "monitoring-health", "Service health")`}
 	);
 	expect(screen.getByRole("heading", { name: "Release health" })).toBeTruthy();
 	expect(screen.getByText("<b>checkout</b> 5xx")).toBeTruthy();
-	expect(screen.getByText("Waiting for monitoring-health")).toBeTruthy();
+	expect(screen.getByText("Loading")).toBeTruthy();
 	expect(screen.getByText("None reported")).toBeTruthy();
 });
 
