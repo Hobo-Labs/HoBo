@@ -410,9 +410,11 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		challengerOrigin: ({ before, after, command }) =>
 			(after._tag !== "TtlLowering" && after._tag !== "Ramping") ||
 			(command._tag === "ProposeBudgetMigration"
-				? after.challenger.provider === command.to.provider
+				? after.challenger.provider === command.to.provider &&
+					after.challenger.backendId === command.to.backendId
 				: (before._tag === "TtlLowering" || before._tag === "Ramping") &&
-					after.challenger.provider === before.challenger.provider),
+					after.challenger.provider === before.challenger.provider &&
+					after.challenger.backendId === before.challenger.backendId),
 		providerOrigin: ({ before, after, command }) => {
 			if (after._tag === "Unregistered" || after.incumbent === null)
 				return true;

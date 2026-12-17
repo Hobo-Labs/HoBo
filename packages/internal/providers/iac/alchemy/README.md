@@ -1164,3 +1164,5 @@ EndpointSubmission checks the station port for arbitrary incoming assignments, i
 The actor and station use the same winning rank, path identifiers and network membership. BaselineRank recovers the first choice from the mixed-radix suffix. BaselineSubmission checks the endpoint at that index, including nonzero later digits, against the migration proposal. The missing-path witness belongs to the independent port check.
 
 BaselineSubmission instantiates the routing projection at the final path of the single demand accepted by the station adapter. Native find cannot miss the selected identifier at its own index. The station receives the original demand and chosen path, refuses an unbound destination and cannot accept the prior path again. Lost acknowledgements retain the reservation.
+
+The challenger origin rule now carries both provider and backend ID through the proposal and every ramp transition. ProviderOrigin checks the emitted rules against the expected source of each field. Two witnesses keep the provider unchanged while switching backend IDs. Removing any one of ten field comparisons must expose a counterexample.
