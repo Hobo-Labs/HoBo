@@ -352,6 +352,8 @@ ones already on `main`.
 - Run `pnpm --filter <pkg> run lint` for every changed package before landing
   directly; the hook runs tests, not every package's lint.
 - Keep working while pull requests run CI: stack the next change on a new
-  branch. Report merges, not CI progress; when nothing merged, say nothing.
+  branch. Report merges, not CI progress, re-runs or fixes you made. The one
+  other report is a blocker only the owner can clear (a permission, access or
+  approval they hold), said once. Otherwise, when nothing merged, say nothing.
   A wake-up that changes nothing gets no visible reply, but keep watching:
   silence never means unsubscribing from the pull requests.
