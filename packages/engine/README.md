@@ -240,3 +240,5 @@ DispatchCoverage uses the actual distinct offer count and replayed comparison re
 InvoiceDispatch derives funding from the selected wallet receipt and checks it against the independent purchase history before applying adjustments. Nonnegativity follows from replay. Every admitted scale includes a positive replacement at the exact budget with a negative line delta.
 
 InvoiceDispatch instantiates the calculator readback result at each admitted price scale. It reconstructs the signed coefficient from consumed digits, verifies the recovered scale, and checks the exact cash charge against the event budget. Negative controls break the sign, digit, scale and amount links.
+
+InvoiceSettlement composes the priced event with the actual mailbox handoff and journal race. Every call retains the funded amount, exact budget, selected optimum and reservation identity. An acknowledged success requires the local settlement to win. A competing settlement cannot create a local acknowledgement. Witnesses include a clone fault, a lost first acknowledgement and a lost last acknowledgement.

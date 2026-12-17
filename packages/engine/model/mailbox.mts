@@ -866,6 +866,12 @@ const interleaving = [
 	),
 	read("HandoffRaces.smt2"),
 ].join("\n");
+const settlementStart = interleaving.indexOf("(declare-datatype Row");
+const settlementEnd = interleaving.indexOf("(push)", settlementStart);
+ok(settlementStart > 0 && settlementEnd > settlementStart);
+export const settlementContext = interleaving
+	.slice(settlementStart, settlementEnd)
+	.replaceAll(/\b(issued|prior|answer|enabled)\b/g, "journal_$1");
 strictEqual(check(interleaving), "unsat" + "\nsat".repeat(7));
 for (const [from, to] of [
 	[
