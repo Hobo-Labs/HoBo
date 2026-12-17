@@ -610,6 +610,7 @@ pnpm deploy:alchemy:production
   `hobo ci deploy` does. Without that session the deploy stops with
   `HOBO_RELAY_OWNER_STORE_UNOPENED`, `HOBO_RELAY_DEPLOY_CREDENTIAL_MISSING` or
   `HOBO_RELAY_BINDING_MISSING`.
+- **Project lookup.** Only a 404 permits creation. Failed requests and mismatched project identities stop the deployment before any create request.
 - **Stages.** `production` (or `prod`) deploys to production; every other stage
   deploys a preview.
 - **Source and build.** The deployment uploads the commit's pinned workspace
@@ -668,9 +669,9 @@ means promoting an earlier deployment.
 
 1. **Config and secrets**: `RelayRuntimeConfig` from the config service the
    deployment carries (the store binding bundled into a prebuilt production
-   build; `HOBO_CI_CONFIG_SERVICE=infisical` requires it, and `env`, the
-   default without one, reads the same keys from the environment for local
-   runs and tests; no coordinate is ever read from the environment),
+   build). Production requires this binding even when the selector is unset.
+   Only local and preview runs can use the environment. HoBo reads no store
+   coordinates from the environment. Configuration is
    loaded once per instance and refreshed at most once a minute; a failed
    refresh keeps the last good copy and is logged as
    `hobo_ci_config_refresh_failed`. The config document (`HOBO_CI_CONFIG_JSON`)
@@ -785,7 +786,7 @@ but refused by their parser). Entries the relay does not use are never named.
 | Name | Where | What |
 |---|---|---|
 | `deploy/secret-store.binding.json` | bundled into the prebuilt production build from the owner's store session, removed once staged; never committed | the store's coordinates ([Config service](CONFIG-SERVICE.md)) |
-| `HOBO_CI_CONFIG_SERVICE` | optional | `env` to ignore the bundled binding; `infisical` to require it |
+| `HOBO_CI_CONFIG_SERVICE` | optional | Production always requires the Infisical binding. Only local and preview runs accept `env`. |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`; `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`; `BLOB_STORE_ID` | injected by each cache's Marketplace integration or store connection | cache-fleet members (or `VALKEY_URL` / `REDIS_URL` for Aiven or a self-hosted Valkey) |
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
@@ -1119,14 +1120,24 @@ does, and an App created earlier needs it added in its GitHub settings.
 to an accepted `/mcp` request and a refresh. In setup mode these routes answer
 404 like the rest of `/.well-known/*`.
 
+### Bitwarden workload access
+
+The [Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader)
+lets a deployment read its configuration through Vercel workload identity.
+It requires an online, authorized owner host. The relay cannot change the
+vault through this read-only connection.
+The host uses the Vercel SDK to validate the signature, team issuer,
+project and environment. HoBo also checks the approved deployment ID
+and rejects reuse of a workload token.
+
 ### Setup mode
 
 While the relay cannot start (its config-service folder is incomplete, or the
 store refuses or does not answer), `/mcp` is served by the relay's
 [setup-mode MCP server](../../packages/internal/providers/ci/gh-actions/README.md#setup-mode) instead of 503,
 so an MCP client such as a claude.ai custom connector can connect without
-credentials, read `relay_setup_status` and let the owner fill the folder with
-`relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
+credentials and read `relay_setup_status`. Only a host with a configured writer
+can offer the owner a private form through `relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
 connects without authorization), and `/readyz`, webhooks, the account API and
 every other route still answer 503, so CI traffic is refused exactly as before.
 Setup mode needs the production host name Vercel sets
@@ -1146,7 +1157,9 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   token. Possession of that one-use secret is the owner's authentication: the
   relay stores no credential and verifies nothing itself. Without an Infisical
   config source (the `env` source of local runs and previews), nothing is
-  writable and the status says so.
+  writable. If `writable` is false in production, verify the owner store
+  binding and qualify a prebuilt deployment through HoBo CD. Never request
+  values or store coordinates in chat.
 - **What leaves the relay**: names and outcome codes only. The form's values go
   from the owner's client to the relay and on to the store; they are never in a
   tool result, an error or a log line (`test/relay-setup.test.ts`,
