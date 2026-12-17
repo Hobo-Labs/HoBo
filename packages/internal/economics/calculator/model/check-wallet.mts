@@ -1983,6 +1983,20 @@ return {checks:verifyReport(r,report),report};
 	parse(certifier.getText()),
 	new Map(),
 );
+function scopeDefinitions(proof: string, scope: string) {
+	const end = proof.indexOf("(check-sat)");
+	ok(end > 0);
+	const definitions = proof.slice(0, end).replace("(set-logic QF_LIRA)", "");
+	const symbols = new Set(
+		Array.from(
+			definitions.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
+			(m) => m[1],
+		),
+	);
+	return definitions.replace(/\b\w+\b/g, (key) =>
+		symbols.has(key) ? `${scope}_${key}` : key,
+	);
+}
 const workEnd = workReplay.indexOf("(check-sat)");
 ok(workEnd > 0);
 const workExit = workReplay
@@ -1991,32 +2005,25 @@ const workExit = workReplay
 	.replace("(define-fun outcome ", "(define-fun workExit ");
 const failureReplay = read("FailureReplay.smt2")
 	.replace("@workExit", workExit)
+	.replace("@bundleGuard", scopeDefinitions(grantReplay, "bundle"))
+	.replace("@grantGuard", scopeDefinitions(grantReplay, "credit"))
 	.replace("@noReceipt", noReceipt === "!best" ? "(not receipt)" : "receipt")
 	.replace(/@(\w+)/g, (_, name: string) => {
 		const term = grantTerms.get(name);
 		ok(term, name);
 		return term;
 	});
-const endOfOffer = failureReplay.indexOf("(check-sat)");
-ok(endOfOffer > 0);
-const offerDefinitions = failureReplay
-	.slice(0, endOfOffer)
-	.replace("(set-logic QF_LIRA)", "");
-const offerSymbols = new Set(
-	Array.from(
-		offerDefinitions.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
-		(m) => m[1],
-	),
-);
-export const offerContext = offerDefinitions.replace(/\b\w+\b/g, (key) =>
-	offerSymbols.has(key) ? `offer_${key}` : key,
-);
+export const offerContext = scopeDefinitions(failureReplay, "offer");
 strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(20)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(27)}`);
 for (const [from, to] of [
+	["(= probe 1)", "false"],
+	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
+	["(= workExit 3)", "true"],
+	["(<= 1 credit_grant 2)", "(= credit_grant 1)"],
 	["(and running stop)", "stop"],
 	["(and running stop)", "(and running rowLimit)"],
 	["(ite (not receipt) 1 0)", "(ite receipt 1 0)"],
