@@ -6,7 +6,12 @@ import { join, matchesGlob, resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import oxlintConfig from "../../oxlint.config.ts";
-import { biomeBinary, biomeEngine, slopEngine } from "../lib/lint-engines.mts";
+import {
+	biomeBinary,
+	biomeEngine,
+	oxlintCommand,
+	slopEngine,
+} from "../lib/lint-engines.mts";
 import {
 	isLinted,
 	NOT_LINTED_DIRECTORIES,
@@ -56,7 +61,7 @@ describe("lint scope", () => {
 
 	it("gives Oxlint the same exclusions as the lint lane", () => {
 		assert.deepEqual(oxlintConfig.ignorePatterns, NOT_LINTED_GLOBS);
-		for (const file of tracked.filter(slopEngine("oxlint", []).selects))
+		for (const file of tracked.filter(slopEngine(["oxlint"], []).selects))
 			assert.equal(
 				isLinted(file),
 				!NOT_LINTED_GLOBS.some((glob) => matchesGlob(file, glob)),
@@ -112,6 +117,21 @@ describe("lint scope", () => {
 		}
 	});
 
+	it("starts Oxlint with this Node binary unless the package is missing", () => {
+		assert.deepEqual(oxlintCommand(root), [
+			process.execPath,
+			join(root, "node_modules", "oxlint", "bin", "oxlint"),
+		]);
+		const empty = mkdtempSync(join(tmpdir(), "lint-oxlint-command-"));
+		try {
+			assert.deepEqual(oxlintCommand(empty), [
+				join(empty, "node_modules", ".bin", "oxlint"),
+			]);
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+		}
+	});
+
 	it("selects for each engine exactly the files Biome processes", () => {
 		const sample = [
 			"oxlint.config.ts",
@@ -141,7 +161,7 @@ describe("lint scope", () => {
 			.filter((file) => file !== "biome.json")
 			.sort();
 		assert.deepEqual(processed, sample.filter(biome.selects).sort());
-		const slop = slopEngine("oxlint", tracked);
+		const slop = slopEngine(["oxlint"], tracked);
 		assert.deepEqual(
 			sample.filter(slop.selects),
 			sample.filter(

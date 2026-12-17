@@ -85,7 +85,7 @@ const root = process.cwd();
 const contentIds = await workingTreeContentIds(root);
 const run = await runEngine(
 	{
-		...slopEngine(oxlintBinary(), [...contentIds.keys()]),
+		...slopEngine([oxlintBinary()], [...contentIds.keys()]),
 		shards: 1,
 		batchSize: 8,
 	},
