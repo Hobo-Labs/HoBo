@@ -13,6 +13,7 @@ import {
 	NonEmptyReason,
 	NonNegativeCount,
 	RampWeightPercent,
+	requestedTtl,
 	TtlSeconds,
 } from "./ids.js";
 import {
@@ -50,7 +51,7 @@ export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 					to: event.to,
 					rampPlan: DEFAULT_RAMP_PLAN,
 					lowTtlSeconds: decodeTtlSeconds(
-						event.previousTtlSeconds > 30 ? 30 : event.previousTtlSeconds - 1,
+						requestedTtl(event.previousTtlSeconds),
 					),
 					previousTtlSeconds: event.previousTtlSeconds,
 					proposedAtMs: event.proposedAtMs,

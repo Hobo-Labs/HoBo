@@ -13,7 +13,7 @@ export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(Effect.gen(func
  yield* runCutover.start(\`\${String(envelope.seq).padStart($width, "0")}/\${source.id}\`, {
  routeId: source.id, proposalVersion: envelope.seq, to: event.to,
  rampPlan: DEFAULT_RAMP_PLAN,
- lowTtlSeconds: decodeTtlSeconds(event.previousTtlSeconds > 30 ? 30 : event.previousTtlSeconds - 1),
+ lowTtlSeconds: decodeTtlSeconds(requestedTtl(event.previousTtlSeconds)),
  previousTtlSeconds: event.previousTtlSeconds, proposedAtMs: event.proposedAtMs,
  });
  });

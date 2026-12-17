@@ -10,6 +10,7 @@ import {
 	NonEmptyReason,
 	NonNegativeCount,
 	RampWeightPercent,
+	requestedTtl,
 	StabilityPolicy,
 	TrafficRouteId,
 	TtlObservation,
@@ -440,7 +441,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				command.evidence.previousTtlSeconds === before.registeredTtlSeconds &&
 				after.ttlSeconds === command.evidence.loweredTtlSeconds &&
 				command.evidence.waitedSeconds >= before.registeredTtlSeconds &&
-				after.ttlSeconds < before.registeredTtlSeconds &&
+				after.ttlSeconds === requestedTtl(before.registeredTtlSeconds) &&
 				after.targetWeightPercent === 0),
 		increasingTraffic: ({ before, after, command }) =>
 			command._tag !== "RecordRampStep" ||
@@ -657,7 +658,10 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				return new CutoverPreconditionRefused({
 					reason: "ttl-wait-insufficient",
 				});
-			if (cmd.evidence.loweredTtlSeconds >= cmd.evidence.previousTtlSeconds) {
+			if (
+				cmd.evidence.loweredTtlSeconds !==
+				requestedTtl(state.registeredTtlSeconds)
+			) {
 				return new CutoverPreconditionRefused({
 					reason: "ttl-not-lowered",
 				});
