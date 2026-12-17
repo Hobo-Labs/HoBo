@@ -339,7 +339,10 @@ increase the two counts by at most one in total unless it contributes
 to the intersection. Consequently two quorums of the same writer share
 at least twice the quorum threshold minus the membership size in voters.
 AdmissionSets.smt2 checks nested domain union and the voter intersection
-count. With unique voters, equal cardinality and no missing member imply
+count. A second induction scans the first voter list before and after
+adding one distinct voter to the other list. A new match increases the
+intersection by one and keeps it within the first list’s size.
+With unique voters, equal cardinality and no missing member imply
 equal sets. This avoids flattening the domain lists or serializing voter
 identifiers. The proof uses the membership equality and unique identifiers
 checked at compilation. Whether a voter actually enforces a fencing
@@ -377,4 +380,8 @@ Pareto combines the compiled dominance and objective comparisons with the insert
 
 EventFold.smt2 checks the empty accumulator, arbitrary prefix extension and normalized result against emitted routing terms. It holds reservation prices fixed across events and tracks expected spend, worst delay, failed probability and constraint failures independently. Witnesses include a zero-weight event over budget and a one-point availability miss.
 
+Tape iteration preserves the prefix of every fixed sequence of defined register values. The proof checks the emitted append length, read bounds, iterator condition, position update and index, including positions above the safe integer limit.
+
 IndependentFolds.smt2 extends usage, movement, eligibility and recovery, shared rental or final latency one entry at a time. The empty relation and preservation proof cover unequal collection lengths and arbitrary interleavings of the summaries with final loads and reservations. Ten emitted term mutations must break agreement.
+
+Instructions and evaluated registers use matching bigint positions. Tape.smt2 proves termination, address uniqueness, and the read after append law by descent through base 256 digits. Separate child and value arrays permit a terminal slot and a longer path to share a digit. The verifier binds the emitted traversal, append and iteration to the register induction and checks mutations.

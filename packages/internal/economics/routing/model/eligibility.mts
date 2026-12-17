@@ -110,7 +110,17 @@ export function admissionProof(
 	ok(membership && ts.isBinaryExpression(membership));
 	const different = emit(membership.right);
 	const sets = read("AdmissionSets.smt2").replace("@different", different);
-	deepStrictEqual(run(sets), "sat\nunsat");
+	const prefix = "unsat\nsat\nsat\nsat\n";
+	deepStrictEqual(run(sets), prefix + "sat\nunsat");
+	for (const [from, to] of [
+		["(store scannedKeys item true)", "scannedKeys"],
+		["(or present (= key item))", "present"],
+		["(not (select scannedKeys item))", "true"],
+		["(=> present (distinct key item))", "true"],
+		["(+ newCommon (bit nowHit))", "newCommon"],
+		["(+ common (bit priorHit))", "common"],
+	] as const)
+		deepStrictEqual(run(sets.replace(from, to)).split("\n")[0], "sat", from);
 	for (const [from, to] of [
 		[different, "missed"],
 		[different, "(distinct population first)"],
@@ -118,7 +128,7 @@ export function admissionProof(
 		["(store domains item true)", "domains"],
 		["(bit present)", "1"],
 	] as const)
-		deepStrictEqual(run(sets.replace(from, to)), "sat\nsat", from);
+		deepStrictEqual(run(sets.replace(from, to)), prefix + "sat\nsat", from);
 	console.log(
 		"Nested domain union and unique voter intersection preserve exact set membership",
 	);

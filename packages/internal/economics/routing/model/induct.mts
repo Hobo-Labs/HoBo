@@ -3,10 +3,12 @@ import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
+import { verifyTape } from "./tape.mts";
 
 let verified = false;
 export function verifyRegisters() {
 	if (verified) return;
+	verifyTape();
 	const code = parse(read("../dist/program.js"));
 	const ops = Object.keys(semantics);
 	const builders = ops
@@ -14,10 +16,11 @@ export function verifyRegisters() {
 		.join("\n");
 	const grammar =
 		parse(`import { equal, peak, plus, times, within } from "./kernel.js";
+import { Tape } from "./tape.js";
 const kernel={plus,times,peak,within,equal};
 export class Program {
- code=[];widths=[];
- put(i){return this.code.push(i)-1;}
+ code=new Tape();widths=[];
+ put(i){return this.code.push(i);}
  literal(x){return this.put({op:"literal",value:BigInt(x)});}
  input(width){return this.put({op:"input",width,slot:this.widths.push(width)-1});}
  ${builders}
@@ -26,9 +29,9 @@ export class Program {
  not(x){return this.$not(x,this.literal($false));}
 }
 export function interpret(code,algebra){
-const registers=[];
+const registers=new Tape();
 function read(index){
-const value=registers[index];
+const value=registers.get(index);
 if(value===undefined)throw new RangeError($readError);
 return value;
 }

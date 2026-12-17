@@ -1,15 +1,16 @@
 import { equal, peak, plus, times, within } from "./kernel.js";
+import { Tape } from "./tape.js";
 
 const kernel = { plus, times, peak, within, equal };
 export type Instruction =
 	| { op: "literal"; value: bigint }
 	| { op: "input"; slot: number; width: number }
-	| { op: keyof typeof kernel; a: number; b: number };
+	| { op: keyof typeof kernel; a: bigint; b: bigint };
 export class Program {
-	readonly code: Instruction[] = [];
+	readonly code = new Tape<Instruction>();
 	readonly widths: number[] = [];
 	private put(i: Instruction) {
-		return this.code.push(i) - 1;
+		return this.code.push(i);
 	}
 	literal(x: bigint | number | boolean | string) {
 		return this.put({ op: "literal", value: BigInt(x) });
@@ -17,28 +18,28 @@ export class Program {
 	input(width: number) {
 		return this.put({ op: "input", width, slot: this.widths.push(width) - 1 });
 	}
-	plus(a: number, b: number) {
+	plus(a: bigint, b: bigint) {
 		return this.put({ op: "plus", a, b });
 	}
-	times(a: number, b: number) {
+	times(a: bigint, b: bigint) {
 		return this.put({ op: "times", a, b });
 	}
-	peak(a: number, b: number) {
+	peak(a: bigint, b: bigint) {
 		return this.put({ op: "peak", a, b });
 	}
-	within(a: number, b: number) {
+	within(a: bigint, b: bigint) {
 		return this.put({ op: "within", a, b });
 	}
-	equal(a: number, b: number) {
+	equal(a: bigint, b: bigint) {
 		return this.put({ op: "equal", a, b });
 	}
-	sum(xs: number[]) {
+	sum(xs: bigint[]) {
 		return xs.reduce((a, b) => this.plus(a, b), this.literal(0));
 	}
-	all(xs: number[]) {
+	all(xs: bigint[]) {
 		return xs.reduce((a, b) => this.times(a, b), this.literal(1));
 	}
-	not(x: number) {
+	not(x: bigint) {
 		return this.equal(x, this.literal(0));
 	}
 }
@@ -46,13 +47,10 @@ type Algebra<T> = {
 	literal: (x: bigint) => T;
 	input: (slot: number, width: number) => T;
 } & Record<keyof typeof kernel, (a: T, b: T) => T>;
-export function interpret<T>(
-	code: readonly Instruction[],
-	algebra: Algebra<T>,
-) {
-	const registers: T[] = [];
-	function read(index: number) {
-		const value = registers[index];
+export function interpret<T>(code: Iterable<Instruction>, algebra: Algebra<T>) {
+	const registers = new Tape<T>();
+	function read(index: bigint) {
+		const value = registers.get(index);
 		if (value === undefined) throw new RangeError("unbound register");
 		return value;
 	}
@@ -64,7 +62,7 @@ export function interpret<T>(
 	return read;
 }
 export function evaluate(
-	code: readonly Instruction[],
+	code: Iterable<Instruction>,
 	choices: readonly number[],
 ) {
 	return interpret<bigint>(code, {
