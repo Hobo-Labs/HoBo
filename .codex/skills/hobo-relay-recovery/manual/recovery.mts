@@ -1,3 +1,4 @@
+import { accountKey, appKeys, controlKey } from "../scripts/managed.mts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { mkdtempDisposable } from "node:fs/promises";
@@ -238,11 +239,17 @@ test("only the setup schema can open the private form, expiry cancels", async ()
 		"__proto__",
 		"approved",
 		"INFISICAL_TOKEN",
+		accountKey,
+		...appKeys,
+		controlKey,
 	])
 		assert.equal(form(schema(key)), undefined);
 	let clock = 0;
 	const b = broker(revision, new AbortController().signal, () => clock);
-	const waiting = b.request("elicitation/create", schema(missing[0]));
+	const waiting = b.request(
+		"elicitation/create",
+		schema("HOBO_CI_CONFIG_JSON"),
+	);
 	assert(b.state(true)?.code);
 	assert(!b.state(false)?.code);
 	clock += 600001;

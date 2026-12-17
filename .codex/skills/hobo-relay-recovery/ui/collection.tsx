@@ -21,24 +21,6 @@ import { createContext, useContext, useRef, useState } from "react";
 import type { FieldInfo } from "./transport";
 export const publicRules = new Map<string, [RegExp, string]>([
 	[
-		"HOBO_CI_BOOTSTRAP_ACCOUNT_ID",
-		[
-			/^[A-Za-z0-9_-]{1,80}$/,
-			"Use up to 80 letters, digits, hyphens or underscores.",
-		],
-	],
-	[
-		"HOBO_CI_GITHUB_APP_ID",
-		[/^[1-9]\d{0,15}$/, "Enter 1 to 16 digits, with no leading zero."],
-	],
-	[
-		"HOBO_CI_GITHUB_APP_CLIENT_ID",
-		[
-			/^[A-Za-z0-9._-]{1,100}$/,
-			"Use up to 100 letters, digits, periods, hyphens or underscores.",
-		],
-	],
-	[
 		"code",
 		[/^[A-F0-9]{10}$/, "Enter the 10 characters from the private preview."],
 	],

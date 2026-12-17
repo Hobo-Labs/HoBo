@@ -34,8 +34,6 @@ import {
 	currentEvidence,
 	deliveryGrants,
 	deny,
-	reviewed,
-	reviewStream,
 } from "./authority.js";
 import type {
 	DeliveryActions,
@@ -49,6 +47,7 @@ import type {
 import type { ReleaseCutover } from "./cutover.js";
 import { cutover } from "./gate.js";
 import { validateDeliveryGraph } from "./graph.js";
+import { reviewed, reviewStream, unavailable } from "./journal.js";
 import {
 	priced,
 	type Review,
@@ -57,10 +56,12 @@ import {
 	same,
 	scoped,
 	select,
-	unavailable,
 } from "./review.js";
 
 type HostedStep = ReviewedPlan["assignments"][number];
+function dispatchAction(step: HostedStep) {
+	return step.operation === "restore" ? "recover" : "execute";
+}
 function validCamp(value: string, step: HostedStep): value is CampId {
 	return value === step.target.campId && !!value;
 }
@@ -178,7 +179,7 @@ export function createReviewedDelivery<
 		if (
 			!step ||
 			!lease ||
-			request.action !== "execute" ||
+			request.action !== (operation ? dispatchAction(step) : "execute") ||
 			(operation &&
 				(operation.fence !== lease.fence ||
 					operation.requestDigest !== step.configDigest)) ||
@@ -191,7 +192,7 @@ export function createReviewedDelivery<
 		);
 		if (operation && operation.operationId !== selected.operationId)
 			return unavailable();
-		const action = selected.yard?.restore ? "recover" : "execute";
+		const action = dispatchAction(selected.step);
 		if (t?.command.request.verb !== action) return unavailable();
 		return authority().authorize({ ...request, action }, ctx);
 	}
@@ -311,7 +312,7 @@ export function createReviewedDelivery<
 				return deny("REVOKED");
 			const r = await check(command, ctx);
 			const { plan } = r;
-			if (command.request.verb !== (r.yard?.restore ? "recover" : "execute"))
+			if (command.request.verb !== dispatchAction(r.step))
 				return deny("REVOKED");
 			if (
 				!priced(r, ctx) ||
@@ -396,7 +397,7 @@ export function createReviewedDelivery<
 									},
 									async (ref, c) => {
 										const approved = await authorizeProvider(
-											{ ...node.reference, action: "execute" },
+											{ ...node.reference, action: dispatchAction(node.step) },
 											ref,
 											c,
 										);
@@ -540,7 +541,7 @@ export function createReviewedDelivery<
 						? version === 0
 						: request.verb === "approve" || request.verb === "reject"
 							? version === 1
-							: request.verb === (r.yard?.restore ? "recover" : "execute") &&
+							: request.verb === dispatchAction(r.step) &&
 								decision === "approved" &&
 								priced(r, ctx)
 				)
@@ -571,7 +572,9 @@ export function createReviewedDelivery<
 							const input: ReleaseAuthorization = {
 								...node.reference,
 								action: verb,
-								...(r.yard?.restore && { purpose: "recover" }),
+								...(node.step.operation === "restore" && {
+									purpose: "recover",
+								}),
 							};
 							const auth = await policy.authorize(input, ctx);
 							if (!auth.allowed) return deny(auth.reason);
@@ -658,12 +661,32 @@ export function createReviewedDelivery<
 					!r.nodes.some((n) => n.operationId === subject.operationId))
 			)
 				return;
+			const history = await reviewed(backend(), r.plan);
+			const action = dispatchAction(r.step);
+			const available =
+				history.decision === "approved" &&
+				history.approver &&
+				history.approver.id !== ctx.principal.id &&
+				priced(r, ctx) &&
+				(await createPlanGeneration(
+					backend().store,
+					tenant,
+					r.plan.app,
+				).current()) === r.plan.generation &&
+				(await granted(tenant, r.plan.app, ctx.principal, action, ctx.now())) &&
+				(await granted(
+					tenant,
+					r.plan.app,
+					history.approver,
+					"approve",
+					ctx.now(),
+				));
 			return {
+				nextActions: available ? [action] : [],
 				assurance: (
 					r.nodes.find((n) => n.operationId === subject.operationId) ?? r
 				).step.assurance,
-				pendingApprovals:
-					(await reviewed(backend(), r.plan)).version === 1 ? 1 : 0,
+				pendingApprovals: history.version === 1 ? 1 : 0,
 			};
 		},
 	};
