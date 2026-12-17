@@ -711,7 +711,9 @@ A static site or native executable is installed into a directory named for
 its Freight digest. The host reads `active.json` in the installation root
 and uses `active.entry` and `active.freight`. File installation verifies the
 retained bytes. A web server or launcher must consume the pointer.
-Old versions remain on disk for rollback. Plan disk space accordingly.
+For a static site, the host saves the new active version and its predecessor
+together in `active.json`. A retry after an interrupted switch keeps the
+previous version on disk for rollback. Reserve space for both versions.
 
 To run a service or native executable, add
 `"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
