@@ -26,8 +26,8 @@ function host(count = 1) {
 			holders.set(key, holderId);
 			return { fenceToken };
 		},
-		releaseActorLease: (key, id, token) => {
-			if (holders.get(key) !== id || counters.get(key) !== token)
+		releaseActorLease: (key, id, fenceToken) => {
+			if (holders.get(key) !== id || counters.get(key) !== fenceToken)
 				throw Error("Stale");
 			holders.delete(key);
 		},

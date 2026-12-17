@@ -1,5 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import type { JsonValue } from "@hobo/core";
+import { constantTimeEqual as safeEqual } from "@hobo/core/constant-time";
 import type { ReasonRecord } from "../../_generated/cd_pb.js";
 import type {
 	CredentialResolver,
@@ -54,12 +54,7 @@ function lower(
 	);
 }
 
-/** Constant-time string equality (both sides hashed first, so lengths match). */
-export function safeEqual(left: string, right: string): boolean {
-	const a = createHash("sha256").update(left).digest();
-	const b = createHash("sha256").update(right).digest();
-	return timingSafeEqual(a, b) && left.length === right.length;
-}
+export { safeEqual };
 
 type MutableSecret = { secret?: string; token?: string };
 export type WebhookSecret = Readonly<MutableSecret>;
