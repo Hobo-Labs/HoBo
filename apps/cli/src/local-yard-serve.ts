@@ -35,19 +35,6 @@ import {
 } from "./bare-metal-yard.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
-// Serve a Bindle on a **local Yard** (glossary):
-//   Yard  = provider-specific control plane (what `hobo yard init` installs)
-//   Camp  = provider-specific placement target (here: dev-local)
-//   Component host = Camp capability that executes components (Wasmtime-shaped)
-//
-// This path is the default local Yard realization:
-//   - composes a real Camp under the local Yard
-//   - external components only open public TCP (default: web)
-//   - private components (default: api) on <bindle>.hobo.internal/<name> only
-//   - services__* + bindle env injection
-//
-// Process-local mesh is intentional (not sealed isolation). For isolate-per-
-
 export type LocalYardServeResult = BareMetalServeResult & {
 	/** Camp component-host backend used for this serve. */
 	readonly componentHost: "local";
