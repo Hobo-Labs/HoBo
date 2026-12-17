@@ -94,8 +94,9 @@ export class RoutingSignal extends Domain.Aggregate("RoutingSignal", {
 				after.evidence === before.evidence),
 	},
 	decide: {
-		ReserveRoute: (s, c) => {
+		ReserveRoute: (s, c, ctx) => {
 			if (
+				ctx.version >= 9007199254740991 - 1 ||
 				c.revision === 0 ||
 				s._tag === "Pending" ||
 				(s._tag !== "Idle" &&
@@ -110,8 +111,9 @@ export class RoutingSignal extends Domain.Aggregate("RoutingSignal", {
 				}),
 			];
 		},
-		HoldRoute: (s, c) => {
+		HoldRoute: (s, c, ctx) => {
 			if (
+				ctx.version >= 9007199254740991 ||
 				c.revision === 0 ||
 				s._tag === "Pending" ||
 				(s._tag !== "Idle" &&
@@ -120,8 +122,9 @@ export class RoutingSignal extends Domain.Aggregate("RoutingSignal", {
 				return new SignalRefused({ revision: c.revision });
 			return [new RouteHeld({ revision: c.revision, observed: c.observed })];
 		},
-		SettleRoute: (s, c) => {
+		SettleRoute: (s, c, ctx) => {
 			if (
+				ctx.version >= 9007199254740991 ||
 				s._tag !== "Pending" ||
 				s.revision !== c.revision ||
 				s.evidence !== c.evidence
