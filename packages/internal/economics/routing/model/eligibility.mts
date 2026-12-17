@@ -1,6 +1,7 @@
 import { deepStrictEqual, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { solverContext } from "./frontier.mts";
 import { promotion } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
@@ -422,6 +423,44 @@ return expected;
 	}
 	console.log(
 		"Additional failures admit a new path exactly when a lock is released and the surviving path remains safe",
+	);
+	const outageContext = failover
+		.slice(0, failover.indexOf("(push)"))
+		.replace("(set-logic QF_LIA)", "")
+		.replaceAll(/\bchosen\b/g, "selectedBit")
+		.replaceAll(/\bnext\b/g, "newAllowed");
+	const afterAdmission = admission
+		.replaceAll("chosen", "selectedBit")
+		.replaceAll("eligible", "(ite newAllowed 1 0)");
+	const loss =
+		solverContext +
+		"\n" +
+		outageContext +
+		read("FailureOptimum.smt2").replace(
+			"@afterAdmission",
+			"(= " + afterAdmission + " 1)",
+		);
+	deepStrictEqual(run(loss), "unsat\nunsat" + "\nsat".repeat(5));
+	for (const [from, to, query] of [
+		["(=> afterPrefix beforePrefix)", "true", 0],
+		["(not released)", "true", 0],
+		[
+			"afterPrefix afterAdmission otherRules",
+			"afterPrefix afterAdmission true",
+			0,
+		],
+		["(= selectedBit 0) newAllowed", "false newAllowed", 0],
+		["(select valid rank) beforePlan", "(select valid rank) false", 1],
+		["(< rank exact)", "(<= rank exact)", 1],
+		["(< rank visits) (and found", "(<= rank visits) (and found", 1],
+		["(value chosen) (value rival)", "(value rival) (value chosen)", 1],
+	] as const) {
+		const mutated = loss.replace(from, to);
+		ok(mutated !== loss, from);
+		deepStrictEqual(run(mutated).split("\n")[query], "sat", from);
+	}
+	console.log(
+		"Surviving configurations cannot improve a complete optimum without lock release",
 	);
 
 	const baseline = guards[cases.findIndex(([name]) => name === "baseline")];
