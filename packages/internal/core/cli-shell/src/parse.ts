@@ -48,7 +48,6 @@ export interface CliFlags {
 	readonly brokerUri: string | null;
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
-	readonly token: string | null;
 	readonly tokenFile?: string | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
@@ -118,7 +117,6 @@ export function parseArgv(
 		brokerUri: null,
 		anonymous: false,
 		temporary: false,
-		token: null,
 		tokenFile: null,
 		region: null,
 		budgetId: null,
@@ -534,10 +532,13 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--token":
-			if (verb === "claim") {
-				flags.token = takeValue(argv, index, token);
-				return index + 1;
-			}
+			if (verb === "claim")
+				throw new UsageError(
+					"--token is refused: a claim token never goes on a command line.",
+					[
+						"Save the claim token to a file readable only by you and pass --token-file <path>, or pass --token-file - and paste it on standard input.",
+					],
+				);
 			throw unknownOption(token, verb);
 		case "--token-file":
 			if (verb === "claim") {
