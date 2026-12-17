@@ -749,6 +749,10 @@ ANTHROPIC_API_KEY=... node --experimental-strip-types eval/replay-eval.mts \
   --variant sonnet-medium --model claude-sonnet-5-5 --effort medium --reps 2
 ```
 
+`--via gateway` sends the same requests through the AI Gateway with
+`AI_GATEWAY_API_KEY` instead (the model becomes `anthropic/claude-sonnet-5.5`);
+`providerOptions.anthropic.effort` passes through unchanged.
+
 Results go to `eval/.tmp/runs/<variant>/`: `results.jsonl` (outcome, tokens,
 thinking tokens, truncated calls and cost per case), `summary.json`, and the
 differing files.

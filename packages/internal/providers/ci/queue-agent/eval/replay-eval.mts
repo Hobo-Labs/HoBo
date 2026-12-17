@@ -15,7 +15,11 @@ import {
 	type ResolutionEngine,
 	resolveConflicts,
 } from "@hobo/ci-agent-core/resolver";
-import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
+import {
+	createGateway,
+	type LanguageModelMiddleware,
+	wrapLanguageModel,
+} from "ai";
 import { createAiSdkEngine } from "../dist/ai-sdk-engine.js";
 import { parseAgentConfig } from "../dist/config.js";
 
@@ -94,6 +98,7 @@ function options() {
 		reps: Number(values.get("reps") ?? 1),
 		concurrency: Number(values.get("concurrency") ?? 4),
 		only: values.get("cases")?.split(","),
+		via: values.get("via") === "gateway" ? "gateway" : "anthropic",
 	};
 }
 
@@ -177,7 +182,15 @@ function claudeEngine(model: string, calls: Call[]): ResolutionEngine {
 	return createAiSdkEngine({
 		id: settings.variant,
 		modelName: model,
-		model: wrapLanguageModel({ model: createAnthropic()(model), middleware }),
+		model: wrapLanguageModel({
+			model:
+				settings.via === "gateway"
+					? createGateway()(
+							`anthropic/${model.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`,
+						)
+					: createAnthropic()(model),
+			middleware,
+		}),
 	});
 }
 
