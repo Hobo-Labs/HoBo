@@ -483,6 +483,22 @@ flow through the shared claim plane in `@hobo/claims`:
 
 ### Production deployment and temporary API boundary
 
+Use `createVercelProductionAdapter(options, transport, credentialRef)` for an
+existing staged production deployment. Pass the team ID, project ID, selected
+deployment ID, expected previous deployment ID (or `none` for first use) and
+the complete set of verified production domains to `inspect`. A selection
+covers up to 100 domains. Automatic domain assignment must already be off.
+The host authorizes project access through `verifyProjectControl` and resolves
+credentials from a secret locator.
+
+`promote(selection, operationId)` moves a ready staged production revision.
+`restore(selection, operationId)` selects a former production ID with the
+currently serving ID as the expected previous deployment. Both require the
+host's durable mutation journal and project mutation scope. Keep the same
+operation ID when checking a pending job. A conflicting job or alias change
+requires a new inspection. The `serving` result confirms the provider target,
+readiness and domain mappings. Verify application health separately.
+
 `vercelResolvers(options)` also registers `vercel.static-deploy/v1`. This product
 uploads an immutable UTF-8 static artifact into an explicitly identified,
 already-owned project using `POST /v13/deployments`. It leaves `target` unset so

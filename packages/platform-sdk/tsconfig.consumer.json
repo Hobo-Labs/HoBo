@@ -1,0 +1,10 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": true
+	},
+	"include": [
+		"test/operator-consumer.ts",
+		"test/entrypoint.test.ts"
+	]
+}
