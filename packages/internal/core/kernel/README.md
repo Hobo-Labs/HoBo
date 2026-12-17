@@ -108,6 +108,19 @@ single decision. Wrap a CLI, placement or migration operation in
 `withRegionJurisdictions(catalog, run)` to share the same attestations across
 its nested calls. An unknown region produces a `region-unmapped` refusal.
 
+## Decisions
+
+`@hobo/core/decision` is the three-valued verdict policy evaluators and gates
+share: `allow`, `deny` or `unknown`. Combine obligations with
+`conjunction(outcomes, whenEmpty)`: any deny is a deny, any unknown or `Error`
+is unknown, and only a set where every obligation allows is an allow. The
+caller states what an empty set means. `evaluateObligation` turns a thrown
+evaluation into unknown. `reconcileEntries` compares each entry's absolute
+difference with its own tolerance and never sums signed values, so opposite
+variances cannot cancel out. Reasons are sorted and deduplicated, so the
+result does not depend on order or duplicates; `test/decision.property.test.ts`
+checks this and the lattice laws with fast-check.
+
 A parsed `SlotBinding` requires a product, connectivity, or both. The wire
 contract refuses a pair of blank identifiers. Core schema tests use CUE on
 PATH or `HOBO_CUE_BIN` and pass JSON over stdin.

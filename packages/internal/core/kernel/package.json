@@ -20,6 +20,10 @@
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./decision": {
+			"types": "./dist/decision.d.ts",
+			"default": "./dist/decision.js"
+		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"
