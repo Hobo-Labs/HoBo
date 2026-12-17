@@ -803,6 +803,13 @@ takes an existing App's ID, key and webhook secret from its `HOBO_CI_*`
 bindings instead. The App itself is created with `hobo ci`. Customer repository setup is handled by the
 account APIs below.
 
+For an existing App reviewed for organization runner management, pass
+`organizationRunners: true` to `verifyStoredGithubApp`. This requires exactly
+`organization_self_hosted_runners: write` in addition to the manifest permissions.
+The default verifier and new App conversion reject that extra grant.
+`test/github-app-manifest-validation.test.ts` checks the TypeScript option
+against signed requests. The Protobuf, CUE and Pact wire contracts are unchanged.
+
 [Hosted GitHub App bootstrap and account onboarding](ONBOARDING.md) describes the operator and account flows.
 
 ## Repository and organization environments
