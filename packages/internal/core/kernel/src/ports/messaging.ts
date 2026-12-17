@@ -670,9 +670,13 @@ export function createInMemoryMessaging(
 				"visibilityTimeoutMs",
 				MessagingParseError,
 			);
+			const nowMs = Date.parse(now());
+			if (!Number.isFinite(nowMs))
+				throw new MessagingDeliveryError(
+					`cannot lease messages from ${physical} against an unparseable clock`,
+				);
 			const log = logs.get(physical) ?? [];
 			const cursor = getGroup(physical, group);
-			const nowMs = Date.parse(now());
 			const out: ConsumedMessage[] = [];
 
 			for (const msg of log) {
