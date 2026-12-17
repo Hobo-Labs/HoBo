@@ -373,6 +373,41 @@ describe("draft pull request CI policy", () => {
 		);
 	});
 
+	it("runs every job after the skippable stack-top job without the implicit success() gate", () => {
+		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
+		const needs = new Map(
+			jobIdsFromText(text).map((jobId) => {
+				const line = jobBlockFromText(text, jobId).find((entry) =>
+					entry.startsWith("    needs: "),
+				);
+				const list = line?.match(/\[(.*)\]/u)?.[1] ?? "";
+				return [
+					jobId,
+					list
+						.split(",")
+						.map((need) => need.trim())
+						.filter(Boolean),
+				];
+			}),
+		);
+		const after = (jobId: string): boolean =>
+			(needs.get(jobId) ?? []).some(
+				(need) => need === "stack-top" || after(need),
+			);
+		const downstream = [...needs.keys()].filter((jobId) => after(jobId));
+		assert.ok(downstream.includes("relay-validate-parts"));
+		for (const jobId of downstream) {
+			const condition = jobBlockFromText(text, jobId).find((line) =>
+				line.startsWith("    if: "),
+			);
+			assert.match(
+				condition ?? "",
+				/^ {4}if: \$\{\{ !cancelled\(\) && /u,
+				jobId,
+			);
+		}
+	});
+
 	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {
 		const text = readFileSync(join(workflowDir, "examples-e2e.yml"), "utf8");
 		assert.doesNotMatch(text, /^\s*(?:pull_request|merge_group):/mu);
