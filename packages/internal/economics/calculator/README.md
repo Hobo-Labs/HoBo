@@ -718,8 +718,9 @@ After building, call `verifyCommercial(request)` in
 the built optimizer and constructs a second interpretation from the parsed
 manifest. It shares integer choices across equal signal histories. It
 reconstructs measurements, rule guards, ledger updates, expiring lots and
-journal entries. It computes each scenario's rank from the probability of
-more expensive scenarios, resolving ties in input order.
+journal entries. It constrains a percentile by counting probability mass strictly
+above and at or above the threshold. The weighted tail adds excess cost
+above that threshold to its value times the requested mass.
 
 VisitCertificate.smt2 now uses the compiled branch, terminal, successor and continuation expressions. It derives the latest open depth from the prefix and current digit. Pending siblings each contribute a leaf, with arbitrary additional descendants. The solver checks that terminal progress wins over the visit limit and that advancing consumes exactly one pending sibling. A separate obligation checks evaluators that return without choosing a branch. For every positive safe visit limit, the first evaluation is terminal and a feasible candidate wins even at limit one.
 
@@ -887,3 +888,5 @@ OfferFailure checks first-error preservation across arbitrary prefixes. The comp
 Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe.
 
 The commercial verifier proposes a candidate using the executable decimal helpers. Z3 independently counts the symbolic samples preceding it, including equal readings in input order. MeterWitness proves distinct stable positions have different ranks and checks the one-based conversion. The formula now uses one comparison per sample.
+
+The commercial verifier previously compared every pair of scenarios for every score. TailThreshold proves that one pass over costs at a constrained threshold agrees with sorted accumulation for every normalized distribution, including ties and refunds. RiskFold checks the same crossing and fractional allocation against the compiled kernel.

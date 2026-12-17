@@ -13,7 +13,6 @@ import {
 	decimal,
 	equal,
 	implies,
-	precedes,
 	problem,
 	type Solver,
 	sum,
@@ -45,20 +44,14 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 			),
 		),
 	);
-	const ranked = d.map((o, i) => {
-		const above = p.term(
-			sum(
-				d.map((other, j) =>
-					choose(precedes(other.cash, o.cash, j < i, true), other.weight),
-				),
-			),
-		);
-		const { share, boundary } = tailInterval(mass, above, o.weight);
-		return {
-			loss: `(* ${share} ${o.cash})`,
-			boundary: choose(boundary, o.cash),
-		};
-	});
+	const percentile = p.fresh("Real");
+	const portions = d.map((o) => tailPortion(o.cash, o.weight, percentile));
+	const strict = p.term(sum(portions.map((x) => x.high)));
+	const inclusive = p.term(sum(portions.map((x) => x.covered)));
+	p.requireTerm(tailThreshold(strict, inclusive, mass));
+	const tail = p.term(
+		tailTotal(percentile, mass, sum(portions.map((x) => x.difference))),
+	);
 	const worst = d
 		.map((o) => o.cash)
 		.reduce((a, b) => p.term(`(larger ${a} ${b})`));
@@ -68,8 +61,8 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 		breach,
 		units,
 		mass,
-		tail: p.term(sum(ranked.map((x) => x.loss))),
-		percentile: p.term(sum(ranked.map((x) => x.boundary))),
+		tail,
+		percentile,
 		unit: p.term(choose(`(> ${units} 0)`, `(/ ${expected} ${units})`)),
 	};
 }
@@ -250,4 +243,18 @@ export function tailInterval(mass: string, above: string, weight: string) {
 		share: `(larger 0 (smaller ${weight} (- ${mass} ${above})))`,
 		boundary: `(and (<= ${above} ${mass}) (> (+ ${above} ${weight}) ${mass}))`,
 	};
+}
+export function tailPortion(cost: string, weight: string, pivot: string) {
+	const greater = `(> ${cost} ${pivot})`;
+	return {
+		high: choose(greater, weight),
+		covered: choose(`(>= ${cost} ${pivot})`, weight),
+		difference: choose(greater, `(* ${weight} (- ${cost} ${pivot}))`),
+	};
+}
+export function tailThreshold(strict: string, inclusive: string, mass: string) {
+	return all(`(<= ${strict} ${mass})`, `(> ${inclusive} ${mass})`);
+}
+export function tailTotal(pivot: string, mass: string, extra: string) {
+	return `(+ (* ${pivot} ${mass}) ${extra})`;
 }

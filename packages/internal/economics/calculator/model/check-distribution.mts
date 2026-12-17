@@ -25,6 +25,7 @@ import {
 } from "./scenario.mts";
 import { any, arithmetic, choose, precedes, sum } from "./terms.mts";
 import { traversal } from "./traversal.mts";
+import { tailInterval } from "./verify-commercial.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -952,10 +953,15 @@ function riskTerm(id: string) {
 }
 const share = kernelTerms.get("tailShare");
 ok(share);
+const interval = tailInterval("mass", "prefix", "prob");
 const risk = read("RiskFold.smt2").replace(
 	"; risk",
 	`
+(define-fun smaller ((a Real)(b Real)) Real (ite (< a b) a b))
+(define-fun larger ((a Real)(b Real)) Real (ite (> a b) a b))
 (define-fun mass () Int ${riskTerm("mass")})
+(define-fun referenceShare () Real ${interval.share})
+(define-fun referenceBoundary () Bool ${interval.boundary})
 (define-fun share () Int (let ((p prob)) ${share}))
 (define-fun replace () Bool ${riskTerm("percentile")})
 (define-fun exceeded () Bool ${riskTerm("breach")})
