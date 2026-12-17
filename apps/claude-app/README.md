@@ -33,8 +33,10 @@ When `claude.use("mcp")` resolves `null`, it shows how to connect HoBo.
 
 `DEFAULT_DASHBOARD` is an OpenUI program for `@hobo/ui-widgets`: health,
 incidents, deployments, service levels, alerts, logs, agent usage and budget.
-`composeDashboard` checks it against CUE and the tools the viewer's servers
-list before anything is watched.
+`defaultDashboard(servedTools)` keeps only the widgets whose tools the viewer's
+servers list. If none are listed it keeps all of them, so the page names what
+is missing. `composeDashboard` checks the program against CUE and the served
+tools before anything is watched.
 
 ## Composing dashboards with Claude
 
@@ -44,12 +46,25 @@ the names of the tools the viewer's servers serve, and the request to
 `sample`. It calls only when the person presses the button. The answer must be
 an OpenUI program. `composeDashboard` parses it against the widget catalog and
 CUE, and refuses unknown components or tools the servers do not serve. The
-page lists the problems and keeps the current dashboard. Generated widgets only
-read: the catalog has no action component.
+page lists the problems and keeps the current dashboard. Widgets only read. A
+dashboard may list up to 8 `ToolAction`s, and only for tools the servers serve.
 
 A `not_granted` or `sampling_disabled` rejection hides the box. Other
 rejections are parsed as a `SampleFailure` (`data-models/sample_failure.cue`)
 and shown as a short note. The page never retries by itself.
+
+## Actions
+
+A `ToolAction` button never calls a tool by itself. Pressing it opens a dialog
+with the action's title, summary, tool and input. Only Run calls
+`mcp.callTool`, and only once: the button stays disabled after the first press.
+The page tries `host:hobo` first and moves to `HoBo CI` only on
+`server_not_connected`, because that call never ran. It never retries any other
+failure, even a retryable one, since a write's outcome is then unknown. The
+answer is shown as text and recorded as an `ActionOutcome`
+(`data-models/action_outcome.cue`): `done`, `failed`, `declined` (the person
+declined the Claude app's own confirm) or `unavailable`. Without `mcp.callTool`
+the buttons are disabled.
 
 ## Pinned dashboards
 

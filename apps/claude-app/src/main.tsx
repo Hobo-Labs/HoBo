@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import type { ActionCaller } from "./actions.js";
 import { ConnectHint } from "./app.js";
 import type { Sampler } from "./compose-request.js";
 import { type ObservationWatcher, SERVERS } from "./connector.js";
@@ -14,6 +15,7 @@ type ListedServers = Readonly<{
 }>;
 
 type McpNamespace = ObservationWatcher &
+	ActionCaller &
 	Readonly<{ listTools(): Promise<ListedServers> }>;
 
 type DesktopNamespace = Partial<DesktopBridge> &
@@ -102,7 +104,7 @@ if (host) {
 		const servedTools = listed.servers
 			.filter((entry) => SERVERS.some((server) => server === entry.server))
 			.flatMap((entry) => entry.tools.map((tool) => tool.name));
-		root.render(<Workspace mcp={mcp} servedTools={servedTools} />);
+		root.render(<Workspace mcp={mcp} caller={mcp} servedTools={servedTools} />);
 		const [sample, pins, desktop] = await Promise.all([
 			window.claude?.use("sample") ?? null,
 			pinAccess().catch(() => null),
@@ -114,6 +116,7 @@ if (host) {
 		root.render(
 			<Workspace
 				mcp={mcp}
+				caller={mcp}
 				servedTools={servedTools}
 				sample={sample ?? null}
 				pins={pins}

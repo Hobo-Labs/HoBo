@@ -146,3 +146,16 @@ it("asks for menu bar and alert access on a click, then sets the tray", async ()
 	expect(request).toHaveBeenCalledWith(["notifications", "menu-bar"]);
 	expect(tray.mock.calls[0]).toBeDefined();
 });
+
+it("shows the default widgets whose tools are served and drops the rest", () => {
+	render(
+		<Workspace
+			mcp={quiet}
+			servedTools={["monitoring-health", "monitoring-releases"]}
+		/>,
+	);
+	expect(screen.getByRole("heading", { name: "Service health" })).toBeTruthy();
+	expect(screen.getByRole("heading", { name: "Deployments" })).toBeTruthy();
+	expect(screen.queryByRole("heading", { name: "Budget" })).toBeNull();
+	expect(screen.queryByText("This dashboard cannot be shown")).toBeNull();
+});

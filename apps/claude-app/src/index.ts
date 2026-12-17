@@ -1,12 +1,21 @@
 export {
+	checkActionOutcome,
 	checkPinnedDashboard,
 	checkSampleFailure,
 	checkSourceStatus,
+	type ParsedActionOutcome,
 	type ParsedPinnedDashboard,
 	type ParsedSourceStatus,
+	parseActionOutcome,
 	parsePinnedDashboard,
 	parseSourceStatus,
 } from "./_generated/cue/claude_app/parse.js";
+export { ActionConfirm } from "./action-confirm.js";
+export {
+	type ActionCaller,
+	type CalledResult,
+	runAction,
+} from "./actions.js";
 export { ConnectHint, HoboApp } from "./app.js";
 export {
 	type ComposeOutcome,
@@ -24,7 +33,10 @@ export {
 	type WatchEvent,
 	watchObservation,
 } from "./connector.js";
-export { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+export {
+	DEFAULT_DASHBOARD,
+	defaultDashboard,
+} from "./default-dashboard.js";
 export {
 	collectAlerts,
 	type DesktopBridge,
