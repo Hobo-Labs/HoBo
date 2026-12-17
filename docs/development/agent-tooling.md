@@ -753,6 +753,9 @@ binary of over 100 MB to every install.
 `@bufbuild/protoplugin>typescript` moves protoplugin's exact TypeScript 5.4.5
 pin onto the 5.9.3 already in the tree; the repo generates with `target=ts`,
 so protoplugin does not transpile through it.
+`@bytecodealliance/jco>componentize-qjs` moves jco's QuickJS backend onto the
+componentize-qjs 0.6.2 that `@hobo/runtime-wit` uses, so one QuickJS binding
+is installed; jco's `componentize` options are unchanged between 0.5 and 0.6.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
