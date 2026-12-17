@@ -54,10 +54,6 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `indexes` and runs nothing else.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
-- `validation-evidence` runs on same-repository pull requests that were split
-  into groups, unless the parts already recorded their evidence
-  (`worker-evidence`). It downloads every `validation-part-*` artifact and
-  checks the results against the plan before it records the tested tree.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
   publishes the Biome and anti-slop lint cache.
 - Recovery: `validation-probe` runs when a validation job or its relay fails.
@@ -70,9 +66,13 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
   to `validate-retry`.
 - `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
-  groups and ready pull requests. It passes when `validate-retry` or
-  `validate-direct` succeeded, or `validate` did, together with every group
-  and, on a same-repository pull request, the evidence check. It posts that
+  groups and ready pull requests. On a same-repository pull request that was
+  split into groups, unless the parts already recorded their evidence
+  (`worker-evidence`), it first downloads every `validation-part-*` artifact,
+  checks the results against the plan and records the tested tree. Doing this
+  in the gate saves a second runner wait after the last group. The gate
+  passes when `validate-retry` or `validate-direct` succeeded, or `validate`
+  did, together with every group and that evidence check. It posts that
   result under the five legacy required check names.
 
 `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
