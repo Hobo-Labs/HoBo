@@ -5,6 +5,7 @@ hosts and appliances that accept an authenticated HTTP `PUT`.
 
 - **Desired:** `uploadUrl`, `artifactDigest` (`sha256:<hex>`), `content`,
   optional `contentType`, `healthUrl`, `expectedStatus` (default 200).
+  Reconcile refuses when `artifactDigest` is not the sha256 of `content`.
 - **Converge:** `GET uploadUrl`; equal digest (`x-hobo-artifact-digest` or a
   quoted ETag) → `noop` (or `adopt` without a physical id); otherwise `PUT`
   with the digest header → `create`/`update`; then probe `healthUrl` without

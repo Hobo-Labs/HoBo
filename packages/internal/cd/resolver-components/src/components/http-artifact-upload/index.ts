@@ -15,6 +15,7 @@
 // adopt). Otherwise PUT and report create/update. Credentials are attached by
 // the host to the upload host only; the health probe goes out without them.
 import {
+	contentDigest,
 	defineResolverGuest,
 	header,
 	ok,
@@ -153,6 +154,8 @@ export const httpArtifactUploadGuest = defineResolverGuest(
 		): Promise<WitResult<WitResolveOutcome>> => {
 			const desired = desiredOf(request);
 			if (isJsonString(desired)) return rejected(desired);
+			if ((await contentDigest(desired.content)) !== desired.artifactDigest)
+				return rejected("artifactDigest does not match content");
 			const current = await fetchArtifact(
 				desired.uploadUrl,
 				request.credentialRef,
