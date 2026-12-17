@@ -1144,9 +1144,11 @@ The [Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-rea
 lets a deployment read its configuration through Vercel workload identity.
 It requires an online, authorized owner host. The relay cannot change the
 vault through this read-only connection.
-The host uses the Vercel SDK to validate the signature, team issuer,
-project and environment. HoBo also checks the approved deployment ID
-and rejects reuse of a workload token.
+The host verifies the token against Vercel's published JWKS through
+`verifyJwt` from `@hobo/fleet-core/keys`: RS256 only, each key bound to its
+`kid`, `alg` and `use`, with the team issuer, audience, `exp` and `nbf`
+checked on the host clock. HoBo also checks the subject, project, environment,
+approved deployment ID and token age, and rejects reuse of a workload token.
 
 ### Setup mode
 
