@@ -16,12 +16,14 @@ it("renders a composed dashboard from the views the app supplies, as text", () =
 				items: [{ label: "<b>checkout</b> 5xx", tone: "error" }],
 			}),
 		],
+		["releases", parseWidgetView({ observedAtMs: 0, items: [] })],
 	]);
 	const library = createWidgetLibrary(() => views);
 	render(
 		<Renderer
 			library={library}
-			response={`root = Dashboard("Release health", [incidents, health])
+			response={`root = Dashboard("Release health", [incidents, releases, health])
+releases = Widget("releases", "table", "monitoring-releases", "Deployments")
 incidents = Widget("incidents", "table", "monitoring-incidents", "Open incidents", 2)
 health = Widget("health", "status", "monitoring-health", "Service health")`}
 		/>,
@@ -29,6 +31,7 @@ health = Widget("health", "status", "monitoring-health", "Service health")`}
 	expect(screen.getByRole("heading", { name: "Release health" })).toBeTruthy();
 	expect(screen.getByText("<b>checkout</b> 5xx")).toBeTruthy();
 	expect(screen.getByText("Waiting for monitoring-health")).toBeTruthy();
+	expect(screen.getByText("None reported")).toBeTruthy();
 });
 
 it("renders an action as a button that hands the parsed action to the app", () => {

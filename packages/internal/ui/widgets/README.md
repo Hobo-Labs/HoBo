@@ -11,6 +11,10 @@ span and a `source`: the HoBo MCP observation tool it reads, such as
 `monitoring-health`. Those tools return `hobo.observations/v1` pages and only
 read.
 
+A widget with no view yet reads "Waiting for" its source. A `table` or `log`
+whose view has no items reads "None reported", so an empty answer is not
+mistaken for a page that is still loading.
+
 `data-models/dashboard.cue` is the only definition of these rules.
 `hobo-codegen` generates the types, validators and `parseDashboard` and
 `parseWidget` from it into `src/_generated/`.

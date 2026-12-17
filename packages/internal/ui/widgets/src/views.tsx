@@ -54,9 +54,11 @@ function Body({ kind, view }: { kind: Widget["kind"]; view: WidgetView }) {
 			);
 		case "table":
 		case "log":
+			if (!view.items?.length)
+				return <p data-slot="widget-empty">None reported</p>;
 			return (
 				<ul data-slot={`widget-${kind}`}>
-					{(view.items ?? []).map((item, index) => (
+					{view.items.map((item, index) => (
 						<li
 							key={`${index}-${item.label}`}
 							data-tone={item.tone ?? "neutral"}
