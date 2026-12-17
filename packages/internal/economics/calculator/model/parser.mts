@@ -436,7 +436,7 @@ function verifyRuntime(code: string) {
     violations;
     constructor(definition, violations) {
         super(\`#\${definition}: \${violations
-            .map((violation) => \`\${violation.path || "/"} \${violation.message}\`)
+            .map((violation) => \`\${$display} \${violation.message}\`)
             .join("; ")}\`);
         this.name = "CueConstraintError";
         this.definition = definition;
@@ -513,9 +513,9 @@ export function cueParser(definition, validate) {
         return {
             ok: false,
             violations: (validate.errors ?? []).map((error) => ({
-                path: error.instancePath ?? "",
-                keyword: error.keyword ?? "constraint",
-                message: error.message ?? "violates the constraint",
+                path: $location,
+                keyword: $rule,
+                message: $detail,
             })),
         };
     };
@@ -534,6 +534,37 @@ export function cueParser(definition, validate) {
 		parse(code),
 		holes,
 	);
+	const diagnostic = readFileSync(
+		new URL("ParserDiagnostic.smt2", import.meta.url),
+		"utf8",
+	).replace(/@(location|rule|detail|display)\b/g, (_, id: string) => {
+		const node = holes.get("$" + id);
+		ok(node && ts.isBinaryExpression(node) && ts.isStringLiteral(node.right));
+		holes.delete("$" + id);
+		const fallback = node.right.text;
+		ok(/^[a-z /]*$/.test(fallback));
+		const field = new Map([
+			["error.instancePath", "path"],
+			["error.keyword", "keyword"],
+			["error.message", "message"],
+			["violation.path", "location"],
+		]).get(node.left.getText());
+		ok(field && (field === "location") === (id === "display"));
+		const present =
+			field === "location"
+				? "true"
+				: "has" + field.charAt(0).toUpperCase() + field.slice(1);
+		const op = node.operatorToken.kind;
+		ok(
+			op === ts.SyntaxKind.QuestionQuestionToken ||
+				op === ts.SyntaxKind.BarBarToken,
+		);
+		const test =
+			op === ts.SyntaxKind.QuestionQuestionToken
+				? present
+				: `(and ${present} (distinct ${field} ""))`;
+		return `(ite ${test} ${field} "${fallback}")`;
+	});
 	const pointerLiterals = new Map<string, string>();
 	for (const id of ["from1", "to1", "from2", "to2"]) {
 		const node = holes.get(`$${id}`);
@@ -618,6 +649,23 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	strictEqual(run(diagnostic), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		['hasPath path ""', 'hasPath keyword ""'],
+		["hasKeyword keyword", "hasKeyword path"],
+		["hasMessage message", "hasMessage keyword"],
+		["hasKeyword keyword", '(and hasKeyword (distinct keyword "")) keyword'],
+		["hasMessage message", '(and hasMessage (distinct message "")) message'],
+		['(distinct location "")', "true"],
+		['location "/"', 'location ""'],
+		['"constraint"', '"invalid"'],
+	] as const) {
+		ok(diagnostic.includes(from));
+		strictEqual(run(diagnostic.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Parser diagnostics preserve the first violation and render empty root paths",
+	);
 	const contexts = readFileSync(
 		new URL("./ValidatorPath.smt2", import.meta.url),
 		"utf8",
