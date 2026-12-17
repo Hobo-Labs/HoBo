@@ -155,20 +155,28 @@ function verify(source: string) {
 		const identity = weighted
 			? "`" + name + "${weightPercent}`"
 			: JSON.stringify(name);
-		const fields = result
-			? "success:Schema.Struct(" + schema + "),error:RoutingMutationAmbiguous,"
-			: schema
-				? "error:" + schema + ","
-				: "";
+		const fields =
+			name === "flag-aborted-cutover"
+				? "success:Schema.Int,"
+				: result
+					? "success:Schema.Struct(" +
+						schema +
+						"),error:RoutingMutationAmbiguous,"
+					: schema
+						? "error:" + schema + ","
+						: "";
 		const expression =
 			"yield* Activity.make({name:" +
 			identity +
 			"," +
 			fields +
 			"execute:$operation,})";
-		const line = result
-			? "const " + result + "=" + expression + ".pipe(Effect.result);"
-			: expression + ";";
+		const line =
+			name === "flag-aborted-cutover"
+				? "const flaggedAt=" + expression + ";"
+				: result
+					? "const " + result + "=" + expression + ".pipe(Effect.result);"
+					: expression + ";";
 		const template = parse("function* expected(){" + line + "}").statements[0];
 		ok(template && ts.isFunctionDeclaration(template));
 		const pattern = template.body?.statements[0],
@@ -199,6 +207,7 @@ for (const [before, after] of [
 	["const lowered =", "const stale ="],
 	[".pipe(Effect.result);", ";"],
 	[".pipe(Effect.result);", ".pipe(Effect.result,Effect.asVoid);"],
+	["success: Schema.Int,", "success: Schema.Number,"],
 	["waitedSeconds: Schema.Int", "waitedSeconds: Schema.Number"],
 	[
 		"success: Schema.Struct({ restored: Schema.Boolean })",
