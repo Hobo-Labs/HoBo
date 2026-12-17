@@ -84,6 +84,8 @@ ProviderOrder checks the compiled comparison and budget predicates for arbitrary
 
 PolicyKeys checks the decision keys used by the compiled optimizer, visit replay and symbolic scenarios. Prefix, group and repeat slots remain distinct even with different separators. Normalized positive probabilities bound the number of histories below the safe integer limit for every array length. The proof uses native decimal integer formatting. Four invalid separators produced collisions.
 
+HistoryEncoding connects the serialized runtime key to the independent nested map. It checks that an insertion or replay preserves every other edge, including prefixes with a common decimal prefix and a missing signal versus the string null. The proof assumes native JSON scalar round trips and decimal integer formatting. Six mutations produced counterexamples.
+
 ## Commercial references
 
 | Published terms | Representation |
