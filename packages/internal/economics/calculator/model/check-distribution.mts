@@ -125,19 +125,19 @@ export function bounded(value) {
     return value;
 }
 export function quantize(value, spec) {
-    if (spec.multiple === undefined) {
-        if (spec.rounding !== undefined)
+    if ($plain) {
+        if ($orphan)
             throw new RangeError("rounding requires a multiple");
         return bounded(value);
     }
     const result = roundDecimalToMultiple(value, amount(spec.multiple), spec.rounding ?? "ceil");
-    if (!result)
+    if ($absent)
         throw new RangeError("invalid rounding multiple");
     return bounded(result);
 }
 function measure(spec, samples) {
     const p = spec.percentileBps;
-    if ((p !== undefined) !== (spec.aggregation === "percentile"))
+    if ($shape)
         throw new RangeError("percentile requires a rank and only applies to percentile meters");
     const values = samples.map((s) => quantize($aggregate, spec));
     switch (spec.aggregation) {
@@ -145,7 +145,7 @@ function measure(spec, samples) {
             return decimalFromBigInt(BigInt(samples.length));
         case "unique":
             return decimalFromBigInt(BigInt(new Set(samples.map((s) => {
-                if (s.key === undefined)
+                if ($missingKey)
                     throw new RangeError("missing identity for unique meter");
                 return s.key;
             })).size));
@@ -155,13 +155,13 @@ function measure(spec, samples) {
             return values.reduce(add, zero);
         case "latest": {
             const result = values.at($latest);
-            if (!result)
+            if ($noLatest)
                 throw new RangeError(\`missing market observation: \${spec.source}\`);
             return result;
         }
         case "percentile": {
             const result = values.sort(cmp)[$rank];
-            if (!result)
+            if ($noPercentile)
                 throw new RangeError("empty percentile sample");
             return result;
         }
@@ -686,6 +686,56 @@ const precisionCheck = read("SignedPrecision.smt2")
 	.replace("@step", normalizationConstant("step"))
 	.replace("@limit", String(bound))
 	.replaceAll("@expected", `1${"0".repeat(1024)}`);
+const rounding = parse(read("../dist/decimal.js")).statements.filter(
+	(n) =>
+		ts.isFunctionDeclaration(n) && n.name?.text === "roundDecimalToMultiple",
+);
+strictEqual(rounding.length, 1);
+const first = rounding[0],
+	pattern =
+		parse(`export function roundDecimalToMultiple(value, multiple, mode) {
+    if ($invalid) return undefined;
+    const numerator = value.coefficient * powerOfTen(multiple.scale);
+    const denominator = multiple.coefficient * powerOfTen(value.scale);
+    const multiples = roundRatio(numerator, denominator, mode);
+    return normalize(multiples * multiple.coefficient, multiple.scale);
+}`).statements[0];
+ok(first && pattern);
+bind(pattern, first, holes);
+for (const [key, term] of Object.entries({
+	"multiple.coefficient": "step",
+	"0n": "0",
+	"spec.multiple": "multiple",
+	"spec.rounding": "mode",
+	undefined: "false",
+	result: "result",
+}))
+	atoms.set(key, term);
+operators.set("===", "=");
+const quantization = read("QuantizeAdmission.smt2")
+	.replace("@limit", String(bound))
+	.replace("@expected", `1${"0".repeat(1024)}`)
+	.replace("@overflow", emit(overflow))
+	.replace(/@(\w+)/g, (_, key: string) => {
+		const node = holes.get(`$${key}`);
+		ok(node, key);
+		holes.delete(`$${key}`);
+		return emit(node);
+	});
+atoms.set("p", "ranked");
+atoms.set("s.key", "key");
+atoms.set("spec.aggregation", "kind");
+atoms.set('"percentile"', "5");
+const meterAdmission = read("MeterAdmission.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const node = holes.get(`$${key}`);
+		ok(node, key);
+		holes.delete(`$${key}`);
+		return emit(node);
+	},
+);
+atoms.set("p", "prob");
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
@@ -1215,4 +1265,41 @@ for (const [from, to] of [
 	);
 console.log(
 	"Signed coefficient admission is symmetric at every commercial scale",
+);
+
+strictEqual(check(quantization), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(= multiple false)", "multiple"],
+	["(distinct mode false)", "(not mode)"],
+	["(<= step 0)", "(< step 0)"],
+	["(not result)", "result"],
+	["(rejects rounded decimals)", "(rejects raw places)"],
+	["(rejects raw places)", "(rejects rounded decimals)"],
+] as const)
+	strictEqual(
+		check(quantization.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Quantization selects precision checks and errors for every mode and nonnegative step",
+);
+
+strictEqual(check(meterAdmission), `sat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to] of [
+	["(distinct ranked false)", "(not ranked)"],
+	["(= kind 5)", "(= kind 4)"],
+	["(= key false)", "key"],
+	["(not result)", "result"],
+	["(not result)) 7", "result) 7"],
+	["(ite (= error 0) sampleError error)", "sampleError"],
+	["(distinct failure 0)", "(and (distinct kind 2) (distinct failure 0))"],
+] as const)
+	strictEqual(
+		check(meterAdmission.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Meter admission preserves first sample failure before identity and empty-window checks",
 );
