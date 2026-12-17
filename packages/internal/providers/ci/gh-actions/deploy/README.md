@@ -148,7 +148,7 @@ non-secret settings:
 The box's routing settings are not environment variables. The slot split (`slots`, `trunkSlots`,
 `trunkLend`), `prCapWithTrunk`, `mergeGroupLeases`, `capacityVolatilityMb`, `trunkHeadroomFleetDeferMs` and
 `jobAdmission` are committed in the `runnerRouting.box` block of `.hobo/ci.json`, which the daemon reads
-from its own checkout once at start ([ADR-0181](../../../../docs/design/adr/routing-slips.md#adr-0181), decision 4).
+from its own checkout once at start (ADR-0181, decision 4).
 The box's own isolated offer takes
 `runnerRouting.box.slots` as its `concurrency`, whatever `HOBO_CI_CONFIG` says. See
 [the runner queue guide](../../../../ci/core/RUNNER-QUEUE.md) for the table.
