@@ -191,7 +191,11 @@ import {
 import { yardMigrationPin, yardTrails } from "./cd-yard-migration.js";
 import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
-import { yardTrafficAdapter } from "./cd-yard-traffic.js";
+import {
+	yardServing,
+	yardTrafficAdapter,
+	yardVerifySuite,
+} from "./cd-yard-traffic.js";
 import { readYardTrail, yardSource } from "./cd-yard-trail.js";
 import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
@@ -818,7 +822,13 @@ async function openComposedCdRuntime(
 				const service = createPromotionService({
 					...deps,
 					...yardTrails(
-						deps,
+						{
+							...deps,
+							async serving(set) {
+								const route = declared.routes?.get(set.campId);
+								return !!route && yardServing(cd.scope, route, set, true);
+							},
+						},
 						declared.routes,
 						config.stationId,
 						applicationFile,
@@ -966,10 +976,13 @@ async function openComposedCdRuntime(
 				createRunnerHostVerifySuite({
 					desired: scope.desired,
 					inventory: scope.inventory,
-					otherwise:
+					otherwise: yardVerifySuite(
+						scope,
+						declared.routes,
 						options.deliveryHooks?.suites?.(scope) ??
-						adapters.suites?.(scope) ??
-						unconfiguredSuites(),
+							adapters.suites?.(scope) ??
+							unconfiguredSuites(),
+					),
 				}),
 			// Fan-out promotions read placed Camps from the recorded decision
 			// and the aggregate gate from these authorities (compose/wire.ts).
@@ -1043,7 +1056,11 @@ async function openComposedCdRuntime(
 			cd,
 			...(enrollment &&
 				yardResolver && {
-					productionYard: { enrollment, resolver: yardResolver },
+					productionYard: {
+						enrollment,
+						resolver: yardResolver,
+						routes: declared.routes,
+					},
 				}),
 			...(hostedRelease ? { hostedRelease } : undefined),
 			...(previews ? { previewDelivery: previews.handle } : undefined),
