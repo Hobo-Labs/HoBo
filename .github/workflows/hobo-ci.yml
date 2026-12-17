@@ -32,8 +32,9 @@ jobs:
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
-    permissions: &validation-permissions
+    permissions:
       actions: read
+      checks: write
       contents: read
       packages: read
       pull-requests: read
@@ -50,6 +51,7 @@ jobs:
       indexes: ${{ steps.distribute.outputs.indexes }}
       worker-evidence: ${{ steps.distribute.outputs.worker-evidence }}
       local: ${{ steps.check.outcome }}
+      gate: ${{ steps.gate.outcome }}
       partial-checkpoint: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.partial == 'true' && steps.pr-tree.outputs.proven-lanes || '' }}
       proven-base: ${{ steps.pr-tree.outputs.proven-base }}
       proven-tree: ${{ steps.pr-tree.outputs.proven-tree }}
@@ -252,6 +254,42 @@ jobs:
           retention-days: 30
           overwrite: true
           if-no-files-found: error
+      - name: Report the gate under the required check names
+        id: gate
+        continue-on-error: true
+        if: github.job == 'validate' && steps.check.outcome == 'success' && steps.distribute.outputs.groups == '' && (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GATE: "true"
+          REPORT_GATE_JOB: PR impact gate
+        run: &report-gate |
+          set -euo pipefail
+          conclusion=failure
+          [ "$GATE" = true ] && conclusion=success
+          pids=()
+          for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
+            "artifact signing and install verification" "hobo dev cold loop (offline <=60s)" \
+            ${REPORT_GATE_JOB:+"$REPORT_GATE_JOB"}; do
+            (
+              result="$conclusion"
+              summary="Result of PR impact gate."
+              if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
+                summary="Result of PR impact gate. Developer verification runs on demand."
+              fi
+              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
+                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \
+                | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
+            ) &
+            pids+=("$!")
+          done
+          reported=true
+          for pid in "${pids[@]}"; do
+            wait "$pid" || reported=false
+          done
+          [ "$reported" = true ]
+          [ "$conclusion" = success ]
       - name: Check main
         if: github.event_name == 'push'
         env:
@@ -295,7 +333,11 @@ jobs:
     if: ${{ !cancelled() && needs.relay-validate-parts.result == 'success' }}
     runs-on: ${{ needs.relay-validate-parts.outputs.runner }}
     timeout-minutes: *validation-timeout
-    permissions: *validation-permissions
+    permissions: &validation-permissions
+      actions: read
+      contents: read
+      packages: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -457,7 +499,7 @@ jobs:
   required-checks:
     name: PR impact gate
     needs: [validate, validate-direct, validate-retry, validate-parts]
-    if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    if: ${{ !cancelled() && needs.validate.outputs.gate != 'success' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -509,29 +551,4 @@ jobs:
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
               needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
-        run: |
-          set -euo pipefail
-          conclusion=failure
-          [ "$GATE" = true ] && conclusion=success
-          pids=()
-          for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
-            "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do
-            (
-              result="$conclusion"
-              summary="Result of PR impact gate."
-              if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
-                summary="Result of PR impact gate. Developer verification runs on demand."
-              fi
-              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
-                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \
-                | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
-                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
-            ) &
-            pids+=("$!")
-          done
-          reported=true
-          for pid in "${pids[@]}"; do
-            wait "$pid" || reported=false
-          done
-          [ "$reported" = true ]
-          [ "$conclusion" = success ]
+        run: *report-gate

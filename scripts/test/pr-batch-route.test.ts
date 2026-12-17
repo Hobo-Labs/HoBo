@@ -1227,9 +1227,29 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.gate != 'success' && /mu,
+		);
+		assert.match(report, /^ {8}run: \*report-gate$/mu);
+		const shell = workflow.split("        run: &report-gate |\n")[1] ?? "";
+		assert.match(
+			shell,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
-		assert.match(report, /\[ "\$conclusion" = success \]/u);
+		assert.match(shell, /\[ "\$conclusion" = success \]/u);
+		const gate =
+			validate.split(
+				"      - name: Report the gate under the required check names\n",
+			)[1] ?? "";
+		assert.match(gate, /^ {8}id: gate$/mu);
+		assert.match(gate, /^ {8}continue-on-error: true$/mu);
+		assert.match(
+			gate,
+			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == '' && \(github\.event_name == 'merge_group' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)$/mu,
+		);
+		assert.match(gate, /^ {10}GATE: "true"$/mu);
+		assert.match(gate, /^ {10}REPORT_GATE_JOB: PR impact gate$/mu);
+		assert.match(validate, /^ {6}gate: \$\{\{ steps\.gate\.outcome \}\}$/mu);
+		assert.match(validate, /^ {6}checks: write$/mu);
 		const record =
 			validate.split(
 				"      - name: Record the successfully tested PR tree\n",
@@ -1245,11 +1265,10 @@ describe("PR batch routing", () => {
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
 		);
-		const report =
-			workflow.split(
-				"      - name: Report the gate under the required check names\n",
-			)[1] ?? "";
-		const shell = report.split("        run: |\n")[1]?.replace(/^ {10}/gmu, "");
+		const shell = workflow
+			.split("        run: &report-gate |\n")[1]
+			?.split("\n      - name: ")[0]
+			?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
 		const directory = mkdtempSync(
 			join(tmpdir(), "hobo-report-required-checks-"),
@@ -1261,11 +1280,12 @@ describe("PR batch routing", () => {
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
 				{ mode: 0o755 },
 			);
-			for (const [gate, failedReport] of [
-				["true", ""],
-				["false", ""],
-				["failure", ""],
-				["true", "Secret scan"],
+			for (const [gate, failedReport, gateJob] of [
+				["true", "", ""],
+				["false", "", ""],
+				["failure", "", ""],
+				["true", "Secret scan", ""],
+				["true", "", "PR impact gate"],
 			]) {
 				writeFileSync(log, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
@@ -1282,6 +1302,7 @@ describe("PR batch routing", () => {
 							GITHUB_REPOSITORY: "local/fabric",
 							CHECK_LOG: log,
 							FAIL_CHECK: failedReport,
+							REPORT_GATE_JOB: gateJob,
 						},
 					},
 				);
@@ -1297,6 +1318,7 @@ describe("PR batch routing", () => {
 				assert.deepEqual(checks.map((check) => check.name).sort(), [
 					"CI fabric contract guard",
 					"CI runner image (mise oci)",
+					...(gateJob ? [gateJob] : []),
 					"Secret scan",
 					"artifact signing and install verification",
 					"hobo dev cold loop (offline <=60s)",

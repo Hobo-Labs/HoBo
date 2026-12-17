@@ -125,6 +125,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   - `required-checks` is `PR impact gate`. For split same-repository PRs
     whose workers did not record their own evidence, it first checks every
     `validation-part-*` result against the plan and records the tested tree.
+    When `validate` passes a focused plan for a merge group or a
+    same-repository PR, `validate` posts the gate result itself and this job
+    skips. That saves a hosted-runner wait of about 55 seconds at the median
+    and up to 3 minutes, measured on 2026-12-17.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
