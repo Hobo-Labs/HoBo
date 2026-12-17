@@ -11,7 +11,13 @@ import { deployments, launchApp, planApp } from "./live/app-ui.js";
 import { githubGuide } from "./live/ci-ui.js";
 import { connectionPanel } from "./live/connection/ui.js";
 import { sandboxControls } from "./live/sandbox/settings.js";
-import { hasList, isApp, type Provider, type Workload } from "./live/types.js";
+import {
+	hasList,
+	isApp,
+	PROVIDERS,
+	type Provider,
+	type Workload,
+} from "./live/types.js";
 import { routeNodes } from "./route-nodes.js";
 import { routingDialog } from "./routing-rules.js";
 
@@ -19,7 +25,7 @@ const clouds: Provider[] = ["cloudflare", "netlify"];
 const pressed = (el: Element) => el.getAttribute("aria-pressed") === "true";
 const press = (el: Element, value: boolean) =>
 	el.setAttribute("aria-pressed", String(value));
-const name = (id: Provider) => (id === "cloudflare" ? "Cloudflare" : "Netlify");
+const name = (id: Provider) => PROVIDERS[id].label;
 
 export async function startGuide() {
 	const root = guideElement<HTMLElement>(document, "[data-guide]");

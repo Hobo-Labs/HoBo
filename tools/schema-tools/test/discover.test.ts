@@ -96,7 +96,7 @@ describe("discoverDataModelPackages", () => {
 		}
 	});
 
-	it("applies --filter as a package-directory prefix", async () => {
+	it("applies --filter as a package directory or one of its ancestors", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
 		});
@@ -109,6 +109,19 @@ describe("discoverDataModelPackages", () => {
 				filter: betaDir,
 			});
 			expect(filtered.map((pkg) => pkg.name)).toEqual(["beta"]);
+			await scaffoldPackage(packagesRoot, "beta-extra");
+			expect(
+				discoverDataModelPackages(root, {
+					packagesRoot,
+					filter: betaDir,
+				}).map((pkg) => pkg.name),
+			).toEqual(["beta"]);
+			expect(
+				discoverDataModelPackages(root, {
+					packagesRoot,
+					filter: packagesRoot,
+				}).map((pkg) => pkg.name),
+			).toEqual(["alpha", "beta", "beta-extra"]);
 			const none = discoverDataModelPackages(root, {
 				packagesRoot,
 				filter: join(packagesRoot, "does-not-exist"),

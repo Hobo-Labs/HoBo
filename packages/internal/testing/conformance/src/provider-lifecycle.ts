@@ -6,6 +6,7 @@ import {
 	type JsonBag,
 	type JsonObject,
 	type JsonValue,
+	messageOf,
 } from "./json.js";
 import type { ConformanceSuiteDescriptor } from "./types.js";
 
@@ -200,10 +201,6 @@ function canonicalize(value: JsonValue | undefined): JsonValue {
 
 function canonicalJson<T>(value: T): string {
 	return JSON.stringify(canonicalize(cloneAsJson(value)));
-}
-
-function messageOf<T>(error: T): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 function requireRecord<T>(

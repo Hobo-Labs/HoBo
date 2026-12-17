@@ -141,7 +141,9 @@ For a changed channel between deployed components, link the qualification
 issue. Record the observation there after an authorized deployment.
 
 Mark each layer ready once it is reviewed and passes its local checks; a
-stacked layer keeps targeting its parent. Do not retarget layers to `main`,
+stacked layer keeps targeting its parent. PR CI runs once per stack, on its
+ready top layer, and validates the whole stack against `main`; lower layers
+are validated locally. Do not retarget layers to `main`,
 land them one at a time, or merge `main` into every layer: each of those
 reruns CI on work that cannot land yet. `pnpm run stack:land` lands every
 stack as one unit. It asks GitHub to merge the top ready layer with its
@@ -152,7 +154,8 @@ for one stack and `--max=N` to cap the layers. A draft layer holds itself and
 everything above it. When a layer is not a descendant of the layer below it,
 `stack:land` lands the layers under it first, and that layer becomes the
 bottom of the remaining stack. Any other refusal stops before queueing and
-names the layer to fix. Keep ready PRs ready and fix
+names the layer to fix. It merges with merge commits only once both the repository settings and
+the `main` ruleset allow them, and squashes otherwise. Keep ready PRs ready and fix
 failures on the same branch.
 
 Every PR should include:
