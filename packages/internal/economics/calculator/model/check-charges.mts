@@ -207,6 +207,7 @@ const registered = new Set([
 	"MeterFrames",
 	"Units",
 	"WireOrder",
+	"TermFold",
 	"WireEncoding",
 	"WireScale",
 	"WireSearch",

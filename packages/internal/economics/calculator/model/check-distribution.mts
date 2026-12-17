@@ -3774,3 +3774,92 @@ for (const term of [
 console.log(
 	"Commercial coverage and exact unit comparisons agree with optimizer dominance on all admitted score pairs",
 );
+{
+	const helpers = parse(
+		ts.transpileModule(read("terms.mts"), {
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+			},
+		}).outputText,
+	);
+	for (const [name, pattern] of [
+		[
+			"all",
+			'export function all(...conditions) {return `(and true ${conditions.flat().join(" ")})`;}',
+		],
+		[
+			"any",
+			'export function any(conditions){return `(or false ${conditions.join(" ")})`;}',
+		],
+		[
+			"sum",
+			'export function sum(values){return values.length>0?`(+ 0.0 ${values.join(" ")})`:"0.0";}',
+		],
+		[
+			"choose",
+			'export function choose(condition,yes,no="0.0"){return `(ite ${condition} ${yes} ${no})`;}',
+		],
+		["equal", "export function equal(a,b){return `(= ${a} ${b})`;}"],
+		[
+			"implies",
+			"export function implies(condition,result){return `(=> ${condition} ${result})`;}",
+		],
+	] as const) {
+		const matching = helpers.statements.filter(
+			(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+		);
+		strictEqual(matching.length, 1);
+		const [actual] = matching;
+		ok(actual);
+		bind(parse(pattern), parse(actual.getText()), new Map());
+	}
+	const substitutions = new Map(
+		Object.entries({
+			emptyAll: all([], []),
+			emptyAny: any([]),
+			emptySum: sum([]),
+			both: all("a", "b"),
+			either: any(["a", "b"]),
+			total: sum(["x", "y"]),
+			groupAll: all([], "a", ["b", "c"], []),
+			groupAny: any(["a", "b", "c"]),
+			groupSum: sum(["x", "y", "z"]),
+			nestedAll: all("a", all(["b", "c"])),
+			nestedAny: any(["a", any(["b", "c"])]),
+			nestedSum: sum(["x", sum(["y", "z"])]),
+			conditional: choose("a", "x", "y"),
+			optional: choose("a", "x"),
+			same: equal("x", "y"),
+			required: implies("a", "b"),
+		}),
+	);
+	const template = read("TermFold.smt2");
+	function fold(key?: string, mutant?: string) {
+		return template.replace(/@(\w+)/g, (_, name: string) => {
+			const expression = key === name ? mutant : substitutions.get(name);
+			ok(expression, name);
+			return expression;
+		});
+	}
+	strictEqual(check(fold()), "unsat\nsat\nsat\nsat");
+	for (const [key, mutation] of [
+		["emptyAll", "false"],
+		["emptyAny", "true"],
+		["emptySum", "1.0"],
+		["both", "a"],
+		["either", "b"],
+		["total", "x"],
+		["groupAll", all("a", "c")],
+		["groupAny", any(["a", "c"])],
+		["groupSum", sum(["x", "z"])],
+		["conditional", "y"],
+		["optional", "x"],
+		["same", "(<= x y)"],
+		["required", "(=> b a)"],
+	] as const)
+		strictEqual(check(fold(key, mutation)).split("\n")[0], "sat", key);
+	console.log(
+		"Replay conjunctions, disjunctions and signed totals preserve empty, extended and regrouped prefixes",
+	);
+}
