@@ -1,40 +1,83 @@
 import "./station-run.mts";
 import "./station-activities.mts";
-import { ok, strictEqual } from "node:assert/strict";
+import "./station-activity-names.mts";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read } from "./routing-syntax.mts";
 
-const { match, capture } = matcher();
-const pattern = parse(
-	'runCutover.start(`${String(envelope.seq).padStart($width, "0")}/${source.id}`, $input)',
-).statements[0];
-ok(pattern && ts.isExpressionStatement(pattern));
-let starts = 0;
-function inspect(node: ts.Node) {
-	if (
-		ts.isCallExpression(node) &&
-		node.expression.getText() === "runCutover.start"
-	) {
-		ok(pattern && ts.isExpressionStatement(pattern));
-		match(pattern.expression, node);
-		starts++;
-		const input = capture.get("$input");
-		ok(input && ts.isObjectLiteralExpression(input));
-		const contract = parse(`const input={
- routeId:source.id,proposalVersion:envelope.seq,to:event.to,rampPlan:DEFAULT_RAMP_PLAN,
- lowTtlSeconds:decodeTtlSeconds(requestedTtl(event.previousTtlSeconds)),
- previousTtlSeconds:event.previousTtlSeconds,proposedAtMs:event.proposedAtMs,};`)
-			.statements[0];
-		ok(contract && ts.isVariableStatement(contract));
-		const fields = contract.declarationList.declarations[0]?.initializer;
-		ok(fields);
-		match(fields, input);
+const contract = parse(`
+export class StartCutoverPolicy extends Domain.Policy("StartCutoverPolicy", {
+ from: TrafficRoute, on: [BudgetMigrationProposed],
+}) {}
+export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(Effect.gen(function* () {
+ const runCutover = yield* ExecuteProgressiveCutover;
+ return Effect.fn(function* ({ source, event, envelope }) {
+ yield* runCutover.start(\`\${String(envelope.seq).padStart($width, "0")}/\${source.id}\`, {
+ routeId: source.id, proposalVersion: envelope.seq, to: event.to,
+ rampPlan: DEFAULT_RAMP_PLAN,
+ lowTtlSeconds: decodeTtlSeconds(requestedTtl(event.previousTtlSeconds)),
+ previousTtlSeconds: event.previousTtlSeconds, proposedAtMs: event.proposedAtMs,
+ });
+ });
+}));
+`);
+function policy(text: string) {
+	const file = parse(text);
+	const { match, capture } = matcher();
+	const statements = file.statements.filter((node) =>
+		ts.isClassDeclaration(node)
+			? node.name?.text === "StartCutoverPolicy"
+			: ts.isVariableStatement(node) &&
+				node.declarationList.declarations.some(
+					(d) => d.name.getText() === "StartCutoverPolicyLive",
+				),
+	);
+	strictEqual(statements.length, 2);
+	for (const [index, pattern] of contract.statements.entries()) {
+		const actual = statements[index];
+		ok(actual);
+		match(pattern, actual);
 	}
-	ts.forEachChild(node, inspect);
+	let starts = 0;
+	function visit(node: ts.Node) {
+		if (
+			ts.isCallExpression(node) &&
+			node.expression.getText() === "runCutover.start"
+		)
+			starts++;
+		ts.forEachChild(node, visit);
+	}
+	visit(file);
+	strictEqual(starts, 1);
+	return capture;
 }
-inspect(parse(read("../dist/domain/stations/model.js")));
-strictEqual(starts, 1);
+const source = read("../dist/domain/stations/model.js");
+const capture = policy(source);
+for (const [from, to] of [
+	["on: [BudgetMigrationProposed]", "on: [TrafficRampRecorded]"],
+	["yield* ExecuteProgressiveCutover;", "yield* other;"],
+	["yield* runCutover.start", "if (event.to) yield* runCutover.start"],
+	["routeId: source.id,", "routeId: source.id, routeId: other,"],
+	[
+		"proposalVersion: envelope.seq,",
+		"proposalVersion: envelope.seq, ...other,",
+	],
+	["proposalVersion: envelope.seq,", "proposalVersion: envelope.seq + 1,"],
+	["rampPlan: DEFAULT_RAMP_PLAN,", "rampPlan: [],"],
+	["to: event.to,", "to: event.from,"],
+	[
+		"yield* runCutover.start",
+		"yield* runCutover.start(key, input); yield* runCutover.start",
+	],
+] as const) {
+	ok(source.includes(from), from);
+	throws(
+		() => policy(source.replace(from, to)),
+		{ code: "ERR_ASSERTION" },
+		from,
+	);
+}
 const width = capture.get("$width");
 ok(width && ts.isNumericLiteral(width));
 const digits = Number(width.text);
@@ -62,10 +105,15 @@ function receiver(node: ts.Node) {
 		ok(fn && ts.isFunctionExpression(fn));
 		const payload = fn.parameters[0]?.name;
 		ok(payload && ts.isObjectBindingPattern(payload));
-		strictEqual(
-			payload.getText().replace(/\s/g, ""),
-			"{routeId:key,proposalVersion,to,rampPlan,lowTtlSeconds,previousTtlSeconds,proposedAtMs,}",
-		);
+		const declaration = parse(
+			"const { routeId: key, proposalVersion, to, rampPlan, lowTtlSeconds, previousTtlSeconds, proposedAtMs, } = input;",
+		).statements[0];
+		ok(declaration && ts.isVariableStatement(declaration));
+		const pattern = declaration.declarationList.declarations[0]?.name;
+		ok(pattern);
+		matcher().match(pattern, payload);
+		strictEqual(fn.parameters.length, 1);
+		ok(!fn.parameters[0]?.initializer);
 		bound++;
 	}
 	ts.forEachChild(node, receiver);

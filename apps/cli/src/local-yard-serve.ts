@@ -17,6 +17,7 @@ import {
 	createWasmtimeCliEngine,
 	HTTP_INCOMING_HANDLER,
 } from "@hobo-labs/platform-sdk/runtimes/local";
+import type { BindleDefinition } from "@hobo-labs/sdk";
 import {
 	type BareMetalServeResult,
 	type ComponentEndpoint,
@@ -34,19 +35,6 @@ import {
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
 import { isJsonObject, isJsonString } from "./json.js";
-
-// Serve a Bindle on a **local Yard** (glossary):
-//   Yard  = provider-specific control plane (what `hobo yard init` installs)
-//   Camp  = provider-specific placement target (here: dev-local)
-//   Component host = Camp capability that executes components (Wasmtime-shaped)
-//
-// This path is the default local Yard realization:
-//   - composes a real Camp under the local Yard
-//   - external components only open public TCP (default: web)
-//   - private components (default: api) on <bindle>.hobo.internal/<name> only
-//   - services__* + bindle env injection
-//
-// Process-local mesh is intentional (not sealed isolation). For isolate-per-
 
 export type LocalYardServeResult = BareMetalServeResult & {
 	/** Camp component-host backend used for this serve. */
@@ -192,6 +180,7 @@ async function listen(
 export async function serveBindleOnLocalYard(options: {
 	readonly projectDir: string;
 	readonly yard?: BareMetalYard;
+	readonly definition?: BindleDefinition;
 	readonly port?: number;
 	readonly hoboHome?: string;
 	readonly emitProgress?: (message: string) => void;
@@ -214,7 +203,8 @@ export async function serveBindleOnLocalYard(options: {
 		`hobo dev: local Yard '${yardHandle.config.name}' placing Camp (component host=local, engine=${engineInfo.source} ${engineInfo.version})`,
 	);
 
-	const definition = await loadBindleDefinition(options.projectDir);
+	const definition =
+		options.definition ?? (await loadBindleDefinition(options.projectDir));
 	if (definition === null) {
 		ownedYard?.close();
 		throw new NoBindleError(options.projectDir);
