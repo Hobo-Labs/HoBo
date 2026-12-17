@@ -520,7 +520,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 			];
 		},
 		ProposeBudgetMigration: (state, cmd, ctx) => {
-			if (ctx.version > 9007199254740991 - 103) {
+			if (ctx.version > 9007199254740991 - 104) {
 				return new CutoverPreconditionRefused({
 					reason: "preconditions-failed",
 				});
@@ -614,6 +614,14 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 							reason: "ttl-not-lowered",
 						});
 					}
+					if (
+						state.ttlSeconds > 9007199254740 ||
+						cmd.nowMs > 9007199254740991 - state.ttlSeconds * 1000
+					) {
+						return new CutoverPreconditionRefused({
+							reason: "preconditions-failed",
+						});
+					}
 					return [
 						new BudgetMigrationProposed({
 							from: state.incumbent,
@@ -630,7 +638,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		RecordTtlLowered: (state, cmd, ctx) => {
 			if (
 				ctx.version !== cmd.expectedVersion ||
-				ctx.version >= 9007199254740991
+				ctx.version >= 9007199254740991 - 1
 			) {
 				return new CutoverPreconditionRefused({
 					reason: "preconditions-failed",
@@ -663,7 +671,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		RecordRampStep: (state, cmd, ctx) => {
 			if (
 				ctx.version !== cmd.expectedVersion ||
-				ctx.version >= 9007199254740991
+				ctx.version >= 9007199254740991 - 1
 			) {
 				return new CutoverPreconditionRefused({
 					reason: "preconditions-failed",
@@ -688,7 +696,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		CompleteTrafficCutover: (state, cmd, ctx) => {
 			if (
 				ctx.version !== cmd.expectedVersion ||
-				ctx.version >= 9007199254740991
+				ctx.version >= 9007199254740991 - 1
 			) {
 				return new CutoverPreconditionRefused({
 					reason: "preconditions-failed",
@@ -727,7 +735,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		RollbackTrafficCutover: (state, cmd, ctx) => {
 			if (
 				ctx.version !== cmd.expectedVersion ||
-				ctx.version >= 9007199254740991
+				ctx.version >= 9007199254740991 - 1
 			) {
 				return new CutoverPreconditionRefused({
 					reason: "preconditions-failed",
@@ -751,10 +759,15 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 				}),
 			];
 		},
-		FlagCutoverReconciliation: (state, cmd) => {
+		FlagCutoverReconciliation: (state, cmd, ctx) => {
 			if (state._tag === "Unregistered") {
 				return new CutoverPreconditionRefused({
 					reason: "incumbent-not-registered",
+				});
+			}
+			if (ctx.version >= 9007199254740991) {
+				return new CutoverPreconditionRefused({
+					reason: "preconditions-failed",
 				});
 			}
 			return [new CutoverReconciliationRequired({ reason: cmd.reason })];
@@ -762,7 +775,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 		ResolveTrafficCutoverReconciliation: (state, cmd, ctx) => {
 			if (
 				ctx.version !== cmd.expectedVersion ||
-				ctx.version >= 9007199254740991
+				ctx.version >= 9007199254740991 - 1
 			) {
 				return new CutoverPreconditionRefused({
 					reason: "preconditions-failed",
