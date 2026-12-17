@@ -186,5 +186,49 @@ export function verifyComposition() {
 		"Network feasibility and reference objectives transfer through the checked solver invariant",
 	);
 
+	const eventTerms = [
+		["eventBill", term("scenario")],
+		["withinBudget", term("budget", ["bill", "eventBill"])],
+		["weighted", term("expected")],
+		["nextRisk", `(+ risk ${term("risk")})`],
+		["nextPeak", term("peak")],
+		["available", term("availability", ["risk", "nextRisk"])],
+	] as const;
+	const events =
+		declarations +
+		"\n" +
+		read("EventFold.smt2")
+			.replace(
+				"@compiled",
+				eventTerms
+					.map(([key, value]) => `(define-fun ${key} () Int ${value})`)
+					.join("\n"),
+			)
+			.replaceAll(
+				"(check-sat)",
+				"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+			);
+	strictEqual(run(events), "unsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["true 0 0 0 1", "true 0 0 0 0"],
+		["(+ spent weighted)", "weighted"],
+		["(flag rules)", "1"],
+		["(* passed", "(* 1"],
+		["(bill eventBill)", "(bill cash)"],
+		["(risk nextRisk)", "(risk risk)"],
+		["(+ risk ", "(+ 0 "],
+		["(* 10000 fixed)", "fixed"],
+		["(> worst delay)", "(< worst delay)"],
+	] as const)
+		strictEqual(
+			run(events.replace(from, to)).split("\n")[
+				from.startsWith("true") ? 0 : 1
+			],
+			"sat",
+			from,
+		);
+	console.log(
+		"Event induction preserves normalized shared costs, all hard constraints, peak and failed mass including zero-weight events",
+	);
 	verified = true;
 }
