@@ -3350,3 +3350,39 @@ for (const [from, to] of [
 console.log(
 	"Latest and unkeyed sample indexes preserve window membership at every source and prefix",
 );
+
+const meterConditions = [
+	["4", "(distinct (= kind 5) ranked)"],
+	["2", "(and populated multiple (= step 0))"],
+	["1", "(and populated (not multiple) mode)"],
+	["5", "(and (= kind 3) gap)"],
+	["6", "(and (= kind 4) (not populated))"],
+	["7", "(and (= kind 5) (not populated))"],
+] as const;
+const meterReplay = meterConditions.reduce<string>(
+	(prior, [code, condition], i) =>
+		`(let ((stage${i} ${prior})) ${firstFailure("stage" + i, condition, code)})`,
+	"prior",
+);
+const meterVerdict = read("MeterVerdict.smt2")
+	.replace(
+		"@meter",
+		meterAdmission.slice(0, meterAdmission.indexOf("(check-sat)")),
+	)
+	.replace("@quantize", phase)
+	.replace("@replay", meterReplay);
+strictEqual(check(meterVerdict), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [code, condition] of meterConditions)
+	strictEqual(
+		check(
+			meterVerdict.replace(
+				meterReplay,
+				meterReplay.replace(condition, "false"),
+			),
+		).split("\n")[0],
+		"sat",
+		code,
+	);
+console.log(
+	"Meter validation and quantization compose with the first admission failure for every sample prefix",
+);

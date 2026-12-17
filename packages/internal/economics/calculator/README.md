@@ -1058,3 +1058,5 @@ CommercialGuards checks the emitted probability, breach and outcome tests togeth
 AdmissionVerdict checks the initial accumulator and the final solver queries against the certificate source. For any prefix the solver accepts success exactly when no rejection occurred, and accepts a reported failure exactly when the first rejection matches its message and cause. Later errors cannot rescue an incorrect report.
 
 MeterPresence binds the admission scan to the emitted recent predicate. For each source, the latest sample and latest unkeyed sample independently summarize existence in every open-left window. A later keyed sample preserves missing identity evidence until expiry, and updates to other sources preserve both indexes.
+
+MeterVerdict joins the emitted quantization and measurement predicates with the admission accumulator. Under the sample precision bounds in AdmissionPrefix it checks the empty window and every extension, including shape errors before rounding, rounding before missing identity, and failures inherited from prior meters.
