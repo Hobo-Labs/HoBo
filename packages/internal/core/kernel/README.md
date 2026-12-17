@@ -230,6 +230,10 @@ pnpm --filter @hobo/core run test:contract:consumer
 pnpm --filter @hobo/core run test:contract:provider
 ```
 
+`test` builds the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`). Under turbo, `test` depends on `build`, so the
+test task never rewrites `dist/` while dependent suites import it.
+
 ## Parse, don't validate
 
 Untrusted input crosses named parser boundaries and becomes frozen derived types:
