@@ -171,6 +171,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   live databases, validation and the remaining checks took 159–213 seconds.
   With both heavy checks present, the pricing worker takes the production
   build and single release integration shard (21–25 seconds combined).
+  On six- and eight-shard plans without pricing lanes, the affected-package
+  worker and the live-database worker are packed by measured lane time
+  (`measuredLaneSeconds` in `scripts/ci/validation-pool.mts`): live databases
+  run alone, and validation, builds, release integration and the lock and
+  secret checks join the affected checks. In 39 six-shard runs the shared
+  live-database worker was the slowest group every time (median 291 seconds
+  against 186 for the slowest workspace pair). A residual lane with no
+  measured time leaves both groups as planned.
   Plans with affected checks keep the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard with AWS and no pricing pair can run alongside
