@@ -119,7 +119,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
-    group on a 4-CPU relay. Each worker uploads `validation-part-N`.
+    group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
+    runs whenever `validate` succeeds with groups, even when `stack-top` was
+    skipped, as it is for every pull request into `main`, merge group and push.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`. For split same-repository PRs
