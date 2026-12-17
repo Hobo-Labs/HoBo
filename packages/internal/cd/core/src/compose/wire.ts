@@ -68,6 +68,7 @@ import type {
 	Realizer,
 	ReconcileDiagnostics,
 	ReconcilerId,
+	ReconcilerLease,
 	ReconcilerTransport,
 	RegistrySources,
 	RolloutEngine,
@@ -89,6 +90,7 @@ import {
 	reviewArtifactRelease,
 } from "../promotion/release.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
+import { createInProcessTransport } from "../reconcile/transport.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import type { ReleaseSignalOptions } from "../telemetry/release-signals.js";
 import { createJournalCiEventReader } from "./ci-bridge.js";
@@ -794,6 +796,43 @@ export function conductorFor(
 	return input.transport === undefined
 		? cd.createReconciler(options)
 		: cd.createReconciler({ ...options, transport: input.transport });
+}
+
+export async function reconcileWithLease(
+	cd: ComposedContinuousDelivery,
+	lease: ReconcilerLease,
+	ctx: CdContext,
+) {
+	const { campId, holderId, reconcilerId } = lease;
+	const { base } = cd.scope;
+	if (base.tenant !== ctx.tenant || !ctx.tenant || ctx.signal?.aborted)
+		throw new Error("Invalid Camp reconciliation context");
+	const transport = createInProcessTransport({
+		...base,
+		desired: cd.desired,
+		posture: cd.posture,
+		topology: cd.topology,
+	});
+	const conductor = conductorFor(cd, {
+		campIds: [campId],
+		holderId,
+		reconcilerId,
+		transport: {
+			...transport,
+			async claim(input) {
+				if (
+					input.campId !== campId ||
+					input.holderId !== holderId ||
+					input.reconcilerId !== reconcilerId ||
+					lease.expiresAtMs <= ctx.now()
+				)
+					throw new Error("Invalid Camp lease");
+				return transport.renew(lease);
+			},
+			async release() {},
+		},
+	});
+	return conductor.reconcileOnce(campId, ctx);
 }
 
 /** The default retention policy (D18): CD_DEFAULTS applied to every Bindle (empty bindle). */
