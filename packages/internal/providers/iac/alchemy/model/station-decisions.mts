@@ -4,6 +4,7 @@ import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { stationReads } from "./station-reads.mts";
 import { verifyStationOutputs } from "./station-schemas.mts";
+import { verifySteps } from "./station-step.mts";
 
 const phases = [
 	"Unregistered",
@@ -421,3 +422,13 @@ for (const local of ["windowed", "nextWindow"]) {
 		code: "ERR_ASSERTION",
 	});
 }
+const identity = targetCheck.capture.get("$test");
+ok(identity);
+verifySteps(
+	emitted,
+	spec + reachability,
+	emit(identity),
+	phases,
+	patterns,
+	run,
+);
