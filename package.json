@@ -203,6 +203,7 @@
 			"@agentv/core>@github/copilot-sdk": "-",
 			"@agentv/core>@openai/codex-sdk": "-",
 			"@alchemy.run/cloudflare-runtime>workerd": "1.20261208.1",
+			"@bufbuild/protoplugin>typescript": "5.9.3",
 			"@esbuild-kit/core-utils>esbuild": "0.25.12",
 			"@types/node": "24.19.5",
 			"@vercel/gatsby-plugin-vercel-builder>esbuild": "0.27.7",
