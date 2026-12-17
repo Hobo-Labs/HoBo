@@ -300,3 +300,70 @@ test("unavailable authority and incomplete inventories cannot prove absence", as
 		{ numRuns: 100, seed: 4824 },
 	);
 });
+
+test("private inventory uses existing read access and excludes the hosting connector", async () => {
+	const { inventory: check } = await import("../scripts/github-inventory.mts");
+	const connector = {
+		...installation,
+		app_slug: "chatgpt-codex-connector",
+		id: 12,
+		app_id: 32,
+	};
+	const calls: string[] = [];
+	const send: typeof fetch = async (url, init) => {
+		assert.equal(init?.method, "GET");
+		assert.equal(init?.redirect, "error");
+		assert.equal(init?.cache, "no-store");
+		assert.equal(new Headers(init?.headers).has("authorization"), false);
+		const request = new URL(String(url));
+		assert.equal(request.origin, "https://api.github.com");
+		calls.push(request.pathname);
+		if (request.pathname === "/repos/" + repo) return Response.json(target);
+		if (request.pathname === "/orgs/Widget/installations")
+			return new Response(null, { status: 403 });
+		if (request.pathname === "/user/installations")
+			return Response.json(
+				list([
+					outsider,
+					connector,
+					{ ...installation, repository_selection: "selected" },
+				]),
+			);
+		if (request.pathname === "/user/installations/5/repositories")
+			return Response.json({ total_count: 1, repositories: [target] });
+		throw new Error("Unexpected call");
+	};
+	const state = await check({ repo }, base.signal, send);
+	assert.equal(state.state, "unconfigured");
+	assert.deepEqual(
+		state.candidates?.map((item) => item.slug),
+		[trusted.slug],
+	);
+	assert.equal(state.complete, false);
+	assert.deepEqual(calls, [
+		"/repos/" + repo,
+		"/orgs/Widget/installations",
+		"/user/installations",
+		"/user/installations/5/repositories",
+	]);
+	assert.equal(
+		(await check({ repo, slug: trusted.slug }, base.signal, send)).state,
+		"installed",
+	);
+	assert.equal(
+		(await check({ repo, slug: "unobserved" }, base.signal, send)).state,
+		"unknown",
+	);
+	const count = calls.length;
+	for (const slug of [
+		connector.app_slug,
+		"../../foreign",
+		"?secret",
+		"other/path",
+	])
+		assert.equal(
+			(await check({ repo, slug }, base.signal, send)).state,
+			"unknown",
+		);
+	assert.equal(calls.length, count);
+});

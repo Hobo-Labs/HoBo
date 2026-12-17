@@ -43,6 +43,8 @@ The preview sends the reviewed manifest directly to GitHub. Conversion requires 
 
 The TypeScript planner is compared with every finite input of the TLA+ model. TLC checks safety and eventual settlement under weak fairness for one reviewed journey. The model assumes accurate observations and a durable receipt. The seeded traces and mutation controls exercise those assumptions separately. Browser fixtures emulate GitHub, validate the real callback redirect, then navigate to its checked destination. They do not prove live permissions. This manual harness adds no protocol, CUE schema or public contract. The existing relay setup MCP pact and production preflight remain authoritative for deployment.
 
+The private host checks repository access even when the owner store is unavailable. It uses the existing Cloud GitHub connection on read-only API requests. If the organization inventory is restricted, the visible user installations can confirm repository coverage. No visible match leaves the installation unconfirmed. The Codex connector is excluded from the choices. This check grants no deployment permissions.
+
 ## Run on an authorized private preview
 
 Only launch on a private ChatGPT preview under the owner's access controls. The host and forwarding headers must come from the configured private proxy. Never serve this listener on a public interface outside that isolation. Run with a clean checkout at the approved main revision and a stable, owner-only journal directory outside the checkout. Use an existing authorized profile. Do not start a new login.
