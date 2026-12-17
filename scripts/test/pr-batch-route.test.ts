@@ -1227,9 +1227,28 @@ describe("PR batch routing", () => {
 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
+		);
+		assert.match(report, /^ {8}run: \*report-gate$/mu);
+		const inline =
+			validate.split(
+				"      - name: Report the gate under the required check names\n",
+			)[1] ?? "";
+		assert.match(
+			inline,
+			/^ {8}if: github\.job == 'validate' && steps\.check\.outcome == 'success' && steps\.distribute\.outputs\.groups == ''$/mu,
+		);
+		assert.match(inline, /^ {10}GATE: "true"$/mu);
+		assert.match(
+			inline,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
-		assert.match(report, /\[ "\$conclusion" = success \]/u);
+		assert.match(inline, /\[ "\$conclusion" = success \]/u);
+		assert.match(
+			validate,
+			/^ {6}reported: \$\{\{ steps\.gate\.outputs\.reported \}\}$/mu,
+		);
+		assert.match(validate, /^ {6}checks: write$/mu);
 		const record =
 			validate.split(
 				"      - name: Record the successfully tested PR tree\n",
@@ -1249,13 +1268,17 @@ describe("PR batch routing", () => {
 			workflow.split(
 				"      - name: Report the gate under the required check names\n",
 			)[1] ?? "";
-		const shell = report.split("        run: |\n")[1]?.replace(/^ {10}/gmu, "");
+		const shell = report
+			.split("        run: &report-gate |\n")[1]
+			?.split("\n\n")[0]
+			?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
 		const directory = mkdtempSync(
 			join(tmpdir(), "hobo-report-required-checks-"),
 		);
 		try {
 			const log = join(directory, "checks.jsonl");
+			const output = join(directory, "github-output");
 			writeFileSync(
 				join(directory, "curl"),
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
@@ -1268,6 +1291,7 @@ describe("PR batch routing", () => {
 				["true", "Secret scan"],
 			]) {
 				writeFileSync(log, "");
+				writeFileSync(output, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
 					"bash",
 					["-c", shell],
@@ -1282,6 +1306,7 @@ describe("PR batch routing", () => {
 							GITHUB_REPOSITORY: "local/fabric",
 							CHECK_LOG: log,
 							FAIL_CHECK: failedReport,
+							GITHUB_OUTPUT: output,
 						},
 					},
 				);
@@ -1289,6 +1314,10 @@ describe("PR batch routing", () => {
 					result.status,
 					gate === "true" && !failedReport ? 0 : 1,
 					result.stderr,
+				);
+				assert.equal(
+					readFileSync(output, "utf8"),
+					gate === "true" && !failedReport ? "reported=true\n" : "",
 				);
 				const checks = readFileSync(log, "utf8")
 					.trim()

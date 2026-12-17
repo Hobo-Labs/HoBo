@@ -122,9 +122,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     group on a 4-CPU relay. Each worker uploads `validation-part-N`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`. For split same-repository PRs
-    whose workers did not record their own evidence, it first checks every
-    `validation-part-*` result against the plan and records the tested tree.
+  - `required-checks` is `PR impact gate`. When `validate` passed on its own
+    runner, its last step has already posted the five required check names
+    and set the `reported` output, so this job is skipped instead of waiting
+    for a second hosted runner to do four seconds of work; GitHub counts a
+    job skipped by its `if` as passing. In every other case it runs: for
+    split same-repository PRs whose workers did not record their own
+    evidence, it first checks every `validation-part-*` result against the
+    plan and records the tested tree, and it reports failure whenever
+    validation failed.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all
@@ -290,10 +296,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   after a successful run with new cache files identified by Turbo run summaries.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
-  the current Fabric workflow alongside the standalone workflows. A second job
-  publishes the required check names from validation. The job itself is
-  `PR impact gate`; it also posts the five alias contexts the `main` ruleset
-  still requires.
+  the current Fabric workflow alongside the standalone workflows. A single-runner
+  validation posts the required check names itself; otherwise a second job,
+  `PR impact gate`, publishes them from the validation results. Either way the
+  five alias contexts the `main` ruleset still requires are posted.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
   check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
