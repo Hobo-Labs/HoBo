@@ -1128,3 +1128,42 @@ for (const [from, to] of [
 console.log(
 	"Delayed expiry settlement consumes one attempt and cannot overwrite a competing close or newer reservation",
 );
+
+const responseEnd = expiryProof.indexOf(
+	"(push)",
+	expiryProof.indexOf("(assert (outstanding prior"),
+);
+ok(responseEnd > expiryEnd);
+const delayedReceipts =
+	expiryProof.slice(0, responseEnd) + read("DelayReceipt.smt2");
+strictEqual(
+	check(delayedReceipts),
+	"unsat\nunsat\nunsat\nunsat" + "\nsat".repeat(7),
+);
+for (const [from, to] of [
+	["(ite finalReceipt reportedOutcome finalCode)", "reportedOutcome"],
+	["(and inFlight response)", "response"],
+	[
+		"(and arrived returned (not mismatch) (not submitted))",
+		"(and arrived returned (not submitted))",
+	],
+	["(ite finalReceipt success acceptedByProvider)", "success"],
+	["(ite invoke savedEvidence actionToken)", "actionToken"],
+	["(and settling flush)", "flush"],
+	["(and won replied)", "replied"],
+	["(advance last false false tracked", "(advance last false false (rev last)"],
+	["(and attemptClose delivered)", "attemptClose"],
+	["(count attemptClose)", "(count won)"],
+	["(count arrived)", "(count finalReceipt)"],
+	["(and inFlight (not arrived))", "inFlight"],
+] as const) {
+	ok(delayedReceipts.includes(from), from);
+	strictEqual(
+		check(delayedReceipts.replace(from, to)).split("\n")[3],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Delayed provider receipts preserve evidence, settle at most once and never acknowledge a superseded action",
+);
