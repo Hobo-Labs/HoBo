@@ -395,9 +395,14 @@ export async function handleMcpMessage(
 		};
 	}
 
+	if (!isJsonObject(request))
+		return {
+			jsonrpc: "2.0",
+			id: null,
+			error: { code: -32600, message: "Invalid request" },
+		};
 	if (auth.monitoring) {
 		if (
-			!isJsonObject(request) ||
 			request.jsonrpc !== "2.0" ||
 			!isJsonString(request.method) ||
 			(request.id !== undefined && !REQUEST_ID.safeParse(request.id).success)

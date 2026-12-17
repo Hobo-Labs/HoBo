@@ -1282,13 +1282,13 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 					? undefined
 					: fromBinary(KeyBundleSchema, member.keyBundle.payload);
 			const rotated = await store.value.rotateOperational();
-			const lifetimeMs =
+			const heldMs =
 				held === undefined
-					? 24 * 3_600_000
-					: Math.max(
-							3_600_000,
-							Date.parse(held.notAfter) - Date.parse(held.issuedAt),
-						);
+					? Number.NaN
+					: Date.parse(held.notAfter) - Date.parse(held.issuedAt);
+			const lifetimeMs = Number.isFinite(heldMs)
+				? Math.max(3_600_000, heldMs)
+				: 24 * 3_600_000;
 			return {
 				ok: true,
 				value: {

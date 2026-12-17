@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Observation } from "./_generated/cue/mcp_observations/types.js";
+import type { ObservationRow } from "./_generated/cue/mcp_observations/types.js";
 import type { AuthDecisionEvent } from "./auth.js";
 
 export function auditWindow(clock: () => number) {
 	const id = randomUUID();
 	let seq = 0;
-	const entries: { expires: number; row: Observation }[] = [];
+	const entries: { expires: number; row: ObservationRow }[] = [];
 	function prune() {
 		const now = clock();
 		while (entries.length && entries[0].expires <= now) entries.shift();
