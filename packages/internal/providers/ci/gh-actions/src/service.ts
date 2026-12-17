@@ -1,4 +1,5 @@
 import { createServer, type ServerResponse } from "node:http";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { HostedRelayApplication } from "./http-handler.js";
 import { createNodeRelayHandler } from "./node-http.js";
 
@@ -141,26 +142,33 @@ export function createRelayService(options: RelayServiceOptions) {
 			}
 		},
 	});
-	const server = createServer((request, response) => {
-		responses.add(response);
-		const probing =
-			request.method === "GET" &&
-			/\/(?:healthz|readyz)$/.test(request.url ?? "");
-		const pending = (
-			stopping && !probing ? unavailable(response) : handler(request, response)
-		)
-			.catch(() => {
-				log({ level: "error", event: "service.http_failed" });
-				if (!response.headersSent) void unavailable(response);
-				else response.destroy();
-			})
-			.finally(() => {
-				requests.delete(pending);
-				responses.delete(response);
-				if (stopping) server.closeIdleConnections();
-			});
-		requests.add(pending);
-	});
+	const server = createServer(
+		guardLoopbackRequests(
+			(request, response) => {
+				responses.add(response);
+				const probing =
+					request.method === "GET" &&
+					/\/(?:healthz|readyz)$/.test(request.url ?? "");
+				const pending = (
+					stopping && !probing
+						? unavailable(response)
+						: handler(request, response)
+				)
+					.catch(() => {
+						log({ level: "error", event: "service.http_failed" });
+						if (!response.headersSent) void unavailable(response);
+						else response.destroy();
+					})
+					.finally(() => {
+						requests.delete(pending);
+						responses.delete(response);
+						if (stopping) server.closeIdleConnections();
+					});
+				requests.add(pending);
+			},
+			() => options.origin,
+		),
+	);
 	server.headersTimeout = 10_000;
 	server.requestTimeout = 30_000;
 	server.keepAliveTimeout = 5_000;

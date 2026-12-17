@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import { OfferSchema } from "@hobo/ci-core";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { z } from "zod";
 import { createHostedRelayRuntime } from "../src/hosted-runtime.js";
 import { createRelayHandler } from "../src/http-handler.js";
@@ -207,14 +208,16 @@ export async function runActHarness(options: {
 				now: () => state.clock.now,
 			});
 			const server = createServer(
-				createNodeRelayHandler({
-					origin: "https://relay.example",
-					handle: createRelayHandler({
-						application: runtime,
-						webhookSecret: SECRET,
-						now: () => state.clock.now,
+				guardLoopbackRequests(
+					createNodeRelayHandler({
+						origin: "https://relay.example",
+						handle: createRelayHandler({
+							application: runtime,
+							webhookSecret: SECRET,
+							now: () => state.clock.now,
+						}),
 					}),
-				}),
+				),
 			);
 			try {
 				const account = state.configuration.accounts[0];

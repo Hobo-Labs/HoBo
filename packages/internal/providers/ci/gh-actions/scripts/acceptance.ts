@@ -16,6 +16,7 @@ import { parseArgs } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import { OfferSchema } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { z } from "zod";
 import { relayInstallAssets } from "../src/assets.js";
 import { runHostProcess, runnerEnvironment } from "../src/bootstrap.js";
@@ -249,196 +250,200 @@ export async function runAcceptance(options: {
 			timeout_minutes: z.literal("2"),
 		}),
 	});
-	const fixture = createServer(async (request, response) => {
-		response.setHeader("Content-Type", "application/json");
-		try {
-			if (request.method === "GET" && request.url === "/jwks") {
-				jwksRequests++;
-				response.end(JSON.stringify(jwks));
-				return;
-			}
-			invariant(
-				request.headers["x-installation"] === "10",
-				"unexpected installation",
-			);
-			const path = request.url ?? "";
-			const method = request.method;
-			if (
-				method === "GET" &&
-				path ===
-					"/repos/org/repo/actions/workflows/host.yml/runs?event=workflow_dispatch&per_page=100"
-			) {
-				response.end(
-					JSON.stringify({
-						workflow_runs: [...hosts.values()].map((entry) => ({
-							id: entry.runId,
-							display_title: `HoBo lease ${entry.identity.leaseId}`,
-						})),
-					}),
-				);
-				return;
-			}
-			const originalRun = /^\/repos\/org\/repo\/actions\/runs\/(\d+)$/.exec(
-				path,
-			);
-			const originalJob = /^\/repos\/org\/repo\/actions\/jobs\/(\d+)$/.exec(
-				path,
-			);
-			const jobId = originalRun
-				? Number(originalRun[1]) - 10
-				: originalJob
-					? Number(originalJob[1])
-					: 0;
-			const knownJob =
-				jobId === currentJob ||
-				[...hosts.values()].some((entry) => entry.identity.jobId === jobId);
-			if (method === "GET" && knownJob && (originalRun || originalJob)) {
-				const status = jobId === currentJob ? originalStatus : "completed";
-				response.end(
-					JSON.stringify(
-						originalRun
-							? { ...run(), id: 10 + jobId, status }
-							: {
-									id: jobId,
-									run_id: 10 + jobId,
-									run_attempt: 1,
-									status,
-									labels: ["hobo"],
-								},
-					),
-				);
-				return;
-			}
-
-			const host = [...hosts.values()].find(
-				(entry) =>
-					path === `/repos/org/repo/actions/runs/${entry.runId}` ||
-					path === `/repos/org/repo/actions/runs/${entry.runId}/jobs`,
-			);
-			if (method === "GET" && host) {
-				response.end(
-					JSON.stringify(
-						path.endsWith("/jobs")
-							? {
-									jobs: [
-										{
-											name: "host",
-											labels: [
-												options.fault === "wrong-provider"
-													? "wrong-provider"
-													: host.label,
-											],
-											status: host.status,
-											started_at: host.startedAt,
-											completed_at: host.completedAt,
-										},
-									],
-								}
-							: {
-									...run(),
-									id: host.runId,
-									event: "workflow_dispatch",
-									path: ".github/workflows/host.yml",
-									display_title: `HoBo lease ${host.identity.leaseId}`,
-									status: host.status,
-									conclusion: host.status === "completed" ? "success" : null,
-									run_started_at: host.startedAt,
-									updated_at: host.completedAt ?? host.startedAt,
-								},
-					),
-				);
-				return;
-			}
-			const chunks: Buffer[] = [];
-			for await (const chunk of request) chunks.push(Buffer.from(chunk));
-			const body: unknown = chunks.length
-				? JSON.parse(Buffer.concat(chunks).toString())
-				: null;
-			if (
-				method === "POST" &&
-				path === "/repos/org/repo/actions/workflows/host.yml/dispatches"
-			) {
-				const dispatch = dispatchSchema.parse(body);
-				const index = hostLabels.indexOf(dispatch.inputs.runs_on);
-				invariant(index >= 0, "unknown physical host label");
-				invariant(!hosts.has(dispatch.inputs.lease_id), "duplicate dispatch");
-				const identity: LaunchIdentity = {
-					leaseId: dispatch.inputs.lease_id,
-					provider: hostProviders[index] ?? "",
-					executionId: randomUUID(),
-					jobId: currentJob,
-					workflowSha256,
-					runnerName: `hobo-${dispatch.inputs.lease_id}`,
-				};
-				hosts.set(identity.leaseId, {
-					identity,
-					runId: 100 + currentJob,
-					label: dispatch.inputs.runs_on,
-					status: "in_progress",
-					startedAt: now,
-					completedAt: null,
-					registered: false,
-					deleted: false,
-				});
-				response.writeHead(204).end();
-				return;
-			}
-			if (
-				method === "POST" &&
-				path === "/repos/org/repo/actions/runners/generate-jitconfig"
-			) {
-				const registration = z
-					.object({
-						name: z.string(),
-						runner_group_id: z.literal(1),
-						labels: z.tuple([z.literal("hobo")]),
-						work_folder: z.literal("_hobo_work"),
-					})
-					.parse(body);
-				const selected = [...hosts.values()].find(
-					(entry) => entry.identity.runnerName === registration.name,
-				);
+	const fixture = createServer(
+		guardLoopbackRequests(async (request, response) => {
+			response.setHeader("Content-Type", "application/json");
+			try {
+				if (request.method === "GET" && request.url === "/jwks") {
+					jwksRequests++;
+					response.end(JSON.stringify(jwks));
+					return;
+				}
 				invariant(
-					selected !== undefined && !selected.registered,
-					"unbound or duplicate JIT registration",
+					request.headers["x-installation"] === "10",
+					"unexpected installation",
 				);
-				selected.registered = true;
-				response.writeHead(201).end(
-					JSON.stringify(
-						options.fault === "missing-jit"
-							? { runner: { id: currentJob, name: registration.name } }
-							: {
-									runner: { id: currentJob, name: registration.name },
-									encoded_jit_config: Buffer.from(
-										JSON.stringify(selected.identity),
-									).toString("base64"),
-								},
-					),
+				const path = request.url ?? "";
+				const method = request.method;
+				if (
+					method === "GET" &&
+					path ===
+						"/repos/org/repo/actions/workflows/host.yml/runs?event=workflow_dispatch&per_page=100"
+				) {
+					response.end(
+						JSON.stringify({
+							workflow_runs: [...hosts.values()].map((entry) => ({
+								id: entry.runId,
+								display_title: `HoBo lease ${entry.identity.leaseId}`,
+							})),
+						}),
+					);
+					return;
+				}
+				const originalRun = /^\/repos\/org\/repo\/actions\/runs\/(\d+)$/.exec(
+					path,
 				);
-				return;
-			}
-			const runner = /^\/repos\/org\/repo\/actions\/runners\/(\d+)$/.exec(path);
-			if (method === "DELETE" && runner) {
-				const selected = [...hosts.values()].find(
-					(entry) => entry.identity.jobId === Number(runner[1]),
+				const originalJob = /^\/repos\/org\/repo\/actions\/jobs\/(\d+)$/.exec(
+					path,
 				);
-				invariant(
-					selected?.registered === true && selected.status === "completed",
-					"cleanup before host shutdown",
-				);
-				selected.deleted = true;
-				response.writeHead(204).end();
-				return;
-			}
+				const jobId = originalRun
+					? Number(originalRun[1]) - 10
+					: originalJob
+						? Number(originalJob[1])
+						: 0;
+				const knownJob =
+					jobId === currentJob ||
+					[...hosts.values()].some((entry) => entry.identity.jobId === jobId);
+				if (method === "GET" && knownJob && (originalRun || originalJob)) {
+					const status = jobId === currentJob ? originalStatus : "completed";
+					response.end(
+						JSON.stringify(
+							originalRun
+								? { ...run(), id: 10 + jobId, status }
+								: {
+										id: jobId,
+										run_id: 10 + jobId,
+										run_attempt: 1,
+										status,
+										labels: ["hobo"],
+									},
+						),
+					);
+					return;
+				}
 
-			unmatched++;
-			throw new Error("unmatched GitHub contract");
-		} catch {
-			response
-				.writeHead(500)
-				.end('{"error":"strict local fixture rejected request"}');
-		}
-	});
+				const host = [...hosts.values()].find(
+					(entry) =>
+						path === `/repos/org/repo/actions/runs/${entry.runId}` ||
+						path === `/repos/org/repo/actions/runs/${entry.runId}/jobs`,
+				);
+				if (method === "GET" && host) {
+					response.end(
+						JSON.stringify(
+							path.endsWith("/jobs")
+								? {
+										jobs: [
+											{
+												name: "host",
+												labels: [
+													options.fault === "wrong-provider"
+														? "wrong-provider"
+														: host.label,
+												],
+												status: host.status,
+												started_at: host.startedAt,
+												completed_at: host.completedAt,
+											},
+										],
+									}
+								: {
+										...run(),
+										id: host.runId,
+										event: "workflow_dispatch",
+										path: ".github/workflows/host.yml",
+										display_title: `HoBo lease ${host.identity.leaseId}`,
+										status: host.status,
+										conclusion: host.status === "completed" ? "success" : null,
+										run_started_at: host.startedAt,
+										updated_at: host.completedAt ?? host.startedAt,
+									},
+						),
+					);
+					return;
+				}
+				const chunks: Buffer[] = [];
+				for await (const chunk of request) chunks.push(Buffer.from(chunk));
+				const body: unknown = chunks.length
+					? JSON.parse(Buffer.concat(chunks).toString())
+					: null;
+				if (
+					method === "POST" &&
+					path === "/repos/org/repo/actions/workflows/host.yml/dispatches"
+				) {
+					const dispatch = dispatchSchema.parse(body);
+					const index = hostLabels.indexOf(dispatch.inputs.runs_on);
+					invariant(index >= 0, "unknown physical host label");
+					invariant(!hosts.has(dispatch.inputs.lease_id), "duplicate dispatch");
+					const identity: LaunchIdentity = {
+						leaseId: dispatch.inputs.lease_id,
+						provider: hostProviders[index] ?? "",
+						executionId: randomUUID(),
+						jobId: currentJob,
+						workflowSha256,
+						runnerName: `hobo-${dispatch.inputs.lease_id}`,
+					};
+					hosts.set(identity.leaseId, {
+						identity,
+						runId: 100 + currentJob,
+						label: dispatch.inputs.runs_on,
+						status: "in_progress",
+						startedAt: now,
+						completedAt: null,
+						registered: false,
+						deleted: false,
+					});
+					response.writeHead(204).end();
+					return;
+				}
+				if (
+					method === "POST" &&
+					path === "/repos/org/repo/actions/runners/generate-jitconfig"
+				) {
+					const registration = z
+						.object({
+							name: z.string(),
+							runner_group_id: z.literal(1),
+							labels: z.tuple([z.literal("hobo")]),
+							work_folder: z.literal("_hobo_work"),
+						})
+						.parse(body);
+					const selected = [...hosts.values()].find(
+						(entry) => entry.identity.runnerName === registration.name,
+					);
+					invariant(
+						selected !== undefined && !selected.registered,
+						"unbound or duplicate JIT registration",
+					);
+					selected.registered = true;
+					response.writeHead(201).end(
+						JSON.stringify(
+							options.fault === "missing-jit"
+								? { runner: { id: currentJob, name: registration.name } }
+								: {
+										runner: { id: currentJob, name: registration.name },
+										encoded_jit_config: Buffer.from(
+											JSON.stringify(selected.identity),
+										).toString("base64"),
+									},
+						),
+					);
+					return;
+				}
+				const runner = /^\/repos\/org\/repo\/actions\/runners\/(\d+)$/.exec(
+					path,
+				);
+				if (method === "DELETE" && runner) {
+					const selected = [...hosts.values()].find(
+						(entry) => entry.identity.jobId === Number(runner[1]),
+					);
+					invariant(
+						selected?.registered === true && selected.status === "completed",
+						"cleanup before host shutdown",
+					);
+					selected.deleted = true;
+					response.writeHead(204).end();
+					return;
+				}
+
+				unmatched++;
+				throw new Error("unmatched GitHub contract");
+			} catch {
+				response
+					.writeHead(500)
+					.end('{"error":"strict local fixture rejected request"}');
+			}
+		}),
+	);
 	const fixtureOrigin = await listen(fixture);
 	const github: GithubAppTransport = {
 		async appRequest() {
