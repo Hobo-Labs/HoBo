@@ -1144,3 +1144,5 @@ ViewPage.smt2 derives contiguous page bounds from the installed event log filter
 ViewBuffer.smt2 checks the installed single-source feed when a live row arrives before its history. It derives decimal order for stored in-memory sequences under nondecreasing host milliseconds from 0 through 999999999999999. A decreasing host clock admits the reverse order even at sequences one and two.
 
 Both FleetId and TrafficRouteId admitted isolated surrogates that fail during backfill encoding. The compiled Unicode filters now require nonempty scalar sequences. RoutingKey.smt2 checks the UTF-16 step including paired surrogates and both range boundaries. The journal and migration checks bind every identifier condition reported by Alchemy to the verified schema.
+
+Z3 found that backfill after a host clock rollback could present event two before event one. Fleet and station views now check the next source sequence before every reducer and rebuild at view generation one. ViewGap.smt2 proves that a gap cannot yield a new snapshot, even at the safe integer boundary. Resuming after a gap requires the host to redeliver the missing prefix in order.

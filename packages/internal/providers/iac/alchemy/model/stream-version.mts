@@ -808,3 +808,61 @@ feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
 console.log(
 	"Single-source history accounts for held live rows and orders buffered rows under a monotone host clock",
 );
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const memory = source("InMemory");
+	const write = one(
+		memory,
+		ts.isVariableDeclaration,
+		(n) =>
+			n.name.getText() === "apply" &&
+			compact(n).includes("kit.apply(key,before,deliveries)"),
+	);
+	const load = variable(write, "before"),
+		result = variable(write, "result");
+	strictEqual(compact(load), "yield*SubscriptionRef.get(current.snapshot)");
+	strictEqual(compact(result), "yield*kit.apply(key,before,deliveries)");
+	const save = one(write, ts.isCallExpression, (n) =>
+		compact(n).startsWith("SubscriptionRef.set(current.snapshot,"),
+	);
+	strictEqual(
+		compact(save),
+		"SubscriptionRef.set(current.snapshot,result.snapshot)",
+	);
+	ok(load.end < result.pos && result.end < save.pos);
+	const kernel = source("Kernel");
+	const decoder = variable(kernel, "decodeEnvelope");
+	strictEqual(compact(field(decoder, "seq")), "json.seq");
+	const batch = variable(kernel, "applyBatch");
+	strictEqual(
+		compact(variable(batch, "envelope")),
+		"decodeEnvelope(delivery.envelope)",
+	);
+	const context = variable(batch, "context");
+	ok(compact(context).includes(",envelope,at:envelope.at,"));
+	ok(!compact(batch).includes("catch("));
+	const kit = variable(kernel, "viewKit");
+	const apply = one(
+		kit,
+		ts.isPropertyAssignment,
+		(n) =>
+			n.name.getText() === "apply" &&
+			compact(n).includes("applyBatch(key,snapshot,batch,false)"),
+	);
+	strictEqual(
+		compact(apply.initializer),
+		"(key,snapshot,batch)=>applyBatch(key,snapshot,batch,false)",
+	);
+}
+console.log(
+	"View evolution receives the stored source sequence before any snapshot publication",
+);
