@@ -1081,3 +1081,5 @@ Reserve the last safe stream version for an emergency reconciliation flag. A pro
 The routing journal accepts a reservation only with room for two events. A hold or settlement needs one. JournalCapacity proves that each accepted command adds exactly one entry, refusals preserve the counts and the pending reservation retains a settlement slot through interference. This relies on atomic commits and a stream version equal to its event count.
 
 StreamVersion checks both installed Alchemy kernel implementations. It reads the context version, commit argument, event sequence expression and accepted version from the command path. Z3 compares them for every safe batch, including a singleton ending at the exact integer limit. Persistence, atomicity and delivery remain storage requirements.
+
+PortRefinement checks the same JournalPort transition used by the actor against the compiled routing command guards and event replay. Every acceptance and refusal agrees on phase, stream position, revision, observation time and evidence. The proof covers arbitrary prior rows satisfying the journal invariant.
