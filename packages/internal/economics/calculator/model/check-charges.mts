@@ -201,6 +201,7 @@ const registered = new Set([
 	"AllocationBill",
 	"UnitLookup",
 	"UnitChain",
+	"Forecast",
 	"WireInteger",
 	"ValidatorPath",
 	"ValidatorPayload",
