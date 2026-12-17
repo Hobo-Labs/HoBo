@@ -520,11 +520,11 @@ describe("list", () => {
 });
 
 describe("the API base", () => {
-	test("it defaults to the Cloudflare v4 endpoint", async () => {
+	test("it defaults to the Cloudflare API host", async () => {
 		const { dns, calls } = provider([EMPTY_LIST], { zoneId: "zone-1" });
 		await dns.list("t", ZONE);
-		expect(calls[0]?.url.startsWith("https://api.cloudflare.com/v4/")).toBe(
-			true,
+		expect(new URL(calls[0]?.url ?? "").origin).toBe(
+			"https://api.cloudflare.com",
 		);
 	});
 

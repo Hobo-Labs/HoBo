@@ -229,23 +229,6 @@ export type OwnerRelayFolder = (input: {
 	readonly vault: TrustedVault;
 }) => Promise<OpenedSecretStore | undefined>;
 
-export function ownerChannelRelayFolder(options: {
-	readonly owner: OwnerChannel;
-	readonly env?: Readonly<Record<string, string | undefined>>;
-	readonly deps?: Omit<OwnerStoreDeps, "env" | "cwd" | "ownerChannel">;
-}): OwnerRelayFolder {
-	return async ({ cwd, vault }) => {
-		const relay = await ownerStore("ci", vault, {
-			...options.deps,
-			env: withoutSecretEnv(options.env ?? process.env),
-			cwd,
-			ownerChannel: options.owner,
-			noBrowser: true,
-		});
-		return relay.opened;
-	};
-}
-
 async function readMaterial(
 	port: OpenedSecretStore["port"],
 	name: string,
