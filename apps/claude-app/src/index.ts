@@ -33,7 +33,10 @@ export {
 	type WatchEvent,
 	watchObservation,
 } from "./connector.js";
-export { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+export {
+	DEFAULT_DASHBOARD,
+	defaultDashboard,
+} from "./default-dashboard.js";
 export {
 	collectAlerts,
 	type DesktopBridge,

@@ -33,8 +33,10 @@ When `claude.use("mcp")` resolves `null`, it shows how to connect HoBo.
 
 `DEFAULT_DASHBOARD` is an OpenUI program for `@hobo/ui-widgets`: health,
 incidents, deployments, service levels, alerts, logs, agent usage and budget.
-`composeDashboard` checks it against CUE and the tools the viewer's servers
-list before anything is watched.
+`defaultDashboard(servedTools)` keeps only the widgets whose tools the viewer's
+servers list. If none are listed it keeps all of them, so the page names what
+is missing. `composeDashboard` checks the program against CUE and the served
+tools before anything is watched.
 
 ## Composing dashboards with Claude
 

@@ -5,7 +5,7 @@ import { HoboApp } from "./app.js";
 import type { Sampler } from "./compose-request.js";
 import { Composer } from "./composer.js";
 import type { ObservationWatcher } from "./connector.js";
-import { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+import { defaultDashboard } from "./default-dashboard.js";
 import type { DesktopBridge } from "./desktop.js";
 import {
 	listPins,
@@ -25,12 +25,6 @@ type Shown = Readonly<{
 }>;
 
 const TITLE = /Dashboard\(\s*"([^"]{1,80})"/;
-
-const DEFAULT_SHOWN: Shown = {
-	program: DEFAULT_DASHBOARD,
-	request: "",
-	pinned: true,
-};
 
 export function dashboardTitle(program: string): string {
 	return TITLE.exec(program)?.[1] ?? "Dashboard";
@@ -55,7 +49,15 @@ export function Workspace({
 	caller?: ActionCaller | null;
 	now?: () => number;
 }>) {
-	const [shown, setShown] = useState<Shown>(DEFAULT_SHOWN);
+	const defaultShown = useMemo<Shown>(
+		() => ({
+			program: defaultDashboard(servedTools),
+			request: "",
+			pinned: true,
+		}),
+		[servedTools],
+	);
+	const [shown, setShown] = useState<Shown>(defaultShown);
 	const [saved, setSaved] = useState<readonly PinnedDashboardRecord[]>([]);
 	const [pinNote, setPinNote] = useState("");
 	const library = useMemo(() => createWidgetLibrary(() => new Map()), []);
@@ -93,8 +95,8 @@ export function Workspace({
 			<nav data-slot="dashboards" aria-label="Dashboards">
 				<button
 					type="button"
-					aria-pressed={shown.program === DEFAULT_DASHBOARD}
-					onClick={() => setShown(DEFAULT_SHOWN)}
+					aria-pressed={shown.program === defaultShown.program}
+					onClick={() => setShown(defaultShown)}
 				>
 					HoBo operations
 				</button>
