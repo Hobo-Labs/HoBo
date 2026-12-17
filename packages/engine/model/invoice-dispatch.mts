@@ -147,8 +147,10 @@ const parserCase = [
 	entryFacts,
 	readFileSync(new URL("ParserIntake.smt2", import.meta.url), "utf8"),
 ].join("\n");
-strictEqual(check(parserCase), "unsat" + "\nsat".repeat(7));
+strictEqual(check(parserCase), "unsat" + "\nsat".repeat(9));
 for (const [from, to] of [
+	["arrayExit badPricingShape", "arrayExit false"],
+	["arrayExit badNetworkShape", "arrayExit false"],
 	[
 		"networkReturns badNetworkJson validNetworkSchema",
 		"networkReturns false validNetworkSchema",
@@ -173,7 +175,7 @@ for (const [from, to] of [
 	strictEqual(check(parserCase.replace(from, to)).split("\n")[0], "sat", from);
 }
 console.log(
-	"Both generated parser exits and semantic admission precede every actor effect",
+	"Array guards, generated parser exits and semantic admission precede each signal effect",
 );
 const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
@@ -188,10 +190,7 @@ for (const scale of quoteFactors.keys()) {
 	].join("\n");
 	invoiceScripts.push(script);
 	strictEqual(check(script), "unsat\nunsat\nsat\nsat\nsat", String(scale));
-	strictEqual(
-		check(`${script}\n${joins.join("\n")}`),
-		`unsat\nunsat\nsat\nsat\nsat${"\nunsat\nsat".repeat(joins.length)}`,
-	);
+	checkPrecisions(script, joins, scale, "unsat\nunsat\nsat\nsat\nsat");
 	if (scale === 6) {
 		const sample = joins.at(-1);
 		ok(sample);
@@ -376,6 +375,7 @@ function checkPrecisions(
 	prefix: string,
 	links: readonly string[],
 	scale: number,
+	prefixResults = "unsat",
 ) {
 	ok(links.length > 0);
 	const batchSize = 6;
@@ -384,7 +384,7 @@ function checkPrecisions(
 		const script = simplifyQuery([prefix, ...batch].join("\n"));
 		strictEqual(
 			check(script),
-			`unsat${"\nunsat\nsat".repeat(batch.length)}`,
+			`${prefixResults}${"\nunsat\nsat".repeat(batch.length)}`,
 			`invoice scale ${scale}, observation scales ${offset}–${offset + batch.length - 1}`,
 		);
 	}

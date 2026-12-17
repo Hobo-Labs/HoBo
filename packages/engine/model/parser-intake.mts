@@ -1,3 +1,4 @@
+import { arrayExit } from "../../internal/economics/calculator/model/array-shape.mts";
 import "../../internal/economics/calculator/model/check-parser.mts";
 import "../../internal/economics/routing/model/check-parser.mts";
 import { strictEqual } from "node:assert/strict";
@@ -18,12 +19,15 @@ function contract(pkg: "routing" | "calculator", name: string, entry: string) {
 	return acceptance.replace("parserReturns", entry);
 }
 export const intakeParsers = [
+	arrayExit,
 	contract("routing", "Network", "networkReturns"),
 	contract("calculator", "ComparisonRequest", "pricingReturns"),
+	"(declare-const badNetworkShape Bool)",
 	"(declare-const badNetworkJson Bool)",
 	"(declare-const validNetworkSchema Bool)",
+	"(declare-const badPricingShape Bool)",
 	"(declare-const badPricingJson Bool)",
 	"(declare-const validPricingSchema Bool)",
-	"(define-fun networkParsed () Bool (networkReturns badNetworkJson validNetworkSchema))",
-	"(define-fun pricingParsed () Bool (pricingReturns badPricingJson validPricingSchema))",
+	"(define-fun networkParsed () Bool (arrayExit badNetworkShape (networkReturns badNetworkJson validNetworkSchema)))",
+	"(define-fun pricingParsed () Bool (arrayExit badPricingShape (pricingReturns badPricingJson validPricingSchema)))",
 ].join("\n");
