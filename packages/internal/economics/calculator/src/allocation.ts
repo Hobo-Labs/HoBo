@@ -1,3 +1,4 @@
+import type { MinorUnits } from "@hobo/core/measure";
 import { parseAmount } from "./_generated/cue/data_models/parse.js";
 import {
 	addDecimal,
@@ -124,7 +125,7 @@ export function allocationQuote(
 	available: number,
 	consumed: readonly number[],
 	minutes: number,
-	price: number,
+	price: MinorUnits,
 ) {
 	if (!Number.isSafeInteger(price) || price < 0)
 		throw new Error("invalid allocation price");
@@ -138,5 +139,9 @@ export function allocationQuote(
 	const paid = bill(duration, wireDecimal(reservedFree), BigInt(price));
 	if (paid > BigInt(Number.MAX_SAFE_INTEGER))
 		throw new RangeError("unsafe settlement cost");
-	return { free: project(free), reservedFree, paid: Number(paid) };
+	return {
+		free: project(free),
+		reservedFree,
+		paid: Number(paid) as MinorUnits,
+	};
 }
