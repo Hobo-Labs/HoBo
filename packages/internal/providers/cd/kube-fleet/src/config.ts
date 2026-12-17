@@ -32,11 +32,11 @@ export const KUBE_FLEET_DEFAULTS = Object.freeze({
 	defaultNamespace: "default",
 } as const);
 
-const API_BASE_URL = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?$/u;
+export const API_BASE_URL = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?$/u;
 const HUB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 export const DNS1123_LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/u;
 export const DNS1123_SUBDOMAIN = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/u;
-const CAMP_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$/u;
+export const CAMP_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$/u;
 const CAMP_PREFIX = /^[a-z0-9-]{0,32}$/u;
 const LABEL_KEY =
 	/^([a-z0-9.-]{1,253}\/)?[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$/u;
