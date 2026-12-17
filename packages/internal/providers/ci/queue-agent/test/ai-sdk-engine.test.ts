@@ -1,6 +1,7 @@
 import type { EngineRequest } from "@hobo/ci-agent-core/resolver";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
 	createAiSdkEngine,
 	createConfiguredEngines,
@@ -142,7 +143,7 @@ describe("AI SDK engine", () => {
 				{
 					id: "gw",
 					kind: "gateway",
-					model: "anthropic/claude-sonnet-4.5",
+					model: "anthropic/claude-sonnet-5.5",
 					credential: "env:GATEWAY_KEY",
 				},
 				{
@@ -154,7 +155,7 @@ describe("AI SDK engine", () => {
 				{
 					id: "ant",
 					kind: "anthropic",
-					model: "claude-sonnet-4-5",
+					model: "claude-sonnet-5-5",
 					credential: "github-secret:ANTHROPIC_KEY",
 				},
 				{
@@ -180,13 +181,59 @@ describe("AI SDK engine", () => {
 			},
 		);
 		expect(engines.map((engine) => [engine.id, engine.model])).toEqual([
-			["gw", "anthropic/claude-sonnet-4.5"],
+			["gw", "anthropic/claude-sonnet-5.5"],
 			["oai", "gpt-5.1"],
-			["ant", "claude-sonnet-4-5"],
+			["ant", "claude-sonnet-5-5"],
 			["goo", "gemini-2.5-pro"],
 			["own", "qwen3-coder"],
 		]);
 	});
+
+	it.each([
+		["claude-sonnet-5-5", { fallbacks: "default" }],
+		["claude-sonnet-4-6", undefined],
+	])(
+		"asks %s for server-side refusal fallback only where the model takes it",
+		async (model, expected) => {
+			const RequestBody = z.object({
+				fallbacks: z.literal("default").optional(),
+			});
+			const bodies: z.infer<typeof RequestBody>[] = [];
+			vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+				bodies.push(RequestBody.parse(JSON.parse(String(init?.body))));
+				return Response.json({
+					id: "msg_1",
+					type: "message",
+					role: "assistant",
+					model,
+					content: [
+						{
+							type: "text",
+							text: JSON.stringify({
+								regions: [{ id: 0, resolution: "x\n", confidence: 0.9 }],
+							}),
+						},
+					],
+					stop_reason: "end_turn",
+					stop_sequence: null,
+					usage: { input_tokens: 10, output_tokens: 5 },
+				});
+			});
+			try {
+				const [engine] = await createConfiguredEngines(
+					config([
+						{ id: "ant", kind: "anthropic", model, credential: "env:KEY" },
+					]),
+					{ credential: environmentCredentials({ KEY: "k" }) },
+				);
+				await engine?.resolve(request());
+			} finally {
+				vi.unstubAllGlobals();
+			}
+			expect(bodies).toHaveLength(1);
+			expect(bodies[0]?.fallbacks).toEqual(expected?.fallbacks);
+		},
+	);
 
 	it("refuses to start with a named credential the host cannot supply", async () => {
 		await expect(
@@ -236,7 +283,7 @@ describe("AI SDK engine", () => {
 		{
 			id: "api",
 			kind: "anthropic",
-			model: "claude-sonnet-4-5",
+			model: "claude-sonnet-5-5",
 			credential: "env:API_KEY",
 		},
 		{
