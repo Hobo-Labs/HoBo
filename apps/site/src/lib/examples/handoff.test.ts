@@ -35,6 +35,23 @@ const app = parseAppListing({
 const base = new URL("https://hobo-labs.github.io/HoBo/apps/review/");
 const now = Date.parse("2026-12-14");
 describe("review link authority", () => {
+	it("limits repository paths to a single owner and project and requires a catalog match", () => {
+		const other = parseAppListing({
+			...app,
+			repository: "example/private-notes",
+		});
+		const { url } = buttonSnippets(base, other, "compare", "repository");
+		expect(resolveHandoff([app], url, now)).toBeUndefined();
+		expect(resolveHandoff([other], url, now)?.app).toEqual(other);
+		for (const repository of [
+			"owner/..",
+			"org/app/extra",
+			"org/app?ref=any",
+			"org/%2fapp",
+		]) {
+			expect(() => parseAppListing({ ...app, repository })).toThrow();
+		}
+	});
 	it("round-trips both snippet formats and rejects changed pins or additional authority", () => {
 		const modes: Intent[] = ["try", "compare", "deploy"];
 		const sources: Source[] = ["catalog", "repository"];
