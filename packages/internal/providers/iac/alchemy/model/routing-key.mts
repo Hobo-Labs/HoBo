@@ -178,13 +178,17 @@ function verifyBackfill(path: string) {
 			encoding: "utf8",
 		}).trim();
 	}
-	strictEqual(check(program), "unsat\nunsat\nunsat\nsat\nunsat\nunsat\nunsat");
+	strictEqual(
+		check(program),
+		"unsat\nunsat\nunsat\nsat\nunsat\nunsat\nunsat\nsat\nsat",
+	);
 	for (const [from, to, index] of [
 		["() Int 58", "() Int 59", 0],
 		["(distinct h 58)", "true", 1],
 		["(= (suffix second) y)", "true", 2],
 		["(cut (tail p) (tail s))", "(tail s)", 1],
 		[namespace(feed), namespace(scanner), 6],
+		[namespace(scanner), namespace(feed), 6],
 	] as const)
 		strictEqual(
 			check(program.replace(from, to)).split("\n")[index],
