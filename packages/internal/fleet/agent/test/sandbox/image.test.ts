@@ -373,3 +373,132 @@ describe("applyWhiteouts", () => {
 		},
 	);
 });
+
+describe("registry layers stay inside the image root", () => {
+	function serve(layers: readonly Uint8Array[]): typeof fetch {
+		const manifest = new TextEncoder().encode(
+			JSON.stringify({
+				mediaType: "application/vnd.oci.image.manifest.v1+json",
+				layers: layers.map((bytes) => ({ digest: digest(bytes) })),
+			}),
+		);
+		const blobs = new Map<string, Uint8Array>([
+			["/v2/library/evil/manifests/1.0", manifest],
+			...layers.map(
+				(bytes) => [`/v2/library/evil/blobs/${digest(bytes)}`, bytes] as const,
+			),
+		]);
+		return async (input: string | URL | Request) => {
+			const body = blobs.get(new URL(String(input)).pathname);
+			return body === undefined
+				? new Response("", { status: 404 })
+				: new Response(Buffer.from(body));
+		};
+	}
+
+	function victim(name: string): string {
+		const dir = join(root, `victim-${name}`);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "precious"), "keep me");
+		return dir;
+	}
+
+	it("does not clear a host directory named by a parent-relative opaque entry", async () => {
+		const target = victim("dotdot");
+		const src = join(root, "evil-dotdot");
+		mkdirSync(join(src, "x"), { recursive: true });
+		writeFileSync(join(src, "x", ".wh..wh..opq"), "");
+		const archive = join(root, "evil-dotdot.tar");
+		const cache = join(root, "cache-evil-dotdot");
+		const work = join(cache, "rootfs", "a", "b");
+		const up = work.split("/").filter(Boolean).length - 1;
+		const outside = `${"../".repeat(up + 4)}${target.slice(1)}`;
+		execFileSync("tar", [
+			"-cf",
+			archive,
+			"-P",
+			"-C",
+			src,
+			`--transform=s,^x/,${outside}/,`,
+			"x/.wh..wh..opq",
+		]);
+		const store = createRegistryImageStore({
+			cacheDir: cache,
+			fetch: serve([new Uint8Array(readFileSync(archive))]),
+			architecture: "amd64",
+			extract: async () => {},
+		});
+		await store.rootfs("registry.example/library/evil:1.0").catch(() => {});
+		expect(readFileSync(join(target, "precious"), "utf8")).toBe("keep me");
+	});
+
+	it("does not follow a symlink from an earlier layer when clearing an opaque directory", async () => {
+		const target = victim("link");
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "evil-link-top");
+		mkdirSync(join(top, "link"), { recursive: true });
+		writeFileSync(join(top, "link", ".wh..wh..opq"), "");
+		const topArchive = join(root, "evil-link-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "link/.wh..wh..opq"]);
+		let layers = 0;
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-evil-link"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (_archive, dir) => {
+				layers += 1;
+				if (layers === 1) symlinkSync(target, join(dir, "link"));
+			},
+		});
+		await store.rootfs("registry.example/library/evil:1.0").catch(() => {});
+		expect(readFileSync(join(target, "precious"), "utf8")).toBe("keep me");
+	});
+
+	it("refuses a layer that writes through a link an earlier layer pointed out of the image", async () => {
+		const target = victim("write");
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "evil-write-top");
+		mkdirSync(join(top, "link"), { recursive: true });
+		writeFileSync(join(top, "link", "planted"), "owned");
+		const topArchive = join(root, "evil-write-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "link/planted"]);
+		const extracted: string[] = [];
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-evil-write"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (archive, dir) => {
+				extracted.push(archive);
+				if (extracted.length === 1) symlinkSync(target, join(dir, "link"));
+			},
+		});
+		await expect(
+			store.rootfs("registry.example/library/evil:1.0"),
+		).rejects.toBeInstanceOf(PathEscapeError);
+		expect(extracted).toHaveLength(1);
+	});
+
+	it("still extracts through a link that stays inside the image", async () => {
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "inner-link-top");
+		mkdirSync(join(top, "lib"), { recursive: true });
+		writeFileSync(join(top, "lib", "tool"), "ok");
+		const topArchive = join(root, "inner-link-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "lib/tool"]);
+		let layers = 0;
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-inner-link"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (archive, dir) => {
+				layers += 1;
+				if (layers === 1) {
+					mkdirSync(join(dir, "usr", "lib"), { recursive: true });
+					symlinkSync("usr/lib", join(dir, "lib"));
+				} else execFileSync("tar", ["-xf", archive, "-C", dir]);
+			},
+		});
+		const rootfs = await store.rootfs("registry.example/library/evil:1.0");
+		expect(readFileSync(join(rootfs, "usr", "lib", "tool"), "utf8")).toBe("ok");
+	});
+});
