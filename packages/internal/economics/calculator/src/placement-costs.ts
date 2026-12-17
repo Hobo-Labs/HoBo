@@ -166,6 +166,81 @@ function breakEven(baseline: Estimate, candidate: Estimate) {
 	return day;
 }
 
+function recommend(
+	maximum: string,
+	options: readonly ReturnType<typeof assess>[],
+) {
+	const serving = options.filter((option) => option.choice !== "pause");
+	const cap = amount(maximum);
+	const priced = serving.filter(
+		(option): option is Estimate => option.status === "estimated",
+	);
+	const overCap = (option: Estimate) =>
+		compare(amount(option.totals.day30), cap) > 0;
+	const unaffordable = priced.filter(overCap);
+	const eligible = priced
+		.filter((option) => !overCap(option))
+		.sort((a, b) => compare(amount(a.totals.day30), amount(b.totals.day30)));
+	const selected = eligible[0];
+	const unpriced = serving.some((option) => option.status === "unpriced");
+	return {
+		maxFirstMonthCost: maximum,
+		selectedId: unpriced ? null : (selected?.id ?? null),
+		reason: unpriced
+			? "unpriced-hosting"
+			: selected
+				? "lowest-estimated-first-month"
+				: unaffordable.length
+					? "over-budget"
+					: "no-compatible-hosting",
+		overBudgetIds: unaffordable.map((option) => option.id),
+	} as const;
+}
+
+function modelCost(input: PlacementComparison) {
+	const model = input.model;
+	if (!model) return;
+	if (model.kind !== "metered") return { kind: model.kind };
+	const {
+		source,
+		currency,
+		quotedDay,
+		validUntilDay,
+		tokensPerDay,
+		pricePerToken,
+	} = model;
+	if (
+		source === undefined ||
+		currency === undefined ||
+		quotedDay === undefined ||
+		validUntilDay === undefined ||
+		pricePerToken === undefined
+	) {
+		return { kind: model.kind, reason: "missing-model-quote" } as const;
+	}
+	if (currency !== input.currency) {
+		return { kind: model.kind, reason: "model-currency" } as const;
+	}
+	if (quotedDay > input.startDay || validUntilDay <= input.startDay) {
+		return {
+			kind: model.kind,
+			reason: "model-quote-outside-validity",
+		} as const;
+	}
+	const quote = {
+		kind: model.kind,
+		source,
+		currency,
+		quotedDay,
+		validUntilDay,
+	};
+	if (tokensPerDay === undefined) {
+		return { ...quote, reason: "missing-model-usage" } as const;
+	}
+	const daily = mul(amount(tokensPerDay), amount(pricePerToken));
+	return { ...quote, tokensPerDay, pricePerToken, dailyEstimate: fmt(daily) };
+}
+
 export function comparePlacementCosts(request: PlacementComparison) {
 	const input = parsePlacementComparison(request);
 	if (new Set(input.terms.map((t) => t.id)).size !== input.terms.length)
@@ -188,11 +263,18 @@ export function comparePlacementCosts(request: PlacementComparison) {
 				.sort((a, b) => compare(amount(a.totals.day90), amount(b.totals.day90)))
 		: [];
 	const low = ranked[0]?.totals.day90;
+	const model = modelCost(input);
+	const recommendation =
+		input.maxFirstMonthCost === undefined
+			? undefined
+			: recommend(input.maxFirstMonthCost, results);
 	return {
 		workload: input.workload,
 		currency: input.currency,
 		startDay: input.startDay,
 		region: input.region,
+		...(model && { model }),
+		...(recommendation && { recommendation }),
 		lowestEstimated90DayIds: ranked
 			.filter((r) => r.totals.day90 === low)
 			.map((r) => r.id),
