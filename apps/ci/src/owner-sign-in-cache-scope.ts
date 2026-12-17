@@ -175,6 +175,7 @@ function readSealKey(file: string): Uint8Array | undefined {
 			!info.isFile() ||
 			(info.mode & 0o077) !== 0 ||
 			!ownedByCurrentUser(info.uid) ||
+			info.nlink !== 1 ||
 			info.size !== 32
 		)
 			throw new OwnerSignInCacheUnavailableError();
@@ -259,6 +260,32 @@ function createSealKey(directory: string, file: string): Uint8Array {
 function machineSealKey(directory: string, scope: string): Uint8Array {
 	const file = path.join(directory, `${scopeHash(scope)}.seal-key`);
 	return readSealKey(file) ?? createSealKey(directory, file);
+}
+
+export function adoptOwnerSignInCache(scope: string, generation: string): void {
+	const checked = requireScope(scope);
+	const directory = ownerSignInCacheDirectory();
+	const file = path.join(directory, `${scopeHash(checked)}.seal-key`);
+	const key = readSealKey(file);
+	if (!key) return;
+	try {
+		const entries = ownerSignInCache({
+			scope: checked,
+			sealingKey: key,
+		}).unseal();
+		if (entries) {
+			const sealingKey = keyFromMaterial(generation);
+			try {
+				ownerSignInCache({ scope: checked, sealingKey }).seal(entries);
+			} finally {
+				sealingKey.fill(0);
+			}
+		}
+		removeQuiet(file);
+		syncDirectory(directory);
+	} finally {
+		key.fill(0);
+	}
 }
 
 export function deriveOwnerSignInCacheKey(scope: string): Uint8Array {
