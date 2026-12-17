@@ -124,7 +124,14 @@ export function Workspace({
 							aria-label={`Unpin ${record.title}`}
 							onClick={() => unpin(record.id)}
 						>
-							×
+							<svg viewBox="0 0 16 16" aria-hidden="true">
+								<path
+									d="M4 4l8 8M12 4l-8 8"
+									stroke="currentColor"
+									strokeWidth="2.5"
+									strokeLinecap="round"
+								/>
+							</svg>
 						</button>
 					</span>
 				))}
@@ -136,6 +143,15 @@ export function Workspace({
 			</nav>
 			{pinNote ? <p data-slot="pin-note">{pinNote}</p> : null}
 			{installer && !desktop ? <InstallOffer installer={installer} /> : null}
+			<HoboApp
+				key={shown.program}
+				mcp={mcp}
+				servedTools={servedTools}
+				program={shown.program}
+				desktop={desktop}
+				caller={caller}
+				{...(trayIcon === undefined ? {} : { trayIcon })}
+			/>
 			{sample ? (
 				<Composer
 					sample={sample}
@@ -146,15 +162,6 @@ export function Workspace({
 					}
 				/>
 			) : null}
-			<HoboApp
-				key={shown.program}
-				mcp={mcp}
-				servedTools={servedTools}
-				program={shown.program}
-				desktop={desktop}
-				caller={caller}
-				{...(trayIcon === undefined ? {} : { trayIcon })}
-			/>
 		</div>
 	);
 }

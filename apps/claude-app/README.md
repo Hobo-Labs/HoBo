@@ -87,6 +87,11 @@ row in `monitoring-releases` or `monitoring-incidents` after the first
 reading, at most three at a time. The page draws its app icon from the
 palette's `--ink` and `--paper` tokens.
 
+The page follows the viewer's `data-theme` (light or dark) before the system
+setting. Headings and buttons use Chewy (`src/chewy.woff2`, shipped with the
+page); body text is system-ui. Buttons are ink-outlined stickers at least 44px
+high with a visible focus ring.
+
 Outside the installed app, `claude.use("desktop")` holds only `install`. When
 `install.state()` reads `available`, the page offers Install HoBo as an app,
 and Open the HoBo app once it is installed. Both call Claude only on a click.
