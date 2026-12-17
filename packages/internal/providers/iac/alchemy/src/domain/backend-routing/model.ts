@@ -42,12 +42,17 @@ export class FleetAssignmentView extends Domain.View("FleetAssignmentView", {
 	state: FleetAssignmentViewState,
 	initial: INITIAL_VIEW_STATE,
 	evolve: {
-		FleetAssignmentInitialized: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			decidedAtMs: event.decidedAtMs,
-		}),
+		FleetAssignmentInitialized: (state, event) => {
+			if (state._tag !== "Unassigned") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				epoch: event.epoch,
+				active: event.active,
+				decidedAtMs: event.decidedAtMs,
+			};
+		},
 		FleetSwitchSealed: (state, event) => {
 			if (state._tag !== "Active") {
 				return state;
@@ -62,12 +67,17 @@ export class FleetAssignmentView extends Domain.View("FleetAssignmentView", {
 				reason: event.reason,
 			};
 		},
-		FleetSwitchCompleted: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			decidedAtMs: event.completedAtMs,
-		}),
+		FleetSwitchCompleted: (state, event) => {
+			if (state._tag !== "SwitchSealed") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				epoch: event.epoch,
+				active: event.active,
+				decidedAtMs: event.completedAtMs,
+			};
+		},
 		FleetSwitchAborted: (state) => {
 			if (state._tag !== "SwitchSealed") {
 				return state;
@@ -79,12 +89,17 @@ export class FleetAssignmentView extends Domain.View("FleetAssignmentView", {
 				decidedAtMs: state.decidedAtMs,
 			};
 		},
-		FleetFailoverPromoted: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			decidedAtMs: event.promotedAtMs,
-		}),
+		FleetFailoverPromoted: (state, event) => {
+			if (state._tag !== "Active") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				epoch: event.epoch,
+				active: event.active,
+				decidedAtMs: event.promotedAtMs,
+			};
+		},
 	},
 }) {}
 

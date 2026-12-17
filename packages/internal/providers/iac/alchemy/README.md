@@ -1084,3 +1084,5 @@ StreamVersion checks both installed Alchemy kernel implementations. It reads the
 
 
 FleetCapacityExceeded refuses a switch without room for its terminal event, a promotion on a full stream or a preference deadline beyond the safe integer range. The previous deadline calculation could throw while constructing a rejection. FleetCapacity checks all five command paths under the reachable epoch and stream invariant against the emitted decision handlers.
+
+Completion and promotion could change the fleet view in phases where the aggregate ignored those events. Initialization could also reset an assigned fleet. Both reducers now leave state unchanged in the wrong phase. The replay check matches both compiled tables against a common transition specification, including every projected field and both initial states. Mutation controls, backend-routing stories and the routing signal suite passed. This assumes ordered delivery of the same events to each reducer.

@@ -1,3 +1,4 @@
+import "./fleet-replay.mts";
 import "./fleet-capacity.mts";
 import "./signal-api.mts";
 import "./journal.mts";
