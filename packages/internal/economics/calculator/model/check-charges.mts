@@ -89,6 +89,7 @@ const registered = new Set([
 	"ShortcutChoice",
 	"OptionalChoice",
 	"DecisionCache",
+	"DecisionDepth",
 	"DecisionMaps",
 	"DecisionCountdown",
 	"DecisionMembership",
