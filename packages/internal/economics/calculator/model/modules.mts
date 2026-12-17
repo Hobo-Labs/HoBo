@@ -1,8 +1,56 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
+function closure(
+	roots: Iterable<string>,
+	dependencies: (source: string) => Iterable<string>,
+) {
+	const seen = new Set(roots);
+	for (const source of seen) {
+		for (const target of dependencies(source)) seen.add(target);
+	}
+	return seen;
+}
+function verifyClosure() {
+	const expected = parse(
+		"function closure(roots,dependencies){const seen=new Set(roots);for(const source of seen){for(const target of dependencies(source))seen.add(target);}return seen;}",
+	);
+	const actual = ts.transpileModule(closure.toString(), {
+		compilerOptions: { target: ts.ScriptTarget.ESNext, alwaysStrict: false },
+	}).outputText;
+	const compare = (text: string) => bind(expected, parse(text), new Map());
+	compare(actual);
+	for (const [from, to] of [
+		["of seen", "of [...seen]"],
+		["seen.add(target)", "seen.add(source)"],
+		["new Set(roots)", "new Set()"],
+	] as const) {
+		ok(actual.includes(from));
+		throws(() => compare(actual.replace(from, to)), { name: "AssertionError" });
+	}
+	const proof = readFileSync(
+		new URL("./EpsilonClosure.smt2", import.meta.url),
+		"utf8",
+	).replace("@empty", "epsilon");
+	const solve = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+			encoding: "utf8",
+			input,
+		}).trim();
+	strictEqual(solve(proof), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(<= cursor size)", "(< cursor size)"],
+		["(store ranks target (+ size 1))", "(store ranks source (+ size 1))"],
+		["(ite finish 0 (+ offset 1))", "0"],
+	] as const) {
+		ok(proof.includes(from));
+		strictEqual(solve(proof.replace(from, to)).split("\n")[0], "sat", from);
+	}
+}
+verifyClosure();
 function eager(node: ts.Node): boolean {
 	const parent = node.parent;
 	if (!parent) return false;
@@ -191,7 +239,7 @@ export function verifyModules(
 		ok(target, command);
 		proofs.add(new URL(target, root).href);
 	}
-	for (const href of proofs) {
+	closure(proofs, function* (href) {
 		const file = ts.createSourceFile(
 			href,
 			read(new URL(href)),
@@ -201,7 +249,7 @@ export function verifyModules(
 		);
 		for (const target of imports(file, false)) {
 			if (target.startsWith("./") && target.endsWith(".mts"))
-				proofs.add(new URL(target, href).href);
+				yield new URL(target, href).href;
 		}
 		function validate(callee: string) {
 			if (callee === "readFileSync")
@@ -212,13 +260,13 @@ export function verifyModules(
 		}
 		for (const path of inputs(file, validate))
 			checked.add(new URL(path, href).href);
-	}
+	});
 	for (const input of generated) checked.add(input);
-	const runtime = new Set([entry.href]);
+
 	const linked = new Set<string>();
-	for (const href of runtime) {
+	const runtime = closure([entry.href], function* (href) {
 		for (const target of imports(parse(read(new URL(href))), true)) {
-			if (target.startsWith(".")) runtime.add(new URL(target, href).href);
+			if (target.startsWith(".")) yield new URL(target, href).href;
 			else {
 				const destination = external[target];
 				ok(destination, target);
@@ -229,7 +277,7 @@ export function verifyModules(
 				linked.add(target);
 			}
 		}
-	}
+	});
 	runtime.delete(entry.href);
 	deepStrictEqual(linked, new Set(Object.keys(external)));
 	deepStrictEqual(runtime, checked);
