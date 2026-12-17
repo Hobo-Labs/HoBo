@@ -590,3 +590,90 @@ for (const [from, to] of [
 	["(and success (not stale) (not done))", "false"],
 ] as const)
 	strictEqual(check(waiter.replace(from, to)).split("\n")[0], "sat", from);
+const jobProtocol = parse(`const jobKey = (id) => \`bf:job:\${id}\`;
+const jobs={schedule: (id, afterMillis) => provide(Effect.gen(function* () {
+const due = (yield* now) + afterMillis;
+const stored = yield* state.storage.get(jobKey(id));
+const existing = $running
+? undefined
+: stored;
+if ($keep)
+return;
+const token = yield* random.uuidV4();
+yield* state.storage.put(jobKey(id), {
+due: $min ? Math.min(existing.due, due) : due,
+token,
+});
+if (ticking) {
+dirty = true;
+return;
+}
+yield* tickBy(due);
+}).pipe(Effect.orDie)),};
+function* tick(){for (const [key, job] of due) {
+runs += 1;
+current = { id: key.slice("bf:job:".length), token: job.token };
+yield* run(current.id);
+current = undefined;
+const after = yield* state.storage.get(key);
+if ($remove)
+yield* state.storage.delete(key);
+}}`);
+const durable = parse(
+	read("../node_modules/@alchemy.run/domain/lib/DurableObjects.js"),
+);
+function runtime(root: ts.Node) {
+	return unique(
+		root,
+		(n) =>
+			ts.isVariableDeclaration(n) && n.name.getText() === "backfillRuntime",
+	);
+}
+const scheduler = matcher();
+for (const id of ["jobKey", "jobs"])
+	scheduler.match(
+		declaration(jobProtocol, id),
+		declaration(runtime(durable), id),
+	);
+const cleanup = (root: ts.Node) =>
+	unique(
+		root,
+		(n) => ts.isForOfStatement(n) && n.expression.getText() === "due",
+	);
+scheduler.match(cleanup(jobProtocol), cleanup(runtime(durable)));
+const jobGuard = translator(
+	new Map(
+		Object.entries({
+			stored: "stored",
+			undefined: "false",
+			"current?.id": "sameId",
+			id: "true",
+			"stored.token": "prior",
+			"current.token": "original",
+			existing: "existing",
+			"existing.due": "previous",
+			due: "request",
+			"after?.token": "observed",
+			"job.token": "original",
+		}),
+	),
+);
+const jobProof = read("BackfillJob.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const node = scheduler.capture.get("$" + name);
+		ok(node);
+		return jobGuard(node);
+	},
+);
+strictEqual(check(jobProof), "unsat" + "\nsat".repeat(8));
+for (const [from, to] of [
+	["(= prior original)", "true"],
+	["(= sameId true)", "true"],
+	["(<= previous request)", "(< previous request)"],
+	["(ite (distinct existing false)", "(ite true"],
+	["(= observed original)", "true"],
+	["(distinct fresh original)", "true"],
+	["(distinct later original)", "true"],
+] as const)
+	strictEqual(check(jobProof.replace(from, to)).split("\n")[0], "sat", from);
