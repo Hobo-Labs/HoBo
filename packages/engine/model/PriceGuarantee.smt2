@@ -18,6 +18,10 @@
    (>= selected_fixed 0) (>= selected_variablePaid 0)
    (= (+ selected_mass selected_weight) 10000)
    (= selectedCost (+ selected_variablePaid (* selected_mass selected_fixed) (* selected_weight selected_eventBill)))
+   (<= 0 selectedCost (* 10000 ceilingMicros))
+   (=> wire_hasBudget (<= (* selectedCost unitFactor) (* 10000000000 wire_amount)))
+   (=> (and (> selected_weight 0) (< selected_eventBill ceilingMicros))
+       (< selectedCost (* 10000 ceilingMicros)))
    winnerFeasible (<= 0 objective 2)
    (=> rivalFeasible
     (ite (= objective 0) (<= selectedCost rivalCost)

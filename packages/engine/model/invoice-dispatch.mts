@@ -435,6 +435,16 @@ function checkPriceMutations(context: string, last: string) {
 	for (const [from, to] of [
 		["(= wire_quoteTime observed)", "(distinct wire_quoteTime observed)"],
 		["(<= selectedCost rivalCost)", "(< selectedCost rivalCost)"],
+		[
+			"(<= 0 selectedCost (* 10000 ceilingMicros))",
+			"(<= 0 selectedCost (* 9999 ceilingMicros))",
+		],
+		["(* 10000000000 wire_amount)", "(* 9999999999 wire_amount)"],
+		["(> selected_weight 0)", "(>= selected_weight 0)"],
+		[
+			"(< selected_eventBill ceilingMicros)",
+			"(<= selected_eventBill ceilingMicros)",
+		],
 		["(* selected_weight selected_eventBill)", "0"],
 		["(<= 0 selected_weight 10000)", "(< 0 selected_weight 10000)"],
 		["(<= 0 selected_mass 10000)", "(< 0 selected_mass 10000)"],
