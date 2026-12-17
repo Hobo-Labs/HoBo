@@ -354,9 +354,15 @@ The quote certificate uses integer divisibility with the compiled micro conversi
 
 For each admitted decimal scale, appending a zero preserves the whole micro value, exactness and budget decision while multiplying the remainder by ten. At six or more decimal places, adding a final one to the padded representation of any exact amount creates a fractional micro. The checker mutates the numerator, divisor and final digit at both precision boundaries.
 
+NormalizedMicros.smt2 checks the emitted quote conversion after calculator normalization. Accepted coefficients give the unique nonnegative micro amount. Above six decimal places, the denominator is ten million times an integer, so matching it would require a trailing zero in the normalized coefficient. The proof permits every integer product of the proposed charge and that extra factor.
+
 Rejection.smt2 checks first occurrence under the compiled failure guards. For a search with no plan the certificate replays visited ranks, proves a first failing position for each reported rule and excludes any occurrence of an omitted rule within the prefix. Removed and reordered diagnostics fail verification. Incomplete searches retain unknown status.
 
+RejectionRank.smt2 connects first failures to the flattened order of configuration visits and rule checks. Empty check lists have no positions. For each nonempty list, the order is strict, starts at zero, and remains consecutive when the next visit starts. Position arithmetic uses bigint even when the product exceeds the safe number range.
+
 Witness.smt2 strengthens frontier coverage with a rank bound whenever the representative and represented point have identical scores. The routing certificate excludes earlier equal triples, requires increasing visit order, and selects the first minimum among surviving entries. A second route through the same resources exercises the equal-score substitution check.
+
+FrontierOrder.smt2 proves that each reverse splice has a monotone inverse on surviving positions and leaves unvisited slots untouched. Appending the current visit preserves strict rank order, including an empty frontier.
 
 For unique comparison identifiers and a parsed network, QuoteAdmission checks the compiled quote guards over arbitrary normalized decimals. The induction step preserves the first immediate error, including when it supersedes a pending 40-digit wire overflow. It proves exact nonnegative micros on success and exercises both sides of the generated schema limit. The key coverage argument remains in QuoteKeys. The routing verifier and strict model typecheck passed.
 
@@ -404,6 +410,6 @@ EventResult instantiates the compiled event fold for the winner and an arbitrary
 
 EventPivot isolates one event for the invoice proof. At the marked position the full accumulator equals the prefix extended by that event. Each subsequent step preserves the same relation with the marked event applied last. All nine compiled and reference registers agree, including the hard budget check at zero probability. The projection operates on evaluated events of a fixed plan and leaves assignment order and diagnostic positions unchanged.
 
-FrontierOrder connects a reverse scan of dense array slots to the original sparse search ranks. Each splice preserves relative order, retains exactly the intended members and leaves the next lower slot unchanged. Appending the new rank preserves order and fits the declared visit limit. This supplies the ordered traversal used by the earliest minimum proof.
+FrontierRanks connects a reverse scan of dense array slots to the original sparse search ranks. Each splice preserves relative order, retains exactly the intended members and leaves the next lower slot unchanged. Appending the new rank preserves order and fits the declared visit limit. This supplies the ordered traversal used by the earliest minimum proof.
 
 ProjectionText connects the calculator decimal formatter and the route projection to the certificate reader. For any nonnegative coefficient at the emitted scale, the unique maximal zero suffix and optional point removal preserve the whole prefix and produce canonical digits. Padding recovers the exact coefficient and agrees with the plan divisor. The induction pairs the reader accumulator with successive native decimal quotients from the empty prefix to the last whole digit. It checks all five legal suffix lengths. This uses native base-ten BigInt conversion and the standard semantics of the two anchored replacements.
