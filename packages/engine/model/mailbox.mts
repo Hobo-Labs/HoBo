@@ -12,6 +12,13 @@ const read = (path: string) =>
 bind(
 	parse(`import { admitFleetTransition, parseNetwork, quoteNetwork, route, } from "@hobo/economics-backend-routing/network";
 import { compareDecimal, parseComparisonRequest, parseDecimal, } from "@hobo/economics-calculator";
+import { isJsonObject, } from "@hobo/economics-pricing";
+function evidenceField(key,value){
+ if($transformed)throw new RangeError("transformed routing evidence");
+ if($missingSlot)throw new RangeError("missing routing evidence");
+ if($array ? $irregular : $exotic)throw new RangeError("invalid routing evidence");
+ return value;
+}
 function parsePricedObservation(observation, currency) {
     const { revision, expires, fleet } = observation;
     if ($invalid)
@@ -65,7 +72,7 @@ if($veto)
         const payload = $payload;
 if ($hasFleet)
  payload.fleet = $authorization;
-const evidence = JSON.stringify(payload);
+const evidence = JSON.stringify(payload,evidenceField);
 await commit({ ...stamp, kind: "reserve", evidence });
 if($expired) {
             await commit({ kind: "settle", revision, evidence, success: false });
@@ -163,6 +170,49 @@ function observationField(name: string) {
 	holes.delete(key);
 	return node;
 }
+for (const [name, term] of Object.entries({
+	"!Object.is(this[key], value)": "changed",
+	"Number.isNaN(value)": "nan",
+	"value === Infinity": "positive",
+	"value === -Infinity": "negative",
+	"value === undefined": "(= tag 0)",
+	"Array.isArray(this)": "slot",
+	"Array.isArray(value)": "(= tag 6)",
+	"Object.keys(value).length !== value.length": "(distinct keys size)",
+	"isJsonObject(value)": "(or (= tag 5) (= tag 7))",
+	"Object.getPrototypeOf(value) !== Object.prototype": "(= tag 7)",
+}))
+	atoms.set(name, term);
+const jsonObject = parse(
+	read("../../internal/economics/pricing/dist/json.js"),
+).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "isJsonObject",
+);
+const predicate = parse(
+	"export function isJsonObject(value) { return (value !== undefined && value !== null && !Array.isArray(value) && Object(value) === value); }",
+).statements[0];
+ok(predicate && jsonObject);
+bind(predicate, jsonObject, new Map());
+const fieldsProof = read("EvidenceData.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => emit(observationField(name)),
+);
+strictEqual(check(fieldsProof), `sat\nunsat${"\nsat".repeat(4)}`);
+for (const [from, to] of [
+	["(or changed nan)", "nan"],
+	["(and (= tag 0) slot)", "false"],
+	["(or changed nan)", "changed"],
+	["positive) negative", "false) negative"],
+	["positive) negative", "positive) false"],
+	["(distinct keys size)", "false"],
+	["(and (or (= tag 5) (= tag 7)) (= tag 7))", "false"],
+	["(=> (= tag 6) (= gaps 0))", "true"],
+	["(and prefixValid childValid)", "prefixValid"],
+] as const)
+	strictEqual(check(fieldsProof.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Evidence fields preserve finite JSON data and reject lossy serialization",
+);
 const digits = observationField("digits").getText();
 ok(/^\d$/.test(digits));
 const scale = Number(digits);
@@ -345,6 +395,10 @@ const mailbox = read("Mailbox.smt2")
 	.replace("@reported", reported === "outcome" ? "result" : "laterOutcome")
 	.replace("; guards", definitions.join("\n"));
 strictEqual(check(mailbox), "sat\nunsat");
+strictEqual(
+	check(mailbox.replace("(and (not held) encodable)", "(not held)")),
+	"sat\nsat",
+);
 strictEqual(
 	check(
 		mailbox.replace(

@@ -16,6 +16,12 @@ import {
 	parseDecimal,
 } from "@hobo/economics-calculator";
 
+import {
+	isJsonObject,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/economics-pricing";
+
 export type RoutingObservation = {
 	revision: number;
 	network: Network;
@@ -54,6 +60,29 @@ export type RoutingPorts = {
 	now: () => number;
 	apply: (action: RoutingAction) => Promise<RoutingReceipt>;
 };
+
+function evidenceField(
+	this: JsonObject,
+	key: string,
+	value: JsonValue | undefined,
+) {
+	if (
+		!Object.is(this[key], value) ||
+		Number.isNaN(value) ||
+		value === Infinity ||
+		value === -Infinity
+	)
+		throw new RangeError("transformed routing evidence");
+	if (value === undefined && Array.isArray(this))
+		throw new RangeError("missing routing evidence");
+	if (
+		Array.isArray(value)
+			? Object.keys(value).length !== value.length
+			: isJsonObject(value) && Object.getPrototypeOf(value) !== Object.prototype
+	)
+		throw new RangeError("invalid routing evidence");
+	return value;
+}
 
 function parsePricedObservation(
 	observation: RoutingObservation,
@@ -141,7 +170,7 @@ export function routingActor(
 			plan,
 		};
 		if (fleet) payload.fleet = fleet;
-		const evidence = JSON.stringify(payload);
+		const evidence = JSON.stringify(payload, evidenceField);
 		await commit({ ...stamp, kind: "reserve", evidence });
 		if (current(checked) === undefined) {
 			await commit({ kind: "settle", revision, evidence, success: false });

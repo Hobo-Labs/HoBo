@@ -190,6 +190,34 @@ if (file) {
 			},
 		],
 	} as const;
+	const events: string[] = [];
+	const audit = routingActor("audit", "USD", {
+		now: () => 100,
+		journal: () => async (message) => {
+			events.push(message.kind);
+		},
+		apply: async (action) => {
+			events.push("apply");
+			return { ...action, outcome: "applied" as const };
+		},
+	});
+	for (const exhaustsInMs of [
+		Number.NaN,
+		Number.POSITIVE_INFINITY,
+		Number.NEGATIVE_INFINITY,
+	]) {
+		await rejects(
+			audit.receive({
+				...writer,
+				fleet: {
+					...move,
+					candidates: [{ ...move.candidates[0], exhaustsInMs }],
+				},
+			}),
+			RangeError,
+		);
+	}
+	deepStrictEqual(events, []);
 	deepStrictEqual(await certify({ ...writer, fleet: move }, "USD", 100), [
 		"optimal",
 		"applied",
