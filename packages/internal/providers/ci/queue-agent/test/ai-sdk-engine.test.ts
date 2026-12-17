@@ -142,7 +142,7 @@ describe("AI SDK engine", () => {
 				{
 					id: "gw",
 					kind: "gateway",
-					model: "anthropic/claude-sonnet-4.5",
+					model: "anthropic/claude-sonnet-5.5",
 					credential: "env:GATEWAY_KEY",
 				},
 				{
@@ -154,7 +154,7 @@ describe("AI SDK engine", () => {
 				{
 					id: "ant",
 					kind: "anthropic",
-					model: "claude-sonnet-4-5",
+					model: "claude-sonnet-5-5",
 					credential: "github-secret:ANTHROPIC_KEY",
 				},
 				{
@@ -180,9 +180,9 @@ describe("AI SDK engine", () => {
 			},
 		);
 		expect(engines.map((engine) => [engine.id, engine.model])).toEqual([
-			["gw", "anthropic/claude-sonnet-4.5"],
+			["gw", "anthropic/claude-sonnet-5.5"],
 			["oai", "gpt-5.1"],
-			["ant", "claude-sonnet-4-5"],
+			["ant", "claude-sonnet-5-5"],
 			["goo", "gemini-2.5-pro"],
 			["own", "qwen3-coder"],
 		]);
@@ -236,7 +236,7 @@ describe("AI SDK engine", () => {
 		{
 			id: "api",
 			kind: "anthropic",
-			model: "claude-sonnet-4-5",
+			model: "claude-sonnet-5-5",
 			credential: "env:API_KEY",
 		},
 		{
