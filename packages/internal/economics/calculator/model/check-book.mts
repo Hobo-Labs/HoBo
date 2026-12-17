@@ -29,8 +29,8 @@ export function journal(plan, currency) {
     const grants = plan.balances ?? [];
     const lots = grants.map((grant, index) => ({
         account: grant.asset,
-        starts: grant.starts ?? 0,
-        expires: grant.expires ?? Number.MAX_SAFE_INTEGER,
+        starts: grant.starts ?? $defaultStart,
+        expires: grant.expires ?? $defaultExpiry,
         key: String(index),
     }));
     if (lots.some((lot) => $emptyGrant))
@@ -312,7 +312,11 @@ for (const [, name] of valuationTemplate.matchAll(/@(\w+)/g)) {
 	if (admission.has(name)) continue;
 	const field = holes.get(`$${name}`);
 	ok(field, name);
-	admission.set(name, emit(field));
+	if (name === "defaultStart" || name === "defaultExpiry") {
+		const term = field.getText();
+		ok(term === "Number.MAX_SAFE_INTEGER" || term === "0");
+		admission.set(name, term === "0" ? "0" : "cap");
+	} else admission.set(name, emit(field));
 	holes.delete(`$${name}`);
 }
 const sources = new Map(
@@ -456,13 +460,23 @@ function valuationAdmission(fault?: string) {
 		valuationTemplate.replace(/@(\w+)/g, (_, key: string) => {
 			const term = admission.get(key);
 			ok(term, key);
-			return key === fault ? `(not ${term})` : term;
+			if (key !== fault) return term;
+			return key === "defaultStart" || key === "defaultExpiry"
+				? `(+ ${term} 1)`
+				: `(not ${term})`;
 		}),
 	);
 }
-strictEqual(valuationAdmission(), "sat\nunsat");
+strictEqual(
+	valuationAdmission(),
+	"sat\nunsat" + "\nsat".repeat(8) + "\nunsat" + "\nsat".repeat(4),
+);
 for (const key of admission.keys())
-	strictEqual(valuationAdmission(key), "sat\nsat", key);
+	strictEqual(
+		valuationAdmission(key).split("\n")[key.startsWith("default") ? 10 : 1],
+		"sat",
+		key,
+	);
 console.log(
 	"Valuation guard order, posting acceptance and grant windows verified",
 );

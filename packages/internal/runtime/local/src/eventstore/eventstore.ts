@@ -178,6 +178,9 @@ export function createRuntimeLocalEventStore(
 			return storage.claimSubscription(options);
 		},
 
+		renewSubscription: storage.renewSubscription.bind(storage),
+		releaseSubscription: storage.releaseSubscription.bind(storage),
+
 		async loadCheckpoint(options: {
 			subscriptionId: string;
 			partitionId: string;
