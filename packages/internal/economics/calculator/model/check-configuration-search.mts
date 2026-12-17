@@ -232,6 +232,8 @@ const descent =
 		.replace("@continue", traversal("continue"));
 check(descent, "unsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	["(leafRank total before latest)", "(leafRank total (+ before 1) latest)"],
+	["(leafRank total before latest)", "(leafRank total before (- 1))"],
 	["(walk total (+ before left)", "(walk total before"],
 	["size (+ pending r)", "size pending"],
 	[
