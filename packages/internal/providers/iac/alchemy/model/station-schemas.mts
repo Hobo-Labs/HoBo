@@ -1,38 +1,14 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import ts from "typescript";
+import {
+	contract,
+	members,
+	properties,
+	receiptFields,
+	schemaValue,
+} from "./domain-schema.mts";
 import { parse, read } from "./routing-syntax.mts";
 
-function properties(node: ts.Node | undefined) {
-	ok(node && ts.isObjectLiteralExpression(node));
-	const result = new Map<string, ts.Expression>();
-	for (const property of node.properties) {
-		ok(ts.isPropertyAssignment(property) && ts.isIdentifier(property.name));
-		ok(!result.has(property.name.text));
-		result.set(property.name.text, property.initializer);
-	}
-	return result;
-}
-function contract(file: ts.SourceFile, name: string, kind: string) {
-	const declarations = file.statements.filter(
-		(s): s is ts.ClassDeclaration =>
-			ts.isClassDeclaration(s) && s.name?.text === name,
-	);
-	strictEqual(declarations.length, 1);
-	const base = declarations[0]?.heritageClauses?.[0]?.types[0]?.expression;
-	ok(base && ts.isCallExpression(base));
-	strictEqual(base.expression.getText(), kind);
-	strictEqual(base.arguments[0]?.getText(), JSON.stringify(name));
-	return properties(base.arguments[1]);
-}
-function members(expr: ts.Expression | undefined) {
-	ok(expr && ts.isArrayLiteralExpression(expr));
-	return expr.elements.map((e) => e.getText());
-}
-function receiptFields(node: ts.Node | undefined) {
-	return new Map(
-		[...properties(node)].map(([key, value]) => [key, value.getText()]),
-	);
-}
 const aggregate = parse(
 	read("../dist/domain/stations/TrafficRoute.aggregate.js"),
 );
@@ -202,17 +178,6 @@ const stateNames = [
 	"RolledBack",
 	"ReconciliationRequired",
 ];
-function schemaValue(file: ts.SourceFile, key: string) {
-	const values = file.statements.filter(
-		(s): s is ts.VariableStatement =>
-			ts.isVariableStatement(s) &&
-			s.declarationList.declarations[0]?.name.getText() === key,
-	);
-	strictEqual(values.length, 1, key);
-	const expr = values[0]?.declarationList.declarations[0]?.initializer;
-	ok(expr && ts.isCallExpression(expr), key);
-	return expr;
-}
 export function verifyStationOutputs(file: ts.SourceFile, ids: ts.SourceFile) {
 	const states = stateNames.map((tag) => {
 		const expr = schemaValue(file, `${tag}RouteState`);
