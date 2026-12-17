@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { parse } from "./bind.mts";
 import { type RecordConstraints, verifyBranches } from "./branches.mts";
-import { verifyWireLanguage } from "./language.mts";
+import { identifierPattern, verifyWireLanguage } from "./language.mts";
 
 export type Schema = {
 	title?: string;
+	const?: string;
 	type?: string;
 	properties?: Record<string, Schema>;
 	required?: string[];
@@ -82,10 +83,23 @@ function scalar(type: string): Schema {
 			],
 			unevaluatedProperties: false,
 		};
+	if (type === "#MoveInt & >0")
+		return {
+			allOf: [scalar("#MoveInt"), { type: "number", exclusiveMinimum: 0 }],
+		};
+	if (type === '"review-previous-target"') return { const: JSON.parse(type) };
 	if (type === "bool") return { type: "boolean" };
 	if (type === 'string & !=""') return { type: "string", not: { const: "" } };
 	if (type.startsWith("string & =~")) {
 		const expression: string = JSON.parse(type.slice("string & =~".length));
+		if (
+			[
+				"^[a-z0-9][a-z0-9_-]{0,62}$",
+				"^[a-f0-9]{64}$",
+				"^[a-f0-9]{128}$",
+			].includes(expression)
+		)
+			return { type: "string", pattern: identifierPattern(expression) };
 		ok(
 			[
 				"^[A-Z]{3}$",
@@ -118,9 +132,13 @@ function scalar(type: string): Schema {
 	}
 	return { type: "array", items };
 }
-export function verifySchemas(root: URL, file: string) {
+export function verifySchemas(
+	root: URL,
+	file: string,
+	group: "data_models" | "approved_move" = "data_models",
+) {
 	const read = (path: string) => readFileSync(new URL(path, root), "utf8");
-	const tree = parse(read("data_models/validate.js"));
+	const tree = parse(read(`${group}/validate.js`));
 	const records = new Map<string, RecordConstraints>();
 	const schemas = new Map<string, Schema>();
 	for (const s of tree.statements)
@@ -153,7 +171,7 @@ export function verifySchemas(root: URL, file: string) {
 			}
 	const inventory = new Map(schemas);
 	const definitions = read(`../../../data-models/${file}`).trim().split(/^#/m);
-	strictEqual(definitions.shift()?.trim(), "package data_models");
+	strictEqual(definitions.shift()?.trim(), `package ${group}`);
 	const proofs: string[] = [];
 	let fields = 0;
 	for (const definition of definitions) {
@@ -164,7 +182,8 @@ export function verifySchemas(root: URL, file: string) {
 		ok(schema, name);
 		schemas.delete(name);
 		if (!body.startsWith("{")) {
-			deepStrictEqual(schema, scalar(body));
+			if (body.startsWith("int & ")) proofs.push(range(body, schema));
+			else deepStrictEqual(schema, scalar(body));
 			continue;
 		}
 		ok(body.endsWith("}") && schema.properties);
@@ -180,7 +199,12 @@ export function verifySchemas(root: URL, file: string) {
 				type = pair[3];
 			ok(!Object.hasOwn(properties, key));
 			fields++;
-			if (!pair[2] && !type.startsWith("[...")) required.push(key);
+			if (
+				!pair[2] &&
+				!type.startsWith("[...") &&
+				type !== '"review-previous-target"'
+			)
+				required.push(key);
 			if (/^(int|uint32)\b/.test(type)) {
 				const actual = schema.properties[key];
 				ok(actual, key);
