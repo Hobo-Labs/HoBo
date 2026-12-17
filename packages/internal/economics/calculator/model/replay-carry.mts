@@ -27,9 +27,19 @@ ok(
 		!loop.condition &&
 		!loop.incrementor,
 );
+const loopIndex = statements.indexOf(loop);
+strictEqual(loopIndex, choose + 3);
+const evaluator = statements[choose + 1];
+ok(
+	evaluator &&
+		ts.isFunctionDeclaration(evaluator) &&
+		evaluator.name?.text === "leaf",
+);
 const actual = [
 	...statements.slice(choose - 4, choose + 1),
+	...statements.slice(loopIndex - 1, loopIndex),
 	...loop.statement.statements,
+	...statements.slice(loopIndex + 1),
 ];
 const expected = parse(`
 const root: Branch = {width:0,digit:0};
@@ -51,8 +61,17 @@ function select(width:number){
  leaves+=BigInt(width)-1n;
  return 0;
 }
+let visits=0;
 cursor=root;
-try{leaf();}catch(cause){$catch;}
+try{leaf();}catch(cause){if(!error || !(cause instanceof Error) || !searchError(cause,r)) throw cause;
+strictEqual(cursor.next,undefined);
+strictEqual(cause.constructor,error.constructor);
+strictEqual(cause.message,error.message);
+if(cause instanceof CueConstraintError && error instanceof CueConstraintError)
+ deepStrictEqual(cause.violations,error.violations);
+const proof=problem();
+proof.check("first failed search visit",$predicate,"unsat",);
+return {visits:$reported,checks:proof.prove()};}
 strictEqual(cursor.next,undefined);
 visits++;
 if(pending===0n||visits===r.limit)break;
@@ -61,17 +80,14 @@ while(next.parent && $full)next=next.parent;
 ok(next.parent);
 delete next.next;
 next.digit++;
-pending--;`);
+pending--;
+if(error)throw new Error("reported failure was not reached before search termination",);
+return {visits,checks:0,pending,leaves};`);
 const holes = new Map<string, ts.Node>();
 strictEqual(actual.length, expected.statements.length);
 for (const [i, pattern] of expected.statements.entries()) {
 	const node = actual[i];
 	ok(node);
-	if (ts.isTryStatement(pattern)) {
-		ok(ts.isTryStatement(node) && node.catchClause && !node.finallyBlock);
-		bind(pattern.tryBlock, node.tryBlock, holes);
-		continue;
-	}
 	bind(pattern, node, holes);
 }
 const full = holes.get("$full");
@@ -107,4 +123,43 @@ for (const [term, mutant] of [
 	);
 console.log(
 	"Linked replay climbs exactly the exhausted suffix and consumes one pending sibling at the compiled advance depth",
+);
+
+const predicate = holes.get("$predicate");
+ok(predicate && ts.isTemplateExpression(predicate));
+const terms = new Map([
+	["visits + 1", "(+ visits 1)"],
+	["r.limit", "limit"],
+	["pending", "pending"],
+	["leaves", "leaves"],
+	["visits", "visits"],
+]);
+function substitute(node: ts.Node | undefined) {
+	ok(node);
+	const term = terms.get(node.getText());
+	ok(term, node.getText());
+	return term;
+}
+const query =
+	predicate.head.text +
+	predicate.templateSpans
+		.map(({ expression, literal }) => substitute(expression) + literal.text)
+		.join("");
+const failure = read("ReplayFailure.smt2")
+	.replace("@query", query)
+	.replace("@reported", substitute(holes.get("$reported")))
+	.replace("@continue", traversal("continue"));
+strictEqual(run(failure), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= 1 (+ visits 1) limit)", "true"],
+	["(= (+ (+ visits 1) pending) leaves)", "true"],
+	["Int (+ visits 1)", "Int visits"],
+	["(=> (and cue otherCue) detailsMatch)", "true"],
+	["constructorMatches messageMatches", "constructorMatches"],
+	["recognized exhausted", "recognized"],
+	["expected exception", "expected"],
+] as const)
+	strictEqual(run(failure.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Replay certifies exactly matching failures at the current in-budget visit with no unused choices",
 );
