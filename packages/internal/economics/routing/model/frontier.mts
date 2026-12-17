@@ -173,6 +173,23 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		"sat\nsat\nsat\nsat",
 	);
 	const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
+	const order = read("FrontierOrder.smt2");
+	deepStrictEqual(run(order), "unsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(- p 1)", "p", 0],
+		["(+ p 1)", "p", 0],
+		["(< p cut) p (+ p 1)", "(<= p cut) p (+ p 1)", 0],
+		["(distinct p cut)", "true", 0],
+		["(= p length) k", "(= p 0) k", 1],
+		["(= p length) k", "(= p length) (- k 1)", 1],
+	] as const) {
+		ok(order.includes(from));
+		deepStrictEqual(
+			run(order.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	}
 	const insertion = prefix + read("Witness.smt2");
 	deepStrictEqual(
 		run(insertion),
@@ -181,6 +198,8 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	for (const [original, faulty] of [
 		["(ite (removed witness) k witness)", "witness"],
 		["(ite blocked blocker k)", "k"],
+		["(<= w r)", "true"],
+		["(noBlockerAt witness)", "true"],
 		["(and (select valid k) (not blocked))", "(not blocked)"],
 		["(not (removed r))", "true"],
 		["(not (skip (pointAt r) candidate))", "true"],
@@ -315,7 +334,13 @@ function verifyRejectionRank(run: (body: string) => string) {
 			);
 			advance = true;
 		}
-		if (ts.isVariableDeclaration(node) && node.name.getText() === "width") {
+		if (
+			ts.isVariableDeclaration(node) &&
+			node.name.getText() === "width" &&
+			ts.isBlock(node.parent.parent.parent) &&
+			ts.isIfStatement(node.parent.parent.parent.parent) &&
+			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
+		) {
 			ok(!width);
 			deepStrictEqual(
 				node.initializer?.getText(),

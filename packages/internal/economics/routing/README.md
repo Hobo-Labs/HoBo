@@ -353,3 +353,7 @@ NormalizedMicros.smt2 checks the emitted quote conversion after calculator norma
 Rejection.smt2 checks first occurrence under the compiled failure guards. For a search with no plan the certificate replays visited ranks, proves a first failing position for each reported rule and excludes any occurrence of an omitted rule within the prefix. Removed and reordered diagnostics fail verification. Incomplete searches retain unknown status.
 
 RejectionRank.smt2 connects first failures to the flattened order of configuration visits and rule checks. Empty check lists have no positions. For each nonempty list, the order is strict, starts at zero, and remains consecutive when the next visit starts. Position arithmetic uses bigint even when the product exceeds the safe number range.
+
+Witness.smt2 strengthens frontier coverage with a rank bound whenever the representative and represented point have identical scores. The routing certificate excludes earlier equal triples, requires increasing visit order, and selects the first minimum among surviving entries. A second route through the same resources exercises the equal-score substitution check.
+
+FrontierOrder.smt2 proves that each reverse splice has a monotone inverse on surviving positions and leaves unvisited slots untouched. Appending the current visit preserves strict rank order, including an empty frontier.

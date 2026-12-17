@@ -6,7 +6,8 @@
 (define-fun soundAt ((r Int)(count Int)) Bool
  (=> (member r) (feasible r count)))
 (define-fun represented ((r Int)(count Int)(w Int)) Bool
- (=> (feasible r count) (and (member w) (le (pointAt w) (pointAt r)))))
+ (=> (feasible r count) (and (member w) (le (pointAt w) (pointAt r))
+    (=> (= (pointAt w) (pointAt r)) (<= w r)))))
 (define-fun incomparable ((a Int)(b Int)) Bool
  (=> (and (member a) (member b) (distinct a b))
      (not (le (pointAt a) (pointAt b)))))
@@ -29,14 +30,15 @@
 (assert (and (soundAt i k) (soundAt j k) (soundAt k k)
  (soundAt blocker k) (soundAt witness k)
  (represented rank k witness) (incomparable i j)
- (noBlockerAt i) (noBlockerAt j)
+ (noBlockerAt i) (noBlockerAt j) (noBlockerAt witness)
  (=> blocked (and (member blocker) (skip (pointAt blocker) candidate)))))
 (check-sat)
 (push)
 (assert (not (and
  (=> (retained i) (feasible i (+ k 1)))
  (=> (feasible rank (+ k 1))
-     (and (retained representative) (le (pointAt representative) rival)))
+     (and (retained representative) (le (pointAt representative) rival)
+          (=> (= (pointAt representative) rival) (<= representative rank))))
  (=> (and (retained i) (retained j) (distinct i j))
      (not (le (pointAt i) (pointAt j)))))))
 (check-sat)

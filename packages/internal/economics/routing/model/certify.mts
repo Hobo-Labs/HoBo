@@ -318,6 +318,7 @@ export function verify(input: Network, report = route(input)) {
 			report.plan,
 		);
 		const seen = new Set<string>();
+		let previous = -1n;
 		const covered = frontier.map((plan) => {
 			strictEqual(plan.choices.length, slot);
 			strictEqual(plan.scenarios.length, events.length);
@@ -349,10 +350,23 @@ export function verify(input: Network, report = route(input)) {
 			const key = axes.map((a) => values[a]).join("/");
 			ok(!seen.has(key));
 			seen.add(key);
+			let ordinal = 0n;
 			const witness = plan.choices.map((v, i) => {
-				ok(Number.isSafeInteger(v));
+				const width = model.p.widths[i];
+				ok(width && Number.isSafeInteger(v) && v >= 0 && v < width);
+				ordinal = ordinal * BigInt(width) + BigInt(v);
 				return `(= x${i} ${v})`;
 			});
+			ok(ordinal > previous, "frontier must preserve visit order");
+			previous = ordinal;
+			witness.push(`(= ${rank} ${ordinal})`);
+			check(
+				and([
+					`(< ${rank} ${ordinal})`,
+					...axes.map((a) => `(= ${scores[a]} ${values[a]})`),
+				]),
+				"unsat",
+			);
 			for (const a of axes) witness.push(`(= ${scores[a]} ${values[a]})`);
 			deepStrictEqual(
 				plan.reserved,
@@ -390,6 +404,14 @@ export function verify(input: Network, report = route(input)) {
 			check(and([...le, or(lt)]), "unsat");
 			return `(not ${or(lt)})`;
 		});
+		const chosen = report.plan;
+		deepStrictEqual(
+			chosen,
+			frontier.find(
+				(plan) => point(plan)[n.objective] === point(chosen)[n.objective],
+			),
+			"first minimum",
+		);
 		check(
 			`(< ${scores[n.objective]} ${point(report.plan)[n.objective]})`,
 			"unsat",

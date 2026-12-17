@@ -1,7 +1,9 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseComparisonRequest } from "@hobo/economics-calculator";
+import { compile } from "../dist/compile.js";
 import { type Network, parseNetwork, route, simulate } from "../dist/index.js";
+import { project } from "../dist/solver.js";
 import { verify } from "./certify.mts";
 import { micros, verifyPrices } from "./quote.mts";
 
@@ -245,6 +247,33 @@ if (paths[0] === "--trace") {
 					...refused,
 					rejected: [...refused.rejected].reverse(),
 				}),
+			{ name: "AssertionError" },
+		);
+		const tied: Network = {
+			...input,
+			demands: [
+				{
+					...base,
+					paths: [...base.paths, { ...base.paths[0], id: "duplicate" }],
+				},
+			],
+		};
+		const repeated = route(tied);
+		ok(repeated.status === "optimal");
+		verify(tied, repeated);
+		const alternate = repeated.plan.choices.map((x) =>
+			x === 0 ? base.paths.length : x,
+		);
+		const later = project(compile(tied), alternate);
+		ok(later.choices[0] !== repeated.plan.choices[0]);
+		for (const key of [
+			"expectedMicros",
+			"worstLatencyMs",
+			"unavailableBps",
+		] as const)
+			deepStrictEqual(later[key], repeated.plan[key]);
+		throws(
+			() => verify(tied, { ...repeated, plan: later, frontier: [later] }),
 			{ name: "AssertionError" },
 		);
 		const damaged = structuredClone(result);
