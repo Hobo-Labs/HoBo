@@ -28,4 +28,25 @@ const binding = bindDashboard(parseDashboard(composed), toolNames);
 if (!binding.ok) showUnavailable(binding.unavailable);
 ```
 
+## Claude composes, CUE decides
+
+`createWidgetLibrary(views)` registers two OpenUI components, `Dashboard` and
+`Widget`. Their props come from the CUE JSON Schema (`schema.ts`, emitted because
+`package.json` sets `"hobo": { "cueJsonSchema": true }`) through Zod's
+`z.fromJSONSchema`, so the field list and constraints are never restated. That
+is also why the CUE uses `strings.MinRunes(1)` and not `!=""`: Zod cannot convert
+the `not` keyword. `library.prompt()` is what the app sends to Claude with the
+artifact runtime's `sample`.
+
+`composeDashboard(library, program, servedTools)` parses Claude's OpenUI Lang
+answer. Any OpenUI error (an unknown component or a wrong type), an unfinished
+program, a CUE violation, or a widget whose tool this viewer is not served makes
+it return `{ ok: false, problems }`. Otherwise it returns the parsed
+`Dashboard`, which the app can pin.
+
+Widgets draw a `WidgetView`: the headline, value, points or items that the app
+derives from an observation page, with the time it was observed. Every value is
+rendered as text, never as markup. A widget with no view yet shows which tool it
+is waiting for.
+
 Planning lives in HoBo Linear project P-HOBO-150.
