@@ -210,14 +210,14 @@ export async function ensureWasmtimeBinary(
 
 	if (!download) {
 		throw new Error(
-			`wasmtime >= ${PINNED_WASMTIME_VERSION} not found; run \`hobo yard ensure\` (or \`hobo yard init --host wasm\`)`,
+			`wasmtime >= ${PINNED_WASMTIME_VERSION} not found. Run \`hobo doctor\` for diagnostics or set HOBO_WASMTIME_BIN to the wasmtime executable.`,
 		);
 	}
 
 	const triple = platformTriple();
 	if (!triple.endsWith("-linux") && !triple.endsWith("-macos")) {
 		throw new Error(
-			`automatic wasmtime download unsupported for ${triple}; install wasmtime ${PINNED_WASMTIME_VERSION} and set HOBO_WASMTIME_BIN, or run hobo yard ensure on linux/macos`,
+			`automatic wasmtime download unsupported for ${triple}. Install wasmtime ${PINNED_WASMTIME_VERSION} and set HOBO_WASMTIME_BIN to the executable.`,
 		);
 	}
 
