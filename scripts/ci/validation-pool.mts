@@ -12,7 +12,7 @@ import {
 import { checkpointBinding } from "./lane-checkpoints.mts";
 
 const observedSeconds = new Map([
-	["workspace-tests", 75],
+	["workspace-tests", 115],
 	["pricing-gate:0/2", 145],
 	["pricing-gate:1/2", 90],
 	["aws-emulator", 75],
@@ -57,6 +57,7 @@ export function distributionCost(
 	planned: readonly string[],
 	groups: readonly string[][],
 	workerEvidence = false,
+	queueSeconds = 0,
 ) {
 	const lanes = new Map(loadLanes().map((lane) => [lane.id, lane]));
 	const execute = (list: readonly string[]) =>
@@ -64,14 +65,36 @@ export function distributionCost(
 			list,
 			lanes,
 			workers: 4,
-			workspaceWorkers: 4,
+			workspaceWorkers: 2,
 			seconds: (id) =>
 				observedSeconds.get(id) ?? observedSeconds.get(id.split(":")[0] ?? ""),
 		}).seconds;
 	const local = 75 + execute(planned);
 	const distributed =
-		(workerEvidence ? 122 : 156) + Math.max(...groups.map(execute));
+		(workerEvidence ? 122 : 156) +
+		queueSeconds +
+		Math.max(...groups.map(execute));
 	return { local, distributed };
+}
+
+export function partQueueSeconds(plannerQueueSeconds: number): number {
+	return Math.min(900, 120 + 4 * Math.max(0, plannerQueueSeconds));
+}
+
+export function keepsSplit(
+	planned: readonly string[],
+	groups: readonly string[][],
+	workerEvidence: boolean,
+	plannerQueueSeconds: number | undefined,
+): boolean {
+	if (plannerQueueSeconds === undefined) return true;
+	const { local, distributed } = distributionCost(
+		planned,
+		groups,
+		workerEvidence,
+		partQueueSeconds(plannerQueueSeconds),
+	);
+	return distributed + 20 <= local;
 }
 
 export function validationGroups(planned: readonly string[]): string[][] {
