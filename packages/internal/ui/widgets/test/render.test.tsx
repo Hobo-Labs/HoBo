@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Renderer } from "@openuidev/react-lang";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { createWidgetLibrary, parseWidgetView } from "../src/index.js";
 
@@ -29,4 +29,37 @@ health = Widget("health", "status", "monitoring-health", "Service health")`}
 	expect(screen.getByRole("heading", { name: "Release health" })).toBeTruthy();
 	expect(screen.getByText("<b>checkout</b> 5xx")).toBeTruthy();
 	expect(screen.getByText("Waiting for monitoring-health")).toBeTruthy();
+});
+
+it("renders an action as a button that hands the parsed action to the app", () => {
+	const requested: string[] = [];
+	const program = `root = Dashboard("Release control", [releases], [drift])
+releases = Widget("releases", "table", "monitoring-releases", "Deployments")
+drift = ToolAction("check-drift", "Compare the deployed Bindle with its declared state.", "Check drift", "drift", {camp: "prod"})`;
+	const { rerender } = render(
+		<Renderer
+			library={createWidgetLibrary(
+				() => new Map(),
+				(action) => requested.push(`${action.tool} ${action.input?.camp}`),
+			)}
+			response={program}
+		/>,
+	);
+	const button = screen.getByRole("button", { name: "Check drift" });
+	expect(button.getAttribute("title")).toBe(
+		"Compare the deployed Bindle with its declared state.",
+	);
+	fireEvent.click(button);
+	expect(requested).toEqual(["drift prod"]);
+	rerender(
+		<Renderer
+			library={createWidgetLibrary(() => new Map())}
+			response={program}
+		/>,
+	);
+	expect(
+		screen
+			.getByRole("button", { name: "Check drift" })
+			.hasAttribute("disabled"),
+	).toBe(true);
 });

@@ -10,9 +10,26 @@ message Widget {
   uint32 span = 5;
 }
 
+message ActionInputValue {
+  oneof value {
+    string text = 1;
+    double number = 2;
+    bool flag = 3;
+  }
+}
+
+message Action {
+  string id = 1;
+  string tool = 2;
+  string title = 3;
+  string summary = 4;
+  map<string, ActionInputValue> input = 5;
+}
+
 message Dashboard {
   string title = 1;
   repeated Widget widgets = 2;
+  repeated Action actions = 3;
 }
 
 message WidgetItem {
