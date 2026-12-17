@@ -176,9 +176,11 @@ export async function installMachine(
 		await stage(root, next, app, target.stagingBytes);
 		await persist(retained);
 		await authority?.checkpoint?.("before-switch");
+		const predecessor = active ? previous.predecessor : retained.active;
 		const pending: State = {
 			...retained,
 			active: next,
+			predecessor: service ? previous.predecessor : predecessor,
 			recovery: service ? (retained.active ?? null) : undefined,
 		};
 		await persist(pending);
@@ -200,11 +202,7 @@ export async function installMachine(
 				await restore(pending, retained.active ?? null);
 			throw error;
 		}
-		await finish({
-			...pending,
-			predecessor: active ? previous.predecessor : retained.active,
-			recovery: undefined,
-		});
+		await finish({ ...pending, predecessor, recovery: undefined }, !!service);
 		return true;
 	} finally {
 		unlock?.();
