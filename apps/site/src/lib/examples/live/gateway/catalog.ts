@@ -32,6 +32,7 @@ export const providers = [
 ] as const;
 export type Provider = (typeof providers)[number];
 export const outputTokens = 128;
+export const answerAfterThinkingTokens = 1024;
 export type Selection = { tag: string; id: string };
 export type Offer = Selection & {
 	name: string;
@@ -40,7 +41,9 @@ export type Offer = Selection & {
 	output: string;
 	canonical?: string;
 	messagesFields?: JsonObject;
+	outputTokens?: number;
 };
+export const outputLimit = (offer: Offer) => offer.outputTokens ?? outputTokens;
 export type Policy = { routes: Selection[] };
 export type Question = { prompt: string; preference: "economy" | "quality" };
 export type RequestPolicy = Question & { cents: number; policy?: Policy };
@@ -78,6 +81,7 @@ export const nativeModels: Offer[] = [
 		input: "4",
 		output: "20",
 		messagesFields: { output_config: { effort: "low" } },
+		outputTokens: answerAfterThinkingTokens,
 	},
 	{
 		tag: "openai",

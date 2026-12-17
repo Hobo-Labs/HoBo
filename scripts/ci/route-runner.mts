@@ -12,6 +12,7 @@ import {
 	drawFor,
 	FAILED_AT_START_LIMIT,
 	HEALTHY_POOL_PICKUP_RATIO,
+	meetsHealthTier,
 	type PoolObservation,
 	poolStanding,
 	UNPROVEN_POOL_TRAFFIC_SHARE,
@@ -25,6 +26,7 @@ export {
 
 import {
 	judgeRoutingSlip,
+	type MergeGroupPoolHealth,
 	type ParsedRoutingSlip,
 	parseJson,
 	type RoutingSlipClassName,
@@ -1599,6 +1601,7 @@ export type SelfHostedPoolsInput = Readonly<{
 	admitOnDemand?: boolean | undefined;
 	batch?: BatchDemand | undefined;
 	sampleUnpickedIntegrations?: boolean | undefined;
+	minHealth?: MergeGroupPoolHealth | undefined;
 }>;
 
 export async function selfHostedLadder(
@@ -1723,8 +1726,21 @@ export async function observeSelfHostedPools(
 		freeSlots: number,
 		reason: string,
 		standing: ReturnType<typeof observed>,
+		measured: PoolHealthState,
 		claimsCounted = false,
 	) => {
+		if (!meetsHealthTier(measured, input.minHealth)) {
+			observations.push({
+				id,
+				label,
+				tier,
+				freeSlots: 0,
+				reason: `${label} is ${measured}, below the ${input.minHealth} merge-group tier`,
+				...standing,
+				priceClass: tier === "fleet" || tier === "local" ? "free" : "prepaid",
+			});
+			return;
+		}
 		let available = freeSlots;
 		let explanation = reason;
 		if (batchJobs !== undefined && freeSlots > 0) {
@@ -1784,6 +1800,7 @@ export async function observeSelfHostedPools(
 			free,
 			`${fleet} has ${free} idle runner(s)`,
 			observed(fleet, health),
+			health.state,
 		);
 	}
 	if (input.localLabel) {
@@ -1808,6 +1825,7 @@ export async function observeSelfHostedPools(
 			free,
 			`${local} has ${free} idle runner(s)`,
 			observed(local, health),
+			health.state,
 		);
 	}
 	for (const peer of input.peerPools ?? []) {
@@ -1848,6 +1866,7 @@ export async function observeSelfHostedPools(
 			free,
 			`${peer.label} has ${free} idle runner(s)`,
 			observed(peer.label, health),
+			health.state,
 		);
 	}
 	const refuse = (candidate: ExternalCandidate, why: string) =>
@@ -1881,6 +1900,18 @@ export async function observeSelfHostedPools(
 			SLOW_PICKUP_MEMORY_SECONDS,
 			jobs !== undefined,
 		);
+		if (!meetsHealthTier(health.state, input.minHealth)) {
+			consider(
+				candidate.id,
+				candidate.label,
+				candidate.tier,
+				0,
+				"",
+				observed(candidate.label, health),
+				health.state,
+			);
+			continue;
+		}
 		const prepaidInput = {
 			observe: input.observePrepaid,
 			now: input.now,
@@ -1940,6 +1971,7 @@ export async function observeSelfHostedPools(
 				0,
 				`${candidate.label} is ${health.state}`,
 				standing,
+				health.state,
 			);
 			continue;
 		}
@@ -1983,6 +2015,7 @@ export async function observeSelfHostedPools(
 				? `${candidate.label} has ${idleRunners} open slot(s) and ${credit}, with no recent pickup; sampled at 25%`
 				: `${candidate.label} has ${idleRunners} idle runner(s) and ${credit}`,
 			standing,
+			health.state,
 			candidate.concurrency !== undefined,
 		);
 	}
@@ -2301,6 +2334,7 @@ export type RouteSettings = Readonly<{
 	boxRunner: string;
 	externalPools: readonly RunnerRoutingPool[];
 	trunkLend: boolean;
+	mergeGroupMinPoolHealth: MergeGroupPoolHealth;
 }>;
 
 export function routeSettings(
@@ -2318,6 +2352,7 @@ export function routeSettings(
 		boxRunner: policy.boxRunner ? policy.labels.box : "",
 		externalPools: policy.externalPools,
 		trunkLend: policy.box.trunkLend === 1,
+		mergeGroupMinPoolHealth: policy.mergeGroup.minPoolHealth,
 	};
 }
 
@@ -3204,6 +3239,7 @@ export async function main(
 				authorizePrepaid,
 				runId: env.GITHUB_RUN_ID,
 				admitOnDemand: !hostedIdle,
+				minHealth: settings.mergeGroupMinPoolHealth,
 				batch:
 					demand === undefined
 						? undefined
