@@ -1851,3 +1851,61 @@ for (const [a, b] of [
 	["(* basis basisScale)", "basis"],
 ] as const)
 	strictEqual(verifyFold(scaleBridge.replace(a, b)), "sat\nsat", a);
+const adjustmentReplaySource = failureVerifier.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "adjustments",
+);
+ok(adjustmentReplaySource);
+bind(
+	parse(`function adjustments(steps=[],value=DECIMAL_ZERO){
+let result=value;
+for(const step of steps){
+const begin=step.starts??0,end=step.expires??4294967296;
+guard("empty pricing window",begin>=end,\`(>= \${begin} \${end})\`);
+if(!windowAt(step,r.at))continue;
+if(step.dimension!==undefined){
+const measured=r.usage.find((u)=>u.dimension===step.dimension);
+guard("missing adjustment condition",!measured||step.threshold===undefined,\`(not (and \${!!measured} \${step.threshold!==undefined}))\`);
+ok(measured&&step.threshold!==undefined);
+if(compareDecimal(amount(measured.quantity),amount(step.threshold))<0)continue;
+}else guard("threshold requires a dimension",step.threshold!==undefined,String(step.threshold!==undefined));
+const low=amount(step.minimum);
+const high=step.maximum===undefined?undefined:amount(step.maximum);
+if(high)guard("inverted adjustment limits",compareDecimal(low,high)>0,\`(> \${decimal(step.minimum)} \${decimal(step.maximum??"0")})\`);
+result=maxDecimal(low,subtractDecimal(multiplyDecimal(result,amount(step.factor)),amount(step.deduction)));
+if(high)result=minDecimal(result,high);
+}
+return result;
+}`),
+	parse(adjustmentReplaySource.getText()),
+	new Map(),
+);
+const adjustmentReplay =
+	invoiceKernel +
+	"\n" +
+	read("AdjustmentReplay.smt2")
+		.replace("@below", invoiceTerm("threshold"))
+		.replace(/@(\w+)/g, (_, name: string) => {
+			const term = grantTerms.get(name);
+			ok(term, name);
+			return term;
+		});
+strictEqual(verifyFold(adjustmentReplay), `sat\nunsat${"\nsat".repeat(7)}`);
+for (const [from, to] of [
+	["(<= start at)", "(< start at)"],
+	["(< at end)))", "(<= at end)))"],
+	["(>= quantity cutoff)", "(> quantity cutoff)"],
+	["(or (>= start end) eligible)", "eligible"],
+	["(ite required 2", "(ite (and required hit) 2"],
+	["(and hit hasMax (> low high))", "(and hasMax (> low high))"],
+	["(ite (= prior 0)", "(ite true"],
+	["(- (* value factor) deduction)", "(* value factor)"],
+	["high floored))", "low floored))"],
+] as const)
+	strictEqual(
+		verifyFold(adjustmentReplay.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Adjustment replay preserves the first refusal and every accepted prefix value",
+);
