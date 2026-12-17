@@ -1,3 +1,4 @@
+import "../../calculator/model/journal-blocks.mts";
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import type ts from "typescript";
@@ -30,16 +31,16 @@ bind(
  return page.values[d];
  }
 receipt(){
- if(this.length<=4294967295n)return Array.from(this);
+ if(this.length<=$cap)return Array.from(this);
  return {blocks:[this.range(0n,this.length)]};
 }
 range(start,end){
  if(end-start===1n){
- const value=this.get(start);
+ const value=this.get($source);
  if(value===undefined)throw new RangeError("missing receipt entry");
  return {value};
  }
- const mid=(start+end)/2n;
+ const mid=$mid;
  return {left:this.range(start,mid),right:this.range(mid,end)};
 }
  *[Symbol.iterator](){
@@ -97,3 +98,31 @@ for (const [from, to] of [
 	["(* 3 4294967295 4294967295)", "(* 5 4294967295 4294967295)"],
 ] as const)
 	deepStrictEqual(check(receipt.replace(from, to)).split("\n")[1], "sat", from);
+const maximum = receipt.match(/\(define-fun maxChecks \(\) Int (.+)\)/)?.[1];
+const cap = holes.get("$cap")?.getText();
+ok(maximum && cap && /^[0-9]+n$/.test(cap));
+deepStrictEqual(holes.get("$source")?.getText(), "start");
+deepStrictEqual(holes.get("$mid")?.getText(), "(start + end) / 2n");
+const ranges = read("ReceiptRange.smt2")
+	.replace("@max", maximum)
+	.replace("@cap", cap.slice(0, -1))
+	.replace("@mid", "(div (+ start end) 2)")
+	.replace("@source", "start")
+	.replace("@ceiling", String(1n << 98n));
+deepStrictEqual(check(ranges), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= emitted 4294967295)", "(< emitted 4294967295)"],
+	["(div (+ start end) 2)", "start"],
+	["(select input start)", "(select input end)"],
+	["(segment start mid start before)", "(segment start mid mid before)"],
+	["(+ start (- mid start))", "start"],
+	["(- probe offset)", "probe"],
+	["(segment mid end (+ start (- mid start)) first)", "first"],
+	[String(1n << 98n), String(1n << 97n)],
+] as const) {
+	ok(ranges.includes(from));
+	deepStrictEqual(check(ranges.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Routing receipts preserve every tape position through journal traversal within 98 splits",
+);
