@@ -49,10 +49,7 @@ function mockTransport() {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({
-					workflow_run_id: runBody.id,
-					html_url: runBody.html_url,
-				}),
+				json: async () => pact.interactions[0].response.body,
 			};
 		}
 		if (url.includes("/runs?event=workflow_dispatch")) {
@@ -60,7 +57,9 @@ function mockTransport() {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({ workflow_runs: [runBody] }),
+				json: async () => ({
+					workflow_runs: [{ ...runBody, id: 100, conclusion: "failure" }],
+				}),
 			};
 		}
 		return {
@@ -98,6 +97,7 @@ describe("Blacksmith RunnerProvider (hobo:runner, replay lane)", () => {
 		assert.ok(dispatch.url.endsWith(recorded.request.path));
 		assert.deepEqual(JSON.parse(dispatch.body ?? "{}"), recorded.request.body);
 		assert.equal(result.status, "succeeded");
+		assert.equal(result.runId, recorded.response.body.workflow_run_id);
 		assert.equal(result.providerId, BLACKSMITH_PROVIDER_ID);
 	});
 
