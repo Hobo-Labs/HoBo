@@ -86,6 +86,7 @@ const preflight = new Set([
 	"frames must be strictly chronological",
 ]);
 const fields: string[] = [];
+const detailed = new Set<string>();
 const identifiers = new Map([
 	["name", "name"],
 	["ref", "ref"],
@@ -137,6 +138,7 @@ for (const file of [
 				const category = literal(text);
 				const key = match(category);
 				(file === "measurement" ? admission : dynamic).add(key);
+				detailed.add(key);
 				fields.push(`(=> ${key} (= detail ${field}))`);
 				return;
 			}
@@ -185,7 +187,41 @@ const rejectionPattern =
 ok(rejection && rejectionPattern);
 bind(rejectionPattern, rejection, new Map());
 
+const certifier = parse(read("verify-commercial.mts")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyCommercial",
+);
+ok(certifier && ts.isFunctionDeclaration(certifier) && certifier.body);
+const [parseInput, actual, attempt] = certifier.body.statements;
+ok(parseInput && actual && attempt);
+const expectedTry = parse(`try {
+ actual = optimizeCommercialPlan(r);
+} catch (error) {
+ if (supplied !== undefined || !(error instanceof Error)) throw error;
+ const detail = $hasDetail ? {detail:error.cause} : {};
+ if(searchError(error,r)){
+  const admission=certifyAdmission(r);
+  const {visits,checks}=replayVisits(r,error);
+  return {checks:admission+checks+certifyMeters(r).checks,report:{status:"rejected",reason:error.message,...detail,visits,} as const,};
+ }
+ if(!(error instanceof RangeError)) throw error;
+ const checks=certifyAdmission(r,error.message,error.cause);
+ return {checks,report:{status:"rejected",reason:error.message,...detail,visits:0,} as const,};
+}`).statements[0];
+ok(expectedTry);
+const reportFields = new Map<string, ts.Node>();
+bind(expectedTry, attempt, reportFields);
+const condition = reportFields.get("$hasDetail");
+ok(condition && ts.isBinaryExpression(condition));
+strictEqual(condition.left.getText(), "error instanceof RangeError");
+strictEqual(
+	condition.operatorToken.kind,
+	ts.SyntaxKind.AmpersandAmpersandToken,
+);
+strictEqual(condition.right.getText(), "error.cause !== undefined");
+const causeGuard = "(and range (distinct suppliedCause absent))";
 const proof = read("RejectionPhase.smt2")
+	.replace("@detailed", [...detailed].join(" "))
+	.replace("@causeGuard", causeGuard)
 	.replace("@after", firstFailure("prior", "bad", "code"))
 	.replace("@fields", fields.join(" "))
 	.replace("@compiled", [...compiled].join(" "))
@@ -199,7 +235,7 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(proof), `unsat${"\nsat".repeat(5)}`);
+strictEqual(check(proof), `unsat${"\nsat".repeat(8)}`);
 for (const term of [...categories, ...accepted]) {
 	const boundary = proof.indexOf("(define-fun recognized");
 	const mutated =
@@ -234,3 +270,16 @@ for (const [from, to] of [
 	[firstFailure("prior", "bad", "code"), "(ite bad code prior)"],
 ] as const)
 	strictEqual(check(proof.replace(from, to)).split("\n")[0], "sat", from);
+
+for (const [from, to] of [
+	[causeGuard, "range"],
+	["(ite included suppliedCause absent)", "absent"],
+	["(ite detailed (provided detail) absent)", "(provided detail)"],
+	[
+		"(ite detailed (provided detail) absent)",
+		"(ite detailed (provided message) absent)",
+	],
+] as const) {
+	ok(proof.includes(from), from);
+	strictEqual(check(proof.replace(from, to)).split("\n")[0], "sat", from);
+}

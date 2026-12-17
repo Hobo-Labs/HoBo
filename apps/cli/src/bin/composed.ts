@@ -9,14 +9,13 @@ import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { workingDirOf } from "../credentials-opensesame.js";
 import { launchDevInDevenv } from "../dev-devenv.js";
 import { defaultHoboHome } from "../hobo-home.js";
+import { operationalSession } from "../operational-session.js";
 import { removeOwnedDirsOnSignals } from "../owned-temp-dir.js";
 import { ciUsesYard, loadOwnerKeys } from "../owner-keys.js";
 import {
 	createRelayOwnerSessions,
-	parseRelayOrigin,
 	type RelayConfirmation,
 	relayCredentialsOnDemand,
-	relayFlagOf,
 	relayOnlyOwnerSession,
 } from "../relay-owner-session.js";
 
@@ -30,18 +29,13 @@ async function presentRelayConfirmation(confirmation: RelayConfirmation) {
 	process.stderr.write(
 		`hobo: open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode}\n`,
 	);
-	openBrowser(confirmation.verificationUri);
+	if (process.stderr.isTTY) openBrowser(confirmation.verificationUri);
 }
 
-function relayOwnerSessionFor(argv: readonly string[]) {
-	const flag = relayFlagOf(argv);
-	if (flag === undefined) return undefined;
-	let origin: ReturnType<typeof parseRelayOrigin>;
-	try {
-		origin = parseRelayOrigin(flag);
-	} catch {
-		return undefined;
-	}
+function relayOwnerSessionFor() {
+	const session = relaySessions.held();
+	if (!session) return undefined;
+	const origin = session.origin;
 	return relayOnlyOwnerSession({
 		sessions: relaySessions,
 		credentials: relayCredentialsOnDemand({
@@ -68,9 +62,32 @@ export async function runComposed(
 	parsed: ReturnType<typeof parseArgv> | undefined,
 	options: DefaultYardRuntimeOptions,
 ): Promise<number> {
+	const admission = await operationalSession({
+		argv,
+		request: parsed,
+		env: process.env,
+		sessions: relaySessions,
+		present: presentRelayConfirmation,
+		fetch,
+	});
+	if (admission === "denied") {
+		const message =
+			"A verified HoBo session is required. Retry interactively or configure workload sign-in for CI.";
+		if (parsed?.flags.json)
+			process.stdout.write(
+				`${JSON.stringify({
+					ok: false,
+					status: "error",
+					code: "HOBO_SESSION_REQUIRED",
+					message,
+				})}\n`,
+			);
+		else process.stderr.write(`hobo: ${message} (HOBO_SESSION_REQUIRED)\n`);
+		return 1;
+	}
 	const relayOwnerSession =
-		argv[0] === "ci" || argv[0] === "cd"
-			? relayOwnerSessionFor(argv)
+		admission === "relay" && (parsed?.verb === "ci" || parsed?.verb === "cd")
+			? relayOwnerSessionFor()
 			: undefined;
 	if (!parsed) {
 		const { runFleetCli } = await import("../fleet-cli.js");
@@ -115,6 +132,14 @@ export async function runComposed(
 	}
 	removeOwnedDirsOnSignals();
 	applyEgressToProcess(process.env);
+	if (verb === "doctor") {
+		const { createDoctorCommand } = await import("../doctor-command.js");
+		return writeResult(
+			await createCommandShell({
+				commands: { doctor: createDoctorCommand() },
+			}).run(args),
+		);
+	}
 	if (verb === "deploy") {
 		const { createDeployCommand } = await import("../deploy-command.js");
 		const cli = createCommandShell({

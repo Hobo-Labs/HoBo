@@ -30,7 +30,7 @@ outcome: string
 persistent: boolean
 prerequisite: string
 recipes: string[]
-repository: ("Hobo-Labs/HoBo" | "n8n-io/nod")
+repository: string
 revision: string
 steps: string[]
 title: string
