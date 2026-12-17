@@ -1056,3 +1056,5 @@ CommercialKeys binds the sorted adjacency check to the emitted Set guard for sce
 CommercialGuards checks the emitted probability, breach and outcome tests together with the certificate rejection sequence. The sum stays exact at every scenario prefix. A prior rejection wins over all three guards and each newly reached failure wins over later guards. The nonempty name schema makes the optional outcome truth test equivalent to presence.
 
 AdmissionVerdict checks the initial accumulator and the final solver queries against the certificate source. For any prefix the solver accepts success exactly when no rejection occurred, and accepts a reported failure exactly when the first rejection matches its message and cause. Later errors cannot rescue an incorrect report.
+
+MeterPresence binds the admission scan to the emitted recent predicate. For each source, the latest sample and latest unkeyed sample independently summarize existence in every open-left window. A later keyed sample preserves missing identity evidence until expiry, and updates to other sources preserve both indexes.

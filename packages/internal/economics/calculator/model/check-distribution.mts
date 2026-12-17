@@ -3301,3 +3301,52 @@ for (const [from, to] of [
 console.log(
 	"Commercial admission verdict preserves first failure identity and cause at every prefix",
 );
+
+const meterScanPattern = parse(
+	[
+		"for(const scenario of r.scenarios){",
+		"const last=new Map<string,number>(),missing=new Map<string,number>();",
+		"let previous=-1;",
+		"for(const frame of scenario.frames){",
+		'reject("frames must be strictly chronological",`(<= ${frame.at} ${decimal(previous)})`,);',
+		"previous=frame.at;",
+		"for(const s of frame.samples??[]){",
+		"last.set(s.name,frame.at);",
+		"if(s.key===undefined)missing.set(s.name,frame.at);",
+		"}",
+		"for(const m of r.measurements??[]){",
+		"function present(index:Map<string,number>){",
+		"const stamp=index.get(m.source);",
+		'return stamp===undefined?"false":`(> ${stamp} (- ${frame.at} ${m.seconds??1}))`;',
+		"}",
+		"const populated=present(last);",
+		'reject("percentile requires a rank and only applies to percentile meters",String((m.aggregation==="percentile")!==(m.percentileBps!==undefined),),);',
+		'if(m.multiple!==undefined)reject("invalid rounding multiple",all(populated,equal(decimal(m.multiple),"0")),);',
+		'else if(m.rounding!==undefined)reject("rounding requires a multiple",populated);',
+		'if(m.aggregation==="unique")reject("missing identity for unique meter",present(missing));',
+		'if(m.aggregation==="latest")reject("missing market observation",`(not ${populated})`,m.source);',
+		'if(m.aggregation==="percentile")reject("empty percentile sample",`(not ${populated})`);',
+		"}}}",
+	].join("\n"),
+).statements[0];
+const meterScanSource = admissionSteps.at(-5);
+ok(meterScanPattern && meterScanSource);
+bind(meterScanPattern, meterScanSource, new Map());
+const meterPresence = read("MeterPresence.smt2").replace("@recent", emit(test));
+strictEqual(check(meterPresence), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(store latest name at)", "(store latest source at)"],
+	["(store missing name at)", "(store missing source at)"],
+	["(ite unkeyed", "(ite true"],
+	["(ite unkeyed", "(ite false"],
+	["(> stamp", "(>= stamp"],
+	["(>= stamp 0) (> stamp", "true (> stamp"],
+] as const)
+	strictEqual(
+		check(meterPresence.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Latest and unkeyed sample indexes preserve window membership at every source and prefix",
+);
