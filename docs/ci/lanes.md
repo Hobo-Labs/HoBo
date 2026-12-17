@@ -319,9 +319,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   worker can trigger a complete replay. A failed check prevents that replay.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
-  machine sizes. Fork PRs skip this direct attempt. If capacity is unknown,
-  no provider qualifies or the direct worker fails to start, GitHub runs the
-  same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  machine sizes. Fork PRs skip this direct attempt. A merge group's direct
+  attempt has a reliability tier: it takes only a provider whose health,
+  measured from the live job queue, reaches `runnerRouting.mergeGroup.minPoolHealth`
+  in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
+  ledger-vouched provider is skipped). Pull requests keep every provider. If
+  capacity is unknown, no provider qualifies or the direct worker fails to
+  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,

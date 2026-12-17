@@ -559,7 +559,7 @@ describe("base-controlled attestation verification", () => {
 					...policy,
 					runnerRouting: {
 						...policy.runnerRouting,
-						mergeGroup: { reusePrFabric: enabled },
+						mergeGroup: { reusePrFabric: enabled, minPoolHealth: "healthy" },
 					},
 				});
 			writeFileSync(
