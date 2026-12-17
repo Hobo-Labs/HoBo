@@ -662,6 +662,10 @@ function): GitHub skips a job whose implicit `success()` sees a skipped
 ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
 requests based on `main`, so a stack top's evidence is never reused.
 
+On every other run `stack-top` is skipped. GitHub skips a job whose `needs`
+chain holds a skipped job unless its `if` uses a status function, so each job
+that depends on another in `hobo-ci.yml` starts its `if` with `!cancelled()`.
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
