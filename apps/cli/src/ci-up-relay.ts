@@ -154,6 +154,9 @@ export async function relayCommitPlatformDrift(
 }
 
 export interface CiRelayUpOwnerSession {
+	readonly channel?: (
+		cwd: string,
+	) => import("./ci-relay-preflight.js").RelayPreflight["owner"];
 	readonly credentials: (cwd: string) => CredentialResolver;
 	readonly entries: (cwd: string) => OwnerStoreEntries;
 }
@@ -276,6 +279,7 @@ export function createCiRelayUpCommand(
 					credentials,
 					...(deps.owner !== undefined
 						? {
+								owner: deps.owner.channel?.(sessionKey),
 								ownerCredentials: deps.owner.credentials(sessionKey),
 								bindingStore: ownerSecretStoreBindingStore(
 									deps.owner.entries(sessionKey),

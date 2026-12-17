@@ -128,6 +128,9 @@ const SESSION_REQUIRED_MESSAGE =
 	"The relay's store coordinates live only in the owner's secret store, never in the repository or the environment. Connect it with HoBo MCP's choose_secret_store (cwd: this project), then run again.";
 
 export interface SecretStoreBindingStore {
+	readonly readBitwardenRelay?: OwnerStoreEntries["readBitwardenRelay"];
+	readonly pinBitwardenDeployment?: OwnerStoreEntries["pinBitwardenDeployment"];
+	readonly inspectRelay?: OwnerStoreEntries["inspectRelay"];
 	read(): Promise<string | undefined>;
 	write(text: string): Promise<void>;
 }
@@ -156,6 +159,9 @@ export function ownerSecretStoreBindingStore(
 	entries: OwnerStoreEntries,
 ): SecretStoreBindingStore {
 	return Object.freeze({
+		readBitwardenRelay: entries.readBitwardenRelay,
+		pinBitwardenDeployment: entries.pinBitwardenDeployment,
+		inspectRelay: entries.inspectRelay,
 		read: () => withinSession(() => entries.read(SECRET_STORE_BINDING_ENTRY)),
 		write: (text: string) =>
 			withinSession(() => entries.write(SECRET_STORE_BINDING_ENTRY, text)),

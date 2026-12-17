@@ -88,7 +88,7 @@ interface EsbuildModule {
 export async function buildBrowserWitRuntime(
 	outputRoot = OUTPUT_ROOT,
 ): Promise<{ readonly outputRoot: string; readonly componentDigest: string }> {
-	const catalog = await loadExamplesCatalog(REPO_ROOT);
+	const catalog = await loadExamplesCatalog(REPO_ROOT, "directory");
 	if (catalog.length === 0) {
 		throw new Error("No try-site examples found for the browser WIT runtime");
 	}

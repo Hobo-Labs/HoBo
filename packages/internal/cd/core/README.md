@@ -21,6 +21,11 @@ the declared release member and the tenant artifact store. Keep the original
 archive digest and the normalized file index digest for later verification.
 The reader never invokes a package manager or a build command.
 
+A content member may pin its own `version` when several services ship on
+different schedules. If omitted, the member inherits the release version.
+The member version is part of the release identity and retained application
+index. The published bytes and their digest stay unchanged.
+
 The default limits are 512 MiB downloaded, 1 GiB expanded, 64 MiB per file,
 10,000 members, 240 bytes per path and a 100-fold expansion ratio. If the
 reader rejects a path, a link or a limit violation, correct the distribution
@@ -167,3 +172,30 @@ stateDiagram-v2
   Evaluate --> PendingOrMissing: evaluate gates and slots
   Evaluate --> NoEligibleWork: evaluate gates and slots
 ```
+
+### Continuing a reviewed operation
+
+A host can pass `advanceReviewedRelease` to the CD service. Use
+`createReleaseContinuation` with the application's durable store and existing
+controller. Record pending execution or recovery before returning the command
+decision. Only a committed acceptance enables subsequent observation. Each pass
+revalidates the original grant, release identity, revision and budget. A changed
+plan, expired grant, refusal or uncertain result stops the continuation.
+Inspect the operation before requesting another execution. Never persist a bearer
+token or rebuild artifacts to resume delivery.
+
+### Recovering a hosted web deployment
+
+For a production static publication or staged revision, review one target at
+a time with `createReviewedDelivery`. Supply `hostedRestore.priorOperationId`
+and `hostedRestore.currentOperationId` for the two latest accepted assignments
+on that target. Set the recovery revision to the last healthy deployment.
+Use the current deployment ID as both the predecessor and the state version.
+The host reads the original receipts through `hostedReceipt`. The controller
+checks their hashes, the retained release, target, deployment and rollout
+history before review and again during dispatch.
+
+Approve the recovery plan separately and enable the `restore` capability for
+the target. An incident operator runs `recover`. A failed health check allows
+recovery from the affected deployment. Only a healthy deployment can be the
+destination. Keep observing the restored revision until its health gate passes.

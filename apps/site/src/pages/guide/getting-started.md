@@ -1,22 +1,72 @@
 ---
 layout: ../../layouts/Docs.astro
 title: Getting started
-description: "Run a web page and a private API locally, greet Bo by name, then trace the request through your first Bindle."
+description: "Try an app in your browser, review what running Nod requires, or build your first app from a checkout."
 ---
 
 # Getting started
 
-Start with a greeting. By the end of this guide you’ll have a web page
-calling a private API, and you’ll know which line connects them.
+## Launch a website you already built
 
-## Prerequisites
+[Prepare your first deployment](/HoBo/launch/) from a dedicated public folder, a local checkout or a retained release. After [setting up the CLI](#prerequisites), run `pnpm --silent hobo up --cwd ./dist --what-if --json` from the HoBo checkout with your static output in `./dist`. Check the file count. Remove `--what-if` to start and open `data.primaryUrl` on that computer. Run `pnpm --silent hobo down --cwd ./dist` to stop it.
+
+Include only index.html and public assets. Keep server code, secrets, links and project configuration outside this folder. The site stays local. For delivery to a configured Yard, use a retained release and review the target and cost with the owner.
+
+## Try an app in your browser
+
+Open the [browser trials](/HoBo/apps/?trial=yes) in a browser with
+JavaScript and WebAssembly enabled. Choose **Personal greeting**, start
+the trial, then enter your name. The greeting appears in the same tab.
+Reset or reload to discard the trial data. If the start button stays
+disabled, check the message on that app’s page and try another listed app.
+
+## Set up Nod on a computer you control
+
+[Explore Nod](/HoBo/apps/nod/) for requirements and the pinned upstream
+source. For HoBo’s local edition, use a single-owner Linux amd64 host with
+Docker Compose and an owner store. Follow the [local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
+until you can open Nod, sign in and receive a reply through the local model.
+If preparation or sign-in fails, follow the
+[recovery steps](#recover-or-stop-nod) before retrying.
+
+## Understand what you could pay
+
+The [browser trials](/HoBo/apps/?trial=yes) use this device and require no
+hosting account. For Nod, review the host, storage, backup and model costs
+before choosing where to run it. Use the costs and limits for your actual
+host and model. If a price, spending limit or credit expiration is unknown,
+ask the provider or use the local model before approving any paid option.
+
+## Recover or stop Nod
+
+In the local edition, return to the original project directory and reconnect
+its owner store if sign-in entries are missing. If the local model is
+unavailable, check the preparation and readiness steps in the
+[local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
+before trying again. Use the same project directory and HoBo home to pause
+with `hobo down` and resume with `hobo up`. The volumes retain your data
+while paused. Before you delete an installation, save the volumes and
+original owner entries if you need to recover it later.
+
+For a production handoff, record who owns the host, billing and owner store.
+Check service readiness, verify a backup restore and agree on a recovery
+contact before handing over. Give the owner the recovery instructions and
+share access through the owner store. Consult the
+[readiness matrix](/HoBo/operations/readiness/) for current HoBo evidence.
+
+## Build a local example
+
+Run a web page that calls a private API, then follow the line that connects
+the two services.
+
+### Prerequisites
 
 Use Git, Node.js 24 and pnpm 10.33.4. HoBo is pre-release. Work from a
 Git clone with submodules. **Do not run `npx hobo`.** It runs a different
 package. The root command `pnpm hobo` uses the `@hobo/cli` workspace CLI.
 This example needs no cloud account.
 
-## Run the example
+### Run the example
 
 Installation configures Git hooks. The first `pnpm hobo` invocation builds
 the CLI and the Hono adapter if the binary is missing.
@@ -37,7 +87,7 @@ Add `?name=Bo` to that URL. The greeting should change to **howdy, Bo**.
 - **Running in CI?** Replace `--serve` with `--once` to probe the page
   and exit. A successful probe prints `-> 200`.
 
-## Follow the greeting
+### Follow the greeting
 
 Open `examples/hello-bindle/src/bindle.ts`. This [Bindle](/HoBo/primitives/bindles/)
 describes the two services and the connection between them.
@@ -70,7 +120,7 @@ to `"ahoy"` and restart the last command. Reload `/?name=Bo`. The heading
 stays **howdy** while the greeting changes to **ahoy, Bo**. Restore
 `"howdy"` before running the example’s tests.
 
-## Choose a host
+### Choose a host
 
 The local [Yard](/HoBo/primitives/yards/) hosts both services for this run.
 You can leave their application code alone when changing how the host
