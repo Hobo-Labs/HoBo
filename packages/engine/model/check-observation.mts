@@ -110,22 +110,15 @@ async function certify(
 			input.expires,
 		);
 		strictEqual(action.expires, expires);
-		const expected = JSON.stringify([
-			"audit",
-			input.revision,
-			network.now,
+		const expected = JSON.stringify({
+			fleetId: "audit",
+			revision: input.revision,
 			expires,
 			currency,
-			network.budgetMicros,
-			result.decision.plan,
-			network.demands.map((d) => [
-				d.id,
-				d.incumbent,
-				d.writer,
-				d.epoch,
-				d.paths.map((p) => [p.id, p.hops, p.epoch]),
-			]),
-		]);
+			network,
+			plan: result.decision.plan,
+			fleet: input.fleet,
+		});
 		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
 		deepStrictEqual(action.plan, result.decision.plan);
