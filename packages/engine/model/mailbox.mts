@@ -1527,11 +1527,25 @@ console.log(
 	"Delayed grants account separately for interrupted clock reads, expired checks, failed action copies and actual provider calls",
 );
 
-const delayTotals = delayFaultProof + read("DelayTotals.smt2");
-strictEqual(
-	check(delayTotals),
-	"unsat\nunsat" + "\nsat".repeat(6) + "\nunsat" + "\nsat".repeat(5),
-);
+const totals = read("DelayTotals.smt2");
+const delayTotals = delayFaultProof + totals;
+const conservation =
+	"unsat\nunsat" + "\nsat".repeat(6) + "\nunsat" + "\nsat".repeat(5);
+strictEqual(check(delayTotals), conservation + "\nunsat\nsat\nsat\nsat");
+for (const [a, b] of [
+	["lateFault", "cloneFault"],
+	["lapsed", "lateFault"],
+	["noAck", "cloneFault"],
+	["invoke", "lapsed"],
+] as const) {
+	const swapped = totals
+		.replace(`(count ${a})`, "@counter")
+		.replace(`(count ${b})`, `(count ${a})`)
+		.replace("@counter", `(count ${b})`);
+	const answers = check(delayFaultProof + swapped).split("\n");
+	strictEqual(answers[8], a === "invoke" ? "sat" : "unsat", a);
+	strictEqual(answers[14], "sat", a);
+}
 for (const [from, to] of [
 	["(count enqueue)", "(count schedule)"],
 	["(count noAck)", "0"],
@@ -1541,7 +1555,7 @@ for (const [from, to] of [
 	["(count invoke)", "(count resume)"],
 	["(count resume)", "0"],
 ] as const) {
-	const mutated = read("DelayTotals.smt2").replace(from, to);
+	const mutated = totals.replace(from, to);
 	strictEqual(check(delayFaultProof + mutated).split("\n")[8], "sat", from);
 }
 console.log(
