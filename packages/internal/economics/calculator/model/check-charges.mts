@@ -1,3 +1,4 @@
+import "./certificate-batch.mts";
 import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
@@ -22,6 +23,7 @@ import "./check-placement-costs.mts";
 import "./placement-terms.mts";
 import "./placement-forecast.mts";
 import "./placement-ranking.mts";
+import "./placement-model-cost.mts";
 import "./placement-units.mts";
 
 function prove(source: string, expected: string) {
@@ -37,6 +39,8 @@ const registered = new Set([
 	"PlacementAdmission",
 	"PlacementForecast",
 	"PlacementRanking",
+	"PlacementModelCost",
+	"PlacementExtras",
 	"Interpreter",
 	"Journal",
 	"Redemption",
@@ -87,8 +91,10 @@ const registered = new Set([
 	"QuantizeAdmission",
 	"RoundingPhase",
 	"MeterAdmission",
+	"CertificateBatch",
 	"ComparisonAdmission",
 	"ComparisonFailure",
+	"RefundScan",
 	"TariffAdmission",
 	"TariffWitness",
 	"ScoreOrder",

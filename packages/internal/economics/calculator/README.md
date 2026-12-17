@@ -221,7 +221,7 @@ estimated row does not certify an unresolved offer's eventual price.
 
 ## Commercial plans
 
-The commercial certificate excludes an equal objective in every earlier plan and matches the choice to its comparison row. CommercialWinner.smt2 proves strict superiority over feasible visits before the winning plan starts. The checker rejects a substituted winner for each of the six objectives, including unit ratios before rounding.
+The commercial certificate excludes an equal objective in every earlier plan and matches the choice to its comparison row. CommercialWinner.smt2 proves strict superiority over feasible visits before the winning plan starts. The checker rejects a substituted winner for each of the six objectives, including unit ratios before rounding. A prefix induction assigns each visit to its plan using its local offset, including the last visit before a boundary and the first one after it.
 
 Use `optimizeCommercialPlan` for a sequence of bills or decisions. Import it and
 `parseCommercialRequest` from `@hobo-labs/engine/calculator` in a browser bundle.
@@ -617,6 +617,12 @@ tracks review scope. A link to a model only implies the property described
 by that model. For example, the window and index lemmas apply to latest
 samples while choosing the last matching event still depends on input order.
 
+`PlacementModelCost` binds the compiled model-cost decision to its symbolic
+guard proof, including absent and non-metered models, missing quote fields,
+currency, quote validity and missing usage. The return structure and decimal
+multiplication are checked against the compiled function; the proof assumes
+the generated CUE parser and decimal arithmetic meet their own contracts.
+
 - BandFold.smt2 composes the generated interval test with the emitted
   band prices and accumulator. At each boundary the covered units equal
   usage clipped to that boundary. The number of matching volume bands
@@ -782,7 +788,7 @@ journal entries. It constrains a percentile by counting probability mass strictl
 above and at or above the threshold. The weighted tail adds excess cost
 above that threshold to its value times the requested mass.
 
-VisitCertificate.smt2 now uses the compiled branch, terminal, successor and continuation expressions. It derives the latest open depth from the prefix and current digit. Pending siblings each contribute a leaf, with arbitrary additional descendants. The solver checks that terminal progress wins over the visit limit and that advancing consumes exactly one pending sibling.
+VisitCertificate.smt2 now uses the compiled branch, terminal, successor and continuation expressions. It derives the latest open depth from the prefix and current digit. Pending siblings each contribute a leaf, with arbitrary additional descendants. The solver checks that terminal progress wins over the visit limit and that advancing consumes exactly one pending sibling. A separate obligation checks evaluators that return without choosing a branch. For every positive safe visit limit, the first evaluation is terminal and a feasible candidate wins even at limit one.
 
 For each reported policy the solver must find one legal strategy matching
 all scenarios, postings, balances, counters, variables and risk fields.
@@ -825,7 +831,7 @@ and validated numbers. The request is processed locally.
 Run `pnpm verify` to repeat both checks for every calculator pact request.
 The same commands accept additional customer manifests as file arguments.
 
-FundingWork.smt2 follows the emitted deletion predicate and key through an arbitrary prefix of the pending map. It checks that each unpaid original wallet survives even if its updated deficit coincides with another. Counting insertions against charged work bounds the frontier at 100001 entries and keeps both work additions exact for any array length.
+FundingWork.smt2 follows the emitted deletion predicate and key through an arbitrary prefix of the pending map. It checks that each unpaid original wallet survives even if its updated deficit coincides with another. Counting insertions against charged work bounds the frontier at 100001 entries and keeps both work additions exact for any array length. The initialization proof counts unpaid entries from an empty map, checks the emitted exclusion key, and derives the singleton case where the loop does no work.
 
 The symbolic checks also use arbitrary integers for the prior purchase
 count and stage boundaries. The stage intersection is empty at zero
@@ -866,8 +872,19 @@ These are estimates assuming constant usage and rates from the dated quote.
 The totals include day-one moving costs and round once, half up, at the
 specified minor unit. Break-even is the first day the move costs no more
 than staying through the rest of the 90-day window. A separate 90-day
-projection doubles migration traffic. No feed, exchange rate, application
-model fee or provider commitment is inferred.
+projection doubles migration traffic. No feed, exchange rate or provider
+commitment is inferred.
+
+Supply an optional `model` to report model costs separately. Local and
+user-managed subscription access identify how the model is paid for without
+assuming a price. For a metered model, supply a dated same-currency quote
+and expected daily token usage. The model line gives a daily estimate or
+the reason it is unavailable. Hosting credits and placement ranking apply
+to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
+recommendation under a cap in the comparison currency. It compares the
+estimated first 30 days, including any planned transfer and overlap charges.
+The response identifies options above the cap and withholds a recommendation
+when eligible serving rates are incomplete. It does not place the workload.
 
 The public entry point and refusal cases run in `test/placement-costs.test.ts`.
 An independent day-by-day ledger checks 96 combinations of transfer
@@ -890,15 +907,23 @@ The placement ranking proof no longer assumes the first price is minimal. The em
 
 The placement inventory induction starts from no results and tracks the unique incumbent, missing serving quotes, and priced serving options as each assessment arrives. The emitted predicates produce a nonempty ranking exactly when the incumbent is estimated and no serving quote is unpriced. Paused options do not block or enter the ranking. Mutation controls remove the incumbent or ignore missing prices. This assumes standard array filtering and sorting and the checked one-incumbent admission guard.
 
-JsonTree.smt2 binds the generated JSON guards for both pricing and routing. It checks scalar dispatch, object prototypes, Unicode checks on keys and strings, array holes and the first failing child across each prefix. Child subtrees are smaller than their parent. The freeze step assumes a fresh structured clone or children already frozen by that traversal. Inputs are finite data trees with ordinary properties and sufficient host resources.
+PlacementExtras checks the compiled serving and price filters, inclusive first-month cap, stable minimum, missing-quote veto, metered validity window and daily token product. Model estimates stay separate from hosting costs. The receipt verifier reconstructs both outputs using integer arithmetic. Thirteen mutations exercise quote precedence, cap equality, product and selection guards.
 
-The commercial precision guard admits up to 1024 coefficient digits and scale 512. A minus sign consumes no precision. SignedPrecision.smt2 checks the emitted bigint comparisons for arbitrary integer coefficients and nonnegative scales, including either sign at the first rejected magnitude. The compiled guard also passed 12 boundary checks.
+JsonTree.smt2 binds the generated JSON guards for both pricing and routing. It checks scalar dispatch, object prototypes, Unicode checks on keys and strings, array holes and the first failing child across each prefix. Child subtrees are smaller than their parent. The freeze proof starts with the fresh, mutable structured clone. Each recursive return makes its entry safe and preserves prior completions. A container is frozen only after all children return, so an alias can skip a previously completed container. A premature freeze leaves a mutable child in the counterexample. Inputs are finite data trees with ordinary properties and sufficient host resources.
+
+The commercial precision guard admits up to 1024 coefficient digits and scale 512. A minus sign consumes no precision. SignedPrecision.smt2 checks the emitted bigint comparisons for arbitrary integer coefficients and nonnegative scales, including either sign at the first rejected magnitude. The compiled guard also passed 12 boundary checks. Every normalization step preserves admission. For nonzero coefficients, stripping a trailing zero can restore admission exactly when the rejected input has scale at most 513 and magnitude below 10^1025. Zero normalizes directly to scale zero.
 
 ComparisonAdmission.smt2 checks distinct keys and common currency as the input grows, first missing price and all five estimate statuses. TariffAdmission.smt2 checks rate bases, package shape, band order, window boundaries, conditional adjustments, bundle schedules and grant rejection order. The checker translates the built guards, requires reachable outcomes and detects 21 inverted guards. The status proof uses the funding and conversion results as inputs.
 
+RefundScan.smt2 proves that each noncash posting changes only its settlement asset. The compiled refund predicate rejects exactly when a final total is negative. Intermediate negative postings can cancel before the scan.
+
 The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. A certified commercial admission rejection records the reason and zero visits. The batch continues and exits with code 1, which takes priority over incompleteness. Malformed input, unsupported execution errors and failed proofs still abort verification.
 
+CertificateBatch.smt2 binds both status checks and exit codes to the verifier. Over every normally completed batch, exit code 2 means at least one commercial search or comparison offer was incomplete. The proof starts with a fresh CLI process and includes later files that succeed.
+
 ValuationAdmission.smt2 checks the order of journal rejection for a missing or adjusted tariff, negative metered usage, an orphan baseline, nonpositive divisors, inverted bounds and refused postings. It also checks grant window validity along an arbitrary prefix. The checker translates eight emitted conditions and inverts each to require a counterexample. The valuation guard theorem takes successful operand reads and arithmetic as premises.
+
+The valuation proof includes eight witnesses covering success, each rejection code and precedence when failures overlap. Four grant witnesses cover default dates, zero expiry, a start at the largest safe timestamp and a prior invalid grant. The checker also mutates both date defaults captured from the compiled journal.
 
 OperandResolution.smt2 checks the compiled scalar and keyed journal reads after the reference split. The six namespaces select distinct stores. Meter and variable reads require presence, while a missing balance, count, line or paid entry returns zero. The theorem also distinguishes invalid literals, empty keys and unknown tags. It covers arbitrary store values and keys with embedded separators. Nine source mutations must produce counterexamples.
 
@@ -910,27 +935,27 @@ LedgerScale interprets the compiled transition over scale bounds. For every allo
 
 Commercial certificates enforce 512 decimal places and fewer than 10^1024 units of absolute canonical coefficient on quantized samples, intermediate price products, valuations, converted cash, totals and subtotals. PrecisionBounds checks conservative decimal width propagation. When that cannot certify a term, CertificatePrecision checks the block reduction used to remove trailing fractional zeroes from its scaled integer. Active and skipped rules exercise both scale and magnitude overflow before division. These are constraints on successful witnesses. Unexpected execution errors still abort the CLI.
 
-Commercial and comparison witnesses check exact division at the permitted decimal scale for each band of a used tariff. Package tariffs instead check the single price and zero flat fee. TariffWitness links the scaled quotient to remainder zero. The first unpriced dimension now requires a certificate of earlier conversions, tariff domains and adjustment gates. All 85 manifest checks and the calculator verification suite passed.
+Commercial and comparison witnesses check exact division at the permitted decimal scale for each band of a used tariff. Package tariffs instead check the single price and zero flat fee. TariffWitness links the scaled quotient to remainder zero. The first unpriced dimension now requires a certificate of earlier conversions, tariff domains and adjustment gates.
 
-AdmissionPrefix certifies the first validation or meter failure before search. The independent check uses sorted identifiers, a common clock, probability and policy constraints, and latest sample and identity timestamps for each rolling window. The CLI reports a certified rejection with zero visits and continues through the batch. Unknown failures still abort. The mixed rejection and incomplete batch returned exit code 1 and the full calculator suite passed.
+AdmissionPrefix certifies the first validation or meter failure before search. The independent check uses sorted identifiers, a common clock, probability and policy constraints, and latest sample and identity timestamps for each rolling window. The CLI reports a certified rejection with zero visits and continues through the batch. Unknown failures still abort. CertificateBatch checks both orders of rejection and incompleteness and preserves rejection priority through arbitrary later files.
 
-SearchFailure checks termination on the first failing evaluation, including the last permitted visit. A commercial execution rejection requires independent visit replay with the compiled journal, exact error agreement, and a solver check of the visit and pending branch count. Replay now includes independent offer probes, scenario outcomes and assessment. Meter and posting errors with identical text are distinguished by visit zero versus the first failing policy. Unknown exceptions still abort. The calculator suite and mixed CLI checks passed.
+SearchFailure checks termination on the first failing evaluation, including the last permitted visit. A commercial execution rejection requires independent visit replay with the compiled journal, exact error agreement, and a solver check of the visit and pending branch count. Replay now includes independent offer probes, scenario outcomes and assessment. Meter and posting errors with identical text are distinguished by visit zero versus the first failing policy. Unknown exceptions still abort.
 
-A comparison rejection now reports the first reached error and the offer identifier when applicable. The independent funding replay follows residual wallets, schedule checks and reward grants in work order. Unpriced lines, unsupported credit refunds, shortfalls and incomplete searches skip unreachable checks. ComparisonFailure covers that control flow. At 100000 work units a subsequent duplicate bundle was rejected. One further purchase attempt instead returned incomplete. Certified rejections keep exit code 1 across a batch.
+A comparison rejection now reports the first reached error and the offer identifier when applicable. The independent funding replay follows residual wallets, schedule checks and reward grants in work order. Unpriced lines, unsupported credit refunds, shortfalls and incomplete searches skip unreachable checks. ComparisonFailure covers that control flow. CertificateBatch checks that a rejection in either mode takes precedence over incomplete results in any file order, including a rejected comparison that returns no offers.
 
-LotOrder links the compiled journal and validAt predicate to symbolic credit expiry and spending order. The model places a perpetual credit at 2^33, strictly after the largest sum of a uint32 start and lifetime. This avoids subtracting two infinities on ties. Z3 checks the safe integer range, expiry boundary and stable tie order. The calculator suite, strict typecheck and five mutations passed.
+LotOrder links the compiled journal and validAt predicate to symbolic credit expiry and spending order. The model places a perpetual credit at 2^33, strictly after the largest sum of a uint32 start and lifetime. This avoids subtracting two infinities on ties. Z3 checks the safe integer range, expiry boundary and stable tie order.
 
-PolicyReplay relates an executable repetition digit for a history and decision group to the symbolic count for the selected rule. Both directions preserve every selected iteration. Skipping leaves quantities untouched and unrelated rule or group entries retain their values. The proof binds the symbolic decision expressions and compiled repeat arithmetic, with controls for one and 10,000 iterations, skipped choices and distinct groups. The calculator suite, strict model typechecking and seven mutations passed.
+PolicyReplay relates an executable repetition digit for a history and decision group to the symbolic count for the selected rule. Both directions preserve every selected iteration. Skipping leaves quantities untouched and unrelated rule or group entries retain their values. The proof binds the symbolic decision expressions and compiled repeat arithmetic, with controls for one and 10,000 iterations, skipped choices and distinct groups.
 
-Record certificates inspect the union of modeled, required and reported keys. A missing modeled amount cannot certify a reported zero. Z3 checks arbitrary amounts, presence and prefix truth, including own properties named __proto__ and constructor. Array conjunctions avoid JavaScript argument limits in large ledger, tariff, invoice and trace certificates. A 150,000-key record reproduced the prior stack overflow and now builds its formula. The calculator suite and strict typechecking passed.
+Record certificates inspect the union of modeled, required and reported keys. A missing modeled amount cannot certify a reported zero. Z3 checks arbitrary amounts, presence and prefix truth, including own properties named __proto__ and constructor. Array conjunctions avoid JavaScript argument limits in large ledger, tariff, invoice and trace certificates.
 
-OfferFailure checks first-error preservation across arbitrary prefixes. The compiled estimate reads only shared usage, clock and budget alongside its own offer. For an offer-specific exception the verifier checks the entire preceding comparison, including funding and status, and reproduces the rejection on the isolated offer. The calculator suite passed with 136 manifest checks, including repeated errors after unpriced and prepaid offers.
+OfferFailure checks first-error preservation across arbitrary prefixes. The compiled estimate reads only shared usage, clock and budget alongside its own offer. For an offer-specific exception the verifier checks the entire preceding comparison, including funding and status, and reproduces the rejection on the isolated offer.
 
-Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe. Five mutations and the calculator suite passed. A 30,000-frame index replay kept identical IDs across two passes over 600 million signal characters, exceeding the native limit for a single string.
+Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe.
 
-The commercial verifier proposes a candidate using the executable decimal helpers. Z3 independently counts the symbolic samples preceding it, including equal readings in input order. MeterWitness proves distinct stable positions have different ranks and checks the one-based conversion. The formula now uses one comparison per sample. Verification passed on 30,000 descending readings with ties, six incorrect candidate controls, six mutations and the full calculator suite.
+The commercial verifier proposes a candidate using the executable decimal helpers. Z3 independently counts the symbolic samples preceding it, including equal readings in input order. MeterWitness proves distinct stable positions have different ranks and checks the one-based conversion. The formula now uses one comparison per sample.
 
-The commercial verifier previously compared every pair of scenarios for every score. TailThreshold proves that one pass over costs at a constrained threshold agrees with sorted accumulation for every normalized distribution, including ties and refunds. RiskFold checks the same crossing and fractional allocation against the compiled kernel. The calculator suite passed and six formula mutations were rejected. A 10,000-scenario spot-price certificate returned percentile 2 and tail 9 at 95% confidence.
+The commercial verifier previously compared every pair of scenarios for every score. TailThreshold proves that one pass over costs at a constrained threshold agrees with sorted accumulation for every normalized distribution, including ties and refunds. RiskFold checks the same crossing and fractional allocation against the compiled kernel.
 
 The parser checks now exhaust reachable states for the source CUE and emitted JavaScript patterns against independent character and length rules. They cover three uppercase currency letters, nonnegative amounts with 60 whole and 36 fractional digits, and 40-digit routing micro-prices. Mutation controls change each language separately. The validator must instantiate RegExp with exactly two arguments and the Unicode flag. Both calculator and routing verification suites passed.
 
