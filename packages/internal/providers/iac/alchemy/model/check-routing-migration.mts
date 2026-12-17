@@ -1,3 +1,4 @@
+import "./station-rollback.mts";
 import "./sqlite-activity.mts";
 import "./sqlite-restart.mts";
 import "./station-version.mts";

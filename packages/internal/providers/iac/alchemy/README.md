@@ -1106,3 +1106,5 @@ The activity verifier checks the five backend response records, ambiguity errors
 ActivityCache.smt2 checks suffix separation for slash-free activity names and numeric attempts within a workflow. It proves completed exits are reused, suspended results remain retryable and unrelated cache slots are preserved across sequential calls in the Alchemy in-memory engine. Both installed entry points are checked. External side effects can still repeat on interruption.
 
 SagaRun.smt2 checks execution ID extraction for arbitrary route strings and first-write preservation under repeated starts. The verifier binds the client payload and the in-memory registration before scheduling in both Alchemy entry points. Keys are scoped to a fixed workflow and stored payloads use the original immutable event values.
+
+StationRollback.smt2 connects the compiled rollback decision to the event and reducer. The version guard takes precedence over the phase guard and timestamp check. Accepted rollbacks restore the incumbent and registered TTL, retain the reason and record the submitted timestamp. Refusals leave the route unchanged.
