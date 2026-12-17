@@ -353,6 +353,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   `Secret scan`, `artifact signing and install verification` and the legacy
   developer cold-loop context. Its `!cancelled()` guard releases the
   concurrency group when a newer push cancels the run.
+  A relay that needs another job starts its `if` with `!cancelled()` and
+  checks that job's result. Without the guard, a skipped ancestor such as
+  `stack-top` on a pull request into `main` skips the relay and its job, so a
+  split validation never runs its groups. `actions:lint` enforces this.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
 selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
