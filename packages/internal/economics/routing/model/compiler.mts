@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok } from "node:assert/strict";
+import { deepStrictEqual, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { admissionProof } from "./eligibility.mts";
@@ -171,73 +171,81 @@ const latency = $latency;
 	parse(read("../dist/compile.js")),
 	holes,
 );
-const names = new Map(
+const registers = new Map(
+	Object.entries({
+		initial: "initial",
+		pick: "pick",
+		served: "served",
+		"s.served": "served",
+		moved: "moved",
+		selected: "chosen",
+		"a.selected": "chosen",
+		"reserve.get(r.id) ?? lit(0)": "reserved",
+		"load.get(r.id) ?? lit(0)": "load",
+		recovery: "recovery",
+		units: "load",
+		pathDelay: "pathDelay",
+		latency: "latency",
+		delay: "delay",
+		"s.cash": "cash",
+		fixed: "fixed",
+		cost: "bill",
+		"s.weight": "weight",
+		risk: "risk",
+		v: "peak",
+		"s.delay": "delay",
+	}),
+);
+const times = new Map(
 	Object.entries({
 		"r.observedAt": "observed",
 		"n.now": "now",
 		"n.maxAge": "age",
-		initial: "initial",
-		pick: "pick",
+	}),
+);
+const literals = new Map(
+	Object.entries({
 		"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
-		served: "served",
-		"s.served": "served",
-		moved: "moved",
 		"d.movementMicros ?? 0": "fee",
 		i: "position",
-		selected: "chosen",
-		"a.selected": "chosen",
 		eligible: "eligible",
-		"reserve.get(r.id) ?? lit(0)": "reserved",
-		"load.get(r.id) ?? lit(0)": "load",
 		"d.units": "amount",
-		recovery: "recovery",
 		"n.rtoMs": "rto",
-		units: "load",
 		"r.capacity": "capacity",
 		"event.capacityBps ?? 10000": "derating",
 		"r.unitMicros": "rate",
 		"r.latencyMs": "baseDelay",
 		"r.queueMsPerUnit ?? 0": "queue",
-		pathDelay: "pathDelay",
 		"event.latencyBps ?? 10000": "slowdown",
-		latency: "latency",
 		"a.deadline": "deadline",
-		delay: "delay",
 		"r.fixedMicros": "rent",
-		"s.cash": "cash",
-		fixed: "fixed",
-		cost: "bill",
 		"n.budgetMicros": "budget",
-		"s.weight": "weight",
-		risk: "risk",
 		"n.availabilityBps": "availability",
-		v: "peak",
-		"s.delay": "delay",
 	}),
 );
-const binary = new Map([
-	["||", "or"],
-	["-", "-"],
-	[">", ">"],
-]);
 const ops = new Map(Object.entries(semantics));
+function immediate(n: ts.Node): string {
+	const key = n.getText();
+	const name = literals.get(key);
+	if (name) return name;
+	if (ts.isNumericLiteral(n)) {
+		ok(/^(0|[1-9][0-9]*)$/.test(key) && Number.isSafeInteger(Number(key)), key);
+		return key;
+	}
+	ok(ts.isBinaryExpression(n) && key === "10000 - n.availabilityBps", key);
+	return `(- ${immediate(n.left)} ${immediate(n.right)})`;
+}
 function emit(n: ts.Node): string {
 	const key = n.getText();
-	const name = names.get(key);
+	const name = registers.get(key);
 	if (name) return name;
-	if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
-	if (ts.isBinaryExpression(n)) {
-		const op = binary.get(n.operatorToken.getText());
-		ok(op, key);
-		return `(${op} ${emit(n.left)} ${emit(n.right)})`;
-	}
 	ok(ts.isCallExpression(n), key);
 	const [a, b] = n.arguments;
 	ok(a);
 	const op = n.expression.getText();
 	if (op === "lit" || op === "p.not" || op === "p.all") {
 		deepStrictEqual(n.arguments.length, 1);
-		if (op === "lit") return emit(a);
+		if (op === "lit") return immediate(a);
 		if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
 		ok(ts.isArrayLiteralExpression(a));
 		return `(* 1 ${a.elements.map(emit).join(" ")})`;
@@ -248,6 +256,18 @@ function emit(n: ts.Node): string {
 	return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
 }
 
+function clock(node: ts.Node): string {
+	const name = times.get(node.getText());
+	if (name) return name;
+	ok(ts.isBinaryExpression(node), node.getText());
+	const op = new Map([
+		["||", "or"],
+		["-", "-"],
+		[">", ">"],
+	]).get(node.operatorToken.getText());
+	ok(op, node.getText());
+	return `(${op} ${clock(node.left)} ${clock(node.right)})`;
+}
 const obligations = {
 	stale: "(not (and (<= observed now) (<= now (+ observed age))))",
 	change: "(ite (= pick initial) 0 1)",
@@ -273,7 +293,11 @@ const obligations = {
 	expected: "(+ (* fixed weight) (* weight cash))",
 };
 const lines = ["(set-logic ALL)"];
-for (const x of new Set(names.values())) {
+for (const x of new Set([
+	...registers.values(),
+	...literals.values(),
+	...times.values(),
+])) {
 	lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
 }
 for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
@@ -286,7 +310,7 @@ for (const [id, spec] of Object.entries(obligations)) {
 	const node = holes.get(`$${id}`);
 	ok(node, id);
 	holes.delete(`$${id}`);
-	const term = emit(node);
+	const term = id === "stale" ? clock(node) : emit(node);
 	translated.set(id, term);
 	lines.push(
 		`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
@@ -368,4 +392,36 @@ for (const [from, to] of [
 	deepStrictEqual(checkGroups(grouped.replace(from, to)), "sat\nsat", from);
 console.log(
 	"Demand groups preserve projection bounds, reservation, timing, charge and validity folds",
+);
+
+const operands = read("Induction.smt2") + read("Operand.smt2");
+deepStrictEqual(checkGroups(operands), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite literalOperand n left)", "(ite literalOperand constant left)"],
+	["(select expected left)", "left"],
+	["(store actual n constant)", "(store actual n n)"],
+	["(ite literalOperand (+ n 1) n)", "n"],
+] as const) {
+	ok(operands.includes(from), from);
+	deepStrictEqual(
+		checkGroups(operands.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+for (const source of [
+	"lit(served)",
+	"p.times(units, r.unitMicros)",
+	"p.peak(0, selected)",
+	"lit(lit(eligible))",
+	"lit(9007199254740993)",
+	"p.plus(served, pick) - 0",
+	"p.all([served, d.units])",
+]) {
+	const statement = parse(source).statements[0];
+	ok(statement && ts.isExpressionStatement(statement));
+	throws(() => emit(statement.expression), { name: "AssertionError" }, source);
+}
+console.log(
+	"Compiler operands distinguish immediate values from earlier register addresses",
 );
