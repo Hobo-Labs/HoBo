@@ -16,7 +16,11 @@ import {
 	createRepositories,
 	type Repositories,
 } from "../../../../ci/agent/test/fixtures/repository.js";
-import { createRelayAgent, reportLogEntries } from "../src/relay.js";
+import {
+	createEvidenceScheduler,
+	createRelayAgent,
+	reportLogEntries,
+} from "../src/relay.js";
 
 const BASE = "one\ntwo\nthree\n";
 const Sent = z.object({
@@ -37,6 +41,40 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 		rmSync(state, { recursive: true, force: true });
 	});
 
+	it("independently pauses apply and runs only the granted evidence schedule", async () => {
+		const paths: string[] = [];
+		const agent = createRelayAgent({
+			config: testConfig("apply"),
+			connections: async () => [{ repository: "acme/app", installationId: 24 }],
+			token: async () => {
+				throw new Error("no queue credentials");
+			},
+			stateDirectory: state,
+			engines: [],
+			evidence: createEvidenceScheduler({
+				queueEnabled: () => false,
+				read: async (_, path) => {
+					paths.push(path);
+					return [];
+				},
+				schedules: {
+					review: {
+						enabled: () => true,
+						intervalMs: 10000,
+						run: async () => {},
+					},
+				},
+			}),
+		});
+		try {
+			expect(await agent.pass()).toEqual([]);
+			expect(paths).toEqual([
+				"/repos/acme/app/pulls?state=open&sort=created&direction=asc&per_page=5&page=1",
+			]);
+		} finally {
+			agent.close();
+		}
+	});
 	const defaultBranch = { name: "main" };
 	function serve(pulls: { number: number; branch: string }[]) {
 		const comments: string[] = [];
