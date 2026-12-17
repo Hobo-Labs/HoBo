@@ -300,3 +300,49 @@ pnpm --filter @hobo/identity-core typecheck
 pnpm --filter @hobo/identity-core test
 pnpm --filter @hobo/identity-core test:contract:consumer
 ```
+
+## Session and inference authority
+
+An operator enrolls a human through the configured issuer, or a workload
+through attestation and the existing owner vault. A trusted host supplies
+`SessionAuthority.verify` and checks the issuer signature, token audience,
+current grant version and revocation record on each verification. A missing
+or revoked grant requires re-enrollment. Restore connectivity to the issuer
+before retrying an unavailable verification. Keep help, login and recovery
+reachable while signed out. Never derive authority from a local model login,
+a fixture or a process environment variable.
+
+Call `authorizeSession` before each effect with the expected destination and
+principal supplied by the host. Revoke the underlying grant before removing
+local handles on logout. An agent needs both an owner scope and an unexpired
+delegation. Use a separate grant for subscription inference. The device
+coordinator expects a private callback and a provider-owned opaque challenge
+reference. Keep the provider secret in its own vault. Retry pending requests
+with the same immutable task ID and deadline after the advertised interval.
+A ready result consumes that task's admission. The effect journal remains
+responsible for idempotency if a process dies during execution.
+
+### Provider review
+
+No provider approvals ship with this package. Security and provider policy
+owns each signed host policy record. Supply a fresh verified record to
+`eligibleForInference` before opening each inference session. Pin the actual
+adapter version, upstream provider, account, tenant, owner, execution host,
+mode, credential custody, billing and allowed data class. Record an accountable
+reviewer, official source URLs, review date and next review as epoch
+milliseconds. Revoke on account, terms or deployment changes. Expired or
+missing records disable inference while deterministic services continue.
+
+| Adapter | Review sources and limits |
+| --- | --- |
+| Codex | [Authentication](https://developers.openai.com/codex/auth/) and [service terms](https://openai.com/policies/service-terms/). Personal subscriptions require an interactive owner host. |
+| Claude Code | [Authentication](https://code.claude.com/docs/en/authentication) and [commercial terms](https://www.anthropic.com/legal/commercial-terms). Review SDK use separately from CLI login. |
+| Pi | [Provider documentation](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) and the selected upstream provider's terms. |
+| OpenCode | [Providers](https://opencode.ai/docs/providers/) and the selected upstream provider's terms. |
+| Gateway and direct | Require the actual engine contract, account billing and allowed data terms. A shared worker needs workload credentials. |
+| Local | Review the exact model license and runtime distribution. Shared workers need workload authorization. |
+
+The table lists review inputs. It grants no permission. Never forward
+provider credentials into a sandbox or relay. A sandbox must acquire its own
+approved workload identity. No delegated, unattended or multi-tenant task
+may use an owner's personal subscription.
