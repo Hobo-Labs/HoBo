@@ -1106,3 +1106,74 @@ for(const [key,job] of due){
 		"Serialized backfill callbacks preserve the earliest deadline and expose dirty-snapshot races at budget exhaustion",
 	);
 }
+{
+	const handlers = parse(
+		read("../node_modules/alchemy/lib/Workers/StorageCallbacks.js"),
+	);
+	const expected = parse(`let firing=false;
+ let again=false;
+ const fire=Effect.suspend(()=>{
+ if($busy){again=true;return Effect.void;}
+ firing=true;
+ const loop=Effect.suspend(()=>{
+ again=false;
+ return pass.pipe(Effect.andThen(Effect.suspend(()=>($again?loop:Effect.void))));
+ });
+ return loop.pipe(Effect.ensuring(Effect.sync(()=>{firing=false;})));
+ });
+ handlers.set(name,{run:(payload)=>Effect.scoped(handler(payload)).pipe(Effect.provide(context)),});
+ `);
+	const calls = matcher();
+	for (const id of ["firing", "again", "fire"])
+		calls.match(declaration(expected, id), declaration(handlers, id));
+	compareRegistrations(
+		expected,
+		handlers,
+		(n) => ts.isCallExpression(n) && n.expression.getText() === "handlers.set",
+		1,
+	);
+	for (const [source, count] of [
+		[handlers, 0],
+		[backfill, 0],
+		[fan, 1],
+	] as const) {
+		const forks = registrations(
+			source,
+			(n) =>
+				ts.isCallExpression(n) &&
+				n.expression.getText().startsWith("Effect.fork"),
+		);
+		strictEqual(forks.length, count);
+		if (count) ok(forks[0]?.getText().startsWith("Effect.forkChild(relay"));
+	}
+	const alarm = translator(
+		new Map([
+			["firing", "firing"],
+			["again", "again"],
+		]),
+	);
+	const proof =
+		model.split("(push)")[0] +
+		read("CallbackPass.smt2").replace(/@(\w+)/g, (_, name: string) => {
+			const term = calls.capture.get("$" + name);
+			ok(term);
+			return alarm(term);
+		});
+	strictEqual(check(proof), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(and arriving (not firing))", "arriving"],
+		["(and arriving firing)", "false"],
+		["(not failed) again", "(not failed) true"],
+		["(ite finish false firing)", "firing"],
+		["(+ children 1)", "children"],
+		["(+ replies 1)", "replies"],
+		["(- replies 1)", "replies"],
+		["(= active 0)", "(<= active 1)"],
+	] as const) {
+		ok(proof.includes(from), from);
+		strictEqual(check(proof.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Durable callback passes exclude overlap and the coordinator accounts for every child reply before exit",
+	);
+}
