@@ -11,8 +11,15 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type { FeedRequest } from "../../src/ports.js";
+import {
+	createPlanGeneration,
+	planIdentity,
+} from "../../src/promotion/release-plan.js";
+import { releaseOperationId } from "../../src/reconcile/release-operations.js";
+import { releaseRolloutStream } from "../../src/rollout/release-controller.js";
 import { CD_API_METRICS, createCdControlApi } from "../../src/service/index.js";
 import { get, json, setupApi, text } from "./harness.js";
+import { releaseWorld } from "./release-world.js";
 import { FREIGHT_ID, RAIL_DIGEST } from "./state.js";
 
 const signal = () => new AbortController().signal;
@@ -93,11 +100,13 @@ describe("CD read API — routes", () => {
 		const { cd, state, store } = setupApi();
 		const base = state.freight[0];
 		if (base === undefined) throw new Error("missing Freight fixture");
-		const digests = ["1", "2", "3", "4", "5"].map(
-			(value) => `sha256:${value.repeat(64)}`,
-		);
-		const [bundle, wasm, image, pack, evidence] = digests;
-		const replacement = `sha256:${"6".repeat(64)}`;
+		const digestOf = (value: string) => `sha256:${value.repeat(64)}`;
+		const bundle = digestOf("1");
+		const wasm = digestOf("2");
+		const image = digestOf("3");
+		const pack = digestOf("4");
+		const evidence = digestOf("5");
+		const replacement = digestOf("6");
 		base.manifest = create(FreightManifestRecordSchema, {
 			bindle: "shop",
 			artifacts: [
@@ -121,7 +130,7 @@ describe("CD read API — routes", () => {
 			provenance: [
 				{
 					statementDigest: evidence,
-					subjectDigests: [bundle ?? ""],
+					subjectDigests: [bundle],
 					signerIdentity: "private-signer",
 				},
 			],
@@ -147,7 +156,7 @@ describe("CD read API — routes", () => {
 			now: Date.now,
 		});
 		const path = `/v1/cd/freight/${FREIGHT_ID}/custody`;
-		store.push(CD_STREAMS.artifact(bundle ?? ""), CD_EVENTS.ArtifactStored, {
+		store.push(CD_STREAMS.artifact(bundle), CD_EVENTS.ArtifactStored, {
 			backend: "private-bucket",
 		});
 		const response = await api.handle(get(path), signal());
@@ -625,6 +634,10 @@ describe("CD read API — routes", () => {
 				"/v1/cd/freight/{id}",
 				"/v1/cd/freight/{id}/custody",
 				"/v1/cd/openapi.json",
+				"/v1/cd/releases",
+				"/v1/cd/releases/{releaseId}",
+				"/v1/cd/plans/{planId}",
+				"/v1/cd/operations/{operationId}",
 				"/v1/cd/pipelines/{name}",
 				"/v1/cd/placements/{name}/decisions/{id}",
 				"/v1/cd/promotions",
@@ -935,5 +948,555 @@ describe("CD read API — SSE /v1/cd/stream", () => {
 			},
 		});
 		expect(frame?.data.remediation).toContain("storage health");
+	});
+});
+
+describe("scoped application releases", () => {
+	it.each(["approve", "reject"] as const)(
+		"projects a proposal through %s without exposing private inputs",
+		async (verb) => {
+			const { api, prepare, ctx, store, accessState } = releaseWorld();
+			const { plan, id, targetId } = await prepare();
+			const { planDigest } = plan;
+			const stream = `cd-release-controller-${planDigest}`;
+			const proposal = (action: string) => ({
+				plan,
+				planDigest,
+				releaseId: id,
+				operationId: releaseOperationId({
+					plan,
+					targetId,
+					stepId: "publish",
+					action,
+				}),
+				requestDigest: targetId,
+				internal: "private-evidence",
+			});
+			const read = () =>
+				api.handle(get(`/v1/cd/plans/${planDigest}`), signal());
+			const release = () => api.handle(get(`/v1/cd/releases/${id}`), signal());
+			const proposer = {
+				tenant: ctx.tenant,
+				actor: ctx.principal,
+				expectedSeq: 0,
+			};
+			await store.append(
+				"unrelated",
+				[{ type: "release.PlanProposed", data: proposal("propose") }],
+				proposer,
+			);
+			expect((await read()).status).toBe(404);
+			await store.append(
+				stream,
+				[{ type: "release.PlanProposed", data: proposal("propose") }],
+				proposer,
+			);
+			for (const request of [read, release]) {
+				const projected = await json(await request());
+				expect(projected.value).toMatchObject({
+					pendingApprovals: 1,
+					nextActions: ["approve"],
+					desired: [{ targetId }],
+				});
+				expect(projected.value.timeline.at(-1)).toMatchObject({
+					type: "release.PlanProposed",
+					planId: planDigest,
+				});
+				expect(JSON.stringify(projected)).not.toMatch(
+					/private-|actor|requestDigest|secretVersion|internal/u,
+				);
+			}
+			accessState.apps = ["unrelated"];
+			expect((await read()).status).toBe(404);
+			accessState.apps = ["shop"];
+			const type =
+				verb === "approve" ? "release.PlanApproved" : "release.PlanRejected";
+			await store.append(stream, [{ type, data: proposal(verb) }], {
+				tenant: ctx.tenant,
+				expectedSeq: 1,
+				actor: { kind: "user", id: "private-reviewer" },
+			});
+			const decided = await json(await read());
+			expect(decided.value).toMatchObject({
+				pendingApprovals: 0,
+				nextActions: verb === "approve" ? ["execute"] : [],
+				reasons: [verb === "approve" ? "INSUFFICIENT_EVIDENCE" : "DENIED"],
+			});
+			expect(decided.value.timeline.at(-1)).toMatchObject({
+				type,
+				planId: planDigest,
+			});
+			expect(JSON.stringify(decided)).not.toMatch(
+				/private-|actor|requestDigest|secretVersion|internal/u,
+			);
+			await createPlanGeneration(store, ctx.tenant, "shop").claim(plan, ctx);
+			const latest = await json(await release());
+			expect(latest.value.desired).toHaveLength(verb === "approve" ? 1 : 0);
+			expect(latest.value.timeline.at(-1).type).toBe(
+				verb === "approve" ? "release.PlanAccepted" : type,
+			);
+		},
+	);
+	it("ignores altered proposals, independent-looking self decisions and operations without acceptance", async () => {
+		const { api, prepare, ctx, store } = releaseWorld();
+		const { plan, id, targetId } = await prepare();
+		const { planDigest } = plan;
+		const stream = `cd-release-controller-${planDigest}`;
+		const operation = (action: string) =>
+			releaseOperationId({ plan, targetId, stepId: "publish", action });
+		const proposal = {
+			plan,
+			planDigest,
+			releaseId: id,
+			operationId: operation("propose"),
+			requestDigest: targetId,
+		};
+		const read = () => api.handle(get(`/v1/cd/plans/${planDigest}`), signal());
+		await store.append(
+			stream,
+			[{ type: "release.PlanProposed", data: proposal }],
+			{ tenant: ctx.tenant, actor: ctx.principal, expectedSeq: 0 },
+		);
+		await store.append(
+			stream,
+			[
+				{
+					type: "release.PlanApproved",
+					data: { ...proposal, operationId: operation("approve") },
+				},
+			],
+			{
+				tenant: ctx.tenant,
+				actor: {
+					kind: "user",
+					id: "private-reviewer",
+					delegatedBy: ctx.principal,
+				},
+				expectedSeq: 1,
+			},
+		);
+		const operationId = operation("deploy");
+		await store.append(
+			`cd-operation-${operationId}`,
+			[
+				{
+					type: "release.OperationIntent",
+					data: {
+						targetId,
+						operationId,
+						planDigest,
+						approvedGeneration: 0,
+						stepId: "publish",
+						action: "deploy",
+						fence: "1",
+						requestDigest: targetId,
+					},
+				},
+			],
+			{ tenant: ctx.tenant, actor: ctx.principal, expectedSeq: 0 },
+		);
+		expect(
+			(await api.handle(get(`/v1/cd/operations/${operationId}`), signal()))
+				.status,
+		).toBe(404);
+		const pending = await json(await read());
+		expect(pending.value.timeline.at(-1).type).toBe("release.PlanProposed");
+		for (const data of [
+			{ ...proposal, operationId: targetId },
+			{ ...proposal, plan: { ...plan, tenant: "foreign" } },
+			{ ...proposal, plan: { ...plan, generation: 1 } },
+		]) {
+			const isolated = releaseWorld();
+			await isolated.add("3.1.0");
+			await isolated.store.append(
+				stream,
+				[{ type: "release.PlanProposed", data }],
+				{ tenant: ctx.tenant, actor: ctx.principal, expectedSeq: 0 },
+			);
+			expect(
+				(await isolated.api.handle(get(`/v1/cd/plans/${planDigest}`), signal()))
+					.status,
+			).toBe(404);
+		}
+	});
+
+	it("projects step progress, pause and terminal health against the accepted operation without raw evidence", async () => {
+		const { api, deploy, store, ctx, accessState } = releaseWorld();
+		const { plan, planId, releaseId, operationId, targetId } = await deploy();
+		const stream = releaseRolloutStream(plan);
+		const options = { tenant: ctx.tenant, actor: ctx.principal };
+		const event = (status: string) => ({
+			type: "release.StepObserved",
+			data: {
+				planDigest: planId,
+				stepId: "publish",
+				startedAt: ctx.now(),
+				status,
+				privateNote: "private-proof",
+			},
+		});
+		const control = (paused: boolean) => ({
+			type: "release.ControlChanged",
+			data: { planDigest: planId, paused },
+		});
+		const read = async (path = `plans/${planId}`) =>
+			(await json(await api.handle(get(`/v1/cd/${path}`), signal()))).value;
+		await store.append("foreign-stream", [event("READY")], {
+			...options,
+			expectedSeq: 0,
+		});
+		expect((await read()).desired[0]).not.toHaveProperty("rolloutStatus");
+		accessState.healthy = true;
+		await store.append(stream, [event("PENDING")], {
+			...options,
+			expectedSeq: 0,
+		});
+		expect(await read()).toMatchObject({
+			health: "unknown",
+			desired: [{ rolloutStatus: "PENDING", operationId }],
+		});
+		await store.append(stream, [control(true)], { ...options, expectedSeq: 1 });
+		expect((await read()).desired[0].rolloutStatus).toBe("PAUSED");
+		await store.append(
+			stream,
+			[control(false), event("HEALTH_BREACH"), event("READY")],
+			{ ...options, expectedSeq: 2 },
+		);
+		for (const path of [
+			`releases/${releaseId}`,
+			`plans/${planId}`,
+			`operations/${operationId}`,
+		]) {
+			const view = await read(path);
+			expect(view).toMatchObject({
+				health: "unhealthy",
+				desired: [
+					{
+						stepId: "publish",
+						targetId,
+						operationId,
+						rolloutStatus: "HEALTH_BREACH",
+					},
+				],
+			});
+			expect(view.timeline.at(-1)).toMatchObject({
+				type: "release.StepObserved",
+				operationId,
+				planId,
+				releaseId,
+			});
+			expect(view.timeline).toHaveLength(8);
+			expect(view.nextActions).not.toContain("execute");
+			expect(JSON.stringify(view)).not.toMatch(
+				/private-|startedAt|configDigest/,
+			);
+		}
+		const { planDigest: priorId, ...previous } = plan;
+		const next = { ...previous, generation: previous.generation + 1 };
+		const replacement = { ...next, planDigest: planIdentity(next) };
+		await createPlanGeneration(store, ctx.tenant, "shop").claim(
+			replacement,
+			ctx,
+		);
+		const release = await read(`releases/${releaseId}`);
+		expect(release.desired).toHaveLength(1);
+		expect(release.desired[0]).not.toHaveProperty("rolloutStatus");
+		expect((await read(`plans/${priorId}`)).health).toBe("unhealthy");
+	});
+
+	it("keeps distinct preflight holds on two steps sharing a target without inventing an operation", async () => {
+		const { api, prepare, store, ctx } = releaseWorld();
+		const {
+			plan: { planDigest: oldId, ...single },
+			targetId,
+		} = await prepare();
+		const first = single.assignments[0];
+		if (!first) throw new Error("Missing fixture assignment");
+		const next = { ...first, stepId: "verify", dependencyIds: ["publish"] };
+		const graph = {
+			...single,
+			assignments: [first, next],
+			stepOrder: ["publish", "verify"],
+			projectedMinor: single.projectedMinor * 2,
+		};
+		const plan = { ...graph, planDigest: planIdentity(graph) };
+		expect(plan.planDigest).not.toBe(oldId);
+		await createPlanGeneration(store, ctx.tenant, "shop").claim(plan, ctx);
+		const data = { planDigest: plan.planDigest, startedAt: 0 };
+		await store.append(
+			releaseRolloutStream(plan),
+			[
+				{
+					type: "release.StepObserved",
+					data: { ...data, stepId: "publish", status: "POLICY" },
+				},
+				{
+					type: "release.StepObserved",
+					data: { ...data, stepId: "verify", status: "DEPENDENCY" },
+				},
+			],
+			{ tenant: ctx.tenant, actor: ctx.principal, expectedSeq: 0 },
+		);
+		const view = (
+			await json(
+				await api.handle(get(`/v1/cd/plans/${plan.planDigest}`), signal()),
+			)
+		).value;
+		expect(view.desired).toMatchObject([
+			{ targetId, stepId: "publish", rolloutStatus: "POLICY" },
+			{ targetId, stepId: "verify", rolloutStatus: "DEPENDENCY" },
+		]);
+		expect(JSON.stringify(view)).not.toContain("operationId");
+	});
+
+	it("accepts readiness only for a matching step with a confirmed provider operation", async () => {
+		for (const patch of [
+			{},
+			{ stepId: "other" },
+			{ status: "private-code" },
+			{ targetId: "foreign" },
+			{ operationId: "other" },
+			{ startedAt: 0 },
+			{ status: "PAUSED" },
+		]) {
+			for (const uncertain of [true, false]) {
+				const { api, deploy, store, ctx } = releaseWorld();
+				const { plan, planId } = await deploy(uncertain);
+				const data = {
+					planDigest: planId,
+					stepId: "publish",
+					startedAt: ctx.now(),
+					status: "READY",
+					...patch,
+				};
+				await store.append(
+					releaseRolloutStream(plan),
+					[{ type: "release.StepObserved", data }],
+					{ tenant: ctx.tenant, actor: ctx.principal, expectedSeq: 0 },
+				);
+				const view = (
+					await json(await api.handle(get(`/v1/cd/plans/${planId}`), signal()))
+				).value;
+				expect(view.desired[0].rolloutStatus).toBe(
+					!uncertain && !Object.keys(patch).length ? "READY" : undefined,
+				);
+			}
+		}
+	});
+
+	it("binds reviewed plan and operation identities and redacts private evidence", async () => {
+		const { api, deploy, store } = releaseWorld();
+		const ids = await deploy();
+		expect(
+			store.log.find((e) => e.event.type === "release.PlanAccepted")?.event
+				.data,
+		).toMatchObject({
+			releaseId: ids.releaseId,
+			planDigest: ids.planId,
+			generation: 1,
+			plan: { planDigest: ids.planId },
+		});
+		expect(
+			store.log.find((e) => e.event.type === "release.OperationIntent")?.event
+				.data,
+		).toMatchObject({
+			planDigest: ids.planId,
+			targetId: ids.targetId,
+			operationId: ids.operationId,
+			stepId: "publish",
+			action: "deploy",
+			approvedGeneration: 0,
+		});
+		for (const path of [
+			`releases/${ids.releaseId}`,
+			`plans/${ids.planId}`,
+			`operations/${ids.operationId}`,
+		]) {
+			const result = await api.handle(get(`/v1/cd/${path}`), signal());
+			expect(result.status).toBe(200);
+			const body = await json(result);
+			expect(body.value).toMatchObject({
+				v: 1,
+				releaseId: ids.releaseId,
+				assurance: "identical-bytes",
+				app: "shop",
+				version: "3.1.0",
+				health: "unknown",
+				observed: {
+					targetId: ids.targetId,
+					currentVersion: "3.1.0",
+					previousVersion: "3.0.0",
+					exposure: { unit: "assignments", numerator: 1, denominator: 1 },
+				},
+				desired: [
+					{
+						targetId: ids.targetId,
+						unit: "assignments",
+						percent: 100,
+						predecessorId: "3.0.0",
+						dependencyIds: [],
+					},
+				],
+				reasons: ["APPROVAL_REQUIRED"],
+			});
+			expect(
+				body.value.timeline.map((item: { type: string }) => item.type),
+			).toEqual([
+				CD_EVENTS.ReleaseRecorded,
+				"release.PlanAccepted",
+				"release.OperationIntent",
+				"release.OperationAccepted",
+			]);
+			expect(JSON.stringify(body)).not.toMatch(
+				/private-|secretVersion|recordedBy|requestDigest|actor/u,
+			);
+		}
+	});
+
+	it("exposes independently verified health only for the reviewed revision and step", async () => {
+		const { api, deploy, accessState } = releaseWorld();
+		const { planId } = await deploy();
+		const read = () => api.handle(get(`/v1/cd/plans/${planId}`), signal());
+		accessState.healthy = true;
+		expect((await json(await read())).value.health).toBe("healthy");
+		accessState.wrongRevision = true;
+		expect((await json(await read())).value.health).toBe("unknown");
+		accessState.allowed = false;
+		expect((await read()).status).toBe(401);
+	});
+
+	it("never advertises retry on an uncertain outcome", async () => {
+		const { api, deploy } = releaseWorld();
+		const { operationId } = await deploy(true);
+		const body = await json(
+			await api.handle(get(`/v1/cd/operations/${operationId}`), signal()),
+		);
+		expect(body.value).toMatchObject({
+			state: "uncertain",
+			nextActions: ["resolve-uncertain"],
+		});
+		expect(body.value.reasons).toContain("UNKNOWN_OUTCOME");
+	});
+
+	it("pages through 201 equal-time records despite insertion and refuses foreign or malformed cursors", async () => {
+		const { api, add, accessState } = releaseWorld();
+		const ids = [];
+		for (let i = 0; i < 201; i++)
+			ids.push((await add(`v${i}`, "shop", i % 2 === 1)).id);
+		await add("private", "hidden");
+		const page = async (query: string) =>
+			json(await api.handle(get(`/v1/cd/releases${query}`), signal()));
+		let { value } = await page("?app=shop");
+		const cursor = value.nextCursor;
+		expect(value.items).toHaveLength(50);
+		expect((await page("?limit=200")).value.items).toHaveLength(200);
+		await add("v-extra");
+		const found = [];
+		for (let round = 0; round < 5; round++) {
+			found.push(
+				...value.items.map((item: { releaseId: string }) => item.releaseId),
+			);
+			if (!value.nextCursor) break;
+			value = (await page(`?app=shop&cursor=${value.nextCursor}`)).value;
+		}
+		expect(found).toEqual(ids.sort());
+		expect(value.nextCursor).toBeUndefined();
+		for (const q of [
+			"?limit=0",
+			"?limit=201",
+			"?limit=1&limit=2",
+			"?cursor=oops",
+			"?cursor=",
+			`?cursor=${cursor}`,
+			`?app=shop&cursor=${cursor}x`,
+			"?tenant=other",
+		]) {
+			expect(
+				(await api.handle(get(`/v1/cd/releases${q}`), signal())).status,
+			).toBe(400);
+		}
+		accessState.principal = "different";
+		expect(
+			(
+				await api.handle(
+					get(`/v1/cd/releases?app=shop&cursor=${cursor}`),
+					signal(),
+				)
+			).status,
+		).toBe(400);
+	});
+
+	it("makes invisible IDs indistinguishable and refuses writes without mutating the journal", async () => {
+		const { api, add, deploy, accessState, store } = releaseWorld();
+		const hidden = await add("v1", "hidden");
+		const ids = await deploy();
+		const count = store.log.length;
+		const read = async (id: string) =>
+			api.handle(get(`/v1/cd/releases/${id}`), signal());
+		const absent = await read(`sha256:${"b".repeat(64)}`);
+		expect(absent.status).toBe(404);
+		expect(await text(await read(hidden.id))).toEqual(await text(absent));
+		for (const path of [
+			"releases",
+			`releases/${ids.releaseId}`,
+			`plans/${ids.planId}`,
+			`operations/${ids.operationId}`,
+		]) {
+			for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+				const response = await api.handle(
+					{ ...get(`/v1/cd/${path}`), method },
+					signal(),
+				);
+				expect(response.status).toBe(405);
+				expect(response.headers.allow).toBe("GET");
+			}
+		}
+		accessState.apps = ["hidden"];
+		expect(
+			(await api.handle(get(`/v1/cd/operations/${ids.operationId}`), signal()))
+				.status,
+		).toBe(404);
+		accessState.tenant = "foreign";
+		expect((await read(ids.releaseId)).status).toBe(401);
+		expect(store.log).toHaveLength(count);
+	});
+
+	it("resumes 80 of 100 scoped facts exactly once and surfaces explicit compaction gaps", async () => {
+		const { api, add, store, accessState } = releaseWorld();
+		for (let i = 0; i < 75; i++) await add(`v${i}`);
+		const url = "/v1/cd/stream?scope=releases";
+		const controller = new AbortController();
+		const res = await api.handle(get(url), controller.signal);
+		if (res.body instanceof Uint8Array) throw new Error("Stream expected");
+		const seen: string[] = [];
+		for await (const bytes of res.body) {
+			const id = /^id: (\d+)$/mu.exec(new TextDecoder().decode(bytes))?.[1];
+			if (id) seen.push(id);
+			if (seen.length === 7) for (let i = 75; i < 100; i++) await add(`v${i}`);
+			if (seen.length === 20) {
+				controller.abort();
+				break;
+			}
+		}
+		const resume = () =>
+			api.handle(get(url, { "last-event-id": "20" }), signal());
+		const raw = await text(await resume());
+		expect(raw).not.toMatch(/private-|recordedBy|secretVersion/u);
+		const remaining = [...raw.matchAll(/^id: (\d+)$/gmu)].map((m) => m[1]);
+		expect(remaining).toHaveLength(80);
+		expect([...seen, ...remaining]).toEqual(
+			Array.from({ length: 100 }, (_, i) => String(i + 1)),
+		);
+		expect(
+			await text(await api.handle(get("/v1/cd/stream"), signal())),
+		).not.toContain("release.Recorded");
+		accessState.apps = ["hidden"];
+		expect((await resume()).status).toBe(400);
+		accessState.apps = ["shop"];
+		accessState.through = store.log[24]?.position;
+		const gap = await text(await resume());
+		expect(gap).toContain("event: gap");
+		expect(gap).toContain("/v1/cd/releases?limit=50");
+		expect(gap).not.toContain("event: release.");
 	});
 });

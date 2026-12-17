@@ -104,14 +104,30 @@ check(
 console.log(
 	"Irregular configuration tree partition, adjacent leaf ranks and exhaustion checked",
 );
-const certificate = readFileSync(
+const [certificate, rootVisit] = readFileSync(
 	new URL("VisitCertificate.smt2", import.meta.url),
 	"utf8",
 )
 	.replace("@open", traversal("open").replace("index", "digit"))
 	.replace("@done", traversal("done"))
 	.replaceAll("@continue", traversal("continue").replace("visits", "counted"))
-	.replace("@successor", traversal("successor").replace("index", "digit"));
+	.replace("@successor", traversal("successor").replace("index", "digit"))
+	.split("(reset)");
+if (!certificate || !rootVisit) throw new Error("missing visit obligation");
+const root = rootVisit
+	.replace("@rootEnter", traversal("continue"))
+	.replace("@rootTake", traversal("replace"))
+	.replace("@rootDone", traversal("done"))
+	.replace("@rootLess", traversal("less"));
+check(root, "unsat\nsat\nsat");
+for (const [from, to] of [
+	[traversal("replace"), "false"],
+	[traversal("replace"), "true"],
+	[traversal("done"), "false"],
+	[traversal("continue"), "(< (+ visits 1) limit)"],
+	["(ite take a b)", "b"],
+] as const)
+	check(root.slice(0, root.indexOf("(pop)")).replace(from, to), "sat");
 check(certificate, "sat\nunsat\nsat\nsat\nsat");
 const selection =
 	certificate
