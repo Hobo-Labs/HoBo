@@ -15,10 +15,7 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "./json.js";
-import {
-	BARE_METAL_PROVIDER_ID,
-	createBareMetalProvider,
-} from "./local-provider.js";
+import { BARE_METAL_PROVIDER_ID } from "./local-provider.js";
 
 // public-contract: yard document schema id persisted under HOBO_HOME.
 export const BARE_METAL_YARD_SCHEMA = "hobo.yard/v1" as const;
@@ -260,8 +257,4 @@ export function composeBareMetalTopology(
 			dataDir: options.dataDir,
 		},
 	});
-}
-
-export function bareMetalProvider() {
-	return createBareMetalProvider();
 }
