@@ -163,3 +163,62 @@ for (const [from, to] of [
 console.log(
 	"Replay certifies exactly matching failures at the current in-budget visit with no unused choices",
 );
+const proofEntry = file.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "verifyVisits",
+);
+ok(proofEntry && ts.isFunctionDeclaration(proofEntry) && proofEntry.body);
+const certificate = parse(`
+const { visits, pending, leaves, selection } = replayVisits(r);
+ok(pending!==undefined&&leaves!==undefined);
+const incomplete=$missing;
+strictEqual(report.visits,visits,"wrong number of evaluated policies");
+strictEqual(report.status==="incomplete",incomplete,"wrong search completion status",);
+if(report.status!=="optimal")deepStrictEqual(Object.keys(report).sort(),["status","visits"]);
+const p=problem();
+const unseen=p.fresh("Int");
+p.requireTerm($domain);
+const total=$total;
+p.check("traversal accounting",$query,"unsat",);
+return {checks:p.prove(),confirm:selection.confirm};`);
+const accounting = new Map<string, ts.Node>();
+strictEqual(certificate.statements.length, proofEntry.body.statements.length);
+for (const [i, stmt] of certificate.statements.entries()) {
+	const item = proofEntry.body.statements[i];
+	ok(item);
+	bind(stmt, item, accounting);
+}
+terms.set("unseen", "unseen");
+terms.set("report.visits", "reported");
+terms.set("total", "total");
+terms.set('report.status === "incomplete"', "incomplete");
+const exitProof = read("CertificateExit.smt2")
+	.replace("@continue", traversal("continue").replace("visits", "counted"))
+	.replace(/@(\w+)/g, (_, key: string) => {
+		const expr = accounting.get(`$${key}`);
+		ok(expr);
+		if (key === "missing") {
+			strictEqual(expr.getText(), "pending > 0n");
+			return "(> pending 0)";
+		}
+		ok(ts.isTemplateExpression(expr));
+		return (
+			expr.head.text +
+			expr.templateSpans
+				.map(({ expression, literal }) => substitute(expression) + literal.text)
+				.join("")
+		);
+	});
+strictEqual(run(exitProof), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(>= unseen 0)", "(> unseen 0)"],
+	["(+ leaves unseen)", "leaves"],
+	["(+ reported pending)", "reported"],
+	["(> total limit)", "(>= total limit)"],
+	["(> pending 0)", "(>= pending 0)"],
+	["(< counted limit)", "(<= counted limit)"],
+	["(ite (< total limit) total limit)", "total"],
+] as const)
+	strictEqual(run(exitProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"The emitted visit certificate accepts exactly the terminating count and completion flag",
+);

@@ -138,6 +138,8 @@ The former certificate exhausted array indices at 92,683 frontier rows. Two symb
 
 ReplaySelection.smt2 connects the emitted score order with an independent fold over replayed visits. Replay retains exact signed cost and unit weights to resolve ties globally and within each plan. The certificate checks the selected receipt and every comparison after the symbolic policy checks. A reversed pair of equal-price rules must fail even when its ledger is feasible and its price optimal.
 
+CertificateExit.smt2 extracts the emitted accounting query and its domain from verifyVisits. It proves soundness and completeness for arbitrary pending subtrees and unseen leaves using the compiled continuation guard. Exact-limit completion is distinguished from truncation and arbitrary early exits are rejected.
+
 ## Commercial references
 
 | Published terms | Representation |

@@ -133,6 +133,7 @@ const registered = new Set([
 	"MeterProjection",
 	"FrontierPair",
 	"ReplaySelection",
+	"CertificateExit",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
