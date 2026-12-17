@@ -87,6 +87,17 @@ row in `monitoring-releases` or `monitoring-incidents` after the first
 reading, at most three at a time. The page draws its app icon from the
 palette's `--ink` and `--paper` tokens.
 
+Outside the installed app, `claude.use("desktop")` holds only `install`. When
+`install.state()` reads `available`, the page offers Install HoBo as an app,
+and Open the HoBo app once it is installed. Both call Claude only on a click.
+
+## Publishing
+
+The page is published from `dist/page` as a Claude artifact. Its declaration
+names `mcp` (the observation tools and `drift` on `host:hobo` and `HoBo CI`),
+`sample`, `db`, `user`, `desktop` and `ui` with `claims: "all"`. Declare a new
+capability before publishing the code that uses it.
+
 ## Build
 
 ```bash

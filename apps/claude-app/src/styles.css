@@ -157,6 +157,7 @@ body {
 [data-slot="dashboards"] button,
 [data-slot="composer"] button,
 [data-slot="desktop-access"] button,
+[data-slot="install-offer"] button,
 [data-slot="dashboard-actions"] button,
 [data-slot="action-confirm"] button {
 	font: inherit;
@@ -283,4 +284,16 @@ body {
 
 [data-slot="action-outcome"][data-state="failed"] h3 {
 	color: var(--ui-destructive);
+}
+
+[data-slot="install-offer"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 0.75rem;
+	align-items: center;
+}
+
+[data-slot="install-offer"] p {
+	margin: 0;
+	color: var(--ui-muted-foreground);
 }

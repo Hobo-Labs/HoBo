@@ -27,6 +27,21 @@ export type DesktopBridge = Readonly<{
 	window: Readonly<{ show(): Promise<void> }>;
 }>;
 
+export type InstallState = "available" | "installed" | "unavailable";
+
+export type InstallAnswer =
+	| "installed"
+	| "opened"
+	| "cancelled"
+	| "unavailable"
+	| "failed";
+
+export type AppInstaller = Readonly<{
+	state(): Promise<InstallState>;
+	request(): Promise<InstallAnswer>;
+	open?(): Promise<InstallAnswer>;
+}>;
+
 export type WatchedWidget = Readonly<{
 	id: string;
 	source: string;

@@ -3,7 +3,7 @@ import type { ActionCaller } from "./actions.js";
 import { ConnectHint } from "./app.js";
 import type { Sampler } from "./compose-request.js";
 import { type ObservationWatcher, SERVERS } from "./connector.js";
-import type { DesktopBridge } from "./desktop.js";
+import type { AppInstaller, DesktopBridge } from "./desktop.js";
 import type { PinStore } from "./pins.js";
 import { type PinAccess, Workspace } from "./workspace.js";
 
@@ -20,6 +20,7 @@ type McpNamespace = ObservationWatcher &
 
 type DesktopNamespace = Partial<DesktopBridge> &
 	Readonly<{
+		install?: AppInstaller;
 		app?: Readonly<{
 			dock: Readonly<{
 				setIcon(png: string): Promise<Readonly<{ written: boolean }>>;
@@ -121,6 +122,7 @@ if (host) {
 				sample={sample ?? null}
 				pins={pins}
 				desktop={bridgeOf(desktop ?? null)}
+				installer={desktop?.install ?? null}
 				{...(trayIcon === undefined ? {} : { trayIcon })}
 			/>,
 		);
