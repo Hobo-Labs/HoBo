@@ -1527,6 +1527,26 @@ console.log(
 	"Delayed grants account separately for interrupted clock reads, expired checks, failed action copies and actual provider calls",
 );
 
+const delayTotals = delayFaultProof + read("DelayTotals.smt2");
+strictEqual(
+	check(delayTotals),
+	"unsat\nunsat" + "\nsat".repeat(6) + "\nunsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["(count enqueue)", "(count schedule)"],
+	["(count noAck)", "0"],
+	["(count lapsed)", "0"],
+	["(count cloneFault)", "0"],
+	["(count lateFault)", "0"],
+	["(count invoke)", "(count resume)"],
+	["(count resume)", "0"],
+] as const) {
+	const mutated = read("DelayTotals.smt2").replace(from, to);
+	strictEqual(check(delayFaultProof + mutated).split("\n")[8], "sat", from);
+}
+console.log(
+	"Suspended grants and provider outcomes account for every reservation across overlapping revisions",
+);
 const expiryStart = delayFaultProof.indexOf("(declare-const clocks Int)");
 const expiryEnd = delayFaultProof.indexOf(
 	"(push)",
