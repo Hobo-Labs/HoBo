@@ -51,6 +51,16 @@ for (const width of [2, 4]) {
 		strictEqual(BigInt(token), BigInt(i));
 	}
 }
+for (let year = 1970n; year <= 287569n; year++) {
+	const prefix = String(year);
+	ok(/^[1-9][0-9]*$/.test(prefix));
+	strictEqual(BigInt(prefix), year);
+}
+for (let month = 1; month <= 12; month++) {
+	const suffix = String(month).padStart(2, "0");
+	strictEqual(suffix.length, 2);
+	strictEqual(Number(suffix), month);
+}
 const atoms = new Map(
 	Object.entries({
 		'typeof value !== "string"': "(not text)",
@@ -115,8 +125,16 @@ const solve = (input: string) =>
 	}).trim();
 strictEqual(
 	solve(proof),
-	"unsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat",
+	"unsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat",
 );
+for (const [from, to] of [
+	["(* 400 c2)", "(* 399 c2)"],
+	["(= m m2)", "true"],
+	["(* 4800 c)", "(* 4799 c)"],
+] as const) {
+	ok(proof.includes(from), from);
+	strictEqual(solve(proof.replace(from, to)).split("\n")[6], "sat", from);
+}
 for (const [from, to] of [
 	["(mod year 400)", "(mod year 100)"],
 	["(distinct (mod year 100) 0)", "true"],
@@ -190,7 +208,7 @@ for (const [from, to] of [
 	["(<= d days)", "(< d days)"],
 ] as const) {
 	ok(proof.includes(from));
-	strictEqual(solve(proof.replace(from, to)).split("\n")[6], "sat", from);
+	strictEqual(solve(proof.replace(from, to)).split("\n")[9], "sat", from);
 }
 console.log(
 	"Four-digit UTC dates match the Gregorian day set over every wire string",
@@ -201,5 +219,5 @@ for (const [from, to] of [
 	["(and reads shaped accepted)", "(and reads accepted)"],
 ] as const) {
 	ok(proof.includes(from));
-	strictEqual(solve(proof.replace(from, to)).split("\n")[9], "sat", from);
+	strictEqual(solve(proof.replace(from, to)).split("\n")[12], "sat", from);
 }
