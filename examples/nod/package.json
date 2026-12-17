@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
-		"test": "vitest run --config ../../vitest.config.ts",
+		"test": "vitest run --config ../../vitest.config.ts --exclude \".hobo/local-deployment-work/**\"",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
 	},

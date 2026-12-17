@@ -504,6 +504,38 @@ describe("MCP owner setup privacy", () => {
 		},
 	);
 
+	it("reports runtime gaps for CI setup using only known entry names", async () => {
+		const f = fixture();
+		try {
+			f.run.mockResolvedValueOnce({
+				exitCode: 1,
+				stdout: JSON.stringify({
+					ok: false,
+					status: "rejected",
+					code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+					message: "private-response",
+					data: {
+						missing: ["HOBO_CI_GITHUB_APP_ID", "private-secret"],
+						invalid: ["HOBO_CI_CONFIG_JSON"],
+						project: "private-project",
+					},
+				}),
+				stderr: "",
+			});
+			const result = await f.call("ci", ["up", "--hand-off"]);
+			expect(result.body).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_RELAY_CONFIG_INCOMPLETE",
+				data: {
+					missing: ["HOBO_CI_GITHUB_APP_ID"],
+					invalid: ["HOBO_CI_CONFIG_JSON"],
+				},
+			});
+			expect(JSON.stringify(result.response)).not.toContain("private-");
+		} finally {
+			await f.owner.close();
+		}
+	});
 	it("preserves a completed CI preview and points a missing connection to CD setup", async () => {
 		const f = fixture();
 		try {

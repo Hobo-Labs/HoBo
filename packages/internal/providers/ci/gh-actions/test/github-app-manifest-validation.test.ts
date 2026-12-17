@@ -1,6 +1,9 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { expect, it } from "vitest";
-import { verifyConvertedGithubApp } from "../src/github-app-manifest-validation.js";
+import {
+	verifyConvertedGithubApp,
+	verifyStoredGithubApp,
+} from "../src/github-app-manifest-validation.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -46,8 +49,8 @@ function fixture(
 	const calls: string[] = [];
 	return {
 		calls,
-		run: () =>
-			verifyConvertedGithubApp({
+		run: (verify: typeof verifyConvertedGithubApp = verifyConvertedGithubApp) =>
+			verify({
 				appId: 42,
 				pem: privateKey,
 				metadata,
@@ -193,4 +196,51 @@ it("holds the owner type when the caller pins it", async () => {
 			fetch: async () => new Response("{}"),
 		}),
 	).rejects.toThrow("does not match reviewed configuration");
+});
+
+it("requires explicit, exact organization runner access only on stored Apps", async () => {
+	const permissions = {
+		...app().permissions,
+		organization_self_hosted_runners: "write",
+	};
+	const registered = { ...app(), permissions };
+	const withRunners: typeof verifyConvertedGithubApp = (options) =>
+		verifyStoredGithubApp({ ...options, organizationRunners: true });
+	const plain = fixture(app(), registered);
+	await expect(plain.run(verifyStoredGithubApp)).rejects.toThrow(
+		"does not match",
+	);
+	await expect(fixture().run(verifyStoredGithubApp)).resolves.toBeUndefined();
+	const conversion = fixture(registered, registered);
+	await expect(
+		conversion.run((options) => {
+			const forwarded = { ...options, organizationRunners: true };
+			return verifyConvertedGithubApp(forwarded);
+		}),
+	).rejects.toThrow("does not match");
+	expect(conversion.calls).toEqual([]);
+	const signed = fixture(app(), registered);
+	await expect(signed.run(withRunners)).resolves.toBeUndefined();
+	expect(signed.calls).toEqual([
+		"https://api.github.com/app",
+		"https://api.github.com/app/hook/config",
+	]);
+	for (const drift of [
+		app(),
+		{
+			...registered,
+			permissions: { ...permissions, organization_self_hosted_runners: "read" },
+		},
+		{ ...registered, permissions: { ...permissions, secrets: "write" } },
+		{ ...registered, owner: { id: 999, type: "User" } },
+	]) {
+		await expect(fixture(app(), drift).run(withRunners)).rejects.toThrow(
+			"does not match",
+		);
+	}
+	await expect(
+		fixture(app(), registered, { ...hook(), url: `${origin}/unexpected` }).run(
+			withRunners,
+		),
+	).rejects.toThrow("webhook URL");
 });

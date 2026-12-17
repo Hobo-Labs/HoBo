@@ -8,6 +8,12 @@ export {
 } from "./capacity/admission.js";
 export { createHostCapacity } from "./capacity/index.js";
 export { createEgressProxyFactory } from "./egress/index.js";
+export {
+	assembleWorkerRelease,
+	prepareWorkerRelease,
+	type WorkerBuild,
+	type WorkerReleaseApproval,
+} from "./install/candidate.js";
 export { installService } from "./install/index.js";
 export {
 	replaceFleetWorker,

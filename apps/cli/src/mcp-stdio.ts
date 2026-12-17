@@ -844,8 +844,20 @@ export async function handleMcpMessage(
 					);
 				throw error;
 			}
+			const relayRefusal =
+				ownerUp &&
+				params.name === "ci" &&
+				!result.ok &&
+				result.code.startsWith("HOBO_CI_")
+					? (await import("./ci-relay-preflight.js")).relaySetupRefusal(
+							result.code,
+							isJsonObject(result.output) ? result.output : undefined,
+							formAvailable,
+						)
+					: undefined;
 			const safe = ownerUp
-				? ownerSetupResponse(result, formAvailable, params.name === "ci")
+				? (relayRefusal ??
+					ownerSetupResponse(result, formAvailable, params.name === "ci"))
 				: undefined;
 			return {
 				jsonrpc: "2.0",

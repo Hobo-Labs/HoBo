@@ -1,5 +1,5 @@
 import { EventEmitter, once } from "node:events";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configureYard } from "@hobo/iac-alchemy/yard";
@@ -21,6 +21,7 @@ import {
 	checkoutStack,
 	withCheckoutDeployments,
 } from "../checkout-deployment.js";
+import { replayCheckoutTrace } from "../checkout-replay.js";
 import { TeamService, teamCheckout, teamYard } from "./fixtures/team-yard.js";
 
 beforeAll(async () => {
@@ -128,6 +129,17 @@ it.each([
 			"  GET /checkout -> 200 Cloudflare",
 			"  GET /checkout -> 503 budget-exhausted",
 		]);
+		const trace = receipts.map((receipt) => JSON.stringify(receipt)).join("\n");
+		const replay = replayCheckoutTrace(trace);
+		expect(replay.billedMicros).toBeNull();
+		expect(replay.timeline.map(({ result }) => result.status)).toEqual([
+			200, 200, 503,
+		]);
+		expect(replay.timeline[0]?.attempts).toHaveLength(
+			awsStatus === 200 ? 1 : 2,
+		);
+		const altered = trace.replace('"netMicros":0', '"netMicros":1');
+		expect(() => replayCheckoutTrace(altered)).toThrow("line 1");
 		expect(aws.requests).toEqual(["HEAD", "GET"]);
 		expect(cloudflare.requests).toEqual(cloudflareRequests);
 	},
@@ -339,26 +351,38 @@ it("can retry destruction using the private state and stage from a failed teardo
 		expect(result.message).toContain(result.stage);
 		expect(await readdir(result.stateDirectory)).toContain("state");
 		expect((await stat(result.stateDirectory)).mode & 0o077).toBe(0);
-		await Effect.runPromise(
-			Effect.gen(function* () {
-				const removal = yield* Alchemist.plan({
-					stack: checkoutStack(yard),
-					operation: "destroy",
-					stage: result.stage,
-					dev: true,
-				});
-				yield* Alchemist.apply(removal);
-			}).pipe(
-				Effect.scoped,
-				Effect.provideService(AlchemyContext, {
-					dotAlchemy: result.stateDirectory,
-					dev: true,
-					adopt: false,
-					updateStateStore: false,
-				}),
-				Effect.provide(Alchemist.layer()),
-			),
-		);
+		const ledger = join(result.stateDirectory, "checkout-teardown.json");
+		expect((await stat(ledger)).mode & 0o077).toBe(0);
+		expect(JSON.parse(await readFile(ledger, "utf8"))).toMatchObject({
+			schema: "hobo.checkout-teardown/v1",
+			execution: "local-emulator",
+			stage: result.stage,
+			billedMicros: null,
+			targets: [{ yard: "Interrupted", state: "teardown-pending" }],
+		});
+		const retry = () =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					const removal = yield* Alchemist.plan({
+						stack: checkoutStack(yard),
+						operation: "destroy",
+						stage: result.stage,
+						dev: true,
+					});
+					yield* Alchemist.apply(removal);
+				}).pipe(
+					Effect.scoped,
+					Effect.provideService(AlchemyContext, {
+						dotAlchemy: result.stateDirectory,
+						dev: true,
+						adopt: false,
+						updateStateStore: false,
+					}),
+					Effect.provide(Alchemist.layer()),
+				),
+			);
+		await retry();
+		await retry();
 		expect(attempts).toBe(2);
 	} finally {
 		await rm(result.stateDirectory, { recursive: true, force: true });

@@ -15,6 +15,16 @@ cursor's high-water mark, oldest first. Rate limits carry
 | `HOBO_CI` | `hobo-ci.ts` | `ci.PipelineResultObserved` via `CiEventReader`, structural (no `@hobo/ci-core` import) | sha256 of the output from the configured CI reader, inline CI artifact or content store, checked against the recorded digest before ingestion |
 | `HOBO_RAIL` | `hobo-rail.ts` | `RailEventReader` approvals | The Rail digest (D24) |
 
+For an approved registry member, call `createRegistryTransport` with an
+authorization callback scoped to that member, an abort signal and the response
+encoding. Pass its `http` to the driver and `readTarball` to the npm content
+reader. Use `utf-8` for npm metadata and `latin1` for OCI and Git. The
+transport preserves ranged responses, pins DNS per connection and refuses
+redirects. The only accepted POST is a Git upload-pack request. The caller
+must authorize each exact path, method and origin, including any token realm.
+An injected `RegistrySourceTransport` must honor the selected address and
+abort signal.
+
 For verified HTTP retention, pass `httpIndexResolution` to
 `createHttpIndexDriver` or `createSubscriptionDrivers` and `resolution` to
 `createFreightSources`. Include `size` and `mediaType` in each index entry.
@@ -25,9 +35,33 @@ checks and store without polling an index.
 
 Keep the index and artifact URLs free of queries. An optional `signedUrl`
 callback may attach a temporary download query to the approved path. The
-streaming transport pins a public address for the TLS connection, rejects
+streaming transport pins the selected address for the TLS connection, rejects
 redirects and rechecks the byte count and digest before storage. The host
 can inject `HttpsSourceTransport` to supply its own approved egress.
+
+Public DNS answers are required by default. For a private source, construct
+`privateOrigins` from operator configuration and pass it to
+`createRegistryTransport` or `httpIndexResolution` for that source.
+
+```ts
+import { PrivateSourceOrigins } from "@hobo/cd-core/sources"
+
+const privateOrigins = new PrivateSourceOrigins([
+  { origin: "https://registry.internal:5443", addresses: ["10.20.30.40"] },
+  { origin: "https://login.internal", addresses: ["fd71::5"] },
+])
+```
+
+Enroll up to two exact HTTPS origins, each with 1–16 RFC 1918 or locally
+assigned IPv6 addresses outside the AWS metadata range. The private transport
+requires every DNS answer to match the pins for that host and port.
+TLS verifies the original hostname. Registry reads call `authorize` again
+after private DNS resolution. Supply `privateAccessValid` for the equivalent
+revocation check in `httpIndexResolution`. Keep path and credential checks
+independent of address pins. For Git declarations, bind the external
+artifact to the member key passed as the fourth argument to `external`,
+along with the requested URL and digest. Never derive pins from an
+upstream response.
 
 The OCI driver also implements `attestations` (`AttestingDriver` in
 `../types.ts`): the only kind that can satisfy `requireProvenance`.
@@ -57,9 +91,9 @@ and refusal cases run in `test/sources/resolution.test.ts`.
 
 ## Runbook
 
-- **Adding a registry host**: nothing to configure in CD; allow the host in the
-  transport guard the composition uses, and set `credentialRef` for private
-  registries.
+- **Adding a registry host** requires authorizing it in the transport guard.
+  Set `credentialRef` for authenticated reads and `privateOrigins` for
+  private networking.
 - **A driver keeps refusing with `source-upstream-invalid`**: the upstream
   answered a document the driver does not recognize (wrong locator, a proxy
   login page, a tampered blob). Fix the locator; investigate tampering when the
