@@ -92,11 +92,21 @@ function emit(n: ts.Node): string {
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
 const terms = new Map([...holes].map(([k, v]) => [k, emit(v)]));
-const proof = read("BillingMonth.smt2").replace(/@(\w+)/g, (_, key: string) => {
-	const term = terms.get("$" + key);
-	ok(term);
-	return term;
-});
+const calendar = read("BillingMonth.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const term = terms.get("$" + key);
+		ok(term);
+		return term;
+	},
+);
+const proof = calendar.slice(0, calendar.lastIndexOf("(reset)"));
+const binary = calendar.slice(calendar.lastIndexOf("(reset)"));
+ok(
+	proof.includes(
+		"(define-fun valid ((v Int)) Bool (and (<= 0 v) (< v 18014398509481984) (= (mod v 2) 0)))",
+	),
+);
 strictEqual(terms.size, 6);
 const solve = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
@@ -123,6 +133,25 @@ for (const [from, to] of [
 		from,
 	);
 }
+strictEqual(solve(binary), "unsat\nsat\nsat");
+for (const [from, to, witness] of [
+	["(= ((_ extract 0 0) millis) #b0)", "true", "#x0020000000000001"],
+	["#x0040000000000000", "#x0080000000000000", "#x0040000000000002"],
+	["RNE millis", "RNE (bvadd millis #x0000000000000001)", "#x0000000000000000"],
+] as const) {
+	ok(binary.includes(from), from);
+	const mutant = binary
+		.replace(from, to)
+		.replace("(assert valid)", `(assert (and valid (= millis ${witness})))`)
+		.replace(
+			"(check-sat-using (then simplify fpa2bv bit-blast sat))",
+			"(check-sat)",
+		);
+	strictEqual(solve(mutant).split("\n")[0], "sat", from);
+}
+console.log(
+	"Every even millisecond below 2^54 survives binary64 conversion and exact readback",
+);
 let elapsed = 0;
 let index = 0;
 const span = 146097n * 86400000n;
@@ -146,13 +175,6 @@ for (let year = 1970; year < 2370; year++) {
 		const start = BigInt(elapsed) * 86400000n;
 		const end = start + BigInt(days) * 86400000n;
 		ok(start < end && end <= span);
-		for (let cycle = 0n; cycle <= 713n; cycle++) {
-			const left = cycle * span + start;
-			if (left > BigInt(Number.MAX_SAFE_INTEGER)) break;
-			const right = cycle * span + end;
-			strictEqual(BigInt(Number(left)), left);
-			strictEqual(BigInt(Number(right)), right);
-		}
 		elapsed += days;
 	}
 }
