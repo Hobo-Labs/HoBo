@@ -106,6 +106,7 @@ const registered = new Set([
 	"SearchFailure",
 	"CertificatePrecision",
 	"PrecisionBounds",
+	"PrecisionRegister",
 	"RiskDomain",
 	"LedgerScale",
 	"QuantizeAdmission",
