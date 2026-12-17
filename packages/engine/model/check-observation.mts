@@ -1,7 +1,7 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
-import { verifyPrices } from "../../internal/economics/routing/model/quote.mts";
+import { certifyPrices } from "../../internal/economics/routing/model/quote.mts";
 import {
 	type RoutingAction,
 	type RoutingObservation,
@@ -13,19 +13,37 @@ async function certify(
 	currency: string,
 	at: number,
 ) {
-	const { network, pricing } = verifyPrices(input, currency);
+	const certificate =
+		Number.isSafeInteger(input.revision) &&
+		input.revision > 0 &&
+		Number.isSafeInteger(input.expires)
+			? certifyPrices(input, currency)
+			: {
+					pricing: 0,
+					rejection: {
+						name: "RangeError",
+						message: "invalid routing revision or expiration",
+					},
+				};
+	let reads = 0;
+
 	const events: string[] = [];
 	const attempts: RoutingAction[] = [];
 	let reserved = "";
 	const actor = routingActor("audit", currency, {
-		now: () => at,
+		now: () => {
+			reads++;
+			return at;
+		},
+
 		journal: (key) => {
 			strictEqual(key, "audit");
 			return async (message) => {
+				events.push(message.kind);
 				if (message.kind !== "settle")
 					strictEqual(message.observed, network.now);
 				strictEqual(message.revision, input.revision);
-				events.push(message.kind);
+
 				if (message.kind === "reserve") {
 					ok(message.evidence.length > 0);
 					reserved = message.evidence;
@@ -45,6 +63,16 @@ async function certify(
 			};
 		},
 	});
+	if ("rejection" in certificate) {
+		ok(certificate.rejection);
+		await rejects(actor.receive(input), certificate.rejection);
+		strictEqual(reads, 0);
+		deepStrictEqual(events, []);
+		deepStrictEqual(attempts, []);
+		console.log(certificate);
+		return "rejected";
+	}
+	const { network, pricing } = certificate;
 	let result: Awaited<ReturnType<typeof actor.receive>>;
 	try {
 		result = await actor.receive(input);
@@ -140,7 +168,14 @@ async function certify(
 const [file, currency, when] = process.argv.slice(2);
 if (file) {
 	ok(currency && when && Number.isSafeInteger(Number(when)));
-	await certify(JSON.parse(readFileSync(file, "utf8")), currency, Number(when));
+	if (
+		(await certify(
+			JSON.parse(readFileSync(file, "utf8")),
+			currency,
+			Number(when),
+		)) === "rejected"
+	)
+		process.exitCode = 1;
 } else {
 	const sample: RoutingObservation = JSON.parse(
 		readFileSync(
@@ -153,6 +188,55 @@ if (file) {
 		"applied",
 		undefined,
 	]);
+	const huge = `1${"0".repeat(34)}`;
+	const changes: ((input: RoutingObservation) => void)[] = [
+		(x) => {
+			x.revision = 0;
+			x.network.budgetMicros = "-1";
+		},
+		(x) => {
+			x.network.budgetMicros = "-1";
+			x.pricing.usage.pop();
+		},
+		(x) => {
+			x.pricing.usage.pop();
+		},
+		(x) => {
+			x.pricing.at++;
+		},
+		(x) => {
+			x.pricing.offers[0].currency = "EUR";
+		},
+		(x) => {
+			x.pricing.budget = "0.0003001";
+		},
+		(x) => {
+			x.pricing.offers.pop();
+		},
+		(x) => {
+			x.pricing.offers[0].id = "west";
+		},
+		(x) => {
+			x.pricing.offers[0].id = "absent";
+		},
+		(x) => {
+			x.pricing.offers[0].fixed = "0.0000001";
+		},
+		(x) => {
+			x.pricing.offers[0].fixed = huge;
+		},
+		(x) => {
+			x.pricing.offers[0].fixed = huge;
+			const second = x.pricing.offers[1];
+			ok(second);
+			second.rates[0].dimension = "missing";
+		},
+	];
+	for (const change of changes) {
+		const input = structuredClone(sample);
+		change(input);
+		strictEqual(await certify(input, "USD", 100), "rejected");
+	}
 	deepStrictEqual(await certify(sample, "USD", 120), [
 		"optimal",
 		"held",
