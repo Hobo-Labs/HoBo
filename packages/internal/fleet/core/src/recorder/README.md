@@ -59,4 +59,6 @@ fleet usage types (D40).
 - `fleet.member.active`: the time each member was `ACTIVE` as seen at each
   tick, emitted once per member per completed UTC hour (unit `hour`,
   metadata `hour` and a deterministic `usageKey` a sink can deduplicate on).
+  When an emit fails, the next tick sends the unsent members of that hour
+  again with the same key and quantity.
 - Drive `tick()` about once a second.
