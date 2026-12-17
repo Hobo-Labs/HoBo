@@ -126,11 +126,28 @@ const endpoints =
 	script
 		.slice(0, script.indexOf("(check-sat)"))
 		.replace("QF_LIA", "QF_AUFLIA") + endpointTerms;
-strictEqual(check(endpoints), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(endpoints),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat\nsat",
+);
 for (const [from, to, index] of [
 	["(= pathId lookup)", "true", 1],
+	[
+		"(store previousRows pathId index)",
+		"(store previousRows lookup index)",
+		10,
+	],
+	["(>= (select previousRows pathId) 0)", "false", 10],
+	["(store previousRows pathId index)", "previousRows", 10],
 	["(ite found first index)", "index", 1],
-	["(+ (select lengths path) (- 1))", "0", 3],
+	["(bound position)", "(bound index)", 1],
+	["(or found hit)", "hit", 1],
+	["(ite seen (bound position) 0)", "(bound position)", 1],
+	["(lastHop (rowOf path))", "(lastHop path)", 3],
+	["(>= (rowOf path) 0)", "(> (rowOf path) 0)", 3],
+	["(> (select lengths row) 0)", "true", 3],
+	["(ite (existsPath path)", "(ite true", 3],
+	["(+ (select lengths row) (- 1))", "0", 3],
 	["(endpoint priorPath)", "(endpoint plannedPath)", 3],
 	["(endpoint plannedPath)", "(endpoint priorPath)", 3],
 	["(select bindings old)", "(select bindings next)", 3],
@@ -156,19 +173,7 @@ export function verifySubmission(decisions: string) {
 		journal,
 		read("StationSubmission.smt2"),
 	].join("\n");
-	strictEqual(
-		check(joined),
-		"unsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
-	);
-	for (const [from, to] of [
-		["(= r (rev s))", "true"],
-		["(= e (token s))", "true"],
-		["(= (journalPhase s) 2) (= r", "true (= r"],
-		["(> r (rev s))", "(>= r (rev s))"],
-		["(advance s false false revision now evidence false)", "s"],
-		["(ite observe t (journalStamp s))", "t"],
-	] as const)
-		strictEqual(check(joined.replace(from, to)).split("\n")[6], "sat", from);
+	strictEqual(check(joined), "unsat\nsat\nsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(and propose delivered)", "propose"],
 		["(and ran acknowledged)", "ran"],

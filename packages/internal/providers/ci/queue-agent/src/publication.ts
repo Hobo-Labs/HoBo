@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import type { assessReadiness, reviewChanges } from "@hobo/ci-agent-core";
 import { z } from "zod";
 
+export const PublicationDigest = z
+	.string()
+	.length(64)
+	.regex(/^[0-9a-f]+$/);
+
 export const Target = z.object({
 	installation: z.number().int().positive(),
 	botId: z.number().int().positive(),

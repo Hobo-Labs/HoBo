@@ -129,7 +129,9 @@ export function createReleaseCapacity(input: ReleaseCapacityLimits = defaults) {
 			job.start();
 		}
 	}
-	function wrap(service: ReleaseActionService): ReleaseActionService {
+	function wrap(
+		service: Pick<ReleaseActionService, "dispatch">,
+	): Pick<ReleaseActionService, "dispatch"> {
 		return {
 			async dispatch(input, context) {
 				if (!context.tenant || !input.app)

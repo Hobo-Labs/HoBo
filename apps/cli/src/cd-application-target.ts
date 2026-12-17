@@ -72,8 +72,22 @@ export async function applicationGrant(
 ) {
 	if (!isAbsolute(file))
 		throw new Error("Application grants require an absolute path.");
+	return parseApplicationGrant(
+		await readFile(file, "utf8"),
+		tenant,
+		campId,
+		freightId,
+	);
+}
+
+export function parseApplicationGrant(
+	content: string,
+	tenant: string,
+	campId: string,
+	freightId: string,
+) {
 	const targets = destinations
-		.parse(parseJsonValue(await readFile(file, "utf8")))
+		.parse(parseJsonValue(content))
 		.filter((d) => d.camp === campId && d.tenant === tenant);
 	const [target] = targets;
 	if (!target || targets.length !== 1 || !target.allowed.includes(freightId))
@@ -235,6 +249,7 @@ async function deliver(
 				ctx,
 				input.signal,
 				release.write,
+				check,
 			);
 		return observed;
 	}

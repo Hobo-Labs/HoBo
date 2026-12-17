@@ -269,6 +269,81 @@ describe("acceptance binding", () => {
 		);
 	});
 
+	it("requires fresh consent for changes to each approved term", () => {
+		const offer = offerFor(inbox);
+		const acceptance = acceptOffer({
+			offer,
+			subjectRef: "guest/owner",
+			acceptedAtMs: NOW,
+			consents: offer.requiredConsents,
+		});
+		const changes: Partial<DeploymentOffer>[] = [
+			{
+				providers: offer.providers.map((provider) => ({
+					...provider,
+					providerId: "replacement",
+				})),
+			},
+			{ expiresAtMs: offer.expiresAtMs - 1 },
+			{
+				credentialCustody:
+					offer.credentialCustody === "secret-ref" ? "plaintext" : "secret-ref",
+			},
+			{
+				placements: offer.placements.map((placement) => ({
+					...placement,
+					capabilityRef: "changed",
+				})),
+			},
+			{
+				claimSummary: {
+					...offer.claimSummary,
+					actionCount: offer.claimSummary.actionCount + 1,
+				},
+			},
+			{ topologyDigest: offerFor(sqlApi).topologyDigest },
+		];
+		for (const change of changes) {
+			const result = verifyAcceptance({
+				offer: { ...offer, ...change },
+				acceptance,
+				catalogDigest: offer.catalogDigest,
+				nowMs: NOW,
+			});
+			expect(result.valid).toBe(false);
+			expect(result.reasons.map((reason) => reason.code)).toContain(
+				"OFFER_DIGEST_MISMATCH",
+			);
+		}
+	});
+
+	it("checks consent time against issuance, expiry and the verification clock", () => {
+		const offer = offerFor(inbox);
+		const check = (acceptedAtMs: number, nowMs: number) =>
+			verifyAcceptance({
+				offer,
+				acceptance: acceptOffer({
+					offer,
+					subjectRef: "guest/owner",
+					acceptedAtMs,
+					consents: offer.requiredConsents,
+				}),
+				catalogDigest: offer.catalogDigest,
+				nowMs,
+			});
+		expect(check(NOW, NOW).valid).toBe(true);
+		for (const result of [
+			check(NOW - 1, NOW),
+			check(NOW + 1, NOW),
+			check(offer.expiresAtMs, offer.expiresAtMs),
+			check(NOW, Number.NaN),
+		]) {
+			expect(result.reasons.map((reason) => reason.code)).toContain(
+				"ACCEPTANCE_TIME_INVALID",
+			);
+		}
+	});
+
 	it("detects a tampered acceptance record", () => {
 		const offer = offerFor(inbox);
 		const acceptance = acceptOffer({
