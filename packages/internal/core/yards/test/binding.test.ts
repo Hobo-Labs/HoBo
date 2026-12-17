@@ -135,6 +135,27 @@ describe("parseYardBindings() — grammar, shape, and credential parse boundary"
 		).toBe("YARD_BINDING_CREDENTIAL_PROPERTY");
 	});
 
+	it.each([
+		[{ settings: { INFISICAL_TOKEN: "x" } }, "settings.INFISICAL_TOKEN"],
+		[{ pools: [{ region: "iad1" }, { apiKey: "x" }] }, "pools.1.apiKey"],
+	])(
+		"rejects a credential-shaped key nested at any depth",
+		(properties, path) => {
+			let message = "";
+			const code = codeOf(() => {
+				try {
+					parseYardBindings([{ ...row(), properties }]);
+				} catch (error) {
+					message = error instanceof Error ? error.message : "";
+					throw error;
+				}
+			});
+			expect(code).toBe("YARD_BINDING_CREDENTIAL_PROPERTY");
+			expect(message).toContain(path);
+			expect(message).not.toContain('"x"');
+		},
+	);
+
 	it("rejects a row whose profile is also a pinned resolver slot", () => {
 		expect(
 			codeOf(() =>

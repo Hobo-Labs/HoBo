@@ -31,10 +31,23 @@ export const CREDENTIAL_KEY_PATTERN =
 export function findCredentialKey(
 	record: Readonly<JsonObject>,
 ): string | undefined {
-	for (const key of Object.keys(record)) {
+	for (const [key, value] of Object.entries(record)) {
 		if (CREDENTIAL_KEY_PATTERN.test(key)) return key;
+		const nested = findNestedCredentialKey(value);
+		if (nested !== undefined) return `${key}.${nested}`;
 	}
 	return undefined;
+}
+
+function findNestedCredentialKey(value: JsonValue): string | undefined {
+	if (isJsonArray(value)) {
+		for (const [index, item] of value.entries()) {
+			const nested = findNestedCredentialKey(item);
+			if (nested !== undefined) return `${index}.${nested}`;
+		}
+		return undefined;
+	}
+	return isJsonObject(value) ? findCredentialKey(value) : undefined;
 }
 
 export function assertNoCredentials(

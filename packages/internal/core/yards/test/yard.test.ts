@@ -146,6 +146,15 @@ describe("yard() — owns provider; zero camps allowed", () => {
 			}),
 		).toThrow(/credentials/);
 	});
+
+	it("rejects a credential-like key nested in properties", () => {
+		expect(() =>
+			yard("bad", {
+				provider: "atlas",
+				properties: { connection: { password: "secret" } },
+			}),
+		).toThrow(/forbidden key: connection\.password/);
+	});
 });
 
 describe("yard() — capability binding rows", () => {
