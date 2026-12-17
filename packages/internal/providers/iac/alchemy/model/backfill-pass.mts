@@ -127,7 +127,9 @@ const updatedAt=yield* Clock.currentTimeMillis;
 yield* storage.exclusive(storage.put({
 [stateKey(target)]:{plan:state.plan,phase,window},
 [progressKey(target)]:{...progress,phase,updatedAt},
-}));`,
+}));
+if(phase==="complete") yield* clearPrefix(\`rd:\${enc(target)}:\`);
+if($again) yield* jobs.schedule(\`drive:\${target}\`,0);`,
 );
 const run = unique(
 	backfill,
@@ -380,3 +382,211 @@ export function verifyDiscovery(barrier: string) {
 	] as const)
 		strictEqual(check(joined.replace(from, to)).split("\n")[0], "sat", from);
 }
+const waiterProtocol = parse(`const enc = encodeURIComponent;
+const waitingPrefix = (target) => \`rw:\${enc(target)}:\`;
+const tellWaiting = Effect.fn(function* (target) {
+const prefix = waitingPrefix(target);
+let after;
+let all = true;
+while (true) {
+const rows = yield* storage.list({
+prefix,
+...(after === undefined ? {} : { startAfter: after }),
+limit: 128,
+});
+if (rows.length === 0)
+return all;
+const told = yield* Effect.forEach(rows, ([row]) => bounded(net.consumer.ready(target, decodeURIComponent(row.slice(prefix.length)), 0)).pipe(Effect.as([row]), Effect.catchCause(() => Effect.succeed([]))), { concurrency: FanOut.RUN_CALLS });
+yield* storage.delete(told.flat());
+all = $after;
+after = rows[rows.length - 1][0];
+}
+});
+const handlers={begin: (target, plan) => storage.exclusive(Effect.gen(function* () {
+const state = yield* getState(target);
+if (state !== undefined) {
+if (!run.samePlan(state.plan, plan))
+return { status: "changed", started: state.plan };
+return {
+status: state.phase === "complete" ? "complete" : "started",
+};
+}
+yield* storage.put({
+[stateKey(target)]: { plan, phase: run.firstPhase },
+});
+yield* jobs.schedule(\`drive:\${target}\`, 0);
+return { status: "started" };
+})),
+phase: (target) => Effect.map(getState(target), (state) => state?.phase ?? "unknown"),
+past: tellWaiting,whenReady: (target, key) => storage.exclusive(Effect.gen(function* () {
+const phase = (yield* run.phase(target));
+if ($register)
+yield* storage.put({ [\`\${waitingPrefix(target)}\${enc(key)}\`]: true });
+return phase;
+})),ready: (target, waitMillis = 0) => Effect.gen(function* () {
+const told = yield* storage.exclusive(Effect.gen(function* () {
+yield* trace("told-ready", { key: host.key, target });
+if (target !== host.target()) {
+yield* stale(target);
+return "settled";
+}
+if (yield* storage.get(doneKey(target)))
+return "settled";
+const backfill = yield* begin(target);
+if (!backfill.ready)
+yield* storage.put({ [backfillKey(target)]: { ...backfill, ready: true } });
+return "pending";
+}));
+if (told === "settled")
+return told;
+yield* jobs.schedule(jobId(target), 0);
+if (waitMillis <= 0)
+return told;})};
+const merge = (target) => Effect.gen(function* () {
+const backfill = yield* storage.get(backfillKey(target));
+if (!backfill)
+return false;
+if (!backfill.ready) {
+if (backfill.pushed)
+return false;
+const phase = yield* net.run
+.whenReady(target, host.key)
+.pipe(Effect.catchCause(() => Effect.void));
+if ($retry)
+return yield* Effect.as(retry.later(jobId(target), RETRY_MS), true);
+yield* trace("waiting", { key: host.key, target, phase });
+if ($wait)
+return false;
+yield* storage.exclusive(Effect.gen(function* () {
+const current = yield* storage.get(backfillKey(target));
+if (current)
+yield* storage.put({ [backfillKey(target)]: { ...current, ready: true } });
+}));
+}});
+const drive=(target)=>Effect.gen(function*(){const state = yield* getState(target);
+if (state === undefined)
+return;
+if ($reschedule)
+yield* jobs.schedule(\`drive:\${target}\`, options.againMillis);
+if (state.phase === "complete")
+return;});`);
+const waiting = matcher();
+for (const id of ["enc", "waitingPrefix", "tellWaiting"])
+	waiting.match(declaration(waiterProtocol, id), declaration(backfill, id));
+function property(root: ts.Node, id: string) {
+	return unique(
+		root,
+		(n) =>
+			ts.isPropertyAssignment(n) &&
+			n.name.getText() === id &&
+			(id !== "phase" || ts.isArrowFunction(n.initializer)) &&
+			(id !== "ready" || n.getText().includes("waitMillis = 0")),
+	);
+}
+for (const id of ["begin", "phase"])
+	waiting.match(property(waiterProtocol, id), property(fan, id));
+for (const id of ["whenReady", "past"])
+	waiting.match(property(waiterProtocol, id), property(backfill, id));
+for (const [template, actual] of [
+	[declaration(waiterProtocol, "merge"), declaration(backfill, "merge")],
+	[property(waiterProtocol, "ready"), property(backfill, "ready")],
+	[declaration(waiterProtocol, "drive"), drive],
+] as const) {
+	const block = (n: ts.Node) => {
+		ok(ts.isVariableDeclaration(n) || ts.isPropertyAssignment(n));
+		const fn = n.initializer;
+		ok(fn && ts.isArrowFunction(fn) && ts.isCallExpression(fn.body));
+		strictEqual(fn.body.expression.getText(), "Effect.gen");
+		strictEqual(fn.body.arguments.length, 1);
+		const gen = fn.body.arguments[0];
+		ok(gen && ts.isFunctionExpression(gen) && gen.asteriskToken);
+		return gen.body.statements;
+	};
+	ok(ts.isVariableDeclaration(actual) || ts.isPropertyAssignment(actual));
+	ok(ts.isVariableDeclaration(template) || ts.isPropertyAssignment(template));
+	ok(template.initializer && ts.isArrowFunction(template.initializer));
+	ok(actual.initializer && ts.isArrowFunction(actual.initializer));
+	strictEqual(
+		template.initializer.parameters.length,
+		actual.initializer.parameters.length,
+	);
+	for (const [i, arg] of template.initializer.parameters.entries()) {
+		const a = actual.initializer.parameters[i];
+		ok(a);
+		waiting.match(arg, a);
+	}
+	const body = block(actual);
+	for (const [i, item] of block(template).entries()) {
+		const statement = body[i];
+		ok(statement);
+		waiting.match(item, statement);
+	}
+}
+const guard = translator(
+	new Map(
+		Object.entries({
+			phase: "phase",
+			'"ready"': "2",
+			'"complete"': "3",
+			all: "all",
+			"told.flat().length": "told",
+			"rows.length": "length",
+			"run.past": "true",
+			undefined: "false",
+			"state.phase": "phase",
+			"run.firstPhase": "1",
+			"yield* run.past(target)": "after",
+		}),
+	),
+);
+const waiter = read("BackfillWaiting.smt2").replace(
+	/@(\w+)/g,
+	(_, name: string) => {
+		const node =
+			waiting.capture.get("$" + name) ??
+			capture.get(name === "advance" ? "$complete" : "$" + name);
+		ok(node, name);
+		if (name === "advance" || name === "again") {
+			return translator(
+				new Map([
+					["state.plan.singleSource", "single"],
+					["state.phase", "phase"],
+					['"ready"', "2"],
+					["phase", "advanced"],
+					['"complete"', "3"],
+					["run.past", "true"],
+					["undefined", "false"],
+				]),
+			)(node);
+		}
+		if (name === "retry")
+			return translator(
+				new Map([
+					["phase", "received"],
+					["undefined", "false"],
+				]),
+			)(node);
+		return guard(node);
+	},
+);
+strictEqual(check(waiter), "unsat" + "\nsat".repeat(9));
+for (const [from, to] of [
+	["(distinct phase 2)", "true"],
+	[
+		"(distinct phase 2) (distinct phase 3))) current",
+		"true (distinct phase 3))) current",
+	],
+	["(distinct true false)", "false"],
+	["(ite (or single (= phase 2)) 3 2)", "2"],
+	["(= received false)", "(or (= phase 0) (not received))"],
+	["(< registered crossed)", "true"],
+	["(+ sent added suffixSent)", "(+ sent added suffix)"],
+	["(distinct phase 3)", "true"],
+	["(and all", "(and true"],
+	["(= told length)", "true"],
+	["(ite success 1 0)", "1"],
+	["(- rank length)", "rank"],
+	["(not after)", "false"],
+	["(and success (not stale) (not done))", "false"],
+] as const)
+	strictEqual(check(waiter.replace(from, to)).split("\n")[0], "sat", from);
