@@ -26,8 +26,11 @@ const chain = (...numbers: number[]) =>
 
 function fake(pulls: Pull[], method: MergeMethod, segments: number[] = []) {
 	let open = [...pulls];
-	const landed: Array<{ number: number; head: string; method: MergeMethod }> =
-		[];
+	const landed: Array<{
+		number: number;
+		head: string;
+		method?: MergeMethod | undefined;
+	}> = [];
 	const gh: Gh = {
 		pulls: () => open,
 		mergeMethod: () => method,
@@ -165,5 +168,45 @@ describe("arguments", () => {
 			repo: "Hobo-Labs/HoBo",
 		});
 		assert.throws(() => parseArgs(["--force"]));
+	});
+});
+
+describe("GitHub refusals", () => {
+	const scripted = (
+		answers: Array<(top: Pull, how?: MergeMethod) => string>,
+	) => {
+		const calls: string[] = [];
+		const gh: Gh = {
+			pulls: () => chain(1, 2, 3, 4),
+			mergeMethod: () => "squash",
+			landStack(top, how) {
+				calls.push(`#${top.number} ${how ?? "queue"}`);
+				const answer = answers.shift()?.(top, how) ?? "enqueued";
+				return answer === "enqueued"
+					? { status: "enqueued", message: "queued" }
+					: { status: "failed", message: answer };
+			},
+			settle: () => ({ status: "failed", message: "unused" }),
+		};
+		return { gh, calls };
+	};
+
+	it("lands the layers under one that is not a descendant of its parent", () => {
+		const { gh, calls } = scripted([
+			() =>
+				"Stack needs to be rebased: PR #3's branch is not a linear descendant of PR #2's branch.",
+		]);
+		const report = land(gh, { apply: true });
+		assert.deepEqual(calls, ["#4 squash", "#2 squash"]);
+		assert.match(report.join("\n"), /#3 is not a descendant/u);
+	});
+
+	it("lets the merge queue choose the method for the segment that reaches main", () => {
+		const { gh, calls } = scripted([
+			() =>
+				"Custom merge params are not supported when merging via a merge queue",
+		]);
+		land(gh, { apply: true });
+		assert.deepEqual(calls, ["#4 squash", "#4 queue"]);
 	});
 });

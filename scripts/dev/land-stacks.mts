@@ -23,7 +23,7 @@ export type MergeMethod = "merge" | "squash";
 export type Gh = Readonly<{
 	pulls(): Pull[];
 	mergeMethod(): MergeMethod;
-	landStack(top: Pull, method: MergeMethod): LandResult;
+	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
 }>;
 
@@ -70,6 +70,19 @@ export function plan(stack: Stack, maxLayers = Number.POSITIVE_INFINITY): Plan {
 		held: stack.layers.slice(end),
 	};
 }
+
+export function layersBelow(planned: Plan, pull: number): Plan {
+	const at = planned.ready.findIndex((layer) => layer.number === pull);
+	if (at === -1) return planned;
+	return {
+		bottom: planned.bottom,
+		ready: planned.ready.slice(0, at),
+		held: [...planned.ready.slice(at), ...planned.held],
+	};
+}
+
+const notDescendant = /PR #(\d+)'s branch is not a linear descendant/u;
+const queueRefusesMethod = /Custom merge params are not supported/u;
 
 export function top(planned: Plan): Pull {
 	return planned.ready.at(-1) ?? planned.bottom;
@@ -131,9 +144,15 @@ function landOne(
 		const last = top(planned);
 		let result: LandResult;
 		try {
-			result = gh.landStack(last, method);
-			if (result.status === "pending" && result.request)
-				result = gh.settle(last, result.request);
+			const attempt = (chosen?: MergeMethod) => {
+				const answer = gh.landStack(last, chosen);
+				return answer.status === "pending" && answer.request
+					? gh.settle(last, answer.request)
+					: answer;
+			};
+			result = attempt(method);
+			if (result.status === "failed" && queueRefusesMethod.test(result.message))
+				result = attempt();
 		} catch (error) {
 			report.push(
 				`#${last.number}: refused: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
@@ -141,6 +160,16 @@ function landOne(
 			return report;
 		}
 		report.push(`#${last.number}: ${result.status} ${result.message}`.trim());
+		const broken = notDescendant.exec(result.message)?.[1];
+		if (result.status === "failed" && broken) {
+			const shorter = layersBelow(planned, Number(broken));
+			if (shorter.ready.length === planned.ready.length) return report;
+			report.push(
+				`  #${broken} is not a descendant of the layer below it; landing the layers under it first`,
+			);
+			planned = shorter;
+			continue;
+		}
 		if (result.status !== "merged" || last === planned.bottom) return report;
 		const bottom: number = planned.bottom.number;
 		const next: Stack | undefined = stacks(gh.pulls()).find(
@@ -215,8 +244,7 @@ export function github(run: Run, repo: string): Gh {
 					`repos/${repo}/pulls/${last.number}/merge-async`,
 					"-f",
 					`sha=${last.head}`,
-					"-f",
-					`merge_method=${method}`,
+					...(method ? ["-f", `merge_method=${method}`] : []),
 				),
 			);
 		},

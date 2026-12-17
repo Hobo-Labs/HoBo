@@ -147,8 +147,10 @@ stack (the asynchronous stacked merge): GitHub merges each layer into the one
 below, marks it merged, and queues the `main`-based PR, which runs CI once
 for the whole unit. It previews by default; add `--apply` to land, `--pr=N`
 for one stack and `--max=N` to cap the layers. A draft layer holds itself and
-everything above it. A merge GitHub refuses stops before queueing and names
-the layer to fix. Keep ready PRs ready and fix
+everything above it. When a layer is not a descendant of the layer below it,
+`stack:land` lands the layers under it first, and that layer becomes the
+bottom of the remaining stack. Any other refusal stops before queueing and
+names the layer to fix. Keep ready PRs ready and fix
 failures on the same branch.
 
 Every PR should include:
