@@ -52,7 +52,11 @@ async function github(t: TestContext) {
 						app_id: appId,
 						slug: "custom-relay",
 						name: "Relay",
-						permissions: { metadata: "read", contents: "read" },
+						permissions: {
+							metadata: "read",
+							contents: "read",
+							actions: "read",
+						},
 						installations: [
 							{
 								installation_id: installation,
@@ -355,4 +359,90 @@ test("App discovery rejects incomplete emulator metadata and tenant, grant and s
 		{ numRuns: 64, seed: 214731 },
 	);
 	assert(calls.every((path) => path.startsWith("GET ")));
+});
+
+test("only the installed repository's App token can resolve the external writer and reader trust", async (t) => {
+	const { transport, send, calls } = await github(t);
+	const { resolveDeploySubject } = await import(
+		"../../../../apps/cli/dist/ci-secret-store-github.js"
+	);
+	const { githubDeployTrust, githubDeployReaderTrust } = await import(
+		"../../../../packages/internal/providers/secrets/claim-adapters/dist/index.js"
+	);
+	const token = await transport.installationToken(installation);
+	const credentials = {
+		async resolve(ref: string, purpose: string) {
+			assert.equal(purpose, "ci-secret-store");
+			assert.equal(ref, "github-app://" + repository);
+			return { token };
+		},
+	};
+	const template = "/repos/" + repository + "/actions/oidc/customization/sub";
+	let subjectChecks = 0;
+	const resolveWithTemplate = (subject: unknown) =>
+		resolveDeploySubject({
+			repository,
+			credentials,
+			fetch: async (input, init) => {
+				const request = new Request(input, init);
+				assert.equal(request.method, "GET");
+				assert.equal(new URL(request.url).origin, "https://api.github.com");
+				assert(request.headers.get("authorization") === "Bearer " + token);
+				if (new URL(request.url).pathname !== template) return send(request);
+				subjectChecks++;
+				return Response.json(subject);
+			},
+		});
+	const selected = await resolveWithTemplate({
+		use_default: true,
+		use_immutable_subject: true,
+	});
+	assert.equal(selected.repository, repository);
+	assert.equal(selected.format, "immutable");
+	const writer = githubDeployTrust(selected);
+	const reader = githubDeployReaderTrust(selected);
+	for (const trust of [writer, reader]) {
+		assert.equal(trust.issuer, "https://token.actions.githubusercontent.com");
+		assert.equal(trust.claims?.repository_id, selected.repositoryId);
+		assert.equal(trust.claims?.repository_owner_id, selected.repositoryOwnerId);
+		assert.equal(trust.claims?.ref, "refs/heads/main");
+		assert.equal(
+			trust.claims?.job_workflow_ref,
+			repository + "/.github/workflows/relay-deploy.yml@refs/heads/main",
+		);
+		assert(!JSON.stringify(trust).includes(token));
+	}
+	assert.equal(
+		writer.subject,
+		selected.subjectPrefix + ":environment:hobo-ci-app-credentials",
+	);
+	assert.equal(
+		reader.subject,
+		selected.subjectPrefix + ":environment:hobo-ci-deploy",
+	);
+	assert.notDeepEqual(writer.audiences, reader.audiences);
+	for (const invalid of [
+		{},
+		{ use_default: true, sub_claim_prefix: "repo:" + excluded },
+		{
+			use_default: false,
+			include_claim_keys: ["actor"],
+			use_immutable_subject: true,
+		},
+	]) {
+		await assert.rejects(resolveWithTemplate(invalid), {
+			code: "SECRET_STORE_OIDC_SUBJECT_UNRESOLVED",
+		});
+	}
+	assert.equal(subjectChecks, 4);
+	const before = calls.length;
+	await assert.rejects(
+		resolveDeploySubject({ repository: excluded, credentials, fetch: send }),
+		{ code: "HOBO_CI_SECRET_STORE_GITHUB_APP_REQUIRED" },
+	);
+	assert.equal(calls.length, before);
+	assert.deepEqual(
+		calls.filter((x) => x.startsWith("POST")),
+		["POST /app/installations/" + installation + "/access_tokens"],
+	);
 });

@@ -45,6 +45,8 @@ The GitHub emulator runs on loopback with generated keys, synthetic accounts and
 
 Emulate 0.14.0 omits `target_id` from GitHub installation records. Discovery must reject the incomplete response. The manual test supplies just that field from a separate local owner lookup for positive discovery and exercises identity, scope and suspension changes against that response. The relay route and protected repository calls use unmodified emulator responses.
 
+The Actions trust test uses a real emulator installation token and repository response. The emulator lacks the Actions OIDC customization endpoint, so the test supplies its subject template and three corrupt variants. The CLI resolves the approved repository through its App locator, checks the immutable repository and owner, and derives distinct protected writer and reader subjects and audiences. An unselected target cannot request a template. The test never sends the App token to an external identity provider.
+
 ## GitHub App setup
 
 The approved checkout’s GitHub origin supplies the default. In the private preview, choose **Change repository** to set the GitHub account and repository. Leave the account type on **Auto** or require a personal or organization account. If the App is known, choose its name from the inventory or paste its GitHub App URL. **Save and check** saves only these names, account type, App owner and existing permission profile beside the private journal, then performs read-only discovery. No GitHub action starts from this button.
