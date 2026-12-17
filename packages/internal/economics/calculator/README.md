@@ -883,3 +883,5 @@ PolicyReplay relates an executable repetition digit for a history and decision g
 Record certificates inspect the union of modeled, required and reported keys. A missing modeled amount cannot certify a reported zero. Z3 checks arbitrary amounts, presence and prefix truth, including own properties named __proto__ and constructor. Array conjunctions avoid JavaScript argument limits in large ledger, tariff, invoice and trace certificates.
 
 OfferFailure checks first-error preservation across arbitrary prefixes. The compiled estimate reads only shared usage, clock and budget alongside its own offer. For an offer-specific exception the verifier checks the entire preceding comparison, including funding and status, and reproduces the rejection on the isolated offer.
+
+Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe.

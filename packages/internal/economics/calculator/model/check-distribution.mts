@@ -1383,7 +1383,7 @@ console.log(
 	"Per-rule symbolic quantities and per-decision replay digits preserve every selected iteration",
 );
 const replayBindings = new Map([
-	["key", "JSON.stringify([signals, j])"],
+	["key", "`${prefix}:${j}`"],
 	[
 		"pick",
 		'group.mode==="all"?undefined:p.choice(key,group.mode==="one"?0:-1,group.rules.length-1,)',
@@ -1425,3 +1425,40 @@ bindReplay(
 	),
 );
 strictEqual(replayBindings.size, 0);
+const historyCode = read("history-index.mts");
+const compiledHistory = ts.transpileModule(historyCode, {
+	compilerOptions: {
+		target: ts.ScriptTarget.ESNext,
+		module: ts.ModuleKind.ESNext,
+	},
+}).outputText;
+bind(
+	parse(`export function historyIndex(){
+ const levels=new Map();
+ let size=0n;
+ return (parent,signal)=>{
+ let children=levels.get(parent);
+ if(!children){children=new Map();levels.set(parent,children);}
+ const found=children.get(signal);
+ if(found!==undefined)return found;
+ size+=1n;
+ children.set(signal,size);
+ return size;
+ };
+}`),
+	parse(compiledHistory),
+	new Map(),
+);
+const indexProof = read("HistoryIndex.smt2");
+strictEqual(check(indexProof), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(select levels (parent current))", "(select levels 0)"],
+	["(select group (label current))", "(select group 0)"],
+	["(store levels (parent current)", "(store levels 0"],
+	[
+		"(store group (label current) chosen)",
+		"(store empty (label current) chosen)",
+	],
+	["(ite (= found 0) (+ size 1) found)", "(+ size 1)"],
+] as const)
+	strictEqual(check(indexProof.replace(from, to)).split("\n")[1], "sat", from);
