@@ -178,46 +178,46 @@ function pointer(path, segment) {
     return \`\${path}/\${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}\`;
 }
 function jsonViolation(value, path) {
-    if (value === null || typeof value === "boolean")
+    if ($unit)
         return undefined;
-    if (typeof value === "string") {
-        return LONE_SURROGATE.test(value)
+    if ($string) {
+        return $text
             ? { path, keyword: "utf8", message: "must be valid Unicode text" }
             : undefined;
     }
-    if (typeof value === "number") {
-        return Number.isFinite(value)
+    if ($number) {
+        return $finite
             ? undefined
             : { path, keyword: "number", message: "must be a finite number" };
     }
-    if (Array.isArray(value)) {
+    if ($array) {
         for (let index = 0; index < value.length; index += 1) {
-            if (!(index in value))
+            if ($hole)
                 return {
                     path: pointer(path, index),
                     keyword: "json",
                     message: "must not be a hole",
                 };
             const found = jsonViolation(value[index], pointer(path, index));
-            if (found)
+            if ($arrayChild)
                 return found;
         }
         return undefined;
     }
-    if (typeof value === "object") {
+    if ($object) {
         const prototype = Object.getPrototypeOf(value);
-        if (prototype !== Object.prototype && prototype !== null)
+        if ($prototype)
             return { path, keyword: "json", message: "must be a plain object" };
         for (const [key, entry] of Object.entries(value)) {
             const at = pointer(path, key);
-            if (LONE_SURROGATE.test(key))
+            if ($key)
                 return {
                     path: at,
                     keyword: "utf8",
                     message: "field name must be valid Unicode text",
                 };
             const found = jsonViolation(entry, at);
-            if (found)
+            if ($recordChild)
                 return found;
         }
         return undefined;
@@ -225,7 +225,7 @@ function jsonViolation(value, path) {
     return { path, keyword: "json", message: \`must not be \${typeof value}\` };
 }
 function deepFreeze(value) {
-    if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    if ($freeze) {
         for (const entry of Object.values(value))
             deepFreeze(entry);
         Object.freeze(value);
@@ -277,6 +277,49 @@ export function cueParser(definition, validate) {
 		(name, i) =>
 			`(define-fun ${name} ((x Int)) Bool (and (<= ${intervals[i * 2]} x) (<= x ${intervals[i * 2 + 1]})))`,
 	);
+	const jsonGuards = new Map<string, string>();
+	for (const [id, expected, term] of [
+		[
+			"unit",
+			'value === null || typeof value === "boolean"',
+			"(or (= kind 0) (= kind 1))",
+		],
+		["string", 'typeof value === "string"', "(= kind 2)"],
+		["text", "LONE_SURROGATE.test(value)", "invalidText"],
+		["number", 'typeof value === "number"', "(= kind 3)"],
+		["finite", "Number.isFinite(value)", "finite"],
+		["array", "Array.isArray(value)", "array"],
+		["hole", "!(index in value)", "(not present)"],
+		["object", 'typeof value === "object"', "(or (= kind 0) (<= 4 kind 5))"],
+		[
+			"prototype",
+			"prototype !== Object.prototype && prototype !== null",
+			"(and (not plain) (not nullPrototype))",
+		],
+		["key", "LONE_SURROGATE.test(key)", "invalidKey"],
+		[
+			"freeze",
+			'value !== null && typeof value === "object" && !Object.isFrozen(value)',
+			"(and (distinct kind 0) (or (= kind 0) (<= 4 kind 5)) (not frozen))",
+		],
+		["arrayChild", "found", "childBad"],
+		["recordChild", "found", "childBad"],
+	] as const) {
+		const key = `$${id}`;
+		const expr = holes.get(key);
+		ok(expr, id);
+		strictEqual(expr.getText(), expected);
+		holes.delete(key);
+		jsonGuards.set(id, term);
+	}
+	const tree = readFileSync(new URL("JsonTree.smt2", import.meta.url), "utf8");
+	function translateTree(mutation?: string) {
+		return tree.replace(/@(\w+)/g, (_, id: string) => {
+			const term = jsonGuards.get(id);
+			ok(term, id);
+			return mutation === id ? `(not ${term})` : term;
+		});
+	}
 	const predicates = new Map([
 		["unrepresentable", "invalid"],
 		["validate(copy)", "valid"],
@@ -307,6 +350,30 @@ export function cueParser(definition, validate) {
 			"sat",
 			range,
 		);
+	strictEqual(
+		run(translateTree()),
+		"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(store done entry true)", "done"],
+		["(store done root true)", "done"],
+		["(store done root true)", "(store fresh root true)"],
+		[
+			"(prefix done width)\n  (and (closed published)",
+			"(prefix done cursor)\n  (and (closed published)",
+		],
+		["(select entries cursor)", "(select entries (+ cursor 1))"],
+		["(Array Int Bool)) false", "(Array Int Bool)) true"],
+	] as const) {
+		const program = translateTree();
+		ok(program.includes(from), from);
+		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
+	}
+	for (const name of jsonGuards.keys())
+		strictEqual(run(translateTree(name)).split("\n")[1], "sat", name);
+	console.log(
+		"JSON node dispatch, first invalid child and structural descent proved",
+	);
 	strictEqual(run(proof), "sat\nunsat");
 	for (const rule of substitutions)
 		strictEqual(
