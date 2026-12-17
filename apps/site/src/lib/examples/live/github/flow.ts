@@ -50,6 +50,22 @@ const nonce = () =>
 	Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
 		b.toString(16).padStart(2, "0"),
 	).join("");
+const sha256 = async (value: string) =>
+	new Uint8Array(
+		await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+	);
+async function approvalMatches(
+	issued: string,
+	presented: JsonValue | undefined,
+): Promise<boolean> {
+	if (!isJsonString(presented)) return false;
+	const [left, right] = await Promise.all([sha256(issued), sha256(presented)]);
+	const difference = left.reduce(
+		(bits, byte, index) => bits | (byte ^ (right[index] ?? 0)),
+		0,
+	);
+	return difference === 0;
+}
 const login = /^[a-z0-9][a-z0-9-]{0,38}$/iu;
 const validRepo = /^[a-z0-9-]+\/(?!\.{1,2}$)[a-z0-9._-]{1,100}$/iu;
 const validId = (id: JsonValue | undefined): id is number =>
@@ -498,7 +514,11 @@ export function createFlow(
 
 	async function dispatch(body: JsonObject) {
 		const allowed = approval;
-		if (!allowed || allowed.nonce !== body.approval || now() >= allowed.expires)
+		if (
+			!allowed ||
+			!(await approvalMatches(allowed.nonce, body.approval)) ||
+			now() >= allowed.expires
+		)
 			throw new FlowError("Check the workflow again before running it.");
 		approval = undefined;
 		const { choice, branch } = await review(allowed);
