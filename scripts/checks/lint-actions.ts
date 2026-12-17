@@ -959,11 +959,7 @@ function allowedRelayRequest(
 	const inputs = asObject(job.with);
 	if (
 		file === "hobo-ci.yml" &&
-		[
-			"relay-validate",
-			"relay-validation-evidence",
-			"relay-validate-parts",
-		].includes(id)
+		["relay-validate", "relay-validate-parts"].includes(id)
 	) {
 		const heavy = id === "relay-validate-parts";
 		return (
@@ -990,6 +986,7 @@ function allowedRelayRequest(
 
 const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
+	["ci-health.yml:merge-flow", []],
 	["merge-queue-reaper.yml:recovery", []],
 	["hobo-ci.yml:stack-top", []],
 	[
@@ -999,20 +996,12 @@ const recoveryJobs = new Map<string, string[]>([
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
-			"validation-evidence",
 			"stack-top",
 		],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
-		[
-			"validate",
-			"validate-parts",
-			"validation-evidence",
-			"relay-validate",
-			"relay-validate-parts",
-			"relay-validation-evidence",
-		],
+		["validate", "validate-parts", "relay-validate", "relay-validate-parts"],
 	],
 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
 	["hobo-ci.yml:direct-probe", ["validate-direct"]],
@@ -1055,13 +1044,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const dependencies = needsList(target?.needs).filter(
-				(need) =>
-					need !== id &&
-					!(
-						file === "hobo-ci.yml" &&
-						targetId === "validation-evidence" &&
-						need === "validate-parts"
-					),
+				(need) => need !== id,
 			);
 			if (
 				target === undefined ||
