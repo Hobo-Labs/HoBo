@@ -13,6 +13,7 @@ import {
 	normalizeComponentHostKind,
 } from "./bare-metal-yard.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import { serveLocalContainers } from "./local-containers.js";
 import { serveBindleOnLocalYard } from "./local-yard-serve.js";
 import { serveProjectOnHost } from "./multi-host-serve.js";
 
@@ -103,9 +104,16 @@ export async function serveProjectOnLocalYard(options: {
 	readonly hoboHome?: string;
 	readonly emitProgress?: (message: string) => void;
 	readonly componentHost?: ComponentHostKind;
+	readonly localContainers?: {
+		readonly digest: string;
+		readonly projectDir: string;
+		readonly workloadDigest: string;
+		readonly secrets: Record<string, string>;
+	};
 }): Promise<
 	BareMetalServeResult & {
 		readonly componentHost: string;
+		readonly check?: () => Promise<boolean>;
 		readonly isolation?: {
 			readonly privateWorkers: number;
 			readonly privateSandboxes?: number;
@@ -122,6 +130,23 @@ export async function serveProjectOnLocalYard(options: {
 		options.componentHost === undefined
 			? undefined
 			: normalizeComponentHostKind(options.componentHost);
+	if (options.localContainers) {
+		if (requestedHost !== "oci" || !options.hoboHome)
+			throw new Error(
+				"Local container placement requires an OCI host and a HoBo home",
+			);
+		try {
+			return await serveLocalContainers({
+				...options.localContainers,
+				hoboHome: options.hoboHome,
+				executionProjectDir: options.projectDir,
+			});
+		} catch {
+			throw new Error(
+				"Could not start the local containers. Run `hobo doctor` to check local hosting.",
+			);
+		}
+	}
 	const owned =
 		options.yard === undefined
 			? (await import("./bare-metal-yard.js")).openBareMetalYard({
