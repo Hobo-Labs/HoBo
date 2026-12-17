@@ -11,7 +11,12 @@ import type {
 	Predicate,
 	Valuation,
 } from "../dist/index.js";
-import { append, emptyLog, records } from "../dist/journal-log.js";
+import {
+	append,
+	emptyLog,
+	journalEntries,
+	records,
+} from "../dist/journal-log.js";
 import { observations as observe } from "../dist/measurement.js";
 
 import {
@@ -265,7 +270,7 @@ export function scenario(
 				found = p.term(any([found, l.exists]), "Bool");
 		return found;
 	}
-	const traces: ((o: Outcome) => string)[] = [];
+	let traces = emptyLog<(o: Outcome) => string>();
 	function read(ref: string, guard: string): string {
 		if (ref === "at") return decimal(at);
 		if (ref === "total") return cash;
@@ -437,34 +442,34 @@ export function scenario(
 							),
 						);
 						const slot = index;
-						traces.push((o) =>
-							implies(
-								run,
-								any(
-									o.entries.flatMap((e, n) =>
-										e.account === account &&
-										e.at === frame.at &&
-										e.rule === rule.id &&
-										e.currency === (monetary ? source : undefined)
-											? [
-													all(
-														equal(slot, String(n)),
-														choose(
-															reverse,
-															String(e.kind === "refund"),
-															String(e.kind === kind),
-														),
-														equal(size, decimal(e.amount)),
-														monetary
-															? equal(flow, decimal(e.converted ?? ""))
-															: String(e.converted === undefined),
-													),
-												]
-											: [],
-									),
-								),
-							),
-						);
+						traces = append(traces, (o) => {
+							let n = 0n;
+							let matched = "false";
+							for (const e of journalEntries(o.entries)) {
+								if (
+									e.account === account &&
+									e.at === frame.at &&
+									e.rule === rule.id &&
+									e.currency === (monetary ? source : undefined)
+								) {
+									const same = all(
+										equal(slot, String(n)),
+										choose(
+											reverse,
+											String(e.kind === "refund"),
+											String(e.kind === kind),
+										),
+										equal(size, decimal(e.amount)),
+										monetary
+											? equal(flow, decimal(e.converted ?? ""))
+											: String(e.converted === undefined),
+									);
+									matched = p.term(any([matched, same]), "Bool");
+								}
+								n++;
+							}
+							return implies(run, matched);
+						});
 						index = p.term(sum([index, choose(run, "1")]));
 						if (monetary) {
 							const change = p.bounded(choose(run, flow));
@@ -515,6 +520,11 @@ export function scenario(
 	const units = read(request.outcome ?? "0", "true");
 	p.requireTerm(`(>= ${units} 0)`);
 	function witness(o: Outcome) {
+		let length = 0n;
+		for (const _ of journalEntries(o.entries)) length++;
+		let evidence = "true";
+		for (const check of records(traces))
+			evidence = p.term(all(evidence, check(o)), "Bool");
 		const names = new Set<string>();
 		for (const lot of records(lots)) names.add(lot.asset);
 		const assets = Array.from(names);
@@ -527,7 +537,7 @@ export function scenario(
 			equal(cash, decimal(o.cash)),
 			equal(exposure, decimal(o.exposure)),
 			equal(units, decimal(o.units)),
-			equal(index, String(o.entries.length)),
+			equal(index, String(length)),
 			recordMatches(vars, o.variables, defined),
 			recordMatches(
 				counts,
@@ -539,7 +549,7 @@ export function scenario(
 				o.remaining,
 				new Map(assets.map((k) => [k, present(k)])),
 			),
-			traces.map((fn) => fn(o)),
+			evidence,
 		);
 	}
 	return { cash, exposure, units, weight: decimal(s.probabilityBps), witness };

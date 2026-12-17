@@ -18,7 +18,7 @@ bind(
 import { compareDecimal as cmp, formatDecimal as fmt, multiplyDecimal as mul, DECIMAL_ZERO as zero, } from "./decimal.js";
 import { accrue, active, amounts } from "./funding.js";
 import { adjust, initial, interpret, lower, settled } from "./interpreter.js";
-import { append, emptyLog, records } from "./journal-log.js";
+import { append, emptyLog, receipt, records } from "./journal-log.js";
 import { rebateDue, validAt } from "./kernel.js";
 import { bounded, quantize } from "./measurement.js";
 import { amount, incrementalRate } from "./rates.js";
@@ -49,7 +49,7 @@ export function journal(plan, currency) {
     function apply(kind, key = "", quantity = zero) {
         state = interpret(state, [{ kind, key, amount: quantity }]);
     }
-    const entries = [];
+    let entries=emptyLog();
     let at = 0;
     let meters = new Map();
     function balances() {
@@ -172,10 +172,10 @@ export function journal(plan, currency) {
             apply(kind, account, resolved.units);
             bounded(state.total);
             bounded(state.subtotal);
-            entries.push({ ...entry, currency: source, converted: fmt(cash) });
+            entries=append(entries,{ ...entry, currency: source, converted: fmt(cash), });
             return true;
         }
-        entries.push(entry);
+        entries=append(entries,entry);
         return true;
     }
     function eligible(rule) {
@@ -199,7 +199,7 @@ export function journal(plan, currency) {
         execute(rule) {
             const prior = state;
             const savedLots=lots;
-            const length = entries.length;
+            const savedEntries=entries;
             let committed = false;
             try {
                 for (const posting of rule.postings ?? [])
@@ -213,7 +213,7 @@ export function journal(plan, currency) {
                 if ($guard) {
                     state = prior;
                     lots=savedLots;
-                    entries.length = length;
+                    entries=savedEntries;
                 }
             }
         },
@@ -230,7 +230,7 @@ export function journal(plan, currency) {
                 remaining: amounts(balances()),
                 counts: amounts(state.counts),
                 variables: amounts(state.variables),
-                entries: entries.slice(),
+                entries: receipt(entries),
             };
         },
     };

@@ -27,6 +27,7 @@ export { optimizeCommercialPlan } from "./commercial.js";
 export * from "./compare.js";
 export { searchConfigurations, } from "./configuration-search.js";
 export * from "./decimal.js";
+export { journalEntries } from "./journal-log.js";
 export { comparePlacementCosts, } from "./placement-costs.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";

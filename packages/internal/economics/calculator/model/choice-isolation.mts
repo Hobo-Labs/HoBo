@@ -92,6 +92,12 @@ function audit(name: string, source: string) {
 				return;
 			const def = declaration(node);
 			if (!def) {
+				if (
+					name === "journal-log" &&
+					ts.isPropertyAccessExpression(parent) &&
+					parent.getText() === "Array.isArray"
+				)
+					return;
 				ok(globals.has(node.text), `ambient input ${node.text}`);
 				if (["Math", "Object", "Number", "Array"].includes(node.text))
 					ok(
@@ -155,7 +161,9 @@ function audit(name: string, source: string) {
 			const fn = node.expression;
 			if (ts.isPropertyAccessExpression(fn)) {
 				const method = fn.name.text;
-				if (["push", "set", "sort", "pop"].includes(method)) {
+				if (name === "journal-log" && fn.getText() === "Array.isArray")
+					ok(scope.name?.text === "journalEntries");
+				else if (["push", "set", "sort", "pop"].includes(method)) {
 					if (name === "funding" && scope.name?.text === "accrue")
 						strictEqual(fn.expression.getText(), "assets");
 					else fresh(fn.expression, scope);

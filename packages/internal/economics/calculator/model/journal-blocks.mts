@@ -1,6 +1,7 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { emptyLog, journalEntries, receipt } from "../dist/journal-log.js";
 import { bind, parse } from "./bind.mts";
 
 const read = (path: string) =>
@@ -44,6 +45,14 @@ export function* records(log,order){
  for(const block of log.blocks)
  root=root?{left:root,right:block.tree}:block.tree;
  if(root)yield* orderedTree(root,order);
+}
+export function receipt(log){
+if(log.length<=$cap)return Array.from(records(log));
+return {blocks:log.blocks.map((block)=>block.tree)};
+}
+export function* journalEntries(result){
+if(Array.isArray(result)){yield* result;return;}
+for(const tree of result.blocks)yield* orderedTree(tree,undefined);
 }
 `);
 const code = read("../dist/journal-log.js");
@@ -124,3 +133,38 @@ strictEqual(
 console.log(
 	"Journal blocks preserve append order, rollback snapshots and stable expiry traversal",
 );
+
+const cap = holes.get("$cap")?.getText();
+ok(cap && /^[0-9]+n$/.test(cap));
+const receiptProof = read("JournalReceipt.smt2").replace(
+	"@flat",
+	`(<= n ${cap.slice(0, -1)})`,
+);
+const empty = receipt(emptyLog());
+ok(Array.isArray(empty));
+strictEqual(empty.length, 0);
+strictEqual(journalEntries(empty).next().done, true);
+strictEqual(check(receiptProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= n 4294967295)", "(and (> n 0) (<= n 4294967295))"],
+	["(< slot n)", "(<= slot n)"],
+	["(= n expected)", "(<= n expected)"],
+	["(=> present recorded)", "true"],
+] as const)
+	strictEqual(
+		check(receiptProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+for (const [from, to] of [
+	["(<= n 4294967295)", "(< n 4294967295)"],
+	["(+ offset local)", "local"],
+	["(or prior match)", "match"],
+	["(and hit (= pos slot))", "hit"],
+	["(or (not present) next)", "next"],
+] as const)
+	strictEqual(
+		check(receiptProof.replace(from, to)).split("\n")[4],
+		"sat",
+		from,
+	);

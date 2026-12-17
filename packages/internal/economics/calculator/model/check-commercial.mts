@@ -4,7 +4,7 @@ import "./division-domain.mts";
 import "./rejection-phase.mts";
 import "./check-precision.mts";
 import "./check-distribution.mts";
-import { deepStrictEqual, equal, throws } from "node:assert/strict";
+import { deepStrictEqual, equal, ok, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	type CommercialRequest,
@@ -50,6 +50,7 @@ equal(paid.risk.expected, "6.6");
 equal(paid.risk.breachBps, 2500);
 equal(paid.outcomes[0]?.cash, "5.5");
 equal(paid.outcomes[1]?.cash, "9.9");
+ok(Array.isArray(paid.outcomes[0]?.entries));
 equal(paid.outcomes[0]?.entries.find((e) => e.rule === "welcome")?.at, 43200);
 equal(choice(wallet).risk.expected, "21");
 deepStrictEqual(choice(wallet).outcomes[0]?.remaining, {
@@ -57,11 +58,9 @@ deepStrictEqual(choice(wallet).outcomes[0]?.remaining, {
 	gems: "1",
 	stamp: "0",
 });
-equal(
-	choice(commitment).outcomes[0]?.entries.find((e) => e.rule === "network")
-		?.amount,
-	"0.5",
-);
+const committed = choice(commitment).outcomes[0];
+ok(Array.isArray(committed?.entries));
+equal(committed?.entries.find((e) => e.rule === "network")?.amount, "0.5");
 equal(choice(commitment).risk.expected, "25");
 equal(optimizeCommercialPlan({ ...market, breachBps: 0 }).status, "infeasible");
 equal(optimizeCommercialPlan({ ...market, limit: 1 }).status, "incomplete");
@@ -340,8 +339,41 @@ const volume: CommercialRequest = {
 const corrected = choice(volume).outcomes[0];
 equal(corrected?.cash, "80");
 equal(corrected?.exposure, "90");
+ok(Array.isArray(corrected?.entries));
 equal(corrected?.entries[1]?.kind, "refund");
 equal(corrected?.entries[1]?.converted, "-10");
+const [charge, refund] = corrected.entries;
+ok(charge && refund);
+const ledger = problem();
+const reference = scenario(
+	ledger,
+	volume,
+	volume.plans[0],
+	volume.scenarios[0],
+	undefined,
+);
+for (const [label, rows, answer] of [
+	["original", [charge, refund], "sat"],
+	["short", [charge], "unsat"],
+	["reordered", [refund, charge], "unsat"],
+	["corrupt", [charge, { ...refund, converted: "-11" }], "unsat"],
+	["extra", [charge, refund, charge], "unsat"],
+] as const) {
+	const leaf = rows.map((value) => ({ value }));
+	for (const entries of [
+		[...rows],
+		{ blocks: leaf },
+		{
+			blocks:
+				leaf.length === 2 && leaf[0] && leaf[1]
+					? [{ left: leaf[0], right: leaf[1] }]
+					: leaf,
+		},
+	]) {
+		ledger.check(label, reference.witness({ ...corrected, entries }), answer);
+	}
+}
+equal(ledger.prove(), 15);
 equal(optimizeCommercialPlan({ ...volume, budget: "89" }).status, "infeasible");
 console.log(
 	cases,
@@ -557,6 +589,7 @@ throws(
 		}),
 	/duplicate or dominated vector/,
 );
+ok(Array.isArray(altered.choice.outcomes[0]?.entries));
 altered.choice.outcomes[0]?.entries.splice(0, 1);
 throws(() => verifyCommercial(oneFrame, altered), /ledger and risk witness/);
 console.log(

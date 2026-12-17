@@ -33,6 +33,7 @@ export {
 	searchConfigurations,
 } from "./configuration-search.js";
 export * from "./decimal.js";
+export { type JournalReceipt, journalEntries } from "./journal-log.js";
 export {
 	comparePlacementCosts,
 	type PlacementComparison,
