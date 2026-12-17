@@ -1,7 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import type ts from "typescript";
+import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import {
 	decimalMachine,
@@ -124,6 +124,30 @@ const language = holes.get("$language"),
 	forbidden = holes.get("$forbidden");
 ok(language && forbidden);
 verifyLanguage(language.getText(), forbidden.getText());
+const literal = read("DecimalLiteral.smt2");
+strictEqual(check(literal), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite point denominator 10)", "(ite point denominator 1)"],
+	["(ite point fraction 0)", "0"],
+	["(ite negative (- proofDigits) proofDigits)", "proofDigits"],
+	["(=> negative (> magnitude 0))", "true"],
+] as const)
+	strictEqual(check(literal.replace(from, to)).split("\n")[0], "sat", from);
+const emitter = parse(read("terms.mts")).statements.find(
+	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "decimal",
+);
+const pattern = parse(`export function decimal(value: string | number) {
+ const text = String(value);
+ if (!$number.test(text) || $minusZero.test(text))
+  throw new Error("nondecimal proof operand");
+ const magnitude = text.replace(/^-/, "") + (text.includes(".") ? "" : ".0");
+ return text.startsWith("-") ? \`(- \${magnitude})\` : magnitude;
+}`).statements[0];
+ok(emitter && pattern);
+const guards = new Map<string, ts.Node>();
+bind(pattern, emitter, guards);
+strictEqual(guards.get("$number")?.getText(), language.getText());
+strictEqual(guards.get("$minusZero")?.getText(), forbidden.getText());
 const amountPattern = read("../data-models/calculator.cue").match(
 	/^#Amount:\s*string & =~(".*")$/m,
 )?.[1];

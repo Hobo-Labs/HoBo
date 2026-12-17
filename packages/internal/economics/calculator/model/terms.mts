@@ -15,7 +15,7 @@ import { decimalBounds, precisionPredicate } from "./precision.mts";
 
 export function decimal(value: string | number) {
 	const text = String(value);
-	if (!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text))
+	if (!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text) || /^-0(\.0+)?$/.test(text))
 		throw new Error("nondecimal proof operand");
 	const magnitude = text.replace(/^-/, "") + (text.includes(".") ? "" : ".0");
 	return text.startsWith("-") ? `(- ${magnitude})` : magnitude;

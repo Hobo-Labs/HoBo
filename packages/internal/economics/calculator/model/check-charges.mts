@@ -39,6 +39,7 @@ const registered = new Set([
 	"TreeRank",
 	"Normalization",
 	"DecimalText",
+	"DecimalLiteral",
 	"DecimalReadback",
 	"DecimalAcceptance",
 	"CanonicalKey",
