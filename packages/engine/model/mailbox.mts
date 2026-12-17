@@ -492,3 +492,29 @@ for (const [from, to] of [
 console.log(
 	"Solver and actor composition excludes suboptimal, stale and incomplete dispatch",
 );
+const journalTrace = [
+	gates,
+	read("JournalPort.smt2"),
+	read("JournalDispatch.smt2"),
+].join("\n");
+strictEqual(check(journalTrace), `sat\nunsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["(and observe issue) 2 1", "false 2 1"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(>= t (stamp s))", "true"],
+	["(distinct (phase s) 2)", "true"],
+	["(and wrote acknowledgeFirst)", "acknowledgeFirst"],
+	["(and released acknowledgeLast)", "acknowledgeLast"],
+	["(and finish deliverLast)", "finish"],
+	["(and (not expired) success)", "success"],
+	["(ite (ite observe issue ok) e 0)", "0"],
+	[
+		"(advance stored false false revision observed evidence",
+		"(advance stored false false revision observed 0",
+	],
+] as const)
+	strictEqual(
+		check(journalTrace.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
