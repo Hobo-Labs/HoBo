@@ -1,5 +1,5 @@
 import "./stream-version.mts";
-import { ok, strictEqual } from "node:assert/strict";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 
@@ -30,18 +30,69 @@ await run(client.ReserveRoute({aggregateId,revision,observed,evidence:RoutingEvi
 });`),
 	parse(read(`${folder}journal.js`)),
 );
-const program = parse(read(`${folder}RoutingSignal.aggregate.js`));
+const schema = parse(`import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
+import { EpochNumber, FleetId } from "./ids.js";
+export const ObservationSecond = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("ObservationSecond"));
+export const RoutingEvidence = Schema.NonEmptyString.pipe(Schema.brand("RoutingEvidence"));
+const stamp = {revision:EpochNumber, observed:ObservationSecond};
+const ticket = {...stamp, evidence:RoutingEvidence};
+export const RoutingState = Schema.Union([
+Schema.TaggedStruct("Idle", {}),
+Schema.TaggedStruct("Held", stamp),
+Schema.TaggedStruct("Pending", ticket),
+Schema.TaggedStruct("Applied", ticket),
+]);
+export class SignalRefused extends Domain.Rejection("SignalRefused",{revision:EpochNumber,}) {}
+export class RouteReserved extends Domain.Event("RouteReserved",ticket) {}
+export class RouteHeld extends Domain.Event("RouteHeld",stamp) {}
+export class RouteApplied extends Domain.Event("RouteApplied",ticket) {}
+export class ReserveRoute extends Domain.Command("ReserveRoute",{
+input:{aggregateId:FleetId,...ticket},events:[RouteReserved],rejects:[SignalRefused],}) {}
+export class HoldRoute extends Domain.Command("HoldRoute",{
+input:{aggregateId:FleetId,...stamp},events:[RouteHeld],rejects:[SignalRefused],}) {}
+export class SettleRoute extends Domain.Command("SettleRoute",{
+input:{aggregateId:FleetId,revision:EpochNumber,evidence:RoutingEvidence,success:Schema.Boolean,},
+events:[RouteHeld,RouteApplied],rejects:[SignalRefused],}) {}
+const initial = {_tag:"Idle"};
+export class RoutingSignal extends Domain.Aggregate("RoutingSignal",{
+id:FleetId,state:RoutingState,initial,
+keyOf:$keyOf,commands:[ReserveRoute,HoldRoute,SettleRoute],
+invariants:$invariants,transitions:$transitions,decide:$decide,evolve:$evolve,
+}) {}
+export class RoutingSignals extends Domain.Model("RoutingSignals",{aggregates:[RoutingSignal],}) {}
+export class RoutingSignalsApi extends Domain.Api("RoutingSignalsApi",{
+model:RoutingSignals,commands:["ReserveRoute","HoldRoute","SettleRoute"],}) {}`);
+function bind(source: string) {
+	const binding = matcher();
+	binding.match(schema, parse(source));
+	strictEqual(binding.capture.size, 5);
+	return binding.capture;
+}
+const source = read(`${folder}RoutingSignal.aggregate.js`);
+const fields = bind(source);
 function property(name: string) {
-	const nodes: ts.PropertyAssignment[] = [];
-	function visit(n: ts.Node) {
-		if (ts.isPropertyAssignment(n) && n.name.getText() === name) nodes.push(n);
-		ts.forEachChild(n, visit);
-	}
-	visit(program);
-	strictEqual(nodes.length, 1);
-	const node = nodes[0];
-	ok(node);
-	return node;
+	const node = fields.get("$" + name);
+	ok(
+		node &&
+			ts.isPropertyAssignment(node.parent) &&
+			node.parent.initializer === node,
+	);
+	return node.parent;
+}
+for (const [from, to] of [
+	['"./ids.js"', '"./other.js"'],
+	['"Pending", ticket', '"Pending", stamp'],
+	['"RouteReserved", ticket', '"RouteReserved", stamp'],
+	["[RouteHeld, RouteApplied]", "[RouteApplied]"],
+	["success: Schema.Boolean", "success: Schema.Int"],
+	['commands: ["ReserveRoute",', "commands: ["],
+	["aggregates: [RoutingSignal]", "aggregates: []"],
+	["state: RoutingState", "state: RoutingEvidence"],
+] as const) {
+	const mutant = source.replace(from, to);
+	ok(mutant !== source);
+	throws(() => bind(mutant), { code: "ERR_ASSERTION" });
 }
 const expected = parse(`const contract={
 keyOf:(cmd)=>cmd.aggregateId,
@@ -143,29 +194,19 @@ function checkBinding(source: ts.SourceFile, name: string, body: string) {
 	ok(pattern && actual);
 	match(pattern, actual);
 }
-checkBinding(program, "initial", 'const initial = { _tag: "Idle" };');
+const ids = parse(read(`${folder}ids.js`));
+const schemaImport = ids.statements[0];
+const expectedImport = parse('import * as Schema from "effect/Schema";')
+	.statements[0];
+ok(schemaImport && expectedImport);
+match(expectedImport, schemaImport);
 checkBinding(
-	program,
-	"ObservationSecond",
-	'export const ObservationSecond = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("ObservationSecond"));',
+	ids,
+	"FleetId",
+	'export const FleetId = Schema.NonEmptyString.pipe(Schema.brand("FleetId"));',
 );
 checkBinding(
-	program,
-	"RoutingEvidence",
-	'export const RoutingEvidence = Schema.NonEmptyString.pipe(Schema.brand("RoutingEvidence"));',
-);
-checkBinding(
-	program,
-	"stamp",
-	"const stamp = { revision: EpochNumber, observed: ObservationSecond };",
-);
-checkBinding(
-	program,
-	"ticket",
-	"const ticket = { ...stamp, evidence: RoutingEvidence };",
-);
-checkBinding(
-	parse(read(`${folder}ids.js`)),
+	ids,
 	"EpochNumber",
 	'export const EpochNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("EpochNumber"));',
 );
