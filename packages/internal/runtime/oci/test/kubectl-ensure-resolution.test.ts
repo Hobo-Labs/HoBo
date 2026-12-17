@@ -144,6 +144,16 @@ describe("resolution order", () => {
 		expect(fromUserHome.binPath).toBe(kubectlToolsPath(join(user, ".hobo")));
 	});
 
+	it("needs no HoBo home when HOBO_KUBECTL_BIN answers", async () => {
+		const named = standIn("1.33.2");
+		const result = await ensureKubectlBinary({
+			hoboHome: "",
+			env: { HOBO_KUBECTL_BIN: named, HOBO_HOME: "relative" },
+			download: false,
+		});
+		expect(result).toMatchObject({ binPath: named, source: "env" });
+	});
+
 	it("ignores an empty HOBO_KUBECTL_BIN", async () => {
 		const result = await ensureKubectlBinary({
 			hoboHome: hoboHomeWith("1.31.0"),
@@ -362,6 +372,16 @@ describe("downloading a pinned client", () => {
 		await ensureKubectlBinary({ hoboHome: home, env: {} });
 		expect(statSync(kubectlToolsPath(home)).mode & 0o111).toBeGreaterThan(0);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"creates a missing HoBo home for its owner only",
+		async () => {
+			serverAnswering(kubectlBody("1.31.0"));
+			const home = join(tempDir(), "fresh");
+			await ensureKubectlBinary({ hoboHome: home, env: {} });
+			expect(statSync(home).mode & 0o777).toBe(0o700);
+		},
+	);
 
 	it("is found without a download on the next ensure", async () => {
 		serverAnswering(kubectlBody("1.31.0"));
