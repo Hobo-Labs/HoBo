@@ -220,6 +220,7 @@ const registered = new Set([
 	"ArrayForest",
 	"Pointer",
 	"PointerPath",
+	"PointerIndex",
 	"Freeze",
 	"Validation",
 	"ValidatorErrors",

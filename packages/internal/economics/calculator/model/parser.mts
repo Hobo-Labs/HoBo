@@ -649,6 +649,39 @@ export function cueParser(definition, validate) {
 	strictEqual(run(encoding(pointerLiterals)), "unsat\nsat\nsat\nsat");
 	const tokenRules = encoding(pointerLiterals).split("(push)")[0];
 	ok(tokenRules?.includes("(define-fun decode"));
+	const decimalBase = Array.from({ length: 10 }, (_, n) => n).reduceRight(
+		(tail, n) => `(ite (= k ${n}) ${10n ** BigInt(n)} ${tail})`,
+		"10000000000",
+	);
+	const prefixWidth = Array.from({ length: 9 }, (_, n) => n).reduceRight(
+		(tail, n) => `(ite (< parent (base ${n})) ${n} ${tail})`,
+		"9",
+	);
+	const indexProof =
+		tokenRules +
+		`(define-fun base ((k Int)) Int ${decimalBase})\n` +
+		readFileSync(new URL("PointerIndex.smt2", import.meta.url), "utf8").replace(
+			"@width",
+			prefixWidth,
+		);
+	strictEqual(run(indexProof), "sat\nunsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(< parent (base 0))", "(<= parent (base 0))"],
+		["(div value 10)", "(div value 11)"],
+		["(mod value 10)", "(mod value 9)"],
+		["(+ 48 digit)", "(+ 47 digit)"],
+		["(* 10 readBack)", "(* 9 readBack)"],
+		["(= readBack parent)", "true"],
+		["(= length n)", "true"],
+		["(= unit code)", "true"],
+	] as const) {
+		ok(indexProof.includes(from));
+		strictEqual(run(indexProof.replace(from, to)).split("\n")[1], "sat", from);
+	}
+	console.log(
+		"Decimal array indices preserve their exact numeric value and width through pointer encoding",
+	);
+
 	const fullPath =
 		tokenRules +
 		readFileSync(new URL("PointerPath.smt2", import.meta.url), "utf8");
