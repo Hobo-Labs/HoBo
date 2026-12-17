@@ -331,6 +331,12 @@ ones already on `main`.
   to queue it again, and change nothing on the branch.
 - A push refused with "fetch first" or GH006 means another session moved the
   branch or it is in the merge queue: fetch and re-check, never force.
+- The `Merge flow` job of `ci-health.yml` measures landings, gaps, lead and
+  queue time and open stack depth after each merge-group run, and opens
+  `[ci-health] M1`–`M3` issues (stack not draining, landing stalled, queue
+  dwell) that close themselves once clear; see `docs/ci/health-monitor.md`.
+  Before landing a stack, check its numbers with
+  `node scripts/ci/merge-flow-metrics.mts --dry-run`.
 - Before landing several pull requests, run `git merge-tree` pairwise and
   against `main`, and resolve conflicts on the branches first.
 - Merge `origin/main` into a branch only when it is behind something it needs;
