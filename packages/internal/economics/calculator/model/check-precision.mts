@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { firstFailure } from "./commercial-admission.mts";
 import {
 	decimalBounds,
 	precisionPredicate,
@@ -176,3 +177,31 @@ for (const [from, to] of [
 	["(and prefix increasing exact)", "exact"],
 ] as const)
 	strictEqual(check(tariff.replace(from, to)).split("\n")[3], "sat", from);
+
+const amount = readFileSync(
+	new URL("../data-models/calculator.cue", import.meta.url),
+	"utf8",
+).match(/^#Amount:.*\{0,(\d+)\}.*\{1,(\d+)\}/m);
+ok(amount);
+const places = BigInt(amount[2] ?? "");
+const prefix = readFileSync(
+	new URL("./AdmissionPrefix.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@advance", firstFailure("prior", "bad", "failure"))
+	.replace("@whole", String(10n ** (BigInt(amount[1] ?? "") + 1n)))
+	.replaceAll("@places", String(places))
+	.replace("@productScale", String(10n ** (2n * places)))
+	.replace("@stepScale", String(10n ** places))
+	.replaceAll("@limit", String(limit));
+strictEqual(check(prefix), "sat\nunsat\nsat\nsat\nsat\nsat\nunsat");
+strictEqual(
+	check(prefix.replaceAll(String(limit), "10")).split("\n")[6],
+	"sat",
+);
+for (const [from, to] of [
+	["(= prior 0)", "true"],
+	["(ite appended now last)", "last"],
+	["(> t (- now span))", "(>= t (- now span))"],
+] as const)
+	strictEqual(check(prefix.replace(from, to)).split("\n")[1], "sat", from);

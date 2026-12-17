@@ -21,9 +21,12 @@ for (const path of paths) {
 				checks,
 				status: report.status,
 				visits: report.visits,
+				reason: report.status === "rejected" ? report.reason : undefined,
 			}),
 		);
-		if (report.status === "incomplete") process.exitCode = 2;
+		if (report.status === "rejected") process.exitCode = 1;
+		if (report.status === "incomplete" && process.exitCode !== 1)
+			process.exitCode = 2;
 	} else {
 		const { checks, report } = certifyComparison(parseComparisonRequest(input));
 		const offers = report.map(({ id, status }) => ({ id, status }));

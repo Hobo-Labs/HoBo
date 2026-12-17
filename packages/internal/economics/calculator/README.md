@@ -737,7 +737,8 @@ VisitCertificate.smt2 checks branch accounting and exhaustion at the
 visit limit. For an incomplete report the certificate covers only the
 visit count, the existence of unexplored work and the absence of a
 published choice. A completed report additionally requires the financial
-and optimality checks above. Exceptions and external price data remain
+and optimality checks above. Validation and meter rejections have a separate admission certificate.
+Execution exceptions during policy search and external price data remain
 outside this certificate. Solver timeout and unknown results fail the check.
 Solver cost can grow with the horizon, repeat limits and scenarios.
 
@@ -849,7 +850,7 @@ ComparisonAdmission.smt2 checks distinct keys and common currency as the input g
 
 RefundScan.smt2 proves that each noncash posting changes only its settlement asset. The compiled refund predicate rejects exactly when a final total is negative. Intermediate negative postings can cancel before the scan.
 
-The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. Invalid input or a failed proof still aborts verification.
+The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. A certified commercial admission rejection records the reason and zero visits. The batch continues and exits with code 1, which takes priority over incompleteness. Malformed input, unsupported execution errors and failed proofs still abort verification.
 
 CertificateBatch.smt2 binds both status checks and exit codes to the verifier. Over every normally completed batch, exit code 2 means at least one commercial search or comparison offer was incomplete. The proof starts with a fresh CLI process and includes later files that succeed.
 
@@ -868,3 +869,5 @@ LedgerScale interprets the compiled transition over scale bounds. For every allo
 Commercial certificates enforce 512 decimal places and fewer than 10^1024 units of absolute canonical coefficient on quantized samples, intermediate price products, valuations, converted cash, totals and subtotals. PrecisionBounds checks conservative decimal width propagation. When that cannot certify a term, CertificatePrecision checks the block reduction used to remove trailing fractional zeroes from its scaled integer. Active and skipped rules exercise both scale and magnitude overflow before division. These are constraints on successful witnesses. The CLI still propagates executable errors.
 
 Commercial and comparison witnesses check exact division at the permitted decimal scale for each band of a used tariff. Package tariffs instead check the single price and zero flat fee. TariffWitness links the scaled quotient to remainder zero. The first unpriced dimension now requires a certificate of earlier conversions, tariff domains and adjustment gates.
+
+AdmissionPrefix certifies the first validation or meter failure before search. The independent check uses sorted identifiers, a common clock, probability and policy constraints, and latest sample and identity timestamps for each rolling window. The CLI reports a certified rejection with zero visits and continues through the batch. Unknown failures still abort. CertificateBatch checks both orders of rejection and incompleteness and preserves rejection priority through arbitrary later files.
