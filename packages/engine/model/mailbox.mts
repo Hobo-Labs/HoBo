@@ -1462,3 +1462,39 @@ for (const [from, to] of [
 console.log(
 	"Delayed provider receipts preserve evidence, settle at most once and never acknowledge a superseded action",
 );
+
+const outcomeCut = delayedReceipts.indexOf(
+	"(push)",
+	delayedReceipts.indexOf("(assert (lifecycle prior"),
+);
+ok(outcomeCut > responseEnd);
+const outcomes =
+	delayedReceipts.slice(0, outcomeCut) + read("DelayOutcome.smt2");
+const witnesses = Array.from(
+	{ length: 10 },
+	(_, i) =>
+		`(push)(assert (and (= verdict 0) (= newVerdict ${i + 1})))(check-sat)(pop)`,
+).join("\n");
+strictEqual(
+	check(outcomes + witnesses),
+	"unsat\n".repeat(5) + "sat\n".repeat(9) + "sat",
+);
+for (const [from, to] of [
+	["(and granted (not acknowledgeFirst))", "granted"],
+	["(and arrived (not returned))", "arrived"],
+	["(and arrived returned mismatch)", "false"],
+	["(ite invalid 5", "(ite invalid 4"],
+	["(ite submitReceipt 6", "(ite submitReceipt 0"],
+	["(or send attemptClose)", "attemptClose"],
+	["(and localAck acceptedByProvider)", "localAck"],
+	["(ite declinedAck 10 verdict)", "(ite declinedAck 10 0)"],
+	["(ite heldReply 8", "(ite heldReply 9"],
+	["(+ expireN sentN)", "sentN"],
+	["(and won replied)", "replied"],
+] as const) {
+	ok(outcomes.includes(from), from);
+	strictEqual(check(outcomes.replace(from, to)).split("\n")[4], "sat", from);
+}
+console.log(
+	"Each delayed grant retains exactly one live state or immutable actor outcome across all subsequent writes",
+);
