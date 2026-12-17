@@ -438,3 +438,5 @@ OrdinalWitness proves equal ranks imply equal prefixes and final digits at every
 The rejection certificate tracks each compiled check by bigint slot and compares Tape receipts, including the tree representation above the array limit. RejectionQueries proves order by visit then slot, the first-position test and the saturation stop with the existing diagnostic index and count invariants.
 
 ReportEquivalence binds the public verifier to parsing, certificate execution and structural comparison with route. Equality with the first frontier point at the chosen objective already entails membership. Removing the serialized choice lookup accepts equivalent object field orders while preserving choice array order and the earlier tie rule.
+
+ScenarioWitness checks the ordered reservation filter by induction and the exact route and outage cases at each event. The certificate binds demand and path identity, recovery time, cash, latency, served flags and both percentile crossings to the emitted verifier.
