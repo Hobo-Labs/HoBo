@@ -1016,3 +1016,93 @@ const kit={get target(){return targetIdOf("view",view.viewName);}};
 		"Backfill addresses and job keys separate registered names from arbitrary object identifiers",
 	);
 }
+{
+	const callbacks = parse(`
+const TICK_RUNS=64;
+const TICK_MILLIS=5_000;
+function* setup(){const tickLock=yield* Semaphore.make(1);
+const tickBy=(due)=>Effect.gen(function*(){
+ const pending=yield* state.storage.get("bf:tick");
+ if($reuse)return;
+ const at=yield* now;
+ const progress=((yield* state.storage.get("bf:tick-progress"))??0)+1;
+ yield* callback.schedule("tick",{after:\`\${Math.max(0,due-at)} millis\`,payload:{},progress,});
+ yield* state.storage.put({"bf:tick":due,"bf:tick-progress":progress});
+}).pipe(Effect.orDie,tickLock.withPermits(1));
+const tick=Effect.gen(function*(){
+ yield* state.storage.delete("bf:tick");
+ ticking=true;
+ const started=yield* now;
+ let runs=0;
+ while(true){
+ dirty=false;
+ const at=yield* now;
+ const rows=[...(yield* state.storage.list({prefix:"bf:job:",})).entries(),];
+ const due=rows.filter(([,job])=>job.due<=at);
+ const spent=$spent;
+ if($stop){
+ ticking=false;
+ const next=Math.min(...rows.map(([,job])=>job.due));
+ if(Number.isFinite(next))yield* tickBy(spent?Math.min(next,at):next);
+ return;
+ }
+for(const [key,job] of due){
+ runs+=1;
+ current={id:key.slice("bf:job:".length),token:job.token};
+ yield* run(current.id);
+ current=undefined;
+ const after=yield* state.storage.get(key);
+ if(after?.token===job.token)yield* state.storage.delete(key);
+ }
+ }
+}).pipe(Effect.ensuring(Effect.sync(()=>{ticking=false;current=undefined;})));}
+`);
+	const alarm = matcher();
+	for (const name of ["TICK_RUNS", "TICK_MILLIS", "tickLock", "tickBy", "tick"])
+		alarm.match(
+			declaration(callbacks, name),
+			declaration(name.startsWith("TICK_") ? durable : runtime(durable), name),
+		);
+	const emit = translator(
+		new Map(
+			Object.entries({
+				runs: "runs",
+				at: "at",
+				started: "started",
+				TICK_RUNS: "64",
+				TICK_MILLIS: "5000",
+				"due.length": "ready",
+				"0": "0",
+				dirty: "dirty",
+				spent: "spent",
+				pending: "prior",
+				due: "deadline",
+				"pending !== undefined": "pending",
+			}),
+		),
+	);
+	const problem = read("BackfillTick.smt2").replace(
+		/@(\w+)/g,
+		(_, id: string) => {
+			const term = alarm.capture.get("$" + id);
+			ok(term);
+			return emit(term);
+		},
+	);
+	strictEqual(check(problem), "unsat" + "\nsat".repeat(7));
+	for (const [from, to] of [
+		["(>= runs 64)", "(> runs 64)"],
+		["(>= (- at started) 5000)", "(> (- at started) 5000)"],
+		["(not dirty)", "true"],
+		["(<= prior deadline)", "(< prior deadline)"],
+		["(< at earliest)", "(> at earliest)"],
+		["(- deadline clock)", "deadline"],
+		["(+ progress 1)", "progress"],
+	] as const) {
+		ok(problem.includes(from), from);
+		strictEqual(check(problem.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Serialized backfill callbacks preserve the earliest deadline and expose dirty-snapshot races at budget exhaustion",
+	);
+}
