@@ -10,9 +10,9 @@ secrets or variables.
 
 | # | Kind | Agent auth | Owner's claim | Relay binding |
 |---|---|---|---|---|
-| 1 | `auth-md` | anonymous registration through [`@hobo/identity-auth-md`](../auth-md/README.md) | the store's claim page | designed |
-| 2 | `cloudflare-temporary` | a Cloudflare temporary account through [`@hobo/cloud-cloudflare`](../../providers/cloud/cloudflare) | Cloudflare's claim URL, within 60 minutes | designed |
-| 3 | `infisical-self-hosted` | the self-hosted admin bootstrap through [`@hobo/secrets-infisical`](../../providers/secrets/infisical/README.md) | a sealed sign-in; finalize revokes HoBo | built |
+| 1 | `auth-md` | anonymous registration through [`@hobo/identity-auth-md`](../../../identity/auth-md/README.md) | the store's claim page | designed |
+| 2 | `cloudflare-temporary` | a Cloudflare temporary account through [`@hobo/cloud-cloudflare`](../../cloud/cloudflare) | Cloudflare's claim URL, within 60 minutes | designed |
+| 3 | `infisical-self-hosted` | the self-hosted admin bootstrap through [`@hobo/secrets-infisical`](../infisical/README.md) | a sealed sign-in; finalize revokes HoBo | built |
 | 4 | `infisical-cloud-attach` | none (attach-only) | the owner's own `infisical login` | built |
 
 Each offer carries its cost, availability, source and the date its facts were
@@ -51,8 +51,8 @@ with its reason.
   Pinned by `contracts/pacts/github-oidc-subject.pact.json`.
 
 The CLI is `hobo ci secret-store plan|provision` in `@hobo/cli`
-([CI.md](../../../../apps/cli/CI.md#choose-the-relays-secret-store-hobo-ci-secret-store));
-agents drive it through the [`hobo-deploy`](../../../../.claude/skills/hobo-deploy/SKILL.md)
+([CI.md](../../../../../apps/cli/CI.md#choose-the-relays-secret-store-hobo-ci-secret-store));
+agents drive it through the [`hobo-deploy`](../../../../../.claude/skills/hobo-deploy/SKILL.md)
 skill.
 
 ## Bearer material
