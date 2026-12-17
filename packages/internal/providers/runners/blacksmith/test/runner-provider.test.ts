@@ -47,9 +47,12 @@ function mockTransport() {
 		if (url.includes("/dispatches")) {
 			return {
 				ok: true,
-				status: 204,
+				status: 200,
 				text: async () => "",
-				json: async () => ({}),
+				json: async () => ({
+					workflow_run_id: runBody.id,
+					html_url: runBody.html_url,
+				}),
 			};
 		}
 		if (url.includes("/runs?event=workflow_dispatch")) {
