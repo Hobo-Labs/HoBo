@@ -3,7 +3,6 @@ export {
 	ensureWasmRuntime,
 } from "./host.js";
 export {
-	applyHoboMeshEnvHeaders,
 	bootWasmtimeSandbox,
 	bundleAppModuleAsWasiHttpGuest,
 	type ComponentizeResult,
