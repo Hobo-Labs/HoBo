@@ -533,3 +533,27 @@ for (const [from, to] of [
 console.log(
 	"Backward certificate scans recover forward dwell state and locks for every snapshot prefix",
 );
+{
+	const addition = project("expiry");
+	const guard = project("overflow");
+	strictEqual(addition, "(+ now dwell)");
+	ok(guard.includes(addition));
+	const fp = read("DwellBinary.smt2")
+		.replace("@guard", guard.replace(addition, "rounded"))
+		.replace("@expiry", "rounded");
+	strictEqual(run(fp), "unsat\nsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(bvule n #x0020000000000000)", "(bvule n #x0020000000000001)", 0],
+		["(> rounded 4294967295)", "(>= rounded 4294967295)", 2],
+		["(> rounded 4294967295)", "(> rounded 4294967296)", 2],
+		["expiry () Real rounded", "expiry () Real (to_real now)", 2],
+		["exact (+ upper 1)", "exact upper", 2],
+		["(<= (distance exact rounded) (distance exact candidate))", "true", 2],
+	] as const) {
+		ok(fp.includes(from), from);
+		strictEqual(run(fp.replace(from, to)).split("\n")[index], "sat", from);
+	}
+	console.log(
+		"Binary64 rounding preserves dwell rejection and every accepted deadline",
+	);
+}
