@@ -34,6 +34,7 @@ import {
 	equal,
 	implies,
 	precedes,
+	quantize,
 	sum,
 } from "./terms.mts";
 import { traversal } from "./traversal.mts";
@@ -1563,6 +1564,64 @@ strictEqual(
 	)[7],
 	"sat",
 );
+{
+	const quantizer = parse(
+		ts.transpileModule(read("terms.mts"), {
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+			},
+		}).outputText,
+	).statements.filter(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "quantize",
+	);
+	const quantizeGrammar = parse(
+		'export function quantize(value,rule){if(rule.multiple===undefined)return value;const factor=decimal(rule.multiple);const mode=rule.rounding??"ceil";return `(* ${factor} (${mode === "half-up" ? "nearest" : mode} (/ ${value} ${factor})))`;}',
+	).statements[0];
+	strictEqual(quantizer.length, 1);
+	const quantizeFn = quantizer[0];
+	ok(quantizeFn && quantizeGrammar);
+	bind(quantizeGrammar, quantizeFn, new Map());
+	const reference = roundingProof.match(
+		/\(define-fun reference \(\) Int\s+([^\n]+)\)/,
+	)?.[1];
+	ok(reference);
+	const step = { quantity: "1", multiple: "17" };
+	function renderMode(rounding?: "ceil" | "floor" | "half-up") {
+		const term = quantize("amount", rounding ? { ...step, rounding } : step);
+		strictEqual(term.split("17.0").length, 3);
+		return term.replaceAll("17.0", "factor");
+	}
+	const replay =
+		arithmetic +
+		read("QuantizeReplay.smt2")
+			.replace("@reference", reference)
+			.replace("@plain", quantize("amount", { quantity: "1" }))
+			.replace("@default", renderMode())
+			.replace("@ceil", renderMode("ceil"))
+			.replace("@floor", renderMode("floor"))
+			.replace("@nearest", renderMode("half-up"));
+	strictEqual(check(replay), "unsat" + "\nsat".repeat(6));
+	for (const [from, to] of [
+		[renderMode(), renderMode("floor")],
+		[
+			"(= selected 1) " + renderMode("ceil"),
+			"(= selected 1) " + renderMode("floor"),
+		],
+		[renderMode("floor"), renderMode("ceil")],
+		[renderMode("half-up"), renderMode("floor")],
+		["(* factor (ceil ", "(* 1.0 (ceil "],
+		["(/ amount factor)))", "(/ amount 1.0)))"],
+		["  amount))", "  0.0))"],
+	] as const) {
+		const step = replay.slice(0, replay.indexOf("(check-sat)"));
+		ok(step.includes(from), from);
+		strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+	}
+	console.log(
+		"Meter and valuation replay preserve each rounding mode and restore the exact input unit",
+	);
+}
 const lot =
 	ledgerKernel +
 	arithmetic.replace("(set-logic ALL)", "") +
