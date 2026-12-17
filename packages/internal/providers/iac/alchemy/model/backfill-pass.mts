@@ -1,5 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -880,5 +881,138 @@ const timer=(key,at,fire,exclusive=(effect)=>effect)=>Effect.suspend(()=>{
 		);
 	console.log(
 		"Immediate backfill coalescing and delayed timer replacement preserve per-key invariants",
+	);
+}
+{
+	const format = parse(`
+const targetId=(target)=>\`\${target.kind}:\${target.name}\${target.generation?\`\${target.inPlace?"@":"#"}\${target.generation}\`:""}\`;
+const address=\`node:\${path}\`;
+const address=\`scanner:\${target}/\${ref.source}/\${ref.id}\`;
+const address=\`run:\${target}\`;
+const address=\`source:\${kit.name}/\${id}\`;
+const address=\`consumer:\${target}/\${key}\`;
+const address=\`source:\${kit.name}/\${key}\`;
+const address=\`consumer:\${target}/\${key}\`;
+`);
+	const catchUp = parse(
+		read("../node_modules/@alchemy.run/domain/lib/CatchUp.js"),
+	);
+	matcher().match(
+		declaration(format, "targetId"),
+		declaration(catchUp, "targetId"),
+	);
+	compareRegistrations(
+		format,
+		memory,
+		(n) => ts.isVariableDeclaration(n) && n.name.getText() === "address",
+		7,
+	);
+	const names = new Set<string>();
+	let viewCount = 0;
+	const root = new URL("../dist/domain/", import.meta.url);
+	for (const file of readdirSync(root, {
+		recursive: true,
+		encoding: "utf8",
+	}).filter((path) => path.endsWith(".js"))) {
+		const tree = parse(read("../dist/domain/" + file));
+		for (const call of registrations(
+			tree,
+			(n) =>
+				ts.isCallExpression(n) &&
+				/^Domain\.(View|Aggregate|Projection)$/.test(n.expression.getText()),
+		)) {
+			ok(ts.isCallExpression(call));
+			const name = call.arguments[0];
+			ok(name && ts.isStringLiteral(name));
+			ok(/^[A-Za-z0-9]+$/.test(name.text) && !names.has(name.text));
+			names.add(name.text);
+			if (call.expression.getText() === "Domain.View") viewCount++;
+			else strictEqual(call.expression.getText(), "Domain.Aggregate");
+		}
+	}
+	strictEqual(names.size, 29);
+	strictEqual(viewCount, 14);
+	for (const [file, count] of [
+		[fan, 4],
+		[backfill, 16],
+	] as const) {
+		const calls = registrations(
+			file,
+			(n) =>
+				ts.isCallExpression(n) && n.expression.getText() === "jobs.schedule",
+		);
+		strictEqual(calls.length, count);
+		for (const call of calls) {
+			ok(ts.isCallExpression(call));
+			const id = call.arguments[0]?.getText();
+			ok(
+				id &&
+					(file === fan
+						? id === "`drive:${target}`"
+						: ['"split"', '"bf-flush"', "jobId(target)", "id"].includes(id)),
+				id,
+			);
+		}
+	}
+	const keyKernel = parse(
+		read("../node_modules/@alchemy.run/domain/lib/Kernel.js"),
+	);
+	const keyContract = parse(`
+const id=(delivery)=>\`\${CatchUp.targetId(delivery.target)}|\${delivery.key}\`;
+const targetOf=(subscriber)=>{
+ const generation=generationOf(subscriber.kind,subscriber.name);
+ return {kind:subscriber.kind,name:subscriber.name,...(generation>0?{generation}:{}),...(generation>0&&inPlace(subscriber.kind,subscriber.name)?{inPlace:true}:{}),};
+};
+const targetIdOf=(kind,name)=>CatchUp.targetId(targetOf({kind,name}));
+const kit={get target(){return targetIdOf("view",view.viewName);}};
+`);
+	for (const name of ["targetOf", "targetIdOf"])
+		matcher().match(
+			declaration(keyContract, name),
+			declaration(keyKernel, name),
+		);
+	matcher().match(
+		declaration(keyContract, "id"),
+		declaration(declaration(keyKernel, "revisions"), "id"),
+	);
+	compareRegistrations(
+		keyContract,
+		keyKernel,
+		(n) =>
+			ts.isGetAccessorDeclaration(n) &&
+			n.name.getText() === "target" &&
+			n.getText().includes("view.viewName"),
+		1,
+	);
+	for (const call of registrations(
+		backfill,
+		(n) => ts.isCallExpression(n) && n.expression.getText() === "retry.later",
+	)) {
+		ok(ts.isCallExpression(call));
+		const id = call.arguments[0]?.getText();
+		ok(id && ['"bf-flush"', "jobId(target)", "id"].includes(id), id);
+	}
+	for (const [sep, position] of [
+		["|", "b (str.len a)"],
+		["|", "i (- (str.len b) (str.len a) 1)"],
+		["/", "b (str.len a)"],
+	] as const) {
+		const pair = read("JobPair.smt2")
+			.replaceAll("@sep", sep)
+			.replace("@guard", `(distinct (str.at ${position}) "${sep}")`);
+		strictEqual(check(pair), "unsat\nunsat\nsat");
+		strictEqual(
+			check(pair.replace("(distinct (str.at", "(= (str.at")).split("\n")[0],
+			"sat",
+		);
+		strictEqual(
+			check(
+				pair.replace('(str.++ x "' + sep + '" y)', '(str.++ x "' + sep + '")'),
+			).split("\n")[1],
+			"sat",
+		);
+	}
+	console.log(
+		"Backfill addresses and job keys separate registered names from arbitrary object identifiers",
 	);
 }
