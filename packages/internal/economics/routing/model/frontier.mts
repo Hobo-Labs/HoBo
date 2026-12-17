@@ -294,6 +294,31 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		"Emitted rejection guards preserve first occurrence and ordered diagnostics",
 	);
 
+	const pareto =
+		prefix +
+		read("Witness.smt2").split("(push)")[0] +
+		read("Reduction.smt2").split("(push)")[0] +
+		read("Pareto.smt2");
+	deepStrictEqual(run(pareto), "sat\nunsat\nsat\nsat\nsat\nsat");
+	for (const premise of [
+		"(represented rank visits witness)",
+		"(soundAt witness visits)",
+		"(soundAt bestRank visits)",
+		"(soundAt i visits)",
+		"(incomparable witness bestRank)",
+		"(incomparable witness i)",
+		"(minimumAt visits found bestRank witness)",
+		"(minimumAt visits found bestRank rank)",
+		"(<= w r)",
+	])
+		deepStrictEqual(
+			run(pareto.replace(premise, "true")).split("\n")[1],
+			"sat",
+			premise,
+		);
+	console.log(
+		"Every discarded feasible rank has a surviving dominator or earlier equal, and the first minimum on the frontier wins",
+	);
 	verified = solverContext;
 	return verified;
 }
