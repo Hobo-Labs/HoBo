@@ -426,11 +426,42 @@ for (const local of ["windowed", "nextWindow"]) {
 }
 const identity = targetCheck.capture.get("$test");
 ok(identity);
-verifySteps(
-	emitted,
-	spec + reachability,
-	emit(identity),
-	phases,
-	patterns,
-	run,
+const stepChecks = (file: ts.SourceFile) =>
+	verifySteps(
+		file,
+		outputCheck,
+		spec + reachability,
+		emit(identity),
+		phases,
+		patterns,
+		run,
+	);
+deepStrictEqual(
+	stepChecks(emitted),
+	Array.from({ length: 8 }, () => ["sat", "unsat", "sat", "sat"]).flat(),
+);
+const origin = 'if (after._tag === "Unregistered" || after.incumbent === null)';
+ok(body.includes(origin));
+for (const access of [
+	'(before._tag === "ReconciliationRequired" && before.proposedAtMs >= 0)',
+	"before.challenger.provider",
+	"command.evidence.waitedSeconds",
+	"command.incumbent.backendId",
+	'(command._tag === "ProposeBudgetMigration" && sameTarget(before.incumbent, command.expectedIncumbent))',
+]) {
+	const changed = parse(
+		body.replace(
+			origin,
+			`if (${access} === ${access} && (after._tag === "Unregistered" || after.incumbent === null))`,
+		),
+	);
+	const results = stepChecks(changed);
+	strictEqual(results.length, 32);
+	ok(
+		results.some((answer, index) => index % 4 === 1 && answer === "sat"),
+		access,
+	);
+}
+console.log(
+	"Each accepted station decision preserves ten rules with schema-checked reads, and five unsafe rule mutations have counterexamples",
 );

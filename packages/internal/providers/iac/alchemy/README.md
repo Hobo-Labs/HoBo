@@ -1217,3 +1217,5 @@ RoutingSignals now records stream position. A reservation requires two available
 RoutingSignals carries evidence through reservation and successful settlement. A failed resolution or hold clears it. JournalInterference derives the receipt guard from TLA+ and compares every accepted evidence update and refusal with the compiled journal. The TLC instance uses three equality classes including zero. Phase distinguishes absence from a zero code. Fair settlement assumes weak fairness of a matching response.
 
 JournalLimits ranges stream capacity independently of the revision and observation bounds. The command guards, TLA+ step, accounting, safety, progress and exact horizon obligations run at both the compiled limit and arbitrary safe limits. Witnesses include empty storage, a single hold slot, two slots for a reservation and its settlement, the TLC capacity and the executable maximum.
+
+The station rule proof checks each evaluated command and prior state access against the emitted schemas. Short circuiting must establish the phase, the command and any optional target before dereferencing it. Unsafe reads hidden in tautologies now produce counterexamples.
