@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { forecast, forecastPattern } from "./forecast.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -113,6 +114,7 @@ export function allocationQuote(available, consumed, minutes, price) {
         throw new RangeError("unsafe settlement cost");
     return { free: project(free), reservedFree, paid: Number(paid) };
 }
+${forecastPattern}
 `),
 	parse(read("../dist/allocation.js")),
 	holes,
@@ -155,6 +157,7 @@ export function convertUnits(value, source, target) {
 	parse(read("../dist/settlement.js")),
 	holes,
 );
+forecast(holes);
 const conversions = holes.get("$conversions");
 ok(conversions && ts.isArrayLiteralExpression(conversions));
 const factors = new Map<string, bigint>(
@@ -533,6 +536,7 @@ for (const [from, to, index] of [
 	["(not (canPay high))", "true", 2],
 	["(roundTrips high rival)", "true", 2],
 	["(assert (roundTrips low rival))", "(assert true)", 2],
+	["(assert (roundTrips rival low))", "(assert true)", 2],
 ] as const)
 	strictEqual(check(order.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
@@ -636,4 +640,47 @@ for (const [from, to, index] of [
 	strictEqual(check(billing.replace(from, to)).split("\n")[index], "sat", from);
 console.log(
 	"Compiled billing selects the least covering charge and rejects exactly unsafe projections",
+);
+const projection = read("Projection.smt2");
+const decode = projection.match(/^\(define-fun asFloat .*$/m)?.[0];
+const maximum = projection.match(/\(bvule hi (#x[0-9a-f]{16})\)/)?.[1];
+ok(decode && maximum);
+function word(value: string) {
+	const n = BigInt(value);
+	ok(n >= 0n && n < 1n << 64n);
+	return "#x" + n.toString(16).padStart(16, "0");
+}
+const octets = Array.from(
+	{ length: 8 },
+	(_, index) =>
+		"((_ extract " + (63 - 8 * index) + " " + (56 - 8 * index) + ") x)",
+);
+const bytes = octets.reduceRight((a, b) => "(concat " + b + " " + a + ")");
+const encoding = read("WireEncoding.smt2")
+	.replace("@asFloat", decode)
+	.replace("@last", maximum)
+	.replace("@start", word(start))
+	.replace("@limit", word(limit))
+	.replace("@bytes", bytes);
+strictEqual(check(encoding), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(_ extract 63 56)", "(_ extract 55 48)", 0],
+	[word(start), maximum, 0],
+	["(bvult bits limit)", "(bvule bits limit)", 0],
+	["(bvule bits last)", "(bvult bits last)", 0],
+	[
+		"(fp.lt (decoded bits) (decoded other))",
+		"(fp.lt (decoded other) (decoded bits))",
+		1,
+	],
+] as const) {
+	ok(encoding.includes(from));
+	strictEqual(
+		check(encoding.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Allocation byte round trips, finite search bounds and strict binary64 order agree",
 );

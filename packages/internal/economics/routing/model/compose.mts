@@ -279,6 +279,25 @@ const prefixEvent = events
 	.replace("(set-logic ALL)", "")
 	.replace(/\(push\)\(assert \(not empty\)\).*\(pop\)/, "");
 ok(!prefixEvent.includes("check-sat"));
+const room = prefixEvent + read("WeightedCap.smt2");
+strictEqual(run(room), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(=> ok (<= c (* budget m)))", "true"],
+	["(* passed (flag rules) withinBudget)", "(* passed (flag rules))"],
+	["(* passed (flag rules) withinBudget)", "(* (flag rules) withinBudget)"],
+	["(+ spent weighted)", "spent"],
+	["(+ mass weight)", "mass"],
+	["(or (= weight 0) (= eventRoom 0))", "(= eventRoom 0)"],
+	["(and (= priorRoom 0) (or", "(and true (or"],
+	["(* budget 10000)", "(* budget 9999)"],
+] as const) {
+	const mutant = room.replaceAll(from, to);
+	ok(mutant !== room, from);
+	strictEqual(run(mutant).split("\n")[0], "sat", from);
+}
+console.log(
+	"Weighted cost stays within the hard cap and exhausts it exactly when all positive-weight bills do",
+);
 const eventNames = new Set(
 	Array.from(
 		prefixEvent.matchAll(/\((?:declare-const|define-fun) (\w+)\b/g),

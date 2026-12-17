@@ -685,6 +685,38 @@ console.log(
 const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
+const writerGuard = holes.get("$writer");
+ok(writerGuard && ts.isBinaryExpression(writerGuard));
+const demandScan = writerGuard.left;
+ok(ts.isCallExpression(demandScan));
+const [writerPredicate] = demandScan.arguments;
+ok(writerPredicate && ts.isArrowFunction(writerPredicate));
+strictEqual(writerPredicate.body.getText(), "d.writer");
+const routingSchema = read(
+	"../../internal/economics/routing/data-models/routing.cue",
+);
+ok(/^#Key:\s+string & !=""$/m.test(routingSchema));
+ok(/^\s*writer\?:\s+#Key$/m.test(routingSchema));
+ok(/^\s*demands:\s+\[#Demand, \.\.\.#Demand\]$/m.test(routingSchema));
+const writerProof =
+	gates + read("WriterScan.smt2").replace("@truthy", "(> currentLength 0)");
+strictEqual(check(writerProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(> currentLength 0)", "(> currentLength 1)"],
+	["(and (= priorWriter (- 1)) truthy)", "truthy"],
+	["(distinct located (- 1))", "(= located 0)"],
+	["(= demandCount 1)", "(>= demandCount 1)"],
+	["(or reject stale writerBlock veto)", "(or reject stale veto)"],
+	["(or reject stale writerBlock veto)", "(or reject stale writerBlock)"],
+	["(and reserve accepted)", "accepted"],
+	["(or (= currentLength (- 1)) (> currentLength 0))", "true"],
+] as const) {
+	ok(writerProof.includes(from), from);
+	strictEqual(check(writerProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Any writer in a demand prefix requires a single fenced and admitted destination before dispatch",
+);
 const combined = [
 	solverContext,
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
@@ -939,6 +971,33 @@ const payloadStart = delivery.indexOf(
 	delivery.indexOf("(define-fun pendingUntil"),
 );
 ok(payloadStart > 0);
+const pathRetention =
+	delivery.slice(0, payloadStart) + read("PathRetention.smt2");
+strictEqual(check(pathRetention), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite schedule quoted originalNetwork)", "quoted"],
+	["(ite schedule winner originalPlan)", "winner"],
+	["(ite schedule actionPayload suspended)", "actionPayload"],
+	["(ite schedule evidence savedEvidence)", "evidence"],
+	["(= (ticketFields evidence) (encoded actionPayload))", "true"],
+	["(content (select m k_network))", "(content (select m k_plan))"],
+	["(content (select m k_plan))", "(content (select m k_network))"],
+	[
+		"(pathAt (network suspended) (plan suspended))",
+		"(pathAt quoted (plan suspended))",
+	],
+	[
+		"(pathAt (network suspended) (plan suspended))",
+		"(pathAt (network suspended) winner)",
+	],
+] as const) {
+	const step = pathRetention.slice(0, pathRetention.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"A suspended route retains the original path selection even after a later observation reorders its paths",
+);
 const ownership = delivery.slice(0, payloadStart) + read("DelayOwnership.smt2");
 strictEqual(check(ownership), "unsat\nunsat" + "\nsat".repeat(6));
 for (const [from, to] of [
@@ -1063,6 +1122,57 @@ ok(
 	encodingPrefix.includes("(define-fun nextMap") &&
 		encodingPrefix.startsWith("(set-logic ALL)"),
 );
+const encodingBody = read("JournalEncoding.smt2");
+const siblings = encodingBody.match(
+	/\(define-fun siblingsValid \(\) Bool (.+)\)/,
+)?.[1];
+const step = encodingBody.match(
+	/\(define-fun nextInvalid \(\) Int\s+(.+)\)/,
+)?.[1];
+ok(siblings && step);
+const slotStep = read("EvidenceSlots.smt2").split("(push)")[0];
+ok(slotStep?.includes("(define-fun keysAfter"));
+const slotPrefix =
+	`
+(declare-const priorSize Int)
+(declare-const priorGaps Int)
+(assert (<= 0 priorGaps priorSize))
+(define-fun priorKeys () Int (+ (- priorSize priorGaps) extra))
+` +
+	slotStep.replace(
+		/\b(size|gaps|keys)\b/g,
+		(name) => "prior" + name.charAt(0).toUpperCase() + name.slice(1),
+	);
+const nested =
+	encodingPrefix +
+	slotPrefix +
+	read("EvidenceForest.smt2")
+		.replace("@siblings", siblings)
+		.replace("@step", step);
+strictEqual(check(nested), "sat\nunsat" + "\nsat".repeat(8));
+for (const [from, to] of [
+	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
+	["(= firstInvalid (- 1))", "true"],
+	["(+ start prefixLength 1)", "(+ start prefixLength)"],
+	["(+ prefixLength 1 childFirst)", "childFirst"],
+	["(and prefixValid legalChild)", "legalChild"],
+	["(and prefixValid childValid)", "prefixValid"],
+	["(=> negativeZero rawAvailable)", "true"],
+	["(= childValid passed)", "true"],
+	["(= gaps holesAfter)", "true"],
+	["(+ priorKeys (ite occupied 1 0))", "(+ priorKeys 1)"],
+	["(slotMissing readTag true)", "false"],
+	["(and previousPass (not", "(and true (not"],
+	["(ite occupied valueTag 0)", "valueTag"],
+	["(and (>= tag 5) childValid)", "false"],
+] as const) {
+	ok(nested.includes(from), from);
+	strictEqual(check(nested.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Nested evidence and preorder journal replay agree on the first failing field across arbitrary forests",
+);
+
 const encodingTrace = [
 	issueStep,
 	encodingPrefix
@@ -1070,8 +1180,14 @@ const encodingTrace = [
 		.replace(/\baccepted\b/g, "fieldAccepted"),
 	read("JournalEncoding.smt2"),
 ].join("\n");
-strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(7)}`);
+strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(10)}`);
 for (const [from, to] of [
+	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
+	["(ite legalChild (- 1) fieldIndex)", "fieldIndex"],
+	["fieldIndex) firstInvalid)", "fieldIndex) fieldIndex)"],
+	["(firstFailure firstInvalid fieldIndex)", "true"],
+	["(= firstInvalid (- 1))", "(<= firstInvalid 0)"],
+	["(and expected (=> negativeZero rawAvailable))", "expected"],
 	[
 		"(and runtimeWritesJson siblingsValid legalChild)",
 		"(and siblingsValid legalChild)",
@@ -1162,7 +1278,25 @@ console.log(
 	"Actor replies settle only their originating promise and preserve the completed prefix",
 );
 const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
-strictEqual(check(balanceTrace), `unsat${"\nsat".repeat(6)}`);
+strictEqual(
+	check(balanceTrace),
+	`unsat${"\nsat".repeat(6)}\nunsat${"\nsat".repeat(5)}`,
+);
+for (const [from, to] of [
+	["(unit lostGrant)", "0"],
+	["(unit lateFault)", "0"],
+	["(unit agedGrant)", "0"],
+	["(unit cloneFault)", "0"],
+	["(unit called)", "(unit dispatch)"],
+	["(unit called)", "(* 2 (unit called))"],
+] as const) {
+	ok(balanceTrace.includes(from));
+	strictEqual(
+		check(balanceTrace.replace(from, to)).split("\n")[7],
+		"sat",
+		from,
+	);
+}
 for (const [from, to] of [
 	["(and sentInitial held wrote)", "(and sentInitial held accepted)"],
 	["(and sentInitial issued)", "(and sentInitial issued acknowledgeFirst)"],
@@ -1393,6 +1527,40 @@ console.log(
 	"Delayed grants account separately for interrupted clock reads, expired checks, failed action copies and actual provider calls",
 );
 
+const totals = read("DelayTotals.smt2");
+const delayTotals = delayFaultProof + totals;
+const conservation =
+	"unsat\nunsat" + "\nsat".repeat(6) + "\nunsat" + "\nsat".repeat(5);
+strictEqual(check(delayTotals), conservation + "\nunsat\nsat\nsat\nsat");
+for (const [a, b] of [
+	["lateFault", "cloneFault"],
+	["lapsed", "lateFault"],
+	["noAck", "cloneFault"],
+	["invoke", "lapsed"],
+] as const) {
+	const swapped = totals
+		.replace(`(count ${a})`, "@counter")
+		.replace(`(count ${b})`, `(count ${a})`)
+		.replace("@counter", `(count ${b})`);
+	const answers = check(delayFaultProof + swapped).split("\n");
+	strictEqual(answers[8], a === "invoke" ? "sat" : "unsat", a);
+	strictEqual(answers[14], "sat", a);
+}
+for (const [from, to] of [
+	["(count enqueue)", "(count schedule)"],
+	["(count noAck)", "0"],
+	["(count lapsed)", "0"],
+	["(count cloneFault)", "0"],
+	["(count lateFault)", "0"],
+	["(count invoke)", "(count resume)"],
+	["(count resume)", "0"],
+] as const) {
+	const mutated = totals.replace(from, to);
+	strictEqual(check(delayFaultProof + mutated).split("\n")[8], "sat", from);
+}
+console.log(
+	"Suspended grants and provider outcomes account for every reservation across overlapping revisions",
+);
 const expiryStart = delayFaultProof.indexOf("(declare-const clocks Int)");
 const expiryEnd = delayFaultProof.indexOf(
 	"(push)",

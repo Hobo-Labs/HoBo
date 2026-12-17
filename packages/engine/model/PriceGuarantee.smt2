@@ -4,6 +4,7 @@
  (wire_hasBudget Bool) (wire_amount Int) (unitFactor Int)
  (referenceBill Real) (selected_eventBill Int) (ceilingMicros Int)
  (offer_replayReceipt Bool) (fundingCost Real) (offer_evidenceCash Real)
+ (selected_mass Int) (selected_weight Int) (selected_fixed Int) (selected_variablePaid Int)
  (objective Int) (winnerFeasible Bool) (rivalFeasible Bool)
  (selectedCost Int) (selectedPeak Int) (selectedRisk Int)
  (rivalCost Int) (rivalPeak Int) (rivalRisk Int)) Bool
@@ -13,6 +14,14 @@
    (> unitFactor 0)
    (=> wire_hasBudget (= (* wire_amount 1000000) (* ceilingMicros unitFactor)))
    offer_replayReceipt (= fundingCost offer_evidenceCash)
+   (<= 0 selected_mass 10000) (<= 0 selected_weight 10000)
+   (>= selected_fixed 0) (>= selected_variablePaid 0)
+   (= (+ selected_mass selected_weight) 10000)
+   (= selectedCost (+ selected_variablePaid (* selected_mass selected_fixed) (* selected_weight selected_eventBill)))
+   (<= 0 selectedCost (* 10000 ceilingMicros))
+   (=> wire_hasBudget (<= (* selectedCost unitFactor) (* 10000000000 wire_amount)))
+   (=> (and (> selected_weight 0) (< selected_eventBill ceilingMicros))
+       (< selectedCost (* 10000 ceilingMicros)))
    winnerFeasible (<= 0 objective 2)
    (=> rivalFeasible
     (ite (= objective 0) (<= selectedCost rivalCost)

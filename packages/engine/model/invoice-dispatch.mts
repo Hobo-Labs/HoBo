@@ -19,7 +19,7 @@ import {
 	settlementContext,
 } from "./mailbox.mts";
 import { intakeParsers } from "./parser-intake.mts";
-import { enginePrice } from "./price-port.mts";
+import { enginePrice, reservationPrice } from "./price-port.mts";
 
 const { terms } = pricingTerms();
 function compile(key: string, bindings: string) {
@@ -407,12 +407,78 @@ const bill = readFileSync(
 	new URL("ReservationBill.smt2", import.meta.url),
 	"utf8",
 );
+function checkPriceMutations(context: string, last: string) {
+	const split = last.indexOf("(define-fun boundScore");
+	ok(split > 0);
+	for (const field of [
+		"winnerFeasible",
+		"rivalFeasible",
+		"selectedCost",
+		"selectedRisk",
+		"selectedPeak",
+		"rivalCost",
+		"rivalRisk",
+		"rivalPeak",
+	]) {
+		const target = "(= " + field + " ";
+		const binding = last.slice(split);
+		ok(binding.includes(target));
+		const broken =
+			last.slice(0, split) +
+			binding.replace(target, "(distinct " + field + " ");
+		strictEqual(
+			check(simplifyQuery([context, broken].join("\n"))).split("\n")[1],
+			"sat",
+			field,
+		);
+	}
+	for (const [from, to] of [
+		["(= wire_quoteTime observed)", "(distinct wire_quoteTime observed)"],
+		["(<= selectedCost rivalCost)", "(< selectedCost rivalCost)"],
+		[
+			"(<= 0 selectedCost (* 10000 ceilingMicros))",
+			"(<= 0 selectedCost (* 9999 ceilingMicros))",
+		],
+		["(* 10000000000 wire_amount)", "(* 9999999999 wire_amount)"],
+		["(> selected_weight 0)", "(>= selected_weight 0)"],
+		[
+			"(< selected_eventBill ceilingMicros)",
+			"(<= selected_eventBill ceilingMicros)",
+		],
+		["(* selected_weight selected_eventBill)", "0"],
+		["(<= 0 selected_weight 10000)", "(< 0 selected_weight 10000)"],
+		["(<= 0 selected_mass 10000)", "(< 0 selected_mass 10000)"],
+		["(>= selected_fixed 0)", "(> selected_fixed 0)"],
+		["(>= selected_variablePaid 0)", "(> selected_variablePaid 0)"],
+		["(* selected_mass selected_fixed)", "0"],
+		["(+ selected_mass selected_weight)", "selected_mass"],
+		[
+			"(= fundingCost offer_evidenceCash)",
+			"(distinct fundingCost offer_evidenceCash)",
+		],
+	] as const) {
+		const start = last.indexOf("(define-fun priceGuarantee");
+		const end = last.indexOf("(define-fun provedPrice");
+		ok(start > 0 && end > start);
+		const lemma = last.slice(start, end);
+		ok(lemma.includes(from));
+		const broken: string =
+			last.slice(0, start) + lemma.replace(from, to) + last.slice(end);
+		strictEqual(
+			check(simplifyQuery([context, broken].join("\n"))).split("\n")[1],
+			"sat",
+			from,
+		);
+	}
+}
 const billLinks = wireLinks.map((link, places) => {
 	const cut = link.indexOf("(define-fun authorizedBill");
 	ok(cut > 0);
 	return (
 		link.slice(0, cut) +
-		bill.replaceAll("@places", String(10n ** BigInt(places)))
+		bill
+			.replace("@contract", reservationPrice)
+			.replaceAll("@places", String(10n ** BigInt(places)))
 	);
 });
 for (const [scale, script] of invoiceScripts.entries()) {
@@ -423,6 +489,30 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	if (scale === 6) {
 		const last = billLinks.at(-1);
 		ok(last);
+		const unconfirmed = last.replace(
+			"(assert (not (and provedPrice",
+			"(assert (and attemptedReservation (not handoff) (not called)))\n(assert (not (and provedPrice",
+		);
+		ok(unconfirmed !== last);
+		checkPriceMutations(prefix, unconfirmed);
+		const lost = last.replace(
+			"(and handoff (not accepted)",
+			"(and attemptedReservation (not handoff) (not accepted)",
+		);
+		ok(lost !== last);
+		strictEqual(
+			check(simplifyQuery([prefix, lost].join("\n"))),
+			"unsat\nunsat\nsat",
+		);
+		const zeroWeight = lost.replace(
+			"(and attemptedReservation (not handoff)",
+			"(and (= selected_weight 0) attemptedReservation (not handoff)",
+		);
+		ok(zeroWeight !== lost);
+		strictEqual(
+			check(simplifyQuery([prefix, zeroWeight].join("\n"))),
+			"unsat\nunsat\nsat",
+		);
 		const sample = [prefix, last].join("\n");
 		for (const [from, to] of [
 			["(= entered routed)", "true"],
@@ -466,27 +556,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	if (scale === 6) {
 		const last = wireLinks.at(-1);
 		ok(last);
-		for (const [from, to] of [
-			["(= wire_quoteTime observed)", "(distinct wire_quoteTime observed)"],
-			["(<= selectedCost rivalCost)", "(< selectedCost rivalCost)"],
-			[
-				"(= fundingCost offer_evidenceCash)",
-				"(distinct fundingCost offer_evidenceCash)",
-			],
-		] as const) {
-			const start = last.indexOf("(define-fun priceGuarantee");
-			const end = last.indexOf("(define-fun provedPrice");
-			ok(start > 0 && end > start);
-			const lemma = last.slice(start, end);
-			ok(lemma.includes(from));
-			const broken: string =
-				last.slice(0, start) + lemma.replace(from, to) + last.slice(end);
-			strictEqual(
-				check(simplifyQuery([handoff, broken].join("\n"))).split("\n")[1],
-				"sat",
-				from,
-			);
-		}
+		checkPriceMutations(handoff, last);
 		for (const link of [
 			"(= wire_revision revision)",
 			"(= wire_safeRevision (<= (- 9007199254740991) wire_revision 9007199254740991))",

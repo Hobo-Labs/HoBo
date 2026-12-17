@@ -34,6 +34,7 @@ import {
 	equal,
 	implies,
 	precedes,
+	quantize,
 	sum,
 } from "./terms.mts";
 import { traversal } from "./traversal.mts";
@@ -1439,6 +1440,10 @@ for (const [from, to] of [
 console.log(
 	"Independent frame selection dominates every competing single-scenario risk vector and preserves feasibility",
 );
+const winnerStep = read("CommercialWinner.smt2")
+	.replace("@replace", traversal("replace"))
+	.replace("@continue", traversal("continue"))
+	.replace("@done", traversal("done"));
 const winner = [
 	scoredOrder,
 	successor
@@ -1448,10 +1453,7 @@ const winner = [
 	read("TreeRank.smt2").split("(check-sat)")[0],
 	advanceScan,
 	"(assert (= earlierPending (> pending 0)))",
-	read("CommercialWinner.smt2")
-		.replace("@replace", traversal("replace"))
-		.replace("@continue", traversal("continue"))
-		.replace("@done", traversal("done")),
+	winnerStep,
 ].join("\n");
 strictEqual(check(winner), `sat\nunsat${"\nsat".repeat(9)}`);
 for (const [from, to] of [
@@ -1474,6 +1476,37 @@ for (const [from, to] of [
 for (const key of ["a", "b", "c", "d"]) atoms.set(key, key);
 atoms.set("a.cost", "a");
 atoms.set("b.cost", "c");
+const walk = read("VisitDescent.smt2");
+const rankStart = walk.indexOf("(define-fun leafRank");
+const rankEnd = walk.indexOf("(rule", rankStart);
+ok(rankStart >= 0 && rankEnd > rankStart);
+const leafWinner = [
+	scoredOrder,
+	walk.slice(rankStart, rankEnd),
+	"(declare-const total Int)(declare-const position Int)(declare-const latest Int)(declare-const probe Int)",
+	winnerStep.replace(
+		"(= unvisitedBelow false)",
+		"(leafRank total position latest)",
+	),
+].join("\n");
+strictEqual(check(leafWinner), `sat\nunsat${"\nsat".repeat(9)}`);
+for (const [from, to] of [
+	["(leafRank total position latest)", "true"],
+	[
+		"(leafRank total position latest)",
+		"(leafRank total (+ position 1) latest)",
+	],
+	["(< latest 0)", "(<= latest 0)"],
+	["(< visits limit)", "(<= visits limit)"],
+	["(ite anyFeasible 1 2)", "1"],
+	["(or (not seen) (less a b))", "(or (not seen) (not (less b a)))"],
+] as const) {
+	ok(leafWinner.includes(from), from);
+	strictEqual(check(leafWinner.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Reachable leaf ranks establish winner, infeasibility and truncation without a pending-branch premise",
+);
 const scaledOrder = read("ScoreOrder.smt2")
 	.replace("@unit", emit(byUnit))
 	.replace("@less", emit(byCost))
@@ -1563,6 +1596,64 @@ strictEqual(
 	)[7],
 	"sat",
 );
+{
+	const quantizer = parse(
+		ts.transpileModule(read("terms.mts"), {
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+			},
+		}).outputText,
+	).statements.filter(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "quantize",
+	);
+	const quantizeGrammar = parse(
+		'export function quantize(value,rule){if(rule.multiple===undefined)return value;const factor=decimal(rule.multiple);const mode=rule.rounding??"ceil";return `(* ${factor} (${mode === "half-up" ? "nearest" : mode} (/ ${value} ${factor})))`;}',
+	).statements[0];
+	strictEqual(quantizer.length, 1);
+	const quantizeFn = quantizer[0];
+	ok(quantizeFn && quantizeGrammar);
+	bind(quantizeGrammar, quantizeFn, new Map());
+	const reference = roundingProof.match(
+		/\(define-fun reference \(\) Int\s+([^\n]+)\)/,
+	)?.[1];
+	ok(reference);
+	const step = { quantity: "1", multiple: "17" };
+	function renderMode(rounding?: "ceil" | "floor" | "half-up") {
+		const term = quantize("amount", rounding ? { ...step, rounding } : step);
+		strictEqual(term.split("17.0").length, 3);
+		return term.replaceAll("17.0", "factor");
+	}
+	const replay =
+		arithmetic +
+		read("QuantizeReplay.smt2")
+			.replace("@reference", reference)
+			.replace("@plain", quantize("amount", { quantity: "1" }))
+			.replace("@default", renderMode())
+			.replace("@ceil", renderMode("ceil"))
+			.replace("@floor", renderMode("floor"))
+			.replace("@nearest", renderMode("half-up"));
+	strictEqual(check(replay), "unsat" + "\nsat".repeat(6));
+	for (const [from, to] of [
+		[renderMode(), renderMode("floor")],
+		[
+			"(= selected 1) " + renderMode("ceil"),
+			"(= selected 1) " + renderMode("floor"),
+		],
+		[renderMode("floor"), renderMode("ceil")],
+		[renderMode("half-up"), renderMode("floor")],
+		["(* factor (ceil ", "(* 1.0 (ceil "],
+		["(/ amount factor)))", "(/ amount 1.0)))"],
+		["  amount))", "  0.0))"],
+	] as const) {
+		const step = replay.slice(0, replay.indexOf("(check-sat)"));
+		ok(step.includes(from), from);
+		strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+	}
+	console.log(
+		"Meter and valuation replay preserve each rounding mode and restore the exact input unit",
+	);
+}
 const lot =
 	ledgerKernel +
 	arithmetic.replace("(set-logic ALL)", "") +
@@ -2300,6 +2391,32 @@ console.log(
 	"Shared policy decisions and repeat counts agree across first visits, skips and later ineligible observations",
 );
 
+const cacheStart = decisionCache.indexOf("(push)");
+ok(cacheStart > 0);
+const sharedMaps =
+	decisionCache.slice(0, cacheStart).replace("QF_AUFLIA", "ALL") +
+	read("DecisionMaps.smt2")
+		.replace("@decoded", emit(decodedCount))
+		.replace("@translated", riskTerm("repeat").replace("digit", "runValue"));
+strictEqual(check(sharedMaps), "unsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(select runPick slot) chosen", "(select runQty slot) chosen"],
+	["(select verifyPick slot) witness", "(select verifyPick probe) witness"],
+	["(select runQty slot) runValue", "(select runPick slot) runValue"],
+	["(select verifyQty slot) verifyValue", "(select verifyQty slot) runValue"],
+	["(= storedDigit (- 2))", "(<= storedDigit 0)"],
+	["(= storedCount (- 2))", "(<= storedCount 1)"],
+	["(separated runPick runQty)", "true"],
+	["(separated verifyPick verifyQty)", "true"],
+	["(store runAfterPick", "(store runMap"],
+	["(store verifyAfterPick", "(store verifyMap"],
+] as const) {
+	ok(sharedMaps.includes(from), from);
+	strictEqual(check(sharedMaps.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"One map per implementation preserves the separate choice and quantity arrays at every policy slot",
+);
 const allLoop = parse(`if(group.mode==="all"){
  for(const rule of group.rules){
  for(let left=rule.repeat??1;$loop;left--){
@@ -2723,7 +2840,56 @@ while(start>0){
  start--;
 }
 const observations=s.frames.slice(start,finish+1).map((f)=>(f.samples??[]).filter((x)=>$keep));
+let count = 0n;
+let unique = 0n;
+const keys = new Set();
+let result = "0.0";
+let less = "0";
+let through = "0";
+for (const batch of observations) {
+    for (const x of batch) {
+        const v = p.bounded(quantize(\`(* \${decimal(x.value)} \${decimal(x.multiplier ?? "1")})\`, m));
+        count++;
+        switch (m.aggregation) {
+            case "unique":
+                ok(x.key !== undefined);
+                if (!keys.has(x.key)) {
+                    unique++;
+                    keys.add(x.key);
+                }
+                break;
+            case "count":
+                break;
+            case "latest":
+                result = $latestValue;
+                break;
+            case "peak":
+                result = p.term($maximum);
+                break;
+            case "sum":
+                result = p.term($total);
+                break;
+            case "percentile":
+                less = p.term($below, "Int");
+                through = p.term($inclusive, "Int");
+                break;
+        }
+    }
+}
+if (m.aggregation === "percentile") {
+    const weight = count * BigInt(m.percentileBps ?? 0);
+    return withinRank(less, through, String(weight));
+}
+if (m.aggregation === "count")
+    result = decimal(String(count));
+if (m.aggregation === "unique")
+    result = decimal(String(unique));
+if (m.aggregation === "latest")
+    ok(count > 0n);
+return equal(result, candidate);
+
 `);
+strictEqual(meterFunction.body.statements.length, windowScan.statements.length);
 const meterTerms = new Map<string, ts.Node>();
 for (const [i, stmt] of windowScan.statements.entries()) {
 	const actual = meterFunction.body.statements[i];
@@ -2754,6 +2920,146 @@ for (const [from, to] of [
 	);
 console.log(
 	"Per-frame source projection preserves ordered observations without a combined sample array",
+);
+const assignment = meterTerms.get("$latestValue");
+ok(assignment && ts.isIdentifier(assignment));
+strictEqual(assignment.text, "v");
+const boundary = sourceProjection.indexOf("(push)");
+ok(boundary > 0);
+const latestProof =
+	sourceProjection.slice(0, boundary) +
+	read("LatestBatch.smt2")
+		.replace("@latest", emit(latest))
+		.replace("@replay", "value");
+strictEqual(check(latestProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite keep value replayed)", "replayed"],
+	["(ite keep value replayed)", "value"],
+	["(ite fresh batches (- batches 1))", "batches"],
+	["(ite fresh 0 lastWidth)", "lastWidth"],
+	["(+ last (- 1))", "0"],
+	["(store offsets runIndex (+ itemIndex 1))", "offsets"],
+	["(ite retained width lastWidth)", "width"],
+	["(= name source)", "true"],
+	["(distinct stamp at)", "false"],
+	["(store history matches value)", "history"],
+] as const) {
+	const step = latestProof.slice(0, latestProof.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"Latest replay returns the final matching sample across empty frames, repeated names and batch boundaries",
+);
+function replayUpdate(
+	name: string,
+	accumulator: string,
+	input: string,
+	bit?: boolean,
+) {
+	const expr = meterTerms.get(name);
+	ok(expr && ts.isTemplateExpression(expr));
+	const [left, right] = expr.templateSpans;
+	ok(left && right && expr.templateSpans.length === 2);
+	strictEqual(left.expression.getText(), accumulator);
+	let operand = "sample";
+	if (bit === undefined) strictEqual(right.expression.getText(), "v");
+	else {
+		strictEqual(right.expression.getText(), `rankBit(v, candidate, ${bit})`);
+		operand = rankBit("sample", "candidate", bit);
+	}
+	strictEqual(expr.head.text, name === "$maximum" ? "(larger " : "(+ ");
+	strictEqual(left.literal.text, " ");
+	strictEqual(right.literal.text, ")");
+	return (
+		expr.head.text + input + left.literal.text + operand + right.literal.text
+	);
+}
+const meterBoundary = meter.indexOf("(check-sat)");
+ok(meterBoundary > 0);
+const replayFold =
+	arithmetic +
+	meter.slice(0, meterBoundary).replace("(set-logic ALL)", "") +
+	read("MeterReplay.smt2")
+		.replace("@maximum", replayUpdate("$maximum", "result", "replayPeak"))
+		.replace("@total", replayUpdate("$total", "result", "replaySum"))
+		.replace("@below", replayUpdate("$below", "less", "replayLess", false))
+		.replace(
+			"@inclusive",
+			replayUpdate("$inclusive", "through", "replayThrough", true),
+		);
+strictEqual(check(replayFold), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(larger replayPeak sample)", "replayPeak"],
+	["(+ replaySum sample)", "sample"],
+	["(+ replayCount 1)", "replayCount"],
+	["(store keys id true)", "keys"],
+	["(ite (select keys id) 0 1)", "1"],
+	["(+ replayLess ", "(+ replayThrough "],
+	["(+ replayThrough ", "(+ replayLess "],
+	["(ite (< sample candidate) 1 0)", "(ite (<= sample candidate) 1 0)"],
+	["(ite (<= sample candidate) 1 0)", "(ite (< sample candidate) 1 0)"],
+] as const) {
+	const step = replayFold.slice(0, replayFold.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"Meter replay preserves peak, sum, both counts and percentile ties at each sample",
+);
+const certifier = meterCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyMeters",
+);
+ok(certifier && ts.isFunctionDeclaration(certifier) && certifier.body);
+const frames = parse(`const readings = new Map();
+const specs = request.measurements ?? [];
+if (!specs.length) return {readings, checks: 0};
+for (const market of request.scenarios) {
+ const actual=run(market,specs);
+ ok(actual.length===market.frames.length);
+ const rows=[];
+ for(const [i,frame] of market.frames.entries()){
+ const compiled=actual[i];
+ ok(compiled && compiled.at===frame.at && compiled.signal===(frame.signal??null) && compiled.measured.size===specs.length);
+ const values=new Map();
+ const proof=problem();
+ let matches="true";
+ for(const spec of specs) {
+ const value=compiled.measured.get(spec.id);
+ ok(value);
+ const literal=decimal(formatDecimal(value));
+ matches=proof.term(all(matches, measure(proof,market,i,spec,literal)), "Bool");
+ values.set(spec.id,literal);
+ }
+ proof.check("measurement terms have a model","true","sat");
+ proof.check("compiled meter mismatch",\`(not \${matches})\`,"unsat");
+ proof.prove();
+ rows.push(values);
+ }
+ readings.set(market,rows);
+}
+return {readings,checks:2};`);
+strictEqual(certifier.body.statements.length, frames.statements.length);
+for (const [i, stmt] of frames.statements.entries()) {
+	const actual = certifier.body.statements[i];
+	ok(actual);
+	bind(stmt, actual, new Map());
+}
+const frameProof = read("MeterFrames.smt2")
+	.replace("@step", all("local", "same"))
+	.replace("@accept", "next");
+strictEqual(check(frameProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and true local same)", "same"],
+	["(and true local same)", "local"],
+	["(and model next)", "next"],
+	["(and model next)", "model"],
+	["(or failed (not accepted))", "(not accepted)"],
+	["(or failed (not accepted))", "failed"],
+] as const)
+	strictEqual(check(frameProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Per-frame meter certificates preserve nonvacuity and every mismatch across arbitrary scenario prefixes",
 );
 const replayScore = visitProgram
 	.getSourceFile()
@@ -2894,7 +3200,38 @@ for (const [from, to] of [
 }
 const planScript =
 	planPrefix + read("ComparisonWinner.smt2").replace("@row", rowDefinition);
-strictEqual(check(planScript), "unsat" + "\nsat".repeat(5));
+const firstCheck = planScript.indexOf("(check-sat)");
+const proofStart = planScript.lastIndexOf("(push)", firstCheck);
+ok(firstCheck > proofStart && proofStart > 0);
+const premises = planScript.slice(0, proofStart);
+const claim = planScript.slice(proofStart, firstCheck);
+const objectiveCases = objectives.map((_, i) => "(= objective " + i + ")");
+strictEqual(
+	check(
+		premises +
+			"(assert (not (or " +
+			objectiveCases.join(" ") +
+			")))(check-sat)",
+	),
+	"unsat",
+);
+for (const objective of objectiveCases) {
+	for (const global of ["replaceWinner", "(not replaceWinner)"]) {
+		for (const local of ["change", "(not change)"]) {
+			const scenario = `(and ${objective} ${global} ${local})`;
+			strictEqual(
+				check(`${premises}(assert ${scenario})(check-sat)${claim}(check-sat)`),
+				"sat\nunsat",
+				scenario,
+			);
+		}
+	}
+}
+
+strictEqual(
+	check(planScript.replace("(check-sat)", "")),
+	Array(5).fill("sat").join("\n"),
+);
 for (const [from, to] of [
 	["(and feasible sameKey", "(and true sameKey"],
 	["(and feasible sameKey", "(and feasible true"],
@@ -2907,7 +3244,9 @@ for (const [from, to] of [
 	["(= rankAt at)", "true"],
 ] as const) {
 	ok(planScript.includes(from), from);
-	strictEqual(check(planScript.replace(from, to)).split("\n")[0], "sat", from);
+	const theorem = planScript.slice(0, planScript.indexOf("(check-sat)"));
+	ok(theorem.includes(from));
+	strictEqual(check(theorem.replace(from, to) + "(check-sat)"), "sat", from);
 }
 console.log(
 	"The first global optimum has the identical per-plan comparison row at every commercial visit",
@@ -3207,6 +3546,7 @@ for (let width = 256; width >= 1; width /= 2) {
 for (let scale = 1; scale <= 512; scale++) {
 	let zeros = 512 - scale;
 	let padding = 10n ** BigInt(zeros);
+	strictEqual(10n * 10n ** BigInt(scale - 1) * padding, unitPower);
 	for (let width = 256; width >= 1; width /= 2) {
 		ok(zeros >= 0 && zeros < 2 * width);
 		const block = 10n ** BigInt(width);
@@ -3229,11 +3569,70 @@ const magnitude = matchPrecision?.[1];
 ok(magnitude);
 ok(predicateBody);
 ok(predicateBody.includes(reduction));
+const decimalGrid = read("PrecisionDenominator.smt2").replace(
+	"@magnitude",
+	magnitude,
+);
+strictEqual(check(decimalGrid), "unsat\n".repeat(8) + "sat\nsat\nsat");
+for (const [from, to, index] of [
+	[magnitude, "x", 0],
+	["absolute padding", "absolute 1", 2],
+	["unit 10 extra", "unit extra", 3],
+	["(distinct (mod absolute 10) 0)", "true", 6],
+	["unit 10 (* 10 extra)", "unit 10 extra", 7],
+] as const) {
+	ok(decimalGrid.includes(from));
+	strictEqual(
+		check(decimalGrid.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Canonical denominators derive integer, padded and off-grid replay obligations",
+);
+
 const predicate = predicateBody
 	.trim()
 	.slice(0, -2)
 	.replace(reduction, "normalized");
-const replay = read("PrecisionReplay.smt2")
+const replayTemplate = read("PrecisionReplay.smt2");
+const premise = replayTemplate.match(
+	/\(assert (\(ite \(= scale 0\)[\s\S]*?\))\)\n\(define-fun accepts/g,
+);
+ok(premise?.length === 1 && premise[0]);
+const gridPremise = premise[0]
+	.slice("(assert ".length, -")\n(define-fun accepts".length)
+	.replaceAll("@unit", "unit");
+const bridge = read("PrecisionBridge.smt2");
+for (const fact of [
+	"(and (= m absolute) (= scaled (* absolute unit)))",
+	"(and (= scaled padded) (>= padded absolute) (<= m absolute) (= absolute (* 10 prefix m)))",
+]) {
+	ok(decimalGrid.includes("(assert (not " + fact + "))"));
+	ok(bridge.includes(fact));
+}
+ok(decimalGrid.includes("(assert (distinct absolute (* scaled 10 extra)))"));
+ok(decimalGrid.includes("(assert (= absolute (* 10 candidate factor)))"));
+function joinGrid(claim: string) {
+	return bridge.replace("@premise", claim).replaceAll("(is_int ", "(integral ");
+}
+strictEqual(check(joinGrid(gridPremise)), "unsat\nunsat\nunsat");
+for (const [from, to, index] of [
+	["(is_int m)", "false", 0],
+	["(= normalized absolute)", "(distinct normalized absolute)", 1],
+	["(not (is_int scaled))", "(is_int scaled)", 2],
+] as const) {
+	strictEqual(
+		check(joinGrid(gridPremise.replace(from, to))).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The denominator and block reduction lemmas discharge the exact replay precision premise",
+);
+const replay = replayTemplate
 	.replace("@guard", emit(overflow))
 	.replace("@limit", String(bound))
 	.replaceAll("@unit", String(unitPower))
@@ -3432,4 +3831,194 @@ for (const term of [
 }
 console.log(
 	"Commercial coverage and exact unit comparisons agree with optimizer dominance on all admitted score pairs",
+);
+{
+	const helpers = parse(
+		ts.transpileModule(read("terms.mts"), {
+			compilerOptions: {
+				target: ts.ScriptTarget.ESNext,
+				module: ts.ModuleKind.ESNext,
+			},
+		}).outputText,
+	);
+	for (const [name, pattern] of [
+		[
+			"all",
+			'export function all(...conditions) {return `(and true ${conditions.flat().join(" ")})`;}',
+		],
+		[
+			"any",
+			'export function any(conditions){return `(or false ${conditions.join(" ")})`;}',
+		],
+		[
+			"sum",
+			'export function sum(values){return values.length>0?`(+ 0.0 ${values.join(" ")})`:"0.0";}',
+		],
+		[
+			"choose",
+			'export function choose(condition,yes,no="0.0"){return `(ite ${condition} ${yes} ${no})`;}',
+		],
+		["equal", "export function equal(a,b){return `(= ${a} ${b})`;}"],
+		[
+			"implies",
+			"export function implies(condition,result){return `(=> ${condition} ${result})`;}",
+		],
+	] as const) {
+		const matching = helpers.statements.filter(
+			(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+		);
+		strictEqual(matching.length, 1);
+		const [actual] = matching;
+		ok(actual);
+		bind(parse(pattern), parse(actual.getText()), new Map());
+	}
+	const substitutions = new Map(
+		Object.entries({
+			emptyAll: all([], []),
+			emptyAny: any([]),
+			emptySum: sum([]),
+			both: all("a", "b"),
+			either: any(["a", "b"]),
+			total: sum(["x", "y"]),
+			groupAll: all([], "a", ["b", "c"], []),
+			groupAny: any(["a", "b", "c"]),
+			groupSum: sum(["x", "y", "z"]),
+			nestedAll: all("a", all(["b", "c"])),
+			nestedAny: any(["a", any(["b", "c"])]),
+			nestedSum: sum(["x", sum(["y", "z"])]),
+			conditional: choose("a", "x", "y"),
+			optional: choose("a", "x"),
+			same: equal("x", "y"),
+			required: implies("a", "b"),
+		}),
+	);
+	const template = read("TermFold.smt2");
+	function fold(key?: string, mutant?: string) {
+		return template.replace(/@(\w+)/g, (_, name: string) => {
+			const expression = key === name ? mutant : substitutions.get(name);
+			ok(expression, name);
+			return expression;
+		});
+	}
+	strictEqual(check(fold()), "unsat\nsat\nsat\nsat");
+	for (const [key, mutation] of [
+		["emptyAll", "false"],
+		["emptyAny", "true"],
+		["emptySum", "1.0"],
+		["both", "a"],
+		["either", "b"],
+		["total", "x"],
+		["groupAll", all("a", "c")],
+		["groupAny", any(["a", "c"])],
+		["groupSum", sum(["x", "z"])],
+		["conditional", "y"],
+		["optional", "x"],
+		["same", "(<= x y)"],
+		["required", "(=> b a)"],
+	] as const)
+		strictEqual(check(fold(key, mutation)).split("\n")[0], "sat", key);
+	console.log(
+		"Replay conjunctions, disjunctions and signed totals preserve empty, extended and regrouped prefixes",
+	);
+}
+const flowBoundary = leafFlow.indexOf("(push)");
+ok(flowBoundary > 0);
+const progress = read("ReplayRank.smt2");
+const rankProof = leafFlow.slice(0, flowBoundary) + progress;
+strictEqual(check(rankProof), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite (= replay 3) next position)", "position"],
+	["(ite (= replay 3) 0", "(ite (= replay 3) frame"],
+	["(ite (= replay 2) (+ frame 1) frame)", "frame"],
+	["(ite (= replay 1) (+ group 1) 0)", "(+ group 1)"],
+	["(ite (= replay 1) (+ group 1) 0)", "0"],
+	["(* s width)", "s"],
+	["(* (+ (* s width) f) width)", "(+ (* s width) f)"],
+	["(=> (distinct replay 3) (= nextLength length))", "true"],
+] as const) {
+	ok(progress.includes(from), from);
+	strictEqual(
+		check(leafFlow.slice(0, flowBoundary) + progress.replace(from, to)).split(
+			"\n",
+		)[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every continuing replay step strictly decreases remaining work across groups, frames and scenarios",
+);
+const rankBoundary = rankProof.indexOf("(push)");
+ok(rankBoundary > 0);
+const depthContext =
+	rankProof.slice(0, rankBoundary) +
+	decisionCache
+		.slice(decisionCache.indexOf("(declare-const slot"), cacheStart)
+		.replaceAll(/\bwidth\b/g, "repeatWidth")
+		.replaceAll(/\bprobe\b/g, "cacheProbe");
+const depthBound = read("DecisionDepth.smt2");
+strictEqual(check(depthContext + depthBound), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(+ 1 (* 2 i))", "(+ 1 i)"],
+	["(* 2 i)", "(* 3 i)"],
+	["4294967296", "4294967295"],
+	["(and branching fresh)", "branching"],
+	["(and branching reachedRepeat consumes)", "(and branching reachedRepeat)"],
+	["(ite pickCall 1 0)", "0"],
+	["(ite countCall 1 0)", "(ite countCall 2 0)"],
+	["(legal options digit)", "(legal options (+ digit 1))"],
+	["(legal repeatWidth quantityDigit)", "(legal repeatWidth digit)"],
+] as const) {
+	ok(depthBound.includes(from), from);
+	strictEqual(
+		check(depthContext + depthBound.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Finite commercial replay bounds decision depth and every emitted plan, optional and quantity branch width",
+);
+const pickBasis = pickProof
+	.slice(
+		pickProof.indexOf("(declare-const cursor"),
+		pickProof.indexOf("(push)"),
+	)
+	.replace("(declare-const found Bool)", "")
+	.replace(/^\(define-fun compare .*$/m, "")
+	.replaceAll(/\brival\b/g, "rivalIndex")
+	.replaceAll(/\bexecuted\b/g, "pickExecuted");
+const scanInvariant = pickProof.match(
+	/^\(assert \(and \(invariant cursor .*$/m,
+)?.[0];
+const cheapestTerm = shortcutRisk.match(/^\(define-fun cheapest .*$/m)?.[0];
+ok(scanInvariant && cheapestTerm);
+const settlement =
+	shortcutRisk
+		.slice(0, shortcutRisk.indexOf("(push)"))
+		.replace(
+			cheapestTerm,
+			pickBasis +
+				"\n" +
+				scanInvariant +
+				"\n(define-fun cheapest () Real minimum)",
+		)
+		.replace(stepInvariant, "") + read("ShortcutSettlement.smt2");
+strictEqual(check(settlement), "sat\nunsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite take x y)", "x"],
+	["(ite take cursor best)", "cursor"],
+	["(and available (or (not found)", "(and true (or (not found)"],
+	["(= rival cost)", "true"],
+	["(= (total isolated) minimum)", "true"],
+	["(equivalent executed isolated)", "true"],
+	["(finish executed)", "executed"],
+	["(endCash original cheapest)", "(endCash original rival)"],
+	["(and priorBetter viable", "(and viable"],
+] as const) {
+	ok(settlement.includes(from), from);
+	strictEqual(check(settlement.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"The last independent rule scan and closed live ledger yield the same dominant risk vector even when the last rule is unavailable",
 );

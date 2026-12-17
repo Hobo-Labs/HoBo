@@ -38,10 +38,32 @@ export function diagnosticChecker(file: ts.SourceFile) {
 			owner && ts.isIfStatement(owner)
 				? owner.expression.getText().split(" ")[0]?.slice(5)
 				: undefined;
+		const nested = ts.findAncestor(
+			node,
+			(n) =>
+				ts.isIfStatement(n) &&
+				/^data\d+\.\w+ !== undefined$/.test(n.expression.getText()),
+		);
+		let suffix = "",
+			refinement = "";
+		if (nested && ts.isIfStatement(nested)) {
+			const match = /^(data\d+)\.(\w+) !== undefined$/.exec(
+				nested.expression.getText(),
+			);
+			ok(field && match?.[1] && match[2] && owner && ts.isIfStatement(owner));
+			const block = owner.thenStatement;
+			ok(ts.isBlock(block));
+			strictEqual(
+				block.statements[0]?.getText(),
+				`let ${match[1]} = data.${field};`,
+			);
+			suffix = `/${match[2]}`;
+			refinement = `/allOf/1/properties/${match[2]}`;
+		}
 		const path = field
-			? `instancePath: instancePath + "/${field}"`
+			? `instancePath: instancePath + "/${field}${suffix}"`
 			: "instancePath";
-		const base = field ? `#/properties/${field}` : "#";
+		const base = field ? `#/properties/${field}${refinement}` : "#";
 		const [location, schema] = node.properties;
 		strictEqual(location?.getText(), path);
 		ok(
@@ -52,7 +74,7 @@ export function diagnosticChecker(file: ts.SourceFile) {
 		const pointer = schema.initializer.text;
 		function check(keyword: string, params: string, message: string) {
 			const part = pointer.slice(base.length, -keyword.length - 1);
-			ok(part === "" || (field && /^\/allOf\/\d+$/.test(part)));
+			ok(part === "" || (field && !nested && /^\/allOf\/\d+$/.test(part)));
 			strictEqual(
 				node.getText(),
 				`{ ${path}, schemaPath: "${base}${part}/${keyword}", keyword: "${keyword}", params: ${params}, message: ${message} }`,

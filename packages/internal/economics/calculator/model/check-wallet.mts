@@ -89,7 +89,7 @@ export function fund(usage, offer, at) {
 const funded = deficits(needed);
     const initial = deficits(balances);
     let frontier = new Map([
-        [initial, { cash: zero, assets: balances, purchases: [] }],
+        [initial, { cash: $seedCash, assets: $seedAssets, purchases: $seedOrders }],
     ]);
     let work = 0;
     const ids = new Set();
@@ -140,9 +140,9 @@ const funded = deficits(needed);
                 const best = next.get(state);
                 if ($missing || $replace)
                     next.set(state, {
-                        cash: cost,
+                        cash: $writtenPrice,
                         assets,
-                        purchases: [...wallet.purchases, purchase],
+                        purchases: $writtenOrders,
                     });
             }
         }
@@ -632,6 +632,33 @@ for (const [name, witnesses] of [
 	console.log(name, used.size, "emitted guards and negative controls passed");
 }
 strictEqual(admissionTerms.size, 0);
+const receiptTerms = new Map([
+	["zero", "0"],
+	["balances", "initialAssets"],
+	["[]", "emptyPurchases"],
+	["cost", "cost"],
+	["[...wallet.purchases, purchase]", "purchaseList"],
+	["assets", "assetMap"],
+]);
+function receiptTerm(field: string) {
+	const text = captured(field);
+	const term = receiptTerms.get(text);
+	ok(term, text);
+	return term;
+}
+const rowInputs = new Map(
+	["seedCash", "seedAssets", "seedOrders", "writtenPrice", "writtenOrders"].map(
+		(field) => [field, receiptTerm(field)] as const,
+	),
+);
+function projectRow(template: string) {
+	return template.replace(/@(\w+)/g, (_, slot: string) => {
+		const term = rowInputs.get(slot);
+		ok(term, slot);
+		return term;
+	});
+}
+
 strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
@@ -831,6 +858,69 @@ const mapProof = (body: string) =>
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
 		encoding: "utf8",
 	}).trim();
+const orderedReceipts =
+	dictionary.slice(0, dictionary.indexOf("(check-sat)")) +
+	projectRow(read("FundingOrder.smt2"));
+const seedHeader = orderedReceipts.indexOf("(define-fun incoming () Receipt");
+ok(seedHeader > 0);
+const seed =
+	orderedReceipts.slice(0, seedHeader) + projectRow(read("FundingSeed.smt2"));
+strictEqual(mapProof(seed), expected + "unsat\nsat\nsat");
+for (const [from, to] of [
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 1 0 emptyPurchases initialAssets)",
+	],
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 0 1 emptyPurchases initialAssets)",
+	],
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 0 0 initialAssets emptyPurchases)",
+	],
+	["(= probe initialKey)", "true"],
+	["(= probe initialKey)", "false"],
+] as const) {
+	ok(seed.includes(from));
+	strictEqual(mapProof(seed.replace(from, to)), expected + "sat\nsat\nsat", to);
+}
+console.log(
+	"The initial balance row establishes the funding order invariant before any bundle is processed",
+);
+
+strictEqual(mapProof(orderedReceipts), expected + "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	[
+		"(and queued replaceWallet)",
+		"(and queued (or replaceWallet (= cost best)))",
+	],
+	["(store owners target incoming)", "(store owners probe incoming)"],
+	["(store owners target incoming)", "owners"],
+	[
+		"(receipt cursor cost purchaseList assetMap)",
+		"(receipt cursor cost assetMap purchaseList)",
+	],
+	["(ite queued (+ cursor 1) cursor)", "cursor"],
+	["(= (select keys cursor) target)", "true"],
+	["(= (select candidate cursor) incoming)", "true"],
+	[
+		"(ite write (store owners target incoming) owners)",
+		"(store owners target incoming)",
+	],
+] as const) {
+	ok(orderedReceipts.includes(from), from);
+	strictEqual(
+		mapProof(orderedReceipts.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Equal funding costs retain the first receipt and its asset map at every visited deficit key",
+);
 strictEqual(
 	mapProof(dictionary),
 	`${expected}sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat`,

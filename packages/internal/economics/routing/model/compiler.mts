@@ -478,3 +478,126 @@ for (const source of [
 console.log(
 	"Compiler operands distinguish immediate values from earlier register addresses",
 );
+
+const inputWidths = read("InputWidths.smt2");
+const boundary = inputWidths.indexOf("(push)");
+ok(boundary > 0);
+const demandSlots =
+	inputWidths.slice(0, boundary).replace("QF_AUFLIA", "ALL") +
+	read("DemandSlots.smt2");
+deepStrictEqual(checkGroups(demandSlots), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(assert (preserved widths count))", ""],
+	["(ite required 0 1)", "0"],
+	["(+ first demandIndex)", "first"],
+	["(select pathCounts demandIndex)", "(select pathCounts 0)"],
+	["(store widths count width)", "(store widths n width)"],
+	["(store owners count n)", "(store owners count count)"],
+	["(ite input count (- 1))", "(ite input n (- 1))"],
+	["(ite input (+ count 1) count)", "count"],
+	["(= eventIndex 0) required", "(= eventIndex 0) true"],
+	[
+		"(= start (+ (* eventIndex demands) priorOptional))",
+		"(= start (* eventIndex demands))",
+	],
+] as const) {
+	const step = demandSlots.slice(0, demandSlots.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	deepStrictEqual(
+		checkGroups(step.replace(from, to) + "(check-sat)"),
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every compiled demand uses its event-specific slot and preserves the baseline width across optional event gates",
+);
+const congestionTerms = (file: string) =>
+	read(file).replace(/@(\w+)/g, (_, key: string) => {
+		const term = translated.get(key);
+		ok(term, key);
+		return term;
+	});
+const congestion = congestionTerms("Congestion.smt2");
+const congestionCheck = (script: string) =>
+	checkGroups(
+		declarations +
+			"\n" +
+			script.replaceAll(
+				"(check-sat)",
+				"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+			),
+	);
+deepStrictEqual(congestionCheck(congestion), "sat\nunsat\nsat\nsat");
+const congestionPrefix = congestion.slice(
+	0,
+	congestion.indexOf("(push)(assert"),
+);
+for (const [from, to] of [
+	["(+ load extra)", "load"],
+	["(hopAt x)", "(hopAt load)"],
+	["(* visits (hopAt x))", "(hopAt x)"],
+	["(costAt total)", "(costAt load)"],
+	["(fitsAt total)", "(fitsAt load)"],
+	["(timely total)", "(timely load)"],
+] as const) {
+	ok(congestionPrefix.includes(from), from);
+	deepStrictEqual(
+		congestionCheck(congestionPrefix.replaceAll(from, to)),
+		"sat\nsat",
+		from,
+	);
+}
+console.log(
+	"Shared load increases preserve exact price and latency deltas and cannot restore lost capacity or deadline feasibility",
+);
+const congestionEvent = congestionTerms("CongestionEvent.smt2");
+deepStrictEqual(congestionCheck(congestionEvent), "sat\nunsat\nsat\nsat\nsat");
+const eventPrefix = congestionEvent.slice(
+	0,
+	congestionEvent.indexOf("(push)(assert"),
+);
+for (const [from, to] of [
+	["(+ load added)", "load"],
+	["(eventAt afterCash)", "(eventAt beforeCash)"],
+	["(scoreAt afterCash)", "(scoreAt beforeCash)"],
+	["(passes bill)", "(passes oldBill)"],
+	["(= (passes bill) 1)", "(or (= weight 0) (= (passes bill) 1))"],
+	["(< (- budget oldBill) delta)", "(<= (- budget oldBill) delta)"],
+] as const) {
+	ok(eventPrefix.includes(from), from);
+	deepStrictEqual(
+		congestionCheck(eventPrefix.replaceAll(from, to)),
+		"sat\nsat",
+		from,
+	);
+}
+console.log(
+	"Additional shared load changes the weighted score exactly and can exhaust the hard cap even at zero probability",
+);
+const prefixEnd = congestion.indexOf("(check-sat)");
+ok(prefixEnd > 0);
+const loadLimit =
+	congestion.slice(0, prefixEnd) + congestionTerms("LoadLimit.smt2");
+deepStrictEqual(congestionCheck(loadLimit), "sat\nunsat\nunsat\nsat\nsat\nsat");
+const limitClaim = loadLimit.slice(0, loadLimit.indexOf("(push)(assert"));
+for (const [from, to, slot] of [
+	["(invoice x)", "(invoice load)", 1],
+	["(timely x)", "(timely load)", 1],
+	["(fitsAt x)", "(fitsAt load)", 1],
+	["(div space 10000)", "(div space 9999)", 2],
+	["(limit cashLeft rate", "(limit cashLeft 0", 2],
+	["(limit timeLeft slope", "(limit timeLeft 0", 2],
+	["(= price 0) cap", "(= price 0) 0", 2],
+	["(div slack price)", "(div (+ slack 1) price)", 2],
+] as const) {
+	ok(limitClaim.includes(from), from);
+	deepStrictEqual(
+		congestionCheck(limitClaim.replaceAll(from, to)).split("\n")[slot],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The tightest remaining capacity, deadline and budget limit is the maximum feasible increase in shared load",
+);

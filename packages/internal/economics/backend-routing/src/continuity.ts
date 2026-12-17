@@ -30,9 +30,35 @@ export type ContinuityFleetPlan = Readonly<{
 
 export const MIN_COPY_INTERVAL_MS = 15_000;
 
+function requireCount(value: number, field: string) {
+	if (!Number.isSafeInteger(value) || value < 0)
+		throw new BackendFleetError(
+			"FLEET_CONFIGURATION_INVALID",
+			field + " must be a non-negative safe integer",
+			{ detail: { field } },
+		);
+}
 export function continuityFleetPlan(
 	request: ContinuityRequest,
 ): ContinuityFleetPlan {
+	if (request.onLoss !== "rebuild" && request.onLoss !== "restore")
+		throw new BackendFleetError(
+			"FLEET_CONFIGURATION_INVALID",
+			"unknown loss policy",
+			{ detail: { field: "onLoss" } },
+		);
+	if (request.migration === undefined)
+		throw new BackendFleetError(
+			"FLEET_CONFIGURATION_INVALID",
+			"missing migration mode",
+			{ detail: { field: "migration" } },
+		);
+	requireCount(request.standbys, "standbys");
+	requireCount(request.recoveryPointMs, "recoveryPointMs");
+	requireCount(request.backupEveryMs, "backupEveryMs");
+	requireCount(request.backupsKept, "backupsKept");
+	if (request.monthlyBudgetMicros !== undefined)
+		requireCount(request.monthlyBudgetMicros, "monthlyBudgetMicros");
 	const rebuild = request.onLoss === "rebuild";
 	if (!rebuild && request.standbys > 0 && request.recoveryPointMs < 1_000)
 		throw new BackendFleetError(
@@ -42,6 +68,7 @@ export function continuityFleetPlan(
 		);
 	const continuous = request.migration === "continuous";
 	const fleet = parseFleetPolicy({
+		migration: request.migration,
 		rpoMs: rebuild ? Number.MAX_SAFE_INTEGER : request.recoveryPointMs,
 		failoverAfterMs: request.failoverAfterMs,
 		exhaustionHorizonMs: DEFAULT_FLEET_POLICY.exhaustionHorizonMs,
@@ -77,6 +104,8 @@ export function continuityBudgetCheck(
 ): FleetBudgetCheck {
 	return (request) => {
 		const ceiling = plan.monthlyBudgetMicros;
+		requireCount(request.costBoundMicros, "costBoundMicros");
+		if (ceiling !== undefined) requireCount(ceiling, "monthlyBudgetMicros");
 		if (ceiling !== undefined && request.costBoundMicros > ceiling)
 			return {
 				ok: false,
@@ -115,19 +144,28 @@ export function continuityShortfalls(
 		backupsPlaced?: boolean;
 	}>,
 ): readonly ContinuityShortfall[] {
+	requireCount(running.standbys, "standbys");
+	requireCount(running.tickEveryMs, "tickEveryMs");
+	if (running.vendors !== undefined) requireCount(running.vendors, "vendors");
+	if (running.witnesses !== undefined)
+		requireCount(running.witnesses, "witnesses");
 	const shortfalls: ContinuityShortfall[] = [];
 	if (running.standbys < plan.standbys)
 		shortfalls.push({
 			code: "continuity-standbys-short",
 			message: `${plan.tier} asks for ${plan.standbys} standby(s); ${running.standbys} configured backend(s) can serve as one. Configure another backend so one outage is a failover.`,
 		});
-	if (plan.copy === "snapshot" && running.tickEveryMs > plan.copyEveryMs)
+	const limit = Math.min(plan.copyEveryMs, plan.fleet.rpoMs);
+	if (
+		plan.copy === "snapshot" &&
+		(running.tickEveryMs === 0 || running.tickEveryMs > limit)
+	)
 		shortfalls.push({
 			code: "continuity-copy-too-slow",
-			message: `standbys are copied every ${running.tickEveryMs} ms but the recovery point needs a copy every ${plan.copyEveryMs} ms.`,
+			message: `the copy interval is ${running.tickEveryMs} ms and must be between 1 and ${limit} ms.`,
 		});
-	const voters = 1 + running.standbys + (running.witnesses ?? 0);
-	if (plan.standbys > 0 && running.standbys > 0 && voters < 3)
+	const voters = 1n + BigInt(running.standbys) + BigInt(running.witnesses ?? 0);
+	if (plan.standbys > 0 && running.standbys > 0 && voters < 3n)
 		shortfalls.push({
 			code: "continuity-no-quorum",
 			message: `${voters} members cannot keep a majority when one fails, so a failover waits for the operator. Add a witness (a few rows on any third backend) or another standby.`,
@@ -152,10 +190,10 @@ export function continuityShortfalls(
 			message:
 				"every member is on one vendor, so that vendor's outage stops the data. Configure a backend on another vendor.",
 		});
-	if (plan.backups.everyMs > 0 && running.backupsPlaced === false)
+	if (plan.backups.everyMs > 0 && running.backupsPlaced !== true)
 		shortfalls.push({
 			code: "continuity-backups-unplaced",
-			message: `${plan.tier} keeps a backup every ${plan.backups.everyMs} ms, and the fleet has nowhere to keep them. Add a witness (or a backup database) on another failure domain.`,
+			message: `${plan.tier} keeps a backup every ${plan.backups.everyMs} ms, and the fleet has no confirmed placement for them. Add a witness (or a backup database) on another failure domain.`,
 		});
 	return Object.freeze(shortfalls);
 }
