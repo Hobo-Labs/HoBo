@@ -512,3 +512,43 @@ for (const [from, to] of [
 console.log(
 	"Every compiled demand uses its event-specific slot and preserves the baseline width across optional event gates",
 );
+const congestion = read("Congestion.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const term = translated.get(key);
+		ok(term, key);
+		return term;
+	},
+);
+const congestionCheck = (script: string) =>
+	checkGroups(
+		declarations +
+			"\n" +
+			script.replaceAll(
+				"(check-sat)",
+				"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+			),
+	);
+deepStrictEqual(congestionCheck(congestion), "sat\nunsat\nsat\nsat");
+const congestionPrefix = congestion.slice(
+	0,
+	congestion.indexOf("(push)(assert"),
+);
+for (const [from, to] of [
+	["(+ load extra)", "load"],
+	["(hopAt x)", "(hopAt load)"],
+	["(* visits (hopAt x))", "(hopAt x)"],
+	["(costAt total)", "(costAt load)"],
+	["(fitsAt total)", "(fitsAt load)"],
+	["(timely total)", "(timely load)"],
+] as const) {
+	ok(congestionPrefix.includes(from), from);
+	deepStrictEqual(
+		congestionCheck(congestionPrefix.replaceAll(from, to)),
+		"sat\nsat",
+		from,
+	);
+}
+console.log(
+	"Shared load increases preserve exact price and latency deltas and cannot restore lost capacity or deadline feasibility",
+);
