@@ -39,14 +39,19 @@ export async function verifyConvertedGithubApp(
 
 /** Recheck a stored App's key, owner, permissions and webhook against GitHub. */
 export async function verifyStoredGithubApp(
-	options: GithubAppVerificationOptions,
+	options: GithubAppVerificationOptions & { organizationRunners?: true },
 ): Promise<void> {
-	await verifyGithubApp(options);
+	await verifyGithubApp(
+		options,
+		undefined,
+		options.organizationRunners === true,
+	);
 }
 
 async function verifyGithubApp(
 	options: GithubAppVerificationOptions,
 	converted?: z.infer<typeof App>,
+	organizationRunners = false,
 ): Promise<void> {
 	const appId = Id.parse(options.appId);
 	const ownerId = Id.parse(options.expectedOwnerId);
@@ -66,9 +71,10 @@ async function verifyGithubApp(
 		manifestCallbackUrl: `${origin.origin}/ci/app-bootstrap/callback`,
 		installationCallbackUrl: `${origin.origin}/ci/app-registration/install-callback`,
 	});
-	const expectedPermissions = Object.entries(
-		expected.defaultPermissions,
-	).sort();
+	const expectedPermissions = Object.entries(expected.defaultPermissions);
+	if (organizationRunners)
+		expectedPermissions.push(["organization_self_hosted_runners", "write"]);
+	expectedPermissions.sort();
 	const expectedEvents = [...expected.defaultEvents].sort();
 	function check(app: z.infer<typeof App>) {
 		const external = new URL(app.external_url);
