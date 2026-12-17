@@ -685,6 +685,38 @@ console.log(
 const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
+const writerGuard = holes.get("$writer");
+ok(writerGuard && ts.isBinaryExpression(writerGuard));
+const demandScan = writerGuard.left;
+ok(ts.isCallExpression(demandScan));
+const [writerPredicate] = demandScan.arguments;
+ok(writerPredicate && ts.isArrowFunction(writerPredicate));
+strictEqual(writerPredicate.body.getText(), "d.writer");
+const routingSchema = read(
+	"../../internal/economics/routing/data-models/routing.cue",
+);
+ok(/^#Key:\s+string & !=""$/m.test(routingSchema));
+ok(/^\s*writer\?:\s+#Key$/m.test(routingSchema));
+ok(/^\s*demands:\s+\[#Demand, \.\.\.#Demand\]$/m.test(routingSchema));
+const writerProof =
+	gates + read("WriterScan.smt2").replace("@truthy", "(> currentLength 0)");
+strictEqual(check(writerProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(> currentLength 0)", "(> currentLength 1)"],
+	["(and (= priorWriter (- 1)) truthy)", "truthy"],
+	["(distinct located (- 1))", "(= located 0)"],
+	["(= demandCount 1)", "(>= demandCount 1)"],
+	["(or reject stale writerBlock veto)", "(or reject stale veto)"],
+	["(or reject stale writerBlock veto)", "(or reject stale writerBlock)"],
+	["(and reserve accepted)", "accepted"],
+	["(or (= currentLength (- 1)) (> currentLength 0))", "true"],
+] as const) {
+	ok(writerProof.includes(from), from);
+	strictEqual(check(writerProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Any writer in a demand prefix requires a single fenced and admitted destination before dispatch",
+);
 const combined = [
 	solverContext,
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
