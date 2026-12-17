@@ -553,6 +553,7 @@ export function acceptOffer(
 
 export const ACCEPTANCE_REJECTION_CODES = [
 	"ACCEPTANCE_DIGEST_MISMATCH",
+	"ACCEPTANCE_TIME_INVALID",
 	"CATALOG_DIGEST_MISMATCH",
 	"CONSENT_MISSING",
 	"OFFER_DIGEST_MISMATCH",
@@ -632,6 +633,19 @@ export function verifyAcceptance(
 		reasons.push({
 			code: "ACCEPTANCE_DIGEST_MISMATCH",
 			detail: "the acceptance record does not digest to its recorded value",
+		});
+	}
+	if (
+		!Number.isSafeInteger(input.nowMs) ||
+		!Number.isSafeInteger(acceptance.acceptedAtMs) ||
+		acceptance.acceptedAtMs < offer.issuedAtMs ||
+		acceptance.acceptedAtMs > input.nowMs ||
+		acceptance.acceptedAtMs >= offer.expiresAtMs
+	) {
+		reasons.push({
+			code: "ACCEPTANCE_TIME_INVALID",
+			detail:
+				"consent must occur during the offer lifetime and no later than verification",
 		});
 	}
 	if (input.nowMs >= offer.expiresAtMs) {

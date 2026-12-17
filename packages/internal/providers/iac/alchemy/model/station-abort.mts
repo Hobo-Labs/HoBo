@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { flagFull } from "./station-version.mts";
 
 const root = parse(`function* compensate(){
 const flagReconciliation=(reason)=>routes.send(new FlagCutoverReconciliation({aggregateId:key,reason})).pipe(
@@ -11,9 +12,15 @@ const flagReconciliation=(reason)=>routes.send(new FlagCutoverReconciliation({ag
 let recorded=$initial;
 yield* Effect.void.pipe(
  ExecuteProgressiveCutover.withCompensation(()=>Effect.gen(function*(){
- yield* Activity.make({
+ const flaggedAt=yield* Activity.make({
  name:"flag-aborted-cutover",
- execute:flagReconciliation(NonEmptyReason.make("cutover-aborted")),
+ success:Schema.Int,
+ execute:routes.send(new FlagCutoverReconciliation({
+ aggregateId:key,reason:NonEmptyReason.make("cutover-aborted"),
+ })).pipe(
+ Effect.map((receipt)=>receipt.version),
+ Effect.catchTag("CutoverPreconditionRefused",()=>Effect.succeed(0))
+ ),
  });
  if($skip){return;}
  yield* Activity.make({
@@ -72,7 +79,7 @@ function locate(node: ts.Node) {
 		node.statements.some(
 			(s) =>
 				s.getText().includes('"flag-aborted-cutover"') &&
-				s.getText().startsWith("yield* Activity.make"),
+				s.getText().startsWith("const flaggedAt"),
 		)
 	) {
 		for (const [i, step] of node.statements.entries()) {
@@ -88,6 +95,9 @@ locate(parse(read("../dist/domain/stations/ProgressiveCutover.saga.js")));
 const emit = translator(
 	new Map(
 		Object.entries({
+			flaggedAt: "flaggedAt",
+			expectedVersion: "expected",
+			"1": "1",
 			true: "true",
 			false: "false",
 			recorded: "recorded",
@@ -101,6 +111,7 @@ function run(mutation?: string, change?: string) {
 		/@(\w+)/g,
 		(_, key: string) => {
 			if (key === mutation && change) return change;
+			if (key === "flagFull") return flagFull.replaceAll("current", "latest");
 			const index = order.get(key);
 			if (index !== undefined) return String(index);
 			const term = capture.get(`$${key}`);
@@ -113,11 +124,13 @@ function run(mutation?: string, change?: string) {
 		input,
 	}).trim();
 }
-strictEqual(run(), "sat\nunsat\nsat\nsat\nsat");
+strictEqual(run(), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat");
 for (const [key, value] of [
+	["flagFull", "false"],
 	["initial", "true"],
 	["marked", "false"],
 	["skip", "recorded"],
+	["skip", "(not recorded)"],
 	["requested", "current"],
 	["noticeOrder", "3"],
 	["registration", "4"],
