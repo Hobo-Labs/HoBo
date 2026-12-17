@@ -2,6 +2,7 @@ import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { sequenceGuard, sourceUpdate } from "./view-gap.mts";
 
 function one<T extends ts.Node>(
 	root: ts.Node,
@@ -113,6 +114,7 @@ console.log(
 );
 const compact = (n: ts.Node) =>
 	n.getText().replaceAll(/\s/g, "").replaceAll(",)", ")");
+const views = new Map<string, string>();
 for (const [dir, extension] of [
 	["lib", "js"],
 	["src", "ts"],
@@ -220,6 +222,9 @@ for (const [dir, extension] of [
 		.replace("@seq", translate(field(last.right, "seq")))
 		.replace("@checkpoint", translate(save.right))
 		.replace("@observed", "nextPosition");
+	const fragment = projection.split("(push)")[0];
+	ok(fragment);
+	views.set(dir, fragment);
 	strictEqual(run(projection), "unsat\nsat\nsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(>= checkpoint seq)", "(> checkpoint seq)"],
@@ -1153,6 +1158,44 @@ for (const [folder, ext] of [
 		["(- budget tried)", "budget"],
 	] as const)
 		strictEqual(run(proof.replace(from, to)).split("\n")[5], "sat", from);
+	const fragment = views.get(folder);
+	ok(fragment);
+	const guarded = fragment.replace(
+		"(define-fun applied () Bool (not (or obsolete fails duplicate)))",
+		"(define-fun applied () Bool (and (not (or obsolete fails duplicate)) (not " +
+			sequenceGuard +
+			")))",
+	);
+	const connected =
+		guarded +
+		read("ViewDelivery.smt2")
+			.replace("@version", sourceUpdate)
+			.replace(
+				"@reset",
+				emit(reset.expression).replace(/\bdeployed\b/g, "consumerGen"),
+			)
+			.replace(
+				"@satisfied",
+				emit(result.condition)
+					.replace(/\bposition\b/g, "visible")
+					.replace(/\bversion\b/g, "minimum"),
+			);
+	strictEqual(run(connected), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[sequenceGuard, "false"],
+		["(ite applied seq checkpoint)", "checkpoint"],
+		[
+			"sourceVersion () Int (ite applied seq checkpoint)",
+			"sourceVersion () Int checkpoint",
+		],
+		["(ite applied seq position)", "position"],
+		["(evolve state seq)", "state"],
+		["(>= visible minimum)", "true"],
+		["(= source requested)", "true"],
+		["(< stored consumerGen)", "false"],
+		["(< deliveryGen consumerGen)", "false"],
+	] as const)
+		strictEqual(run(connected.replace(from, to)).split("\n")[0], "sat", from);
 	for (const [from, to] of [
 		["(< stored deployed)", "false"],
 		["(>= position version)", "(> position version)"],
