@@ -108,18 +108,20 @@ describe("parseRegoLiteDocument", () => {
 		expect(() => parseRegoLiteDocument({ rules: [{}] })).toThrow(/effect/u);
 	});
 
-	it("keeps only string actions", () => {
-		const parsed = parseRegoLiteDocument({
-			rules: [{ effect: "allow", actions: ["a", 7, null, "b"] }],
-		});
-		expect(parsed.rules[0]?.actions).toEqual(["a", "b"]);
+	it("rejects an action list with a non-string entry", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", actions: [7, null] }],
+			}),
+		).toThrow(TypeError);
 	});
 
-	it("omits actions entirely when not an array", () => {
-		const parsed = parseRegoLiteDocument({
-			rules: [{ effect: "allow", actions: "a" }],
-		});
-		expect(parsed.rules[0]).not.toHaveProperty("actions");
+	it("rejects actions that are not an array instead of matching every action", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", actions: "a" }],
+			}),
+		).toThrow(TypeError);
 	});
 
 	it("keeps a when clause", () => {
@@ -129,11 +131,43 @@ describe("parseRegoLiteDocument", () => {
 		expect(parsed.rules[0]?.when).toEqual({ sameTenant: true });
 	});
 
-	it("drops a non-object when clause", () => {
-		const parsed = parseRegoLiteDocument({
-			rules: [{ effect: "allow", when: "always" }],
-		});
-		expect(parsed.rules[0]).not.toHaveProperty("when");
+	it("rejects a non-object when clause instead of making the rule unconditional", () => {
+		expect(() =>
+			parseRegoLiteDocument({
+				rules: [{ effect: "allow", when: "always" }],
+			}),
+		).toThrow(TypeError);
+	});
+
+	it.each([
+		{ subjectTagsAny: "role:admin" },
+		{ subjectTagsAll: ["role:admin", 7] },
+		{ resourceKinds: "junction" },
+		{ actions: [null] },
+		{ sameTenant: "true" },
+		{ sameEnv: 1 },
+		{ resourceShared: "yes" },
+		{ subjectTagAny: ["role:admin"] },
+	])("rejects the malformed when predicate %j", (when) => {
+		expect(() =>
+			parseRegoLiteDocument({ rules: [{ effect: "allow", when }] }),
+		).toThrow(TypeError);
+	});
+
+	it("keeps every well-formed when predicate", () => {
+		const when = {
+			sameTenant: false,
+			sameEnv: true,
+			subjectTagsAny: ["role:admin"],
+			subjectTagsAll: ["mfa"],
+			resourceKinds: ["junction"],
+			resourceShared: false,
+			actions: ["junction.join"],
+		};
+		expect(
+			parseRegoLiteDocument({ rules: [{ effect: "allow", when }] }).rules[0]
+				?.when,
+		).toEqual(when);
 	});
 
 	it("keeps a string reason and drops a non-string one", () => {
