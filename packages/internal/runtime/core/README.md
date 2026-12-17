@@ -380,7 +380,7 @@ stateDiagram-v2
   s1 --> s4: start execution
 ```
 
-`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/SKILL.md).
+`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/).
 
 `replayRun` requires the recorded input, workflow name and seed and checks
 them. An explicitly supplied seed must match the recorded seed. Replay captures input, options, and callback references
@@ -497,7 +497,7 @@ raises a workflow failure; an unsupported step result also records a step
 failure. A journaled `run.StepFailed` replays by rethrowing that failure without
 re-running the step effect. Convert other values to explicit JSON.
 
-The [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/SKILL.md)
+The [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/)
 includes statecharts and bounded models for input and result capture. They
 check 18 input states and 15 result states, including start and resume input
 isolation (mutation checks on those capture sites), edits around journal
