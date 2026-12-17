@@ -183,3 +183,19 @@ revalidates the original grant, release identity, revision and budget. A changed
 plan, expired grant, refusal or uncertain result stops the continuation.
 Inspect the operation before requesting another execution. Never persist a bearer
 token or rebuild artifacts to resume delivery.
+
+### Recovering a hosted web deployment
+
+For a production static publication or staged revision, review one target at
+a time with `createReviewedDelivery`. Supply `hostedRestore.priorOperationId`
+and `hostedRestore.currentOperationId` for the two latest accepted assignments
+on that target. Set the recovery revision to the last healthy deployment.
+Use the current deployment ID as both the predecessor and the state version.
+The host reads the original receipts through `hostedReceipt`. The controller
+checks their hashes, the retained release, target, deployment and rollout
+history before review and again during dispatch.
+
+Approve the recovery plan separately and enable the `restore` capability for
+the target. An incident operator runs `recover`. A failed health check allows
+recovery from the affected deployment. Only a healthy deployment can be the
+destination. Keep observing the restored revision until its health gate passes.

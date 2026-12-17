@@ -120,7 +120,9 @@ const changed = () =>
 		"Release progress changed",
 		"Read the current schedule before resuming",
 	);
-export const releaseRolloutStream = (plan: ReviewedPlan) =>
+export const releaseRolloutStream = (
+	plan: Pick<ReviewedPlan, "tenant" | "planDigest">,
+) =>
 	"cd-release-rollout-" +
 	sha256Digest(
 		new TextEncoder().encode(canonicalJson([plan.tenant, plan.planDigest])),
@@ -186,49 +188,53 @@ type Checkpoint = {
 	startedAt: number;
 	originDrift: boolean;
 };
-export function createReleaseController(d: ReleaseControllerPorts) {
-	async function read(plan: ReviewedPlan) {
-		const progress = new Map<string, Checkpoint>();
-		let version = 0;
-		let paused = false;
-		for await (const event of d.store.read(releaseRolloutStream(plan))) {
-			const { data } = event;
-			if (
-				event.tenant !== d.tenant ||
-				event.seq !== ++version ||
-				event.v !== 1 ||
-				!isJsonObject(data) ||
-				data.planDigest !== plan.planDigest
-			)
-				throw new Error("Invalid rollout record");
-			if (event.type === "release.ControlChanged") {
-				if (data.paused !== true && data.paused !== false)
-					throw new Error("Invalid rollout control");
-				paused = data.paused;
-				continue;
-			}
-			const id = stringAt(data, "stepId");
-			const status = reasons.find((r) => r === data.status);
-			const startedAt = data.startedAt;
-			if (
-				event.type !== "release.StepObserved" ||
-				!id ||
-				!status ||
-				!Number.isSafeInteger(startedAt) ||
-				!isJsonNumber(startedAt)
-			)
-				throw new Error("Invalid rollout step");
-			progress.set(id, {
-				status,
-				startedAt,
-				originDrift:
-					data.originDrift === true ||
-					(data.originDrift === undefined &&
-						progress.get(id)?.originDrift === true),
-			});
+export async function readReleaseRollout(
+	store: Pick<DurableEventStore, "read">,
+	plan: Pick<ReviewedPlan, "tenant" | "planDigest">,
+) {
+	const progress = new Map<string, Checkpoint>();
+	let version = 0;
+	let paused = false;
+	for await (const event of store.read(releaseRolloutStream(plan))) {
+		const { data } = event;
+		if (
+			event.tenant !== plan.tenant ||
+			event.seq !== ++version ||
+			event.v !== 1 ||
+			!isJsonObject(data) ||
+			data.planDigest !== plan.planDigest
+		)
+			throw new Error("Invalid rollout record");
+		if (event.type === "release.ControlChanged") {
+			if (data.paused !== true && data.paused !== false)
+				throw new Error("Invalid rollout control");
+			paused = data.paused;
+			continue;
 		}
-		return { progress, version, paused };
+		const id = stringAt(data, "stepId");
+		const status = reasons.find((r) => r === data.status);
+		const startedAt = data.startedAt;
+		if (
+			event.type !== "release.StepObserved" ||
+			!id ||
+			!status ||
+			!Number.isSafeInteger(startedAt) ||
+			!isJsonNumber(startedAt)
+		)
+			throw new Error("Invalid rollout step");
+		progress.set(id, {
+			status,
+			startedAt,
+			originDrift:
+				data.originDrift === true ||
+				(data.originDrift === undefined &&
+					progress.get(id)?.originDrift === true),
+		});
 	}
+	return { progress, version, paused };
+}
+export function createReleaseController(d: ReleaseControllerPorts) {
+	const read = (plan: ReviewedPlan) => readReleaseRollout(d.store, plan);
 	const authorized = (
 		plan: ReviewedPlan,
 		s: Step,
