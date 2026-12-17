@@ -5,9 +5,18 @@ import { admissionProof } from "./eligibility.mts";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
-const holes = new Map<string, ts.Node>();
-bind(
-	parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+let verified:
+	| (() => {
+			declarations: string;
+			baselineGuard: string;
+			terms: Map<string, string>;
+	  })
+	| undefined;
+export function verifyCompiler() {
+	if (verified) return verified();
+	const holes = new Map<string, ts.Node>();
+	bind(
+		parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";
@@ -168,204 +177,219 @@ const latency = $latency;
     };
 }
 `),
-	parse(read("../dist/compile.js")),
-	holes,
-);
-const names = new Map(
-	Object.entries({
-		"r.observedAt": "observed",
-		"n.now": "now",
-		"n.maxAge": "age",
-		initial: "initial",
-		pick: "pick",
-		"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
-		served: "served",
-		"s.served": "served",
-		moved: "moved",
-		"d.movementMicros ?? 0": "fee",
-		i: "position",
-		selected: "chosen",
-		"a.selected": "chosen",
-		eligible: "eligible",
-		"reserve.get(r.id) ?? lit(0)": "reserved",
-		"load.get(r.id) ?? lit(0)": "load",
-		"d.units": "amount",
-		recovery: "recovery",
-		"n.rtoMs": "rto",
-		units: "load",
-		"r.capacity": "capacity",
-		"event.capacityBps ?? 10000": "derating",
-		"r.unitMicros": "rate",
-		"r.latencyMs": "baseDelay",
-		"r.queueMsPerUnit ?? 0": "queue",
-		pathDelay: "pathDelay",
-		"event.latencyBps ?? 10000": "slowdown",
-		latency: "latency",
-		"a.deadline": "deadline",
-		delay: "delay",
-		"r.fixedMicros": "rent",
-		"s.cash": "cash",
-		fixed: "fixed",
-		cost: "bill",
-		"n.budgetMicros": "budget",
-		"s.weight": "weight",
-		risk: "risk",
-		"n.availabilityBps": "availability",
-		v: "peak",
-		"s.delay": "delay",
-	}),
-);
-const binary = new Map([
-	["||", "or"],
-	["-", "-"],
-	[">", ">"],
-]);
-const ops = new Map(Object.entries(semantics));
-function emit(n: ts.Node): string {
-	const key = n.getText();
-	const name = names.get(key);
-	if (name) return name;
-	if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
-	if (ts.isBinaryExpression(n)) {
-		const op = binary.get(n.operatorToken.getText());
-		ok(op, key);
-		return `(${op} ${emit(n.left)} ${emit(n.right)})`;
-	}
-	ok(ts.isCallExpression(n), key);
-	const [a, b] = n.arguments;
-	ok(a);
-	const op = n.expression.getText();
-	if (op === "lit" || op === "p.not" || op === "p.all") {
-		deepStrictEqual(n.arguments.length, 1);
-		if (op === "lit") return emit(a);
-		if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
-		ok(ts.isArrayLiteralExpression(a));
-		return `(* 1 ${a.elements.map(emit).join(" ")})`;
-	}
-	ok(b && n.arguments.length === 2 && op.startsWith("p."));
-	const meaning = ops.get(op.slice(2));
-	ok(meaning, key);
-	return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
-}
-
-const obligations = {
-	stale: "(not (and (<= observed now) (<= now (+ observed age))))",
-	change: "(ite (= pick initial) 0 1)",
-	switch: "(ite (= incumbent pick) 0 1)",
-	move: "(ite (and (= served 1) (= moved 1)) fee 0)",
-	select: "(ite (and (= served 1) (= position pick)) 1 0)",
-	admission: "(ite (and (= chosen 1) (= eligible 0)) 0 1)",
-	reserve: "(ite (or (= chosen 1) (= reserved 1)) 1 0)",
-	load: "(ite (= chosen 1) (+ load amount) load)",
-	recover: "(ite (or (= chosen 0) (<= recovery rto)) 1 0)",
-	capacity: "(ite (<= (* 10000 load) (* derating capacity)) 1 0)",
-	charge: "(* rate load)",
-	hop: "(+ (* queue load) baseDelay)",
-	latency: "(ite (= chosen 1) (* slowdown pathDelay) 0)",
-	deadline: "(ite (<= latency (* 10000 deadline)) 1 0)",
-	maximum: "(ite (>= delay latency) delay latency)",
-	fixed: "(ite (= reserved 1) rent 0)",
-	scenario: "(+ fixed cash)",
-	budget: "(ite (<= bill budget) 1 0)",
-	risk: "(ite (= served 1) 0 weight)",
-	availability: "(ite (<= (+ risk availability) 10000) 1 0)",
-	peak: "(ite (>= peak delay) peak delay)",
-	expected: "(+ (* fixed weight) (* weight cash))",
-};
-const lines = ["(set-logic ALL)"];
-for (const x of new Set(names.values())) {
-	lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
-}
-for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
-	lines.push(`(assert (<= ${x} 1))`);
-}
-const declarations = lines.join("\n");
-const translated = new Map<string, string>();
-const answers: string[] = [];
-for (const [id, spec] of Object.entries(obligations)) {
-	const node = holes.get(`$${id}`);
-	ok(node, id);
-	holes.delete(`$${id}`);
-	const term = emit(node);
-	translated.set(id, term);
-	lines.push(
-		`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
+		parse(read("../dist/compile.js")),
+		holes,
 	);
-	const mutant = id === "stale" ? `(not ${term})` : `(+ 1 ${term})`;
-	lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
+	const names = new Map(
+		Object.entries({
+			"r.observedAt": "observed",
+			"n.now": "now",
+			"n.maxAge": "age",
+			initial: "initial",
+			pick: "pick",
+			"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
+			served: "served",
+			"s.served": "served",
+			moved: "moved",
+			"d.movementMicros ?? 0": "fee",
+			i: "position",
+			selected: "chosen",
+			"a.selected": "chosen",
+			eligible: "eligible",
+			"reserve.get(r.id) ?? lit(0)": "reserved",
+			"load.get(r.id) ?? lit(0)": "load",
+			"d.units": "amount",
+			recovery: "recovery",
+			"n.rtoMs": "rto",
+			units: "load",
+			"r.capacity": "capacity",
+			"event.capacityBps ?? 10000": "derating",
+			"r.unitMicros": "rate",
+			"r.latencyMs": "baseDelay",
+			"r.queueMsPerUnit ?? 0": "queue",
+			pathDelay: "pathDelay",
+			"event.latencyBps ?? 10000": "slowdown",
+			latency: "latency",
+			"a.deadline": "deadline",
+			delay: "delay",
+			"r.fixedMicros": "rent",
+			"s.cash": "cash",
+			fixed: "fixed",
+			cost: "bill",
+			"n.budgetMicros": "budget",
+			"s.weight": "weight",
+			risk: "risk",
+			"n.availabilityBps": "availability",
+			v: "peak",
+			"s.delay": "delay",
+		}),
+	);
+	const binary = new Map([
+		["||", "or"],
+		["-", "-"],
+		[">", ">"],
+	]);
+	const ops = new Map(Object.entries(semantics));
+	function emit(n: ts.Node): string {
+		const key = n.getText();
+		const name = names.get(key);
+		if (name) return name;
+		if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
+		if (ts.isBinaryExpression(n)) {
+			const op = binary.get(n.operatorToken.getText());
+			ok(op, key);
+			return `(${op} ${emit(n.left)} ${emit(n.right)})`;
+		}
+		ok(ts.isCallExpression(n), key);
+		const [a, b] = n.arguments;
+		ok(a);
+		const op = n.expression.getText();
+		if (op === "lit" || op === "p.not" || op === "p.all") {
+			deepStrictEqual(n.arguments.length, 1);
+			if (op === "lit") return emit(a);
+			if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
+			ok(ts.isArrayLiteralExpression(a));
+			return `(* 1 ${a.elements.map(emit).join(" ")})`;
+		}
+		ok(b && n.arguments.length === 2 && op.startsWith("p."));
+		const meaning = ops.get(op.slice(2));
+		ok(meaning, key);
+		return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
+	}
+
+	const obligations = {
+		stale: "(not (and (<= observed now) (<= now (+ observed age))))",
+		change: "(ite (= pick initial) 0 1)",
+		switch: "(ite (= incumbent pick) 0 1)",
+		move: "(ite (and (= served 1) (= moved 1)) fee 0)",
+		select: "(ite (and (= served 1) (= position pick)) 1 0)",
+		admission: "(ite (and (= chosen 1) (= eligible 0)) 0 1)",
+		reserve: "(ite (or (= chosen 1) (= reserved 1)) 1 0)",
+		load: "(ite (= chosen 1) (+ load amount) load)",
+		recover: "(ite (or (= chosen 0) (<= recovery rto)) 1 0)",
+		capacity: "(ite (<= (* 10000 load) (* derating capacity)) 1 0)",
+		charge: "(* rate load)",
+		hop: "(+ (* queue load) baseDelay)",
+		latency: "(ite (= chosen 1) (* slowdown pathDelay) 0)",
+		deadline: "(ite (<= latency (* 10000 deadline)) 1 0)",
+		maximum: "(ite (>= delay latency) delay latency)",
+		fixed: "(ite (= reserved 1) rent 0)",
+		scenario: "(+ fixed cash)",
+		budget: "(ite (<= bill budget) 1 0)",
+		risk: "(ite (= served 1) 0 weight)",
+		availability: "(ite (<= (+ risk availability) 10000) 1 0)",
+		peak: "(ite (>= peak delay) peak delay)",
+		expected: "(+ (* fixed weight) (* weight cash))",
+	};
+	const lines = ["(set-logic ALL)"];
+	for (const x of new Set(names.values())) {
+		lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
+	}
+	for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
+		lines.push(`(assert (<= ${x} 1))`);
+	}
+	const declarations = lines.join("\n");
+	const terms = new Map<string, string>();
+	const answers: string[] = [];
+	for (const [id, spec] of Object.entries(obligations)) {
+		const node = holes.get(`$${id}`);
+		ok(node, id);
+		holes.delete(`$${id}`);
+		const term = emit(node);
+		terms.set(id, term);
+		lines.push(
+			`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
+		);
+		const mutant = id === "stale" ? `(not ${term})` : `(+ 1 ${term})`;
+		lines.push(`(push)(assert (distinct ${term} ${spec}))(check-sat)(pop)
 (push)(assert (distinct ${mutant} ${spec}))(check-sat)(pop)`);
-	answers.push("unsat", "sat");
-}
-export const baselineGuard = admissionProof(holes, translated.get("admission"));
-deepStrictEqual(holes.size, 0);
-export function pricingTerms() {
-	return { declarations, terms: new Map(translated) };
-}
-const collections = read("Collections.smt2");
-lines.push("(push)", collections, "(pop)");
-answers.push("sat", "unsat");
-for (const term of [
-	"term_select",
-	"term_load",
-	"term_reserve",
-	"term_expected",
-	"term_risk",
-	"term_peak",
-	"term_maximum",
-]) {
-	lines.push("(push)", collections.replace(term, `(+ 1 ${term})`), "(pop)");
-	answers.push("sat", "sat");
-}
-const hops = read("HopFold.smt2");
-function checkHops(proof: string, usage: string, delay: string) {
-	lines.push(
-		"(push)",
-		proof.replaceAll(
-			"(check-sat)",
-			"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
-		),
-		"(pop)",
-	);
-	answers.push("sat", usage, delay);
-}
-checkHops(hops, "unsat", "unsat");
-answers.push("sat", "sat", "sat");
-const prefix = hops.slice(0, hops.indexOf("(push)(assert"));
-for (const term of ["term_load", "term_reserve", "term_charge"])
-	checkHops(prefix.replace(term, `(+ 1 ${term})`), "sat", "unsat");
-for (const term of [
-	"term_hop",
-	"term_latency",
-	"term_deadline",
-	"term_recover",
-])
-	checkHops(prefix.replace(term, `(+ 1 ${term})`), "unsat", "sat");
-const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
-	encoding: "utf8",
-	input: lines.join("\n"),
-});
-deepStrictEqual(result.trim().split(/\s+/), answers);
-console.log(
-	Object.keys(obligations).length,
-	"compiled routing terms and collection induction proved over arbitrary operands with mutation controls",
-);
-
-const grouped = read("GroupedFolds.smt2");
-function checkGroups(input: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
-		input,
+		answers.push("unsat", "sat");
+	}
+	const baselineGuard = admissionProof(holes, terms.get("admission"));
+	deepStrictEqual(holes.size, 0);
+	const collections = read("Collections.smt2");
+	lines.push("(push)", collections, "(pop)");
+	answers.push("sat", "unsat");
+	for (const term of [
+		"term_select",
+		"term_load",
+		"term_reserve",
+		"term_expected",
+		"term_risk",
+		"term_peak",
+		"term_maximum",
+	]) {
+		lines.push("(push)", collections.replace(term, `(+ 1 ${term})`), "(pop)");
+		answers.push("sat", "sat");
+	}
+	const hops = read("HopFold.smt2");
+	function checkHops(proof: string, usage: string, delay: string) {
+		lines.push(
+			"(push)",
+			proof.replaceAll(
+				"(check-sat)",
+				"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+			),
+			"(pop)",
+		);
+		answers.push("sat", usage, delay);
+	}
+	checkHops(hops, "unsat", "unsat");
+	answers.push("sat", "sat", "sat");
+	const prefix = hops.slice(0, hops.indexOf("(push)(assert"));
+	for (const term of ["term_load", "term_reserve", "term_charge"])
+		checkHops(prefix.replace(term, `(+ 1 ${term})`), "sat", "unsat");
+	for (const term of [
+		"term_hop",
+		"term_latency",
+		"term_deadline",
+		"term_recover",
+	])
+		checkHops(prefix.replace(term, `(+ 1 ${term})`), "unsat", "sat");
+	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
 		encoding: "utf8",
-	}).trim();
+		input: lines.join("\n"),
+	});
+	deepStrictEqual(result.trim().split(/\s+/), answers);
+	const selection = terms.get("select");
+	ok(selection);
+	const grouped = read("GroupedFolds.smt2").replace("@selected", selection);
+	function checkGroups(input: string) {
+		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	}
+	deepStrictEqual(checkGroups(grouped), "sat\nunsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		[selection, "served"],
+		["(= selected 1)", "(= selected 0)"],
+		["(store assignments slot position)", "(store assignments slot 0)"],
+		["(store owners slot demands)", "(store owners slot 0)"],
+		["(+ emitted (prefix position))", "emitted"],
+		["(+ slot (ite visible 1 0))", "(+ slot 1)"],
+	] as const)
+		deepStrictEqual(
+			checkGroups(grouped.replace(from, to)).split("\n")[2],
+			"sat",
+			from,
+		);
+	for (const [from, to] of [
+		["(+ emitted (prefix width))", "(+ emitted width)"],
+		["(* valid term)", "term"],
+		["(+ detection (+ elapsed hop))", "(+ elapsed hop)"],
+		["(+ charges (+ moves move))", "(+ moves move)"],
+		["(peak (peak reserved viaHop) viaVoter)", "(peak reserved viaHop)"],
+	] as const)
+		deepStrictEqual(
+			checkGroups(grouped.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Demand groups preserve projection bounds, reservation, timing, charge and validity folds",
+	);
+
+	verified = () => ({ declarations, baselineGuard, terms: new Map(terms) });
+	return verified();
 }
-deepStrictEqual(checkGroups(grouped), "sat\nunsat");
-for (const [from, to] of [
-	["(+ emitted (prefix width))", "(+ emitted width)"],
-	["(* valid term)", "term"],
-	["(+ detection (+ elapsed hop))", "(+ elapsed hop)"],
-	["(+ charges (+ moves move))", "(+ moves move)"],
-	["(peak (peak reserved viaHop) viaVoter)", "(peak reserved viaHop)"],
-] as const)
-	deepStrictEqual(checkGroups(grouped.replace(from, to)), "sat\nsat", from);
-console.log(
-	"Demand groups preserve projection bounds, reservation, timing, charge and validity folds",
-);
