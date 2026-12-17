@@ -2890,6 +2890,60 @@ for (const [from, to] of [
 console.log(
 	"Meter replay preserves peak, sum, both counts and percentile ties at each sample",
 );
+const certifier = meterCode.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certifyMeters",
+);
+ok(certifier && ts.isFunctionDeclaration(certifier) && certifier.body);
+const frames = parse(`const readings = new Map();
+const specs = request.measurements ?? [];
+if (!specs.length) return {readings, checks: 0};
+for (const market of request.scenarios) {
+ const actual=run(market,specs);
+ ok(actual.length===market.frames.length);
+ const rows=[];
+ for(const [i,frame] of market.frames.entries()){
+ const compiled=actual[i];
+ ok(compiled && compiled.at===frame.at && compiled.signal===(frame.signal??null) && compiled.measured.size===specs.length);
+ const values=new Map();
+ const proof=problem();
+ let matches="true";
+ for(const spec of specs) {
+ const value=compiled.measured.get(spec.id);
+ ok(value);
+ const literal=decimal(formatDecimal(value));
+ matches=proof.term(all(matches, measure(proof,market,i,spec,literal)), "Bool");
+ values.set(spec.id,literal);
+ }
+ proof.check("measurement terms have a model","true","sat");
+ proof.check("compiled meter mismatch",\`(not \${matches})\`,"unsat");
+ proof.prove();
+ rows.push(values);
+ }
+ readings.set(market,rows);
+}
+return {readings,checks:2};`);
+strictEqual(certifier.body.statements.length, frames.statements.length);
+for (const [i, stmt] of frames.statements.entries()) {
+	const actual = certifier.body.statements[i];
+	ok(actual);
+	bind(stmt, actual, new Map());
+}
+const frameProof = read("MeterFrames.smt2")
+	.replace("@step", all("local", "same"))
+	.replace("@accept", "next");
+strictEqual(check(frameProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and true local same)", "same"],
+	["(and true local same)", "local"],
+	["(and model next)", "next"],
+	["(and model next)", "model"],
+	["(or failed (not accepted))", "(not accepted)"],
+	["(or failed (not accepted))", "failed"],
+] as const)
+	strictEqual(check(frameProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Per-frame meter certificates preserve nonvacuity and every mismatch across arbitrary scenario prefixes",
+);
 const replayScore = visitProgram
 	.getSourceFile()
 	.statements.find(
