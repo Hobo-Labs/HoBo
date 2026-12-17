@@ -442,6 +442,28 @@ export function cueParser(definition, validate) {
 		ok(program.includes(from), from);
 		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
 	}
+	const forest = readFileSync(
+		new URL("JsonForest.smt2", import.meta.url),
+		"utf8",
+	).replace(/@(\w+)/g, (_, id: string) => {
+		const term = jsonGuards.get(id);
+		ok(term, id);
+		return term;
+	});
+	strictEqual(run(forest), "unsat\nsat\nsat");
+	for (const [from, to] of [
+		["(>= prior 0) prior", "false prior"],
+		["(+ width actual)", "actual"],
+		["(+ prior 1)", "prior"],
+		["(ite array (not present) invalidKey)", "invalidKey"],
+		["(ite array childBad childBad)", "(and array childBad)"],
+		["(not nullPrototype)", "nullPrototype"],
+		["(not finite)", "finite"],
+	] as const)
+		strictEqual(run(forest.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"First JSON rejection agrees with preorder specification over all finite mixed records and arrays",
+	);
 	const freezeGuard = jsonGuards.get("freeze");
 	ok(freezeGuard);
 	const closedRoot = "(=> (select state root) (prefix state width))";

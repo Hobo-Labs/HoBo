@@ -102,6 +102,8 @@ ReplayCarry.smt2 proves by induction on branch chains that the independent repla
 
 RoundingPhase.smt2 connects the replay classifier to the compiled rounding guards and observation window. Each sampled source reaches its meter in the arrival frame. A bad meter without samples leaves valuation errors in search. The proof checks arbitrary set insertions, first failure priority and expired samples.
 
+JsonForest.smt2 lifts the emitted JSON guards to arbitrary finite sequences of mixed records and arrays. A preorder specification and the short-circuit visitor agree on acceptance and the first invalid node. Container prototypes, field names and array holes take precedence over descendant errors.
+
 ## Commercial references
 
 | Published terms | Representation |
