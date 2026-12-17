@@ -1036,3 +1036,5 @@ IdentityReplay relates the emitted map and set sizes to the last index of each i
 The commercial verifier checks every supplied report against the optimizer before returning an incomplete result. The structural proof binds rejection handling, visit accounting, report comparison and the final winner check. Six mutations exercise those paths. An incomplete report with an extra enumerable symbol now fails verification.
 
 FailureReplay relates the emitted request guards and the first failing offer to each returned status. An arbitrary offer has exactly one of five outcomes when comparison succeeds. Any earlier or later pricing error prevents its use. The engine can now reuse the checked predicates for a quoted resource.
+
+The rejection proof composes the compiled work limits and final funded-key lookup with replay. For an arbitrary terminal wallet check it distinguishes a missing receipt from exhausted work, including a retained receipt when either cutoff fires. The bundle validation result and frontier membership enter at this boundary. Four witnesses and five additional mutations check the composition.
