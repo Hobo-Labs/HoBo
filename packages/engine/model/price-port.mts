@@ -24,9 +24,13 @@ function apply(bind: (name: string) => string) {
 		"))\n"
 	);
 }
-export const enginePrice = apply((name) =>
-	name === "unitFactor" ? "@places" : name,
-);
+function engineContract(trigger: string) {
+	return apply((name) =>
+		name === "called" ? trigger : name === "unitFactor" ? "@places" : name,
+	);
+}
+export const enginePrice = engineContract("called");
+export const reservationPrice = engineContract("attemptedReservation");
 export function stationPrice() {
 	const shared = new Set(["called", "revision", "observed"]);
 	return (
