@@ -400,6 +400,30 @@ const check = (text: string) =>
 		encoding: "utf8",
 		input: text,
 	}).trim();
+const keyLaw = read("GrantKey.smt2");
+strictEqual(check(keyLaw), "unsat\nsat\nsat\nsat");
+const keyStep = keyLaw.slice(0, keyLaw.indexOf("(push)(assert"));
+for (const [from, to] of [
+	["(div x 10)", "(div x 9)"],
+	["(mod x 10)", "(mod x 9)"],
+	["(str.++ s (digit x))", "(digit x)"],
+	["(* 10 (parent a))", "(* 9 (parent a))"],
+	["(= (= p q) (= (parent a) (parent b)))", "true"],
+	["(encode q b)", "(encode q a)"],
+] as const) {
+	ok(keyStep.includes(from), from);
+	strictEqual(check(keyStep.replace(from, to)), "sat", from);
+}
+for (const index of [0, 9, 10, 4294967294]) {
+	strictEqual(String(index), String(BigInt(index)));
+	strictEqual(BigInt(String(index)), BigInt(index));
+}
+const unsafe = 1n << 53n;
+strictEqual(Number(unsafe), Number(unsafe + 1n));
+ok(String(unsafe) !== String(unsafe + 1n));
+console.log(
+	"Opening grant indices and arbitrary bigint credit ordinals retain every decimal digit and distinguish distinct keys",
+);
 const openingProof =
 	ledgerKernel + read("OpeningGrants.smt2").replace("@kind", openingKind.text);
 strictEqual(check(openingProof), "unsat\nunsat\nsat\nsat\nsat");
