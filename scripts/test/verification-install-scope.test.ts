@@ -19,7 +19,11 @@ import {
 	verificationInstallDirs,
 	workspaceInstallDirs,
 } from "../ci/verification-install-scope.mts";
-import { checkpointScope, pluginOnly } from "../ci/workflow.mts";
+import {
+	checkpointScope,
+	pluginOnly,
+	verificationContext,
+} from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
@@ -555,4 +559,21 @@ test("provider installs cover every lane build filter and exclude unrelated apps
 		);
 	}
 	assert.throws(() => providerInstallDirs("unknown"));
+});
+
+test("plans a stack top's pull request against its main merge base", () => {
+	const saved = { ...process.env };
+	const stackBase = "a".repeat(40);
+	try {
+		Object.assign(process.env, {
+			EVENT_NAME: "pull_request",
+			PR_STACK_BASE: stackBase,
+		});
+		assert.deepEqual(verificationContext(), {
+			event: "pull_request",
+			base: stackBase,
+		});
+	} finally {
+		process.env = saved;
+	}
 });

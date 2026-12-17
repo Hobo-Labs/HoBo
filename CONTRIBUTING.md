@@ -141,7 +141,9 @@ For a changed channel between deployed components, link the qualification
 issue. Record the observation there after an authorized deployment.
 
 Mark each layer ready once it is reviewed and passes its local checks; a
-stacked layer keeps targeting its parent. Do not retarget layers to `main`,
+stacked layer keeps targeting its parent. PR CI runs once per stack, on its
+ready top layer, and validates the whole stack against `main`; lower layers
+are validated locally. Do not retarget layers to `main`,
 land them one at a time, or merge `main` into every layer: each of those
 reruns CI on work that cannot land yet. `pnpm run stack:land` lands every
 stack as one unit. It asks GitHub to merge the top ready layer with its
