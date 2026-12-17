@@ -36,3 +36,5 @@ that relay accepts.
 returns a frozen `ParsedAgentConfig`. `observeQueue` checks a snapshot's
 identifiers and ordering and returns an `ObservedQueue`. Code past those two
 functions takes only the parsed types.
+
+`ReviewEvidence` carries a bounded, prefiltered snapshot for advisory reviews. `ReviewAnswer` constrains model responses to confidence-scored findings with plain-text evidence. The agent verifies each cited line against the snapshot before returning findings.
