@@ -1,10 +1,12 @@
 import { parseDigest } from "@hobo/cd-core/artifacts";
 import { parseRelease, releaseId } from "@hobo/cd-core/freight";
 import {
+	isReleaseHistory,
 	RELEASE_ACTION_REASONS,
 	RELEASE_ROLLOUT_STATUSES,
 	type ReleaseActionReason,
 	type ReleaseActionVerb,
+	type ReleaseTrail,
 } from "@hobo/cd-core/service";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import {
@@ -39,6 +41,7 @@ export type ReleaseView = ReleaseSummary &
 		health?: string;
 		installations?: readonly JsonObject[];
 		timeline?: readonly JsonObject[];
+		trails?: readonly ReleaseTrail[];
 		pendingApprovals?: number;
 		reasons?: readonly ReleaseActionReason[];
 		nextActions?: readonly ReleaseActionVerb[];
@@ -94,6 +97,7 @@ const details = [
 	"health",
 	"installations",
 	"timeline",
+	"trails",
 	"pendingApprovals",
 	"reasons",
 	"nextActions",
@@ -259,6 +263,7 @@ function evidence(value: JsonObject) {
 			),
 		) &&
 		optional(value.legacy, (ids) => entries(ids, digest)) &&
+		isReleaseHistory(value) &&
 		optional(value.timeline, (items) =>
 			entries(
 				items,

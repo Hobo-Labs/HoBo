@@ -86,7 +86,12 @@ export function operatorFixture(example: Example = sample) {
 			tenant,
 			app,
 			subjectId: request.subjectId,
-			version: 1,
+			version:
+				request.verb === "propose"
+					? 0
+					: request.verb === "execute" || request.verb === "recover"
+						? 2
+						: 1,
 			generation: 1,
 			targetId: target,
 			stepId: "publish",
@@ -118,7 +123,7 @@ export function operatorFixture(example: Example = sample) {
 			if (
 				"planDigest" in request.params &&
 				request.verb !== "resolve-uncertain" &&
-				request.subjectId !== plan
+				request.subjectId !== release
 			)
 				return { allowed: false, reason: "WRONG_TARGET" };
 			return { allowed: true, reason: "AUTHORIZED" };
@@ -127,7 +132,9 @@ export function operatorFixture(example: Example = sample) {
 			status: "accepted",
 			evidenceDigest: candidate,
 		}),
-		sources: { inspect: proof },
+		sources: {
+			inspect: async () => ({ ok: true, value: [candidate, release] }),
+		},
 		releases: {
 			adopt: async (command) => {
 				effects.push(command);

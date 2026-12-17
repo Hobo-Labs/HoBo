@@ -1,4 +1,11 @@
 import { createHash } from "node:crypto";
+import type { DurableEventStore, PrincipalRef } from "@hobo/core";
+import {
+	isJsonObject,
+	isNumber,
+	isText,
+	toJsonValue,
+} from "../promotion/journal.js";
 import type { createReleaseWatch } from "./watch.js";
 
 type Source = Pick<
@@ -55,11 +62,82 @@ async function history(source: Source, request: Request) {
 	throw new RangeError("Monitoring history exceeds budget");
 }
 
+type Cursor = Readonly<{
+	previousSeq: number;
+	incident: string | undefined;
+	previous: Cause | undefined;
+	openedAt: number;
+	clean: number;
+}>;
+type Delivery = Readonly<{
+	store: DurableEventStore;
+	actor: PrincipalRef;
+	queueName: string;
+}>;
+
+const checkpoint = "cd.ReleaseObserverCheckpointed";
+const initial: Cursor = {
+	previousSeq: 0,
+	incident: undefined,
+	previous: undefined,
+	openedAt: 0,
+	clean: 0,
+};
+
+async function restore(
+	store: DurableEventStore,
+	streamId: string,
+	tenant: string,
+	revision: number,
+): Promise<Cursor> {
+	if (!revision) return initial;
+	for await (const event of store.read(streamId, revision)) {
+		if (
+			event.seq !== revision ||
+			event.type !== checkpoint ||
+			event.tenant !== tenant ||
+			!isJsonObject(event.data)
+		)
+			break;
+		const { previousSeq, incident, previous, openedAt, clean } = event.data;
+		if (
+			!isNumber(previousSeq) ||
+			!Number.isSafeInteger(previousSeq) ||
+			previousSeq < 1 ||
+			!isNumber(openedAt) ||
+			!Number.isSafeInteger(openedAt) ||
+			openedAt < 0 ||
+			openedAt >= previousSeq * 60000 ||
+			!isNumber(clean) ||
+			!Number.isInteger(clean) ||
+			clean < 0 ||
+			clean >= 5
+		)
+			break;
+		if (previous === undefined && incident === undefined && !clean && !openedAt)
+			return { ...initial, previousSeq };
+		if (
+			isText(incident) &&
+			/^[0-9a-f]{64}$/.test(incident) &&
+			(previous === "application" ||
+				previous === "control" ||
+				previous === "infrastructure" ||
+				previous === "mixed" ||
+				previous === "telemetry-gap")
+		)
+			return { previousSeq, incident, previous, openedAt, clean };
+		break;
+	}
+	throw new RangeError("Invalid release observer checkpoint");
+}
+
 function fold(
 	binding: string,
 	application: Map<number, Health>,
 	infrastructure: Map<number, Health>,
 	control: Map<number, Health>,
+	cursor = initial,
+	limit = 180,
 ) {
 	const sequences = Array.from(
 		new Set([
@@ -70,12 +148,10 @@ function fold(
 	).sort((a, b) => a - b);
 	const releases: Health[] = [];
 	const incidents = [];
-	let incident: string | undefined;
-	let previous: Cause | undefined;
-	let previousSeq = 0;
-	let clean = 0;
-	let openedAt = 0;
+	let { incident, previous, previousSeq, clean, openedAt } = cursor;
 	for (const seq of sequences) {
+		if (seq <= previousSeq) continue;
+		if (incidents.length >= limit) break;
 		const a = application.get(seq);
 		const b = infrastructure.get(seq);
 		const c = control.get(seq);
@@ -150,9 +226,15 @@ function fold(
 		if (!cause) {
 			incident = undefined;
 			previous = undefined;
+			openedAt = 0;
+			clean = 0;
 		}
 	}
-	return { releases, incidents };
+	return {
+		releases,
+		incidents,
+		cursor: { incident, previous, previousSeq, clean, openedAt },
+	};
 }
 
 type Incident = ReturnType<typeof fold>["incidents"][number];
@@ -169,7 +251,9 @@ export function createReleaseObserver(
 	application: Source,
 	infrastructure: Source,
 	control: Source,
-	enqueueOnce: (event: Incident, signal: AbortSignal) => Promise<void>,
+	enqueueOnce:
+		| ((event: Incident, signal: AbortSignal) => Promise<void>)
+		| Delivery,
 ) {
 	const { binding } = application;
 	if (
@@ -184,7 +268,7 @@ export function createReleaseObserver(
 		control.metric !== "reconciliation"
 	)
 		throw new RangeError("Incompatible observation sources");
-	async function replay(request: Request) {
+	async function read(request: Request) {
 		if (
 			!Number.isSafeInteger(request.after) ||
 			request.after < 0 ||
@@ -199,7 +283,48 @@ export function createReleaseObserver(
 			history(control, request),
 		]);
 		request.signal.throwIfAborted();
-		return fold(binding, a, b, c);
+		return [a, b, c] as const;
+	}
+	async function replay(request: Request) {
+		return fold(binding, ...(await read(request)));
+	}
+	async function persist(request: Request, delivery: Delivery) {
+		const sources = await read(request);
+		const { store, actor, queueName } = delivery;
+		if (!store.getStreamHead || !queueName.trim())
+			throw new RangeError("Observer requires a durable queue and stream head");
+		const streamId = `cd.release.observer/${binding}`;
+		const tenant = request.tenant;
+		const expectedSeq = store.getStreamHead(streamId)?.revision ?? 0;
+		const prior = await restore(store, streamId, tenant, expectedSeq);
+		if (request.after > prior.previousSeq)
+			throw new RangeError("Cannot skip uncommitted observations");
+		const { cursor, incidents } = fold(
+			binding,
+			...sources,
+			prior,
+			request.limit,
+		);
+		const after = cursor.previousSeq;
+		request.signal.throwIfAborted();
+		if (after === prior.previousSeq) return { after, delivered: 0 };
+		const result = await store.commit({
+			streamId,
+			append: { tenant, actor, expectedSeq },
+			events: [{ type: checkpoint, data: toJsonValue(cursor) }],
+			effects: incidents.map((event) => ({
+				kind: "queue",
+				queueName,
+				idempotencyKey: event.key,
+				body: toJsonValue({ binding, ...event }),
+			})),
+		});
+		if (
+			result.appended.length !== 1 ||
+			result.effects.length !== incidents.length
+		)
+			throw new Error("Observer commit incomplete");
+		return { after, delivered: result.effects.length };
 	}
 	return {
 		async incidents(request: Request) {
@@ -212,6 +337,7 @@ export function createReleaseObserver(
 			return page((await replay(request)).releases, request);
 		},
 		async dispatch(request: Request) {
+			if ("store" in enqueueOnce) return persist(request, enqueueOnce);
 			const result = await replay(request);
 			let after = request.after;
 			let delivered = 0;

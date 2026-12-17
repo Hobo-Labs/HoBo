@@ -33,6 +33,7 @@ import {
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
 import { spawnTurbo, workspaceTurbo } from "./turbo-invoke.mts";
 import {
+	buildsCliWorkspace,
 	commandTestSeconds,
 	loadWorkspaceDurations,
 	type WorkspaceDurationTable,
@@ -2000,21 +2001,36 @@ export function sharedWorkspaceCommands(
 						(file) => durations.queueMinimums?.get(`${dir}/${file}`) ?? 0,
 					),
 				);
-				return planCommands(single, [], "1", () => [task]).map((command) => ({
-					wholeSuite:
-						single.full.length &&
-						!files &&
-						!slices &&
-						task.command &&
-						task.taskId.endsWith("#test")
-							? task.taskId.slice(0, -"#test".length)
-							: undefined,
-					warmWasmtime: warmup.has(task.taskId),
-					args: command.includes("--only")
+				return planCommands(single, [], "1", () => [task]).map((command) => {
+					const exclusive = buildsWorkspace(
+						dir,
+						files,
+						command.find((arg) => arg.startsWith("--shard=")),
+					);
+					const args = command.includes("--only")
 						? command
-						: [...command, "--only", NO_TEST_TASK_CACHE],
-					seconds,
-				}));
+						: [...command, "--only", NO_TEST_TASK_CACHE];
+					return {
+						wholeSuite:
+							single.full.length &&
+							!files &&
+							!slices &&
+							task.command &&
+							task.taskId.endsWith("#test")
+								? task.taskId.slice(0, -"#test".length)
+								: undefined,
+						warmWasmtime: warmup.has(task.taskId),
+						exclusive,
+						args: exclusive
+							? [
+									...args,
+									...(args.includes("--") ? [] : ["--"]),
+									"--no-file-parallelism",
+								]
+							: args,
+						seconds,
+					};
+				});
 			});
 	});
 	return {
@@ -2028,6 +2044,7 @@ export function sharedWorkspaceCommands(
 }
 
 type WorkspaceTestCommand = Readonly<{
+	exclusive?: boolean;
 	wholeSuite?: string | undefined;
 	warmWasmtime?: boolean;
 	args: readonly string[];
@@ -2057,6 +2074,38 @@ export function queueWorkspaceTests(
 			})),
 		)
 		.sort((a, b) => b.seconds - a.seconds);
+}
+
+function buildsWorkspace(
+	dir: string,
+	files: readonly string[] | undefined,
+	shard: string | undefined,
+) {
+	return (
+		dir === "apps/cli" &&
+		(!files || files.some(buildsCliWorkspace)) &&
+		(!shard || shard.startsWith("--shard=1/"))
+	);
+}
+
+export async function runWorkspaceQueue<T extends { exclusive?: boolean }>(
+	work: readonly T[],
+	concurrency: number,
+	run: (item: T) => Promise<number>,
+): Promise<number> {
+	const readers = work.filter((item) => !item.exclusive);
+	let failed = false;
+	await Promise.all(
+		Array.from({ length: Math.min(concurrency, readers.length) }, async () => {
+			for (let item = readers.shift(); item; item = readers.shift()) {
+				if ((await run(item)) !== 0) failed = true;
+			}
+		}),
+	);
+	for (const item of work) {
+		if (item.exclusive && (await run(item)) !== 0) failed = true;
+	}
+	return failed ? 1 : 0;
 }
 
 function hasGitAncestor(dir: string): boolean {
@@ -2213,64 +2262,57 @@ async function runWorkspaceShards(
 	console.log(
 		`Running ${work.length} commands from ${shards.length} workspace shards with ${concurrency} concurrent workers`,
 	);
-	const results = await Promise.all(
-		Array.from({ length: concurrency }, async () => {
-			let failed = false;
-			for (let item = work.shift(); item; item = work.shift()) {
-				const dir = join(root, `workspace-shard-${item.shard}`);
-				mkdirSync(dir, { recursive: true });
-				const log = join(dir, `command-${item.position}.log`);
-				const scratch = mkdtempSync(join(scratchParent, SHARD_SCRATCH_PREFIX));
-				const state = join(scratch, "state");
-				const config = join(scratch, "config");
-				mkdirSync(state, { mode: 0o700 });
-				mkdirSync(config, { mode: 0o700 });
-				const fd = openSync(log, "w");
-				const began = performance.now();
-				const command = { shard: item.shard, command: item.position };
-				const launch = workspaceTurbo(item.args);
-				timing({
-					phase: "test-start",
-					...command,
-					argv: [launch.command, ...launch.prefix],
+	const status = await runWorkspaceQueue(work, concurrency, async (item) => {
+		const dir = join(root, `workspace-shard-${item.shard}`);
+		mkdirSync(dir, { recursive: true });
+		const log = join(dir, `command-${item.position}.log`);
+		const scratch = mkdtempSync(join(scratchParent, SHARD_SCRATCH_PREFIX));
+		const state = join(scratch, "state");
+		const config = join(scratch, "config");
+		mkdirSync(state, { mode: 0o700 });
+		mkdirSync(config, { mode: 0o700 });
+		const fd = openSync(log, "w");
+		const began = performance.now();
+		const command = { shard: item.shard, command: item.position };
+		const launch = workspaceTurbo(item.args);
+		timing({
+			phase: "test-start",
+			...command,
+			argv: [launch.command, ...launch.prefix],
+		});
+		let code: number;
+		try {
+			code = await new Promise<number>((resolve) => {
+				const child = spawn(launch.command, launch.prefix, {
+					stdio: ["ignore", fd, fd],
+					env: {
+						...process.env,
+						TMPDIR: scratch,
+						TMP: scratch,
+						TEMP: scratch,
+						XDG_STATE_HOME: state,
+						XDG_CONFIG_HOME: config,
+						HOBO_TEST_WASMTIME_WARMUP: item.warmWasmtime === false ? "0" : "1",
+						HOBO_TEST_MAX_WORKERS: String(
+							Math.max(1, Math.floor(workers / concurrency)),
+						),
+					},
 				});
-				let code: number;
-				try {
-					code = await new Promise<number>((resolve) => {
-						const child = spawn(launch.command, launch.prefix, {
-							stdio: ["ignore", fd, fd],
-							env: {
-								...process.env,
-								TMPDIR: scratch,
-								TMP: scratch,
-								TEMP: scratch,
-								XDG_STATE_HOME: state,
-								XDG_CONFIG_HOME: config,
-								HOBO_TEST_WASMTIME_WARMUP:
-									item.warmWasmtime === false ? "0" : "1",
-								HOBO_TEST_MAX_WORKERS: String(
-									Math.max(1, Math.floor(workers / concurrency)),
-								),
-							},
-						});
-						child.once("error", () => resolve(1));
-						child.once("close", (exit) => resolve(exit ?? 1));
-					});
-				} finally {
-					closeSync(fd);
-					rmSync(scratch, { recursive: true, force: true });
-				}
-				const elapsed = Math.round((performance.now() - began) / 1000);
-				timing({ phase: "test-finish", ...command, code });
-				process.stdout.write(
-					`Workspace shard ${item.shard}/${count} command ${item.position + 1}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
-				);
-				failed ||= code !== 0;
-			}
-			return failed;
-		}),
-	);
-	if (results.some(Boolean)) return 1;
+				child.once("error", () => resolve(1));
+				child.once("close", (exit) => resolve(exit ?? 1));
+			});
+		} finally {
+			closeSync(fd);
+			rmSync(scratch, { recursive: true, force: true });
+		}
+		const elapsed = Math.round((performance.now() - began) / 1000);
+		timing({ phase: "test-finish", ...command, code });
+		process.stdout.write(
+			`Workspace shard ${item.shard}/${count} command ${item.position + 1}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
+		);
+		return code;
+	});
+	if (status !== 0) return status;
 	if (process.env.HOBO_REPORT_WORKSPACE_SUITES === "1") {
 		const suites = shared.tests
 			.flat()

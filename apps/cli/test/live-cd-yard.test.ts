@@ -4,20 +4,24 @@ import { dirname, isAbsolute, join } from "node:path";
 import { camp as defineCamp } from "@hobo/camps";
 import {
 	type CampId,
+	CD_DEFAULTS,
+	type FreightId,
 	PromotionState,
 	ReconcileStatus,
 	type SetRecord,
 } from "@hobo/cd-core";
-import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { freightIdentity } from "@hobo/cd-core/freight";
+import { promotionIdFor, rollbackIdFor } from "@hobo/cd-core/promotion";
 import { machineRunner, whichOnPath } from "@hobo/ci";
+import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import { yard as defineYard } from "@hobo/yards/catalog";
-import { createBoundedFetchTransport } from "@hobo-labs/core";
 import {
 	defineStation,
 	registerProviderYard,
 } from "@hobo-labs/platform-sdk/orchestration";
 import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
+import { projectDeployment } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -31,14 +35,15 @@ import {
 } from "../src/cd-application-target.js";
 import { defaultModuleImporter } from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
+import { createCdOwnerSessions } from "../src/cd-release-session.js";
+import { stageReleaseApplication } from "../src/cd-release-sources.js";
 import {
 	type CdRuntime,
 	type CdRuntimeOptions,
 	openCdRuntime,
 } from "../src/cd-runtime.js";
 import { campIdOf, loadTopologyFiles } from "../src/cd-topology.js";
-import { discoverYardDeliveries } from "../src/cd-yard-discovery.js";
-import { projectDeployment } from "../src/cd-yard-kubernetes.js";
+import { discoverYardDeliveries } from "../src/cd-yard.js";
 import { resolveYardBinding, yardArtifact } from "../src/cd-yard-release.js";
 import type { YardRoute } from "../src/cd-yard-routes.js";
 import { trailLabel } from "../src/cd-yard-trail.js";
@@ -47,6 +52,8 @@ import {
 	createOwnerStoreSessions,
 	ownerChannelSignIn,
 } from "../src/owner-store-session.js";
+import { reviewedHost, reviewedTrial } from "./support/cd-reviewed-host.js";
+import { readers, yardReaders } from "./support/yard-readback.js";
 
 const operator = process.env.HOBO_CD_LIVE_YARD_TRIAL;
 const identifier = z.string().min(1);
@@ -59,8 +66,7 @@ const endpoint = z.object({
 	productId: identifier,
 	binding: identifier,
 });
-const release = z.object({
-	application: file,
+const imageFiles = z.object({
 	manifest: file,
 	config: file,
 	markerDigest: digest,
@@ -96,8 +102,8 @@ const observed = z.object({
 		})
 		.optional(),
 });
-const trialSchema = z.object({
-	consent: z.literal("isolated-mixed-yard-promotion-and-rollback"),
+const commonTrial = z.object({
+	readers,
 	tenant: identifier,
 	station: identifier,
 	junction: identifier,
@@ -109,7 +115,6 @@ const trialSchema = z.object({
 		namespace: identifier,
 	}),
 	native: endpoint,
-	releases: z.tuple([release, release]),
 	inventory: z.custom<() => Promise<JsonObject>>((v) => v instanceof Function),
 	inspect: z.custom<(camp: CampId, physicalId: string) => Promise<JsonObject>>(
 		(v) => v instanceof Function,
@@ -119,21 +124,29 @@ const trialSchema = z.object({
 	),
 	teardown: z.custom<() => Promise<void>>((v) => v instanceof Function),
 });
+const release = imageFiles.extend({ application: file });
+const trialSchema = z.discriminatedUnion("consent", [
+	commonTrial.extend({
+		consent: z.literal("isolated-mixed-yard-promotion-and-rollback"),
+		releases: z.tuple([release, release]),
+	}),
+	commonTrial.extend({
+		consent: z.literal("isolated-reviewed-yard-promotion-and-rollback"),
+		releases: z.tuple([imageFiles, imageFiles]),
+		reviewed: reviewedHost,
+	}),
+]);
 type Trial = z.infer<typeof trialSchema>;
 
-async function record(
-	runtime: CdRuntime,
+function isFreight(value: string): value is FreightId {
+	return !!parseDigest(value);
+}
+
+async function signed(
 	trial: Trial,
-	files: z.infer<typeof release>,
+	files: z.infer<typeof imageFiles>,
+	app: Awaited<ReturnType<typeof readApplication>>,
 ) {
-	const { cd, ctx } = runtime;
-	const manifest = await packageApplication(
-		parseJsonObject(await readFile(files.application, "utf8")),
-		files.application,
-		cd,
-		ctx,
-	);
-	const app = await readApplication(manifest, cd.artifacts);
 	expect(app.spec).toMatchObject({
 		bindle: trial.bindle,
 		kind: "oci",
@@ -143,8 +156,14 @@ async function record(
 	const { image, artifactDigest } = yardArtifact(app);
 	if (!image || (await trial.verifySignature(image)) !== true)
 		throw new Error("Missing signed OCI release.");
+	const proof = await imageProof(files);
+	expect(proof.artifactDigest).toBe(artifactDigest);
+	return { app, image, ...proof };
+}
+
+async function imageProof(files: z.infer<typeof imageFiles>) {
 	const bytes = await readFile(files.manifest);
-	expect(sha256Digest(bytes)).toBe(artifactDigest);
+	const artifactDigest = sha256Digest(bytes);
 	const { config } = z
 		.object({ config: z.object({ digest }) })
 		.parse(parseJsonObject(bytes.toString()));
@@ -153,18 +172,41 @@ async function record(
 	const platform = parseJsonObject(metadata.toString());
 	expect(platform.os).toBe("linux");
 	expect(platform.architecture).toBe("amd64");
-	const result = await cd.ingest.manifest({ manifest }, ctx);
-	if (!result.ok) throw new Error("CD rejected the qualification package.");
-	const { freightId } = freightIdentity(manifest);
-	expect(result.value.freightId).toBe(freightId);
 	return {
-		freight: freightId,
-		app,
-		image,
 		artifactDigest,
 		configDigest: config.digest,
 		markerDigest: files.markerDigest,
 	};
+}
+
+async function record(runtime: CdRuntime, trial: Trial, index: 0 | 1) {
+	if ("reviewed" in trial) {
+		const { releaseId, memberKey } = trial.reviewed.inputs[index];
+		const staged = await stageReleaseApplication(runtime, releaseId, memberKey);
+		if (!staged.ok || !isFreight(staged.value.binding.freightId))
+			throw new Error("Missing retained Freight.");
+		const proof = await signed(
+			trial,
+			trial.releases[index],
+			staged.value.application,
+		);
+		return { ...proof, freight: staged.value.binding.freightId };
+	}
+	const files = trial.releases[index];
+	const { cd, ctx } = runtime;
+	const manifest = await packageApplication(
+		parseJsonObject(await readFile(files.application, "utf8")),
+		files.application,
+		cd,
+		ctx,
+	);
+	const app = await readApplication(manifest, cd.artifacts);
+	const proof = await signed(trial, files, app);
+	const result = await cd.ingest.manifest({ manifest }, ctx);
+	if (!result.ok) throw new Error("CD rejected the qualification package.");
+	const { freightId } = freightIdentity(manifest);
+	expect(result.value.freightId).toBe(freightId);
+	return { ...proof, freight: freightId };
 }
 type Recorded = Awaited<ReturnType<typeof record>>;
 
@@ -219,6 +261,20 @@ async function verifyRefusals(
 			Date.now(),
 		);
 	const approved = await resolve(route);
+	const wrong =
+		delivery.yard === trial.native.yard ? trial.kubernetes : trial.native;
+	await expect(
+		resolveYardBinding(
+			{ ...delivery, yard: wrong.yard, productId: wrong.productId },
+			route,
+			trial.station,
+			release.app,
+			release.freight,
+			trial.tenant,
+			camp,
+			Date.now(),
+		),
+	).rejects.toThrow(/Station, Junction and Yard/);
 	const otherKind = applicationKind.options.find(
 		(kind) => !approved.delivery.kinds.includes(kind),
 	);
@@ -295,6 +351,7 @@ async function verifyRefusals(
 		providerAttempts: attempts(),
 		refused: [
 			"non-container-host",
+			"cross-yard-grant",
 			"unregistered-binding",
 			"disconnected-junction",
 			"mutable-image",
@@ -358,6 +415,7 @@ async function command(runtime: CdRuntime, args: string[], flags: JsonObject) {
 }
 
 async function checkServing(
+	observer: ReturnType<typeof yardReaders>,
 	trial: Trial,
 	first: z.infer<typeof inventory>,
 	camp: CampId,
@@ -369,6 +427,10 @@ async function checkServing(
 	expect(evidence.host).toBe(kube ? first.clusterHost : first.engineHost);
 	expect(evidence.physicalId === physicalId).toBe(true);
 	expect(evidence.manifestDigest).toBe(expected.artifactDigest);
+	const readback = kube
+		? await observer.checkKubernetes(physicalId, expected)
+		: await observer.checkNative(physicalId, expected);
+	expect(readback.imageIds).toContain(evidence.imageId);
 	if (kube) {
 		const d = evidence.deployment;
 		if (!d) throw new Error("Deployment readback missing.");
@@ -376,37 +438,20 @@ async function checkServing(
 		expect(d.generation).toBe(d.observedGeneration);
 		expect(d.readyReplicas).toBe(d.replicas);
 		expect(d.updatedReplicas).toBe(d.replicas);
-		expect([expected.artifactDigest, expected.configDigest]).toContain(
-			evidence.imageId,
-		);
-	} else expect(evidence.imageId).toBe(expected.configDigest);
-	const url = new URL(evidence.servingUrl);
-	if (
-		url.username ||
-		url.password ||
-		url.search ||
-		url.hash ||
-		(url.protocol !== "https:" &&
-			!(
-				url.protocol === "http:" &&
-				["127.0.0.1", "[::1]"].includes(url.hostname)
-			))
-	)
-		throw new Error(
-			"A credential-free HTTPS or loopback serving endpoint is required.",
-		);
-	const http = createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
-	const response = await http({
-		method: "GET",
-		url: url.href,
-		headers: { "cache-control": "no-cache" },
-		maxResponseBytes: 65536,
-		timeoutMs: 10_000,
-	});
-	expect(response.status).toBe(200);
-	expect(sha256Digest(Buffer.from(response.body))).toBe(expected.markerDigest);
+		expect(readback).toMatchObject({
+			generation: d.generation,
+			replicas: d.replicas,
+		});
+	} else expect(evidence.deployment).toBeUndefined();
+	const servingUrlHash = await observer.checkMarker(
+		kube ? "kubernetes" : "native",
+		evidence.servingUrl,
+		expected.markerDigest,
+	);
 	return {
 		host: evidence.host,
+		readback,
+		servingUrlHash,
 		imageId: evidence.imageId,
 		markerDigest: expected.markerDigest,
 		generation: evidence.deployment?.generation,
@@ -429,66 +474,191 @@ function redactedTrial(run: (step: (phase: string) => void) => Promise<void>) {
 	};
 }
 
+async function preflight(step: (phase: string) => void) {
+	step(
+		"enrollment (supply an absolute approved HOBO_CD_LIVE_YARD_TRIAL .mjs with two independent readers)",
+	);
+	if (!operator || !isAbsolute(operator) || !operator.endsWith(".mjs"))
+		throw new Error("An absolute approved trial module path is required.");
+	const trial = trialSchema.parse(
+		(await defaultModuleImporter(operator)).trial,
+	);
+	const cwd = dirname(operator);
+	const stage = campIdOf(trial.kubernetes.yard, trial.kubernetes.environment);
+	const live = campIdOf(trial.native.yard, trial.native.environment);
+	expect(trial.kubernetes.yard).not.toBe(trial.native.yard);
+	expect(trial.kubernetes.provider).not.toBe(trial.native.provider);
+	step(
+		"prebuilt inputs (supply distinct Linux amd64 manifest, config and serving marker pairs)",
+	);
+	const a = await imageProof(trial.releases[0]);
+	const b = await imageProof(trial.releases[1]);
+	expect(a.artifactDigest).not.toBe(b.artifactDigest);
+	expect(a.markerDigest).not.toBe(b.markerDigest);
+	step("inventory (empty namespace and separate bare-metal host required)");
+	const snapshot = async () => inventory.parse(await trial.inventory());
+	const first = await snapshot();
+	expect(first.activeRevisions).toBe(0);
+	expect(first.namespace).toBe(trial.kubernetes.namespace);
+	expect(first.clusterHost).not.toBe(first.engineHost);
+	const audit = async () => {
+		const counters = await snapshot();
+		expect(counters.clusterHost).toBe(first.clusterHost);
+		expect(counters.engineHost).toBe(first.engineHost);
+		expect(counters.namespace).toBe(first.namespace);
+		expect(counters.competing).toBe(first.competing);
+		return counters;
+	};
+	step("owner session (sign in to the operator module owner store)");
+	const sessions =
+		"reviewed" in trial
+			? createCdOwnerSessions({ cwd, env: {} })
+			: createOwnerStoreSessions({
+					signIn: ownerChannelSignIn({
+						owner: {
+							async openUrl() {
+								throw new Error("An existing owner session is required.");
+							},
+							async captureSecret() {
+								return undefined;
+							},
+							holds() {
+								return false;
+							},
+						},
+						deps: { runCommand: machineRunner(), which: whichOnPath },
+					}),
+				});
+	onTestFinished(() => sessions.close());
+	expect((await sessions.establish(cwd)).status).toBe("established");
+	step(
+		"registered topology (check both OCI Yard bindings and the connecting Junction)",
+	);
+	const topology = await loadTopologyFiles([trial.topology], {
+		cwd,
+		tenant: trial.tenant,
+		stationId: trial.station,
+	});
+	const registered = (camp: CampId) => {
+		const route = topology.ok && topology.routes?.get(camp);
+		if (!route) throw new Error("Missing registered Yard route.");
+		return route;
+	};
+
+	for (const target of [trial.kubernetes, trial.native]) {
+		const route = registered(campIdOf(target.yard, target.environment));
+		expect(route.junction).toBe(trial.junction);
+		expect(route.yard.name).toBe(target.yard);
+		const binding = route.yard.bindings.find(
+			(row) =>
+				row.productId === target.productId &&
+				yardBindingRowKey(row) === target.binding,
+		);
+		expect(binding).toBeDefined();
+		if (target === trial.kubernetes)
+			expect(binding?.properties.prebuilt).toMatchObject({
+				namespace: trial.kubernetes.namespace,
+			});
+		expect(route.yard.providerId).toBe(target.provider);
+		expect(
+			route.deliveries.some(
+				(delivery) =>
+					delivery.productId === target.productId &&
+					(delivery.bindingKey === undefined ||
+						delivery.bindingKey === target.binding) &&
+					delivery.kinds.includes("oci"),
+			),
+		).toBe(true);
+	}
+	step(
+		"Kubernetes reader (check the scoped owner entry, active namespace and namespace UID pin)",
+	);
+	const observer = yardReaders(
+		trial.readers,
+		trial.kubernetes.namespace,
+		sessions.credentials(cwd),
+	);
+	await observer.checkNamespace();
+	step(
+		"native reader (check the scoped owner entry, Linux amd64 engine and engine ID pin)",
+	);
+	await observer.checkEngine();
+	step("read-only inventory (check for concurrent writers)");
+	expect(await audit()).toEqual(first);
+	return {
+		trial,
+		cwd,
+		stage,
+		live,
+		first,
+		audit,
+		sessions,
+		registered,
+		observer,
+	};
+}
+
+it("runs a read-only mixed-Yard qualification preflight", async ({ skip }) => {
+	if (operator === undefined)
+		return skip(
+			"Set HOBO_CD_LIVE_YARD_TRIAL to an absolute approved .mjs file.",
+		);
+	await redactedTrial(async (step) => {
+		await preflight(step);
+	})();
+}, 60_000);
+
 it.skipIf(operator === undefined)(
 	"promotes signed OCI Freight across isolated Kubernetes and bare-metal Yards and rolls back",
 	redactedTrial(async (step) => {
-		if (!operator || !isAbsolute(operator) || !operator.endsWith(".mjs"))
-			throw new Error("An absolute approved trial module path is required.");
-		const trial = trialSchema.parse(
-			(await defaultModuleImporter(operator)).trial,
-		);
-		const cwd = dirname(operator);
-		const stage = campIdOf(trial.kubernetes.yard, trial.kubernetes.environment);
-		const live = campIdOf(trial.native.yard, trial.native.environment);
-		expect(trial.kubernetes.yard).not.toBe(trial.native.yard);
-		expect(trial.kubernetes.provider).not.toBe(trial.native.provider);
-		const snapshot = async () => inventory.parse(await trial.inventory());
-		const first = await snapshot();
-		expect(first.activeRevisions).toBe(0);
-		expect(first.namespace).toBe(trial.kubernetes.namespace);
-		expect(first.clusterHost).not.toBe(first.engineHost);
-		const audit = async () => {
-			const counters = await snapshot();
-			expect(counters.clusterHost).toBe(first.clusterHost);
-			expect(counters.engineHost).toBe(first.engineHost);
-			expect(counters.namespace).toBe(first.namespace);
-			expect(counters.competing).toBe(first.competing);
-			return counters;
-		};
-		step("owner session");
-		const sessions = createOwnerStoreSessions({
-			signIn: ownerChannelSignIn({
-				owner: {
-					async openUrl() {
-						throw new Error("An existing owner session is required.");
-					},
-					async captureSecret() {
-						return undefined;
-					},
-					holds() {
-						return false;
-					},
-				},
-				deps: { runCommand: machineRunner(), which: whichOnPath },
-			}),
-		});
-		onTestFinished(() => sessions.close());
-		expect((await sessions.establish(cwd)).status).toBe("established");
-		const home = await mkdtemp(join(tmpdir(), "hobo-live-yard-"));
-		onTestFinished(() => rm(home, { recursive: true, force: true }));
-		step("registered topology");
-		const topology = await loadTopologyFiles([trial.topology], {
+		const {
+			trial,
 			cwd,
-			tenant: trial.tenant,
-			stationId: trial.station,
-		});
-		const registered = (camp: CampId) => {
-			const route = topology.ok && topology.routes?.get(camp);
-			if (!route) throw new Error("Missing registered Yard route.");
-			return route;
-		};
+			stage,
+			live,
+			first,
+			audit,
+			sessions,
+			registered,
+			observer,
+		} = await preflight(step);
+		const scratch = await mkdtemp(join(tmpdir(), "hobo-live-yard-"));
+		onTestFinished(() => rm(scratch, { recursive: true, force: true }));
+		const home = "reviewed" in trial ? trial.reviewed.home : scratch;
+		const host =
+			"reviewed" in trial
+				? await reviewedTrial(
+						trial,
+						trial.reviewed,
+						cwd,
+						sessions.credentials(cwd),
+					)
+				: undefined;
+		let providerWorkStarted = false;
+		onTestFinished(
+			redactedTrial(async (mark) => {
+				mark("isolated teardown");
+				try {
+					await host?.stop();
+				} finally {
+					if (providerWorkStarted || host) await trial.teardown();
+				}
+				expect((await audit()).activeRevisions).toBe(0);
+				const removed = await observer.checkRemoved();
+				process.stdout.write(
+					`${JSON.stringify({ phase: "isolated-teardown", removed, activeRevisions: 0 })}\n`,
+				);
+			}),
+			90_000,
+		);
+		if (host) {
+			step("authenticated source inspection and adoption");
+			await host.adopt();
+			expect(await audit()).toEqual(first);
+		}
 		const open = async (boundary?: ReturnType<typeof guardedConductor>) => {
 			const result = await openCdRuntime({
+				...host?.runtime,
 				home,
 				cwd,
 				simulate: false,
@@ -508,8 +678,8 @@ it.skipIf(operator === undefined)(
 		let runtime = await open();
 		onTestFinished(() => runtime.close());
 		step("signature, manifest and grant validation");
-		const a = await record(runtime, trial, trial.releases[0]);
-		const b = await record(runtime, trial, trial.releases[1]);
+		const a = await record(runtime, trial, 0);
+		const b = await record(runtime, trial, 1);
 		expect(a.artifactDigest).not.toBe(b.artifactDigest);
 		expect(a.markerDigest).not.toBe(b.markerDigest);
 		for (const target of [trial.kubernetes, trial.native])
@@ -556,40 +726,42 @@ it.skipIf(operator === undefined)(
 				failOnNoData: true,
 			},
 		};
-		const file = join(home, "pipeline.json");
-		await writeFile(
-			file,
-			JSON.stringify({
-				schemaVersion: "hobo.cd.pipeline/v1",
-				name: pipeline,
-				bindle: trial.bindle,
-				nodes: [
-					{
-						...policy,
-						name: "kubernetes",
-						campIds: [stage],
-						fromSources: ["origin:manifest"],
-					},
-					{
-						...policy,
-						name: "native",
-						campIds: [live],
-						fromNodes: ["kubernetes"],
-					},
-				],
-			}),
-		);
-		await command(runtime, ["pipeline", "apply"], { file });
-		let conductor = runtime.conductor([stage, live]);
+		const file = join(scratch, "pipeline.json");
+		if (!host) {
+			await writeFile(
+				file,
+				JSON.stringify({
+					schemaVersion: "hobo.cd.pipeline/v1",
+					name: pipeline,
+					bindle: trial.bindle,
+					nodes: [
+						{
+							...policy,
+							name: "kubernetes",
+							campIds: [stage],
+							fromSources: ["origin:manifest"],
+						},
+						{
+							...policy,
+							name: "native",
+							campIds: [live],
+							fromNodes: ["kubernetes"],
+						},
+					],
+				}),
+			);
+			await command(runtime, ["pipeline", "apply"], { file });
+		}
+		let conductor = host ? undefined : runtime.conductor([stage, live]);
 		const reopen = async (boundary?: ReturnType<typeof guardedConductor>) => {
 			await runtime.close();
 			runtime = await open(boundary);
-			conductor = runtime.conductor([stage, live]);
+			conductor = host ? undefined : runtime.conductor([stage, live]);
 		};
 		const refuseWrongGrant = async (camp: CampId, current: SetRecord) => {
 			const before = await audit();
 			const wrong = camp === stage ? trial.native : trial.kubernetes;
-			const grants = join(home, "wrong-grant.json");
+			const grants = join(scratch, "wrong-grant.json");
 			await writeFile(
 				grants,
 				JSON.stringify([
@@ -617,6 +789,7 @@ it.skipIf(operator === undefined)(
 				trial.station,
 			);
 			await reopen(boundary);
+			if (!conductor) throw new Error("Direct trial required.");
 			const refused = await conductor.reconcileOnce(camp, runtime.ctx);
 			boundary.verify();
 			expect(refused.status).toBe(ReconcileStatus.BLOCKED);
@@ -664,7 +837,6 @@ it.skipIf(operator === undefined)(
 				]),
 			);
 		};
-		let providerWorkStarted = false;
 		const exercise = async (
 			camp: CampId,
 			expected: Recorded,
@@ -690,7 +862,19 @@ it.skipIf(operator === undefined)(
 				freight: expected.freight,
 				artifactDigest: expected.artifactDigest,
 			};
-			if (restore)
+			const review = await host?.review(
+				camp,
+				yard,
+				expected === a ? 0 : 1,
+				expected.freight,
+				expected.app.spec.version,
+				previous,
+				source,
+				restore,
+			);
+			if (review) {
+				expect(await audit()).toEqual(before);
+			} else if (restore)
 				await command(runtime, ["rollback"], {
 					camp,
 					reason: "Restore the verified release",
@@ -705,10 +889,18 @@ it.skipIf(operator === undefined)(
 				});
 			let interrupted = false;
 			let wrongGrantWrites: number | undefined;
+			let operationId: string | undefined;
+			if (review) {
+				providerWorkStarted = true;
+				const receipt = await review.advance();
+				operationId = receipt.evidenceRefs[1];
+			}
 			const { set, physicalId } = await vi.waitUntil(
 				async () => {
-					await runtime.cd.promotions.tick(runtime.ctx);
-					await runtime.cd.rollouts.tick(runtime.ctx);
+					if (!review) {
+						await runtime.cd.promotions.tick(runtime.ctx);
+						await runtime.cd.rollouts.tick(runtime.ctx);
+					}
 					const current = await runtime.cd.desired.current(camp);
 					if (!current || current.setId === previous?.setId) return false;
 					expect(current.freightId).toBe(expected.freight);
@@ -729,14 +921,22 @@ it.skipIf(operator === undefined)(
 							},
 						},
 					]);
-					if (expected === a && !restore && wrongGrantWrites === undefined) {
+					if (
+						!review &&
+						expected === a &&
+						!restore &&
+						wrongGrantWrites === undefined
+					) {
 						step(`${phase} grant refusal`);
 						wrongGrantWrites = await refuseWrongGrant(camp, current);
 						step(phase);
 					}
 					const { cd, ctx } = runtime;
 					providerWorkStarted = true;
-					const report = await conductor.reconcileOnce(camp, ctx);
+					const report = conductor
+						? await conductor.reconcileOnce(camp, ctx)
+						: await cd.desired.status(camp);
+					if (!report || report.setId !== current.setId) return false;
 					if (
 						report.status === ReconcileStatus.CONVERGING &&
 						!interrupted &&
@@ -749,26 +949,51 @@ it.skipIf(operator === undefined)(
 							(await audit()).kubernetesWrites === before.kubernetesWrites + 1
 						) {
 							interrupted = true;
+							if (host && review) {
+								await host.restart();
+								await review.replay();
+							}
 							await reopen();
 							return false;
 						}
 					}
 					if (report.status !== ReconcileStatus.CONVERGED) return false;
-					await cd.inventory.tick(ctx);
-					await cd.verification.tick(ctx);
-					await cd.rollouts.tick(ctx);
-					await cd.promotions.tick(ctx);
-					const [promotion] = await cd.promotions.list({ campId: camp });
-					if (!restore && promotion?.state !== PromotionState.PROMOTED)
-						return false;
+					if (!review) {
+						await cd.inventory.tick(ctx);
+						await cd.verification.tick(ctx);
+						await cd.rollouts.tick(ctx);
+						await cd.promotions.tick(ctx);
+					}
+					if (review) {
+						const id = (restore ? rollbackIdFor : promotionIdFor)(
+							ctx.tenant,
+							review.plan.planDigest,
+						);
+						const delivery = await cd.promotions.get(id);
+						const verified = restore
+							? PromotionState.ROLLED_BACK
+							: PromotionState.PROMOTED;
+						if (delivery?.state !== verified) return false;
+						expect(delivery.freightId).toBe(expected.freight);
+						expect(delivery.gateDecisionId).toBe(current.gateDecisionId);
+						if (!(await review.ready())) return false;
+					} else {
+						const [promotion] = await cd.promotions.list({ campId: camp });
+						if (!restore && promotion?.state !== PromotionState.PROMOTED)
+							return false;
+					}
 					const [resource] = report.resources;
 					if (!resource?.physicalId || !resource.healthy)
 						throw new Error("CD observed no healthy resource.");
 					return { set: current, physicalId: resource.physicalId };
 				},
-				{ timeout: 150_000, interval: 2_000 },
+				{
+					timeout: 150_000 + (review ? CD_DEFAULTS.verificationWindowMs : 0),
+					interval: review ? 10_000 : 2_000,
+				},
 			);
-			if (expected === a && !restore) expect(wrongGrantWrites).toBe(0);
+			if (!review && expected === a && !restore)
+				expect(wrongGrantWrites).toBe(0);
 			if (kube && expected === b) expect(interrupted).toBe(true);
 			step(`${phase} readback and replay`);
 			const from = source ?? previous;
@@ -786,6 +1011,7 @@ it.skipIf(operator === undefined)(
 				deployed.nativeWrites - before.nativeWrites,
 			);
 			const serving = await checkServing(
+				observer,
 				trial,
 				first,
 				camp,
@@ -793,11 +1019,23 @@ it.skipIf(operator === undefined)(
 				physicalId,
 				expected,
 			);
+			if (host && review) {
+				await host.restart();
+				await review.replay();
+				expect(await review.ready()).toBe(true);
+				await host.stop();
+			}
 			await reopen();
 			const replay = await vi.waitUntil(
 				async () => {
-					const report = await conductor.reconcileOnce(camp, runtime.ctx);
-					return report.status === ReconcileStatus.CONVERGED && report;
+					const report = conductor
+						? await conductor.reconcileOnce(camp, runtime.ctx)
+						: await runtime.cd.desired.status(camp);
+					return (
+						report?.setId === set.setId &&
+						report.status === ReconcileStatus.CONVERGED &&
+						report
+					);
 				},
 				{ timeout: 90_000, interval: 2_000 },
 			);
@@ -836,7 +1074,15 @@ it.skipIf(operator === undefined)(
 				],
 			});
 			expect(
-				await checkServing(trial, first, camp, kube, physicalId, expected),
+				await checkServing(
+					observer,
+					trial,
+					first,
+					camp,
+					kube,
+					physicalId,
+					expected,
+				),
 			).toEqual(serving);
 			expect(await audit()).toEqual(deployed);
 			process.stdout.write(
@@ -846,6 +1092,12 @@ it.skipIf(operator === undefined)(
 					setId: trailLabel(set.setId),
 					target: kube ? "kubernetes" : "native",
 					wrongGrantWrites,
+					...(review && {
+						review: review.plan,
+						proposal: review.proposal,
+						approval: review.approval,
+						operationId,
+					}),
 					source: from && trailLabel(from.setId),
 					kubernetesWrites: deployed.kubernetesWrites - before.kubernetesWrites,
 					nativeWrites: deployed.nativeWrites - before.nativeWrites,
@@ -859,14 +1111,6 @@ it.skipIf(operator === undefined)(
 			return set;
 		};
 		expect(await audit()).toEqual(first);
-		onTestFinished(
-			redactedTrial(async (mark) => {
-				mark("isolated teardown");
-				if (providerWorkStarted) await trial.teardown();
-				expect((await audit()).activeRevisions).toBe(0);
-			}),
-			90_000,
-		);
 		const stageA = await exercise(stage, a);
 		const liveA = await exercise(live, a, stageA);
 		const stageB = await exercise(stage, b);
@@ -874,5 +1118,5 @@ it.skipIf(operator === undefined)(
 		await exercise(live, a, undefined, liveA);
 		await exercise(stage, a, undefined, stageA);
 	}),
-	1_800_000,
+	1_800_000 + 4 * CD_DEFAULTS.verificationWindowMs,
 );

@@ -1,6 +1,6 @@
 # Your private Nod installation
 
-Your conversations, tasks, files and browser sessions stay on this host when you stop the Bindle. Anyone with access to your sign-in token or administrative control of this host can access your assistant. Keep the token private.
+Your conversations, tasks, files and browser sessions stay on this host when you stop the Bindle. Anyone with your sign-in token, a signed-in browser session or administrative control of this host can access your assistant. Use only a trusted browser and a private connection. Keep the token private.
 
 Qwen3.5-2B runs locally. Your assistant, workspace and browser have no internet connection. Connected apps, hosted models and external websites are unavailable. You can work with local files, write, plan and chat. Review the model's answers before relying on them.
 
