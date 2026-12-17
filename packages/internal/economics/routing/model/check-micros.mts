@@ -18,7 +18,7 @@ const source = ts.createSourceFile(
 );
 const functions = source.statements.filter(
 	(s): s is ts.FunctionDeclaration =>
-		ts.isFunctionDeclaration(s) && s.name?.text === "micros",
+		ts.isFunctionDeclaration(s) && s.name?.text === "fraction",
 );
 strictEqual(functions.length, 1);
 const conversionBody = functions[0]?.body?.statements;
@@ -36,6 +36,16 @@ strictEqual(
 	steps.slice(4).join("\n"),
 	`const numerator = BigInt(whole + part) * factor;
 const scale = 10n ** BigInt(part.length);
+return { numerator, scale };`,
+);
+const entry = source.statements.filter(
+	(s): s is ts.FunctionDeclaration =>
+		ts.isFunctionDeclaration(s) && s.name?.text === "micros",
+);
+strictEqual(entry.length, 1);
+strictEqual(
+	entry[0]?.body?.statements.map((s) => s.getText()).join("\n"),
+	`const { numerator, scale } = fraction(s);
 strictEqual(numerator % scale, 0n, "fractional micro");
 return numerator / scale;`,
 );
