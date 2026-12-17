@@ -33,6 +33,8 @@ export const ISOLATED_TEST_FILES = [
 	"test/mcp-owner-session.test.ts",
 	"test/mcp-serve-store-choice.test.ts",
 	"test/owner-device.test.ts",
+	"test/owner-host-resume.test.ts",
+	"test/owner-service.test.ts",
 	"test/owner-session-persist.test.ts",
 	"test/owner-write-guard-portability.test.ts",
 	"test/owner-write-guard.test.ts",
