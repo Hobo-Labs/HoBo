@@ -207,8 +207,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
-  preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install. The registered MCP launcher
+  preparation hook can finish without a second install. A group of
+  workspace test shards installs the packages for its own shards. If any of
+  those shards needs the complete lockfile, the group installs everything. The
+  data-live group installs its seven data and broker packages and their
+  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  40–48 seconds; the 64-project pricing install took 20–26 seconds.
+  Unrecognized install requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
   build graph to verify generation and compile once. Up to two Turbo test
