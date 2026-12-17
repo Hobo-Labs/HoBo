@@ -2101,16 +2101,6 @@ export function matchCdSubcommand(
 	return undefined;
 }
 
-/** True when `args` names a CD subcommand (or a CD group such as `freight`). */
-export function isCdSubcommand(args: readonly string[]): boolean {
-	if (matchCdSubcommand(args)) return true;
-	const group = args[0];
-	return (
-		group !== undefined &&
-		Object.keys(CD_DEPLOY_SUBCOMMANDS).some((k) => k.startsWith(`${group} `))
-	);
-}
-
 /** Dispatch one `hobo deploy` CD subcommand against a composed host. */
 export async function runCdDeploySubcommand(
 	host: CdDeployHost,

@@ -496,23 +496,28 @@ describe("executable SDK runner and provider generation", () => {
 		const server = createServer((req, res) => {
 			requests.push(`${req.method} ${req.url}`);
 			expect(req.headers.authorization).toBe("Bearer test-installation-token");
+			const dispatchedRun = {
+				id: 1,
+				status: "completed",
+				conclusion: "success",
+				html_url: "https://self-hosted.example/run/1",
+			};
+			res.setHeader("content-type", "application/json");
 			if (req.method === "POST") {
-				res.statusCode = 204;
-				res.end();
+				res.end(
+					JSON.stringify({
+						workflow_run_id: dispatchedRun.id,
+						html_url: dispatchedRun.html_url,
+					}),
+				);
 				return;
 			}
-			res.setHeader("content-type", "application/json");
 			res.end(
-				JSON.stringify({
-					workflow_runs: [
-						{
-							id: 1,
-							status: "completed",
-							conclusion: "success",
-							html_url: "https://self-hosted.example/run/1",
-						},
-					],
-				}),
+				JSON.stringify(
+					req.url?.endsWith(`/actions/runs/${dispatchedRun.id}`)
+						? dispatchedRun
+						: { workflow_runs: [dispatchedRun] },
+				),
 			);
 		});
 		await new Promise<void>((resolve) =>
