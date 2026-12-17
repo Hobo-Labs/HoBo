@@ -201,6 +201,14 @@ export function routes(item: Case) {
 	const { route } = item;
 	const calls: string[] = [],
 		writes: string[] = [];
+	const promoted = new Set(["dpl_old"]);
+	let job: {
+		fromDeploymentId: string;
+		toDeploymentId: string;
+		type: string;
+		jobStatus: string;
+		requestedAt: number;
+	} | null = null;
 	let versions = [{ version_id: worker.versionId, percentage: 100 }];
 	const state = {
 		offline: false,
@@ -217,6 +225,9 @@ export function routes(item: Case) {
 			if (state.disconnect) state.offline = true;
 		}
 	};
+	const published = new Set(["stable"]);
+	const drafts = new Map([["preview", html]]);
+	let active = "stable";
 	const deployment = (id: string) => ({
 		id,
 		site_id: "store",
@@ -224,7 +235,7 @@ export function routes(item: Case) {
 		title: "approved",
 		state: "ready",
 		deploy_ssl_url: `https://${id}--checkout.netlify.app`,
-		draft: id === "preview" && !state.updated,
+		draft: !published.has(id),
 		required: [],
 	});
 	const fetchImpl: typeof fetch = async (input, init) => {
@@ -235,7 +246,11 @@ export function routes(item: Case) {
 		if (url.hostname !== "api.netlify.com") {
 			if (request.headers.has("authorization"))
 				throw new Error("Unexpected credential");
-			return new Response(html);
+			const id = url.origin === site ? active : url.hostname.split("--")[0];
+			const bytes = id && drafts.get(id);
+			return bytes && url.pathname === "/index.html"
+				? new Response(bytes)
+				: new Response(null, { status: 404 });
 		}
 		if (request.headers.get("authorization") !== "Bearer scoped-token")
 			throw new Error("Wrong credential");
@@ -245,20 +260,25 @@ export function routes(item: Case) {
 				name: "checkout",
 				account_id: "north",
 				ssl_url: site,
-				published_deploy: deployment(state.updated ? "preview" : "stable"),
+				published_deploy: deployment(active),
 				build_settings: {},
 			});
+		const id = url.pathname.split("/deploys/")[1]?.split("/")[0];
+		const bytes = id && drafts.get(id);
+		if (!id || !bytes) throw new Error("Missing deployment");
+		if (request.method === "POST" && url.pathname.endsWith("/restore")) {
+			active = id;
+			published.add(id);
+		}
 		if (url.pathname.endsWith("/files"))
 			return Response.json([
 				{
 					path: "/index.html",
-					size: html.length,
-					sha: createHash("sha1").update(html).digest("hex"),
+					size: bytes.length,
+					sha: createHash("sha1").update(bytes).digest("hex"),
 				},
 			]);
-		if (url.pathname.includes("/deploys/preview"))
-			return Response.json(deployment("preview"));
-		throw new Error("Unexpected Netlify operation");
+		return Response.json(deployment(id));
 	};
 	const reply = <T extends object>(body: T, status = 200) => ({
 		status,
@@ -270,8 +290,23 @@ export function routes(item: Case) {
 		const { pathname: path } = url;
 		access(request.method, url);
 		if (route === "vercel" && url.hostname === "api.vercel.com") {
-			const current = state.updated ? "dpl_next" : "dpl_old";
-			if (request.method === "POST") return reply({}, 202);
+			const current = job?.toDeploymentId ?? "dpl_old";
+			if (request.method === "POST") {
+				const next = path.split("/").at(-1);
+				if (!next) throw new Error("Missing deployment");
+				const type = path.includes("/promote/") ? "promote" : "rollback";
+				if ((type === "rollback") !== promoted.has(next))
+					throw new Error("Invalid Vercel change");
+				promoted.add(next);
+				job = {
+					fromDeploymentId: current,
+					toDeploymentId: next,
+					type,
+					jobStatus: "succeeded",
+					requestedAt: 1734050000000 + writes.length,
+				};
+				return reply({}, 202);
+			}
 			if (path.endsWith("/domains"))
 				return reply({
 					domains: [{ name: "shop.example", verified: true }],
@@ -289,15 +324,7 @@ export function routes(item: Case) {
 					accountId: "team_owned",
 					targets: { production: { id: current, readyState: "READY" } },
 					autoAssignCustomDomains: false,
-					lastAliasRequest: state.updated
-						? {
-								fromDeploymentId: "dpl_old",
-								toDeploymentId: current,
-								type: "promote",
-								jobStatus: "succeeded",
-								requestedAt: 1734050000000,
-							}
-						: null,
+					lastAliasRequest: job,
 				});
 			const id = path.split("/").at(-1);
 			return reply({
@@ -306,8 +333,7 @@ export function routes(item: Case) {
 				team: { id: "team_owned" },
 				target: "production",
 				readyState: "READY",
-				readySubstate:
-					id === "dpl_next" && !state.updated ? "STAGED" : "PROMOTED",
+				readySubstate: id && promoted.has(id) ? "PROMOTED" : "STAGED",
 				url: "shop.vercel.app",
 			});
 		}
@@ -454,5 +480,5 @@ export function routes(item: Case) {
 		}
 		throw new Error("Unexpected provider");
 	};
-	return { calls, writes, http, fetchImpl, state };
+	return { calls, writes, http, fetchImpl, state, drafts };
 }

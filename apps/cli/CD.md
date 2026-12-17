@@ -711,7 +711,9 @@ A static site or native executable is installed into a directory named for
 its Freight digest. The host reads `active.json` in the installation root
 and uses `active.entry` and `active.freight`. File installation verifies the
 retained bytes. A web server or launcher must consume the pointer.
-Old versions remain on disk for rollback. Plan disk space accordingly.
+For a static site, the host saves the new active version and its predecessor
+together in `active.json`. A retry after an interrupted switch keeps the
+previous version on disk for rollback. Reserve space for both versions.
 
 To run a service or native executable, add
 `"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
@@ -1151,14 +1153,25 @@ separate credentials across providers and for cluster inventory.
 
 | Destination | Operation and required evidence |
 | --- | --- |
-| Netlify | Stage a static candidate, or separately approve publication of a retained draft using its exact deployment ID. Set the resource ID to the HTTPS site alias. |
-| Vercel | Promote a staged deployment to its approved production domain. |
+| Netlify | Stage a static candidate, publish a retained draft by ID or restore the previous healthy deployment. Set the resource ID to the HTTPS site alias. |
+| Vercel | Promote a staged deployment to its approved production domain or restore the previous healthy deployment by ID. |
 | Cloudflare Workers | Shift traffic to an existing Worker version with matching bindings. Pin both versions and the current deployment. |
 | AWS Lambda | Shift the alias to an existing published version. Pin the ZIP or image digest, runtime, role, architecture, alias revision and cost. Use a separate owner entry for the scoped AWS credentials. |
 | Kubernetes | Change one Deployment container from a pinned image to a pinned image. Supply the ClusterProfile import record as JSON in `selectionJson`, a distinct owner credential for inventory, and the exact access provider path in `cluster.profileRef`. The server, UID and resource version must match. |
 | TestFlight | Assign an existing App Store Connect build to the selected internal group using an adoption selection. |
 | Google Play | Assign an existing version code to the internal track using a reviewed edit with uploads disabled. Verify the AAB, package name, upload certificate and Play signing certificate. |
 | Desktop feed | Publish signed metadata for a verified installer on the candidate channel. Use a single pinned feed key and an approved local publication directory. |
+
+For a Netlify or Vercel recovery, review one required production step for the
+same target, member and credential. Use the retained healthy release and its
+deployment ID as `revision`. For Netlify also set `deployId` to that ID. Set
+`predecessorId` and `stateVersion` to the current deployment ID. In
+`selectionJson`, encode an object with the two most recent approved operation
+IDs for that target. Set `priorOperationId` to the earlier healthy operation and
+`currentOperationId` to the current one. The controller checks the stored
+receipts, health history and current assignment. Review and approve the recovery
+plan separately, enable the `restore` cohort and use the `recover` action as an
+incident operator. Supply fresh health observations for the restored revision.
 
 For TestFlight, Google Play and desktop feeds, encode the destination
 selection in `selectionJson`. Google Play and desktop feeds also require
