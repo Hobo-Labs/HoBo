@@ -408,9 +408,40 @@ const bill = readFileSync(
 	"utf8",
 );
 function checkPriceMutations(context: string, last: string) {
+	const split = last.indexOf("(define-fun boundScore");
+	ok(split > 0);
+	for (const field of [
+		"winnerFeasible",
+		"rivalFeasible",
+		"selectedCost",
+		"selectedRisk",
+		"selectedPeak",
+		"rivalCost",
+		"rivalRisk",
+		"rivalPeak",
+	]) {
+		const target = "(= " + field + " ";
+		const binding = last.slice(split);
+		ok(binding.includes(target));
+		const broken =
+			last.slice(0, split) +
+			binding.replace(target, "(distinct " + field + " ");
+		strictEqual(
+			check(simplifyQuery([context, broken].join("\n"))).split("\n")[1],
+			"sat",
+			field,
+		);
+	}
 	for (const [from, to] of [
 		["(= wire_quoteTime observed)", "(distinct wire_quoteTime observed)"],
 		["(<= selectedCost rivalCost)", "(< selectedCost rivalCost)"],
+		["(* selected_weight selected_eventBill)", "0"],
+		["(<= 0 selected_weight 10000)", "(< 0 selected_weight 10000)"],
+		["(<= 0 selected_mass 10000)", "(< 0 selected_mass 10000)"],
+		["(>= selected_fixed 0)", "(> selected_fixed 0)"],
+		["(>= selected_variablePaid 0)", "(> selected_variablePaid 0)"],
+		["(* selected_mass selected_fixed)", "0"],
+		["(+ selected_mass selected_weight)", "selected_mass"],
 		[
 			"(= fundingCost offer_evidenceCash)",
 			"(distinct fundingCost offer_evidenceCash)",
@@ -461,6 +492,15 @@ for (const [scale, script] of invoiceScripts.entries()) {
 		ok(lost !== last);
 		strictEqual(
 			check(simplifyQuery([prefix, lost].join("\n"))),
+			"unsat\nunsat\nsat",
+		);
+		const zeroWeight = lost.replace(
+			"(and attemptedReservation (not handoff)",
+			"(and (= selected_weight 0) attemptedReservation (not handoff)",
+		);
+		ok(zeroWeight !== lost);
+		strictEqual(
+			check(simplifyQuery([prefix, zeroWeight].join("\n"))),
 			"unsat\nunsat\nsat",
 		);
 		const sample = [prefix, last].join("\n");
