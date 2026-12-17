@@ -27,6 +27,9 @@ export {
 export {
 	HOSTED_SERVER,
 	LOCAL_SERVER,
+	LOCAL_SOURCES,
+	MONITOR_SERVER,
+	OBSERVATION_SERVERS,
 	type ObservationWatcher,
 	SERVERS,
 	type SourceUpdate,

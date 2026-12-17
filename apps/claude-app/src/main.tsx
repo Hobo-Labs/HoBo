@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import type { ActionCaller } from "./actions.js";
 import { ConnectHint } from "./app.js";
 import type { Sampler } from "./compose-request.js";
-import { type ObservationWatcher, SERVERS } from "./connector.js";
+import { OBSERVATION_SERVERS, type ObservationWatcher } from "./connector.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
 import type { PinStore } from "./pins.js";
 import { type PinAccess, Workspace } from "./workspace.js";
@@ -103,7 +103,9 @@ if (host) {
 			.listTools()
 			.catch((): ListedServers => ({ servers: [] }));
 		const servedTools = listed.servers
-			.filter((entry) => SERVERS.some((server) => server === entry.server))
+			.filter((entry) =>
+				OBSERVATION_SERVERS.some((server) => server === entry.server),
+			)
 			.flatMap((entry) => entry.tools.map((tool) => tool.name));
 		root.render(<Workspace mcp={mcp} caller={mcp} servedTools={servedTools} />);
 		const [sample, pins, desktop] = await Promise.all([
