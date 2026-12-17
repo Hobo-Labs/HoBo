@@ -356,6 +356,33 @@ return expected;
 	console.log(
 		"Compiled path eligibility, incumbent locks and writer promotion compose with admission",
 	);
+	for (const tag of ["#Path", "#Demand"]) {
+		const fields = schema.split(tag + ": {")[1]?.split("}")[0];
+		ok(fields && /^\s*epoch\?:\s+uint32$/m.test(fields));
+	}
+	const epochProof =
+		script.slice(0, script.indexOf("(push)")) + read("WriterEpoch.smt2");
+	deepStrictEqual(run(epochProof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> epoch oldEpoch)", "(>= epoch oldEpoch)"],
+		["(fenced fenced)", "(fenced true)"],
+		["(lag lag)", "(lag 0)"],
+		["(and proposed applied)", "applied"],
+		["(ite advance epoch oldEpoch)", "epoch"],
+		["(+ commits 1)", "(+ commits 2)"],
+		["(<= epoch limit)", "true"],
+		["(<= initial historical oldEpoch)", "true"],
+	] as const) {
+		ok(epochProof.includes(from), from);
+		deepStrictEqual(
+			run(epochProof.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"Applied writer epochs exclude earlier promotions and exhaust the finite epoch domain without wraparound",
+	);
 	const baseline = guards[cases.findIndex(([name]) => name === "baseline")];
 	ok(baseline);
 	return baseline;
