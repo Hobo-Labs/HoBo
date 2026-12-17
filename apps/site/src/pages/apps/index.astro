@@ -27,7 +27,7 @@ const jobs = new Set(apps.map(app => app.job));
 					<label>Goal<select name="job"><option value="">Any goal</option>{[...jobs].map(job=><option>{job}</option>)}</select></label>
 					<label>Data<select name="storage"><option value="">Any storage</option><option value="tab">Only in this tab</option><option value="saved">Saved on a server</option></select></label>
 					<label>Setup<select name="steps"><option value="">Any steps</option><option value="short">1–2 steps</option><option value="long">3+ steps</option></select></label>
-					<label>Support<select name="evidence"><option value="">All apps</option><option value="current">Recently tested</option><option value="pending">Untested or stale</option></select></label>
+					<label>Support<select name="evidence"><option value="">All apps</option><option value="current">Recently tested</option><option value="pending">Any unverified state</option><option value="failed">Recent check failed</option><option value="stale">Needs a new check</option><option value="never-run">No HoBo test yet</option></select></label>
 				</details>
 				<label class="trial"><input type="checkbox" name="trial" value="yes" /> Try without an account</label>
 				<div class="actions"><button class="btn btn-primary" type="submit">Search</button><button class="link" type="reset">Reset</button></div>
@@ -50,7 +50,7 @@ const jobs = new Set(apps.map(app => app.job));
 						<p>{app.custody}</p>
 						<div class="evidence">
 							<strong>{app.mode==="browser"?"Browser":"Self-hosted"}</strong>
-							<span data-result>{app.check?`Last test ${app.check.checked}`:app.mode==="self-host"?"Reference only":"No HoBo test yet"}</span>
+							<span data-result>{app.check?`${app.check.started&&app.check.firstUse&&app.check.cleared?"Last passed":"Last failed"} ${app.check.checked}`:app.mode==="self-host"?"Reference only":"No HoBo test yet"}</span>
 						</div>
 					</article>
 				)}
