@@ -89,6 +89,7 @@ const registered = new Set([
 	"SampleWindow",
 	"RiskFold",
 	"Provider",
+	"ProviderOrder",
 	"InvoiceFold",
 	"BandFold",
 	"RatePrecision",
