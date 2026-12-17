@@ -30,10 +30,16 @@ console.log(JSON.stringify({path,checks,status:report.status,visits:report.visit
 if($reject)process.exitCode=$rejectCode;
 if($plan&&process.exitCode!==$priority)process.exitCode=$commercialCode;
 }else{
-const {checks,report}=certifyComparison(parseComparisonRequest(input));
+const certificate=certifyComparison(parseComparisonRequest(input));
+if("rejection" in certificate){
+console.log(JSON.stringify({path,checks:certificate.checks,...certificate.rejection,}),);
+process.exitCode=$refusedCode;
+continue;
+}
+const {checks,report}=certificate;
 const offers=report.map(({id,status})=>({id,status}));
 console.log(JSON.stringify({path,checks,offers}));
-if(offers.some((o)=>$offer))process.exitCode=$comparisonCode;
+if(process.exitCode!==$offerPriority&&offers.some((o)=>$offer))process.exitCode=$comparisonCode;
 }
 }`),
 	parse(read("verify-manifest.mts")),
@@ -62,6 +68,8 @@ function code(name: string) {
 	return node.text;
 }
 const proof = read("CertificateBatch.smt2")
+	.replace("@refusedCode", code("$refusedCode"))
+	.replace("@offerPriority", code("$offerPriority"))
 	.replace("@rejectCode", code("$rejectCode"))
 	.replace("@priority", code("$priority"))
 	.replace("@reject", guard("$reject", "report", "rejected", "rejected"))
@@ -74,7 +82,7 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(proof), "sat\nunsat" + "\nsat".repeat(7));
+strictEqual(check(proof), "sat\nunsat" + "\nsat".repeat(10));
 for (const [from, to] of [
 	["(or seen partial)", "partial"],
 	["(or seen partial)", "seen"],
@@ -84,6 +92,9 @@ for (const [from, to] of [
 	["(ite commercial 2 2)", "(ite commercial 2 0)"],
 	["2 2) marked", "2 2) 0"],
 	["(distinct marked 1)", "true"],
+	["(distinct exitCode 1)", "true"],
+	["(and (not commercial) rejected) 1", "(and (not commercial) rejected) 2"],
+	["(and (not commercial) rejected) 1", "false 1"],
 	[
 		"(and commercial rejected) 1 exitCode",
 		"(and commercial rejected) 2 exitCode",

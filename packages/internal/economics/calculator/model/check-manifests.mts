@@ -7,7 +7,7 @@ import {
 } from "../dist/index.js";
 import { problem, tariffDomain } from "./terms.mts";
 import { verifyCommercial } from "./verify-commercial.mts";
-import { verifyComparison } from "./verify-comparison.mts";
+import { certifyComparison, verifyComparison } from "./verify-comparison.mts";
 
 const dir = new URL("../contracts/pacts/", import.meta.url);
 let count = 0;
@@ -144,9 +144,50 @@ for (const [mode, per, unit, accepted] of [
 		offers: [{ ...prepaid, rates: [rate] }],
 	});
 	if (accepted) count += verifyComparison(candidate);
-	else throws(() => compareProviders(candidate), RangeError);
+	else {
+		throws(() => compareProviders(candidate), RangeError);
+		const certificate = certifyComparison(candidate);
+		ok(
+			"rejection" in certificate &&
+				certificate.rejection.offerId === prepaid.id,
+		);
+		count += certificate.checks;
+	}
 }
 
+for (const [asset, reason] of [
+	["cash", "cash cannot be issued as a grant"],
+	["tokens", "empty pricing window"],
+] as const) {
+	const bad = {
+		...prepaid,
+		id: "bad",
+		balances: [{ asset, amount: "1", starts: 1, expires: 1 }],
+	};
+	const ignored = {
+		...bad,
+		id: "ignored",
+		rates: [{ ...reversal, dimension: "not-queried" }],
+	};
+	const r = parseComparisonRequest({
+		...baseline,
+		usage: [
+			{
+				dimension: prepaid.rates[0].dimension,
+				unit: prepaid.rates[0].unit,
+				quantity: "1",
+			},
+		],
+		offers: [ignored, bad],
+	});
+	const cert = certifyComparison(r);
+	ok(
+		"rejection" in cert &&
+			cert.rejection.reason === reason &&
+			cert.rejection.offerId === "bad",
+	);
+	count += cert.checks;
+}
 console.log(
 	count,
 	"manifest checks across calculator contracts and pricing boundaries",

@@ -28,9 +28,22 @@ for (const path of paths) {
 		if (report.status === "incomplete" && process.exitCode !== 1)
 			process.exitCode = 2;
 	} else {
-		const { checks, report } = certifyComparison(parseComparisonRequest(input));
+		const certificate = certifyComparison(parseComparisonRequest(input));
+		if ("rejection" in certificate) {
+			console.log(
+				JSON.stringify({
+					path,
+					checks: certificate.checks,
+					...certificate.rejection,
+				}),
+			);
+			process.exitCode = 1;
+			continue;
+		}
+		const { checks, report } = certificate;
 		const offers = report.map(({ id, status }) => ({ id, status }));
 		console.log(JSON.stringify({ path, checks, offers }));
-		if (offers.some((o) => o.status === "incomplete")) process.exitCode = 2;
+		if (process.exitCode !== 1 && offers.some((o) => o.status === "incomplete"))
+			process.exitCode = 2;
 	}
 }
