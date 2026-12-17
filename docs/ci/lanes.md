@@ -215,8 +215,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
-  preparation hook can finish without a second install. Unrecognized install
-  requirements retain the full workspace install. The registered MCP launcher
+  preparation hook can finish without a second install. A group of
+  workspace test shards installs the packages for its own shards. If any of
+  those shards needs the complete lockfile, the group installs everything. The
+  data-live group installs its seven data and broker packages and their
+  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  40–48 seconds; the 64-project pricing install took 20–26 seconds.
+  Unrecognized install requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
   build graph to verify generation and compile once. Up to two Turbo test
@@ -335,9 +340,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   worker can trigger a complete replay. A failed check prevents that replay.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
-  machine sizes. Fork PRs skip this direct attempt. If capacity is unknown,
-  no provider qualifies or the direct worker fails to start, GitHub runs the
-  same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  machine sizes. Fork PRs skip this direct attempt. A merge group's direct
+  attempt has a reliability tier: it takes only a provider whose health,
+  measured from the live job queue, reaches `runnerRouting.mergeGroup.minPoolHealth`
+  in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
+  ledger-vouched provider is skipped). Pull requests keep every provider. If
+  capacity is unknown, no provider qualifies or the direct worker fails to
+  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
@@ -615,6 +624,15 @@ owns the ts-autocode consumer checks whenever pins or consumer inputs change.
 Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
+
+Pull request CI runs once per stack, on its top layer. For a ready pull request
+into a branch other than `main`, the `stack-top` job looks for an open pull
+request based on its head branch. When one exists, validation and the PR impact
+gate skip that layer. The top layer plans, scans and checks from its merge base
+with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+gate reports the required check names on the top layer's head. Lower layers are
+validated locally. A pull request into `main` always validates as before. The merge-group lookup below reuses only runs of pull
+requests based on `main`, so a stack top's evidence is never reused.
 
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint

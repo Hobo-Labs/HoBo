@@ -135,15 +135,19 @@ describe("HoBo model and provider routing", () => {
 				{
 					thinking: { type: "between_tools" },
 					output_config: { effort: "low" },
+					max_tokens: 128,
 				},
 			],
-			["claude-opus-5-5", { output_config: { effort: "low" } }],
+			[
+				"claude-opus-5-5",
+				{ output_config: { effort: "low" }, max_tokens: 1024 },
+			],
 		] as const) {
 			const api = service(Response.json({ ...message, model: id }));
 			await runGateway(
 				{
 					...input,
-					cents: 1,
+					cents: 5,
 					keys: { anthropic: keys.anthropic },
 					policy: { routes: [{ tag: "anthropic", id }] },
 				},
@@ -151,6 +155,17 @@ describe("HoBo model and provider routing", () => {
 			);
 			expect(await api.posts[0]?.json()).toMatchObject(fields);
 		}
+	});
+	it("reserves Opus 5.5's larger output limit in its cost estimate", async () => {
+		const opus = {
+			...input,
+			policy: { routes: [{ tag: "anthropic", id: "claude-opus-5-5" }] },
+		};
+		const { maxCents } = await priceQuestion({ ...opus, cents: 2.16 });
+		expect(maxCents).toBeCloseTo(2.1556);
+		await expect(priceQuestion({ ...opus, cents: 2.15 })).rejects.toThrow(
+			/No model fits/,
+		);
 	});
 	it("reports a Claude refusal or an answer cut off by the token limit", async () => {
 		for (const [reply, error] of [
