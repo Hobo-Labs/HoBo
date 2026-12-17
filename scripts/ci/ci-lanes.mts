@@ -18,7 +18,7 @@ import {
 	onlyRootVerificationScripts,
 	type ReadRootFile,
 } from "./affected-lanes.mts";
-import { diskTree, reach } from "./job-scope.mts";
+import { diskTree, reach, type Tree } from "./job-scope.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -433,6 +433,7 @@ export function unrelatedCliInputs(
 	lane: Lane,
 	paths: readonly string[],
 	previousManifest?: (file: string) => string,
+	readTree: () => Tree = diskTree,
 ): boolean {
 	if (
 		![
@@ -473,7 +474,7 @@ export function unrelatedCliInputs(
 			}
 			if (JSON.stringify(previous) !== JSON.stringify(current)) return false;
 		}
-		const tree = diskTree();
+		const tree = readTree();
 		const script = readFileSync(join(LANE_DIR, `${lane.id}.sh`), "utf8");
 		const filters = [...script.matchAll(/--filter(?:=|\s+)(\S+)/gu)];
 		if (filters.length !== script.split("--filter").length - 1) return false;
@@ -507,7 +508,7 @@ export function unrelatedCliInputs(
 		)
 			return false;
 		return matches.every((path) => {
-			const owner = tree.workspaces.find((w) => path.startsWith(w.dir + "/"));
+			const owner = tree.workspaces.find((w) => path.startsWith(`${w.dir}/`));
 			return (
 				tree.isFile(path) && owner !== undefined && !graph.dirs.has(owner.dir)
 			);
@@ -609,8 +610,11 @@ export function plan(input: PlanInput): Plan {
 		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests")
 	) {
+		let tree: Tree | undefined;
+		const readTree = () => (tree ??= diskTree());
 		for (const lane of new Set(selected.map((run) => run.lane))) {
-			if (unrelatedCliInputs(lane, input.changed)) covered.add(lane.id);
+			if (unrelatedCliInputs(lane, input.changed, undefined, readTree))
+				covered.add(lane.id);
 		}
 	}
 	if (

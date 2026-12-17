@@ -24,6 +24,11 @@ export {
 };
 
 import {
+	asNumber,
+	asObject,
+	asText,
+	type JsonObject,
+	type JsonValue,
 	judgeRoutingSlip,
 	type ParsedRoutingSlip,
 	parseJson,
@@ -497,37 +502,8 @@ export function routeRunner(input: {
 }
 
 /** A parsed JSON document: what GitHub answers with. */
-export type JsonValue =
-	| null
-	| boolean
-	| number
-	| string
-	| readonly JsonValue[]
-	| JsonObject;
-interface JsonObject {
-	readonly [key: string]: JsonValue;
-}
+export type { JsonValue };
 
-const tagOf = Object.prototype.toString;
-
-function asObject(value: JsonValue | undefined): JsonObject | undefined {
-	// SAFETY: the tag check proves a plain object, which JSON.parse only produces as a JsonObject.
-	return tagOf.call(value) === "[object Object]"
-		? (value as JsonObject)
-		: undefined;
-}
-function asText(value: JsonValue | undefined): string | undefined {
-	// SAFETY: the tag check proves a string primitive.
-	return tagOf.call(value) === "[object String]"
-		? (value as string)
-		: undefined;
-}
-function asNumber(value: JsonValue | undefined): number | undefined {
-	// SAFETY: the tag check proves a number primitive.
-	return tagOf.call(value) === "[object Number]"
-		? (value as number)
-		: undefined;
-}
 function asList(value: JsonValue | undefined): readonly JsonValue[] {
 	return Array.isArray(value) ? value : [];
 }
@@ -1176,13 +1152,22 @@ export type ExternalCandidate = Readonly<{
 
 const EXTERNAL_LABEL = /^[a-z0-9][a-z0-9.-]{0,63}$/u;
 
+function parseConfig(config: string | undefined): JsonObject | undefined {
+	return asObject(parseJson(config ?? ""));
+}
+
 export function externalPoolProvider(
 	config: string | undefined,
 	pool: RunnerRoutingPool,
 ): "arc" | "agent37" | undefined {
-	const environments = asObject(
-		asObject(parseJson(config ?? ""))?.environments,
-	);
+	return poolProvider(parseConfig(config), pool);
+}
+
+function poolProvider(
+	parsed: JsonObject | undefined,
+	pool: RunnerRoutingPool,
+): "arc" | "agent37" | undefined {
+	const environments = asObject(parsed?.environments);
 	const kinds = new Set<"arc" | "agent37">();
 	for (const environment of Object.values(environments ?? {})) {
 		for (const entry of asList(
@@ -1210,6 +1195,13 @@ export function externalCandidates(
 	config: string | undefined,
 	pools: readonly RunnerRoutingPool[],
 ): ExternalCandidate[] {
+	return candidatesFrom(parseConfig(config), pools);
+}
+
+function candidatesFrom(
+	parsed: JsonObject | undefined,
+	pools: readonly RunnerRoutingPool[],
+): ExternalCandidate[] {
 	const candidates: ExternalCandidate[] = [];
 	const add = (
 		id: string,
@@ -1230,7 +1222,7 @@ export function externalCandidates(
 		candidates.push({ id, provider, label, ...spend, ...elastic });
 	};
 	for (const [index, pool] of pools.entries()) {
-		const provider = externalPoolProvider(config, pool);
+		const provider = poolProvider(parsed, pool);
 		if (
 			provider &&
 			Number.isSafeInteger(pool.maxRunners) &&
@@ -1241,7 +1233,7 @@ export function externalCandidates(
 				concurrency: pool.maxRunners,
 			});
 	}
-	const integrations = asList(asObject(parseJson(config ?? ""))?.integrations);
+	const integrations = asList(parsed?.integrations);
 	for (const entry of integrations) {
 		const integration = asObject(entry);
 		const id = asText(integration?.id);
@@ -2759,7 +2751,8 @@ export async function main(
 		event === "merge_group" &&
 		workflowFile(env) === "release-hobo.yml" &&
 		mode === "auto";
-	const candidates = externalCandidates(config, settings.externalPools);
+	const parsedConfig = parseConfig(config);
+	const candidates = candidatesFrom(parsedConfig, settings.externalPools);
 	const mergeGroupTrusted =
 		event === "merge_group" &&
 		(workflowFile(env) === "hobo-ci.yml" ||
@@ -2894,7 +2887,7 @@ export async function main(
 		const fundedAgent37: PoolObservation<RouteTier>[] = [];
 		for (const pool of agent37Trusted
 			? settings.externalPools.filter(
-					(entry) => externalPoolProvider(config, entry) === "agent37",
+					(entry) => poolProvider(parsedConfig, entry) === "agent37",
 				)
 			: []) {
 			if (!io.observeAgent37Pool) {
