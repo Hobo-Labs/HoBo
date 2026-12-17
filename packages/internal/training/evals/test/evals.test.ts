@@ -314,6 +314,25 @@ describe("matchGolden / canonicalJson", () => {
 				.equal,
 		).toBe(false);
 	});
+
+	it("treats an object reused across siblings as a value, not a cycle", () => {
+		const row = { v: 1 };
+		const shared = [row, row];
+		const copied = JSON.parse(JSON.stringify(shared));
+		expect(canonicalJson(shared)).toBe('[{"v":1},{"v":1}]');
+		expect(canonicalJson(new Map([[row, row]]))).toBe('[[{"v":1},{"v":1}]]');
+		expect(matchGolden(copied, shared)).toEqual({ equal: true });
+		expect(matchGolden([row, row], [row, { v: 2 }])).toEqual({
+			equal: false,
+			diff: { path: "$[1].v", expected: 1, actual: 2 },
+		});
+		expect(
+			matchGolden({ a: row, b: row }, { a: { v: 1 }, b: { v: 3 } }),
+		).toEqual({
+			equal: false,
+			diff: { path: "$.b.v", expected: 1, actual: 3 },
+		});
+	});
 });
 
 describe("evaluatePromotionGate", () => {

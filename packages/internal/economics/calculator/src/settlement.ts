@@ -25,8 +25,7 @@ export function prorate(
 	acquisition: Decimal,
 	face: Decimal,
 ) {
-	const ratio = divideDecimal(acquisition, face);
-	return ratio && multiplyDecimal(consumed, ratio);
+	return divideDecimal(multiplyDecimal(consumed, acquisition), face);
 }
 
 export function settle(
