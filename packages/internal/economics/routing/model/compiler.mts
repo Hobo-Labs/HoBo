@@ -24,32 +24,30 @@ function parseResourceIndex(n) {
     unique(n.resources.map((r) => r.id));
     unique(n.demands.map((d) => d.id));
     unique(n.events.map((e) => e.id));
-    if (!n.events[0].required ||
-        n.events[0].failed?.length ||
-        n.events.reduce((sum, e) => sum + e.probabilityBps, 0) !== 10000)
+    if ($baseline)
         throw new RangeError("expected a required baseline and normalized event probabilities");
     const domains = new Set(n.resources.flatMap((r) => r.domains));
     for (const e of n.events)
         for (const domain of e.failed ?? [])
-            if (!domains.has(domain))
+            if ($domain)
                 throw new RangeError("unknown failure domain");
     function get(id) {
         const r = resources.get(id);
-        if (!r)
+        if ($resource)
             throw new RangeError("unknown resource");
         return r;
     }
     for (const d of n.demands) {
         unique(d.paths.map((path) => path.id));
-        if (d.incumbent && !d.paths.some((path) => path.id === d.incumbent))
+        if ($incumbent)
             throw new RangeError("unknown incumbent");
-        if (d.writer && (!d.quorum || d.epoch === undefined))
+        if ($writer)
             throw new RangeError("writer requires quorum and prior epoch");
         for (const path of d.paths) {
             let at = d.source;
             for (const id of path.hops) {
                 const r = get(id);
-                if (r.from !== at)
+                if ($connected)
                     throw new RangeError("disconnected path");
                 at = r.to;
             }
@@ -59,9 +57,7 @@ function parseResourceIndex(n) {
                 get(id);
             if ($minority)
                 throw new RangeError("writer requires strict majority");
-            if (d.writer &&
-                JSON.stringify([...voters].sort()) !==
-                    JSON.stringify([...(d.paths[0].voters ?? [])].sort()))
+            if ($membership)
                 throw new RangeError("inconsistent writer membership");
         }
     }

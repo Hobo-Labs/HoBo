@@ -6,6 +6,20 @@ import { read } from "./syntax.mts";
 
 const atoms = new Map(
 	Object.entries({
+		"n.events[0].required": "required",
+		"n.events[0].failed?.length": "failures",
+		"n.events.reduce((sum,e)=>sum+e.probabilityBps,0)": "mass",
+		"10000": "10000",
+		"domains.has(domain)": "domainKnown",
+		r: "found",
+		"d.incumbent": "incumbent",
+		"d.paths.some((path)=>path.id===d.incumbent)": "listed",
+		"d.quorum": "(> threshold 0)",
+		"d.epoch===undefined": "(not epochGiven)",
+		"r.from": "source",
+		at: "current",
+		"JSON.stringify([...voters].sort())!==JSON.stringify([...(d.paths[0].voters??[])].sort())":
+			"differentMembers",
 		"r.healthy": "healthy",
 		"newSet(ids).size": "card",
 		"ids.length": "size",
@@ -91,6 +105,45 @@ export function admissionProof(
 			input,
 			encoding: "utf8",
 		}).trim();
+	const cases = [
+		["duplicate", "(= size card)"],
+		["baseline", "(and required (not failures) (= 10000 mass))"],
+		["domain", "domainKnown"],
+		["resource", "found"],
+		["incumbent", "(=> incumbent listed)"],
+		["writer", "(=> writer (and (distinct threshold 0) epochGiven))"],
+		["connected", "(= current source)"],
+		["minority", "(=> writer (> (* 2 threshold) population))"],
+		["membership", "(=> writer (not differentMembers))"],
+	] as const;
+	const guards = cases.map(([key]) => {
+		const node = holes.get(`$${key}`);
+		ok(node, key);
+		if (key !== "duplicate" && key !== "minority") holes.delete(`$${key}`);
+		return emit(node);
+	});
+	const select = (expressions: readonly string[]) =>
+		expressions.reduceRight(
+			(rest, term, i) => `(ite (= index ${i + 1}) ${term} ${rest})`,
+			"false",
+		);
+	const proof = read("NetworkAdmission.smt2").replace(
+		"@allowed",
+		select(cases.map(([, term]) => term)),
+	);
+	const query = (terms: string[]) =>
+		run(proof.replace("@invalid", select(terms)));
+	deepStrictEqual(query(guards), "sat\nunsat");
+	for (const i of guards.keys()) {
+		for (const bit of ["true", "false"]) {
+			const altered = guards.slice();
+			altered[i] = bit;
+			deepStrictEqual(query(altered), "sat\nsat");
+		}
+	}
+	console.log(
+		"Nine compiled network rejection guards preserve first failure across arbitrary prefixes",
+	);
 	const premises = script.split("(push)")[0];
 	ok(premises);
 	const assumed = "(=> writer (> (* threshold 2) population))";

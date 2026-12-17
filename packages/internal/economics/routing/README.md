@@ -363,3 +363,5 @@ For unique comparison identifiers and a parsed network, QuoteAdmission checks th
 QuoteFold combines arbitrary prefixes and suffixes around a quoted resource. It checks that successful admission requires every segment to succeed and preserves immediate errors ahead of deferred wire validation. The engine can reuse the checked quote context at dispatch.
 
 The quote verifier now returns either a priced network or the expected rejection. Schema and observation guard failures precede calculator checks. For a completed comparison it checks price representability by integer division, defers oversized amounts to the final network parser and matches the compiled failure. The CLI exits with status 1 on rejection.
+
+The quoted-network verifier now reports the first semantic error after successful pricing. It checks the route exception against an independent scan with bigint probability mass and voter set comparison. NetworkAdmission checks nine emitted compiler guards, safe accumulation over array lengths and preservation of the first error through arbitrary prefixes. All 18 constant-guard mutations failed as expected.
