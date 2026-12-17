@@ -1,10 +1,17 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
 	applyHoboMeshEnvHeaders,
+	componentizePrivateGuest,
 	defaultHoboHome,
 	HOBO_BINDLE_ENV_HEADER,
 	HOBO_ENV_HEADER_PREFIX,
@@ -224,6 +231,76 @@ describe("applyHoboMeshEnvHeaders", () => {
 			{ A: "new" },
 		);
 		expect(headers.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBe("new");
+	});
+});
+
+describe("componentizing a private guest", () => {
+	function stagedGuest(source: string): string {
+		const path = join(
+			mkdtempSync(join(tmpdir(), "hobo-wasm-stage-")),
+			"guest.mjs",
+		);
+		writeFileSync(path, source);
+		return path;
+	}
+
+	function countingJco() {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-wasm-jco-"));
+		const log = join(dir, "runs.log");
+		const bin = join(dir, "jco.mjs");
+		writeFileSync(
+			bin,
+			[
+				'import { appendFileSync, writeFileSync } from "node:fs";',
+				'const out = process.argv[process.argv.indexOf("-o") + 1];',
+				'writeFileSync(out, "wasm");',
+				`appendFileSync(${JSON.stringify(log)}, "run\\n");`,
+			].join("\n"),
+		);
+		return {
+			bin,
+			runs: () =>
+				existsSync(log) ? readFileSync(log, "utf8").split("\n").length - 1 : 0,
+		};
+	}
+
+	it("reuses the component for identical guest bytes staged at a new path", async () => {
+		const hoboHome = mkdtempSync(join(tmpdir(), "hobo-wasm-home-"));
+		const jco = countingJco();
+		const source = "export const app = {};\n";
+		const first = await componentizePrivateGuest({
+			resourceName: "api",
+			guestSourcePath: stagedGuest(source),
+			hoboHome,
+			jcoBin: jco.bin,
+		});
+		const second = await componentizePrivateGuest({
+			resourceName: "api",
+			guestSourcePath: stagedGuest(source),
+			hoboHome,
+			jcoBin: jco.bin,
+		});
+		expect(second.workDir).toBe(first.workDir);
+		expect(jco.runs()).toBe(1);
+	});
+
+	it("componentizes again when the guest bytes change", async () => {
+		const hoboHome = mkdtempSync(join(tmpdir(), "hobo-wasm-home-"));
+		const jco = countingJco();
+		const first = await componentizePrivateGuest({
+			resourceName: "api",
+			guestSourcePath: stagedGuest("export const app = 1;\n"),
+			hoboHome,
+			jcoBin: jco.bin,
+		});
+		const second = await componentizePrivateGuest({
+			resourceName: "api",
+			guestSourcePath: stagedGuest("export const app = 2;\n"),
+			hoboHome,
+			jcoBin: jco.bin,
+		});
+		expect(second.workDir).not.toBe(first.workDir);
+		expect(jco.runs()).toBe(2);
 	});
 });
 

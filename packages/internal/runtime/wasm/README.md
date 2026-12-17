@@ -23,6 +23,10 @@ For local deployments, `hobo up` sets up hosting automatically. Run
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
 
+Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
+The digest covers the resource name and the guest bytes, not the temporary path
+the guest was bundled to, so an unchanged guest reuses its component.
+
 ## Toolchain resolution
 
 `ensureWasmtimeBinary` resolves in order: explicit `binPath`, `HOBO_WASMTIME_BIN`,
