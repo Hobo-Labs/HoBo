@@ -2747,14 +2747,14 @@ for (const batch of observations) {
                 result = $latestValue;
                 break;
             case "peak":
-                result = p.term(\`(larger \${result} \${v})\`);
+                result = p.term($maximum);
                 break;
             case "sum":
-                result = p.term(\`(+ \${result} \${v})\`);
+                result = p.term($total);
                 break;
             case "percentile":
-                less = p.term(\`(+ \${less} \${rankBit(v, candidate, false)})\`, "Int");
-                through = p.term(\`(+ \${through} \${rankBit(v, candidate, true)})\`, "Int");
+                less = p.term($below, "Int");
+                through = p.term($inclusive, "Int");
                 break;
         }
     }
@@ -2833,6 +2833,62 @@ for (const [from, to] of [
 }
 console.log(
 	"Latest replay returns the final matching sample across empty frames, repeated names and batch boundaries",
+);
+function replayUpdate(
+	name: string,
+	accumulator: string,
+	input: string,
+	bit?: boolean,
+) {
+	const expr = meterTerms.get(name);
+	ok(expr && ts.isTemplateExpression(expr));
+	const [left, right] = expr.templateSpans;
+	ok(left && right && expr.templateSpans.length === 2);
+	strictEqual(left.expression.getText(), accumulator);
+	let operand = "sample";
+	if (bit === undefined) strictEqual(right.expression.getText(), "v");
+	else {
+		strictEqual(right.expression.getText(), `rankBit(v, candidate, ${bit})`);
+		operand = rankBit("sample", "candidate", bit);
+	}
+	strictEqual(expr.head.text, name === "$maximum" ? "(larger " : "(+ ");
+	strictEqual(left.literal.text, " ");
+	strictEqual(right.literal.text, ")");
+	return (
+		expr.head.text + input + left.literal.text + operand + right.literal.text
+	);
+}
+const meterBoundary = meter.indexOf("(check-sat)");
+ok(meterBoundary > 0);
+const replayFold =
+	arithmetic +
+	meter.slice(0, meterBoundary).replace("(set-logic ALL)", "") +
+	read("MeterReplay.smt2")
+		.replace("@maximum", replayUpdate("$maximum", "result", "replayPeak"))
+		.replace("@total", replayUpdate("$total", "result", "replaySum"))
+		.replace("@below", replayUpdate("$below", "less", "replayLess", false))
+		.replace(
+			"@inclusive",
+			replayUpdate("$inclusive", "through", "replayThrough", true),
+		);
+strictEqual(check(replayFold), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(larger replayPeak sample)", "replayPeak"],
+	["(+ replaySum sample)", "sample"],
+	["(+ replayCount 1)", "replayCount"],
+	["(store keys id true)", "keys"],
+	["(ite (select keys id) 0 1)", "1"],
+	["(+ replayLess ", "(+ replayThrough "],
+	["(+ replayThrough ", "(+ replayLess "],
+	["(ite (< sample candidate) 1 0)", "(ite (<= sample candidate) 1 0)"],
+	["(ite (<= sample candidate) 1 0)", "(ite (< sample candidate) 1 0)"],
+] as const) {
+	const step = replayFold.slice(0, replayFold.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"Meter replay preserves peak, sum, both counts and percentile ties at each sample",
 );
 const replayScore = visitProgram
 	.getSourceFile()

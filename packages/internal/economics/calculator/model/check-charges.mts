@@ -200,6 +200,7 @@ const registered = new Set([
 	"AdmissionPrefix",
 	"MeterFold",
 	"LatestBatch",
+	"MeterReplay",
 	"Units",
 	"WireOrder",
 	"WireScale",
