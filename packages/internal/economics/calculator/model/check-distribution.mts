@@ -667,6 +667,7 @@ for (const [name, term] of Object.entries({
 }))
 	atoms.set(name, term);
 operators.set("!==", "distinct");
+const runtimeWindow = holes.get("$badWindow");
 const admission = read("CommercialAdmission.smt2").replace(
 	/@(\w+)/g,
 	(_, name: string) => {
@@ -2128,4 +2129,71 @@ for (const [from, to] of [
 	strictEqual(check(groupProof.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Nested rule admission preserves duplicate detection and window order without a combined array index",
+);
+
+const activeFunction = parse(read("../dist/funding.js")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "active",
+);
+const activePattern = parse(`export function active(window,at){
+ const start=window.starts??0;
+ const end=window.expires??Infinity;
+ if($range)throw new RangeError("empty pricing window");
+ return start<=at&&at<end;
+}`).statements[0];
+ok(activeFunction && activePattern);
+bind(activePattern, activeFunction, planTerms);
+const windowPattern = parse("any([String($missing,),$tooLong,]);")
+	.statements[0];
+const repeating = planTerms.get("$window");
+ok(windowPattern && ts.isExpressionStatement(windowPattern) && repeating);
+bind(windowPattern.expression, repeating, planTerms);
+const fieldsByName = new Map([
+	["rule.expires ?? 4294967296", "(ite presentEnd end 4294967296)"],
+	["rule.starts ?? 0", "(ite presentStart start 0)"],
+	["rule.cycleSeconds ?? 0", "length"],
+	["rule.activeSeconds ?? 0", "active"],
+]);
+function interpolateWindow(key: string) {
+	const expression = planTerms.get(key);
+	ok(expression && ts.isTemplateExpression(expression));
+	return (
+		expression.head.text +
+		expression.templateSpans
+			.map(({ expression, literal }) => {
+				const term = fieldsByName.get(expression.getText());
+				ok(term, expression.getText());
+				return term + literal.text;
+			})
+			.join("")
+	);
+}
+atoms.set("start", "start");
+atoms.set("end", "end");
+atoms.set("rule.cycleSeconds === undefined", "(not cycle)");
+atoms.set("rule.activeSeconds === undefined", "(not duration)");
+const badRange = planTerms.get("$range"),
+	missingPart = planTerms.get("$missing");
+ok(badRange && missingPart && runtimeWindow);
+const periods = read("RuleWindows.smt2")
+	.replace("@range", emit(badRange))
+	.replace("@cycle", emit(runtimeWindow))
+	.replace("@certificateRange", interpolateWindow("$empty"))
+	.replace(
+		"@certificateCycle",
+		any([emit(missingPart), interpolateWindow("$tooLong")]),
+	)
+	.replace("@first", firstFailure("prior", "bad", "failure"));
+strictEqual(check(periods), `unsat${"\nsat".repeat(6)}`);
+for (const [from, to] of [
+	["4294967296", "4294967295"],
+	["(<= end start)", "(< end start)"],
+	["(ite presentStart start 0)", "start"],
+	["(> active length)", "(>= active length)"],
+	["(distinct (not cycle) (not duration))", "false"],
+	["(first prior invalidRange 1)", "(first prior invalidRange 2)"],
+	["(ite (= prior 0) failure prior)", "failure"],
+] as const)
+	strictEqual(check(periods.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Every uint32 rule range and repeating window agrees with its emitted rejection certificate",
 );
