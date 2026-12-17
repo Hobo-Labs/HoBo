@@ -470,6 +470,54 @@ const bestAt = calculatorWinner.slice(
 ok(bestAt.startsWith("(define-fun bestAt ((n Int)"));
 const routingPrefix = pareto.split("(check-sat)")[0];
 ok(routingPrefix?.includes("(minimumAt visits found bestRank rank)"));
+const predicates = routingPrefix.split(/\n(?=\()/);
+const second = [
+	"feasible",
+	"member",
+	"soundAt",
+	"represented",
+	"incomparable",
+	"minimumAt",
+]
+	.map((name) => {
+		const matches = predicates.filter((form) =>
+			form.startsWith(`(define-fun ${name} `),
+		);
+		deepStrictEqual(matches.length, 1, name);
+		return matches[0];
+	})
+	.join("\n")
+	.replaceAll(/\bvalid\b/g, "surviving")
+	.replaceAll(/\bfrontier\b/g, "remainingFrontier")
+	.replaceAll(/\bfeasible\b/g, "afterFeasible")
+	.replaceAll(/\bmember\b/g, "afterMember")
+	.replace("soundAt", "afterSound")
+	.replace("represented", "afterRepresented")
+	.replace("incomparable", "afterIncomparable")
+	.replace("minimumAt", "afterMinimum");
+const ties =
+	routingPrefix + read("SurvivingWinner.smt2").replace("@predicates", second);
+deepStrictEqual(run(ties), "unsat\nsat\nsat\nsat\nsat");
+for (const premise of [
+	"(afterFeasible bestRank visits)",
+	"(afterRepresented bestRank visits representativeAfter)",
+	"(afterSound representativeAfter visits)",
+	"(afterMinimum visits afterFound rank bestRank)",
+	"(=> (afterFeasible rank visits) (feasible rank visits))",
+	"(=> (afterFeasible representativeAfter visits) (feasible representativeAfter visits))",
+	"(represented representativeAfter visits j)",
+	"(incomparable j bestRank)",
+	"(=> (afterFeasible witness visits) (afterRepresented witness visits i))",
+	"(afterIncomparable i rank)",
+	"(minimumAt visits found bestRank rank)",
+]) {
+	const mutation = ties.replace(`(assert ${premise})`, "(assert true)");
+	ok(mutation !== ties, premise);
+	deepStrictEqual(run(mutation).split("\n")[0], "sat", premise);
+}
+console.log(
+	"A surviving minimum changes rank only when an earlier tied plan loses a strict dominator",
+);
 const agreement =
 	routingPrefix +
 	read("WinnerAgreement.smt2").replace(
