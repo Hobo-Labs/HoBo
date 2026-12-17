@@ -74,11 +74,27 @@ export {
 	type PlacedCamps,
 	placedCampsFrom,
 } from "./placed.js";
+export { createPreviewHost, type PreviewProvider } from "./preview-ledger.js";
+export {
+	type PreviewAllocation,
+	type PreviewHost,
+	type PreviewPolicy,
+	reconcilePullRequest,
+} from "./pull-request.js";
 export {
 	PROMOTION_METRIC,
 	PROMOTION_REASON,
 	type PromotionReasonCode,
 } from "./reasons.js";
+export {
+	deliverArtifactRelease,
+	type ReleaseDependencies,
+	type ReleasePolicy,
+	reviewArtifactRelease,
+} from "./release.js";
+export * from "./release-compatibility.js";
+export * from "./release-plan.js";
+export * from "./release-preview.js";
 export {
 	createPromotionService,
 	type PromotionServiceDeps,
