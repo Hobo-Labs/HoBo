@@ -285,7 +285,3 @@ export function patternCatalogDigest(): `sha256:${string}` {
 export function isSafeHold(phase: MigrationPhase): boolean {
 	return SAFE_HOLD_PHASES.includes(phase);
 }
-
-export function phaseIndex(phase: MigrationPhase): number {
-	return MIGRATION_PHASES.indexOf(phase);
-}
