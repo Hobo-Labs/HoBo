@@ -145,7 +145,7 @@ export function journal(plan, currency) {
         const entry = { at, rule, account, kind, amount: fmt(quantity) };
         if (kind === "set")
             apply(kind, account, quantity);
-        else if (kind === "credit") {
+        else if (kind === $credit) {
             const key = String(lots.length);
             apply(kind, key, quantity);
             lots=append(lots,{
@@ -165,7 +165,7 @@ export function journal(plan, currency) {
                     apply("consume", lot.key);
             }
             if (!settled(state))
-                return false;
+                return $short;
         }
         else {
             const cash = bounded(resolved.converted);
@@ -173,10 +173,10 @@ export function journal(plan, currency) {
             bounded(state.total);
             bounded(state.subtotal);
             entries=append(entries,{ ...entry, currency: source, converted: fmt(cash), });
-            return true;
+            return $cash;
         }
         entries=append(entries,entry);
-        return true;
+        return $ordinary;
     }
     function eligible(rule) {
         if (!active(rule, at))
@@ -200,13 +200,13 @@ export function journal(plan, currency) {
             const prior = state;
             const savedLots=lots;
             const savedEntries=entries;
-            let committed = false;
+            let committed = $initial;
             try {
                 for (const posting of rule.postings ?? [])
                     if (!post(rule.id, posting))
                         return false;
                 apply("count", rule.id);
-                committed = true;
+                committed = $done;
                 return true;
             }
             finally {
@@ -239,6 +239,23 @@ export function journal(plan, currency) {
 	journalProgram,
 	holes,
 );
+const flowFields = new Map<string, string>();
+for (const name of ["credit", "short", "ordinary", "cash", "initial", "done"]) {
+	const field = holes.get(`$${name}`);
+	ok(field);
+	if (name === "credit") {
+		ok(ts.isStringLiteral(field));
+		strictEqual(field.text, "credit");
+		flowFields.set(name, field.text);
+	} else {
+		ok(
+			field.kind === ts.SyntaxKind.TrueKeyword ||
+				field.kind === ts.SyntaxKind.FalseKeyword,
+		);
+		flowFields.set(name, field.getText());
+	}
+	holes.delete(`$${name}`);
+}
 const bindings = new Map(
 	Object.entries({
 		order: "ord",
@@ -472,7 +489,63 @@ for (const [before, after, index] of [
 		"sat",
 		before,
 	);
+const flow =
+	transaction +
+	read("JournalFlow.smt2").replace(
+		/@(credit|short|ordinary|cash|initial|done)/g,
+		(_, name: string) => {
+			const field = flowFields.get(name);
+			ok(field, name);
+			return field;
+		},
+	);
+strictEqual(
+	check(flow),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(7),
+);
+for (const [from, to] of [
+	["(ite shortage false", "(ite shortage true"],
+	["(ite countedOK true false)", "reachedCount"],
+	["(ite countedOK true false)", "true"],
+	["(= action credit) lotOK", "(= action debit) lotOK"],
+	["(or (distinct action credit) added)", "true"],
+	["(or (not more) suffixOK)", "true"],
+	["(= action refund)) true true", "(= action refund)) false true"],
+	["(= action refund)) true true", "(= action refund)) true false"],
+	["(- totalPosts (+ posted 1))", "(- totalPosts posted)"],
+] as const) {
+	ok(flow.includes(from), from);
+	strictEqual(check(flow.replace(from, to)).split("\n")[7], "sat", from);
+}
+console.log(
+	"Emitted posting exits and commit flag establish both journal append premises for every prefix",
+);
 const pairProof = read("JournalPair.smt2");
+const premiseStart = pairProof.indexOf("(=> lotAppended isCredit)");
+const premiseEnd = pairProof.indexOf("))\n(push)", premiseStart);
+ok(premiseStart > 0 && premiseEnd > premiseStart);
+const obligations = pairProof.slice(premiseStart, premiseEnd);
+const linked = pairProof
+	.replace("(declare-const posted Int)", "")
+	.replace(
+		obligations,
+		`
+ (= lotAppended added) (= rowAppended wrote) (= isCredit (= action credit))
+ (= interrupted stopped) (= allPosted reachedCount) (= countReturned countedOK)`,
+	)
+	.replace(
+		"(extendsRows oldRows oldLength)",
+		`
+ (= committed flag) ${obligations}
+ (extendsRows oldRows oldLength)`,
+	);
+strictEqual(
+	check(flow + linked),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" +
+		"\nsat".repeat(7) +
+		"\nunsat" +
+		"\nsat".repeat(4),
+);
 const pairStep = pairProof.slice(0, pairProof.indexOf("(push)(assert"));
 strictEqual(
 	check(transaction + pairProof),
