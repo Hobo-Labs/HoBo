@@ -122,3 +122,13 @@ old IDs and permits new appends; IDs are never restarted from an empty-database
 assumption. `test/eventstore-reopen-ids.test.ts` exercises this against real
 SQLite. The generated API integration test also closes and reopens the default
 store before resuming a journaled workflow without repeating completed effects.
+
+Subscriptions expose renewal and explicit release through the journal.
+Release a partition when the worker drains so a replacement can claim it
+immediately. The replacement receives a higher fence token. A released
+worker cannot renew or checkpoint with its previous token.
+
+The crash recovery test starts a child process with the SQLite installer.
+The test build explicitly builds `@hobo/data-node-sqlite` so the child can
+load it from a clean checkout. Applications select the provider through
+the runtime configuration.
