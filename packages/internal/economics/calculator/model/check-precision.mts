@@ -103,18 +103,6 @@ const registry = code.statements.find(
 	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "decimalBounds",
 );
 ok(registry && ts.isFunctionDeclaration(registry) && registry.body);
-const record = registry.body.statements[1];
-ok(record && ts.isFunctionDeclaration(record) && record.body);
-const reader = record.body.statements.find(ts.isFunctionDeclaration);
-ok(reader && reader.name?.text === "read");
-const uses: string[] = [];
-function inspectRead(n: ts.Node) {
-	if (ts.isIdentifier(n) && n.text === "known")
-		uses.push(n.parent.parent.getText());
-	ts.forEachChild(n, inspectRead);
-}
-inspectRead(reader);
-strictEqual(uses.join(" "), "known.get(token)");
 const skeleton = ts.createSourceFile(
 	"pattern.mts",
 	`function decimalBounds(){
@@ -123,7 +111,28 @@ const skeleton = ts.createSourceFile(
   if (known.has(id)) throw new Error("duplicate precision symbol");
   const tokens=formula.match(/[()]|[^()\\s]+/g) ?? [];
   let cursor=0;
-  ${reader.getText()}
+  function read(): Estimate {
+			const token = tokens[cursor++];
+			if (!token) throw new Error("missing proof term");
+			if (token !== "(") {
+				if (!/^\\d+(\\.\\d+)?$/.test(token)) return known.get(token);
+				const [whole, fraction] = token.split(".");
+				return { whole: whole?.length ?? 1, scale: fraction?.length ?? 0 };
+			}
+			const op = tokens[cursor++];
+			const args: Estimate[] = [];
+			while (tokens[cursor] !== ")") args.push(read());
+			cursor++;
+			if (op === "ite" && args.length === 3)
+				return combine(op, args[1], args[2]);
+			if (
+				op &&
+				["*", "+", "-", "larger", "smaller"].includes(op) &&
+				args.length
+			)
+				return args.reduce((a, b) => combine(op, a, b));
+			return undefined;
+		}
   const estimate=read();
   if(cursor!==tokens.length) throw new Error("trailing proof term");
   known.set(id,estimate && estimate.scale <= $places && estimate.whole+estimate.scale <= $digits ? estimate : undefined,);
@@ -217,6 +226,27 @@ function verifyDigits(fault?: string) {
 strictEqual(verifyDigits(), "unsat");
 for (const key of captures.keys())
 	strictEqual(verifyDigits(key.slice(1)), "sat", key);
+const widths = readFileSync(
+	new URL("./PrecisionReader.smt2", import.meta.url),
+	"utf8",
+).replace(/@(\w+)/g, (_, name: string) => {
+	const n = captures.get("$" + name);
+	ok(n, name);
+	return emit(n);
+});
+strictEqual(check(widths), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(* 1024 width)", "(* 1023 width)"],
+	["(+ leftWidth rightWidth)", "leftWidth"],
+	["(max2 l r)", "(+ l r 1)"],
+	["(+ a b)", "(+ a b 1)"],
+	["(ite add 1 0)", "(ite add 2 0)"],
+	["9007199254740991", "4294967295"],
+] as const)
+	strictEqual(check(widths.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Precision reader digit counts and final sums are exact for every expression width",
+);
 const tariff = readFileSync(
 	new URL("./TariffWitness.smt2", import.meta.url),
 	"utf8",
