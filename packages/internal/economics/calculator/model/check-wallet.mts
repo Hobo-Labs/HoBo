@@ -1328,6 +1328,37 @@ for (const [from, to, idx] of [
 console.log(
 	"Package counts survive normalization and half-up decimal division exactly",
 );
+const stagePartition =
+	arithmetic +
+	read("StagePartition.smt2")
+		.replace("@open", stageCount("start", "n", "low"))
+		.replace("@bounded", stageCount("start", "n", "low", "high"))
+		.replace("@fee", stageFee("n", "price", "bps"))
+		.replace("@reward", stageReward("n", "grant"));
+strictEqual(
+	verifyFold(stagePartition),
+	"unsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+);
+for (const [from, to, index] of [
+	["(span (+ bought left) right", "(span bought right", 0],
+	["(before hi)", "(before lo)", 0],
+	["(smaller (+ start n) high)", "(+ start n)", 0],
+	["(larger start low)", "start", 0],
+	["(+ paid owed (fee", "(+ paid (fee", 4],
+	["(* n grant)", "grant", 4],
+	["(- 10000.0 bps)", "10000.0", 4],
+	["ite active", "ite true", 4],
+] as const) {
+	ok(stagePartition.includes(from));
+	strictEqual(
+		verifyFold(stagePartition.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Progressive purchase splits preserve exact stage fees and active rewards at every history offset",
+);
 const installmentLine = purchase.match(/^\(define-fun installment .*$/m)?.[0];
 ok(installmentLine);
 for (const end of ["hi", undefined]) {
