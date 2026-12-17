@@ -1055,3 +1055,5 @@ A proposal must leave enough representable time to wait out the registered TTL. 
 StationArithmetic.smt2 composes each cooldown with TTL feasibility and the completion and rollback timestamp checks. Under the other command preconditions a window that expired at proposal time remains expired at either terminal timestamp. The completion count therefore depends only on the original count and whether that window is still active at completion.
 
 StationRamp.smt2 follows the command weight through the event into replay. The first TTL receipt starts at zero, repeated TTL receipts preserve any current weight, and each admitted advance leaves at most 100 minus the new weight further steps.
+
+After reconciliation the proposal checks the completion clock before the rollback clock. Reconciliation.smt2 checks both compiled overflow and cooling guards and the timestamp returned with each cooldown refusal. It covers simultaneous blocks, exact expiry, an absent rollback and a deadline beyond the safe epoch.

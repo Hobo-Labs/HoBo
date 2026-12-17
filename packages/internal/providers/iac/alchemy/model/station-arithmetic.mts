@@ -451,15 +451,32 @@ const clockTerm = translator(
 		}),
 	),
 );
+const postResolution = translator(
+	new Map(
+		Object.entries({
+			"state.lastCompletedAtMs": "resolved",
+			"state.lastRollbackAtMs": "retained",
+			"state.policy.cooldownMs": "cooldown",
+			"state.policy.rollbackCooldownMs": "recovery",
+			"cmd.nowMs": "now",
+			"9007199254740991": "cap",
+		}),
+	),
+);
 const reconciliation = read("Reconciliation.smt2").replace(
 	/@(\w+)/g,
 	(_, key: string) => {
 		const node = capture.get(`$${key}`);
 		ok(node, key);
-		return clockTerm(node);
+		return key === "stale" || key === "retained"
+			? clockTerm(node)
+			: postResolution(node);
 	},
 );
-strictEqual(check(reconciliation), "sat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(reconciliation),
+	"sat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(5),
+);
 for (const [a, b] of [
 	["(< resolved proposed)", "false"],
 	["(< resolved last)", "false"],
@@ -499,4 +516,24 @@ export const stationWindow = read("StationWindow.smt2").replace(
 			),
 		)(node);
 	},
+);
+for (const [from, to] of [
+	["(> resolved (- cap cooldown))", "false"],
+	["(> retained (- cap recovery))", "false"],
+	["(< now (+ resolved cooldown))", "(<= now (+ resolved cooldown))"],
+	["(< now (+ retained recovery))", "(<= now (+ retained recovery))"],
+	["(ite (= refusal 2) (+ resolved cooldown)", "(ite (= refusal 2) now"],
+	["(ite (= refusal 4) (+ retained recovery)", "(ite (= refusal 4) now"],
+	["(distinct retained (- 1))", "true"],
+	["(ite completionOver 1", "(ite completionOver 2"],
+] as const) {
+	ok(reconciliation.includes(from), from);
+	strictEqual(
+		check(reconciliation.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Post-resolution cooldown precedence, overflow refusal and returned timestamps agree with the compiled proposal",
 );
