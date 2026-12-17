@@ -36,6 +36,32 @@ export type AccessRequest = Readonly<{
 	action?: "replay.view" | "replay.export";
 }>;
 
+function holdsElevatedCapability(
+	req: AccessRequest,
+	action: "replay.view" | "replay.export",
+): boolean {
+	const cap = req.elevatedCapability;
+	if (!cap || cap.scope !== action || cap.stationId !== req.viewerStationId) {
+		return false;
+	}
+	const expiresAt = Date.parse(cap.expiresAt);
+	const now = cap.now === undefined ? Date.now() : Date.parse(cap.now);
+	return Number.isFinite(expiresAt) && Number.isFinite(now) && expiresAt > now;
+}
+
+function holdsFederationGrant(
+	req: AccessRequest,
+	action: "replay.view" | "replay.export",
+): boolean {
+	const grant = req.federationGrant;
+	return (
+		grant !== undefined &&
+		grant.fromStationId === req.session.correlation.stationId &&
+		grant.toStationId === req.viewerStationId &&
+		grant.scope === action
+	);
+}
+
 export function evaluateReplayAccess(req: AccessRequest): AccessDecision {
 	const action = req.action ?? "replay.view";
 	const audit = Object.freeze({
@@ -53,65 +79,44 @@ export function evaluateReplayAccess(req: AccessRequest): AccessDecision {
 		});
 	}
 
-	if (req.session.correlation.stationId === req.viewerStationId) {
-		const isolation = req.session.correlation.isolationClass;
-		const needsElevation =
-			isolation === "production" || isolation === "staging";
-		if (needsElevation) {
-			const cap = req.elevatedCapability;
-			const now = cap?.now ?? new Date().toISOString();
-			if (
-				cap &&
-				cap.scope === action &&
-				cap.stationId === req.viewerStationId &&
-				cap.expiresAt > now
-			) {
-				return Object.freeze({
-					allowed: true,
-					reason: "elevated-capability",
-					audit: Object.freeze({ ...audit, elevated: true }),
-				});
-			}
+	const sameStation = req.session.correlation.stationId === req.viewerStationId;
+	if (!sameStation && !holdsFederationGrant(req, action)) {
+		if (
+			req.viewerIsolationClass &&
+			req.viewerIsolationClass !== req.session.correlation.isolationClass
+		) {
 			return Object.freeze({
 				allowed: false,
-				reason: "production-requires-elevation",
+				reason: "isolation-mismatch",
 				audit,
 			});
 		}
 		return Object.freeze({
-			allowed: true,
-			reason: "same-station",
+			allowed: false,
+			reason: "station-mismatch",
 			audit,
 		});
 	}
 
-	if (
-		req.federationGrant &&
-		req.federationGrant.fromStationId === req.session.correlation.stationId &&
-		req.federationGrant.toStationId === req.viewerStationId &&
-		req.federationGrant.scope === "replay.view"
-	) {
-		return Object.freeze({
-			allowed: true,
-			reason: "federation-grant",
-			audit,
-		});
-	}
-
-	if (
-		req.viewerIsolationClass &&
-		req.viewerIsolationClass !== req.session.correlation.isolationClass
-	) {
+	const isolation = req.session.correlation.isolationClass;
+	if (isolation === "production" || isolation === "staging") {
+		if (holdsElevatedCapability(req, action)) {
+			return Object.freeze({
+				allowed: true,
+				reason: "elevated-capability",
+				audit: Object.freeze({ ...audit, elevated: true }),
+			});
+		}
 		return Object.freeze({
 			allowed: false,
-			reason: "isolation-mismatch",
+			reason: "production-requires-elevation",
 			audit,
 		});
 	}
 
 	return Object.freeze({
-		allowed: false,
-		reason: "station-mismatch",
+		allowed: true,
+		reason: sameStation ? "same-station" : "federation-grant",
 		audit,
 	});
 }

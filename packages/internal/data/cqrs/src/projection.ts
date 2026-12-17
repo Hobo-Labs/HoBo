@@ -69,6 +69,12 @@ function deepFreeze<T>(value: T): T {
 	return value;
 }
 
+function rowRecord<Row>(rows: ReadonlyMap<string, Row>): Record<string, Row> {
+	const record: Record<string, Row> = Object.create(null);
+	for (const [key, row] of rows) record[key] = row;
+	return record;
+}
+
 function isQuarantineFact(event: EventEnvelope): boolean {
 	return event.type.endsWith(".Quarantined");
 }
@@ -87,7 +93,7 @@ export function defineProjection<Row>(
 	const reactivityClass = definition.reactivityClass ?? "reactive";
 
 	function fold(events: Iterable<EventEnvelope>): ProjectionSnapshot<Row> {
-		const rows: Record<string, Row> = {};
+		const rows = new Map<string, Row>();
 		const quarantinedSeqs = new Set<number>();
 		const materialized = [...events];
 		for (const event of materialized) {
@@ -107,14 +113,15 @@ export function defineProjection<Row>(
 				? definition.upcasters.upcast(event)
 				: event;
 			const key = definition.key(upcast);
+			const currentRow = rows.get(key);
 			const nextRow = handler(
-				rows[key] === undefined ? undefined : deepFreeze(clone(rows[key])),
+				currentRow === undefined ? undefined : deepFreeze(clone(currentRow)),
 				deepFreeze(clone(upcast)),
 			);
-			rows[key] = clone(nextRow);
+			rows.set(key, clone(nextRow));
 		}
 
-		return { projection: definition.name, seq, rows };
+		return { projection: definition.name, seq, rows: rowRecord(rows) };
 	}
 
 	return {
@@ -133,7 +140,7 @@ export function defineProjection<Row>(
 		},
 
 		get(snapshot, key) {
-			return snapshot.rows[key];
+			return Object.hasOwn(snapshot.rows, key) ? snapshot.rows[key] : undefined;
 		},
 
 		snapshot(state) {
