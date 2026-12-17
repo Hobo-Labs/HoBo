@@ -4,8 +4,10 @@ import {
 	matcher,
 	parse,
 	read,
+	registrationMutations,
 	replayConstant,
 	replayExpression,
+	replayRegistration,
 } from "./routing-syntax.mts";
 
 const transitions = [
@@ -104,6 +106,11 @@ function schema(view: boolean) {
 			}
 			if (ts.isPropertyAssignment(n) && n.name.getText() === "evolve") {
 				ok(ts.isObjectLiteralExpression(n.parent) && expected);
+				replayRegistration(
+					n.parent,
+					view ? "FleetAssignmentView" : "FleetAssignment",
+					initial,
+				);
 				for (const item of n.parent.properties) {
 					ok(ts.isPropertyAssignment(item));
 					const key = item.name.getText();
@@ -129,6 +136,10 @@ for (const view of [true, false]) {
 		`../dist/domain/backend-routing/${view ? "model" : "FleetAssignment.aggregate"}.js`,
 	);
 	verify(source);
+	for (const changed of [...registrationMutations(source)]) {
+		ok(changed !== source);
+		throws(() => verify(changed), { code: "ERR_ASSERTION" });
+	}
 	const initial = view ? "INITIAL_VIEW_STATE" : "INITIAL_FLEET_STATE";
 	throws(
 		() => verify(source.replace(/const INITIAL_[A-Z_]+ = [^;]+;/, "{$&}")),
