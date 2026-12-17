@@ -850,3 +850,59 @@ for (const [id, op] of relations) {
 console.log(
 	"All six predicate operators preserve short-circuit guards and reached operand failures in replay",
 );
+const assessment = scenarioBody.body.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "assess",
+);
+const assessGrammar = parse(`function assess(spec:Valuation,guard:string){
+const get=(ref:string)=>read(ref,guard);
+let value=get(spec.quantity),delta="0.0";
+if($uses){
+ const rate=plan.tariffs?.find((r)=>$matches);
+ if($missing)p.requireTerm(\`(not \${guard})\`);
+ else {
+ p.requireTerm(implies(guard,tariffDomain(rate)));
+ const baseline=$defaultBase?decimal(rate.baseline):get(spec.baseline);
+ p.requireTerm(implies(guard,\`(and (>= \${value} 0) (>= \${baseline} 0))\`),);
+ delta=p.term(tariff(rate,value,baseline));value=delta;
+ }
+}else if($noRate)p.requireTerm(\`(not \${guard})\`);
+const adjusted=valuationTerms(value,spec,get,(x)=>p.bounded(x,guard),);
+p.requireTerm(implies(guard,adjusted.allowed));
+value=adjusted.result;
+if(spec.multiple!==undefined)p.requireTerm(implies(guard,\`(> \${decimal(spec.multiple)} 0)\`));
+else if(spec.rounding)p.requireTerm(\`(not \${guard})\`);
+return {amount:p.bounded(quantize(value,spec),guard),delta};
+}`).statements[0];
+ok(assessment && assessGrammar);
+const rateNodes = new Map<string, ts.Node>();
+bind(assessGrammar, assessment, rateNodes);
+let rateProof = read("RateLookup.smt2");
+for (const id of ["requested", "unusable", "negative", "orphan"])
+	rateProof = rateProof.replaceAll("@" + id, valuationGuard(id));
+bindings.set("rate", "(>= replayIndex 0)");
+bindings.set("r.dimension", "dimension");
+for (const [key, node] of rateNodes) {
+	bindings.set("spec.tariff", key === "$matches" ? "requestedKey" : "tariff");
+	rateProof = rateProof.replaceAll("@" + key.slice(1), emit(node));
+}
+strictEqual(check(rateProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, slot] of [
+	["(= dimension requestedKey)", "true", 0],
+	["(store lastIndex dimension size)", "lastIndex", 0],
+	["(= first last)", "true", 0],
+	["(=> active quantityRead)", "quantityRead", 4],
+	["(>= replayIndex 0)", "true", 4],
+	["(=> active rateDomain)", "true", 4],
+	["(>= certificateBase 0)", "true", 4],
+	["(=> (and active baseline) baselineRead)", "true", 4],
+	["base named", "named base", 4],
+	["replayed 0.0", "quantity 0.0", 4],
+] as const)
+	strictEqual(
+		check(rateProof.replace(from, to)).split("\n")[slot],
+		"sat",
+		from,
+	);
+console.log(
+	"Unique named tariff lookup, baseline selection and inactive valuation guards agree in journal and replay",
+);
