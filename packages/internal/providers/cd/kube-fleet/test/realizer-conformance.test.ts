@@ -83,7 +83,14 @@ function imageFixture() {
 		arch: "amd64",
 		malformed: false,
 		duplicate: false,
+		listItemKind: "typed" as "typed" | "omitted" | "foreign",
 	};
+	const listItemType = (kind: string) =>
+		state.listItemKind === "omitted"
+			? {}
+			: state.listItemKind === "foreign"
+				? { apiVersion: "v1", kind: "Secret" }
+				: { kind };
 	const path = "/apis/apps/v1/namespaces/shop/deployments/web";
 	const deployment = () => ({
 		apiVersion: "apps/v1",
@@ -124,7 +131,7 @@ function imageFixture() {
 	});
 	function pod(uid: string, image: string, actual: string, owner: string) {
 		return {
-			kind: "Pod",
+			...listItemType("Pod"),
 			metadata: {
 				uid,
 				namespace: "shop",
@@ -184,7 +191,7 @@ function imageFixture() {
 			return response({
 				kind: "ReplicaSetList",
 				items: ["old", "current"].map((uid) => ({
-					kind: "ReplicaSet",
+					...listItemType("ReplicaSet"),
 					metadata: {
 						namespace: "shop",
 						uid,
@@ -474,6 +481,23 @@ describe("Deployment image realizer", () => {
 			},
 		});
 		state.malformed = true;
+		await expect(realizer.observe(change, ctx)).rejects.toMatchObject({
+			code: "kube-response-invalid",
+		});
+	});
+
+	it("reads API server lists whose items omit kind and refuses a foreign item kind", async () => {
+		const { state, realizer } = imageFixture();
+		Object.assign(state, {
+			old: true,
+			image: change.image,
+			listItemKind: "omitted",
+		});
+		expect(await realizer.observe(change, ctx)).toMatchObject({
+			state: "accepted",
+			exposure: { state: "partial", numerator: 1, denominator: 2 },
+		});
+		state.listItemKind = "foreign";
 		await expect(realizer.observe(change, ctx)).rejects.toMatchObject({
 			code: "kube-response-invalid",
 		});

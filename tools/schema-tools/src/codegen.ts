@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
-	cp,
 	mkdir,
 	mkdtemp,
 	readdir,
@@ -232,16 +231,6 @@ async function generatePackageCue(
 		await mkdir(dirname(join(outputDir, name)), { recursive: true });
 		await writeFile(join(outputDir, name), content);
 	}
-}
-
-async function _copyGeneratedTree(
-	sourceDir: string,
-	targetDir: string,
-): Promise<void> {
-	await rm(targetDir, { recursive: true, force: true });
-	await mkdir(targetDir, { recursive: true });
-	if (!existsSync(sourceDir)) return;
-	await cp(sourceDir, targetDir, { recursive: true, force: true });
 }
 
 async function compareTrees(

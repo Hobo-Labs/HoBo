@@ -1186,45 +1186,6 @@ export function reduceDurableTopic(
 		throw error;
 	}
 }
-export function readDurableTopicLog(prior: string | undefined, input: unknown) {
-	const state = stateFromJson(prior);
-	if (
-		!record(input) ||
-		!keysOnly(input, ["topic", "afterSequence", "limit"]) ||
-		!name(input.topic) ||
-		!integer(input.afterSequence) ||
-		!integer(input.limit, 1) ||
-		input.limit > DURABLE_TOPIC_REDUCER_LIMITS.batchSize
-	)
-		return { status: "rejected", code: "invalid-argument" };
-	const topic = state.topics.find((item) => item.name === input.topic);
-	if (topic === undefined) return { status: "rejected", code: "not-found" };
-	if (input.afterSequence > topic.tail)
-		return { status: "rejected", code: "invalid-argument" };
-	if (input.afterSequence < topic.floor - 1)
-		return {
-			status: "gap",
-			firstAvailableSequence: topic.floor,
-			latestSequence: topic.tail,
-		};
-	const afterSequence = input.afterSequence;
-	const messages = state.messages
-		.filter(
-			(entry) => entry.topic === topic.name && entry.sequence > afterSequence,
-		)
-		.sort((a, b) => a.sequence - b.sequence)
-		.slice(0, input.limit);
-	const nextAfterSequence =
-		messages[messages.length - 1]?.sequence ?? input.afterSequence;
-	return {
-		status: "ok",
-		messages,
-		firstAvailableSequence: topic.floor,
-		nextAfterSequence,
-		hasMore: nextAfterSequence < topic.tail,
-	};
-}
-
 export function readDurableTopicAudit(
 	prior: string | undefined,
 	input: unknown,
