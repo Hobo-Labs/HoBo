@@ -97,6 +97,13 @@ export function keepsSplit(
 	return distributed + 20 <= local;
 }
 
+export function yieldsToMergeGroups(
+	event: string,
+	activeMergeGroups: number | undefined,
+): boolean {
+	return event === "pull_request" && activeMergeGroups !== 0;
+}
+
 export function validationGroups(planned: readonly string[]): string[][] {
 	const workspace = planned.filter((id) => id.startsWith("workspace-tests:"));
 	const broad = [4, 6, 8].includes(workspace.length);

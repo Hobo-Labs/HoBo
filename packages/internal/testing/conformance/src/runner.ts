@@ -1,7 +1,7 @@
 import { must } from "@hobo/core/total-access";
 import { firstDiff } from "./diff.js";
 import { findLanguageSpecificGoldenIrField } from "./golden-ir.js";
-import { isJsonObject, isJsonString, type JsonObject } from "./json.js";
+import { isJsonString, isPlainObject, type JsonObject } from "./json.js";
 import { projectPortSuiteReport } from "./report.js";
 import { createCaseContext } from "./seed.js";
 import { createConformanceSuite } from "./suite.js";
@@ -367,10 +367,6 @@ function hasHarnessResultLayout(result: JsonObject): boolean {
 
 function cloneData<T>(value: T): T {
 	return value === undefined ? value : structuredClone(value);
-}
-
-function isPlainObject<T>(value: T): value is T & JsonObject {
-	return value !== null && isJsonObject(value) && !Array.isArray(value);
 }
 
 function unique<T>(values: T[]): T[] {
