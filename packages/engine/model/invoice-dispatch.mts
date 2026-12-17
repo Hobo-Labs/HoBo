@@ -300,9 +300,57 @@ function simplifyQuery(script: string) {
 		"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
 	);
 }
+const charged = readFileSync(
+	new URL("ObservationSettlement.smt2", import.meta.url),
+	"utf8",
+);
+const wireLinks = joins.map((join, places) => {
+	const start = join.indexOf("(push)", join.indexOf("(push)") + 1);
+	ok(start > 0);
+	return (
+		join.slice(0, start) +
+		charged.replaceAll("@places", String(10n ** BigInt(places)))
+	);
+});
+const start = settlementResult.indexOf("(push)");
+ok(start > 0);
 for (const [scale, script] of invoiceScripts.entries()) {
 	const account = script.split("(define-fun validity")[0];
 	ok(account?.includes("(define-fun referenceBill"));
+	const handoff = [
+		account,
+		rows,
+		eventContext,
+		settlementContext,
+		settlementResult.slice(0, start),
+	].join("\n");
+	const linkedWire = simplifyQuery([handoff, ...wireLinks].join("\n"));
+	strictEqual(
+		check(linkedWire),
+		"unsat" + "\nunsat\nsat".repeat(wireLinks.length),
+		String(scale),
+	);
+
+	if (scale === 6) {
+		const last = wireLinks.at(-1);
+		ok(last);
+		for (const link of [
+			"(= wire_revision revision)",
+			"(= wire_safeRevision (<= (- 9007199254740991) wire_revision 9007199254740991))",
+			"(= wire_safeExpiry (<= (- 9007199254740991) expires 9007199254740991))",
+			"(= wire_bill invoice)",
+			"(= wire_micros ceilingMicros)",
+			"(= observationPassed wire_accepted)",
+			"(= wire_seenAt observed)",
+		]) {
+			ok(last.includes(link));
+			const broken = simplifyQuery(
+				[handoff, last.replace(link, "true")].join("\n"),
+			);
+			strictEqual(check(broken).split("\n")[1], "sat", link);
+		}
+	}
+
 	const settled = simplifyQuery(
 		[account, rows, eventContext, settlementContext, settlementResult].join(
 			"\n",
@@ -355,7 +403,8 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	}
 }
 console.log(
-	"Priced calls preserve the event budget and optimum through competing journal settlements",
+	invoiceScripts.length * wireLinks.length,
+	"budget and quote precision pairs preserve observation identity and price through acknowledged settlements",
 );
 const quoteInvariant = binding.split("(push)")[0];
 ok(quoteInvariant?.includes("(define-fun agrees"));
