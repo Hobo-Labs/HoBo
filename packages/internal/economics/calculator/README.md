@@ -1032,3 +1032,5 @@ AdjustmentReplay compares the compiled pricing guards and adjustment arithmetic 
 FailureReplay binds the offer loop and comparison certificate to the compiled rate lookup, refund and funding guards. It distinguishes unpriced and incomplete offers from errors and relates the first failing offer to the precise prefix rechecked by the certificate. Eight witnesses and nine mutations cover rejection priority and prefix boundaries.
 
 IdentityReplay relates the emitted map and set sizes to the last index of each identifier and the first currency. A duplicate leaves an earlier position pointing to a later occurrence, and extending the request preserves that witness. The rejection checker uses the same last positions for its distinctness formula and no longer sorts a copy of every key list.
+
+The commercial verifier checks every supplied report against the optimizer before returning an incomplete result. The structural proof binds rejection handling, visit accounting, report comparison and the final winner check. Six mutations exercise those paths. An incomplete report with an extra enumerable symbol now fails verification.
