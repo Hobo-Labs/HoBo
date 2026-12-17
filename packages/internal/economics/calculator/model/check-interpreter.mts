@@ -299,6 +299,8 @@ const source = readFileSync(
 	"utf8",
 );
 for (const [before, after] of [
+	["program.reduce(transition, s)", "program.reduceRight(transition, s)"],
+	["program.reduce(transition, s)", "program.reduce(transition, initial())"],
 	[
 		"return {",
 		"const ignored = addDecimal(DECIMAL_ZERO, divideDecimal(DECIMAL_ZERO, DECIMAL_ZERO)); return {",

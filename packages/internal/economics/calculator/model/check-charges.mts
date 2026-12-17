@@ -32,6 +32,7 @@ function prove(source: string, expected: string) {
 }
 const registered = new Set([
 	"Interpreter",
+	"OrderedFold",
 	"CertificateBatch",
 	"Journal",
 	"Redemption",
