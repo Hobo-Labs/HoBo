@@ -340,7 +340,19 @@ const queue = read("Queue.smt2")
 	.replace("@completion", completion === "result" ? "finished" : "received")
 	.replace("@success", recovers("successReaction"))
 	.replace("@failure", recovers("failureReaction"));
-strictEqual(check(queue), "unsat\nsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+strictEqual(
+	check(queue),
+	"unsat\nsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(- waiting s)", "(- received s)"],
+	["(- waiting f)", "0"],
+	["(- waiting r)", "0"],
+	["(or begin finish release)", "(or begin finish)"],
+	["(ite rejected true true)", "(ite rejected false true)"],
+	["(- index 1)", "index"],
+] as const)
+	strictEqual(check(queue.replace(from, to)).split("\n")[8], "sat", from);
 const queuePrefix = queue.split("(push)(assert (and begin rejected")[0];
 ok(queuePrefix);
 for (const witness of [
@@ -367,7 +379,7 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(queue.replace(from, to)).split("\n")[2], "sat", from);
 console.log(
-	"Sequential mailbox admission and rejection recovery proved for arbitrary queue prefixes",
+	"Sequential admission, rejection recovery and decreasing work to each queued position proved",
 );
 const fields = observationField("payload");
 ok(ts.isObjectLiteralExpression(fields));
