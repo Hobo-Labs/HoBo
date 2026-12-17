@@ -3488,6 +3488,7 @@ for (let width = 256; width >= 1; width /= 2) {
 for (let scale = 1; scale <= 512; scale++) {
 	let zeros = 512 - scale;
 	let padding = 10n ** BigInt(zeros);
+	strictEqual(10n * 10n ** BigInt(scale - 1) * padding, unitPower);
 	for (let width = 256; width >= 1; width /= 2) {
 		ok(zeros >= 0 && zeros < 2 * width);
 		const block = 10n ** BigInt(width);
@@ -3510,6 +3511,29 @@ const magnitude = matchPrecision?.[1];
 ok(magnitude);
 ok(predicateBody);
 ok(predicateBody.includes(reduction));
+const decimalGrid = read("PrecisionDenominator.smt2").replace(
+	"@magnitude",
+	magnitude,
+);
+strictEqual(check(decimalGrid), "unsat\n".repeat(8) + "sat\nsat\nsat");
+for (const [from, to, index] of [
+	[magnitude, "x", 0],
+	["absolute padding", "absolute 1", 2],
+	["unit 10 extra", "unit extra", 3],
+	["(distinct (mod absolute 10) 0)", "true", 6],
+	["unit 10 (* 10 extra)", "unit 10 extra", 7],
+] as const) {
+	ok(decimalGrid.includes(from));
+	strictEqual(
+		check(decimalGrid.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Canonical denominators derive integer, padded and off-grid replay obligations",
+);
+
 const predicate = predicateBody
 	.trim()
 	.slice(0, -2)
