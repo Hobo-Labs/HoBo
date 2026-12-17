@@ -51,6 +51,11 @@ inviter is the fleet's owner; `SINGLE` needs approve-key then accept;
 `dual-control`). Empty `allowed_kinds`, `allowed_roles` and
 `allowed_classes` place no restriction.
 
+Enrolling a known identity key again answers its current record only with
+the proof that enrolled it: the bootstrap token it consumed, or a person
+token or OIDC assertion that still verifies for that key. Any other proof is
+refused with `key-known`, so overlay joins are never minted without one.
+
 ## Credentials and clone detection
 
 `credentials` answers a request at the current generation and advances it;
