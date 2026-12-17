@@ -120,11 +120,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     itself, or outputs `groups` and `indexes` and stops.
   - `validate-parts` ("Validate group N") is a matrix with one worker per
     group on a 4-CPU relay. Each worker uploads `validation-part-N`.
-  - `validation-evidence` is the read-only collector for split same-repository
-    PRs whose workers did not record their own evidence.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
-  - `required-checks` is `PR impact gate`.
+  - `required-checks` is `PR impact gate`. For split same-repository PRs
+    whose workers did not record their own evidence, it first checks every
+    `validation-part-*` result against the plan and records the tested tree.
   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
 
   The four validation jobs share one step list, so a step change reaches all

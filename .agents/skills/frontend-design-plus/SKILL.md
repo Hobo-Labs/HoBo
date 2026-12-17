@@ -24,7 +24,7 @@ Before coding, understand the context and commit to a BOLD aesthetic direction:
 - **Constraints**: Technical requirements (framework, performance, accessibility).
 - **Differentiation**: What makes this UNFORGETTABLE? What's the one thing someone will remember?
 
-**CRITICAL**: Choose a clear conceptual direction and execute it with precision. Bold maximalism and refined minimalism both work — the key is intentionality, not intensity.
+Choose a clear conceptual direction and execute it with precision. Bold maximalism and refined minimalism both work — the key is intentionality, not intensity.
 
 Then implement working code (HTML/CSS/JS, React, Vue, etc.) that is:
 - Production-grade and functional
@@ -41,7 +41,7 @@ Typography instantly signals quality. Choose fonts that are beautiful, unique, a
 **NEVER use:** Inter, Roboto, Open Sans, Lato, Arial, default system fonts.
 
 **Font selection by context:**
-- **Code / Developer aesthetic**: JetBrains Mono, Fira Code, Space Grotesk
+- **Code / Developer aesthetic**: JetBrains Mono, Fira Code
 - **Editorial / Publishing**: Playfair Display, Crimson Pro, Fraunces, Newsreader
 - **Startup / Modern**: Clash Display, Satoshi, Cabinet Grotesk
 - **Technical / Corporate**: IBM Plex family, Source Sans 3
@@ -95,6 +95,4 @@ When the user requests a specific aesthetic (e.g., "solarpunk", "brutalist", "ar
 - Textures, patterns, and decorative elements that reinforce the theme
 - Motion style appropriate to the aesthetic (e.g., mechanical for industrial, organic for nature-inspired)
 
-**IMPORTANT**: Match implementation complexity to the aesthetic vision. Maximalist designs need elaborate code with extensive animations and effects. Minimalist or refined designs need restraint, precision, and careful attention to spacing, typography, and subtle details. Elegance comes from executing the vision well.
-
-Remember: Codex is capable of extraordinary creative work. Don't hold back — show what can truly be created when thinking outside the box and committing fully to a distinctive vision.
+Match implementation complexity to the aesthetic vision. Maximalist designs need elaborate code with extensive animations and effects. Minimalist or refined designs need restraint, precision, and careful attention to spacing, typography, and subtle details. Elegance comes from executing the vision well.

@@ -1,3 +1,5 @@
+import type { JsonObject } from "../../../json-inspect.js";
+
 export const providers = [
 	{
 		tag: "anthropic",
@@ -37,6 +39,7 @@ export type Offer = Selection & {
 	input: string;
 	output: string;
 	canonical?: string;
+	messagesFields?: JsonObject;
 };
 export type Policy = { routes: Selection[] };
 export type Question = { prompt: string; preference: "economy" | "quality" };
@@ -50,6 +53,10 @@ export const nativeModels: Offer[] = [
 		name: "Claude Haiku 5.5",
 		input: "0.1",
 		output: "0.5",
+		messagesFields: {
+			thinking: { type: "disabled" },
+			output_config: { effort: "low" },
+		},
 	},
 	{
 		tag: "anthropic",
@@ -58,6 +65,10 @@ export const nativeModels: Offer[] = [
 		name: "Claude Sonnet 5.5",
 		input: "2",
 		output: "10",
+		messagesFields: {
+			thinking: { type: "between_tools" },
+			output_config: { effort: "low" },
+		},
 	},
 	{
 		tag: "anthropic",
@@ -66,6 +77,7 @@ export const nativeModels: Offer[] = [
 		name: "Claude Opus 5.5",
 		input: "4",
 		output: "20",
+		messagesFields: { output_config: { effort: "low" } },
 	},
 	{
 		tag: "openai",
@@ -100,21 +112,6 @@ export const nativeModels: Offer[] = [
 		output: "0.6",
 	},
 ];
-type ClaudeSettings = {
-	thinking?: { type: "disabled" | "between_tools" };
-	output_config: { effort: "low" };
-};
-export const claudeSettings = new Map<string, ClaudeSettings>([
-	[
-		"claude-haiku-5-5",
-		{ thinking: { type: "disabled" }, output_config: { effort: "low" } },
-	],
-	[
-		"claude-sonnet-5-5",
-		{ thinking: { type: "between_tools" }, output_config: { effort: "low" } },
-	],
-	["claude-opus-5-5", { output_config: { effort: "low" } }],
-]);
 export const modelId = /^[a-z0-9][a-z0-9._:/-]{0,119}$/iu;
 export function customEndpoint(tag: string, value: string) {
 	if (tag !== "anthropic" && tag !== "openai")

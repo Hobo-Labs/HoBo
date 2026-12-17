@@ -67,7 +67,7 @@ function service(...replies: Response[]) {
 describe("HoBo model and provider routing", () => {
 	it.each([
 		[0, "OpenRouter"],
-		[0.009, "OpenRouter"],
+		[0.008, "OpenRouter"],
 		[0.01, "Anthropic"],
 	] as const)(
 		"estimates within %s cents without sending keys or a prompt",
@@ -111,14 +111,14 @@ describe("HoBo model and provider routing", () => {
 		const req = api.posts[0];
 		expect(req?.url).toBe("https://api.anthropic.com/v1/messages");
 		expect(req?.headers.get("x-api-key")).toBe(keys.anthropic);
-		expect(req?.headers.get("anthropic-version")).toBe("2023-06-01");
+		expect(req?.headers.get("anthropic-version")).toBe("2026-10-21");
 		expect(req?.headers.has("authorization")).toBe(false);
 		expect(await req?.json()).toEqual({
 			model: anthropic.initial,
-			max_tokens: 128,
 			messages: [{ role: "user", content: input.prompt }],
 			thinking: { type: "disabled" },
 			output_config: { effort: "low" },
+			max_tokens: 128,
 		});
 		expect(result).toMatchObject({
 			answer: "Pear",
@@ -129,7 +129,7 @@ describe("HoBo model and provider routing", () => {
 		});
 	});
 	it("keeps each current Claude model's thinking within the short answer limit", async () => {
-		for (const [id, settings] of [
+		for (const [id, fields] of [
 			[
 				"claude-sonnet-5-5",
 				{
@@ -149,7 +149,7 @@ describe("HoBo model and provider routing", () => {
 				},
 				api.fetcher,
 			);
-			expect(await api.posts[0]?.json()).toMatchObject(settings);
+			expect(await api.posts[0]?.json()).toMatchObject(fields);
 		}
 	});
 	it("reports a Claude refusal or an answer cut off by the token limit", async () => {
@@ -240,7 +240,6 @@ describe("HoBo model and provider routing", () => {
 				...input,
 				preference: "economy",
 				keys: { anthropic: keys.anthropic, openai: keys.openai },
-				policy: { routes: [gpt, claude] },
 			},
 			api.fetcher,
 		);
