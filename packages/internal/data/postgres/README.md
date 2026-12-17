@@ -1087,3 +1087,5 @@ Pact-shaped boundary contracts in
 `contracts/pacts/postgres-conformance.pact.json`,
 `postgres-engine-executor.pact.json`, `postgres-native-transfer.pact.json` and
 `postgres-fleet.pact.json`.
+
+Run `node model/usage-month.mts` in this package with CUE, Buf and Z3 available after building the calculator and backend routing packages. The proof reads the Protobuf descriptor and resolved CUE record. It checks every fleet usage unit, the safe integer range for counters and the UTC year and month bounds against the emitted billing calendar. Periods use four to six year digits and a two-digit month. PostgreSQL stores the key as text. The fleet policy integration tests cover counter writes and retries.
