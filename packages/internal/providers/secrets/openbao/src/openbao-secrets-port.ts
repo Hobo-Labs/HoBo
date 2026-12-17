@@ -25,6 +25,30 @@ import {
 /** The port's denied answer, as a transport failure produces it. */
 type TransportDenial = Extract<SecretsAccessResult, { status: "denied" }>;
 
+function kvPathOrUndefinedForDotOrEmptySegments(
+	name: string,
+): string | undefined {
+	const segments = name.replace(/^\//u, "").split("/");
+	if (
+		segments.some(
+			(segment) => segment === "" || segment === "." || segment === "..",
+		)
+	)
+		return undefined;
+	return segments.map((segment) => encodeURIComponent(segment)).join("/");
+}
+
+const INVALID_NAME: TransportDenial = {
+	status: "denied",
+	reason: "openbao secret name is not a KV path",
+	code: "openbao-secret-name-invalid",
+};
+
+function kvVersionNumber(versionId: string): string | undefined {
+	const match = /^(?:obv)?([1-9][0-9]{0,15})$/u.exec(versionId);
+	return match?.[1];
+}
+
 export function createOpenBaoSecretsPort(options: {
 	readonly openbaoAddr: string;
 	readonly role: string;
@@ -207,6 +231,8 @@ export function createOpenBaoSecretsPort(options: {
 		name: string,
 		versionId?: string,
 	): Promise<SecretsAccessResult> {
+		const kv = kvPathOrUndefinedForDotOrEmptySegments(name);
+		if (kv === undefined) return INVALID_NAME;
 		const login = await jwtLogin();
 		if (login.status === "denied") {
 			return {
@@ -222,11 +248,16 @@ export function createOpenBaoSecretsPort(options: {
 				code: "openbao-no-fetch",
 			};
 		}
-		const q =
-			versionId !== undefined
-				? `?version=${encodeURIComponent(versionId)}`
-				: "";
-		const path = `${addr}/v1/${mount}/data/${name.replace(/^\//, "")}${q}`;
+		const version =
+			versionId === undefined ? undefined : kvVersionNumber(versionId);
+		if (versionId !== undefined && version === undefined)
+			return {
+				status: "denied",
+				reason: "openbao version id names no KV version",
+				code: "openbao-version-invalid",
+			};
+		const q = version !== undefined ? `?version=${version}` : "";
+		const path = `${addr}/v1/${mount}/data/${kv}${q}`;
 		let res: Awaited<ReturnType<FetchLike>>;
 		try {
 			res = await options.fetch(path, {
@@ -301,6 +332,8 @@ export function createOpenBaoSecretsPort(options: {
 	): Promise<
 		{ versionId: string } | { status: "denied"; reason: string; code: string }
 	> {
+		const kv = kvPathOrUndefinedForDotOrEmptySegments(name);
+		if (kv === undefined) return INVALID_NAME;
 		const login = await jwtLogin();
 		if (login.status === "denied") {
 			return login;
@@ -312,7 +345,7 @@ export function createOpenBaoSecretsPort(options: {
 				code: "openbao-no-fetch",
 			};
 		}
-		const path = `${addr}/v1/${mount}/data/${name.replace(/^\//, "")}`;
+		const path = `${addr}/v1/${mount}/data/${kv}`;
 		let res: Awaited<ReturnType<FetchLike>>;
 		try {
 			res = await options.fetch(path, {
@@ -348,9 +381,11 @@ export function createOpenBaoSecretsPort(options: {
 		name: string,
 	): Promise<readonly string[] | null> {
 		if (!options.fetch) return null;
+		const kv = kvPathOrUndefinedForDotOrEmptySegments(name);
+		if (kv === undefined) return null;
 		const login = await jwtLogin();
 		if (login.status === "denied") return null;
-		const path = `${addr}/v1/${mount}/metadata/${name.replace(/^\//, "")}`;
+		const path = `${addr}/v1/${mount}/metadata/${kv}`;
 		let data: { data?: { versions?: JsonObject } };
 		try {
 			const res = await options.fetch(path, {
@@ -369,8 +404,9 @@ export function createOpenBaoSecretsPort(options: {
 		if (!versions) return null;
 		return Object.freeze(
 			Object.keys(versions)
-				.map((k) => `obv${k}`)
-				.sort(),
+				.filter((k) => kvVersionNumber(k) !== undefined)
+				.sort((left, right) => Number(left) - Number(right))
+				.map((k) => `obv${k}`),
 		);
 	}
 
@@ -387,6 +423,7 @@ export function createOpenBaoSecretsPort(options: {
 					store.set(name, entry);
 					return { versionId: live.versionId };
 				}
+				throw new Error(`${live.code}: ${live.reason}`);
 			}
 			const entry = store.get(name) ?? { versions: [], seeds: [] };
 			const versionId = `obv${entry.versions.length + 1}`;
