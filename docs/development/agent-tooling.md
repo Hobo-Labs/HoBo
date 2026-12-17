@@ -753,6 +753,10 @@ binary of over 100 MB to every install.
 `@bufbuild/protoplugin>typescript` moves protoplugin's exact TypeScript 5.4.5
 pin onto the 5.9.3 already in the tree; the repo generates with `target=ts`,
 so protoplugin does not transpile through it.
+When adding an override re-resolves unrelated peer contexts (for example,
+Alchemy's better-auth instances trading `jose` or `drizzle-kit` versions), edit
+only the overridden edges in `pnpm-lock.yaml` and confirm with
+`pnpm install --frozen-lockfile`, so the change carries no incidental upgrades.
 `@bytecodealliance/jco>componentize-qjs` moves jco's QuickJS backend onto the
 componentize-qjs 0.6.2 that `@hobo/runtime-wit` uses, so one QuickJS binding
 is installed; jco's `componentize` options are unchanged between 0.5 and 0.6.
