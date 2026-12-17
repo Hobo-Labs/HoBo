@@ -700,6 +700,35 @@ console.log(
 	"Suspended actions preserve the reserved payload and original objective through arbitrary journal interference",
 );
 
+const payloadStart = delivery.indexOf(
+	"(push)",
+	delivery.indexOf("(define-fun pendingUntil"),
+);
+ok(payloadStart > 0);
+const ownership = delivery.slice(0, payloadStart) + read("DelayOwnership.smt2");
+strictEqual(check(ownership), "unsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(or settledBefore intervened)", "intervened"],
+	["(or settledBefore intervened)", "settledBefore"],
+	[
+		"(and liveCall (or settledBefore intervened))",
+		"(or settledBefore intervened)",
+	],
+	["(= incomingEvidence savedEvidence)", "true"],
+	["(= incoming tracked)", "true"],
+	["(ite schedule observed initialTime)", "initialTime"],
+	["(ite schedule (position stored) initialPosition)", "initialPosition"],
+	["(= e (token s))", "true"],
+	["(distinct (phase s) 2)", "true"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(ite ok 3 1)", "3"],
+] as const) {
+	ok(ownership.includes(from), from);
+	strictEqual(check(ownership.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Only an intervening settlement of the reserved evidence can displace a paused dispatch before resumption",
+);
 const backend = parse(
 	read("../../internal/economics/backend-routing/dist/network.js"),
 );
