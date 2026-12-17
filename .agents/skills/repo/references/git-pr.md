@@ -17,6 +17,8 @@ Use git as the source of truth for state, ownership, and history.
 - Do not delete, reset, checkout, or overwrite user changes unless explicitly asked.
 - Do not delete local branches or worktrees unless the task explicitly asks for cleanup.
 
+Follow [PR evidence](../../sdlc/pr-evidence.md) for drafts, updates and handoff. Check the current Artifacts report or accessible fallback before ready or merge.
+
 ## Final PR Loop
 
 Apply this loop per PR, bottom up. For a layer above an open PR, substitute its
@@ -63,6 +65,10 @@ git config --local remote.pushDefault origin
 ```
 
 ## Merge Discipline
+
+Review readiness uses offline evidence. A draft never needs a live provider
+account or a deployment. For a changed channel between deployed components,
+link the qualification issue while the production observation is pending.
 
 Review and validate changes locally while the PR is a draft. Mark it ready for review
 to start GitHub Actions; do not run CI on drafts. If a gate fails, keep the PR ready and
