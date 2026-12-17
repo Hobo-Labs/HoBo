@@ -1329,6 +1329,28 @@ const acceptsScore = riskDomain.match(
 	/^\(define-fun admitted \(\) Bool (.*)\)$/m,
 )?.[1];
 ok(acceptsScore);
+const budgetRisk =
+	partition
+		.slice(0, partition.indexOf("(define-fun first "))
+		.replace("(exposure Real)) Fold", "(exposure Real)(budget Real)) Fold") +
+	read("BudgetRisk.smt2").replace("@admission", acceptsScore);
+strictEqual(check(budgetRisk), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(step relaxed p1 v1 e1 raised)", "(step relaxed p1 v1 e1 budget)"],
+	["(< budget e1)", "(<= budget e1)"],
+	["(<= e1 raised)", "(< e1 raised)"],
+	["(+ saved gain)", "gain"],
+	["(breaches fresh) allowance", "(breaches fresh) bound"],
+	["(or (not unit) (> (counted old) 0))", "true"],
+	["(step relaxed p1 v1", "(step relaxed p1 v2"],
+	[riskTerm("accept"), "false"],
+] as const) {
+	ok(budgetRisk.includes(from), from);
+	strictEqual(check(budgetRisk.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Commercial budget increases remove exactly the newly covered exposure mass and preserve admitted plans",
+);
 const assumedAdmission = order.indexOf("(assert (and (admitted a)");
 ok(assumedAdmission > 0);
 const scoredOrder =
