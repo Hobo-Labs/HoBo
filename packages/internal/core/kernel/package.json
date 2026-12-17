@@ -36,6 +36,10 @@
 			"types": "./dist/json-value.d.ts",
 			"default": "./dist/json-value.js"
 		},
+		"./fetch-pinned": {
+			"types": "./dist/fetch-pinned.d.ts",
+			"default": "./dist/fetch-pinned.js"
+		},
 		"./job": {
 			"types": "./dist/ports/job.d.ts",
 			"default": "./dist/ports/job.js"
