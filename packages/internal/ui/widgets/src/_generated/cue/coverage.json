@@ -1,0 +1,30 @@
+{
+  "supported": 4,
+  "total": 4,
+  "definitions": [
+    {
+      "name": "WidgetKind",
+      "file": "dashboard.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ToolName",
+      "file": "dashboard.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "Widget",
+      "file": "dashboard.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "Dashboard",
+      "file": "dashboard.cue",
+      "line": 19,
+      "supported": true
+    }
+  ]
+}
