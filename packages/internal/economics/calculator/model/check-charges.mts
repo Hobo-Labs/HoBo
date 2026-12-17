@@ -127,6 +127,7 @@ const registered = new Set([
 	"PrecisionReplay",
 	"Provider",
 	"ProviderOrder",
+	"BudgetPrefix",
 	"IdentifierOrder",
 	"InvoiceFold",
 	"InvoiceReplay",
