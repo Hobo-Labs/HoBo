@@ -42,7 +42,7 @@ return new CutoverPreconditionRefused({ reason: "ramp-not-monotonic", });
 return [new CutoverRampAdvanced({targetWeightPercent: $recorded,to: state.challenger,}),];
 },
 CutoverTtlLowered: (state,event)=>{
- if(state._tag!=="TtlLowering" && state._tag!=="Ramping"){return state;}
+ if(state._tag!=="TtlLowering"){return state;}
  return {
  _tag:"Ramping",incumbent:state.incumbent,challenger:state.challenger,
  targetWeightPercent:$lowering,policy:state.policy,ttlSeconds:event.ttlSeconds,
@@ -51,7 +51,7 @@ CutoverTtlLowered: (state,event)=>{
  };
 },
 CutoverRampAdvanced: (state,event)=>{
- if(state._tag!=="TtlLowering" && state._tag!=="Ramping"){return state;}
+ if(state._tag!=="Ramping"){return state;}
  return {
  _tag:"Ramping",incumbent:state.incumbent,challenger:state.challenger,
  targetWeightPercent:$replay,policy:state.policy,ttlSeconds:state.ttlSeconds,
@@ -126,7 +126,8 @@ for (const [from, to, i] of [
 	["(ite ramping previous zero)", "previous", 6],
 	["(ite ramping previous zero)", "zero", 6],
 	["recorded () Int current", "recorded () Int previous", 6],
-	["replay () Int recorded", "replay () Int previous", 6],
+	["(ite ramping recorded previous)", "previous", 6],
+	["(ite ramping recorded previous)", "recorded", 6],
 	["initial () Int 0", "initial () Int 1", 0],
 	["(not (<= current previous))", "(not (< current previous))", 2],
 	[

@@ -132,18 +132,19 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 	state: TrafficRoutingViewState,
 	initial: INITIAL_VIEW_STATE,
 	evolve: {
-		TrafficIncumbentRegistered: (state, event) => ({
-			_tag: "Steady" as const,
-			incumbent: event.incumbent,
-			ttlSeconds: event.ttlSeconds,
-			lastRollbackAtMs: null,
-			lastCompletedAtMs:
-				state._tag === "Unregistered" || state._tag === "ReconciliationRequired"
-					? null
-					: state.lastCompletedAtMs,
-			swapsCompleted:
-				state._tag === "Unregistered" ? ZERO_SWAPS : state.swapsCompleted,
-		}),
+		TrafficIncumbentRegistered: (state, event) => {
+			if (state._tag !== "Unregistered") {
+				return state;
+			}
+			return {
+				_tag: "Steady" as const,
+				incumbent: event.incumbent,
+				ttlSeconds: event.ttlSeconds,
+				lastRollbackAtMs: null,
+				lastCompletedAtMs: null,
+				swapsCompleted: ZERO_SWAPS,
+			};
+		},
 		BudgetMigrationProposed: (state, event) => {
 			if (state._tag !== "Steady" && state._tag !== "RolledBack") {
 				return state;
@@ -159,15 +160,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 			};
 		},
 		CutoverTtlLowered: (state, event) => {
-			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
+			if (state._tag !== "TtlLowering") {
 				return state;
 			}
 			return {
 				_tag: "Ramping" as const,
 				incumbent: state.incumbent,
 				challenger: state.challenger,
-				targetWeightPercent:
-					state._tag === "Ramping" ? state.targetWeightPercent : ZERO_WEIGHT,
+				targetWeightPercent: ZERO_WEIGHT,
 				ttlSeconds: event.ttlSeconds,
 				lastCompletedAtMs: state.lastCompletedAtMs,
 				proposedAtMs: state.proposedAtMs,
@@ -175,7 +175,7 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 			};
 		},
 		CutoverRampAdvanced: (state, event) => {
-			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
+			if (state._tag !== "Ramping") {
 				return state;
 			}
 			return {
