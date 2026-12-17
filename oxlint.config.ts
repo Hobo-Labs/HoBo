@@ -37,6 +37,7 @@ export default defineConfig({
 		"unicorn/prefer-string-starts-ends-with": "error",
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
+		"anti-slop/no-fail-open-decision": "error",
 		"anti-slop/no-known-value-widening": "error",
 		"anti-slop/no-module-mocking": "error",
 		"anti-slop/no-object-parameters": "error",
