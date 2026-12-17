@@ -11,7 +11,23 @@ import { fixture, origin, revision, repo } from "./github-fixture.mts";
 await using work = await mkdtempDisposable(join(tmpdir(), "github-browser-"));
 const record = join(work.path, "receipt");
 const host = new URL(origin).host;
-const { state, flow, meta } = fixture(record);
+const { state, flow, meta } = fixture(record, async (target) => {
+	const app = { id: "42", slug: "overlook" };
+	return target.repo === "octo/agent" &&
+		target.slug === app.slug &&
+		target.ownerType === "User"
+		? {
+				state: "installed",
+				code: "GITHUB_INSTALLED",
+				app,
+				installationId: "4321",
+			}
+		: {
+				state: "unconfigured",
+				code: "GITHUB_APP_UNKNOWN",
+				candidates: [{ ...app, installationId: "4321" }],
+			};
+});
 await using server = service({
 	cwd: work.path,
 	host,
@@ -57,6 +73,14 @@ try {
 		const req = route.request(),
 			url = new URL(req.url());
 		const method = req.method();
+		if (url.origin === "https://chatgpt.com")
+			return route.fulfill({
+				contentType: "text/html",
+				body:
+					'<style>*{margin:0;border:none}iframe{width:100%;height:100vh}</style><iframe sandbox="allow-scripts allow-same-origin allow-popups" src="' +
+					origin +
+					'/"></iframe>',
+			});
 		if (
 			url.origin === "https://github.com" &&
 			url.pathname === "/organizations/widget/settings/apps/new" &&
@@ -127,6 +151,8 @@ try {
 			"sec-fetch-dest",
 		])
 			if (h[key]) headers.set(key, h[key]);
+		if (req.isNavigationRequest() && url.pathname === "/")
+			headers.set("sec-fetch-dest", "iframe");
 		const r = await fetch(base + url.pathname + url.search, {
 			method,
 			headers,
@@ -196,6 +222,133 @@ try {
 			.count(),
 		0,
 	);
+	assert.equal(
+		await page.getByRole("button", { name: "Change repository" }).count(),
+		0,
+	);
+	const selection = flow.get().selection;
+	const post = (path: string, body: object) =>
+		fetch(base + path, {
+			method: "POST",
+			headers: {
+				"x-forwarded-host": host,
+				"content-type": "application/json",
+				origin,
+				"x-relay-request": "external",
+			},
+			body: JSON.stringify(body),
+		});
+	assert.equal(
+		(
+			await post("/github/target", {
+				selection,
+				target: { repo: "octo/agent" },
+			})
+		).status,
+		403,
+	);
+	state.available = false;
+	await flow.inspect();
+	const shell = await context.newPage();
+	shell.setDefaultTimeout(9000);
+	await shell.setViewportSize({ width: 320, height: 800 });
+	await shell.goto("https://chatgpt.com/");
+	const local = shell.frameLocator("iframe");
+	const edit = local.getByRole("button", { name: "Change repository" });
+	const account = local.getByRole("textbox", { name: "GitHub account" });
+	const repository = local.getByRole("textbox", { name: "Repository" });
+	const app = local.getByRole("textbox", { name: /Existing GitHub App/i });
+	const save = local.getByRole("button", { name: "Save and check" });
+	const suggested = local.getByRole("button", { name: "Choose overlook" });
+	await suggested.click();
+	assert(await account.evaluate((input) => document.activeElement === input));
+	assert.equal(await app.inputValue(), "overlook");
+	await local.getByRole("button", { name: "Cancel" }).click();
+	assert(
+		await suggested.evaluate((button) => document.activeElement === button),
+	);
+	await edit.click();
+	assert.equal(await account.inputValue(), "widget");
+	assert.equal(await repository.inputValue(), "relay");
+	assert.equal(await app.inputValue(), "");
+	await account.fill("octo");
+	await repository.fill("../agent");
+	await local.getByRole("radio", { name: "Personal" }).click();
+	await save.click();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({ hasText: /Enter only the repository/ })
+		.waitFor();
+	assert(
+		await repository.evaluate((input) => document.activeElement === input),
+	);
+	await repository.fill("agent");
+	await app.fill("https://example.org/apps/fake");
+	await app.press("Enter");
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({ hasText: /Enter an App slug/ })
+		.waitFor();
+	assert(await app.evaluate((input) => document.activeElement === input));
+	assert.equal(flow.get().selection, selection);
+	const owner = local.getByRole("textbox", { name: /App owner/i });
+	const runners = local.getByRole("radio", {
+		name: "Includes organization runners",
+	});
+	await app.fill("");
+	await runners.click();
+	await save.click();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({
+			hasText: "Enter the App name or link to verify organization runners.",
+		})
+		.waitFor();
+	assert(await app.evaluate((input) => document.activeElement === input));
+	assert.equal(flow.get().selection, selection);
+	await local.getByRole("radio", { name: "Standard" }).click();
+	await local
+		.locator('[data-slot="field-error"]')
+		.filter({
+			hasText: "Enter the App name or link to verify organization runners.",
+		})
+		.waitFor({ state: "hidden" });
+	assert.notEqual(await app.getAttribute("aria-invalid"), "true");
+	await app.fill("https://github.com/apps/overlook/installations/new");
+	await owner.fill("overlook-team");
+	await runners.click();
+	assert(
+		await local
+			.locator("body")
+			.evaluate((el) => el.scrollWidth <= el.clientWidth),
+	);
+	await save.click();
+	await local.getByText(/GitHub shows overlook/).waitFor();
+	assert(
+		await local
+			.getByRole("heading", { name: "App installed" })
+			.evaluate((heading) => document.activeElement === heading),
+	);
+	await page.getByText(/GitHub shows overlook/).waitFor();
+	assert.equal(flow.get().repo, "octo/agent");
+	assert.equal(
+		(await post("/github", { step: "authorize", selection })).status,
+		409,
+	);
+	await shell.reload();
+	await edit.click();
+	assert.equal(await account.inputValue(), "octo");
+	assert.equal(await repository.inputValue(), "agent");
+	assert.equal(await app.inputValue(), "overlook");
+	assert.equal(await owner.inputValue(), "overlook-team");
+	assert.equal(await runners.getAttribute("aria-checked"), "true");
+	assert.equal(
+		await local
+			.getByRole("radio", { name: "Personal" })
+			.getAttribute("aria-checked"),
+		"true",
+	);
+	await shell.close();
 	assert.deepEqual(counters, { create: 1, install: 1, authorize: 1 });
 	assert.equal(state.conversions, 1);
 	assert.deepEqual(errors, []);

@@ -1,5 +1,8 @@
 import { appKeys, accountKey, controlKey } from "./managed.mts";
-import { parseBundledStoreCoordinates } from "../../../../apps/relay/dist/preflight.js";
+import {
+	parseBitwardenBinding,
+	parseBundledStoreCoordinates,
+} from "../../../../apps/relay/dist/preflight.js";
 import { createCiRelayClient } from "../../../../packages/internal/providers/ci/gh-actions/dist/client.js";
 import { production } from "./observe.mts";
 import { execFile } from "node:child_process";
@@ -66,6 +69,7 @@ export interface RelayRecovery {
 	request?: ClientRequest;
 	beforeMutation?: () => void;
 	confirmInstallation: () => Promise<boolean>;
+	verifiedField?: (key: string) => string | undefined;
 	mode?: "probe" | "repair" | "deploy";
 }
 
@@ -89,6 +93,7 @@ const relayCodes = new Set([
 	"HOBO_CI_SECRET_STORE_API",
 	"HOBO_CI_DEPLOY_AUTH_REQUIRED",
 	"HOBO_CI_RELAY_PLACEMENT_INVALID",
+	"HOBO_CI_RELAY_PROJECTION_REQUIRED",
 	"HOBO_CI_RELAY_CONFIG_INCOMPLETE",
 	"HOBO_CI_RELAY_CONFIG_UNVERIFIED",
 	"HOBO_CI_RELAY_CONFIG_WRITE_UNVERIFIED",
@@ -134,7 +139,6 @@ function reuseStore(
 	paired: boolean,
 	output: Writable,
 	signal: AbortSignal,
-	forGithub = false,
 ) {
 	let opened: OpenedSecretStore | undefined;
 	let unsupported = false;
@@ -152,7 +156,7 @@ function reuseStore(
 			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 		const selected = await settings.read();
 		settings.assertCurrent?.();
-		const bitwarden = forGithub && selected.HOBO_SECRET_STORE === "bitwarden";
+		const bitwarden = selected.HOBO_SECRET_STORE === "bitwarden";
 		const infisical = selected.HOBO_SECRET_STORE === "infisical";
 		unsupported = !!selected.HOBO_SECRET_STORE && !infisical && !bitwarden;
 		const saved = bitwarden
@@ -176,10 +180,26 @@ function reuseStore(
 			env: {},
 			ownerChannel: channel,
 			openStore: async (id, coordinates, vault) => {
-				if (bitwarden && id === "bitwarden")
+				if (bitwarden && id === "bitwarden") {
+					const send = withSignal(signal);
 					return openSecretStore(id, coordinates, vault, {
-						fetch: withSignal(signal),
+						noBrowser: true,
+						fetch: async (input, init) => {
+							const response = await send(input, {
+								...init,
+								redirect: "error",
+							});
+							if (
+								response.status === 403 ||
+								(response.status === 401 && init?.method === "POST")
+							) {
+								await response.body?.cancel();
+								throw new OwnerDeviceFailure("HOBO_OWNER_PROVIDER_REJECTED");
+							}
+							return response;
+						},
 					});
+				}
 				if (
 					id !== "infisical" ||
 					!infisical ||
@@ -243,7 +263,13 @@ function reuseStore(
 		async read(name) {
 			if (!opened || !server.sessions.status(cwd, "ci").established)
 				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
-			const value = await opened.port.access(name);
+			const value = await opened.port.access(name).catch((error) => {
+				checkOwnerSignal(signal);
+				if (error instanceof OwnerDeviceFailure) throw error;
+				if (!server.sessions.status(cwd, "ci").established)
+					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+				throw new OwnerDeviceFailure("HOBO_OWNER_PROVIDER_UNAVAILABLE");
+			});
 			if (!server.sessions.status(cwd, "ci").established)
 				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 			if (value.status === "ok" && typeof value.material === "string")
@@ -441,13 +467,28 @@ async function inspect(
 ): Promise<RelayPreflight> {
 	const yard = await loadRelayYard(cwd);
 	if (!yard) throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+	const text = await readSecretStoreBindingText(store);
+	let bitwarden = false;
+	if (text !== undefined) {
+		try {
+			bitwarden = !!parseBitwardenBinding(text);
+		} catch {
+			throw new SecretStoreBindingRefusal(
+				"HOBO_CI_SECRET_STORE_BINDING_INVALID",
+				"Invalid owner binding.",
+			);
+		}
+		if (!bitwarden) parseOwnerStoreBinding(text);
+	}
 	const placement = resolveRelayPlacement(
 		yard,
 		"production",
-		await loadRelayJoinedYards(cwd, yard),
+		await loadRelayJoinedYards(
+			cwd,
+			yard,
+			bitwarden ? "bitwardenRelayJunction" : undefined,
+		),
 	);
-	const text = await readSecretStoreBindingText(store);
-	if (text !== undefined) parseOwnerStoreBinding(text);
 	return { placement, store, text };
 }
 
@@ -475,17 +516,7 @@ export async function recoverRelay(
 			return result("HOBO_OWNER_REVISION_INVALID");
 		if (!["probe", "repair", "deploy"].includes(mode))
 			return result("HOBO_OWNER_POLICY_INVALID");
-		const paired = await previousStore(cwd, signal).catch((error) => {
-			if (
-				error instanceof OwnerDeviceFailure &&
-				[
-					"HOBO_OWNER_REUSE_UNAVAILABLE",
-					"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
-				].includes(error.code)
-			)
-				return;
-			throw error;
-		});
+		const paired = await previousStore(cwd, signal);
 		if (paired === undefined) return result("HOBO_OWNER_REUSE_UNAVAILABLE");
 		const check = checkoutCheck(options);
 		await check();
@@ -576,6 +607,19 @@ export async function recoverRelay(
 							origin,
 							async (name) => {
 								const existing = await saved.entries.read(name);
+								if (
+									name === "HOBO_CI_GITHUB_APP_ID" ||
+									name === "HOBO_CI_GITHUB_APP_CLIENT_ID"
+								) {
+									const checked = options.verifiedField?.(name);
+									if (
+										options.verifiedField &&
+										(!checked ||
+											(existing !== undefined && checked !== existing))
+									)
+										throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+									return checked ?? existing;
+								}
 								if (name !== accountKey || existing || origin !== production)
 									return existing;
 								return (await principal(saved.server, cwd, signal))?.accountId;
@@ -717,17 +761,7 @@ export async function githubOwner(
 	options: OwnerScope,
 ): Promise<GithubOwnerAccess | undefined> {
 	const { cwd, signal } = options;
-	const paired = await previousStore(cwd, signal).catch((error) => {
-		if (
-			error instanceof OwnerDeviceFailure &&
-			[
-				"HOBO_OWNER_REUSE_UNAVAILABLE",
-				"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
-			].includes(error.code)
-		)
-			return;
-		throw error;
-	});
+	const paired = await previousStore(cwd, signal);
 	if (paired === undefined) return;
 	const check = checkoutCheck(options);
 	await check();
@@ -736,7 +770,7 @@ export async function githubOwner(
 			done();
 		},
 	});
-	const saved = reuseStore(cwd, paired, output, signal, true);
+	const saved = reuseStore(cwd, paired, output, signal);
 	const { server, entries } = saved;
 	const close = async () => {
 		await server.close().catch(() => {});
@@ -767,11 +801,20 @@ export async function githubOwner(
 				? opened.readInfisicalFolder(coordinates.binding)
 				: undefined;
 		const folder = await runtimeFolder();
+		const observed = new Map<string, string | undefined>();
+		const readOwner = async (key: string) => {
+			const value = await entries.read(key);
+			if (observed.has(key) && value !== observed.get(key))
+				throw new Error("APP_CHANGED");
+			observed.set(key, value);
+			return value;
+		};
 		await verify();
 		return {
 			store: opened,
 			check: async () => {
 				await verify();
+				for (const key of observed.keys()) await readOwner(key);
 				const latest = await runtimeFolder();
 				if (
 					[...appKeys, accountKey, controlKey].some(
@@ -785,7 +828,7 @@ export async function githubOwner(
 				const bound = await principal(server, cwd, signal);
 				if (bound) {
 					const expected =
-						folder?.[accountKey] ?? (await entries.read(accountKey));
+						folder?.[accountKey] ?? (await readOwner(accountKey));
 					if (expected && expected !== bound.accountId)
 						throw new Error("ACCOUNT_CHANGED");
 				}
@@ -793,9 +836,8 @@ export async function githubOwner(
 			},
 			permits: async (id, bound) => {
 				const account =
-					folder?.[accountKey] ?? (await entries.read(accountKey)) ?? bound;
-				const controls =
-					folder?.[controlKey] ?? (await entries.read(controlKey));
+					folder?.[accountKey] ?? (await readOwner(accountKey)) ?? bound;
+				const controls = folder?.[controlKey] ?? (await readOwner(controlKey));
 				if (!account || !controls || (bound && account !== bound)) return false;
 				try {
 					const configured = relayOwnerAccount(controls, account);
@@ -811,7 +853,7 @@ export async function githubOwner(
 			canCreate: !!folder && appKeys.every((key) => !(key in folder)),
 			read: async (name) => {
 				if (!appKeys.includes(name)) throw new Error("OUT_OF_SCOPE");
-				const owner = await entries.read(name);
+				const owner = await readOwner(name);
 				const runtime = folder?.[name];
 				if ((folder && name in folder && !runtime?.trim()) || owner === "")
 					throw new Error("APP_INVALID");

@@ -22,6 +22,9 @@
 			],
 			"@ui-sdk/react/*": [
 				"../../../../packages/internal/ui/connect/node_modules/@ui-sdk/react/dist/*.d.ts"
+			],
+			"@hobo/secrets-claim-adapters": [
+				"../../../../packages/internal/providers/secrets/claim-adapters/dist/index.d.ts"
 			]
 		}
 	},

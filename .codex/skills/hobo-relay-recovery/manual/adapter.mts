@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
@@ -46,7 +47,7 @@ async function child() {
 		"fixture",
 	);
 	const revision = git("rev-parse", "HEAD");
-	const { recoverRelay } = await import("../scripts/adapter.mts");
+	const { recoverRelay, githubOwner } = await import("../scripts/adapter.mts");
 	const { saveDeviceStore, hasDeviceStore, forgetDeviceStore } = await import(
 		"../../../../apps/cli/dist/owner-device-store.js"
 	);
@@ -199,8 +200,120 @@ async function child() {
 		vault,
 	);
 	vault.clear();
-	await check("HOBO_CI_RELAY_PROVIDER_UNSUPPORTED");
+	await check("HOBO_OWNER_PROVIDER_REJECTED");
 	assert.equal(requests, 0);
+	const guards = join(homedir(), "state/hobo/owner-write-guards");
+	chmodSync(guards, 0o755);
+	try {
+		await check("HOBO_OWNER_PERSISTENCE_UNAVAILABLE");
+	} finally {
+		chmodSync(guards, 0o700);
+	}
+	const org = "00000000-0000-4000-8000-000000000001";
+	const collection = "00000000-0000-4000-8000-000000000002";
+	const device = "00000000-0000-4000-8000-000000000003";
+	const key = Buffer.alloc(64, 7);
+	vault.put("BW_CLIENTID", "user." + org);
+	vault.put("BW_CLIENTSECRET", "syntheticvaultsecret1234");
+	vault.put("BITWARDEN_ORG_KEY", key.toString("base64"));
+	saveDeviceStore(
+		cwd,
+		{
+			HOBO_SECRET_STORE: "bitwarden",
+			BWS_SERVER: "us",
+			BITWARDEN_STORAGE: "vault",
+			BWS_ORGANIZATION_ID: org,
+			BITWARDEN_COLLECTION_ID: collection,
+			BITWARDEN_DEVICE_ID: device,
+		},
+		vault,
+	);
+	vault.clear();
+	const { encryptEncString } = await import(
+		"../../../../apps/ci/dist/bitwarden-crypto.js"
+	);
+	const infisical = globalThis.fetch;
+	const projection = {
+		kind: "bitwarden-oidc",
+		endpoint: "https://reader.example.test",
+		vercelTeamId: "team_hobo",
+		vercelTeamSlug: "hobo",
+		vercelProjectId: "prj_hobo",
+		vercelProjectName: "hobo-ci",
+		environment: "production",
+	};
+	const notes: Record<string, string> = { HOBO_CI_GITHUB_APP_ID: "5423" };
+	let refused = false;
+	const reads: string[] = [];
+	globalThis.fetch = async (input, init) => {
+		const request = new Request(input, init);
+		reads.push(request.method + " " + request.url);
+		if (request.url === "https://identity.bitwarden.com/connect/token") {
+			assert.equal(request.method, "POST");
+			const body = new URLSearchParams(await request.text());
+			assert.equal(body.get("deviceIdentifier"), device);
+			assert.equal(body.get("grant_type"), "client_credentials");
+			return refused
+				? new Response(null, { status: 403 })
+				: Response.json({ access_token: marker });
+		}
+		assert.equal(
+			request.url,
+			"https://api.bitwarden.com/sync?excludeDomains=true",
+		);
+		assert.equal(request.method, "GET");
+		assert.equal(request.headers.get("authorization"), "Bearer " + marker);
+		return Response.json({
+			ciphers: Object.entries(notes).map(([name, value]) => ({
+				id: name,
+				type: 2,
+				organizationId: org,
+				collectionIds: [collection],
+				revisionDate: "2026-06-01T00:00:00Z",
+				name: encryptEncString(name, key),
+				notes: encryptEncString(value, key),
+			})),
+		});
+	};
+	try {
+		assert(
+			(await check("HOBO_CI_SECRET_STORE_NOT_CONNECTED", "repair")).session,
+		);
+		notes.HOBO_CI_SECRET_STORE_BINDING = JSON.stringify(projection);
+		assert(
+			(await check("HOBO_CI_RELAY_PROJECTION_REQUIRED", "deploy")).session,
+		);
+		const access = await githubOwner(options);
+		assert(access);
+		try {
+			assert.equal(await access.read("HOBO_CI_GITHUB_APP_ID"), "5423");
+			assert.equal(access.canCreate, false);
+			await access.check();
+			notes.HOBO_CI_GITHUB_APP_ID = "5424";
+			await assert.rejects(access.check(), /APP_CHANGED/);
+		} finally {
+			await access.close();
+		}
+		notes.HOBO_CI_SECRET_STORE_BINDING = JSON.stringify({
+			...projection,
+			endpoint: "http://invalid",
+		});
+		await check("HOBO_CI_SECRET_STORE_BINDING_INVALID");
+		refused = true;
+		await check("HOBO_OWNER_PROVIDER_REJECTED");
+		assert(hasDeviceStore(cwd));
+		assert(
+			reads.length > 0 &&
+				reads.every(
+					(path) =>
+						path === "POST https://identity.bitwarden.com/connect/token" ||
+						path === "GET https://api.bitwarden.com/sync?excludeDomains=true",
+				),
+		);
+	} finally {
+		globalThis.fetch = infisical;
+		key.fill(0);
+	}
 	vault.put("INFISICAL_TOKEN", marker);
 	saveDeviceStore(
 		cwd,
@@ -248,8 +361,25 @@ async function child() {
 	delete sources[appKey];
 	await check("HOBO_CI_GITHUB_APP_SETUP_REQUIRED", "repair");
 	assert.equal(Object.keys(deposited).length, 0);
+	const clientKey = "HOBO_CI_GITHUB_APP_CLIENT_ID";
+	const originalClient = sources[clientKey];
+	delete sources[clientKey];
+	const filled = await recoverRelay({
+		...options,
+		mode: "repair",
+		verifiedField: (key) =>
+			key === appKey
+				? originalApp
+				: key === clientKey
+					? originalClient
+					: undefined,
+	});
+	assert.equal(filled.code, "HOBO_CI_RELAY_CONFIG_REPAIRED");
+	assert.equal(deposited[appKey], originalApp);
+	assert.equal(deposited[clientKey], originalClient);
+	assert.equal(prompts, 0);
 	sources[appKey] = originalApp;
-	await check("HOBO_CI_RELAY_CONFIG_REPAIRED", "repair");
+	sources[clientKey] = originalClient;
 	assert.equal(revocations, 1);
 	assert.deepEqual(Object.keys(deposited).sort(), [...missing.missing].sort());
 	assert.equal(deposited.HOBO_CI_PUBLIC_URL, "https://hobo-ci.vercel.app");
