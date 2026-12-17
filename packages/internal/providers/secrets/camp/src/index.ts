@@ -99,6 +99,22 @@ interface SecretsTransport {
 	accessToken?: string;
 }
 
+function createLiveVersionLedger() {
+	const versionsByName = new Map<string, string[]>();
+	return {
+		record(name: string, versionId: string): string {
+			versionsByName.set(name, [
+				...(versionsByName.get(name) ?? []),
+				versionId,
+			]);
+			return versionId;
+		},
+		list(name: string): readonly string[] {
+			return Object.freeze([...(versionsByName.get(name) ?? [])]);
+		},
+	};
+}
+
 export function createAwsSecretsManagerPort(
 	options?: Readonly<SecretsTransport> & {
 		readonly region?: string;
@@ -112,6 +128,7 @@ export function createAwsSecretsManagerPort(
 	const memory = createMemorySecretsPort({
 		id: options?.id ?? `secrets:aws-sm:${region}`,
 	});
+	const liveVersions = createLiveVersionLedger();
 	const root = createHash("sha256")
 		.update(`aws-sm:${region}:${options?.accessToken ?? "offline"}`)
 		.digest();
@@ -169,7 +186,7 @@ export function createAwsSecretsManagerPort(
 		kind: "aws-sm",
 		async put(name, value) {
 			if (options?.fetch) {
-				await options.fetch(endpoint, {
+				const res = await options.fetch(endpoint, {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/x-amz-json-1.1",
@@ -180,6 +197,13 @@ export function createAwsSecretsManagerPort(
 					},
 					body: JSON.stringify({ SecretId: name, SecretString: value }),
 				});
+				if (!res.ok) throw new Error(`aws-sm put http ${res.status}`);
+				const parsed = parseManagedSecretVersion(await res.json());
+				const versionId =
+					parsed._tag === "Some" ? parsed.value.VersionId : undefined;
+				if (!versionId)
+					throw new Error("aws-sm put response carried no VersionId");
+				return { versionId: liveVersions.record(name, versionId) };
 			}
 			return memory.put(name, value);
 		},
@@ -212,7 +236,9 @@ export function createAwsSecretsManagerPort(
 			return memory.accessVersion(name, versionId);
 		},
 		async listVersions(name) {
-			return memory.listVersions(name);
+			return options?.fetch
+				? liveVersions.list(name)
+				: memory.listVersions(name);
 		},
 	};
 }
@@ -229,6 +255,7 @@ export function createAzureKeyVaultPort(
 	const memory = createMemorySecretsPort({
 		id: options?.id ?? `secrets:azure-kv:${vaultName}`,
 	});
+	const liveVersions = createLiveVersionLedger();
 	const root = createHash("sha256")
 		.update(`azure-kv:${vaultName}:${options?.accessToken ?? "offline"}`)
 		.digest();
@@ -285,7 +312,7 @@ export function createAzureKeyVaultPort(
 		kind: "azure-kv",
 		async put(name, value) {
 			if (options?.fetch) {
-				await options.fetch(
+				const res = await options.fetch(
 					`${vaultUrl}/secrets/${encodeURIComponent(name)}?api-version=7.4`,
 					{
 						method: "PUT",
@@ -298,6 +325,15 @@ export function createAzureKeyVaultPort(
 						body: JSON.stringify({ value }),
 					},
 				);
+				if (!res.ok) throw new Error(`azure-kv put http ${res.status}`);
+				const parsed = parseVaultSecretVersion(await res.json());
+				const versionId =
+					parsed._tag === "Some"
+						? parsed.value.id?.split("/").pop()
+						: undefined;
+				if (!versionId)
+					throw new Error("azure-kv put response carried no version id");
+				return { versionId: liveVersions.record(name, versionId) };
 			}
 			return memory.put(name, value);
 		},
@@ -330,7 +366,9 @@ export function createAzureKeyVaultPort(
 			return memory.accessVersion(name, versionId);
 		},
 		async listVersions(name) {
-			return memory.listVersions(name);
+			return options?.fetch
+				? liveVersions.list(name)
+				: memory.listVersions(name);
 		},
 	};
 }

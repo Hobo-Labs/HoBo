@@ -140,9 +140,12 @@ export function evaluatePromotionGate(
 		);
 	}
 	for (const [metric, floor] of Object.entries(input.thresholds.metricFloors)) {
-		const score = input.evalResult.scores[metric];
+		const scores = input.evalResult.scores;
+		const score = Object.hasOwn(scores, metric) ? scores[metric] : undefined;
 		if (score === undefined) {
 			failures.push(`eval: metric ${metric} missing from eval result`);
+		} else if (!Number.isFinite(score)) {
+			failures.push(`eval: metric ${metric} score ${score} is not finite`);
 		} else if (score < floor) {
 			failures.push(`eval: ${metric} ${score} below floor ${floor}`);
 		}

@@ -2733,12 +2733,9 @@ export async function main(
 	}> = {},
 ): Promise<RouteDecision> {
 	const args = parseRouteArgs(argv);
-	const publicCaller = () =>
-		isPublicCaller(
-			env,
-			io.fetch,
-			"eventPayload" in io ? io.eventPayload : readEventPayload(env),
-		);
+	const eventPayload =
+		"eventPayload" in io ? io.eventPayload : readEventPayload(env);
+	const publicCaller = () => isPublicCaller(env, io.fetch, eventPayload);
 	const config = "routingConfig" in io ? io.routingConfig : readRoutingPolicy();
 	const settings = routeSettings(readRunnerRouting(config));
 	const { labels, limits } = settings;
@@ -2759,11 +2756,7 @@ export async function main(
 			workflowFile(env) === "release-hobo.yml");
 	const mergeGroupHoboCi = mergeGroupTrusted && mode === "auto";
 	const mergeGroupFabric = mergeGroupHoboCi && !args.includeOwnRun;
-	const mergeGroupPayload = mergeGroupTrusted
-		? "eventPayload" in io
-			? io.eventPayload
-			: readEventPayload(env)
-		: undefined;
+	const mergeGroupPayload = mergeGroupTrusted ? eventPayload : undefined;
 	if (
 		mergeGroupTrusted &&
 		asObject(asObject(mergeGroupPayload)?.pull_request) &&
@@ -2772,8 +2765,6 @@ export async function main(
 		throw new Error(
 			"merge-group fork or unknown pull-request provenance cannot use trusted routing",
 		);
-	const eventPayload =
-		"eventPayload" in io ? io.eventPayload : readEventPayload(env);
 	if (mode === "local" && routeClass(event, eventPayload) === "fork")
 		throw new Error("a local runner pin cannot admit a fork pull request");
 	const publish = (decision: RouteDecision, environment: NodeJS.ProcessEnv) =>
@@ -2852,8 +2843,6 @@ export async function main(
 				},
 				env,
 			);
-		const eventPayload =
-			"eventPayload" in io ? io.eventPayload : readEventPayload(env);
 		const pullRequest = asObject(asObject(eventPayload)?.pull_request);
 		const baseRepository = asText(
 			asObject(asObject(pullRequest?.base)?.repo)?.full_name,
