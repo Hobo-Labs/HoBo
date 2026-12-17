@@ -42,7 +42,7 @@ export function journal(plan, currency) {
  for(const lot of opening)lots=append(lots,lot);
  const tariffs = new Map((plan.tariffs ?? []).map((rate) => [rate.dimension, rate]));
     let state = interpret(initial(), grants.map((grant, index) => ({
-        kind: "credit",
+        kind: $openingKind,
         key: String(index),
         amount: amount(grant.amount),
     })));
@@ -377,6 +377,10 @@ const resolution = read("OperandResolution.smt2").replace(
 		return term;
 	},
 );
+const openingKind = holes.get("$openingKind");
+ok(openingKind && ts.isStringLiteral(openingKind));
+strictEqual(openingKind.text, "credit");
+holes.delete("$openingKind");
 const lines = [...holes].map(([name, node]) => {
 	const int = name === "$sort" || name === "$expiry";
 	const expr = emit(node);
@@ -396,6 +400,29 @@ const check = (text: string) =>
 		encoding: "utf8",
 		input: text,
 	}).trim();
+const openingProof =
+	ledgerKernel + read("OpeningGrants.smt2").replace("@kind", openingKind.text);
+strictEqual(check(openingProof), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, slot] of [
+	["(lots start) 0 probe", "(lots start) 1 probe", 0],
+	["step before credit", "step before debit", 1],
+	["(name cursor) (grant cursor)))", "(name probe) (grant cursor)))", 1],
+	["(name cursor) (grant cursor)))", "(name cursor) 0.0))", 1],
+	["(agrees prior cursor cursor)", "true", 1],
+	["(agrees prior cursor probe)", "true", 1],
+	["(= (ordinal (name cursor)) cursor)", "true", 1],
+	["(lots after) (+ cursor 1)", "(lots after) cursor", 1],
+] as const) {
+	ok(openingProof.includes(from), from);
+	strictEqual(
+		check(openingProof.replace(from, to)).split("\n")[slot],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Opening grants establish separate ledger cells with exact amounts across every prefix",
+);
 strictEqual(check(proof), "sat\nunsat");
 for (const { actual, mutant } of lines)
 	strictEqual(check(proof.replace(actual, mutant)), "sat\nsat", actual);
