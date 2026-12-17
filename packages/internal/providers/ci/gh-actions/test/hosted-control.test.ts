@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { create, toBinary, toJsonString } from "@bufbuild/protobuf";
+import {
+	clone,
+	create,
+	toBinary,
+	toJson,
+	toJsonString,
+} from "@bufbuild/protobuf";
 import {
 	AccountSchema,
 	createHostedCiBudgetRoutingBridge,
@@ -1088,7 +1094,8 @@ describe("hosted asynchronous account control", () => {
 		if (!lease) throw new Error("missing active reservation");
 		const original = account.offers.find((offer) => offer.id === "sandbox-a");
 		if (!original?.sandboxPricing) throw new Error("missing Sandbox offer");
-		const candidate = JSON.parse(toJsonString(OfferSchema, original));
+		const candidate = clone(OfferSchema, original);
+		if (!candidate.sandboxPricing) throw new Error("missing Sandbox pricing");
 		candidate.budgetMicros = 120000;
 		candidate.concurrency = 1;
 		candidate.sandboxPricing.bootstrapFixedMicros = 10;
@@ -1098,7 +1105,13 @@ describe("hosted asynchronous account control", () => {
 					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
-					{ ...candidate, budgetMicros: account.budgetMicros + 1 },
+					toJson(
+						OfferSchema,
+						create(OfferSchema, {
+							...candidate,
+							budgetMicros: account.budgetMicros + 1,
+						}),
+					),
 					2,
 				)
 			).status,
@@ -1109,7 +1122,7 @@ describe("hosted asynchronous account control", () => {
 					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
-					candidate,
+					toJson(OfferSchema, candidate),
 					2,
 				)
 			).status,
@@ -1169,7 +1182,7 @@ describe("hosted asynchronous account control", () => {
 					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
-					candidate,
+					toJson(OfferSchema, candidate),
 					3,
 				)
 			).status,
@@ -1181,7 +1194,7 @@ describe("hosted asynchronous account control", () => {
 					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
-					candidate,
+					toJson(OfferSchema, candidate),
 					4,
 				)
 			).status,
@@ -1193,7 +1206,7 @@ describe("hosted asynchronous account control", () => {
 		const offer = (await t.store.configuration())?.configuration?.accounts[0]
 			?.offers[0];
 		if (!offer) throw new Error("missing offer");
-		const body = JSON.parse(toJsonString(OfferSchema, offer));
+		const body = toJson(OfferSchema, offer);
 		for (const [token, revision, expected] of [
 			["invalid", 1, 401],
 			["observer", 1, 403],
@@ -1221,7 +1234,7 @@ describe("hosted asynchronous account control", () => {
 			["priceMicrosPerMinute", 1],
 			["enabled", false],
 		] as const) {
-			const changed = { ...body, [field]: value };
+			const changed = create(OfferSchema, { ...offer, [field]: value });
 			if (field === "spentMicros") changed.spentMicros = 999;
 			expect(
 				(
@@ -1229,7 +1242,7 @@ describe("hosted asynchronous account control", () => {
 						"/ci/accounts/self/providers",
 						"PUT",
 						"admin",
-						changed,
+						toJson(OfferSchema, changed),
 						1,
 					)
 				).status,
@@ -1241,7 +1254,10 @@ describe("hosted asynchronous account control", () => {
 					"/ci/accounts/self/providers",
 					"PUT",
 					"admin",
-					{ ...body, id: "invented" },
+					toJson(
+						OfferSchema,
+						create(OfferSchema, { ...offer, id: "invented" }),
+					),
 					1,
 				)
 			).status,

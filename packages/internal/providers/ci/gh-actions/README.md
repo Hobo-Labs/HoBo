@@ -199,6 +199,9 @@ no seventh job. Reopening and replaying the database preserves billing and resul
 Missing JIT authorization, provider mismatch and skipped execution fail the test.
 See [acceptance evidence](acceptance/README.md).
 
+Unit tests that alter a parsed record build the altered copy from a typed
+protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow

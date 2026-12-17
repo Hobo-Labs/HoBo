@@ -30,10 +30,9 @@ export function simulatorMachineGithub(
 			const body = await response.json();
 			const encoded = issuer.jitConfig(String(body.runner.name));
 			return Response.json(
-				{
-					...body,
+				Object.assign(Object.create(null), body, {
 					encoded_jit_config: options.rewriteJit?.(encoded) ?? encoded,
-				},
+				}),
 				{ status: response.status },
 			);
 		},
