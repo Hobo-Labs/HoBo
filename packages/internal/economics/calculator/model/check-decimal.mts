@@ -124,13 +124,30 @@ const language = holes.get("$language"),
 	forbidden = holes.get("$forbidden");
 ok(language && forbidden);
 verifyLanguage(language.getText(), forbidden.getText());
-const literal = read("DecimalLiteral.smt2");
-strictEqual(check(literal), "unsat\nsat\nsat\nsat\nsat");
+const literal = read("DecimalLiteral.smt2").replace(
+	/@(base|plus|minus)/g,
+	(_, id: string) => {
+		const node = holes.get("$" + id);
+		ok(node);
+		const raw = node.getText();
+		ok(/^-?[0-9]+n$/.test(raw));
+		return raw.slice(0, -1).replace(/^-([0-9]+)$/, "(- $1)");
+	},
+);
+strictEqual(check(literal), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(ite point denominator 10)", "(ite point denominator 1)"],
 	["(ite point fraction 0)", "0"],
 	["(ite negative (- proofDigits) proofDigits)", "proofDigits"],
 	["(=> negative (> magnitude 0))", "true"],
+] as const)
+	strictEqual(check(literal.replace(from, to)).split("\n")[4], "sat", from);
+for (const [from, to] of [
+	["(* digits 10)", "(* digits 9)"],
+	["(* fraction 10)", "fraction"],
+	["(* integer 10)", "integer"],
+	["(* denominator 10)", "denominator"],
+	["(=> point fractional)", "true"],
 ] as const)
 	strictEqual(check(literal.replace(from, to)).split("\n")[0], "sat", from);
 const emitter = parse(read("terms.mts")).statements.find(
