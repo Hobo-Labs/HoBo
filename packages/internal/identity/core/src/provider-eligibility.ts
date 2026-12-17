@@ -1,3 +1,4 @@
+import { isJsonString } from "./json.js";
 export type InferenceUse = Readonly<{
 	adapter:
 		| "codex"
@@ -31,6 +32,8 @@ export type InferenceReview = Readonly<{
 }>;
 
 function validSource(link: string): boolean {
+	if (!isJsonString(link) || link !== link.trim() || /[\p{Cc}]/u.test(link))
+		return false;
 	const url = URL.parse(link);
 	return url?.protocol === "https:" && !url.password && !url.username;
 }
@@ -43,7 +46,27 @@ export function eligibleForInference(
 	if (
 		review?.approved !== true ||
 		review.revoked !== false ||
+		!review.use ||
+		!use ||
+		!isJsonString(review.reviewer) ||
 		!review.reviewer.trim() ||
+		!Array.isArray(review.sources) ||
+		![
+			"codex",
+			"claude-code",
+			"pi",
+			"opencode",
+			"gateway",
+			"direct",
+			"local",
+		].includes(use.adapter) ||
+		!["owner", "worker", "relay", "sandbox"].includes(use.host) ||
+		!["interactive", "delegated", "unattended", "multi-tenant"].includes(
+			use.mode,
+		) ||
+		!["public", "private", "restricted"].includes(use.data) ||
+		!["owner", "workload", "local"].includes(use.custody) ||
+		!["subscription", "metered", "local"].includes(use.billing) ||
 		!review.sources.length ||
 		!review.sources.every(validSource) ||
 		!Number.isSafeInteger(now) ||
@@ -68,7 +91,13 @@ export function eligibleForInference(
 		"billing",
 		"data",
 	] as const) {
-		if (!use[key]?.trim() || use[key] !== review.use[key]) return false;
+		if (
+			!isJsonString(use[key]) ||
+			!use[key].trim() ||
+			/[\p{Cc}]/u.test(use[key]) ||
+			use[key] !== review.use[key]
+		)
+			return false;
 	}
 	if (use.custody === "owner" || use.billing === "subscription") {
 		return (
