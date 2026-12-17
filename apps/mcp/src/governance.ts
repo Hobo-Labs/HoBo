@@ -78,6 +78,7 @@ export function scheduleGovernanceObserver(options: {
 		"governance-approvals",
 	] as const;
 	const stop = new AbortController();
+	const cursors = new Map<ObservationSource, string>();
 	let running = false;
 	const unregister = options.schedule(async (signal) => {
 		if (running || stop.signal.aborted) return;
@@ -86,62 +87,82 @@ export function scheduleGovernanceObserver(options: {
 		try {
 			const visible = new Set(server.authorizedTools(auth));
 			const seen = new Set<string>();
+			const pending = sources.filter((source) => visible.has(source));
+			for (const source of cursors.keys())
+				if (!visible.has(source)) cursors.delete(source);
+			let unavailable = false;
 			let budget = 10;
-			for (const source of sources) {
-				if (!visible.has(source)) continue;
-				let cursor: string | undefined;
-				do {
+			while (pending.length && budget-- > 0) {
+				cancellation.throwIfAborted();
+				const source = pending.shift();
+				if (!source) break;
+				if (!grant.permits(auth, source))
+					throw new Error("Governance access revoked");
+				const cursor = cursors.get(source);
+				const read = await server.callTool(
+					source,
+					{ args: cursor ? [cursor] : [] },
+					auth,
+					{ signal: cancellation },
+				);
+				cancellation.throwIfAborted();
+				if (!grant.permits(auth, source))
+					throw new Error("Governance access revoked");
+				if (!read.ok) {
+					if (read.code === "MCP_CURSOR_INVALID") cursors.delete(source);
+					unavailable = true;
+					continue;
+				}
+				const page = checkObservationPage(read.output);
+				if (
+					!page.ok ||
+					page.value.source !== source ||
+					!page.value.rows ||
+					(page.value.complete
+						? page.value.cursor !== undefined
+						: !page.value.rows.length ||
+							!page.value.cursor ||
+							page.value.cursor === cursor)
+				)
+					throw new Error("Incomplete governance observation");
+				for (const row of page.value.rows) {
+					const advice = finding(source, row, options.now());
+					if (!advice) continue;
+					const id = createHash("sha256")
+						.update(
+							JSON.stringify([
+								auth.tenant,
+								grant.cwd,
+								grant.camp,
+								source,
+								row.evidence,
+							]),
+						)
+						.digest("hex");
+					if (seen.has(id)) continue;
 					cancellation.throwIfAborted();
-					if (--budget < 0)
-						throw new Error("Governance query budget exhausted");
-					const read = await server.callTool(
-						source,
-						{ args: cursor ? [cursor] : [] },
-						auth,
-						{ signal: cancellation },
+					if (!grant.permits(auth, source))
+						throw new Error("Governance access revoked");
+					await options.proposeOnce(
+						{ id, owner, source, evidence: row.evidence, ...advice },
+						cancellation,
 					);
-					if (!read.ok) throw new Error("Governance projection unavailable");
-					const page = checkObservationPage(read.output);
-					if (
-						!page.ok ||
-						page.value.source !== source ||
-						!page.value.rows ||
-						(!page.value.complete && !page.value.cursor)
-					)
-						throw new Error("Incomplete governance observation");
-					for (const row of page.value.rows) {
-						const advice = finding(source, row, options.now());
-						if (!advice) continue;
-						const id = createHash("sha256")
-							.update(
-								JSON.stringify([
-									auth.tenant,
-									grant.cwd,
-									grant.camp,
-									source,
-									row.evidence,
-								]),
-							)
-							.digest("hex");
-						if (seen.has(id)) continue;
-						cancellation.throwIfAborted();
-						if (!grant.permits(auth, source))
-							throw new Error("Governance access revoked");
-						await options.proposeOnce(
-							{ id, owner, source, evidence: row.evidence, ...advice },
-							cancellation,
-						);
-						seen.add(id);
-					}
-					cursor = page.value.cursor;
-				} while (cursor);
+					seen.add(id);
+				}
+				if (page.value.cursor) {
+					cursors.set(source, page.value.cursor);
+					pending.push(source);
+				} else cursors.delete(source);
 			}
+			if (unavailable) throw new Error("Governance projection unavailable");
+			if (pending.length) throw new Error("Governance query budget exhausted");
 		} finally {
 			running = false;
 		}
 	});
 	return () => {
 		stop.abort();
+		cursors.clear();
 		unregister();
 	};
 }
