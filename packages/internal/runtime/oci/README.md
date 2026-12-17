@@ -6,6 +6,10 @@ Camp **component host** for `componentHost=oci`.
 2. Pack as local **OCI** layout under `$HOBO_HOME/oci`
 3. Schedule on **Kubernetes** via a real, minimal **kubectl transport**
 
+`ensureKubectlBinary` keeps the pinned kubectl in `tools/` under the `hoboHome` it is
+given, else under the HoBo home its environment resolves to (`resolveHoboHome` from
+`@hobo/core/hobo-home`). It has no temp-directory fallback.
+
 Each resource gets a DNS-1123 Kubernetes name. Two resources that map to the
 same name are refused, and whatever was already scheduled is rolled back. The handler forwards
 the request body of every method except `GET` and `HEAD`. When kubectl is

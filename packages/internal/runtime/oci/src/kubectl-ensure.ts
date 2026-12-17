@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
 export const PINNED_KUBECTL_VERSION = "1.31.0" as const;
@@ -101,7 +102,6 @@ export async function ensureKubectlBinary(
 	} = { hoboHome: "" },
 ): Promise<KubectlBinary> {
 	const env = options.env ?? process.env;
-	const hoboHome = options.hoboHome || env.HOBO_HOME || join(tmpdir(), "hobo");
 	const download = options.download ?? true;
 	const emit = options.emitProgress ?? (() => {});
 
@@ -113,6 +113,7 @@ export async function ensureKubectlBinary(
 		}
 	}
 
+	const hoboHome = options.hoboHome || resolveHoboHome(env);
 	const toolsPath = join(toolsDir(hoboHome), "kubectl");
 	const toolsProbe = tryKubectl(toolsPath);
 	if (toolsProbe) {
@@ -174,7 +175,7 @@ export async function ensureKubectlBinary(
 				`downloaded kubectl ${version} from ${url} has sha256 ${actualSha256}, expected pinned digest ${expectedSha256}`,
 			);
 		}
-		mkdirSync(toolsDir(hoboHome), { recursive: true });
+		mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
 		const installing = `${toolsPath}.${randomUUID()}.partial`;
 		writeFileSync(installing, readFileSync(archivePath), { mode: 0o755 });
 		renameSync(installing, toolsPath);
