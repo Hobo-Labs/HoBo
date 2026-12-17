@@ -31,12 +31,13 @@
 (define-fun promote () Int @PromoteFailoverStandby)
 (define-fun finish () Int @CompleteSealedSwitch)
 (define-fun cancel () Int @AbortSealedSwitch)
-(assert (and (<= 0 phase 2) (<= 0 cause 2) (< 0 low high) (<= high 1)
+(define-fun validRoster ((p Int)(r (Array Int Bool))(a Int)(t Int)) Bool
+ (and (<= 0 p 2) (=> (distinct p 0) (select r a))
+  (=> (= p 2) (and (select r t) (distinct a t)))))
+(assert (and (validRoster phase roster active target) (<= 0 cause 2) (< 0 low high) (<= high 1)
  (<= 0 version cap) (<= 0 decided cap) (<= 0 dwell cap) (<= 0 now cap)
  (<= 0 failed cap) (<= 0 timeout cap)
- (=> measured (and (> utilization 0) (<= utilization 1)))
- (=> (distinct phase 0) (select roster active))
- (=> (= phase 2) (and (select roster target) (distinct active target)))))
+ (=> measured (and (> utilization 0) (<= utilization 1)))))
 (check-sat)
 (push)
 (assert (not (and
