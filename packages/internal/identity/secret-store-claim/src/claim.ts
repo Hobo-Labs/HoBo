@@ -78,6 +78,14 @@ export async function sealClaimAction(input: {
 			"SECRET_STORE_INVALID",
 			"a claim action needs a plain id and a value",
 		);
+	if (
+		!Number.isSafeInteger(input.expiresAtMs) ||
+		!Number.isSafeInteger(input.nowMs)
+	)
+		return secretStoreError(
+			"SECRET_STORE_INVALID",
+			`the claim action ${input.id} needs whole-millisecond expiry and clock times`,
+		);
 	if (input.expiresAtMs <= input.nowMs)
 		return secretStoreError(
 			"SECRET_STORE_INVALID",

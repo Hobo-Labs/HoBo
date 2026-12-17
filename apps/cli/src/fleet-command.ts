@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { hostname as osHostname } from "node:os";
 import { parseArgs } from "node:util";
 import {
 	create,
@@ -1658,8 +1657,4 @@ export function createFleetCommand(
 			return runFleetCommand(args, deps(emitProgress));
 		},
 	};
-}
-
-export function defaultHostName(): string {
-	return osHostname();
 }

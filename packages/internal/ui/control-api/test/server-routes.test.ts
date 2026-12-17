@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { type IncomingHttpHeaders, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -94,29 +95,91 @@ describe("binding", () => {
 	});
 });
 
-describe("CORS and method handling", () => {
-	it("answers a preflight without reaching a route", async () => {
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/station/status`, {
-			method: "OPTIONS",
-		});
-		expect(res.status).toBe(204);
-	});
-
-	it("advertises the headers the browser client actually sends", async () => {
-		const server = await start();
-		const res = await fetch(`${server.url}/anything`, { method: "OPTIONS" });
-		expect(res.headers.get("access-control-allow-headers")).toContain(
-			"x-hobo-tenant",
+function rawRequest(
+	server: ControlApiServer,
+	path: string,
+	headers: Record<string, string>,
+	method = "GET",
+): Promise<{ status: number; headers: IncomingHttpHeaders }> {
+	return new Promise((resolve, reject) => {
+		const req = request(
+			{ host: "127.0.0.1", port: server.port, path, method, headers },
+			(res) => {
+				res.resume();
+				res.on("end", () =>
+					resolve({ status: res.statusCode ?? 0, headers: res.headers }),
+				);
+			},
 		);
+		req.on("error", reject);
+		req.end();
+	});
+}
+
+describe("same-origin loopback guard", () => {
+	it("grants no cross-origin reads", async () => {
+		const server = await start();
+		const res = await fetch(`${server.url}/health`);
+		expect(res.status).toBe(200);
+		expect(res.headers.has("access-control-allow-origin")).toBe(false);
 	});
 
-	it("answers a preflight for a path no route serves", async () => {
-		// The preflight is answered before routing, so an unknown path still gets
-		// a usable CORS answer rather than a 404 the browser cannot read.
+	it("refuses a preflight from another site", async () => {
 		const server = await start();
-		const res = await fetch(`${server.url}/v1/nope`, { method: "OPTIONS" });
-		expect(res.status).toBe(204);
+		const res = await fetch(`${server.url}/v1/connection/authorize`, {
+			method: "OPTIONS",
+			headers: { origin: "https://attacker.example" },
+		});
+		expect(res.status).toBe(403);
+		expect(res.headers.has("access-control-allow-origin")).toBe(false);
+	});
+
+	it("refuses a preflight-free text/plain or cross-site POST before it changes state", async () => {
+		const server = await start();
+		const before = await call(server.url, "/v1/station/status");
+		for (const headers of [
+			{ "content-type": "text/plain", origin: "https://attacker.example" },
+			{ "content-type": "text/plain" },
+			{ "content-type": "application/json", "sec-fetch-site": "cross-site" },
+		]) {
+			const res = await fetch(`${server.url}/v1/station/init`, {
+				method: "POST",
+				headers,
+				body: JSON.stringify({ name: "local", tenant: "local" }),
+			});
+			expect([403, 415]).toContain(res.status);
+		}
+		expect(await call(server.url, "/v1/station/status")).toEqual(before);
+	});
+
+	it("refuses a rebound host name", async () => {
+		const server = await start();
+		const rebound = await rawRequest(server, "/v1/connection", {
+			host: `attacker.example:${server.port}`,
+		});
+		expect(rebound.status).toBe(403);
+		for (const name of ["127.0.0.1", "localhost"])
+			expect(
+				(
+					await rawRequest(server, "/health", {
+						host: `${name}:${server.port}`,
+					})
+				).status,
+			).toBe(200);
+	});
+
+	it("accepts a same-origin JSON POST", async () => {
+		const server = await start();
+		const res = await fetch(`${server.url}/v1/station/init`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				origin: server.url,
+				"sec-fetch-site": "same-origin",
+			},
+			body: JSON.stringify({ name: "local", tenant: "local" }),
+		});
+		expect(res.status).toBe(200);
 	});
 
 	it("marks every JSON answer no-store", async () => {

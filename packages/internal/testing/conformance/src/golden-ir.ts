@@ -1,4 +1,4 @@
-import { isJsonObject, type JsonObject } from "./json.js";
+import { isPlainObject } from "./json.js";
 
 const languageSpecificGoldenIrKeys = new Set([
 	"exceptionClass",
@@ -51,8 +51,4 @@ function joinPath(path: string, key: string): string {
 	return /^[A-Za-z_$][\w$]*$/.test(key)
 		? `${path}.${key}`
 		: `${path}[${JSON.stringify(key)}]`;
-}
-
-function isPlainObject<T>(value: T): value is T & JsonObject {
-	return value !== null && isJsonObject(value) && !Array.isArray(value);
 }

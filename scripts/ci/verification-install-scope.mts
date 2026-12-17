@@ -12,6 +12,7 @@ import {
 	planDependentTests,
 	planUnits,
 	readRepo,
+	shardTestPlan,
 	type TestPlan,
 } from "./dependent-tests.mts";
 import { remainingLanes } from "./workflow.mts";
@@ -37,6 +38,51 @@ const ROOT_CHECKS = new Set([
 	"source:guard",
 	"standards:check",
 ]);
+
+const DATA_LIVE_BUILDS = [
+	"@hobo/data-core",
+	"@hobo/data-sqlite",
+	"@hobo/data-node-sqlite",
+	"@hobo/data-postgres",
+	"@hobo/data-mongodb",
+	"@hobo/trails",
+	"@hobo/economics-broker",
+];
+
+const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
+	(name) => name !== "@hobo/data-node-sqlite",
+);
+
+export function groupShardPlans(
+	plan: TestPlan,
+	lanes: readonly string[],
+	workspaces: Parameters<typeof shardTestPlan>[1],
+	repo: Parameters<typeof shardTestPlan>[6],
+): TestPlan[] {
+	const shards = lanes
+		.map((lane) => /^workspace-tests:(\d+)\/(\d+)$/u.exec(lane))
+		.filter((match) => match !== null)
+		.map((match) => ({ index: Number(match[1]), count: Number(match[2]) }));
+	const count = shards[0]?.count;
+	if (
+		count === undefined ||
+		shards.length >= count ||
+		shards.some((shard) => shard.count !== count)
+	)
+		return [plan];
+	return shards.map(({ index }) =>
+		shardTestPlan(plan, workspaces, index, count, undefined, undefined, repo),
+	);
+}
+
+function shardPlanUnits(plan: TestPlan): string[] {
+	if (plan.mode === "all") throw new Error("a shard plan is always scoped");
+	return [
+		...plan.full,
+		...plan.subsets.keys(),
+		...(plan.vitestShards?.keys() ?? []),
+	];
+}
 
 export function needsWorkspaceLockfile(plan: TestPlan): boolean {
 	if (plan.mode === "all") return true;
@@ -138,8 +184,18 @@ export function verificationInstallDirs(
 					)
 						return undefined;
 					const tests = planDependentTests(files, repo, readRoot);
-					if (needsWorkspaceLockfile(tests)) return undefined;
-					units.push(...planUnits(tests, repo.workspaces));
+					const plans = groupShardPlans(
+						tests,
+						remaining.split(","),
+						repo.workspaces,
+						repo,
+					);
+					if (plans.some(needsWorkspaceLockfile)) return undefined;
+					units.push(
+						...(plans[0] === tests
+							? planUnits(tests, repo.workspaces)
+							: plans.flatMap(shardPlanUnits)),
+					);
 				}
 				for (const dir of units) testsByDir.add(dir);
 				break;
@@ -152,6 +208,18 @@ export function verificationInstallDirs(
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;
+			case "data-live": {
+				for (const name of DATA_LIVE_BUILDS) {
+					if (!names.has(name)) return undefined;
+					seeds.add(name);
+				}
+				for (const name of DATA_LIVE_TESTS) {
+					const dir = workspaces.find((entry) => entry.name === name)?.dir;
+					if (!dir) return undefined;
+					testsByDir.add(dir);
+				}
+				break;
+			}
 			case "pr-gate-validation": {
 				seeds.add("@hobo/cli");
 				seeds.add("@hobo/agent-skills");
