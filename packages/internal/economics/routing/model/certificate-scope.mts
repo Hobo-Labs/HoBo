@@ -1,5 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
+import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 function verifyBatch(text: string) {
@@ -52,7 +53,29 @@ function verifyBatch(text: string) {
 		"rank=define(`(+ (* ${rank} ${width}) ${id})`);return id;}",
 	]);
 	const boundary = body.length - 10;
-	ok(boundary > 12);
+	strictEqual(boundary, 29);
+	compare(body.slice(16, boundary), [
+		"strictEqual(slot,model.p.widths.length);",
+		"const fixed=define(sum(n.resources.map((r)=>when(or(active.get(r.id)??[]),r.fixedMicros))));",
+		"const totals=events.map((e)=>define(`(+ ${fixed} ${e.usage})`));",
+		"const risk=define(sum(events.map((e)=>e.loss)));",
+		"const scores={cost:define(sum(events.map((e,i)=>`(* ${e.weight} ${totals[i]})`))),",
+		'latency:define(events.reduce((a,b)=>`(max2 ${a} ${b.delay})`,"0")),risk,};',
+		"guard.push(`(>= (- 10000 ${risk}) ${n.availabilityBps})`,...totals.map((v)=>`(<= ${v} ${BigInt(n.budgetMicros)})`));",
+		"const apply=(op)=>(a,b)=>define(`(let ((a ${a})(b ${b})) ${semantics[op]})`);",
+		"const reg=interpret(model.p.code,{literal:String,input:(index,width)=>{",
+		"strictEqual(width,model.p.widths.get(index));return `x${index}`;},",
+		'plus:apply("plus"),times:apply("times"),within:apply("within"),equal:apply("equal"),peak:apply("peak"),});',
+		'const axes=["cost","latency","risk"];',
+		"strictEqual(model.scenarios.length,events.length);strictEqual(model.costs.length,events.length);",
+		"deepStrictEqual([...model.reserve.keys()],[...active.keys()]);",
+		"const allocations=model.scenarios.flatMap((s,k)=>{const e=events[k];ok(e);",
+		"strictEqual(s.id,n.events[k]?.id);strictEqual(s.allocations.length,n.demands.length);",
+		"const rows=s.allocations.flat();strictEqual(rows.length,e.selections.length);",
+		"return [`(distinct ${reg(s.served)} ${when(e.serve,1)})`,...rows.flatMap((a,i)=>{",
+		"const p=e.selections[i];ok(p);strictEqual(a.demand,p.demand);strictEqual(a.path,p.path);",
+		"return [`(distinct ${reg(a.selected)} ${when(p.selected,1)})`,`(distinct ${reg(a.recovery)} ${p.recovery})`,];}),];});",
+	]);
 	compare(body.slice(boundary, boundary + 4), [
 		'check("true","sat");',
 		"check(or([",
@@ -141,7 +164,6 @@ function verifyBatch(text: string) {
 		'const and=(terms)=>`(and true ${terms.join(" ")})`;',
 		'const or=(terms)=>`(or false ${terms.join(" ")})`;',
 	]);
-	compare(named(body, ["axes"]), ['const axes=["cost","latency","risk"];']);
 	ok(ts.isBlock(policy.elseStatement));
 	const feasible = policy.elseStatement.statements;
 	strictEqual(feasible.length, 12);
@@ -255,6 +277,25 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	let registers = read("RegisterQueries.smt2");
+	for (const [name, term] of Object.entries(semantics)) {
+		ok(registers.includes("@" + name));
+		registers = registers.replace("@" + name, term);
+	}
+	strictEqual(run(registers), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(+ a b)", "(* a b)"],
+		["(* a b)", "(+ a b)"],
+		["(< a b)", "(> a b)"],
+		["(> a b)", "(>= a b)"],
+		["(distinct a b)", "(= a b)"],
+		["(ite picked 1 0)", "1"],
+		["(distinct recovery expected)", "false"],
+		["(or prefix", "(or false"],
+	] as const) {
+		ok(registers.includes(from));
+		strictEqual(run(registers.replace(from, to)).split("\n")[0], "sat", from);
+	}
 	const scenarios = read("ScenarioWitness.smt2");
 	strictEqual(run(scenarios), "unsat" + "\nsat".repeat(4));
 	for (const [from, to] of [
@@ -344,6 +385,12 @@ export function verifyCertificateScope(run: (proof: string) => string) {
 		["plan.reserved.includes(id)", "true"],
 		["below < rank && rank <= atOrBelow", "below <= rank && rank <= atOrBelow"],
 		["(= ${totals[i]} ${s.cashMicros})", "true"],
+		['plus: apply("plus")', 'plus: apply("times")'],
+		["reg(a.recovery)", "reg(a.selected)"],
+		["reg(s.served)", "reg(model.valid)"],
+		["model.p.widths.get(index)", "model.p.widths.get(0n)"],
+		["(<= ${v} ${BigInt(n.budgetMicros)})", "true"],
+		["(* ${e.weight} ${totals[i]})", "0"],
 		["or(covered)", "and(covered)"],
 		[
 			"const values = point(plan);",
