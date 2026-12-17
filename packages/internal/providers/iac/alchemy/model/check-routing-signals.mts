@@ -1,6 +1,7 @@
 import "./fleet-schemas.mts";
 import "./fleet-replay.mts";
 import "./fleet-policy.mts";
+import "./signal-api.mts";
 import "./journal.mts";
 import { deepStrictEqual, ok } from "node:assert/strict";
 import * as NodeServices from "@effect/platform-node/NodeServices";
