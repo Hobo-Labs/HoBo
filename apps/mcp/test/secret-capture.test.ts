@@ -797,6 +797,98 @@ describe("the writer session", () => {
 		expect(store.ended).toEqual(["ended"]);
 	});
 
+	it("delivers one sealed value once, however many submissions race", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		const authorize = vi
+			.spyOn(store.connector, "authorizeWriter")
+			.mockImplementation(async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			});
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const sealed = await sealAsTheFormDoes(writer, WRITER_SECRET);
+		const submit = () =>
+			app.callTool(
+				SUBMIT_SECRET_VALUE_TOOL,
+				{ ticketId: writer.ticketId, sealed },
+				APPS,
+			);
+		const first = submit();
+		const second = submit();
+		release?.();
+		const answers = await Promise.all([first, second]);
+		expect(authorize).toHaveBeenCalledTimes(1);
+		expect(
+			answers.map((answer) => result(answer).structuredContent),
+		).toContainEqual(expect.objectContaining({ status: "authorized" }));
+		expect(answers.filter((answer) => result(answer).isError)).toHaveLength(1);
+		const status = await app.callTool(
+			SECRET_CAPTURE_STATUS_TOOL,
+			{ ticketId: writer.ticketId },
+			APPS,
+		);
+		expect(result(status).structuredContent).toMatchObject({
+			state: "authorized",
+		});
+	});
+
+	it("ends a writer session authorized after the capture was ended", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
+			async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			},
+		);
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const submitted = app.callTool(
+			SUBMIT_SECRET_VALUE_TOOL,
+			{
+				ticketId: writer.ticketId,
+				sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
+			},
+			APPS,
+		);
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		release?.();
+		expect(result(await submitted).isError).toBe(true);
+		expect(store.ended).toEqual(["ended", "ended"]);
+		const status = await app.callTool(
+			SECRET_CAPTURE_STATUS_TOOL,
+			{ ticketId: writer.ticketId },
+			APPS,
+		);
+		expect(result(status).structuredContent).toMatchObject({
+			state: "closed",
+		});
+	});
+
 	it("reports a refused writer credential without its value", async () => {
 		const { app, watch } = setup({ writable: false });
 		const wrong = synthetic("SYNTHETIC-wrong-writer", 16);

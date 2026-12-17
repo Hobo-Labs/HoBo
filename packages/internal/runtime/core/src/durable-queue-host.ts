@@ -1,5 +1,4 @@
 import {
-	DURABLE_QUEUE_WIT_INTERFACE,
 	type DurableQueue,
 	type DurableQueueOperation,
 	parseDurableQueueLimits,
@@ -419,12 +418,4 @@ export function createDurableQueueWitHost(
 	return nativeFreeze(host);
 }
 
-export function createDurableQueueWitImports(
-	port: DurableQueue,
-	options: DurableQueueHostOptions,
-): Readonly<{ [DURABLE_QUEUE_WIT_INTERFACE]: DurableQueueWitHost }> {
-	return nativeFreeze({
-		[DURABLE_QUEUE_WIT_INTERFACE]: createDurableQueueWitHost(port, options),
-	});
-}
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */

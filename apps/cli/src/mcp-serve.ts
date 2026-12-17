@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { DeviceClock } from "@hobo/cd";
 import {
 	agentVaultProxyLauncher,
@@ -1023,9 +1024,7 @@ export function composeHoboMcp(options: {
 	invalidateStoreSession = (cwd, family) => {
 		sessions.invalidate?.(cwd, family);
 	};
-	const sleep =
-		options.relayLogin?.sleep ??
-		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	const sleep = options.relayLogin?.sleep ?? ((ms: number) => delay(ms));
 	const now = options.relayLogin?.now ?? Date.now;
 	const relay = createRelayOwnerSessions({
 		fetch: options.relayLogin?.fetch ?? fetch,

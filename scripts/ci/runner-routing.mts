@@ -167,6 +167,13 @@ export type RunnerRoutingPool = Readonly<{
 	maxRunners: number;
 }>;
 
+export const MERGE_GROUP_POOL_HEALTH = [
+	"healthy",
+	"degraded",
+	"unproven",
+] as const;
+export type MergeGroupPoolHealth = (typeof MERGE_GROUP_POOL_HEALTH)[number];
+
 export type RunnerRouting = Readonly<{
 	pin: "auto" | "fleet" | "local" | "github";
 	queue: Readonly<{ maxWaitSeconds: number; maxQueued: number }>;
@@ -188,6 +195,7 @@ export type RunnerRouting = Readonly<{
 	}>;
 	mergeGroup: Readonly<{
 		reusePrFabric: boolean;
+		minPoolHealth: MergeGroupPoolHealth;
 	}>;
 	verdict: Readonly<{
 		minFreeRunners: number;
@@ -346,8 +354,15 @@ export function parseRunnerRouting(
 	const boxRunner = asBoolean(top?.boxRunner);
 	const mainWorkspaceParallelCap = whole(top?.mainWorkspaceParallelCap, 1, 8);
 	const mainGate = parseMainGate(top?.mainGate);
-	const mergeFields = exactly(top?.mergeGroup, ["reusePrFabric"]);
+	const mergeFields = exactly(top?.mergeGroup, [
+		"reusePrFabric",
+		"minPoolHealth",
+	]);
 	const reusePrFabric = asBoolean(mergeFields?.reusePrFabric);
+	const minPoolHealth = oneOf(
+		mergeFields?.minPoolHealth,
+		MERGE_GROUP_POOL_HEALTH,
+	);
 	const updateFields = exactly(top?.selfUpdate, ["enabled", "intervalHours"]);
 	const updateEnabled = asBoolean(updateFields?.enabled);
 	const intervalHours = whole(updateFields?.intervalHours, 1, 168);
@@ -363,6 +378,7 @@ export function parseRunnerRouting(
 		mainWorkspaceParallelCap !== undefined &&
 		mainGate &&
 		reusePrFabric !== undefined &&
+		minPoolHealth !== undefined &&
 		updateEnabled !== undefined &&
 		intervalHours !== undefined &&
 		verdict &&
@@ -376,7 +392,7 @@ export function parseRunnerRouting(
 				boxRunner,
 				mainWorkspaceParallelCap,
 				mainGate,
-				mergeGroup: { reusePrFabric },
+				mergeGroup: { reusePrFabric, minPoolHealth },
 				selfUpdate: { enabled: updateEnabled, intervalHours },
 				verdict,
 				box,

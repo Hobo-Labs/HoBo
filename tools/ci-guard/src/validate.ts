@@ -12,7 +12,9 @@ const FORBIDDEN_CLOUD_ACTION_PREFIXES = [
 	"secrets:",
 	"resources:admin",
 ] as const;
-const SECRET_REFERENCE_PATTERN = /\$\{\{\s*secrets\./i;
+const SECRET_REFERENCE_PATTERN = /\$\{\{[^}]*(?<![\w.-])secrets(?![\w-])/i;
+const SECRET_ENV_KEY_PATTERN = /secret/i;
+const JOB_HEADER_PATTERN = /^ {2}([A-Za-z_][\w-]*):\s*(?:#.*)?$/u;
 
 export interface ContractViolation {
 	readonly code: string;
@@ -171,7 +173,8 @@ function validateE2eContract(
 	const secretEnvKeys = Object.entries(e2e.env)
 		.filter(
 			([key, value]) =>
-				key.includes("SECRET") || SECRET_REFERENCE_PATTERN.test(String(value)),
+				SECRET_ENV_KEY_PATTERN.test(key) ||
+				SECRET_REFERENCE_PATTERN.test(String(value)),
 		)
 		.map(([key]) => key)
 		.sort();
@@ -369,8 +372,7 @@ function validateHoboCiWorkflow(
 	}
 	const releaseWorkflow =
 		findWorkflow(workflows, "release-hobo.yml")?.content ?? "";
-	const qualification =
-		workflowJob(releaseWorkflow, "release-main-train-gate") ?? "";
+	const qualification = workflowJob(releaseWorkflow, "release-qualify") ?? "";
 	const verifiesScheduledMain =
 		/^ {2}schedule:\s*$/mu.test(workflowSection(releaseWorkflow, "on") ?? "") &&
 		qualification.includes("ref: ${{ github.sha }}") &&
@@ -601,20 +603,18 @@ function extractJobBlocks(
 	const lines = content.split("\n");
 	const blocks = new Map<string, string>();
 
+	const jobIds = lines.map((line) => JOB_HEADER_PATTERN.exec(line)?.[1]);
+
 	for (const jobName of jobNames) {
-		const start = lines.indexOf(`  ${jobName}:`);
+		const start = jobIds.indexOf(jobName);
 		if (start === -1) {
 			continue;
 		}
 
-		let end = lines.length;
-		for (let index = start + 1; index < lines.length; index += 1) {
-			const line = lines[index];
-			if (line && /^ {2}[a-z0-9-]+:$/u.test(line)) {
-				end = index;
-				break;
-			}
-		}
+		const next = jobIds.findIndex(
+			(id, index) => index > start && id !== undefined,
+		);
+		const end = next === -1 ? lines.length : next;
 
 		blocks.set(jobName, lines.slice(start, end).join("\n"));
 	}
@@ -623,9 +623,12 @@ function extractJobBlocks(
 }
 
 function isOverbroadCloudAction(action: string): boolean {
+	const normalized = action.trim().toLowerCase();
 	return (
-		action.includes("*") ||
-		FORBIDDEN_CLOUD_ACTION_PREFIXES.some((prefix) => action.startsWith(prefix))
+		normalized.includes("*") ||
+		FORBIDDEN_CLOUD_ACTION_PREFIXES.some((prefix) =>
+			normalized.startsWith(prefix),
+		)
 	);
 }
 

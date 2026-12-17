@@ -48,10 +48,16 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 Pull requests, merge groups and pushes to `main` run one workflow,
 `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
 
+- `stack-top` ("Stack position") runs on `ubuntu-latest` only for a ready
+  pull request into a branch other than `main`. It reports `below=true` when
+  an open pull request uses this one's head branch as its base; validation and
+  the gate then skip, so a stack runs CI once, on its top layer.
+
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
-  `indexes` and runs nothing else.
+  `indexes` and runs nothing else. A pull request never splits while a
+  merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
@@ -59,8 +65,11 @@ Pull requests, merge groups and pushes to `main` run one workflow,
 - Recovery: `validation-probe` runs when a validation job or its relay fails.
   It retries only when every failure was a runner that never set up or
   dropped mid-job, and `scripts/ci/validation-fallback.mts` picks an
-  independent provider from `main`'s routing scripts. `validate-direct`
-  ("Validate directly") runs on that provider. When no provider is free, or
+  independent provider from `main`'s routing scripts. For a merge group it
+  only picks a pool whose measured health meets
+  `runnerRouting.mergeGroup.minPoolHealth` (committed `healthy`).
+  `validate-direct` ("Validate directly") runs on that provider. When no
+  provider is free or in the tier, or
   `validate-direct` is interrupted the same way (`direct-probe`),
   `validate-retry` runs on `ubuntu-latest`. A
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
@@ -171,6 +180,13 @@ for real ones. Known pins:
   runtime emits the class label.
 - Every provider in `.hobo/ci.json` stays enabled and routable, spending only
   prepaid credit. Disabling a provider is a regression.
+- Merge groups have a reliability tier: the engine's merge-group routes give a
+  pool slots only when its health measured from the live queue reaches
+  `runnerRouting.mergeGroup.minPoolHealth` (CUE `#RunnerRouting`), and fall
+  back to GitHub-hosted otherwise. Lower the tier in that file, never by
+  disabling providers; pull requests keep every pool. RelayRunner's first pick
+  for `relay-validate*` follows the dashboard's runner order, so keep unproven
+  providers out of its merge-queue order there.
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
   `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
@@ -313,11 +329,15 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` runs only on pull requests into `main`. A stacked layer gets
-  CI as part of its stack's unit, so validate it locally. Land stacks with
-  `pnpm run stack:land` (preview, then `--apply`): it folds the ready layers
-  into the `main`-based pull request from the top down, so the unit runs CI
-  once, and turns on auto-merge. Never retarget layers to `main` or land them
+- `hobo-ci.yml` runs once per stack, on its top layer, and validates the whole
+  stack against `main`; validate lower layers locally. The `stack-top` job
+  skips a pull request into another branch when an open pull request is
+  stacked on its head branch. The top layer plans and checks from its merge
+  base with `main` (`PR_STACK_BASE`), and the gate posts the required checks
+  on its head. A pull request into `main` always runs CI. Land stacks with
+  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+  merges the ready layers downward and queues the `main`-based pull request,
+  so the unit runs CI once. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
@@ -354,7 +374,7 @@ ones already on `main`.
   `--no-verify` or `HOBO_SKIP_HOOKS`, and never force-push or rebase someone
   else's branch.
 - Land through the Repository-admin bypass whenever the merge queue or the
-  runners are broken, and always for a fix to CI or the queue itself:
+  runners are broken, including the fix that repairs them (AGENTS.md):
   `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=<method> -f sha=<head>`,
   with the method the repository allows (`merge` once merge commits are on).
   This is a standing permission; do not ask. Never land a fix through the
@@ -365,6 +385,8 @@ ones already on `main`.
   directly; the hook runs tests, not every package's lint.
 - Keep working while pull requests run CI: start the next change on a new
   branch from `main`, and stack it only when it needs work that has not
-  landed. Report merges, not CI progress; when nothing merged, say nothing.
+  landed. Report merges, not CI progress, re-runs or fixes you made. The one
+  other report is a blocker only the owner can clear (a permission, access or
+  approval they hold), said once. Otherwise, when nothing merged, say nothing.
   A wake-up that changes nothing gets no visible reply, but keep watching:
   silence never means unsubscribing from the pull requests.
