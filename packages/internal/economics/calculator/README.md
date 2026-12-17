@@ -110,6 +110,8 @@ ReplayFailure.smt2 checks the actual first-failure query emitted by the replay v
 
 ShortcutAdmission.smt2 compares the emitted independence predicate with the replay classifier. It checks all reference strings and optional values, matches the guarded fields to journal dependencies, and checks prefix extension through conditions, charges and rules. Both traversals agree when local decisions can skip branching.
 
+ShortcutChoice.smt2 checks the compiled price comparison and replay decision over arbitrary rule prefixes. An unavailable rule cannot win, a cheaper feasible rule replaces the incumbent and ties retain the earliest index. The solver includes negative costs and a failed charge before any feasible option.
+
 ## Commercial references
 
 | Published terms | Representation |
