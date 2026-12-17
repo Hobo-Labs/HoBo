@@ -64,6 +64,58 @@ function verifyBatch(text: string) {
 	ok(policy && ts.isIfStatement(policy) && policy.elseStatement);
 	for (const n of [failure, policy])
 		strictEqual(n.expression.getText(), "!report.plan");
+	compare(
+		[failure],
+		[
+			"if(!report.plan){",
+			"const visits=complete?Number(count):n.limit;",
+			"const width=model.checks.length;",
+			"const rejected=new Tape();",
+			"const failures=new Tape();",
+			"for(const c of model.checks)failures.push({c});",
+			"for(let visit=0;visit<visits&&rejected.length<width;visit++){",
+			"let remaining=BigInt(visit);",
+			"const choices=[];",
+			"for(let i=model.p.widths.length-1n;i>=0n;i--){",
+			"const radix=model.p.widths.get(i);",
+			"ok(radix);",
+			"const digit=Number(remaining%BigInt(radix));",
+			"if(digit)choices.unshift({slot:String(i),digit});",
+			"remaining/=BigInt(radix);",
+			"}",
+			"strictEqual(remaining,0n);",
+			"const read=evaluate(model.p.code,choices);",
+			"strictEqual(read(model.valid),0n);",
+			"let i=0n;",
+			"for(const row of failures){",
+			"if(row.cursor===undefined&&read(row.c.term)===0n){",
+			"row.cursor=BigInt(visit)*width+i;",
+			"rejected.push(row.c.rule);",
+			"}",
+			"i++;",
+			"}",
+			"}",
+			"deepStrictEqual(report.rejected,rejected.receipt());",
+			'lines.push("(declare-const position Int)");',
+			"let index=0n;",
+			"for(const {c,cursor} of failures){",
+			"const failure=`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`;",
+			'if(cursor===undefined)check(failure,"unsat");',
+			"else{",
+			'check(and([failure,`(= position ${cursor})`]),"sat");',
+			'check(and([failure,`(< position ${cursor})`]),"unsat");',
+			"}",
+			"index++;",
+			"}",
+			"}",
+		],
+	);
+	compare(
+		[policy.thenStatement],
+		[
+			'{strictEqual(report.status,complete?"infeasible":"unknown");ok("rejected" in report);check("true","unsat");}',
+		],
+	);
 	const named = (nodes: readonly ts.Statement[], names: string[]) =>
 		nodes.filter(
 			(n) =>
@@ -158,6 +210,18 @@ function verifyBatch(text: string) {
 export function verifyCertificateScope(run: (proof: string) => string) {
 	const source = read("certify.mts");
 	verifyBatch(source);
+	const rejection = read("RejectionQueries.smt2");
+	strictEqual(run(rejection), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(* visit width)", "visit"],
+		["(< position cursor)", "(<= position cursor)"],
+		["(= position cursor)", "(>= position cursor)"],
+		["(ite append 1 0)", "(ite fail 1 0)"],
+		["Bool (< found width)", "Bool (<= found width)"],
+	] as const) {
+		ok(rejection.includes(from));
+		strictEqual(run(rejection.replace(from, to)).split("\n")[0], "sat", from);
+	}
 	const ordinal = read("OrdinalWitness.smt2");
 	strictEqual(run(ordinal), "unsat" + "\nsat".repeat(5));
 	for (const [from, to] of [
@@ -193,6 +257,13 @@ export function verifyCertificateScope(run: (proof: string) => string) {
 		["strictEqual(cursor, plan.choices.length);", ""],
 		["ok(entry.digit > 0);", ""],
 		["(= ${rank} ${ordinal})", "(<= ${rank} ${ordinal})"],
+		["rejected.receipt()", "Array.from(rejected)"],
+		["row.cursor === undefined &&", ""],
+		["BigInt(visit) * width + i", "BigInt(visit) + i"],
+		["(< position ${cursor})", "(<= position ${cursor})"],
+		["remaining % BigInt(radix)", "remaining / BigInt(radix)"],
+		["rejected.length < width", "rejected.length + 1n < width"],
+		['check("true", "unsat");', ""],
 		["or(covered)", "and(covered)"],
 		[
 			"const values = point(plan);",
