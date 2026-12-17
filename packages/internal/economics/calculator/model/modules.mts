@@ -3,6 +3,122 @@ import { readFileSync, realpathSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
+function eager(node: ts.Node): boolean {
+	const parent = node.parent;
+	if (!parent) return false;
+	if (ts.isSourceFile(parent))
+		return ts.isVariableStatement(node) || ts.isExpressionStatement(node);
+	if (
+		ts.isVariableStatement(parent) ||
+		ts.isVariableDeclarationList(parent) ||
+		ts.isVariableDeclaration(parent) ||
+		ts.isExpressionStatement(parent) ||
+		ts.isParenthesizedExpression(parent) ||
+		ts.isAwaitExpression(parent)
+	)
+		return eager(parent);
+	if (
+		(ts.isPropertyAccessExpression(parent) || ts.isCallExpression(parent)) &&
+		!ts.isOptionalChain(parent)
+	)
+		return eager(parent);
+	return false;
+}
+function imported(file: ts.SourceFile, name: string, specifier: string) {
+	return file.statements.some((n) => {
+		if (
+			!ts.isImportDeclaration(n) ||
+			!ts.isStringLiteral(n.moduleSpecifier) ||
+			n.moduleSpecifier.text !== specifier ||
+			n.importClause?.isTypeOnly
+		)
+			return false;
+		const bindings = n.importClause?.namedBindings;
+		return (
+			bindings &&
+			ts.isNamedImports(bindings) &&
+			bindings.elements.some(
+				(e) => !e.isTypeOnly && !e.propertyName && e.name.text === name,
+			)
+		);
+	});
+}
+function reader(file: ts.SourceFile, shared: boolean) {
+	ok(imported(file, "readFileSync", "node:fs"));
+	const declaration = file.statements.find(
+		(n) =>
+			ts.isVariableStatement(n) &&
+			n.declarationList.declarations[0]?.name.getText() === "read",
+	);
+	ok(declaration);
+	const expected = parse(
+		(shared ? "export " : "") +
+			'const read=($arg:string)=>readFileSync(new URL($path,import.meta.url),"utf8");',
+	).statements[0];
+	ok(expected);
+	const holes = new Map<string, ts.Node>();
+	bind(expected, declaration, holes);
+	const arg = holes.get("$arg");
+	ok(arg && ts.isIdentifier(arg));
+	strictEqual(holes.get("$path")?.getText(), arg.text);
+}
+const helper =
+	'import {readFileSync} from "node:fs"; const read=(key:string)=>readFileSync(new URL(key,import.meta.url),"utf8");';
+reader(parse(helper), false);
+for (const wrong of ['"other.js"', "other"])
+	throws(() => reader(parse(helper.replace("URL(key", "URL(" + wrong)), false));
+function inputs(file: ts.SourceFile, validate: (callee: string) => void) {
+	const result = new Set<string>();
+	function collect(node: ts.Node) {
+		if (ts.isCallExpression(node) && eager(node) && !ts.isOptionalChain(node)) {
+			const first = node.arguments[0];
+			const callee = node.expression.getText();
+			let path: ts.Expression | undefined;
+			if (callee === "read" && node.arguments.length === 1) path = first;
+			if (
+				callee === "readFileSync" &&
+				first &&
+				ts.isNewExpression(first) &&
+				first.expression.getText() === "URL" &&
+				first.arguments?.length === 2 &&
+				first.arguments[1]?.getText() === "import.meta.url" &&
+				node.arguments.length === 2 &&
+				node.arguments[1]?.getText() === '"utf8"'
+			)
+				path = first.arguments[0];
+			if (
+				path &&
+				ts.isStringLiteral(path) &&
+				/^\.\.\/dist\/[\w-]+\.js$/.test(path.text)
+			) {
+				validate(callee);
+				result.add(path.text);
+			}
+		}
+		ts.forEachChild(node, collect);
+	}
+	collect(file);
+	return result;
+}
+const probe = 'read("../dist/probe.js")';
+const location = 'new URL("../dist/probe.js",import.meta.url)';
+for (const unreachable of [
+	location,
+	`if(false)${probe}`,
+	`const f=()=>${probe}`,
+	`false&&${probe}`,
+	`check?.(${probe})`,
+	`readFileSync(${location},"hex")`,
+])
+	strictEqual(inputs(parse(unreachable), () => undefined).size, 0, unreachable);
+for (const live of [
+	`const file=parse(${probe})`,
+	`bind(grammar,parse(readFileSync(${location},"utf8")),holes)`,
+])
+	deepStrictEqual(
+		[...inputs(parse(live), () => undefined)],
+		["../dist/probe.js"],
+	);
 function imports(file: ts.SourceFile, runtime: boolean) {
 	const dependencies = new Set<string>();
 	function visit(node: ts.Node) {
@@ -25,7 +141,8 @@ function imports(file: ts.SourceFile, runtime: boolean) {
 			ok(!runtime, "dynamic runtime import");
 			const target = node.arguments[0];
 			ok(target && ts.isStringLiteral(target));
-			dependencies.add(target.text);
+			if (eager(node) && ts.isAwaitExpression(node.parent))
+				dependencies.add(target.text);
 		}
 		ts.forEachChild(node, visit);
 	}
@@ -33,6 +150,17 @@ function imports(file: ts.SourceFile, runtime: boolean) {
 	return dependencies;
 }
 
+for (const dead of [
+	'import type { T } from "./proof.mts";',
+	'if(false)await import("./proof.mts");',
+	'const lazy=()=>import("./proof.mts");',
+]) {
+	strictEqual(imports(parse(dead), false).size, 0, dead);
+}
+deepStrictEqual(
+	[...imports(parse('await import("./proof.mts");'), false)],
+	["./proof.mts"],
+);
 export function verifyModules(
 	root: URL,
 	generated: ReadonlySet<string>,
@@ -64,27 +192,26 @@ export function verifyModules(
 		proofs.add(new URL(target, root).href);
 	}
 	for (const href of proofs) {
-		const file = parse(read(new URL(href)));
+		const file = ts.createSourceFile(
+			href,
+			read(new URL(href)),
+			ts.ScriptTarget.ESNext,
+			true,
+			ts.ScriptKind.TS,
+		);
 		for (const target of imports(file, false)) {
 			if (target.startsWith("./") && target.endsWith(".mts"))
 				proofs.add(new URL(target, href).href);
 		}
-		function collect(node: ts.Node) {
-			if (
-				(ts.isCallExpression(node) && node.expression.getText() === "read") ||
-				(ts.isNewExpression(node) && node.expression.getText() === "URL")
-			) {
-				const path = node.arguments?.[0];
-				if (
-					path &&
-					ts.isStringLiteral(path) &&
-					/^\.\.\/dist\/[\w-]+\.js$/.test(path.text)
-				)
-					checked.add(new URL(path.text, href).href);
-			}
-			ts.forEachChild(node, collect);
+		function validate(callee: string) {
+			if (callee === "readFileSync")
+				ok(imported(file, "readFileSync", "node:fs"));
+			else if (imported(file, "read", "./syntax.mts"))
+				reader(parse(read(new URL("./syntax.mts", href))), true);
+			else reader(file, false);
 		}
-		collect(file);
+		for (const path of inputs(file, validate))
+			checked.add(new URL(path, href).href);
 	}
 	for (const input of generated) checked.add(input);
 	const runtime = new Set([entry.href]);

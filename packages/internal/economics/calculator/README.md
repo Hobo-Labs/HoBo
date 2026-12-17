@@ -1084,3 +1084,5 @@ EpsilonClosure binds the verifier traversal to the emitted Set loop. Each discov
 JournalConservation instantiates the emitted ledger step over exact real amounts for every operation and arbitrary key. A prefix invariant relates charges and refunds to cash, closed frames to budget breaches, count events to executions and each credit lot to consumption and residual value. Expired residuals are excluded from available credit. Restoring a checkpoint restores the same invariant.
 
 The kernel checker rejects missing exports, generators and asynchronous declarations before accepting a formula. It publishes each expression only after its domain, law and counterexample checks succeed. A frozen lookup keeps downstream proofs from replacing a checked expression.
+
+The module checker counts unconditional top-level reads of emitted JavaScript through the checked UTF-8 reader or readFileSync. Unused URL construction, nested reads, short circuits and type-only dependencies cannot supply coverage. Both proof and runtime import walks grow insertion-ordered sets from their declared roots.
