@@ -23,6 +23,10 @@
 		"./source-workspace": {
 			"types": "./dist/source-workspace.d.ts",
 			"default": "./dist/source-workspace.js"
+		},
+		"./observations": {
+			"types": "./dist/_generated/cue/mcp_observations/parse.d.ts",
+			"default": "./dist/_generated/cue/mcp_observations/parse.js"
 		}
 	},
 	"publishConfig": {
