@@ -9,7 +9,7 @@ import type {
 	AssignmentEntry,
 } from "@hobo/fleet-core";
 import { assignmentKey } from "@hobo/fleet-core/assignment";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	assertQuorumEventStore,
 	assertQuorumEventStoreJournal,
@@ -767,6 +767,41 @@ describe("quorum transactional event store", () => {
 		).rejects.toThrow("identity changed");
 		expect(await f.journal.read()).toHaveLength(1);
 		await reopened.close();
+	});
+
+	it("recognises a retried release recorded by a host with a different collation locale", async () => {
+		const f = await fixture();
+		const store = f.openClaims();
+		const claims = store.nonExpiringClaims;
+		if (!claims) throw new Error("claims unavailable");
+		const claim = await claims.claimActor({
+			key: "deployment:locale",
+			holderId: "host",
+			requestId: "claim-locale",
+		});
+		const release = {
+			...claim,
+			requestId: "release-locale",
+			evidence: "test:source-stopped",
+		};
+		await claims.releaseActor(release);
+		await store.close();
+		const hawaiian = new Intl.Collator("haw");
+		const localeCompare = vi
+			.spyOn(String.prototype, "localeCompare")
+			.mockImplementation(function (this: string, that: string) {
+				return hawaiian.compare(this, that);
+			});
+		try {
+			const retried = f.openClaims();
+			if (!retried.nonExpiringClaims) throw new Error("claims unavailable");
+			await expect(
+				retried.nonExpiringClaims.releaseActor(release),
+			).resolves.toBeUndefined();
+			await retried.close();
+		} finally {
+			localeCompare.mockRestore();
+		}
 	});
 
 	it("recovers a partly accepted claim after the caller crashes", async () => {
