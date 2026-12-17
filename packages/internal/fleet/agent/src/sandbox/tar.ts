@@ -6,7 +6,8 @@ import {
 	openSync,
 	writeSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { resolveInside } from "@hobo/core/contained-path";
 
 const BLOCK = 512;
 const NAME = /^[A-Za-z0-9._-]+$/u;
@@ -109,14 +110,15 @@ export function extractTarEntries(
 		const path = name.startsWith("./") ? name.slice(2) : name;
 		if (type === "L" || type === "x") next.collect = [];
 		else if ((type === "0" || type === "\0") && allow(name)) {
-			const target = join(into, path);
+			const target = resolveInside(into, path);
 			mkdirSync(dirname(target), { recursive: true, mode: 0o755 });
 			next.fd = openSync(target, "wx", 0o755);
 			fchmodSync(next.fd, 0o755);
 			written.push(path);
 		} else if (type === "5" && allow(name)) {
-			mkdirSync(join(into, path), { recursive: true, mode: 0o755 });
-			chmodSync(join(into, path), 0o755);
+			const directory = resolveInside(into, path);
+			mkdirSync(directory, { recursive: true, mode: 0o755 });
+			chmodSync(directory, 0o755);
 		}
 		member = next;
 		if (next.left === 0 && next.padding === 0) finish();

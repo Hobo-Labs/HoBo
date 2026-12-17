@@ -9,9 +9,11 @@ import {
 	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 
 export type ImageStore = Readonly<{
 	rootfs(image: string): Promise<string>;
@@ -102,11 +104,18 @@ export function untar(archive: string, dir: string): Promise<void> {
 	});
 }
 
+function whiteoutTarget(dir: string, whiteout: string): string {
+	const target = resolveInside(dir, whiteout.slice(".wh.".length));
+	if (target === resolve(dir))
+		throw new PathEscapeError(dir, whiteout, "parent-segment");
+	return target;
+}
+
 export function applyWhiteouts(dir: string): void {
 	for (const name of readdirSync(dir)) {
 		if (name === ".wh..wh..opq") rmSync(join(dir, name), { force: true });
 		else if (name.startsWith(".wh.")) {
-			rmSync(join(dir, name.slice(4)), { recursive: true, force: true });
+			rmSync(whiteoutTarget(dir, name), { recursive: true, force: true });
 			rmSync(join(dir, name), { force: true });
 		}
 	}
@@ -130,9 +139,46 @@ export function shiftOwners(
 			shiftOwners(join(path, entry), shift, seen);
 }
 
-async function layerMembers(archive: string): Promise<readonly string[]> {
+export type LayerMember = Readonly<{
+	name: string;
+	hardlinkTarget: string | undefined;
+}>;
+
+const VERBOSE_LISTING = /^(\S)\S*\s+\S+\s+\S+\s+\S+\s+\S+\s(.*)$/u;
+
+export function parseLayerListing(listing: string): readonly LayerMember[] {
+	return listing
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => {
+			const match = VERBOSE_LISTING.exec(line);
+			if (match === null)
+				throw new Error(
+					`tar listing line ${JSON.stringify(line)} is not recognised`,
+				);
+			const [, type, rest = ""] = match;
+			if (type === "h") {
+				const at = rest.indexOf(" link to ");
+				if (at < 0)
+					throw new Error(
+						`tar hardlink line ${JSON.stringify(line)} has no target`,
+					);
+				return {
+					name: rest.slice(0, at),
+					hardlinkTarget: rest.slice(at + " link to ".length),
+				};
+			}
+			const arrow = type === "l" ? rest.indexOf(" -> ") : -1;
+			return {
+				name: arrow < 0 ? rest : rest.slice(0, arrow),
+				hardlinkTarget: undefined,
+			};
+		});
+}
+
+async function layerMembers(archive: string): Promise<readonly LayerMember[]> {
 	const listing = await new Promise<string>((resolve, reject) => {
-		const child = spawn("tar", ["-t", "-f", archive], {
+		const child = spawn("tar", ["-t", "-v", "-f", archive], {
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let out = "";
@@ -142,68 +188,34 @@ async function layerMembers(archive: string): Promise<readonly string[]> {
 		child.on("error", reject);
 		child.on("close", () => resolve(out));
 	});
-	return listing.split("\n").filter((line) => line !== "");
+	return parseLayerListing(listing);
 }
 
-function memberSegments(member: string): readonly string[] {
-	const segments = member
-		.split("/")
-		.filter((segment) => segment !== "" && segment !== ".");
-	if (member.startsWith("/") || segments.includes(".."))
-		throw new Error(`layer member ${JSON.stringify(member)} leaves the rootfs`);
-	return segments;
-}
-
-function existingDirectoryInside(
-	root: string,
-	segments: readonly string[],
-	member: string,
-): string | undefined {
-	const realRoot = realpathSync(root);
-	let path = realRoot;
-	for (const segment of segments) {
-		path = join(path, segment);
-		let stat: ReturnType<typeof lstatSync>;
-		try {
-			stat = lstatSync(path);
-		} catch {
-			return undefined;
-		}
-		if (stat.isSymbolicLink()) {
-			let target: string;
-			try {
-				target = realpathSync(path);
-			} catch {
-				target = "";
-			}
-			if (target !== realRoot && !target.startsWith(`${realRoot}${sep}`))
-				throw new Error(
-					`layer member ${JSON.stringify(member)} passes through a symlink that leaves the rootfs`,
-				);
-			path = target;
-			stat = lstatSync(path);
-		}
-		if (!stat.isDirectory()) return undefined;
+function existingDirectory(path: string): string | undefined {
+	try {
+		const real = realpathSync(path);
+		return statSync(real).isDirectory() ? real : undefined;
+	} catch {
+		return undefined;
 	}
-	return path;
 }
 
 export function prepareLayer(
 	unpacked: string,
-	members: readonly string[],
+	members: readonly LayerMember[],
 ): void {
 	const opaque: string[] = [];
 	for (const member of members) {
-		const segments = memberSegments(member);
-		existingDirectoryInside(unpacked, segments.slice(0, -1), member);
-		if (segments.at(-1) === ".wh..wh..opq") {
-			const dir = existingDirectoryInside(
-				unpacked,
-				segments.slice(0, -1),
-				member,
-			);
-			if (dir !== undefined) opaque.push(dir);
-		}
+		const path = resolveInside(
+			unpacked,
+			member.name,
+			member.hardlinkTarget === undefined
+				? undefined
+				: { kind: "hardlink", target: member.hardlinkTarget },
+		);
+		if (basename(path) !== ".wh..wh..opq") continue;
+		const dir = existingDirectory(dirname(path));
+		if (dir !== undefined) opaque.push(dir);
 	}
 	for (const dir of opaque)
 		for (const entry of readdirSync(dir))

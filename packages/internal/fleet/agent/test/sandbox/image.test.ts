@@ -11,10 +11,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PathEscapeError } from "@hobo/core/contained-path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+	applyWhiteouts,
 	createRegistryImageStore,
+	type LayerMember,
 	parseImageReference,
+	parseLayerListing,
 	prepareLayer,
 } from "../../src/sandbox/image.js";
 
@@ -280,6 +284,9 @@ describe("createRegistryImageStore", () => {
 });
 
 describe("prepareLayer", () => {
+	const members = (...names: string[]): LayerMember[] =>
+		names.map((name) => ({ name, hardlinkTarget: undefined }));
+
 	function rootfsBesideVictim(name: string) {
 		const base = join(root, `prepare-${name}`);
 		const unpacked = join(base, "work", "rootfs");
@@ -294,7 +301,7 @@ describe("prepareLayer", () => {
 	it("clears an opaque directory inside the rootfs, also through an in-rootfs symlink", () => {
 		const { unpacked } = rootfsBesideVictim("inside");
 		symlinkSync("usr/lib", join(unpacked, "lib"));
-		prepareLayer(unpacked, ["./", "./lib/", "./lib/.wh..wh..opq"]);
+		prepareLayer(unpacked, members("./", "./lib/", "./lib/.wh..wh..opq"));
 		expect(existsSync(join(unpacked, "usr", "lib", "old"))).toBe(false);
 		expect(existsSync(join(unpacked, "usr", "lib"))).toBe(true);
 	});
@@ -307,8 +314,8 @@ describe("prepareLayer", () => {
 		const { unpacked, victim } = rootfsBesideVictim(
 			`dotdot-${createHash("sha256").update(member).digest("hex").slice(0, 8)}`,
 		);
-		expect(() => prepareLayer(unpacked, [member])).toThrow(
-			/leaves the rootfs/u,
+		expect(() => prepareLayer(unpacked, members(member))).toThrow(
+			PathEscapeError,
 		);
 		expect(readFileSync(join(victim, "keep"), "utf8")).toBe("host");
 	});
@@ -320,8 +327,49 @@ describe("prepareLayer", () => {
 				`symlink-${member.length}`,
 			);
 			symlinkSync(victim, join(unpacked, "x"));
-			expect(() => prepareLayer(unpacked, [member])).toThrow(/symlink/u);
+			expect(() => prepareLayer(unpacked, members(member))).toThrow(
+				expect.objectContaining({ reason: "symlink-escape" }),
+			);
 			expect(readFileSync(join(victim, "keep"), "utf8")).toBe("host");
+		},
+	);
+	it("refuses a hardlink whose target passes through an earlier layer's symlink out of the rootfs", () => {
+		const { unpacked, victim } = rootfsBesideVictim("hardlink");
+		symlinkSync(victim, join(unpacked, "x"));
+		expect(() =>
+			prepareLayer(unpacked, [{ name: "shadow", hardlinkTarget: "x/keep" }]),
+		).toThrow(expect.objectContaining({ reason: "symlink-escape" }));
+	});
+
+	it("reads hardlink targets and symlink names from a GNU tar listing", () => {
+		expect(
+			parseLayerListing(
+				[
+					"drwxr-xr-x root/root         0 2026-01-01 00:00 ./etc/",
+					"lrwxrwxrwx root/root         0 2026-01-01 00:00 ./etc/localtime -> /usr/share/zoneinfo/UTC",
+					"hrw-r--r-- root/root         0 2026-01-01 00:00 ./my file link to ./etc/passwd",
+					"",
+				].join("\n"),
+			),
+		).toEqual([
+			{ name: "./etc/", hardlinkTarget: undefined },
+			{ name: "./etc/localtime", hardlinkTarget: undefined },
+			{ name: "./my file", hardlinkTarget: "./etc/passwd" },
+		]);
+	});
+});
+
+describe("applyWhiteouts", () => {
+	it.each([[".wh."], [".wh.."], [".wh..."]])(
+		"refuses the whiteout %s instead of deleting outside its directory",
+		(whiteout) => {
+			const base = join(root, `whiteout-${whiteout.length}`);
+			const dir = join(base, "rootfs", "sub");
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(base, "rootfs", "keep"), "keep");
+			writeFileSync(join(dir, whiteout), "");
+			expect(() => applyWhiteouts(dir)).toThrow(PathEscapeError);
+			expect(readFileSync(join(base, "rootfs", "keep"), "utf8")).toBe("keep");
 		},
 	);
 });
