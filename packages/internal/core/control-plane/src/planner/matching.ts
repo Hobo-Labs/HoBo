@@ -1,4 +1,10 @@
 import {
+	allowed,
+	type Decision,
+	isAllowed,
+	requireThat,
+} from "@hobo/core/decision";
+import {
 	isCloudPlanObjective,
 	type MatchDecided,
 	type PlanRemediation,
@@ -40,6 +46,17 @@ function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;
 	return compareCatalogPrices(a.cost, b.cost) || a.id.localeCompare(b.id);
+}
+
+function regionOffered(
+	candidate: ResourceDefinition,
+	region: string | undefined,
+): Decision {
+	if (!region || candidate.regions.length === 0) return allowed();
+	return requireThat(
+		candidate.regions.includes(region),
+		`region ${region} is not offered`,
+	);
 }
 
 function pickRegion(intent: ResourceIntent, def: ResourceDefinition): string {
@@ -135,6 +152,31 @@ export function matchResource(
 				requiredFeatures: intent.require,
 				missing: [],
 				remediation: `every registered provider that satisfies port ${intent.port} for resource ${intent.name} is unavailable (${down.join(", ")}); register and approve another provider that supports this port and its required features`,
+			},
+		};
+	}
+	const capable = accepted.length;
+	const requestedRegion = intent.region;
+	const offered = accepted.filter((candidate) => {
+		const decision = regionOffered(candidate, requestedRegion);
+		if (isAllowed(decision)) return true;
+		rejectedCandidates.push({
+			definitionId: candidate.id,
+			reason: decision.reasons.join("; "),
+		});
+		return false;
+	});
+	accepted.splice(0, accepted.length, ...offered);
+	if (capable > 0 && accepted.length === 0) {
+		return {
+			ok: false,
+			remediation: {
+				resource: intent.name,
+				code: "placement.region-unavailable",
+				requiredPort: intent.port,
+				requiredFeatures: intent.require,
+				missing: [],
+				remediation: `no registered provider that satisfies port ${intent.port} offers region ${requestedRegion} for resource ${intent.name}; register a provider in that region or request a region one of them offers`,
 			},
 		};
 	}

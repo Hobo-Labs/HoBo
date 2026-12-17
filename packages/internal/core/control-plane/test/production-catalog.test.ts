@@ -128,6 +128,36 @@ describe("production catalog price provenance", () => {
 		expect(second.ok).toBe(true);
 		if (first.ok && second.ok) expect(first.decision).toEqual(second.decision);
 	});
+	it("never records a region the chosen provider does not offer", () => {
+		const intent = {
+			name: "api",
+			port: "compute",
+			require: ["http"],
+			prefer: [],
+			negotiation: "require" as const,
+			objective: "min-cost",
+			region: "eu",
+		};
+		const usOnly = matchResource(
+			intent,
+			createRegistryFromProviders([provider("a", { region: "us" })]),
+		);
+		expect(usOnly.ok).toBe(false);
+		if (!usOnly.ok)
+			expect(usOnly.remediation.code).toBe("placement.region-unavailable");
+		const mixed = matchResource(
+			intent,
+			createRegistryFromProviders([
+				provider("a", { region: "us" }),
+				provider("b", { region: "eu" }),
+			]),
+		);
+		expect(mixed.ok).toBe(true);
+		if (mixed.ok) {
+			expect(mixed.decision.providerId).toBe("b");
+			expect(mixed.region).toBe("eu");
+		}
+	});
 	it("rejects trailing currency/unit text as a malformed numeric hint", () => {
 		for (const marginalPrice of [
 			"1 USD",

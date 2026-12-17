@@ -524,3 +524,32 @@ describe("placement period reconciliation", () => {
 		).toBeNull();
 	});
 });
+
+describe("lines that diverge in opposite directions", () => {
+	it("reports mixed instead of netting them to reconciled", () => {
+		const report = reconcileCost(
+			inputs({
+				estimated: [estimate("web", 10_000), estimate("db", 10_000)],
+				actual: [actual("web", 14_000), actual("db", 6_000)],
+			}),
+		);
+		expect(report.status).toBe("mixed");
+	});
+
+	it("reports mixed when a net-positive mix would have read as over", () => {
+		const report = reconcileCost(
+			inputs({
+				estimated: [estimate("web", 10_000), estimate("db", 10_000)],
+				actual: [actual("web", 15_000), actual("db", 9_000)],
+			}),
+		);
+		expect(report.status).toBe("mixed");
+	});
+
+	it("does not reconcile an amount it cannot compare", () => {
+		const report = reconcileCost(
+			inputs({ actual: [actual("web", Number.NaN)] }),
+		);
+		expect(report.status).toBe("unverifiable");
+	});
+});
