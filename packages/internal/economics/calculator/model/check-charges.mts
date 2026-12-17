@@ -202,6 +202,7 @@ const registered = new Set([
 	"UnitLookup",
 	"UnitChain",
 	"WireInteger",
+	"ValidatorPath",
 	"Parser",
 	"ParserExit",
 	"JsonTree",
