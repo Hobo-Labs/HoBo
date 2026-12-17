@@ -583,6 +583,38 @@ for (const [name, atoms] of Object.entries({
 const offersRejected = admissionTerms.get("offers");
 ok(offersRejected);
 export const offerIdentity = `(define-fun duplicateOffers ((length Int)(sizeAfter Int)) Bool ${offersRejected})`;
+const pairProof = read("OfferCollision.smt2").replace(
+	"@identity",
+	offerIdentity,
+);
+const pairCheck = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(pairCheck(pairProof), "sat\nunsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store positions incoming length)", "positions"],
+	["(>= prior 0)", "(> prior 0)"],
+	["(ite seen 0 1)", "1"],
+	["(ite existed left prior)", "prior"],
+	["(ite existed right length)", "length"],
+	["(duplicateOffers length sizeAfter)", "false"],
+	["(duplicateOffers length sizeAfter)", "true"],
+	["(tracks positions incoming probe length)", "true"],
+	["(=> (duplicate probe other length) existed)", "true"],
+] as const) {
+	ok(pairProof.includes(from), from);
+	strictEqual(
+		pairCheck(pairProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The emitted duplicate offer guard rejects exactly when two distinct input positions share an identifier",
+);
+
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
