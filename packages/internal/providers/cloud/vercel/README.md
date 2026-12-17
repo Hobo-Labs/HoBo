@@ -495,7 +495,11 @@ credentials from a secret locator.
 `restore(selection, operationId)` selects a former production ID with the
 currently serving ID as the expected previous deployment. Both require the
 host's durable mutation journal and project mutation scope. Keep the same
-operation ID when checking a pending job. A conflicting job or alias change
+operation ID when checking a pending job. After an interrupted response, call
+`reconcile(selection, operationId, action)` with the original `promote` or
+`rollback` action. It reads the existing claim and provider state using GET.
+A matching completed job and all serving aliases allow the host to acknowledge
+that operation and reconcile its project guard. A conflicting job or alias change
 requires a new inspection. The `serving` result confirms the provider target,
 readiness and domain mappings. Verify application health separately.
 
