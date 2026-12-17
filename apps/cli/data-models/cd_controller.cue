@@ -125,6 +125,10 @@ import "list"
 	reservedMinor: #Count
 	expiresAt:     #Count
 }
+#HostedRestore: {
+	priorOperationId:   #Hash
+	currentOperationId: #Hash
+}
 #ManagedRelease: {
 	required?:          bool
 	independent?:       bool
