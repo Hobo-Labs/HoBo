@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { stationReads } from "./station-reads.mts";
 import { verifyStationOutputs } from "./station-schemas.mts";
 
 const phases = [
@@ -380,3 +381,43 @@ console.log(
 	outputCheck.fields,
 	"station payload fields checked against event and refusal declarations in every admissible phase",
 );
+const access = stationReads(emitted, outputCheck, emit);
+strictEqual(run(spec + access.assertion), "unsat");
+for (const [from, to] of [
+	[
+		"state.lastCompletedAtMs !== null &&",
+		"state.lastCompletedAtMs !== null ||",
+	],
+	["cmd.expectedIncumbent &&", "!cmd.expectedIncumbent &&"],
+	['state._tag !== "Ramping"', 'state._tag === "Ramping"'],
+	[
+		"ctx.version > 9007199254740991 - 104",
+		"state.proposedAtMs > 9007199254740991 - 104",
+	],
+	[
+		"state.lastCompletedAtMs > 9007199254740991 - state.policy.cooldownMs",
+		"state.lastCompletedAtMs > 9007199254740991",
+	],
+] as const) {
+	const start = body.indexOf("decide: {");
+	ok(start > 0);
+	const mutated = body.slice(0, start) + body.slice(start).replace(from, to);
+	ok(mutated !== body, from);
+	strictEqual(
+		run(spec + stationReads(parse(mutated), outputCheck, emit).assertion),
+		"sat",
+		from,
+	);
+}
+console.log(
+	access.count,
+	"compiled station field, nullable value and exact arithmetic obligations checked",
+);
+
+for (const local of ["windowed", "nextWindow"]) {
+	const mutated = body.replace("const " + local + " =", "const other =");
+	ok(mutated !== body);
+	throws(() => stationReads(parse(mutated), outputCheck, emit), {
+		code: "ERR_ASSERTION",
+	});
+}
