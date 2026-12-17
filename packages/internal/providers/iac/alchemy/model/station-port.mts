@@ -4,6 +4,7 @@ import {
 	dispatchContext,
 	settlementContext,
 } from "../../../../../engine/model/mailbox.mts";
+import { stationPrice } from "../../../../../engine/model/price-port.mts";
 import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -240,6 +241,36 @@ export function verifySubmission(decisions: string, targets: string) {
 		"StationRace.smt2",
 	);
 	strictEqual(check(race), "unsat" + "\nsat".repeat(6));
+	const callStart = race.indexOf("(assert actor_called)");
+	const claimStart = race.indexOf("(push)", callStart);
+	ok(callStart > 0 && claimStart > callStart);
+	const context = race.slice(0, claimStart);
+	ok(context.includes("(assert actor_called)"));
+	const priced = [context, stationPrice(), read("StationPrice.smt2")].join(
+		"\n",
+	);
+	strictEqual(check(priced), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(assert provedPrice)", ""],
+		["(= actor_revision revision)", "true"],
+		["(= actor_observed now)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= stamp millis)", "true"],
+		["(= actor_until expires)", "true"],
+		["(<= 0 selected_eventBill ceilingMicros)", "true"],
+		["(= fundingCost offer_evidenceCash)", "true"],
+		["(<= selectedRisk rivalRisk)", "true"],
+		[
+			"(not actor_done)) (= actor_lastRow afterJournal)",
+			"true) (= actor_lastRow afterJournal)",
+		],
+	] as const) {
+		ok(priced.includes(from), from);
+		strictEqual(check(priced.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Station acceptance retains the funded optimum and the quote identity across lost replies and competing settlements",
+	);
 	for (const [from, to] of [
 		["(assert actor_called)", "(assert actor_dispatch)"],
 		["(= actor_revision revision)", "true"],
