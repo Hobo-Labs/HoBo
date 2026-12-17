@@ -142,6 +142,11 @@ aws-emulator:
 
 - The relay carries the job's own `needs` and `if`; the job runs once its
   relay succeeds, on the label the relay answered.
+- A relay with `needs` whose `if` has no status function is skipped when any
+  job upstream was skipped, even if its direct needs succeeded. Unless a
+  succeeded need implies every job above it, start the relay's `if` with
+  `!cancelled()` and check each need's result; `pnpm run actions:lint`
+  enforces this.
 - HoBo CI Fabric, its lane buckets, merge-queue recovery and most other workflows
   ask the relay for `os: linux`. RelayRunner picks the runner from the
   **runner order on the RelayRunner dashboard** for this repository (ADR-0183);

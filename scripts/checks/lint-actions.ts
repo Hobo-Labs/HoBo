@@ -9,6 +9,7 @@ import {
 	asObject,
 	asText,
 	COVERED_JOBS,
+	type JsonObject,
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
@@ -1018,6 +1019,41 @@ const recoveryJobs = new Map<string, string[]>([
 	],
 ]);
 
+function statusChecked(job: JsonObject): boolean {
+	return /\b(?:always|cancelled|failure)\(\)/.test(asText(job.if) ?? "");
+}
+
+function succeededWith(jobs: JsonObject, id: string): Set<string> {
+	const job = asObject(jobs[id]) ?? {};
+	const condition = asText(job.if) ?? "";
+	const succeeded = new Set<string>();
+	for (const need of needsList(job.needs))
+		if (
+			!statusChecked(job) ||
+			condition.includes(`needs.${need}.result == 'success'`)
+		) {
+			succeeded.add(need);
+			for (const ancestor of succeededWith(jobs, need)) succeeded.add(ancestor);
+		}
+	return succeeded;
+}
+
+function ancestorsOf(jobs: JsonObject, id: string): Set<string> {
+	const ancestors = new Set<string>();
+	for (const need of needsList(asObject(jobs[id])?.needs)) {
+		ancestors.add(need);
+		for (const ancestor of ancestorsOf(jobs, need)) ancestors.add(ancestor);
+	}
+	return ancestors;
+}
+
+function impliesNeeds(jobs: JsonObject, id: string): boolean {
+	const succeeded = succeededWith(jobs, id);
+	return [...ancestorsOf(jobs, id)].every((ancestor) =>
+		succeeded.has(ancestor),
+	);
+}
+
 function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	const jobs = asObject(workflowDocument(text).jobs);
 	if (jobs === undefined) return;
@@ -1056,6 +1092,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			)
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
+				);
+			if (
+				!statusChecked(job) &&
+				needsList(job.needs).some((need) => !impliesNeeds(jobs, need))
+			)
+				errors.push(
+					`${file}: ${id} must check !cancelled() and its needs' results, or a skipped job upstream skips it`,
 				);
 			continue;
 		}

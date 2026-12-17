@@ -273,6 +273,29 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("rejects a relay that a skipped job upstream would skip", async () => {
+		const plan = `${routeJob}${relayed({
+			id: "plan",
+			needs: ["route"],
+			condition: "${{ !cancelled() && github.run_attempt == '1' }}",
+		})}`;
+		const guarded = relayed({
+			needs: ["plan"],
+			condition: "${{ !cancelled() && needs.plan.result == 'success' }}",
+		});
+		assert.equal(await lintJobs(`${plan}${guarded}`), 0);
+		assert.equal(
+			await lintJobs(`${routeJob}${relayed({ needs: ["route"] })}`),
+			0,
+		);
+		assert.notEqual(
+			await lintJobs(
+				`${plan}${relayed({ needs: ["plan"], condition: "needs.plan.outputs.groups != ''" })}`,
+			),
+			0,
+		);
+	});
+
 	it("requires independent hosted reporting after validation", async () => {
 		const header = "name: Fabric\non: push\njobs:\n";
 		const report =
