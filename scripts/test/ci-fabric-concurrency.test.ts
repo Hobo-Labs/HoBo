@@ -9,6 +9,9 @@ import {
 import {
 	distributionCost,
 	independentPricingGroups,
+	keepsSplit,
+	packByMeasuredTime,
+	partQueueSeconds,
 	passedWorkspaceSuites,
 	validateReceipt,
 	validateWorker,
@@ -221,7 +224,7 @@ describe("Broad verification", () => {
 		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
 		const checks = ["pr-gate-validation", "release-integration:0/1"];
 		assert.deepEqual(validationGroups(pricing), []);
-		assert.deepEqual(validationGroups(six), []);
+		assert.equal(validationGroups(six).length, 3);
 		for (const planned of [
 			[...pricing, "aws-emulator", "data-live", ...checks],
 			[...six, ...checks],
@@ -242,6 +245,39 @@ describe("Broad verification", () => {
 				);
 			});
 		}
+	});
+	it("keeps a split only while the measured planner queue wait leaves it faster", () => {
+		assert.equal(partQueueSeconds(0), 120);
+		assert.equal(partQueueSeconds(90), 480);
+		assert.equal(partQueueSeconds(600), 900);
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const eight = Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`);
+		const pricing = [
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"aws-emulator",
+			"cloudflare-workerd",
+			"cloudflare-container",
+		];
+		const tail = ["pr-affected", "data-live", "pr-gate-validation"];
+		for (const planned of [
+			[...six, ...tail],
+			[...eight, ...tail],
+			[...eight, ...pricing, ...tail],
+		]) {
+			const groups = validationGroups(planned);
+			assert.ok(groups.length > 1);
+			assert.equal(keepsSplit(planned, groups, false, undefined), true);
+			assert.equal(keepsSplit(planned, groups, false, 0), true);
+			assert.equal(keepsSplit(planned, groups, false, 600), false);
+		}
+		const sixGroups = validationGroups([...six, ...tail]);
+		assert.equal(keepsSplit([...six, ...tail], sixGroups, false, 120), false);
+		const pricingPlan = [...eight, ...pricing, ...tail];
+		assert.equal(
+			keepsSplit(pricingPlan, validationGroups(pricingPlan), false, 120),
+			true,
+		);
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {
 		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);
@@ -327,6 +363,55 @@ describe("Broad verification", () => {
 			const reduced = validationGroups(lanes.filter((id) => id !== absent));
 			for (const build of builds) assert.ok(reduced.at(-1)?.includes(build));
 		}
+	});
+	it("packs the affected and live-database groups by measured lane time", () => {
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const residual = [
+			"secret-scan",
+			"actions-lock",
+			"data-live",
+			"pr-gate-validation",
+			"pr-offpath",
+			"release-integration:0/1",
+		];
+		for (const workspace of [six, shards]) {
+			const planned = [...workspace, "pr-affected", ...residual];
+			const groups = validationGroups(planned);
+			assert.deepEqual(groups.flat().sort(), [...planned].sort());
+			assert.deepEqual(groups.slice(-2), [
+				[
+					"pr-affected",
+					"pr-gate-validation",
+					"release-integration:0/1",
+					"pr-offpath",
+					"actions-lock",
+					"secret-scan",
+				],
+				["data-live"],
+			]);
+			for (const [i, group] of groups.entries())
+				assert.deepEqual(
+					validationPart(planned, {
+						HOBO_CI_GROUPS: JSON.stringify(groups),
+						HOBO_CI_PART: String(i),
+					}),
+					group,
+				);
+		}
+		const unmeasured = [
+			...six,
+			"pr-affected",
+			...residual,
+			"scripts-tests:0/1",
+		];
+		assert.deepEqual(validationGroups(unmeasured).slice(-2), [
+			["pr-affected"],
+			[...residual, "scripts-tests:0/1"],
+		]);
+		assert.deepEqual(packByMeasuredTime(["pr-affected", "data-live"]), [
+			["data-live"],
+			["pr-affected"],
+		]);
 	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];

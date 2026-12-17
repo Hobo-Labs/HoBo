@@ -128,6 +128,51 @@ describe("HoBo model and provider routing", () => {
 			costCents: 0.0003,
 		});
 	});
+	it("keeps each current Claude model's thinking within the short answer limit", async () => {
+		for (const [id, fields] of [
+			[
+				"claude-sonnet-5-5",
+				{
+					thinking: { type: "between_tools" },
+					output_config: { effort: "low" },
+				},
+			],
+			["claude-opus-5-5", { output_config: { effort: "low" } }],
+		] as const) {
+			const api = service(Response.json({ ...message, model: id }));
+			await runGateway(
+				{
+					...input,
+					cents: 1,
+					keys: { anthropic: keys.anthropic },
+					policy: { routes: [{ tag: "anthropic", id }] },
+				},
+				api.fetcher,
+			);
+			expect(await api.posts[0]?.json()).toMatchObject(fields);
+		}
+	});
+	it("reports a Claude refusal or an answer cut off by the token limit", async () => {
+		for (const [reply, error] of [
+			[{ ...message, content: [], stop_reason: "refusal" }, /declined/],
+			[
+				{
+					...message,
+					content: [{ type: "thinking", thinking: "" }],
+					stop_reason: "max_tokens",
+				},
+				/token limit/,
+			],
+		] as const) {
+			const api = service(Response.json(reply));
+			await expect(
+				runGateway(
+					{ ...input, keys: { anthropic: keys.anthropic } },
+					api.fetcher,
+				),
+			).rejects.toThrow(error);
+		}
+	});
 	it("uses a selected non-default OpenAI model with no gateway requests", async () => {
 		const api = service(Response.json(answer("gpt-4.1-nano-2025-04-14")));
 		const result = await runGateway(
@@ -322,6 +367,15 @@ describe("HoBo model and provider routing", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+	it("prices a sent question from a fresh model list, not a reused one", async () => {
+		const api = service(
+			Response.json({ ...answer(vercel.initial), usage: { cost: 0 } }),
+		);
+		const only = { ...input, keys: { vercel: keys.vercel } };
+		await loadOffers(api.fetcher, ["vercel"]);
+		await runGateway(only, api.fetcher);
+		expect(api.lookups).toHaveLength(2);
 	});
 	it("restricts custom endpoints to explicit local or HTTPS browser connections", () => {
 		expect(customEndpoint("openai", "http://127.0.0.1:11434/v1")).toBe(
