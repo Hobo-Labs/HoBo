@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
+import { verifyCertificateScope } from "./certificate-scope.mts";
 import { baselineGuard, pricingTerms } from "./compiler.mts";
 import { bind, parse } from "./syntax.mts";
 
@@ -314,6 +315,7 @@ for (const [from, to, index] of [
 	["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
 ] as const)
 	strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
+verifyCertificateScope(run);
 const certificate = ts.createSourceFile(
 	"certify.mts",
 	read("certify.mts"),
