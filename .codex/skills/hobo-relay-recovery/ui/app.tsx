@@ -1,10 +1,12 @@
+import { GithubPanel } from "./github-panel";
+import type { GithubView } from "../scripts/github-journey.mts";
 import { Button } from "@ui-sdk/react/button";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import mark from "../../../../apps/site/public/favicon.svg";
 import bo from "../../../../apps/site/src/assets/bo-idle-cutout.webp";
 import type { View } from "../scripts/recover.mts";
-import { Collection, publicRules } from "./collection";
+import { Collection } from "./collection";
 import {
 	type Channel,
 	type Connection,
@@ -18,7 +20,11 @@ import {
 import "../../../../packages/internal/ui/connect/src/client/styles.css";
 import "./view.css";
 
-type State = View & { fields: FieldInfo[]; channel?: Channel };
+type State = View & {
+	fields: FieldInfo[];
+	github: GithubView;
+	channel?: Channel;
+};
 const local = surface !== "external";
 const pairing = [
 	{
@@ -43,6 +49,10 @@ const label: Record<string, string> = {
 		"This provider needs its trusted owner host to deliver the relay.",
 	HOBO_OWNER_CONSENT_DECLINED:
 		"Recovery was paused. Choose Retry recovery to continue.",
+	HOBO_CI_GITHUB_APP_SETUP_REQUIRED:
+		"Check GitHub repository access before applying these settings.",
+	HOBO_CI_ACCOUNT_BINDING_REQUIRED:
+		"The relay couldn’t confirm which account owns this deployment. The saved account will be checked again.",
 	HOBO_CI_SECRET_STORE_NOT_CONNECTED:
 		"The saved store has no runtime binding for this relay.",
 	HOBO_OWNER_CHECKOUT_CHANGED:
@@ -124,7 +134,7 @@ function Experience() {
 	const [offline, lost] = useState(false);
 	const [retrying, requestRetry] = useState(false);
 	const [busy, disable] = useState(false);
-	const [checked, save] = useState<Record<string, string>>({});
+
 	const [connection, connect] = useState<Connection>();
 	const [disconnected, rejoin] = useState(0);
 	const [notice, notify] = useState("");
@@ -243,9 +253,6 @@ function Experience() {
 			}
 		});
 	}
-	const draft =
-		state?.fields.filter((item) => publicRules.has(item.name)) ?? [];
-	const staged = draft.length > 0 && draft.every((item) => checked[item.name]);
 	const privatePrompt = linked?.prompt.params;
 	const live = state?.remote;
 	const gaps = live ? live.missing.length + live.invalid.length : null;
@@ -361,7 +368,6 @@ function Experience() {
 								<Collection
 									key={linked.prompt.id}
 									items={privatePrompt.fields}
-									initial={checked}
 									busy={busy || offline}
 									label={
 										privatePrompt.review ? "Approve release" : "Save securely"
@@ -396,44 +402,18 @@ function Experience() {
 							/>
 						)}
 					</>
-				) : (
-					!!draft.length && (
-						<>
-							<div>
-								<h2>Prepare your settings</h2>
-								<p className="hobo-muted">
-									Validate these IDs locally. You can review private settings
-									when the store connection is verified.
-								</p>
-							</div>
-							<Collection
-								key={draft.map((item) => item.name).join()}
-								items={draft}
-								initial={checked}
-								label="Check settings"
-								busy={busy}
-								edit={() => {
-									if (staged) save({});
-								}}
-								send={(values) => {
-									save(values);
-									void refresh(true);
-								}}
-							/>
-							{staged && (
-								<p role="status" className="valid">
-									IDs passed format checks. Keep this tab open for the secure
-									form. These IDs have not been applied.
-								</p>
-							)}
-						</>
-					)
-				)}
+				) : state?.github ? (
+					<GithubPanel
+						key={state.github.phase}
+						value={state.github}
+						internal={local}
+						offline={offline}
+						changed={() => refresh()}
+					/>
+				) : null}
 				{!!state?.fields.length && (
 					<details>
-						<summary>
-							Review all {state.fields.length} required settings
-						</summary>
+						<summary>Other relay settings ({state.fields.length})</summary>
 						<ul>
 							{state.fields.map((item) => (
 								<li key={item.name}>

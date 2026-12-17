@@ -1,6 +1,6 @@
 {
-  "supported": 91,
-  "total": 100,
+  "supported": 92,
+  "total": 101,
   "definitions": [
     {
       "name": "Id",
@@ -93,39 +93,45 @@
       "supported": true
     },
     {
-      "name": "ManagedRelease",
+      "name": "HostedRestore",
       "file": "cd_controller.cue",
       "line": 128,
       "supported": true
     },
     {
+      "name": "ManagedRelease",
+      "file": "cd_controller.cue",
+      "line": 132,
+      "supported": true
+    },
+    {
       "name": "CdController",
       "file": "cd_controller.cue",
-      "line": 173,
+      "line": 177,
       "supported": true
     },
     {
       "name": "ReleasePolicy",
       "file": "cd_controller.cue",
-      "line": 180,
+      "line": 184,
       "supported": true
     },
     {
       "name": "YardProfile",
       "file": "cd_controller.cue",
-      "line": 205,
+      "line": 209,
       "supported": true
     },
     {
       "name": "YardAssignment",
       "file": "cd_controller.cue",
-      "line": 218,
+      "line": 222,
       "supported": true
     },
     {
       "name": "YardRecord",
       "file": "cd_controller.cue",
-      "line": 231,
+      "line": 235,
       "supported": true
     },
     {

@@ -21,6 +21,7 @@ LambdaShift?: LambdaShift
 ClusterImage?: ClusterImage
 SignedNativeProof?: SignedNativeProof
 Quote?: Quote
+HostedRestore?: HostedRestore
 ManagedRelease?: ManagedRelease
 CdController?: CdController
 ReleasePolicy?: ReleasePolicy
@@ -150,6 +151,10 @@ costMinor: Count
 currency: string
 expiresAt: Count
 reservedMinor: Count
+}
+export interface HostedRestore {
+currentOperationId: Hash
+priorOperationId: Hash
 }
 export interface ManagedRelease {
 approvalScope: Id
