@@ -1,4 +1,3 @@
-import { createSecretKey } from "node:crypto";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,10 +23,6 @@ import {
 	normalizeApplicationRelease,
 } from "@hobo/cd-core/ingest";
 import { planIdentity } from "@hobo/cd-core/promotion";
-import {
-	createCdControlApi,
-	createReleaseContinuation,
-} from "@hobo/cd-core/service";
 import { beforeEach, expect, it, type TestContext } from "vitest";
 import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { openProductionController } from "../src/cd-production-controller.js";
@@ -37,11 +32,11 @@ import {
 } from "../src/cd-release-sources.js";
 import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
-import { parseJsonObject } from "../src/json.js";
 import {
 	netlifySite,
 	releaseGates,
-	reviewedActions,
+	reviewedRead,
+	reviewedWorker,
 } from "./support/cd-controller-review.js";
 import { configuration } from "./support/cd-production-controller.js";
 
@@ -341,37 +336,7 @@ async function prepareGraph(context: TestContext) {
 		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
 		runtime = opened.value;
 		const bound = controller.bind(runtime);
-		const authority = hash("reviewed executor");
-		const follow = createReleaseContinuation({
-			tenant,
-			app,
-			store: runtime.store,
-			holderId: "host",
-			async restore(digest) {
-				if (digest === authority) return { kind: "user", id: "executor" };
-			},
-			ports: {
-				...bound,
-				async role(actor) {
-					return actor.id === "executor" ? "executor" : undefined;
-				},
-			},
-		});
-		const actions = await reviewedActions(
-			runtime,
-			{
-				...bound,
-				controller: {
-					...bound.controller,
-					async dispatch(command, ctx) {
-						return command.request.verb === "execute"
-							? follow.submit(command, ctx, authority)
-							: bound.controller.dispatch(command, ctx);
-					},
-				},
-			},
-			id,
-		);
+		const actions = await reviewedWorker(runtime, bound, id);
 		const { writes } =
 			await controller.runtime.yardEnrollment.importModule(topologyPath);
 		if (!Array.isArray(writes)) throw new Error("Missing writes");
@@ -379,35 +344,10 @@ async function prepareGraph(context: TestContext) {
 			controller,
 			writes,
 			...actions,
-			tick: () => follow.tick(runtime.ctx),
 		};
 	}
-	async function readOperation(operationId: string | undefined) {
-		const api = createCdControlApi({
-			cd: runtime.cd,
-			tenant,
-			store: runtime.store,
-			now: runtime.ctx.now,
-			releaseReads: {
-				cursorKey: createSecretKey(Buffer.alloc(32)),
-				async authenticate() {
-					return { apps: [app], ctx: runtime.ctx };
-				},
-			},
-		});
-		const page = await api.handle(
-			{
-				method: "GET",
-				headers: {},
-				path: `/v1/cd/operations/${operationId}`,
-				body: new Uint8Array(),
-			},
-			AbortSignal.timeout(5000),
-		);
-		if (!(page.body instanceof Uint8Array))
-			throw new Error("Missing operation");
-		return parseJsonObject(new TextDecoder().decode(page.body)).value;
-	}
+	const readOperation = (id?: string) =>
+		reviewedRead(runtime, { operationId: id });
 	const start = await restart();
 	const { base, targetId, service, command, controller, writes } = start;
 	const proposal = await service.dispatch(

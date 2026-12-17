@@ -14,7 +14,10 @@ import {
 	type DeliveryActions,
 	type ReviewedDeliveryPorts,
 } from "@hobo-labs/platform-sdk/operators";
-import { checkSignedNativeProof } from "./_generated/cue/controller/parse.js";
+import {
+	checkHostedRestore,
+	checkSignedNativeProof,
+} from "./_generated/cue/controller/parse.js";
 import type { ManagedRelease } from "./_generated/cue/controller/types.js";
 import { appleBuildTarget } from "./cd-apple-build-adoption.js";
 import { desktopTarget } from "./cd-desktop.js";
@@ -38,7 +41,10 @@ import {
 
 import { graphPolicy, orderedReleaseInputs } from "./cd-release-graph.js";
 import type { HostedBinding } from "./cd-release-host-adapters.js";
-import { hostedConfigurationDigest } from "./cd-release-hosts.js";
+import {
+	hostedConfigurationDigest,
+	readHostedReceipt,
+} from "./cd-release-hosts.js";
 import { stageReleaseApplication } from "./cd-release-sources.js";
 import type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
 import { readControllerRegistration } from "./cd-yard-profile.js";
@@ -87,6 +93,32 @@ function unavailable(): never {
 }
 function digest(value: string) {
 	return parseDigest(value) ?? unavailable();
+}
+function recoverySelection({
+	target,
+	selectionJson,
+	revision,
+	predecessorId,
+	stateVersion,
+}: ManagedRelease) {
+	if (selectionJson === undefined) return;
+	if (
+		(target.provider !== "netlify" && target.provider !== "vercel") ||
+		target.environment !== "production" ||
+		predecessorId === "none" ||
+		revision === predecessorId ||
+		stateVersion !== predecessorId
+	)
+		return unavailable();
+	const selected = checkHostedRestore(
+		parseBudgetPolicyDocumentJson(selectionJson),
+	);
+	if (
+		!selected.ok ||
+		selected.value.priorOperationId === selected.value.currentOperationId
+	)
+		return unavailable();
+	return selected.value;
 }
 function destination(input: ManagedRelease) {
 	const { target, memberKey, credentialRef, deployId, selectionJson } = input;
@@ -221,7 +253,7 @@ function destination(input: ManagedRelease) {
 			subject: "content" as const,
 		};
 	}
-	if (selectionJson) return unavailable();
+	const hostedRestore = recoverySelection(input);
 	const common = { target, memberKey, credentialRef };
 	if (target.provider === "netlify") {
 		if (
@@ -238,7 +270,12 @@ function destination(input: ManagedRelease) {
 		return {
 			hosted,
 			configDigest: hostedConfigurationDigest(hosted),
-			operation: deployId ? ("publish" as const) : ("stage" as const),
+			...(hostedRestore && { hostedRestore }),
+			operation: hostedRestore
+				? ("restore" as const)
+				: deployId
+					? ("publish" as const)
+					: ("stage" as const),
 			type: "static" as const,
 			subject: "content" as const,
 		};
@@ -318,7 +355,8 @@ function destination(input: ManagedRelease) {
 	return {
 		hosted,
 		configDigest: hostedConfigurationDigest(hosted),
-		operation: "promote" as const,
+		...(hostedRestore && { hostedRestore }),
+		operation: hostedRestore ? ("restore" as const) : ("promote" as const),
 		type: "staged" as const,
 		subject: "revision" as const,
 	};
@@ -490,11 +528,38 @@ export async function openProductionController(
 					(initial.selectionJson !== row.selectionJson ||
 						initial.cluster.profileRef !== row.cluster?.profileRef)) ||
 				((initial.target.provider === "apple" ||
-					initial.target.provider === "yard") &&
+					initial.target.provider === "yard" ||
+					initial.target.provider === "vercel" ||
+					initial.target.provider === "netlify") &&
 					row.selectionJson !== initial.selectionJson)
 			)
 				return unavailable();
 			if (row.signedProof) await proof(row, ctx.now());
+		},
+		async hostedReceipt(operationId, ctx) {
+			ctx.signal?.throwIfAborted();
+			if (ctx.tenant !== tenant) return unavailable();
+			const selected = targets.find(
+				({ provider }) =>
+					"hostedRestore" in provider &&
+					(provider.hostedRestore?.priorOperationId === operationId ||
+						provider.hostedRestore?.currentOperationId === operationId),
+			);
+			const binding = selected?.provider.hosted;
+			if (binding?.provider !== "vercel" && binding?.provider !== "netlify")
+				return unavailable();
+			const receipt = await readHostedReceipt(
+				{ tenant, store: backend().store },
+				operationId,
+			);
+			if (!receipt) return;
+			const expected = hostedConfigurationDigest(
+				binding.provider === "netlify"
+					? { ...binding, deployId: receipt.observedVersion }
+					: binding,
+			);
+			if (receipt.requestDigest !== expected) return unavailable();
+			return receipt;
 		},
 		validate(input, provider, step) {
 			if (provider.native)
