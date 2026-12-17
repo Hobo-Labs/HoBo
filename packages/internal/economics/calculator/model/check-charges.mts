@@ -170,6 +170,7 @@ const registered = new Set([
 	"Parser",
 	"JsonTree",
 	"JsonForest",
+	"Pointer",
 	"Freeze",
 	"Validation",
 	"ValidatorErrors",

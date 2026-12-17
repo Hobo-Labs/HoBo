@@ -231,7 +231,7 @@ function verifyRuntime(code: string) {
 }
 const LONE_SURROGATE = $unicode;
 function pointer(path, segment) {
-    return \`\${path}/\${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}\`;
+    return \`\${path}/\${String(segment).replaceAll($from1, $to1).replaceAll($from2, $to2)}\`;
 }
 function jsonViolation(value, path) {
     if ($unit)
@@ -320,6 +320,15 @@ export function cueParser(definition, validate) {
 		parse(code),
 		holes,
 	);
+	const pointerLiterals = new Map<string, string>();
+	for (const id of ["from1", "to1", "from2", "to2"]) {
+		const node = holes.get(`$${id}`);
+		ok(node && ts.isStringLiteral(node));
+		strictEqual(node.text.length, id.startsWith("from") ? 1 : 2);
+		ok(/^[~01/]+$/.test(node.text));
+		pointerLiterals.set(id, JSON.stringify(node.text));
+		holes.delete(`$${id}`);
+	}
 	const pattern = holes.get("$unicode");
 	ok(pattern && ts.isRegularExpressionLiteral(pattern));
 	holes.delete("$unicode");
@@ -393,6 +402,32 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	const pointer = readFileSync(
+		new URL("Pointer.smt2", import.meta.url),
+		"utf8",
+	);
+	function encoding(fields: Map<string, string>) {
+		return pointer.replace(/@(\w+)/g, (_, id: string) => {
+			const value = fields.get(id);
+			ok(value, id);
+			return value;
+		});
+	}
+	strictEqual(run(encoding(pointerLiterals)), "unsat\nsat\nsat\nsat");
+	for (const [id, value] of [
+		["from1", "0"],
+		["from2", "~"],
+		["to1", "~1"],
+		["to2", "~0"],
+	] as const) {
+		strictEqual(
+			run(
+				encoding(new Map(pointerLiterals).set(id, JSON.stringify(value))),
+			).split("\n")[0],
+			"sat",
+			id,
+		);
+	}
 	const diagnostics = readFileSync(
 		new URL("ValidatorErrors.smt2", import.meta.url),
 		"utf8",
