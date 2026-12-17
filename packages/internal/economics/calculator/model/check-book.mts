@@ -472,6 +472,33 @@ for (const [before, after, index] of [
 		"sat",
 		before,
 	);
+const pairProof = read("JournalPair.smt2");
+const pairStep = pairProof.slice(0, pairProof.indexOf("(push)(assert"));
+strictEqual(
+	check(transaction + pairProof),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(4),
+);
+for (const [from, to] of [
+	["(ite rollback original nextLots)", "nextLots"],
+	["(ite rollback oldRows nextRows)", "nextRows"],
+	["(ite rollback checkpoint nextCursor)", "nextCursor"],
+	["(ite rollback oldLength nextLength)", "nextLength"],
+	["(store current cursor item)", "(store current length item)"],
+	["(store rows length rowItem)", "(store rows cursor rowItem)"],
+	["(=> (and rowAppended isCredit) lotAppended)", "true"],
+	["(=> interrupted (not allPosted))", "true"],
+	["(ite lotAppended 1 0)", "(ite rowAppended 1 0)"],
+] as const) {
+	ok(pairStep.includes(from), from);
+	strictEqual(
+		check(transaction + pairStep.replace(from, to)).split("\n")[7],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Independent credit and receipt logs preserve both prefixes and roll back together on interrupted postings and failed counts",
+);
 const freshness = transaction + read("CreditFreshness.smt2");
 strictEqual(
 	check(freshness),
