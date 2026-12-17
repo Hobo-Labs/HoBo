@@ -502,6 +502,47 @@ describe("SqliteCiStore webhook inbox", () => {
 		).toEqual({ duplicate: true });
 	});
 
+	it("keeps completed tombstones when several deliveries are stamped far ahead", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		for (const id of ["d2", "d3"])
+			await store.acceptWebhook(
+				delivery(id, `{"id":"${id}"}`, { receivedAt: "2027-12-01T00:00:00Z" }),
+			);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
+	it("prunes completed tombstones once acknowledged work is past retention", async () => {
+		const { store } = await configured();
+		const ack = async (id: string, now: string) => {
+			const claim = await store.claimWebhook(now, 5000);
+			if (claim?.deliveryId !== id) throw new Error(`no claim for ${id}`);
+			expect(await store.ackWebhook(id, claim.token)).toBe(true);
+		};
+		await store.acceptWebhook(delivery("d1"));
+		await ack("d1", NOW);
+		const week = "2027-01-01T00:00:00Z";
+		await store.acceptWebhook(
+			delivery("d2", '{"id":"d2"}', { receivedAt: week }),
+		);
+		await ack("d2", week);
+		await store.acceptWebhook(
+			delivery("d3", '{"id":"d3"}', { receivedAt: week }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: week }),
+			),
+		).toEqual({ duplicate: false });
+	});
+
 	it("claims, acknowledges and releases a delivery under its token", async () => {
 		const { store } = await configured();
 		await store.acceptWebhook(delivery("d1"));

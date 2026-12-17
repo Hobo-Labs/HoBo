@@ -143,6 +143,9 @@ payload; different payload bytes remain distinct. At ingress, the event header
 must agree with the authenticated body shape before this check. The first
 accepted delivery retains its ID and fingerprint, including for an authenticated
 but unconnected installation; a duplicate alias is not stored as a new ID.
+Completed delivery IDs stay as tombstones for seven days, measured against the
+newest delivery the worker acknowledged, so deliveries stamped ahead by a
+skewed receiver clock cannot age tombstones out before that work is processed.
 
 Admission is limited to 600 distinct bodies per installation per rolling minute
 10,000 outstanding deliveries and 64 MiB of outstanding payloads per installation. A limit refusal does not
