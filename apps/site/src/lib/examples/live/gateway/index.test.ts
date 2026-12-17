@@ -323,6 +323,15 @@ describe("HoBo model and provider routing", () => {
 			vi.useRealTimers();
 		}
 	});
+	it("prices a sent question from a fresh model list, not a reused one", async () => {
+		const api = service(
+			Response.json({ ...answer(vercel.initial), usage: { cost: 0 } }),
+		);
+		const only = { ...input, keys: { vercel: keys.vercel } };
+		await loadOffers(api.fetcher, ["vercel"]);
+		await runGateway(only, api.fetcher);
+		expect(api.lookups).toHaveLength(2);
+	});
 	it("restricts custom endpoints to explicit local or HTTPS browser connections", () => {
 		expect(customEndpoint("openai", "http://127.0.0.1:11434/v1")).toBe(
 			"http://127.0.0.1:11434/v1/chat/completions",
