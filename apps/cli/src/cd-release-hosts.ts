@@ -293,7 +293,7 @@ async function selected(
 	if (
 		application.spec.bindle !== plan.app ||
 		application.spec.kind !== member.type ||
-		application.spec.version !== view.release.version ||
+		application.spec.version !== (member.version ?? view.release.version) ||
 		application.spec.entry !== member.entry ||
 		application.spec.platform !== member.os ||
 		application.spec.arch !== member.arch
