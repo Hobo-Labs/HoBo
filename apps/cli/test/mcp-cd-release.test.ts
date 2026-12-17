@@ -19,10 +19,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { parseCdReleaseArguments } from "../src/cd-release-command.js";
 import type { JsonObject } from "../src/json.js";
 import { handleMcpMessage } from "../src/mcp-stdio.js";
+import { proposalPlan } from "./support/cd-parity.js";
 
-const planDigest = `sha256:${"a".repeat(64)}` as const;
-const predecessor = `sha256:${"b".repeat(64)}` as const;
-const targetId = `sha256:${"c".repeat(64)}` as const;
 const failedRevision = `sha256:${"d".repeat(64)}` as const;
 const reference = `sha256:${"e".repeat(64)}` as const;
 const grants = [
@@ -54,6 +52,12 @@ it("uses the CD parser and journal to make one scoped review request across an M
 		rmSync(dir, { force: true, recursive: true });
 	});
 	const calls = { proposals: 0, writes: 0, version: 3 };
+	const {
+		proposals,
+		planDigest,
+		targetId,
+		id: predecessor,
+	} = proposalPlan("acme", 100, 1000, "checkout");
 	const review = {
 		tenant: "acme",
 		app: "checkout",
@@ -77,6 +81,7 @@ it("uses the CD parser and journal to make one scoped review request across an M
 
 	function server() {
 		const ports: ReleaseActionPorts = {
+			proposals,
 			tenant: "acme",
 			journal,
 			async role() {
@@ -88,9 +93,9 @@ it("uses the CD parser and journal to make one scoped review request across an M
 					app,
 					subjectId,
 					version: calls.version,
-					generation: 1,
+					generation: 0,
 					expiresAt: 1000,
-					stepId: "web",
+					stepId: "publish",
 					planDigest,
 					targetId,
 					state: "ready",
@@ -130,9 +135,8 @@ it("uses the CD parser and journal to make one scoped review request across an M
 		};
 		const cli = createHoboCli({ commands: {} });
 
-		const endpoint = createReleaseActionEndpoint(
-			createReleaseActionService(ports),
-		);
+		const service = createReleaseActionService(ports);
+		const endpoint = createReleaseActionEndpoint(service);
 		const cd: CdAgentHost = {
 			parse: parseCdReleaseArguments,
 			async current() {
@@ -140,7 +144,7 @@ it("uses the CD parser and journal to make one scoped review request across an M
 			},
 			invoke: endpoint.invoke,
 		};
-		return createHoboMcpServer({ cli, cd, clock: () => 200 });
+		return { mcp: createHoboMcpServer({ cli, cd, clock: () => 200 }), service };
 	}
 	const inspect = {
 		camp: "prod",
@@ -155,6 +159,21 @@ it("uses the CD parser and journal to make one scoped review request across an M
 			"--json",
 		],
 	};
+	const { mcp: initial, service } = server();
+	const preview = await service.preview(
+		{
+			v: 1,
+			verb: "propose",
+			app: "checkout",
+			subjectId: predecessor,
+			params: { targetId },
+			expectedVersion: 3,
+			reason: "Review release 2.3",
+			idempotencyKey: "preview",
+		},
+		{ tenant: "acme", principal: auth.principal, now: () => 200 },
+	);
+	if (!preview.ok) throw Error(preview.reason);
 	const proposal = {
 		camp: "prod",
 		args: [
@@ -168,14 +187,14 @@ it("uses the CD parser and journal to make one scoped review request across an M
 			"--expected-version",
 			"3",
 			"--idempotency-key",
-			"review-1",
+			preview.command.idempotencyKey,
 			"--reason",
 			"Review release 2.3",
 			"--reviewed",
 			"--json",
 		],
 	};
-	const initial = server();
+
 	expect(await initial.callTool("cd", inspect, auth)).toMatchObject({
 		ok: true,
 		code: "INSPECTED",
@@ -198,7 +217,7 @@ it("uses the CD parser and journal to make one scoped review request across an M
 	});
 	journal.close();
 	journal = createRuntimeLocalEventStore({ dataDir: dir });
-	const restarted = server();
+	const restarted = server().mcp;
 	const replies = await Promise.all(
 		Array.from({ length: 20 }, () => restarted.callTool("cd", proposal, auth)),
 	);

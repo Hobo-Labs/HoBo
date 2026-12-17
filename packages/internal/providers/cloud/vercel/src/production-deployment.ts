@@ -463,6 +463,7 @@ export function createVercelProductionAdapter(
 		raw: VercelProductionSelection,
 		operationId: string,
 		action: Action,
+		observeOnly = false,
 	) {
 		const scope = select(raw);
 		const { teamId, projectId, deploymentId, previousDeploymentId, domains } =
@@ -476,7 +477,7 @@ export function createVercelProductionAdapter(
 				"APPROVAL_REQUIRED",
 				"Production changes require durable operation and project guards.",
 			);
-		await authorize(scope, operationId, action);
+		await authorize(scope, operationId, observeOnly ? "inspect" : action);
 		const mutationId = JSON.stringify([
 			"vercel.production",
 			teamId,
@@ -497,7 +498,10 @@ export function createVercelProductionAdapter(
 			.digest("hex")}`;
 		const history = journal;
 		async function confirmJob(observed: ParsedVercelProductionObservation) {
-			if (observed.requestedAt === undefined) return;
+			if (observed.requestedAt === undefined) {
+				if (observed.status === "serving") conflict();
+				return;
+			}
 			const marker = {
 				mutationId: JSON.stringify(["vercel.alias-job", mutationId]),
 				requestDigest: `sha256:${createHash("sha256")
@@ -526,90 +530,96 @@ export function createVercelProductionAdapter(
 			return observed;
 		}
 		const key = { mutationId, requestDigest };
+		const parent = {
+			providerId: "vercel",
+			providerAccountId: teamId,
+			parentId: `project:${projectId}`,
+			operation: key,
+		};
 		const prior = await journal.inspect?.(key).catch(conflict);
+		if (observeOnly && (!prior || prior.status === "missing")) conflict();
 		if (prior && prior.status !== "missing") {
 			const observed = await poll();
-			if (prior.status === "acknowledged" && observed.status !== "serving")
+			if (
+				(prior.status === "acknowledged" && observed.status !== "serving") ||
+				(observed.jobStatus === "succeeded" && observed.status === "uncertain")
+			)
 				fail(
 					"STALE_PLAN",
 					"Production has moved since this operation was confirmed.",
 				);
-			if (observed.status === "serving" && prior.status === "uncertain")
-				await journal.acknowledge(mutationId, requestDigest);
+			if (observed.status === "serving") {
+				if (prior.status === "uncertain")
+					await journal.acknowledge(mutationId, requestDigest);
+				await lock.reconcile?.(parent);
+			}
 			return observed;
 		}
-		return lock.run(
-			{
-				providerId: "vercel",
-				providerAccountId: teamId,
-				parentId: `project:${projectId}`,
-			},
-			async () => {
-				let attempted = false;
-				try {
-					const before = await read(scope, action);
-					const claim = await journal.claim(key).catch(conflict);
-					if (claim.status === "acknowledged" && before.status !== "serving")
-						fail(
-							"STALE_PLAN",
-							"A completed operation no longer matches live production.",
-						);
-					if (before.status === "serving") {
-						await confirmJob(before);
-						if (claim.status !== "acknowledged")
-							await journal.acknowledge(mutationId, requestDigest);
-						return before;
-					}
-					if (before.status === "eligible" && claim.status === "claimed") {
-						await authorize(scope, operationId, action);
-						const path =
-							action === "promote"
-								? `/v10/projects/${projectId}/promote/${deploymentId}`
-								: `/v1/projects/${projectId}/rollback/${deploymentId}`;
-						try {
-							const response = await send(scope, path, {}, "POST", () => {
-								attempted = true;
-							});
-							if (
-								response.status >= 400 &&
-								response.status < 500 &&
-								response.status !== 408
-							) {
-								await journal.uncertain(mutationId, requestDigest);
-								attempted = false;
-								if (response.status === 409 || response.status === 429)
-									conflict();
-								fail(
-									"WRONG_TARGET",
-									"Vercel rejected the selected production transition.",
-								);
-							}
-						} catch (error) {
-							if (
-								!(error instanceof VercelProductionError) ||
-								error.code !== "UNKNOWN_OUTCOME"
-							)
-								throw error;
-						}
-					}
-					const observed = await poll(before.requestedAt);
-					if (observed.status === "serving")
+		return lock.run(parent, async () => {
+			let attempted = false;
+			try {
+				const before = await read(scope, action);
+				const claim = await journal.claim(key).catch(conflict);
+				if (claim.status === "acknowledged" && before.status !== "serving")
+					fail(
+						"STALE_PLAN",
+						"A completed operation no longer matches live production.",
+					);
+				if (before.status === "serving") {
+					await confirmJob(before);
+					if (claim.status !== "acknowledged")
 						await journal.acknowledge(mutationId, requestDigest);
-					else {
-						await journal.uncertain(mutationId, requestDigest);
-						if (attempted && observed.status === "uncertain")
-							fail(
-								"UNKNOWN_OUTCOME",
-								"Check this operation and its production domains before attempting another transition.",
-							);
-					}
-					return observed;
-				} catch (error) {
-					if (!attempted) throw new ResourceMutationNotSentError(error);
-					throw error;
+					return before;
 				}
-			},
-		);
+				if (before.status === "eligible" && claim.status === "claimed") {
+					await authorize(scope, operationId, action);
+					const path =
+						action === "promote"
+							? `/v10/projects/${projectId}/promote/${deploymentId}`
+							: `/v1/projects/${projectId}/rollback/${deploymentId}`;
+					try {
+						const response = await send(scope, path, {}, "POST", () => {
+							attempted = true;
+						});
+						if (
+							response.status >= 400 &&
+							response.status < 500 &&
+							response.status !== 408
+						) {
+							await journal.uncertain(mutationId, requestDigest);
+							attempted = false;
+							if (response.status === 409 || response.status === 429)
+								conflict();
+							fail(
+								"WRONG_TARGET",
+								"Vercel rejected the selected production transition.",
+							);
+						}
+					} catch (error) {
+						if (
+							!(error instanceof VercelProductionError) ||
+							error.code !== "UNKNOWN_OUTCOME"
+						)
+							throw error;
+					}
+				}
+				const observed = await poll(before.requestedAt);
+				if (observed.status === "serving")
+					await journal.acknowledge(mutationId, requestDigest);
+				else {
+					await journal.uncertain(mutationId, requestDigest);
+					if (attempted && observed.status === "uncertain")
+						fail(
+							"UNKNOWN_OUTCOME",
+							"Check this operation and its production domains before attempting another transition.",
+						);
+				}
+				return observed;
+			} catch (error) {
+				if (!attempted) throw new ResourceMutationNotSentError(error);
+				throw error;
+			}
+		});
 	}
 	return {
 		async inspect(raw: VercelProductionSelection, operationId = "inspect") {
@@ -617,6 +627,11 @@ export function createVercelProductionAdapter(
 			await authorize(scope, operationId, "inspect");
 			return read(scope);
 		},
+		reconcile: (
+			raw: VercelProductionSelection,
+			operationId: string,
+			action: Action,
+		) => change(raw, operationId, action, true),
 		promote: (raw: VercelProductionSelection, operationId: string) =>
 			change(raw, operationId, "promote"),
 		restore: (raw: VercelProductionSelection, operationId: string) =>
