@@ -242,7 +242,7 @@ function createLeaseFacade(
 					`stale fence for ${record.key}: ${record.fenceToken.toString()}`,
 				);
 			}
-			if (record.expiresAtMs <= ctx.clock.nowMs()) {
+			if (record.released || record.expiresAtMs <= ctx.clock.nowMs()) {
 				throw new LeaseExpiredError(
 					`expired lease for ${record.key}: ${record.fenceToken.toString()}`,
 				);

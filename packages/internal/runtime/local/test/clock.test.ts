@@ -1,6 +1,7 @@
-import { parseRunId, parseScheduleId } from "@hobo/core";
+import { ClockParseError, parseRunId, parseScheduleId } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
+import { TimerConflictError } from "../src/clock.js";
 import { createRuntimeLocalQueueClock } from "../src/replay.js";
 
 describe("createRuntimeLocalQueueClock clock", () => {
@@ -90,5 +91,83 @@ describe("createRuntimeLocalQueueClock clock", () => {
 		expect(
 			[...firstAdvance, ...secondAdvance].map((event) => event.runId),
 		).toEqual([parseRunId("run:fast"), parseRunId("run:slow")]);
+	});
+
+	it("fires timers sharing a deadline in creation order", () => {
+		const runtime = createRuntimeLocalQueueClock({ seed: "tie-seed" });
+		const scheduled = Array.from({ length: 11 }, (_, index) =>
+			runtime.clock.sleep(parseRunId(`run:${index}`), 5, {
+				idempotencyKey: `tie-${index}`,
+			}),
+		);
+
+		expect(runtime.clock.advance(5).map((event) => event.timerId)).toEqual(
+			scheduled.map((timer) => timer.timerId),
+		);
+	});
+
+	it("returns the recorded timer when a sleep is repeated with the same parameters", () => {
+		const runtime = createRuntimeLocalQueueClock({ seed: "dedupe-seed" });
+		const first = runtime.clock.sleep(parseRunId("run:a"), 100, {
+			idempotencyKey: "k",
+			label: "wait",
+		});
+		runtime.clock.advance(40);
+
+		const again = runtime.clock.sleep(parseRunId("run:a"), 100, {
+			idempotencyKey: "k",
+			label: "wait",
+		});
+
+		expect(again).toEqual({ ...first, deduped: true });
+	});
+
+	it("refuses a sleep that reuses an idempotency key with different parameters", () => {
+		const runtime = createRuntimeLocalQueueClock({ seed: "conflict-seed" });
+		runtime.clock.sleep(parseRunId("run:a"), 100, { idempotencyKey: "k" });
+		const before = runtime.snapshot();
+
+		expect(() =>
+			runtime.clock.sleep(parseRunId("run:b"), 100, { idempotencyKey: "k" }),
+		).toThrow(TimerConflictError);
+		expect(() =>
+			runtime.clock.sleep(parseRunId("run:a"), 200, { idempotencyKey: "k" }),
+		).toThrow(TimerConflictError);
+		expect(() =>
+			runtime.clock.sleep(parseRunId("run:a"), 100, {
+				idempotencyKey: "k",
+				label: "other",
+			}),
+		).toThrow(TimerConflictError);
+		expect(runtime.snapshot()).toEqual(before);
+	});
+
+	it("refuses a sleep or cron whose deadline is past the representable range without recording it", () => {
+		const runtime = createRuntimeLocalQueueClock({ seed: "range-seed" });
+		const before = runtime.snapshot();
+
+		expect(() =>
+			runtime.clock.sleep(parseRunId("run:far"), Number.MAX_SAFE_INTEGER, {
+				idempotencyKey: "far",
+			}),
+		).toThrow(ClockParseError);
+		expect(() =>
+			runtime.clock.cron(parseScheduleId("far"), {
+				everyMs: 1_000,
+				startAtMs: Number.MAX_SAFE_INTEGER,
+			}),
+		).toThrow(ClockParseError);
+		expect(runtime.snapshot()).toEqual(before);
+	});
+
+	it("refuses an advance past the representable range and keeps the clock", () => {
+		const runtime = createRuntimeLocalQueueClock({ seed: "advance-seed" });
+		const before = runtime.snapshot();
+
+		expect(() => runtime.clock.advance(Number.MAX_SAFE_INTEGER)).toThrow(
+			ClockParseError,
+		);
+		expect(runtime.snapshot()).toEqual(before);
+		expect(runtime.clock.now()).toBe(before.trace[0]?.at);
 	});
 });
