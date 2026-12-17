@@ -1044,3 +1044,5 @@ FailureReplay derives wallet rejection from the compiled bundle and credit check
 The optimized map replaces a wallet only for a cheaper receipt or a new deficit key. Replay records every queued key. FundingMap proves pointwise membership agreement after each insertion and at the initial funded key. FailureReplay uses those same operations for its terminal lookup and scan, including ties, pruned rows and unresolved offers.
 
 FailureReplay carries the funded price alongside membership. The emitted addition and strict replacement comparison preserve the least paid amount witnessed by the purchase history. A cheaper unpaid row cannot replace a receipt. Equal prices retain the incumbent.
+
+DecimalReadback pairs each native magnitude prefix with the digits consumed after slicing the formatted integer and fraction. Padding starts at zero. Each step preserves the accumulator, and the final sign and scale recover the canonical input without a normalization step. This relies on native base-ten BigInt digit semantics and successful string allocation.
