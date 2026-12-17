@@ -265,3 +265,94 @@ for (const [from, to] of [
 console.log(
 	"Certified omissions and guarded precision assertions agree for every solver prefix",
 );
+{
+	const statements = factory.body.statements;
+	function commands(name: string, argument: string) {
+		const fn = statements.find(
+			(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+		);
+		ok(fn && ts.isFunctionDeclaration(fn) && fn.body);
+		const stmt = fn.body.statements[0];
+		ok(
+			stmt &&
+				ts.isExpressionStatement(stmt) &&
+				ts.isCallExpression(stmt.expression),
+		);
+		const call = stmt.expression;
+		strictEqual(call.expression.getText(), "lines.push");
+		const [template] = call.arguments;
+		ok(
+			template &&
+				ts.isTemplateExpression(template) &&
+				template.templateSpans.length === 1,
+		);
+		const [span] = template.templateSpans;
+		ok(span);
+		strictEqual(span.expression.getText(), argument);
+		const line = template.head.text + "input" + span.literal.text;
+		const tokens = line.match(/\([^()]+\)/g);
+		ok(tokens);
+		strictEqual(tokens.join(""), line);
+		return tokens;
+	}
+	const scoped = commands("check", "predicate");
+	const persistent = commands("requireTerm", "formula");
+	function translate(steps: readonly string[], following: readonly string[]) {
+		let state = "active",
+			output = "answers",
+			count = "emitted";
+		const stack: string[] = [];
+		function step(command: string, input: string) {
+			switch (command) {
+				case "(push)":
+					stack.push(state);
+					break;
+				case "(pop)": {
+					const restore = stack.pop();
+					ok(restore);
+					state = restore;
+					break;
+				}
+				case "(assert input)":
+					state = "(and " + state + " " + input + ")";
+					break;
+				case "(check-sat)":
+					output = "(store " + output + " " + count + " " + state + ")";
+					count = "(+ " + count + " 1)";
+					break;
+				default:
+					throw new Error("unsupported solver instruction");
+			}
+		}
+		for (const command of steps) step(command, "predicate");
+		const restored = state;
+		for (const command of following) step(command, "later");
+		return read("SolverScope.smt2")
+			.replace("@depth", String(stack.length))
+			.replace("@restored", restored)
+			.replace("@count", count)
+			.replace("@answers", output)
+			.replace("@extended", state);
+	}
+	const scope = translate(scoped, persistent);
+	strictEqual(check(scope), "unsat\nsat\nsat\nsat");
+	for (const [steps, next] of [
+		[scoped.slice(0, -1), persistent],
+		[scoped.filter((x) => x !== "(assert input)"), persistent],
+		[scoped.filter((x) => x !== "(check-sat)"), persistent],
+		[["(push)", "(check-sat)", "(assert input)", "(pop)"], persistent],
+		[["(assert input)", "(push)", "(check-sat)", "(pop)"], persistent],
+		[[...scoped, "(check-sat)"], persistent],
+		[scoped, []],
+	] as const)
+		strictEqual(check(translate(steps, next)).split("\n")[0], "sat");
+	strictEqual(
+		check(scope.replace("(store answers emitted", "(store answers 0")).split(
+			"\n",
+		)[0],
+		"sat",
+	);
+	console.log(
+		"Temporary solver predicates preserve every prior query and restore the permanent context",
+	);
+}
