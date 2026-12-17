@@ -11,9 +11,9 @@ import { convertUnits } from "../dist/settlement.js";
 import { verifyComparisonFailure } from "./comparison-failure.mts";
 import { exhausted } from "./funding-work.mts";
 import {
+	adjustedInvoice,
 	all,
 	any,
-	choose,
 	decimal,
 	equal,
 	implies,
@@ -78,24 +78,29 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 					implies(applies, `(<= ${decimal(s.minimum)} ${decimal(s.maximum)})`),
 					"sat",
 				);
-			const reduced = `(larger ${decimal(s.minimum)} (- (* ${value} ${decimal(s.factor)}) ${decimal(s.deduction)}))`;
 			return p.term(
-				choose(
-					applies,
-					s.maximum ? `(smaller ${decimal(s.maximum)} ${reduced})` : reduced,
+				adjustedInvoice(
 					value,
+					applies,
+					decimal(s.factor),
+					decimal(s.deduction),
+					decimal(s.minimum),
+					s.maximum === undefined ? undefined : decimal(s.maximum),
 				),
 			);
 		}, start);
 	}
-	const lines: string[] = [];
-	const priced: string[] = [];
+	let evidence = "true";
+	function requireLine(condition: string) {
+		evidence = p.term(all(evidence, condition), "Bool");
+	}
+	let priced = "true";
 	strictEqual(
 		new Set(o.rates.map((rate) => rate.dimension)).size,
 		o.rates.length,
 	);
-	const costs = [decimal(o.fixed)],
-		usage = new Map<string, string>();
+	let cash = decimal(o.fixed);
+	const usage = new Map<string, string>();
 	for (const [i, item] of r.usage.entries()) {
 		const rate = o.rates.find((x) => x.dimension === item.dimension);
 		const quantity = rate && convert(item, rate.unit);
@@ -111,24 +116,26 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 			return p.prove();
 		}
 		ok(converted !== undefined);
-		priced.push(
+		priced = p.term(
 			all(
+				priced,
 				tariffDomain(rate),
 				equal(quantity, decimal(converted)),
 				`(>= ${quantity} 0)`,
 			),
+			"Bool",
 		);
 		const charge = adjust(p.term(tariff(rate, quantity)), rate.adjustments);
-		if (rate.settlement === "cash") costs.push(charge);
+		if (rate.settlement === "cash") cash = p.term(sum([cash, charge]));
 		else plus(usage, rate.settlement, charge);
 		if (result.status === "estimated") {
 			const line = result.lines[i];
 			strictEqual(line?.dimension, item.dimension);
 			strictEqual(line?.settlement, rate.settlement);
-			lines.push(equal(charge, decimal(line?.amount ?? "")));
+			requireLine(equal(charge, decimal(line?.amount ?? "")));
 		}
 	}
-	p.check("exact price for every used tariff", all(priced), "sat");
+	p.check("exact price for every used tariff", priced, "sat");
 	const negative = any(Array.from(usage.values(), (x) => `(< ${x} 0)`));
 	if (result.status === "credit-refund-unsupported") {
 		p.check("credit refund", negative, "sat");
@@ -168,7 +175,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 			ok(Number.isSafeInteger(chosen.count) && chosen.count > 0);
 		}
 		const count = p.choice(b.id, 0, b.limit - b.purchased);
-		lines.push(equal(count, decimal(chosen?.count ?? 0)));
+		requireLine(equal(count, decimal(chosen?.count ?? 0)));
 		const rewards = new Map<string, string>(),
 			earned = new Map<string, string>();
 		const pieces = b.stages.map((stage, j) => {
@@ -196,9 +203,11 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 		const price = p.term(sum(pieces));
 		invoices.push(price);
 		if (chosen)
-			lines.push(
-				equal(price, decimal(chosen.cash)),
-				recordMatches(rewards, chosen.rewards, earned),
+			requireLine(
+				all(
+					equal(price, decimal(chosen.cash)),
+					recordMatches(rewards, chosen.rewards, earned),
+				),
 			);
 	}
 	deepStrictEqual(
@@ -213,7 +222,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 	}
 	strictEqual(result.lines.length, r.usage.length);
 	strictEqual(result.fixed, o.fixed);
-	const total = adjust(sum([...costs, ...invoices]), o.adjustments);
+	const total = adjust(sum([cash, sum(invoices)]), o.adjustments);
 	for (const [asset, value] of usage) {
 		plus(assets, asset, `(- ${value})`);
 		issued.set(asset, "true");
@@ -221,7 +230,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 	p.check(
 		"invoice and wallet witness",
 		all(
-			lines,
+			evidence,
 			recordMatches(usage, result.usage),
 			recordMatches(assets, result.remaining, issued),
 			equal(total, decimal(result.cash)),

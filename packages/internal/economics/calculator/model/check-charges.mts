@@ -113,6 +113,7 @@ const registered = new Set([
 	"Provider",
 	"ProviderOrder",
 	"InvoiceFold",
+	"InvoiceReplay",
 	"BandFold",
 	"RatePrecision",
 	"Atomic",
