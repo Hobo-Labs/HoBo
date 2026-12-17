@@ -313,9 +313,15 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` runs only on pull requests into `main`. A stacked pull request
-  based on another branch gets no CI until it targets `main`, so validate its
-  layer locally and retarget it once the layer below lands.
+- `hobo-ci.yml` runs only on pull requests into `main`. A stacked layer gets
+  CI as part of its stack's unit, so validate it locally. Land stacks with
+  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+  merges the ready layers downward and queues the `main`-based pull request,
+  so the unit runs CI once. Never retarget layers to `main` or land them
+  one at a time; each layer would rebuild and rerun everything.
+- `main` lands by merge commit so a stack's layers stay ancestors of `main`.
+  `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
+  names any setting on GitHub that differs from it.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Check the draft flag before calling a pull request ready, and verify every
@@ -326,11 +332,16 @@ ones already on `main`.
   current `main`, and the push takes the entry out of the queue.
 - The merge queue drops an entry whose run gets no runner within the ruleset's
   45-minute check timeout (`dequeued`, reason `CI_TIMEOUT`). That is runner
-  starvation, not a failure: re-enable squash auto-merge
-  (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge -f merge_method=squash`)
-  to queue it again, and change nothing on the branch.
+  starvation, not a failure: queue it again with
+  `pnpm run stack:land -- --apply --pr=<n>` and change nothing on the branch.
 - A push refused with "fetch first" or GH006 means another session moved the
   branch or it is in the merge queue: fetch and re-check, never force.
+- The `Merge flow` job of `ci-health.yml` measures landings, gaps, lead and
+  queue time and open stack depth after each merge-group run, and opens
+  `[ci-health] M1`–`M3` issues (stack not draining, landing stalled, queue
+  dwell) that close themselves once clear; see `docs/ci/health-monitor.md`.
+  Before landing a stack, check its numbers with
+  `node scripts/ci/merge-flow-metrics.mts --dry-run`.
 - Before landing several pull requests, run `git merge-tree` pairwise and
   against `main`, and resolve conflicts on the branches first.
 - Merge `origin/main` into a branch only when it is behind something it needs;
@@ -343,15 +354,19 @@ ones already on `main`.
   `--no-verify` or `HOBO_SKIP_HOOKS`, and never force-push or rebase someone
   else's branch.
 - Land through the Repository-admin bypass whenever the merge queue or the
-  runners are broken, and always for a fix to CI or the queue itself:
-  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash -f sha=<head>`.
+  runners are broken, including the fix that repairs them (AGENTS.md):
+  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=<method> -f sha=<head>`,
+  with the method the repository allows (`merge` once merge commits are on).
   This is a standing permission; do not ask. Never land a fix through the
   pipeline it repairs. A pull request stuck in the merge queue refuses this
   merge; push a merge commit with parents `origin/main` and its head to `main`
   instead. Then merge `main` into every open pull request.
 - Run `pnpm --filter <pkg> run lint` for every changed package before landing
   directly; the hook runs tests, not every package's lint.
-- Keep working while pull requests run CI: stack the next change on a new
-  branch. Report merges, not CI progress; when nothing merged, say nothing.
+- Keep working while pull requests run CI: start the next change on a new
+  branch from `main`, and stack it only when it needs work that has not
+  landed. Report merges, not CI progress, re-runs or fixes you made. The one
+  other report is a blocker only the owner can clear (a permission, access or
+  approval they hold), said once. Otherwise, when nothing merged, say nothing.
   A wake-up that changes nothing gets no visible reply, but keep watching:
   silence never means unsubscribing from the pull requests.

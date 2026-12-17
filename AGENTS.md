@@ -36,15 +36,17 @@ application directly proves only that the application runs.
   invent feature work or change behavior merely to remove a comment.
 - Keep each PR small, independently testable and scoped to at most one pnpm
   workspace package. Split unrelated work. Include shared files only when the
-  change requires them. For a vertical feature crossing packages, use a PR
-  stack with a branch and PR per package layer, dependencies first. Review
-  each diff against its immediate parent and land bottom up. Follow
+  change requires them. Base a PR on `main` unless it depends on work that
+  has not landed; stack only real dependencies. For a vertical feature
+  crossing packages, use a PR stack with a branch and PR per package layer,
+  dependencies first. Review each diff against its immediate parent and land
+  the stack as one unit with `pnpm run stack:land`. Follow
   [One package per PR](CONTRIBUTING.md#one-package-per-pr).
 - The coordinating agent has standing permission to review its own work
-  and squash-merge each assigned PR without asking again. Review each diff
+  and merge each assigned PR without asking again. Review each diff
   against its immediate base, resolve actionable feedback, and wait for all
-  required checks and independent approvals. Land green layers bottom up
-  unless the user asks to hold them. This permission does not authorize
+  required checks and independent approvals. Land green stacks as one unit
+  with `pnpm run stack:land -- --apply` unless the user asks to hold them. This permission does not authorize
   deployment, publication, or live trials. Each requires separate authorization.
 - Follow [PR evidence](.agents/skills/sdlc/pr-evidence.md) from draft through merge.
   Capture acceptance and regression checks during development. Publish a sanitized
@@ -100,8 +102,11 @@ application directly proves only that the application runs.
 - Leave every file you touch better than you found it (the Boy Scout rule).
   A problem you find while working — a failing or flaky test, a lint or guard
   finding, a false positive, a stale doc, a broken workflow, an environment
-  mismatch the code can handle — is yours to fix in the same branch, whether
-  or not your change caused it. Fix the root cause, add or adjust a test that
+  mismatch the code can handle — is yours to fix, whether or not your change
+  caused it. Fix it in the same branch when it lies in the package that branch
+  already changes; otherwise fix it in its own PR from `main`, and stack your
+  branch on that PR if your change needs the fix, so every PR keeps to one
+  package. Fix the root cause, add or adjust a test that
   proves it, and validate the fix. Do not hand the owner a list of problems
   you found; report what you fixed. Only a real permission, safety, or access
   boundary justifies leaving one unfixed, and then record it in Linear. Never
