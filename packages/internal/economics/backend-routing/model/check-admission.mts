@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "../../calculator/model/bind.mts";
-import { baselineProjection } from "../../routing/model/check-simulation.mts";
+import { verifySimulation } from "../../routing/model/check-simulation.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -399,6 +399,7 @@ for (const [from, to] of [
 console.log(
 	"Budget fallback is the first affordable healthy alternative to the selected target in stable score order",
 );
+const { baselineProjection } = verifySimulation();
 const rows = baselineProjection.split("(check-sat)")[0];
 const price = budget.match(/^\(define-fun net .*$/m)?.[0];
 const health = holes.get("$healthy");

@@ -9,7 +9,6 @@
 // host owns (gate, Matching resolver, ramp engine, traffic, realizers, drift
 // policy, approvals, hooks, policy packs) are builders over a `CdComposeScope`
 // so they can read the modules built before them.
-
 import { create } from "@bufbuild/protobuf";
 import type { PolicyPack } from "@hobo/contracts";
 import type { HttpTransport, JsonObject } from "@hobo/core";
@@ -23,7 +22,14 @@ import {
 	createFanoutAggregateGate,
 	type FanoutAggregateDeps,
 } from "../adapters/gatekeeper.js";
+import { readArchive } from "../artifacts/distribution.js";
 import { CD_DEFAULTS } from "../events.js";
+import {
+	createReleaseLedger,
+	type ReleaseLedger,
+	type ReleaseSelectionVerifier,
+} from "../freight/release-journal.js";
+import { verifyApplicationContent } from "../ingest/release-normalization.js";
 import type {
 	ApprovalPort,
 	ArtifactStore,
@@ -35,6 +41,7 @@ import type {
 	CampReconciler,
 	CdAuthorizer,
 	CdBase,
+	CdContext,
 	CdFactories,
 	ChangeWindows,
 	CiArtifactReader,
@@ -61,6 +68,7 @@ import type {
 	Realizer,
 	ReconcileDiagnostics,
 	ReconcilerId,
+	ReconcilerLease,
 	ReconcilerTransport,
 	RegistrySources,
 	RolloutEngine,
@@ -74,8 +82,18 @@ import type {
 	VerifyPort,
 } from "../ports.js";
 import { placedCampsFrom } from "../promotion/placed.js";
+import type { createPreviewHost } from "../promotion/preview-ledger.js";
+import { reconcilePullRequest } from "../promotion/pull-request.js";
+import {
+	deliverArtifactRelease,
+	type ReleaseDependencies,
+	reviewArtifactRelease,
+} from "../promotion/release.js";
 import type { PromotionServiceDeps } from "../promotion/service.js";
+import { createInProcessTransport } from "../reconcile/transport.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+import type { ReleaseSignalOptions } from "../telemetry/release-signals.js";
+import { createJournalCiEventReader } from "./ci-bridge.js";
 import {
 	type CdEngineRegistration,
 	type CdEngineRegistry,
@@ -91,6 +109,15 @@ import {
 } from "./fail-closed.js";
 import { lateBound } from "./late.js";
 import { createRailDeliveryReader, type RailCatalog } from "./rails.js";
+import {
+	createReleaseEnablement,
+	type ReleaseGateDeps,
+} from "./release-enable.js";
+import {
+	type ApplicationDelivery,
+	adoptApplicationDelivery,
+	type ReleaseIntakeDeps,
+} from "./release-intake.js";
 
 export const COMPOSE_METRICS = Object.freeze({
 	modules: "hobo.cd.compose.modules",
@@ -104,6 +131,7 @@ export type CdComposeScope = Readonly<{
 	authorizer: CdAuthorizer;
 	artifacts: ArtifactStore;
 	freight: FreightLedger;
+	releases: ReleaseLedger;
 	desired: DesiredStateReader & DeltaLedger;
 	windows: ChangeWindows;
 	campPolicy: CampPolicy;
@@ -134,6 +162,11 @@ export type FanoutCostAuthority = Pick<
 >;
 
 export type CdComposeAdapters = Readonly<{
+	releaseIntake?: Pick<
+		ReleaseIntakeDeps,
+		"policy" | "readExternal" | "ciPipelineId" | "readArchive"
+	>;
+	verifyReleaseSelection?: ReleaseSelectionVerifier;
 	diagnostics?: ReconcileDiagnostics;
 	registrySources?: RegistrySources;
 	gate: Builder<DeployGate>;
@@ -154,6 +187,8 @@ export type CdComposeAdapters = Readonly<{
 	suites?: Builder<VerifyPort>;
 	notify?: Builder<NotificationPort>;
 	fanoutCost?: Builder<FanoutCostAuthority>;
+	previewHost?: Builder<ReturnType<typeof createPreviewHost>>;
+	releaseHealth?: Builder<Pick<ReleaseDependencies, "route" | "wait">>;
 }>;
 
 export type CdComposeInput = Readonly<{
@@ -184,14 +219,31 @@ export type CdComposeInput = Readonly<{
 	readCiArtifact?: CiArtifactReader;
 	readRailEvents?: RailEventReader;
 	telemetry?: TelemetrySink;
+	releaseSignals?: ReleaseSignalOptions;
+	releaseGate?: Omit<ReleaseGateDeps, "tenant" | "store">;
 	telemetryEndpoint?: string;
 	telemetryHeaders?: Readonly<Record<string, string>>;
 	members?: CampMembers;
 	fleet?: DeliveryFleet;
+	releaseContent?: import("../feed/release-content.js").ReleaseContentAuthority;
 	engines?: readonly CdEngineRegistration[];
 }>;
 
+type BoundDelivery<Command> = Command extends (
+	services: infer _Services,
+	...args: infer Args
+) => infer Result
+	? (...args: Args) => Result
+	: never;
+
+type DeliveryCommands = {
+	reconcilePullRequest?: BoundDelivery<typeof reconcilePullRequest>;
+	reviewArtifactRelease?: BoundDelivery<typeof reviewArtifactRelease>;
+	deliverArtifactRelease?: BoundDelivery<typeof deliverArtifactRelease>;
+};
+
 export type ComposedContinuousDelivery = ContinuousDelivery &
+	Readonly<DeliveryCommands> &
 	Readonly<{
 		sink: TelemetrySink;
 		topology: TopologyReader;
@@ -199,6 +251,12 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 		shadow: ShadowRecorder;
 		postureSeries: PostureSeriesReader;
 		scope: CdComposeScope;
+		releases: ReleaseLedger;
+		releaseGate: ReturnType<typeof createReleaseEnablement>;
+		adoptDelivery?: (
+			delivery: ApplicationDelivery,
+			ctx: CdContext,
+		) => ReturnType<typeof adoptApplicationDelivery>;
 		engines: CdEngineRegistry;
 	}>;
 
@@ -283,6 +341,20 @@ export function wireContinuousDelivery(
 			telemetry: sink,
 		}),
 	);
+	const releases = put(
+		"releases",
+		createReleaseLedger({
+			...base,
+			freight,
+			authorizer,
+			verifySelection: a.verifyReleaseSelection,
+			verifyNormalized: (release, key, manifest, ctx) =>
+				verifyApplicationContent(release, key, manifest, ctx, {
+					artifacts,
+					readArchive: a.releaseIntake?.readArchive ?? readArchive,
+				}),
+		}),
+	);
 	const publishers = f.createTrustedPublisherVerifier({
 		...base,
 		http: input.http,
@@ -295,14 +367,38 @@ export function wireContinuousDelivery(
 	let registryAdapter: Pick<CdComposeAdapters, "registrySources"> = {};
 	if (a.registrySources)
 		registryAdapter = { registrySources: a.registrySources };
+	const ciReaders = {
+		readCiEvents: input.readCiEvents ?? createJournalCiEventReader(base),
+		...(input.readCiArtifact
+			? { readCiArtifact: input.readCiArtifact }
+			: undefined),
+	};
+	const releaseIntake = a.releaseIntake;
+	const adoptDelivery = releaseIntake
+		? (delivery: ApplicationDelivery, ctx: CdContext) =>
+				adoptApplicationDelivery(
+					delivery,
+					{
+						...releaseIntake,
+						readArchive: releaseIntake.readArchive ?? readArchive,
+						...ciReaders,
+						...base,
+						artifacts,
+						freight,
+						releases,
+						publishers,
+						authorizer,
+						provenance,
+					},
+					ctx,
+				)
+		: undefined;
 	const drivers = f.createSubscriptionDrivers({
 		...registryAdapter,
 		http: input.http,
 		credentials: input.credentials,
-		...(input.readCiEvents ? { readCiEvents: input.readCiEvents } : undefined),
-		...(input.readCiArtifact
-			? { readCiArtifact: input.readCiArtifact }
-			: undefined),
+		artifacts,
+		...ciReaders,
 		...(input.readRailEvents
 			? { readRailEvents: input.readRailEvents }
 			: undefined),
@@ -394,6 +490,7 @@ export function wireContinuousDelivery(
 	const verification = put(
 		"verification",
 		f.createVerificationEngine({
+			desired,
 			...base,
 			sources: healthSources,
 			suites,
@@ -425,6 +522,8 @@ export function wireContinuousDelivery(
 	const pipelines = put(
 		"pipelines",
 		f.createPipelineController({
+			windows,
+			telemetry: sink,
 			...base,
 			freight,
 			promotions: latePromotions.ref,
@@ -451,7 +550,11 @@ export function wireContinuousDelivery(
 	const cost: FanoutCostAuthority =
 		a.fanoutCost?.(scope) ??
 		unconfiguredFanoutCost({ telemetry: sink, now: base.now });
+	const previewHost = a.previewHost?.(scope);
 	const promotionDeps: PromotionServiceDeps = {
+		traffic,
+		suitesConfigured: a.suites !== undefined,
+		...(previewHost ? { previewReservations: previewHost } : undefined),
 		...base,
 		freight,
 		pipelines,
@@ -484,6 +587,35 @@ export function wireContinuousDelivery(
 	};
 	const promotions = put("promotions", f.createPromotionService(promotionDeps));
 	latePromotions.bind(promotions);
+	const health = a.releaseHealth?.(scope);
+	const delivery: DeliveryCommands = {};
+	if (previewHost)
+		delivery.reconcilePullRequest = reconcilePullRequest.bind(null, {
+			host: previewHost,
+			authorizer,
+			promotions,
+			freight,
+		});
+	if (health) {
+		const release: ReleaseDependencies = {
+			tenant: base.tenant,
+			store: base.store,
+			resolver: promotionDeps.resolver,
+			pipelines,
+			desired,
+			freight,
+			approvals,
+			promotions,
+			route: (camp: CampId) => health.route(camp),
+			wait: (ms: number) => health.wait(ms),
+		};
+
+		delivery.reviewArtifactRelease = reviewArtifactRelease.bind(null, release);
+		delivery.deliverArtifactRelease = deliverArtifactRelease.bind(
+			null,
+			release,
+		);
+	}
 
 	const failover = f.createFailoverController({
 		...base,
@@ -515,6 +647,9 @@ export function wireContinuousDelivery(
 	});
 	const feed = f.createDeliveryFeedHandler({
 		...base,
+		...(input.releaseContent
+			? { releaseContent: input.releaseContent }
+			: undefined),
 		desired,
 		enrollment,
 		artifacts,
@@ -522,7 +657,25 @@ export function wireContinuousDelivery(
 		inventory,
 		topology: input.topology,
 	});
-	const telemetry = f.createCdTelemetry(base);
+	const releaseGate = createReleaseEnablement({
+		tenant: base.tenant,
+		store: base.store,
+		changeAuthority: async (change, ctx) =>
+			input.releaseGate?.changeAuthority(change, ctx),
+		grant: async (...args) => input.releaseGate?.grant(...args),
+		migration: async (cohort) => {
+			if (!input.releaseGate) throw new Error("Release gate unavailable");
+			return input.releaseGate.migration(cohort);
+		},
+	});
+	const telemetryDeps = {
+		...base,
+		sink,
+		...(input.releaseSignals
+			? { releaseSignals: input.releaseSignals }
+			: undefined),
+	};
+	const telemetry = f.createCdTelemetry(telemetryDeps);
 	const drift = a.drift(scope);
 
 	function createReconciler(
@@ -588,6 +741,8 @@ export function wireContinuousDelivery(
 
 	return Object.freeze({
 		freight,
+		releases,
+		releaseGate,
 		ingest,
 		publishers,
 		sources,
@@ -611,12 +766,14 @@ export function wireContinuousDelivery(
 		posture,
 		createReconciler,
 		sink,
+		...(adoptDelivery ? { adoptDelivery } : undefined),
 		topology: input.topology,
 		rails,
 		shadow,
 		postureSeries: posture,
 		scope,
 		engines: engineRegistry,
+		...delivery,
 	});
 }
 
@@ -639,6 +796,43 @@ export function conductorFor(
 	return input.transport === undefined
 		? cd.createReconciler(options)
 		: cd.createReconciler({ ...options, transport: input.transport });
+}
+
+export async function reconcileWithLease(
+	cd: ComposedContinuousDelivery,
+	lease: ReconcilerLease,
+	ctx: CdContext,
+) {
+	const { campId, holderId, reconcilerId } = lease;
+	const { base } = cd.scope;
+	if (base.tenant !== ctx.tenant || !ctx.tenant || ctx.signal?.aborted)
+		throw new Error("Invalid Camp reconciliation context");
+	const transport = createInProcessTransport({
+		...base,
+		desired: cd.desired,
+		posture: cd.posture,
+		topology: cd.topology,
+	});
+	const conductor = conductorFor(cd, {
+		campIds: [campId],
+		holderId,
+		reconcilerId,
+		transport: {
+			...transport,
+			async claim(input) {
+				if (
+					input.campId !== campId ||
+					input.holderId !== holderId ||
+					input.reconcilerId !== reconcilerId ||
+					lease.expiresAtMs <= ctx.now()
+				)
+					throw new Error("Invalid Camp lease");
+				return transport.renew(lease);
+			},
+			async release() {},
+		},
+	});
+	return conductor.reconcileOnce(campId, ctx);
 }
 
 /** The default retention policy (D18): CD_DEFAULTS applied to every Bindle (empty bindle). */
