@@ -111,6 +111,8 @@ function wrapJournal(
 			return journal.loadSnapshot<S>(streamId);
 		},
 		claimSubscription: journal.claimSubscription.bind(journal),
+		renewSubscription: journal.renewSubscription.bind(journal),
+		releaseSubscription: journal.releaseSubscription.bind(journal),
 		loadCheckpoint: journal.loadCheckpoint.bind(journal),
 		commitCheckpoint: journal.commitCheckpoint.bind(journal),
 		resetCheckpoint: journal.resetCheckpoint.bind(journal),

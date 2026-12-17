@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-type Lease = { sequence: number; token: number; expires: number };
+type Lease = Readonly<{ sequence: number; token: number; expires: number }>;
 type Group = {
 	status: "pending" | "acked" | "dead";
 	attempts: number;
-	leases: Lease[];
+	leases: readonly Lease[];
 };
 type State = {
 	time: number;
@@ -76,8 +76,13 @@ const live = (state: State, group: Group) =>
 	group.leases.filter((lease) => lease.expires > state.time);
 
 function step(input: State, action: Action, mutation?: Mutation): State {
-	const state = structuredClone(input);
-	state.last = "other";
+	const state: State = {
+		...input,
+		last: "other",
+		groups: [{ ...input.groups[0] }, { ...input.groups[1] }],
+		dlqWrites: [...input.dlqWrites],
+		deadCommitted: [...input.deadCommitted],
+	};
 	const a = state.groups[0];
 	const b = state.groups[1];
 	if (action === "tick" && state.time < 3) {

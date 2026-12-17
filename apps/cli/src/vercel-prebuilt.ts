@@ -71,6 +71,7 @@ type StageInput = Readonly<{
 	freightId: string;
 	sha: string;
 	emit: (message: string) => void;
+	verifyUpload?: boolean;
 	removeOutput?: (directory: string) => void;
 	bundle?: Readonly<{ file: string; text: string }>;
 }>;
@@ -232,9 +233,11 @@ async function buildAndUpload(
 			DEPLOY_TIMEOUT_MS,
 		],
 	];
+	let uploaded: string | undefined;
 	for (const [what, args, timeoutMs] of steps) {
 		input.emit(`vercel ${args[0]}: ${what}`);
 		const result = await input.run(args, { cwd: input.cwd, timeoutMs });
+		if (args[0] === "deploy") uploaded = result.stdout.trim();
 		if (result.code !== 0)
 			return {
 				ok: false,
@@ -255,6 +258,19 @@ async function buildAndUpload(
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
 			message: `vercel deploy reported success, but project ${input.project} lists no production build with ${VERCEL_PREBUILT_META.freight}=${input.freightId}.`,
+		};
+	if (
+		input.verifyUpload &&
+		(staged.target !== "production" ||
+			staged.meta[VERCEL_PREBUILT_META.sha] !== sha ||
+			!uploaded ||
+			staged.url !== uploaded)
+	)
+		return {
+			ok: false,
+			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
+			message:
+				"The staged relay build does not match the Vercel upload receipt.",
 		};
 	return { ok: true, deployment: staged };
 }
@@ -283,6 +299,10 @@ export async function findStagedBuild(
 
 export async function promoteStagedBuild(
 	input: Readonly<{
+		authorize?: (
+			projectId: string,
+			deployment: VercelProjectDeployment,
+		) => Promise<void>;
 		client: VercelClient;
 		project: string;
 		freightId: string;
@@ -315,6 +335,7 @@ export async function promoteStagedBuild(
 			message: `The build staged for Freight ${input.freightId} (${staged.id}) is ${staged.readyState ?? "of unknown state"}, not READY: only a ready build is promoted.`,
 		};
 	const read = await input.client.readProject(input.project);
+	await input.authorize?.(read.id, staged);
 	const previous = read.productionDeploymentId;
 	if (previous === staged.id) {
 		input.emit(`production already serves ${staged.id}; nothing to promote`);

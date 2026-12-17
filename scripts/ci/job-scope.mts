@@ -92,7 +92,9 @@ export function literalSpecifiers(source: string): string[] {
 }
 
 const FLEET_TEST = "apps/cli/test/cd-runner-fleet-delivery.test.ts";
+const YARD_LOADER = "apps/cli/src/cd-production-yard.ts";
 const DELIVERY_IMPORTS = new Map([
+	[YARD_LOADER, "import(url.href)"],
 	["apps/cli/src/cd-delivery-module.ts", "import(url)"],
 	[
 		"apps/cli/src/typescript-module-import.ts",
@@ -173,6 +175,16 @@ export function reach(
 			const expression = fixtures && DELIVERY_IMPORTS.get(file);
 			if (
 				!expression ||
+				(file === YARD_LOADER &&
+					![
+						'const path = join(home, "release-yard.mjs");',
+						"if (requested !== path) return unavailable();",
+						"return owned(path, yard.topologyDigest);",
+						"const source = await verify();",
+						"const url = pathToFileURL(path);",
+						"const hooks = registerHooks({",
+						'return { format: "module", shortCircuit: true, source };',
+					].every((line) => source.includes(line))) ||
 				computed.length !== 1 ||
 				!source.startsWith(expression, computed[0]?.index)
 			)

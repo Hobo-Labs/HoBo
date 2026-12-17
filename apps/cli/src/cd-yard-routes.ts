@@ -6,20 +6,17 @@ import {
 	type JunctionDefinition,
 	junction,
 } from "@hobo/junctions";
-import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	defineStation,
 	isProviderYard,
 	type ProviderYard,
 	type StationManifest,
 } from "@hobo-labs/platform-sdk/orchestration";
-import { z } from "zod";
-import { applicationKind } from "./cd-application.js";
-import type { YardDelivery } from "./cd-yard-contract.js";
 import {
-	discoverYardDeliveries,
-	yardProviderDiscovery,
-} from "./cd-yard-discovery.js";
+	parseYardDeliveries,
+	type YardDelivery,
+} from "@hobo-labs/platform-sdk/providers/prebuilt";
+import { z } from "zod";
 import { type YardMigration, yardMigrations } from "./cd-yard-migration.js";
 import {
 	type YardSelectionPolicy,
@@ -97,7 +94,6 @@ function isJunction<T>(input: T) {
 const registration = z.object({
 	station: z.custom<StationManifest>(isRegistration),
 	junctions: z.array(z.custom<JunctionDefinition>(isJunction)).min(1),
-	providers: yardProviderDiscovery.optional(),
 	traffic: z.array(yardTrafficSchema).optional(),
 	selection: z
 		.array(
@@ -108,47 +104,12 @@ const registration = z.object({
 		)
 		.optional(),
 	migrations: yardMigrations.optional(),
-	deliveries: z
-		.array(
-			z
-				.object({
-					mode: z.literal("prebuilt"),
-					bindingKey: z.string().min(1).optional(),
-					projectionDigest: z
-						.custom<NonNullable<YardDelivery["projectionDigest"]>>(
-							(value) => value instanceof Function,
-						)
-						.optional(),
-					yard: z.custom<ProviderYard>(isProviderYard),
-					productId: z.string().min(1),
-					kinds: z.array(applicationKind).min(1).readonly(),
-					prepare: z.custom<YardDelivery["prepare"]>(
-						(value) => value instanceof Function,
-					),
-				})
-				.readonly(),
-		)
-		.optional(),
 });
 
 export function parseYardRoutes<T>(input: T) {
-	const {
-		station,
-		junctions,
-		deliveries: explicit,
-		providers,
-		traffic,
-		selection,
-		migrations,
-	} = registration.parse(input);
-	const deliveries = [
-		...(explicit ?? []),
-		...(providers ? discoverYardDeliveries(station, providers) : []),
-	];
-	if (!deliveries.length)
-		throw new TypeError(
-			"A Station needs at least one compatible prebuilt delivery.",
-		);
+	const { station, junctions, traffic, selection, migrations } =
+		registration.parse(input);
+	const deliveries = parseYardDeliveries(station, input);
 	for (const policies of [traffic ?? [], selection ?? []]) {
 		const seen = new Set<ProviderYard>();
 		for (const entry of policies) {
@@ -177,20 +138,10 @@ export function parseYardRoutes<T>(input: T) {
 		}
 	}
 	for (const delivery of deliveries) {
-		const { yard, productId } = delivery;
+		const { yard } = delivery;
 		const link = connections.get(yard);
 		const previous = byYard.get(yard.name)?.deliveries ?? [];
-		if (
-			!link ||
-			!yard.camps.length ||
-			yard.bindings.filter(
-				(binding) =>
-					binding.productId === productId &&
-					(delivery.bindingKey === undefined ||
-						delivery.bindingKey === yardBindingRowKey(binding)),
-			).length !== 1 ||
-			previous.some((existing) => existing.productId === productId)
-		)
+		if (!link || !yard.camps.length)
 			throw new TypeError("Unreachable or ambiguous Yard delivery");
 		byYard.set(
 			yard.name,

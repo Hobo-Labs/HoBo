@@ -58,9 +58,12 @@ import type {
 import {
 	type YardMigration,
 	yardMigrationPin,
+	yardMigrationStatus,
 	yardMigrations,
 	yardTrails,
 } from "../src/cd-yard-migration.js";
+import { yardDeliveryStatus } from "../src/cd-yard-status.js";
+import type { YardTraffic } from "../src/cd-yard-traffic.js";
 
 const tenant = "acme";
 const station = "hq";
@@ -145,16 +148,16 @@ function provider(name: string, env: string) {
 const north = provider("north", "staging");
 const south = provider("south", "live");
 
-function routesFor(move: YardMigration) {
+function routesFor(move: YardMigration, traffic?: YardTraffic) {
 	const migrations = yardMigrations.parse([move]);
 	const members = [north.registered, south.registered];
 	const route = { members, junction, migrations, deliveries: [] };
 	return new Map([
 		[sourceCampId, { ...route, yard: north.registered }],
-		[campId, { ...route, yard: south.registered }],
+		[campId, { ...route, yard: south.registered, traffic }],
 	]);
 }
-async function setup() {
+async function setup(routed = false) {
 	const dir = await mkdtemp(join(tmpdir(), "cd-yard-move-"));
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(dir, "journal"),
@@ -190,6 +193,7 @@ async function setup() {
 		],
 	});
 	type Control = {
+		serving: boolean;
 		funded: boolean;
 		decision: "hold" | "rollback" | "finalize";
 		active: boolean;
@@ -197,6 +201,7 @@ async function setup() {
 		deny: boolean;
 	};
 	const control: Control = {
+		serving: false,
 		funded: true,
 		decision: "hold",
 		active: false,
@@ -245,7 +250,19 @@ async function setup() {
 			}),
 		soakDecision: () => control.decision,
 	};
-	const routes = routesFor(move);
+	const traffic: YardTraffic | undefined = routed
+		? {
+				yard: south.registered,
+				id: "station-web",
+				provider: "simple",
+				resource: "web",
+				offerings: ["lb.weighted"],
+				async routing() {
+					throw new Error("Only the Station adapter may resolve routing.");
+				},
+			}
+		: undefined;
+	const routes = routesFor(move, traffic);
 	const common = { tenant, station, freight, routes };
 	const input = { ...common, campId, sourceCampId, sourceSetId };
 	const file = join(dir, "grants.json");
@@ -317,6 +334,9 @@ async function setup() {
 				})
 			: undefined;
 	const deps: Parameters<typeof yardTrails>[0] = {
+		async serving() {
+			return control.serving;
+		},
 		tenant,
 		store,
 		gate: {
@@ -348,7 +368,7 @@ async function setup() {
 		},
 	};
 	const resume = (migration = move) =>
-		yardTrails(deps, routesFor(migration), station, file);
+		yardTrails(deps, routesFor(migration, traffic), station, file);
 	const gate = (camp: string) =>
 		resume().gate.evaluate(
 			{
@@ -369,15 +389,29 @@ async function setup() {
 	};
 	const authority = async () =>
 		(await readCampDataAuthority({ ...move, scope }))?.current;
-	const rollback = async () => {
-		const before = await current(campId);
+	const status = async (contracted: boolean) => {
+		const set = await current(campId);
+		const receipt = await lookup();
+		if (!set || !receipt) throw new Error("Missing applied migration.");
+		return yardMigrationStatus(
+			deps,
+			{ ...common, campId },
+			set,
+			ctx,
+			file,
+			receipt.migrationId,
+			contracted ? receipt.migrationId : undefined,
+		);
+	};
+	const rollback = async (destination = campId) => {
+		const before = await current(destination);
 		if (!before) throw new Error("Missing active release.");
-		const previous = resolve(campId);
+		const previous = resolve(destination);
 		return resume().gate.evaluate(
 			{
 				intent: "rollback",
 				current: before,
-				delta: create(DeltaRecordSchema, { campId }),
+				delta: create(DeltaRecordSchema, { campId: destination }),
 				freight: create(FreightRecordSchema),
 				windows: [],
 				resolved: {
@@ -402,6 +436,7 @@ async function setup() {
 		gate,
 		lookup,
 		run,
+		status,
 		rollback,
 	};
 }
@@ -449,11 +484,53 @@ it("requires exact registered binding rows, Camp identities and sealed owner gra
 	expect(acquire).not.toHaveBeenCalled();
 });
 
+it("holds authority at source while the Station route is unverified", async () => {
+	const { control, authority, gate, run, source } = await setup(true);
+	expect((await gate(sourceCampId)).effect).toBe("allow");
+	expect((await gate(campId)).effect).toBe("allow");
+	expect((await run("expand")).ok).toBe(true);
+	control.active = true;
+	control.decision = "finalize";
+	expect((await run("contract")).ok).toBe(false);
+	expect(await authority()).toEqual(north.address);
+	expect(await source.verify?.digest({ scope, buckets: 4 })).toMatchObject({
+		count: 1,
+	});
+});
+
+it("keeps the source copy when Station readback is lost during soak", async () => {
+	const { control, authority, gate, run, source } = await setup(true);
+	expect((await gate(sourceCampId)).effect).toBe("allow");
+	expect((await gate(campId)).effect).toBe("allow");
+	expect((await run("expand")).ok).toBe(true);
+	control.active = true;
+	control.serving = true;
+	expect((await run("contract")).ok).toBe(false);
+	expect(await authority()).toEqual(south.address);
+	control.serving = false;
+	control.decision = "finalize";
+	expect((await run("contract")).ok).toBe(false);
+	expect(await source.verify?.digest({ scope, buckets: 4 })).toMatchObject({
+		count: 1,
+	});
+});
+
 it.each(["finalize", "rollback"] as const)(
 	"expands once and requires live authority, convergence and an explicit soak decision to %s",
 	async (decision) => {
-		const { control, source, target, authority, acquire, gate, run, rollback } =
-			await setup();
+		const {
+			control,
+			source,
+			target,
+			authority,
+			acquire,
+			gate,
+			run,
+			status,
+			rollback,
+			authorize,
+		} = await setup();
+		expect((await gate(sourceCampId)).effect).toBe("allow");
 		expect((await gate(campId)).effect).toBe("allow");
 		control.funded = false;
 		expect((await run("expand")).ok).toBe(false);
@@ -472,20 +549,33 @@ it.each(["finalize", "rollback"] as const)(
 		});
 		expect((await run("contract")).ok).toBe(false);
 		control.active = true;
+		expect(await status(false)).toBe("pending");
+		expect(await status(true)).toBe("breach");
 		expect((await rollback()).effect).toBe("allow");
+		await authorize();
+		expect((await rollback()).effect).toBe("deny");
+		await authorize(freightId);
 		expect(await run("contract")).toMatchObject({
 			ok: false,
 			reasons: [{ code: TRAILS_REASON.held }],
 		});
 		expect(await authority()).toEqual(south.address);
+		expect(await status(false)).toBe("pending");
 		expect((await rollback()).effect).toBe("deny");
+		expect((await rollback(sourceCampId)).effect).toBe("deny");
 		control.decision = decision;
 		expect((await run("contract")).ok).toBe(decision === "finalize");
+		expect(await status(decision === "finalize")).toBe(
+			decision === "finalize" ? "verified" : "breach",
+		);
 		if (decision === "finalize") expect((await run("contract")).ok).toBe(true);
 		expect(await authority()).toEqual(
 			decision === "rollback" ? north.address : south.address,
 		);
 		expect((await rollback()).effect).toBe(
+			decision === "rollback" ? "allow" : "deny",
+		);
+		expect((await rollback(sourceCampId)).effect).toBe(
 			decision === "rollback" ? "allow" : "deny",
 		);
 		expect(await source.verify?.digest({ scope, buckets: 4 })).toMatchObject({
@@ -569,13 +659,17 @@ it.each(["finalize", "rollback"] as const)(
 			mode: "prebuilt",
 			kinds: ["static"],
 			prepare(release) {
-				const { camp, artifactDigest } = release;
-				const physicalId = `${yard.name}-site`;
+				const { artifactDigest } = release;
+				const physicalId = `${yard.name}-site-${release.app.spec.version}`;
 				return {
-					observe: async () => observed.get(camp),
+					observe: async () => observed.get(physicalId),
 					async apply() {
 						writes.push(release);
-						observed.set(camp, { physicalId, artifactDigest, ready: true });
+						observed.set(physicalId, {
+							physicalId,
+							artifactDigest,
+							ready: true,
+						});
 						return physicalId;
 					},
 				};
@@ -609,6 +703,19 @@ it.each(["finalize", "rollback"] as const)(
 			return opened.value;
 		};
 		let runtime = await open();
+		async function deliveryStatus(destination: CampId) {
+			const set = await runtime.cd.desired.current(destination);
+			if (!set) throw new Error("Missing desired Set.");
+			return yardDeliveryStatus(
+				{
+					cd: runtime.cd,
+					config: runtime.config,
+					productionYard: { enrollment: { file }, routes: routesFor(move) },
+				},
+				set,
+				runtime.ctx,
+			);
+		}
 		try {
 			const entry = "index.html";
 			const path = join(dir, entry);
@@ -701,6 +808,7 @@ it.each(["finalize", "rollback"] as const)(
 			}
 			const from = await promote(release, sourceCampId);
 			await qualify(sourceCampId);
+			expect(await deliveryStatus(sourceCampId)).toBe("verified");
 			expect(acquire).not.toHaveBeenCalled();
 			await promote(release, campId, sourceCampId);
 			const request = acquire.mock.calls[0]?.[0];
@@ -721,6 +829,7 @@ it.each(["finalize", "rollback"] as const)(
 			).toHaveLength(1);
 			await qualify(campId);
 			await runtime.cd.promotions.tick(runtime.ctx);
+			expect(await deliveryStatus(campId)).toBe("pending");
 			expect(await authority()).toEqual(south.address);
 			expect(await source.verify?.digest({ scope, buckets: 4 })).toMatchObject({
 				count: 1,
@@ -730,6 +839,29 @@ it.each(["finalize", "rollback"] as const)(
 			runtime = await open();
 			await runtime.cd.promotions.tick(runtime.ctx);
 			const migrationFacts = await move.journal.load(request.migrationId);
+			const observedAuthority = [];
+			for await (const { event } of runtime.store.readAll({
+				tenant,
+				filter: { type: "cd.YardAuthorityObserved" },
+			}))
+				observedAuthority.push(event.data);
+			expect(observedAuthority).toEqual([
+				expect.objectContaining({
+					camp: campId,
+					freightId: release.freightId,
+					state: "data.verified",
+					authority: "source",
+				}),
+				expect.objectContaining({ state: "data.held", authority: "target" }),
+				expect.objectContaining(
+					previous
+						? { state: "data.restored", authority: "source" }
+						: { state: "data.transferred", authority: "target" },
+				),
+			]);
+			expect(JSON.stringify(observedAuthority)).not.toMatch(
+				/resourceId|accountId|receiverKeyId|endpoint/u,
+			);
 			const expectedDigest = sha256Digest(Buffer.from("prebuilt web service"));
 			expect(
 				writes
@@ -739,6 +871,9 @@ it.each(["finalize", "rollback"] as const)(
 				[sourceCampId, expectedDigest],
 				[campId, expectedDigest],
 			]);
+			expect(await deliveryStatus(campId)).toBe(
+				previous ? "breach" : "verified",
+			);
 			if (previous) {
 				expect(migrationFacts.at(-1)).toMatchObject({
 					type: MIGRATION_EVENTS.RolledBack,
@@ -757,7 +892,10 @@ it.each(["finalize", "rollback"] as const)(
 				expect(restored.status, JSON.stringify(restored.reasons)).toBe(
 					ReconcileStatus.CONVERGED,
 				);
-				expect(writes.at(-1)?.freight).toBe(previous.freightId);
+				expect(writes).toHaveLength(3);
+				expect(restored.resources[0]?.physicalId).toBe(
+					`${south.registered.name}-site-1`,
+				);
 				expect(
 					await source.verify?.digest({ scope, buckets: 4 }),
 				).toMatchObject({ count: 1 });
