@@ -162,7 +162,7 @@ export function problem() {
 	const names = new Map<string, { id: string; low: number; high: number }>();
 	const answers: string[] = [];
 	const labels: string[] = [];
-	let serial = 0;
+	let serial = 0n;
 	function fresh(sort: string) {
 		const id = `v${serial++}`;
 		lines.push(`(declare-const ${id} ${sort})`);

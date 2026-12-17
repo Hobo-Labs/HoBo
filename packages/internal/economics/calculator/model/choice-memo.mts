@@ -19,7 +19,7 @@ const factory = runtime.statements.find(
 );
 ok(factory && ts.isFunctionDeclaration(factory) && factory.body);
 const expected = parse(`const names = new Map();
-let serial = 0;
+let serial = 0n;
 function fresh(sort) {
  const id = \`v\${serial++}\`;
  lines.push(\`(declare-const \${id} \${sort})\`);
@@ -94,7 +94,22 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(memo), `unsat${"\nsat".repeat(5)}`);
+strictEqual(
+	check(memo),
+	"unsat" + "\nsat".repeat(5) + "\nunsat" + "\nsat".repeat(3),
+);
+for (const [from, to] of [
+	["(+ next intermediates)", "intermediates"],
+	["(+ next offset)", "(+ next offset 1)"],
+	["(+ next offset)", "(+ serial offset)"],
+	["(+ next intermediates)", "next"],
+] as const) {
+	ok(memo.includes(from));
+	strictEqual(check(memo.replace(from, to)).split("\n")[6], "sat", from);
+}
+console.log(
+	"Temporary declarations preserve all prior choice names across arbitrary solver prefixes",
+);
 for (const [from, to] of [
 	["(= (select lower key) low)", "true"],
 	["(= (select upper key) high)", "true"],
