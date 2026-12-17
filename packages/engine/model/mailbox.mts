@@ -98,10 +98,10 @@ const success=$success;
     }
     return {
         receive(input) {
-            const signal = structuredClone(input);
-            const result = $predecessor.then(() => processObservation(signal));
+            const signal = $clone;
+            const result = $predecessor.then(() => processObservation($argument));
             tail = $completion.then($successReaction, $failureReaction);
-            return result;
+            return $promise;
         },
     };
 }
@@ -506,6 +506,57 @@ for (const [from, to] of [
 	strictEqual(check(queue.replace(from, to)).split("\n")[2], "sat", from);
 console.log(
 	"Sequential admission, rejection recovery and decreasing work to each queued position proved",
+);
+const queueEnd = queue.indexOf("(declare-const waiting");
+ok(queueEnd > 0);
+const cloneExpression = observationField("clone").getText();
+const callbackValue = observationField("argument").getText();
+const returnedPromise = observationField("promise").getText();
+ok(cloneExpression === "structuredClone(input)" || cloneExpression === "input");
+ok(callbackValue === "signal" || callbackValue === "input");
+ok(returnedPromise === "result" || returnedPromise === "tail");
+const queuePayload =
+	queue.slice(0, queueEnd).replace("QF_LIA", "QF_AUFLIA") +
+	read("QueuePayload.smt2")
+		.replace("@clone", cloneExpression === "input" ? "callerNow" : "snapshot")
+		.replace(
+			"@argument",
+			callbackValue === "signal" ? "(select closures index)" : "callerNow",
+		)
+		.replace(
+			"@promise",
+			returnedPromise === "result" ? "allocated" : "received",
+		);
+const priorAnswers = "unsat\nsat\nunsat\nunsat" + "\nsat".repeat(4);
+strictEqual(check(queuePayload), priorAnswers + "\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	[
+		"(store closures allocated snapshot)",
+		"(store closures allocated callerNow)",
+	],
+	["(store closures allocated snapshot)", "(store closures received snapshot)"],
+	[
+		"(store promises allocated allocated)",
+		"(store promises allocated received)",
+	],
+	["argument () Int (select closures index)", "argument () Int callerNow"],
+	[
+		"argument () Int (select closures index)",
+		"argument () Int (select closures received)",
+	],
+	["(=> failedClone (= event 0))", "true"],
+	["delivered () Int (+ finished 1)", "delivered () Int received"],
+	["(- index 1)", "0"],
+] as const) {
+	ok(queuePayload.includes(from), from);
+	strictEqual(
+		check(queuePayload.replace(from, to)).split("\n")[8],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every successful enqueue owns its cloned observation and its own completion promise",
 );
 const fields = observationField("payload");
 ok(ts.isObjectLiteralExpression(fields));
