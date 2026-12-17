@@ -83,7 +83,7 @@ Add an `agent` block to `.hobo/ci.json` ([example](examples/ci.json)):
   "agent": {
     "mode": "suggest",
     "engines": [
-      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-4-5", "credential": "env:ANTHROPIC_API_KEY" },
+      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "env:ANTHROPIC_API_KEY" },
       { "id": "fallback", "kind": "gateway", "model": "openai/gpt-5.1", "credential": "env:AI_GATEWAY_API_KEY" }
     ]
   }
@@ -213,7 +213,7 @@ in a dedicated registry and supply its runner through the engine ports.
 ```ts
 const native = createClaudeCodeFactory({
   executable: approvedClaudeBinary,
-  model: "claude-sonnet-4-5-20250929",
+  model: "claude-sonnet-5-5",
   authorize: signal => grant.check(signal),
   credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
   maxInputTokens: 16000,
