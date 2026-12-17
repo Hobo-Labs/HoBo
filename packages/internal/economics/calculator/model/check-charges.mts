@@ -1,3 +1,4 @@
+import "./certificate-batch.mts";
 import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
@@ -18,6 +19,12 @@ import {
 	settle,
 } from "../dist/index.js";
 import { verifyCoverage } from "./coverage.mts";
+import "./check-placement-costs.mts";
+import "./placement-terms.mts";
+import "./placement-forecast.mts";
+import "./placement-ranking.mts";
+import "./placement-model-cost.mts";
+import "./placement-units.mts";
 
 function prove(source: string, expected: string) {
 	equal(
@@ -29,6 +36,11 @@ function prove(source: string, expected: string) {
 	);
 }
 const registered = new Set([
+	"PlacementAdmission",
+	"PlacementForecast",
+	"PlacementRanking",
+	"PlacementModelCost",
+	"PlacementExtras",
 	"Interpreter",
 	"Journal",
 	"Redemption",
@@ -103,8 +115,10 @@ const registered = new Set([
 	"QuantizeAdmission",
 	"RoundingPhase",
 	"MeterAdmission",
+	"CertificateBatch",
 	"ComparisonAdmission",
-	"ComparisonFailure",
+	"OfferCollision",
+	"RefundScan",
 	"TariffAdmission",
 	"TariffReplay",
 	"PackageRoundTrip",

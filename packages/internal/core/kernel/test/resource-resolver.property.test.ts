@@ -20,84 +20,16 @@ import {
 } from "../src/index.js";
 import type { JsonObject, JsonValue } from "../src/json.js";
 
+import {
+	hiddenCredentialArb,
+	safePropertiesArb,
+} from "./credential-arbitraries.js";
+
 /** Fixed seed: a counterexample found here is reproducible verbatim. */
 const SEED = 20260817;
 const RUNS = 300;
 
 const MAX_CREDENTIAL_REF_LENGTH = 512;
-
-const CREDENTIAL_KEY_PATTERN =
-	/(secret|password|token|credential|private[_-]?key|api[_-]?key)/i;
-
-const CREDENTIAL_BASES = [
-	"secret",
-	"password",
-	"token",
-	"credential",
-	"private_key",
-	"private-key",
-	"privatekey",
-	"api_key",
-	"api-key",
-	"apikey",
-] as const;
-
-const safeKeyArb = fc
-	.stringMatching(/^[a-z][a-z0-9]{0,6}$/u)
-	.filter((key) => key.length > 0 && !CREDENTIAL_KEY_PATTERN.test(key));
-
-const jsonScalarArb = fc.oneof(
-	fc.constant(null),
-	fc.boolean(),
-	fc.integer(),
-	fc.double({ noNaN: true, noDefaultInfinity: true }),
-	fc.string(),
-);
-
-const jsonValueArb: fc.Arbitrary<unknown> = fc.letrec<{ value: JsonValue }>(
-	(tie) => ({
-		value: fc.oneof(
-			{ maxDepth: 3 },
-			jsonScalarArb,
-			fc.array(tie("value"), { maxLength: 3 }),
-			fc.dictionary(safeKeyArb, tie("value"), { maxKeys: 4 }),
-		),
-	}),
-).value;
-
-const safeBagArb = fc.dictionary(safeKeyArb, jsonValueArb, { maxKeys: 5 });
-
-const credentialKeyArb = fc
-	.tuple(
-		fc.constantFrom(...CREDENTIAL_BASES),
-		fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }),
-		fc.stringMatching(/^[a-z]{0,4}$/u),
-		fc.stringMatching(/^[a-z]{0,4}$/u),
-	)
-	.map(([base, casing, prefix, suffix]) => {
-		const cased = [...base]
-			.map((char, index) =>
-				casing[index % casing.length] === true ? char.toUpperCase() : char,
-			)
-			.join("");
-		return `${prefix}${cased}${suffix}`;
-	});
-
-const hiddenCredentialBagArb = fc
-	.tuple(
-		credentialKeyArb,
-		fc.array(fc.tuple(safeKeyArb, fc.boolean()), { maxLength: 4 }),
-		jsonScalarArb,
-		safeBagArb,
-	)
-	.map(([credentialKey, wrappers, payload, siblings]) => {
-		let node: JsonValue = { ...siblings, [credentialKey]: payload };
-		for (const [key, insideArray] of wrappers) {
-			node = insideArray ? { [key]: [null, node] } : { [key]: node };
-		}
-		// SAFETY: assertion required at this I/O or test boundary.
-		return { credentialKey, bag: node as JsonObject };
-	});
 
 const refArb = fc.record({
 	slot: fc.constantFrom(...CAPABILITY_SLOTS),
@@ -237,9 +169,9 @@ describe("the resolver credential law holds over generated input", () => {
 	it("screens credential keys at any depth in desired and observed", () => {
 		fc.assert(
 			fc.property(
-				hiddenCredentialBagArb,
+				hiddenCredentialArb,
 				fc.boolean(),
-				({ credentialKey, bag }, inObserved) => {
+				({ credentialKey, properties: bag }, inObserved) => {
 					const overrides = inObserved
 						? { desired: {}, observed: bag }
 						: { desired: bag };
@@ -258,9 +190,9 @@ describe("the resolver credential law holds over generated input", () => {
 	it("screens credential keys at any depth in resolver outputs", () => {
 		fc.assert(
 			fc.property(
-				hiddenCredentialBagArb,
+				hiddenCredentialArb,
 				fc.constantFrom(...RESOLVER_ACTIONS),
-				({ credentialKey, bag }, action) => {
+				({ credentialKey, properties: bag }, action) => {
 					const { code, message } = refusalOf(() =>
 						parseResolveOutcome(outcome({ action, outputs: bag })),
 					);
@@ -278,8 +210,8 @@ describe("the resolver credential law holds over generated input", () => {
 			fc.property(
 				refArb,
 				acceptedLocatorArb,
-				safeBagArb,
-				fc.option(safeBagArb, { nil: undefined }),
+				safePropertiesArb,
+				fc.option(safePropertiesArb, { nil: undefined }),
 				(ref, credentialRef, desired, observed) => {
 					const once = parseResolveRequest(
 						request({ ref, credentialRef, desired, observed }),
@@ -295,7 +227,7 @@ describe("the resolver credential law holds over generated input", () => {
 		fc.assert(
 			fc.property(
 				fc.constantFrom(...RESOLVER_ACTIONS),
-				safeBagArb,
+				safePropertiesArb,
 				fc.array(fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}$/u), {
 					maxLength: 4,
 				}),
