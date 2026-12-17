@@ -49,11 +49,18 @@ it("distinguishes an unconfigured writer from inaccessible or malformed authorit
 
 describe("single-target production review", () => {
 	let reviewed: PreparedReview;
+	let first: Awaited<ReturnType<PreparedReview["dispatchFirst"]>>;
 	beforeEach(async (context) => {
 		reviewed = await prepareReview(false, context);
 	});
+	beforeEach(async function enableCohort() {
+		await reviewed.enableFirst();
+	});
+	beforeEach(async function dispatchApprovedRelease() {
+		first = await reviewed.dispatchFirst();
+	});
 	it("pins a real adopted release, persists independent review and denies stale authorization or missing cohort approval", async () => {
-		await reviewed.dispatchFirst();
+		await reviewed.replayFirst(first);
 		await reviewed.assertStale();
 	});
 });
@@ -132,6 +139,44 @@ async function configured(active: ManagedRelease) {
 		},
 	});
 }
+it.each(["netlify", "vercel"] as const)(
+	"opens a production %s restore only for a distinct pair of operation identities",
+	async (provider) => {
+		const active = configuration(hash("release"), hash("source"), 1);
+		active.target.provider = provider;
+		active.target.environment = "production";
+		active.target.resourceId =
+			provider === "vercel" ? "shop.example" : "https://checkout.netlify.app";
+		active.predecessorId = active.stateVersion = "dpl_live";
+		active.revision = "dpl_prior";
+		if (provider === "netlify") active.deployId = active.revision;
+		const priorOperationId = hash("prior");
+		const currentOperationId = hash("current");
+		active.selectionJson = JSON.stringify({
+			priorOperationId,
+			currentOperationId,
+		});
+		expect((await configured(active))?.runtime.hostedRelease).toBeDefined();
+		for (const invalid of [
+			{ priorOperationId },
+			{ priorOperationId, currentOperationId: priorOperationId },
+			{ priorOperationId, currentOperationId, override: true },
+		]) {
+			await expect(
+				configured({ ...active, selectionJson: JSON.stringify(invalid) }),
+			).rejects.toThrow();
+		}
+		await expect(
+			configured({ ...active, stateVersion: "dpl_moved" }),
+		).rejects.toThrow();
+		await expect(
+			configured({
+				...active,
+				target: { ...active.target, environment: "candidate" },
+			}),
+		).rejects.toThrow();
+	},
+);
 it("enrolls immutable Worker allocations and refuses a mismatched version reference", async () => {
 	const c = configuration(hash("release"), hash("source"), 1);
 	c.target = {

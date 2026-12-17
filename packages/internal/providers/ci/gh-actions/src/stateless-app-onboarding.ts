@@ -28,8 +28,10 @@ import {
 	createGithubInstallationAdminVerifier,
 } from "./app-registration-http.js";
 import type { ControlAuthenticator } from "./control-auth.js";
+import { existingInstallation } from "./existing-installation.js";
 import { createGithubOAuthSession } from "./github-oauth-session.js";
 import type { OnboardingGithubPort } from "./onboarding.js";
+import { existingInstallationPage } from "./onboarding-pages.js";
 import {
 	CacheAppRegistrationStates,
 	CacheGithubOAuthSessionStore,
@@ -148,22 +150,42 @@ export function createStatelessAppOnboarding(
 		fetch: send,
 		now,
 	});
-	const registration = createAppRegistration({
-		appId: options.appId,
+	const registrationFor = (github: OnboardingGithubPort, reuse = false) =>
+		createAppRegistration({
+			appId: options.appId,
+			states,
+			vault: reuse
+				? {
+						saveApp: () => installations.saveApp(),
+						bindInstallation: (app, id, account) =>
+							installations.bindInstallation(app, id, account, "reuse"),
+					}
+				: installations,
+			github,
+			authority: {
+				// The App is created with `hobo ci`; only installation is served here.
+				authorize: async (actor, purpose) =>
+					purpose === "install" &&
+					(await oauth.githubToken(actor)) !== undefined,
+				verifyInstallationAdmin: createGithubInstallationAdminVerifier({
+					github,
+					getUserToken: oauth.githubToken,
+					fetch: send,
+				}),
+			},
+			fetch: send,
+			now,
+		});
+	const registration = registrationFor(options.github);
+	const existing = existingInstallation({
+		origin,
+		oauth,
+		registrationFor: (github) => registrationFor(github, true),
 		states,
-		vault: installations,
+		installations,
+		appId: options.appId,
 		github: options.github,
-		authority: {
-			// The App is created with `hobo ci`; only installation is served here.
-			authorize: async (actor, purpose) =>
-				purpose === "install" && (await oauth.githubToken(actor)) !== undefined,
-			verifyInstallationAdmin: createGithubInstallationAdminVerifier({
-				github: options.github,
-				getUserToken: oauth.githubToken,
-				fetch: send,
-			}),
-		},
-		fetch: send,
+		key: options.sessionKey,
 		now,
 	});
 	const handler = createAppRegistrationHandler({
@@ -276,7 +298,23 @@ export function createStatelessAppOnboarding(
 					error:
 						"this relay does not register GitHub Apps; create the App with hobo ci",
 				});
-			return (await oauth.handle(request)) ?? (await handler(request));
+			if (
+				url.pathname === "/ci/app-registration/install-callback" &&
+				url.origin === origin &&
+				request.method === "GET" &&
+				request.headers.get("accept")?.includes("text/html") &&
+				!url.searchParams.has("state") &&
+				url.searchParams.size === 2 &&
+				url.searchParams.get("setup_action") === "install" &&
+				/^[1-9]\d{0,15}$/u.test(url.searchParams.get("installation_id") ?? "")
+			)
+				return existingInstallationPage("returned", 200);
+			const installed = await existing.handle(request);
+			if (installed) return installed;
+			const authorization = await oauth.handle(request);
+			return authorization
+				? existing.resume(request, authorization)
+				: handler(request);
 		},
 	};
 }

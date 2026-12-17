@@ -6,7 +6,10 @@ import {
 	type PullEvidence,
 	repositoryPath,
 } from "./evidence.js";
-import { createEvidenceJournal } from "./evidence-journal.js";
+import {
+	createEvidenceJournal,
+	type ReviewCheckpoint,
+} from "./evidence-journal.js";
 import type { RelayConnection } from "./relay.js";
 
 const roles = ["review", "stewardship", "analytics", "issues"] as const;
@@ -14,12 +17,27 @@ type Role = (typeof roles)[number];
 interface Schedule {
 	intervalMs: number;
 	enabled: (connection: RelayConnection) => boolean;
-	run: (evidence: PullEvidence, signal: AbortSignal) => Promise<void>;
+	reconcile?: boolean;
+	run: (
+		evidence: PullEvidence,
+		signal: AbortSignal,
+		checkpoint?: ReviewCheckpoint,
+	) => Promise<void>;
 }
 
+const related = z.object({
+	pull_requests: z
+		.array(z.object({ number: z.int().positive() }))
+		.max(100)
+		.optional(),
+});
 const notice = z.object({
 	installation: z.object({ id: z.int().positive() }),
 	repository: z.object({ full_name: z.string() }),
+	check_run: related.optional(),
+	check_suite: related.optional(),
+	workflow_run: related.optional(),
+	workflow_job: related.optional(),
 	sender: z.object({ id: z.int().positive() }),
 	pull_request: z.object({ number: z.int().positive() }).optional(),
 });
@@ -81,9 +99,17 @@ export function createEvidenceScheduler(options: {
 				repository: payload.repository.full_name,
 			});
 			const digest = createHash("sha256").update(body).digest("hex");
+			const associated = (
+				payload.check_run ??
+				payload.check_suite ??
+				payload.workflow_run ??
+				payload.workflow_job
+			)?.pull_requests;
 			return journal.offer(
 				key,
-				payload.pull_request?.number ?? 0,
+				payload.pull_request?.number ??
+					(associated?.length === 1 ? associated[0]?.number : undefined) ??
+					0,
 				digest,
 				now(),
 			);
@@ -125,6 +151,7 @@ export function createEvidenceScheduler(options: {
 			signal.addEventListener("abort", () => resolve(), { once: true });
 		});
 		async function capture() {
+			const retry = new Set<number>();
 			const requested = new Map(
 				selected.map((role) => [role, journal.cursor(`${key}:${role}`).page]),
 			);
@@ -147,6 +174,8 @@ export function createEvidenceScheduler(options: {
 						),
 					);
 				for (const pull of pulls) numbers.add(pull.number);
+				if (scheduled.includes("stewardship"))
+					for (const number of journal.revisit(key)) numbers.add(number);
 				for (const number of numbers) {
 					const evidence = await collectPullEvidence(
 						options.read,
@@ -154,7 +183,10 @@ export function createEvidenceScheduler(options: {
 						number,
 						signal,
 					);
-					if (!evidence) continue;
+					if (!evidence) {
+						retry.add(number);
+						continue;
+					}
 					for (const role of scheduled) {
 						const schedule = options.schedules[role];
 						const id = `${key}:${role}`;
@@ -170,13 +202,32 @@ export function createEvidenceScheduler(options: {
 						const digest = createHash("sha256")
 							.update(JSON.stringify(evidence.review))
 							.digest("hex");
-						if (role === "review" && journal.reviewed(revision, digest))
+						if (role === "review" && journal.reviewed(revision, digest, now()))
 							continue;
 						try {
-							await schedule.run(structuredClone(evidence), signal);
+							const checkpoint =
+								role === "review" && schedule.reconcile
+									? journal.checkpoint(
+											revision,
+											evidence.review.repository,
+											number,
+											now(),
+										)
+									: undefined;
+							const input = structuredClone(evidence);
+							if (checkpoint) await schedule.run(input, signal, checkpoint);
+							else await schedule.run(input, signal);
 							signal.throwIfAborted();
 
-							if (role === "review") journal.remember(revision, digest, now());
+							if (role === "review")
+								journal.remember(revision, digest, now(), checkpoint?.next);
+							if (role === "stewardship")
+								journal.tracked(
+									key,
+									number,
+									evidence.state === "merged" || evidence.state === "closed",
+									now(),
+								);
 							failures.delete(id);
 						} catch {
 							failures.set(id, now() + schedule.intervalMs);
@@ -195,7 +246,8 @@ export function createEvidenceScheduler(options: {
 			if (
 				!selected.some((role) => (failures.get(`${key}:${role}`) ?? 0) > now())
 			)
-				for (const hint of hints) journal.acknowledge(hint.digest);
+				for (const hint of hints)
+					if (!retry.has(hint.number)) journal.acknowledge(hint.digest);
 		}
 		try {
 			await Promise.race([capture(), interrupted]);

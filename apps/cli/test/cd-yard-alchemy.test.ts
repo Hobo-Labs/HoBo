@@ -17,7 +17,7 @@ import {
 	type AlchemyYardProduct,
 	alchemyYardDeliveries,
 	PrebuiltApplication,
-} from "../src/cd-yard-alchemy.js";
+} from "../src/cd-yard.js";
 import type { YardObservation, YardRelease } from "../src/cd-yard-contract.js";
 
 beforeAll(() => {
@@ -117,7 +117,7 @@ function fixture(
 		junction: "junction",
 		camp: "development",
 		environment: "demo",
-		freight: "freight-1",
+		freight: sha256Digest(Buffer.from("freight-1")),
 		artifactDigest: kind === "oci" ? imageDigest : sha256Digest(entry),
 		image,
 		app: {
@@ -196,7 +196,7 @@ it("gives an opted-in mapping the verified application bytes with no source entr
 			files: new Map([["index.html", next]]),
 		},
 		artifactDigest: sha256Digest(next),
-		freight: "freight-2",
+		freight: sha256Digest(Buffer.from("freight-2")),
 		fence: 2n,
 	});
 	expect(await promotion.observe()).toEqual({
@@ -265,5 +265,31 @@ it("refuses source mappers, unpinned or substituted images and unreadable plans 
 		expect(() => yard.prepare({ ...yard.release, image: reference })).toThrow();
 	}
 	await expect(yard.prepare().apply()).rejects.toThrow("readable prebuilt");
+	expect(yard.effects).toEqual([]);
+});
+
+it("checks direct Alchemy registrations and release pins before an effect can run", () => {
+	const yard = fixture("oci");
+	const product: AlchemyYardProduct = {
+		primitive: "container",
+		productId,
+		kind: "oci",
+		port: 8080,
+	};
+	expect(() => yard.deliveries([{ ...product, port: 9999 }])).toThrow(
+		/conflicts/,
+	);
+	expect(() => yard.deliveries([product, product])).toThrow(/unique/);
+	expect(() =>
+		yard.prepare({ ...yard.release, projectionDigest: imageDigest }),
+	).toThrow(/projection/);
+	expect(() =>
+		yard.prepare({ ...yard.release, signal: AbortSignal.abort() }),
+	).toThrow();
+	const web = fixture("static");
+	expect(() =>
+		web.prepare({ ...web.release, artifactDigest: imageDigest }),
+	).toThrow(/digest/);
+	expect(web.effects).toEqual([]);
 	expect(yard.effects).toEqual([]);
 });

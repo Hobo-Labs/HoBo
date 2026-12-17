@@ -25,6 +25,20 @@ function setup() {
 	return { write, verify, approve, receive: session.receive };
 }
 describe("Codex session", () => {
+	it("withholds evidence if approval is revoked between thread creation and prompt submission", async () => {
+		const { receive, verify, write } = setup();
+		await receive({ id: 1, result: {} });
+		await receive({ id: 2, result: account });
+		await receive({ id: 5, result: limits });
+		verify.mockRejectedValueOnce(new Error("revoked"));
+		await expect(
+			receive({ id: 6, result: { thread: { id: "thread" } } }),
+		).rejects.toThrow("revoked");
+		expect(write).not.toHaveBeenCalledWith(
+			expect.objectContaining({ method: "turn/start" }),
+		);
+	});
+
 	it("renews once, ignores a stale approval and binds usage to the approved turn", async () => {
 		const { receive, write, approve, verify } = setup();
 		await receive({ id: 1, result: {} });
@@ -137,4 +151,27 @@ describe("Codex session", () => {
 			await rm(profile, { recursive: true, force: true });
 		}
 	});
+});
+
+it("closes inherited output pipes when the Codex process exits before its child", async () => {
+	const profile = await mkdtemp(join(tmpdir(), "hobo-codex-test-"));
+	try {
+		const executable = join(profile, "fake");
+		await writeFile(
+			executable,
+			"#!/bin/sh\nread -r line\nsleep 5 &\nexit 0\n",
+			{ mode: 0o700 },
+		);
+		const runner = createCodexRunner(
+			{ executable, profile, grant: { identity: undefined, verify: vi.fn() } },
+			"test",
+		);
+		const signal = AbortSignal.timeout(3000);
+		await expect(runner.run({ prompt: "test", signal })).rejects.toThrow(
+			"Codex inference unavailable or unauthorized",
+		);
+		expect(signal.aborted).toBe(false);
+	} finally {
+		await rm(profile, { recursive: true, force: true });
+	}
 });

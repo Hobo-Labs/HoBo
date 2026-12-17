@@ -3,7 +3,14 @@ export * from "./errors.js";
 export * from "./health.js";
 export * from "./openapi.js";
 export * from "./release-actions.js";
+export * from "./release-continuation.js";
 export { RELEASE_ROLLOUT_STATUSES } from "./release-projection.js";
+export {
+	isReleaseHistory,
+	isReleaseTrail,
+	type ReleaseTrail,
+	recordYardObservation,
+} from "./release-trails.js";
 export type {
 	ReleaseReadAccess,
 	ReleaseReadDetails,

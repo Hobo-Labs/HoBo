@@ -351,7 +351,7 @@ describe("browser WIT Environment Station", () => {
 			},
 		});
 
-		expect(html).toContain('button("Delete first", "delete"');
+		expect(html).toContain('call("delete", { id: item.id })');
 	});
 
 	it("exposes hello and saas host UI mounts", () => {
