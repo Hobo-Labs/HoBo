@@ -350,6 +350,7 @@ describe("draft pull request CI policy", () => {
 				["github.event.pull_request.draft", false],
 				["github.event.pull_request.base.ref", base],
 				["github.run_attempt", "1"],
+				["needs.stack-top.result", stack ? "success" : "skipped"],
 				["needs.stack-top.outputs.below", below],
 			]);
 			const read = (path: string) => values.get(path) ?? null;

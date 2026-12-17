@@ -102,7 +102,7 @@ jobs:
 
   relay-candidate:
     needs: freshness
-    if: needs.freshness.outputs.deploy == 'true'
+    if: ${{ !cancelled() && needs.freshness.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
@@ -112,7 +112,7 @@ jobs:
   candidate:
     name: Build and verify the Pages candidate
     needs: [relay-candidate, freshness]
-    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
+    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
     runs-on: ${{ needs.relay-candidate.outputs.runner }}
     timeout-minutes: 40
     permissions:
@@ -181,6 +181,7 @@ jobs:
 
   relay-publish:
     needs: candidate
+    if: ${{ !cancelled() && needs.candidate.result == 'success' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:

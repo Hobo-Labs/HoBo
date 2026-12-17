@@ -361,8 +361,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
   `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. Its `!cancelled()` guard releases the
-  concurrency group when a newer push cancels the run.
+  developer cold-loop context. On a pull request its `!cancelled()` guard
+  releases the concurrency group when a newer push cancels the run. A merge
+  group runs it with `always()`, so a cancelled group reports failure instead
+  of leaving the queue waiting for checks that never come.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
 selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
