@@ -132,6 +132,18 @@ describe("the auth callout exchange", () => {
 		]);
 	});
 
+	it("never lets the user JWT outlive the session ticket it was minted from", async () => {
+		const tenant = await createTenant();
+		const deps = depsOf(tenant, []);
+		const server = serverOf();
+		const keys = await tenant.device({ roles: [Role.EXECUTOR] });
+		const ticket = await tenant.ticket(keys, { expiresInMs: 90_000 });
+		const token = await mintConnectToken(keys, ticket);
+		const answer = await exchange(server, deps, await server.request(token));
+		const user: ClaimsData<User> = decode(answer?.nats.jwt ?? "");
+		expect(user.exp).toBe(Math.floor((tenant.now() + 90_000) / 1000));
+	});
+
 	it("answers a refusal with the failed check and logs it", async () => {
 		const tenant = await createTenant();
 		const logged: string[] = [];
