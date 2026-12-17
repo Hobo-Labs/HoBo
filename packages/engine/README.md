@@ -212,3 +212,5 @@ JournalSnapshot.smt2 tracks the chosen objective and an arbitrary alternative fr
 JournalEncoding.smt2 carries a field at an arbitrary position through the emitted evidence checks and journal transition. A failed encoder or invalid field prevents reservation and delivery. A reservation with a lost acknowledgement remains pending. The proof treats native JSON completion as an external outcome and checks both outcomes, including a valid value that cannot fit the runtime string representation.
 
 EncodingCapacity.smt2 proves the exact issue and dispatch conditions for encoded evidence. Holds can consume the last safe journal position. A reservation leaves room for settlement and cannot issue against a pending row or a stale revision.
+
+DispatchCoverage.smt2 links the emitted duplicate offer guard to the number of reachable keys. Each unseen offer can add at most one key, so a repeated key leaves too few remaining positions for full coverage. A dispatched resource must obtain its own quote at every supported budget scale.
