@@ -1,10 +1,12 @@
 import { compareJobHistory, type JobWindow } from "@hobo/ci-agent-core";
+import { openSqlite } from "@hobo/core/sqlite";
 import { z } from "zod";
 import {
 	checkBinding,
 	digest,
 	type Lease,
 	type Proposal,
+	PublicationDigest,
 	type PublicationHost,
 	request,
 	Target,
@@ -12,10 +14,7 @@ import {
 
 const Scope = Target.extend({
 	priorNumber: z.number().int().positive().optional(),
-	priorDigest: z
-		.string()
-		.regex(/^[a-f0-9]{64}$/)
-		.optional(),
+	priorDigest: PublicationDigest.optional(),
 	workflow: z.string().min(1),
 	job: z.string().min(1),
 	problem: z.enum(["queue", "runtime"]),
@@ -30,6 +29,8 @@ export type Improvement = Readonly<
 		body: string;
 		marker: string;
 		intentDigest: string;
+		baselineDigest: string;
+		observedUntil: number;
 	}
 >;
 export interface ImprovementHost
@@ -45,11 +46,31 @@ export interface ImprovementHost
 			optedOut: boolean;
 		}
 	>;
+	claimMutation: (key: string) => boolean;
 	reserveWindow(
 		installation: number,
 		repository: string,
 		operationDigest: string,
 	): Promise<boolean>;
+}
+
+export function openIssueLedger(path: string) {
+	const db = openSqlite(path);
+	try {
+		db.exec(
+			"CREATE TABLE IF NOT EXISTS issue_mutations (key TEXT PRIMARY KEY)",
+		);
+		const insert = db.prepare(
+			"INSERT OR IGNORE INTO issue_mutations(key) VALUES (?)",
+		);
+		return {
+			claimMutation: (key: string) => insert.run(key).changes === 1,
+			close: () => db.close(),
+		};
+	} catch (error) {
+		db.close();
+		throw error;
+	}
 }
 
 const prepared = new WeakSet<Improvement>();
@@ -73,9 +94,25 @@ export function improvementProposal(
 		revision,
 		healthSignal,
 	} = scope;
+	if (
+		![before.startMs, before.endMs, after.startMs, after.endMs].every(
+			Number.isSafeInteger,
+		)
+	)
+		return;
 	const { cohorts } = compareJobHistory(repository, before, after);
 	const [group] = cohorts;
 	if (cohorts.length !== 1 || !group || group.uncertainty !== "descriptive")
+		return;
+	if (
+		![...before.samples, ...after.samples].every(
+			(sample) =>
+				sample.available &&
+				sample.conclusion === "success" &&
+				sample.attempt === 1 &&
+				!sample.fallback,
+		)
+	)
 		return;
 	const first = group.baseline;
 	const last = group.current;
@@ -99,12 +136,31 @@ export function improvementProposal(
 	]);
 	const target = `github/improvement/${key}`;
 	const marker = `<!-- hobo:ci-improvement:${key} -->`;
+	const baselineDigest = digest([
+		target,
+		group.runner,
+		group.route,
+		group.cache,
+		before.startMs,
+		before.endMs,
+		baseline.p50,
+		baseline.p95,
+		...first.links,
+	]);
 	if (
 		current.p95 < baseline.p95 &&
 		current.p50 <= baseline.p50 &&
 		last.failures + last.flaky + last.infrastructure + last.cancelled === 0
 	)
-		return { status: "verify-closure", target, marker } as const;
+		return {
+			status: "verify-closure",
+			target,
+			marker,
+			baselineDigest,
+			baselineP95: baseline.p95,
+			currentP95: current.p95,
+			run: last.links[0],
+		} as const;
 	if (current.p95 <= baseline.p95 || current.p50 < baseline.p50) return;
 	const title = `[HoBo CI] Investigate ${problem} regression · ${key.slice(0, 12)}`;
 	const body = [
@@ -119,6 +175,7 @@ export function improvementProposal(
 		marker,
 	].join("\n\n");
 	const intentDigest = digest([
+		baselineDigest,
 		scope.priorNumber ?? 0,
 		scope.priorDigest ?? "",
 		target,
@@ -133,6 +190,8 @@ export function improvementProposal(
 	]);
 	const issue: Improvement = Object.freeze({
 		...scope,
+		baselineDigest,
+		observedUntil: after.endMs,
 		action: "ci.issue",
 		target,
 		title,
@@ -145,6 +204,10 @@ export function improvementProposal(
 }
 
 const Issue = z.object({
+	performed_via_github_app: z
+		.object({ id: z.int().positive() })
+		.nullable()
+		.optional(),
 	number: z.number().int().positive(),
 	title: z.string(),
 	body: z.string().nullable(),
@@ -158,15 +221,17 @@ async function history(host: ImprovementHost, p: Improvement) {
 	const token = await host.readToken(p.installation);
 	let found: Issue | undefined;
 	for (let page = 1; page <= 20; page++) {
-		const rows = Issue.array().parse(
-			await request(
-				host,
-				p,
-				`issues?state=all&per_page=100&page=${page}`,
-				token,
-				"GET",
-			),
-		);
+		const rows = Issue.array()
+			.max(100)
+			.parse(
+				await request(
+					host,
+					p,
+					`issues?state=all&per_page=100&page=${page}`,
+					token,
+					"GET",
+				),
+			);
 		for (const item of rows) {
 			if (item.pull_request) continue;
 			if (
@@ -187,6 +252,8 @@ function owned(p: Improvement, item: Issue) {
 	return (
 		item.user?.id === p.botId &&
 		item.user.type === "Bot" &&
+		(!item.performed_via_github_app ||
+			item.performed_via_github_app.id === p.appId) &&
 		item.title === p.title
 	);
 }
@@ -201,6 +268,60 @@ async function check(host: ImprovementHost, p: Improvement) {
 		JSON.stringify(Scope.parse(current)) !== JSON.stringify(Scope.parse(p))
 	)
 		throw new Error("improvement denied by current policy");
+}
+
+export async function verifyImprovementClosure(
+	host: ImprovementHost,
+	prior: Improvement,
+	input: Scope,
+	before: JobWindow,
+	after: JobWindow,
+	implementedAt: number,
+) {
+	const scope = Scope.parse(input);
+	if (
+		!prepared.has(prior) ||
+		!scope.priorNumber ||
+		scope.priorDigest !== digest([prior.body]) ||
+		prior.appId !== scope.appId ||
+		prior.botId !== scope.botId ||
+		prior.policy !== scope.policy ||
+		prior.visibility !== scope.visibility ||
+		prior.healthSignal !== scope.healthSignal ||
+		scope.revision === prior.revision ||
+		!Number.isSafeInteger(implementedAt) ||
+		implementedAt < prior.observedUntil ||
+		implementedAt > after.startMs ||
+		!Number.isSafeInteger(host.nowMs()) ||
+		after.endMs > host.nowMs()
+	)
+		return;
+	const result = improvementProposal(scope, before, after);
+	if (
+		result?.status !== "verify-closure" ||
+		result.baselineDigest !== prior.baselineDigest
+	)
+		return;
+	const expected = Object.freeze({ ...prior, ...scope });
+	await check(host, expected);
+	const row = await history(host, expected);
+	if (
+		!row ||
+		row.number !== scope.priorNumber ||
+		row.state !== "open" ||
+		row.locked ||
+		row.body !== prior.body
+	)
+		return;
+	await check(host, expected);
+	return Object.freeze({
+		number: row.number,
+		target: result.target,
+		baselineP95: result.baselineP95,
+		currentP95: result.currentP95,
+		run: result.run,
+		revision: scope.revision,
+	});
 }
 
 export function createImprovementPorts(host: ImprovementHost, p: Improvement) {
@@ -255,6 +376,12 @@ export function createImprovementPorts(host: ImprovementHost, p: Improvement) {
 				)
 			)
 				throw new Error("expired improvement");
+			if (
+				host.claimMutation(
+					digest([p.target, p.priorNumber ?? 0, p.priorDigest ?? ""]),
+				) !== true
+			)
+				throw new Error("issue requires reconciliation");
 			const created = Issue.parse(
 				await request(
 					host,
