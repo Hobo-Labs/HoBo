@@ -25,6 +25,7 @@ import {
 	ignored,
 	parseDockerignore,
 	planDockerfile,
+	readBaseImage,
 	UnsupportedDockerfile,
 } from "../release/oci-assemble.mts";
 
@@ -469,6 +470,15 @@ describe("oci-assemble", () => {
 		const rebuilt = await assemble(changed, base, cache, () => cli.outDir);
 		expect(rebuilt.image.layer.digest).not.toBe(cli.image.layer.digest);
 		expect(rebuilt.listing).toMatch(/1000\/1001 .* app\/main\.js/u);
+	});
+
+	it("refuses a layout whose index names a blob digest outside blobs/sha256", () => {
+		const layout = scratch();
+		writeFileSync(
+			join(layout, "index.json"),
+			JSON.stringify({ manifests: [{ digest: "sha256:../../../escape" }] }),
+		);
+		expect(() => readBaseImage(layout)).toThrow(/malformed blob digest/u);
 	});
 
 	it("matches .dockerignore exclusions, negations and parent directories", () => {

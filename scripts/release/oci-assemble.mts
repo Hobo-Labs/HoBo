@@ -989,8 +989,22 @@ type StageLayer = Readonly<{
 	mediaType: string;
 }>;
 
+const BLOB_DIGEST = /^sha256:[0-9a-f]{64}$/u;
+
+function blobDigestParts(digest: string): readonly [string, string] {
+	if (!BLOB_DIGEST.test(digest))
+		throw new Error(
+			`OCI layout names a malformed blob digest: ${JSON.stringify(digest)}`,
+		);
+	return ["sha256", digest.slice("sha256:".length)];
+}
+
+function stageFileName(digest: string, extension: string): string {
+	return `stage-${blobDigestParts(digest).join("-")}.${extension}`;
+}
+
 function stageListingPath(dir: string, digest: string): string {
-	return join(dir, `stage-${digest.replace(":", "-")}.json`);
+	return join(dir, stageFileName(digest, "json"));
 }
 
 export type StageImage = Readonly<{
@@ -1016,7 +1030,7 @@ export async function stageImage(
 	const layers = new Map<string, StageLayer>();
 	for (const layer of stage.layers.slice(shared)) {
 		const blob = blobPath(layout, layer.digest);
-		const tar = join(workDir, `stage-${layer.digest.replace(":", "-")}.tar`);
+		const tar = join(workDir, stageFileName(layer.digest, "tar"));
 		const path = stageListingPath(workDir, layer.digest);
 		let listing: StageListing;
 		if (existsSync(path)) listing = readJson<StageListing>(path);
@@ -1184,7 +1198,7 @@ function sha256(data: Buffer | string): string {
 }
 
 function blobPath(layout: string, digest: string): string {
-	return join(layout, "blobs", ...digest.split(":"));
+	return join(layout, "blobs", ...blobDigestParts(digest));
 }
 
 function writeBlob(
