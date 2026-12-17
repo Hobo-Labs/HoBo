@@ -852,6 +852,41 @@ for (const [from, to] of [
 console.log(
 	"Both mailbox reactions release their successor while the durable journal preserves pending and completed evidence",
 );
+const handoffPrefix = actorHandoff.split("(push)")[0];
+const racePart = read("JournalRaces.smt2").split("(check-sat)")[0];
+ok(racePart);
+ok(handoffPrefix && racePart.includes("(define-fun attempted"));
+const interleaving = [
+	handoffPrefix
+		.replace("(assert (= committed (and released acknowledgeLast)))", "")
+		.replaceAll(/\binvariant\b/g, "queueInvariant"),
+	racePart.replace(
+		"(and finish deliverLast)",
+		"(and settleAttempt deliverLast)",
+	),
+	read("HandoffRaces.smt2"),
+].join("\n");
+strictEqual(check(interleaving), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	[
+		"attempted () Bool (and settleAttempt deliverLast)",
+		"attempted () Bool deliverLast",
+	],
+	["(advance competing false", "(advance stored false"],
+	["(and actorWon acknowledgeLast)", "(and released acknowledgeLast)"],
+	["(ite rejected true true)", "(ite rejected false true)"],
+	["(advance lastRow true", "(advance stored true"],
+	["(distinct (phase s) 2)", "true"],
+	["(>= t (stamp s))", "true"],
+	["(> r (rev s))", "(>= r (rev s))"],
+] as const) {
+	const change = interleaving.replace(from, to);
+	ok(change !== interleaving, from);
+	strictEqual(check(change).split("\n")[0], "sat", from);
+}
+console.log(
+	"Competing settlements preserve mailbox release, acknowledgement ownership and successor admission",
+);
 const audit = parse(
 	ts.transpileModule(read("check-observation.mts"), {
 		compilerOptions: {
