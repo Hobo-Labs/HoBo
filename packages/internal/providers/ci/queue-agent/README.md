@@ -102,7 +102,7 @@ model in the same call, and the journal still records the configured model. They
 
 | `kind` | `model` | Package loaded |
 | --- | --- | --- |
-| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-4.5` | `ai` (bundled) |
+| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-5.5` | `ai` (bundled) |
 | `openai` | An OpenAI model id | `@ai-sdk/openai` |
 | `anthropic` | An Anthropic model id | `@ai-sdk/anthropic` |
 | `google` | A Google model id | `@ai-sdk/google` |

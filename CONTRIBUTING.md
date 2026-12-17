@@ -140,20 +140,18 @@ local review and required checks pass, even when live evidence is pending.
 For a changed channel between deployed components, link the qualification
 issue. Record the observation there after an authorized deployment.
 
-For a reviewed stack, mark the child ready while it still targets the parent.
-After the parent merges, check out the clean, published child and run
-`node scripts/dev/advance-stack.mts PARENT CHILD` with the two PR numbers.
-The preview fetches main and verifies the squash and the unchanged child diff.
-Add `--apply` to merge main locally, run promotion, retarget if necessary and
-push the validated commit once. An overlapping edit, stale head or failed
-check requires local review. The command never force-pushes or queues a PR.
-
-Review and validate locally before marking a draft ready. Land stacks bottom
-up through the squash merge queue. After each merge, verify the change on
-`main`, retarget the next PR to `main`, merge the latest `origin/main` into
-its branch and push. Recheck its diff and tests. CI runs on ready PRs targeting
-`main`. Keep them ready and fix failures on the same branch. Queue each PR
-only after required checks and applicable release jobs pass.
+Mark each layer ready once it is reviewed and passes its local checks; a
+stacked layer keeps targeting its parent. Do not retarget layers to `main`,
+land them one at a time, or merge `main` into every layer: each of those
+reruns CI on work that cannot land yet. `pnpm run stack:land` lands every
+stack as one unit. It folds the ready layers above each `main`-based PR into
+that PR from the top down, so every layer shows as merged and the bottom PR
+changes once and runs CI once, then turns on auto-merge so the merge queue
+takes the unit when its checks pass. It previews by default; add `--apply`
+to land, `--pr=N` for one stack and `--max=N` to cap the fold. A draft layer
+holds itself and everything above it. A fold that will not merge stops
+before queueing and names the layer to fix. Keep ready PRs ready and fix
+failures on the same branch.
 
 Every PR should include:
 

@@ -36,15 +36,17 @@ application directly proves only that the application runs.
   invent feature work or change behavior merely to remove a comment.
 - Keep each PR small, independently testable and scoped to at most one pnpm
   workspace package. Split unrelated work. Include shared files only when the
-  change requires them. For a vertical feature crossing packages, use a PR
-  stack with a branch and PR per package layer, dependencies first. Review
-  each diff against its immediate parent and land bottom up. Follow
+  change requires them. Base a PR on `main` unless it depends on work that
+  has not landed; stack only real dependencies. For a vertical feature
+  crossing packages, use a PR stack with a branch and PR per package layer,
+  dependencies first. Review each diff against its immediate parent and land
+  the stack as one unit with `pnpm run stack:land`. Follow
   [One package per PR](CONTRIBUTING.md#one-package-per-pr).
 - The coordinating agent has standing permission to review its own work
-  and squash-merge each assigned PR without asking again. Review each diff
+  and merge each assigned PR without asking again. Review each diff
   against its immediate base, resolve actionable feedback, and wait for all
-  required checks and independent approvals. Land green layers bottom up
-  unless the user asks to hold them. This permission does not authorize
+  required checks and independent approvals. Land green stacks as one unit
+  with `pnpm run stack:land -- --apply` unless the user asks to hold them. This permission does not authorize
   deployment, publication, or live trials. Each requires separate authorization.
 - Follow [PR evidence](.agents/skills/sdlc/pr-evidence.md) from draft through merge.
   Capture acceptance and regression checks during development. Publish a sanitized
