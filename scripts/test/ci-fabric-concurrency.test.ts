@@ -9,7 +9,9 @@ import {
 import {
 	distributionCost,
 	independentPricingGroups,
+	keepsSplit,
 	packByMeasuredTime,
+	partQueueSeconds,
 	passedWorkspaceSuites,
 	validateReceipt,
 	validateWorker,
@@ -63,6 +65,7 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
+			"stack-top",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
@@ -222,7 +225,7 @@ describe("Broad verification", () => {
 		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
 		const checks = ["pr-gate-validation", "release-integration:0/1"];
 		assert.deepEqual(validationGroups(pricing), []);
-		assert.deepEqual(validationGroups(six), []);
+		assert.equal(validationGroups(six).length, 3);
 		for (const planned of [
 			[...pricing, "aws-emulator", "data-live", ...checks],
 			[...six, ...checks],
@@ -243,6 +246,39 @@ describe("Broad verification", () => {
 				);
 			});
 		}
+	});
+	it("keeps a split only while the measured planner queue wait leaves it faster", () => {
+		assert.equal(partQueueSeconds(0), 120);
+		assert.equal(partQueueSeconds(90), 480);
+		assert.equal(partQueueSeconds(600), 900);
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const eight = Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`);
+		const pricing = [
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"aws-emulator",
+			"cloudflare-workerd",
+			"cloudflare-container",
+		];
+		const tail = ["pr-affected", "data-live", "pr-gate-validation"];
+		for (const planned of [
+			[...six, ...tail],
+			[...eight, ...tail],
+			[...eight, ...pricing, ...tail],
+		]) {
+			const groups = validationGroups(planned);
+			assert.ok(groups.length > 1);
+			assert.equal(keepsSplit(planned, groups, false, undefined), true);
+			assert.equal(keepsSplit(planned, groups, false, 0), true);
+			assert.equal(keepsSplit(planned, groups, false, 600), false);
+		}
+		const sixGroups = validationGroups([...six, ...tail]);
+		assert.equal(keepsSplit([...six, ...tail], sixGroups, false, 120), false);
+		const pricingPlan = [...eight, ...pricing, ...tail];
+		assert.equal(
+			keepsSplit(pricingPlan, validationGroups(pricingPlan), false, 120),
+			true,
+		);
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {
 		const four = Array.from({ length: 4 }, (_, i) => `workspace-tests:${i}/4`);

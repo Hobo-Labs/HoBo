@@ -54,6 +54,19 @@ describe("hobo-mcp stdio surface (3-3)", () => {
 		expect(result.instructions).toBeUndefined();
 	});
 
+	it.each(["null", "1", '"x"', "[]"])(
+		"answers the JSON value %s with an invalid-request error",
+		async (raw) => {
+			await expect(
+				handleMcpMessage(createServer(), localOperatorAuth({}), raw),
+			).resolves.toEqual({
+				jsonrpc: "2.0",
+				id: null,
+				error: { code: -32600, message: "Invalid request" },
+			});
+		},
+	);
+
 	it("tools/list has exact parity with CANONICAL_VERBS", async () => {
 		const response = await handleMcpMessage(
 			createServer(),
