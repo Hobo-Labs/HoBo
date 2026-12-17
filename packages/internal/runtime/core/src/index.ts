@@ -1,4 +1,46 @@
 export {
+	AgentAttemptSchema,
+	AgentCapacitySchema,
+	AgentCheckpointSchema,
+	AgentDecisionSchema,
+	AgentDefinitionSchema,
+	AgentDeliverySchema,
+	AgentEvidenceSchema,
+	AgentOperationSchema,
+	AgentProposalSchema,
+	AgentReceiptSchema,
+	AgentRouteSchema,
+	AgentTaskSchema,
+} from "./_generated/agent_task_pb.js";
+export {
+	parseAgentAttempt,
+	parseAgentCapacity,
+	parseAgentCheckpoint,
+	parseAgentDecision,
+	parseAgentDefinition,
+	parseAgentDelivery,
+	parseAgentEvidence,
+	parseAgentOperation,
+	parseAgentProposal,
+	parseAgentReceipt,
+	parseAgentRoute,
+	parseAgentTask,
+} from "./_generated/cue/data_models/parse.js";
+export type {
+	AgentAttempt,
+	AgentCapacity,
+	AgentCheckpoint,
+	AgentDecision,
+	AgentDefinition,
+	AgentDelivery,
+	AgentEvidence,
+	AgentOperation,
+	AgentProposal,
+	AgentReceipt,
+	AgentRoute,
+	AgentTask,
+} from "./_generated/cue/data_models/types.js";
+export {
 	type ActorDefinition,
 	type ActorHandlerContext,
 	type ActorInstance,
@@ -11,6 +53,61 @@ export {
 	agent,
 	type DefineAgentInput,
 } from "./agent.js";
+export type {
+	AgentActionProof,
+	AgentAuthorityPorts,
+	AgentAuthoritySnapshot,
+	AgentScopeGrant,
+} from "./agent-authority.js";
+export { withdrawAgentAuthority } from "./agent-authority.js";
+export {
+	type AgentBudgetPolicy,
+	type AgentInferenceBudget,
+	budgetedAgentReasoning,
+	createAgentBudget,
+} from "./agent-budget.js";
+export {
+	advanceAgentCheckpoint,
+	initialAgentCheckpoint,
+} from "./agent-checkpoint.js";
+export {
+	type AgentDispatchPorts,
+	type AgentEnrollment,
+	type AgentWork,
+	createAgentDispatch,
+} from "./agent-dispatch.js";
+export {
+	type AgentHistoryPorts,
+	createAgentEventStore,
+	createAgentHistory,
+} from "./agent-history.js";
+export {
+	type AgentOperationPorts,
+	executeAgentOperation,
+	initialOperationWatermark,
+	type OperationWatermark,
+} from "./agent-operation.js";
+export {
+	createOutboundWorker,
+	type OutboundWorkerPorts,
+} from "./agent-outbound.js";
+export {
+	type AgentBudgetMeasures,
+	AgentProviderFailure,
+} from "./agent-pressure.js";
+export {
+	type AgentWorkerServicePorts,
+	startAgentWorkerService,
+} from "./agent-service.js";
+export {
+	type AgentApproval,
+	type AgentTaskPorts,
+	agentProposalDigest,
+	agentTaskDigest,
+	checkAgentApproval,
+	registerAgentRole,
+} from "./agent-task.js";
+export { type AgentWorkerPorts, createAgentWorker } from "./agent-worker.js";
 export {
 	type Boundary,
 	type BoundaryExample,
