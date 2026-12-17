@@ -632,3 +632,93 @@ for (const [request, reason] of [
 	deepStrictEqual(result.report, { status: "rejected", reason, visits: 0 });
 	throws(() => certifyAdmission(r), /first commercial rejection/);
 }
+
+for (const mode of ["one", "optional"] as const) {
+	const request = parseCommercialRequest({
+		currency: "USD",
+		objective: "expected",
+		limit: 3,
+		scenarios: [
+			{
+				id: "one",
+				probabilityBps: 10000,
+				frames: [{ at: 0, samples: [{ name: "hits", value: "1" }] }],
+			},
+		],
+		plans: [
+			{
+				id: "tier",
+				decisions: [
+					{ mode, rules: [offer("good", "1"), offer("bad", "meter:unknown")] },
+				],
+			},
+		],
+	});
+	const expected = mode === "optional" ? 3 : 1;
+	const { report } = certifyCommercial(request);
+	deepStrictEqual(report, {
+		status: "rejected",
+		reason: "unknown value: unknown",
+		visits: expected,
+	});
+	if (expected > 1)
+		equal(
+			certifyCommercial({ ...request, limit: expected - 1 }).report.status,
+			"incomplete",
+		);
+	for (const multiple of ["0", "0.00"]) {
+		const failure = certifyCommercial({
+			...request,
+			measurements: [
+				{ id: "test", aggregation: "count", source: "hits", multiple },
+			],
+		});
+		deepStrictEqual(failure.report, {
+			status: "rejected",
+			reason: "invalid rounding multiple",
+			visits: 0,
+		});
+	}
+}
+for (const source of ["x", "unobserved"]) {
+	const request = parseCommercialRequest({
+		currency: "USD",
+		objective: "expected",
+		limit: 2,
+		scenarios: [
+			{
+				id: "one",
+				probabilityBps: 10000,
+				frames: [{ at: 0, samples: [{ name: "x", value: "1" }] }],
+			},
+		],
+		measurements: [{ id: "t", source, aggregation: "sum", multiple: "0.0" }],
+		plans: [
+			{
+				id: "p",
+				decisions: [
+					{
+						mode: "optional",
+						rules: [
+							{
+								id: "r",
+								postings: [
+									{
+										kind: "charge",
+										account: "a",
+										value: { quantity: "1", multiple: "0.00" },
+									},
+								],
+							},
+						],
+					},
+				],
+			},
+		],
+	});
+	deepStrictEqual(certifyCommercial(request).report, {
+		status: "rejected",
+		reason: "invalid rounding multiple",
+		visits: source === "x" ? 0 : 2,
+	});
+}

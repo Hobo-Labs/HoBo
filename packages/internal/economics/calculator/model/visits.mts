@@ -1,4 +1,6 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { CueConstraintError } from "../dist/_generated/cue/cue.js";
+import { compareDecimal } from "../dist/decimal.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -6,6 +8,7 @@ import type {
 } from "../dist/index.js";
 import { journal } from "../dist/journal.js";
 import { observations } from "../dist/measurement.js";
+import { assess, type ScenarioResult, signed } from "../dist/risk.js";
 import { problem } from "./terms.mts";
 
 function collapsed(r: CommercialRequest, plan: CommercialPlan) {
@@ -46,10 +49,57 @@ function collapsed(r: CommercialRequest, plan: CommercialPlan) {
 	return true;
 }
 
-export function verifyVisits(
-	r: CommercialRequest,
-	report: ReturnType<typeof optimizeCommercialPlan>,
-) {
+export function searchError(error: Error, r: CommercialRequest) {
+	if (
+		error.message === "invalid rounding multiple" ||
+		error.message === "rounding requires a multiple"
+	) {
+		const badSources = new Set(
+			(r.measurements ?? [])
+				.filter((m) =>
+					m.multiple === undefined
+						? m.rounding !== undefined
+						: /^0(\.0+)?$/.test(m.multiple),
+				)
+				.map((m) => m.source),
+		);
+		if (
+			r.scenarios.some((s) =>
+				s.frames.some((f) =>
+					f.samples?.some((sample) => badSources.has(sample.name)),
+				),
+			)
+		)
+			return false;
+	}
+
+	if (error instanceof CueConstraintError) return error.definition === "Amount";
+	if (!(error instanceof RangeError)) return false;
+	return (
+		error.message.startsWith("unknown reference ") ||
+		error.message.startsWith("unknown value: ") ||
+		[
+			"empty grant window",
+			"empty reference",
+			"expected a named base tariff without adjustments",
+			"negative metered usage",
+			"baseline requires a tariff",
+			"nonpositive denominator",
+			"inverted valuation limits",
+			"invalid posting direction, lifetime or currency exchange",
+			"invalid nonnegative amount",
+			"unit price needs an exact decimal representation",
+			"expected positive rate basis and first band at zero",
+			"package requires a single price",
+			"bands must be strictly increasing",
+			"rounding requires a multiple",
+			"invalid rounding multiple",
+			"commercial arithmetic precision exceeded",
+		].includes(error.message)
+	);
+}
+
+export function replayVisits(r: CommercialRequest, error?: Error) {
 	const frames = r.scenarios.map((s) => observations(s, r.measurements ?? []));
 	const shortcut = r.plans.map((plan) => collapsed(r, plan));
 	const stack: { width: number; digit: number }[] = [];
@@ -72,9 +122,9 @@ export function verifyVisits(
 		const id = select(r.plans.length);
 		const plan = r.plans[id];
 		ok(plan);
-		if (shortcut[id]) return;
+		const outcomes: ScenarioResult[] = [];
 		const decisions = new Map<string, number>();
-		for (const path of frames) {
+		for (const [position, path] of frames.entries()) {
 			const book = journal(plan, r.currency);
 			const signals: (string | null)[] = [];
 			for (const frame of path) {
@@ -94,6 +144,24 @@ export function verifyVisits(
 					const options: number[] = group.mode === "optional" ? [-1] : [];
 					for (const [i, rule] of group.rules.entries())
 						if (book.eligible(rule)) options.push(i);
+					if (shortcut[id]) {
+						let winner: number | undefined;
+						let minimum: ReturnType<typeof signed> | undefined;
+						for (const candidate of options) {
+							const rule = group.rules[candidate];
+							ok(rule);
+							const probe = journal(plan, r.currency);
+							probe.begin(frame.at, frame.measured);
+							if (!probe.execute(rule)) continue;
+							const price = signed(probe.finish().cash);
+							if (!minimum || compareDecimal(price, minimum) < 0) {
+								minimum = price;
+								winner = candidate;
+							}
+						}
+						if (winner === undefined) return;
+						decisions.set(key, winner);
+					}
 					let index = decisions.get(key);
 					if (index === undefined) {
 						if (!options.length) return;
@@ -117,12 +185,40 @@ export function verifyVisits(
 				if (!book.close()) return;
 			}
 			if (!book.matches(plan.closing)) return;
+			const market = r.scenarios[position];
+			ok(market);
+			outcomes.push({
+				id: market.id,
+				probabilityBps: market.probabilityBps,
+				...book.finish(r.outcome),
+			});
 		}
+		assess(r, outcomes);
 	}
 	let visits = 0;
 	for (;;) {
 		cursor = 0;
-		leaf();
+		try {
+			leaf();
+		} catch (cause) {
+			if (!error || !(cause instanceof Error) || !searchError(cause, r))
+				throw cause;
+			strictEqual(cursor, stack.length);
+			strictEqual(cause.constructor, error.constructor);
+			strictEqual(cause.message, error.message);
+			if (
+				cause instanceof CueConstraintError &&
+				error instanceof CueConstraintError
+			)
+				deepStrictEqual(cause.violations, error.violations);
+			const proof = problem();
+			proof.check(
+				"first failed search visit",
+				`(not (and (<= 1 ${visits + 1} ${r.limit}) (= (+ ${visits + 1} ${pending}) ${leaves})))`,
+				"unsat",
+			);
+			return { visits: visits + 1, checks: proof.prove() };
+		}
 		strictEqual(cursor, stack.length);
 		visits++;
 		if (pending === 0n || visits === r.limit) break;
@@ -135,6 +231,18 @@ export function verifyVisits(
 		next.digit++;
 		pending--;
 	}
+	if (error)
+		throw new Error(
+			"reported failure was not reached before search termination",
+		);
+	return { visits, checks: 0, pending, leaves };
+}
+export function verifyVisits(
+	r: CommercialRequest,
+	report: ReturnType<typeof optimizeCommercialPlan>,
+) {
+	const { visits, pending, leaves } = replayVisits(r);
+	ok(pending !== undefined && leaves !== undefined);
 	const incomplete = pending > 0n;
 	strictEqual(report.visits, visits, "wrong number of evaluated policies");
 	strictEqual(
