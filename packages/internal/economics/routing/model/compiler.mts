@@ -478,3 +478,37 @@ for (const source of [
 console.log(
 	"Compiler operands distinguish immediate values from earlier register addresses",
 );
+
+const inputWidths = read("InputWidths.smt2");
+const boundary = inputWidths.indexOf("(push)");
+ok(boundary > 0);
+const demandSlots =
+	inputWidths.slice(0, boundary).replace("QF_AUFLIA", "ALL") +
+	read("DemandSlots.smt2");
+deepStrictEqual(checkGroups(demandSlots), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(assert (preserved widths count))", ""],
+	["(ite required 0 1)", "0"],
+	["(+ first demandIndex)", "first"],
+	["(select pathCounts demandIndex)", "(select pathCounts 0)"],
+	["(store widths count width)", "(store widths n width)"],
+	["(store owners count n)", "(store owners count count)"],
+	["(ite input count (- 1))", "(ite input n (- 1))"],
+	["(ite input (+ count 1) count)", "count"],
+	["(= eventIndex 0) required", "(= eventIndex 0) true"],
+	[
+		"(= start (+ (* eventIndex demands) priorOptional))",
+		"(= start (* eventIndex demands))",
+	],
+] as const) {
+	const step = demandSlots.slice(0, demandSlots.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	deepStrictEqual(
+		checkGroups(step.replace(from, to) + "(check-sat)"),
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every compiled demand uses its event-specific slot and preserves the baseline width across optional event gates",
+);
