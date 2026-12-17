@@ -54,6 +54,23 @@ describe("doctor agent-tooling (AX)", () => {
 		expect(config.match(/startup_timeout_sec = 30/g)).toHaveLength(4);
 	});
 
+	it("loads the whole AGENTS.md in Codex and Gemini", () => {
+		const codex = readFileSync(path.join(root, ".codex/config.toml"), "utf8");
+		const budget = Number(
+			/^project_doc_max_bytes = (\d+)$/mu.exec(codex)?.[1] ?? 0,
+		);
+		const agents = readFileSync(path.join(root, "AGENTS.md"));
+		expect(budget).toBeGreaterThanOrEqual(agents.byteLength);
+		const gemini = z
+			.object({ context: z.object({ fileName: z.array(z.string()) }) })
+			.parse(
+				JSON.parse(
+					readFileSync(path.join(root, ".gemini/settings.json"), "utf8"),
+				),
+			);
+		expect(gemini.context.fileName).toContain("AGENTS.md");
+	});
+
 	it("registers the HoBo server for each supported agent", () => {
 		const schema = z.object({
 			mcpServers: z.object({
