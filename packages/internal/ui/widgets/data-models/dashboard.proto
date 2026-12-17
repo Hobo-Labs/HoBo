@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package hobo.dashboard_widgets;
+
+message Widget {
+  string id = 1;
+  string kind = 2;
+  string title = 3;
+  string source = 4;
+  uint32 span = 5;
+}
+
+message Dashboard {
+  string title = 1;
+  repeated Widget widgets = 2;
+}
