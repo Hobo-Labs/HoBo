@@ -82,7 +82,7 @@ delete next.next;
 next.digit++;
 pending--;
 if(error)throw new Error("reported failure was not reached before search termination",);
-return {visits,checks:0,pending,leaves};`);
+return {visits,checks:0,pending,leaves,selection};`);
 const holes = new Map<string, ts.Node>();
 strictEqual(actual.length, expected.statements.length);
 for (const [i, pattern] of expected.statements.entries()) {

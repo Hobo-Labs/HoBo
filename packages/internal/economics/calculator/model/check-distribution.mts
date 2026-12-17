@@ -1993,14 +1993,15 @@ const frames=r.scenarios.map((s)=>{
  return {...frame,prefix};
  });
 });
-const shortcut=r.plans.map((plan)=>collapsed(r,plan));`);
+const shortcut=r.plans.map((plan)=>collapsed(r,plan));
+const selection=replaySelection(r);`);
 for (const [i, part] of prepare.statements.entries()) {
 	const statement = visitBody[i];
 	ok(statement);
 	bind(part, statement, new Map());
 }
-ok(visitBody[3] && ts.isTypeAliasDeclaration(visitBody[3]));
-const firstBranch = visitBody[4];
+ok(visitBody[4] && ts.isTypeAliasDeclaration(visitBody[4]));
+const firstBranch = visitBody[5];
 ok(firstBranch && ts.isVariableStatement(firstBranch));
 strictEqual(
 	firstBranch.declarationList.declarations[0]?.name.getText(),
@@ -2030,7 +2031,7 @@ const leafPattern = parse(`function leaf(){
  const market=r.scenarios[$lookup_market];ok(market);
  outcomes.push({id:market.id,probabilityBps:market.probabilityBps,...book.finish(r.outcome),});
  }
- assess(r,outcomes);
+ selection.record(plan.id,outcomes);
 }`).statements[0];
 ok(runLeaf && leafPattern);
 bind(leafPattern, runLeaf, exitGuards);
@@ -2318,4 +2319,74 @@ for (const [from, to] of [
 	);
 console.log(
 	"Per-frame source projection preserves ordered observations without a combined sample array",
+);
+const replayScore = visitProgram
+	.getSourceFile()
+	.statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === "replaySelection",
+	);
+ok(replayScore && ts.isFunctionDeclaration(replayScore) && replayScore.body);
+const selectionCode = parse(
+	ts.transpileModule(replayScore.getText(), {
+		compilerOptions: {
+			module: ts.ModuleKind.ESNext,
+			target: ts.ScriptTarget.ESNext,
+		},
+	}).outputText,
+);
+const selectionPattern = parse(`function replaySelection(r){
+const plans=new Map();
+let winner;
+function earlier(best,next){
+if(!best)return next;
+return $improves ? next : best;
+}
+function record(plan,outcomes){
+const score=assess(r,outcomes);
+if(!score)return;
+const item={numerator:score.cost,weight:r.objective==="unit"?score.units:1n,report:{plan,outcomes,risk:score.risk},};
+plans.set(plan,earlier(plans.get(plan),item));
+winner=earlier(winner,item);
+}
+function confirm(report){
+if(report.status==="incomplete")return;
+if(report.status!=="optimal"){strictEqual(winner,undefined);return;}
+deepStrictEqual(report.choice,winner?.report,"wrong first optimal visit");
+for(const [index,plan] of r.plans.entries()){
+deepStrictEqual(report.comparisons[index],plans.get(plan.id)?.report??{plan:plan.id,status:"infeasible"},"wrong first optimal plan visit");
+}
+}
+return {record,confirm};
+}`);
+const selectionHoles = new Map<string, ts.Node>();
+const chosenPattern = selectionPattern.statements[0],
+	actualSelection = selectionCode.statements.find(ts.isFunctionDeclaration);
+ok(chosenPattern && actualSelection);
+bind(chosenPattern, actualSelection, selectionHoles);
+const improvement = selectionHoles.get("$improves");
+ok(improvement);
+for (const [id, name] of [
+	["next", "a"],
+	["best", "b"],
+] as const) {
+	for (const field of ["weight", "numerator"])
+		atoms.set(`${id}.${field}`, `(${field} ${name})`);
+}
+const replayChoice =
+	order.slice(0, order.indexOf("(check-sat)")) +
+	read("ReplaySelection.smt2").replace("@better", emit(improvement));
+strictEqual(check(replayChoice), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["better () Bool (<", "better () Bool (<="],
+	["(weight b)", "(weight a)"],
+	["(and same admittedChoice (or (not priorWinner) better))", "better"],
+	["(ite write newVisit oldVisit)", "newVisit"],
+] as const)
+	strictEqual(
+		check(replayChoice.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"First feasible optimal receipt is retained globally and within every plan, including signed unit ties",
 );

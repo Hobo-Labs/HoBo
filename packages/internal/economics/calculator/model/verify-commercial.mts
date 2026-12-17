@@ -149,7 +149,9 @@ export function certifyCommercial(
 		"search visits outside declared bounds",
 	);
 	const meters = certifyMeters(r);
-	let checks = certifyAdmission(r) + verifyVisits(r, report) + meters.checks;
+	const admission = certifyAdmission(r);
+	const replay = verifyVisits(r, report);
+	let checks = admission + replay.checks + meters.checks;
 	strictEqual(actual.visits, report.visits);
 	strictEqual(actual.status, report.status);
 	if (report.status === "incomplete") return { checks, report };
@@ -258,6 +260,7 @@ export function certifyCommercial(
 			"choice differs from plan winner",
 		);
 	}
+	replay.confirm(report);
 	if (supplied) deepStrictEqual(supplied, actual);
 	return { checks, report };
 }
