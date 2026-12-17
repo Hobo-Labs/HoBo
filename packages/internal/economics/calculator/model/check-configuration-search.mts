@@ -180,3 +180,21 @@ for (const [from, to] of [
 console.log(
 	"Every finite configuration tree decomposes into visited leaves, one current leaf and the pending sibling subtrees",
 );
+const sparse = readFileSync(new URL("SparsePath.smt2", import.meta.url), "utf8")
+	.replace("@length", traversal("length").replace("depth", "advance"))
+	.replace("@successor", traversal("successor"))
+	.replace("@remove", traversal("remove"))
+	.replace("@short", traversal("short"))
+	.replace("@open", traversal("open"));
+check(sparse, "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(>= probe needed)", "(> probe needed)"],
+	["(>= probe needed)", "true"],
+	["(+ advance 1)", "advance"],
+	["(< probe needed)", "(<= probe needed)"],
+	["(+ index 1)", "(+ index 2)"],
+] as const)
+	check(sparse.slice(0, sparse.indexOf("(pop)")).replace(from, to), "sat\nsat");
+console.log(
+	"Sparse path truncation and successor agree with dense enumeration at arbitrary depths",
+);
