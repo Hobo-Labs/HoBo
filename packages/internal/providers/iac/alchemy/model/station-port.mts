@@ -295,6 +295,13 @@ export function verifySubmission(decisions: string, targets: string) {
 		["(= stamp millis)", "true"],
 		["(= actor_until expires)", "true"],
 		["(<= 0 selected_eventBill ceilingMicros)", "true"],
+		["(* 10000 price_ceilingMicros)", "(* 9999 price_ceilingMicros)"],
+		["(* 10000000000 price_wire_amount)", "(* 9999999999 price_wire_amount)"],
+		["(> price_selected_weight 0)", "(>= price_selected_weight 0)"],
+		[
+			"(< price_selected_eventBill price_ceilingMicros)",
+			"(<= price_selected_eventBill price_ceilingMicros)",
+		],
 		["(= fundingCost offer_evidenceCash)", "true"],
 		[
 			"(= price_winnerFeasible (actor_feasible actor_bestRank actor_exact))\n  (= price_rivalFeasible",
