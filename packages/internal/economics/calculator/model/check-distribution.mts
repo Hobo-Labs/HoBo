@@ -358,13 +358,13 @@ function simulate(request, plan, paths, choose) {
                     decisions.set(slot, result);
                     return result;
                 });
-                if (!ok)
+                if ($abort)
                     return undefined;
             }
-            if (!book.close())
+            if ($close)
                 return undefined;
         }
-        if (!book.matches(plan.closing))
+        if ($end)
             return undefined;
         outcomes.push({
             id: scenario.id,
@@ -544,6 +544,13 @@ const specs = new Map(
 		chance: "(<= x y)",
 	}),
 );
+const exitGuards = new Map<string, ts.Node>();
+for (const key of ["$abort", "$close", "$end"]) {
+	const node = holes.get(key);
+	ok(node, key);
+	exitGuards.set(key, node);
+	holes.delete(key);
+}
 const cheaper = holes.get("$less");
 ok(cheaper);
 const probe = holes.get("$probe");
@@ -1810,7 +1817,7 @@ const groupStatements = groups.statement.statements;
 const optionalPattern = parse(`
 const options: number[]=[];
 for(const [i,rule] of group.rules.entries())
- if(book.eligible(rule))options.push(i);
+ if($replayInclude)options.push(i);
 let index=decisions.get(key);
 if(index===undefined){
  const optional=group.mode==="optional";
@@ -1929,4 +1936,135 @@ for (const [from, to] of [
 	strictEqual(check(allReplay.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Mandatory group replay preserves every eligibility read, posting and early exit in countdown order",
+);
+
+const visitImports =
+	parse(`import { deepStrictEqual,ok,strictEqual } from "node:assert/strict";
+import { CueConstraintError } from "../dist/_generated/cue/cue.js";
+import { compareDecimal } from "../dist/decimal.js";
+import type {CommercialPlan,CommercialRequest,optimizeCommercialPlan,} from "../dist/index.js";
+import {journal} from "../dist/journal.js";
+import {observations} from "../dist/measurement.js";
+import {amount} from "../dist/rates.js";
+import {assess,type ScenarioResult,signed} from "../dist/risk.js";
+import {historyIndex} from "./history-index.mts";
+import {problem} from "./terms.mts";`);
+for (const [i, item] of visitImports.statements.entries()) {
+	const imported = replayFile.statements[i];
+	ok(imported);
+	bind(item, imported, new Map());
+}
+strictEqual(
+	replayFile.statements.filter(ts.isImportDeclaration).length,
+	visitImports.statements.length,
+);
+const visitProgram = replayFile.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "replayVisits",
+);
+ok(visitProgram && ts.isFunctionDeclaration(visitProgram) && visitProgram.body);
+const visitBody = visitProgram.body.statements;
+const prepare = parse(`const extend=historyIndex();
+const frames=r.scenarios.map((s)=>{
+ let prefix=0n;
+ return observations(s,r.measurements??[]).map((frame)=>{
+ prefix=extend(prefix,frame.signal);
+ return {...frame,prefix};
+ });
+});
+const shortcut=r.plans.map((plan)=>collapsed(r,plan));`);
+for (const [i, part] of prepare.statements.entries()) {
+	const statement = visitBody[i];
+	ok(statement);
+	bind(part, statement, new Map());
+}
+ok(visitBody[3] && ts.isTypeAliasDeclaration(visitBody[3]));
+const firstBranch = visitBody[4];
+ok(firstBranch && ts.isVariableStatement(firstBranch));
+strictEqual(
+	firstBranch.declarationList.declarations[0]?.name.getText(),
+	"root",
+);
+const keyPattern = parse(`const key = \`\${frame.prefix}:\${groupIndex}\`;`)
+	.statements[0];
+const keyStatement = groupStatements[1];
+ok(keyPattern && keyStatement);
+bind(keyPattern, keyStatement, new Map());
+const runLeaf = visitBody.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "leaf",
+);
+const leafPattern = parse(`function leaf(){
+ const id=select(r.plans.length);
+ const plan=r.plans[id];ok(plan);
+ const outcomes:ScenarioResult[]=[];
+ const decisions=new Map<string,number>();
+ for(const [position,path] of frames.entries()){
+ const book=journal(plan,r.currency);
+ for(const frame of path){
+ book.begin(frame.at,frame.measured);
+ for(const [groupIndex,group] of plan.decisions.entries())${groups.statement.getText()}
+ if($replayClose)return;
+ }
+ if($replayEnd)return;
+ const market=r.scenarios[position];ok(market);
+ outcomes.push({id:market.id,probabilityBps:market.probabilityBps,...book.finish(r.outcome),});
+ }
+ assess(r,outcomes);
+}`).statements[0];
+ok(runLeaf && leafPattern);
+bind(leafPattern, runLeaf, exitGuards);
+atoms.set("ok", "succeeded");
+atoms.set("book.close()", "closed");
+atoms.set("book.matches(plan.closing)", "matches");
+const leafFlow = read("ReplayFlow.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const node = exitGuards.get(`$${key}`);
+		ok(node, key);
+		exitGuards.delete(`$${key}`);
+		return emit(node);
+	},
+);
+strictEqual(exitGuards.size, 0);
+strictEqual(check(leafFlow), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	["(not succeeded)", "succeeded"],
+	["(not closed)", "closed"],
+	["(not matches)", "matches"],
+	["(and appendNow finalScenario)", "appendNow"],
+	[
+		"(store results position receipt)",
+		"(store results (+ position 1) receipt)",
+	],
+	["(and (= replay 6) (= failedAt 5))", "false"],
+	["(not finalFrame) 2", "(not finalFrame) 1"],
+	["(ite (= failedAt 4) 6", "(ite (= failedAt 4) 0"],
+] as const)
+	strictEqual(check(leafFlow.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Commercial leaf replay preserves ordered scenario outcomes, first failures and assessment reachability",
+);
+
+const replayInclude = cacheTerms.get("$replayInclude");
+ok(replayInclude);
+const membership =
+	decision.slice(0, decision.indexOf("(check-sat)")) +
+	read("DecisionMembership.smt2").replace(
+		"@replayInclude",
+		emit(replayInclude),
+	);
+strictEqual(check(membership), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["replayAppend () Bool eligible", "replayAppend () Bool true"],
+	[
+		"(store replayList replaySize cursor)",
+		"(store replayList replaySize rule)",
+	],
+	["(store filtered available cursor)", "(store filtered cursor cursor)"],
+	["(or matched (and replayAppend", "(or false (and replayAppend"],
+	["(ite matched first", "(ite matched replaySize"],
+	["(+ replaySize 1)", "replaySize"],
+] as const)
+	strictEqual(check(membership.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Ordered eligibility scans agree on every position, including membership of cached rules",
 );
