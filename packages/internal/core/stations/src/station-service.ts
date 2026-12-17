@@ -53,6 +53,7 @@ export function foldStationEvents(
 ): StationState | null {
 	let occupancy: MutableOccupancy | null = null;
 	const rails: Record<string, Rail> = {};
+	const retiredHashes = new Set<string>();
 
 	for (const event of events) {
 		const data = event.data;
@@ -111,7 +112,17 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailApproved: {
 				const rail = data.rail as Rail | undefined;
 				if (rail?.contentHash) {
-					rails[rail.contentHash] = rail;
+					const existing = rails[rail.contentHash];
+					if (existing === undefined) {
+						rails[rail.contentHash] = retiredHashes.has(rail.contentHash)
+							? Object.freeze({ ...rail, activationStatus: "retired" as const })
+							: rail;
+					} else if (
+						event.type === STATION_EVENTS.RailApproved &&
+						existing.activationStatus === "draft"
+					) {
+						rails[rail.contentHash] = rail;
+					}
 				}
 				if (occupancy) {
 					occupancy.updatedAt = event.time;
@@ -147,6 +158,9 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailDeactivated:
 			case STATION_EVENTS.RailRetired: {
 				const hash = data.contentHash as string | undefined;
+				if (hash && event.type === STATION_EVENTS.RailRetired) {
+					retiredHashes.add(hash);
+				}
 				if (hash && rails[hash]) {
 					rails[hash] = Object.freeze({
 						...rails[hash],
@@ -247,6 +261,8 @@ export class StationService {
 			activationStatus: input.activationStatus ?? "draft",
 			now: this.now(),
 		});
+		const existing = this.snapshot()?.rails[rail.contentHash];
+		if (existing !== undefined) return existing;
 		this.append(
 			STATION_EVENTS.RailPublished,
 			asJsonObject({
@@ -255,7 +271,7 @@ export class StationService {
 				railId: rail.id,
 			}),
 		);
-		return rail;
+		return this.snapshot()?.rails[rail.contentHash] ?? rail;
 	}
 
 	approveRail(contentHash: string): void {
@@ -264,6 +280,11 @@ export class StationService {
 		if (!rail) {
 			throw Object.assign(new Error(`rail ${contentHash} not found`), {
 				code: "rail-not-found",
+			});
+		}
+		if (rail.activationStatus === "retired") {
+			throw Object.assign(new Error("cannot approve retired rail"), {
+				code: "rail-retired",
 			});
 		}
 		const approved = Object.freeze({

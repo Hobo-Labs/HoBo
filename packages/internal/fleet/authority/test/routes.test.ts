@@ -539,6 +539,55 @@ describe("routes whose credential is not a caller kind", () => {
 		expect(done.status, done.text).toBe(200);
 	});
 
+	it.each([
+		{
+			submission: "JSON with spaced members",
+			body: (state: string) =>
+				JSON.stringify({ state, approve: false }, null, 1),
+			contentType: "application/json",
+			shown: "Sign-in declined",
+		},
+		{
+			submission: "an empty JSON object",
+			body: () => "{}",
+			contentType: "application/json",
+			shown: "Sign-in declined",
+		},
+		{
+			submission: "a form without approve",
+			body: (state: string) => `state=${encodeURIComponent(state)}`,
+			contentType: "application/x-www-form-urlencoded",
+			shown: "Sign-in declined",
+		},
+		{
+			submission: "a form that approves",
+			body: (state: string) =>
+				`state=${encodeURIComponent(state)}&approve=true`,
+			contentType: "application/x-www-form-urlencoded",
+			shown: "Sign-in approved",
+		},
+	])(
+		"the done page shows the decision the authority recorded for $submission",
+		async ({ body, contentType, shown }) => {
+			const flow = await h.startSignIn("user:alice", true);
+			const { cookie } = await flow.callback();
+			const decided = await h.send(
+				"POST",
+				`/v1/fleet/approve/${encodeURIComponent(flow.state)}`,
+				{
+					body: body(flow.state),
+					headers: { cookie, "content-type": contentType, accept: "text/html" },
+				},
+			);
+			expect(decided.status, decided.text).toBe(200);
+			expect(decided.text).toContain(shown);
+			const polled = await flow.poll();
+			expect(polled.status === 200, polled.text).toBe(
+				shown === "Sign-in approved",
+			);
+		},
+	);
+
 	it("complete and poll admit only the sign-in key", async () => {
 		const flow = await h.startSignIn("user:bob");
 		const { cookie } = await flow.callback();
