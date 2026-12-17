@@ -166,6 +166,9 @@ export function structure(tree: ts.SourceFile, schemas: Map<string, Schema>) {
 					edges.push({ to, expected: d.name.getText() });
 				}
 				if (d.initializer && ts.isNewExpression(d.initializer)) {
+					strictEqual(d.initializer.expression.getText(), "RegExp");
+					strictEqual(d.initializer.arguments?.length, 2);
+					ok(!patterns.has(d.name.getText()));
 					const [expression, flags] = d.initializer.arguments ?? [];
 					ok(
 						expression &&

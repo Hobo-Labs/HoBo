@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { parse } from "./bind.mts";
 import { type RecordConstraints, verifyBranches } from "./branches.mts";
+import { verifyWireLanguage } from "./language.mts";
 
 export type Schema = {
 	title?: string;
@@ -98,6 +99,11 @@ function scalar(type: string): Schema {
 			.replaceAll(")", "))")
 			.replaceAll("[0-9]", "(?:[0-9])")
 			.replaceAll("[A-Z]", "(?:[A-Z])");
+		verifyWireLanguage(expression, pattern);
+		console.log(
+			"CUE and generated wire patterns agree with length and character constraints",
+			expression,
+		);
 		return { type: "string", pattern };
 	}
 	if (/^#\w+$/.test(type)) return { $ref: `#/$defs/${type.slice(1)}` };
