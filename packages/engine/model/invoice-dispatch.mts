@@ -16,6 +16,7 @@ import {
 	settlementContext,
 } from "./mailbox.mts";
 import { intakeParsers } from "./parser-intake.mts";
+import { enginePrice } from "./price-port.mts";
 
 const { terms } = verifyCompiler();
 const { quoteContext, quoteFactors } = verifyQuote();
@@ -380,7 +381,9 @@ const wireLinks = joins.map((join, places) => {
 	ok(start > 0);
 	return (
 		join.slice(0, start) +
-		charged.replaceAll("@places", String(10n ** BigInt(places)))
+		charged
+			.replace("@contract", enginePrice)
+			.replaceAll("@places", String(10n ** BigInt(places)))
 	);
 });
 const bill = readFileSync(
@@ -456,6 +459,27 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	if (scale === 6) {
 		const last = wireLinks.at(-1);
 		ok(last);
+		for (const [from, to] of [
+			["(= wire_quoteTime observed)", "(distinct wire_quoteTime observed)"],
+			["(<= selectedCost rivalCost)", "(< selectedCost rivalCost)"],
+			[
+				"(= fundingCost offer_evidenceCash)",
+				"(distinct fundingCost offer_evidenceCash)",
+			],
+		] as const) {
+			const start = last.indexOf("(define-fun priceGuarantee");
+			const end = last.indexOf("(define-fun provedPrice");
+			ok(start > 0 && end > start);
+			const lemma = last.slice(start, end);
+			ok(lemma.includes(from));
+			const broken: string =
+				last.slice(0, start) + lemma.replace(from, to) + last.slice(end);
+			strictEqual(
+				check(simplifyQuery([handoff, broken].join("\n"))).split("\n")[1],
+				"sat",
+				from,
+			);
+		}
 		for (const link of [
 			"(= wire_revision revision)",
 			"(= wire_safeRevision (<= (- 9007199254740991) wire_revision 9007199254740991))",
