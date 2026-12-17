@@ -5,9 +5,12 @@ import { verifyExpansion } from "./expansion.mts";
 import { verifyFrontier } from "./frontier.mts";
 import { read } from "./syntax.mts";
 
-let verified = false;
+let verified: ((rows?: string) => string) | undefined;
+export function eventRanking(rows?: string) {
+	return verifyComposition()(rows);
+}
 export function verifyComposition() {
-	if (verified) return;
+	if (verified) return verified;
 	const quoteFactors = verifyExpansion();
 	const { declarations, terms } = verifyCompiler();
 	function term(id: string, ...inputs: [string, string][]) {
@@ -266,5 +269,77 @@ export function verifyComposition() {
 	console.log(
 		"Independent resource, demand, path, reservation and timing folds preserve the scenario bill and checks",
 	);
-	verified = true;
+	const endOfEvent = events.indexOf("(define-fun preserved");
+	ok(endOfEvent > 0);
+	const prefixEvent = events
+		.slice(0, endOfEvent)
+		.replace("(set-logic ALL)", "")
+		.replace(/\(push\)\(assert \(not empty\)\).*\(pop\)/, "");
+	ok(!prefixEvent.includes("check-sat"));
+	const eventNames = new Set(
+		Array.from(
+			prefixEvent.matchAll(/\((?:declare-const|define-fun) (\w+)\b/g),
+			(x) => x[1],
+		),
+	);
+	function evaluatedRow(
+		id: string,
+		name: string,
+		template = read("EventResult.smt2"),
+	) {
+		const local = (sym: string) => name + "_" + sym;
+		const context = prefixEvent.replace(/\b\w+\b/g, (s) =>
+			eventNames.has(s) ? local(s) : s,
+		);
+		const finalRow = template.replaceAll("@name", name).replaceAll("@id", id);
+		return context + finalRow;
+	}
+	const observedRows =
+		evaluatedRow("bestRank", "selected") + "\n" + evaluatedRow("rank", "rival");
+	const eventRanking = (rows = observedRows) =>
+		ranking(rows).replaceAll(
+			"(check-sat)",
+			"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+		);
+	strictEqual(run(eventRanking()), "sat\nunsat\nsat\nsat\nsat");
+
+	for (const name of ["selected", "rival"]) {
+		for (const [from, to] of [
+			[
+				"(* @name_nextPassed @name_available)",
+				name === "selected" ? "@name_nextPassed" : "0",
+			],
+			[
+				"@name_nextSpent",
+				name === "selected" ? "@name_spent" : "(+ @name_nextSpent 1)",
+			],
+			[
+				"@name_nextPeak",
+				name === "selected" ? "@name_peak" : "(+ @name_nextPeak 1)",
+			],
+			[
+				"@name_nextRisk",
+				name === "selected" ? "@name_risk" : "(+ @name_nextRisk 1)",
+			],
+			name === "selected"
+				? (["(= @name_nextMass 10000)", "true"] as const)
+				: (["(* 10000 @name_fixed)", "@name_fixed"] as const),
+		] as const) {
+			const broken = read("EventResult.smt2").replace(from, to);
+			const edited =
+				evaluatedRow(
+					"bestRank",
+					"selected",
+					name === "selected" ? broken : undefined,
+				) +
+				"\n" +
+				evaluatedRow("rank", "rival", name === "rival" ? broken : undefined);
+			strictEqual(run(eventRanking(edited)).split("\n")[1], "sat", from);
+		}
+	}
+	console.log(
+		"Both normalized event folds imply the solver outcome against every rival across all objectives",
+	);
+	verified = eventRanking;
+	return verified;
 }
