@@ -160,6 +160,7 @@ export function parseFleetFinancialModel(
 }
 
 export type FleetPolicy = {
+	readonly migration?: "continuous" | "on-failure";
 	/** Recovery point objective: the oldest standby an unplanned move may promote. */
 	readonly rpoMs: number;
 	/** How long the writer must have been failing before a failover. */
@@ -181,6 +182,12 @@ export const DEFAULT_FLEET_POLICY: FleetPolicy = Object.freeze({
 });
 
 export function parseFleetPolicy(input: FleetPolicy): FleetPolicy {
+	if (
+		input.migration !== undefined &&
+		input.migration !== "continuous" &&
+		input.migration !== "on-failure"
+	)
+		refuse("unknown migration mode", "migration");
 	for (const [field, value] of [
 		["rpoMs", input.rpoMs],
 		["failoverAfterMs", input.failoverAfterMs],
@@ -564,6 +571,15 @@ export function decideFleet(input: FleetDecisionInput): FleetDecision {
 			target: undefined,
 			lossWindowMs: undefined,
 			reasons: ["writer-healthy"],
+			candidates,
+		};
+	if (policy.migration === "on-failure")
+		return {
+			...base,
+			action: "keep",
+			target: undefined,
+			lossWindowMs: undefined,
+			reasons: [...signals, "on-failure-only"],
 			candidates,
 		};
 	if (nowMs - assignment.decidedAtMs < policy.minDwellMs)

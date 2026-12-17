@@ -78,13 +78,14 @@ export const DEFAULT_FLEET_POLICY = Object.freeze({
     minDwellMs: 3_600_000,
 });
 export function parseFleetPolicy(input) {
+    if ($badMigration) refuse("unknown migration mode", "migration");
     for (const [field, value] of [
         ["rpoMs", input.rpoMs],
         ["failoverAfterMs", input.failoverAfterMs],
         ["exhaustionHorizonMs", input.exhaustionHorizonMs],
         ["minDwellMs", input.minDwellMs],
     ])
-        if (!Number.isSafeInteger(value) || value < 0)
+        if ($badTime)
             refuse(\`\${field} must be a non-negative integer\`, field);
     if ($factor)
         refuse("hysteresisFactor must be at least 1", "hysteresisFactor");
@@ -181,11 +182,20 @@ const ops = new Map(
 );
 function emit(n: ts.Node, key: string): string {
 	const value =
-		key === "fraction" ? "v" : key === "badPrice" ? "price" : "amount";
+		key === "fraction"
+			? "v"
+			: key === "badPrice"
+				? "price"
+				: key === "badTime"
+					? "duration"
+					: "amount";
 	const atom = new Map(
 		Object.entries({
 			"value !== undefined": key === "badPrice" ? "priced" : "present",
 			"Number.isSafeInteger(value)": "safe",
+			"input.migration !== undefined": "(distinct migration 0)",
+			'input.migration !== "continuous"': "(distinct migration 1)",
+			'input.migration !== "on-failure"': "(distinct migration 2)",
 			"Number.isFinite(value)": key === "fraction" ? "f" : "finite",
 			"Number.isFinite(input.hysteresisFactor)": "finite",
 			"input.hysteresisFactor": "factor",
@@ -221,6 +231,10 @@ const proof = read("FleetInputs.smt2").replace(/@(\w+)/g, (_, key: string) => {
 strictEqual(holes.size, 0);
 strictEqual(solve(proof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
 for (const [from, to, index] of [
+	["(distinct migration 0)", "true", 4],
+	["(distinct migration 1)", "true", 4],
+	["(distinct migration 2)", "true", 4],
+	["(< duration 0)", "(<= duration 0)", 4],
 	["(not safe)", "false", 0],
 	["(< price 0)", "(<= price 0)", 0],
 	["(distinct metered priced)", "false", 0],

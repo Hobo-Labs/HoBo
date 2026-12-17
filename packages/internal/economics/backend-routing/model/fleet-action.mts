@@ -348,6 +348,15 @@ const writerPattern = `export function decideFleet(input) {
             reasons: ["writer-healthy"],
             candidates,
         };
+    if ($disabled)
+        return {
+            ...base,
+            action: "keep",
+            target: undefined,
+            lossWindowMs: undefined,
+            reasons: [...signals, "on-failure-only"],
+            candidates,
+        };
     if ($early)
         return {
             ...base,
@@ -416,6 +425,7 @@ for (const [key, value] of Object.entries({
 	nowMs: "now",
 	"assignment.decidedAtMs": "previous",
 	"policy.minDwellMs": "dwell",
+	'policy.migration === "on-failure"': "disabled",
 }))
 	atoms.set(key, value);
 ops.set("<=", "<=");
@@ -426,7 +436,7 @@ const policy = read("FleetWriter.smt2").replace(/@(\w+)/g, (_, key: string) => {
 	return emit(term);
 });
 strictEqual(holes.size, 0);
-strictEqual(solve(policy), "unsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat");
+strictEqual(solve(policy), "unsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(< time required)", "(<= time required)"],
 	["(distinct time (- 2))", "true"],
@@ -436,6 +446,7 @@ for (const [from, to] of [
 	["(and healthy", "(and true"],
 	["(<= time horizon)", "(< time horizon)"],
 	["(< (- now previous) dwell)", "(<= (- now previous) dwell)"],
+	["(or disabled early)", "early"],
 	["(not mature)", "false"],
 	["(not ready)", "false"],
 ] as const) {
