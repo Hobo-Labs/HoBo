@@ -269,9 +269,14 @@ const schema = read(
 );
 const maxFraction = schema.match(/^#Amount:.*\{1,(\d+)\}/m)?.[1];
 ok(maxFraction);
+const observationPredicates = new Map<string, string>();
 const gatesTemplate = read("Observation.smt2").replace(
 	/@(invalid|time|different|missing)\b/g,
-	(_, key: string) => emit(observationField(key)),
+	(_, key: string) => {
+		const predicate = emit(observationField(key));
+		observationPredicates.set(key, predicate);
+		return predicate;
+	},
 );
 const currencyScan = read("CurrencyScan.smt2").replace(
 	"@currency",
@@ -297,6 +302,58 @@ for (const [from, to] of [
 console.log(
 	"Currency admission stops at the first mismatch across all offer prefixes",
 );
+function observationPrefix(path: string, name: string, source: string) {
+	const fn = parse(read(path)).statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+	);
+	ok(fn && ts.isFunctionDeclaration(fn) && fn.body);
+	for (const [index, pattern] of parse(source).statements.entries()) {
+		const node = fn.body.statements[index];
+		ok(node);
+		bind(pattern, node, new Map());
+	}
+}
+observationPrefix(
+	"check-observation.mts",
+	"certify",
+	`
+const certificate=Number.isSafeInteger(input.revision)&&input.revision>0&&Number.isSafeInteger(input.expires)
+ ?certifyNetwork(input,currency)
+ :{pricing:0,rejection:{name:"RangeError",message:"invalid routing revision or expiration",},};`,
+);
+observationPrefix(
+	"../../internal/economics/routing/model/quote.mts",
+	"certifyPrices",
+	`
+let network:Network;let request:ComparisonRequest;
+try{
+ network=structuredClone(parseNetwork(input.network));
+ request=parseComparisonRequest(input.pricing);
+}catch(error){
+ if(!(error instanceof TypeError)||error.name!=="CueConstraintError"||!("definition" in error))throw error;
+ return {pricing:0,rejection:{name:error.name,definition:error.definition,message:error.message,},};
+}
+const invalid=(message:string)=>({pricing:0,rejection:{name:"RangeError",message}}) as const;
+if(request.at!==network.now||request.offers.some((o)=>o.currency!==currency))
+ return invalid("inconsistent quote time or currency");
+if(request.budget!==undefined){
+ const {numerator,scale}=fraction(request.budget);
+ if(numerator!==BigInt(network.budgetMicros)*scale)return invalid("inconsistent budget");
+}
+if(request.offers.length!==network.resources.length)return invalid("price every reservation");
+const certificate=certifyComparison(request);`,
+);
+const verdictTemplate = read("ObservationVerdict.smt2");
+const expandVerdict = (template: string) =>
+	template.replace(/@(invalid|time|missing)\b/g, (_, key: string) => {
+		const predicate = observationPredicates.get(key);
+		ok(predicate);
+		return predicate;
+	});
+const examples = Array.from(
+	{ length: 8 },
+	(_, n) => `(push)(assert (= runtime ${n}))(check-sat)(pop)`,
+).join("\n");
 export const observationContexts: string[] = [];
 for (let places = 0; places <= Number(maxFraction); places++) {
 	const align = Math.max(places, scale);
@@ -307,6 +364,31 @@ for (let places = 0; places <= Number(maxFraction); places++) {
 	strictEqual(check(problem), "sat\nunsat\nsat\nsat\nsat");
 	const prefix = problem.split("(check-sat)")[0];
 	ok(prefix);
+	const verdict = (template: string) =>
+		prefix +
+		expandVerdict(template).replace("@decimal", String(10n ** BigInt(places)));
+	strictEqual(
+		check(verdict(verdictTemplate) + examples),
+		"unsat" + "\nsat".repeat(8),
+		String(places),
+	);
+	if (places === scale) {
+		for (const [from, to] of [
+			["(ite networkError 2", "(ite pricingError 2"],
+			["(ite pricingError 3", "(ite pricingError 4"],
+			["(or @time mismatch)", "mismatch"],
+			["(compare aligned cap)", "0"],
+			["(ite @missing 6", "(ite @missing 5"],
+			["(ite quoteError 7", "(ite quoteError 0"],
+			["(ite @invalid 1", "(ite @invalid 2"],
+		] as const) {
+			strictEqual(
+				check(verdict(verdictTemplate.replace(from, to))),
+				"sat",
+				from,
+			);
+		}
+	}
 	const symbols = new Set(
 		Array.from(
 			prefix.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
@@ -331,7 +413,7 @@ for (let places = 0; places <= Number(maxFraction); places++) {
 	}
 }
 console.log(
-	"Observation guards preserve quote time, currency, cardinality and decimal budget",
+	"Observation admission and first failure agree at every decimal budget scale",
 );
 const expression = holes.get("$expiry");
 ok(expression);

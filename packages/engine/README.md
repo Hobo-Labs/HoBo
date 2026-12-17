@@ -274,3 +274,5 @@ EvidenceSlots follows every array index through the emitted evidence replacer. T
 CurrencyScan derives the prefix premise of the observation proof from the compiled some callback. An arbitrary probe before the first mismatch has the expected currency. The first failing position stays fixed, no later offer is read, and a successful scan covers every position. The argument assumes ordinary dense arrays produced by the validated pricing parser.
 
 The pre-step dispatch implication only covered prior resources in a prefix with room for one more sample. ResourceExpiry now checks the updated limit and stale gate for every position through the final sample. Maximum-length witnesses include the last sample setting the cutoff, the last sample failing freshness and an earlier sample governing the limit.
+
+ObservationVerdict checks which failure is visible when revision, network, pricing, currency, budget, cardinality and quote checks compete. It binds the replay guards and emitted actor predicates at each admitted budget scale. Network and pricing parser outcomes and the downstream quote outcome are inputs to this composition.
