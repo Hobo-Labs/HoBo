@@ -1,4 +1,6 @@
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { lambda } from "@hobo/cloud-aws";
+import { workers } from "@hobo/cloud-cloudflare";
 import { yard } from "@hobo/yards/catalog";
 import {
 	createResolverRegistry,
@@ -9,6 +11,7 @@ import {
 	type ResourceResolver,
 } from "@hobo-labs/core";
 import {
+	defineStation,
 	registerProviderYard,
 	type YardBindingInput,
 } from "@hobo-labs/platform-sdk/orchestration";
@@ -26,11 +29,12 @@ import {
 } from "@hobo-labs/platform-sdk/providers/kubernetes";
 import { empty } from "effect/Layer";
 import { describe, expect, it } from "vitest";
-import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
 import {
+	discoverYardDeliveries,
 	type NativeYardOptions,
 	nativeYardDeliveries,
-} from "../src/cd-yard-native.js";
+} from "../src/cd-yard.js";
+import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 
 const artifactDigest = `sha256:${"a".repeat(64)}`;
@@ -710,4 +714,185 @@ describe("native destination approval", () => {
 			delivery.projectionDigest?.(release(delivery, noNetwork)),
 		).rejects.toThrow(/destination/);
 	});
+});
+
+it("creates and reuses one verified immutable Lambda revision through the SDK with scoped credentials", async () => {
+	const region = "us-east-1";
+	const account = "123456789012";
+	const role = `arn:aws:iam::${account}:role/app`;
+	const arn = `arn:aws:lambda:${region}:${account}:function:${name}`;
+	const ecr = `${account}.dkr.ecr.${region}.amazonaws.com/shop@${artifactDigest}`;
+	const prebuilt = {
+		name: "app",
+		executionRoleArn: role,
+		memoryMb: 512,
+		timeoutSeconds: 30,
+		reservedConcurrency: 2,
+		architecture: "x86_64",
+	};
+	const host = configuredYard("aws", { ...lambda(), properties: { prebuilt } });
+	const delivery = single(
+		discoverYardDeliveries(defineStation("s", { yards: [host] }), [
+			{ yard: host, native: { credentialRef, options: { region } } },
+		]),
+	);
+	let created = false;
+	let count = 0;
+	const writes: string[] = [];
+	const input = release(delivery, async (call) => {
+		const { host, pathname } = new URL(call.url);
+		expect(host).toBe(`lambda.${region}.amazonaws.com`);
+		if (call.method === "GET") {
+			expect(pathname).toBe(`/2015-03-31/functions/${name}`);
+			if (!created) return response({}, 404);
+			return response({
+				Configuration: {
+					FunctionName: name,
+					FunctionArn: arn,
+					PackageType: "Image",
+					Role: role,
+					MemorySize: 512,
+					Timeout: 30,
+					Architectures: ["x86_64"],
+					State: "Active",
+					LastUpdateStatus: "Successful",
+				},
+				Code: { ResolvedImageUri: ecr },
+				Concurrency: { ReservedConcurrentExecutions: count },
+				Tags: { "hobo:owner": owner, "hobo:artifact": artifactDigest },
+			});
+		}
+		writes.push(call.method);
+		const body = parseJsonObject(call.body ?? "");
+		if (call.method === "POST") {
+			expect(body).toMatchObject({
+				FunctionName: name,
+				Code: { ImageUri: ecr },
+			});
+			created = true;
+			return response({}, 201);
+		}
+		expect(pathname).toBe(`/2017-10-31/functions/${name}/concurrency`);
+		expect(body).toEqual({ ReservedConcurrentExecutions: 2 });
+		count = 2;
+		return response(body);
+	});
+	const descriptor = Buffer.from(ecr);
+	const candidate = {
+		...input,
+		app: {
+			...input.app,
+			entry: descriptor,
+			files: new Map([["image", descriptor]]),
+		},
+		image: ecr,
+		credentials: {
+			async resolve(ref: string) {
+				expect(ref).toBe(credentialRef);
+				return {
+					token: JSON.stringify({
+						accessKeyId: "fixture",
+						secretAccessKey: "fixture",
+					}),
+				};
+			},
+		},
+	};
+	const projectionDigest = await delivery.projectionDigest?.(candidate);
+	expect(projectionDigest).toMatch(/^sha256:/u);
+	const operation = delivery.prepare({ ...candidate, projectionDigest });
+	expect(await operation.apply()).toBe(arn);
+	expect(await operation.observe()).toEqual({
+		physicalId: arn,
+		artifactDigest,
+		ready: true,
+	});
+	expect(await operation.apply()).toBe(arn);
+	expect(writes).toEqual(["POST", "PUT"]);
+	expect(() =>
+		delivery.projectionDigest?.({
+			...candidate,
+			image: ecr.replace(account, "111111111111"),
+		}),
+	).toThrow(/matching/);
+});
+
+it("pins Worker readback to the selected account and serves the retained module without building", async () => {
+	const accountId = "example";
+	const prebuilt = {
+		name: "app",
+		compatibilityDate: "2026-01-01",
+		workersDev: false,
+	};
+	const host = configuredYard("cloudflare", {
+		...workers(),
+		properties: { prebuilt },
+	});
+	const delivery = single(
+		discoverYardDeliveries(defineStation("s", { yards: [host] }), [
+			{ yard: host, native: { credentialRef, options: { accountId } } },
+		]),
+	);
+	const source =
+		"export default { fetch() { return new Response('ready'); } };";
+	const bytes = Buffer.from(source);
+	const digest = sha256Digest(bytes);
+	let stored: string | undefined;
+	let writes = 0;
+	const input = release(delivery, async (call) => {
+		const path = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${name}`;
+		if (call.url === `${path}/settings`)
+			return stored === undefined
+				? response({}, 404)
+				: response({
+						success: true,
+						result: {
+							compatibility_date: prebuilt.compatibilityDate,
+							bindings: [],
+						},
+					});
+		if (call.url === `${path}/subdomain`)
+			return response({ success: true, result: { enabled: false } });
+		expect(call.url).toBe(path);
+		if (call.method === "PUT") {
+			expect(call.body).toContain(source);
+			writes++;
+			stored = source;
+			return response({ success: true, result: { id: name } });
+		}
+		expect(call.method).toBe("GET");
+		return {
+			status: 200,
+			headers: { "content-type": "application/javascript" },
+			body: stored ?? "",
+		};
+	});
+	const candidate: YardRelease = {
+		...input,
+		artifactDigest: digest,
+		app: {
+			entry: bytes,
+			files: new Map([["main.js", bytes]]),
+			spec: {
+				...input.app.spec,
+				kind: "worker",
+				platform: "portable",
+				arch: "universal",
+				entry: "main.js",
+				files: ["main.js"],
+			},
+		},
+	};
+	const projectionDigest = await delivery.projectionDigest?.(candidate);
+	expect(projectionDigest).toMatch(/^sha256:/u);
+	const operation = delivery.prepare({ ...candidate, projectionDigest });
+	expect(await operation.apply()).toBe(name);
+	expect(await operation.observe()).toEqual({
+		physicalId: name,
+		artifactDigest: digest,
+		ready: true,
+	});
+	stored = "different";
+	await expect(operation.apply()).rejects.toThrow(/readback/);
+	expect(writes).toBe(1);
 });
