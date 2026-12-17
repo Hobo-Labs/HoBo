@@ -30,6 +30,7 @@ export {
 	githubEvidenceRead,
 	type PullEvidence,
 } from "./evidence.js";
+export { maintainEvidenceJournal } from "./evidence-maintenance.js";
 export {
 	createEvidenceScheduler,
 	type EvidenceScheduler,
@@ -183,4 +184,5 @@ export function reportLogEntries(
 	];
 }
 
+export { collectRepositoryEvidence } from "./repository-evidence.js";
 export { collectWorkflowEvidence } from "./workflow-evidence.js";

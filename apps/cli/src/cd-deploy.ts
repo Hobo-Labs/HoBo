@@ -61,6 +61,7 @@ import {
 	cdUsage,
 	parseCdFormat,
 } from "./cd-render.js";
+import type { runYardEnrollment } from "./cd-yard-enrollment.js";
 import { trailLabel } from "./cd-yard-trail.js";
 import {
 	isJsonNumber,
@@ -75,6 +76,15 @@ const CD_AGENT_VERSION = "1.0.0";
 /** What the subcommands run against. */
 export interface CdDeployHost {
 	readonly cd: ContinuousDelivery;
+	readonly enrollYard?: (
+		request: string,
+		review?: string,
+	) => ReturnType<typeof runYardEnrollment>;
+	readonly inspectYard?: (
+		camp: CampId,
+		releaseId: string,
+		memberKey: string,
+	) => Promise<JsonObject>;
 	readonly readYardTrail?: (
 		set: SetRecord,
 		resource?: string,
@@ -1549,9 +1559,43 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				);
 			},
 		},
+		"camp enroll": {
+			usage: "hobo deploy camp enroll <release-id|restore> [<review-digest>]",
+			summary: "Review, install or restore a local Yard enrollment",
+			run: async (host, args, _flags, format) => {
+				const [request, review] = args;
+				if (
+					!request ||
+					args.length > 2 ||
+					!host.enrollYard ||
+					host.simulated ||
+					host.ctx.principal.kind !== "user" ||
+					host.ctx.principal.delegatedBy
+				)
+					throw new Usage(
+						"Yard enrollment requires the local host owner and a release ID or restore.",
+						CD_DEPLOY_SUBCOMMANDS["camp enroll"]?.usage ?? "",
+					);
+				const result = await host.enrollYard(request, review);
+				if (!result.ok)
+					return moduleRefusal("camp enroll", format, {
+						code: "cd-yard-enrollment-refused",
+						message: "Cannot enroll this Yard.",
+						remediation: result.remediation,
+					});
+				return done(
+					host,
+					"camp enroll",
+					format,
+					"HOBO_CD_YARD_ENROLLMENT",
+					`Yard enrollment ${result.data.state}`,
+					result.data,
+				);
+			},
+		},
 		"camp show": {
-			usage: "hobo deploy camp show <camp>",
-			summary: "Show a Camp's inventory, desired Set and observed drift",
+			usage: "hobo deploy camp show <camp> [<release-id> <member>]",
+			summary: "Show Camp status or derive a local Yard assignment for review",
 			run: async (host, args, _flags, format) => {
 				const campId = asCamp(
 					need(
@@ -1560,6 +1604,43 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						CD_DEPLOY_SUBCOMMANDS["camp show"]?.usage ?? "",
 					),
 				);
+				if (args.length > 1) {
+					const [, releaseId, memberKey] = args;
+					if (
+						!host.inspectYard ||
+						host.simulated ||
+						host.ctx.principal.kind !== "user" ||
+						args.length !== 3 ||
+						!releaseId ||
+						!memberKey
+					)
+						throw new Usage(
+							"Yard inspection requires the local host owner, a release ID and a member.",
+							CD_DEPLOY_SUBCOMMANDS["camp show"]?.usage ?? "",
+						);
+					try {
+						const assignment = await host.inspectYard(
+							campId,
+							releaseId,
+							memberKey,
+						);
+						return done(
+							host,
+							"camp show",
+							format,
+							"HOBO_CD_YARD_ASSIGNMENT",
+							"Yard assignment for owner review",
+							{ assignment },
+						);
+					} catch {
+						return moduleRefusal("camp show", format, {
+							code: "cd-yard-assignment-unavailable",
+							message: "Cannot derive a reviewed Yard assignment.",
+							remediation:
+								"Check the retained release and member, Station, managed Camp, private topology and exact application grant.",
+						});
+					}
+				}
 				const status = await host.cd.inventory.status(campId);
 				if (!status)
 					return notFound(
@@ -1992,6 +2073,7 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		"camp taint": "camp.taint",
 		"camp untaint": "camp.untaint",
 		"camp manage": "camp.manage",
+		"camp enroll": "camp.manage",
 		"placement define": "placement.define",
 		"scores report": "placement.scores",
 		"fanout halt": "fanout.halt",
