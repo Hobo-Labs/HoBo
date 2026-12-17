@@ -124,6 +124,7 @@ const registered = new Set([
 	"RiskFold",
 	"RiskPartition",
 	"BudgetRisk",
+	"BudgetWinner",
 	"ScoreReplay",
 	"PrecisionReplay",
 	"Provider",
