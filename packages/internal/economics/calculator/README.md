@@ -852,3 +852,7 @@ RefundScan.smt2 proves that each noncash posting changes only its settlement ass
 The manifest verifier emits one JSON line per file. Each line includes the solver check count and either the commercial status with visits or every provider identifier with its estimate status. A batch exits with code 2 when any search is incomplete, even if later files succeed. Such a certificate covers traversal or funding work only. Invalid input or a failed proof still aborts verification.
 
 CertificateBatch.smt2 binds both status checks and exit codes to the verifier. Over every normally completed batch, exit code 2 means at least one commercial search or comparison offer was incomplete. The proof starts with a fresh CLI process and includes later files that succeed.
+
+ValuationAdmission.smt2 checks the order of journal rejection for a missing or adjusted tariff, negative metered usage, an orphan baseline, nonpositive divisors, inverted bounds and refused postings. It also checks grant window validity along an arbitrary prefix. The checker translates eight emitted conditions and inverts each to require a counterexample. The valuation guard theorem takes successful operand reads and arithmetic as premises.
+
+The valuation proof includes eight witnesses covering success, each rejection code and precedence when failures overlap. Four grant witnesses cover default dates, zero expiry, a start at the largest safe timestamp and a prior invalid grant. The checker also mutates both date defaults captured from the compiled journal.

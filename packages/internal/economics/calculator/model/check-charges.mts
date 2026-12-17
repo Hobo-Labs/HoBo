@@ -80,6 +80,7 @@ const registered = new Set([
 	"LotRefinement",
 	"LedgerRefinement",
 	"ValuationRefinement",
+	"ValuationAdmission",
 	"RuleEligibility",
 	"Reference",
 	"PolicyPrefix",

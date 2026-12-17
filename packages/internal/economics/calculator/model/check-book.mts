@@ -26,11 +26,11 @@ export function journal(plan, currency) {
     const grants = plan.balances ?? [];
     const lots = grants.map((grant, index) => ({
         account: grant.asset,
-        starts: grant.starts ?? 0,
-        expires: grant.expires ?? Number.MAX_SAFE_INTEGER,
+        starts: grant.starts ?? $defaultStart,
+        expires: grant.expires ?? $defaultExpiry,
         key: String(index),
     }));
-    if (lots.some((lot) => lot.expires <= lot.starts))
+    if (lots.some((lot) => $emptyGrant))
         throw new RangeError("empty grant window");
     const tariffs = new Map((plan.tariffs ?? []).map((rate) => [rate.dimension, rate]));
     let state = interpret(initial(), grants.map((grant, index) => ({
@@ -97,11 +97,11 @@ export function journal(plan, currency) {
     function value(spec) {
         let result = read(spec.quantity);
         let delta = 0n;
-        if (spec.tariff !== undefined) {
+        if ($requested) {
             const rate = tariffs.get(spec.tariff);
-            if (!rate || rate.adjustments?.length)
+            if ($unusable)
                 throw new RangeError("expected a named base tariff without adjustments");
-            if (result.coefficient < 0n)
+            if ($negative)
                 throw new RangeError("negative metered usage");
             result = incrementalRate({
                 ...rate,
@@ -111,19 +111,17 @@ export function journal(plan, currency) {
             }, result);
             delta = result.coefficient;
         }
-        else if (spec.baseline !== undefined)
+        else if ($orphan)
             throw new RangeError("baseline requires a tariff");
         if (spec.price !== undefined)
             result = bounded(mul(result, read(spec.price)));
         const basis = read(spec.per ?? "1");
-        if (basis.coefficient <= 0n)
+        if ($nonpositive)
             throw new RangeError("nonpositive denominator");
         const deduction = read(spec.deduct ?? "0");
         const low = read(spec.minimum ?? "0");
         const high = read(spec.maximum ?? "0");
-        if (spec.minimum !== undefined &&
-            spec.maximum !== undefined &&
-            cmp(low, high) > 0)
+        if ($inverted)
             throw new RangeError("inverted valuation limits");
         result = adjust(result, spec.per !== undefined, basis, deduction, spec.minimum !== undefined, low, spec.maximum !== undefined, high);
         return { amount: quantize(result, spec), delta };
@@ -133,7 +131,7 @@ export function journal(plan, currency) {
         const assessed = value(posting.value);
         const source = posting.currency ?? currency;
         const resolved = lower(posting.kind, rebateDue(assessed.delta, assessed.amount.coefficient), assessed.amount, lifetime !== undefined, posting.currency !== undefined, source !== currency, exchange !== undefined, read(exchange ?? "1"));
-        if (!resolved.valid)
+        if ($invalidPosting)
             throw new RangeError("invalid posting direction, lifetime or currency exchange");
         const { action: kind, magnitude: quantity } = resolved;
         const entry = { at, rule, account, kind, amount: fmt(quantity) };
@@ -236,6 +234,20 @@ export function journal(plan, currency) {
 const bindings = new Map(
 	Object.entries({
 		order: "ord",
+		"spec.tariff": "tariff",
+		"spec.baseline": "baseline",
+		"spec.minimum": "hasLow",
+		"spec.maximum": "hasHigh",
+		undefined: "false",
+		rate: "found",
+		"rate.adjustments?.length": "adjusted",
+		"result.coefficient": "quantity",
+		"basis.coefficient": "divisor",
+		"0n": "0",
+		"cmp(low, high)": "order",
+		"resolved.valid": "accepted",
+		"lot.starts": "start",
+		"lot.expires": "expiry",
 		colon: "colon",
 		"1": "1",
 		"cmp(state.counts.get(rule.id) ?? zero, amount(String(rule.limit)))": "ord",
@@ -255,6 +267,8 @@ const bindings = new Map(
 const operators = new Map(
 	Object.entries({
 		"===": "=",
+		"||": "or",
+		"&&": "and",
 		"!==": "distinct",
 		"<": "<",
 		"<=": "<=",
@@ -288,6 +302,20 @@ const under = holes.get("$under");
 const cycle = holes.get("$cycle");
 ok(under && cycle);
 holes.delete("$under");
+const valuationTemplate = read("ValuationAdmission.smt2");
+const admission = new Map<string, string>();
+for (const [, name] of valuationTemplate.matchAll(/@(\w+)/g)) {
+	ok(name);
+	if (admission.has(name)) continue;
+	const field = holes.get(`$${name}`);
+	ok(field, name);
+	if (name === "defaultStart" || name === "defaultExpiry") {
+		const term = field.getText();
+		ok(term === "Number.MAX_SAFE_INTEGER" || term === "0");
+		admission.set(name, term === "0" ? "0" : "cap");
+	} else admission.set(name, emit(field));
+	holes.delete(`$${name}`);
+}
 const lines = [...holes].map(([name, node]) => {
 	const int = name === "$sort" || name === "$expiry";
 	const expr = emit(node);
@@ -367,3 +395,28 @@ for (const [from, to] of [
 	["(> size 0)", "true"],
 ] as const)
 	strictEqual(check(reference.replace(from, to)).split("\n")[1], "sat", from);
+function valuationAdmission(fault?: string) {
+	return check(
+		valuationTemplate.replace(/@(\w+)/g, (_, key: string) => {
+			const term = admission.get(key);
+			ok(term, key);
+			if (key !== fault) return term;
+			return key === "defaultStart" || key === "defaultExpiry"
+				? `(+ ${term} 1)`
+				: `(not ${term})`;
+		}),
+	);
+}
+strictEqual(
+	valuationAdmission(),
+	"sat\nunsat" + "\nsat".repeat(8) + "\nunsat" + "\nsat".repeat(4),
+);
+for (const key of admission.keys())
+	strictEqual(
+		valuationAdmission(key).split("\n")[key.startsWith("default") ? 10 : 1],
+		"sat",
+		key,
+	);
+console.log(
+	"Valuation guard order, posting acceptance and grant windows verified",
+);
