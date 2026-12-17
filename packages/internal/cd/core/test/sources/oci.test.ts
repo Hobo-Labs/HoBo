@@ -403,6 +403,38 @@ describe("OCI driver", () => {
 		expect(hostile.requests).toHaveLength(1);
 		expect(hostile.requests[0]?.headers.authorization).toBeUndefined();
 	});
+	it("caps a registry token's cache lifetime however long expires_in claims", async () => {
+		const time = clock();
+		const ctx = context(time.now);
+		const realm = "https://registry.example.com/token";
+		const issued: string[] = [];
+		const http: HttpTransport = async (req) => {
+			if (req.url.startsWith(`${realm}?`)) {
+				issued.push(req.url);
+				return {
+					status: 200,
+					headers: {},
+					body: json({ token: `t${issued.length}`, expires_in: 1e308 }),
+				};
+			}
+			if (req.headers.authorization?.startsWith("Bearer t"))
+				return { status: 200, headers: {}, body: json({ tags: [] }) };
+			return {
+				status: 401,
+				headers: {
+					"www-authenticate": `Bearer realm="${realm}",scope="repository:team/app:pull"`,
+				},
+				body: "",
+			};
+		};
+		const driver = createOciDriver({ http });
+		const request = { source: "app", subscription: sub(), signal };
+		expect((await driver.discover(request, ctx)).ok).toBe(true);
+		time.advance(2 * 60 * 60 * 1000);
+		expect((await driver.discover(request, ctx)).ok).toBe(true);
+		expect(issued).toHaveLength(2);
+	});
+
 	it("lists tags across pages through the bearer-token flow and resolves digests by HEAD", async () => {
 		const fixture = new FixtureTransport(OCI_FIXTURES);
 		const driver = createOciDriver({ http: fixture.http });
