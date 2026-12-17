@@ -1068,8 +1068,10 @@ device code the relay sealed (AES-256-GCM, key derived by HKDF from
 the installations of `HOBO_CI_BOOTSTRAP_ACCOUNT_ID`'s control credentials
 (`relayOwnerAccount`: the installation's user, or an active administrator of its
 organization, through the App's `members: read`), revokes the user token with the
-App's client secret and returns an eight-hour sealed session. `POST
-/owner-login/credentials` takes that session as a bearer and resolves
+App's client secret and returns an eight-hour sealed session that names the
+GitHub user. `POST /owner-login/credentials` takes that session as a bearer,
+rechecks with the App's installation token that the user still owns one of the
+account's installations (a demoted or removed owner gets `not_owner`), and resolves
 `github-app://<owner>/<repo>` to an installation token for a repository the
 account binds, or `owner://HOBO_CI_ACCOUNT_TOKEN` to a 15-minute sealed
 account credential that the account API (and the relay's MCP server) accept
