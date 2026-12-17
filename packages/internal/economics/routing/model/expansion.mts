@@ -215,6 +215,48 @@ const loopPattern = parse(
 ).statements[0];
 ok(loopPattern && priceLoop);
 bind(loopPattern, priceLoop, new Map());
+const resourcePattern = parse(
+	[
+		"for(const [index,resource] of network.resources.entries()){",
+		"const cash=charges.get(resource.id);ok(cash);",
+		"if(cash.length>$width){",
+		'const rejection={name:"CueConstraintError",definition:"Network",message:new RegExp(`^#Network: /resources/${index}/fixedMicros `),};',
+		"throws(()=>quoteNetwork(input.network,request),rejection);",
+		"return {pricing,rejection};",
+		"}resource.fixedMicros=cash;",
+		"}",
+	].join("\n"),
+).statements[0];
+const resourceLoop = replayFunction("certifyPrices").body?.statements.filter(
+	ts.isForOfStatement,
+)[1];
+ok(resourcePattern && resourceLoop);
+const resourceTerms = new Map<string, ts.Node>();
+bind(resourcePattern, resourceLoop, resourceTerms);
+const widthGuard = resourceTerms.get("$width");
+ok(widthGuard && ts.isNumericLiteral(widthGuard));
+const places = Number(width) + 1;
+let lower = String(10n ** BigInt(places));
+for (let n = places; n > 0; n--)
+	lower = `(ite (= n ${n}) ${10n ** BigInt(n - 1)} ${lower})`;
+const wireProof = read("QuoteWire.smt2")
+	.replace("@limit", String(10n ** BigInt(places)))
+	.replace("@lower", lower)
+	.replaceAll("@width", String(places))
+	.replace("@guard", widthGuard.text);
+strictEqual(check(wireProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to, i] of [
+	["(> digits", "(>= digits", 0],
+	["(>= value limit)", "(> value limit)", 0],
+	["(* value 10)", "(* value 11)", 0],
+	["(and (= first (- 1)) tooWide)", "tooWide", 4],
+	["cursor first))", "(+ cursor 1) first))", 4],
+	["(= probe cursor)", "(< probe cursor)", 4],
+] as const)
+	strictEqual(check(wireProof.replace(from, to)).split("\n")[i], "sat", from);
+console.log(
+	"Canonical decimal width and the earliest rejected resource agree through every quote prefix",
+);
 const microFactor = quoteFactors[0];
 ok(microFactor);
 const precisionProof =
