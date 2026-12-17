@@ -1,3 +1,4 @@
+import "./station-activity-names.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
