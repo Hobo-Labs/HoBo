@@ -11,6 +11,7 @@ import type {
 	Predicate,
 	Valuation,
 } from "../dist/index.js";
+import { append, emptyLog, records } from "../dist/journal-log.js";
 import { observations as observe } from "../dist/measurement.js";
 
 import {
@@ -241,20 +242,29 @@ export function scenario(
 		counts = new Map<string, string>(),
 		vars = new Map<string, string>(),
 		defined = new Map<string, string>();
-	const lots: {
+	let lots = emptyLog<{
 		asset: string;
 		left: string;
 		exists: string;
 		starts?: number;
 		expires?: number;
-	}[] = (plan.balances ?? []).map((g) => ({
-		...g,
-		left: decimal(g.amount),
-		exists: "true",
-	}));
-	const balances = (key: string) =>
-		lots.filter((l) => l.asset === key && windowAt(l, at));
-	const balance = (key: string) => sum(balances(key).map((l) => l.left));
+	}>();
+	for (const g of plan.balances ?? [])
+		lots = append(lots, { ...g, left: decimal(g.amount), exists: "true" });
+	function balance(key: string) {
+		let total = "0.0";
+		for (const l of records(lots))
+			if (l.asset === key && windowAt(l, at))
+				total = p.term(sum([total, l.left]));
+		return total;
+	}
+	function present(key: string) {
+		let found = "false";
+		for (const l of records(lots))
+			if (l.asset === key && windowAt(l, at))
+				found = p.term(any([found, l.exists]), "Bool");
+		return found;
+	}
 	const traces: ((o: Outcome) => string)[] = [];
 	function read(ref: string, guard: string): string {
 		if (ref === "at") return decimal(at);
@@ -463,7 +473,7 @@ export function scenario(
 							add(paid, account, change);
 							add(line, account, change);
 						} else if (kind === "credit") {
-							lots.push({
+							lots = append(lots, {
 								asset: account,
 								left: p.term(choose(run, amount)),
 								exists: run,
@@ -480,11 +490,13 @@ export function scenario(
 							);
 						} else {
 							let due = p.term(choose(run, amount));
-							for (const lot of balances(account).sort(
+							for (const lot of records(
+								lots,
 								(a, b) =>
 									(a.expires ?? unboundedExpiry) -
 									(b.expires ?? unboundedExpiry),
 							)) {
+								if (lot.asset !== account || !windowAt(lot, at)) continue;
 								const difference = p.term(debitDifference(lot.left, due));
 								lot.left = p.term(debitRemainder(difference));
 								due = p.term(debitShortfall(difference));
@@ -503,7 +515,9 @@ export function scenario(
 	const units = read(request.outcome ?? "0", "true");
 	p.requireTerm(`(>= ${units} 0)`);
 	function witness(o: Outcome) {
-		const assets = Array.from(new Set(lots.map((l) => l.asset)));
+		const names = new Set<string>();
+		for (const lot of records(lots)) names.add(lot.asset);
+		const assets = Array.from(names);
 		return all(
 			String(
 				o.id === s.id &&
@@ -523,7 +537,7 @@ export function scenario(
 			recordMatches(
 				new Map(assets.map((k) => [k, balance(k)])),
 				o.remaining,
-				new Map(assets.map((k) => [k, any(balances(k).map((l) => l.exists))])),
+				new Map(assets.map((k) => [k, present(k)])),
 			),
 			traces.map((fn) => fn(o)),
 		);

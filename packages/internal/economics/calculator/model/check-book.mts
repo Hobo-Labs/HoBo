@@ -1,3 +1,4 @@
+import "./journal-blocks.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -17,6 +18,7 @@ bind(
 import { compareDecimal as cmp, formatDecimal as fmt, multiplyDecimal as mul, DECIMAL_ZERO as zero, } from "./decimal.js";
 import { accrue, active, amounts } from "./funding.js";
 import { adjust, initial, interpret, lower, settled } from "./interpreter.js";
+import { append, emptyLog, records } from "./journal-log.js";
 import { rebateDue, validAt } from "./kernel.js";
 import { bounded, quantize } from "./measurement.js";
 import { amount, incrementalRate } from "./rates.js";
@@ -28,15 +30,17 @@ function requireValue(values, name) {
 }
 export function journal(plan, currency) {
     const grants = plan.balances ?? [];
-    const lots = grants.map((grant, index) => ({
+    const opening = grants.map((grant, index) => ({
         account: grant.asset,
         starts: grant.starts ?? $defaultStart,
         expires: grant.expires ?? $defaultExpiry,
         key: String(index),
     }));
-    if (lots.some((lot) => $emptyGrant))
+    if (opening.some((lot) => $emptyGrant))
         throw new RangeError("empty grant window");
-    const tariffs = new Map((plan.tariffs ?? []).map((rate) => [rate.dimension, rate]));
+    let lots=emptyLog();
+ for(const lot of opening)lots=append(lots,lot);
+ const tariffs = new Map((plan.tariffs ?? []).map((rate) => [rate.dimension, rate]));
     let state = interpret(initial(), grants.map((grant, index) => ({
         kind: "credit",
         key: String(index),
@@ -50,7 +54,7 @@ export function journal(plan, currency) {
     let meters = new Map();
     function balances() {
         const assets = new Map();
-        for (const lot of lots)
+        for (const lot of records(lots))
             if (validAt(BigInt(at), BigInt(lot.starts), BigInt(lot.expires)))
                 accrue(assets, lot.account, requireValue(state.lots, lot.key));
         return assets;
@@ -144,7 +148,7 @@ export function journal(plan, currency) {
         else if (kind === "credit") {
             const key = String(lots.length);
             apply(kind, key, quantity);
-            lots.push({
+            lots=append(lots,{
                 account,
                 starts: at,
                 expires: lifetime === undefined ? Number.MAX_SAFE_INTEGER : $expiry,
@@ -153,7 +157,7 @@ export function journal(plan, currency) {
         }
         else if (kind === "debit") {
             apply(kind, account, quantity);
-            for (const lot of lots.slice().sort((a, b) => $sort)) {
+            for (const lot of records(lots,(a, b) => $sort)) {
                 if (settled(state))
                     break;
                 if ($owner &&
@@ -194,7 +198,7 @@ export function journal(plan, currency) {
         matches,
         execute(rule) {
             const prior = state;
-            const size = lots.length;
+            const savedLots=lots;
             const length = entries.length;
             let committed = false;
             try {
@@ -208,7 +212,7 @@ export function journal(plan, currency) {
             finally {
                 if ($guard) {
                     state = prior;
-                    lots.length = size;
+                    lots=savedLots;
                     entries.length = length;
                 }
             }
@@ -670,10 +674,11 @@ const deadlines: ts.Node[] = [];
 function collectExpiry(node: ts.Node) {
 	if (
 		ts.isCallExpression(node) &&
-		node.expression.getText() === "balances(account).sort"
+		node.expression.getText() === "records" &&
+		node.arguments.length > 1
 	) {
-		strictEqual(node.arguments.length, 1);
-		const fn = node.arguments[0];
+		strictEqual(node.arguments.length, 2);
+		const fn = node.arguments[1];
 		ok(fn);
 		comparisons.push(fn);
 	}
