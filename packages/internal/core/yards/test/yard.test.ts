@@ -138,6 +138,15 @@ describe("yard() — owns provider; zero camps allowed", () => {
 		expect(contract.camps).toEqual([]);
 	});
 
+	it("rejects credential-like properties nested in an object", () => {
+		expect(() =>
+			yard("bad", {
+				provider: "atlas",
+				properties: { connection: { password: "secret" } },
+			}),
+		).toThrow(/forbidden key: connection\.password/);
+	});
+
 	it("rejects credential-like properties", () => {
 		expect(() =>
 			yard("bad", {
