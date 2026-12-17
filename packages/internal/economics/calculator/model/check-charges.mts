@@ -182,6 +182,7 @@ const registered = new Set([
 	"MeterProjection",
 	"FrontierPair",
 	"PlanCertificate",
+	"PivotIdentity",
 	"ReplaySelection",
 	"CertificateExit",
 	"AdmissionPrefix",

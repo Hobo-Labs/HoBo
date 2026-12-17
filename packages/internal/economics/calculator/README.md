@@ -1072,3 +1072,5 @@ BoundedTerms links the complete solver factory to its emitted statements. Given 
 PrecisionGrid proves the fractional part of the certificate invariant for arbitrary signed coefficients. It uses the extracted combine scales, proves decimal power composition by induction, and checks cross products for addition, subtraction, multiplication, negation and either branch of a selection. This complements the strict magnitude bounds in PrecisionBounds.
 
 PlanCertificate binds the emitted plan loop through solver dispatch. For each feasible alternative, its queries exclude a better objective, earlier equal winner, missed coverage or strict domination of a frontier member. For infeasible reports the plan must have no feasible alternative. Ledger witnesses remain separate satisfiability obligations.
+
+PivotIdentity checks the exact replay projection of cash, units, exposure and probability. For any lower and higher pivots the inclusive mass at the higher pivot cannot exceed the strict mass at the lower pivot. Thus two independent threshold constraints for the same distribution select a single supported cash value, including ties and signed costs.
