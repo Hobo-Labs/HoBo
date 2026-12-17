@@ -10,8 +10,9 @@ import { ActionConfirm } from "./action-confirm.js";
 import type { ActionCaller } from "./actions.js";
 import {
 	LOCAL_SERVER,
+	MONITOR_SERVER,
+	OBSERVATION_SERVERS,
 	type ObservationWatcher,
-	SERVERS,
 	type SourceUpdate,
 	watchObservation,
 } from "./connector.js";
@@ -39,7 +40,9 @@ const STATE_NOTES = {
 
 function serverLabel(server: string | undefined): string {
 	if (server === undefined) return "no server";
-	return server === LOCAL_SERVER ? "local hobo" : server;
+	return server === LOCAL_SERVER || server === MONITOR_SERVER
+		? "local hobo"
+		: server;
 }
 
 export function ConnectHint() {
@@ -59,7 +62,7 @@ export function HoboApp({
 	mcp,
 	servedTools,
 	program = DEFAULT_DASHBOARD,
-	servers = SERVERS,
+	servers = OBSERVATION_SERVERS,
 	desktop = null,
 	trayIcon,
 	caller = null,
@@ -157,7 +160,7 @@ export function HoboApp({
 					key={pending.id}
 					action={pending}
 					caller={caller}
-					servers={servers}
+					servers={servers.filter((server) => server !== MONITOR_SERVER)}
 					onClose={() => setPending(null)}
 				/>
 			) : null}

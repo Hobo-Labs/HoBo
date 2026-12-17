@@ -8,9 +8,15 @@ with the viewer's own connector or local server.
 ## Where the data comes from
 
 Each widget watches one HoBo observation tool, such as `monitoring-health`,
-with `watchTool`. `watchObservation` tries the local `hobo` MCP server
-(`host:hobo`) first. When that answers `server_not_connected`, it watches the
-hosted `HoBo CI` connector instead. Every answer is parsed with
+with `watchTool`. `watchObservation` tries the servers in this order and moves
+on only when one answers `server_not_connected` or `not_in_manifest`, because
+the call never ran:
+
+1. `host:hobo-monitor`: `hobo-mcp --monitor <project dir>`, which serves
+   `monitoring-health`, `monitoring-releases` and `monitoring-incidents` for
+   one local project (see the CLI README's monitoring section).
+2. `host:hobo`: the full local `hobo-mcp`.
+3. The hosted `HoBo CI` connector. Every answer is parsed with
 `parseObservationPage` from `@hobo/mcp/observations`, so the page accepts only
 what the observation CUE allows.
 
@@ -86,6 +92,39 @@ and `monitoring-releases` widgets. A notification fires for each new failing
 row in `monitoring-releases` or `monitoring-incidents` after the first
 reading, at most three at a time. The page draws its app icon from the
 palette's `--ink` and `--paper` tokens.
+
+The page follows the viewer's `data-theme` (light or dark) before the system
+setting. Headings and buttons use Chewy (`src/chewy.woff2`, shipped with the
+page); body text is system-ui. Buttons are ink-outlined stickers at least 44px
+high with a visible focus ring.
+
+Outside the installed app, `claude.use("desktop")` holds only `install`. When
+`install.state()` reads `available`, the page offers Install HoBo as an app,
+and Open the HoBo app once it is installed. Both call Claude only on a click.
+
+## Local setup
+
+Register both local servers in the Claude desktop app's MCP settings, with the
+project's absolute path:
+
+```json
+{
+  "mcpServers": {
+    "hobo": { "command": "hobo-mcp" },
+    "hobo-monitor": { "command": "hobo-mcp", "args": ["--monitor", "/path/to/project"] }
+  }
+}
+```
+
+Run `hobo up` in that project so `monitoring-health` has a lease to report.
+
+## Publishing
+
+The page is published from `dist/page` as a Claude artifact. Its declaration
+names `mcp` (the three local sources on `host:hobo-monitor`, and the
+observation tools and `drift` on `host:hobo` and `HoBo CI`),
+`sample`, `db`, `user`, `desktop` and `ui` with `claims: "all"`. Declare a new
+capability before publishing the code that uses it.
 
 ## Build
 

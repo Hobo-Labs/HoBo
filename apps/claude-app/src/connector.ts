@@ -8,9 +8,20 @@ import {
 } from "./_generated/cue/claude_app/parse.js";
 import type { SourceStatus } from "./_generated/cue/claude_app/types.js";
 
+export const MONITOR_SERVER = "host:hobo-monitor";
 export const LOCAL_SERVER = "host:hobo";
 export const HOSTED_SERVER = "HoBo CI";
 export const SERVERS = [LOCAL_SERVER, HOSTED_SERVER] as const;
+export const OBSERVATION_SERVERS = [
+	MONITOR_SERVER,
+	LOCAL_SERVER,
+	HOSTED_SERVER,
+] as const;
+export const LOCAL_SOURCES = [
+	"monitoring-health",
+	"monitoring-releases",
+	"monitoring-incidents",
+] as const;
 
 export type ToolResult = Readonly<{
 	payload?: unknown;
@@ -63,7 +74,7 @@ export function watchObservation(
 	mcp: ObservationWatcher,
 	widget: Readonly<{ id: string; source: string }>,
 	emit: (update: SourceUpdate) => void,
-	servers: readonly string[] = SERVERS,
+	servers: readonly string[] = OBSERVATION_SERVERS,
 ): () => void {
 	const base = { widgetId: widget.id, source: widget.source };
 	let stop = () => {};
@@ -101,7 +112,7 @@ export function watchObservation(
 					return;
 				}
 				const { code } = event.error;
-				if (code === "server_not_connected") {
+				if (code === "server_not_connected" || code === "not_in_manifest") {
 					stop();
 					attempt(index + 1);
 					return;

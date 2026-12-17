@@ -27,6 +27,9 @@ export {
 export {
 	HOSTED_SERVER,
 	LOCAL_SERVER,
+	LOCAL_SOURCES,
+	MONITOR_SERVER,
+	OBSERVATION_SERVERS,
 	type ObservationWatcher,
 	SERVERS,
 	type SourceUpdate,
@@ -38,10 +41,14 @@ export {
 	defaultDashboard,
 } from "./default-dashboard.js";
 export {
+	type AppInstaller,
 	collectAlerts,
 	type DesktopBridge,
 	deployHealth,
+	type InstallAnswer,
+	type InstallState,
 } from "./desktop.js";
+export { InstallOffer } from "./install-offer.js";
 export { observationView } from "./observation-view.js";
 export {
 	listPins,

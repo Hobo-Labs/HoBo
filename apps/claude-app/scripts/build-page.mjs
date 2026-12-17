@@ -26,6 +26,8 @@ await build({
 	entryPoints: [path.join(root, "src", "styles.css")],
 	outfile: path.join(out, "app.css"),
 	bundle: true,
+	loader: { ".woff2": "file" },
+	assetNames: "[name]",
 	minify: true,
 	logLevel: "warning",
 });

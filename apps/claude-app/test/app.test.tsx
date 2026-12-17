@@ -31,6 +31,10 @@ it("falls back to the hosted connector and shows its page", async () => {
 	render(
 		<HoboApp
 			mcp={watcher({
+				"host:hobo-monitor": {
+					type: "error",
+					error: { code: "not_in_manifest" },
+				},
 				"host:hobo": {
 					type: "error",
 					error: { code: "server_not_connected" },

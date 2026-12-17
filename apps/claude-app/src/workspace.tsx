@@ -6,7 +6,8 @@ import type { Sampler } from "./compose-request.js";
 import { Composer } from "./composer.js";
 import type { ObservationWatcher } from "./connector.js";
 import { defaultDashboard } from "./default-dashboard.js";
-import type { DesktopBridge } from "./desktop.js";
+import type { AppInstaller, DesktopBridge } from "./desktop.js";
+import { InstallOffer } from "./install-offer.js";
 import {
 	listPins,
 	type PinnedDashboardRecord,
@@ -36,6 +37,7 @@ export function Workspace({
 	sample = null,
 	pins = null,
 	desktop = null,
+	installer = null,
 	trayIcon,
 	caller = null,
 	now = Date.now,
@@ -45,6 +47,7 @@ export function Workspace({
 	sample?: Sampler | null;
 	pins?: PinAccess | null;
 	desktop?: DesktopBridge | null;
+	installer?: AppInstaller | null;
 	trayIcon?: string;
 	caller?: ActionCaller | null;
 	now?: () => number;
@@ -121,7 +124,14 @@ export function Workspace({
 							aria-label={`Unpin ${record.title}`}
 							onClick={() => unpin(record.id)}
 						>
-							×
+							<svg viewBox="0 0 16 16" aria-hidden="true">
+								<path
+									d="M4 4l8 8M12 4l-8 8"
+									stroke="currentColor"
+									strokeWidth="2.5"
+									strokeLinecap="round"
+								/>
+							</svg>
 						</button>
 					</span>
 				))}
@@ -132,6 +142,16 @@ export function Workspace({
 				) : null}
 			</nav>
 			{pinNote ? <p data-slot="pin-note">{pinNote}</p> : null}
+			{installer && !desktop ? <InstallOffer installer={installer} /> : null}
+			<HoboApp
+				key={shown.program}
+				mcp={mcp}
+				servedTools={servedTools}
+				program={shown.program}
+				desktop={desktop}
+				caller={caller}
+				{...(trayIcon === undefined ? {} : { trayIcon })}
+			/>
 			{sample ? (
 				<Composer
 					sample={sample}
@@ -142,15 +162,6 @@ export function Workspace({
 					}
 				/>
 			) : null}
-			<HoboApp
-				key={shown.program}
-				mcp={mcp}
-				servedTools={servedTools}
-				program={shown.program}
-				desktop={desktop}
-				caller={caller}
-				{...(trayIcon === undefined ? {} : { trayIcon })}
-			/>
 		</div>
 	);
 }
