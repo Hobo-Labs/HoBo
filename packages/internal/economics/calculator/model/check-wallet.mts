@@ -895,3 +895,38 @@ console.log(
 	steps,
 	"extensions",
 );
+const estimateRow = parse(read("../dist/compare.js")).statements.find(
+	(n): n is ts.FunctionDeclaration =>
+		ts.isFunctionDeclaration(n) && n.name?.getText() === "estimate",
+);
+ok(estimateRow?.body);
+function commonFields(node: ts.Node) {
+	if (ts.isIdentifier(node) && node.text === "request") {
+		const parent = node.parent;
+		ok(ts.isPropertyAccessExpression(parent) && parent.expression === node);
+		ok(["usage", "at", "budget"].includes(parent.name.text));
+	}
+	ts.forEachChild(node, commonFields);
+}
+commonFields(estimateRow.body);
+const offerFailure = read("OfferFailure.smt2");
+const checkOffer = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(checkOffer(offerFailure), "sat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(errorAt n) code)", "(errorAt n) (errorAt n))"],
+	["(+ n 1) n) first", "(+ n 1) n) n"],
+	[
+		"(estimate (row n) usage clock budget)",
+		"(estimate (row 0) usage clock budget)",
+	],
+	["(ite (= (errorAt n) 0)", "(ite true"],
+] as const)
+	strictEqual(
+		checkOffer(offerFailure.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
