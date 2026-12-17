@@ -3979,3 +3979,46 @@ for (const [from, to] of [
 console.log(
 	"Finite commercial replay bounds decision depth and every emitted plan, optional and quantity branch width",
 );
+const pickBasis = pickProof
+	.slice(
+		pickProof.indexOf("(declare-const cursor"),
+		pickProof.indexOf("(push)"),
+	)
+	.replace("(declare-const found Bool)", "")
+	.replace(/^\(define-fun compare .*$/m, "")
+	.replaceAll(/\brival\b/g, "rivalIndex")
+	.replaceAll(/\bexecuted\b/g, "pickExecuted");
+const scanInvariant = pickProof.match(
+	/^\(assert \(and \(invariant cursor .*$/m,
+)?.[0];
+const cheapestTerm = shortcutRisk.match(/^\(define-fun cheapest .*$/m)?.[0];
+ok(scanInvariant && cheapestTerm);
+const settlement =
+	shortcutRisk
+		.slice(0, shortcutRisk.indexOf("(push)"))
+		.replace(
+			cheapestTerm,
+			pickBasis +
+				"\n" +
+				scanInvariant +
+				"\n(define-fun cheapest () Real minimum)",
+		)
+		.replace(stepInvariant, "") + read("ShortcutSettlement.smt2");
+strictEqual(check(settlement), "sat\nunsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite take x y)", "x"],
+	["(ite take cursor best)", "cursor"],
+	["(and available (or (not found)", "(and true (or (not found)"],
+	["(= rival cost)", "true"],
+	["(= (total isolated) minimum)", "true"],
+	["(equivalent executed isolated)", "true"],
+	["(finish executed)", "executed"],
+	["(endCash original cheapest)", "(endCash original rival)"],
+	["(and priorBetter viable", "(and viable"],
+] as const) {
+	ok(settlement.includes(from), from);
+	strictEqual(check(settlement.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"The last independent rule scan and closed live ledger yield the same dominant risk vector even when the last rule is unavailable",
+);
