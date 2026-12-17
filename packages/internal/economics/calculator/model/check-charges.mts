@@ -75,6 +75,7 @@ const registered = new Set([
 	"ReplayFailure",
 	"ReplayFlow",
 	"TailThreshold",
+	"MeterRuns",
 	"MeterWitness",
 	"MeterCertificate",
 	"HistoryEncoding",

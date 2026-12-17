@@ -23,6 +23,7 @@ import {
 	reverses,
 	signedFlow,
 	valuationTerms,
+	withinRank,
 } from "./scenario.mts";
 import { any, arithmetic, choose, precedes, sum } from "./terms.mts";
 import { traversal } from "./traversal.mts";
@@ -139,32 +140,80 @@ export function quantize(value, spec) {
         throw new RangeError("invalid rounding multiple");
     return bounded(result);
 }
-function measure(spec, samples) {
+function* ordered(runs, lo, hi) {
+    if (lo === hi)
+        return;
+    if (hi - lo === 1) {
+        yield* runs[lo] ?? [];
+        return;
+    }
+    const mid = Math.floor((lo + hi) / 2);
+    const left = ordered(runs, lo, mid);
+    const right = ordered(runs, mid, hi);
+    let a = left.next();
+    let b = right.next();
+    while (!a.done || !b.done) {
+        if ($pick) {
+            if (a.done)
+                break;
+            yield a.value;
+            a = left.next();
+        }
+        else {
+            yield b.value;
+            b = right.next();
+        }
+    }
+}
+function percentile(runs, index) {
+    for (const run of runs)
+        run.sort(cmp);
+    for (const value of ordered(runs, 0, runs.length)) {
+        if (index === 0n)
+            return value;
+        index--;
+    }
+    return undefined;
+}
+function measure(spec, batches) {
     const p = spec.percentileBps;
     if ($shape)
         throw new RangeError("percentile requires a rank and only applies to percentile meters");
-    const values = samples.map((s) => quantize($aggregate, spec));
+    let size = 0n;
+    const values = batches.map(({ samples }) => {
+        size += BigInt(samples.length);
+        return samples.map((s) => quantize($aggregate, spec));
+    });
     switch (spec.aggregation) {
         case "count":
-            return decimalFromBigInt(BigInt(samples.length));
-        case "unique":
-            return decimalFromBigInt(BigInt(new Set(samples.map((s) => {
-                if ($missingKey)
-                    throw new RangeError("missing identity for unique meter");
-                return s.key;
-            })).size));
+            return decimalFromBigInt(size);
+        case "unique": {
+            const keys = new Set();
+            let count = 0n;
+            for (const { samples } of batches) {
+                for (const s of samples) {
+                    if ($missingKey)
+                        throw new RangeError("missing identity for unique meter");
+                    if (!keys.has(s.key)) {
+                        keys.add(s.key);
+                        count++;
+                    }
+                }
+            }
+            return decimalFromBigInt(count);
+        }
         case "peak":
-            return values.reduce(maxDecimal, zero);
+            return values.reduce((acc, run) => run.reduce(maxDecimal, acc), zero);
         case "sum":
-            return values.reduce(add, zero);
+            return values.reduce((acc, run) => run.reduce(add, acc), zero);
         case "latest": {
-            const result = values.at($latest);
+            const result = values.at(-1)?.at($latest);
             if ($noLatest)
                 throw new RangeError(\`missing market observation: \${spec.source}\`);
             return result;
         }
         case "percentile": {
-            const result = values.sort(cmp)[$rank];
+            const result = percentile(values, $rank);
             if ($noPercentile)
                 throw new RangeError("empty percentile sample");
             return result;
@@ -180,7 +229,12 @@ export function observations(scenario, meters) {
         last = frame.at;
         for (const sample of frame.samples ?? []) {
             const observations = history.get(sample.name) ?? [];
-            observations.push({ at: frame.at, sample });
+            let batch = observations.at(-1);
+            if ($freshBatch) {
+                batch = { at: frame.at, samples: [] };
+                observations.push(batch);
+            }
+            batch.samples.push(sample);
             history.set(sample.name, observations);
         }
         const measured = new Map();
@@ -194,7 +248,7 @@ export function observations(scenario, meters) {
                     break;
                 start--;
             }
-            measured.set(meter.id, measure(meter, events.slice(start).map((event) => event.sample)));
+            measured.set(meter.id, measure(meter, events.slice(start)));
         }
         return { at: frame.at, signal: frame.signal ?? null, measured };
     });
@@ -463,7 +517,8 @@ const atoms = new Map(
 		"amount(s.value)": "value",
 		'amount(s.multiplier ?? "1")': "factor",
 		"p ?? 0": "rank",
-		"values.length": "size",
+		size: "size",
+		"BigInt(p ?? 0)": "rank",
 		"frame.at": "stamp",
 		last: "previous",
 		start: "cursor",
@@ -501,6 +556,7 @@ function emit(n: ts.Node): string {
 		n.operator === ts.SyntaxKind.ExclamationToken
 	)
 		return `(not ${emit(n.operand)})`;
+	if (ts.isBigIntLiteral(n) && /^\d+n$/.test(key)) return key.slice(0, -1);
 	if (ts.isNumericLiteral(n) && /^\d+$/.test(key)) return key;
 	if (ts.isParenthesizedExpression(n)) return emit(n.expression);
 	if (ts.isBinaryExpression(n)) {
@@ -509,22 +565,6 @@ function emit(n: ts.Node): string {
 		return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 	}
 	ok(ts.isCallExpression(n), key);
-	if (n.expression.getText() === "Number") {
-		const quotient = n.arguments[0];
-		ok(quotient && n.arguments.length === 1);
-		const template = parse(
-			"Number((BigInt(p ?? 0) * BigInt(values.length) + $offset) / $divisor);",
-		).statements[0];
-		ok(template && ts.isExpressionStatement(template));
-		const constants = new Map<string, ts.Node>();
-		bind(template.expression, n, constants);
-		function natural(key: string) {
-			const raw = constants.get(key)?.getText();
-			ok(raw && /^[0-9]+n$/.test(raw));
-			return raw.slice(0, -1);
-		}
-		return `(div (+ (* rank size) ${natural("$offset")}) ${natural("$divisor")})`;
-	}
 	ok(n.arguments.length === 2);
 	const op = operators.get(n.expression.getText());
 	ok(op, key);
@@ -690,6 +730,38 @@ const admission = read("CommercialAdmission.smt2").replace(
 const duplicateRule = holes.get("$duplicateRule");
 ok(duplicateRule);
 holes.delete("$duplicateRule");
+const batchGuard = holes.get("$freshBatch");
+ok(batchGuard);
+holes.delete("$freshBatch");
+strictEqual(batchGuard.getText(), "!batch || batch.at !== frame.at");
+const pick = holes.get("$pick");
+ok(pick);
+holes.delete("$pick");
+const mergeAtoms = new Map([
+	["a.done", "(= left 0)"],
+	["b.done", "(= right 0)"],
+	["cmp(a.value, b.value)", "(ite (< a b) (- 1) (ite (> a b) 1 0))"],
+	["0", "0"],
+]);
+function mergeTerm(n: ts.Node): string {
+	const atom = mergeAtoms.get(n.getText());
+	if (atom) return atom;
+	if (ts.isParenthesizedExpression(n)) return mergeTerm(n.expression);
+	if (
+		ts.isPrefixUnaryExpression(n) &&
+		n.operator === ts.SyntaxKind.ExclamationToken
+	)
+		return `(not ${mergeTerm(n.operand)})`;
+	ok(ts.isBinaryExpression(n));
+	const op = new Map([
+		["||", "or"],
+		["&&", "and"],
+		["<=", "<="],
+	]).get(n.operatorToken.getText());
+	ok(op);
+	return `(${op} ${mergeTerm(n.left)} ${mergeTerm(n.right)})`;
+}
+const runs = read("MeterRuns.smt2").replace("@pick", mergeTerm(pick));
 const latest = holes.get("$latest");
 ok(latest);
 holes.delete("$latest");
@@ -808,12 +880,26 @@ for (const [key, value] of riskBindings) atoms.set(key, value);
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
+	.replace("@interval", withinRank("less", "through", "(* rank size)"))
 	.replace("; rank", `(define-fun index () Int ${emit(index)})`);
 const check = (body: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
 		encoding: "utf8",
 		input: body,
 	}).trim();
+strictEqual(check(runs), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	[mergeTerm(pick), "false"],
+	["(<= (ite", "(< (ite"],
+	["(div (+ lo hi) 2)", "lo"],
+	["(- rank consumed 1)", "(- rank consumed 2)"],
+	["(- weak (ite", "(+ weak (ite"],
+] as const)
+	strictEqual(
+		check(runs.replaceAll(from, to)).split("\n")[from.includes("div") ? 0 : 1],
+		"sat",
+		from,
+	);
 const tail = "\nunsat\nsat".repeat(specs.size);
 strictEqual(check(script), `sat\nunsat${tail}`);
 strictEqual(check(script.replace("9999", "10000")), `sat\nsat${tail}`);
@@ -2287,7 +2373,7 @@ while(start>0){
  if(prior.at<=cutoff)break;
  start--;
 }
-const observations=s.frames.slice(start,finish+1).flatMap((f)=>(f.samples??[]).filter((x)=>$keep));
+const observations=s.frames.slice(start,finish+1).map((f)=>(f.samples??[]).filter((x)=>$keep));
 `);
 const meterTerms = new Map<string, ts.Node>();
 for (const [i, stmt] of windowScan.statements.entries()) {
@@ -2300,17 +2386,17 @@ ok(keep && ts.isBinaryExpression(keep));
 strictEqual(keep.left.getText(), "x.name");
 strictEqual(keep.right.getText(), "m.source");
 strictEqual(keep.operatorToken.getText(), "===");
-const sourceProjection = read("MeterProjection.smt2").replace(
-	"@keep",
-	"(= name source)",
-);
+const sourceProjection = read("MeterProjection.smt2")
+	.replace("@freshBatch", "(or (not existsBatch) (distinct stamp at))")
+	.replace("@keep", "(= name source)");
 strictEqual(check(sourceProjection), "unsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(= name source)", "true"],
 	["(store receipt count value)", "(store receipt local value)"],
 	["(store receipt count value)", "(store receipt count probe)"],
 	["(+ local (ite keep 1 0))", "(+ local 1)"],
-	["(<= next limit)", "(<= matches limit)"],
+	["(distinct stamp at)", "(= stamp at)"],
+	["(and retained fresh)", "retained"],
 ] as const)
 	strictEqual(
 		check(sourceProjection.replace(from, to)).split("\n")[0],
