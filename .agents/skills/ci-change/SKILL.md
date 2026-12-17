@@ -59,8 +59,11 @@ Pull requests, merge groups and pushes to `main` run one workflow,
 - Recovery: `validation-probe` runs when a validation job or its relay fails.
   It retries only when every failure was a runner that never set up or
   dropped mid-job, and `scripts/ci/validation-fallback.mts` picks an
-  independent provider from `main`'s routing scripts. `validate-direct`
-  ("Validate directly") runs on that provider. When no provider is free, or
+  independent provider from `main`'s routing scripts. For a merge group it
+  only picks a pool whose measured health meets
+  `runnerRouting.mergeGroup.minPoolHealth` (committed `healthy`).
+  `validate-direct` ("Validate directly") runs on that provider. When no
+  provider is free or in the tier, or
   `validate-direct` is interrupted the same way (`direct-probe`),
   `validate-retry` runs on `ubuntu-latest`. A
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
@@ -171,6 +174,13 @@ for real ones. Known pins:
   runtime emits the class label.
 - Every provider in `.hobo/ci.json` stays enabled and routable, spending only
   prepaid credit. Disabling a provider is a regression.
+- Merge groups have a reliability tier: the engine's merge-group routes give a
+  pool slots only when its health measured from the live queue reaches
+  `runnerRouting.mergeGroup.minPoolHealth` (CUE `#RunnerRouting`), and fall
+  back to GitHub-hosted otherwise. Lower the tier in that file, never by
+  disabling providers; pull requests keep every pool. RelayRunner's first pick
+  for `relay-validate*` follows the dashboard's runner order, so keep unproven
+  providers out of its merge-queue order there.
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
   `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
