@@ -40,6 +40,7 @@ import {
 import {
 	BREAK_GLASS_TTL_SECONDS,
 	ELEVATED_CAPABILITY_TTL_SECONDS,
+	isExpired,
 } from "../src/env-isolation/types.js";
 
 const TENANT = "tenant-a";
@@ -345,6 +346,25 @@ describe("cross-env grants: expiry on read", () => {
 		});
 		const c = clock();
 		expect(store.getActive(grant.id, c.at(200))).toBeNull();
+	});
+
+	test("a grant read at an instant that does not parse reads as absent", () => {
+		const store = crossEnvStore(() => T0);
+		const grant = store.issue({
+			fromClass: "development",
+			toClass: "staging",
+			reason: "r",
+			issuedBy: "alice",
+			ttlSeconds: 100,
+		});
+		expect(store.getActive(grant.id, "not a time")).toBeNull();
+	});
+
+	test("an expiry or a now that does not parse counts as expired", () => {
+		expect(isExpired("not a time", T0)).toBe(true);
+		expect(isExpired("2099-01-01T00:00:00.000Z", "not a time")).toBe(true);
+		expect(isExpired(undefined, T0)).toBe(false);
+		expect(isExpired("2099-01-01T00:00:00.000Z", T0)).toBe(false);
 	});
 
 	test("an unknown grant id reads as absent without emitting", () => {
