@@ -12,14 +12,13 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { CdMcpDelegation } from "../src/cd-mcp-delegation.js";
+import type { CdReleaseSession } from "../src/cd-operators.js";
 import { composeReleaseOperators } from "../src/cd-operators.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { serveMcpStdio } from "../src/mcp-stdio.js";
+import { previewKey, proposalPlan } from "./support/cd-parity.js";
 
-const planDigest = `sha256:${"a".repeat(64)}` as const;
-const predecessor = `sha256:${"b".repeat(64)}` as const;
-const targetId = `sha256:${"c".repeat(64)}` as const;
 const failedRevision = `sha256:${"d".repeat(64)}` as const;
 const inspect = [
 	"inspect-source",
@@ -29,23 +28,6 @@ const inspect = [
 	"registry",
 	"--subscription",
 	"stable",
-	"--json",
-];
-const propose = [
-	"propose",
-	"--app",
-	"checkout",
-	"--subject",
-	predecessor,
-	"--target-id",
-	targetId,
-	"--expected-version",
-	"3",
-	"--idempotency-key",
-	"review-1",
-	"--reason",
-	"Review release 2.3",
-	"--reviewed",
 	"--json",
 ];
 function call(
@@ -81,7 +63,11 @@ afterEach(async () => {
 	for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function fixture(tenant: string, reference: `sha256:${string}`) {
+async function fixture(
+	tenant: string,
+	reference: `sha256:${string}`,
+	unbound?: CdReleaseSession["principal"],
+) {
 	const cwd = await mkdtemp(join(tmpdir(), "hobo-cd-mcp-"));
 	vi.stubEnv("XDG_STATE_HOME", join(cwd, "state"));
 	cleanup.push(() => rm(cwd, { recursive: true, force: true }));
@@ -110,6 +96,12 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 		].map(({ port, resource, verb }) => ({ port, resource, verbs: [verb] })),
 	};
 	const time = Date.now();
+	const {
+		proposals,
+		planDigest,
+		targetId,
+		id: predecessor,
+	} = proposalPlan(tenant, time, time + 600000, "checkout");
 	const canary = `private-session-canary-${tenant}`;
 	const counts = {
 		lookup: 0,
@@ -135,10 +127,13 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 				kind: "bearer",
 				audience: "cd-operator",
 				apps: ["checkout"],
-				principal: controls.wrongPrincipal ? principal.delegatedBy : principal,
+				principal:
+					unbound ??
+					(controls.wrongPrincipal ? principal.delegatedBy : principal),
 			};
 		},
 		bind: () => ({
+			...(!unbound ? { proposals } : undefined),
 			async role() {
 				return "proposal-agent";
 			},
@@ -148,9 +143,9 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 					app,
 					subjectId,
 					version: 3,
-					generation: 1,
+					generation: 0,
 					expiresAt: time + 600000,
-					stepId: "web",
+					stepId: "publish",
 					planDigest,
 					targetId,
 					state: "ready",
@@ -176,7 +171,7 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 			},
 			decisions: {
 				async review(command, ctx) {
-					expect(ctx.principal).toEqual(principal);
+					expect(ctx.principal).toEqual(unbound ?? principal);
 					expect(ctx.tenant).toBe(tenant);
 					expect(command.request.verb).toBe("propose");
 					counts.proposals++;
@@ -192,6 +187,36 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 		}),
 	});
 	if (!origin.actions) throw new Error("Missing action mount");
+	const draft = {
+		v: 1,
+		verb: "propose",
+		app: "checkout",
+		subjectId: predecessor,
+		params: { targetId },
+		expectedVersion: 3,
+		reason: "Review release 2.3",
+		idempotencyKey: "preview",
+	} as const;
+	const key = unbound
+		? "reviewed"
+		: await previewKey(origin.actions, canary, draft);
+	const propose = [
+		"propose",
+		"--app",
+		"checkout",
+		"--subject",
+		predecessor,
+		"--target-id",
+		targetId,
+		"--expected-version",
+		"3",
+		"--idempotency-key",
+		key,
+		"--reason",
+		"Review release 2.3",
+		"--reviewed",
+		"--json",
+	];
 	const delegatedCd: CdMcpDelegation = {
 		actions: origin.actions,
 		async resolve(ctx) {
@@ -301,7 +326,30 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 		}
 	}
 	return {
+		async direct() {
+			const { actions } = origin;
+			if (!actions) throw Error("Missing mount");
+			const signal = new AbortController().signal;
+			const session = await actions.authenticate(
+				{ kind: "bearer", value: `Bearer ${canary}` },
+				signal,
+			);
+			if (!session) throw Error("Missing session");
+			const response = await actions.endpoint.invoke(
+				"propose",
+				new TextEncoder().encode(
+					JSON.stringify({ ...draft, idempotencyKey: key }),
+				),
+				{ tenant, principal: session.principal, signal, now: Date.now },
+			);
+			if (!(response.body instanceof Uint8Array))
+				throw Error("Unexpected response");
+			return z
+				.object({ reason: z.string() })
+				.parse(JSON.parse(new TextDecoder().decode(response.body))).reason;
+		},
 		batch,
+		propose,
 		audit,
 		counts,
 		auth,
@@ -312,9 +360,50 @@ async function fixture(tenant: string, reference: `sha256:${string}`) {
 	};
 }
 
+it("requires inventory for every agent in the operator chain while preserving direct human review", async () => {
+	const user = { kind: "user", id: "owner" } as const;
+	const agent = { kind: "agent", id: "helper", delegatedBy: user } as const;
+	for (const principal of [
+		agent,
+		{ kind: "service", id: "worker", delegatedBy: agent } as const,
+	]) {
+		const f = await fixture("alpha", failedRevision, principal);
+		expect(await f.direct()).toBe("DENIED");
+		expect(f.counts.proposals).toBe(0);
+	}
+	const direct = await fixture("alpha", failedRevision, user);
+	expect(await direct.direct()).toBe("ACCEPTED");
+	expect(direct.counts.proposals).toBe(1);
+});
+
 describe("CD delegation over stdio", () => {
+	it("previews without requesting review, then accepts only the exact delegated key", async () => {
+		const f = await fixture("alpha", `sha256:${"e".repeat(64)}`);
+		const key = f.propose[f.propose.indexOf("--idempotency-key") + 1];
+		if (!key) throw Error("No bound key");
+		const draft = f.propose.filter(
+			(arg) =>
+				arg !== "--idempotency-key" && arg !== key && arg !== "--reviewed",
+		);
+		const [preview] = await f.batch([call(1, [...draft, "--preview"])]);
+		expect(preview?.result.isError).toBe(false);
+		expect(JSON.stringify(preview?.result)).toContain(key);
+		expect(f.counts.proposals).toBe(0);
+		const [denied] = await f.batch([
+			call(
+				2,
+				f.propose.map((arg) => (arg === key ? "wrong-key" : arg)),
+			),
+		]);
+		expect(denied?.result.isError).toBe(true);
+		expect(f.counts.proposals).toBe(0);
+		const [accepted] = await f.batch([call(3, f.propose)]);
+		expect(accepted?.result.isError).toBe(false);
+		expect(f.counts).toMatchObject({ proposals: 1, writes: 0, owner: 0 });
+	});
 	it("keeps the signed-in owner out of inspection and review, even with a permissive tool grant", async () => {
 		const f = await fixture("alpha", `sha256:${"e".repeat(64)}`);
+		const { propose } = f;
 		const rows = await f.batch([call(1, inspect), call(2, propose)]);
 		expect(rows.map((r) => r.result.isError)).toEqual([false, false]);
 		expect(JSON.stringify(rows)).toContain(failedRevision);
@@ -399,13 +488,14 @@ describe("CD delegation over stdio", () => {
 		const a = await fixture("north", `sha256:${"e".repeat(64)}`);
 		const b = await fixture("south", `sha256:${"f".repeat(64)}`);
 		for (let phase = 0; phase < 2; phase++) {
-			const lines = Array.from({ length: 25 }, (_, index) => {
-				const id = index + phase * 25;
-				return [
-					call(id, id % 4 === 1 ? propose : inspect),
-					...(id % 2 === 0 ? [cancel(id)] : []),
-				];
-			}).flat();
+			const lines = (propose: string[]) =>
+				Array.from({ length: 25 }, (_, index) => {
+					const id = index + phase * 25;
+					return [
+						call(id, id % 4 === 1 ? propose : inspect),
+						...(id % 2 === 0 ? [cancel(id)] : []),
+					];
+				}).flat();
 			await Promise.all(
 				[
 					[a, b],
@@ -413,7 +503,7 @@ describe("CD delegation over stdio", () => {
 				].map(async (pair) => {
 					const [local, other] = pair;
 					if (!local || !other) throw new Error("missing session");
-					const rows = await local.batch(lines);
+					const rows = await local.batch(lines(local.propose));
 					expect(rows).toHaveLength(25);
 					for (const { id, result } of rows) {
 						expect(result.isError).toBe(id % 2 === 0);
