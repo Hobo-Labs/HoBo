@@ -7,6 +7,7 @@ const emit = translator(
 	new Map(
 		Object.entries({
 			"ctx.version": "current",
+			"1": "1",
 			"cmd.expectedVersion": "expected",
 			"9007199254740991": "cap",
 		}),
@@ -17,10 +18,49 @@ const pending = new Set([
 	"RecordRampStep",
 	"CompleteTrafficCutover",
 	"RollbackTrafficCutover",
+	"ResolveTrafficCutoverReconciliation",
 ]);
 const terms = new Map<string, string>();
 let room = "";
+let flagLimit = "";
+let registrationChecked = false;
 function visit(n: ts.Node) {
+	if (
+		ts.isPropertyAssignment(n) &&
+		n.name.getText() === "RegisterTrafficIncumbent"
+	) {
+		const statement = parse(`const register=(state,cmd)=>{
+ if(state._tag==="ReconciliationRequired"){return new CutoverPreconditionRefused({reason:"reconciliation-pending",});}
+ if(state._tag==="Steady"||state._tag==="RolledBack"){return new CutoverPreconditionRefused({reason:"incumbent-already-registered",});}
+ if(state._tag==="TtlLowering"||state._tag==="Ramping"){return new CutoverPreconditionRefused({reason:"cutover-already-in-progress",});}
+ return [new TrafficIncumbentRegistered({incumbent:cmd.incumbent,ttlSeconds:cmd.ttlSeconds,policy:cmd.policy,}),];
+ }`).statements[0];
+		ok(statement && ts.isVariableStatement(statement));
+		const pattern = statement.declarationList.declarations[0]?.initializer;
+		ok(pattern);
+		matcher().match(pattern, n.initializer);
+		registrationChecked = true;
+	}
+
+	if (
+		ts.isPropertyAssignment(n) &&
+		n.name.getText() === "FlagCutoverReconciliation"
+	) {
+		const statement = parse(`const flag=(state,cmd,ctx)=>{
+ if(state._tag==="Unregistered"){return new CutoverPreconditionRefused({reason:"incumbent-not-registered",});}
+ if($limit){return new CutoverPreconditionRefused({reason:"preconditions-failed",});}
+ return [new CutoverReconciliationRequired({reason:cmd.reason})];
+ }`).statements[0];
+		ok(statement && ts.isVariableStatement(statement));
+		const pattern = statement.declarationList.declarations[0]?.initializer;
+		ok(pattern);
+		const { match, capture } = matcher();
+		match(pattern, n.initializer);
+		const limit = capture.get("$limit");
+		ok(limit);
+		flagLimit = emit(limit);
+	}
+
 	if (
 		ts.isPropertyAssignment(n) &&
 		n.name.getText() === "ProposeBudgetMigration"
@@ -33,8 +73,10 @@ function visit(n: ts.Node) {
 			new Map(
 				Object.entries({
 					"ctx.version": "current",
+					"1": "1",
 					"9007199254740991": "cap",
 					"103": "103",
+					"104": "104",
 				}),
 			),
 		);
@@ -64,6 +106,9 @@ function visit(n: ts.Node) {
 }
 visit(parse(read("../dist/domain/stations/TrafficRoute.aggregate.js")));
 strictEqual(pending.size, 0);
+ok(flagLimit);
+ok(registrationChecked);
+export const flagFull = flagLimit;
 const steps = new Map<string, string>();
 function delta(n: ts.Node) {
 	if (
@@ -106,6 +151,15 @@ const template = read("StationVersion.smt2").replace(
 		return step;
 	},
 );
+export function appendContext(command: string) {
+	const guard = terms.get(command);
+	const context = template.split("(check-sat)")[0];
+	ok(guard && room && context);
+	return context
+		.replace("@guard", guard)
+		.replace("@full", room)
+		.replace("@flag", flagFull);
+}
 function run(body: string) {
 	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
 		input: body,
@@ -114,18 +168,28 @@ function run(body: string) {
 }
 for (const [command, guard] of terms) {
 	ok(room);
-	const script = template.replace("@guard", guard).replace("@full", room);
+	const script = template
+		.replace("@guard", guard)
+		.replace("@full", room)
+		.replace("@flag", flagFull);
+	strictEqual(run(script.replace(flagFull, "false")).split("\n")[1], "sat");
 	strictEqual(run(script.replace(room, "false")).split("\n")[1], "sat");
-	strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat", command);
-	for (const term of ["(distinct current expected)", "(>= current cap)"])
+	strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat\nsat\nsat", command);
+	for (const term of ["(distinct current expected)", "(>= current (- cap 1))"])
 		strictEqual(
 			run(script.replace(term, "false")).split("\n")[1],
 			"sat",
 			command,
 		);
+	for (const [from, to] of [
+		["(or (= kind 3) ordinaryPending)", "ordinaryPending"],
+		["(ite appended (+ current 1) current)", "(+ current 1)"],
+		["(ite (= kind 0) (= current 0)", "(ite (= kind 0) true"],
+	] as const)
+		strictEqual(run(script.replace(from, to)).split("\n")[1], "sat", from);
 	for (const sum of ["(+ start 1)", "(+ prior 1)"])
 		strictEqual(run(script.replace(sum, "0")).split("\n")[1], "sat", sum);
 }
 console.log(
-	"Only the next stream version can record TTL, ramp, completion and rollback",
+	"Only the next stream version can record TTL, ramp, completion, rollback and reconciliation",
 );

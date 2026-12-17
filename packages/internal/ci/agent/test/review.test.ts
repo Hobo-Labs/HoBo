@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { reviewChanges, summarizeReviewQuality } from "../src/review.js";
+import {
+	reReviewChanges,
+	reviewChanges,
+	summarizeReviewQuality,
+} from "../src/review.js";
 
 const answer = JSON.parse(
 	readFileSync(
@@ -158,4 +162,109 @@ it("keeps adjudicated quality separate by cohort and leaves unknown rates unset"
 		{ precision: 0.5, recall: 1 },
 		{ precision: null, recall: 0 },
 	]);
+});
+
+it("retains silent and repeated threads, retiring only independently verified current fixes", async () => {
+	const initial = await reviewChanges(evidence, runner([candidate]), signal);
+	const id = initial.findings[0]?.id;
+	if (!id) throw new Error("missing initial finding");
+	const previous = { ...initial, unresolved: [id] };
+	const current = { ...evidence, headSha: "c".repeat(40) };
+	const receipt = { ...current, previousHead: previous.headSha, id };
+	const unchanged = await reReviewChanges(
+		current,
+		runner([candidate]),
+		signal,
+		previous,
+		[receipt],
+	);
+	expect(unchanged).toMatchObject({
+		review: { findings: [] },
+		retired: [],
+		threads: { unresolved: [id] },
+	});
+	const silent = await reReviewChanges(
+		current,
+		runner([]),
+		signal,
+		previous,
+		[],
+	);
+	expect(silent.threads.unresolved).toEqual([id]);
+	const incomplete = await reReviewChanges(
+		{ ...current, complete: false },
+		runner([]),
+		signal,
+		previous,
+		[receipt],
+	);
+	expect(incomplete.threads.unresolved).toEqual([id]);
+	const fixed = {
+		...current,
+		files: [
+			{ path: "a.ts", lines: [{ line: 10, text: "return isValid(input);" }] },
+		],
+	};
+	const resolved = await reReviewChanges(fixed, runner([]), signal, previous, [
+		receipt,
+		receipt,
+	]);
+	expect(resolved).toMatchObject({
+		retired: [id],
+		threads: { unresolved: [], headSha: current.headSha },
+	});
+	for (const mismatch of [
+		{ previousHead: current.headSha },
+		{ headSha: previous.headSha },
+		{ baseSha: previous.headSha },
+		{ number: 2 },
+		{ repository: "test/other" },
+		{ id: "other" },
+	]) {
+		await expect(
+			reReviewChanges(fixed, runner([]), signal, previous, [
+				{ ...receipt, ...mismatch },
+			]),
+		).rejects.toThrow("unbound review resolution");
+	}
+	await expect(
+		reReviewChanges(fixed, runner([]), signal, { ...previous, number: 3 }, []),
+	).rejects.toThrow("review target mismatch");
+});
+
+it("reports only fresh anchors when an unresolved finding moves in a new commit", async () => {
+	const initial = await reviewChanges(evidence, runner([candidate]), signal);
+	const previous = {
+		...initial,
+		unresolved: initial.findings.map(({ id }) => id),
+	};
+	const next = {
+		...evidence,
+		headSha: "d".repeat(40),
+		files: [
+			{
+				path: "a.ts",
+				lines: [
+					{ ...line, line: 20 },
+					{ ...line, line: 21 },
+				],
+			},
+		],
+	};
+	const rerun = await reReviewChanges(
+		next,
+		runner([
+			{ ...candidate, line: 20 },
+			{ ...candidate, line: 21 },
+		]),
+		signal,
+		previous,
+		[],
+	);
+	expect(rerun.review.findings).toMatchObject([{ line: 21 }]);
+	expect(rerun.threads.unresolved).toEqual([
+		...previous.unresolved,
+		...rerun.review.findings.map(({ id }) => id),
+	]);
+	expect(rerun.retired).toEqual([]);
 });
