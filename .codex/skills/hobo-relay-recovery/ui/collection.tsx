@@ -11,13 +11,14 @@ import {
 	FieldError,
 	FieldLabel,
 } from "@ui-sdk/react/field";
+import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 import { Input } from "@ui-sdk/react/input";
 import {
 	PasswordInput,
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@ui-sdk/react/password-input";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useId, useRef, useState } from "react";
 import type { FieldInfo } from "./transport";
 export const publicRules = new Map<string, [RegExp, string]>([
 	[
@@ -26,8 +27,13 @@ export const publicRules = new Map<string, [RegExp, string]>([
 	],
 ]);
 type Values = Record<string, string>;
+type Item = FieldInfo & {
+	rule?: [RegExp, string];
+	choices?: readonly [string, string][];
+	optional?: boolean;
+};
 type Props = {
-	items: FieldInfo[];
+	items: Item[];
 	label: string;
 	initial?: Values;
 	busy: boolean;
@@ -77,19 +83,36 @@ const registry: ComponentRegistry = {
 	},
 	Entry({ element }) {
 		const { items, errors, values, change, busy } = useForm();
+		const id = useId();
 		const item = items[Number(element.props.index)];
 		if (!item) return null;
 		const { name, title, hint } = item;
 		const control = {
 			value: values[name] ?? "",
 			onValueChange: (text: string) => change(name, text),
-			required: true,
+			required: !item.optional,
 			disabled: busy,
 		};
 		return (
 			<Field name={name} invalid={!!errors[name]}>
 				<FieldLabel>{title}</FieldLabel>
-				{publicRules.has(name) ? (
+				{item.choices ? (
+					<RadioGroup
+						value={values[name]}
+						aria-label={title}
+						onValueChange={(value) => change(name, value ?? "")}
+						disabled={busy}
+					>
+						{item.choices.map(([value, label]) => (
+							<label key={value} htmlFor={id + value} className="hobo-choice">
+								<Radio id={id + value} value={value}>
+									<RadioIndicator />
+								</Radio>
+								<span>{label}</span>
+							</label>
+						))}
+					</RadioGroup>
+				) : item.rule || publicRules.has(name) ? (
 					<Input autoComplete="off" {...control} />
 				) : (
 					<PasswordInput autoComplete="off" {...control}>
@@ -161,10 +184,15 @@ export function Collection(props: Props) {
 		if (props.busy) return;
 		const issues: Values = {},
 			answers: Values = {};
-		for (const { name, title } of props.items) {
+		for (const {
+			name,
+			title,
+			rule = publicRules.get(name),
+			optional,
+		} of props.items) {
 			const raw = values[name] ?? "";
 			const value = name === "code" ? raw.trim().toUpperCase() : raw.trim();
-			const rule = publicRules.get(name);
+			if (optional && !value) continue;
 			if (!value) issues[name] = "Enter " + title + ".";
 			else if (rule && !rule[0].test(value)) issues[name] = rule[1];
 			else if (value.length > 32768)
@@ -180,7 +208,10 @@ export function Collection(props: Props) {
 		setErrors(issues);
 		const index = props.items.findIndex((item) => !!issues[item.name]);
 		if (index >= 0) {
-			root.current?.querySelectorAll("input")[index]?.focus();
+			root.current
+				?.querySelectorAll('[data-slot="field"]')
+				[index]?.querySelector<HTMLInputElement>("input")
+				?.focus();
 			return;
 		}
 		props.send(answers);

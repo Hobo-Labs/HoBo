@@ -4,6 +4,8 @@ import {
 	ownerFactory,
 	type GithubStep,
 } from "./github-journey.mts";
+import { inventory } from "./github-inventory.mts";
+import { parseTarget } from "./github-target.mts";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -32,6 +34,7 @@ export function service(options: {
 	record: string;
 	repo?: string;
 	existingApp?: boolean;
+	inventory?: Parameters<typeof journey>[0]["inventory"];
 	github?: ReturnType<typeof journey>;
 	inspect?: typeof observe;
 	adapter?: (input: RelayRecovery) => Promise<RelayResult>;
@@ -78,6 +81,7 @@ export function service(options: {
 		journey({
 			repo: options.repo,
 			existingApp: options.existingApp,
+			inventory: options.inventory,
 			origin,
 			record,
 			revision,
@@ -188,7 +192,13 @@ export function service(options: {
 				}
 				if (
 					req.method !== "POST" ||
-					!["/state", "/check", "/exchange", "/github"].includes(url)
+					![
+						"/state",
+						"/check",
+						"/exchange",
+						"/github",
+						"/github/target",
+					].includes(url)
 				)
 					return end(404);
 				if (
@@ -214,10 +224,29 @@ export function service(options: {
 					Buffer.concat(chunks).toString("utf8"),
 				);
 				if (!isJsonObject(body)) return end(400);
+				if (url === "/github/target") {
+					if (channel !== local) return end(403);
+					const target = parseTarget(body.target);
+					if (
+						!target ||
+						Object.keys(body).length !== 2 ||
+						typeof body.selection !== "string"
+					)
+						return end(400);
+					if (
+						forms.state(false) ||
+						!["waiting", "ready", "unavailable"].includes(task.view().phase) ||
+						!github.select(target, body.selection)
+					)
+						return end(409);
+					githubAfter = Date.now() + 3000;
+					void github.inspect();
+					return end(200, { github: github.get() });
+				}
 				if (url === "/github") {
 					const step = body.step;
 					if (
-						Object.keys(body).length !== 1 ||
+						Object.keys(body).length !== 2 ||
 						typeof step !== "string" ||
 						![
 							"check",
@@ -229,6 +258,7 @@ export function service(options: {
 						].includes(step)
 					)
 						return end(400);
+					if (body.selection !== github.get().selection) return end(409);
 					if (
 						step !== "check" &&
 						(channel !== "external" ||
@@ -301,6 +331,7 @@ if (import.meta.main) {
 		);
 	service({
 		cwd,
+		inventory,
 		revision,
 		record,
 		host: process.env.CODEX_PREVIEW_HOST ?? "",

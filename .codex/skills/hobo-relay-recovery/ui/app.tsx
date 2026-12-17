@@ -406,7 +406,7 @@ function Experience() {
 					</>
 				) : state?.github ? (
 					<GithubPanel
-						key={state.github.phase}
+						key={state.github.selection}
 						value={state.github}
 						internal={local}
 						offline={offline}

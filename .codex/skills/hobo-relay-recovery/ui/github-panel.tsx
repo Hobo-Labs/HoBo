@@ -10,11 +10,12 @@ import type {
 	GithubStep,
 	Handoff,
 } from "../scripts/github-journey.mts";
+import { TargetEditor } from "./github-target";
 import { post } from "./transport";
 
 type Item =
 	| { label: string; href: string }
-	| { label: string; step: GithubStep };
+	| { label: string; step: GithubStep | "edit"; candidate?: string };
 type Panel = {
 	value: GithubView;
 	internal: boolean;
@@ -124,7 +125,7 @@ function actions(view: GithubView, internal: boolean): Item[] {
 const Controls = createContext<{
 	items: Item[];
 	busy: boolean;
-	press: (action: GithubStep) => void;
+	press: (action: GithubStep | "edit", candidate?: string) => void;
 } | null>(null);
 const registry: ComponentRegistry = {
 	Actions({ children }) {
@@ -151,7 +152,7 @@ const registry: ComponentRegistry = {
 				type="button"
 				data-variant={index === 0 ? "primary" : "secondary"}
 				disabled={current.busy}
-				onClick={() => current.press(item.step)}
+				onClick={() => current.press(item.step, item.candidate)}
 			>
 				{current.busy && index === 0 ? "Checking…" : item.label}
 			</Button>
@@ -197,7 +198,13 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 	const [busy, set] = useState(false),
 		lock = useRef(false);
 	const [notice, say] = useState("");
+	const [editing, edit] = useState<string>();
 	const items = actions(value, internal);
+	if (internal && !value.pending && value.phase !== "uncertain") {
+		for (const candidate of value.candidates ?? [])
+			items.push({ label: "Choose " + candidate, step: "edit", candidate });
+		items.push({ label: "Change repository", step: "edit" });
+	}
 	const [title, summary] =
 		copy[
 			value.phase === "linked" && value.issue === "BINDING"
@@ -205,25 +212,33 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 				: value.phase
 		];
 	const message =
-		value.action === "authorize"
-			? "The App is installed. Continue to link it to the relay. Existing authorization will be reused."
-			: value.issue === "BINDING"
-				? "GitHub confirmed access, but the saved relay account does not confirm this installation. Deployment waits for a matching account."
-				: value.issue === "REPORTED"
-					? "We’ll check the App you reported when the saved connection is available. New App creation is off."
-					: value.issue === "TARGET"
-						? "The checkout has no verified GitHub repository."
-						: value.issue === "RUNTIME"
-							? "The owner store is connected. The runtime binding still needs verification before setup."
-							: summary;
-	async function press(step: GithubStep) {
+		value.issue === "INVENTORY"
+			? "GitHub shows " +
+				value.observed +
+				" on this repository. Deployment still requires the matching saved connection."
+			: value.issue === "OWNER"
+				? "GitHub couldn’t verify this account and account type. Check the repository selection."
+				: value.action === "authorize"
+					? "The App is installed. Continue to link it to the relay. Existing authorization will be reused."
+					: value.issue === "BINDING"
+						? "GitHub confirmed access, but the saved relay account does not confirm this installation. Deployment waits for a matching account."
+						: value.issue === "REPORTED"
+							? "We’ll check the App you reported when the saved connection is available. New App creation is off."
+							: value.issue === "TARGET"
+								? "The checkout has no verified GitHub repository."
+								: value.issue === "RUNTIME"
+									? "The owner store is connected. The runtime binding still needs verification before setup."
+									: summary;
+	async function press(step: GithubStep | "edit", candidate?: string) {
 		if (lock.current) return;
+		if (step === "edit") return edit(candidate ?? value.slug ?? "");
 		lock.current = true;
 		set(true);
 		say("");
 		try {
 			const data = await post<Handoff | { github: GithubView }>("/github", {
 				step,
+				selection: value.selection,
 			});
 			if ("kind" in data) handoff(data);
 			else if (step === "check" && data.github.phase === value.phase)
@@ -267,16 +282,34 @@ export function GithubPanel({ value, internal, offline, changed }: Panel) {
 		<section className="github" aria-label="GitHub App">
 			<div className="repository">
 				<strong>GitHub App</strong>
-				<span>{value.repo}</span>
+				<span>{value.repo || "Choose a repository"}</span>
 			</div>
-			<h2>{title}</h2>
-			<p className="hobo-muted">{message}</p>
-			<Controls.Provider value={{ items, busy: offline || busy, press }}>
-				<JSONUIProvider registry={registry}>
-					<Renderer spec={spec} registry={registry} />
-				</JSONUIProvider>
-			</Controls.Provider>
-			{notice && <p role="status">{notice}</p>}
+			{value.slug && <p className="hobo-muted">Selected App · {value.slug}</p>}
+			{internal && editing !== undefined ? (
+				<TargetEditor
+					value={{ ...value, slug: editing }}
+					offline={offline}
+					changed={changed}
+					cancel={() => edit(undefined)}
+				/>
+			) : (
+				<>
+					<h2>{title}</h2>
+					<p className="hobo-muted">{message}</p>
+					{value.candidates?.length ? (
+						<p>
+							Apps with access to {value.repo} include{" "}
+							{value.candidates.join(", ")}. No App was selected automatically.
+						</p>
+					) : null}
+					<Controls.Provider value={{ items, busy: offline || busy, press }}>
+						<JSONUIProvider registry={registry}>
+							<Renderer spec={spec} registry={registry} />
+						</JSONUIProvider>
+					</Controls.Provider>
+					{notice && <p role="status">{notice}</p>}
+				</>
+			)}
 		</section>
 	);
 }

@@ -221,3 +221,12 @@ header a {
 		justify-content: center;
 	}
 }
+.github [role="radiogroup"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1rem;
+}
+.github .hobo-choice {
+	align-items: center;
+	gap: 0.4rem;
+}
