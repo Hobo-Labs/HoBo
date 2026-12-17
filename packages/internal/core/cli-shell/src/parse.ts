@@ -434,14 +434,14 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--port":
-			if (verb === "dev" || verb === "yard" || verb === "serve") {
+			if (verb === "dev" || verb === "serve") {
 				flags.port = takeValue(argv, index, token);
 				return index + 1;
 			}
 			throw unknownOption(token, verb);
 		case "--home":
 			if (
-				verb === "yard" ||
+				verb === "doctor" ||
 				verb === "dev" ||
 				verb === "up" ||
 				verb === "claim" ||
@@ -453,7 +453,7 @@ function parseOption(
 			}
 			throw unknownOption(token, verb);
 		case "--host":
-			if (verb === "yard" || verb === "dev" || verb === "serve") {
+			if (verb === "dev" || verb === "serve") {
 				flags.host = takeValue(argv, index, token);
 				return index + 1;
 			}
