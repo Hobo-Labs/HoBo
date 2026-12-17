@@ -312,6 +312,30 @@ const latency = $latency;
 		lines.push("(push)", collections.replace(term, `(+ 1 ${term})`), "(pop)");
 		answers.push("sat", "sat");
 	}
+	const hops = read("HopFold.smt2");
+	function checkHops(proof: string, usage: string, delay: string) {
+		lines.push(
+			"(push)",
+			proof.replaceAll(
+				"(check-sat)",
+				"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+			),
+			"(pop)",
+		);
+		answers.push("sat", usage, delay);
+	}
+	checkHops(hops, "unsat", "unsat");
+	answers.push("sat", "sat", "sat");
+	const prefix = hops.slice(0, hops.indexOf("(push)(assert"));
+	for (const term of ["term_load", "term_reserve", "term_charge"])
+		checkHops(prefix.replace(term, `(+ 1 ${term})`), "sat", "unsat");
+	for (const term of [
+		"term_hop",
+		"term_latency",
+		"term_deadline",
+		"term_recover",
+	])
+		checkHops(prefix.replace(term, `(+ 1 ${term})`), "unsat", "sat");
 	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
 		encoding: "utf8",
 		input: lines.join("\n"),
