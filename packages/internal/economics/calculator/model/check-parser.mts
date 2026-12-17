@@ -4,7 +4,13 @@ import { verifySchemas } from "./schema.mts";
 
 const generated = verifyParser(
 	new URL("../dist/_generated/cue/", import.meta.url),
-	["CommercialRequest", "ComparisonRequest", "PlacementComparison", "Amount"],
+	[
+		"CommercialRequest",
+		"ComparisonRequest",
+		"PlacementComparison",
+		"PlacementTerms",
+		"Amount",
+	],
 );
 verifySchemas(
 	new URL("../dist/_generated/cue/", import.meta.url),

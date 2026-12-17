@@ -113,6 +113,8 @@ The same package supplies engine settlement, commitment and credit drawdown, pro
 
 ### Nested validation
 
+The checker follows grant references inside a required expiry refinement and checks the emitted object guard, presence check and uint32 bounds. A solver obligation checks rejection of missing expiry and failed child validation. The parser check requires both PlacementComparison and PlacementTerms.
+
 The structural checker links each exported definition, scalar reference
 and array element to its validator. It recognizes the control flow for
 closed objects, missing fields, optional skips, nonempty heads, open
