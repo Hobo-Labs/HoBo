@@ -677,3 +677,118 @@ for (const [from, to] of [
 	["(distinct later original)", "true"],
 ] as const)
 	strictEqual(check(jobProof.replace(from, to)).split("\n")[0], "sat", from);
+const dispatchProtocol = parse(`const REGISTER_JOB = "bf-register";
+function* view(){const runtime = yield* backfillRuntime(random, (id) => Effect.flatMap(state.storage.get(ID_KEY), (key) => {
+if (id.startsWith("bf-scan:"))
+return scannerFor().run(id);
+if (id.startsWith("drive:"))
+return runFor().run(id);
+if (key === undefined)
+return Effect.void;
+if (id === "bf-flush")
+return sourceFor(key).flush;
+if (id === REGISTER_JOB)
+return registerJob(net, { source: kit.name, id: key }, sourceFor(key), runtime.jobs);
+if (id.startsWith("bf-merge:"))
+return ensureRegistered(net, { source: kit.name, id: key }).pipe(Effect.andThen(consumerFor(key).merge(id.slice("bf-merge:".length))), Effect.catchCause(() => runtime.jobs.schedule(id, REGISTER_RETRY_MS)));
+return Effect.void;
+}));}
+function* projection(){const runtime = yield* backfillRuntime(random, (id) => id.startsWith("bf-scan:")
+? scannerFor().run(id)
+: id.startsWith("drive:")
+? runFor().run(id)
+: Effect.flatMap(state.storage.get(ID_KEY), (key) => key !== undefined && id.startsWith("bf-merge:")
+? consumerFor(key).merge(id.slice("bf-merge:".length))
+: Effect.void));}
+const callbacks={run: (id) => (id.startsWith("drive:") ? drive(id.slice("drive:".length)) : Effect.void),run: (id) => Effect.gen(function* () {
+const { next } = yield* step(id.slice("bf-scan:".length));
+if (next === "now")
+yield* jobs.schedule(id, 0);
+}).pipe(Effect.catchCause(() => retry.later(id, RETRY_MS))),};
+const jobId = (target) => \`bf-scan:\${target}\`;
+const jobId = (target) => \`bf-merge:\${target}\`;`);
+const memory = parse(
+	read("../node_modules/@alchemy.run/domain/lib/InMemory.js"),
+);
+function registrations(root: ts.Node, predicate: (n: ts.Node) => boolean) {
+	const result: ts.Node[] = [];
+	function visit(node: ts.Node) {
+		if (predicate(node)) result.push(node);
+		ts.forEachChild(node, visit);
+	}
+	visit(root);
+	return result;
+}
+function compareRegistrations(
+	source: ts.Node,
+	implementation: ts.Node,
+	test: (n: ts.Node) => boolean,
+	count: number,
+) {
+	const expected = registrations(source, test);
+	const actual = registrations(implementation, test);
+	strictEqual(expected.length, count);
+	strictEqual(actual.length, count);
+	for (const [index, node] of actual.entries()) {
+		const protocol = expected[index];
+		ok(protocol);
+		if (ts.isPropertyAssignment(protocol) && ts.isPropertyAssignment(node))
+			matcher().match(protocol.initializer, node.initializer);
+		else matcher().match(protocol, node);
+	}
+}
+compareRegistrations(
+	dispatchProtocol,
+	durable,
+	(n) =>
+		ts.isCallExpression(n) &&
+		n.expression.getText() === "backfillRuntime" &&
+		n.getText().includes('id.startsWith("bf-scan:")'),
+	2,
+);
+matcher().match(
+	declaration(dispatchProtocol, "REGISTER_JOB"),
+	declaration(durable, "REGISTER_JOB"),
+);
+compareRegistrations(
+	dispatchProtocol,
+	backfill,
+	(n) => ts.isVariableDeclaration(n) && n.name.getText() === "jobId",
+	2,
+);
+for (const [root, marker] of [
+	[fan, "drive:"],
+	[backfill, "bf-scan:"],
+] as const)
+	compareRegistrations(
+		dispatchProtocol,
+		root,
+		(n) =>
+			ts.isPropertyAssignment(n) &&
+			n.name.getText() === "run" &&
+			n.getText().includes(marker),
+		1,
+	);
+const handlers = parse(`memoryJobs(address,(id)=>role.run(id));
+memoryJobs(address,(id)=>role.run(id));
+memoryJobs(address,(id)=>role.merge(id.slice("bf-merge:".length)));
+memoryJobs(address,(id)=>role.merge(id.slice("bf-merge:".length)));`);
+compareRegistrations(
+	handlers,
+	memory,
+	(n) =>
+		ts.isCallExpression(n) &&
+		n.expression.getText() === "memoryJobs" &&
+		(n.getText().includes("role.run(") || n.getText().includes("role.merge(")),
+	4,
+);
+const ids = read("BackfillDispatch.smt2");
+strictEqual(check(ids), "unsat" + "\nsat".repeat(3));
+for (const [from, to] of [
+	["key 7", "key 6"],
+	["0) 8", "0) 7"],
+	["1) 6 9", "1) 5 9"],
+	["1) 6 9", "1) 6 8"],
+	['str.prefixof "drive:"', 'str.prefixof "bf-merge:"'],
+] as const)
+	strictEqual(check(ids.replace(from, to)).split("\n")[0], "sat", from);
