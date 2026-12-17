@@ -649,6 +649,8 @@ into a branch other than `main`, the `stack-top` job looks for an open pull
 request based on its head branch. When one exists, validation and the PR impact
 gate skip that layer. The top layer plans, scans and checks from its merge base
 with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+`release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
+(the tested merge revision outside a stack). The
 gate reports the required check names on the top layer's head. Lower layers are
 validated locally. A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
 `hobo-ci.yml` names its status condition (`!cancelled()` or another status
