@@ -288,12 +288,16 @@ without its record. `rule` is closed — `BOUNDARY_RULES` in `src/boundaries.ts`
 | `core-imports-hobo` | `@hobo/core` importing a HoBo package |
 | `adapter-imports-adapter` | one adapter importing another |
 | `adapter-imports-non-core` | an adapter importing anything but core ports and contract vocabulary |
-| `outward-dependency` | an import from a lower layer to a higher one |
+| `outward-dependency` | an import from a lower layer to a higher one, including a portable package reaching a provider SDK |
 | `workspace-cycle` | a dependency cycle; the record is the edge that closes it |
 | `unknown-package` | an edge from or to a workspace path nobody classified |
 | `orchestrator-imports-engine` | an orchestrator importing a data engine at runtime |
 | `orchestrator-imports-engine-storage` | an orchestrator importing a database driver or engine-specific storage at runtime |
 | `engine-imports-engine` | one data engine importing another at runtime |
+
+### Provider SDK boundary
+
+Keep Alchemy, Pulumi, AWS, Azure, Google Cloud, Cloudflare, Vercel and Kubernetes SDK imports in provider integrations. The package scanner checks the names and scopes in `providerSdkOf` against dependencies, peer and optional dependencies, and literal imports under `src/`, including subpaths. A development dependency stays exempt only until source imports it. Packages under `packages/internal/providers/` and `packages/providers/` implement the integration. Apps and tools can compose it directly.
 
 ### Engine neutrality
 

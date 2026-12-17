@@ -51,13 +51,22 @@ async function runCommand(
 		execFile(
 			command,
 			[...args],
-			{ cwd, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 },
+			{
+				cwd,
+				env: { ...process.env, GOMAXPROCS: process.env.GOMAXPROCS ?? "1" },
+				encoding: "utf8",
+				maxBuffer: 10 * 1024 * 1024,
+			},
 			(error, stdout, stderr) => {
 				if (error && (error as NodeJS.ErrnoException).code === "ENOENT") {
 					reject(new Error(`command not found: ${command}`));
 					return;
 				}
-				const code = isJsonNumber(error?.code) ? error.code : error ? 1 : 0;
+				if (error && !isJsonNumber(error.code)) {
+					reject(error);
+					return;
+				}
+				const code = isJsonNumber(error?.code) ? error.code : 0;
 				resolvePromise({
 					stdout: String(stdout),
 					stderr: String(stderr),
@@ -186,7 +195,12 @@ async function vetFixture(
 	);
 	const passed = result.code === 0;
 	if (expectValid && passed) return [];
-	if (!expectValid && !passed) return [];
+	if (!expectValid && result.code === 1) return [];
+	if (!passed && result.code !== 1) {
+		throw new Error(
+			`cue vet exited ${result.code} for ${fixturePath}: ${result.stderr || result.stdout}`,
+		);
+	}
 
 	return [
 		{
@@ -203,7 +217,12 @@ export async function vetCueConstraints(
 	pkg: DataModelPackage,
 	repoRoot: string,
 ): Promise<CueVetResult> {
-	const cueBinary = await ensureCueBinary(repoRoot);
+	return vetPackageFixtures(pkg, await ensureCueBinary(repoRoot));
+}
+export async function vetPackageFixtures(
+	pkg: DataModelPackage,
+	cueBinary: string,
+): Promise<CueVetResult> {
 	const violations: CueViolation[] = [];
 	const unified = await unifiedSchemas(pkg.cueSchemas);
 
@@ -223,6 +242,25 @@ export async function vetCueConstraints(
 				const fixtures = (await readdir(directory))
 					.filter((name) => name.endsWith(".json"))
 					.sort();
+				const paths = fixtures.map((name) => join(directory, name));
+				if (expectValid && paths.length > 1 && paths.join(" ").length < 16000) {
+					const batch = await runCommand(
+						cueBinary,
+						[
+							"vet",
+							"-d",
+							cueDefinitionName(schemaPath),
+							...schemaArgs,
+							...paths,
+						],
+						pkg.dataModelsDir,
+					);
+					if (batch.code === 0) continue;
+					if (batch.code !== 1)
+						throw new Error(
+							`cue vet exited ${batch.code}: ${batch.stderr || batch.stdout}`,
+						);
+				}
 				for (const fixture of fixtures) {
 					violations.push(
 						...(await vetFixture(

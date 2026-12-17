@@ -7,3 +7,12 @@ import { station } from "@hobo-labs/platform-sdk";
 ```
 
 [Package exports](https://github.com/Hobo-Labs/HoBo/blob/main/packages/platform-sdk/package.json) define the public entry points. The [release build](https://github.com/Hobo-Labs/HoBo/blob/main/scripts/release/bundle-distribution.mts) bundles their private dependencies.
+
+For server-side release operations, import `releaseOperator` from
+`@hobo-labs/platform-sdk/operators`. Provide the application name, an
+authenticated transport, a deadline and an abort signal. Inspect the release
+and its plan before proposing a change. Follow accepted actions with
+`operation(response.operationId)` and check the observed state.
+
+The browser entry point exposes Station configuration. Keep authenticated
+operator transports and their credentials on the server.
