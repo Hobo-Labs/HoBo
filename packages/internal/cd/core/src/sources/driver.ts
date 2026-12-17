@@ -22,3 +22,10 @@ export {
 	text,
 } from "./json.js";
 export { refuse, SOURCE_REASON } from "./reasons.js";
+export {
+	resolveSourceArtifact,
+	type SourceResolutionBindings,
+	type SourceResolutionInput,
+	type SourceResolutionPort,
+	type SourceResolutionResult,
+} from "./resolution.js";
