@@ -1,3 +1,7 @@
+import { appKeys, accountKey, controlKey } from "./managed.mts";
+import { parseBundledStoreCoordinates } from "../../../../apps/relay/dist/preflight.js";
+import { createCiRelayClient } from "../../../../packages/internal/providers/ci/gh-actions/dist/client.js";
+import { production } from "./observe.mts";
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { Writable } from "node:stream";
@@ -51,6 +55,7 @@ import type {
 import { checkoutHeadOf } from "../../../../apps/cli/dist/vercel-prebuilt.js";
 import {
 	acceptRelaySetupValue,
+	relayOwnerAccount,
 	RELAY_SETUP_ENTRIES,
 } from "../../../../apps/relay/dist/preflight.js";
 
@@ -60,6 +65,7 @@ export interface RelayRecovery {
 	signal: AbortSignal;
 	request?: ClientRequest;
 	beforeMutation?: () => void;
+	confirmInstallation: () => Promise<boolean>;
 	mode?: "probe" | "repair" | "deploy";
 }
 
@@ -92,7 +98,8 @@ function safeCode(code = "") {
 	return relayCodes.has(code) ? code : "HOBO_CI_RELAY_CONFIG_UNVERIFIED";
 }
 
-function checkoutCheck({ cwd, revision, signal }: RelayRecovery): Check {
+type OwnerScope = Pick<RelayRecovery, "cwd" | "revision" | "signal">;
+function checkoutCheck({ cwd, revision, signal }: OwnerScope): Check {
 	return async () => {
 		checkOwnerSignal(signal);
 		const git = async (...args: string[]) =>
@@ -127,6 +134,7 @@ function reuseStore(
 	paired: boolean,
 	output: Writable,
 	signal: AbortSignal,
+	forGithub = false,
 ) {
 	let opened: OpenedSecretStore | undefined;
 	let unsupported = false;
@@ -144,15 +152,19 @@ function reuseStore(
 			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 		const selected = await settings.read();
 		settings.assertCurrent?.();
-		unsupported =
-			!!selected.HOBO_SECRET_STORE &&
-			selected.HOBO_SECRET_STORE !== "infisical";
-		if (
-			unsupported ||
-			selected.HOBO_SECRET_STORE !== "infisical" ||
-			!input.vault.has("INFISICAL_TOKEN") ||
-			selected.INFISICAL_SIGN_IN === "oauth"
-		)
+		const bitwarden = forGithub && selected.HOBO_SECRET_STORE === "bitwarden";
+		const infisical = selected.HOBO_SECRET_STORE === "infisical";
+		unsupported = !!selected.HOBO_SECRET_STORE && !infisical && !bitwarden;
+		const saved = bitwarden
+			? selected.BITWARDEN_STORAGE === "vault"
+				? ["BW_CLIENTID", "BW_CLIENTSECRET", "BITWARDEN_ORG_KEY"].every(
+						(name) => input.vault.has(name),
+					)
+				: input.vault.has("BWS_ACCESS_TOKEN")
+			: infisical &&
+				input.vault.has("INFISICAL_TOKEN") &&
+				selected.INFISICAL_SIGN_IN !== "oauth";
+		if (!saved)
 			return {
 				kind: "refused",
 				code: "HOBO_OWNER_REUSE_UNAVAILABLE",
@@ -164,7 +176,15 @@ function reuseStore(
 			env: {},
 			ownerChannel: channel,
 			openStore: async (id, coordinates, vault) => {
-				if (id !== "infisical" || coordinates.INFISICAL_SIGN_IN === "oauth")
+				if (bitwarden && id === "bitwarden")
+					return openSecretStore(id, coordinates, vault, {
+						fetch: withSignal(signal),
+					});
+				if (
+					id !== "infisical" ||
+					!infisical ||
+					coordinates.INFISICAL_SIGN_IN === "oauth"
+				)
 					throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
 				site = coordinates.INFISICAL_SITE_URL ?? "https://app.infisical.com";
 				return openSecretStore(id, coordinates, vault, {
@@ -244,6 +264,7 @@ function reuseStore(
 		server,
 		resume,
 		entries,
+		opened: () => opened,
 		connectable: () =>
 			site === "https://app.infisical.com" ? reuse : undefined,
 	};
@@ -367,6 +388,10 @@ async function completeRelayForm(
 	}
 	const needed = names.filter((name) => !Object.hasOwn(content, name));
 	if (needed.length) {
+		if (needed.some((key) => appKeys.includes(key)))
+			return "HOBO_CI_GITHUB_APP_SETUP_REQUIRED";
+		if (needed.includes(accountKey) || needed.includes(controlKey))
+			return "HOBO_CI_ACCOUNT_BINDING_REQUIRED";
 		if (!request) return "HOBO_CI_RELAY_PRIVATE_FORM_REQUIRED";
 		const fields = Object.fromEntries(
 			Object.entries(properties).filter(([name]) => needed.includes(name)),
@@ -450,18 +475,18 @@ export async function recoverRelay(
 			return result("HOBO_OWNER_REVISION_INVALID");
 		if (!["probe", "repair", "deploy"].includes(mode))
 			return result("HOBO_OWNER_POLICY_INVALID");
-		const paired = await readOwnerSession(() => hasDeviceStore(cwd), signal);
-		if (
-			!paired &&
-			!(await readOwnerSession(
-				() =>
-					!!loadOwnerSignInCache(
-						scopeForOwnerProject("ci", canonicalOwnerProjectPath(cwd)),
-					),
-				signal,
-			))
-		)
-			return result("HOBO_OWNER_REUSE_UNAVAILABLE");
+		const paired = await previousStore(cwd, signal).catch((error) => {
+			if (
+				error instanceof OwnerDeviceFailure &&
+				[
+					"HOBO_OWNER_REUSE_UNAVAILABLE",
+					"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+				].includes(error.code)
+			)
+				return;
+			throw error;
+		});
+		if (paired === undefined) return result("HOBO_OWNER_REUSE_UNAVAILABLE");
 		const check = checkoutCheck(options);
 		await check();
 		const saved = reuseStore(cwd, paired, output, signal);
@@ -523,6 +548,8 @@ export async function recoverRelay(
 		) {
 			const origin = preflight.placement.productionOrigin;
 			const initial = rejection(refused);
+			if (!(await options.confirmInstallation()))
+				return result("HOBO_CI_GITHUB_APP_SETUP_REQUIRED");
 			let blocked: string | undefined;
 			await verifyCurrent();
 			const updated = await relayPreflight({
@@ -547,7 +574,12 @@ export async function recoverRelay(
 						const answer = await completeRelayForm(
 							params,
 							origin,
-							saved.entries.read,
+							async (name) => {
+								const existing = await saved.entries.read(name);
+								if (name !== accountKey || existing || origin !== production)
+									return existing;
+								return (await principal(saved.server, cwd, signal))?.accountId;
+							},
 							request,
 							verifyCurrent,
 						);
@@ -591,6 +623,8 @@ export async function recoverRelay(
 			approval = true;
 			return request(method, params);
 		};
+		if (!(await options.confirmInstallation()))
+			return result("HOBO_CI_GITHUB_APP_SETUP_REQUIRED");
 		const receipts = await runPairedOperations(
 			server,
 			{ cwd, family: "ci" },
@@ -605,7 +639,11 @@ export async function recoverRelay(
 			},
 			async () => {
 				await verifyCurrent();
-				if ((await relayPreflight(preflight)) || !(await hasDelivery()))
+				if (
+					(await relayPreflight(preflight)) ||
+					!(await hasDelivery()) ||
+					!(await options.confirmInstallation())
+				)
 					throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
 				await preflightRelay(cwd, revision);
 			},
@@ -631,5 +669,159 @@ export async function recoverRelay(
 	} finally {
 		await server?.close().catch(() => {});
 		output.destroy();
+	}
+}
+
+async function previousStore(cwd: string, signal: AbortSignal) {
+	const paired = await readOwnerSession(() => hasDeviceStore(cwd), signal);
+	if (paired) return true;
+	const cached = await readOwnerSession(
+		() =>
+			!!loadOwnerSignInCache(
+				scopeForOwnerProject("ci", canonicalOwnerProjectPath(cwd)),
+			),
+		signal,
+	);
+	return cached ? false : undefined;
+}
+
+async function principal(server: Server, cwd: string, signal: AbortSignal) {
+	try {
+		const accountToken = async () => {
+			const resolved = await server.sessions
+				.credentials(cwd, "ci")
+				.resolve("owner://HOBO_CI_ACCOUNT_TOKEN", "hobo-ci-account");
+			return resolved?.token ?? "";
+		};
+		return await createCiRelayClient({
+			origin: production,
+			fetch: withSignal(signal),
+			accountToken,
+		}).getInstallations();
+	} catch {
+		return undefined;
+	}
+}
+export type GithubOwnerAccess = {
+	store: OpenedSecretStore;
+	read: (name: string) => Promise<string | undefined>;
+	principal: () => Promise<
+		{ accountId: string; installationIds: readonly number[] } | undefined
+	>;
+	check: () => Promise<void>;
+	close: () => Promise<void>;
+	canCreate: boolean;
+	permits: (installationId: string, accountId?: string) => Promise<boolean>;
+};
+export async function githubOwner(
+	options: OwnerScope,
+): Promise<GithubOwnerAccess | undefined> {
+	const { cwd, signal } = options;
+	const paired = await previousStore(cwd, signal).catch((error) => {
+		if (
+			error instanceof OwnerDeviceFailure &&
+			[
+				"HOBO_OWNER_REUSE_UNAVAILABLE",
+				"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+			].includes(error.code)
+		)
+			return;
+		throw error;
+	});
+	if (paired === undefined) return;
+	const check = checkoutCheck(options);
+	await check();
+	const output = new Writable({
+		write(_part, _encoding, done) {
+			done();
+		},
+	});
+	const saved = reuseStore(cwd, paired, output, signal, true);
+	const { server, entries } = saved;
+	const close = async () => {
+		await server.close().catch(() => {});
+		output.destroy();
+	};
+	try {
+		if (await saved.resume()) throw new Error("OWNER_UNAVAILABLE");
+		const settings = server.owner.bindScope?.("ci", cwd)?.storeSettings;
+		const opened = saved.opened();
+		if (!opened || !settings) throw new Error("OWNER_UNAVAILABLE");
+		const binding = ownerSecretStoreBindingStore(entries);
+		const text = await readSecretStoreBindingText(binding);
+		const verify = async () => {
+			await check();
+			settings.assertCurrent?.();
+			if (
+				!server.sessions.status(cwd, "ci").established ||
+				(await binding.read()) !== text
+			)
+				throw new Error("OWNER_CHANGED");
+		};
+		const coordinates =
+			text && opened.id === "infisical"
+				? parseBundledStoreCoordinates(text)
+				: undefined;
+		const runtimeFolder = async () =>
+			coordinates && opened.readInfisicalFolder
+				? opened.readInfisicalFolder(coordinates.binding)
+				: undefined;
+		const folder = await runtimeFolder();
+		await verify();
+		return {
+			store: opened,
+			check: async () => {
+				await verify();
+				const latest = await runtimeFolder();
+				if (
+					[...appKeys, accountKey, controlKey].some(
+						(key) => latest?.[key] !== folder?.[key],
+					)
+				)
+					throw new Error("APP_CHANGED");
+			},
+			close,
+			principal: async () => {
+				const bound = await principal(server, cwd, signal);
+				if (bound) {
+					const expected =
+						folder?.[accountKey] ?? (await entries.read(accountKey));
+					if (expected && expected !== bound.accountId)
+						throw new Error("ACCOUNT_CHANGED");
+				}
+				return bound;
+			},
+			permits: async (id, bound) => {
+				const account =
+					folder?.[accountKey] ?? (await entries.read(accountKey)) ?? bound;
+				const controls =
+					folder?.[controlKey] ?? (await entries.read(controlKey));
+				if (!account || !controls || (bound && account !== bound)) return false;
+				try {
+					const configured = relayOwnerAccount(controls, account);
+					return (
+						!!configured &&
+						configured.scopes.includes("policy:read") &&
+						configured.installationIds.some((value) => String(value) === id)
+					);
+				} catch {
+					return false;
+				}
+			},
+			canCreate: !!folder && appKeys.every((key) => !(key in folder)),
+			read: async (name) => {
+				if (!appKeys.includes(name)) throw new Error("OUT_OF_SCOPE");
+				const owner = await entries.read(name);
+				const runtime = folder?.[name];
+				if ((folder && name in folder && !runtime?.trim()) || owner === "")
+					throw new Error("APP_INVALID");
+				if (owner && runtime && owner !== runtime)
+					throw new Error("APP_CONFLICT");
+				return owner ?? runtime;
+			},
+		};
+	} catch (error) {
+		await close();
+		throw error;
 	}
 }
