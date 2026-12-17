@@ -1,0 +1,6 @@
+(push)(assert (and (= capacity 0) (= phase 0) (= leftNow 0) (not accepted)))(check-sat)(pop)
+(push)(assert (and (= capacity 1) (= phase 0) (= stream 0) nextChoice accepted (not reserve)))(check-sat)(pop)
+(push)(assert (and (= capacity 2) (= phase 0) (= stream 0) nextChoice accepted reserve))(check-sat)(pop)
+(push)(assert (and (= capacity 2) pending (= stream 1) nextChoice accepted))(check-sat)(pop)
+(push)(assert (and (= capacity 6) (= maxRevision 5) (= maxObserved 2) (= leftNow 6)))(check-sat)(pop)
+(push)(assert (and (= capacity 9007199254740991) pending (= leftNow 1) nextChoice accepted))(check-sat)(pop)

@@ -787,3 +787,37 @@ for (const [from, to] of [
 console.log(
 	"The journal horizon bounds every accepted suffix and a matching next command attains it",
 );
+
+const compiledLimit = "(define-fun capacity () Int 9007199254740991)";
+function parameterize(input: string) {
+	strictEqual(input.split(compiledLimit).length, 2);
+	return input.replace(
+		compiledLimit,
+		"(declare-const capacity Int)\n(assert (<= 0 capacity 9007199254740991))",
+	);
+}
+for (const proof of [
+	script,
+	roomProof,
+	interference,
+	safety,
+	accounting,
+	progress,
+	horizon,
+]) {
+	strictEqual(check(parameterize(proof)), check(proof));
+}
+const limits = parameterize(horizon) + read("JournalLimits.smt2");
+strictEqual(check(limits), "unsat\nunsat\nunsat" + "\nsat".repeat(12));
+for (const [from, to] of [
+	["(>= stream (- capacity 1))", "(>= stream 9007199254740990)"],
+	["(- capacity position)", "(- 9007199254740991 position)"],
+	["(>= leftNow 2)", "(>= leftNow 3)"],
+	["(>= stream capacity)", "(>= stream 9007199254740991)"],
+] as const) {
+	ok(limits.includes(from), from);
+	strictEqual(check(limits.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"Journal safety, serviceability and exact horizon hold at every safe stream capacity",
+);
