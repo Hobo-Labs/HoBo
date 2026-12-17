@@ -866,6 +866,21 @@ writes to (a PATH entry, an executable that must fail to launch) is listed in
 that shows it, and that file scans every test source and fails on any other
 such literal.
 
+### A test run never uses the HoBo home it inherited
+
+HoBo resolves its state directory as `HOBO_HOME`, else `.hobo` under the user's
+home, and never a temporary directory, so a test that omits its home writes
+wherever those point. The root config gives every test file a fresh `HOBO_HOME`
+inside one root per run (`test/setup/hobo-test-homes.ts`,
+`test/setup/isolate-hobo-home.ts`) and removes the root when the run ends. A
+`HOBO_HOME` the runner exported is replaced like an unset one, wherever it
+points: `$HOME/.hobo`, `$HOME/.local/state/hobo` and anything else may be
+someone's real state. To run against one home on purpose, set
+`HOBO_TEST_HOBO_HOME`; it is the only override.
+`test/hobo-home-isolation.test.ts` holds the rule. A child process given an
+environment with no `HOME` and no `HOBO_HOME` falls back to the account's home,
+which this setup cannot see: pass the child the test's `HOBO_HOME`.
+
 ### Characterization (approval) tests — for generated artifacts
 
 Rule-based tests assert *behaviour* ("an unknown category is rejected").
