@@ -199,6 +199,7 @@ const registered = new Set([
 	"CertificateExit",
 	"AdmissionPrefix",
 	"MeterFold",
+	"LatestBatch",
 	"Units",
 	"WireOrder",
 	"WireScale",
