@@ -380,3 +380,51 @@ describe("startConnectPage with a fixed callback path", () => {
 		}
 	});
 });
+
+describe("startConnectPage behind a rebound host name", () => {
+	it("refuses a request whose Host is not its loopback origin", async () => {
+		const { request } = await import("node:http");
+		let callbacks = 0;
+		const page = await startConnectPage({
+			flow: {
+				initial: EDGE_STEP,
+				async onAction(_action, _params, current) {
+					return { step: current };
+				},
+				async onCallback() {
+					callbacks++;
+					return { step: FAILED_STEP };
+				},
+			},
+			callbackPath: "/edge/callback",
+			assetsDir: "dist/client",
+		});
+		try {
+			const target = new URL(page.callbackUrl);
+			const reply = await new Promise<{
+				status: number | undefined;
+				location: string | undefined;
+			}>((resolve, reject) =>
+				request(
+					{
+						host: target.hostname,
+						port: target.port,
+						path: target.pathname + "?code=c&state=s",
+						headers: { host: "rebound.example:" + target.port },
+					},
+					(res) => {
+						res.resume();
+						resolve({ status: res.statusCode, location: res.headers.location });
+					},
+				)
+					.on("error", reject)
+					.end(),
+			);
+			expect(reply.status).toBe(421);
+			expect(reply.location).toBeUndefined();
+			expect(callbacks).toBe(0);
+		} finally {
+			await page.close();
+		}
+	});
+});

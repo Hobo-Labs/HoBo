@@ -15,6 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
 	createRegistryImageStore,
 	parseImageReference,
+	prepareLayer,
 } from "../../src/sandbox/image.js";
 
 const root = mkdtempSync(join(tmpdir(), "hobo-l38-image-"));
@@ -278,6 +279,53 @@ describe("createRegistryImageStore", () => {
 	});
 });
 
+describe("prepareLayer", () => {
+	function rootfsBesideVictim(name: string) {
+		const base = join(root, `prepare-${name}`);
+		const unpacked = join(base, "work", "rootfs");
+		const victim = join(base, "victim");
+		mkdirSync(join(unpacked, "usr", "lib"), { recursive: true });
+		mkdirSync(victim, { recursive: true });
+		writeFileSync(join(victim, "keep"), "host");
+		writeFileSync(join(unpacked, "usr", "lib", "old"), "old");
+		return { unpacked, victim };
+	}
+
+	it("clears an opaque directory inside the rootfs, also through an in-rootfs symlink", () => {
+		const { unpacked } = rootfsBesideVictim("inside");
+		symlinkSync("usr/lib", join(unpacked, "lib"));
+		prepareLayer(unpacked, ["./", "./lib/", "./lib/.wh..wh..opq"]);
+		expect(existsSync(join(unpacked, "usr", "lib", "old"))).toBe(false);
+		expect(existsSync(join(unpacked, "usr", "lib"))).toBe(true);
+	});
+
+	it.each([
+		["a/../../../victim/.wh..wh..opq"],
+		["../victim/keep"],
+		["/etc/passwd"],
+	])("refuses the member %s before touching the host", (member) => {
+		const { unpacked, victim } = rootfsBesideVictim(
+			`dotdot-${createHash("sha256").update(member).digest("hex").slice(0, 8)}`,
+		);
+		expect(() => prepareLayer(unpacked, [member])).toThrow(
+			/leaves the rootfs/u,
+		);
+		expect(readFileSync(join(victim, "keep"), "utf8")).toBe("host");
+	});
+
+	it.each([["x/.wh..wh..opq"], ["x/planted"]])(
+		"refuses %s under an earlier layer's symlink out of the rootfs",
+		(member) => {
+			const { unpacked, victim } = rootfsBesideVictim(
+				`symlink-${member.length}`,
+			);
+			symlinkSync(victim, join(unpacked, "x"));
+			expect(() => prepareLayer(unpacked, [member])).toThrow(/symlink/u);
+			expect(readFileSync(join(victim, "keep"), "utf8")).toBe("host");
+		},
+	);
+});
+
 describe("opaque whiteouts stay inside the image root", () => {
 	function serve(layers: readonly Uint8Array[]): typeof fetch {
 		const manifest = new TextEncoder().encode(
@@ -378,7 +426,7 @@ describe("opaque whiteouts stay inside the image root", () => {
 		});
 		await expect(
 			store.rootfs("registry.example/library/evil:1.0"),
-		).rejects.toThrow("writes through a link out of the image");
+		).rejects.toThrow(/passes through a symlink that leaves the rootfs/u);
 		expect(extracted).toHaveLength(1);
 	});
 

@@ -130,20 +130,8 @@ export function shiftOwners(
 			shiftOwners(join(path, entry), shift, seen);
 }
 
-function insideDirectory(root: string, relative: string): string | undefined {
-	let path = root;
-	for (const part of relative.split("/")) {
-		if (part === "" || part === ".") continue;
-		if (part === "..") return undefined;
-		path = join(path, part);
-		const stat = lstatSync(path, { throwIfNoEntry: false });
-		if (stat === undefined || !stat.isDirectory()) return undefined;
-	}
-	return path;
-}
-
-function listMembers(archive: string): Promise<readonly string[]> {
-	return new Promise<readonly string[]>((resolve, reject) => {
+async function layerMembers(archive: string): Promise<readonly string[]> {
+	const listing = await new Promise<string>((resolve, reject) => {
 		const child = spawn("tar", ["-t", "-f", archive], {
 			stdio: ["ignore", "pipe", "ignore"],
 		});
@@ -152,47 +140,74 @@ function listMembers(archive: string): Promise<readonly string[]> {
 			out += String(chunk);
 		});
 		child.on("error", reject);
-		child.on("close", () =>
-			resolve(out.split("\n").filter((line) => line !== "")),
-		);
+		child.on("close", () => resolve(out));
 	});
+	return listing.split("\n").filter((line) => line !== "");
 }
 
-function opaqueDirectories(members: readonly string[]): readonly string[] {
-	return members
-		.filter((line) => line.endsWith(".wh..wh..opq"))
-		.map((line) => line.slice(0, -".wh..wh..opq".length));
+function memberSegments(member: string): readonly string[] {
+	const segments = member
+		.split("/")
+		.filter((segment) => segment !== "" && segment !== ".");
+	if (member.startsWith("/") || segments.includes(".."))
+		throw new Error(`layer member ${JSON.stringify(member)} leaves the rootfs`);
+	return segments;
 }
 
-function escapingMember(
+function existingDirectoryInside(
 	root: string,
-	members: readonly string[],
+	segments: readonly string[],
+	member: string,
 ): string | undefined {
-	const rootReal = realpathSync(root);
-	const inside = (path: string) =>
-		path === rootReal || path.startsWith(`${rootReal}${sep}`);
+	const realRoot = realpathSync(root);
+	let path = realRoot;
+	for (const segment of segments) {
+		path = join(path, segment);
+		let stat: ReturnType<typeof lstatSync>;
+		try {
+			stat = lstatSync(path);
+		} catch {
+			return undefined;
+		}
+		if (stat.isSymbolicLink()) {
+			let target: string;
+			try {
+				target = realpathSync(path);
+			} catch {
+				target = "";
+			}
+			if (target !== realRoot && !target.startsWith(`${realRoot}${sep}`))
+				throw new Error(
+					`layer member ${JSON.stringify(member)} passes through a symlink that leaves the rootfs`,
+				);
+			path = target;
+			stat = lstatSync(path);
+		}
+		if (!stat.isDirectory()) return undefined;
+	}
+	return path;
+}
+
+export function prepareLayer(
+	unpacked: string,
+	members: readonly string[],
+): void {
+	const opaque: string[] = [];
 	for (const member of members) {
-		const parents = member.split("/").slice(0, -1);
-		let path = root;
-		for (const part of parents) {
-			if (part === "" || part === ".") continue;
-			path = join(path, part);
-			const stat = lstatSync(path, { throwIfNoEntry: false });
-			if (stat === undefined) break;
-			if (!stat.isSymbolicLink()) continue;
-			const target = attemptRealpath(path);
-			if (target === undefined || !inside(target)) return member;
+		const segments = memberSegments(member);
+		existingDirectoryInside(unpacked, segments.slice(0, -1), member);
+		if (segments.at(-1) === ".wh..wh..opq") {
+			const dir = existingDirectoryInside(
+				unpacked,
+				segments.slice(0, -1),
+				member,
+			);
+			if (dir !== undefined) opaque.push(dir);
 		}
 	}
-	return undefined;
-}
-
-function attemptRealpath(path: string): string | undefined {
-	try {
-		return realpathSync(path);
-	} catch {
-		return undefined;
-	}
+	for (const dir of opaque)
+		for (const entry of readdirSync(dir))
+			rmSync(join(dir, entry), { recursive: true, force: true });
 }
 
 const RATE_LIMITED = 429;
@@ -344,18 +359,7 @@ export function createRegistryImageStore(
 					throw new Error(`layer ${layer.digest} failed its digest check`);
 				const archive = join(work, `layer-${index}`);
 				writeFileSync(archive, bytes);
-				const members = await listMembers(archive);
-				const escaping = escapingMember(unpacked, members);
-				if (escaping !== undefined)
-					throw new Error(
-						`layer ${layer.digest} writes through a link out of the image: ${escaping}`,
-					);
-				for (const opaque of opaqueDirectories(members)) {
-					const dir = insideDirectory(unpacked, opaque);
-					if (dir !== undefined)
-						for (const entry of readdirSync(dir))
-							rmSync(join(dir, entry), { recursive: true, force: true });
-				}
+				prepareLayer(unpacked, await layerMembers(archive));
 				await extract(archive, unpacked);
 				applyWhiteouts(unpacked);
 				rmSync(archive, { force: true });
