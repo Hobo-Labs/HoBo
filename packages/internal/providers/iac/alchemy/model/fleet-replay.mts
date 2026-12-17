@@ -59,7 +59,18 @@ function schema(view: boolean) {
 					? ["sealedAtMs:event.sealedAtMs", "reason:event.reason"]
 					: []),
 			];
-			return `${name}:(${name === "FleetSwitchAborted" ? "state" : "state,event"})=>{if(state._tag!=="${before}"){return state;}return {${fields.join(",")},};}`;
+			if (view) fields.splice(1, 0, "sourceVersion:envelope.seq");
+			const args = view
+				? name === "FleetSwitchAborted"
+					? "state,_event,{envelope}"
+					: "state,event,{envelope}"
+				: name === "FleetSwitchAborted"
+					? "state"
+					: "state,event";
+			const gate = view
+				? "requireNextSequence(state.sourceVersion,envelope.seq);"
+				: "";
+			return `${name}:(${args})=>{${gate}if(state._tag!=="${before}"){return state;}return {${fields.join(",")},};}`;
 		},
 	);
 	const statement = parse(`const replay={${project.join(",")},}`).statements[0];
@@ -67,7 +78,12 @@ function schema(view: boolean) {
 	const expected = statement.declarationList.declarations[0]?.initializer;
 	ok(expected);
 	return (source: string) => {
-		const constants = new Map([[initial, '{_tag:"Unassigned",}']]);
+		const constants = new Map([
+			[
+				initial,
+				view ? '{_tag:"Unassigned",sourceVersion:0,}' : '{_tag:"Unassigned",}',
+			],
+		]);
 		if (!view) constants.set("EPOCH_ONE", "decodeEpochNumber(1)");
 		const props = new Map([["initial", initial]]);
 		if (view) {

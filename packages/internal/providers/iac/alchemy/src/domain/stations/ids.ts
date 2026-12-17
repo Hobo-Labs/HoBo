@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
 
-export const TrafficRouteId = Schema.NonEmptyString.pipe(
-	Schema.brand("TrafficRouteId"),
-);
+export const TrafficRouteId = Schema.NonEmptyString.check(
+	Schema.isPattern(/^[^\uD800-\uDFFF]+$/u),
+).pipe(Schema.brand("TrafficRouteId"));
 export type TrafficRouteId = typeof TrafficRouteId.Type;
 
 export const CloudBackendId = Schema.NonEmptyString.pipe(

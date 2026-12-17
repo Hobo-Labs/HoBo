@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { RoutingSignal } from "../backend-routing/RoutingSignal.aggregate.js";
+import { requireNextSequence } from "../view-sequence.js";
 import {
 	CloudBackendTarget,
 	decodeNonNegativeCount,
@@ -61,9 +62,12 @@ export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 	}),
 );
 
-export const UnregisteredRouteView = Schema.TaggedStruct("Unregistered", {});
+export const UnregisteredRouteView = Schema.TaggedStruct("Unregistered", {
+	sourceVersion: Schema.Int,
+});
 
 export const SteadyRouteView = Schema.TaggedStruct("Steady", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
 	lastCompletedAtMs: Schema.NullOr(EpochMs),
@@ -72,6 +76,7 @@ export const SteadyRouteView = Schema.TaggedStruct("Steady", {
 });
 
 export const TtlLoweringRouteView = Schema.TaggedStruct("TtlLowering", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	challenger: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
@@ -81,6 +86,7 @@ export const TtlLoweringRouteView = Schema.TaggedStruct("TtlLowering", {
 });
 
 export const RampingRouteView = Schema.TaggedStruct("Ramping", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	challenger: CloudBackendTarget,
 	targetWeightPercent: RampWeightPercent,
@@ -91,6 +97,7 @@ export const RampingRouteView = Schema.TaggedStruct("Ramping", {
 });
 
 export const RolledBackRouteView = Schema.TaggedStruct("RolledBack", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
 	lastCompletedAtMs: Schema.NullOr(EpochMs),
@@ -102,6 +109,7 @@ export const RolledBackRouteView = Schema.TaggedStruct("RolledBack", {
 export const ReconciliationRequiredRouteView = Schema.TaggedStruct(
 	"ReconciliationRequired",
 	{
+		sourceVersion: Schema.Int,
 		incumbent: CloudBackendTarget,
 		ttlSeconds: TtlSeconds,
 		lastCompletedAtMs: Schema.NullOr(EpochMs),
@@ -124,6 +132,7 @@ export type TrafficRoutingViewState = typeof TrafficRoutingViewState.Type;
 
 const INITIAL_VIEW_STATE: TrafficRoutingViewState = {
 	_tag: "Unregistered",
+	sourceVersion: 0,
 };
 
 export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
@@ -131,13 +140,16 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 	key: TrafficRoute,
 	state: TrafficRoutingViewState,
 	initial: INITIAL_VIEW_STATE,
+	version: 1,
 	evolve: {
-		TrafficIncumbentRegistered: (state, event) => {
+		TrafficIncumbentRegistered: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Unregistered") {
 				return state;
 			}
 			return {
 				_tag: "Steady" as const,
+				sourceVersion: envelope.seq,
 				incumbent: event.incumbent,
 				ttlSeconds: event.ttlSeconds,
 				lastRollbackAtMs: null,
@@ -145,12 +157,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				swapsCompleted: ZERO_SWAPS,
 			};
 		},
-		BudgetMigrationProposed: (state, event) => {
+		BudgetMigrationProposed: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Steady" && state._tag !== "RolledBack") {
 				return state;
 			}
 			return {
 				_tag: "TtlLowering" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 				challenger: event.to,
 				ttlSeconds: state.ttlSeconds,
@@ -159,12 +173,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				swapsCompleted: event.swapsInWindow,
 			};
 		},
-		CutoverTtlLowered: (state, event) => {
+		CutoverTtlLowered: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "TtlLowering") {
 				return state;
 			}
 			return {
 				_tag: "Ramping" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 				challenger: state.challenger,
 				targetWeightPercent: ZERO_WEIGHT,
@@ -174,12 +190,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				swapsCompleted: state.swapsCompleted,
 			};
 		},
-		CutoverRampAdvanced: (state, event) => {
+		CutoverRampAdvanced: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Ramping") {
 				return state;
 			}
 			return {
 				_tag: "Ramping" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 				challenger: state.challenger,
 				targetWeightPercent: event.targetWeightPercent,
@@ -189,12 +207,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				swapsCompleted: state.swapsCompleted,
 			};
 		},
-		CutoverCompleted: (state, event) => {
+		CutoverCompleted: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Ramping") {
 				return state;
 			}
 			return {
 				_tag: "Steady" as const,
+				sourceVersion: envelope.seq,
 				incumbent: event.incumbent,
 				ttlSeconds: state.ttlSeconds,
 				lastCompletedAtMs: event.completedAtMs,
@@ -202,12 +222,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				swapsCompleted: event.swapsInWindow,
 			};
 		},
-		CutoverRolledBack: (state, event) => {
+		CutoverRolledBack: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
 				return state;
 			}
 			return {
 				_tag: "RolledBack" as const,
+				sourceVersion: envelope.seq,
 				incumbent: event.restored,
 				ttlSeconds: event.restoredTtlSeconds,
 				lastCompletedAtMs: state.lastCompletedAtMs,
@@ -216,12 +238,14 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				reason: event.reason,
 			};
 		},
-		CutoverReconciliationRequired: (state, event) => {
+		CutoverReconciliationRequired: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag === "Unregistered") {
 				return state;
 			}
 			return {
 				_tag: "ReconciliationRequired" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 
 				ttlSeconds: state.ttlSeconds,
@@ -239,7 +263,8 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 				reason: event.reason,
 			};
 		},
-		CutoverReconciliationResolved: (state, event) => {
+		CutoverReconciliationResolved: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (
 				state._tag !== "ReconciliationRequired" ||
 				staleResolution(state, event.resolvedAtMs)
@@ -248,6 +273,7 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 			}
 			return {
 				_tag: "Steady" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 
 				ttlSeconds: state.ttlSeconds,

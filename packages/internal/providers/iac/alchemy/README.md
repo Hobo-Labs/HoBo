@@ -1138,3 +1138,15 @@ ViewHandoff.smt2 checks the installed scanner and exclusive handoff. Successful 
 FleetChronology.smt2 exposed backdated switches, completion and failover and a delayed abort that could affect a newer seal. Proposals, promotions, completion and abort now require expectedVersion from the inspected event stream. Completion must follow or coincide with the seal. Proposals and promotions must not predate the active decision. Use the stream version from the command receipt or the matching FleetAssignmentView snapshot position.seq. The assignment epoch can stay unchanged across an abort. The proof checks rejection precedence, dwell preservation and all seven guard removals.
 
 The compiled fleet checker follows early returns through all three phases. It checks the five command contracts, all 53 event and rejection field assignments, model registration and the aggregate and view variants. Mutation controls cover unavailable fields, changed types, wrong tags and dropped API or rejection entries.
+
+ViewPage.smt2 derives contiguous page bounds from the installed event log filter and slice. It checks target isolation through Kernel.history and replay at every sequence including the safe integer limit. The check follows both distribution and source through per-key grouping. This uses retained, command-produced event streams and standard ordered Effect traversal.
+
+ViewBuffer.smt2 checks the installed single-source feed when a live row arrives before its history. It derives decimal order for stored in-memory sequences under nondecreasing host milliseconds from 0 through 999999999999999. A decreasing host clock admits the reverse order even at sequences one and two.
+
+Both FleetId and TrafficRouteId admitted isolated surrogates that fail during backfill encoding. The compiled Unicode filters now require nonempty scalar sequences. RoutingKey.smt2 checks the UTF-16 step including paired surrogates and both range boundaries. The journal and migration checks bind every identifier condition reported by Alchemy to the verified schema.
+
+Z3 found that backfill after a host clock rollback could present event two before event one. Fleet and station views now check the next source sequence before every reducer and rebuild at view generation one. ViewGap.smt2 proves that a gap cannot yield a new snapshot, even at the safe integer boundary. Resuming after a gap requires the host to redeliver the missing prefix in order.
+
+StationSubmission.smt2 links station port admission, the compiled proposal decision and the journal step for one reserved action. A submitted proposal remains pending. A refusal can close only its own reservation. A lost acknowledgement after station acceptance cannot become a refusal or a success. External delivery and acknowledgement are independent inputs.
+
+ViewRead.smt2 checks generation reset, empty snapshots and atLeast polling against Alchemy source and distribution. For positive versions a successful pinned read includes the requested version of that stream. Unpinned reads may be stale. A minimum version is a lower bound and does not prevent a newer snapshot.

@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { verifySubmission } from "./station-port.mts";
 import { stationReads } from "./station-reads.mts";
 import { verifyStationOutputs } from "./station-schemas.mts";
 import { verifySteps } from "./station-step.mts";
@@ -346,6 +347,7 @@ console.log(
 const schemas = read("../dist/domain/stations/ids.js");
 const outputCheck = verifyStationOutputs(emitted, parse(schemas));
 const reachability = tests.map((t) => t.split("(push)")[0]).join("\n");
+verifySubmission(spec + "\n" + reachability);
 const checks: string[] = [];
 const answers: string[] = [];
 for (const [name, allowed] of outputCheck.accepted) {

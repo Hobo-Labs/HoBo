@@ -1,3 +1,5 @@
+import "./view-gap.mts";
+import { keyChecks } from "./routing-key.mts";
 import "./fleet-schemas.mts";
 import "./fleet-replay.mts";
 import "./fleet-policy.mts";
@@ -20,7 +22,7 @@ const report = await Effect.runPromise(
 );
 console.log(Prove.render(report));
 checkCommands(report, ["ReserveRoute", "HoldRoute", "SettleRoute"]);
-deepStrictEqual(report.unread, []);
+deepStrictEqual(report.unread, keyChecks("RoutingSignal"));
 deepStrictEqual(report.unkept, []);
 deepStrictEqual(
 	report.invariants.map((i) => i.name),

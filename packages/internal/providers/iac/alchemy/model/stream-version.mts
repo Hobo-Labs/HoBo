@@ -559,3 +559,389 @@ for (const [folder, ext] of [
 console.log(
 	"Catch-up pages publish only after delivery and hand off at the locked source version",
 );
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const backend = source("InMemory"),
+		kernel = source("Kernel"),
+		backfill = source("Backfill");
+	const log = field(
+		one(
+			backend,
+			ts.isVariableDeclaration,
+			(n) =>
+				n.name.getText() === "sourceRole" &&
+				compact(n).includes("instance(id).events.filter"),
+		),
+		"log",
+	);
+	const filter = one(
+		log,
+		ts.isCallExpression,
+		(n) => compact(n.expression) === "instance(id).events.filter",
+	);
+	const predicate = filter.arguments[0];
+	ok(predicate && ts.isArrowFunction(predicate));
+	strictEqual(
+		compact(log),
+		"(after,limit)=>Effect.sync(()=>instance(id).events.filter((event)=>" +
+			compact(predicate.body) +
+			").slice(0,limit))",
+	);
+	const limit = field(variable(backfill, "defaultLimits"), "page");
+	ok(ts.isNumericLiteral(limit));
+	strictEqual(compact(variable(backend, "limits")), "Backfill.defaultLimits");
+	const step = variable(backfill, "step");
+	strictEqual(
+		compact(variable(step, "routed")),
+		"yield*host.route(target,state.ref,rows)",
+	);
+	const group = one(
+		step,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "routed",
+	);
+	strictEqual(
+		compact(group),
+		"for(constrowofrouted)for(constdeliveryofrow.deliveries){constlist=byKey.get(delivery.key)??[];list.push(delivery);byKey.set(delivery.key,list);}",
+	);
+	ok(group.end < invoke(step, "net.consumer.push").pos);
+	const history = variable(kernel, "history");
+	strictEqual(compact(variable(history, "seq")), "replayer.seqOf(row)");
+	const loop = invoke(history, "Effect.forEach");
+	strictEqual(loop.arguments[0]?.getText(), "rows");
+	strictEqual(loop.arguments.length, 2);
+	const cursor = one(loop, ts.isConditionalExpression, () => true);
+	strictEqual(
+		compact(loop),
+		"Effect.forEach(rows,(row)=>{constseq=replayer.seqOf(row);returnEffect.map(replayer.replay({id,routed:Object.fromEntries(targets.map((t)=>[t," +
+			compact(cursor) +
+			"])),rows:[row],}),({deliveries})=>({seq,deliveries}));})",
+	);
+	const replay = variable(kernel, "replay");
+	const lag = invoke(replay, "targets.filter").arguments[0];
+	ok(lag && ts.isArrowFunction(lag));
+	strictEqual(
+		compact(variable(replay, "lagging")),
+		"newSet(targets.filter((target)=>" + compact(lag.body) + "))",
+	);
+	strictEqual(
+		compact(invoke(replay, "deliveries.push")),
+		"deliveries.push(...(yield*route(row,lagging)))",
+	);
+	const aggregate = variable(kernel, "aggregateKit");
+	const route = one(
+		aggregate,
+		ts.isCallExpression,
+		(n) => n.expression.getText() === "replay",
+	);
+	strictEqual(
+		compact(route).replace("(row:StoredEvent)", "(row)"),
+		"replay(targetsOf(aggregate.aggregateName),input,(row)=>row.envelope.seq,routerOf(input.id))",
+	);
+	const select = variable(kernel, "replayerOf");
+	const association = one(select, ts.isObjectLiteralExpression, (n) =>
+		compact(n).includes("aggregateKit("),
+	);
+	strictEqual(
+		compact(association).replace("(row:StoredEvent)", "(row)"),
+		"{replay:aggregateKit(aggregate,()=>Effect.void).replay,seqOf:(row)=>row.envelope.seq,}",
+	);
+	const router = variable(aggregate, "routerOf");
+	const fan = invoke(router, "fanOut");
+	strictEqual(fan.arguments[2]?.getText(), "only");
+	const output = fan.arguments[1];
+	ok(output);
+	strictEqual(
+		compact(output).replace("(row.eventas{readonly_tag:string})", "row.event"),
+		"{source:stream,seq:row.envelope.seq,origin:aggregate.aggregateName,tag:row.event._tag,event:row.event,envelope:row.envelope,history:true,}",
+	);
+	const replayLoop = one(
+		replay,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "input.rows",
+	);
+	strictEqual(
+		compact(replayLoop),
+		"for(constrowofinput.rows){constseq=seqOf(row);constlagging=" +
+			compact(variable(replay, "lagging")) +
+			";if(lagging.size===0)continue;deliveries.push(...(yield*route(row,lagging)));for(consttargetoflagging)routed[target]=seq;}",
+	);
+	const term = translator(
+		new Map([
+			["event.envelope.seq", "seq"],
+			["after", "after"],
+			["t === target", "requested"],
+			["seq", "seq"],
+			["1", "1"],
+			["Number.MAX_SAFE_INTEGER", "cap"],
+			["routed[target] ?? 0", "cursor"],
+		]),
+	);
+	const proof = read("ViewPage.smt2")
+		.replace("@limit", limit.text)
+		.replace("@cursor", term(cursor))
+		.replace("@filter", term(predicate.body))
+		.replace("@lag", term(lag.body));
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> seq after)", "(>= seq after)"],
+		["(- seq 1)", "seq"],
+		["(< cursor seq)", "(<= cursor seq)"],
+		["1) cap)", "1) 0)"],
+		["(< (prefix index) limit)", "true"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"In-memory source pages and kernel history replay preserve contiguous rows and isolate the requested target",
+);
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const module = source("Backfill");
+	const order = variable(module, "orderKey"),
+		pad = variable(module, "pad"),
+		starves = variable(module, "starves");
+	ok(
+		ts.isArrowFunction(order) &&
+			ts.isArrowFunction(pad) &&
+			ts.isArrowFunction(starves),
+	);
+	strictEqual(
+		compact(pad.body),
+		'String(Math.max(0,Math.floor(n))).padStart(width,"0")',
+	);
+	const key = compact(order.body).match(
+		/^`bf:b:\$\{enc\(target\)\}:\$\{pad\(delivery\.envelope\.at,(\d+)\)\}:\$\{enc\(delivery\.source\)\}:\$\{pad\(delivery\.seq,(\d+)\)\}`$/,
+	);
+	ok(key?.[1] && key[2]);
+	const list = field(variable(source("InMemory"), "memoryStorage"), "list");
+	const sorted = one(list, ts.isForOfStatement, () => true);
+	strictEqual(compact(sorted.expression), "[...data.keys()].sort()");
+	strictEqual(
+		compact(invoke(sorted, "out.push")).replace("asA]", "]"),
+		"out.push([key,data.get(key)])",
+	);
+	const merge = variable(module, "applyBuffered");
+	const applied = one(
+		merge,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "page",
+	);
+	strictEqual(compact(invoke(applied, "host.apply")), "host.apply([delivery])");
+	const buffer = variable(module, "buffer");
+	const loop = one(
+		buffer,
+		ts.isForOfStatement,
+		(n) => n.expression.getText() === "deliveries",
+	);
+	const pattern = parse(`function* test(){for(const delivery of deliveries){
+const key=orderKey(target,delivery);
+const feed=$init;
+if((yield* storage.get(key))!==undefined){
+if($release){
+yield* storage.delete([heldKey(key)]);
+feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
+}
+continue;
+}
+yield* storage.put({[key]:delivery});
+if($defer){
+yield* storage.put({[heldKey(key)]:true});
+feeds.set(delivery.source,feed);
+continue;
+}
+feeds.set(delivery.source,{...feed,buffered:feed.buffered+1});
+}}`).statements[0];
+	ok(
+		pattern && ts.isFunctionDeclaration(pattern) && pattern.body?.statements[0],
+	);
+	const { match, capture } = matcher();
+	match(pattern.body.statements[0], loop);
+	const release = capture.get("$release"),
+		defer = capture.get("$defer");
+	ok(release && defer);
+	const emit = translator(
+		new Map([
+			["feed !== undefined", "true"],
+			["feed.live", "live"],
+			["feed.buffered", "n"],
+			["0", "0"],
+			["live", "arrivingLive"],
+			["feed.ref !== null", "true"],
+			["(yield* storage.get(heldKey(key))) !== undefined", "held"],
+		]),
+	);
+	const proof = read("ViewBuffer.smt2")
+		.replace("@clock", String(10n ** BigInt(key[1])))
+		.replace("@seq", String(10n ** BigInt(key[2])))
+		.replace("@release", emit(release))
+		.replace("@defer", emit(defer))
+		.replace("@starve", emit(starves.body));
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(not arrivingLive) held", "true held"],
+		["(not live))", "true)"],
+		["(= n 0)", "false"],
+		["1000000000000)", "1000000000)"],
+		["1000000000000000)", "100000000000000)"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Single-source history accounts for held live rows and orders buffered rows under a monotone host clock",
+);
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const memory = source("InMemory");
+	const write = one(
+		memory,
+		ts.isVariableDeclaration,
+		(n) =>
+			n.name.getText() === "apply" &&
+			compact(n).includes("kit.apply(key,before,deliveries)"),
+	);
+	const load = variable(write, "before"),
+		result = variable(write, "result");
+	strictEqual(compact(load), "yield*SubscriptionRef.get(current.snapshot)");
+	strictEqual(compact(result), "yield*kit.apply(key,before,deliveries)");
+	const save = one(write, ts.isCallExpression, (n) =>
+		compact(n).startsWith("SubscriptionRef.set(current.snapshot,"),
+	);
+	strictEqual(
+		compact(save),
+		"SubscriptionRef.set(current.snapshot,result.snapshot)",
+	);
+	ok(load.end < result.pos && result.end < save.pos);
+	const kernel = source("Kernel");
+	const decoder = variable(kernel, "decodeEnvelope");
+	strictEqual(compact(field(decoder, "seq")), "json.seq");
+	const batch = variable(kernel, "applyBatch");
+	strictEqual(
+		compact(variable(batch, "envelope")),
+		"decodeEnvelope(delivery.envelope)",
+	);
+	const context = variable(batch, "context");
+	ok(compact(context).includes(",envelope,at:envelope.at,"));
+	ok(!compact(batch).includes("catch("));
+	const kit = variable(kernel, "viewKit");
+	const apply = one(
+		kit,
+		ts.isPropertyAssignment,
+		(n) =>
+			n.name.getText() === "apply" &&
+			compact(n).includes("applyBatch(key,snapshot,batch,false)"),
+	);
+	strictEqual(
+		compact(apply.initializer),
+		"(key,snapshot,batch)=>applyBatch(key,snapshot,batch,false)",
+	);
+}
+console.log(
+	"View evolution receives the stored source sequence before any snapshot publication",
+);
+for (const [folder, ext] of [
+	["src", "ts"],
+	["lib", "js"],
+] as const) {
+	const source = (name: string) =>
+		ts.createSourceFile(
+			"file." + ext,
+			read(`../node_modules/@alchemy.run/domain/${folder}/${name}.${ext}`),
+			ts.ScriptTarget.ESNext,
+			true,
+		);
+	const store = one(
+		source("InMemory"),
+		ts.isPropertyAssignment,
+		(n) => n.name.getText() === "view" && n.getText().includes("keys.clear()"),
+	);
+	const reset = one(store, ts.isIfStatement, (n) =>
+		n.thenStatement.getText().includes("keys.clear()"),
+	);
+	strictEqual(
+		compact(reset.thenStatement),
+		"{keys.clear();stash.generation=kit.generation;}",
+	);
+	const get = variable(store, "get");
+	ok(reset.end < get.pos);
+	strictEqual(compact(variable(get, "found")), "keys.get(key)");
+	strictEqual(
+		compact(
+			one(
+				get,
+				ts.isCallExpression,
+				(n) =>
+					n.expression.getText() === "SubscriptionRef.make" &&
+					n.arguments[0]?.getText() === "emptySnapshot",
+			),
+		),
+		"SubscriptionRef.make(emptySnapshot)",
+	);
+	strictEqual(
+		compact(variable(source("Platform"), "emptySnapshot")),
+		"{state:null,version:0,checkpoints:{},seq:0,}",
+	);
+	const readGate = variable(source("Model"), "readAtLeast");
+	strictEqual(compact(variable(readGate, "read")), "store.read(id)");
+	strictEqual(compact(variable(readGate, "atLeast")), "options?.atLeast");
+	const bypass = one(readGate, ts.isIfStatement, () => true);
+	strictEqual(compact(bypass), "if(!atLeast)returnread;");
+	const poll = variable(readGate, "poll");
+	const result = one(poll, ts.isConditionalExpression, () => true);
+	strictEqual(compact(result.whenTrue), "Effect.succeed(snapshot)");
+	strictEqual(
+		compact(result.whenFalse).replace("asconst", ""),
+		'Effect.fail("stale")',
+	);
+	strictEqual(compact(invoke(readGate, "wait")), "wait(poll)");
+	const emit = translator(
+		new Map([
+			["stash.generation", "stored"],
+			["kit.generation", "deployed"],
+			["snapshot.checkpoints[atLeast.stream] ?? 0", "position"],
+			["atLeast.version", "version"],
+		]),
+	);
+	const proof = read("ViewRead.smt2")
+		.replace("@reset", emit(reset.expression))
+		.replace("@satisfied", emit(result.condition));
+	strictEqual(run(proof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(< stored deployed)", "false"],
+		["(>= position version)", "(> position version)"],
+		["(>= position version)", "true"],
+		["(= stream requested) checkpoint", "true checkpoint"],
+		["(not pinned) satisfied", "true satisfied"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Generation reset and atLeast polling bind successful reads to the requested stream prefix",
+);

@@ -73,6 +73,7 @@ function variants(file: ts.SourceFile, view: boolean) {
 		strictEqual(expr.arguments[0]?.getText(), JSON.stringify(tag));
 		const fields = receiptFields(expr.arguments[1]);
 		const expected = new Map<string, string>();
+		if (view) expected.set("sourceVersion", "Schema.Int");
 		if (tag !== "Unassigned") {
 			for (const [key, type] of Object.entries(common)) expected.set(key, type);
 			if (!view) {
