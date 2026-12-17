@@ -321,6 +321,7 @@ tar -C "$verification" -cf - . \
     -e npm_config_store_dir=/pnpm-store \
     -e npm_config_ignore_scripts=true \
     -e HOBO_CI_DEPS_LAYER="$key" \
+    -e HOBO_CI_DEPS_EXPECTED_KEY="$key" \
     "$candidate" \
     sh -ec 'mkdir -p /opt/actions-runner/_hobo_work/HoBo/HoBo && cd /opt/actions-runner/_hobo_work/HoBo/HoBo && tar -xf - && node --experimental-strip-types scripts/ci/deps-layer.mts link && pnpm install --frozen-lockfile --offline --config.confirmModulesPurge=false' \
   | tee "$contract_log"

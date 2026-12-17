@@ -7,6 +7,7 @@ import {
 	runGateway,
 	runLocalGateway,
 } from "./index.js";
+import { offerLifetime } from "./offers.js";
 
 const input = {
 	prompt: "Name a fruit.",
@@ -39,7 +40,7 @@ const answer = (model: string) => ({
 	usage: { prompt_tokens: 12, completion_tokens: 2 },
 });
 const message = {
-	model: "claude-haiku-4-5-20251001",
+	model: "claude-haiku-5-5",
 	content: [{ type: "text", text: "Pear" }],
 	usage: { input_tokens: 15, output_tokens: 3 },
 };
@@ -66,8 +67,8 @@ function service(...replies: Response[]) {
 describe("HoBo model and provider routing", () => {
 	it.each([
 		[0, "OpenRouter"],
-		[0.05, "OpenAI"],
-		[0.2, "Anthropic"],
+		[0.008, "OpenRouter"],
+		[0.01, "Anthropic"],
 	] as const)(
 		"estimates within %s cents without sending keys or a prompt",
 		async (cents, provider) => {
@@ -91,12 +92,12 @@ describe("HoBo model and provider routing", () => {
 			...input,
 			policy: { routes: [claude] },
 			prompt: "🍐",
-			cents: 0.09,
+			cents: 0.009,
 		};
 		const { plan, maxCents } = await priceQuestion(limited);
 		expect(plan.inputTokens).toBe(260);
-		expect(maxCents).toBeCloseTo(0.09);
-		await expect(priceQuestion({ ...limited, cents: 0.0899 })).rejects.toThrow(
+		expect(maxCents).toBeCloseTo(0.009);
+		await expect(priceQuestion({ ...limited, cents: 0.0089 })).rejects.toThrow(
 			/No model fits/,
 		);
 	});
@@ -110,19 +111,21 @@ describe("HoBo model and provider routing", () => {
 		const req = api.posts[0];
 		expect(req?.url).toBe("https://api.anthropic.com/v1/messages");
 		expect(req?.headers.get("x-api-key")).toBe(keys.anthropic);
-		expect(req?.headers.get("anthropic-version")).toBe("2023-06-01");
+		expect(req?.headers.get("anthropic-version")).toBe("2026-10-21");
 		expect(req?.headers.has("authorization")).toBe(false);
 		expect(await req?.json()).toEqual({
 			model: anthropic.initial,
-			max_tokens: 128,
 			messages: [{ role: "user", content: input.prompt }],
+			thinking: { type: "disabled" },
+			output_config: { effort: "low" },
+			max_tokens: 128,
 		});
 		expect(result).toMatchObject({
 			answer: "Pear",
 			model: anthropic.initial,
 			provider: "Anthropic",
 			estimated: true,
-			costCents: 0.003,
+			costCents: 0.0003,
 		});
 	});
 	it("uses a selected non-default OpenAI model with no gateway requests", async () => {
@@ -186,7 +189,7 @@ describe("HoBo model and provider routing", () => {
 		},
 	);
 	it("routes by price only across selected, connected providers", async () => {
-		const api = service(Response.json(answer(openai.initial)));
+		const api = service(Response.json(message));
 		const result = await runGateway(
 			{
 				...input,
@@ -195,7 +198,7 @@ describe("HoBo model and provider routing", () => {
 			},
 			api.fetcher,
 		);
-		expect(result.provider).toBe("OpenAI");
+		expect(result.provider).toBe("Anthropic");
 		expect(api.posts).toHaveLength(1);
 		expect(api.lookups).toHaveLength(0);
 	});
@@ -295,6 +298,30 @@ describe("HoBo model and provider routing", () => {
 			["openrouter"],
 		);
 		expect(list).toEqual([]);
+	});
+	it("reuses a fetched model list for one minute, never an empty one", async () => {
+		vi.useFakeTimers();
+		try {
+			let gets = 0;
+			let up = false;
+			const fetcher = async () => {
+				gets++;
+				return up
+					? Response.json({ data: [catalog(router.initial, true)] })
+					: new Response(null, { status: 503 });
+			};
+			expect(await loadOffers(fetcher, ["openrouter"])).toEqual([]);
+			up = true;
+			const first = await loadOffers(fetcher, ["openrouter"]);
+			expect(first.map((o) => o.id)).toEqual([router.initial]);
+			expect(await loadOffers(fetcher, ["openrouter"])).toEqual(first);
+			expect(gets).toBe(2);
+			vi.advanceTimersByTime(offerLifetime);
+			await loadOffers(fetcher, ["openrouter"]);
+			expect(gets).toBe(3);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 	it("restricts custom endpoints to explicit local or HTTPS browser connections", () => {
 		expect(customEndpoint("openai", "http://127.0.0.1:11434/v1")).toBe(
