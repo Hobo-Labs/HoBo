@@ -45,3 +45,17 @@ export async function usePublishedRelease(
 	const status = await operator.operation(response.response.operationId);
 	return status.ok ? status.value.state : status.reason;
 }
+
+import {
+	createReviewedDelivery,
+	type DeliveryActions,
+	type DeliveryHost,
+	type ReviewedDeliveryPorts,
+} from "@hobo-labs/platform-sdk/operators";
+
+export function bindDelivery(
+	ports: ReviewedDeliveryPorts,
+	host: DeliveryHost,
+): DeliveryActions {
+	return createReviewedDelivery(ports).bind(host);
+}
