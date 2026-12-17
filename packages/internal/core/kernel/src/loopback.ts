@@ -1,3 +1,5 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
 const OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
 const LOOPBACK_NAME = new RegExp(
 	`^(?:127(?:\\.${OCTET}){3}|\\[::1\\]|localhost)$`,
@@ -78,9 +80,9 @@ const REFUSALS = {
 } as const;
 
 export function guardLoopbackRequests<
-	Request extends LoopbackRequest,
-	Response extends LoopbackResponse,
-	Answer extends void | Promise<void>,
+	Request extends LoopbackRequest = IncomingMessage,
+	Response extends LoopbackResponse = ServerResponse,
+	Answer extends void | Promise<void> = void,
 >(
 	handler: (request: Request, response: Response) => Answer,
 	publicOrigin?: PublicOrigin,
