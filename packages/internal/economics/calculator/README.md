@@ -286,7 +286,7 @@ both bigint constants from the emitted expression and proves the exact
 lower and upper bounds. The quotient fits a JavaScript array length, so
 conversion to a number and subtraction of one are exact.
 
-A measurement selects a source and aggregates its samples at the current
+A measurement selects a source and aggregates its `MarketSample` values at the current
 checkpoint or in the trailing interval `(at - seconds, at]`. Optional event
 rounding follows multiplication. Use `sum`, `peak`, `count`, `unique` by key,
 `latest` in input order, or `percentile` with nearest rank in basis points.

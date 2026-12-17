@@ -15,7 +15,7 @@ PurchaseStage?: PurchaseStage
 Bundle?: Bundle
 ProviderOffer?: ProviderOffer
 ComparisonRequest?: ComparisonRequest
-Observation?: Observation
+MarketSample?: MarketSample
 MarketFrame?: MarketFrame
 MarketScenario?: MarketScenario
 Measurement?: Measurement
@@ -114,7 +114,7 @@ offers: [ProviderOffer, ...(ProviderOffer)[]]
  */
 usage: [MeterUsage, ...(MeterUsage)[]]
 }
-export interface Observation {
+export interface MarketSample {
 key?: Name
 multiplier?: Amount
 name: Name
@@ -122,7 +122,7 @@ value: Amount
 }
 export interface MarketFrame {
 at: number
-samples?: Observation[]
+samples?: MarketSample[]
 signal?: Name
 }
 export interface MarketScenario {
