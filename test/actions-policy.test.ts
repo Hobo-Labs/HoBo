@@ -399,6 +399,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					"direct-probe",
 					"required-checks",
 					"validate-retry",
+					"stack-top",
 				].includes(id)
 			) {
 				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);

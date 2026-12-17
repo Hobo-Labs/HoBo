@@ -65,6 +65,7 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
+			"stack-top",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
