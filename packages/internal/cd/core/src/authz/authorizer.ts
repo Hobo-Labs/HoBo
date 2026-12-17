@@ -9,7 +9,6 @@
 // recorded `policy.Decided` event on the resource's decision stream is its
 // only effect. `readDecisions` is the read-side projection over the event
 // store (no snapshot is needed: decision streams are per resource and short).
-import { createHash } from "node:crypto";
 import {
 	evaluatePolicyPack,
 	type PolicyDecisionRequest,
@@ -31,6 +30,7 @@ import type {
 	Outcome,
 	TelemetrySink,
 } from "../ports.js";
+import { sha256Hex } from "../sources/json.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 import { CD_METRICS } from "../telemetry/semconv.js";
 import { authzRefusal } from "./errors.js";
@@ -105,10 +105,6 @@ function canonical(value: JsonValue | undefined): string {
 	return `{${keys
 		.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
 		.join(",")}}`;
-}
-
-function sha256Hex(text: string): string {
-	return createHash("sha256").update(text).digest("hex");
 }
 
 /** A subject with secret-looking members removed, and their paths. */
