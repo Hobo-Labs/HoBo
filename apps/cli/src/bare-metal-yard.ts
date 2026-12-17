@@ -35,7 +35,6 @@ export const COMPONENT_HOST_KINDS = [
 	"cloud-native",
 ] as const;
 export type ComponentHostKind = (typeof COMPONENT_HOST_KINDS)[number];
-// public-contract: default component-host kind when `--host` is not given.
 export const DEFAULT_COMPONENT_HOST: ComponentHostKind = "local";
 export function normalizeComponentHostKind(
 	raw: JsonValue | undefined,
@@ -168,7 +167,7 @@ export function initBareMetalYard(
 	const configPath = yardConfigPath(hoboHome);
 	if (existsSync(configPath) && options.force !== true) {
 		throw new Error(
-			`local Yard already configured at ${configPath} — first-run already happened. Run \`hobo yard status\` or pass --force to overwrite`,
+			`local Yard already configured at ${configPath}. Run \`hobo doctor\` to inspect local hosting.`,
 		);
 	}
 	const config = scaffoldBareMetalYardConfig(options);
@@ -198,7 +197,7 @@ export function openBareMetalYard(
 	if (config === null) {
 		if (options.autoInit === false) {
 			throw new Error(
-				`no local Yard at ${yardConfigPath(hoboHome)}; run \`hobo yard init\``,
+				`no local Yard at ${yardConfigPath(hoboHome)}; run \`hobo up\``,
 			);
 		}
 		config = initBareMetalYard({ hoboHome }).config;
