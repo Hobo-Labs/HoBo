@@ -1089,3 +1089,26 @@ for (const [from, to] of [
 console.log(
 	"Three disjoint ledger scans preserve explicit presence, absent values and every extra or missing field",
 );
+
+const conservation = ledgerKernel + read("JournalConservation.smt2");
+strictEqual(check(conservation), "unsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(+ spent draw)", "spent"],
+	["(here credit)", "(= op credit)"],
+	["(+ charges (ite (= op charge) n 0.0))", "charges"],
+	["(+ refunds (ite (= op refund) n 0.0))", "refunds"],
+	["(here count)", "(= op count)"],
+	["(and (= op close) (> (total s) budget))", "(> (total s) budget)"],
+	["(ite live (balance result) 0.0)", "(balance result)"],
+	["(ite restore s result)", "result"],
+] as const) {
+	ok(conservation.includes(from));
+	strictEqual(
+		check(conservation.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Emitted ledger steps conserve cash, lot balances, counts and closed-frame budget exposure over arbitrary prefixes",
+);

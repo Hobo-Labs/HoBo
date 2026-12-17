@@ -1080,3 +1080,5 @@ DominanceAgreement compares the solver coverage expression against the emitted p
 RepeatBounds proves that required and optional character transitions accept exactly the inclusive length interval. The verifier checks every supported class and bound pair through 128 against the expansion consumed by the automaton. Unknown character classes fail before a zero repetition can erase them.
 
 EpsilonClosure binds the verifier traversal to the emitted Set loop. Each discovered target belongs to every closed superset of the seeds. Every processed epsilon edge stays covered when new states are appended. Exhaustion therefore gives the least closed set, including self loops and cycles, under standard insertion ordered Set iteration over a finite graph.
+
+JournalConservation instantiates the emitted ledger step over exact real amounts for every operation and arbitrary key. A prefix invariant relates charges and refunds to cash, closed frames to budget breaches, count events to executions and each credit lot to consumption and residual value. Expired residuals are excluded from available credit. Restoring a checkpoint restores the same invariant.
