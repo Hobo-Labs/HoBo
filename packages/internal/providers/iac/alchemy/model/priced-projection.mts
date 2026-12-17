@@ -1,4 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
+import { verifyCutover } from "./priced-cutover.mts";
 import { read } from "./routing-syntax.mts";
 import { stationProjection } from "./station-view.mts";
 export function verifyPricedProjection(
@@ -40,6 +41,7 @@ export function verifyPricedProjection(
 		claim,
 	].join("\n");
 	strictEqual(check(input), "unsat" + "\nsat".repeat(4));
+	verifyCutover(input, check);
 	for (const [from, to] of [
 		["(assert provedPrice)", ""],
 		["(= plannedPath route_plannedPath)", "true"],
