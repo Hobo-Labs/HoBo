@@ -116,12 +116,18 @@ export async function verifyServed(
 	for (const file of files) {
 		const response = await fetchImpl(`${origin}/${encodedPath(file.path)}`, {
 			method: "GET",
+			headers: { "accept-encoding": "identity" },
 			credentials: "omit",
 			redirect: "manual",
 			cache: "no-store",
 			signal: AbortSignal.timeout(15000),
 		});
-		if (response.status !== 200 || response.redirected) {
+		const encoding = response.headers.get("content-encoding") ?? "identity";
+		if (
+			response.status !== 200 ||
+			response.redirected ||
+			encoding.toLowerCase() !== "identity"
+		) {
 			await response.body?.cancel();
 			throw new ReleaseError("unknown");
 		}

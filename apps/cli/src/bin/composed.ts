@@ -73,7 +73,7 @@ export async function runComposed(
 	if (admission === "denied") {
 		const message =
 			"A verified HoBo session is required. Retry interactively or configure workload sign-in for CI.";
-		if (parsed?.flags.json)
+		if (parsed?.flags.json || (!parsed && args.includes("--json")))
 			process.stdout.write(
 				`${JSON.stringify({
 					ok: false,
@@ -94,6 +94,20 @@ export async function runComposed(
 		return runFleetCli(args.slice(1));
 	}
 	const { verb, help } = parsed;
+	if (verb === "login" && parsed.flags.logout) {
+		const { createBrokerAwareLoginCommand } = await import(
+			"../login-command.js"
+		);
+		return writeResult(
+			await createCommandShell({
+				commands: {
+					login: createBrokerAwareLoginCommand({
+						relay: { sessions: relaySessions },
+					}),
+				},
+			}).run(args),
+		);
+	}
 	const subcommand = parsed.args[0] ?? "";
 	if (!help && verb === "dev" && parsed.flags.devenv)
 		return launchDevInDevenv(
@@ -136,7 +150,9 @@ export async function runComposed(
 		const { createDoctorCommand } = await import("../doctor-command.js");
 		return writeResult(
 			await createCommandShell({
-				commands: { doctor: createDoctorCommand() },
+				commands: {
+					doctor: createDoctorCommand({ direct: { env: process.env, fetch } }),
+				},
 			}).run(args),
 		);
 	}

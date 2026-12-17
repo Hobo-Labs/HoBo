@@ -21,6 +21,7 @@
 		"@hobo/cloud-lakebed": "workspace:*",
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-webernetes": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",

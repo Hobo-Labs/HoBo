@@ -20,6 +20,7 @@ import {
 	infisicalSecretRef,
 	oidcAuth,
 	ownerAuthFromEnv,
+	type ParsedInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import type { SecretHolder, SecretStoreOption } from "@hobo/ui-connect";
 import {
@@ -96,6 +97,9 @@ export interface OpenedSecretStore {
 		prepareReadOnly: () => Promise<PreparedStoreWrite<P, T>>,
 		write: (prepared: P) => Promise<T>,
 	) => Promise<T>;
+	readonly readInfisicalFolder?: (
+		binding: ParsedInfisicalBinding,
+	) => Promise<Readonly<Record<string, string>>>;
 	readonly agentVault?: OwnerAgentVault;
 }
 
@@ -493,6 +497,12 @@ export async function openSecretStore(
 							? readOnlySecretsPort(createInfisicalSecretsPort({ client }))
 							: createInfisicalSecretsPort({ client }),
 						reference: (name) => infisicalSecretRef(binding, name),
+						async readInfisicalFolder(target) {
+							const entries = await client.forBinding(target).listSecrets();
+							return Object.fromEntries(
+								entries.map((entry) => [entry.secretKey, entry.value]),
+							);
+						},
 						agentVault: {
 							api: client.agentVault(),
 							siteUrl: binding.siteUrl,

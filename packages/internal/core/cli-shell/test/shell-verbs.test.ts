@@ -60,6 +60,14 @@ describe("public CLI verbs", () => {
 		);
 	});
 
+	it("distinguishes doctor advice from permission repairs", () => {
+		const help = verbHelpText("doctor");
+		expect(help).toMatch(/--assist .*advice/u);
+		expect(help).toMatch(/--fix .*permissions/u);
+		expect(help).toContain("Neither is available with --offline");
+		expect(help).toContain("hobo doctor --assist --fix");
+	});
+
 	it("directs local operators from deployment to diagnostics in the same home", () => {
 		expect(verbHelpText("up")).toContain("hobo doctor");
 		for (const verb of ["up", "doctor"]) {

@@ -52,6 +52,7 @@ export type GitReleaseBindings = Readonly<{
 		coordinate: string,
 		digest: Digest,
 		ctx: CdContext,
+		memberKey: string,
 	) => Promise<
 		| Readonly<{ driver: SubscriptionDriver; input: SourceResolutionInput }>
 		| undefined
@@ -248,7 +249,12 @@ export async function materializeGitRelease(
 			const address = location(target, digest);
 			if (!address || selection.kind !== "declaration")
 				return rejectGit("SOURCE_UNSUPPORTED");
-			const bound = await deps.external?.(address.coordinate, digest, ctx);
+			const bound = await deps.external?.(
+				address.coordinate,
+				digest,
+				ctx,
+				member.key,
+			);
 			if (
 				!bound ||
 				bound.driver.kind !== address.kind ||

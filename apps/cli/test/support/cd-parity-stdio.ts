@@ -86,7 +86,7 @@ export async function stdioMatrix(
 		...world.commands.map((command) =>
 			argv(
 				command.verb === "propose"
-					? { ...command, idempotencyKey: "review-agent" }
+					? { ...command, idempotencyKey: world.agentKey }
 					: command,
 			),
 		),

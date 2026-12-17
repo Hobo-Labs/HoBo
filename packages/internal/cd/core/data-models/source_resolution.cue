@@ -1,6 +1,9 @@
 package resolution
 
-import "strings"
+import (
+	"list"
+	"strings"
+)
 
 #ResolutionPendingMeta: {
 	idempotencyKey:  =~"^pending:[0-9a-f]{64}$"
@@ -21,3 +24,10 @@ import "strings"
 	evidence:       [...=~"^sha256:[0-9a-f]{64}$"]
 	operator:       bool
 }
+
+#PrivateSourceOrigin: {
+	origin:     =~"^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(:[1-9][0-9]{0,4})?$" & !~"^https://(metadata|instance-data)[.]" & !~"[.]localhost(:[0-9]+)?$"
+	addresses!: [...string & =~"^[0-9A-Fa-f.:]{2,45}$"] & list.MinItems(1) & list.MaxItems(16) & list.UniqueItems()
+}
+
+#PrivateSourceOrigins: [...#PrivateSourceOrigin] & list.MinItems(1) & list.MaxItems(2)
