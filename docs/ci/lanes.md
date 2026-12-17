@@ -160,6 +160,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
   group waited 2–863 seconds, and this forecast missed by a median of 126
   seconds. If the planner cannot read its wait, it keeps the split.
+  A pull-request planner first counts queued and running merge-group runs
+  (`actions/runs?event=merge_group`). While any exist, or the count cannot be
+  read, it runs the plan itself and leaves `validate-parts` empty, so a pull
+  request holds one runner and merge groups do not queue behind its groups.
+  Merge-group plans split as before. Over the 24 hours to 2026-12-17 19:45Z
+  every Fabric validation job ran on `ubuntu-latest`, capped at 20
+  concurrent jobs; pull requests held 107 of 152 runner-hours, 90 of them in
+  `validate-parts`. Merge-group jobs waited a median 2 seconds while fewer
+  than five pull-request jobs ran and 197 seconds (maximum 1,129) once 15 or
+  more did.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. For expensive CLI suites

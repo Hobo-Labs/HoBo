@@ -56,7 +56,8 @@ Pull requests, merge groups and pushes to `main` run one workflow,
 - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
   runner it runs the lanes itself; otherwise it outputs `groups` and
-  `indexes` and runs nothing else.
+  `indexes` and runs nothing else. A pull request never splits while a
+  merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
   per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
