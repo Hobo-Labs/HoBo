@@ -1070,8 +1070,14 @@ const encodingTrace = [
 		.replace(/\baccepted\b/g, "fieldAccepted"),
 	read("JournalEncoding.smt2"),
 ].join("\n");
-strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(7)}`);
+strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(10)}`);
 for (const [from, to] of [
+	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
+	["(ite legalChild (- 1) fieldIndex)", "fieldIndex"],
+	["fieldIndex) firstInvalid)", "fieldIndex) fieldIndex)"],
+	["(firstFailure firstInvalid fieldIndex)", "true"],
+	["(= firstInvalid (- 1))", "(<= firstInvalid 0)"],
+	["(and expected (=> negativeZero rawAvailable))", "expected"],
 	[
 		"(and runtimeWritesJson siblingsValid legalChild)",
 		"(and siblingsValid legalChild)",
