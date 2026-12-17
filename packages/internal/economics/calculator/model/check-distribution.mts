@@ -3948,3 +3948,34 @@ for (const [from, to] of [
 console.log(
 	"Every continuing replay step strictly decreases remaining work across groups, frames and scenarios",
 );
+const rankBoundary = rankProof.indexOf("(push)");
+ok(rankBoundary > 0);
+const depthContext =
+	rankProof.slice(0, rankBoundary) +
+	decisionCache
+		.slice(decisionCache.indexOf("(declare-const slot"), cacheStart)
+		.replaceAll(/\bwidth\b/g, "repeatWidth")
+		.replaceAll(/\bprobe\b/g, "cacheProbe");
+const depthBound = read("DecisionDepth.smt2");
+strictEqual(check(depthContext + depthBound), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(+ 1 (* 2 i))", "(+ 1 i)"],
+	["(* 2 i)", "(* 3 i)"],
+	["4294967296", "4294967295"],
+	["(and branching fresh)", "branching"],
+	["(and branching reachedRepeat consumes)", "(and branching reachedRepeat)"],
+	["(ite pickCall 1 0)", "0"],
+	["(ite countCall 1 0)", "(ite countCall 2 0)"],
+	["(legal options digit)", "(legal options (+ digit 1))"],
+	["(legal repeatWidth quantityDigit)", "(legal repeatWidth digit)"],
+] as const) {
+	ok(depthBound.includes(from), from);
+	strictEqual(
+		check(depthContext + depthBound.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Finite commercial replay bounds decision depth and every emitted plan, optional and quantity branch width",
+);
