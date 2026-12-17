@@ -7,13 +7,9 @@ import type { ReleaseCohort } from "../release-enable.js";
 import type { ReleaseUpgradeInput } from "../release-upgrade.js";
 import type { DeliveryHost, ReviewedDeliveryPorts } from "./contracts.js";
 import { createReleaseCutover } from "./cutover.js";
-import {
-	type Current,
-	digest,
-	type Review,
-	select,
-	unavailable,
-} from "./review.js";
+import { hostedWeb } from "./hosted-recovery.js";
+import { digest, unavailable } from "./journal.js";
+import { type Current, type Review, select } from "./review.js";
 
 function forTarget(r: Review, cohort: ReleaseCohort) {
 	return (
@@ -54,8 +50,11 @@ export function cutover(
 			if (!rows || !first) return;
 			const view = await runtime.cd.releases.get(first.releaseId, runtime.ctx);
 			if (
-				rows.some((n) => n.target.provider === "yard") &&
-				!view?.bindings.some((b) => b.freightId === record.freightId)
+				!view?.bindings.some((b) => b.freightId === record.freightId) &&
+				(rows.some((n) => n.target.provider === "yard") ||
+					(await current(runtime.ctx)).nodes.some((n) =>
+						hostedWeb(n.input, n.provider),
+					))
 			) {
 				const entries = (
 					await runtime.cd.releases.list(first.target.app, runtime.ctx)
