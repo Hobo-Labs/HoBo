@@ -50,6 +50,80 @@ function childContext(call: ts.CallExpression) {
 		`{ instancePath: instancePath + ${suffix}, parentData: ${item ? local : "data"}, parentDataProperty: ${index ?? JSON.stringify(key)}, rootData, dynamicAnchors }`,
 	);
 }
+function initialization(file: ts.SourceFile, functions: ReadonlySet<string>) {
+	const initialized = new Set<string>(),
+		names = new Set(functions);
+	for (const statement of file.statements) {
+		if (ts.isFunctionDeclaration(statement)) {
+			ok(
+				statement.name &&
+					statement.body &&
+					!statement.modifiers &&
+					!statement.asteriskToken,
+			);
+			const prefix = statement.body.statements
+				.filter((s) => !ts.isEmptyStatement(s))
+				.slice(0, 3);
+			strictEqual(
+				prefix.map((s) => s.getText()).join(" "),
+				`let vErrors = null; let errors = 0; const evaluated0 = ${statement.name.text}.evaluated;`,
+			);
+			continue;
+		}
+		if (ts.isVariableStatement(statement)) {
+			const list = statement.declarationList;
+			ok(list.flags & ts.NodeFlags.Const);
+			strictEqual(list.declarations.length, 1);
+			const declaration = list.declarations[0];
+			ok(declaration?.initializer && ts.isIdentifier(declaration.name));
+			const id = declaration.name.text,
+				init = declaration.initializer;
+			ok(!names.has(id));
+			names.add(id);
+			if (statement.modifiers) {
+				strictEqual(statement.modifiers.length, 1);
+				strictEqual(statement.modifiers[0]?.kind, ts.SyntaxKind.ExportKeyword);
+				ok(ts.isIdentifier(init) && functions.has(init.text));
+			} else if (/^schema\d+$/.test(id)) {
+				ok(ts.isObjectLiteralExpression(init));
+				JSON.parse(init.getText(), (key, value) => {
+					ok(key !== "__proto__");
+					return value;
+				});
+			} else if (/^func\d+$/.test(id)) {
+				strictEqual(init.getText(), "Object.prototype.hasOwnProperty");
+			} else {
+				ok(
+					/^pattern\d+$/.test(id) &&
+						ts.isNewExpression(init) &&
+						init.expression.getText() === "RegExp",
+				);
+				const args = init.arguments;
+				ok(
+					args &&
+						args.length === 2 &&
+						args[0] &&
+						ts.isStringLiteral(args[0]) &&
+						args[1]?.getText() === '"u"',
+				);
+				new RegExp(args[0].text, "u");
+			}
+			continue;
+		}
+		ok(ts.isExpressionStatement(statement));
+		const assignment =
+			/^(validate\d+)\.evaluated = \{ (?:"props": true, )?"dynamicProps": false, "dynamicItems": false \};$/.exec(
+				statement.getText(),
+			);
+		const target = assignment?.[1];
+		ok(
+			target && functions.has(target) && !initialized.has(target),
+			statement.getText().slice(0, 90),
+		);
+		initialized.add(target);
+	}
+	strictEqual(initialized.size, functions.size);
+}
 function effects(text: string) {
 	const file = parse(text);
 	const verifyDiagnostic = diagnosticChecker(file);
@@ -164,6 +238,7 @@ function effects(text: string) {
 		ts.forEachChild(n, walk);
 	}
 	walk(file);
+	initialization(file, functions);
 	const names: string[] = [];
 	for (const s of file.statements)
 		if (
@@ -200,6 +275,25 @@ export function verifyParserContract(
 	};
 	const validators = read(`${group}/validate.js`);
 	const names = effects(validators);
+	const init = /^validate\d+\.evaluated = .*;$/m.exec(validators)?.[0];
+	ok(init);
+	for (const change of [
+		validators.replace(init, ""),
+		validators + "\n" + init,
+		validators.replace("function validate", "async function validate"),
+		validators.replace("function validate", "function* validate"),
+		validators.replace("let errors = 0;", "let errors = 1;"),
+		validators.replace(
+			/const evaluated0 = validate\d+\.evaluated;/,
+			"const evaluated0 = validate999999.evaluated;",
+		),
+		validators.replace('"dynamicProps": false', '"dynamicProps": true'),
+		validators + "\nconst Array = {};",
+		validators + "\nthrow 0;",
+	]) {
+		ok(change !== validators);
+		throws(() => effects(change));
+	}
 	for (const [from, to] of [
 		[
 			"errors = [{ instancePath: instancePath +",
