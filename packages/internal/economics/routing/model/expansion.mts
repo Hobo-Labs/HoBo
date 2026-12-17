@@ -3,8 +3,13 @@ import { execFileSync } from "node:child_process";
 import type ts from "typescript";
 import { bind, parse, read } from "./syntax.mts";
 
-let verified: readonly bigint[] | undefined;
+let verified:
+	| Readonly<{ quoteFactors: readonly bigint[]; quoteContext: string }>
+	| undefined;
 export function verifyExpansion() {
+	return verifyQuote().quoteFactors;
+}
+export function verifyQuote() {
 	if (verified) return verified;
 	const holes = new Map<string, ts.Node>();
 	bind(
@@ -176,6 +181,35 @@ return paths;
 		"Quote rejection order, exactness and routing wire bounds proved for normalized decimals",
 	);
 
-	verified = Object.freeze(factors);
+	const executableQuote = quoteAdmission.split("; For scale")[0];
+	ok(executableQuote);
+	ok(executableQuote?.includes("(define-fun result"));
+	const fold = executableQuote + read("QuoteFold.smt2");
+	strictEqual(check(fold), "sat\nunsat\nsat\nsat");
+	for (const [from, to] of [
+		["(< a 4)", "(<= a 4)"],
+		["(ite (= b 0) a b)", "b"],
+		["(joinQuote result suffix)", "(joinQuote suffix result)"],
+		["(joinQuote result suffix)", "(joinQuote prefix suffix)"],
+		["(joinQuote result suffix)", "result"],
+	] as const)
+		strictEqual(check(fold.replace(from, to)).split("\n")[1], "sat", from);
+	const context = fold.split("(check-sat)")[0];
+	ok(context);
+	ok(context?.includes("(define-fun batch"));
+	const quoteContext = context
+		.replace("(set-logic QF_LIA)", "")
+		.replaceAll(
+			/\b(result|first|limit|prefix|suffix|item|bound|scale|invalid|candidate|immediate|overflow|batch|aligned|represented|estimated|parsed|unbound|uncertified|previousError|previousOverflow)\b/g,
+			"quote_$1",
+		);
+	strictEqual(
+		check(`${quoteContext}(assert (= quote_batch 0))(check-sat)`),
+		"sat",
+	);
+	verified = Object.freeze({
+		quoteFactors: Object.freeze(factors),
+		quoteContext,
+	});
 	return verified;
 }

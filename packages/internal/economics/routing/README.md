@@ -359,3 +359,5 @@ Witness.smt2 strengthens frontier coverage with a rank bound whenever the repres
 FrontierOrder.smt2 proves that each reverse splice has a monotone inverse on surviving positions and leaves unvisited slots untouched. Appending the current visit preserves strict rank order, including an empty frontier.
 
 For unique comparison identifiers and a parsed network, QuoteAdmission checks the compiled quote guards over arbitrary normalized decimals. The induction step preserves the first immediate error, including when it supersedes a pending 40-digit wire overflow. It proves exact nonnegative micros on success and exercises both sides of the generated schema limit. The key coverage argument remains in QuoteKeys.
+
+QuoteFold combines arbitrary prefixes and suffixes around a quoted resource. It checks that successful admission requires every segment to succeed and preserves immediate errors ahead of deferred wire validation. The engine can reuse the checked quote context at dispatch.
