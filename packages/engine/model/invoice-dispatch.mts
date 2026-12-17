@@ -1,6 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { decimalExit } from "../../internal/economics/calculator/model/check-decimal.mts";
 import {
 	invoiceKernel,
 	offerContext,
@@ -101,9 +102,10 @@ for (const scale of quoteFactors.keys()) {
 	const script = [
 		pricedIntake,
 		invoiceKernel,
-		`(assert (= quote_scale ${scale}))`,
+		decimalExit,
 		invoice
 			.replace("@decimal", String(10 ** scale))
+			.replaceAll("@places", String(scale))
 			.replace("; projected", projected),
 	].join("\n");
 	invoiceScripts.push(script);
@@ -137,7 +139,10 @@ for (const scale of quoteFactors.keys()) {
 		] as const)
 			strictEqual(check(script.replace(from, to)).split("\n")[0], "sat", from);
 		for (const [from, to] of [
-			["(=> quote_parsed (= (* price 1000000) coefficient))", "true"],
+			["(= price (/ (to_real emittedCash) 1000000))", "true"],
+			["(= scaleRead places)", "true"],
+			["(ite (= readSign 1) readDigits (- readDigits))", "(+ 1 readDigits)"],
+			["(= sign (ite (< source 0) (- 1) 1))", "true"],
 			["(rent micros)", "(rent 0)"],
 			["(bill invoice)", "(bill otherFixed)"],
 			["(* (ite remainingChecks 1 0) budgetBit)", "(ite remainingChecks 1 0)"],

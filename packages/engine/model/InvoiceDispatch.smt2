@@ -78,8 +78,16 @@
  (< fundingCost 0) (and issued (or (not offer_replayReceipt) (distinct fundingCost offer_evidenceCash)))))
 (check-sat)
 (pop)
+(declare-const emittedCash Int)
+(declare-const readDigits Int)
+(declare-const readSign Int)
 (assert (and (>= otherFixed 0) (>= otherCharges 0) (>= consumedUnits 0) (>= unitPrice 0) (>= ceilingMicros 0)
- (=> quote_parsed (= (* price @decimal) coefficient))))
+ (=> quote_estimated (and
+  (= price (/ (to_real emittedCash) @decimal))
+  (or (= @places 0) (distinct (mod emittedCash 10) 0))
+  (decimalExit emittedCash @places readDigits readSign quote_scale)
+  quote_parsed
+  (= coefficient (ite (= readSign 1) readDigits (- readDigits)))))))
 ; projected
 (define-fun referenceBill () Real (+ otherFixed otherCharges (* consumedUnits unitPrice)
  (ite resourceUsed (* referencePrice 1000000.0) 0.0)))
@@ -87,6 +95,8 @@
 (assert (= (select valid bestRank) (distinct validity 0)))
 (push)
 (assert (and issued (or
+ (distinct quote_scale @places)
+ (distinct coefficient emittedCash)
  (distinct (to_real micros) (* referencePrice 1000000.0))
  (distinct (to_real invoice) referenceBill)
  (> referenceBill ceilingMicros)
