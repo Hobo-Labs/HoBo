@@ -4,13 +4,16 @@ import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { sha256Digest } from "../../src/artifacts/digest.js";
 import {
 	createReviewedDelivery,
+	type DeliveryDestination,
 	type DeliveryHost,
 	type DeliveryInput,
 	type ReviewedDeliveryPorts,
 	validateDeliveryGraph,
 } from "../../src/compose/index.js";
+import { canonicalJson } from "../../src/freight/canonical.js";
 import { releaseId } from "../../src/freight/release.js";
 import type { CdContext, Digest } from "../../src/ports.js";
 import {
@@ -113,7 +116,13 @@ function input(): DeliveryInput {
 	};
 }
 
-function fixture() {
+type FixtureState = {
+	row: DeliveryInput;
+	eligible: boolean;
+	revoked: boolean;
+	restore?: DeliveryDestination["hostedRestore"];
+};
+function fixture(web = false) {
 	const clock = createClock();
 	const store = createJournal(clock, "reconcile");
 	const user = (id: string): CdContext => ({
@@ -122,18 +131,27 @@ function fixture() {
 		principal: { id, kind: "user" },
 	});
 	const ctx = user("executor");
-	const state = { row: input(), eligible: true, revoked: false };
+	const state: FixtureState = { row: input(), eligible: true, revoked: false };
+	const receipts = new Map<
+		Digest,
+		NonNullable<
+			Awaited<ReturnType<NonNullable<ReviewedDeliveryPorts["hostedReceipt"]>>>
+		>
+	>();
+
 	const writes: Digest[] = [];
 	const options: ReviewedDeliveryPorts = {
 		tenant,
 		initial: [state.row],
 		read: async () => [state.row],
+		hostedReceipt: async (key) => receipts.get(key),
 		destination: () => ({
 			configDigest: digestOf("configuration"),
 			hosted: {},
 			type: "static",
 			subject: "content",
-			operation: "deploy",
+			operation: state.restore ? "restore" : web ? "publish" : "deploy",
+			...(state.restore && { hostedRestore: state.restore }),
 		}),
 		verify: async (row) => {
 			if (row.sourceEvidence !== sourceEvidence)
@@ -150,7 +168,9 @@ function fixture() {
 				? actor.id === "producer"
 				: role === "approver"
 					? actor.id === "reviewer" && !state.revoked
-					: role === "executor" && actor.id === "executor"),
+					: role === "incident-operator"
+						? actor.id === "incident"
+						: role === "executor" && actor.id === "executor"),
 	};
 	let delivery = createReviewedDelivery(options);
 	const host: DeliveryHost = {
@@ -179,7 +199,13 @@ function fixture() {
 				observe: async () => ({ status: "unknown" }),
 				async send(op, c) {
 					const { reference } = await delivery.current(c);
-					const request = { ...reference, action: "execute" as const };
+					const request = {
+						...reference,
+						action:
+							reference.operation === "restore"
+								? ("recover" as const)
+								: ("execute" as const),
+					};
 					await expect(
 						delivery.authorizeProvider(
 							request,
@@ -197,15 +223,46 @@ function fixture() {
 					const decision = await delivery.authorizeProvider(request, op, c);
 					if (!decision.allowed) throw new Error(decision.reason);
 					writes.push(op.operationId);
-					return digestOf("receipt");
+					if (!web) return digestOf("receipt");
+					const receipt = {
+						operationId: op.operationId,
+						requestDigest: op.requestDigest,
+						targetId: reference.targetId,
+						provider: state.row.target.provider,
+						memberKey: state.row.memberKey,
+						plannedId: digestOf("artifact"),
+						remoteReceipt: state.row.revision,
+						observedVersion: state.row.revision,
+					};
+					receipts.set(op.operationId, receipt);
+					return sha256Digest(new TextEncoder().encode(canonicalJson(receipt)));
 				},
 			}),
-			observe: async () => [],
+			observe: async (step) =>
+				web
+					? [0, 1, 2].map((i) => {
+							const windowStart = clock.now() - 90000 + 30000 * i;
+							return {
+								tenant,
+								stepId: step.stepId,
+								targetId: step.targetId,
+								revision: state.row.revision,
+								source: state.row.healthSource,
+								unit: "requests",
+								evidence: "serving",
+								windowStart,
+								windowEnd: windowStart + 30000,
+								observedAt: windowStart + 30000,
+								numerator: state.row.generation === 1 ? 0 : 3,
+								denominator: 3,
+							};
+						})
+					: [],
 		}),
 	};
 	const actions = delivery.bind(host);
 	async function command(
-		verb: "propose" | "approve" | "execute",
+		verb: "propose" | "approve" | "execute" | "recover",
 	): Promise<ReleaseActionIntent> {
 		const { plan, step } = await delivery.current(ctx);
 		const request = parseReleaseActionRequest({
@@ -239,24 +296,29 @@ function fixture() {
 			);
 			expect(result).toMatchObject({ ok: true });
 		}
-		return command("execute");
+		return command(state.restore ? "recover" : "execute");
 	}
 	async function enable(targetId: Digest) {
 		const authority = user("admin");
-		const cohort = { tenant, app, targetId, capability: "deploy" };
+		const cohort = {
+			tenant,
+			app,
+			targetId,
+			capability: (await delivery.current(ctx)).step.operation,
+		};
 		const gate = {
 			administrator: "admin",
 			version: 0,
 			generation: 1,
-			approvedAt: T0,
+			approvedAt: clock.now(),
 			expiresAt,
 			credentialsReady: true,
 			allowed: true,
 			approvals: digestOf("approvals"),
 			retention: digestOf("retention"),
 			recovery: digestOf("recovery"),
-			expectedRevision: "previous",
-			observedRevision: "previous",
+			expectedRevision: state.row.predecessorId,
+			observedRevision: state.row.predecessorId,
 			writers: [{ version: 2, drained: false }],
 			legacyDigest: planIdentity({ camps: [], freight: [], holds: [] }),
 		};
@@ -285,7 +347,7 @@ function fixture() {
 						mode,
 						approval,
 						comparison,
-						approvedAt: T0,
+						approvedAt: clock.now(),
 						expiresAt,
 						proposer: digestOf("a"),
 						approver: digestOf("b"),
@@ -308,6 +370,9 @@ function fixture() {
 	}
 	return {
 		actions,
+		command,
+		receipts,
+		clock,
 		approve,
 		delivery,
 		state,
@@ -324,6 +389,144 @@ function fixture() {
 }
 
 describe("reviewed delivery through SDK composition", () => {
+	it("restores the last healthy hosted assignment only with current receipts and incident authority", async () => {
+		const {
+			actions,
+			approve,
+			command,
+			ctx,
+			clock,
+			delivery,
+			enable,
+			receipts,
+			restart,
+			state,
+			writes,
+		} = fixture(true);
+		async function publish(
+			revision: string,
+			predecessorId: string,
+			generation: number,
+		) {
+			state.row = {
+				...state.row,
+				revision,
+				predecessorId,
+				generation,
+				stateVersion: predecessorId,
+			};
+			const intent = await approve();
+			const node = await delivery.current(ctx);
+			if (!generation) await enable(node.step.targetId);
+			expect(
+				(
+					await delivery.details(
+						{
+							app,
+							releaseId: id,
+							planId: node.plan.planDigest,
+							operationId: undefined,
+						},
+						ctx,
+					)
+				)?.nextActions,
+			).toEqual(["execute"]);
+			const controller = actions.controller;
+			expect(await controller.dispatch(intent, ctx)).toMatchObject({
+				ok: true,
+				pending: true,
+			});
+			clock.advance(90000);
+			expect(await controller.dispatch(intent, ctx)).toMatchObject(
+				generation === 1
+					? { ok: false, reasons: [{ code: "INSUFFICIENT_EVIDENCE" }] }
+					: { ok: true, pending: false },
+			);
+			return node.operationId;
+		}
+		const priorOperationId = await publish("first", "previous", 0);
+		const currentOperationId = await publish("second", "first", 1);
+		state.row = {
+			...input(),
+			revision: "first",
+			predecessorId: "second",
+			stateVersion: "second",
+			generation: 2,
+		};
+		state.restore = {
+			priorOperationId: currentOperationId,
+			currentOperationId: priorOperationId,
+		};
+		await expect(delivery.current(ctx)).rejects.toThrow();
+		state.restore = { priorOperationId, currentOperationId };
+		const recovery = await delivery.current(ctx);
+		expect(recovery.step.evidenceDigests).toEqual(
+			expect.arrayContaining([priorOperationId, currentOperationId]),
+		);
+		const intent = await approve();
+		await enable(recovery.step.targetId);
+		const next = async (reader: CdContext) =>
+			(
+				await delivery.details(
+					{
+						app,
+						releaseId: id,
+						planId: recovery.plan.planDigest,
+						operationId: undefined,
+					},
+					reader,
+				)
+			)?.nextActions;
+		const incident = {
+			...ctx,
+			principal: { ...ctx.principal, id: "incident" },
+		};
+		expect(
+			await actions.controller.admit(await command("execute"), ctx),
+		).toMatchObject({ ok: false });
+		expect(await actions.controller.admit(intent, ctx)).toMatchObject({
+			ok: false,
+		});
+		expect(await next(ctx)).toEqual([]);
+		expect(await next(incident)).toEqual(["recover"]);
+		expect(await actions.controller.admit(intent, incident)).toMatchObject({
+			ok: true,
+		});
+		expect(await next(incident)).toEqual([]);
+		const saved = receipts.get(priorOperationId);
+		if (!saved) throw Error("missing healthy receipt");
+		receipts.set(priorOperationId, { ...saved, remoteReceipt: "other" });
+		await expect(delivery.current(incident)).rejects.toThrow();
+		expect(writes).toEqual([priorOperationId, currentOperationId]);
+		receipts.set(priorOperationId, saved);
+		const worker = restart().controller;
+		expect(await worker.dispatch(intent, incident)).toMatchObject({
+			ok: true,
+			pending: true,
+		});
+		clock.advance(90000);
+		expect(await worker.dispatch(intent, incident)).toMatchObject({
+			ok: true,
+			pending: false,
+		});
+		expect(writes).toEqual([
+			priorOperationId,
+			currentOperationId,
+			recovery.operationId,
+		]);
+		state.row = {
+			...input(),
+			generation: 3,
+			revision: "second",
+			predecessorId: "first",
+			stateVersion: "first",
+		};
+		state.restore = {
+			priorOperationId: currentOperationId,
+			currentOperationId: recovery.operationId,
+		};
+		await expect(delivery.current(ctx)).rejects.toThrow();
+	});
 	it("admits a single reviewed generation without writing and revalidates each worker tick", async () => {
 		const { actions, approve, delivery, state, ctx, enable, writes, store } =
 			fixture();

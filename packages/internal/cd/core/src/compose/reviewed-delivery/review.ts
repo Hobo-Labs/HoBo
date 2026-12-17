@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from "node:util";
-import { parseDigest } from "../../artifacts/digest.js";
 import { releaseId } from "../../freight/release.js";
 import type { CdContext } from "../../ports.js";
 import { evaluateReleaseCompatibility } from "../../promotion/release-compatibility.js";
@@ -26,12 +25,8 @@ import type {
 	ReviewedDeliveryPorts,
 } from "./contracts.js";
 import { releaseHealthSamples } from "./graph.js";
-export function unavailable(): never {
-	throw new Error("Release authority unavailable");
-}
-export function digest(value: string) {
-	return parseDigest(value) ?? unavailable();
-}
+import { hostedRecovery } from "./hosted-recovery.js";
+import { digest, unavailable } from "./journal.js";
 
 function inspectStep<
 	Input extends DeliveryInput,
@@ -230,6 +225,23 @@ export async function review<
 				input.required === false)
 		)
 			return unavailable();
+		if (
+			step.provider.hostedRestore &&
+			(!step.provider.hosted || step.provider.operation !== "restore")
+		)
+			return unavailable();
+		if (step.provider.operation === "restore" && !yard) {
+			if (inputs.length !== 1) return unavailable();
+			step.assignment.evidenceDigests.push(
+				...(await hostedRecovery(
+					runtime,
+					input,
+					step.provider,
+					options.hostedReceipt,
+					ctx,
+				)),
+			);
+		}
 		if (yard) step.assignment.configDigest = yard.configDigest;
 		steps.push({ ...step, yard });
 	}
