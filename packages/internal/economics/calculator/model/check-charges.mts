@@ -51,6 +51,7 @@ const registered = new Set([
 	"DecimalText",
 	"Wallet",
 	"Purchase",
+	"StageFunding",
 	"DeficitKeys",
 	"FundingExtension",
 	"FundingMap",

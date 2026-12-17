@@ -189,7 +189,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 				),
 			);
 			for (const g of stage.rewards.filter(active)) {
-				const value = `(* ${units} ${decimal(g.amount)})`;
+				const value = stageReward(units, decimal(g.amount));
 				plus(rewards, g.asset, value);
 				plus(assets, g.asset, value);
 				for (const table of [issued, earned])
@@ -198,7 +198,7 @@ function verifyOffer(r: ComparisonRequest, o: ProviderOffer, result: Estimate) {
 						any([table.get(g.asset) ?? "false", `(> ${units} 0)`]),
 					);
 			}
-			return `(* ${units} ${decimal(b.price)} (/ ${decimal(10000 - stage.discountBps)} 10000))`;
+			return stageFee(units, decimal(b.price), decimal(stage.discountBps));
 		});
 		const price = p.term(sum(pieces));
 		invoices.push(price);
@@ -331,4 +331,10 @@ export function stageCount(
 	const right = `(+ ${start} ${count})`;
 	const end = upper ? `(smaller ${right} ${upper})` : right;
 	return `(larger 0 (- ${end} (larger ${start} ${lower})))`;
+}
+export function stageFee(units: string, price: string, bps: string) {
+	return `(* ${units} ${price} (/ (- 10000.0 ${bps}) 10000.0))`;
+}
+export function stageReward(units: string, grant: string) {
+	return `(* ${units} ${grant})`;
 }
