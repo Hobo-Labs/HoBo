@@ -1,4 +1,3 @@
-import "./backfill-pass.mts";
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
@@ -6,6 +5,7 @@ import { FleetId } from "../dist/domain/backend-routing/ids.js";
 import { RoutingSignal } from "../dist/domain/backend-routing/RoutingSignal.aggregate.js";
 import { TrafficRouteId } from "../dist/domain/stations/ids.js";
 import { TrafficRoute } from "../dist/domain/stations/TrafficRoute.aggregate.js";
+import { verifyDiscovery } from "./backfill-pass.mts";
 import { schemaValue } from "./domain-schema.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -533,6 +533,7 @@ return fresh;
 			encoding: "utf8",
 		}).trim();
 	strictEqual(check(program), "unsat" + "\nsat".repeat(11));
+	verifyDiscovery(program);
 	for (const [from, to] of [
 		["(distinct existsNow false)", "false"],
 		["(ite keep firstKick nextKick)", "nextKick"],
