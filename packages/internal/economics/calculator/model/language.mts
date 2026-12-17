@@ -10,6 +10,7 @@ const nameSymbols = new Map(
 		"[\\-0-9_a-z]": "01ag_-",
 	}),
 );
+const alphabet = ["0", "1", "a", "g", "_", "-", ".", "A", "other"];
 type Edge = { to: number; symbol: string };
 type Fragment = { start: number; end: number };
 function machine(expression: string) {
@@ -168,7 +169,7 @@ function counterexample(language: string, forbidden: string) {
 			(complete && (!s.negative || s.positiveDigit))
 		)
 			return true;
-		for (const c of ["0", "1", "-", ".", "A", "other"]) {
+		for (const c of alphabet) {
 			pending.push({
 				a: include.step(s.a, c),
 				b: exclude.step(s.b, c),
@@ -233,7 +234,7 @@ function wireCounterexample(source: string, pattern: string) {
 			? n.state.integer === 3
 			: n.state.integer > 0 && n.state.fraction !== 0;
 		if (cue.accept(n.cue) !== accept || js.accept(n.js) !== accept) return true;
-		for (const c of ["0", "1", "A", ".", "-", "other"])
+		for (const c of alphabet)
 			pending.push({
 				cue: cue.step(n.cue, c),
 				js: js.step(n.js, c),
@@ -275,7 +276,7 @@ function mismatch(
 		const valid = kind === "name" ? state.n >= 1 : state.n === limit;
 		if (a.accept(state.left) !== valid || b.accept(state.right) !== valid)
 			return true;
-		for (const c of ["0", "1", "a", "g", "_", "-", "A", "other"]) {
+		for (const c of alphabet) {
 			const allowed =
 				kind === "name" ? (state.n === 0 ? "01ag" : "01ag_-") : "01a";
 			pending.push({
@@ -308,4 +309,57 @@ export function identifierPattern(source: string) {
 			: pattern.replace("0-9a-f", "0-9a-z");
 	strictEqual(mismatch(source, mutant, kind), true);
 	return pattern;
+}
+
+function rejectedAmount(source: string, language: string, forbidden: string) {
+	const wire = machine("/" + source + "/");
+	const allowed = machine(language);
+	const excluded = machine(forbidden);
+	const queue = [{ w: wire.initial, a: allowed.initial, b: excluded.initial }];
+	const visited = new Set<string>();
+	for (const state of queue) {
+		const key = JSON.stringify(state);
+		if (visited.has(key)) continue;
+		visited.add(key);
+		if (
+			wire.accept(state.w) &&
+			(!allowed.accept(state.a) || excluded.accept(state.b))
+		)
+			return true;
+		for (const c of alphabet) {
+			const w = wire.step(state.w, c);
+			if (w.length)
+				queue.push({
+					w,
+					a: allowed.step(state.a, c),
+					b: excluded.step(state.b, c),
+				});
+		}
+	}
+	return false;
+}
+export function verifyAmountLanguage(
+	source: string,
+	language: string,
+	forbidden: string,
+) {
+	strictEqual(rejectedAmount(source, language, forbidden), false);
+	strictEqual(
+		rejectedAmount(source, language.replace("[0-9]+", "0+"), forbidden),
+		true,
+	);
+	strictEqual(
+		rejectedAmount(source, language, forbidden.replace("-0", "0")),
+		true,
+	);
+	for (const symbol of ["[a-f0-9]", "[a-z0-9_-]"]) {
+		const relaxed = source.replace("[0-9]", symbol);
+		strictEqual(wireCounterexample(relaxed, relaxed), true);
+		strictEqual(rejectedAmount(relaxed, language, forbidden), true);
+		strictEqual(
+			counterexample(language.replaceAll("[0-9]", symbol), forbidden),
+			true,
+		);
+	}
+	console.log("Every schema amount passes both emitted decimal parser guards");
 }
