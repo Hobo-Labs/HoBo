@@ -1144,3 +1144,5 @@ QuantizeReplay checks the replay template for both measurements and valuations. 
 PrecisionDenominator derives the sign, integral scaling and off-grid cases used by PrecisionReplay. Every fractional scale through 512 is checked against its exact decimal padding. Above that boundary the denominator contains the grid unit times ten and a positive integer. An integral scaled result would contradict the nonzero last digit of a canonical coefficient.
 
 PrecisionBridge reads the scale premise directly from PrecisionReplay. It composes the denominator identities with the previously checked padding removal result for fractional coefficients. The proof treats integrality as an arbitrary predicate satisfying the checked integer embedding and recovery laws. All three scale branches reject altered premises.
+
+WireEncoding uses the emitted search sentinels and the binary64 decoder from Projection. The eight bytes written and read in big-endian order preserve all 64 bits. The search range contains exactly the nonnegative finite encodings with positive zero, strictly ordered before positive infinity. This assumes standard DataView byte operations.
