@@ -82,6 +82,7 @@ export const nav: NavGroup[] = [
 		items: [
 			{ label: "Where to run your app", slug: "/guide/" },
 			{ label: "Getting started", slug: "/guide/getting-started/" },
+			{ label: "Launch your app", slug: "/launch/" },
 			{ label: "Core concepts", slug: "/guide/concepts/" },
 			{ label: "The hobo CLI", slug: "/guide/cli/" },
 			{ label: "What setup takes", slug: "/guide/setup-evidence/" },
