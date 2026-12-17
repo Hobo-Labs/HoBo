@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { toJson } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { expect, test } from "vitest";
 import pact from "../contracts/pacts/promotion_gate.pact.json" with {
 	type: "json",
 };
-import { PromotionDecisionSchema } from "../src/_generated/promotion_decision_pb.js";
+import {
+	EvalResultSchema,
+	PromotionDecisionSchema,
+} from "../src/_generated/promotion_decision_pb.js";
 
 import {
 	evaluatePromotionGate,
@@ -104,21 +107,46 @@ test("refuses when conformance or policy blocks even with passing eval", () => {
 	assert.equal(policyBlocked.passed?.policy, false);
 });
 
-test("reports a metric named in the floors but missing from the eval result", () => {
+test.each(["accuracy", "constructor", "toString"])(
+	"reports floor metric %s missing from the eval result",
+	(metric) => {
+		const decision = evaluatePromotionGate({
+			candidateId: "candidate-6",
+			conformance: true,
+			policy: true,
+			evalResult: parseEvalResult({
+				rubricRef: "rubric://support/classification@1.0.0",
+				scores: { latency: 0.9 },
+				sampleCount: 128,
+				source: "live-eval",
+			}),
+			thresholds: parsePromotionThresholds({
+				metricFloors: { [metric]: 0.85 },
+				minSamples: 100,
+			}),
+		});
+		assert.equal(decision.outcome, PromotionOutcome.REFUSE);
+		assert.deepEqual(decision.failures, [
+			`eval: metric ${metric} missing from eval result`,
+		]);
+	},
+);
+
+test("refuses a floor metric whose unparsed score is not finite", () => {
 	const decision = evaluatePromotionGate({
-		candidateId: "candidate-6",
+		candidateId: "candidate-7",
 		conformance: true,
 		policy: true,
-		evalResult: parseEvalResult({
+		evalResult: create(EvalResultSchema, {
 			rubricRef: "rubric://support/classification@1.0.0",
-			scores: { latency: 0.9 },
+			scores: { accuracy: Number.NaN },
 			sampleCount: 128,
 			source: "live-eval",
 		}),
 		thresholds,
 	});
 	assert.equal(decision.outcome, PromotionOutcome.REFUSE);
-	assert.ok(decision.failures.some((f) => f.includes("missing")));
+	assert.equal(decision.passed?.eval, false);
 });
 
 test("rejects an eval score outside the unit interval at the parse boundary", () => {

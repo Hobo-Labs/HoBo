@@ -23,7 +23,7 @@ const agent = {
 		{
 			id: "primary",
 			kind: "anthropic",
-			model: "claude-sonnet-4-5",
+			model: "claude-sonnet-5-5",
 			credential: "env:ANTHROPIC_API_KEY",
 		},
 	],

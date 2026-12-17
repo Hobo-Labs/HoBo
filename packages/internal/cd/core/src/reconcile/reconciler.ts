@@ -29,7 +29,7 @@ import type {
 	ReconcilerTransport,
 	TelemetrySink,
 } from "../ports.js";
-import { backoffMs } from "./backoff.js";
+import { abortableSleep, backoffMs } from "./backoff.js";
 import {
 	type DeparturePlan,
 	type DirectedRealizeInput,
@@ -89,19 +89,6 @@ type CampMemory = {
 	nextAttemptAtMs: number;
 };
 
-function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
-	return new Promise((resolve) => {
-		if (signal.aborted) return resolve();
-		const timer = setTimeout(done, ms);
-		function done() {
-			clearTimeout(timer);
-			signal.removeEventListener("abort", done);
-			resolve();
-		}
-		signal.addEventListener("abort", done, { once: true });
-	});
-}
-
 function withReasons(
 	observation: ReconcileObservationRecord,
 	reasons: readonly ReasonRecord[],
@@ -119,7 +106,7 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 	const observeIntervalMs =
 		d.observeIntervalMs ?? RECONCILE_OBSERVE_INTERVAL_MS;
 	const maxRemediations = d.maxRemediations ?? 1;
-	const sleep = d.sleep ?? defaultSleep;
+	const sleep = d.sleep ?? abortableSleep;
 	const principal: PrincipalRef = d.principal ?? {
 		kind: "service",
 		id: `cd-reconciler:${d.reconcilerId}`,

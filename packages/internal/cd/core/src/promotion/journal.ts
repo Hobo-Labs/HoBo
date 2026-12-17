@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { fromJson, type Message, toJson } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import type {
@@ -9,53 +8,29 @@ import type {
 	PrincipalRef,
 } from "@hobo/core";
 import type { Digest, TelemetrySink } from "../ports.js";
+import { streamRevision } from "../posture/journal.js";
+import {
+	canonicalJson,
+	isJsonObject,
+	isNumber,
+	isText,
+	sortDeep,
+	toJsonValue,
+} from "../sets/json.js";
+import { sha256Hex } from "../sources/json.js";
 import { emitMetrics } from "../telemetry/advisory.js";
 
-const tagOf = Object.prototype.toString;
+export {
+	canonicalJson,
+	isJsonObject,
+	isNumber,
+	isText,
+	sha256Hex,
+	sortDeep,
+	toJsonValue,
+};
 
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-
-export function isJsonObject<T>(value: T): value is T & JsonObject {
-	return (
-		value !== null &&
-		value !== undefined &&
-		!Array.isArray(value) &&
-		tagOf.call(value) === "[object Object]"
-	);
-}
-
-export function isText<T>(value: T): value is T & string {
-	return tagOf.call(value) === "[object String]";
-}
-
-export function isNumber<T>(value: T): value is T & number {
-	return tagOf.call(value) === "[object Number]";
-}
-
-export function toJsonValue<T>(value: T): JsonValue {
-	return JSON.parse(JSON.stringify(value ?? null)) as JsonValue;
-}
-
-export function sortDeep(value: JsonValue): JsonValue {
-	if (Array.isArray(value)) return value.map(sortDeep);
-	if (isJsonObject(value)) {
-		const out: Record<string, JsonValue> = {};
-		for (const key of Object.keys(value).sort()) {
-			const child = value[key];
-			if (child !== undefined) out[key] = sortDeep(child);
-		}
-		return out;
-	}
-	return value;
-}
-
-export function canonicalJson<T>(value: T): string {
-	return JSON.stringify(sortDeep(toJsonValue(value)));
-}
-
-export function sha256Hex(text: string): string {
-	return createHash("sha256").update(text).digest("hex");
-}
 
 export function digestOf<T>(value: T): Digest {
 	return `sha256:${sha256Hex(canonicalJson(value))}`;
@@ -102,17 +77,6 @@ export async function readStream(
 	const events: EventEnvelope[] = [];
 	for await (const event of store.read(streamId)) events.push(event);
 	return events;
-}
-
-async function streamRevision(
-	store: DurableEventStore,
-	streamId: string,
-): Promise<number> {
-	const head = store.getStreamHead?.(streamId);
-	if (head) return head.revision;
-	let revision = 0;
-	for await (const event of store.read(streamId)) revision = event.seq;
-	return revision;
 }
 
 export type AppendEvents = Readonly<{

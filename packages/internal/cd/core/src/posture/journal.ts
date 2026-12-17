@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	create,
 	fromJson,
@@ -16,13 +15,17 @@ import {
 	type PrincipalRef,
 } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
+import { canonicalJson } from "../freight/canonical.js";
 import type {
 	Digest,
 	OtelAttributes,
 	Refusal,
 	TelemetrySink,
 } from "../ports.js";
+import { sha256Hex } from "../sources/json.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+
+export { canonicalJson, sha256Hex };
 
 const tagOf = Object.prototype.toString;
 
@@ -50,19 +53,6 @@ export function jsonOf<T>(data: T): JsonValue | undefined {
 	} catch {
 		return undefined;
 	}
-}
-
-export function canonicalJson(value: JsonValue): string {
-	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-	if (isJsonObject(value)) {
-		const keys = Object.keys(value).sort();
-		return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key] ?? null)}`).join(",")}}`;
-	}
-	return JSON.stringify(value);
-}
-
-export function sha256Hex(text: string): string {
-	return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 export function digestOf(value: JsonValue): Digest {

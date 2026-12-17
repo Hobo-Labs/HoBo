@@ -49,6 +49,7 @@ export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	"local box enrolled",
 	"HoBo release PR gate (required)",
 	"CI health",
+	"Merge flow",
 	"Routing slip transport",
 ]);
 export const RUNNER_LABELS: ReadonlySet<string> = new Set([
@@ -82,22 +83,22 @@ interface JsonObject {
 
 const tagOf = Object.prototype.toString;
 
-function asObject(value: JsonValue | undefined): JsonObject | undefined {
+export function asObject(value: JsonValue | undefined): JsonObject | undefined {
 	return tagOf.call(value) === "[object Object]"
 		? (value as JsonObject)
 		: undefined;
 }
-function asText(value: JsonValue | undefined): string | undefined {
+export function asText(value: JsonValue | undefined): string | undefined {
 	return tagOf.call(value) === "[object String]"
 		? (value as string)
 		: undefined;
 }
-function asNumber(value: JsonValue | undefined): number | undefined {
+export function asNumber(value: JsonValue | undefined): number | undefined {
 	return tagOf.call(value) === "[object Number]"
 		? (value as number)
 		: undefined;
 }
-function asList(value: JsonValue | undefined): readonly JsonValue[] {
+export function asList(value: JsonValue | undefined): readonly JsonValue[] {
 	return Array.isArray(value) ? value : [];
 }
 
@@ -769,7 +770,10 @@ export function parsePreviousReport(
 export class RateLimited extends Error {}
 export class BudgetSpent extends Error {}
 
-export type GithubRequest = Readonly<{ method: "GET" | "POST"; body: string }>;
+export type GithubRequest = Readonly<{
+	method: "GET" | "POST" | "PATCH";
+	body: string;
+}>;
 
 export type Http = Readonly<{
 	github(path: string, request?: GithubRequest): Promise<JsonValue | undefined>;

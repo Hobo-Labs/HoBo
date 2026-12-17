@@ -12,8 +12,12 @@ import type {
 	EventEnvelope,
 	PrincipalRef,
 } from "@hobo/core";
+import { canonicalJson } from "../freight/canonical.js";
 import type { Digest, TelemetrySink } from "../ports.js";
+import { streamRevision } from "../posture/journal.js";
 import { emitMetrics } from "../telemetry/advisory.js";
+
+export { canonicalJson, streamRevision };
 
 const tagOf = Object.prototype.toString;
 
@@ -55,19 +59,6 @@ export function decode<T extends Message, D>(
 	}
 }
 
-export function canonicalJson(value: JsonValue): string {
-	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-	if (isJsonObject(value)) {
-		const keys = Object.keys(value).sort();
-		return `{${keys
-			.map(
-				(key) => `${JSON.stringify(key)}:${canonicalJson(value[key] ?? null)}`,
-			)
-			.join(",")}}`;
-	}
-	return JSON.stringify(value);
-}
-
 export function digestOf(value: JsonValue): Digest {
 	return `sha256:${createHash("sha256").update(canonicalJson(value)).digest("hex")}`;
 }
@@ -78,17 +69,6 @@ export function principalName(principal: PrincipalRef): string {
 
 export function iso(ms: number): string {
 	return new Date(ms).toISOString();
-}
-
-export async function streamRevision(
-	store: DurableEventStore,
-	streamId: string,
-): Promise<number> {
-	const head = store.getStreamHead?.(streamId);
-	if (head) return head.revision;
-	let revision = 0;
-	for await (const event of store.read(streamId)) revision = event.seq;
-	return revision;
 }
 
 export type AppendOne = Readonly<{

@@ -919,6 +919,9 @@ deps layout recipe, so editing it moves `DEPS_LAYOUT.recipeSha256` in
 Release OCI image inputs (`scripts/release/release-oci-affected.mts`) read
 `packages/`, `apps/` and `tools/`, so an image's workspace closure resolves
 packages from all three roots.
+Each turbo input glob compiles to a regular expression once per run and is
+reused for every tracked file, as are the lane globs in `scripts/ci/ci-lanes.mts`.
+`scripts/ci/route-runner.mts` reads the GitHub event payload once per decision.
 
 On the fleet, the deps layer is linked only into package directories the
 checkout still has. A layer built before a package was removed from the tree

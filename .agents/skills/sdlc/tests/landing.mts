@@ -15,11 +15,11 @@ for (const [name, text] of [
 	["coordinator", skill],
 ] as const) {
 	test(
-		name + " allows self-review and squash merges only within the assignment",
+		name + " allows self-review and merges only within the assignment",
 		() => {
 			assert.match(
 				text,
-				/standing permission to review its own work and squash-merge each assigned PR without asking again/u,
+				/standing permission to review its own work and merge each assigned PR without asking again/u,
 			);
 			assert.match(
 				text,
@@ -27,7 +27,7 @@ for (const [name, text] of [
 			);
 			assert.match(
 				text,
-				/Land green layers bottom up unless the user asks to hold them/u,
+				/Land green stacks as one unit with `pnpm run stack:land -- --apply` unless the user asks to hold them/u,
 			);
 			assert.doesNotMatch(
 				text,

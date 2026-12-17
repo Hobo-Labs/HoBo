@@ -27,7 +27,7 @@ Use this skill for repo lifecycle work. Keep the hot path fast: search before va
 
 ## Hard rules
 
-- Do not bypass hooks, checks, merge protections, or status checks.
+- Do not bypass hooks, checks, merge protections, or status checks. The one exception is the Repository-admin bypass on the main ruleset while the merge queue or the runners are broken (`AGENTS.md`); it never skips hooks.
 - Do not run install, update, prune, broad generation, or full unrelated test suites (`pnpm test`, `pnpm run test:unit`, `pnpm run test:all`, `pnpm run check:all`, `pnpm run verify:full`, unfiltered `turbo run test`, or unfiltered root `vitest run`) unless explicitly requested with `HOBO_ALLOW_BROAD_TESTS=1`. Always run only tests related to your changes (`pnpm --filter <pkg> exec vitest run <file>`, `pnpm --filter <pkg> test`, `pnpm run test:changed`, `pnpm run test:affected`, or `pnpm run agent:check -- --staged`); the pre-tool hook enforces this across harnesses.
 - Do not use Google products for OKF ingestion or querying by default. Treat OKF as markdown plus frontmatter in git.
 - Prefer local hybrid retrieval first. Use cloud or BYOC retrieval only when explicitly requested or already configured.

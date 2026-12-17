@@ -172,6 +172,8 @@ jobs:
       - name: Plan independent validation jobs
         id: distribute
         if: github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node --no-warnings scripts/ci/workflow.mts distribute
       - name: Check the planning runner binding
         if: github.event_name == 'pull_request' && steps.distribute.outputs.groups != '' && runner.environment == 'self-hosted'
@@ -210,6 +212,7 @@ jobs:
         uses: $/.github/actions/pnpm-store
         with:
           plugin-only: *plugin-only
+          compact: "true"
       - name: Install dependencies
         id: install
         if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'
@@ -337,52 +340,6 @@ jobs:
     env: *validation-env
     steps: *validation-steps
 
-  relay-validation-evidence:
-    needs: [validate]
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true'
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
-    with:
-      os: linux
-      github: ubuntu-latest
-
-  validation-evidence:
-    needs: [relay-validation-evidence, validate, validate-parts]
-    if: ${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}
-    runs-on: ${{ needs.relay-validation-evidence.outputs.runner }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 2
-          sparse-checkout: |
-            .github/actions
-            .mise/locks
-            scripts
-            packages/internal/providers/ci/gh-actions
-          persist-credentials: false
-      - uses: ./.github/actions/ci-runner-preflight
-        with:
-          install-toolchain: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: validation-part-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/hobo-lanes
-      - name: Check all validation results against the plan
-        id: tested
-        env:
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_STACK_BASE: ${{ needs.validate.outputs.stack-base }}
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
-        run: *record-tree
-      - *publish-tree
-      - *publish-checkpoint
-
   relay-lint-cache-seed:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions: {}
@@ -430,8 +387,8 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
 
   validation-probe:
-    needs: [validate, validate-parts, validation-evidence, relay-validate, relay-validate-parts, relay-validation-evidence]
-    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validation-evidence.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validation-evidence.result == 'failure') }}
+    needs: [validate, validate-parts, relay-validate, relay-validate-parts]
+    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -452,7 +409,7 @@ jobs:
           retry="$(jq -c '
             def relevant:
               if $ENV.GITHUB_JOB == "direct-probe" then .name == "Validate directly"
-              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|validation-evidence|relay-(validate|validate-parts|validation-evidence) / RelayRunner)$")
+              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|relay-(validate|validate-parts) / RelayRunner)$")
               end;
             def setup_failure:
               (.[0].name == "Set up job" and .[0].conclusion == "failure" or
@@ -536,13 +493,49 @@ jobs:
 
   required-checks:
     name: PR impact gate
-    needs: [validate, validate-direct, validate-retry, validate-parts, validation-evidence, stack-top]
+    needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]
     if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.stack-top.outputs.below != 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       checks: write
+      contents: read
+    env:
+      HOBO_CI_EVIDENCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.result == 'success' && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true' && needs.validate-parts.result == 'success' }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: env.HOBO_CI_EVIDENCE == 'true'
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            .github/actions
+            .mise/locks
+            scripts
+            packages/internal/providers/ci/gh-actions
+          persist-credentials: false
+      - uses: ./.github/actions/ci-runner-preflight
+        if: env.HOBO_CI_EVIDENCE == 'true'
+        with:
+          install-toolchain: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: env.HOBO_CI_EVIDENCE == 'true'
+        with:
+          pattern: validation-part-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/hobo-lanes
+      - name: Check all validation results against the plan
+        id: tested
+        if: env.HOBO_CI_EVIDENCE == 'true'
+        continue-on-error: true
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_STACK_BASE: ${{ needs.validate.outputs.stack-base }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
+        run: *record-tree
+      - *publish-tree
+      - *publish-checkpoint
       - name: Report the gate under the required check names
         env:
           GH_TOKEN: ${{ github.token }}
@@ -553,8 +546,7 @@ jobs:
               ((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||
               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
-              (needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||
-              needs.validation-evidence.result == 'success')))) }}
+              needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
         run: |
           set -euo pipefail
           conclusion=failure

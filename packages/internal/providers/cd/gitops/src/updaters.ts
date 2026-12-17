@@ -137,16 +137,14 @@ function formatYamlScalar(value: string | number | boolean): string {
 			"yaml-scalar string value must not contain newlines",
 		);
 	}
-	if (
-		value === "" ||
-		/^[\s]|[\s]$/u.test(value) ||
-		/[:#{}[\],&*!?|>'"%@`]/u.test(value) ||
-		/^(true|false|null|~|yes|no|on|off)$/iu.test(value) ||
-		/^[+-]?\d+(\.\d+)?$/u.test(value)
-	) {
-		return JSON.stringify(value);
-	}
-	return value;
+	return isSafePlainYamlString(value) ? value : JSON.stringify(value);
+}
+
+const SAFE_PLAIN_YAML_STRING = /^[A-Za-z][A-Za-z0-9._/-]*$/u;
+const YAML_RESERVED_WORD = /^(true|false|null|yes|no|on|off|y|n)$/iu;
+
+function isSafePlainYamlString(value: string): boolean {
+	return SAFE_PLAIN_YAML_STRING.test(value) && !YAML_RESERVED_WORD.test(value);
 }
 
 function lineIndent(line: string): number {

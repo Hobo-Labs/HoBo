@@ -24,6 +24,7 @@ async function quote(
 	input: RequestPolicy,
 	fetcher: typeof fetch,
 	endpoints: Endpoints = {},
+	fresh = false,
 ) {
 	const { routes } = checkInput(input);
 	const plan = planQuestion(
@@ -32,6 +33,7 @@ async function quote(
 			fetcher,
 			routes.map((r) => r.tag),
 			endpoints,
+			fresh,
 		),
 	);
 	if (!plan.chosen) throw new Error(plan.reason + " No question was sent.");
@@ -77,6 +79,7 @@ export async function runGateway(
 		{ ...input, policy: { routes: authorized } },
 		fetcher,
 		endpoints,
+		true,
 	);
 	const attempts: { model: string; provider: string; status: number }[] = [];
 	for (const chosen of plan.routes) {

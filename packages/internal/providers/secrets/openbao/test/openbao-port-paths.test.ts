@@ -381,6 +381,70 @@ describe("the live write path", () => {
 		const result = await port({ fetch: fetchLike }).put("db", "value");
 		expect(result.versionId).toMatch(/^obv-/u);
 	});
+
+	it("refuses a write the server denied instead of keeping it locally", async () => {
+		const denied = transport(LOGIN_OK, { ok: false, status: 500 });
+		const bao = port({ fetch: denied.fetchLike });
+		await expect(bao.put("db", "value")).rejects.toThrow(
+			/openbao-kv-put-http-error/u,
+		);
+		const loginRefused = transport({ ok: false, status: 403 });
+		await expect(
+			port({ fetch: loginRefused.fetchLike }).put("db", "value"),
+		).rejects.toThrow(/openbao/u);
+	});
+
+	it("reads back the version id a put returned", async () => {
+		const { calls, fetchLike } = transport(
+			LOGIN_OK,
+			{ json: () => ({ data: { version: 4 } }) },
+			{ json: () => ({ data: { data: { value: "v" } } }) },
+		);
+		const bao = port({ fetch: fetchLike });
+		const { versionId } = await bao.put("db", "value");
+		const read = await bao.accessVersion("db", versionId);
+		expect(read.status).toBe("ok");
+		expect(calls.at(-1)?.url).toMatch(/\?version=4$/u);
+	});
+
+	it("refuses a version id OpenBao cannot address", async () => {
+		const { calls, fetchLike } = transport(LOGIN_OK);
+		const read = await port({ fetch: fetchLike }).accessVersion(
+			"db",
+			"obv-1a2b3c4d",
+		);
+		expect(read).toMatchObject({
+			status: "denied",
+			code: "openbao-version-invalid",
+		});
+		expect(calls.some((call) => call.url.includes("/data/"))).toBe(false);
+	});
+
+	it("lists versions in numeric order", async () => {
+		const { fetchLike } = transport(LOGIN_OK, {
+			json: () => ({ data: { versions: { "1": {}, "10": {}, "2": {} } } }),
+		});
+		expect(await port({ fetch: fetchLike }).listVersions("db")).toEqual([
+			"obv1",
+			"obv2",
+			"obv10",
+		]);
+	});
+
+	it("refuses a secret name that would leave the KV mount", async () => {
+		const { calls, fetchLike } = transport(LOGIN_OK);
+		const bao = port({ fetch: fetchLike });
+		for (const name of ["a/../../sys/policies/acl/x", "./db", "db//x"]) {
+			await expect(bao.access(name)).resolves.toMatchObject({
+				status: "denied",
+				code: "openbao-secret-name-invalid",
+			});
+			await expect(bao.put(name, "v")).rejects.toThrow(
+				/openbao-secret-name-invalid/u,
+			);
+		}
+		expect(calls).toHaveLength(0);
+	});
 });
 
 describe("the port's identity", () => {

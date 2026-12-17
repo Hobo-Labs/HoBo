@@ -36,7 +36,7 @@ describe.skipIf(process.platform === "win32")("native Claude Code", () => {
 	function fixture(changes: Partial<ClaudeCodeOptions> = {}) {
 		const factory = createClaudeCodeFactory({
 			executable: join(dir, "fixture.mjs"),
-			model: "claude-sonnet-4-5-20250929",
+			model: "claude-sonnet-5-5",
 			authorize: async () => true,
 			credential: async () => "fixture-only",
 			maxInputTokens: 20,

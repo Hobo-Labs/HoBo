@@ -73,5 +73,19 @@ export function createInfisicalSecretsPort(options: {
 			const entry = names.find((secret) => secret.secretKey === name);
 			return Object.freeze(entry ? [String(entry.version)] : []);
 		},
+		async createOnly(name, value) {
+			const created = await client.createSecret(name, value);
+			if (created === undefined) {
+				const existing = await read(name);
+				if (existing.status === "ok") return { created: false };
+				throw new InfisicalError("create secret", "rejected");
+			}
+			const listed = (await client.listSecretNames()).filter(
+				(secret) => secret.secretKey === name,
+			);
+			if (listed.length !== 1)
+				throw new InfisicalError("create secret", "write-uncertain");
+			return { created: true, versionId: String(created.version) };
+		},
 	};
 }

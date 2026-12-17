@@ -27,3 +27,16 @@ export function backoffMs(
 	const ceiling = Math.min(bounds.maxMs, bounds.baseMs * 2 ** step);
 	return Math.floor(ceiling * jitterFraction(reconcilerId, campId, attempt));
 }
+
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		if (signal.aborted) return resolve();
+		const timer = setTimeout(done, ms);
+		function done() {
+			clearTimeout(timer);
+			signal.removeEventListener("abort", done);
+			resolve();
+		}
+		signal.addEventListener("abort", done, { once: true });
+	});
+}

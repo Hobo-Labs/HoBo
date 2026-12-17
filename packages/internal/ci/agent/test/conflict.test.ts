@@ -149,5 +149,12 @@ describe("conflict regions", () => {
 		expect(
 			regionTexts(segments, "one\nTWO\nthree\nfour\nextra\n"),
 		).toBeUndefined();
+		const nested = parseMergeSegments(
+			"<<<<<<< ours\nif (a) {\n||||||| base\n=======\nif (b) {\n>>>>>>> theirs\n}\n<<<<<<< ours\nx();\n||||||| base\n=======\ny();\n>>>>>>> theirs\nend\n",
+			7,
+		);
+		expect(
+			regionTexts(nested, "if (a) {\n}\nif (b) {\n}\nx();\ny();\nend\n"),
+		).toBeUndefined();
 	});
 });

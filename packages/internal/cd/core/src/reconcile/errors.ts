@@ -1,9 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import { RESOLVER_ERROR_CODES } from "@hobo/core";
 import { type ReasonRecord, ReasonRecordSchema } from "../_generated/cd_pb.js";
-import { AGENT_FAILURES } from "../agent/errors.js";
+import { AGENT_FAILURES, messageOf } from "../agent/errors.js";
 import { FEED_FAILURES } from "../feed/errors.js";
 import type { ReconcileDiagnostics, Refusal } from "../ports.js";
+
+export { messageOf };
 
 export const RECONCILE_FAILURES = Object.freeze({
 	"lease-held":
@@ -221,9 +223,4 @@ export class ReconcileError extends Error {
 	toReason(): ReasonRecord {
 		return reason(this.code, this.message, this.subject);
 	}
-}
-
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- SAFETY: JavaScript catch values are untrusted; this boundary normalizes them to a reason message.
-export function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }
