@@ -39,16 +39,31 @@ return new CutoverNotInProgress({ phase: state._tag });
 if ($refused) {
 return new CutoverPreconditionRefused({ reason: "ramp-not-monotonic", });
 }
-return [new CutoverRampAdvanced({targetWeightPercent: cmd.targetWeightPercent,to: state.challenger,}),];
+return [new CutoverRampAdvanced({targetWeightPercent: $recorded,to: state.challenger,}),];
+},
+CutoverTtlLowered: (state,event)=>{
+ if(state._tag!=="TtlLowering"){return state;}
+ return {
+ _tag:"Ramping",incumbent:state.incumbent,challenger:state.challenger,
+ targetWeightPercent:$lowering,policy:state.policy,ttlSeconds:event.ttlSeconds,
+ registeredTtlSeconds:state.registeredTtlSeconds,proposedAtMs:state.proposedAtMs,
+ swapsInWindow:state.swapsInWindow,flipWindowStartMs:state.flipWindowStartMs,lastCompletedAtMs:state.lastCompletedAtMs,
+ };
+},
+CutoverRampAdvanced: (state,event)=>{
+ if(state._tag!=="Ramping"){return state;}
+ return {
+ _tag:"Ramping",incumbent:state.incumbent,challenger:state.challenger,
+ targetWeightPercent:$replay,policy:state.policy,ttlSeconds:state.ttlSeconds,
+ registeredTtlSeconds:state.registeredTtlSeconds,proposedAtMs:state.proposedAtMs,
+ swapsInWindow:state.swapsInWindow,flipWindowStartMs:state.flipWindowStartMs,lastCompletedAtMs:state.lastCompletedAtMs,
+ };
 },
 };`);
-function step(file: ts.SourceFile) {
+function step(file: ts.SourceFile, key: string) {
 	let value: ts.Node | undefined;
 	function find(node: ts.Node) {
-		if (
-			ts.isPropertyAssignment(node) &&
-			node.name.getText() === "RecordRampStep"
-		) {
+		if (ts.isPropertyAssignment(node) && node.name.getText() === key) {
 			ok(!value);
 			value = node;
 		}
@@ -58,14 +73,29 @@ function step(file: ts.SourceFile) {
 	ok(value);
 	return value;
 }
-match(
-	step(handler),
-	step(parse(read("../dist/domain/stations/TrafficRoute.aggregate.js"))),
+const aggregate = parse(
+	read("../dist/domain/stations/TrafficRoute.aggregate.js"),
 );
+match(
+	declaration(
+		parse("const ZERO_WEIGHT=Schema.decodeSync(RampWeightPercent)($zero);"),
+		"ZERO_WEIGHT",
+	),
+	declaration(aggregate, "ZERO_WEIGHT"),
+);
+for (const key of [
+	"RecordRampStep",
+	"CutoverTtlLowered",
+	"CutoverRampAdvanced",
+])
+	match(step(handler, key), step(aggregate, key));
 const emit = translator(
 	new Map(
 		Object.entries({
 			"0": "0",
+			ZERO_WEIGHT: "zero",
+			'state._tag === "Ramping"': "ramping",
+			"event.targetWeightPercent": "recorded",
 			"100": "100",
 			previous: "previous",
 			current: "current",
@@ -87,8 +117,17 @@ function run(input: string) {
 		encoding: "utf8",
 	}).trim();
 }
-strictEqual(run(script), "unsat\nsat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	run(script),
+	"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
 for (const [from, to, i] of [
+	["zero () Int 0", "zero () Int 1", 6],
+	["(ite ramping previous zero)", "previous", 6],
+	["(ite ramping previous zero)", "zero", 6],
+	["recorded () Int current", "recorded () Int previous", 6],
+	["(ite ramping recorded previous)", "previous", 6],
+	["(ite ramping recorded previous)", "recorded", 6],
 	["initial () Int 0", "initial () Int 1", 0],
 	["(not (<= current previous))", "(not (< current previous))", 2],
 	[

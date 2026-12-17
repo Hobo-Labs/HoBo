@@ -235,7 +235,10 @@ ok(boundary > 0);
 const replay =
 	history.slice(0, boundary).replace("QF_AUFLIA", "ALL") +
 	read("JournalReplay.smt2");
-strictEqual(check(replay), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(replay),
+	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nsat",
+);
 for (const [from, to] of [
 	["(updated replay key event)", "replay"],
 	["(row 3 revision observed ticket)", "(row 3 revision stamp ticket)"],
@@ -250,6 +253,29 @@ for (const [from, to] of [
 	["(or obs (< r latest) (distinct tag 2))", "true"],
 ] as const)
 	strictEqual(check(replay.replace(from, to)).split("\n")[3], "sat", from);
+for (const [from, to] of [
+	["(ite reserve receipt 0)", "ticket"],
+	["(ite success ticket 0)", "0"],
+	[
+		"(updated replay key event) replay",
+		"(updated replay key event) (store replay key event)",
+	],
+	[
+		"(updated replay key event)",
+		"(updated (store replay foreignKey event) key event)",
+	],
+	[
+		"(updated replay key event)",
+		"(updated replay key (row 1 incoming stamp ticket))",
+	],
+	["(and pending (= evidence ticket))", "false"],
+	["(updated replay foreignKey concurrent)", "replay"],
+] as const)
+	strictEqual(check(replay.replace(from, to)).split("\n")[8], "sat", from);
+strictEqual(
+	check(replay.replace("(row 0 0 0 0)", "(row 0 0 1 0)")).split("\n")[7],
+	"sat",
+);
 
 const signal = read("RoutingSignals.tla").replace(/\s+/g, " ").trim();
 const signalTransitions = String.raw`---- MODULE RoutingSignals ----
