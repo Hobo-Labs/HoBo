@@ -9,6 +9,7 @@ export type Path = string
  * A credential is a reference. A value that is not one of these names fails.
  */
 export type CredentialRef = string
+export type ReviewText = string
 
 export interface CueDefinitions {
 Sha?: Sha
@@ -28,6 +29,12 @@ PlanResolution?: PlanResolution
 QueuePlan?: QueuePlan
 TokenUsage?: TokenUsage
 RecordedRegion?: RecordedRegion
+ReviewLine?: ReviewLine
+ReviewFile?: ReviewFile
+ReviewEvidence?: ReviewEvidence
+ReviewText?: ReviewText
+ReviewCandidate?: ReviewCandidate
+ReviewAnswer?: ReviewAnswer
 }
 export interface AgentEngine {
 baseUrl?: string
@@ -112,4 +119,44 @@ outputTokens?: (string | number)
 export interface RecordedRegion {
 conflictSha256: Digest
 resolution: string
+}
+export interface ReviewLine {
+line: Number
+text: string
+}
+export interface ReviewFile {
+/**
+ * @maxItems 1000
+ */
+lines?: ReviewLine[]
+path: Path
+}
+export interface ReviewEvidence {
+baseSha: Sha
+complete: boolean
+/**
+ * @maxItems 100
+ */
+files?: ReviewFile[]
+headSha: Sha
+number: Number
+repository: Repository
+}
+export interface ReviewCandidate {
+category: ("correctness" | "architecture" | "tests" | "security" | "performance" | "reliability" | "compatibility" | "documentation" | "governance")
+confidence: number
+evidence: ReviewText
+expected: ReviewText
+fix: ReviewText
+impact: ReviewText
+line: Number
+observed: ReviewText
+path: Path
+severity: ("critical" | "high" | "medium" | "low")
+}
+export interface ReviewAnswer {
+/**
+ * @maxItems 20
+ */
+findings?: []|[ReviewCandidate]|[ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]|[ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate, ReviewCandidate]
 }

@@ -19,6 +19,7 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import type { S3StoreLocation } from "./_generated/store_location_pb.js";
+import { credentialsFrom, rfc3986 } from "./request.js";
 
 export const ARTIFACT_MULTIPART_THRESHOLD_BYTES = 67_108_864;
 // of anything larger would exceed what a text transport can carry.
@@ -49,13 +50,6 @@ const DEFAULT_TUNING: S3Tuning = {
 	partSizeChars: ARTIFACT_MULTIPART_THRESHOLD_BYTES,
 	maxBlobBytes: ARTIFACT_S3_MAX_BLOB_BYTES,
 };
-
-function rfc3986(value: string): string {
-	return encodeURIComponent(value).replace(
-		/[!'()*]/g,
-		(character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-	);
-}
 
 function xmlDecode(value: string): string {
 	return value
@@ -139,19 +133,6 @@ function configInvalid(detail: string): ArtifactStoreError {
 		`s3-compatible artifact store config: ${detail}`,
 		"Fix the s3-compatible store config (https endpoint, DNS-compatible bucket, region, credentialRef) and restart the CD service.",
 	);
-}
-
-function credentialsFrom(
-	resolved: Readonly<Record<string, string>>,
-): AwsCredentials | undefined {
-	const accessKeyId = resolved.accessKeyId ?? resolved.AWS_ACCESS_KEY_ID;
-	const secretAccessKey =
-		resolved.secretAccessKey ?? resolved.AWS_SECRET_ACCESS_KEY;
-	const sessionToken = resolved.sessionToken ?? resolved.AWS_SESSION_TOKEN;
-	if (!accessKeyId || !secretAccessKey) return undefined;
-	return sessionToken
-		? { accessKeyId, secretAccessKey, sessionToken }
-		: { accessKeyId, secretAccessKey };
 }
 
 function transportFailure<E>(operation: string, error: E): ArtifactStoreError {
