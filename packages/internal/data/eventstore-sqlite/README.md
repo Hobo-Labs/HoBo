@@ -17,7 +17,8 @@ time. Scale by partitions, not multi-writer WAL over shared network filesystems.
 memory databases and temporary paths, including SQLite memory URIs. Use
 `createMemoryNodeSqliteDriver` explicitly for ephemeral tests and views.
 `createSqliteConnectionDriver(connection, kind)` wraps a connection any installed
-provider opened. Browser code imports it, `createMemoryNodeSqliteDriver` and
+provider opened. It keeps up to 256 prepared statements per connection, keyed
+by their SQL, so repeated journal queries skip re-preparing. Browser code imports it, `createMemoryNodeSqliteDriver` and
 `SqliteJournal` from `@hobo/data-eventstore-sqlite/connection`, which reaches no
 Node built-in.
 

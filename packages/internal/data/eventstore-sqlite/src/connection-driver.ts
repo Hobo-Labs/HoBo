@@ -16,6 +16,8 @@ interface SqliteNativeRunResult {
 
 type NativeBindValue = Exclude<SqliteValue, boolean>;
 
+const STATEMENT_CACHE_LIMIT = 256;
+
 export function createMemoryNodeSqliteDriver(): SqliteDriver {
 	const db = openSqlite(":memory:", { readBigInts: true });
 	applyNodePragmas(db);
@@ -33,40 +35,49 @@ export function createSqliteConnectionDriver(
 	db: SqliteConnection,
 	kind: SqliteDriver["kind"],
 ): SqliteDriver {
+	const statements = new Map<string, SqliteStatement>();
+	const prepare = (sql: string): SqliteStatement => {
+		const stmt = db.prepare(sql);
+		return {
+			run(...params: SqliteValue[]): SqliteRunResult {
+				const normalized = normalizeParams(params);
+				const raw = stmt.run(...normalized);
+				const result: SqliteNativeRunResult = raw;
+				const changes = isJsonBigInt(result.changes)
+					? Number(result.changes)
+					: result.changes;
+				return {
+					changes,
+					lastInsertRowid: result.lastInsertRowid,
+				};
+			},
+			get(...params: SqliteValue[]) {
+				const normalized = normalizeParams(params);
+				const row = stmt.get(...normalized);
+				if (row === undefined) return undefined;
+				const mapped: SqliteRow = row;
+				return mapped;
+			},
+			all(...params: SqliteValue[]) {
+				const normalized = normalizeParams(params);
+				const rows = stmt.all(...normalized);
+				const mapped: SqliteRow[] = rows;
+				return mapped;
+			},
+		};
+	};
 	return {
 		kind,
 		exec(sql: string) {
 			db.exec(sql);
 		},
 		prepare(sql: string): SqliteStatement {
-			const stmt = db.prepare(sql);
-			return {
-				run(...params: SqliteValue[]): SqliteRunResult {
-					const normalized = normalizeParams(params);
-					const raw = stmt.run(...normalized);
-					const result: SqliteNativeRunResult = raw;
-					const changes = isJsonBigInt(result.changes)
-						? Number(result.changes)
-						: result.changes;
-					return {
-						changes,
-						lastInsertRowid: result.lastInsertRowid,
-					};
-				},
-				get(...params: SqliteValue[]) {
-					const normalized = normalizeParams(params);
-					const row = stmt.get(...normalized);
-					if (row === undefined) return undefined;
-					const mapped: SqliteRow = row;
-					return mapped;
-				},
-				all(...params: SqliteValue[]) {
-					const normalized = normalizeParams(params);
-					const rows = stmt.all(...normalized);
-					const mapped: SqliteRow[] = rows;
-					return mapped;
-				},
-			};
+			const cached = statements.get(sql);
+			if (cached !== undefined) return cached;
+			if (statements.size >= STATEMENT_CACHE_LIMIT) statements.clear();
+			const statement = prepare(sql);
+			statements.set(sql, statement);
+			return statement;
 		},
 		beginImmediate() {
 			db.exec("BEGIN IMMEDIATE");
@@ -89,6 +100,7 @@ export function createSqliteConnectionDriver(
 			return value;
 		},
 		close() {
+			statements.clear();
 			db.close();
 		},
 	};
