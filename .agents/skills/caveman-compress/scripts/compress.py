@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from typing import List
 
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
 OUTER_FENCE_REGEX = re.compile(
     r"\A\s*(`{3,}|~{3,})[^\n]*\n(.*)\n\1\s*\Z", re.DOTALL
 )
@@ -138,12 +140,22 @@ def call_claude(prompt: str) -> str:
             import anthropic
 
             client = anthropic.Anthropic(api_key=api_key)
-            msg = client.messages.create(
-                model=os.environ.get("CAVEMAN_MODEL", "claude-sonnet-4-5"),
+            model = os.environ.get("CAVEMAN_MODEL", DEFAULT_MODEL)
+            fallback = (
+                {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+                if model == DEFAULT_MODEL
+                else {}
+            )
+            msg = client.beta.messages.create(
+                model=model,
                 max_tokens=8192,
                 messages=[{"role": "user", "content": prompt}],
+                **fallback,
             )
-            return strip_llm_wrapper(msg.content[0].text.strip())
+            if msg.stop_reason in ("refusal", "max_tokens"):
+                raise RuntimeError(f"Claude call stopped early: {msg.stop_reason}")
+            text = "".join(b.text for b in msg.content if b.type == "text")
+            return strip_llm_wrapper(text.strip())
         except ImportError:
             pass  # anthropic not installed, fall back to CLI
     # Fallback: use claude CLI (handles desktop auth).

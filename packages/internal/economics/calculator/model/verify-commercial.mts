@@ -126,19 +126,33 @@ export function certifyCommercial(
 		actual = optimizeCommercialPlan(r);
 	} catch (error) {
 		if (supplied !== undefined || !(error instanceof Error)) throw error;
+		const detail =
+			error instanceof RangeError && error.cause !== undefined
+				? { detail: error.cause }
+				: {};
 		if (searchError(error, r)) {
 			const admission = certifyAdmission(r);
 			const { visits, checks } = replayVisits(r, error);
 			return {
 				checks: admission + checks + certifyMeters(r).checks,
-				report: { status: "rejected", reason: error.message, visits } as const,
+				report: {
+					status: "rejected",
+					reason: error.message,
+					...detail,
+					visits,
+				} as const,
 			};
 		}
 		if (!(error instanceof RangeError)) throw error;
-		const checks = certifyAdmission(r, error.message);
+		const checks = certifyAdmission(r, error.message, error.cause);
 		return {
 			checks,
-			report: { status: "rejected", reason: error.message, visits: 0 } as const,
+			report: {
+				status: "rejected",
+				reason: error.message,
+				...detail,
+				visits: 0,
+			} as const,
 		};
 	}
 	const report = supplied ?? actual;

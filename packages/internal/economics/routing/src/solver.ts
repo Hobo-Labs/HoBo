@@ -3,14 +3,19 @@ import {
 	searchConfigurations,
 } from "@hobo/economics-calculator";
 import type { Network } from "./_generated/cue/data_models/types.js";
-import { compile } from "./compile.js";
+import { type Check, compile } from "./compile.js";
 import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
 
+import { Tape } from "./tape.js";
+
 type Model = ReturnType<typeof compile>;
-export function project(model: Model, choices: number[]) {
+export function project(
+	model: Model,
+	choices: { slot: string; digit: number }[],
+) {
 	const read = evaluate(model.p.code, choices);
-	const scaled = (key: number) =>
+	const scaled = (key: bigint) =>
 		formatDecimal({ coefficient: read(key), scale: 4 })
 			.replace(/0+$/, "")
 			.replace(/\.$/, "");
@@ -26,20 +31,22 @@ export function project(model: Model, choices: number[]) {
 			event: s.id,
 			served: read(s.served) === 1n,
 			latencyMs: scaled(s.delay),
-			cashMicros: String(read(model.costs[i] ?? -1)),
-			routes: s.allocations
-				.filter((a) => read(a.selected) === 1n)
-				.map((a) => ({
-					demand: a.demand,
-					path: a.path,
-					recoveryMs: Number(read(a.recovery)),
-				})),
+			cashMicros: String(read(model.costs[i] ?? -1n)),
+			routes: s.allocations.flatMap((group) =>
+				group
+					.filter((a) => read(a.selected) === 1n)
+					.map((a) => ({
+						demand: a.demand,
+						path: a.path,
+						recoveryMs: Number(read(a.recovery)),
+					})),
+			),
 		})),
 	};
 }
 
 type Candidate = {
-	choices: number[];
+	choices: { slot: string; digit: number }[];
 	score: bigint;
 	values: [bigint, bigint, bigint];
 };
@@ -50,24 +57,29 @@ export function route(network: Network) {
 	const m = compile(network);
 	if (m.stale.length) return { status: "unknown", stale: m.stale } as const;
 	const frontier: Candidate[] = [];
-	const rejected = new Set<string>();
+	const rejected = new Tape<Check["rule"]>();
 	let visits = 0n;
-	const size = m.p.widths.reduce(
-		(p, w) => (p > BigInt(m.limit) ? p : p * BigInt(w)),
-		1n,
-	);
+	let size = 1n;
+	for (const width of m.p.widths)
+		if (size <= BigInt(m.limit)) size *= BigInt(width);
 	const result = searchConfigurations(m.limit, (choose) => {
 		let rank = 0n;
-		const choices = m.p.widths.map((width) => {
+		const choices: Candidate["choices"] = [];
+		let slot = 0n;
+		for (const width of m.p.widths) {
 			const digit = choose(width);
 			rank = appendDigit(rank, BigInt(width), BigInt(digit));
-			return digit;
-		});
+			if (digit > 0) choices.push({ slot: String(slot), digit });
+			slot++;
+		}
 		if (rank !== visits++) throw new Error("nonconsecutive search");
 		const read = evaluate(m.p.code, choices);
 		if (!read(m.valid)) {
 			for (const check of m.checks)
-				if (!read(check.term)) rejected.add(check.rule);
+				if (!read(check.term) && !check.reported) {
+					check.reported = true;
+					rejected.push(check.rule);
+				}
 			return undefined;
 		}
 		const candidate: Candidate = {
@@ -101,7 +113,7 @@ export function route(network: Network) {
 	if (!best)
 		return {
 			status: verdict === 2n ? "infeasible" : "unknown",
-			rejected: [...rejected],
+			rejected: rejected.receipt(),
 		} as const;
 	return {
 		status: verdict === 3n ? "optimal" : "feasible",
