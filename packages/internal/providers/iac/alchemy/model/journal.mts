@@ -424,6 +424,32 @@ for (const [from, to] of [
 console.log(
 	"Journal safety and issued cardinality hold across accepted and rejected commands",
 );
+function journalPrelude(name: string) {
+	const source = read(name);
+	const boundary = source.indexOf("(check-sat)");
+	ok(boundary > 0);
+	const push = source.indexOf("(push)");
+	return source.slice(0, push >= 0 && push < boundary ? push : boundary);
+}
+const accounting =
+	journalStep +
+	journalPrelude("JournalSafety.smt2") +
+	journalPrelude("JournalCapacity.smt2") +
+	read("JournalAccounting.smt2");
+strictEqual(check(accounting), "unsat\nunsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and accepted (not observe))", "(and success accepted (not observe))"],
+	["(ite accepted done settled)", "done"],
+	["(ite accepted sent issued)", "sent"],
+	["(and closed (<= incoming n))", "(and closed (< incoming n))"],
+	["(resolvedDelta (- k 1))", "(resolvedDelta k)"],
+	["(+ hNext issuedSize settledSize)", "(+ hNext issuedSize)"],
+	["(and accepted observe (not reserve))", "(and accepted observe)"],
+] as const)
+	strictEqual(check(accounting.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"Issued and settled revision counts recover stream length across rejected and unsuccessful commands",
+);
 const progress = journalStep + read("JournalProgress.smt2");
 strictEqual(check(progress), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
