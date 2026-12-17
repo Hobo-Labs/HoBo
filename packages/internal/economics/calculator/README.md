@@ -976,3 +976,5 @@ Previously an infeasible plan could make later percentile queries vacuous. The v
 RejectionPhase.smt2 checks reported identifiers as optional strings across the verifier catch paths. A missing cause remains distinct from an empty cause. The proof checks both the returned detail and the comparison used by first-failure replay.
 
 The verifier walks the closed schemas and checks field and array transitions. It proves the decimal width ranges cover every index through 4294967294 before using them in the pointer bounds. Each of the ten widths has a witness. Replacing strict comparisons with inclusive ones fails at powers of ten. The depth and UTF-16 bounds cover declared schema members. Host stack capacity and malformed inputs are separate.
+
+OfferCollision.smt2 links the exported duplicate-offer guard to a pair of distinct input positions with the same identifier. At each step the last-position map supplies an earlier occurrence or records a fresh key. An existing duplicate keeps its witness even if the next key repeats. Four witnesses and nine mutations exercise both directions.

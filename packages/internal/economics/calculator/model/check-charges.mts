@@ -96,6 +96,7 @@ const registered = new Set([
 	"MeterAdmission",
 	"CertificateBatch",
 	"ComparisonAdmission",
+	"OfferCollision",
 	"ComparisonFailure",
 	"RefundScan",
 	"TariffAdmission",
