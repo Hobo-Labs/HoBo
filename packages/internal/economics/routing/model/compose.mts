@@ -340,6 +340,30 @@ export function verifyComposition() {
 	console.log(
 		"Both normalized event folds imply the solver outcome against every rival across all objectives",
 	);
+	const definitions = prefixEvent
+		.slice(prefixEvent.indexOf("(define-fun nextMass"))
+		.trim()
+		.split("\n");
+	const body = definitions.reduceRight((inner, line) => {
+		const match = /^\(define-fun (\w+) \(\) (?:Int|Bool) (.+)\)$/.exec(line);
+		ok(match, line);
+		return `(let ((${match[1]} ${match[2]})) ${inner})`;
+	}, "(totals nextMass variableTotal failedTotal worstDelay legal nextSpent nextRisk nextPeak nextPassed)");
+	const projection =
+		prefixEvent + read("EventPivot.smt2").replace("@body", body);
+	strictEqual(run(projection), "unsat\nsat\nsat");
+	for (const [from, to] of [
+		["(spent (totalSpent before))", "(spent 0)"],
+		["(passed (totalPassed before))", "(passed 1)"],
+		["(peak (totalPeak before))", "(peak 0)"],
+		["(risk (totalRisk before))", "(risk 0)"],
+		["(variablePaid (totalPaid before))", "(variablePaid 0)"],
+		["(mass (totalMass before))", "(mass 0)"],
+	] as const)
+		strictEqual(run(projection.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"An arbitrary event can be isolated across every subsequent event without changing feasibility or any objective",
+	);
 	verified = eventRanking;
 	return verified;
 }
