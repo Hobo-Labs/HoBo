@@ -65,6 +65,7 @@ const registered = new Set([
 	"MeterCertificate",
 	"HistoryIndex",
 	"OfferFailure",
+	"PolicyKeys",
 	"PolicyReplay",
 	"LotOrder",
 	"SearchFailure",
