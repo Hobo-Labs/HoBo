@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
@@ -19,6 +20,8 @@ import {
 	HOBO_BINDLE_ENV_HEADER,
 	HOBO_ENV_HEADER_PREFIX,
 	PINNED_WASMTIME_VERSION,
+	WASMTIME_ARCHIVES,
+	type WasmtimeArchives,
 } from "../src/sandbox.js";
 import setup from "./wasmtime-global-setup.js";
 
@@ -119,10 +122,17 @@ describe("the pinned floor", () => {
 	});
 });
 
+const EMPTY_ARCHIVES: WasmtimeArchives = Object.fromEntries(
+	Object.entries(WASMTIME_ARCHIVES).map(([triple, archive]) => [
+		triple,
+		{ name: archive.name, sha256: createHash("sha256").digest("hex") },
+	]),
+);
+
 describe("download staging", () => {
 	it
 		.skipIf(process.platform !== "linux" && process.platform !== "darwin")
-		.each(["download", "extract", "install", "success"] as const)(
+		.each(["download", "digest", "extract", "install", "success"] as const)(
 		"removes temporary files after %s",
 		async (failure) => {
 			const root = scratch();
@@ -156,6 +166,7 @@ describe("download staging", () => {
 					hoboHome: home,
 					env: {},
 					download: true,
+					archives: failure === "digest" ? WASMTIME_ARCHIVES : EMPTY_ARCHIVES,
 				});
 				if (failure === "success")
 					await expect(result).resolves.toMatchObject({
@@ -167,9 +178,11 @@ describe("download staging", () => {
 					await expect(result).rejects.toThrow(
 						failure === "download"
 							? /failed to download/u
-							: failure === "extract"
-								? /failed to extract/u
-								: /ENOTDIR/u,
+							: failure === "digest"
+								? /sha256 digest mismatch/u
+								: failure === "extract"
+									? /failed to extract/u
+									: /ENOTDIR/u,
 					);
 				expect(readdirSync(staging)).toEqual([]);
 			} finally {
