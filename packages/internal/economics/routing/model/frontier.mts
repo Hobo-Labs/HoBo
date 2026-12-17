@@ -14,7 +14,7 @@ export function verifyFrontier() {
 export function route(network){
 const m=compile(network);
 if(m.stale.length)return {status:"unknown",stale:m.stale};
-const frontier=[];const rejected=new Set();let visits=0n;
+const frontier=[];const rejected=new Tape();let visits=0n;
 let size=1n;
 for(const width of m.p.widths) if(size<=BigInt(m.limit))size*=BigInt(width);
 const result=searchConfigurations(m.limit,(choose)=>{
@@ -29,7 +29,7 @@ slot++;
 if(rank!==visits++)throw new Error("nonconsecutive search");
 const read=evaluate(m.p.code,choices);
 if($invalid){
-for(const check of m.checks)if($failed)rejected.add(check.rule);
+for(const check of m.checks)if($failed && !check.reported){check.reported=true;rejected.push(check.rule);}
 return undefined;
 }
 const candidate={score:read(m.scores[m.objective]),choices,values:[read(m.scores.cost),read(m.scores.latency),read(m.scores.risk),],};
@@ -46,18 +46,18 @@ const best=frontier.reduce((prior,v)=>($seed||$better?$take:$keep),undefined);
 const verdict=outcome(visits,size,!!best);
 if(visits!==(size<BigInt(m.limit)?size:BigInt(m.limit))||
 (result.status==="incomplete")!==verdict<2n)throw new Error("inconsistent solver coverage");
-if(!best)return {status:verdict===$empty?"infeasible":"unknown",rejected:[...rejected],};
+if(!best)return {status:verdict===$empty?"infeasible":"unknown",rejected:rejected.receipt(),};
 return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choices),frontier:frontier.map((c)=>project(m,c.choices)),};
 }`);
 	const imports = parse(
-		`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";`,
+		`import { formatDecimal, searchConfigurations, } from "@hobo/economics-calculator";import {compile} from "./compile.js";import {evaluate} from "./program.js";import {appendDigit,dominates,outcome} from "./search.js";import {Tape} from "./tape.js";`,
 	);
 	for (const [i, s] of imports.statements.entries()) {
 		const node = file.statements[i];
 		ok(node);
 		bind(s, node, holes);
 	}
-	const routeStatements = file.statements.slice(5);
+	const routeStatements = file.statements.slice(6);
 	deepStrictEqual(routeStatements.length, grammar.statements.length);
 	for (const [i, s] of grammar.statements.entries()) {
 		const node = routeStatements[i];

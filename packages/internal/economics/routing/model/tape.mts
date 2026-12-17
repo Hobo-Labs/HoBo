@@ -30,6 +30,19 @@ export function verifyTape() {
  const {page,d}=this.locate(index);
  return page.values[d];
  }
+receipt(){
+ if($compact)return Array.from(this);
+ return {blocks:[this.range(0n,this.length)]};
+}
+range(start,end){
+ if($leaf){
+ const value=this.get(start);
+ if(value===undefined)throw new RangeError("missing receipt entry");
+ return {value};
+ }
+ const mid=$midpoint;
+ return {left:this.range(start,mid),right:this.range(mid,end)};
+}
  *[Symbol.iterator](){
  for(let i=0n;$more;$step){
  const value=this.get($read);
@@ -66,7 +79,7 @@ export function verifyTape() {
 			input,
 			encoding: "utf8",
 		}).trim();
-	deepStrictEqual(holes.size, 8);
+	deepStrictEqual(holes.size, 11);
 	deepStrictEqual(check(proof), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(>= x len)", "(> x len)"],
@@ -90,5 +103,68 @@ export function verifyTape() {
 		deepStrictEqual(check(proof.replace(from, to)).split("\n")[1], "sat", from);
 	console.log(
 		"Radix paths terminate, distinguish arbitrary bigint registers and preserve earlier slots",
+	);
+	let receipt = read("RuleReceipt.smt2");
+	for (const [name, source, term] of [
+		["compact", "this.length <= 4294967295n", "(<= emitted 4294967295)"],
+		["leaf", "end - start === 1n", "(= width 1)"],
+		["midpoint", "(start + end) / 2n", "(div (+ start end) 2)"],
+	] as const) {
+		const guard = holes.get(`$${name}`);
+		ok(guard);
+		deepStrictEqual(guard.getText(), source);
+		receipt = receipt.replace(`@${name}`, term);
+	}
+	let bound = "316912650057057350374175801344";
+	for (let depth = 0; depth < 98; depth++) bound = `(halve ${bound})`;
+	receipt = receipt.replace("@bound", bound);
+	deepStrictEqual(
+		check(receipt),
+		"sat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nunsat",
+	);
+	for (const [from, to] of [
+		[
+			"(+ previousChecks 1 resources (* 3 pathTotal))",
+			"(+ previousChecks 2 resources (* 3 pathTotal))",
+		],
+		["(div (+ start end) 2)", "start"],
+		["(+ left (- i mid))", "(- i mid)"],
+		["(<= emitted maxList)", "true"],
+		["(* 3 4294967295 4294967295)", "(* 5 4294967295 4294967295)"],
+	] as const)
+		deepStrictEqual(
+			check(receipt.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+
+	deepStrictEqual(
+		check(
+			receipt.replace(
+				"(<= emitted 4294967295)",
+				"(and (> emitted 0) (<= emitted 4294967295))",
+			),
+		).split("\n")[9],
+		"sat",
+	);
+	for (const [from, to] of [
+		["(<= emitted 4294967295)", "(< emitted 4294967295)"],
+		["leaf () Bool (= width 1)", "leaf () Bool (<= width 2)"],
+		["(ite (< i mid) start mid)", "start"],
+		["(ite (< i mid) mid end)", "end"],
+		["(ite (< i mid) 0 left)", "0"],
+		["(div (+ budget 1) 2)", "(div budget 2)"],
+		[
+			"(halve 316912650057057350374175801344)",
+			"316912650057057350374175801344",
+		],
+	] as const)
+		deepStrictEqual(
+			check(receipt.replace(from, to)).split("\n")[4],
+			"sat",
+			from,
+		);
+	console.log(
+		"Rule receipts preserve position and reach a leaf within 98 splits",
 	);
 }

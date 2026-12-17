@@ -95,8 +95,8 @@ the product of widths and restricts optimality to ranks below the work
 limit. Reported reservations, service flags, route identities, recovery
 times, cash and objective values must agree with independent SMT witnesses.
 The checker never calls the executable plan projector. Equal score triples
-have one frontier representative. Diagnostic rejection strings are outside
-the semantic certificate. Run the manual proof after the package build.
+have one frontier representative. The checker verifies rejection identity
+and order. Run the manual proof after the package build.
 
 Every search visit must have the next mixed-radix rank. The solver checks
 the visit count before claiming completion. Once the product exceeds the
@@ -393,3 +393,7 @@ The compiler folds checks into validity as it writes them to the register tape, 
 The public choices field contains nonzero digits in increasing slot order. Each entry carries a decimal slot string and an integer digit. An omitted slot means zero. Input widths use the bigint tape. SparseDigits.smt2 proves prefix decoding, cardinality bounded by visited rank and the capped search product. The witness checker reconstructs every slot and rejects extra entries.
 
 The first matching slot reconstructs the selected digit at every prefix. The verifier checks the emitted storage guard, strictly increasing slots, zero for absent slots and the exact visit count after capping.
+
+Each rejection identifies its compiled rule and retains the original event, demand, path or resource fields. Budget failures carry the scenario index. The solver records each check once at its first failure. Rejection.smt2 checks that ordering and RuleReceipt.smt2 bounds the number of checks and proves the split into ordered subranges. Read rejected through journalEntries from the calculator for both arrays and large receipts. Summary reservations are arrays so delimiter characters cannot merge identifiers.
+
+The rejection verifier replays the first failure of each compiled check into a separate tape. Empty receipts use the array representation. For larger receipts, each split preserves the position of an arbitrary entry and the range reaches a leaf within 98 splits.

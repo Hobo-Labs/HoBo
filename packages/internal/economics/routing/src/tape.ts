@@ -1,3 +1,6 @@
+import type { JournalReceipt } from "@hobo/economics-calculator";
+
+type Tree<T> = { value: T } | { left: Tree<T>; right: Tree<T> };
 type Page<T> = { children: Page<T>[]; values: T[] };
 export class Tape<T> {
 	private readonly root: Page<T> = { children: [], values: [] };
@@ -22,6 +25,19 @@ export class Tape<T> {
 		if (index < 0n || index >= this.length) return undefined;
 		const { page, d } = this.locate(index);
 		return page.values[d];
+	}
+	receipt(): JournalReceipt<T> {
+		if (this.length <= 4294967295n) return Array.from(this);
+		return { blocks: [this.range(0n, this.length)] };
+	}
+	private range(start: bigint, end: bigint): Tree<T> {
+		if (end - start === 1n) {
+			const value = this.get(start);
+			if (value === undefined) throw new RangeError("missing receipt entry");
+			return { value };
+		}
+		const mid = (start + end) / 2n;
+		return { left: this.range(start, mid), right: this.range(mid, end) };
 	}
 	*[Symbol.iterator]() {
 		for (let i = 0n; i < this.length; i++) {

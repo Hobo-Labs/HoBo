@@ -78,7 +78,7 @@ export function compile(input) {
     const checks = new Tape();
     let valid = lit(1);
     const requireRule = (rule, term) => {
-        checks.push({rule,term});
+        checks.push({rule,term,reported:false});
         valid = p.times(valid,term);
     };
     const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
@@ -111,13 +111,13 @@ export function compile(input) {
                 const locked = $locked;
                 const votes = voters.filter((r) => live(r, event)).length;
                 const eligible = $eligible;
-                requireRule(\`\${event.id}/\${d.id}/\${path.id}: eligibility\`, $admission);
+                requireRule({kind:"eligibility",event:event.id,demand:d.id,path:path.id}, $admission);
                 for (const group of [hops,voters]) for (const r of group)
                     reserve.set(r.id, $reserve);
                 for (const r of hops)
                     load.set(r.id, $load);
                 const recovery = p.plus(lit(event.detectionMs),p.sum(hops.map((r)=>lit(r.recoveryMs))));
-                requireRule(\`\${event.id}/\${path.id}: recovery\`, $recover);
+                requireRule({kind:"recovery",event:event.id,demand:d.id,path:path.id}, $recover);
                 return {
                     selected,
                     demand: d.id,
@@ -130,14 +130,14 @@ export function compile(input) {
         });
         const charges = n.resources.map((r) => {
             const units = load.get(r.id) ?? lit(0);
-            requireRule(\`\${event.id}/\${r.id}: capacity\`, $capacity);
+            requireRule({kind:"capacity",event:event.id,resource:r.id}, $capacity);
             return $charge;
         });
         let delay = lit(0);
         for (const group of allocations) for (const a of group) {
             const pathDelay = p.sum(a.hops.map((r) => $hop));
 const latency = $latency;
-            requireRule(\`\${event.id}/\${a.path}: latency\`, $deadline);
+            requireRule({kind:"latency",event:event.id,demand:a.demand,path:a.path}, $deadline);
             delay = $maximum;
         }
         return {
@@ -151,10 +151,10 @@ const latency = $latency;
     });
     const fixed = p.sum(n.resources.map((r) => $fixed));
     const costs = scenarios.map((s) => $scenario);
-    for (const cost of costs)
-        requireRule("scenario budget", $budget);
+    for (const [scenario,cost] of costs.entries())
+        requireRule({kind:"budget",scenario}, $budget);
     const risk = p.sum(scenarios.map((s) => $risk));
-    requireRule("availability", $availability);
+    requireRule({kind:"availability"}, $availability);
     const latency = scenarios.reduce((v, s) => $peak, lit(0));
     const cost = p.sum(scenarios.map((s) => $expected));
     const scores = { cost, latency, risk };

@@ -57,7 +57,7 @@ export function summarize(input, plan) {
         p99Ms: percentile(9900),
         worstServedMs: plan.worstLatencyMs,
         availabilityBps: $uptime,
-        reserved: plan.reserved.join(", "),
+        reserved: plan.reserved.slice(),
     };
 }
 export function simulate(snapshots, dwellSeconds) {
@@ -115,6 +115,7 @@ export function simulate(snapshots, dwellSeconds) {
 import { compile } from "./compile.js";
 import { evaluate } from "./program.js";
 import { appendDigit, dominates, outcome } from "./search.js";
+import {Tape} from "./tape.js";
 export function project(model, choices) {
     const read = evaluate(model.p.code, choices);
     const scaled = (key) => formatDecimal({ coefficient: read(key), scale: $scale })
