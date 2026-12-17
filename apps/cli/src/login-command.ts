@@ -1,20 +1,3 @@
-/**
- * Composed `hobo login` — fixture session by default; real OAuth 2.0
- * device-code grant (RFC 8628) when `HOBO_OIDC_ISSUER` is configured; plus
- * optional default broker association persisted under HOBO_HOME.
- *
- * Fail-closed: once an issuer is explicitly configured, any grant failure
- * (discovery, metadata, denial, expiry, verification) is a typed error —
- * never a silent fixture fallback. Without an issuer, the offline fixture
- * lane is unchanged and first-class.
- *
- * SPIRE-shaped seam: this grant authenticates the HUMAN principal only.
- * Node/workload attestation stays behind @hobo/identity's fixture attestor
- * (`createFixtureHostAttestor`) — a production SPIRE agent replaces that
- * fixture behind the same attestor port (node attestation → workload SVIDs);
- * it is a later adapter, deliberately not part of the login grant.
- */
-
 import {
 	type CommandModule,
 	type CommandResult,
@@ -64,6 +47,7 @@ import {
 	runDeviceCodeGrant,
 } from "./oidc-device-grant.js";
 import {
+	DEFAULT_RELAY,
 	parseRelayOrigin,
 	RelayLoginError,
 	type RelayOwnerSessions,
@@ -94,6 +78,7 @@ export interface BrokerAwareLoginCommandDeps extends LoginCommandDeps {
 	/** Injected clock (epoch ms). */
 	readonly now?: () => number;
 	readonly relay?: RelayLoginCommandDeps;
+	readonly privateProgress?: (message: string) => void;
 	readonly alchemyAuth?: HoboAlchemyAuthCommandDeps;
 }
 
@@ -442,6 +427,10 @@ export function createBrokerAwareLoginCommand(
 	return {
 		implemented: true,
 		run: async (input): Promise<CommandResult> => {
+			input = {
+				...input,
+				emitProgress: deps.privateProgress ?? input.emitProgress,
+			};
 			if (isJsonString(input.flags.relay))
 				return runRelayLogin(deps.relay, input.flags.relay, input.emitProgress);
 			const env = deps.env ?? process.env;
@@ -478,7 +467,8 @@ export function createBrokerAwareLoginCommand(
 			let result: CommandResult;
 			let grant: DeviceGrantResult | null = null;
 			if (oidc === null) {
-				// Offline default lane: deterministic fixture session, unchanged.
+				if (deps.relay !== undefined)
+					return runRelayLogin(deps.relay, DEFAULT_RELAY, input.emitProgress);
 				result = await fixtureBase.run(input);
 			} else {
 				const authenticated = await runConfiguredGrant(deps, oidc, input);
@@ -538,7 +528,7 @@ export function createBrokerAwareLoginCommand(
 				code: result.code ?? "HOBO_OK",
 				message: message ?? "hobo login ok",
 				data: {
-					...data,
+					...(grant ? { principal, tenant } : data),
 					command: "login",
 					profilePath: `${hoboHome}/profile.json`,
 					defaultBrokerUri: profile.defaultBrokerUri ?? null,
