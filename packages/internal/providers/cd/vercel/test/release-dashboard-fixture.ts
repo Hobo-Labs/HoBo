@@ -45,6 +45,50 @@ const timeline = desired.map((_, index) => ({
 	type: "release.OperationAccepted",
 	at: recordedAt,
 }));
+const route = {
+	at: recordedAt,
+	releaseId,
+	planId,
+	stepId: "east/shop",
+	targetId: digest(10),
+	memberKey: "api",
+	service: "orders",
+	provider: "kubernetes",
+	productId: "kubernetes.deployment/v1",
+	station: "team",
+	junction: "express",
+	camp: "east/shop",
+	yard: "east",
+	freightId: digest(60),
+};
+const trails = [
+	{
+		...route,
+		type: "trail.Validated",
+		position: "10",
+		camp: "west/shop",
+		yard: "west",
+		setId: "set_11111111",
+		physicalIdHash: digest(61),
+	},
+	{
+		...route,
+		type: "trail.Planned",
+		position: "11",
+		sourceSetId: "set_11111111",
+		sourceCamp: "west/shop",
+		setId: "set_22222222",
+		dependsOn: ["inventory"],
+	},
+	{ ...route, type: "traffic.observed", position: "12", percent: 25 },
+	{
+		...route,
+		type: "data.transferred",
+		position: "13",
+		authority: "target",
+		generation: 2,
+	},
+];
 const snapshot = {
 	v: 1,
 	...selection,
@@ -74,7 +118,8 @@ export function releaseFixture() {
 			path === `/v1/cd/releases?limit=20&cursor=${encodeURIComponent(cursor)}`
 		)
 			return reply({ v: 1, items: [] });
-		if (path === `/v1/cd/releases/${releaseId}`) return reply(snapshot);
+		if (path === `/v1/cd/releases/${releaseId}`)
+			return reply({ ...snapshot, trails });
 		if (path === `/v1/cd/plans/${planId}`)
 			return reply({ ...snapshot, planId });
 		const index = timeline.findIndex(
