@@ -175,6 +175,15 @@ describe("claimTurn", () => {
 		});
 	});
 
+	it("waits its full turn when the offer's queue time does not parse", () => {
+		const each = digest(42);
+		const second = rankMembers(each, peers)[1] ?? BOX_A;
+		expect(turn(second, each, peers, NOW, 4, Number.NaN)).toEqual({
+			rank: 1,
+			waitMs: STEP,
+		});
+	});
+
 	it("starts at once when the member above it can take no copy", () => {
 		const each = digest(42);
 		const [first, second = BOX_A] = rankMembers(each, peers);
