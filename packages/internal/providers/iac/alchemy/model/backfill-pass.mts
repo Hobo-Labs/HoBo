@@ -220,3 +220,109 @@ for (const [from, to] of [
 	["(or single (= ready true))", "single"],
 ] as const)
 	strictEqual(check(model.replace(from, to)).split("\n")[0], "sat", from);
+const relay = matcher();
+function declaration(root: ts.Node, name: string) {
+	return unique(
+		root,
+		(n) => ts.isVariableDeclaration(n) && n.name.getText() === name,
+	);
+}
+const fanout = declaration(fan, "RELAY_FANOUT");
+ok(ts.isVariableDeclaration(fanout));
+strictEqual(fanout.initializer?.getText(), "6");
+const tree = parse(`
+const item=(pass,ref,until,tally)=>Effect.gen(function*(){
+const quiet=until<=(yield* Clock.currentTimeMillis);
+while(true){
+const left=until-(yield* Clock.currentTimeMillis);
+const wait=Math.max(0,Math.min(RELAY_ITEM_WAIT_MS,left));
+const done=yield* persist(work.handle(pass,ref,wait),until,()=>work.describe(ref),()=>Effect.succeed(wait+CALL_TIMEOUT_MS),tally);
+if(done===true){tally.instances+=1;return true;}
+if((yield* Clock.currentTimeMillis)>=until){
+if(done===false&&!quiet)yield* Effect.logInfo($pending);
+return false;
+}
+}
+});
+const through=(name,pass,entries,tally)=>Effect.gen(function*(){
+const until=pass.deadline;
+const child=(suffix,chunk)=>Effect.map(persist(work.relay(\`\${name}\${suffix}\`,pass,chunk),until,()=>\`relay \${name}\${suffix}\`,()=>Effect.map(Clock.currentTimeMillis,(now)=>until-now+CALL_TIMEOUT_MS),tally),(result)=>{
+if(result===undefined)return chunk.map(()=>$failure);
+tally.refused+=result.refused;
+tally.instances+=result.instances??0;
+tally.failure??=result.failure;
+return result.done;
+});
+if($split){
+const size=Math.ceil(entries.length/RELAY_FANOUT);
+const chunks=Array.from({length:RELAY_FANOUT},(_,i)=>entries.slice(i*size,(i+1)*size)).filter((chunk)=>$keep);
+const done=yield* Effect.forEach(chunks,(chunk,i)=>child(\`/\${i}\`,chunk),{concurrency:RELAY_FANOUT,});
+return done.flat();
+}
+const only=entries.length===1?entries[0]:undefined;
+if(only!==undefined&&"path" in only){
+const next=yield* listed(pass,only.path,until,tally);
+if(next===undefined)return [false];
+yield* Effect.logDebug($debug);
+return [(yield* through(name,pass,next,tally)).every(Boolean)];
+}
+return yield* Effect.forEach(entries,(entry,i)=>"path" in entry?Effect.map(child(\`.\${i}\`,[entry]),(done)=>done[0]===true):item(pass,entry.ref,until,tally),{concurrency:RELAY_FANOUT});
+});
+const work={handle:(run,ref,wait)=>$single?Effect.map(net.consumer.start(run.target,ref.id,ref,wait),(started)=>started==="settled"):$discover?net.scanner.scan(run.target,ref,wait):net.scanner.ready(run.target,ref,wait)};
+`);
+for (const id of ["item", "through"])
+	relay.match(declaration(tree, id), declaration(fan, id));
+function handler(root: ts.Node) {
+	return unique(
+		root,
+		(n) => ts.isPropertyAssignment(n) && n.name.getText() === "handle",
+	);
+}
+relay.match(handler(tree), handler(backfill));
+const lower = translator(
+	new Map(
+		Object.entries({
+			"entries.length": "length",
+			RELAY_FANOUT: "6",
+			"chunk.length": "(- hi lo)",
+			"0": "0",
+			false: "false",
+			true: "true",
+			"run.plan.singleSource": "single",
+			"run.phase": "discover",
+			'"discover"': "true",
+		}),
+	),
+);
+function expression(id: string) {
+	const node = relay.capture.get("$" + id);
+	ok(node, id);
+	return lower(node);
+}
+let prefix = "(* 6 size)";
+for (let i = 5; i >= 0; i--)
+	prefix = `(ite (= i ${i}) (* ${i} size) ${prefix})`;
+const transfer = read("BackfillRelay.smt2")
+	.replace("@prefix", prefix)
+	.replace("@size", "(div (+ length 5) 6)")
+	.replace("@result", `(ite delivered child ${expression("failure")})`)
+	.replace(
+		"@handle",
+		`(ite ${expression("single")} start (ite ${expression("discover")} scan ready))`,
+	)
+	.replace("@split", expression("split"))
+	.replace("@keep", expression("keep"));
+strictEqual(check(transfer), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	["(+ length 5)", "length"],
+	["(= (* quotient 6) length)", "true"],
+	["(+ length 0.001)", "(+ length 1.001)"],
+	["(> length 6)", "(>= length 6)"],
+	["(* 4 size)", "(* 3 size)"],
+	["(> (- hi lo) 0)", "true"],
+	["(ite delivered child false)", "child"],
+	["(ite found result true)", "true"],
+	["(ite (= discover true) scan ready)", "ready"],
+	["(ite single start", "(ite single scan"],
+] as const)
+	strictEqual(check(transfer.replace(from, to)).split("\n")[0], "sat", from);
