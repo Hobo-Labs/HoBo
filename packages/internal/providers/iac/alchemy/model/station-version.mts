@@ -187,6 +187,8 @@ for (const [command, guard] of terms) {
 		["(distinct current expected)", "false"],
 		["(<= n v)", "true"],
 		["(- 100 weight)", "(- 101 weight)"],
+		["(- updated previous 1)", "(- updated previous)"],
+		["(= updated (+ previous 1))", "(= updated previous)"],
 	] as const)
 		strictEqual(run(roomProof.replace(from, to)).split("\n")[1], "sat", from);
 	const script = template
