@@ -372,6 +372,11 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
   `submit_secret_value` tool or the same-origin loopback POST. Enforced by
   `test/secret-capture-design-lint.test.ts` → `"loads nothing from the network:
   no external script, style, font or image"`.
+- **Loopback Host and Origin.** The loopback page answers through
+  `guardLoopbackRequests` from `@hobo/core/loopback`: a request whose `Host`
+  is not a loopback name on the page's port gets 421, and a foreign `Origin`
+  gets 403. Enforced by `test/secret-capture.test.ts` → `"refuses a rebound
+  Host, a foreign Origin and a wrong token"`.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and
