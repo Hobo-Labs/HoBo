@@ -1,0 +1,81 @@
+import { ok, strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { bind } from "./bind.mts";
+
+const read = (file: string) =>
+	readFileSync(new URL(file, import.meta.url), "utf8");
+const parse = (body: string) =>
+	ts.createSourceFile(
+		"verify-manifest.mts",
+		body,
+		ts.ScriptTarget.ES2022,
+		true,
+		ts.ScriptKind.TS,
+	);
+const fields = new Map<string, ts.Node>();
+bind(
+	parse(`import {readFileSync} from "node:fs";
+import {parseCommercialRequest,parseComparisonRequest,} from "../dist/index.js";
+import {certifyCommercial} from "./verify-commercial.mts";
+import {certifyComparison} from "./verify-comparison.mts";
+const [kind,...paths]=process.argv.slice(2);
+if(!paths.length||(kind!=="commercial"&&kind!=="comparison")) throw new Error($usage,);
+for(const path of paths){
+const input:unknown=JSON.parse(readFileSync(path,"utf8"));
+if(kind==="commercial"){
+const {checks,report}=certifyCommercial(parseCommercialRequest(input));
+console.log(JSON.stringify({path,checks,status:report.status,visits:report.visits,}),);
+if($plan)process.exitCode=$commercialCode;
+}else{
+const {checks,report}=certifyComparison(parseComparisonRequest(input));
+const offers=report.map(({id,status})=>({id,status}));
+console.log(JSON.stringify({path,checks,offers}));
+if(offers.some((o)=>$offer))process.exitCode=$comparisonCode;
+}
+}`),
+	parse(read("verify-manifest.mts")),
+	fields,
+);
+const usage = fields.get("$usage");
+ok(usage && ts.isStringLiteral(usage));
+function guard(name: string, subject: string, symbol: string) {
+	const node = fields.get(name);
+	ok(node && ts.isBinaryExpression(node));
+	strictEqual(node.left.getText(), `${subject}.status`);
+	ok(ts.isStringLiteral(node.right));
+	strictEqual(node.right.text, "incomplete");
+	const op = node.operatorToken.getText();
+	ok(op === "===" || op === "!==");
+	return op === "===" ? symbol : `(not ${symbol})`;
+}
+function code(name: string) {
+	const node = fields.get(name);
+	ok(node && ts.isNumericLiteral(node) && /^[0-9]$/.test(node.text));
+	return node.text;
+}
+const proof = read("CertificateBatch.smt2")
+	.replace("@plan", guard("$plan", "report", "partialPlan"))
+	.replace("@offer", guard("$offer", "o", "partial"))
+	.replace("@commercialCode", code("$commercialCode"))
+	.replace("@comparisonCode", code("$comparisonCode"));
+const check = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(check(proof), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(or seen partial)", "partial"],
+	["(or seen partial)", "seen"],
+	["commercial partialPlan offerAfter", "commercial false offerAfter"],
+	["commercial partialPlan offerAfter", "commercial partialPlan false"],
+	["(ite commercial 2 2)", "(ite commercial 0 2)"],
+	["(ite commercial 2 2)", "(ite commercial 2 0)"],
+	["2 2) exitCode", "2 2) 0"],
+] as const)
+	strictEqual(check(proof.replace(from, to)).split("\n")[1], "sat", from);
+console.log(
+	"Batch exit status preserves incomplete commercial searches and comparison offers across every later file",
+);
