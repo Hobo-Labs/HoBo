@@ -136,13 +136,24 @@ function independent(plan: CommercialPlan, request: CommercialRequest) {
 }
 
 function prefixes(paths: ReturnType<typeof observations>[]) {
-	const nodes = new Map<string, number>();
+	const signals = new Map<string | null, Map<number, number>>();
+	let nodeCount = 0;
 	return paths.map((frames) => {
 		let parent = 0;
 		return frames.map((frame) => {
-			const edge = JSON.stringify([parent, frame.signal]);
-			parent = nodes.get(edge) ?? nodes.size + 1;
-			nodes.set(edge, parent);
+			let parents = signals.get(frame.signal);
+			if (!parents) {
+				parents = new Map();
+				signals.set(frame.signal, parents);
+			}
+			const existing = parents.get(parent);
+			if (existing === undefined) {
+				nodeCount = nodeCount + 1;
+				parents.set(parent, nodeCount);
+				parent = nodeCount;
+			} else {
+				parent = existing;
+			}
 			return { ...frame, prefix: parent };
 		});
 	});
