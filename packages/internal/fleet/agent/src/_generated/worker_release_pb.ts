@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file worker_release.proto.
  */
 export const file_worker_release: GenFile = /*@__PURE__*/
-  fileDesc("ChR3b3JrZXJfcmVsZWFzZS5wcm90bxITaG9iby5mbGVldF9hZ2VudC52MSLLAQoNV29ya2VyUmVsZWFzZRIPCgd2ZXJzaW9uGAEgASgJEhAKCHJldmlzaW9uGAIgASgJEhAKCHBsYXRmb3JtGAMgASgJEgwKBGFyY2gYBCABKAkSEgoKbm9kZV9tYWpvchgFIAEoDRIVCg1zdGF0ZV92ZXJzaW9uGAYgASgNEhcKD2FydGlmYWN0X2RpZ2VzdBgHIAEoCRIYChBpbnZlbnRvcnlfZGlnZXN0GAggASgJEhkKEXByb3ZlbmFuY2VfZGlnZXN0GAkgASgJInIKE1dvcmtlclJlY292ZXJ5UG9pbnQSDgoGdGVuYW50GAEgASgJEg4KBndvcmtlchgCIAEoCRINCgVlcG9jaBgDIAEoDRITCgtjYXB0dXJlZF9hdBgEIAEoARIXCg9zbmFwc2hvdF9kaWdlc3QYBSABKAliBnByb3RvMw");
+  fileDesc("ChR3b3JrZXJfcmVsZWFzZS5wcm90bxITaG9iby5mbGVldF9hZ2VudC52MSLLAQoNV29ya2VyUmVsZWFzZRIPCgd2ZXJzaW9uGAEgASgJEhAKCHJldmlzaW9uGAIgASgJEhAKCHBsYXRmb3JtGAMgASgJEgwKBGFyY2gYBCABKAkSEgoKbm9kZV9tYWpvchgFIAEoDRIVCg1zdGF0ZV92ZXJzaW9uGAYgASgNEhcKD2FydGlmYWN0X2RpZ2VzdBgHIAEoCRIYChBpbnZlbnRvcnlfZGlnZXN0GAggASgJEhkKEXByb3ZlbmFuY2VfZGlnZXN0GAkgASgJInIKE1dvcmtlclJlY292ZXJ5UG9pbnQSDgoGdGVuYW50GAEgASgJEg4KBndvcmtlchgCIAEoCRINCgVlcG9jaBgDIAEoDRITCgtjYXB0dXJlZF9hdBgEIAEoARIXCg9zbmFwc2hvdF9kaWdlc3QYBSABKAkiUQoPV29ya2VyQ29tcG9uZW50EgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIPCgdsaWNlbnNlGAMgASgJEg4KBmRpZ2VzdBgEIAEoCSJLCg9Xb3JrZXJJbnZlbnRvcnkSOAoKY29tcG9uZW50cxgBIAMoCzIkLmhvYm8uZmxlZXRfYWdlbnQudjEuV29ya2VyQ29tcG9uZW50IpQBChBXb3JrZXJQcm92ZW5hbmNlEg8KB2J1aWxkZXIYASABKAkSFQoNcmVjaXBlX2RpZ2VzdBgCIAEoCRITCgtsb2NrX2RpZ2VzdBgDIAEoCRIQCghyZXZpc2lvbhgEIAEoCRIXCg9hcnRpZmFjdF9kaWdlc3QYBSABKAkSGAoQaW52ZW50b3J5X2RpZ2VzdBgGIAEoCWIGcHJvdG8z");
 
 /**
  * @generated from message hobo.fleet_agent.v1.WorkerRelease
@@ -105,4 +105,95 @@ export type WorkerRecoveryPoint = Message<"hobo.fleet_agent.v1.WorkerRecoveryPoi
  */
 export const WorkerRecoveryPointSchema: GenMessage<WorkerRecoveryPoint> = /*@__PURE__*/
   messageDesc(file_worker_release, 1);
+
+/**
+ * @generated from message hobo.fleet_agent.v1.WorkerComponent
+ */
+export type WorkerComponent = Message<"hobo.fleet_agent.v1.WorkerComponent"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string version = 2;
+   */
+  version: string;
+
+  /**
+   * @generated from field: string license = 3;
+   */
+  license: string;
+
+  /**
+   * @generated from field: string digest = 4;
+   */
+  digest: string;
+};
+
+/**
+ * Describes the message hobo.fleet_agent.v1.WorkerComponent.
+ * Use `create(WorkerComponentSchema)` to create a new message.
+ */
+export const WorkerComponentSchema: GenMessage<WorkerComponent> = /*@__PURE__*/
+  messageDesc(file_worker_release, 2);
+
+/**
+ * @generated from message hobo.fleet_agent.v1.WorkerInventory
+ */
+export type WorkerInventory = Message<"hobo.fleet_agent.v1.WorkerInventory"> & {
+  /**
+   * @generated from field: repeated hobo.fleet_agent.v1.WorkerComponent components = 1;
+   */
+  components: WorkerComponent[];
+};
+
+/**
+ * Describes the message hobo.fleet_agent.v1.WorkerInventory.
+ * Use `create(WorkerInventorySchema)` to create a new message.
+ */
+export const WorkerInventorySchema: GenMessage<WorkerInventory> = /*@__PURE__*/
+  messageDesc(file_worker_release, 3);
+
+/**
+ * @generated from message hobo.fleet_agent.v1.WorkerProvenance
+ */
+export type WorkerProvenance = Message<"hobo.fleet_agent.v1.WorkerProvenance"> & {
+  /**
+   * @generated from field: string builder = 1;
+   */
+  builder: string;
+
+  /**
+   * @generated from field: string recipe_digest = 2;
+   */
+  recipeDigest: string;
+
+  /**
+   * @generated from field: string lock_digest = 3;
+   */
+  lockDigest: string;
+
+  /**
+   * @generated from field: string revision = 4;
+   */
+  revision: string;
+
+  /**
+   * @generated from field: string artifact_digest = 5;
+   */
+  artifactDigest: string;
+
+  /**
+   * @generated from field: string inventory_digest = 6;
+   */
+  inventoryDigest: string;
+};
+
+/**
+ * Describes the message hobo.fleet_agent.v1.WorkerProvenance.
+ * Use `create(WorkerProvenanceSchema)` to create a new message.
+ */
+export const WorkerProvenanceSchema: GenMessage<WorkerProvenance> = /*@__PURE__*/
+  messageDesc(file_worker_release, 4);
 

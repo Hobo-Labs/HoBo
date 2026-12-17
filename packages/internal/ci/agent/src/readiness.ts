@@ -128,3 +128,55 @@ export function assessReadiness(input: ReadinessObservation) {
 		remind,
 	} as const;
 }
+
+export function measureReadiness(history: readonly ReadinessObservation[]) {
+	if (!history.length || history.length > 512)
+		throw new RangeError("invalid readiness window");
+	let previous: ReadinessObservation | undefined;
+	let readyAfterMs: number | null = null;
+	let eligible = 0,
+		suppressed = 0,
+		sent = 0,
+		repeated = 0;
+	const reasons = new Set<string>();
+	for (const sample of history) {
+		const result = assessReadiness(sample);
+		const count = sample.reminders.sent;
+		if (!Number.isSafeInteger(count) || count < 0 || result.queueAgeMs === null)
+			throw new RangeError("invalid readiness sample");
+		if (previous) {
+			const delta = count - previous.reminders.sent;
+			if (
+				delta < 0 ||
+				sample.entry.number !== previous.entry.number ||
+				sample.queue.repository !== previous.queue.repository ||
+				sample.entry.enqueuedAt !== previous.entry.enqueuedAt ||
+				Date.parse(sample.queue.observedAt) <=
+					Date.parse(previous.queue.observedAt) ||
+				previous.state === "closed" ||
+				previous.state === "merged"
+			)
+				throw new RangeError("inconsistent readiness history");
+			sent += delta;
+			const before = assessReadiness(previous);
+			if (delta > 0 && before.status === "assessed" && before.next) {
+				const key = JSON.stringify([
+					before.headSha,
+					previous.diff.baseSha,
+					before.next,
+				]);
+				repeated += reasons.has(key) ? delta : delta - 1;
+				reasons.add(key);
+			}
+		}
+		if (result.status === "assessed") {
+			if (!result.next) readyAfterMs ??= result.queueAgeMs;
+			else if (!result.next.startsWith("wait-")) {
+				if (result.remind) eligible++;
+				else suppressed++;
+			}
+		}
+		previous = sample;
+	}
+	return { readyAfterMs, eligible, suppressed, sent, repeated };
+}
