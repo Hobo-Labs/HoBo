@@ -157,15 +157,25 @@ describe("the committed reuse policy", () => {
 		assert.equal(reusePrFabricSetting("{}"), false);
 		assert.equal(reusePrFabricSetting(policyText(undefined)), false);
 		assert.equal(
-			reusePrFabricSetting(policyText({ reusePrFabric: "true" })),
+			reusePrFabricSetting(
+				policyText({ reusePrFabric: "true", minPoolHealth: "healthy" }),
+			),
 			false,
 		);
 		assert.equal(
-			reusePrFabricSetting(policyText({ reusePrFabric: true, extra: 1 })),
+			reusePrFabricSetting(
+				policyText({ reusePrFabric: true, minPoolHealth: "healthy", extra: 1 }),
+			),
 			false,
 		);
 		assert.equal(
 			reusePrFabricSetting(policyText({ reusePrFabric: true })),
+			false,
+		);
+		assert.equal(
+			reusePrFabricSetting(
+				policyText({ reusePrFabric: true, minPoolHealth: "healthy" }),
+			),
 			true,
 		);
 	});

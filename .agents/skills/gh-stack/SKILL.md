@@ -41,11 +41,11 @@ parent. Keep the lower layers compatible with existing consumers. Use as many
 layers as the dependency chain requires. The number of unmerged PRs in a
 session is unrestricted.
 
-Only ready PRs targeting `main` run trunk CI, so a stack runs CI once, as a
-unit. Land it with `pnpm run stack:land -- --apply` (preview without
-`--apply`): it folds the ready layers into the `main`-based PR from the top
-down and turns on auto-merge, and the merge queue takes the unit when its
-checks pass. Never retarget layers to `main` or land them one at a time.
+Trunk CI runs once per stack, on its ready top layer, and validates the whole
+stack against `main`; validate lower layers locally. Land it with `pnpm run stack:land -- --apply` (preview without
+`--apply`): it asks GitHub to merge the top ready layer with its stack, the
+same call `gh stack merge` makes, so the layers merge downward and the
+merge queue takes the `main`-based PR as one unit. Never retarget layers to `main` or land them one at a time.
 
 ## Non-interactive rules (never hang)
 

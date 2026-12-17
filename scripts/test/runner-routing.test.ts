@@ -107,11 +107,23 @@ describe("the dependency-free routing reader", () => {
 			{ ...base, box: { ...base.box, jobAdmission: "poll" } },
 			{ ...base, box: { ...base.box, slots: 65 } },
 			{ ...base, mainWorkspaceParallelCap: 33 },
-			{ ...base, mergeGroup: { reusePrFabric: "false" } },
+			{
+				...base,
+				mergeGroup: { reusePrFabric: "false", minPoolHealth: "healthy" },
+			},
+			{ ...base, mergeGroup: { reusePrFabric: false } },
+			{
+				...base,
+				mergeGroup: { reusePrFabric: false, minPoolHealth: "down" },
+			},
 			{ ...base, mergeGroup: null },
 			{
 				...base,
-				mergeGroup: { reusePrFabric: true, extra: true },
+				mergeGroup: {
+					reusePrFabric: true,
+					minPoolHealth: "healthy",
+					extra: true,
+				},
 			},
 			{
 				...base,
@@ -146,9 +158,9 @@ describe("the dependency-free routing reader", () => {
 		assert.deepEqual(
 			parseRunnerRouting({
 				...fixturePolicy,
-				mergeGroup: { reusePrFabric: false },
+				mergeGroup: { reusePrFabric: false, minPoolHealth: "degraded" },
 			})?.mergeGroup,
-			{ reusePrFabric: false },
+			{ reusePrFabric: false, minPoolHealth: "degraded" },
 		);
 	});
 });
