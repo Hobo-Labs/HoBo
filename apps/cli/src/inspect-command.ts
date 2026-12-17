@@ -31,10 +31,10 @@ export function createInspectCommand(
 		run: async (input) => {
 			const { context, flags, args, emitProgress } = input;
 			if (args[0] === "source") {
-				const { inspectSourceCommand } = await import(
-					"@hobo/commands/inspect-source"
+				const { inspectDeliverySource } = await import(
+					"./source-inspection.js"
 				);
-				return inspectSourceCommand(input);
+				return inspectDeliverySource(input);
 			}
 			const { runtime } = deps;
 			if (!runtime) {
