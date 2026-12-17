@@ -59,7 +59,11 @@ export {
 	qualifyEngineering,
 	type ValidationSample,
 } from "./quality.js";
-export { assessReadiness, type ReadinessObservation } from "./readiness.js";
+export {
+	assessReadiness,
+	measureReadiness,
+	type ReadinessObservation,
+} from "./readiness.js";
 export {
 	type ConflictFile,
 	type EngineAnswer,
@@ -73,8 +77,11 @@ export {
 	REVIEW_INSTRUCTIONS,
 	type ReviewJudgment,
 	type ReviewRunner,
+	type ReviewThreads,
+	reReviewChanges,
 	reviewChanges,
 	summarizeReviewQuality,
+	type VerifiedFix,
 } from "./review.js";
 export {
 	compareJobHistory,
