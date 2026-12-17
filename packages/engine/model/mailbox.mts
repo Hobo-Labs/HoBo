@@ -1103,12 +1103,26 @@ const step = encodingBody.match(
 	/\(define-fun nextInvalid \(\) Int\s+(.+)\)/,
 )?.[1];
 ok(siblings && step);
+const slotStep = read("EvidenceSlots.smt2").split("(push)")[0];
+ok(slotStep?.includes("(define-fun keysAfter"));
+const slotPrefix =
+	`
+(declare-const priorSize Int)
+(declare-const priorGaps Int)
+(assert (<= 0 priorGaps priorSize))
+(define-fun priorKeys () Int (+ (- priorSize priorGaps) extra))
+` +
+	slotStep.replace(
+		/\b(size|gaps|keys)\b/g,
+		(name) => "prior" + name.charAt(0).toUpperCase() + name.slice(1),
+	);
 const nested =
 	encodingPrefix +
+	slotPrefix +
 	read("EvidenceForest.smt2")
 		.replace("@siblings", siblings)
 		.replace("@step", step);
-strictEqual(check(nested), "sat\nunsat" + "\nsat".repeat(5));
+strictEqual(check(nested), "sat\nunsat" + "\nsat".repeat(8));
 for (const [from, to] of [
 	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
 	["(= firstInvalid (- 1))", "true"],
@@ -1117,7 +1131,12 @@ for (const [from, to] of [
 	["(and prefixValid legalChild)", "legalChild"],
 	["(and prefixValid childValid)", "prefixValid"],
 	["(=> negativeZero rawAvailable)", "true"],
-	["(=> (and (= tag 6) childValid) (slotsPass gaps))", "true"],
+	["(= childValid passed)", "true"],
+	["(= gaps holesAfter)", "true"],
+	["(+ priorKeys (ite occupied 1 0))", "(+ priorKeys 1)"],
+	["(slotMissing readTag true)", "false"],
+	["(and previousPass (not", "(and true (not"],
+	["(ite occupied valueTag 0)", "valueTag"],
 	["(and (>= tag 5) childValid)", "false"],
 ] as const) {
 	ok(nested.includes(from), from);
