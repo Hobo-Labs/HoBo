@@ -448,3 +448,5 @@ EventQueries binds the event and selection expressions of the certificate. The p
 Network parsing, quoting, compilation and simulation share the verified calculator array guard. The routing proof checks its import and rejects a direct validator call that bypasses the guard.
 
 RankProjection recovers an arbitrary choice by dividing the final rank by the product of subsequent widths and taking the remainder at the chosen width. The initial suffix has width one. Each emitted append extends the suffix and keeps its offset in range. The same digit selects the same path identifier even when a zero choice was omitted or the suffix product exceeds the safe integer range. This result assumes a fixed ordered sequence of widths and path identifiers for the search.
+
+DemandSlots checks the slot assigned by the compiler for each demand. Each earlier optional event contributes one service input, and an optional current event places its own service input before its demands. The input register and the search tape use the same path count, and later writes preserve the baseline widths even when a slot exceeds the safe integer range.
