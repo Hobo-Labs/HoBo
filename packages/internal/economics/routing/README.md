@@ -357,3 +357,5 @@ RejectionRank.smt2 connects first failures to the flattened order of configurati
 Witness.smt2 strengthens frontier coverage with a rank bound whenever the representative and represented point have identical scores. The routing certificate excludes earlier equal triples, requires increasing visit order, and selects the first minimum among surviving entries. A second route through the same resources exercises the equal-score substitution check.
 
 FrontierOrder.smt2 proves that each reverse splice has a monotone inverse on surviving positions and leaves unvisited slots untouched. Appending the current visit preserves strict rank order, including an empty frontier.
+
+For unique comparison identifiers and a parsed network, QuoteAdmission checks the compiled quote guards over arbitrary normalized decimals. The induction step preserves the first immediate error, including when it supersedes a pending 40-digit wire overflow. It proves exact nonnegative micros on success and exercises both sides of the generated schema limit. The key coverage argument remains in QuoteKeys.
