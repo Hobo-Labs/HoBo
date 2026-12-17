@@ -38,8 +38,17 @@ const request: ResolveRequest = {
 };
 function journal(): ResourceMutationJournal {
 	const entries = new Map<string, string>();
+	const acknowledged = new Set<string>();
 	return {
 		persistence: "durable-cas",
+		async inspect({ mutationId, requestDigest }) {
+			const value = entries.get(mutationId);
+			if (!value) return { status: "missing" };
+			if (value !== requestDigest) throw new Error("digest differs");
+			return {
+				status: acknowledged.has(mutationId) ? "acknowledged" : "uncertain",
+			};
+		},
 		async claim({ mutationId, requestDigest }) {
 			const value = entries.get(mutationId);
 			if (value !== undefined) {
@@ -49,7 +58,9 @@ function journal(): ResourceMutationJournal {
 			entries.set(mutationId, requestDigest);
 			return { status: "claimed" };
 		},
-		async acknowledge() {},
+		async acknowledge(id) {
+			acknowledged.add(id);
+		},
 		async uncertain() {},
 	};
 }
@@ -412,6 +423,7 @@ function production() {
 		throw new Error("unexpected provider endpoint");
 	};
 	const durable = journal();
+	const reconciled: string[] = [];
 	const connect = () =>
 		createVercelProductionAdapter(
 			{
@@ -431,6 +443,9 @@ function production() {
 				mutationJournal: durable,
 				mutationScope: {
 					persistence: "durable-cas",
+					async reconcile(scope) {
+						reconciled.push(scope.operation.mutationId);
+					},
 					async run(_scope, action) {
 						try {
 							return await action();
@@ -450,6 +465,7 @@ function production() {
 		calls,
 		connect,
 		adapter: connect(),
+		reconciled,
 		writes: () =>
 			calls
 				.filter((c) => c.method !== "GET")
@@ -557,6 +573,44 @@ describe("Vercel production revisions", () => {
 		await expect(f.connect().promote(selection, "op")).rejects.toMatchObject({
 			code: "CONFLICT",
 		});
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("reconciles only the original claimed and completed provider job without another send", async () => {
+		const f = production();
+		const observe = () => f.connect().reconcile(selection, "op", "promote");
+		await expect(observe()).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(f.calls).toHaveLength(0);
+		f.state.pending = 3;
+		await expect(f.adapter.promote(selection, "op")).resolves.toMatchObject({
+			status: "pending",
+		});
+		if (!f.state.job) throw new Error("expected pending job");
+		const job = { ...f.state.job, jobStatus: "succeeded" };
+		Object.assign(f.state, {
+			staged: false,
+			current: "dpl_next",
+			alias: "dpl_next",
+		});
+		for (const replacement of [
+			null,
+			{ ...job, type: "rollback" },
+			{ ...job, requestedAt: job.requestedAt + 1 },
+		]) {
+			f.state.job = replacement;
+			await expect(observe()).rejects.toMatchObject({ code: "CONFLICT" });
+		}
+		f.state.job = job;
+		await expect(
+			f.connect().reconcile(selection, "op", "rollback"),
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		f.state.alias = "dpl_old";
+		await expect(observe()).rejects.toMatchObject({ code: "STALE_PLAN" });
+		expect(f.reconciled).toEqual([]);
+		f.state.alias = "dpl_next";
+		await expect(observe()).resolves.toMatchObject({ status: "serving" });
+		expect(f.reconciled).toEqual([
+			JSON.stringify(["vercel.production", "team_owned", "prj_owned", "op"]),
+		]);
 		expect(f.writes()).toHaveLength(1);
 	});
 	it("requires observed serving domains even after a successful provider job", async () => {

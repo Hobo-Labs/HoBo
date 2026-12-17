@@ -1,11 +1,7 @@
+@import "../display-font.css";
+
 #trailhead {
 	--bo-idle-cutout: url("../../assets/bo-idle-cutout.webp");
 	--bo-walk: url("../../assets/bo-walk.webp");
 	line-height: 1.6;
-}
-@font-face {
-	font-family: Chewy;
-	src: url("../../assets/chewy.woff2") format("woff2");
-	font-weight: 400;
-	font-display: swap;
 }
