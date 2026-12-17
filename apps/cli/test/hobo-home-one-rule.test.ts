@@ -3,7 +3,8 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const sourceDir = join(import.meta.dirname, "..", "src");
-const RAW_HOME_READ = /\benv\s*(?:\?\.|\.|\[\s*["'`])\s*HOBO_HOME\b/u;
+const RAW_HOME_READ =
+	/(?:\?\.|\.)\s*HOBO_HOME\b|\[\s*["'`]HOBO_HOME["'`]\s*\]|\{[^{}=;]*\bHOBO_HOME\b[^{}=;]*\}\s*=(?![=>])/u;
 
 function sources(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -20,6 +21,10 @@ describe("the HoBo home is named by one rule", () => {
 			"env.HOBO_HOME ?? fallback",
 			"deps.env?.HOBO_HOME",
 			'process.env["HOBO_HOME"]',
+			'env?.["HOBO_HOME"]',
+			"vars.HOBO_HOME",
+			"const { HOBO_HOME } = process.env;",
+			"const { HOBO_HOME: home, PATH } = env;",
 		])
 			expect(RAW_HOME_READ.test(source), source).toBe(true);
 		for (const source of [

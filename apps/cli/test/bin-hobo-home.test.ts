@@ -65,6 +65,11 @@ describe.skipIf(process.platform === "win32")(
 				expect(result.status).toBe(0);
 				expect(result.stdout).toContain("Usage:");
 				expect(readdirSync(at.home)).toEqual([]);
+				const named = join(at.root, "named");
+				const verbHelp = hobo(["up", "--help", "--home", named], at);
+				expect(verbHelp.status).toBe(0);
+				expect(readdirSync(at.home)).toEqual([]);
+				expect(existsSync(named)).toBe(false);
 			},
 			RUN_TIMEOUT_MS,
 		);
@@ -93,7 +98,8 @@ describe.skipIf(process.platform === "win32")(
 				const at = layout();
 				const named = join(at.root, "named");
 				const result = hobo(["up", "--home", named, "--json"], at);
-				expect(result.stderr).not.toContain("cannot use a HoBo home");
+				expect(result.status).toBe(1);
+				expect(result.stdout).toContain("HOBO_NO_BINDLE");
 				expect(mode(join(at.home, ".hobo"))).toBe(0o700);
 				expect(existsSync(join(at.home, ".hobo", "runtime"))).toBe(true);
 				expect(mode(named)).toBe(0o700);
@@ -122,6 +128,7 @@ describe.skipIf(process.platform === "win32")(
 			() => {
 				const at = layout();
 				const result = hobo(["ci", "status", "--json"], at);
+				expect(result.status).not.toBeNull();
 				expect(result.stderr).not.toContain("cannot use a HoBo home");
 				expect(readdirSync(at.home)).toEqual([]);
 			},
