@@ -22,6 +22,7 @@ import {
 	type Solver,
 	sum,
 	tariff,
+	tariffDomain,
 	windowAt,
 } from "./terms.mts";
 
@@ -228,6 +229,7 @@ export function scenario(
 			const rate = plan.tariffs?.find((r) => r.dimension === spec.tariff);
 			if (!rate || rate.adjustments?.length) p.requireTerm(`(not ${guard})`);
 			else {
+				p.requireTerm(implies(guard, tariffDomain(rate)));
 				const baseline =
 					spec.baseline === undefined
 						? decimal(rate.baseline)

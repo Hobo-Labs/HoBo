@@ -5,6 +5,7 @@ import {
 	parseCommercialRequest,
 	parseComparisonRequest,
 } from "../dist/index.js";
+import { problem, tariffDomain } from "./terms.mts";
 import { verifyCommercial } from "./verify-commercial.mts";
 import { verifyComparison } from "./verify-comparison.mts";
 
@@ -108,6 +109,44 @@ count += verifyComparison({
 	usage: [{ unit: "token", dimension: "llm.input", quantity: "1" }],
 	offers: [{ ...prepaid, rates: [reversal] }],
 });
+const mixed = {
+	...baseline,
+	offers: [{ ...prepaid, rates: [reversal] }],
+	usage: [
+		{ unit: reversal.unit, dimension: reversal.dimension, quantity: "1" },
+		{ unit: "unknown", dimension: "missing", quantity: "2" },
+	],
+};
+const unpriced = verifyComparison(parseComparisonRequest(mixed));
+ok(unpriced > 0);
+count += unpriced;
+for (const [mode, per, unit, accepted] of [
+	["volume", "3", "1", false],
+	["volume", "3", "3", true],
+	["graduated", "0", "1", false],
+	["package", "3", "1", true],
+] as const) {
+	const rate = {
+		...reversal,
+		mode,
+		per,
+		bands: [{ from: "0", price: unit, flat: "0" }],
+	} satisfies (typeof prepaid.rates)[number];
+	const proof = problem();
+	proof.check(
+		"unit price admission",
+		tariffDomain(rate),
+		accepted ? "sat" : "unsat",
+	);
+	count += proof.prove();
+	const candidate = parseComparisonRequest({
+		...mixed,
+		offers: [{ ...prepaid, rates: [rate] }],
+	});
+	if (accepted) count += verifyComparison(candidate);
+	else throws(() => compareProviders(candidate), RangeError);
+}
+
 console.log(
 	count,
 	"manifest checks across calculator contracts and pricing boundaries",
