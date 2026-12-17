@@ -396,6 +396,35 @@ describe("elevated capability for production", () => {
 		expect(code).not.toBe("elevated-required");
 	});
 
+	test("a token minted for another subject is refused", async () => {
+		const alices = await elevatedToken("production");
+		const gw = await started("production");
+		const target = {
+			id: "ssh:prod-1",
+			kind: "ssh",
+			isolationClass: "production",
+		} as const;
+		const code = await codeOfAsync(() =>
+			gw.brokerSession(
+				sessionRequest({
+					subject: "user:mallory",
+					target,
+					elevatedToken: alices,
+				}),
+			),
+		);
+		expect(code).toBe("elevated-subject-mismatch");
+		await expect(
+			gw.brokerSession(
+				sessionRequest({
+					subject: "spiffe://yard/user:alice",
+					target,
+					elevatedToken: alices,
+				}),
+			),
+		).resolves.toBeDefined();
+	});
+
 	test("a token minted for another isolation class is refused", async () => {
 		// This is the interesting forgery: a real, correctly-signed token that
 		// simply authorises the wrong environment. Accepting it would let a

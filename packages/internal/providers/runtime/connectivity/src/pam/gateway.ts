@@ -86,6 +86,10 @@ function parseTarget(
  * Create a production-capable Privileged Access Gateway.
  * Local secretless path is complete; remote transports are full HTTP clients.
  */
+function elevatedSubject(subject: string): string {
+	return subject.startsWith("spiffe://") ? subject : `spiffe://yard/${subject}`;
+}
+
 export function createPrivilegedAccessGateway(
 	options: CreatePrivilegedAccessGatewayOptions,
 ): PrivilegedAccessGatewayHandle {
@@ -160,6 +164,12 @@ export function createPrivilegedAccessGateway(
 			throw Object.assign(
 				new Error(`elevated capability invalid: ${verified.reason}`),
 				{ code: verified.code },
+			);
+		}
+		if (verified.capability.subject !== elevatedSubject(req.subject)) {
+			throw Object.assign(
+				new Error("elevated capability was issued to another subject"),
+				{ code: "elevated-subject-mismatch" },
 			);
 		}
 	}
