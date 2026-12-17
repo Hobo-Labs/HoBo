@@ -51,6 +51,12 @@ Workflow tests that exercise one recipe use `lintActionsRepository` on a
 temporary workflow directory. The full `actions:lint` command also checks
 generated paths from the repository root.
 
+`actions:lint` also settles each workflow's `needs` graph with
+`scripts/ci/job-results.mts`. It reports a job that needs a skippable job
+without `!cancelled()` or `always()`, a job that reads `needs.X.outputs`
+without `needs.X.result`, and a required-checks gate that does not run with
+`always()` or misses a `needs` result.
+
 The scheduled and manual Examples E2E workflow simulates the fixture with
 the TypeScript loader and its platform binding. It uses the root lockfile
 through `scripts/ci/locked-tools.mts` and skips publishing a pnpm store.
