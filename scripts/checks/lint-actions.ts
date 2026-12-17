@@ -940,7 +940,7 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
-	"release-hobo.yml:relay-release-attest",
+	"release-hobo.yml:relay-release-publish-cli",
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
