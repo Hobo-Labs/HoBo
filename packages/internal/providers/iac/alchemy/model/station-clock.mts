@@ -18,6 +18,7 @@ const emit = translator(
 			"event.proposedAtMs": "proposed",
 			"ttlRestored.success.restoredAtMs": "restored",
 			weightPercent: "weight",
+			"health.success.healthy": "healthy",
 			"100": "100",
 			"1000n": "1000",
 			"1_000n": "1000",
@@ -26,6 +27,28 @@ const emit = translator(
 );
 const terms = new Map<string, string>();
 function visit(node: ts.Node) {
+	if (ts.isForOfStatement(node)) {
+		ok(ts.isBlock(node.statement) && !terms.has("unhealthy"));
+		const [restore, complete] = node.statement.statements.slice(-2);
+		ok(
+			restore &&
+				ts.isIfStatement(restore) &&
+				!restore.elseStatement &&
+				ts.isBlock(restore.thenStatement),
+		);
+		ok(
+			complete &&
+				ts.isIfStatement(complete) &&
+				complete.thenStatement
+					.getText()
+					.includes("new CompleteTrafficCutover("),
+		);
+		const steps = restore.thenStatement.statements;
+		const last = steps.at(-1);
+		ok(last && ts.isReturnStatement(last) && !last.expression);
+		ok(steps.at(-2)?.getText().includes("new RollbackTrafficCutover("));
+		terms.set("unhealthy", emit(restore.expression));
+	}
 	if (
 		ts.isVariableDeclaration(node) &&
 		node.name.getText() === "lastObserved"
@@ -96,7 +119,7 @@ function policy(node: ts.Node) {
 	ts.forEachChild(node, policy);
 }
 policy(parse(read("../dist/domain/stations/model.js")));
-strictEqual(terms.size, 8);
+strictEqual(terms.size, 9);
 const script = read("StationClock.smt2").replace(
 	/@(\w+)/g,
 	(_, key: string) => {
@@ -111,8 +134,15 @@ function run(text: string) {
 		encoding: "utf8",
 	}).trim();
 }
-strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat");
+strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nunsat");
 for (const [from, to] of [
+	["passed (not (not healthy))", "passed true"],
+	["passed (not healthy)", "passed true"],
+	[
+		"passed (not (not healthy)) (not (= weight 100))",
+		"passed (not (= weight 100))",
+	],
+	["(and (not healthy) (< restored observed))", "(< restored observed)"],
 	["nextTime () Int observed", "nextTime () Int previous"],
 	["(< observed previous)", "false"],
 	["(* waited 1000)", "waited"],

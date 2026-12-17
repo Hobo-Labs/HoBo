@@ -22,6 +22,12 @@ import {
 	text,
 } from "../json.js";
 import { type Candidate, toDiscovery } from "./common.js";
+import {
+	createHttpsResolution,
+	type HttpIndexResolution,
+	pinnedIndexTransport,
+} from "./https-resolution.js";
+import { approvedEndpoint } from "./https-transport.js";
 
 const COMMIT = /^[0-9a-f]{7,64}$/;
 
@@ -29,7 +35,11 @@ export function safeHttpsUrl(value: string): boolean {
 	try {
 		const url = new URL(value);
 		return (
-			url.protocol === "https:" && url.username === "" && url.password === ""
+			url.protocol === "https:" &&
+			url.username === "" &&
+			url.password === "" &&
+			!url.search &&
+			!url.hash
 		);
 	} catch {
 		return false;
@@ -41,30 +51,66 @@ function entriesOf(
 ): readonly JsonValue[] | undefined {
 	if (isList(document)) return document;
 	const items = list(document, "items");
-	return items.length > 0 || isList(document) ? items : undefined;
+	return isList(field(document, "items")) ? items : undefined;
 }
 
 export function createHttpIndexDriver(
-	d: Readonly<{ http: HttpTransport; credentials?: CredentialResolver }>,
+	d: Readonly<
+		{ credentials?: CredentialResolver } & (
+			| { http: HttpTransport; httpIndexResolution?: HttpIndexResolution }
+			| { http?: HttpTransport; httpIndexResolution: HttpIndexResolution }
+		)
+	>,
 ): SubscriptionDriver {
-	return {
+	const policy = d.httpIndexResolution;
+	const approvedPaths = policy ? [...policy.approvedPaths] : [];
+	const driver: SubscriptionDriver = {
 		kind: SubscriptionKind.HTTP_INDEX,
 		async discover(input, ctx) {
 			const { subscription } = input;
+			const endpoint = policy
+				? approvedEndpoint(
+						subscription.locator,
+						approvedPaths,
+						policy.privateOrigins,
+					)
+				: undefined;
+			if (!safeHttpsUrl(subscription.locator) || (policy && !endpoint))
+				return upstreamInvalid(
+					"HTTP index",
+					"An approved HTTPS index is required",
+				);
 			const auth = await credentialHeaders(
 				d.credentials,
 				subscription.credentialRef,
 			);
 			if (!auth.ok) return auth;
+			const transport =
+				policy && endpoint
+					? pinnedIndexTransport(policy, endpoint, input.signal)
+					: d.http;
+			if (!transport)
+				return upstreamInvalid("HTTP index", "An HTTPS transport is required");
 			const response = await fetchSource(
-				d.http,
+				transport,
 				{
 					url: subscription.locator,
+					accept: [304],
 					headers: { ...auth.value, accept: "application/json" },
 				},
 				ctx.now(),
 			);
 			if (!response.ok) return response;
+			if (response.value.status === 304)
+				return {
+					ok: true,
+					value: { artifacts: [], cursor: input.cursor ?? "" },
+				};
+			if (response.value.status !== 200)
+				return upstreamInvalid(
+					subscription.locator,
+					"A complete index response is required",
+				);
 			const entries = entriesOf(parseJson(response.value.body));
 			if (!entries)
 				return upstreamInvalid(
@@ -90,6 +136,15 @@ export function createHttpIndexDriver(
 				if (newest && (!createdAt || Number.isNaN(Date.parse(createdAt))))
 					continue;
 				const size = field(entry, "size");
+				if (
+					policy &&
+					(!approvedEndpoint(url, approvedPaths, policy.privateOrigins) ||
+						!isNumeric(size) ||
+						!Number.isSafeInteger(size) ||
+						size < 0 ||
+						!text(entry, "mediaType"))
+				)
+					continue;
 				const commit = text(entry, "commit");
 				const artifact = create(ArtifactRefSchema, {
 					name: subscription.artifactName || subscription.name,
@@ -116,4 +171,7 @@ export function createHttpIndexDriver(
 			return toDiscovery(input, candidates, ctx);
 		},
 	};
+	return policy
+		? { ...driver, resolution: createHttpsResolution(policy, d.credentials) }
+		: driver;
 }

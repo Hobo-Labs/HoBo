@@ -1,6 +1,7 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { emptyLog, journalEntries, receipt } from "../dist/journal-log.js";
 import { bind, parse } from "./bind.mts";
 
 const read = (path: string) =>
@@ -96,11 +97,14 @@ for (let i = 142; i >= 0; i--)
 const blocks = read("JournalBlocks.smt2")
 	.replaceAll("@repeat", repeat)
 	.replace("@powers", powers)
-	.replace("@factor", factor.slice(0, -1))
+	.replaceAll("@factor", factor.slice(0, -1))
 	.replace("@carry", "(= last width)")
 	.replace("@double", `(* width ${factor.slice(0, -1)})`)
 	.replace("@shift", "(+ width i)");
-strictEqual(check(blocks), "unsat\nsat\nsat\nunsat\nunsat\nsat\nsat");
+strictEqual(
+	check(blocks),
+	"unsat\nsat\nsat\nunsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
 for (const [from, to] of [
 	["(= last width)", "(>= last width)"],
 	["(* width 2)", "(* width 3)"],
@@ -114,6 +118,13 @@ for (const [from, to] of [
 		"sat",
 		from,
 	);
+for (const [from, to] of [
+	["(ite empty 0 (+ h 1))", "(+ h 1)"],
+	["(ite empty 1 (* (width h) 2))", "(ite empty 1 (width h))"],
+	["(- (width h) 1)", "(width h)"],
+	["(<= 0 resultHeight 141)", "(<= 0 resultHeight 140)"],
+] as const)
+	strictEqual(check(blocks.replace(from, to)).split("\n")[7], "sat", from);
 const pick = "(or (= right 0) (and (distinct left 0) (<= (- a b) 0)))";
 const merge = read("MeterRuns.smt2").replace("@pick", pick);
 const identities = read("JournalMerge.smt2")
@@ -156,7 +167,22 @@ const receiptProof = read("JournalReceipt.smt2").replace(
 	"@flat",
 	`(<= n ${cap.slice(0, -1)})`,
 );
-strictEqual(check(receiptProof), "unsat\nsat\nsat");
+const empty = receipt(emptyLog());
+ok(Array.isArray(empty));
+strictEqual(empty.length, 0);
+strictEqual(journalEntries(empty).next().done, true);
+strictEqual(check(receiptProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= n 4294967295)", "(and (> n 0) (<= n 4294967295))"],
+	["(< slot n)", "(<= slot n)"],
+	["(= n expected)", "(<= n expected)"],
+	["(=> present recorded)", "true"],
+] as const)
+	strictEqual(
+		check(receiptProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
 for (const [from, to] of [
 	["(<= n 4294967295)", "(< n 4294967295)"],
 	["(+ offset local)", "local"],
@@ -165,7 +191,7 @@ for (const [from, to] of [
 	["(or (not present) next)", "next"],
 ] as const)
 	strictEqual(
-		check(receiptProof.replace(from, to)).split("\n")[0],
+		check(receiptProof.replace(from, to)).split("\n")[4],
 		"sat",
 		from,
 	);
