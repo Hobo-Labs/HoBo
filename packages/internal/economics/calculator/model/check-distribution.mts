@@ -10,6 +10,7 @@ import {
 	postingKernel,
 } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { firstFailure } from "./commercial-admission.mts";
 import {
 	atRank,
 	chosenIteration,
@@ -233,13 +234,21 @@ function validate(request) {
     if ($outcomeGuard)
         throw new RangeError("unit objective requires an outcome measure");
     for (const plan of request.plans) {
-        const rules = plan.decisions.flatMap((group) => group.rules);
-        distinct(rules.map((rule) => rule.id));
+        const seen = new Set();
+        for (const group of plan.decisions) {
+            for (const rule of group.rules) {
+                if ($duplicateRule)
+                    throw new RangeError("duplicate commercial identifier");
+                seen.add(rule.id);
+            }
+        }
         distinct((plan.tariffs ?? []).map((t) => t.dimension));
-        for (const rule of rules) {
-            active(rule, 0);
-            if ($badWindow)
-                throw new RangeError("invalid repeating window");
+        for (const group of plan.decisions) {
+            for (const rule of group.rules) {
+                active(rule, 0);
+                if ($badWindow)
+                    throw new RangeError("invalid repeating window");
+            }
         }
     }
 }
@@ -668,6 +677,9 @@ const admission = read("CommercialAdmission.smt2").replace(
 		return emit(node);
 	},
 );
+const duplicateRule = holes.get("$duplicateRule");
+ok(duplicateRule);
+holes.delete("$duplicateRule");
 const latest = holes.get("$latest");
 ok(latest);
 holes.delete("$latest");
@@ -2067,4 +2079,53 @@ for (const [from, to] of [
 	strictEqual(check(membership.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Ordered eligibility scans agree on every position, including membership of cached rules",
+);
+
+const admissionVerifier = parse(read("commercial-admission.mts"));
+const certify = admissionVerifier.statements.find(
+	(s) => ts.isFunctionDeclaration(s) && s.name?.text === "certifyAdmission",
+);
+ok(certify && ts.isFunctionDeclaration(certify) && certify.body);
+const validation = certify.body.statements
+	.filter(ts.isForOfStatement)
+	.find((n) => n.expression.getText() === "r.plans");
+const planPattern = parse(`for(const plan of r.plans){
+ const seen = new Set<string>();
+ const repeated=plan.decisions.some((group)=>group.rules.some((rule)=>{
+ if($encountered)return true;
+ seen.add(rule.id);
+ return false;
+ }),);
+ reject("duplicate commercial identifier",String(repeated));
+ unique((plan.tariffs??[]).map((rate)=>rate.dimension));
+ for(const group of plan.decisions){
+ for(const rule of group.rules){
+ reject("empty pricing window",$empty,);
+ reject("invalid repeating window",$window,);
+ }
+ }
+}`).statements[0];
+ok(validation && planPattern);
+const planTerms = new Map<string, ts.Node>();
+bind(planPattern, validation, planTerms);
+const encountered = planTerms.get("$encountered");
+ok(encountered);
+atoms.set("seen.has(rule.id)", "duplicate");
+const groupProof = read("GroupAdmission.smt2")
+	.replace("@runtime", emit(duplicateRule))
+	.replace("@certificate", emit(encountered))
+	.replace("@first", firstFailure("prior", "bad", "failure"));
+strictEqual(check(groupProof), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["runtime () Bool duplicate", "runtime () Bool false"],
+	["certificate () Bool duplicate", "certificate () Bool true"],
+	["(store seen key true)", "(store seen probe true)"],
+	["(+ completed width)", "width"],
+	["(ite boundary 0", "(ite boundary 1"],
+	["(first 0 certificate 1)", "(first 0 certificate 2)"],
+	["(ite (= prior 0) failure prior)", "failure"],
+] as const)
+	strictEqual(check(groupProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Nested rule admission preserves duplicate detection and window order without a combined array index",
 );
