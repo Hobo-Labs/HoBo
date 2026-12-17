@@ -1,10 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dispatchContext } from "../../../../../engine/model/mailbox.mts";
-import {
-	baselineProjection,
-	baselineRank,
-} from "../../../../economics/routing/model/check-simulation.mts";
+import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -161,7 +158,19 @@ export function verifySubmission(decisions: string, targets: string) {
 		journal,
 		read("StationSubmission.smt2"),
 	].join("\n");
-	strictEqual(check(joined), "unsat\nsat\nsat\nsat\nsat\nsat");
+	strictEqual(
+		check(joined),
+		"unsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(= r (rev s))", "true"],
+		["(= e (token s))", "true"],
+		["(= (journalPhase s) 2) (= r", "true (= r"],
+		["(> r (rev s))", "(>= r (rev s))"],
+		["(advance s false false revision now evidence false)", "s"],
+		["(ite observe t (journalStamp s))", "t"],
+	] as const)
+		strictEqual(check(joined.replace(from, to)).split("\n")[6], "sat", from);
 	for (const [from, to] of [
 		["(and propose delivered)", "propose"],
 		["(and ran acknowledged)", "ran"],
@@ -283,6 +292,7 @@ export function verifySubmission(decisions: string, targets: string) {
 	console.log(
 		"Actor submission preserves the prior and selected endpoint identities through the station decision",
 	);
+	const { baselineProjection, baselineRank } = verifySimulation();
 	const projection = baselineProjection
 		.slice(0, baselineProjection.indexOf("(check-sat)"))
 		.replace("(set-logic ALL)", "");

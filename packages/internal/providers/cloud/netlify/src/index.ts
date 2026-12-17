@@ -197,3 +197,11 @@ export type {
 } from "./types.js";
 
 export const HOBO_PROVIDER_NETLIFY_PACKAGE = "@hobo/cloud-netlify";
+export {
+	createNetlifyReleaseClient,
+	type NetlifyReleaseMutation,
+	type NetlifyReleaseOptions,
+	type NetlifyReleaseResult,
+} from "./release.js";
+export type { NetlifyReleaseTarget } from "./release-api.js";
+export type { NetlifyReleaseFile } from "./release-files.js";
