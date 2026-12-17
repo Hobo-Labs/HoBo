@@ -130,6 +130,13 @@ for (const scale of quoteFactors.keys()) {
 			);
 		}
 		for (const [from, to] of [
+			["(fundedTotal subtotal fundingCost)", "subtotal"],
+			["(ite offer_receipt offer_receiptCash 0.0)", "offer_previousCash"],
+			["(ite offer_replayReceipt offer_evidenceCash 0.0)", "0.0"],
+			["(and offer_paidRow offer_writeReceipt)", "offer_writeReceipt"],
+		] as const)
+			strictEqual(check(script.replace(from, to)).split("\n")[0], "sat", from);
+		for (const [from, to] of [
 			["(=> quote_parsed (= (* price 1000000) coefficient))", "true"],
 			["(rent micros)", "(rent 0)"],
 			["(bill invoice)", "(bill otherFixed)"],

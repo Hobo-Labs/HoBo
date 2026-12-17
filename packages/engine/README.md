@@ -236,3 +236,5 @@ HandoffRaces checks the successor of an issued reservation across arbitrary comp
 The invoice, observation and event obligations now use the same comparison return and charge predicates as dispatch. They link the bundle and reward clock to the quote time and the offer count to resource cardinality. Every issued event requires both funded receipt checks alongside budget compliance and the objective bound at each supported scale.
 
 DispatchCoverage uses the actual distinct offer count and replayed comparison result. Each remaining offer can add at most one key, so a successful comparison must introduce a fresh key at every insertion. All resource lookups require funded replay and the compiled observation checks across every budget scale.
+
+InvoiceDispatch derives funding from the selected wallet receipt and checks it against the independent purchase history before applying adjustments. Nonnegativity follows from replay. Every admitted scale includes a positive replacement at the exact budget with a negative line delta.
