@@ -318,7 +318,7 @@ jobs:
 
   relay-validate-parts:
     needs: [validate]
-    if: needs.validate.outputs.groups != ''
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.groups != '' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
     with:
