@@ -119,6 +119,12 @@ import "list"
 	verifiedAt:     #Count
 	expiresAt:      #Count
 }
+#Quote: {
+	currency:      =~"^[A-Z]{3}$"
+	costMinor:     #Count
+	reservedMinor: #Count
+	expiresAt:     #Count
+}
 #ManagedRelease: {
 	required?:          bool
 	independent?:       bool
@@ -158,20 +164,73 @@ import "list"
 	costMinor:          #Count
 	ceilingMinor:       #Count
 	currency:           =~"^[A-Z]{3}$"
-	quote: {
-		currency:      =~"^[A-Z]{3}$"
-		costMinor:     #Count
-		reservedMinor: #Count
-		expiresAt:     #Count
-	}
-	windowOpen:   bool
-	rollbackHeld: bool
-	gate?:        #Gateway
-	observation?: #Observation
+	quote:              #Quote
+	windowOpen:         bool
+	rollbackHeld:       bool
+	gate?:              #Gateway
+	observation?:       #Observation
 }
 #CdController: {
 	v!:      1
 	tenant:  #Id
 	active?: #ManagedRelease
 	steps?:  [...#ManagedRelease] & list.MinItems(1) & list.MaxItems(32)
+}
+
+#ReleasePolicy: {
+	history?:           [...#Observation] & list.MaxItems(512)
+	credentialRef:      #Ref
+	mediaType:          #Id
+	runtime:            #Id
+	stepId:             #Id
+	stateVersion:       #Id
+	approvalScope:      #Id
+	secretVersion:      #Hash
+	capabilityRevision: #Id
+	generation:         #Count
+	observedAt:         #Count
+	expiresAt:          #Count
+	policyDigest:       #Hash
+	healthSource:       #Id
+	dependencies!:      [...#Dependency] & list.MinItems(1) & list.MaxItems(128)
+	costMinor:          #Count
+	ceilingMinor:       #Count
+	currency:           =~"^[A-Z]{3}$"
+	quote:              #Quote
+	windowOpen:         bool
+	rollbackHeld:       bool
+	gate?:              #Gateway
+	observation?:       #Observation
+}
+#YardProfile: {
+	v!:     1
+	tenant: #Id
+	yard: {
+		app:            #Id
+		campId:         #Id
+		memberKey:      #Id
+		topologyDigest: #Hash
+		grantsDigest:   #Hash
+		requireProbe?:  bool
+		policy:         #ReleasePolicy
+	}
+}
+#YardAssignment: {
+	tenant:         #Id
+	releaseId:      #Hash
+	memberKey:      #Id
+	target:         #ControllerTarget
+	os:             "linux" | "darwin" | "win32" | "ios" | "android" | "portable"
+	arch:           "arm64" | "x64" | "universal"
+	predecessorId:  #Id
+	sourceEvidence: #Hash
+	revision:       #Id
+	kind!:          "static" | "service" | "oci" | "worker" | "lambda" | "native"
+	scopeDigest:    #Hash
+}
+#YardRecord: {
+	v!:        1
+	sequence:  #Count
+	current?:  #YardAssignment
+	previous?: #YardAssignment
 }
