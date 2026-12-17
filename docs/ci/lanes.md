@@ -628,6 +628,15 @@ Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
 
+Pull request CI runs once per stack, on its top layer. For a ready pull request
+into a branch other than `main`, the `stack-top` job looks for an open pull
+request based on its head branch. When one exists, validation and the PR impact
+gate skip that layer. The top layer plans, scans and checks from its merge base
+with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+gate reports the required check names on the top layer's head. Lower layers are
+validated locally. A pull request into `main` always validates as before. The merge-group lookup below reuses only runs of pull
+requests based on `main`, so a stack top's evidence is never reused.
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
