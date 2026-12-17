@@ -74,9 +74,13 @@ async function certify(
 		return "rejected";
 	}
 	const { network, pricing } = certificate;
-	const valid = network.resources.every(
-		(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
-	);
+	const valid =
+		Number.isSafeInteger(at) &&
+		at >= network.now &&
+		at < input.expires &&
+		network.resources.every(
+			(r) => r.observedAt <= at && at - r.observedAt <= network.maxAge,
+		);
 	const f = input.fleet,
 		d = network.demands[0];
 	if (
@@ -84,9 +88,6 @@ async function certify(
 		network.demands.length === 1 &&
 		(!d.writer || "writer" in f) &&
 		valid &&
-		Number.isSafeInteger(at) &&
-		at >= network.now &&
-		at < input.expires &&
 		d.paths.some((path) => path.id !== path.hops.at(-1))
 	) {
 		const decision = route(network);
@@ -144,12 +145,7 @@ async function certify(
 					(selected.lagMs ?? -1) >= (f.lossWindowMs ?? 0)
 				: !d.writer && f.active === d.incumbent)
 		: !network.demands.some((d) => d.writer);
-	const permit =
-		valid &&
-		at >= network.now &&
-		at < input.expires &&
-		authorized &&
-		result.decision.status === "optimal";
+	const permit = valid && authorized && result.decision.status === "optimal";
 	deepStrictEqual(events, permit ? ["reserve", "apply", "settle"] : ["hold"]);
 	if (permit) {
 		const action = attempts[0];
@@ -212,6 +208,11 @@ if (file) {
 		"optimal",
 		"applied",
 		undefined,
+	]);
+	deepStrictEqual(await certify(sample, "USD", 100.5), [
+		"optimal",
+		"held",
+		"expired",
 	]);
 	const huge = `1${"0".repeat(34)}`;
 	const changes: ((input: RoutingObservation) => void)[] = [

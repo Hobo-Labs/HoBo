@@ -852,3 +852,59 @@ for (const [from, to] of [
 console.log(
 	"Both mailbox reactions release their successor while the durable journal preserves pending and completed evidence",
 );
+const audit = parse(
+	ts.transpileModule(read("check-observation.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const auditFunction = audit.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "certify",
+);
+ok(
+	auditFunction &&
+		ts.isFunctionDeclaration(auditFunction) &&
+		auditFunction.body,
+);
+for (const [name, pattern] of [
+	[
+		"valid",
+		`const valid=Number.isSafeInteger(at)&&at>=network.now&&at<input.expires&&network.resources.every((r)=>r.observedAt<=at&&at-r.observedAt<=network.maxAge);`,
+	],
+	[
+		"permit",
+		`const permit=valid&&authorized&&result.decision.status==="optimal";`,
+	],
+] as const) {
+	const statement = auditFunction.body.statements.find(
+		(n) =>
+			ts.isVariableStatement(n) &&
+			n.declarationList.declarations[0]?.name.getText() === name,
+	);
+	ok(statement);
+	bind(parse(pattern), parse(statement.getText()), new Map());
+}
+const clockReplay = read("ClockReplay.smt2")
+	.replace("@clock", resumedClock)
+	.replace("@shorten", shorten);
+strictEqual(check(clockReplay), `unsat\nsat\nunsat${"\nsat".repeat(5)}`);
+for (const [from, to, index] of [
+	["safeTick (<= observed tick)", "true (<= observed tick)", 0],
+	["(< tick expires)", "(<= tick expires)", 0],
+	["(<= observed tick)", "(< observed tick)", 0],
+	["(<= (- tick stamp) maxAge)", "(< (- tick stamp) maxAge)", 2],
+	["(and prefix freshNow)", "prefix", 2],
+	["(and prefix freshNow)", "freshNow", 2],
+	["(current safeTick tick tick next)", "(current safeTick tick tick tick)", 2],
+	[bound, "(+ time maxAge)", 2],
+] as const)
+	strictEqual(
+		check(clockReplay.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+console.log(
+	"Fixed-clock audit agrees with both actor reads at every fresh resource prefix",
+);
