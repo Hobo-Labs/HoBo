@@ -179,8 +179,7 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
-			"(needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||",
-			"needs.validation-evidence.result == 'success')))) }}",
+			"needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}",
 		].join(" "),
 	);
 });
@@ -500,12 +499,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 				),
 				at,
 			);
-			const condition =
-				at === "hobo-ci.yml:validation-evidence"
-					? "${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}"
-					: gate
-						? gateRelayIf(relay)
-						: relayIf(relay);
+			const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 			assert.ok(header.includes(`    if: ${condition}`), at);
 			assert.match(
 				block,
