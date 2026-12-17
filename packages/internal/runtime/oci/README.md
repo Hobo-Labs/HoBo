@@ -6,6 +6,10 @@ Camp **component host** for `componentHost=oci`.
 2. Pack as local **OCI** layout under `$HOBO_HOME/oci`
 3. Schedule on **Kubernetes** via a real, minimal **kubectl transport**
 
+`ensureKubectlBinary` keeps the pinned kubectl in `tools/` under the `hoboHome` it is
+given, else under the HoBo home its environment resolves to (`resolveHoboHome` from
+`@hobo/core/hobo-home`). It has no temp-directory fallback.
+
 ## Kubectl transport (PACT boundary)
 
 All cluster I/O goes through `KubectlTransport` — an HTTP-shaped port matching

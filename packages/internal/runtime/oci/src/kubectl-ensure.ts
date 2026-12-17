@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
 
 export const PINNED_KUBECTL_VERSION = "1.31.0" as const;
@@ -82,7 +83,6 @@ export async function ensureKubectlBinary(
 	} = { hoboHome: "" },
 ): Promise<KubectlBinary> {
 	const env = options.env ?? process.env;
-	const hoboHome = options.hoboHome || env.HOBO_HOME || join(tmpdir(), "hobo");
 	const download = options.download ?? true;
 	const emit = options.emitProgress ?? (() => {});
 
@@ -94,6 +94,7 @@ export async function ensureKubectlBinary(
 		}
 	}
 
+	const hoboHome = options.hoboHome || resolveHoboHome(env);
 	const toolsPath = join(toolsDir(hoboHome), "kubectl");
 	const toolsProbe = tryKubectl(toolsPath);
 	if (toolsProbe) {
@@ -143,7 +144,7 @@ export async function ensureKubectlBinary(
 		);
 	}
 
-	mkdirSync(toolsDir(hoboHome), { recursive: true });
+	mkdirSync(toolsDir(ensureHoboHome(hoboHome)), { recursive: true });
 	writeFileSync(toolsPath, readFileSync(archivePath));
 	chmodSync(toolsPath, 0o755);
 	rmSync(staging, { recursive: true, force: true });
