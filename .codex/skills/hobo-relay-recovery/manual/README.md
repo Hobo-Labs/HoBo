@@ -15,7 +15,7 @@ The manual harness can repair the hosted Infisical folder only with an existing 
 
 ## Verify the private experience
 
-Use the project UI SDK and the checked-in Connect stylesheet. The component registry is shared by draft, pairing, private value and approval forms. Render only allowlisted fields from trusted schema data. Keep answers out of the JSON Render tree and local storage. An encrypted channel can resume via a short-lived browser ticket. No authentication material belongs in a URL, screenshot or model context.
+Use the project UI SDK and the checked-in Connect stylesheet. Use the JSON Render registries for GitHub actions, pairing, private values and release approval. Render only allowlisted fields from trusted schema data. Keep answers out of the JSON Render tree and local storage. An encrypted channel can resume via a short-lived browser ticket. No authentication material belongs in a URL, screenshot or model context.
 
 Install the manual dependencies into this ignored skill directory. Run from the same directory as above with the Codex CLI on PATH.
 
@@ -25,9 +25,23 @@ node scripts/build.mts
 ../../../node_modules/.bin/tsc -p manual/tsconfig.json
 node --test manual/sdk.mts
 node manual/browser.mts
+node --test manual/github-{discovery,journey}.mts
+node manual/github-browser.mts
+node manual/tests/github-plan.mts
+(cd ../../.. && bash scripts/checks/state-machine.sh .codex/skills/hobo-relay-recovery/manual)
 ```
 
 The SDK loads the skill in a disposable project and uses loopback Responses and MCP fixtures. It checks actual SDK tool events and runs the real controller against simulated observations. The fixture directs tool selection. It cannot establish what an arbitrary model would choose. The Chromium test runs the real service using a simulated proxy, scoped fake provider and synthetic values. It drops a handshake response and interrupts submission. Only an explicitly confirmed retry may reach the store. Verify the clipboard by pasting into a second tab. No live secrets or paid services are needed.
+
+## GitHub App setup
+
+The repository comes from the approved checkout’s GitHub origin. Bootstrap account, control tokens, App credentials and installation identifiers are never form fields. Pass `--existing-app` after the journal path when the owner reports an installation. That choice prevents a blank store from offering App creation. An empty store is insufficient evidence that an App is absent. Without that flag, a user who has checked for existing Apps can explicitly review and confirm new App creation on GitHub. There is no automatic authorization.
+
+The server verifies saved App ownership, permissions and webhook before checking repository installation with a signed GitHub App request. A repository 404 needs a complete App inventory before installation is offered. A selected repository gap or suspension directs the owner to manage the verified installation. Denials and stale or conflicting records leave the installation unconfirmed. The optional inventory test transport is for an already-authorized inventory reader only. A Codex connector installation cannot stand in for the deployment App.
+
+The preview sends the reviewed manifest directly to GitHub. Conversion requires both the browser cookie and GitHub state. An unresolved creation receipt survives restart and blocks another attempt. Reconcile against the original store and App before continuing. The relay links a verified installation only with an existing browser session or trusted bootstrap and confirmed GitHub administrator authority. The browser must use the same relay account as the project. Configuration writes and deployment require a matching saved account grant with repository installation access and policy read scope. Linking a session grants no permission to rewrite that policy. A missing connection never starts a sign-in. Keep the private preview open during the GitHub handoff. It rechecks the actual installation and existing account link independently.
+
+The TypeScript planner is compared with every finite input of the TLA+ model. TLC checks safety and eventual settlement under weak fairness for one reviewed journey. The model assumes accurate observations and a durable receipt. The seeded traces and mutation controls exercise those assumptions separately. Browser fixtures emulate GitHub, validate the real callback redirect, then navigate to its checked destination. They do not prove live permissions. This manual harness adds no protocol, CUE schema or public contract. The existing relay setup MCP pact and production preflight remain authoritative for deployment.
 
 ## Run on an authorized private preview
 
@@ -39,7 +53,7 @@ node --use-env-proxy scripts/serve.mts "$RELAY_CHECKOUT" "$APPROVED_REVISION" "$
 
 Set PORT and CODEX_PREVIEW_HOST from the selected HTTPS preview. RELAY_CHECKOUT is the absolute canonical apps/relay directory. APPROVED_REVISION is its complete Git commit. Use the Cloud runtime preview supervisor for wake recovery. Preserve approved network routing without copying credentials. Keep the journal and owner session scope stable across restarts. It is safe to poll both pages. A retry checks current state. A partial or ambiguous write requires receipt reconciliation and cannot be replayed by retrying.
 
-The live status reports the production release separately from the requested revision. Settings prepared in the tab are only drafts. A successful dry run, staged value, simulated release, readiness response or connected browser does not prove an authenticated operation on production.
+The live status reports the production release separately from the requested revision. A successful dry run, staged value, simulated release, readiness response or connected browser does not prove an authenticated operation on production.
 
 ## Experience acceptance
 
