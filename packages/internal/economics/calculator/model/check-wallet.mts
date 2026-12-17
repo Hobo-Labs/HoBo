@@ -494,11 +494,12 @@ ok(finished === "state === funded" || finished === "state !== funded");
 ok(deleted === "key" || deleted === "state");
 const rowLimit = workGuard("pendingLimit", "(+ work pending)");
 const rewardLimit = workGuard("rewardLimit", "(+ work pending rewards)");
+const replacementGuard = `(or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace)`;
 const purchase = read("Purchase.smt2").replace(
 	"; executable",
 	`
 (define-fun advanceStage () Bool (and successor (<= thresholdNext impl_history)))
-(define-fun replaceWallet () Bool (or ${missing === "!best" ? "(not incumbent)" : "incumbent"} impl_replace))
+(define-fun replaceWallet () Bool ${replacementGuard})
 (define-fun installment () Real (+ soFar (/ (* price impl_discount) ${10 ** Number(scale)}.0)))
 (define-fun stop () Bool (or ${rowLimit} ${rewardLimit}))`,
 );
@@ -863,7 +864,15 @@ const update = purchase
 	.split("\n")
 	.find((line) => line.startsWith("(define-fun replaceWallet "));
 ok(update);
-const dictionary = read("FundingMap.smt2").replace("; replace", update);
+const membership = `
+(define-fun lookupAfter ((had Bool)(matches Bool)(written Bool)) Bool (or had (and matches written)))
+(define-fun somePaid ((had Bool)(queued Bool)(unpaid Bool)) Bool (or had (and queued (not unpaid))))
+(define-fun writeRow ((queued Bool)(matches Bool)(had Bool)(other Bool)(lower Bool)) Bool
+ (let ((incumbent (ite matches had other))(impl_replace lower))
+  (and queued ${replacementGuard})))`;
+const dictionary = read("FundingMap.smt2")
+	.replace("; replace", update)
+	.replace("@membership", membership);
 const mapProof = (body: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:40"], {
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
@@ -895,6 +904,8 @@ for (const [from, to] of [
 	["(store prices target cost)", "(store prices probe cost)"],
 	["(store receipts target incomingReceipt)", "receipts"],
 	["(store old target true)", "old"],
+	["(store replayKeys target true)", "replayKeys"],
+	["(or had (and queued (not unpaid)))", "had"],
 	["(and queued replaceWallet)", "queued"],
 	["(and queued (not finished))", "queued"],
 	["(>= laterCash cash)", "true"],
@@ -2005,6 +2016,7 @@ const workExit = workReplay
 	.replace("(define-fun outcome ", "(define-fun workExit ");
 const failureReplay = read("FailureReplay.smt2")
 	.replace("@workExit", workExit)
+	.replace("@membership", membership)
 	.replace("@bundleGuard", scopeDefinitions(grantReplay, "bundle"))
 	.replace("@grantGuard", scopeDefinitions(grantReplay, "credit"))
 	.replace("@noReceipt", noReceipt === "!best" ? "(not receipt)" : "receipt")
@@ -2018,7 +2030,7 @@ strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(27)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(31)}`);
 for (const [from, to] of [
 	["(= probe 1)", "false"],
 	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
@@ -2027,7 +2039,11 @@ for (const [from, to] of [
 	["(and running stop)", "stop"],
 	["(and running stop)", "(and running rowLimit)"],
 	["(ite (not receipt) 1 0)", "(ite receipt 1 0)"],
-	["(ite receipt 0 1)", "0"],
+	["(ite replayReceipt 0 1)", "0"],
+	["(and matches written)", "written"],
+	["(or had (and matches written))", "(and matches written)"],
+	["(and queued (not unpaid))", "(not unpaid)"],
+	["(ite matches had other)", "other"],
 	["(ite invalidBundle 3", "(ite invalidBundle 1"],
 	["(and rate converted)", "rate"],
 	["(ite badUsage 1 (ite badOffers 2", "(ite badOffers 2 (ite badUsage 1"],
