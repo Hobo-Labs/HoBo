@@ -129,6 +129,7 @@ const registered = new Set([
 	"RuleWindows",
 	"RejectionPhase",
 	"DivisionDomain",
+	"CommercialLookup",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
