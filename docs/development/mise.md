@@ -26,7 +26,7 @@ mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, 
 | `[tasks]` | Thin wrappers around existing `pnpm` / Turbo scripts so `mise run build` matches `pnpm run build`. |
 | `[settings]` | `experimental = true` only when needed; prefer stable flags. |
 
-Commit **both** `mise.toml` and `mise.lock`. CI and agent setup run `mise install --locked`, which never rewrites `mise.lock`; only `mise lock` regenerates it.
+Commit **both** `mise.toml` and `mise.lock`. CI, agent setup and the pre-commit `lint:shell:changed` check run `mise install --locked`, which never rewrites `mise.lock`; only `mise lock` regenerates it.
 
 ## Lockfile (`mise.lock`)
 
