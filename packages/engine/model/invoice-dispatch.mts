@@ -6,16 +6,14 @@ import {
 	invoiceKernel,
 	offerContext,
 } from "../../internal/economics/calculator/model/check-wallet.mts";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
 import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
-import {
-	quoteContext,
-	quoteFactors,
-} from "../../internal/economics/routing/model/expansion.mts";
-import { solverContext } from "../../internal/economics/routing/model/frontier.mts";
+import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
+import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
 import { dispatchContext, observationContexts } from "./mailbox.mts";
 
-const { terms } = pricingTerms();
+const { terms } = verifyCompiler();
+const { quoteContext, quoteFactors } = verifyQuote();
 function compile(key: string, bindings: string) {
 	const body = terms.get(key);
 	ok(body, key);
@@ -264,6 +262,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 			);
 	}
 }
+
 for (const [from, to] of [
 	["(ite repeat 0 1)", "1"],
 	["(- wire_offers n)", "(+ wire_offers n)"],
@@ -276,6 +275,7 @@ for (const [from, to] of [
 		from,
 	);
 
+const solverContext = verifyFrontier();
 const ranked = eventRanking();
 ok(ranked.startsWith(solverContext));
 const rows = ranked.slice(solverContext.length).split("(check-sat-using")[0];
