@@ -6,6 +6,7 @@ import {
 } from "../../../../../engine/model/mailbox.mts";
 import { stationPrice } from "../../../../../engine/model/price-port.mts";
 import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
+import { verifyPricedProjection } from "./priced-projection.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -409,6 +410,7 @@ export function verifySubmission(decisions: string, targets: string) {
 		read("BaselineSubmission.smt2"),
 	].join("\n");
 	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
+	verifyPricedProjection(priced, baseline, check);
 	for (const [from, to] of [
 		["(store otherPaths (select route_ids route_pick) true)", "otherPaths"],
 		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
