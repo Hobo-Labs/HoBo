@@ -451,6 +451,10 @@ jobs:
       - uses: $/.github/actions/ci-deps-recovery
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+          shared-run: "true"
       - name: Build and verify release image
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -463,6 +467,17 @@ jobs:
             pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
           node --no-warnings scripts/release/release-oci-handoff.mts ${{ matrix.image_id }} "${RUNNER_TEMP}/hobo-release-oci-layout"
           node --no-warnings scripts/release/build-release-oci-image.mts ${{ matrix.image_id }} --cleanup-only
+      - name: Prune Turbo task results
+        id: turbo-prune
+        continue-on-error: true
+        run: node --no-warnings scripts/ci/turbo-cache-prune.mts
+      - name: Save this run's Turbo task results for later image jobs
+        if: steps.turbo-prune.outcome == 'success' && steps.turbo-prune.outputs.save != 'false'
+        continue-on-error: true
+        uses: $/.github/actions/turbo-cache
+        with:
+          mode: save
+          shared-run: "true"
       - name: Upload verified OCI layout
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -551,6 +566,11 @@ jobs:
       - uses: $/.github/actions/ci-deps-recovery
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+          shared-run: "true"
+          preferred-job: release-oci-build-tag
       - name: Download verified hobo-sdk OCI layout
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -573,6 +593,17 @@ jobs:
             pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
           node --no-warnings scripts/release/release-oci-handoff.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout"
           node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --cleanup-only
+      - name: Prune Turbo task results
+        id: turbo-prune
+        continue-on-error: true
+        run: node --no-warnings scripts/ci/turbo-cache-prune.mts
+      - name: Save this run's Turbo task results for later image jobs
+        if: steps.turbo-prune.outcome == 'success' && steps.turbo-prune.outputs.save != 'false'
+        continue-on-error: true
+        uses: $/.github/actions/turbo-cache
+        with:
+          mode: save
+          shared-run: "true"
       - name: Upload verified OCI layout
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -973,6 +1004,11 @@ jobs:
       - uses: $/.github/actions/deps-layer
         with:
           mode: release
+      - uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+          shared-run: "true"
+          preferred-job: release-oci-build-tag
       - name: Resolve and validate release version
         env:
           HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}

@@ -40,6 +40,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   the test removes its uniquely named image after use. An uncached package is fetched as eight
   concurrent byte ranges, checked for complete assembly, and verified against the pinned SHA-256.
   The emulator suite uses up to four Vitest workers within the runner's memory budget.
+- **Deps image verification.** After the build, `build-deps.sh` runs `deps-layer.mts link` in the candidate image with a copy of only that script, so it passes the built key as `HOBO_CI_DEPS_EXPECTED_KEY` instead of computing it from `scripts/lib/deps-key.mts`, which the copy does not include.
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
   no job container reads. Trunk events keep the trunk label. It is opt-in: the job asks for the box
