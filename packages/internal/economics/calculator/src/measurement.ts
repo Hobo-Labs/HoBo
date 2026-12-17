@@ -17,8 +17,14 @@ import {
 import { recent } from "./kernel.js";
 import { amount } from "./rates.js";
 
+const COEFFICIENT_LIMIT = 10n ** 1024n;
+
 export function bounded(value: Decimal) {
-	if (value.scale > 512 || value.coefficient.toString().length > 1024)
+	if (
+		value.scale > 512 ||
+		value.coefficient <= -COEFFICIENT_LIMIT ||
+		value.coefficient >= COEFFICIENT_LIMIT
+	)
 		throw new RangeError("commercial arithmetic precision exceeded");
 	return value;
 }

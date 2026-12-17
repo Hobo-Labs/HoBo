@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { normalizationConstant } from "./check-decimal.mts";
 import {
 	adjustmentTerm,
 	ledgerKernel,
@@ -117,8 +118,9 @@ bind(
 	parse(`import { addDecimal as add, compareDecimal as cmp, decimalFromBigInt, maxDecimal, multiplyDecimal as mul, roundDecimalToMultiple, DECIMAL_ZERO as zero, } from "./decimal.js";
 import { recent } from "./kernel.js";
 import { amount } from "./rates.js";
+const COEFFICIENT_LIMIT = 10n ** $digits;
 export function bounded(value) {
-    if (value.scale > 512 || value.coefficient.toString().length > 1024)
+    if ($overflow)
         throw new RangeError("commercial arithmetic precision exceeded");
     return value;
 }
@@ -666,6 +668,24 @@ const byUnit = holes.get("$byUnit"),
 ok(byUnit && byCost);
 holes.delete("$byUnit");
 holes.delete("$byCost");
+const digits = holes.get("$digits"),
+	overflow = holes.get("$overflow");
+ok(digits && overflow && /^[0-9]{1,4}n$/.test(digits.getText()));
+holes.delete("$digits");
+holes.delete("$overflow");
+atoms.set("value.coefficient", "x");
+atoms.set("value.scale", "scale");
+atoms.set("-COEFFICIENT_LIMIT", "(- limit)");
+atoms.set("COEFFICIENT_LIMIT", "limit");
+operators.set(">=", ">=");
+const bound = 10n ** BigInt(digits.getText().slice(0, -1));
+const precisionCheck = read("SignedPrecision.smt2")
+	.replace("@guard", emit(overflow))
+	.replace("@modulus", normalizationConstant("modulus"))
+	.replace("@divisor", normalizationConstant("divisor"))
+	.replace("@step", normalizationConstant("step"))
+	.replace("@limit", String(bound))
+	.replaceAll("@expected", `1${"0".repeat(1024)}`);
 strictEqual(holes.size, 1);
 const script = lines
 	.join("\n")
@@ -1162,3 +1182,37 @@ for (const [mask, from, to] of [
 		"sat\nsat",
 		from,
 	);
+
+strictEqual(
+	check(precisionCheck),
+	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(mod c 10)", "(mod c 5)"],
+	["(div c 10)", "(div c 11)"],
+	["(- scale 1)", "scale"],
+	["(ite (= c 0) 0", "(ite (= c 0) scale"],
+	["(<= scale 513)", "(< scale 513)"],
+	["(< magnitude (* 10 limit))", "(<= magnitude (* 10 limit))"],
+] as const) {
+	ok(precisionCheck.includes(from));
+	strictEqual(
+		check(precisionCheck.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
+for (const [from, to] of [
+	["(<= x (- limit))", "(< x (- limit))"],
+	["(>= x limit)", "(> x limit)"],
+	["(> scale 512)", "(>= scale 512)"],
+	[String(bound), String(bound / 10n)],
+] as const)
+	strictEqual(
+		check(precisionCheck.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Signed coefficient admission is symmetric at every commercial scale",
+);
