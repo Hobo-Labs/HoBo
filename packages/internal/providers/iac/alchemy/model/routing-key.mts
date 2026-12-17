@@ -6,7 +6,7 @@ import { RoutingSignal } from "../dist/domain/backend-routing/RoutingSignal.aggr
 import { TrafficRouteId } from "../dist/domain/stations/ids.js";
 import { TrafficRoute } from "../dist/domain/stations/TrafficRoute.aggregate.js";
 import { schemaValue } from "./domain-schema.mts";
-import { matcher, parse, read } from "./routing-syntax.mts";
+import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const script = read("RoutingKey.smt2");
 const prove = (first: number, last: number) =>
@@ -107,6 +107,7 @@ function verifyBackfill(path: string) {
 		ts.forEachChild(node, visit);
 	}
 	visit(module);
+	verifyPages(module);
 	function get(name: string) {
 		const values = entries.get(name);
 		strictEqual(values?.length, 1, name);
@@ -190,3 +191,108 @@ function verifyBackfill(path: string) {
 		);
 }
 for (const path of ["lib/Backfill.js", "src/Backfill.ts"]) verifyBackfill(path);
+function verifyPages(module: ts.SourceFile) {
+	const scans: ts.WhileStatement[] = [];
+	function walk(n: ts.Node) {
+		if (
+			ts.isWhileStatement(n) &&
+			n.statement.getText().includes("prefix: keysPrefix(target)")
+		)
+			scans.push(n);
+		ts.forEachChild(n, walk);
+	}
+	walk(module);
+	strictEqual(scans.length, 1);
+	const loop = scans[0];
+	ok(loop && ts.isBlock(loop.parent));
+	const generator = loop.parent.parent;
+	ok(ts.isFunctionExpression(generator) && generator.asteriskToken);
+	const call = generator.parent;
+	ok(
+		ts.isCallExpression(call) &&
+			call.expression.getText() === "Effect.gen" &&
+			call.arguments.length === 1,
+	);
+	const method = call.parent;
+	ok(ts.isArrowFunction(method) && ts.isPropertyAssignment(method.parent));
+	strictEqual(method.parent.name.getText(), "ready");
+	strictEqual(
+		method.parameters.map((p) => p.name.getText()).join(","),
+		"target,waitMillis",
+	);
+	const typed = module.fileName.endsWith(".ts");
+	const block = loop.parent.statements;
+	strictEqual(block.at(-1), loop);
+	const { match, capture } = matcher();
+	const fn = ts.createSourceFile(
+		"scan.ts",
+		`function* scan(){let after${typed ? ": string | undefined" : ""};
+let done=true;
+while(true){
+const rows=yield* storage.list({
+prefix:keysPrefix(target),
+...(after===undefined?{}:{startAfter:after}),
+limit:$limit,
+});
+if($empty)return done;
+const settled=yield* Effect.forEach(rows,([row])=>Effect.gen(function*(){
+const key=decodeURIComponent(row.slice(keysPrefix(target).length));
+while(true){
+const left=until-(yield* Clock.currentTimeMillis);
+const wait=Math.max(0,Math.min(RELAY_KEY_WAIT_MS,left));
+const result=yield* net.consumer.ready(target,key,wait).pipe(Effect.timeout(\`\${wait+CALL_TIMEOUT_MS} millis\`),Effect.orDie);
+if(result==="settled")return true;
+if((yield* Clock.currentTimeMillis)>=until)return false;
+}
+}),{concurrency:limits.concurrency}${typed ? "," : ""});
+done=$done;
+after=rows[$row]${typed ? "!" : ""}[0];
+}}`,
+		ts.ScriptTarget.ES2022,
+		true,
+	).statements[0];
+	ok(fn && ts.isFunctionDeclaration(fn) && fn.body);
+	const grammar = fn.body;
+	for (const [i, item] of grammar.statements.entries()) {
+		const actual = block[block.length - grammar.statements.length + i];
+		ok(actual);
+		match(item, actual);
+	}
+	const emit = translator(
+		new Map([
+			["rows.length", "size"],
+			["0", "0"],
+			["1", "1"],
+			["done", "done"],
+			["settled.every(Boolean)", "pageOK"],
+		]),
+	);
+	const program = read("BackfillPage.smt2").replace(
+		/@(\w+)/g,
+		(_, key: string) => {
+			const node = capture.get("$" + key);
+			ok(node);
+			if (key === "limit") {
+				ok(ts.isNumericLiteral(node));
+				strictEqual(node.text, "256");
+				return node.text;
+			}
+			return emit(node);
+		},
+	);
+	const check = (input: string) =>
+		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	strictEqual(check(program), "unsat\nsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(+ cursor 1)", "cursor"],
+		["(- size 1)", "0"],
+		["(- size 1)", "size"],
+		["(and done pageOK)", "pageOK"],
+		["(and done pageOK)", "done"],
+		["empty () Bool (= size 0)", "empty () Bool (< size 256)"],
+	] as const)
+		strictEqual(check(program.replace(from, to)).split("\n")[0], "sat", from);
+}
