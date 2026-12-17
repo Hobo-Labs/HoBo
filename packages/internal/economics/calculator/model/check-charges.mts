@@ -164,6 +164,7 @@ const registered = new Set([
 	"Atomic",
 	"RuleTransaction",
 	"JournalPair",
+	"JournalFlow",
 	"RoundingRefinement",
 	"RatioDomain",
 	"RatioScale",
