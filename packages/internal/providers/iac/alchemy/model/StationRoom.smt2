@@ -9,6 +9,7 @@
 (define-fun cursor () Int (+ base count))
 (define-fun following () Int (+ cursor @rampStep))
 (define-fun remaining ((weight Int)) Int (- 100 weight))
+(define-fun margin ((v Int)(weight Int)) Int (- cap v (remaining weight) 2))
 (define-fun space ((v Int)(weight Int)) Bool
  (and (> v 0) (<= (+ v (remaining weight) 2) cap)))
 (assert (and (> priorVersion 0) (not (full priorVersion))
@@ -25,6 +26,10 @@
  (not (blocked (+ cursor 1)))
  (= (refused (+ cursor interference) cursor) (> interference 0))
  (=> extends (and admitted (not terminal)
+   (= (margin following updated) (+ (margin cursor previous) (- updated previous 1)))
+   (<= 0 (margin cursor previous) (margin following updated))
+   (= (= (margin following updated) 0)
+      (and (= (margin cursor previous) 0) (= updated (+ previous 1))))
    (= following (+ cursor 1)) (space following updated)
    (not (refused following following))
    (not (blocked (+ following 1)))
