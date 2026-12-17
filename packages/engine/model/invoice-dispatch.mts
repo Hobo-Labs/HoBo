@@ -15,6 +15,7 @@ import {
 	observationContexts,
 	settlementContext,
 } from "./mailbox.mts";
+import { intakeParsers } from "./parser-intake.mts";
 
 const { terms } = verifyCompiler();
 const { quoteContext, quoteFactors } = verifyQuote();
@@ -96,6 +97,8 @@ const pricedIntake = [
 	),
 	intake
 		.slice(0, intakeEnd)
+		.replace("(declare-const networkParsed Bool)", intakeParsers)
+		.replace("(declare-const pricingParsed Bool)", "")
 		.replace(
 			"(declare-const comparisonReturned Bool)",
 			"(define-fun comparisonReturned () Bool offer_returned)",
@@ -131,6 +134,43 @@ for (const [from, to] of [
 }
 console.log(
 	"Every priced call and settlement attempt crosses an acknowledged reservation, with holds and intake faults isolated",
+);
+const entryFacts = reservationEntry
+	.slice(pricedIntake.length)
+	.split("(push)")[0];
+ok(entryFacts?.includes("(define-fun handoff"));
+const parserCase = [
+	pricedIntake,
+	entryFacts,
+	readFileSync(new URL("ParserIntake.smt2", import.meta.url), "utf8"),
+].join("\n");
+strictEqual(check(parserCase), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	[
+		"networkReturns badNetworkJson validNetworkSchema",
+		"networkReturns false validNetworkSchema",
+	],
+	[
+		"networkReturns badNetworkJson validNetworkSchema",
+		"networkReturns badNetworkJson true",
+	],
+	[
+		"pricingReturns badPricingJson validPricingSchema",
+		"pricingReturns false validPricingSchema",
+	],
+	[
+		"pricingReturns badPricingJson validPricingSchema",
+		"pricingReturns badPricingJson true",
+	],
+	["(= entered routed)", "(= entered quoted)"],
+	["(and entered (not reject))", "(not reject)"],
+	["(and reached (or held reserve))", "(or held reserve)"],
+] as const) {
+	ok(parserCase.includes(from));
+	strictEqual(check(parserCase.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Both generated parser exits and semantic admission precede every actor effect",
 );
 const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
@@ -343,10 +383,6 @@ const wireLinks = joins.map((join, places) => {
 		charged.replaceAll("@places", String(10n ** BigInt(places)))
 	);
 });
-const entryFacts = reservationEntry
-	.slice(pricedIntake.length)
-	.split("(push)")[0];
-ok(entryFacts?.includes("(define-fun handoff"));
 const bill = readFileSync(
 	new URL("ReservationBill.smt2", import.meta.url),
 	"utf8",
