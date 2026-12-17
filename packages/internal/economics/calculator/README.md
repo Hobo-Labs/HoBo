@@ -1030,3 +1030,5 @@ RateReplay checks the first failing band and reason across arbitrary prefixes. I
 AdjustmentReplay compares the compiled pricing guards and adjustment arithmetic with rejection replay across arbitrary prefixes. Empty windows fail before filtering. Inactive or below-threshold steps skip limit checks. Eligible steps preserve the first failure or the exact adjusted subtotal. Seven witnesses and nine mutations exercise the boundary cases.
 
 FailureReplay binds the offer loop and comparison certificate to the compiled rate lookup, refund and funding guards. It distinguishes unpriced and incomplete offers from errors and relates the first failing offer to the precise prefix rechecked by the certificate. Eight witnesses and nine mutations cover rejection priority and prefix boundaries.
+
+IdentityReplay relates the emitted map and set sizes to the last index of each identifier and the first currency. A duplicate leaves an earlier position pointing to a later occurrence, and extending the request preserves that witness. The rejection checker uses the same last positions for its distinctness formula and no longer sorts a copy of every key list.
