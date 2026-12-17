@@ -23,12 +23,20 @@
 (define-fun invalidReplay () Bool (or
  (and (= probe 2) (distinct bundle_reference 0) (distinct bundle_reference 5))
  (and (or (= probe 1) (= replayOutcome 3)) (or (= credit_replay 1) (= credit_replay 2)))))
-(declare-const receipt Bool)
+@membership
+(declare-const priorReceipt Bool)
+(declare-const newRow Bool)
+(declare-const paidRow Bool)
+(declare-const otherIncumbent Bool)
+(declare-const cheaper Bool)
+(define-fun writeReceipt () Bool (writeRow newRow paidRow priorReceipt otherIncumbent cheaper))
+(define-fun receipt () Bool (lookupAfter priorReceipt paidRow writeReceipt))
+(define-fun replayReceipt () Bool (somePaid priorReceipt newRow (not paidRow)))
 (assert (or invalidReplay (distinct replayOutcome 3)))
 (define-fun funding () Int (ite invalidBundle 3
  (ite (and running stop) 2 (ite @noReceipt 1 0))))
 (define-fun replayFunding () Int (ite invalidReplay 3
- (ite (or (= replayOutcome 1) (= replayOutcome 2)) 2 (ite receipt 0 1))))
+ (ite (or (= replayOutcome 1) (= replayOutcome 2)) 2 (ite replayReceipt 0 1))))
 (declare-const finalError Bool)
 (assert (and (>= index 0) (<= (- 1) stopped) (< stopped index)
  (>= length 0) (<= 1 sizeAfter (+ length 1))
@@ -74,6 +82,7 @@
 (push)
 (assert (not (and (= outcome replay)
  (= invalidBundle invalidReplay)
+ (= receipt replayReceipt)
  (= funding replayFunding)
  (= funded (and (not invalidBundle) (= replayOutcome 0) receipt))
  (= incomplete (and complete checkWallet (not invalidBundle) (or (= replayOutcome 1) (= replayOutcome 2))))
@@ -115,3 +124,8 @@
 (push)(assert (and (= outcome 4) (= bundle_reference 4) (= probe 2)))(check-sat)(pop)
 (push)(assert (and (= outcome 4) (= workExit 3) (= credit_replay 2)))(check-sat)(pop)
 (push)(assert (and incomplete (= workExit 2) credit_cashAsset))(check-sat)(pop)
+
+(push)(assert (and estimated (not priorReceipt) newRow paidRow (not cheaper)))(check-sat)(pop)
+(push)(assert (and estimated priorReceipt newRow paidRow (not writeReceipt)))(check-sat)(pop)
+(push)(assert (and short (not priorReceipt) newRow (not paidRow) writeReceipt))(check-sat)(pop)
+(push)(assert (and short (not newRow) paidRow))(check-sat)(pop)

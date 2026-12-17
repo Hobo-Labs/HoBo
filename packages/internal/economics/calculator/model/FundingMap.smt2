@@ -17,6 +17,12 @@
  (=> (owns key) (= (priceAt key) (select receipts key))))
 (define-fun incumbent () Bool (owns target))
 ; replace
+@membership
+(declare-const replayKeys (Array Int Bool))
+(assert (and (= (select replayKeys probe) (owns probe))
+             (= (select replayKeys fundedKey) (owns fundedKey))))
+(define-fun replayAfter () (Array Int Bool)
+ (ite queued (store replayKeys target true) replayKeys))
 (define-fun write () Bool (and queued replaceWallet))
 (define-fun present () (Array Int Bool) (ite write (store old target true) old))
 (define-fun amounts () (Array Int Real) (ite write (store prices target cost) prices))
@@ -35,6 +41,14 @@
 (check-sat)
 (push)
 (assert (not (and
+ (= (select present probe) (select replayAfter probe))
+ (= (select present fundedKey) (select replayAfter fundedKey))
+ (= (select present probe)
+    (lookupAfter (owns probe) (= target probe) write))
+ (= (select present fundedKey)
+    (somePaid (owns fundedKey) queued (not finished)))
+ (= write (writeRow queued finished (owns fundedKey) incumbent impl_replace))
+ (= (lookupAfter false finished true) (somePaid false true (not finished)))
  (=> (select present probe) (= (select amounts probe) (select evidence probe)))
  (= (select present probe) (or (owns probe) (= probe target)))
  (=> earlier (covered probe competingPrice))
