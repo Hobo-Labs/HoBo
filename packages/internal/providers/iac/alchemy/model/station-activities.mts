@@ -1,117 +1,236 @@
 import "./station-attempt.mts";
 import "./station-cache.mts";
-import { receipts } from "./station-schemas.mts";
-import "./station-ramp.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
-import { parse, read } from "./routing-syntax.mts";
+import { matcher, parse, read } from "./routing-syntax.mts";
 
-const source = read("../dist/domain/stations/ProgressiveCutover.saga.js");
-function inventory(program: string) {
-	const file = parse(program),
-		schemas = receipts(file);
-	const names = new Set<string>();
-	let activities = 0;
-	function register(name: string) {
-		ok(name.length > 0 && !name.includes("/") && !names.has(name), name);
-		names.add(name);
+const refusal =
+	"Schema.Union([CutoverNotInProgress,CutoverPreconditionRefused,])";
+const contracts = [
+	["flag-aborted-cutover"],
+	["compensate-restore-ttl-after-record"],
+	[
+		"lower-dns-ttl",
+		"lowered",
+		"{appliedTtlSeconds:TtlSeconds,waitedSeconds:Schema.Int,}",
+	],
+	["flag-ttl-reconciliation"],
+	["flag-ttl-wait-reconciliation"],
+	["flag-ttl-level-reconciliation"],
+	["flag-ttl-mismatch-before-ramp"],
+	[
+		"record-ttl-lowered",
+		"",
+		"Schema.Union([CutoverNotInProgress,CutoverPreconditionRefused])",
+	],
+	["apply-weight-", "applied", "{appliedWeightPercent:RampWeightPercent}"],
+	["flag-weight-reconciliation-"],
+	["flag-weight-mismatch-"],
+	["record-ramp-", "", refusal],
+	[
+		"observe-health-",
+		"health",
+		"{healthy:Schema.Boolean,observedAtMs:EpochMs,summary:NonEmptyReason,}",
+	],
+	["flag-health-reconciliation-"],
+	["flag-health-time-"],
+	["restore-incumbent-", "restored", "{restored:Schema.Boolean}"],
+	["flag-restore-reconciliation-"],
+	[
+		"restore-ttl-",
+		"ttlRestored",
+		"{appliedTtlSeconds:TtlSeconds,restoredAtMs:EpochMs,}",
+	],
+	["flag-ttl-restore-reconciliation-"],
+	["flag-ttl-mismatch-"],
+	["flag-restore-time-"],
+	["record-rollback-", "", refusal],
+	["complete-cutover", "", refusal],
+] as const;
+
+function fields(node: ts.Node) {
+	ok(ts.isObjectLiteralExpression(node));
+	const values = new Map<string, ts.Expression>();
+	for (const prop of node.properties) {
+		ok(ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name));
+		ok(!values.has(prop.name.text));
+		values.set(prop.name.text, prop.initializer);
 	}
-	function inspect(node: ts.Node, repeating = false) {
-		if (ts.isForOfStatement(node)) {
-			ok(!repeating);
-			strictEqual(node.initializer.getText(), "const weightPercent");
-			strictEqual(node.expression.getText(), "rampPlan");
-			repeating = true;
-		} else
-			ok(
-				!ts.isForStatement(node) &&
-					!ts.isWhileStatement(node) &&
-					!ts.isDoStatement(node) &&
-					!ts.isForInStatement(node),
-			);
+	return values;
+}
+function backend(file: ts.SourceFile) {
+	const declaration = file.statements.find(
+		(n) => ts.isClassDeclaration(n) && n.name?.text === "TrafficRoutingBackend",
+	);
+	ok(declaration && ts.isClassDeclaration(declaration));
+	const call = declaration.heritageClauses?.[0]?.types[0]?.expression;
+	ok(
+		call &&
+			ts.isCallExpression(call) &&
+			call.expression.getText() === "Domain.ExternalSystem",
+	);
+	strictEqual(call.arguments.length, 2);
+	strictEqual(call.arguments[0]?.getText(), '"TrafficRoutingBackend"');
+	const schema = call.arguments[1];
+	ok(schema);
+	const methods = fields(schema);
+	strictEqual(methods.size, 5);
+	return methods;
+}
+const inputTypes = new Map([
+	["routeId", "TrafficRouteId"],
+	["ttlSeconds", "TtlSeconds"],
+	["previousTtlSeconds", "TtlSeconds"],
+	["weightPercent", "RampWeightPercent"],
+	["reason", "NonEmptyReason"],
+	["to", "CloudBackendTarget"],
+]);
+function replaySchema(
+	methods: ReturnType<typeof backend>,
+	operation: ts.Node,
+	site: ts.CallExpression,
+) {
+	ok(
+		ts.isCallExpression(operation) &&
+			ts.isPropertyAccessExpression(operation.expression),
+	);
+	strictEqual(operation.expression.expression.getText(), "backend");
+	const key = operation.expression.name.text;
+	const method = methods.get(key);
+	ok(method);
+	methods.delete(key);
+	const contract = fields(method);
+	strictEqual(contract.size, 3);
+	strictEqual(contract.get("error")?.getText(), "[RoutingMutationAmbiguous]");
+	const args = contract.get("args"),
+		sent = operation.arguments[0];
+	ok(args && sent);
+	strictEqual(operation.arguments.length, 1);
+	const input = fields(args);
+	for (const [name, type] of input)
+		strictEqual(type.getText(), inputTypes.get(name), name);
+	ok(ts.isObjectLiteralExpression(sent));
+	strictEqual(sent.properties.length, input.size);
+	for (const p of sent.properties) {
+		ok(
+			(ts.isShorthandPropertyAssignment(p) || ts.isPropertyAssignment(p)) &&
+				ts.isIdentifier(p.name) &&
+				input.delete(p.name.text),
+		);
+	}
+	const success = contract.get("success"),
+		config = site.arguments[0];
+	ok(success && config);
+	const schema = fields(config).get("success");
+	ok(schema && ts.isCallExpression(schema));
+	const stored = schema.arguments[0];
+	ok(stored);
+	const expected = fields(success),
+		recorded = fields(stored);
+	strictEqual(expected.size, recorded.size);
+	for (const [field, declared] of expected) {
+		const actual = recorded.get(field);
+		ok(actual);
+		matcher().match(declared, actual);
+	}
+}
+function verify(source: string) {
+	const sites: { statement: ts.Statement; call: ts.CallExpression }[] = [];
+	function visit(node: ts.Node) {
 		if (
 			ts.isCallExpression(node) &&
 			node.expression.getText() === "Activity.make"
 		) {
-			activities++;
-			const config = node.arguments[0];
-			ok(
-				config &&
-					ts.isObjectLiteralExpression(config) &&
-					node.arguments.length === 1,
-			);
-			const fields = new Map<string, ts.Expression>();
-			for (const property of config.properties) {
-				ok(ts.isPropertyAssignment(property) && ts.isIdentifier(property.name));
-				ok(!fields.has(property.name.text));
-				fields.set(property.name.text, property.initializer);
-			}
-			schemas.check(fields);
-			const name = fields.get("name");
-			ok(name);
-			if (ts.isStringLiteral(name)) {
-				if (repeating) {
-					const block = node.parent.parent.parent;
-					ok(ts.isBlock(block) && ts.isIfStatement(block.parent));
-					strictEqual(
-						block.parent.expression.getText(),
-						"weightPercent === 100",
-					);
-					strictEqual(name.text, "complete-cutover");
-				}
-				register(name.text);
-			} else {
-				ok(
-					repeating &&
-						ts.isTemplateExpression(name) &&
-						name.templateSpans.length === 1,
-				);
-				const part = name.templateSpans[0];
-				ok(part && ts.isIdentifier(part.expression));
-				strictEqual(part.expression.text, "weightPercent");
-				for (let weight = 1; weight <= 100; weight++)
-					register(name.head.text + String(weight) + part.literal.text);
-			}
+			let statement: ts.Node = node;
+			while (!ts.isStatement(statement)) statement = statement.parent;
+			sites.push({ statement, call: node });
 		}
-		ts.forEachChild(node, (child) => inspect(child, repeating));
+		ts.forEachChild(node, visit);
 	}
-	inspect(file);
-	schemas.finish();
-	strictEqual(activities, 23);
-	return names.size;
+	const file = parse(source);
+	visit(file);
+	const methods = backend(file);
+	strictEqual(sites.length, contracts.length);
+	const keys = new Set<string>();
+	for (const [index, [name, result, schema]] of contracts.entries()) {
+		const weighted = name.endsWith("-");
+		const identity = weighted
+			? "`" + name + "${weightPercent}`"
+			: JSON.stringify(name);
+		const fields =
+			name === "flag-aborted-cutover"
+				? "success:Schema.Int,"
+				: result
+					? "success:Schema.Struct(" +
+						schema +
+						"),error:RoutingMutationAmbiguous,"
+					: schema
+						? "error:" + schema + ","
+						: "";
+		const expression =
+			"yield* Activity.make({name:" +
+			identity +
+			"," +
+			fields +
+			"execute:$operation,})";
+		const line =
+			name === "flag-aborted-cutover"
+				? "const flaggedAt=" + expression + ";"
+				: result
+					? "const " + result + "=" + expression + ".pipe(Effect.result);"
+					: expression + ";";
+		const template = parse("function* expected(){" + line + "}").statements[0];
+		ok(template && ts.isFunctionDeclaration(template));
+		const pattern = template.body?.statements[0],
+			actual = sites[index];
+		ok(pattern && actual);
+		const m = matcher();
+		m.match(pattern, actual.statement);
+		if (result) {
+			const op = m.capture.get("$operation");
+			ok(op);
+			replaySchema(methods, op, actual.call);
+		}
+		for (let weight = 1; weight <= (weighted ? 100 : 1); weight++) {
+			const key = weighted ? name + weight : name;
+			ok(!key.includes("/") && !keys.has(key), key);
+			keys.add(key);
+		}
+	}
+	strictEqual(methods.size, 0);
+	return keys.size;
 }
-const size = inventory(source);
-strictEqual(size, 1409);
-for (const [from, to] of [
-	["apply-weight-", "record-ramp-"],
+const source = read("../dist/domain/stations/ProgressiveCutover.saga.js");
+const count = verify(source);
+for (const [before, after] of [
+	["lower-dns-ttl", "record-ttl-lowered"],
+	["apply-weight-${weightPercent}", "apply-weight-50"],
 	["apply-weight-", "apply/weight-"],
-	["record-ttl-lowered", "apply-weight-100"],
-	["observe-health-${weightPercent}", "observe-health"],
-	["restore-ttl-${weightPercent}", "restore-ttl-${expectedVersion}"],
-] as const)
-	throws(() => inventory(source.replace(from, to)));
-console.log(
-	size,
-	"distinct replay names for the compiled cutover activities across all ramp weights",
-);
-for (const [from, to] of [
+	["record-ramp-${weightPercent}", "observe-health-${weightPercent}"],
+	["const lowered =", "const stale ="],
+	[".pipe(Effect.result);", ";"],
+	[".pipe(Effect.result);", ".pipe(Effect.result,Effect.asVoid);"],
+	["success: Schema.Int,", "success: Schema.Number,"],
+	["waitedSeconds: Schema.Int", "waitedSeconds: Schema.Number"],
 	[
-		"RampWeightPercent, TrafficRouteId,",
-		"TtlSeconds as RampWeightPercent, TrafficRouteId,",
+		"success: Schema.Struct({ restored: Schema.Boolean })",
+		"success: Schema.Struct({ restored: Schema.Int })",
 	],
-	[
-		"Schema.Struct({ appliedWeightPercent: RampWeightPercent })",
-		"Schema.Struct({ appliedWeightPercent: Schema.Int })",
-	],
-	["error: RoutingMutationAmbiguous,", "error: Schema.String,"],
-	["waitedSeconds: Schema.Int,", "waitedSeconds: Schema.Number,"],
-	["observedAtMs: EpochMs,", "observedAtMs: Schema.String,"],
-	[
-		"error: Schema.Union([CutoverNotInProgress, CutoverPreconditionRefused])",
-		"error: Schema.Union([CutoverNotInProgress])",
-	],
-	["success: Schema.Int,", "success: Schema.Boolean,"],
+	["weightPercent: RampWeightPercent", "weightPercent: Schema.Number"],
+	["previousTtlSeconds: TtlSeconds", "missingTtlSeconds: TtlSeconds"],
+	["error: RoutingMutationAmbiguous,", "error: Schema.Unknown,"],
+	['name: "lower-dns-ttl",', 'name: "lower-dns-ttl", ...other,'],
 ] as const) {
-	ok(source.includes(from));
-	throws(() => inventory(source.replace(from, to)), from);
+	ok(source.includes(before), before);
+	throws(
+		() => verify(source.replace(before, after)),
+		{ code: "ERR_ASSERTION" },
+		before,
+	);
 }
+console.log(
+	contracts.length +
+		" emitted activity contracts and " +
+		count +
+		" disjoint replay keys verified",
+);

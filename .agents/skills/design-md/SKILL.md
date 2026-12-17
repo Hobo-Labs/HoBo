@@ -1,6 +1,6 @@
 ---
 name: design-md
-description: Always verify visual, UI, TUI, and dashboard changes against implemented tokens with contrast, rendered-surface, and impeccable checks; never create design documents.
+description: Always verify visual, UI, TUI, and dashboard changes against implemented tokens with contrast, rendered-surface, and impeccable checks. Keep design documents in authorized external tools.
 ---
 
 # Visual quality

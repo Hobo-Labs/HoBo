@@ -197,7 +197,7 @@ function applicationIndex(
 		JSON.stringify({
 			schemaVersion: applicationSchema,
 			bindle: release.app,
-			version: release.version,
+			version: member.version ?? release.version,
 			kind: member.type,
 			platform: member.os,
 			arch: member.arch,
@@ -221,14 +221,16 @@ async function storedApplication(
 	if (manifest.artifacts.length > 256) return;
 	for (const ref of manifest.artifacts) {
 		ctx.signal?.throwIfAborted();
-		if (!ref.name.startsWith("files/")) continue;
-		const digest = parseDigest(ref.digest);
+		const file = ref.name.startsWith("files/");
 		if (
-			!digest ||
-			ref.sizeBytes < 0n ||
-			ref.sizeBytes > BigInt(Math.min(maxFileBytes, remaining))
+			!file &&
+			ref.name !== "application.declaration" &&
+			ref.name !== "application.index"
 		)
 			return;
+		const limit = file ? Math.min(maxFileBytes, remaining) : 65536;
+		const digest = parseDigest(ref.digest);
+		if (!digest || ref.sizeBytes < 0n || ref.sizeBytes > BigInt(limit)) return;
 		const bytes = await deps.artifacts.get(digest);
 		if (
 			!bytes ||
@@ -236,8 +238,10 @@ async function storedApplication(
 			sha256Digest(bytes) !== digest
 		)
 			return;
-		remaining -= bytes.byteLength;
-		files.set(ref.name.slice(6), bytes);
+		if (file) {
+			remaining -= bytes.byteLength;
+			files.set(ref.name.slice(6), bytes);
+		}
 	}
 	return files.size + 2 === manifest.artifacts.length ? files : undefined;
 }
@@ -341,7 +345,7 @@ export async function normalizeApplicationRelease(
 		return invalid("a pinned application member is required");
 	if (
 		release.app.length > 96 ||
-		release.version.length > 80 ||
+		(member.version ?? release.version).length > 80 ||
 		release.app.includes("+")
 	)
 		return invalid("unsupported application name or version");

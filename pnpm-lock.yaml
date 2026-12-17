@@ -642,12 +642,18 @@ importers:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../packages/internal/core/contracts
+      '@hobo/data-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/core
       '@hobo/data-events':
         specifier: workspace:*
         version: link:../../packages/internal/data/events
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -1123,6 +1129,16 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
 
+  examples/nod:
+    dependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   examples/self-host-station:
     dependencies:
       '@hobo/stations':
@@ -1196,6 +1212,9 @@ importers:
       '@hobo/cloud-webernetes':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/webernetes
+      '@hobo/data-node-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/data/node-sqlite
       '@hobo/economics-backend-routing':
         specifier: workspace:*
         version: link:../../packages/internal/economics/backend-routing
@@ -2014,6 +2033,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../../cd/core
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -5791,6 +5813,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo-labs/platform-sdk':
+        specifier: workspace:*
+        version: link:../../../platform-sdk
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
@@ -5813,9 +5838,21 @@ importers:
 
   packages/platform-sdk:
     dependencies:
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../internal/core/bindles
+      '@hobo/cd-core':
+        specifier: workspace:*
+        version: link:../internal/cd/core
+      '@hobo/cloud-aws':
+        specifier: workspace:*
+        version: link:../internal/providers/cloud/aws
       '@hobo/cloud-azure':
         specifier: workspace:*
         version: link:../internal/providers/cloud/azure
+      '@hobo/cloud-cloudflare':
+        specifier: workspace:*
+        version: link:../internal/providers/cloud/cloudflare
       '@hobo/cloud-gcp':
         specifier: workspace:*
         version: link:../internal/providers/cloud/gcp
@@ -5825,9 +5862,21 @@ importers:
       '@hobo/cloud-local':
         specifier: workspace:*
         version: link:../internal/providers/cloud/local
+      '@hobo/control-plane':
+        specifier: workspace:*
+        version: link:../internal/core/control-plane
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../internal/core/kernel
+      '@hobo/data-eventstore-sqlite':
+        specifier: workspace:*
+        version: link:../internal/data/eventstore-sqlite
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../internal/providers/data/node-sqlite
+      '@hobo/data-sqlite':
+        specifier: workspace:*
+        version: link:../internal/data/sqlite
       '@hobo/iac-alchemy':
         specifier: workspace:*
         version: link:../internal/providers/iac/alchemy
@@ -5837,6 +5886,15 @@ importers:
       '@hobo/iac-pulumi':
         specifier: workspace:*
         version: link:../internal/providers/iac/pulumi
+      '@hobo/management':
+        specifier: workspace:*
+        version: link:../internal/core/management
+      '@hobo/manifest-bindings':
+        specifier: workspace:*
+        version: link:../internal/manifest/bindings
+      '@hobo/manifest-profiles':
+        specifier: workspace:*
+        version: link:../internal/manifest/profiles
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../internal/runtime/local
@@ -5858,6 +5916,9 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../internal/testing/conformance
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../internal/core/trails
       '@hobo/yard-aws':
         specifier: workspace:*
         version: link:../internal/providers/cloud/aws-yard
@@ -5870,10 +5931,19 @@ importers:
       '@hobo/yards':
         specifier: workspace:*
         version: link:../internal/core/yards
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      zod:
+        specifier: ^4.1.13
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      alchemy:
+        specifier: 2.0.0-beta.88
+        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
