@@ -109,6 +109,18 @@ describe("the user's HoBo home is not a project", () => {
 		expect((await discover(top, home, { env })).found).toBe(home);
 	});
 
+	it("still takes the HoBo home's parent when a command runs in that very directory", async () => {
+		const top = root("home/.hobo");
+		const home = path.join(top, "home");
+		expect(
+			(
+				await discover(top, home, {
+					env: userEnv(home, path.join(home, ".hobo")),
+				})
+			).found,
+		).toBe(home);
+	});
+
 	it("finds a project for an account with no home at all", async () => {
 		const top = root("app/src");
 		writeFileSync(path.join(top, "app", "hobo.bindle.json"), "{}");

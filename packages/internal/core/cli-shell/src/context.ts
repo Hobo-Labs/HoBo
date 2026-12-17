@@ -88,12 +88,17 @@ async function findProjectDir(
 ): Promise<string | null> {
 	const ceilings = await ceilingDirectories(options.env);
 	const userHomes = await userHoboHomes(options.env, options.accountHome);
-	let current = path.resolve(startDir);
+	const start = path.resolve(startDir);
+	let current = start;
 	while (true) {
 		for (const marker of markers) {
 			const candidate = path.join(current, marker);
 			if (!(await exists(candidate))) continue;
-			if (marker === ".hobo" && userHomes.has(await canonical(candidate)))
+			if (
+				marker === ".hobo" &&
+				current !== start &&
+				userHomes.has(await canonical(candidate))
+			)
 				continue;
 			return current;
 		}
@@ -107,7 +112,10 @@ async function findProjectDir(
 		if (parent === current) {
 			return null;
 		}
-		if (ceilings.has(parent) || ceilings.has(await canonical(parent))) {
+		if (
+			ceilings.size > 0 &&
+			(ceilings.has(parent) || ceilings.has(await canonical(parent)))
+		) {
 			return null;
 		}
 		current = parent;
