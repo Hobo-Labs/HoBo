@@ -20,6 +20,10 @@ function evidenceField(key,value){
  if($transformed)throw new RangeError("transformed routing evidence");
  if($missingSlot)throw new RangeError("missing routing evidence");
  if($array ? $irregular : $exotic)throw new RangeError("invalid routing evidence");
+ if(Object.is(value,-0)){
+  if(!("rawJSON" in JSON)||!(JSON.rawJSON instanceof Function))throw new RangeError("signed zero evidence unavailable");
+  return JSON.rawJSON("-0");
+ }
  return value;
 }
 function parsePricedObservation(observation, currency) {
@@ -241,7 +245,7 @@ const treeProof = [
 		?.replace("(set-logic QF_LIA)", "(set-logic ALL)"),
 	read("EvidenceTree.smt2"),
 ].join("\n");
-strictEqual(check(treeProof), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(check(treeProof), `sat\nunsat${"\nsat".repeat(7)}`);
 for (const [original, replacement] of [
 	["(or slot (distinct tag 0))", "true"],
 	["(distinct tag 0)", "(> tag 1)"],
@@ -249,7 +253,10 @@ for (const [original, replacement] of [
 	["(store decoded key roundTrip)", "(store decoded key jsonNull)"],
 	["(+ count (ite emitted 1 0))", "(+ count 1)"],
 	["(and (>= tag 5) childValid)", "false"],
-	["(and local (<= tag 4))", "false"],
+	["(and local (<= tag 3))", "false"],
+	["(and negativeZero rawAvailable)", "false"],
+	["(and negativeZero rawAvailable)", "rawAvailable"],
+	["(or (not negativeZero) rawAvailable)", "true"],
 	["(and (= tag 0) slot)", "false"],
 	["(and prefixValid childValid)", "prefixValid"],
 ] as const)
@@ -1024,20 +1031,21 @@ const encodingTrace = [
 		.replace(/\baccepted\b/g, "fieldAccepted"),
 	read("JournalEncoding.smt2"),
 ].join("\n");
-strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(7)}`);
 for (const [from, to] of [
 	[
-		"(and runtimeWritesJson siblingsValid fieldAccepted)",
-		"(and siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid legalChild)",
+		"(and siblingsValid legalChild)",
 	],
 	[
-		"(and runtimeWritesJson siblingsValid fieldAccepted)",
-		"(and runtimeWritesJson fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid legalChild)",
+		"(and runtimeWritesJson legalChild)",
 	],
 	[
-		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid legalChild)",
 		"(and runtimeWritesJson siblingsValid)",
 	],
+	["siblingsValid legalChild", "siblingsValid fieldAccepted"],
 	["(and (not held) encodable)", "(not held)"],
 	["(store decoded key roundTrip)", "(store decoded probe roundTrip)"],
 	["(or slot (distinct tag 0))", "true"],
