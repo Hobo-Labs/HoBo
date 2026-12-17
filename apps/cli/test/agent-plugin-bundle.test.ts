@@ -138,6 +138,29 @@ describe("agent plugin bundle", { timeout: 300_000 }, () => {
 				.object({ tools: z.array(z.object({ name: z.string() })) })
 				.parse((await answerTo(2)).result);
 			expect(tools.tools.map((tool) => tool.name)).toContain("capture_secret");
+			child.stdin.write(
+				`${JSON.stringify({
+					jsonrpc: "2.0",
+					id: 3,
+					method: "tools/call",
+					params: {
+						name: "can-deploy",
+						arguments: { cwd: path.join(repoRoot, "apps", "relay") },
+					},
+				})}\n`,
+			);
+			const refusal = z
+				.object({
+					isError: z.literal(true),
+					content: z.tuple([
+						z.object({ type: z.literal("text"), text: z.string() }),
+					]),
+				})
+				.parse((await answerTo(3)).result);
+			expect(JSON.parse(refusal.content[0].text)).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_SECRET_STORE_SESSION_REQUIRED",
+			});
 			child.stdin.end();
 			expect(await closed).toBe(0);
 		} finally {
