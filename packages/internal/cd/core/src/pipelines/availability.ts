@@ -9,7 +9,7 @@ import {
 } from "../_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../events.js";
 import { effectiveAvailability, isPlaced, subjectOf } from "./graph.js";
-import { ORIGIN_SOURCES } from "./reasons.js";
+import { freightMatchesOrigin } from "./origin-slots.js";
 
 export const VIA_APPROVAL = "approval" as const;
 
@@ -24,6 +24,10 @@ export type FreightFacts = Readonly<{
 	qualifications: readonly FreightQualifiedRecord[];
 	approvals: readonly FreightApprovedRecord[];
 	promotedAt: ReadonlyMap<string, number>;
+	completedSoaks?: ReadonlyMap<
+		string,
+		Readonly<{ since: number; duration: number }>
+	>;
 }>;
 
 export type NodeAvailability = Readonly<{
@@ -76,8 +80,12 @@ function readyTimes(
 			continue;
 		const qualifiedAt = ms(q.qualifiedAt);
 		if (qualifiedAt === undefined) continue;
-		const promoted = input.facts.promotedAt.get(q.campId) ?? qualifiedAt;
-		const at = Math.max(qualifiedAt, promoted + soak);
+		const promoted = input.facts.promotedAt.get(q.campId);
+		const completed = input.facts.completedSoaks?.get(q.campId);
+		const since =
+			completed && completed.duration >= soak ? completed.since : promoted;
+		if (soak > 0 && since === undefined) continue;
+		const at = Math.max(qualifiedAt, (since ?? qualifiedAt) + soak);
 		if (at > input.nowMs) continue;
 		const previous = ready.get(q.campId);
 		ready.set(q.campId, previous === undefined ? at : Math.min(previous, at));
@@ -132,19 +140,25 @@ export function freightAvailability(
 	const paths: { via: string; at: number }[] = [];
 	const recordedAt = ms(freight.recordedAt) ?? input.nowMs;
 	const admittedSources = new Set(input.node.fromSources);
-	for (const slot of input.node.originSlots ?? [])
-		for (const source of slot.fromSources) admittedSources.add(source);
+	const slots = input.node.originSlots ?? [];
+	if (input.node.fromNodes.length === 0) {
+		for (const slot of slots)
+			for (const source of slot.fromSources) admittedSources.add(source);
+	}
 	for (const source of admittedSources) {
-		const origin = ORIGIN_SOURCES.get(source);
-		const matches =
-			origin === undefined
-				? freight.sourceName === source
-				: freight.origin === origin;
-		if (matches && recordedAt <= input.nowMs)
+		if (freightMatchesOrigin(freight, source) && recordedAt <= input.nowMs)
 			paths.push({ via: source, at: recordedAt });
 	}
 
-	if (input.node.fromNodes.length > 0) {
+	if (
+		input.node.fromNodes.length > 0 &&
+		(slots.length === 0 ||
+			slots.some((slot) =>
+				slot.fromSources.some((source) =>
+					freightMatchesOrigin(freight, source),
+				),
+			))
+	) {
 		const strategy = effectiveAvailability(input.node, input.nodes);
 		const results = input.node.fromNodes.map((name) => {
 			const upstream = input.nodes.get(name);

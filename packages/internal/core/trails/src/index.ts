@@ -5,6 +5,13 @@ export {
 	type TrailRunState,
 } from "./aggregate.js";
 export {
+	type CampDataHandoverInput,
+	type CampHandoverLock,
+	type CampHandoverRequest,
+	executeCampDataHandover,
+	readCampDataAuthority,
+} from "./camp-handover.js";
+export {
 	CAN_TRAIL_SCHEMA_VERSION,
 	type CanTrailInput,
 	type CanTrailPolicyVerdict,
