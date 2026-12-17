@@ -170,7 +170,6 @@ export function compilePrismaProvision(
 
 	const invocation = buildCreateDbArgv({
 		region: placement.region,
-		json: true,
 		...(placement.ttl !== undefined ? { ttl: placement.ttl } : undefined),
 		...(placement.userAgent !== undefined
 			? { userAgent: placement.userAgent }
