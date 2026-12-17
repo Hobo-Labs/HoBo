@@ -341,6 +341,9 @@ const offerGates = [
 	readFileSync(new URL("OfferDispatch.smt2", import.meta.url), "utf8"),
 ].join("\n");
 const mutations = [
+	["(and offer_running offer_stop)", "false"],
+	["(ite (not offer_receipt) 1 0)", "0"],
+	["(ite offer_invalidBundle 3", "(ite offer_invalidBundle 0"],
 	[
 		"comparisonReturned () Bool offer_returned",
 		"comparisonReturned () Bool true",
@@ -366,7 +369,7 @@ const controls = mutations.map(([from, to]) => {
 });
 strictEqual(
 	check([offerGates, ...controls].join("\n(reset)\n")),
-	`unsat${"\nsat".repeat(9 + controls.length)}`,
+	`unsat${"\nsat".repeat(13 + controls.length)}`,
 );
 console.log(
 	"Every priced dispatch requires a successful comparison and a funded estimate for each offer",
