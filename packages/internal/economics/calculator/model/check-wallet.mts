@@ -1303,3 +1303,29 @@ bind(totalPattern, finalInvoice, new Map());
 console.log(
 	"Comparison certificate preserves every active adjustment, cash line and funding subtotal",
 );
+const offsetTerm = kernelTerms.get("roundingOffset");
+ok(offsetTerm);
+const digitsForDivision = read("../dist/decimal.js").match(
+	/const DIVISION_SCALE = (\d+);/,
+)?.[1];
+strictEqual(digitsForDivision, "18");
+const packages = read("PackageRoundTrip.smt2")
+	.replace("@offset", offsetTerm.replaceAll(/(\d+)\.0\b/g, "$1"))
+	.replace("@factor", String(10n ** BigInt(digitsForDivision)));
+strictEqual(verifyFold(packages), "unsat\nunsat\nsat\nsat\nsat\nunsat");
+for (const [from, to, idx] of [
+	["(* 10 stripped)", "(* 9 stripped)", 0],
+	["(offset remainder size 0)", "(offset remainder size 1)", 1],
+	["(* coefficient packages)", "coefficient", 1],
+	["(* normalized scale factor)", "(* normalized scale)", 1],
+	["(+ target (offset 0 exact 2))", "(+ target 1)", 1],
+	["(< residue d)", "(<= residue d)", 5],
+] as const)
+	strictEqual(
+		verifyFold(packages.replace(from, to)).split("\n")[idx],
+		"sat",
+		from,
+	);
+console.log(
+	"Package counts survive normalization and half-up decimal division exactly",
+);

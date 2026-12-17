@@ -101,6 +101,7 @@ const registered = new Set([
 	"RefundScan",
 	"TariffAdmission",
 	"TariffReplay",
+	"PackageRoundTrip",
 	"TariffWitness",
 	"ScoreOrder",
 	"SignedPrecision",
