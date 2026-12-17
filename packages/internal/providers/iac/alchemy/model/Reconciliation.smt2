@@ -15,8 +15,24 @@
  (epoch resolved) (epoch now) (epoch cooldown) (epoch recovery)))
 (define-fun valid () Bool (not @stale))
 (define-fun retained () Int @retained)
-(define-fun ready () Bool (and (>= now (+ resolved cooldown))
- (or (= retained (- 1)) (>= now (+ retained recovery)))))
+(define-fun completionOver () Bool @overflowCompleted)
+(define-fun rollbackOver () Bool @overflowRollback)
+(define-fun priorRollback () Bool (distinct retained (- 1)))
+(define-fun refusal () Int
+ (ite completionOver 1
+  (ite @coolingCompleted 2
+   (ite (and priorRollback rollbackOver) 3
+    (ite (and priorRollback @coolingRollback) 4 0)))))
+(define-fun deadline () Int
+ (ite (= refusal 2) @deadlineCompleted (ite (= refusal 4) @deadlineRollback (- 1))))
+(define-fun ready () Bool (= refusal 0))
+(define-fun lower () Int (+ resolved cooldown))
+(define-fun recoverAt () Int (+ rollback recovery))
+(define-fun laterRollback () Bool (and (epoch rollback) (< now recoverAt)))
+(define-fun expected () Int
+ (ite (> lower cap) 1
+  (ite (< now lower) 2
+   (ite laterRollback (ite (> recoverAt cap) 3 4) 0))))
 (check-sat)
 (push)
 (assert (not (and
@@ -32,3 +48,16 @@
 (push)(assert (and valid (= resolved rollback) (> recovery cooldown) (not ready) (= now (+ resolved cooldown))))(check-sat)(pop)
 (push)(assert (and valid ready (= now cap) (= now (+ rollback recovery)) (> recovery cooldown)))(check-sat)(pop)
 (push)(assert (and valid (= rollback cap) (> recovery 0) (not ready)))(check-sat)(pop)
+(push)
+(assert (and valid (not (and
+ (= refusal expected)
+ (= deadline (ite (= expected 2) lower (ite (= expected 4) recoverAt (- 1))))
+ (=> (distinct deadline (- 1)) (and (epoch deadline) (> deadline now)))
+ (=> (= refusal 4) (>= now lower))
+ (=> ready (and (>= now lower) (not laterRollback)))))))
+(check-sat)(pop)
+(push)(assert (and valid (= refusal 1) (= resolved cap)))(check-sat)(pop)
+(push)(assert (and valid (= refusal 2) laterRollback (> recoverAt cap) (= lower cap)))(check-sat)(pop)
+(push)(assert (and valid (= refusal 3) (= now lower)))(check-sat)(pop)
+(push)(assert (and valid (= refusal 4) (= now lower) (= recoverAt cap)))(check-sat)(pop)
+(push)(assert (and valid ready (not priorRollback) (= now lower) (= recovery cap)))(check-sat)(pop)

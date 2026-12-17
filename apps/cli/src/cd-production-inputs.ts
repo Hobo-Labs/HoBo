@@ -23,15 +23,12 @@ import {
 	CI_RESULT_EVENT,
 	createGitDriver,
 	createHttpIndexDriver,
+	type RegistrySourceTransport,
 } from "@hobo/cd-core/sources";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
-import type { HttpTransport } from "@hobo-labs/core";
 import { checkCdProductionInputs } from "./_generated/cue/hobo/parse.js";
-import type {
-	CdInputCandidate,
-	CdSignedInput,
-} from "./_generated/cue/hobo/types.js";
+import type { CdInputCandidate } from "./_generated/cue/hobo/types.js";
 import {
 	readProductionFile,
 	resolveAwsCredential,
@@ -41,6 +38,7 @@ import type {
 	ApplicationSources,
 } from "./cd-release-sources.js";
 import type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
+import { registryBinding, sourceOrigins } from "./cd-source-registry.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
 type CandidatePin = Readonly<{ candidateId: Digest; releaseId: string }>;
@@ -66,8 +64,6 @@ export type ProductionInputs = Readonly<{
 }>;
 
 const issuer = "https://token.actions.githubusercontent.com";
-const npm = "https://registry.npmjs.org";
-const ghcr = "https://ghcr.io";
 const hash = (text: string) => sha256Digest(Buffer.from(text));
 function invalid(): never {
 	throw new Error("Invalid CD release input configuration.");
@@ -100,7 +96,7 @@ function enroll(candidate: CdInputCandidate, authority: Digest) {
 		const member = release.members.find((item) => item.key === output.key);
 		const digest =
 			member?.subject.case === "content" && parseDigest(member.subject.value);
-		if (!digest) invalid();
+		if (!member || !digest) invalid();
 		const document = parseBudgetPolicyDocumentJson(output.bundleJson);
 		if (!isJsonObject(document) || !isJsonObject(document.dsseEnvelope))
 			invalid();
@@ -110,9 +106,21 @@ function enroll(candidate: CdInputCandidate, authority: Digest) {
 		if (statement.toString("base64") !== encoded) invalid();
 		const bundle = Buffer.from(output.bundleJson);
 		const { key, path, encoding, input } = output;
-		if (!input.kind) invalid();
+		const version = member.version ?? release.version;
+		if (!input.kind || (input.kind === "npm" && input.version !== version))
+			invalid();
+		const registry =
+			input.kind === "git" || input.kind === "npm" || input.kind === "oci"
+				? registryBinding(input)
+				: undefined;
 		return {
 			output,
+			registry,
+			privateOrigins:
+				input.kind === "https"
+					? sourceOrigins(input)
+					: registry?.privateOrigins,
+			version,
 			digest,
 			evidence: [sha256Digest(bundle), sha256Digest(statement)],
 			proof: { key, path, encoding, bundle, statement },
@@ -138,7 +146,6 @@ function enroll(candidate: CdInputCandidate, authority: Digest) {
 		members,
 		delivery,
 		app: release.app,
-		version: release.version,
 		pin: { candidateId, releaseId: id },
 	};
 }
@@ -150,14 +157,17 @@ function select(
 	candidate: Candidate,
 	member: Member,
 	ctx: CdContext,
+	access: ReturnType<ReturnType<typeof registryBinding>["access"]> | undefined,
 ): ApplicationSource {
-	const { source, version } = candidate;
+	const { source } = candidate;
+	const { version, registry } = member;
 	const { digest, output } = member;
 	const { key: name, mediaType, size, input } = output;
 	switch (input.kind) {
 		case "https":
 			return {
 				kind: "https",
+				...(member.privateOrigins && { privateOrigins: member.privateOrigins }),
 				selection: {
 					source,
 					name,
@@ -169,24 +179,29 @@ function select(
 				},
 			};
 		case "npm":
+			if (!registry || !access) return invalid();
 			return {
+				access,
 				kind: "npm",
 				source,
-				version: input.version,
+				version,
 				digest,
 				subscription: create(SubscriptionRecordSchema, {
 					name,
 					kind: SubscriptionKind.PACKAGE_REGISTRY,
-					locator: `${npm}|${input.name}`,
+					locator: registry.locator,
+					credentialRef: registry.credentialRef,
 					ecosystem: "npm",
 					selection: SelectionStrategy.SEMVER,
-					semverRange: input.version,
+					semverRange: version,
 				}),
 			};
 		case "oci": {
-			const locator = `ghcr.io/${input.repository}`;
+			if (!registry || !access) return invalid();
+			const { locator, credentialRef } = registry;
 			return {
 				kind: "oci",
+				access,
 				selection: {
 					kind: "artifact",
 					artifactType: input.artifactType,
@@ -198,6 +213,7 @@ function select(
 					subscription: create(SubscriptionRecordSchema, {
 						name,
 						kind: SubscriptionKind.OCI_REPOSITORY,
+						credentialRef,
 						locator,
 					}),
 					artifact: create(DiscoveredArtifactRecordSchema, {
@@ -221,91 +237,10 @@ function select(
 	}
 }
 
-function approvedUrl(url: URL, output: CdSignedInput) {
-	if (url.username || url.password || url.hash) return false;
-	const { input } = output;
-	if (input.kind === "git")
-		return (
-			url.href === `${input.repository}/info/refs?service=git-upload-pack` ||
-			url.href === `${input.repository}/git-upload-pack`
-		);
-	if (input.kind === "npm") {
-		const name = decodeURIComponent(url.pathname.slice(1));
-		return (
-			url.origin === npm &&
-			!url.search &&
-			(name === input.name || name.startsWith(`${input.name}/-/`))
-		);
-	}
-	if (input.kind === "oci") {
-		return (
-			url.origin === ghcr &&
-			((url.pathname === "/token" &&
-				url.searchParams.get("scope") ===
-					`repository:${input.repository}:pull`) ||
-				(!url.search && url.pathname.startsWith(`/v2/${input.repository}/`)))
-		);
-	}
-	return false;
-}
-
-function registryTransport(
-	active: () => Candidate | undefined,
-	signal: () => AbortSignal | undefined,
-): HttpTransport {
-	return async (request) => {
-		const url = new URL(request.url);
-		if (
-			(request.method !== "GET" &&
-				!(
-					request.method === "POST" &&
-					url.origin === "https://github.com" &&
-					url.pathname.endsWith("/git-upload-pack")
-				)) ||
-			!active()?.members.some((item) => approvedUrl(url, item.output))
-		)
-			invalid();
-		const timeout = AbortSignal.timeout(Math.min(request.timeoutMs, 30000));
-		const caller = signal();
-		const init: RequestInit = {
-			method: request.method,
-			redirect: "manual",
-			headers: request.headers,
-			signal: caller ? AbortSignal.any([caller, timeout]) : timeout,
-		};
-		if (request.body !== undefined)
-			init.body = Buffer.from(request.body, "latin1");
-		const response = await fetch(url, init);
-		const reader = response.body?.getReader();
-		const chunks: Buffer[] = [];
-		let total = 0;
-		try {
-			while (reader) {
-				const chunk = await reader.read();
-				if (chunk.done) break;
-				total += chunk.value.length;
-				if (total > request.maxResponseBytes || total > 268435456) invalid();
-				chunks.push(Buffer.from(chunk.value));
-			}
-		} finally {
-			await reader?.cancel().catch(() => {});
-			reader?.releaseLock();
-		}
-		const body = Buffer.concat(chunks, total);
-		return {
-			status: response.status,
-			headers: Object.fromEntries(response.headers),
-			body:
-				url.origin !== npm
-					? body.toString("latin1")
-					: new TextDecoder("utf-8", { fatal: true }).decode(body),
-		};
-	};
-}
-
 export async function openProductionInputs(
 	home: string,
 	credentials?: CredentialResolver,
+	transport?: RegistrySourceTransport,
 ): Promise<ProductionInputs | undefined> {
 	const path = resolve(home, "cd", "release-inputs.json");
 	let bytes: Buffer;
@@ -375,10 +310,7 @@ export async function openProductionInputs(
 	);
 	if (ciPipelines.size > 1) invalid();
 	const [ciPipelineId] = ciPipelines;
-	const sourceHttp = registryTransport(
-		current,
-		() => active.getStore()?.ctx.signal,
-	);
+
 	const pipeline = ciPipelineId ? { ciPipelineId } : undefined;
 	const applicationSources: ApplicationSources = {
 		...pipeline,
@@ -415,37 +347,26 @@ export async function openProductionInputs(
 			issuer,
 			clockSkewMs: 0,
 		},
-		sourceHttp,
-		npm: {
-			async readTarball(request, signal) {
-				const url = new URL(request.url);
-				if (
-					request.method !== "GET" ||
-					url.origin !== npm ||
-					!current()?.members.some((item) => approvedUrl(url, item.output))
-				)
-					invalid();
-				return fetch(url, {
-					headers: request.headers,
-					redirect: "manual",
-					signal,
-				});
-			},
-		},
+		sourceHttp: async () => invalid(),
 		httpIndexResolution: {
 			approvedPaths: https,
+			async privateAccessValid() {
+				const entry = active.getStore();
+				return !!entry && (await valid(entry.ctx));
+			},
 			async trustedDigest(request, ctx) {
 				const candidate = current();
 				if (
 					!candidate ||
 					request.source !== candidate.source ||
-					request.version !== candidate.version ||
 					!(await valid(ctx))
 				)
 					return;
 				return candidate.members.find(
-					({ output }) =>
-						"url" in output.input && output.input.url === request.url,
+					({ output, version }) =>
+						version === request.version &&
+						"url" in output.input &&
+						output.input.url === request.url,
 				)?.digest;
 			},
 		},
@@ -459,7 +380,13 @@ export async function openProductionInputs(
 				return;
 			const member = candidate.members.find((item) => item.output.key === key);
 			if (!member) return;
-			const { output, digest } = member;
+			const { output, digest, registry } = member;
+			const access = registry?.access(
+				async () => current() === candidate && (await valid(ctx)),
+				credentials,
+				ctx.signal,
+				transport,
+			);
 			const { input } = output;
 			if (input.kind === "s3") {
 				const {
@@ -546,43 +473,53 @@ export async function openProductionInputs(
 				};
 			}
 			if (input.kind === "git") {
-				const { source, version } = candidate;
+				if (!registry || !access) return invalid();
+				const { source } = candidate;
 				const signal = ctx.signal ?? new AbortController().signal;
 				const subscription = create(SubscriptionRecordSchema, {
 					kind: SubscriptionKind.GIT_REPOSITORY,
+					credentialRef: registry.credentialRef,
 					name: key,
 					locator: input.repository,
 					branch: input.branch,
 				});
-				const found = await createGitDriver({ http: sourceHttp }).discover(
+				const found = await createGitDriver(access).discover(
 					{ source, subscription, signal },
 					ctx,
 				);
 				const artifact =
 					found.ok &&
 					found.value.artifacts.find((item) => item.commit === input.commit);
-				if (!artifact || !applicationSources.httpIndexResolution) return;
-				const driver = createHttpIndexDriver({
-					http: sourceHttp,
-					httpIndexResolution: applicationSources.httpIndexResolution,
-				});
+				const { httpIndexResolution } = applicationSources;
+				if (!artifact || !httpIndexResolution) return;
 				return {
 					kind: "git",
+					access,
 					releaseId: candidate.pin.releaseId,
 					input: { source, subscription, artifact, signal },
 					selection: { kind: "declaration", path: input.path },
 					evidence: {
 						proof: async (item) =>
 							candidate.members.find((m) => m.digest === item.digest)?.proof,
-						async external(url, expected) {
+						async external(url, expected, _ctx, memberKey) {
 							const linked = candidate.members.find(
 								(m) =>
+									m.output.key === memberKey &&
 									m.digest === expected &&
 									m.output.input.kind === "git" &&
 									m.output.input.url === url,
 							);
 							if (!linked) return;
+							const { privateOrigins } = linked;
+							const driver = createHttpIndexDriver({
+								httpIndexResolution: {
+									...httpIndexResolution,
+									approvedPaths: [url],
+									...(privateOrigins && { privateOrigins }),
+								},
+							});
 							const { key: name, mediaType, size } = linked.output;
+							const { version } = linked;
 							return {
 								driver,
 								input: {
@@ -613,7 +550,7 @@ export async function openProductionInputs(
 					},
 				};
 			}
-			return select(candidate, member, ctx);
+			return select(candidate, member, ctx, access);
 		},
 		async authorize(request, ctx) {
 			const candidate = current();
@@ -621,41 +558,26 @@ export async function openProductionInputs(
 				!!candidate &&
 				candidate.source === request.source &&
 				(await valid(ctx)) &&
-				candidate.members.some(({ output }) => {
-					const { input } = output;
-					if (input.kind === "git")
-						return (
-							request.subscription.locator === input.url ||
-							request.subscription.locator === input.repository
-						);
-					if (input.kind === "https")
-						return request.subscription.locator === input.url;
-					return (
-						input.kind === "oci" &&
-						request.subscription.locator === `ghcr.io/${input.repository}`
-					);
-				})
+				candidate.members.some(
+					({ output, registry }) =>
+						("url" in output.input &&
+							request.subscription.locator === output.input.url) ||
+						(!!registry &&
+							request.subscription.locator === registry.locator &&
+							request.subscription.credentialRef === registry.credentialRef),
+				)
 			);
 		},
 		allowsOrigin(origin, request) {
-			return !!current()?.members.some(({ output }) => {
-				const { input } = output;
-				if (
-					input.kind === "git" &&
-					request.subscription.locator === input.repository
-				)
-					return origin === "https://github.com";
-				if ("url" in input)
-					return (
-						new URL(input.url).origin === origin &&
-						request.subscription.locator === input.url
-					);
-				return (
-					input.kind === "oci" &&
-					origin === ghcr &&
-					request.subscription.locator === `ghcr.io/${input.repository}`
-				);
-			});
+			return !!current()?.members.some(
+				({ output, registry }) =>
+					("url" in output.input &&
+						request.subscription.locator === output.input.url &&
+						new URL(output.input.url).origin === origin) ||
+					(!!registry &&
+						request.subscription.locator === registry.locator &&
+						registry.origin === origin),
+			);
 		},
 		async verifyReleaseSelection(value, ctx) {
 			const scope = active.getStore();

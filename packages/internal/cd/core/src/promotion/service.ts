@@ -85,6 +85,7 @@ import {
 	READINESS_SUITE,
 } from "../verification/spec.js";
 import {
+	DRIVER_ONLY_PREFIX,
 	previewCampIdFor,
 	previewPromotionIdFor,
 	promotionIdFor,
@@ -265,8 +266,6 @@ function asPromotion(id: string): PromotionId {
 function isRail(freight: FreightRecord): boolean {
 	return freight.manifest?.subject === FreightSubject.RAIL;
 }
-
-const DRIVER_ONLY_PREFIX = "hobo.cd/driver-only:";
 
 function storedIdempotencyKey(input: PromoteRequest): string {
 	return input.driverOnly === true
@@ -1098,7 +1097,12 @@ export function createPromotionService(
 		if (!migration.ok) return fail(migration.reasons);
 		if (migration.value && !has(STEP.expanded)) {
 			const expanded = await d.trails?.run(
-				{ migrationId: migration.value, campId, phase: "expand" },
+				{
+					migrationId: migration.value,
+					promotionId: view.promotionId,
+					campId,
+					phase: "expand",
+				},
 				ctx,
 			);
 			if (!expanded?.ok) {
@@ -1486,7 +1490,12 @@ export function createPromotionService(
 		const promotedAt = progress.promotedAtMs ?? ctx.now();
 		if (ctx.now() < promotedAt + soakMs) return;
 		const contracted = await d.trails.run(
-			{ migrationId, campId: asCamp(progress.campId), phase: "contract" },
+			{
+				migrationId,
+				promotionId: view.promotionId,
+				campId: asCamp(progress.campId),
+				phase: "contract",
+			},
 			ctx,
 		);
 		if (contracted.ok)
