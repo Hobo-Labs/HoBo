@@ -38,6 +38,14 @@ export const KUBE_FLEET_FAILURES = Object.freeze({
 		remediation:
 			"The API server answered with a body this adapter cannot read. Check that api_base_url points at the hub's Kubernetes API root and that the CRDs are installed at the expected versions.",
 	},
+	"kube-image-unpinned": {
+		remediation:
+			"Select separate, immutable image references for the current deployment and the proposed release.",
+	},
+	"kube-image-denied": {
+		remediation:
+			"Obtain a current grant for this tenant, cluster, namespace, workload, container and action.",
+	},
 	"kube-cluster-unmapped": {
 		remediation:
 			"The Camp has no cluster mapping. Add a CampClusterRecord (camp_id, cluster) for it to the realizer configuration.",
