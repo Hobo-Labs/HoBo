@@ -199,3 +199,39 @@ message AgentEvent {
   // A ResolutionChecked event's result: "success" | "failure".
   string checks_state = 9;
 }
+
+message ReviewLine {
+  uint32 line = 1;
+  string text = 2;
+}
+
+message ReviewFile {
+  string path = 1;
+  repeated ReviewLine lines = 2;
+}
+
+message ReviewEvidence {
+  string repository = 1;
+  uint32 number = 2;
+  string base_sha = 3;
+  string head_sha = 4;
+  repeated ReviewFile files = 5;
+  bool complete = 6;
+}
+
+message ReviewCandidate {
+  string path = 1;
+  uint32 line = 2;
+  string category = 3;
+  string severity = 4;
+  uint32 confidence = 5;
+  string evidence = 6;
+  string observed = 7;
+  string expected = 8;
+  string impact = 9;
+  string fix = 10;
+}
+
+message ReviewAnswer {
+  repeated ReviewCandidate findings = 1;
+}
