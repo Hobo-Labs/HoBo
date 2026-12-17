@@ -10,7 +10,11 @@ import { verifyCompiler } from "../../internal/economics/routing/model/compiler.
 import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
 import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
 import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
-import { dispatchContext, observationContexts } from "./mailbox.mts";
+import {
+	dispatchContext,
+	observationContexts,
+	settlementContext,
+} from "./mailbox.mts";
 
 const { terms } = verifyCompiler();
 const { quoteContext, quoteFactors } = verifyQuote();
@@ -284,15 +288,47 @@ const eventResult = readFileSync(
 	new URL("EventDispatch.smt2", import.meta.url),
 	"utf8",
 );
+const settlementResult = readFileSync(
+	new URL("InvoiceSettlement.smt2", import.meta.url),
+	"utf8",
+);
+const eventContext = eventResult.split("(push)")[0];
+ok(eventContext?.includes("(define-fun optimalIssue"));
+function simplifyQuery(script: string) {
+	return script.replaceAll(
+		"(check-sat)",
+		"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+	);
+}
 for (const [scale, script] of invoiceScripts.entries()) {
 	const account = script.split("(define-fun validity")[0];
 	ok(account?.includes("(define-fun referenceBill"));
-	const linked = [account, rows, eventResult]
-		.join("\n")
-		.replaceAll(
-			"(check-sat)",
-			"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
-		);
+	const settled = simplifyQuery(
+		[account, rows, eventContext, settlementContext, settlementResult].join(
+			"\n",
+		),
+	);
+	strictEqual(
+		check(settled),
+		"unsat\nunsat" + "\nsat".repeat(5),
+		String(scale),
+	);
+	if (scale === 6) {
+		for (const [from, to] of [
+			["(= entered routed)", "true"],
+			["(and secondRead clockTwo (not expired) copied)", "secondRead"],
+			["(and actorWon acknowledgeLast)", "(and released acknowledgeLast)"],
+			["(advance competing false", "(advance stored false"],
+			["(= selected_budget ceilingMicros)", "true"],
+			["(fundedTotal subtotal fundingCost)", "subtotal"],
+			["(ite rejected true true)", "(ite rejected false true)"],
+		] as const) {
+			const change = settled.replace(from, to);
+			ok(settled !== change, from);
+			strictEqual(check(change).split("\n")[1], "sat", from);
+		}
+	}
+	const linked = simplifyQuery([account, rows, eventResult].join("\n"));
 	strictEqual(check(linked), "unsat\nunsat\nsat\nsat", String(scale));
 	if (scale === 6) {
 		for (const [from, to] of [
@@ -319,7 +355,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	}
 }
 console.log(
-	"Issued invoices meet the event budget and minimize the selected objective over all feasible rivals",
+	"Priced calls preserve the event budget and optimum through competing journal settlements",
 );
 const quoteInvariant = binding.split("(push)")[0];
 ok(quoteInvariant?.includes("(define-fun agrees"));
