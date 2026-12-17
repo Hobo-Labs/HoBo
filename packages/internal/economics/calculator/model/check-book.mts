@@ -1041,14 +1041,18 @@ const recordHelper = termFunctions.statements.find(
 ok(recordHelper);
 bind(
 	parse(`export function recordMatches(values,reported,present=new Map()){
- const keys=new Set([...values.keys(),...present.keys(),...Object.keys(reported),]);
- return all(Array.from(keys,(key)=>{
+ function field(key){
  const exists=present.get(key)??String(values.has(key));
  if(!Object.hasOwn(reported,key))return \`(not \${exists})\`;
  const value=values.get(key);
  if(value===undefined)return "false";
  return all(exists,equal(value,decimal(reported[key]??"")));
- }));
+ }
+ let result="(and true";
+ for(const key of values.keys())result+=" "+field(key);
+ for(const key of present.keys())if(!values.has(key))result+=" "+field(key);
+ for(const key of Object.keys(reported))if(!values.has(key)&&!present.has(key))result+=" "+field(key);
+ return result+")";
 }`),
 	parse(recordHelper.getText()),
 	new Map(),
@@ -1064,16 +1068,24 @@ const recordProof = read("RecordReplay.smt2").replace(
 );
 strictEqual(check(recordProof), `unsat${"\nsat".repeat(6)}`);
 for (const [from, to] of [
-	["(store keys item true)", "keys"],
+	["(and fromPresence (not fromValues))", "fromPresence"],
+	[
+		"(and fromReport (not fromValues) (not fromPresence))",
+		"(and fromReport (not fromValues))",
+	],
+	[
+		"(and fromReport (not fromValues) (not fromPresence))",
+		"(and fromReport (not fromPresence))",
+	],
 	["(ite fromPresence flag fromValues)", "fromValues"],
 	["(or fromValues fromPresence fromReport)", "(or fromPresence fromReport)"],
 	["(or fromValues fromPresence fromReport)", "(or fromValues fromReport)"],
 	["(or fromValues fromPresence fromReport)", "(or fromValues fromPresence)"],
 	["(not existsHere)", "true"],
 	["(= amount reported)", "true"],
-	["(and previous (ite listed", "(and true (ite listed"],
+	["(and previous (=> checkValue", "(and true (=> checkValue"],
 ] as const)
 	strictEqual(check(recordProof.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
-	"Record key union preserves explicit presence, absent values and every extra or missing field",
+	"Three disjoint ledger scans preserve explicit presence, absent values and every extra or missing field",
 );
