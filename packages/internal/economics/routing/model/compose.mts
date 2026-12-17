@@ -230,5 +230,41 @@ export function verifyComposition() {
 	console.log(
 		"Event induction preserves normalized shared costs, all hard constraints, peak and failed mass including zero-weight events",
 	);
+	const streams = [
+		["fits", term("capacity")],
+		["charge", term("charge")],
+		["transfer", term("move")],
+		["admitted", term("admission")],
+		["recovers", term("recover")],
+		["rental", term("fixed")],
+		["measured", term("latency")],
+		["onTime", term("deadline", ["latency", "measured"])],
+		["maximum", term("maximum", ["latency", "measured"])],
+		[
+			"composedBill",
+			term("scenario", ["cash", "nextCash"], ["fixed", "nextFixed"]),
+		],
+	] as const;
+	function passes(mutate?: string) {
+		let proof = read("IndependentFolds.smt2");
+		for (const [id, body] of streams)
+			proof = proof.replace(
+				"@" + id,
+				`(define-fun ${id} () Int ${mutate === id ? `(+ 1 ${body})` : body})`,
+			);
+		return run(
+			declarations +
+				"\n" +
+				proof.replaceAll(
+					"(check-sat)",
+					"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+				),
+		);
+	}
+	strictEqual(passes(), "sat\nunsat");
+	for (const [id] of streams) strictEqual(passes(id), "sat\nsat", id);
+	console.log(
+		"Independent resource, demand, path, reservation and timing folds preserve the scenario bill and checks",
+	);
 	verified = true;
 }
