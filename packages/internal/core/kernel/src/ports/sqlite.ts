@@ -1,6 +1,3 @@
-export const SQLITE_PROVIDER_PORT_CONTRACT_VERSION =
-	"hobo.core.sqlite-provider/v1" as const;
-
 export type SqliteInputValue = null | number | bigint | string | Uint8Array;
 export type SqliteOutputValue = null | number | bigint | string | Uint8Array;
 export type SqliteResultRow = Record<string, SqliteOutputValue>;
