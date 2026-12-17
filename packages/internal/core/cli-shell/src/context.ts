@@ -39,10 +39,14 @@ export type ContextFactory = (
 export async function defaultContextFactory(
 	request: ContextFactoryRequest,
 ): Promise<CliContext> {
-	const projectDir = await findProjectDir(
-		request.cwd,
-		["codegen", "stub", "build"].includes(request.verb),
-	);
+	const projectDir =
+		request.verb === "up" &&
+		(await exists(path.join(request.cwd, "index.html")))
+			? path.resolve(request.cwd)
+			: await findProjectDir(
+					request.cwd,
+					["codegen", "stub", "build"].includes(request.verb),
+				);
 	if (request.requiresProject && !projectDir) {
 		throw new NoBindleError(request.cwd, {
 			monorepo: await looksLikeHoboMonorepo(request.cwd),

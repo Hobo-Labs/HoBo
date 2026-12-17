@@ -1,6 +1,6 @@
 {
-  "supported": 4,
-  "total": 4,
+  "supported": 7,
+  "total": 7,
   "definitions": [
     {
       "name": "FleetAgentConfig",
@@ -24,6 +24,24 @@
       "name": "WorkerRecoveryPoint",
       "file": "worker_release.cue",
       "line": 15,
+      "supported": true
+    },
+    {
+      "name": "WorkerComponent",
+      "file": "worker_release.cue",
+      "line": 23,
+      "supported": true
+    },
+    {
+      "name": "WorkerInventory",
+      "file": "worker_release.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "WorkerProvenance",
+      "file": "worker_release.cue",
+      "line": 34,
       "supported": true
     }
   ]

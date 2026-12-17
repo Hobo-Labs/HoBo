@@ -217,10 +217,12 @@ export {
 	staticTopologyReader,
 	yardTopology,
 } from "./cd-topology.js";
+export type { CiEngineeringSchedules } from "./ci-engineering.js";
 export {
 	type CiRelayDeployInput,
 	runCiRelayDeploy,
 } from "./ci-relay-deploy.js";
+export { type CiAgentHost, codexAgentHost } from "./ci-serve.js";
 export {
 	type ClaimCommandDeps,
 	createClaimCommand,
@@ -297,6 +299,7 @@ export {
 	type DerivativeUpcasterStep,
 	type UpcastedEventRecord,
 } from "./derivative-command.js";
+export { codexDoctorHost, type DoctorHost } from "./doctor-assistance.js";
 export {
 	createDoctorCommand,
 	type DoctorCommandDeps,
@@ -492,6 +495,7 @@ export {
 	type OperationResolver,
 	operationBinding,
 } from "./operation-binding.js";
+export { inferenceGrant } from "./operational-session.js";
 export type { OperationsSession } from "./operations.js";
 export {
 	type LoadedPluginExtension,
