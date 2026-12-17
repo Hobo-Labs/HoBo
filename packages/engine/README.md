@@ -228,3 +228,5 @@ ClockReplay connects the audit to the compiled freshness cutoff and both reads o
 OfferDispatch substitutes the calculator comparison and funding predicates into the emitted quote and dispatch checks. For any offer, an unpriced line, unsupported refund, short or incomplete funding, or a comparison failure prevents the clock read, journal writes and provider issue. Nine witnesses and eight mutations cover the joins and each effect.
 
 The actor proof now checks that every effect requires a retained receipt, a valid bundle result and normal termination in both wallet searches. Witnesses include both cutoffs despite a retained receipt, a bundle rejection and dispatch with exactly exhausted work. Three additional mutations exercise the calculator boundary.
+
+Every clock read, journal write or provider dispatch now requires agreement on a funded receipt in the optimized and replay maps. The proof distinguishes retained receipts from fresh writes and checks the effect of malformed stages and cash grants. Five additional witnesses and four mutations exercise these cases.
