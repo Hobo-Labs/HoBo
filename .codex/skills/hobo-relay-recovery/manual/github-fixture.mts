@@ -11,7 +11,10 @@ export const origin = "https://fixture--4311--preview.chatgpt.site",
 	revision = "c".repeat(40);
 const owner = { login: "widget", type: "Organization", id: 12 };
 export const repo = "widget/relay";
-export function fixture(record: string) {
+export function fixture(
+	record: string,
+	inventory?: Parameters<typeof journey>[0]["inventory"],
+) {
 	const port = createMemorySecretsPort({ id: "memory" });
 	const state = {
 		time: 1000,
@@ -128,6 +131,7 @@ export function fixture(record: string) {
 	const open = (existingApp = false) =>
 		journey({
 			existingApp,
+			inventory,
 			origin,
 			repo,
 			record,

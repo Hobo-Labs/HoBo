@@ -21,20 +21,19 @@ import { discoverGithub, type GithubDiscovery } from "./github-discovery.mts";
 import { githubPlan, type Facts, type GithubAction } from "./github-plan.mts";
 import { appKeys } from "./managed.mts";
 import { production } from "./observe.mts";
+import {
+	parseTarget,
+	savedTarget,
+	type GithubTarget,
+} from "./github-target.mts";
 
-const repoPattern =
-	/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[A-Za-z0-9])?\/[a-zA-Z0-9_.-]{1,100}$/;
 export function githubRepo(remote: string) {
 	const repo = remote
 		.match(
 			/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^?#\\]+)$/i,
 		)?.[1]
 		?.replace(/\.git$/i, "");
-	return repo &&
-		repoPattern.test(repo) &&
-		![".", ".."].includes(repo.split("/")[1])
-		? repo
-		: undefined;
+	return parseTarget({ repo })?.repo;
 }
 export async function checkoutRepo(cwd: string) {
 	const git = await promisify(execFile)(
@@ -46,8 +45,11 @@ export async function checkoutRepo(cwd: string) {
 }
 type Action = "create" | "install" | "authorize";
 export type GithubStep = Action | "review" | "check" | "cancel";
-export type GithubView = {
-	repo: string;
+export type GithubView = GithubTarget & {
+	selection: string;
+	checkout: string;
+	candidates?: string[];
+	observed?: string;
 	phase:
 		| "checking"
 		| "locked"
@@ -72,6 +74,10 @@ export type GithubView = {
 type Input = {
 	repo?: string;
 	existingApp?: boolean;
+	inventory?: (
+		target: GithubTarget,
+		signal: AbortSignal,
+	) => Promise<GithubDiscovery>;
 	origin: string;
 	record: string;
 	revision: string;
@@ -134,8 +140,31 @@ const idle: Facts = {
 	uncertain: false,
 };
 export function journey(input: Input) {
+	const checkout = input.repo ?? "";
+	const saved = savedTarget(input.record, checkout);
+	let current = bind(input, saved.read());
+	return {
+		get: () => current.get(),
+		inspect: (step?: GithubStep) => current.inspect(step),
+		confirm: () => current.confirm(),
+		tick: () => current.tick(),
+		close: () => current.close(),
+		callback: (query: URLSearchParams, browser: string) =>
+			current.callback(query, browser),
+		select(target: GithubTarget, selection: string) {
+			const next = parseTarget(target);
+			if (!next || current.get().selection !== selection || !current.idle())
+				return false;
+			saved.write(next);
+			current.detach();
+			current = bind(input, next);
+			return true;
+		},
+	};
+}
+function bind(input: Input, target: GithubTarget) {
 	const { signal, origin } = input,
-		repo = input.repo ?? "",
+		{ repo } = target,
 		org = repo.split("/")[0];
 	if (repo && githubRepo("https://github.com/" + repo) !== repo)
 		throw new Error("Invalid repository");
@@ -151,15 +180,31 @@ export function journey(input: Input) {
 	};
 	const now = input.now ?? Date.now;
 	const log = journal(input.record + ".github");
-	const scope = hash(repo + "@" + input.revision);
+	const scope = hash(
+		(target.slug || target.ownerType ? JSON.stringify(target) : repo) +
+			"@" +
+			input.revision,
+	);
 	const existing =
 		production +
 		"/ci/app-registration/existing?repository=" +
 		encodeURIComponent(repo);
 	const settings = repo
-		? "https://github.com/organizations/" + org + "/settings/installations"
+		? target.ownerType === "User"
+			? "https://github.com/settings/installations"
+			: "https://github.com/organizations/" + org + "/settings/installations"
 		: undefined;
-	let view: GithubView = { repo, phase: "checking", action: "check", settings };
+	const selection = {
+		...target,
+		selection: nonce(),
+		checkout: input.repo ?? "",
+	};
+	let view: GithubView = {
+		...selection,
+		phase: "checking",
+		action: "check",
+		settings,
+	};
 	let active = false,
 		reviewUntil = 0;
 	let ceremony: Ceremony | undefined;
@@ -172,7 +217,7 @@ export function journey(input: Input) {
 		issue?: string,
 	) {
 		view = {
-			repo,
+			...selection,
 			phase,
 			action: githubPlan(facts),
 			settings: view.settings,
@@ -186,7 +231,27 @@ export function journey(input: Input) {
 		ceremony = undefined;
 		await prior?.close();
 	}
-	signal.addEventListener("abort", () => void close(), { once: true });
+	const abort = () => void close();
+	signal.addEventListener("abort", abort, { once: true });
+	async function readOnly(issue: string) {
+		const result = await input
+			.inventory?.({ ...target }, signal)
+			.catch(() => undefined);
+		if (
+			result?.state === "installed" &&
+			result.app &&
+			result.installationId &&
+			(!target.slug ||
+				result.app.slug.toLowerCase() === target.slug.toLowerCase())
+		) {
+			present("installed", idle, "INVENTORY");
+			view.observed = result.app.slug;
+			return;
+		}
+		present("locked", idle, issue);
+		if (result?.state === "unconfigured" && result.candidates?.length)
+			view.candidates = result.candidates.map((app) => app.slug);
+	}
 	async function begin(
 		owner: GithubAppOwner,
 		access: GithubOwnerAccess,
@@ -279,6 +344,7 @@ export function journey(input: Input) {
 	): Promise<Handoff | undefined> {
 		if (active || signal.aborted) return;
 		active = true;
+		configured = false;
 		let access: GithubOwnerAccess | undefined;
 		try {
 			if (ceremony && now() >= ceremony.expires) await close();
@@ -295,9 +361,12 @@ export function journey(input: Input) {
 				present("locked", idle, "TARGET");
 				return;
 			}
-			access = await input.owner();
+			access = await input.owner().catch((error) => {
+				if (input.inventory) return undefined;
+				throw error;
+			});
 			if (!access) {
-				present("locked", idle, input.existingApp ? "REPORTED" : "STORE");
+				await readOnly(input.existingApp || target.slug ? "REPORTED" : "STORE");
 				return;
 			}
 			const records = new Map<string, string>();
@@ -309,6 +378,7 @@ export function journey(input: Input) {
 			const identity = await lookupGithubOwner(org, send);
 			if (
 				!identity ||
+				(target.ownerType && target.ownerType !== identity.kind) ||
 				identity.login.toLowerCase() !== org.toLowerCase() ||
 				identity.id <= 0
 			) {
@@ -324,8 +394,8 @@ export function journey(input: Input) {
 					present("uncertain", { ...idle, uncertain: true });
 					return;
 				}
-				if (input.existingApp) {
-					present("locked", idle, "REPORTED");
+				if (input.existingApp || target.slug) {
+					await readOnly("REPORTED");
 					return;
 				}
 				if (!access.canCreate) {
@@ -375,7 +445,7 @@ export function journey(input: Input) {
 			});
 			const observed: GithubDiscovery = await discoverGithub({
 				repo,
-				app: { id, clientId, privateKey },
+				app: { id, clientId, privateKey, slug: target.slug },
 				ownerType: identity.kind,
 				ownerId: identity.id,
 				send,
@@ -501,6 +571,8 @@ export function journey(input: Input) {
 	return {
 		get,
 		close,
+		idle: () => !signal.aborted && !active && !ceremony && !log.read(),
+		detach: () => signal.removeEventListener("abort", abort),
 		inspect,
 		async confirm() {
 			if (active || signal.aborted) return false;
