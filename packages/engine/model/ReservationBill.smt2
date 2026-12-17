@@ -1,7 +1,7 @@
 (define-fun attemptedReservation () Bool (and sentInitial reserve))
 @contract
 (push)
-(assert (not (and provedPrice
+(assert (not (and provedPrice boundScore
  (=> attemptedReservation
   (and wire_expected optimalIssue (= fundingCost offer_evidenceCash)
    (= wire_quoteTime observed) (= wire_resources offer_offerCount)
