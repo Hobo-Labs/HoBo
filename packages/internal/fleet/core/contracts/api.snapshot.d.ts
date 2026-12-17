@@ -2089,6 +2089,18 @@ export type JwtPolicy = JwsPolicy & Readonly<{
     skewSeconds?: number;
     requireNotBefore?: boolean;
 }>;
+export declare const TOKEN_REFUSAL_REASONS: readonly [
+    "malformed",
+    "algorithm",
+    "kid",
+    "key",
+    "signature",
+    "issuer",
+    "audience",
+    "expired",
+    "premature"
+];
+export type TokenRefusalReason = (typeof TOKEN_REFUSAL_REASONS)[number];
 export type VerifiedJws = Readonly<{
     algorithm: JwsAlgorithm;
     kid: string | undefined;

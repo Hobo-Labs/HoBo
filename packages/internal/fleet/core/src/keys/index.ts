@@ -42,6 +42,8 @@ export {
 	type JwsAlgorithms,
 	type JwsPolicy,
 	type JwtPolicy,
+	TOKEN_REFUSAL_REASONS,
+	type TokenRefusalReason,
 	type VerifiedJws,
 	type VerifiedJwt,
 	verifyJws,

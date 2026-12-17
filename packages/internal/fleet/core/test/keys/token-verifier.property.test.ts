@@ -359,6 +359,7 @@ describe("verifyJwt", () => {
 			error: {
 				code: "unauthenticated",
 				message: "the token algorithm does not match the key",
+				detail: { reason: "key" },
 			},
 		});
 	});

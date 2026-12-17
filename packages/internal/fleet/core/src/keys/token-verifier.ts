@@ -65,8 +65,24 @@ function signatureBytesOf(algorithm: JwsAlgorithm): number | undefined {
 	return algorithm === "RS256" ? undefined : 64;
 }
 
-function refused<T>(message: string): Outcome<T> {
-	return { ok: false, error: { code: "unauthenticated", message } };
+export const TOKEN_REFUSAL_REASONS = [
+	"malformed",
+	"algorithm",
+	"kid",
+	"key",
+	"signature",
+	"issuer",
+	"audience",
+	"expired",
+	"premature",
+] as const;
+export type TokenRefusalReason = (typeof TOKEN_REFUSAL_REASONS)[number];
+
+function refused<T>(reason: TokenRefusalReason, message: string): Outcome<T> {
+	return {
+		ok: false,
+		error: { code: "unauthenticated", message, detail: { reason } },
+	};
 }
 
 function algorithmOfKeyType(json: JsonObject): JwsAlgorithm | undefined {
@@ -167,18 +183,22 @@ function selectKey(
 	if (kid === undefined) {
 		const [only] = keys.keys;
 		if (keys.keys.length !== 1 || only === undefined)
-			return refused("the token names no kid and the key set is not one key");
+			return refused(
+				"kid",
+				"the token names no kid and the key set is not one key",
+			);
 		if (only.kid !== undefined)
-			return refused("the token names no kid but the key has one");
+			return refused("kid", "the token names no kid but the key has one");
 		return { ok: true, value: only };
 	}
 	if (!isJsonString(kid) || kid.length === 0)
-		return refused("the token kid is not text");
+		return refused("kid", "the token kid is not text");
 	const matching = keys.keys.filter((key) => key.kid === kid);
 	const [match] = matching;
 	if (match === undefined)
-		return refused("the token kid is not in the key set");
-	if (matching.length > 1) return refused("the token kid names several keys");
+		return refused("kid", "the token kid is not in the key set");
+	if (matching.length > 1)
+		return refused("kid", "the token kid names several keys");
 	return { ok: true, value: match };
 }
 
@@ -188,30 +208,33 @@ export function verifyJws(
 	policy: JwsPolicy,
 ): Outcome<VerifiedJws> {
 	if (token.length > (policy.maxTokenBytes ?? DEFAULT_MAX_TOKEN_BYTES))
-		return refused("the token is too large");
+		return refused("malformed", "the token is too large");
 	const segments = token.split(".");
 	const [head = "", body = "", signature = ""] = segments;
 	if (
 		segments.length !== 3 ||
 		![head, body, signature].every((part) => SEGMENT.test(part))
 	)
-		return refused("the token is not a compact JWS");
+		return refused("malformed", "the token is not a compact JWS");
 	const header = decodeSegment(head);
 	const payload = decodeSegment(body);
 	if (!isJsonObject(header) || !isJsonObject(payload))
-		return refused("the token does not decode");
+		return refused("malformed", "the token does not decode");
 	if (header.crit !== undefined)
-		return refused("the token names critical header parameters");
+		return refused("malformed", "the token names critical header parameters");
 	const algorithm = allowedAlgorithm(header.alg, policy.algorithms);
 	if (algorithm === undefined)
-		return refused("the token algorithm is not allowed");
+		return refused("algorithm", "the token algorithm is not allowed");
 	const selected = selectKey(keys, header.kid);
 	if (!selected.ok) return selected;
 	const key = bindKey(selected.value);
 	if (key === undefined)
-		return refused("the key is not a signing key for a supported algorithm");
+		return refused(
+			"key",
+			"the key is not a signing key for a supported algorithm",
+		);
 	if (key.algorithm !== algorithm)
-		return refused("the token algorithm does not match the key");
+		return refused("key", "the token algorithm does not match the key");
 	if (
 		!signatureVerifies(
 			key,
@@ -219,7 +242,7 @@ export function verifyJws(
 			Buffer.from(signature, "base64url"),
 		)
 	)
-		return refused("the token signature does not verify");
+		return refused("signature", "the token signature does not verify");
 	return {
 		ok: true,
 		value: Object.freeze({ algorithm, kid: key.kid, header, payload }),
@@ -245,21 +268,22 @@ export function verifyJwt(
 		: policy.issuer;
 	const issuer = claims.iss;
 	if (!isJsonString(issuer) || !issuers.includes(issuer))
-		return refused("the token has another issuer");
+		return refused("issuer", "the token has another issuer");
 	if (!audiencesOf(claims.aud).includes(policy.audience))
-		return refused(`the token is not for ${policy.audience}`);
+		return refused("audience", `the token is not for ${policy.audience}`);
 	const skew = policy.skewSeconds ?? 0;
 	const nowSeconds = policy.now() / 1000;
 	const { exp, nbf, iat } = claims;
 	if (!isJsonNumber(exp) || !Number.isFinite(exp))
-		return refused("the token has no exp");
-	if (nowSeconds >= exp + skew) return refused("the token has expired");
+		return refused("expired", "the token has no exp");
+	if (nowSeconds >= exp + skew)
+		return refused("expired", "the token has expired");
 	if (nbf === undefined && policy.requireNotBefore === true)
-		return refused("the token has no nbf");
+		return refused("premature", "the token has no nbf");
 	if (nbf !== undefined && (!isJsonNumber(nbf) || nbf - skew > nowSeconds))
-		return refused("the token is not yet valid");
+		return refused("premature", "the token is not yet valid");
 	if (iat !== undefined && (!isJsonNumber(iat) || iat - skew > nowSeconds))
-		return refused("the token was issued in the future");
+		return refused("premature", "the token was issued in the future");
 	return {
 		ok: true,
 		value: Object.freeze({
