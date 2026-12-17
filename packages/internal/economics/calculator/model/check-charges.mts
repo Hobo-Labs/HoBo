@@ -125,6 +125,7 @@ const registered = new Set([
 	"RiskDomain",
 	"LedgerScale",
 	"QuantizeAdmission",
+	"QuantizeReplay",
 	"RoundingPhase",
 	"MeterAdmission",
 	"ComparisonAdmission",
