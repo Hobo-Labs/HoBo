@@ -383,6 +383,47 @@ return expected;
 	console.log(
 		"Applied writer epochs exclude earlier promotions and exhaust the finite epoch domain without wraparound",
 	);
+	const before = script.slice(0, script.indexOf("(push)"));
+	const failover =
+		before +
+		read("Failover.smt2").replace(/@(\w+)/g, (_, key: string) => {
+			const line = before
+				.split("\n")
+				.find((x) => x.startsWith("(define-fun " + key + " () Bool "));
+			ok(line, key);
+			return line.slice(("(define-fun " + key + " () Bool ").length, -1);
+		});
+	deepStrictEqual(run(failover), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(=> intersects moreFailures)", "true"],
+		["(or moreFailures failed alsoFailed)", "(or moreFailures alsoFailed)"],
+		["(=> incumbentSurvives incumbentAlive)", "true"],
+		["(=> survives operational)", "true"],
+		["(<= 0 remaining votes)", "(>= remaining 0)"],
+		[
+			"(after survives incumbentSurvives remaining)",
+			"(after survives incumbentSurvives votes)",
+		],
+		["(not incumbentSurvives)", "true"],
+		["(or writer (not secondary))", "true"],
+		["(and fenced (> epoch oldEpoch)", "(and true (> epoch oldEpoch)"],
+		["(and fenced (> epoch oldEpoch)", "(and fenced (>= epoch oldEpoch)"],
+		["(<= 0 lag rpo)", "true"],
+	] as const) {
+		const index = failover.lastIndexOf(from);
+		ok(index >= 0, from);
+		deepStrictEqual(
+			run(
+				failover.slice(0, index) + to + failover.slice(index + from.length),
+			).split("\n")[0],
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"Additional failures admit a new path exactly when a lock is released and the surviving path remains safe",
+	);
+
 	const baseline = guards[cases.findIndex(([name]) => name === "baseline")];
 	ok(baseline);
 	return baseline;
