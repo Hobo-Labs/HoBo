@@ -377,20 +377,54 @@ for (const [from, to] of [
 console.log(
 	"Journal command interference refines TLA+ steps or stuttering at arbitrary trace bounds",
 );
-ok(
-	signal.endsWith(
-		String.raw`Respond == \E b \in BOOLEAN : Resolve(revision,b) FairSettlement == WF_vars(Respond) => (\A r \in Revisions : (r \in issued) ~> (r \in settled)) ====`,
+strictEqual(
+	signal.slice(signal.indexOf("SingleFlight ==")),
+	String.raw`SingleFlight == issued \ settled = (IF phase = "Pending" THEN {revision} ELSE {})
+Authorized == settled \subseteq issued /\ (phase = "Applied" => revision \in settled)
+NoReplay == \A k \in issued : k <= revision
+Monotone == [][revision' >= revision /\ observed' >= observed]_vars
+NoDuplicate == [][issued' # issued => Cardinality(issued') = Cardinality(issued)+1 /\ revision' > revision]_vars
+Respond == \E b \in BOOLEAN : Resolve(revision,b)
+FairSettlement == WF_vars(Respond) => (\A r \in Revisions : (r \in issued) ~> (r \in settled))
+====`.replace(/\s+/g, " "),
+);
+strictEqual(
+	read("RoutingSignals.cfg")
+		.trim()
+		.replace(/\s+/g, " ")
+		.replace(/(MaxRevision|MaxObserved) = [1-9][0-9]*\b/g, "$1 = n"),
+	`SPECIFICATION Spec
+CONSTANT MaxRevision = n
+CONSTANT MaxObserved = n
+CHECK_DEADLOCK FALSE
+INVARIANTS SingleFlight Authorized NoReplay
+PROPERTIES Monotone NoDuplicate FairSettlement`.replace(/\s+/g, " "),
+);
+const journalStep = interference.slice(
+	0,
+	interference.indexOf(
+		"(check-sat)",
+		interference.indexOf("(define-fun unchanged"),
 	),
 );
-ok(/^PROPERTIES .*\bFairSettlement\b/m.test(read("RoutingSignals.cfg")));
-const progress =
-	interference.slice(
-		0,
-		interference.indexOf(
-			"(check-sat)",
-			interference.indexOf("(define-fun unchanged"),
-		),
-	) + read("JournalProgress.smt2");
+const safety = journalStep + read("JournalSafety.smt2");
+strictEqual(check(safety), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and accepted add)", "add"],
+	["(ite accepted sent issued)", "sent"],
+	["(ite accepted done settled)", "done"],
+	["(<= incoming n)", "(< incoming n)"],
+	["(delta (- k 1))", "(delta k)"],
+	["(and (= p 2) (= j r))", "(= p 2)"],
+	["(=> (= p 3) (select s r))", "(=> (= p 3) (select s j))"],
+	["(<= j r)", "(< j r)"],
+	["(ite (and accepted observe) stamp observed)", "stamp"],
+] as const)
+	strictEqual(check(safety.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"Journal safety and issued cardinality hold across accepted and rejected commands",
+);
+const progress = journalStep + read("JournalProgress.smt2");
 strictEqual(check(progress), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(ite accepted (token event) ticket)", "(token event)"],
