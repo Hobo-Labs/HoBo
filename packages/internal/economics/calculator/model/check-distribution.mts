@@ -38,6 +38,7 @@ import {
 } from "./terms.mts";
 import { traversal } from "./traversal.mts";
 import {
+	covers,
 	tailInterval,
 	tailPortion,
 	tailThreshold,
@@ -3385,4 +3386,50 @@ for (const [code, condition] of meterConditions)
 	);
 console.log(
 	"Meter validation and quantization compose with the first admission failure for every sample prefix",
+);
+
+function certificateVector(id: string) {
+	return {
+		expected: `(expected ${id})`,
+		worst: `(worst ${id})`,
+		tail: `(tail ${id})`,
+		percentile: `(percentile ${id})`,
+		breach: `(breach ${id})`,
+		units: `(units ${id})`,
+		unit: `(unitCost ${id})`,
+		mass: "1",
+	};
+}
+const certificateCoverage = covers(
+	certificateVector("s"),
+	certificateVector("t"),
+);
+const orderEnd = order.indexOf("(check-sat)");
+ok(orderEnd > 0);
+const dominanceAgreement = (expression: string) =>
+	order.slice(0, orderEnd) +
+	read("DominanceAgreement.smt2").replace("@certificate", expression);
+strictEqual(
+	check(dominanceAgreement(certificateCoverage)),
+	"unsat" + "\nsat".repeat(5),
+);
+for (const term of [
+	...["expected", "worst", "breach", "tail", "percentile"].map(
+		(k) => `(<= (${k} s) (${k} t))`,
+	),
+	"(> (units t) 0)",
+	"(> (units s) 0)",
+	"(<= (unitCost s) (unitCost t))",
+]) {
+	ok(certificateCoverage.includes(term), term);
+	strictEqual(
+		check(dominanceAgreement(certificateCoverage.replace(term, "true"))).split(
+			"\n",
+		)[0],
+		"sat",
+		term,
+	);
+}
+console.log(
+	"Commercial coverage and exact unit comparisons agree with optimizer dominance on all admitted score pairs",
 );
