@@ -1762,8 +1762,9 @@ console.log(
 	"Signal-first history agrees with the parent-first verifier on every edge",
 );
 const commercialFrontier = scoredOrder + read("CommercialFrontier.smt2");
+const frontierAnswers = check(commercialFrontier);
 strictEqual(
-	check(commercialFrontier),
+	frontierAnswers,
 	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
@@ -2377,6 +2378,30 @@ for (const [field, type] of [
 }
 const limit = requestSchema.match(/limit:\s*uint32 & >0 & <=([0-9]+)/)?.[1];
 ok(limit);
+const scanProof =
+	commercialFrontier + read("FrontierScan.smt2").replaceAll("@limit", limit);
+const scanIndex = frontierAnswers.split("\n").length;
+strictEqual(check(scanProof), frontierAnswers + "\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(or existsHit laterHit)", "existsHit"],
+	["(or existsHit laterHit)", "laterHit"],
+	["(=> (not insert) (= k n))", "true"],
+	["(+ following laterKept)", "following"],
+	["(+ following offset)", "(+ survivorCount offset)"],
+	["(+ retained (ite insert 1 0))", "(+ retained 1)"],
+	["(< visitsBefore 1000000)", "true"],
+	["(ite keep 1 0)", "(ite keep 0 1)"],
+] as const) {
+	ok(scanProof.includes(from), from);
+	strictEqual(
+		check(scanProof.replace(from, to)).split("\n")[scanIndex],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"A hit at any frontier position blocks insertion and every survivor retains its relative order within the visit bound",
+);
 const lookups = new Map<string, string>([
 	["choose(request.plans.length)", "digit"],
 	["i", "row"],
