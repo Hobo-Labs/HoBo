@@ -11,7 +11,16 @@ export interface LoginCommandDeps {
 
 export function createLoginCommand(deps: LoginCommandDeps = {}): CommandModule {
 	return {
-		run: async ({ context }) => {
+		run: async ({ context, flags }) => {
+			if ("logout" in flags && flags.logout !== false)
+				return {
+					ok: false,
+					status: "error",
+					code: "HOBO_LOGOUT_UNAVAILABLE",
+					message: "The fixture login command cannot clear a managed session.",
+					remediation: ["Use the installed HoBo CLI to sign out."],
+					data: { command: "login" },
+				};
 			const session =
 				deps.session ??
 				createFixtureSession({
