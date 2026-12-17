@@ -85,6 +85,7 @@ export function createAiSdkEngine(options: {
 	/** The name recorded in the journal; the model object itself is opaque. */
 	modelName: string;
 	model: LanguageModel;
+	providerOptions?: Parameters<typeof generateText>[0]["providerOptions"];
 }): ResolutionEngine {
 	return {
 		id: options.id,
@@ -99,6 +100,9 @@ export function createAiSdkEngine(options: {
 				abortSignal: request.signal,
 				// A failed call falls through to the next configured engine.
 				maxRetries: 1,
+				...(options.providerOptions && {
+					providerOptions: options.providerOptions,
+				}),
 			});
 			return {
 				regions: result.output.regions,
@@ -117,6 +121,14 @@ export function environmentCredentials(
 ): (reference: string) => string | undefined {
 	return (reference) => env[reference.slice(reference.indexOf(":") + 1)];
 }
+
+const MODELS_WITH_SERVER_SIDE_REFUSAL_FALLBACK = new Set([
+	"claude-sonnet-5-5",
+	"claude-opus-5-5",
+	"claude-opus-5",
+	"claude-fable-5-2",
+	"claude-fable-5-1",
+]);
 
 async function languageModel(
 	engine: AgentEngine,
@@ -220,6 +232,10 @@ export async function createConfiguredEngines(
 				id: engine.id,
 				modelName: engine.model,
 				model: await languageModel(engine, apiKey),
+				...(engine.kind === "anthropic" &&
+					MODELS_WITH_SERVER_SIDE_REFUSAL_FALLBACK.has(engine.model) && {
+						providerOptions: { anthropic: { fallbacks: "default" } },
+					}),
 			}),
 		);
 	}
