@@ -47,7 +47,7 @@ export interface SnapshotAccess {
 
 const limit = 64 * 1024 * 1024;
 const maxEntries = 4096;
-const signature = Buffer.from("hobo-backup-v1\0");
+const snapshotMagic = Buffer.from("hobo-backup-v1\0");
 const locator = /^owner:\/\/[A-Za-z0-9_.-]{1,180}$/;
 const identifier = /^[a-zA-Z0-9_-]{1,100}$/;
 
@@ -77,9 +77,9 @@ function frame(path: string, bytes: Uint8Array, seen: Set<string>) {
 
 export function encodeSnapshot(objects: readonly SnapshotObject[]) {
 	if (!objects.length) throw new Error("Empty snapshot");
-	const entries: Buffer[] = [signature];
+	const entries: Buffer[] = [snapshotMagic];
 	const seen = new Set<string>();
-	let total = signature.length;
+	let total = snapshotMagic.length;
 	for (const object of objects) {
 		const { path, bytes } = frame(object.path, object.bytes, seen);
 		const name = Buffer.from(path);
@@ -95,13 +95,13 @@ export function encodeSnapshot(objects: readonly SnapshotObject[]) {
 
 export function decodeSnapshot(data: Buffer) {
 	if (
-		!data.subarray(0, signature.length).equals(signature) ||
+		!data.subarray(0, snapshotMagic.length).equals(snapshotMagic) ||
 		data.length > limit
 	)
 		throw new Error("Unsupported backup format");
 	const seen = new Set<string>();
 	const result: SnapshotObject[] = [];
-	let at = signature.length;
+	let at = snapshotMagic.length;
 	while (at < data.length) {
 		if (at + 6 > data.length) throw new Error("Truncated snapshot entry");
 		const n = data.readUInt16BE(at),
