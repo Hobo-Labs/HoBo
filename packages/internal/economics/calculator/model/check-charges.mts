@@ -73,6 +73,7 @@ const registered = new Set([
 	"CommercialOrder",
 	"CommercialFrontier",
 	"FrontierScan",
+	"ChoiceMemo",
 	"ShortcutAdmission",
 	"ShortcutChoice",
 	"OptionalChoice",
