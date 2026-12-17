@@ -112,7 +112,7 @@ export function selectBudgetTarget(input) {
     const minSavings = input.minSavingsToSwitchMicros ?? 0;
     requireMicros(minSavings, "minSavingsToSwitchMicros");
     const prices = new Map(input.offers.map((offer) => [offer, netOfferMicros(offer)]));
-    const healthy = input.offers.filter((offer) => offer.healthy);
+    const healthy = input.offers.filter((offer) => $live);
     const scored = healthy
         .map((offer) => {
         const netCostMicros = prices.get(offer);
@@ -128,8 +128,8 @@ export function selectBudgetTarget(input) {
         return ($tie);
     });
     const best = scored[0];
-    if (best === undefined) {
-        if (healthy.length === 0) {
+    if ($noOffers) {
+        if ($noneLive) {
             throw new BudgetRouterError({
                 reason: "no-healthy-offers",
                 message: "No hosting offer is healthy",
@@ -141,7 +141,7 @@ export function selectBudgetTarget(input) {
         });
     }
     const incumbent = input.incumbent !== undefined
-        ? scored.find((entry) => entry.offer.target === input.incumbent)
+        ? scored.find((entry) => $matches)
         : undefined;
     if (incumbent !== undefined &&
         incumbent.offer.target !== best.offer.target &&
@@ -307,6 +307,18 @@ holes.delete("$omit");
 holes.delete("$empty");
 names.set('decision.status !== "optimal"', "(not optimal)");
 names.set("path === undefined", "(= routeCount 0)");
+const scanGuards = new Map<string, ts.Node>();
+for (const key of ["live", "matches", "noOffers", "noneLive"]) {
+	const node = holes.get(`$${key}`);
+	ok(node);
+	scanGuards.set(key, node);
+	holes.delete(`$${key}`);
+}
+names.set("offer.healthy", "(select health cursor)");
+names.set("input.incumbent", "incumbent");
+names.set("best === undefined", "(= next missing)");
+names.set("healthy.length === 0", "(not anyLive)");
+ops.set("===", "=");
 const definitions = [...holes].reverse().map(([name, node]) => {
 	const integer = ["$net", "$order", "$tie"].includes(name);
 	const term =
@@ -434,6 +446,33 @@ for (const [from, to] of [
 	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
 ] as const)
 	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
+const scanBudget =
+	budget.split("(declare-const a Int)")[0]?.replace("QF_LIA", "QF_AUFLIA") +
+	"\n(declare-const limit Int)\n" +
+	read("BudgetScan.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const node = scanGuards.get(key);
+		ok(node, key);
+		return emit(node);
+	});
+strictEqual(run(scanBudget), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite live witness cursor)", "cursor"],
+	["(< score 0)", "(<= score 0)"],
+	["(< score 0)", "(> score 0)"],
+	["(and present (= (select targets cursor) incumbent))", "true"],
+	["(and (select health cursor) (affordable", "(and true (affordable"],
+	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
+	["(or live (select health cursor))", "(select health cursor)"],
+	["(= next missing)", "(= next 0)"],
+	["(not anyLive)", "anyLive"],
+	["(- rightCredit leftCredit)", "(- leftCredit rightCredit)"],
+] as const) {
+	ok(scanBudget.includes(from), from);
+	strictEqual(run(scanBudget.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Stable budget scoring finds the first optimum and matching incumbent across arbitrary prefixes and distinguishes both empty outcomes",
+);
 const backup = read("BudgetFallback.smt2").replace("@fallback", emit(fallback));
 strictEqual(run(backup), "unsat" + "\nsat".repeat(4));
 for (const [from, to] of [
