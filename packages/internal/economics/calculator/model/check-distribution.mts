@@ -728,6 +728,11 @@ for (const [name, term] of Object.entries({
 	atoms.set(name, term);
 operators.set("!==", "distinct");
 const runtimeWindow = holes.get("$badWindow");
+const clockSize = holes.get("$width"),
+	clockTest = holes.get("$differentTime");
+ok(clockSize && clockTest);
+const clockWidth = emit(clockSize),
+	clockChange = emit(clockTest);
 const admission = read("CommercialAdmission.smt2").replace(
 	/@(\w+)/g,
 	(_, name: string) => {
@@ -2482,3 +2487,44 @@ for (const [from, to] of [
 console.log(
 	"First feasible optimal receipt is retained globally and within every plan, including signed unit ties",
 );
+const gridDeclaration = parse("const clock=r.scenarios[0].frames;")
+	.statements[0];
+const gridSource = certify.body.statements.find(
+	(n) =>
+		ts.isVariableStatement(n) &&
+		n.declarationList.declarations[0]?.name.getText() === "clock",
+);
+ok(gridDeclaration && gridSource);
+bind(gridDeclaration, gridSource, new Map());
+const clocks = certify.body.statements
+	.filter(ts.isForOfStatement)
+	.find((n) => n.expression.getText() === "r.scenarios");
+const clockPattern = parse(`for(const s of r.scenarios){
+reject("scenarios require a common decision clock",String($otherWidth || !clock.every((tick,i)=>$same),),);
+}`).statements[0];
+ok(clocks && clockPattern);
+const clockTerms = new Map<string, ts.Node>();
+bind(clockPattern, clocks, clockTerms);
+const otherWidth = clockTerms.get("$otherWidth"),
+	sameTime = clockTerms.get("$same");
+ok(otherWidth && sameTime);
+atoms.set("clock.length", "width");
+atoms.set("s.frames.length", "frames");
+atoms.set("tick.at", "required");
+atoms.set("s.frames[i]?.at", "actual");
+const clockProof = read("ClockAlignment.smt2")
+	.replace("@width", clockWidth)
+	.replace("@differentTime", clockChange)
+	.replace("@same", emit(sameTime))
+	.replace("@otherWidth", emit(otherWidth))
+	.replace("@fresh", emit(fresh));
+strictEqual(check(clockProof), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(distinct width frames)", "false"],
+	["(= required actual)", "true"],
+	["(and agree ", "(and true "],
+	["(+ nodes 1)", "nodes"],
+	["(ite known nodes", "(ite known 0"],
+	["(* prior width) i", "(* prior width) (+ i 1)"],
+] as const)
+	strictEqual(check(clockProof.replace(from, to)).split("\n")[0], "sat", from);

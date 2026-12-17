@@ -29,10 +29,10 @@ export function certifyAdmission(
 	for (const s of r.scenarios) {
 		reject(
 			"scenarios require a common decision clock",
-			any([
-				String(s.frames.length !== clock.length),
-				...s.frames.map((f, i) => `(distinct ${f.at} ${clock[i]?.at ?? 0})`),
-			]),
+			String(
+				clock.length !== s.frames.length ||
+					!clock.every((tick, i) => tick.at === s.frames[i]?.at),
+			),
 		);
 	}
 	reject(

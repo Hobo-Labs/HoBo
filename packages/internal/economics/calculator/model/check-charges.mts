@@ -129,6 +129,7 @@ const registered = new Set([
 	"Decision",
 	"ChoiceSnapshot",
 	"CommercialAdmission",
+	"ClockAlignment",
 	"GroupAdmission",
 	"RuleWindows",
 	"RejectionPhase",
