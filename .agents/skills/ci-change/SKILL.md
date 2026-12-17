@@ -319,14 +319,15 @@ ones already on `main`.
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
 - `hobo-ci.yml` runs once per stack, on its top layer, and validates the whole
-  stack against `main`. The `stack-top` job skips a pull request into another
-  branch when an open pull request is stacked on its head branch, and the top
-  layer plans and checks from its merge base with `main` (`PR_STACK_BASE`).
-  Validate lower layers locally. A pull request into `main` always runs CI.
-  Land stacks with `pnpm run stack:land` (preview, then `--apply`): GitHub's
-  stacked merge merges the ready layers downward and queues the `main`-based
-  pull request, so the unit runs CI once. Never retarget layers to `main` or
-  land them one at a time; each layer would rebuild and rerun everything.
+  stack against `main`; validate lower layers locally. The `stack-top` job
+  skips a pull request into another branch when an open pull request is
+  stacked on its head branch. The top layer plans and checks from its merge
+  base with `main` (`PR_STACK_BASE`), and the gate posts the required checks
+  on its head. A pull request into `main` always runs CI. Land stacks with
+  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+  merges the ready layers downward and queues the `main`-based pull request,
+  so the unit runs CI once. Never retarget layers to `main` or land them
+  one at a time; each layer would rebuild and rerun everything.
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
   names any setting on GitHub that differs from it.

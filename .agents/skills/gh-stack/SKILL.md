@@ -42,11 +42,10 @@ layers as the dependency chain requires. The number of unmerged PRs in a
 session is unrestricted.
 
 Trunk CI runs once per stack, on its ready top layer, and validates the whole
-stack against `main`; validate lower layers locally. Land it with
-`pnpm run stack:land -- --apply` (preview without `--apply`): it asks GitHub
-to merge the top ready layer with its stack, the same call `gh stack merge`
-makes, so the layers merge downward and the merge queue takes the
-`main`-based PR as one unit. Never retarget layers to `main` or land them one at a time.
+stack against `main`; validate lower layers locally. Land it with `pnpm run stack:land -- --apply` (preview without
+`--apply`): it asks GitHub to merge the top ready layer with its stack, the
+same call `gh stack merge` makes, so the layers merge downward and the
+merge queue takes the `main`-based PR as one unit. Never retarget layers to `main` or land them one at a time.
 
 ## Non-interactive rules (never hang)
 
