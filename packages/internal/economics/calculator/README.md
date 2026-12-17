@@ -124,6 +124,8 @@ RuleWindows.smt2 checks the emitted active interval, repeat guard and the actual
 
 RejectionPhase.smt2 compares the replay classifier with the emitted search exceptions. Admission failures and internal guard failures must stay outside the accepted search diagnostics. Every recognized literal and dynamic prefix has a removal control. Rounding errors use the earlier meter phase check. Classification alone does not establish unreachability of internal guards.
 
+DivisionDomain.smt2 checks the compiled guards on package rounding and pricing, journal adjustment and risk ratios. It links the CUE confidence bounds and the omitted confidence default to positive tail mass and checks the zero unit branch. Ten mutations must produce counterexamples.
+
 ## Commercial references
 
 | Published terms | Representation |

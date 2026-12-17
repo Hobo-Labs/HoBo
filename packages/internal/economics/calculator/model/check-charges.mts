@@ -127,6 +127,7 @@ const registered = new Set([
 	"GroupAdmission",
 	"RuleWindows",
 	"RejectionPhase",
+	"DivisionDomain",
 	"AdmissionPrefix",
 	"MeterFold",
 	"Units",
