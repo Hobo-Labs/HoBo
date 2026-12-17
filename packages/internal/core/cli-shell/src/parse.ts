@@ -49,6 +49,7 @@ export interface CliFlags {
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
 	readonly token: string | null;
+	readonly tokenFile?: string | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
@@ -118,6 +119,7 @@ export function parseArgv(
 		anonymous: false,
 		temporary: false,
 		token: null,
+		tokenFile: null,
 		region: null,
 		budgetId: null,
 		whatIf: false,
@@ -537,9 +539,23 @@ function parseOption(
 				return index + 1;
 			}
 			throw unknownOption(token, verb);
+		case "--token-file":
+			if (verb === "claim") {
+				flags.tokenFile = takeTokenFile(argv, index, token);
+				return index + 1;
+			}
+			throw unknownOption(token, verb);
 		default:
 			throw unknownOption(token, verb);
 	}
+}
+
+function takeTokenFile(
+	argv: readonly string[],
+	index: number,
+	flag: string,
+): string {
+	return argv[index + 1] === "-" ? "-" : takeValue(argv, index, flag);
 }
 
 function takeValue(
