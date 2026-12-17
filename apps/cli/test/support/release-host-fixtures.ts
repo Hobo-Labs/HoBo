@@ -207,6 +207,7 @@ export function routes(item: Case) {
 		disconnect: false,
 		marker: "",
 		updated: false,
+		rolledBack: false,
 	};
 	const access = (method: string, url: URL) => {
 		if (state.offline) throw new Error("Connection interrupted.");
@@ -270,7 +271,10 @@ export function routes(item: Case) {
 		const { pathname: path } = url;
 		access(request.method, url);
 		if (route === "vercel" && url.hostname === "api.vercel.com") {
-			const current = state.updated ? "dpl_next" : "dpl_old";
+			if (request.method === "POST" && path.endsWith("/rollback/dpl_old"))
+				state.rolledBack = true;
+			const current =
+				state.updated && !state.rolledBack ? "dpl_next" : "dpl_old";
 			if (request.method === "POST") return reply({}, 202);
 			if (path.endsWith("/domains"))
 				return reply({
@@ -291,9 +295,9 @@ export function routes(item: Case) {
 					autoAssignCustomDomains: false,
 					lastAliasRequest: state.updated
 						? {
-								fromDeploymentId: "dpl_old",
+								fromDeploymentId: state.rolledBack ? "dpl_next" : "dpl_old",
 								toDeploymentId: current,
-								type: "promote",
+								type: state.rolledBack ? "rollback" : "promote",
 								jobStatus: "succeeded",
 								requestedAt: 1734050000000,
 							}
