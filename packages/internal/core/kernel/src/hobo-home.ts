@@ -58,8 +58,8 @@ function userHome(
 	} catch (error) {
 		if (tilde === undefined)
 			throw new HoboHomeUnavailable(
-				"HOBO_HOME and HOME are unset and this account has no home directory",
-				{ cause: error },
+				`HOBO_HOME and ${variable} are unset and this account has no home directory`,
+				{ cause: error, remedy: `set HOBO_HOME or ${variable}` },
 			);
 		throw new HoboHomeUnavailable(
 			`HOBO_HOME is ${JSON.stringify(tilde)}, but ${variable} is unset and this account has no home directory for ~ to stand for`,
