@@ -110,7 +110,7 @@ const MATERIALIZE_RELEASE_VERSION =
 	"node --no-warnings scripts/release/materialize-release-version.mts";
 
 describe("release sparse cone requirements", () => {
-	it("materializes the pinned hosted toolchain before building MCP", () => {
+	it("materializes the hosted toolchain and memory preflight before building MCP", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/release-hobo.yml"),
 			"utf8",
@@ -129,6 +129,8 @@ describe("release sparse cone requirements", () => {
 		assertConeCoversPaths("MCP hosted toolchain", cone, [
 			pin,
 			"scripts/lib/mise-path.sh",
+			"scripts/ci/memory-env.mts",
+			"packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 			".mise/locks",
 		]);
 		expect(existsSync(join(root, pin))).toBe(true);
