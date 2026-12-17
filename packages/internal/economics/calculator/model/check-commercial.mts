@@ -12,7 +12,7 @@ import {
 	parseCommercialRequest,
 } from "../dist/index.js";
 import { certifyAdmission } from "./commercial-admission.mts";
-import { scenario } from "./scenario.mts";
+import { scenario, verifyRank } from "./scenario.mts";
 import { problem } from "./terms.mts";
 import { certifyCommercial, verifyCommercial } from "./verify-commercial.mts";
 
@@ -721,4 +721,57 @@ for (const source of ["x", "unobserved"]) {
 		reason: "invalid rounding multiple",
 		visits: source === "x" ? 0 : 2,
 	});
+}
+
+for (const [rank, index] of [
+	[1, 1],
+	[2, 2],
+	[3, 0],
+] as const) {
+	for (const candidate of [0, 1, 2]) {
+		const p = problem();
+		verifyRank(p, ["4.0", "3.0", "3.0"], rank, candidate);
+		if (candidate === index) equal(p.prove(), 1);
+		else throws(() => p.prove(), /percentile sample rank/);
+	}
+}
+for (const percentileBps of [1, 5000, 10000]) {
+	const request: CommercialRequest = {
+		currency: "USD",
+		objective: "expected",
+		limit: 1,
+		measurements: [
+			{
+				...prices,
+				aggregation: "percentile",
+				percentileBps,
+				multiple: "2",
+				rounding: "ceil",
+			},
+		],
+		plans: [
+			{
+				id: "meter",
+				decisions: [{ mode: "one", rules: [offer("billed", "meter:spot")] }],
+			},
+		],
+		scenarios: [
+			{
+				id: "sample",
+				probabilityBps: 10000,
+				frames: [
+					{
+						at: 1,
+						samples: [
+							{ name: "spot", value: "1", multiplier: "5" },
+							{ name: "spot", value: "4" },
+							{ name: "spot", value: "3" },
+						],
+					},
+				],
+			},
+		],
+	};
+	equal(choice(request).outcomes[0]?.cash, percentileBps === 10000 ? "6" : "4");
+	verifyCommercial(request);
 }

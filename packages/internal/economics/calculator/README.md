@@ -885,3 +885,5 @@ Record certificates inspect the union of modeled, required and reported keys. A 
 OfferFailure checks first-error preservation across arbitrary prefixes. The compiled estimate reads only shared usage, clock and budget alongside its own offer. For an offer-specific exception the verifier checks the entire preceding comparison, including funding and status, and reproduces the rejection on the isolated offer.
 
 Visit replay and symbolic choices index each history by its parent and next signal. HistoryIndex proves by induction that the nested map preserves the flat edge table and returns the same identifier for an arbitrary probe.
+
+The commercial verifier proposes a candidate using the executable decimal helpers. Z3 independently counts the symbolic samples preceding it, including equal readings in input order. MeterWitness proves distinct stable positions have different ranks and checks the one-based conversion. The formula now uses one comparison per sample.
