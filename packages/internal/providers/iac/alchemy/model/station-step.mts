@@ -247,10 +247,7 @@ export function verifySteps(
 			safe(body),
 		]);
 		checks.push(`(push)(assert (= ${command} ${accepted}))(check-sat)
- (push)(assert (or ${guard} (not (and ${rulesHold.join(" ")}))))
- (check-sat-assuming ((not broken)))(check-sat-assuming (broken))(pop)
- (assert (distinct phase replayPhase))
- (assert (let ((phase replayPhase)) ${guard}))(check-sat)(pop)`);
+ (assert (or skipped ${guard} (not (and ${rulesHold.join(" ")}))))(check-sat-assuming ((not skipped) (not broken)))(check-sat-assuming (skipped (not broken)))(check-sat-assuming ((not skipped) broken))(pop)`);
 	}
 	const script = base + "\n" + checks.join("\n");
 	strictEqual(run(script), "sat\nunsat\nsat\nsat\n".repeat(8).trim());

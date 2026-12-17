@@ -38,6 +38,20 @@ describe("runtime-browser persistence policy", () => {
 			positions.push(pe.position);
 		}
 		expect(positions).toEqual([1n]);
+		if (
+			!store.claimSubscription ||
+			!store.releaseSubscription ||
+			!store.renewSubscription
+		)
+			throw new Error("Missing subscription support");
+		const lease = await store.claimSubscription({
+			subscriptionId: "browser",
+			partitionId: "test-partition",
+			holderId: "first",
+		});
+		await store.releaseSubscription(await store.renewSubscription(lease));
+		const next = await store.claimSubscription({ ...lease, holderId: "next" });
+		expect(next.fenceToken).toBe(lease.fenceToken + 1n);
 		store.close();
 	});
 

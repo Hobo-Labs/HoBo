@@ -68,6 +68,12 @@ export interface AppRegistrationVaultPort {
 	): Promise<void>;
 }
 
+export class InstallationAdminRequiredError extends Error {
+	constructor() {
+		super("GitHub administrator authority required");
+	}
+}
+
 /** Conversion may have succeeded remotely; a spent code must never be retried blindly. */
 export class AppRegistrationUncertainError extends Error {
 	constructor() {
@@ -203,7 +209,7 @@ export function createAppRegistration(options: {
 				throw new Error("registered App identity required");
 			const principal = await consume(input, "install", state);
 			if (!(await options.authority.verifyInstallationAdmin(principal, id)))
-				throw new Error("GitHub administrator authority required");
+				throw new InstallationAdminRequiredError();
 			const response = await options.github.appRequest(
 				`/app/installations/${id}`,
 			);

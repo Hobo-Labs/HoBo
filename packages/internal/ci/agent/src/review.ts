@@ -109,7 +109,65 @@ export async function reviewChanges(
 	};
 }
 
+type Revision = Pick<
+	ReviewEvidence,
+	"repository" | "number" | "baseSha" | "headSha"
+>;
+export type ReviewThreads = Revision & { unresolved: readonly string[] };
+export type VerifiedFix = Revision & { previousHead: string; id: string };
+
+export async function reReviewChanges(
+	evidence: ReviewEvidence,
+	runner: ReviewRunner,
+	signal: AbortSignal,
+	previous: ReviewThreads,
+	verified: readonly VerifiedFix[],
+) {
+	const { repository, number, baseSha, headSha } = evidence;
+	if (previous.repository !== repository || previous.number !== number)
+		throw new Error("review target mismatch");
+	const open = new Set(previous.unresolved);
+	const fixes = new Set<string>();
+	for (const fix of verified) {
+		if (
+			fix.repository !== repository ||
+			fix.number !== number ||
+			fix.previousHead !== previous.headSha ||
+			fix.baseSha !== baseSha ||
+			fix.headSha !== headSha ||
+			!open.has(fix.id)
+		)
+			throw new Error("unbound review resolution");
+		fixes.add(fix.id);
+	}
+	const result = await reviewChanges(evidence, runner, signal);
+	const retired: string[] = [];
+	const findings = result.findings.filter(({ id }) => {
+		fixes.delete(id);
+		if (open.has(id)) return false;
+		open.add(id);
+		return true;
+	});
+	if (result.status === "reviewed") {
+		for (const id of fixes) {
+			open.delete(id);
+			retired.push(id);
+		}
+	}
+	const threads: ReviewThreads = {
+		repository,
+		number,
+		baseSha,
+		headSha,
+		unresolved: Array.from(open),
+	};
+	const review =
+		result.status === "reviewed" ? { ...result, findings } : result;
+	return { review, threads, retired };
+}
+
 export interface ReviewJudgment {
+	role?: "review" | "issue";
 	provider: string;
 	language: string;
 	category: ReviewCandidate["category"];
@@ -120,6 +178,7 @@ export function summarizeReviewQuality(judgments: readonly ReviewJudgment[]) {
 	const groups = new Map<
 		string,
 		{
+			role: "review" | "issue";
 			provider: string;
 			language: string;
 			category: ReviewJudgment["category"];
@@ -128,9 +187,23 @@ export function summarizeReviewQuality(judgments: readonly ReviewJudgment[]) {
 			dismissed: number;
 		}
 	>();
-	for (const { provider, language, category, outcome } of judgments) {
-		const key = JSON.stringify([provider, language, category]);
+	for (const {
+		role = "review",
+		provider,
+		language,
+		category,
+		outcome,
+	} of judgments) {
+		if (
+			!provider.trim() ||
+			!language.trim() ||
+			!["review", "issue"].includes(role) ||
+			!["confirmed", "dismissed", "missed"].includes(outcome)
+		)
+			throw new Error("invalid adjudication");
+		const key = JSON.stringify([role, provider, language, category]);
 		const group = groups.get(key) ?? {
+			role,
 			provider,
 			language,
 			category,

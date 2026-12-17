@@ -65,6 +65,8 @@ export function siteFixture() {
 		missingOwner: false,
 	};
 	const calls: string[] = [];
+	const requestedEncodings = new Set<string | null>();
+	const servedHeaders = new Headers();
 	const uploads = new Map<string, Uint8Array>();
 	const grants: NetlifyReleaseMutation[] = [];
 	const manifests: string[] = [];
@@ -103,6 +105,7 @@ export function siteFixture() {
 		if (url.hostname !== "api.netlify.com") {
 			if (req.headers.has("authorization") || req.credentials !== "omit")
 				throw new Error("credential leaked");
+			requestedEncodings.add(req.headers.get("accept-encoding"));
 			const id = url.hostname.split("--")[0];
 			const files =
 				(url.origin === alias ? state.current : id) === "stable"
@@ -110,7 +113,9 @@ export function siteFixture() {
 					: assets;
 			const content = files.get(path.slice(1));
 			return content
-				? new Response(state.tamper ? Uint8Array.of(1) : content)
+				? new Response(state.tamper ? Uint8Array.of(1) : content, {
+						headers: servedHeaders,
+					})
 				: new Response(null, { status: 404 });
 		}
 		if (req.headers.get("authorization") !== "Bearer fixture")
@@ -195,6 +200,8 @@ export function siteFixture() {
 		state,
 		client,
 		calls,
+		requestedEncodings,
+		servedHeaders,
 		grants,
 		uploads,
 		manifests,

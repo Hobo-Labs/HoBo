@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
+import { parseRelayMcpSetupStatus } from "./_generated/cue/ghactions/parse.js";
 
 const Status = z.object({
 	ready: z.literal(true),
@@ -12,15 +13,106 @@ const Events = z.object({
 	cursor: z.string().min(1),
 });
 
-export async function checkRelayMcp(input: {
+type ProbeInput = {
 	origin: string;
 	accountBearer?: string;
-	signal?: AbortSignal;
-	fetch?: typeof fetch;
-}) {
-	const signal = input.signal
-		? AbortSignal.any([input.signal, AbortSignal.timeout(15000)])
+	signal?: AbortSignal | undefined;
+	fetch?: typeof fetch | undefined;
+};
+
+function report<const S extends string>(status: S) {
+	return { status } as const;
+}
+
+async function readSetup(client: Client, signal: AbortSignal) {
+	const name = "relay_setup_status";
+	const { tools } = await client.listTools({}, { signal });
+	if (
+		!tools.some(
+			(tool) => tool.name === name && tool.annotations?.readOnlyHint === true,
+		)
+	)
+		return report("missing-read-tools");
+	const result = await client.callTool({ name, arguments: {} }, undefined, {
+		signal,
+	});
+	if (result.isError) return report("setup-status-unavailable");
+	try {
+		const { state, missing, invalid, providable, writable } =
+			parseRelayMcpSetupStatus(result.structuredContent);
+		if (writable === undefined || !missing || !invalid || !providable)
+			return report("setup-status-unavailable");
+		const gaps = new Set([...missing, ...invalid]);
+		if (
+			gaps.size !== missing.length + invalid.length ||
+			providable.some((key) => !gaps.has(key)) ||
+			new Set(providable).size !== providable.length
+		)
+			return report("setup-status-unavailable");
+		function action() {
+			switch (state) {
+				case "configured":
+					return "retry-readiness";
+				case "config-service-denied":
+					return "verify-workload-trust";
+				case "config-service-unavailable":
+					return "retry-config-service";
+				case "start-failed":
+					return "inspect-startup";
+				case "not-configured":
+					if (!writable) return "verify-prebuilt-binding";
+					if (
+						providable?.length &&
+						tools.some((tool) => tool.name === "relay_setup_provide")
+					)
+						return "private-owner-form";
+					return "inspect-store";
+			}
+		}
+		return {
+			status: "setup",
+			state,
+			writable,
+			missing: missing.length,
+			invalid: invalid.length,
+			action: action(),
+		} as const;
+	} catch {
+		return report("setup-status-unavailable");
+	}
+}
+
+export async function diagnoseRelaySetup(
+	input: Omit<ProbeInput, "accountBearer">,
+) {
+	const signal = deadline(input.signal);
+	const request = {
+		origin: input.origin,
+		signal: input.signal,
+		fetch: input.fetch,
+	};
+	const result = await probe(request, readSetup, signal);
+	if (result.status === "setup-session-lost" && !signal.aborted)
+		return probe(request, readSetup, signal);
+	return result;
+}
+
+export async function checkRelayMcp(input: ProbeInput) {
+	const { status } = await probe(input, async () => report("setup"));
+	return status === "setup-session-lost" ? "setup" : status;
+}
+
+function deadline(signal?: AbortSignal) {
+	return signal
+		? AbortSignal.any([signal, AbortSignal.timeout(15000)])
 		: AbortSignal.timeout(15000);
+}
+
+async function probe<T>(
+	input: ProbeInput,
+	onSetup: (client: Client, signal: AbortSignal) => Promise<T>,
+	signal = deadline(input.signal),
+) {
 	const client = new Client({ name: "hobo-ci-readiness", version: "1" });
 	let http = 0;
 	let session: StreamableHTTPClientTransport | undefined;
@@ -30,7 +122,7 @@ export async function checkRelayMcp(input: {
 			input.origin !== url.origin ||
 			(url.protocol !== "https:" && url.hostname !== "127.0.0.1")
 		)
-			return "invalid-origin";
+			return report("invalid-origin");
 		const transport = new StreamableHTTPClientTransport(url, {
 			fetch: async (target, init) => {
 				if (String(target) !== url.href)
@@ -56,9 +148,9 @@ export async function checkRelayMcp(input: {
 			transport;
 		await client.connect(connection, { signal });
 		const server = client.getServerVersion()?.name;
-		if (server === "hobo-ci-relay-setup") return "setup";
-		if (server !== "hobo-ci-relay") return "unexpected-server";
-		if (!input.accountBearer) return "authentication-required";
+		if (server === "hobo-ci-relay-setup") return await onSetup(client, signal);
+		if (server !== "hobo-ci-relay") return report("unexpected-server");
+		if (!input.accountBearer) return report("authentication-required");
 		const { tools } = await client.listTools({}, { signal });
 		for (const name of ["get_relay_status", "list_events"]) {
 			if (
@@ -67,7 +159,7 @@ export async function checkRelayMcp(input: {
 						tool.name === name && tool.annotations?.readOnlyHint === true,
 				)
 			)
-				return "missing-read-tools";
+				return report("missing-read-tools");
 		}
 		const read = async (
 			name: string,
@@ -87,7 +179,7 @@ export async function checkRelayMcp(input: {
 				(engine) => engine.ready && engine.id === "gh-actions",
 			)
 		)
-			return "not-ready";
+			return report("not-ready");
 		const first = Events.safeParse(await read("list_events", { limit: 1 }));
 		if (
 			!first.success ||
@@ -95,19 +187,27 @@ export async function checkRelayMcp(input: {
 				await read("list_events", { limit: 1, cursor: first.data.cursor }),
 			).success
 		)
-			return "events-unavailable";
+			return report("events-unavailable");
 
-		return status.data.subscriptions ? "ready-streaming" : "ready-stateless";
+		return report(
+			status.data.subscriptions ? "ready-streaming" : "ready-stateless",
+		);
 	} catch {
-		if (signal.aborted) return input.signal?.aborted ? "cancelled" : "timeout";
+		if (signal.aborted)
+			return report(input.signal?.aborted ? "cancelled" : "timeout");
 		if (http === 401)
-			return input.accountBearer
-				? "invalid-credentials"
-				: "authentication-required";
-		if (http === 403) return "forbidden";
-		if (http === 404) return "missing-mount";
-		if (http === 503) return "unconfigured";
-		return "unavailable";
+			return report(
+				input.accountBearer ? "invalid-credentials" : "authentication-required",
+			);
+		if (http === 403) return report("forbidden");
+		if (http === 404)
+			return report(
+				client.getServerVersion()?.name === "hobo-ci-relay-setup"
+					? "setup-session-lost"
+					: "missing-mount",
+			);
+		if (http === 503) return report("unconfigured");
+		return report("unavailable");
 	} finally {
 		if (session?.sessionId)
 			await session.terminateSession().catch(() => undefined);

@@ -1,17 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { vetRecord } from "./cue-vet.js";
 
-const cue = process.env.HOBO_CUE_BIN || "cue";
-const schema = fileURLToPath(
-	new URL("../data-models/resource_lifecycle.cue", import.meta.url),
-);
-const directory = mkdtempSync(join(tmpdir(), "hobo-lifecycle-cue-"));
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
-let sequence = 0;
 const base = {
 	tenantId: "tenant",
 	providerId: "cloudflare",
@@ -26,12 +15,7 @@ const base = {
 	operationTerminal: true,
 };
 function check<T>(definition: string, document: T) {
-	const path = join(directory, `${++sequence}.json`);
-	writeFileSync(path, JSON.stringify(document));
-	return spawnSync(cue, ["vet", "-c", "-d", definition, schema, path], {
-		encoding: "utf8",
-		timeout: 10_000,
-	});
+	return vetRecord("resource_lifecycle.cue", definition, document);
 }
 describe("actual provider lifecycle CUE contract", () => {
 	it.each([

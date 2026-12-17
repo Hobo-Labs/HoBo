@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { registerHooks } from "node:module";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isDeepStrictEqual } from "node:util";
 import {
 	CampManagement,
 	CD_STREAMS,
@@ -10,6 +9,7 @@ import {
 	type CredentialResolver,
 	type FreightId,
 	PromotionState,
+	type ReconcilerLease,
 	ReconcileStatus,
 	type SetId,
 	SetOrigin,
@@ -17,6 +17,7 @@ import {
 	type SetResolver,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
+import { reconcileWithLease } from "@hobo/cd-core/compose";
 import {
 	foldPromotion,
 	planIdentity,
@@ -24,7 +25,8 @@ import {
 	rollbackIdFor,
 	STEP,
 } from "@hobo/cd-core/promotion";
-import { asCamp } from "@hobo/cd-core/rollout";
+import type { OperationRef } from "@hobo/cd-core/reconcile";
+import { asCamp, type ReleaseStepProvider } from "@hobo/cd-core/rollout";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { z } from "zod";
 import type { ManagedRelease } from "./_generated/cue/controller/types.js";
@@ -33,7 +35,10 @@ import type { ModuleImporter } from "./cd-delivery-module.js";
 import { readProductionFile } from "./cd-production-authority.js";
 import { stageReleaseApplication } from "./cd-release-sources.js";
 import type { CdRuntime } from "./cd-runtime.js";
-import { hasYardValidation, readYardTrail } from "./cd-yard-trail.js";
+import { reviewYardRecovery } from "./cd-yard-recovery.js";
+import type { YardRoute } from "./cd-yard-routes.js";
+import { reviewedYardRollout, yardDeliveryStatus } from "./cd-yard-status.js";
+import { hasYardValidation } from "./cd-yard-trail.js";
 import { isJsonObject } from "./json.js";
 
 function unavailable(): never {
@@ -55,8 +60,10 @@ const selection = z.strictObject({
 		.strictObject({ campId: z.string().min(1).max(128), setId: set })
 		.optional(),
 	restoreSetId: set.optional(),
+	requireProbe: z.boolean().optional(),
 });
-type Selection = z.infer<typeof selection>;
+
+export { selection as yardSelection };
 
 export function yardDestination(input: ManagedRelease) {
 	if (
@@ -95,15 +102,12 @@ async function owned(path: string, expected: string) {
 }
 
 type Guard = (camp: string, freight: string, plan: string) => Promise<void>;
-export type YardEnrollment = ReturnType<typeof enrollYard>;
-export function enrollYard(
+export function yardFiles(
 	home: string,
-	input: ManagedRelease,
-	yard: Selection,
+	yard: { topologyDigest: string; grantsDigest: string },
 ) {
 	const file = join(home, "release-yard-grants.json");
 	const path = join(home, "release-yard.mjs");
-	const active = new AsyncLocalStorage<{ guard: Guard; valid: boolean }>();
 	async function verify() {
 		await owned(file, yard.grantsDigest);
 		return owned(path, yard.topologyDigest);
@@ -127,14 +131,48 @@ export function enrollYard(
 			hooks.deregister();
 		}
 	};
+	return { file, path, verify, importModule };
+}
+export type YardEnrollment = ReturnType<typeof enrollYard>;
+export function enrollYard(home: string, rows: readonly ManagedRelease[]) {
+	const input = rows[0] ?? unavailable();
+	const { yard } = yardDestination(input);
+	const refs = new Map<string, string>();
+	for (const row of rows) {
+		const { target } = row;
+		const { yard: destination } = yardDestination(row);
+		if (
+			target.provider !== "yard" ||
+			target.account !== input.target.account ||
+			destination.topologyDigest !== yard.topologyDigest ||
+			destination.grantsDigest !== yard.grantsDigest ||
+			refs.has(target.campId) ||
+			(destination.source &&
+				rows.some(
+					(other) => other.target.campId === destination.source?.campId,
+				))
+		)
+			return unavailable();
+		refs.set(target.campId, row.credentialRef);
+	}
+	const { file, path, verify, importModule } = yardFiles(home, yard);
+	const active = new AsyncLocalStorage<{
+		guard: Guard;
+		valid: boolean;
+		ref: string;
+	}>();
 	return {
 		path,
 		file,
 		verify,
 		importModule,
 		station: input.target.account,
-		async run<T>(guard: Guard, fn: () => Promise<T>) {
-			const scope = { guard, valid: true };
+		async run<T>(campId: string, guard: Guard, fn: () => Promise<T>) {
+			const scope = {
+				guard,
+				valid: true,
+				ref: refs.get(campId) ?? unavailable(),
+			};
 			try {
 				return await active.run(scope, fn);
 			} finally {
@@ -150,7 +188,8 @@ export function enrollYard(
 		credentials(credentials: CredentialResolver): CredentialResolver {
 			return {
 				resolve(ref, scope) {
-					if (!active.getStore()?.valid || ref !== input.credentialRef)
+					const assignment = active.getStore();
+					if (!assignment?.valid || ref !== assignment.ref)
 						return unavailable();
 					return credentials.resolve(ref, scope);
 				},
@@ -162,10 +201,11 @@ export function enrollYard(
 export type YardDriver = Readonly<{
 	enrollment: YardEnrollment;
 	resolver: SetResolver;
+	routes: ReadonlyMap<string, YardRoute> | undefined;
 }>;
 type Host = Pick<
 	CdRuntime,
-	"cd" | "config" | "releaseRetention" | "productionYard" | "conductor"
+	"cd" | "config" | "releaseRetention" | "productionYard"
 >;
 async function confirmed(host: Host, set: SetRecord) {
 	const { cd } = host;
@@ -264,6 +304,8 @@ export async function reviewYard(
 		)
 			return unavailable();
 		await confirmed(host, source);
+		if ((await yardDeliveryStatus(host, source, ctx)) !== "verified")
+			return unavailable();
 	}
 	const result = await resolver.resolve(
 		{
@@ -297,35 +339,26 @@ export async function reviewYard(
 		)
 			return unavailable();
 	}
-	let expected = resolved;
 	const restore = yard.restoreSetId;
-	if (restore) {
-		if (!base || base.predecessorSetId !== restore) return unavailable();
-		const predecessor = await cd.desired.get(restore);
-		if (
-			!predecessor ||
-			predecessor.tenant !== ctx.tenant ||
-			predecessor.campId !== campId ||
-			predecessor.freightId !== freightId
-		)
-			return unavailable();
-		expected = await cd.desired.resolved(predecessor);
-		if (expected.plan.resources.length !== services.length)
-			return unavailable();
-		for (const [i, row] of expected.plan.resources.entries()) {
-			const fresh = resolved.plan.resources[i];
-			if (
-				!fresh ||
-				fresh.name !== row.name ||
-				!isDeepStrictEqual(
-					fresh.realizationParameters?.yardBinding,
-					row.realizationParameters?.yardBinding,
-				) ||
-				(await readYardTrail(cd.scope.base, predecessor, row.name)).length !== 2
+	const history = restore
+		? await reviewYardRecovery(
+				host,
+				ctx,
+				base ?? unavailable(),
+				restore,
+				freightId,
+				resolved,
 			)
-				return unavailable();
-		}
-	}
+		: undefined;
+	const expected = history?.target ?? resolved;
+	const rollout = await reviewedYardRollout(
+		cd,
+		host.productionYard?.routes?.get(campId),
+		expected,
+		target.app,
+		base,
+		!!restore,
+	);
 	const configDigest = planIdentity([
 		destination.configDigest,
 		target,
@@ -338,10 +371,21 @@ export async function reviewYard(
 		expected.plan.resources,
 		expected.matches,
 		expected.secretRefs,
+		...(history?.path ? [history.path] : []),
+		...(rollout ? [rollout.digest] : []),
 	]);
 	const current = await cd.desired.current(campId);
+	if (
+		base &&
+		!restore &&
+		current?.setId === base.setId &&
+		(await yardDeliveryStatus(host, base, ctx)) !== "verified"
+	)
+		return unavailable();
 	return {
+		rollout: rollout?.request,
 		configDigest,
+		requireProbe: yard.requireProbe,
 		campId,
 		sourceCampId,
 		baseId,
@@ -402,60 +446,87 @@ export async function yardHead(
 	return current;
 }
 
-export async function dispatchYard(
+export function yardProvider(
 	host: Host,
 	review: ReviewedYard,
 	key: string,
-	ctx: CdContext,
-	recheck: () => Promise<void>,
-) {
+	operation: { operationId: string; configDigest: string },
+	recheck: (ref: OperationRef, ctx: CdContext) => Promise<boolean>,
+): ReleaseStepProvider {
 	const { enrollment } = host.productionYard ?? unavailable();
 	const { cd } = host;
 	const { campId, sourceCampId, baseId, freightId, planHash, restore } = review;
-	const authorize: Guard = async (camp, freight, hash) => {
-		if (camp !== campId || freight !== freightId || hash !== planHash)
-			return unavailable();
-		await recheck();
-	};
-	return enrollment.run(authorize, async () => {
-		await enrollment.authorize(campId, freightId, planHash);
-		const outcome = restore
-			? await cd.promotions.rollback(
-					{
-						campId,
-						idempotencyKey: key,
-						toSetId: restore,
-						expectedCurrentSetId: validSet(baseId) ? baseId : unavailable(),
-						reason: "Reviewed Yard recovery",
-					},
-					ctx,
-				)
-			: await cd.promotions.promote(
-					{
-						freightId,
-						idempotencyKey: key,
-						targets: [campId],
-						driverOnly: true,
-						...(sourceCampId && { sourceCampId }),
-					},
-					ctx,
-				);
-		if (!outcome.ok) return outcome;
-		const promotion = {
-			promotionId: promotionIdFor(ctx.tenant, key),
-			allowDriverOnly: true,
+	const id = restore
+		? rollbackIdFor(cd.scope.base.tenant, key)
+		: promotionIdFor(cd.scope.base.tenant, key);
+	async function run<T>(
+		ref: OperationRef,
+		ctx: CdContext,
+		fn: () => Promise<T>,
+	) {
+		const authorize: Guard = async (camp, freight, hash) => {
+			if (
+				camp !== campId ||
+				freight !== freightId ||
+				hash !== planHash ||
+				ref.operationId !== operation.operationId ||
+				ref.requestDigest !== operation.configDigest ||
+				ctx.signal?.aborted
+			)
+				return unavailable();
+			await recheck(ref, ctx);
 		};
+		return enrollment.run(campId, authorize, async () => {
+			await enrollment.authorize(campId, freightId, planHash);
+			return fn();
+		});
+	}
+	async function receipt() {
+		const record = await cd.promotions.get(id);
+		if (!record) return;
+		if (
+			record.promotionId !== id ||
+			record.freightId !== freightId ||
+			record.sourceCampId !== (sourceCampId ?? "") ||
+			record.targetCampIds.length !== 1 ||
+			record.targetCampIds[0] !== campId ||
+			(restore && record.state !== PromotionState.ROLLED_BACK)
+		)
+			return unavailable();
+		return {
+			state: record.state,
+			evidenceDigest: planIdentity([id, campId, freightId, planHash]),
+		};
+	}
+	async function reconcile(
+		ref: OperationRef,
+		lease: ReconcilerLease,
+		ctx: CdContext,
+	) {
+		if (lease.campId !== campId || lease.fence !== ref.fence)
+			return unavailable();
+		const promotion = { promotionId: id, allowDriverOnly: true };
 		if (!restore) await cd.promotions.tick(ctx, promotion);
 		const current = await cd.desired.current(campId);
 		const applied = await yardHead(host, { ...review, current }, key, ctx);
-		if (!applied) return unavailable();
-		const conductor = host.conductor([campId]);
-		const report = await conductor.reconcileOnce(campId, ctx);
+		const before = (await receipt()) ?? unavailable();
 		if (
-			report.setId !== applied.setId ||
-			report.status !== ReconcileStatus.CONVERGED
+			[
+				PromotionState.REJECTED,
+				PromotionState.FAILED,
+				PromotionState.SUPERSEDED,
+			].includes(before.state)
 		)
-			return unavailable();
+			return "breach" as const;
+		if (!applied) {
+			if (restore || before.state === PromotionState.PROMOTED)
+				return unavailable();
+			return "pending" as const;
+		}
+		const report = await reconcileWithLease(cd, lease, ctx);
+		if (report.setId !== applied.setId) return unavailable();
+		if (report.status === ReconcileStatus.CONVERGING) return "pending" as const;
+		if (report.status !== ReconcileStatus.CONVERGED) return unavailable();
 		await confirmed(host, applied);
 		await cd.inventory.tick(ctx);
 		if (!restore) {
@@ -464,16 +535,58 @@ export async function dispatchYard(
 			await cd.rollouts.tick(ctx);
 			await cd.promotions.tick(ctx, promotion);
 		}
-		await recheck();
+		const delivery = await yardDeliveryStatus(host, applied, ctx, id);
+		if (delivery !== "verified") return delivery;
+		const probe = (await recheck(ref, ctx)) || review.requireProbe;
 		if ((await cd.desired.current(campId))?.setId !== applied.setId)
 			return unavailable();
-		return {
-			ok: true as const,
-			value: planIdentity([
-				applied.setId,
-				applied.planHash,
-				report.resources.map((r) => [r.resource, r.physicalId]),
-			]),
-		};
-	});
+		if (!restore && (await receipt())?.state !== PromotionState.PROMOTED)
+			return "pending" as const;
+		return probe ? ("probe" as const) : ("verified" as const);
+	}
+	return {
+		idempotent: true,
+		async observe(ref, ctx) {
+			return run(ref, ctx, async () => {
+				const observed = await receipt();
+				return observed
+					? {
+							status: "accepted" as const,
+							evidenceDigest: observed.evidenceDigest,
+						}
+					: { status: "unknown" as const };
+			});
+		},
+		async send(ref, ctx) {
+			return run(ref, ctx, async () => {
+				const outcome = restore
+					? await cd.promotions.rollback(
+							{
+								campId,
+								idempotencyKey: key,
+								toSetId: restore,
+								expectedCurrentSetId: validSet(baseId) ? baseId : unavailable(),
+								reason: "Reviewed Yard recovery",
+							},
+							ctx,
+						)
+					: await cd.promotions.promote(
+							{
+								freightId,
+								idempotencyKey: key,
+								targets: [campId],
+								driverOnly: true,
+								...review.rollout,
+								...(sourceCampId && { sourceCampId }),
+							},
+							ctx,
+						);
+				if (!outcome.ok) return unavailable();
+				return (await receipt())?.evidenceDigest ?? unavailable();
+			});
+		},
+		reconcile(ref, lease, ctx) {
+			return run(ref, ctx, () => reconcile(ref, lease, ctx));
+		},
+	};
 }

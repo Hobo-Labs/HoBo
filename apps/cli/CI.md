@@ -536,6 +536,13 @@ existing configuration that cannot be read, including a dangling file link,
 or is not a JSON object is also refused; only an absent configuration or a
 valid object without a runner order selects the default.
 
+The preview receipt records reported capacity, included minutes, and monthly
+provider spend from the supplied facts. Machine slots are a snapshot before
+job-label and sharing filters. The runner-order decision lists each skipped
+step and its reason. The receipt always records zero jobs and reservations
+created. Actual charges stay unknown until usage is reconciled outside the
+preview.
+
 No relay endpoint or route job walks a runner order yet: this command is how
 an order is checked before it is committed.
 
