@@ -28,6 +28,7 @@
 			"!test/output",
 			"!external",
 			"!tools/oxlint/anti-slop",
+			"!scripts/test/fixtures/archive-join",
 			"!scripts/test/fixtures/fleet-vocabulary",
 			"!**/.astro",
 			"!**/.hobo",

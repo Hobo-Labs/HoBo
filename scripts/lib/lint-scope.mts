@@ -26,7 +26,10 @@ const VENDORED = ["external", "tools/oxlint/anti-slop"];
 
 const THIRD_PARTY_DATA = ["apps/ci/src/eff-long-wordlist.ts"];
 
-const TEST_CORPORA = ["scripts/test/fixtures/fleet-vocabulary"];
+const TEST_CORPORA = [
+	"scripts/test/fixtures/archive-join",
+	"scripts/test/fixtures/fleet-vocabulary",
+];
 
 const BUILD_OUTPUT_DIRECTORIES = [
 	".astro",
