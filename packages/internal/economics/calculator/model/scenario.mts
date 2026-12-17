@@ -1,6 +1,10 @@
 import { ok } from "node:assert/strict";
 import { checkAmount } from "../dist/_generated/cue/data_models/parse.js";
-import { compareDecimal, multiplyDecimal } from "../dist/decimal.js";
+import {
+	compareDecimal,
+	formatDecimal,
+	multiplyDecimal,
+} from "../dist/decimal.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -11,7 +15,10 @@ import type {
 	Predicate,
 	Valuation,
 } from "../dist/index.js";
-import { quantize as concrete } from "../dist/measurement.js";
+import {
+	quantize as concrete,
+	observations as observe,
+} from "../dist/measurement.js";
 import { amount } from "../dist/rates.js";
 import {
 	all,
@@ -21,6 +28,7 @@ import {
 	equal,
 	implies,
 	precedes,
+	problem,
 	quantize,
 	recordMatches,
 	type Solver,
@@ -113,9 +121,19 @@ export function verifyRank(
 	);
 	return value;
 }
-function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
+function measure(p: Solver, s: MarketScenario, finish: number, m: Measurement) {
+	const frame = s.frames[finish];
+	ok(frame);
+	let start = finish;
+	const cutoff = frame.at - (m.seconds ?? 1);
+	while (start > 0) {
+		const prior = s.frames[start - 1];
+		ok(prior);
+		if (prior.at <= cutoff) break;
+		start--;
+	}
 	const observations = s.frames
-		.filter((f) => f.at <= at && f.at > at - (m.seconds ?? 1))
+		.slice(start, finish + 1)
 		.flatMap((f) => f.samples ?? [])
 		.filter((x) => x.name === m.source);
 	const values = observations.map((x) =>
@@ -155,12 +173,48 @@ function measure(p: Solver, s: MarketScenario, at: number, m: Measurement) {
 	}
 }
 
+type Readings = ReadonlyMap<string, string>[];
+export function certifyMeters(request: CommercialRequest, run = observe) {
+	const readings = new Map<MarketScenario, Readings>();
+	const specs = request.measurements ?? [];
+	if (!specs.length) return { readings, checks: 0 };
+	const proof = problem();
+	const matches: string[] = [];
+	for (const market of request.scenarios) {
+		const actual = run(market, specs);
+		ok(actual.length === market.frames.length);
+		const rows: Readings = [];
+		for (const [i, frame] of market.frames.entries()) {
+			const compiled = actual[i];
+			ok(
+				compiled &&
+					compiled.at === frame.at &&
+					compiled.signal === (frame.signal ?? null) &&
+					compiled.measured.size === specs.length,
+			);
+			const values = new Map<string, string>();
+			for (const spec of specs) {
+				const value = compiled.measured.get(spec.id);
+				ok(value);
+				const literal = decimal(formatDecimal(value));
+				matches.push(equal(measure(proof, market, i, spec), literal));
+				values.set(spec.id, literal);
+			}
+			rows.push(values);
+		}
+		readings.set(market, rows);
+	}
+	proof.check("measurement terms have a model", "true", "sat");
+	proof.check("compiled meter mismatch", `(not ${all(matches)})`, "unsat");
+	return { readings, checks: proof.prove() };
+}
 export const unboundedExpiry = 2 ** 33;
 export function scenario(
 	p: Solver,
 	request: CommercialRequest,
 	plan: CommercialPlan,
 	s: MarketScenario,
+	readings: Readings | undefined,
 ) {
 	let at = 0,
 		cash = "0.0",
@@ -286,13 +340,16 @@ export function scenario(
 		table.set(key, p.term(sum([table.get(key) ?? "0.0", value])));
 	}
 	let prefix = 0n;
-	for (const frame of s.frames) {
+	for (const [position, frame] of s.frames.entries()) {
 		at = frame.at;
 		line.clear();
 		subtotal = "0.0";
 		prefix = p.extendHistory(prefix, frame.signal ?? null);
-		for (const m of request.measurements ?? [])
-			meters.set(m.id, measure(p, s, at, m));
+		for (const m of request.measurements ?? []) {
+			const value = readings?.[position]?.get(m.id);
+			ok(value);
+			meters.set(m.id, value);
+		}
 		for (const [j, group] of plan.decisions.entries()) {
 			const key = `${prefix}:${j}`;
 			const pick =

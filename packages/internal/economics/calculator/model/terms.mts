@@ -164,7 +164,11 @@ export function problem() {
 		const output = execFileSync(
 			process.env.HOBO_Z3 ?? "z3",
 			["-in", "-T:120"],
-			{ input: lines.join("\n"), encoding: "utf8" },
+			{
+				input: lines.join("\n"),
+				encoding: "utf8",
+				maxBuffer: Math.max(1048576, 7 * answers.length),
+			},
 		)
 			.trim()
 			.split(/\s+/);

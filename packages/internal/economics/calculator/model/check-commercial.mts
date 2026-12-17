@@ -11,8 +11,9 @@ import {
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
+import { observations } from "../dist/measurement.js";
 import { certifyAdmission } from "./commercial-admission.mts";
-import { scenario, verifyRank } from "./scenario.mts";
+import { certifyMeters, scenario, verifyRank } from "./scenario.mts";
 import { problem } from "./terms.mts";
 import { certifyCommercial, verifyCommercial } from "./verify-commercial.mts";
 
@@ -594,7 +595,13 @@ for (const [factor, repeat] of [
 			],
 		});
 		const proof = problem();
-		scenario(proof, request, request.plans[0], request.scenarios[0]);
+		scenario(
+			proof,
+			request,
+			request.plans[0],
+			request.scenarios[0],
+			certifyMeters(request).readings.get(request.scenarios[0]),
+		);
 		proof.check(
 			"price multiplication precedes division",
 			"true",
@@ -772,6 +779,15 @@ for (const percentileBps of [1, 5000, 10000]) {
 			},
 		],
 	};
+	throws(
+		() =>
+			certifyMeters(request, (market, meters) => {
+				const frames = observations(market, meters);
+				frames[0]?.measured.set("spot", { coefficient: 0n, scale: 0 });
+				return frames;
+			}),
+		/compiled meter mismatch/,
+	);
 	equal(choice(request).outcomes[0]?.cash, percentileBps === 10000 ? "6" : "4");
 	verifyCommercial(request);
 }
