@@ -182,8 +182,9 @@ async function deploy(
 					? undefined
 					: {
 							ownerCredentials: () => ownerCredentials,
-							ownerEntries: () =>
-								ownerStoreEntries(
+							ownerEntries: () => ({
+								inspectRelay: async () => ({ missing: [], invalid: [] }),
+								...ownerStoreEntries(
 									options.ownerStore ??
 										(options.cwd === credentialFreeFixtureDir
 											? CREDENTIAL_FREE_OWNER_STORE
@@ -191,6 +192,7 @@ async function deploy(
 												? EMPTY_OWNER_STORE
 												: OWNER_STORE),
 								),
+							}),
 						}),
 				vercelFetch: options.fetch,
 				...(options.vercelCli !== undefined
@@ -484,6 +486,19 @@ describe("hobo ci deploy --dry-run (the real relay declaration, no network)", ()
 		expect(sent).toEqual([]);
 	});
 
+	it("refuses a live relay Git preview before reading the deploy token if its production binding is absent", async () => {
+		const { fetch, sent } = unreachable();
+		const ran = await deploy([...RELAY, ...SETTING], {
+			fetch,
+			ownerStore: EMPTY_OWNER_STORE,
+			env: { VERCEL_TOKEN: TOKEN },
+		});
+		expect(ran.envelope).toMatchObject({
+			code: "HOBO_CI_SECRET_STORE_NOT_CONNECTED",
+		});
+		expect(ran.credentialReads).toBe(0);
+		expect(sent).toEqual([]);
+	});
 	it("refuses production when the owner's store holds no relay binding", async () => {
 		const { fetch, sent } = unreachable();
 		const ran = await deploy(

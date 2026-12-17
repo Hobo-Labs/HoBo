@@ -1038,6 +1038,18 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				Story.when(
 					new RollbackTrafficCutover({
 						aggregateId: route.id,
+						expectedVersion: 1,
+						reason: NonEmptyReason.make("older-cutover"),
+						rolledBackAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new RollbackTrafficCutover({
+						expectedVersion: 2,
+						aggregateId: route.id,
 						reason: NonEmptyReason.make("early"),
 						rolledBackAtMs: decodeEpochMs(999),
 					}),
@@ -1047,6 +1059,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new RollbackTrafficCutover({
+						expectedVersion: 2,
 						aggregateId: route.id,
 						reason: NonEmptyReason.make("canary-failed"),
 						rolledBackAtMs: decodeEpochMs(5_000),
@@ -1374,8 +1387,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		);
 	});
 
-	it.each(["before", "after"])(
-		"reconciles aborts %s recording TTL lowering and restores only recorded changes",
+	it.each(["before", "after", "intervening"])(
+		"reconciles aborts with %s timing and restores only the current recorded change",
 		async (phase) => {
 			const defect = `cutover-abort-${phase}`;
 			const routeId = TrafficRouteId.make("route-ttl-compensate");
@@ -1446,6 +1459,22 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 									to: CHALLENGER_TARGET,
 									weightPercent: WEIGHT_10,
 								}),
+								...(phase === "intervening"
+									? [
+											Story.when(
+												new FlagCutoverReconciliation({
+													aggregateId: route.id,
+													reason: NonEmptyReason.make("manual-change"),
+												}),
+											),
+											Story.then(
+												route,
+												new CutoverReconciliationRequired({
+													reason: NonEmptyReason.make("manual-change"),
+												}),
+											),
+										]
+									: []),
 								Story.die(TrafficRoutingBackend.applyWeight, defect),
 							]),
 					Story.then(
@@ -1454,7 +1483,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 							reason: NonEmptyReason.make("cutover-aborted"),
 						}),
 					),
-					...(phase === "before"
+					...(phase !== "after"
 						? []
 						: [
 								Story.call(TrafficRoutingBackend.restoreTtl, {

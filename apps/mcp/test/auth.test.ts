@@ -4,8 +4,8 @@ import {
 	type LaunchMeasurement,
 } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
-
 import { resolveAuthContext } from "../src/auth.js";
+import { createMonitoringVerifier } from "../src/monitoring-gateway.js";
 import { createHoboMcpServer } from "../src/server.js";
 import { capabilityForTool, MCP_TOOL_SURFACE } from "../src/tool-surface.js";
 import {
@@ -145,7 +145,7 @@ describe("deny-by-default scope enforcement", () => {
 });
 
 describe("SVID scope resolved through @hobo/identity-core", () => {
-	it("gates tools by the scope of a real issued JWT-SVID", async () => {
+	async function issue(resource: "tool:deploy" | "tool:plan") {
 		const attestor = createFixtureHostAttestor({ hostId: "host-1" });
 		const identity = new IdentityService({
 			issuerUrl: "https://yard.example.com",
@@ -172,7 +172,7 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 			attestationDocument: document,
 			requestedScope: {
 				port: "hobo:mcp",
-				resource: "tool:plan",
+				resource,
 				verbs: ["call"],
 			},
 			audience: "hobo-mcp",
@@ -182,8 +182,79 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 			now,
 		});
 		expect(issued.status).toBe("issued");
-		if (issued.status !== "issued") return;
+		if (issued.status !== "issued") throw new Error("Fixture issuance failed");
+		return { identity, issued, now };
+	}
 
+	it("restricts a verified workload to its current enrollment and denies stale handles", async () => {
+		const { identity, issued, now } = await issue("tool:deploy");
+		let clock = Date.parse(now);
+		const binding = {
+			tenant: "acme",
+			subject: issued.svid.subject,
+			identityId: issued.svid.identityId,
+			audience: "hobo-mcp",
+			profile: "governance-observer",
+			version: "v1",
+			camp: "prod",
+			cwd: "/yard",
+			isCurrent: () => true,
+			now: () => clock,
+		} as const;
+		const request = new Request("https://example.test/mcp", {
+			headers: { Authorization: `Bearer ${issued.token}` },
+		});
+		const verify = createMonitoringVerifier(identity, binding);
+		expect(await verify(new Request(request.url))).toBeUndefined();
+		for (const change of [
+			{ tenant: "other" },
+			{ subject: "other" },
+			{ audience: "other" },
+			{ identityId: "other" },
+			{ isCurrent: () => false },
+		]) {
+			expect(
+				await createMonitoringVerifier(identity, { ...binding, ...change })(
+					request,
+				),
+			).toBeUndefined();
+		}
+		const restricted = await verify(request);
+		if (!restricted?.monitoring) throw new Error("Expected monitoring access");
+		const grant = restricted.monitoring;
+		expect(grant.resolve(restricted, "deploy", { args: ["status"] })).toEqual({
+			cwd: "/yard",
+			camp: "prod",
+			args: ["status"],
+		});
+		for (const action of ["rollback", "promote", "logs", "secret"])
+			expect(
+				grant.resolve(restricted, "deploy", { args: [action] }),
+			).toBeUndefined();
+		expect(
+			grant.resolve(restricted, "deploy", {
+				args: ["status"],
+				camp: "staging",
+			}),
+		).toBeUndefined();
+		expect(
+			await verify(
+				new Request(request.url, {
+					headers: { Authorization: `Bearer ${issued.token}x` },
+				}),
+			),
+		).toBeUndefined();
+		clock = Date.parse(issued.svid.expiresAt);
+		expect(grant.permits(restricted, "deploy")).toBe(false);
+		expect(await verify(request)).toBeUndefined();
+		clock = Date.parse(now);
+		identity.activeSvids.delete(binding.identityId);
+		expect(grant.permits(restricted, "deploy")).toBe(false);
+		expect(await verify(request)).toBeUndefined();
+	});
+
+	it("gates tools by the scope of a real issued JWT-SVID", async () => {
+		const { identity, issued, now } = await issue("tool:plan");
 		const resolved = await resolveAuthContext(identity, {
 			token: issued.token,
 			audience: "hobo-mcp",

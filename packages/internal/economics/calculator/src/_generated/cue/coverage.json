@@ -1,6 +1,6 @@
 {
-  "supported": 24,
-  "total": 24,
+  "supported": 25,
+  "total": 25,
   "definitions": [
     {
       "name": "Amount",
@@ -141,9 +141,15 @@
       "supported": true
     },
     {
-      "name": "PlacementComparison",
+      "name": "PlacementModel",
       "file": "calculator.cue",
       "line": 165,
+      "supported": true
+    },
+    {
+      "name": "PlacementComparison",
+      "file": "calculator.cue",
+      "line": 175,
       "supported": true
     }
   ]

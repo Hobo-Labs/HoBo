@@ -11,6 +11,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import { readStaticAsset, type StaticSite } from "./static-site.js";
 
 const IGNORED_DIRECTORIES = new Set([".git", "node_modules", ".cache"]);
 
@@ -34,6 +35,7 @@ async function walkLocalDeploymentInputs(
 	projectDir: string,
 	hoboHome: string,
 	visitor: {
+		readonly site?: StaticSite | undefined;
 		readonly directory?: (path: string) => Promise<void>;
 		readonly file: (
 			path: string,
@@ -52,6 +54,8 @@ async function walkLocalDeploymentInputs(
 	const ancestors = new Set<string>();
 	async function visit(directory: string): Promise<void> {
 		const actual = await realpath(directory);
+		if (visitor.site && directory !== actual)
+			throw new Error("Unexpected asset directory link");
 		if (ancestors.has(actual))
 			throw new Error(`Circular deployment input directory: ${directory}`);
 		ancestors.add(actual);
@@ -77,7 +81,9 @@ async function walkLocalDeploymentInputs(
 					await visitor.directory?.(path);
 					await visit(file);
 				} else if (info.isFile()) {
-					const bytes = await readFile(file);
+					const bytes = visitor.site
+						? await readStaticAsset(file, visitor.site.assets.get(path))
+						: await readFile(file);
 					hash.update(JSON.stringify([path, bytes.length, info.mode & 0o555]));
 					hash.update(bytes);
 					await visitor.file(path, bytes, info.mode & 0o777);
@@ -94,10 +100,20 @@ async function walkLocalDeploymentInputs(
 export async function fingerprintLocalDeployment(
 	projectDir: string,
 	hoboHome: string,
+	site?: StaticSite,
+	file: (path: string, bytes: Buffer) => void = () => {},
 ): Promise<`sha256:${string}`> {
-	return walkLocalDeploymentInputs(projectDir, hoboHome, {
-		file: () => {},
+	let files = 0;
+	const digest = await walkLocalDeploymentInputs(projectDir, hoboHome, {
+		site,
+		file: (path, bytes) => {
+			files++;
+			file(path, bytes);
+		},
 	});
+	if (site && files !== site.assets.size)
+		throw new Error("Unexpected site inventory");
+	return digest;
 }
 
 export function localDeploymentSnapshotDirectory(
