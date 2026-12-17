@@ -1405,6 +1405,15 @@ export async function checkAgentPlugin(input: {
 				);
 			}
 		}
+		if (
+			!existsSync(path.join(pluginRoot, "node_modules/typescript/lib/lib.d.ts"))
+		) {
+			issues.push({
+				file: "node_modules/typescript",
+				message:
+					"is missing while bin/hobo-mcp.mjs is present; the bundle loads typescript at runtime, rebuild with pnpm run agent-plugin:build",
+			});
+		}
 		const pluginSrc = path.join(pluginRoot, "src");
 		if (existsSync(pluginSrc)) {
 			for (const relative of listFilesRecursive(pluginSrc, {
