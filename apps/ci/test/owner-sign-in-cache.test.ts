@@ -216,6 +216,31 @@ describe("owner sign-in cache", () => {
 		expect(cache.unseal()).toEqual({ BITWARDEN_ORG_KEY: value });
 	});
 
+	it("refuses other empty directories, metadata links, worktree pointers and bare repositories before writing", () => {
+		const cache = ownerSignInCache({
+			scope: "ci\u0000synthetic-project",
+			sealingKey: sealingKey(7),
+		});
+		for (const kind of ["empty", "link", "pointer", "bare"]) {
+			const root = join(home, kind);
+			mkdirSync(root);
+			const marker = join(root, ".git");
+			if (kind === "empty") mkdirSync(marker, { mode: 0o555 });
+			if (kind === "link") symlinkSync(join(root, "missing"), marker);
+			if (kind === "pointer") writeFileSync(marker, "gitdir: ../repository");
+			if (kind === "bare") {
+				writeFileSync(join(root, "HEAD"), "ref: refs/heads/main\n");
+				mkdirSync(join(root, "objects"));
+				mkdirSync(join(root, "refs"));
+			}
+			const target = join(root, "state");
+			vi.stubEnv("XDG_STATE_HOME", target);
+			expect(() => cache.seal({ INFISICAL_TOKEN: SECRET })).toThrow(
+				OwnerSignInCacheUnavailableError,
+			);
+			expect(existsSync(target)).toBe(false);
+		}
+	});
 	it("refuses a symlink, a loose directory, and a state directory inside git", () => {
 		const scope = "ci\u0000synthetic-project";
 		const cache = ownerSignInCache({ scope, sealingKey: sealingKey(8) });
