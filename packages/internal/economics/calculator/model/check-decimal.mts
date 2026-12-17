@@ -219,6 +219,19 @@ for (const definition of definitions) {
 console.log(
 	"Decimal normalization, scale alignment, product and division exponent laws proved",
 );
+const remainder = proof.split("(check-sat)")[0] + read("SignedRemainder.smt2");
+strictEqual(check(remainder), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(- (div (- c) d))", "(div c d)"],
+	["(= rem 0)", "(<= rem 0)"],
+	["(trunc divisor)", "(trunc (+ 1 divisor))"],
+	["(ite (= c 0) 0", "(ite (= c 0) l"],
+	["(ite take (- l step) l)", "l"],
+] as const)
+	strictEqual(check(remainder.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Signed bigint remainder and Euclidean divisibility agree on every normalization step",
+);
 const textProof =
 	proof.slice(0, proof.indexOf("(check-sat)")).replace("QF_NIA", "ALL") +
 	read("DecimalText.smt2");
