@@ -1,7 +1,12 @@
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import { parseJsonTree } from "../json-inspect.js";
 import { href } from "../url.js";
-import { intents, resolveHandoff, reviewMetrics } from "./handoff.js";
+import {
+	handoffUrl,
+	intents,
+	resolveHandoff,
+	reviewMetrics,
+} from "./handoff.js";
 
 export function connectReview() {
 	const root = document.querySelector<HTMLElement>("[data-catalog]");
@@ -43,6 +48,8 @@ export function connectReview() {
 			return;
 		}
 		const { app, mode, canTry, source: kind } = request;
+		if (!url.searchParams.has("ref"))
+			history.replaceState(history.state, "", handoffUrl(url, app, mode, kind));
 		const key = [app.id, app.revision, mode, kind].join("|");
 		get("[data-kind]").textContent =
 			kind === "catalog" ? "Directory entry" : "Public GitHub repository";
