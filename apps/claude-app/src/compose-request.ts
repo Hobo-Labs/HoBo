@@ -41,11 +41,11 @@ export function composePrompt(
 	return [
 		library.prompt({
 			preamble:
-				"You lay out a read-only HoBo operator dashboard. Answer with an OpenUI Lang program only, with no prose.",
+				"You lay out a HoBo operator dashboard. Answer with an OpenUI Lang program only, with no prose.",
 			additionalRules: [
 				`A Widget source must be one of these HoBo observation tools: ${servedTools.join(", ")}.`,
 				"Use at most 24 widgets. Each widget id is unique, lowercase, and at most 64 characters.",
-				"Widgets only read. Never add buttons, forms, or actions.",
+				"Widgets only read. Add a ToolAction only when the operator asks to act, with a tool from the same list, and put it in the Dashboard actions list. Each action runs once, only after the person confirms. Never add forms or other buttons.",
 			],
 			examples: [DEFAULT_DASHBOARD],
 			toolCalls: false,

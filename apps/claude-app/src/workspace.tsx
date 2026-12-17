@@ -1,5 +1,6 @@
 import { createWidgetLibrary } from "@hobo/ui-widgets";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ActionCaller } from "./actions.js";
 import { HoboApp } from "./app.js";
 import type { Sampler } from "./compose-request.js";
 import { Composer } from "./composer.js";
@@ -42,6 +43,7 @@ export function Workspace({
 	pins = null,
 	desktop = null,
 	trayIcon,
+	caller = null,
 	now = Date.now,
 }: Readonly<{
 	mcp: ObservationWatcher;
@@ -50,6 +52,7 @@ export function Workspace({
 	pins?: PinAccess | null;
 	desktop?: DesktopBridge | null;
 	trayIcon?: string;
+	caller?: ActionCaller | null;
 	now?: () => number;
 }>) {
 	const [shown, setShown] = useState<Shown>(DEFAULT_SHOWN);
@@ -143,6 +146,7 @@ export function Workspace({
 				servedTools={servedTools}
 				program={shown.program}
 				desktop={desktop}
+				caller={caller}
 				{...(trayIcon === undefined ? {} : { trayIcon })}
 			/>
 		</div>

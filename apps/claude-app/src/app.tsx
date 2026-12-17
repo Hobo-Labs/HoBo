@@ -1,10 +1,13 @@
 import {
 	composeDashboard,
 	createWidgetLibrary,
+	type ParsedAction,
 	type ParsedWidgetView,
 } from "@hobo/ui-widgets";
 import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState } from "react";
+import { ActionConfirm } from "./action-confirm.js";
+import type { ActionCaller } from "./actions.js";
 import {
 	LOCAL_SERVER,
 	type ObservationWatcher,
@@ -59,6 +62,7 @@ export function HoboApp({
 	servers = SERVERS,
 	desktop = null,
 	trayIcon,
+	caller = null,
 }: Readonly<{
 	mcp: ObservationWatcher;
 	servedTools: Iterable<string>;
@@ -66,8 +70,10 @@ export function HoboApp({
 	servers?: readonly string[];
 	desktop?: DesktopBridge | null;
 	trayIcon?: string;
+	caller?: ActionCaller | null;
 }>) {
 	const [updates, setUpdates] = useState<Updates>(new Map());
+	const [pending, setPending] = useState<ParsedAction | null>(null);
 	const tools = useMemo(() => [...servedTools], [servedTools]);
 	const composition = useMemo(
 		() =>
@@ -115,7 +121,10 @@ export function HoboApp({
 				);
 		return map;
 	}, [updates]);
-	const library = useMemo(() => createWidgetLibrary(() => views), [views]);
+	const library = useMemo(
+		() => createWidgetLibrary(() => views, caller ? setPending : undefined),
+		[views, caller],
+	);
 	if (!composition.ok)
 		return (
 			<section data-slot="problems">
@@ -143,6 +152,15 @@ export function HoboApp({
 					: "Looking for a HoBo server"}
 			</p>
 			<Renderer library={library} response={program} />
+			{pending && caller ? (
+				<ActionConfirm
+					key={pending.id}
+					action={pending}
+					caller={caller}
+					servers={servers}
+					onClose={() => setPending(null)}
+				/>
+			) : null}
 			{desktop ? (
 				<DesktopAlerts
 					desktop={desktop}
