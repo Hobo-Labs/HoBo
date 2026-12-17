@@ -4,7 +4,7 @@ export const providers = [
 		name: "Anthropic",
 		endpoint: "https://api.anthropic.com/v1/messages",
 		keys: "https://console.anthropic.com/settings/keys",
-		initial: "claude-haiku-4-5",
+		initial: "claude-haiku-5-5",
 	},
 	{
 		tag: "openai",
@@ -46,26 +46,26 @@ export const nativeModels: Offer[] = [
 	{
 		tag: "anthropic",
 		provider: "Anthropic",
-		id: "claude-haiku-4-5",
-		name: "Claude Haiku 4.5",
-		input: "1",
-		output: "5",
+		id: "claude-haiku-5-5",
+		name: "Claude Haiku 5.5",
+		input: "0.1",
+		output: "0.5",
 	},
 	{
 		tag: "anthropic",
 		provider: "Anthropic",
-		id: "claude-sonnet-4-6",
-		name: "Claude Sonnet 4.6",
-		input: "3",
-		output: "15",
+		id: "claude-sonnet-5-5",
+		name: "Claude Sonnet 5.5",
+		input: "2",
+		output: "10",
 	},
 	{
 		tag: "anthropic",
 		provider: "Anthropic",
-		id: "claude-opus-4-6",
-		name: "Claude Opus 4.6",
-		input: "5",
-		output: "25",
+		id: "claude-opus-5-5",
+		name: "Claude Opus 5.5",
+		input: "4",
+		output: "20",
 	},
 	{
 		tag: "openai",
@@ -100,6 +100,21 @@ export const nativeModels: Offer[] = [
 		output: "0.6",
 	},
 ];
+type ClaudeSettings = {
+	thinking?: { type: "disabled" | "between_tools" };
+	output_config: { effort: "low" };
+};
+export const claudeSettings = new Map<string, ClaudeSettings>([
+	[
+		"claude-haiku-5-5",
+		{ thinking: { type: "disabled" }, output_config: { effort: "low" } },
+	],
+	[
+		"claude-sonnet-5-5",
+		{ thinking: { type: "between_tools" }, output_config: { effort: "low" } },
+	],
+	["claude-opus-5-5", { output_config: { effort: "low" } }],
+]);
 export const modelId = /^[a-z0-9][a-z0-9._:/-]{0,119}$/iu;
 export function customEndpoint(tag: string, value: string) {
 	if (tag !== "anthropic" && tag !== "openai")

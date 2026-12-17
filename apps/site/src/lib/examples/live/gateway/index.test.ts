@@ -40,7 +40,7 @@ const answer = (model: string) => ({
 	usage: { prompt_tokens: 12, completion_tokens: 2 },
 });
 const message = {
-	model: "claude-haiku-4-5-20251001",
+	model: "claude-haiku-5-5",
 	content: [{ type: "text", text: "Pear" }],
 	usage: { input_tokens: 15, output_tokens: 3 },
 };
@@ -67,8 +67,8 @@ function service(...replies: Response[]) {
 describe("HoBo model and provider routing", () => {
 	it.each([
 		[0, "OpenRouter"],
-		[0.05, "OpenAI"],
-		[0.2, "Anthropic"],
+		[0.009, "OpenRouter"],
+		[0.01, "Anthropic"],
 	] as const)(
 		"estimates within %s cents without sending keys or a prompt",
 		async (cents, provider) => {
@@ -92,12 +92,12 @@ describe("HoBo model and provider routing", () => {
 			...input,
 			policy: { routes: [claude] },
 			prompt: "🍐",
-			cents: 0.09,
+			cents: 0.009,
 		};
 		const { plan, maxCents } = await priceQuestion(limited);
 		expect(plan.inputTokens).toBe(260);
-		expect(maxCents).toBeCloseTo(0.09);
-		await expect(priceQuestion({ ...limited, cents: 0.0899 })).rejects.toThrow(
+		expect(maxCents).toBeCloseTo(0.009);
+		await expect(priceQuestion({ ...limited, cents: 0.0089 })).rejects.toThrow(
 			/No model fits/,
 		);
 	});
@@ -117,14 +117,61 @@ describe("HoBo model and provider routing", () => {
 			model: anthropic.initial,
 			max_tokens: 128,
 			messages: [{ role: "user", content: input.prompt }],
+			thinking: { type: "disabled" },
+			output_config: { effort: "low" },
 		});
 		expect(result).toMatchObject({
 			answer: "Pear",
 			model: anthropic.initial,
 			provider: "Anthropic",
 			estimated: true,
-			costCents: 0.003,
+			costCents: 0.0003,
 		});
+	});
+	it("keeps each current Claude model's thinking within the short answer limit", async () => {
+		for (const [id, settings] of [
+			[
+				"claude-sonnet-5-5",
+				{
+					thinking: { type: "between_tools" },
+					output_config: { effort: "low" },
+				},
+			],
+			["claude-opus-5-5", { output_config: { effort: "low" } }],
+		] as const) {
+			const api = service(Response.json({ ...message, model: id }));
+			await runGateway(
+				{
+					...input,
+					cents: 1,
+					keys: { anthropic: keys.anthropic },
+					policy: { routes: [{ tag: "anthropic", id }] },
+				},
+				api.fetcher,
+			);
+			expect(await api.posts[0]?.json()).toMatchObject(settings);
+		}
+	});
+	it("reports a Claude refusal or an answer cut off by the token limit", async () => {
+		for (const [reply, error] of [
+			[{ ...message, content: [], stop_reason: "refusal" }, /declined/],
+			[
+				{
+					...message,
+					content: [{ type: "thinking", thinking: "" }],
+					stop_reason: "max_tokens",
+				},
+				/token limit/,
+			],
+		] as const) {
+			const api = service(Response.json(reply));
+			await expect(
+				runGateway(
+					{ ...input, keys: { anthropic: keys.anthropic } },
+					api.fetcher,
+				),
+			).rejects.toThrow(error);
+		}
 	});
 	it("uses a selected non-default OpenAI model with no gateway requests", async () => {
 		const api = service(Response.json(answer("gpt-4.1-nano-2025-04-14")));
@@ -187,16 +234,17 @@ describe("HoBo model and provider routing", () => {
 		},
 	);
 	it("routes by price only across selected, connected providers", async () => {
-		const api = service(Response.json(answer(openai.initial)));
+		const api = service(Response.json(message));
 		const result = await runGateway(
 			{
 				...input,
 				preference: "economy",
 				keys: { anthropic: keys.anthropic, openai: keys.openai },
+				policy: { routes: [gpt, claude] },
 			},
 			api.fetcher,
 		);
-		expect(result.provider).toBe("OpenAI");
+		expect(result.provider).toBe("Anthropic");
 		expect(api.posts).toHaveLength(1);
 		expect(api.lookups).toHaveLength(0);
 	});
