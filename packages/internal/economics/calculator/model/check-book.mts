@@ -53,11 +53,11 @@ export function journal(plan, currency) {
     }
     function read(ref) {
         if (ref === "subtotal")
-            return state.subtotal;
+            return $subtotalValue;
         if (ref === "total")
-            return state.total;
+            return $totalValue;
         if (ref === "at")
-            return amount(String(at));
+            return $clockValue;
         const colon = ref.indexOf(":");
         const key = ref.slice($offset);
         if ($literal)
@@ -66,17 +66,17 @@ export function journal(plan, currency) {
             throw new RangeError("empty reference");
         switch (ref.slice(0, colon)) {
             case "meter":
-                return requireValue(meters, key);
+                return $meterValue;
             case "balance":
-                return balances().get(key) ?? zero;
+                return $balanceValue;
             case "count":
-                return state.counts.get(key) ?? zero;
+                return $countValue;
             case "line":
-                return state.lines.get(key) ?? zero;
+                return $lineValue;
             case "paid":
-                return state.paid.get(key) ?? zero;
+                return $paidValue;
             case "var":
-                return requireValue(state.variables, key);
+                return $varValue;
             default:
                 throw new RangeError(\`unknown reference \${ref}\`);
         }
@@ -316,6 +316,63 @@ for (const [, name] of valuationTemplate.matchAll(/@(\w+)/g)) {
 	} else admission.set(name, emit(field));
 	holes.delete(`$${name}`);
 }
+const sources = new Map(
+	Object.entries({
+		"state.subtotal": "subtotal",
+		"state.total": "total",
+		"amount(String(at))": "timestamp",
+		meters: "1",
+		"balances()": "2",
+		"state.counts": "3",
+		"state.lines": "4",
+		"state.paid": "5",
+		"state.variables": "6",
+	}),
+);
+function resolve(node: ts.Node) {
+	const raw = node.getText();
+	const value = sources.get(raw);
+	if (value) return value;
+	if (ts.isCallExpression(node)) {
+		strictEqual(node.expression.getText(), "requireValue");
+		strictEqual(node.arguments.length, 2);
+		strictEqual(node.arguments[1]?.getText(), "key");
+		const index = sources.get(node.arguments[0]?.getText() ?? "");
+		ok(index, raw);
+		return `(readKey ${index} true)`;
+	}
+	ok(
+		ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+			node.right.getText() === "zero",
+		raw,
+	);
+	const fetch = node.left;
+	ok(
+		ts.isCallExpression(fetch) &&
+			ts.isPropertyAccessExpression(fetch.expression) &&
+			fetch.expression.name.text === "get",
+		raw,
+	);
+	strictEqual(fetch.arguments.length, 1);
+	strictEqual(fetch.arguments[0]?.getText(), "key");
+	const index = sources.get(fetch.expression.expression.getText());
+	ok(index, raw);
+	return `(readKey ${index} false)`;
+}
+const operands = new Map<string, string>();
+const resolution = read("OperandResolution.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		const id = `$${key}`;
+		const node = holes.get(id);
+		ok(node, key);
+		holes.delete(id);
+		const term = resolve(node);
+		operands.set(key, term);
+		return term;
+	},
+);
 const lines = [...holes].map(([name, node]) => {
 	const int = name === "$sort" || name === "$expiry";
 	const expr = emit(node);
@@ -419,4 +476,18 @@ for (const key of admission.keys())
 	);
 console.log(
 	"Valuation guard order, posting acceptance and grant windows verified",
+);
+
+strictEqual(check(resolution), "sat\nunsat\nsat\nsat");
+strictEqual(operands.size, 9);
+for (const [key, term] of operands) {
+	const actual = term.startsWith("(") ? term : `(ok ${term})`;
+	strictEqual(
+		check(resolution.replace(actual, "(ok 0.0)")).split("\n")[1],
+		"sat",
+		key,
+	);
+}
+console.log(
+	"Journal scalar reads and all six reference namespaces resolve or reject as specified",
 );
