@@ -442,11 +442,18 @@ for (const [from, to] of [
 	["(<= end first)", "(< end first)"],
 ] as const)
 	strictEqual(check(eligibility.replace(from, to)).split("\n")[2], "sat", from);
+const parsedStart = resolution.indexOf("(define-fun parsed ");
+const parsedEnd = resolution.indexOf("(assert (parsed ref scalar tag key))");
+ok(parsedStart >= 0 && parsedEnd > parsedStart);
 const reference = read("Reference.smt2")
+	.replace("@parsed", resolution.slice(parsedStart, parsedEnd))
 	.replace("@literal", emit(literal))
 	.replace("@offset", emit(offset));
 strictEqual(check(reference), "sat\nunsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	['(not (str.contains t ":"))', "true"],
+	['(and (= s t) (= k ""))', "(= s t)"],
+	["(and literal (not separator))", "literal"],
 	["(< colon 0)", "(<= colon 0)"],
 	["(+ colon 1)", "colon"],
 	["(and literal separator)", "separator"],

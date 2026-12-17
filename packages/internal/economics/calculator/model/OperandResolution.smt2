@@ -11,8 +11,10 @@
 (declare-const timestamp Real)
 (declare-const present (Array Int Bool))
 (declare-const values (Array Int Real))
-(assert (ite scalar (= ref tag) (= ref (str.++ tag ":" key))))
-(assert (not (str.contains tag ":")))
+(define-fun parsed ((s String)(plain Bool)(t String)(k String)) Bool
+ (and (not (str.contains t ":"))
+  (ite plain (and (= s t) (= k "")) (= s (str.++ t ":" k)))))
+(assert (parsed ref scalar tag key))
 (define-fun readKey ((index Int)(required Bool)) Result
  (ite (select present index) (ok (select values index)) (ite required absent (ok 0.0))))
 (define-fun result () Result
