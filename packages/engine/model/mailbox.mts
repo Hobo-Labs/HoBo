@@ -415,14 +415,15 @@ ok(!projection.has("fleet"));
 projection.set("fleet", authorization);
 strictEqual(projection.size, 8);
 function checkProjection(fault?: string) {
-	return check(
-		read("ActionEvidence.smt2").replace(/@(\w+)/g, (_, key: string) => {
-			const term = projection.get(key);
-			ok(term, key);
-			if (fault === key) return key === "present" ? "false" : "0";
-			return term;
-		}),
-	);
+	return check(projectAction(fault));
+}
+function projectAction(fault?: string) {
+	return read("ActionEvidence.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const term = projection.get(key);
+		ok(term, key);
+		if (fault === key) return key === "present" ? "false" : "0";
+		return term;
+	});
 }
 strictEqual(checkProjection(), "sat\nunsat\nsat\nsat\nsat");
 for (const field of projection.keys())
@@ -662,6 +663,43 @@ for (const [from, to] of [
 console.log(
 	"Resumed calls preserve the original optimum, evidence, writer approval and sample freshness across intervening journal changes",
 );
+const projectionSource = projectAction().split("(define-fun accepted")[0];
+ok(projectionSource);
+ok(projectionSource.includes("(define-fun reserved"));
+const payloadContext = projectionSource
+	.replace("(set-logic ALL)", "")
+	.replaceAll(/\brevision\b/g, "payloadRevision")
+	.replaceAll(/\bexpires\b/g, "payloadExpiry")
+	.replaceAll(/\bfleet\b/g, "fleetData")
+	.replaceAll(/\breserved\b/g, "actionPayload");
+const snapshotStart = snapshot.indexOf("(check-sat)");
+ok(snapshotStart > 0);
+const delivery = [
+	snapshot.slice(0, snapshotStart),
+	payloadContext,
+	read("DelayPayload.smt2"),
+].join("\n");
+strictEqual(check(delivery), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(= revisionNumber revision)", "true"],
+	["(= validUntil until)", "true"],
+	["(= supplied fleet)", "true"],
+	["(= (decoded evidence) actionPayload)", "true"],
+	["(= p (decoded ticket))", "true"],
+	["(ite schedule actionPayload suspended)", "actionPayload"],
+	["(ite schedule evidence savedEvidence)", "evidence"],
+	["(ite schedule until savedUntil)", "until"],
+	["(= e (issuedEvidence s))", "true"],
+	["(and resume (delayedValid validNow savedFirst now))", "resume"],
+	["(= (token s) e)", "true"],
+] as const) {
+	ok(delivery.includes(from), from);
+	strictEqual(check(delivery.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Suspended actions preserve the reserved payload and original objective through arbitrary journal interference",
+);
+
 const backend = parse(
 	read("../../internal/economics/backend-routing/dist/network.js"),
 );
