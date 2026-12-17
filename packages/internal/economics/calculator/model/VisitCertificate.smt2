@@ -19,8 +19,10 @@
 (define-fun latest () Int (ite @open depth prior))
 (define-fun done () Bool @done)
 (define-fun pending () Int (+ open (- width digit 1)))
-(assert (and (= more (> pending 0)) (=> (= pending 0) (= unseen 0))
+(define-fun accounted ((total Int)(visits Int)(pending Int)(unseen Int)(expanded Int)(more Bool)) Bool
+ (and (= more (> pending 0)) (=> (= pending 0) (= unseen 0))
  (= expanded (+ pending unseen)) (= total (+ visits 1 expanded))))
+(assert (accounted total visits pending unseen expanded more))
 (define-fun counted () Int (+ visits 1))
 (define-fun truncated () Bool (and (not done) (not @continue)))
 (define-fun stop () Bool (or done (not @continue)))
