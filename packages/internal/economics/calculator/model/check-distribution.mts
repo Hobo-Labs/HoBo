@@ -3538,7 +3538,43 @@ const predicate = predicateBody
 	.trim()
 	.slice(0, -2)
 	.replace(reduction, "normalized");
-const replay = read("PrecisionReplay.smt2")
+const replayTemplate = read("PrecisionReplay.smt2");
+const premise = replayTemplate.match(
+	/\(assert (\(ite \(= scale 0\)[\s\S]*?\))\)\n\(define-fun accepts/g,
+);
+ok(premise?.length === 1 && premise[0]);
+const gridPremise = premise[0]
+	.slice("(assert ".length, -")\n(define-fun accepts".length)
+	.replaceAll("@unit", "unit");
+const bridge = read("PrecisionBridge.smt2");
+for (const fact of [
+	"(and (= m absolute) (= scaled (* absolute unit)))",
+	"(and (= scaled padded) (>= padded absolute) (<= m absolute) (= absolute (* 10 prefix m)))",
+]) {
+	ok(decimalGrid.includes("(assert (not " + fact + "))"));
+	ok(bridge.includes(fact));
+}
+ok(decimalGrid.includes("(assert (distinct absolute (* scaled 10 extra)))"));
+ok(decimalGrid.includes("(assert (= absolute (* 10 candidate factor)))"));
+function joinGrid(claim: string) {
+	return bridge.replace("@premise", claim).replaceAll("(is_int ", "(integral ");
+}
+strictEqual(check(joinGrid(gridPremise)), "unsat\nunsat\nunsat");
+for (const [from, to, index] of [
+	["(is_int m)", "false", 0],
+	["(= normalized absolute)", "(distinct normalized absolute)", 1],
+	["(not (is_int scaled))", "(is_int scaled)", 2],
+] as const) {
+	strictEqual(
+		check(joinGrid(gridPremise.replace(from, to))).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The denominator and block reduction lemmas discharge the exact replay precision premise",
+);
+const replay = replayTemplate
 	.replace("@guard", emit(overflow))
 	.replace("@limit", String(bound))
 	.replaceAll("@unit", String(unitPower))
