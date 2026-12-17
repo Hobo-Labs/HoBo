@@ -194,6 +194,35 @@ describe("hobo ci usage", () => {
 		);
 	});
 
+	it("counts the billed minutes of every attempt of a run GitHub re-ran", async () => {
+		const fixture = twoWeeksOfRuns(NOW);
+		const second = fixture.find((entry) => entry.attempt === 2);
+		if (second === undefined) throw new Error("no re-run in the fixture");
+		const third = {
+			...second,
+			attempt: 3,
+			jobs: second.jobs.map((entry) => ({
+				...entry,
+				id: entry.id + 1_000_000,
+			})),
+		};
+		const runs = [...fixture, third];
+		const insights = new InMemoryInsightStore();
+		for (const entry of runs) await insights.ingest(entry);
+		const github = fakeGithub(runs);
+		const fromGithub = await runJson(
+			["--source", "github", "--repo", HISTORY_REPOSITORY],
+			{ env: {}, github: github.fetch },
+		);
+		const fromRelay = await runJson([], { api: await readApi({ insights }) });
+		expect(fromGithub.envelope.data.report).toEqual(
+			fromRelay.envelope.data.report,
+		);
+		expect(github.paths()).toContain(
+			`repos/octo/app/actions/runs/${second.id}/attempts/1/jobs?per_page=100`,
+		);
+	});
+
 	it("reads the included minutes from GitHub's billing API with the App installation token", async () => {
 		const installation = installationCredentials();
 		const github = fakeGithub(twoWeeksOfRuns(NOW), {

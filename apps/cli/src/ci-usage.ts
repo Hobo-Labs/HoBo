@@ -84,6 +84,7 @@ const JobsPage = z.looseObject({
 });
 const JOBS_PER_PAGE = 100;
 const MAX_JOB_PAGES = 10;
+const MAX_RUN_ATTEMPTS = 50;
 
 export type GithubHistory = Readonly<{
 	repository: string;
@@ -160,7 +161,11 @@ export async function readGithubHistory(
 		const created = Date.parse(run.run_started_at ?? run.created_at);
 		if (Number.isNaN(created) || created < input.sinceMs) continue;
 		const latest = run.run_attempt ?? 1;
-		for (const attempt of latest > 1 ? [latest, latest - 1] : [latest]) {
+		if (latest > MAX_RUN_ATTEMPTS)
+			throw new Error(
+				`A run has more than ${MAX_RUN_ATTEMPTS} attempts to read.`,
+			);
+		for (let attempt = latest; attempt >= 1; attempt--) {
 			const jobs = await attemptJobs(
 				api,
 				`${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=${JOBS_PER_PAGE}`,
