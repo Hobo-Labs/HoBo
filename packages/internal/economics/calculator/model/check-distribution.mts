@@ -2723,7 +2723,56 @@ while(start>0){
  start--;
 }
 const observations=s.frames.slice(start,finish+1).map((f)=>(f.samples??[]).filter((x)=>$keep));
+let count = 0n;
+let unique = 0n;
+const keys = new Set();
+let result = "0.0";
+let less = "0";
+let through = "0";
+for (const batch of observations) {
+    for (const x of batch) {
+        const v = p.bounded(quantize(\`(* \${decimal(x.value)} \${decimal(x.multiplier ?? "1")})\`, m));
+        count++;
+        switch (m.aggregation) {
+            case "unique":
+                ok(x.key !== undefined);
+                if (!keys.has(x.key)) {
+                    unique++;
+                    keys.add(x.key);
+                }
+                break;
+            case "count":
+                break;
+            case "latest":
+                result = $latestValue;
+                break;
+            case "peak":
+                result = p.term(\`(larger \${result} \${v})\`);
+                break;
+            case "sum":
+                result = p.term(\`(+ \${result} \${v})\`);
+                break;
+            case "percentile":
+                less = p.term(\`(+ \${less} \${rankBit(v, candidate, false)})\`, "Int");
+                through = p.term(\`(+ \${through} \${rankBit(v, candidate, true)})\`, "Int");
+                break;
+        }
+    }
+}
+if (m.aggregation === "percentile") {
+    const weight = count * BigInt(m.percentileBps ?? 0);
+    return withinRank(less, through, String(weight));
+}
+if (m.aggregation === "count")
+    result = decimal(String(count));
+if (m.aggregation === "unique")
+    result = decimal(String(unique));
+if (m.aggregation === "latest")
+    ok(count > 0n);
+return equal(result, candidate);
+
 `);
+strictEqual(meterFunction.body.statements.length, windowScan.statements.length);
 const meterTerms = new Map<string, ts.Node>();
 for (const [i, stmt] of windowScan.statements.entries()) {
 	const actual = meterFunction.body.statements[i];
@@ -2754,6 +2803,36 @@ for (const [from, to] of [
 	);
 console.log(
 	"Per-frame source projection preserves ordered observations without a combined sample array",
+);
+const assignment = meterTerms.get("$latestValue");
+ok(assignment && ts.isIdentifier(assignment));
+strictEqual(assignment.text, "v");
+const boundary = sourceProjection.indexOf("(push)");
+ok(boundary > 0);
+const latestProof =
+	sourceProjection.slice(0, boundary) +
+	read("LatestBatch.smt2")
+		.replace("@latest", emit(latest))
+		.replace("@replay", "value");
+strictEqual(check(latestProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite keep value replayed)", "replayed"],
+	["(ite keep value replayed)", "value"],
+	["(ite fresh batches (- batches 1))", "batches"],
+	["(ite fresh 0 lastWidth)", "lastWidth"],
+	["(+ last (- 1))", "0"],
+	["(store offsets runIndex (+ itemIndex 1))", "offsets"],
+	["(ite retained width lastWidth)", "width"],
+	["(= name source)", "true"],
+	["(distinct stamp at)", "false"],
+	["(store history matches value)", "history"],
+] as const) {
+	const step = latestProof.slice(0, latestProof.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"Latest replay returns the final matching sample across empty frames, repeated names and batch boundaries",
 );
 const replayScore = visitProgram
 	.getSourceFile()

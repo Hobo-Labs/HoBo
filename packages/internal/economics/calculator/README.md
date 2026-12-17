@@ -329,8 +329,10 @@ establish equivalence of the entire TypeScript interpreter to the state machine.
 obligation. New alternatives need an entry, every SMT file must be registered,
 and every compiled kernel function needs an executable law. Registration
 tracks review scope. A link to a model only implies the property described
-by that model. For example, the window and index lemmas apply to latest
-samples while choosing the last matching event still depends on input order.
+by that model. LatestBatch connects source filtering and the final nonempty batch to
+the replay loop. Within a validated window, the last matching sample in
+frame and sample order supplies the result. Unrelated samples and empty
+frames leave it unchanged. An empty window has no latest value.
 
 - Tariff verifies incremental charge and refund reconciliation, tier partition
   and telescoping under a fixed FX rate. Rounding connects the kernel offset
