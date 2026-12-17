@@ -63,7 +63,7 @@ body {
 	min-width: 0;
 	padding: 1rem;
 	border: 3px solid var(--ui-border);
-	border-radius: 0.5rem;
+	border-radius: var(--ui-radius);
 	box-shadow: 5px 5px 0 var(--ui-border);
 	background: var(--ui-background);
 }
@@ -131,7 +131,7 @@ body {
 	max-width: 34rem;
 	padding: 1.5rem;
 	border: 3px solid var(--ui-border);
-	border-radius: 0.5rem;
+	border-radius: var(--ui-radius);
 	box-shadow: 6px 6px 0 var(--ui-border);
 }
 
@@ -140,4 +140,70 @@ body {
 		display: flex;
 		flex-direction: column;
 	}
+}
+
+[data-slot="workspace"] {
+	display: grid;
+	gap: 0.75rem;
+}
+
+[data-slot="dashboards"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: center;
+}
+
+[data-slot="dashboards"] button,
+[data-slot="composer"] button,
+[data-slot="desktop-access"] button {
+	font: inherit;
+	color: var(--ui-foreground);
+	background: var(--ui-background);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	padding: 0.25rem 0.75rem;
+	cursor: pointer;
+}
+
+[data-slot="dashboards"] button[aria-pressed="true"] {
+	color: var(--ui-background);
+	background: var(--ui-foreground);
+}
+
+[data-slot="dashboards"] button:disabled,
+[data-slot="composer"] button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+[data-slot="pin"] {
+	display: inline-flex;
+	gap: 0.125rem;
+}
+
+[data-slot="composer"] {
+	display: grid;
+	gap: 0.375rem;
+}
+
+[data-slot="composer"] textarea {
+	font: inherit;
+	color: var(--ui-foreground);
+	background: var(--ui-muted);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	padding: 0.5rem;
+	resize: vertical;
+}
+
+[data-slot="composer-actions"] {
+	display: flex;
+	gap: 0.5rem;
+}
+
+[data-slot="composer-note"],
+[data-slot="pin-note"],
+[data-slot="desktop-access"] {
+	margin: 0;
 }

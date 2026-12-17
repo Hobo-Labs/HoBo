@@ -1,9 +1,20 @@
 export {
+	checkPinnedDashboard,
+	checkSampleFailure,
 	checkSourceStatus,
+	type ParsedPinnedDashboard,
 	type ParsedSourceStatus,
+	parsePinnedDashboard,
 	parseSourceStatus,
 } from "./_generated/cue/claude_app/parse.js";
 export { ConnectHint, HoboApp } from "./app.js";
+export {
+	type ComposeOutcome,
+	composePrompt,
+	extractProgram,
+	requestDashboard,
+	type Sampler,
+} from "./compose-request.js";
 export {
 	HOSTED_SERVER,
 	LOCAL_SERVER,
@@ -14,4 +25,18 @@ export {
 	watchObservation,
 } from "./connector.js";
 export { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+export {
+	collectAlerts,
+	type DesktopBridge,
+	deployHealth,
+} from "./desktop.js";
 export { observationView } from "./observation-view.js";
+export {
+	listPins,
+	type PinStore,
+	pinDashboard,
+	pinsPath,
+	removePin,
+	savePin,
+} from "./pins.js";
+export { dashboardTitle, type PinAccess, Workspace } from "./workspace.js";

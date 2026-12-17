@@ -36,6 +36,42 @@ incidents, deployments, service levels, alerts, logs, agent usage and budget.
 `composeDashboard` checks it against CUE and the tools the viewer's servers
 list before anything is watched.
 
+## Composing dashboards with Claude
+
+When `claude.use("sample")` resolves, the page shows a box to ask for a
+dashboard. Pressing Compose sends `library.prompt()` from `@hobo/ui-widgets`,
+the names of the tools the viewer's servers serve, and the request to
+`sample`. It calls only when the person presses the button. The answer must be
+an OpenUI program. `composeDashboard` parses it against the widget catalog and
+CUE, and refuses unknown components or tools the servers do not serve. The
+page lists the problems and keeps the current dashboard. Generated widgets only
+read: the catalog has no action component.
+
+A `not_granted` or `sampling_disabled` rejection hides the box. Other
+rejections are parsed as a `SampleFailure` (`data-models/sample_failure.cue`)
+and shown as a short note. The page never retries by itself.
+
+## Pinned dashboards
+
+With `db` and the viewer's `user.id()`, Pin this dashboard saves a
+`PinnedDashboard` (`data-models/pinned_dashboard.cue`) to
+`data/users/<id>/lists/dashboards/<pin id>`. That path is private to the
+viewer. A `db` collection path needs an odd number of segments, so the list
+sits under `lists/`. Pins are read back with `checkPinnedDashboard`, newest
+first, and anything malformed is skipped. Opening a pin composes its program
+again against the tools served now.
+
+## Desktop app
+
+`public/index.html` lists the desktop permissions the page uses in its
+`claude-artifacts-manifest` tag: `notifications` and `menu-bar`. In the
+installed app the page asks for both on a click. Once they are allowed, the
+menu bar item shows deploy health: the worst tone of the `monitoring-health`
+and `monitoring-releases` widgets. A notification fires for each new failing
+row in `monitoring-releases` or `monitoring-incidents` after the first
+reading, at most three at a time. The page draws its app icon from the
+palette's `--ink` and `--paper` tokens.
+
 ## Build
 
 ```bash
@@ -53,4 +89,7 @@ pnpm --filter @hobo/claude-app exec vitest run
 
 `contracts/observations.pact.json` records the connector behavior: local
 first, hosted fallback, unavailable, denial, keeping the last page, and an
-invalid answer.
+invalid answer. `contracts/compose.pact.json` records how `sample` answers and
+rejections turn into a dashboard, a hidden box or a note.
+`contracts/pins.pact.json` records the `db` paths and records for listing,
+pinning and unpinning.

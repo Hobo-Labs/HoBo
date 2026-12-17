@@ -13,6 +13,8 @@ import {
 	watchObservation,
 } from "./connector.js";
 import { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+import type { DesktopBridge } from "./desktop.js";
+import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";
 
 type Tracked = Readonly<{
@@ -55,11 +57,15 @@ export function HoboApp({
 	servedTools,
 	program = DEFAULT_DASHBOARD,
 	servers = SERVERS,
+	desktop = null,
+	trayIcon,
 }: Readonly<{
 	mcp: ObservationWatcher;
 	servedTools: Iterable<string>;
 	program?: string;
 	servers?: readonly string[];
+	desktop?: DesktopBridge | null;
+	trayIcon?: string;
 }>) {
 	const [updates, setUpdates] = useState<Updates>(new Map());
 	const tools = useMemo(() => [...servedTools], [servedTools]);
@@ -137,6 +143,14 @@ export function HoboApp({
 					: "Looking for a HoBo server"}
 			</p>
 			<Renderer library={library} response={program} />
+			{desktop ? (
+				<DesktopAlerts
+					desktop={desktop}
+					widgets={composition.dashboard.widgets}
+					views={views}
+					{...(trayIcon === undefined ? {} : { trayIcon })}
+				/>
+			) : null}
 			<ul data-slot="source-status">
 				{statuses
 					.filter((status) => status.state !== "live")
