@@ -163,6 +163,7 @@ const registered = new Set([
 	"RatePrecision",
 	"Atomic",
 	"RuleTransaction",
+	"JournalPair",
 	"RoundingRefinement",
 	"RatioDomain",
 	"RatioScale",
