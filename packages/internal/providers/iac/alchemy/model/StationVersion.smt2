@@ -36,6 +36,11 @@
 (assert (not (and
  (invariant 0 false)
  (invariant nextVersion nextPending)
+ (= (> nextVersion current) appended)
+ (=> (not appended) (and (= nextVersion current) (= nextPending pending)))
+ (=> (= current (- cap 1))
+  (and (= appended (and (= kind 3) otherChecks))
+   (= (= nextVersion cap) (and (= kind 3) otherChecks))))
  (=> (= current cap) (and (not appended) nextPending))
  (=> (and appended (= nextVersion cap)) (and (= kind 3) nextPending))
  (= full (> (+ current 1 1 100 1 1) cap))
@@ -59,3 +64,7 @@
 (push)(assert (and refused (= current (+ expected 1)) (= expected start)))(check-sat)(pop)
 (push)(assert (and (= current (- cap 1)) (not pending) refused (not flagRefused)))(check-sat)(pop)
 (push)(assert (and appended (= nextVersion cap) (not pending) (not ordinaryPending)))(check-sat)(pop)
+
+(push)(assert (and (= current (- cap 1)) (= kind 3) (not pending) (not otherChecks) (not appended)))(check-sat)(pop)
+(push)(assert (and (= current (- cap 1)) (= kind 2) (= expected current) otherChecks (not appended)))(check-sat)(pop)
+(push)(assert (and (= current cap) (= kind 3) otherChecks (not appended)))(check-sat)(pop)
