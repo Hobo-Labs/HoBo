@@ -342,6 +342,11 @@ The fleet verdict and reporter status routes were retired with ADR-0180's
 hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
 instead.
 
+Each routing pass has a deadline. After it expires, a delayed response cannot
+start another Git request. The transport checks cancellation again after
+obtaining the shared installation token and forwards the signal to fetch.
+Cancellation cannot undo a request that GitHub has already accepted.
+
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
 configures an ingress forward secret, by `X-Hobo-Ingress-Forward` from
 [`createWebhookIngressHandler`](src/webhook-ingress.ts). Both are the same
@@ -378,7 +383,7 @@ the one tool that writes is authorized by the config service itself.
 | Tool | What it does |
 | --- | --- |
 | `relay_setup_status` | `RelayMcpSetupStatus`: the start state, the `missing` and `invalid` entry names, which of them the owner may `provide`, and whether this host can write to its config service |
-| `relay_setup_provide` | Sends one form-mode elicitation (MCP 2025-11-25) with a field per outstanding entry (or only `names`) plus the store writer's client ID and one-use client secret, then hands the accepted values to the host's writer. Returns `RelayMcpSetupResult`: an `outcome` and the `written`, `refused` and `remaining` names |
+| `relay_setup_provide` | Available only when the host has a writer. Sends one form-mode elicitation (MCP 2025-11-25) with a field per outstanding entry (or only `names`) plus the store writer's client ID and one-use client secret, then hands the accepted values to the host's writer. Returns `RelayMcpSetupResult`: an `outcome` and the `written`, `refused` and `remaining` names |
 
 The host decides which entries are offered and parses each value (`accept`);
 a value it refuses is named in `refused` and never written. Outcomes besides
@@ -386,8 +391,9 @@ a value it refuses is named in `refused` and never written. Outcomes besides
 `form-unavailable` (the client declared no form elicitation, or the answer
 did not arrive), `store-not-writable`, `writer-refused` and
 `store-unavailable`. A failed write logs `hobo_ci_relay_setup_write_failed`
-with its code and the number of entries, never a name's value. Sessions are
-held in the process (a form's answer must reach the instance that asked;
+with its code and the number of entries, never a name's value. Read-only hosts handle
+each POST independently so discovery works across serverless instances.
+Writable hosts keep sessions in the process (a form's answer must reach the instance that asked;
 otherwise the form times out and the owner retries), at most 16, closed after
 15 idle minutes; an unknown session answers 404 so the client initializes
 again. A browser `Origin` other than the host's public origin is refused.
@@ -796,6 +802,13 @@ Node service (`hobo ci serve`, the container image) does not serve them and
 takes an existing App's ID, key and webhook secret from its `HOBO_CI_*`
 bindings instead. The App itself is created with `hobo ci`. Customer repository setup is handled by the
 account APIs below.
+
+For an existing App reviewed for organization runner management, pass
+`organizationRunners: true` to `verifyStoredGithubApp`. This requires exactly
+`organization_self_hosted_runners: write` in addition to the manifest permissions.
+The default verifier and new App conversion reject that extra grant.
+`test/github-app-manifest-validation.test.ts` checks the TypeScript option
+against signed requests. The Protobuf, CUE and Pact wire contracts are unchanged.
 
 [Hosted GitHub App bootstrap and account onboarding](ONBOARDING.md) describes the operator and account flows.
 
@@ -1819,6 +1832,18 @@ the same port, each record short-lived:
   `hobo ci` to write into the config service. Manifest verification defaults to
   a user-owned App; organization ownership must be requested explicitly and
   still matches the expected account ID on both converted and live metadata.
+  A private preview can link to
+  `GET /ci/app-registration/existing?repository=OWNER/REPO` to reuse an
+  installed App. The response advertises `x-hobo-existing-installation: 1`
+  even when a request without a trusted owner or GitHub session receives
+  403. This header confirms route support only. The relay checks the
+  configured App's repository installation and reuses a confirmed account
+  association. Otherwise, authorization via GitHub PKCE and confirmation of
+  the installation are distinct, explicit actions. A signed browser cookie
+  returns the user to the original repository. A same-origin POST rechecks the
+  installation, account and administrator before linking. Missing, suspended
+  or ambiguous installations never start creation or installation. Returning
+  from GitHub without installation state can display instructions only.
 - **Proxy VM meter**: `recordSandboxProxyMeter` keeps what the proxy VM
   counted; settlement charges the larger of it and the store's own counters,
   and uses it alone when the cache lost them, so a lease rebuilt after a cache
@@ -2337,3 +2362,94 @@ GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
 ## Store contracts
 
 The durable and relay cache suites run the same worker lifecycle, cursor and account isolation cases from `test/worker-store-contract.ts`. Journal heads, cache generations and configuration writes stay with their respective stores.
+
+## Build a reviewed repository head
+
+Provide an idempotent durable `enqueueReviewedWorkflow` when constructing
+the hosted relay. Existing installations already subscribe to workflow runs.
+A reviewed branch needs a successful workflow on push. The normal signature,
+installation and repository checks run before inbox admission. On inbox drain
+the callback receives only immutable identifiers from a successful first
+attempt triggered by a push or explicit dispatch. A queue failure leaves the
+delivery retryable. Use the delivery ID for idempotency and keep long-running
+builds out of the relay's delivery timeout.
+
+In the queue worker call `buildReviewedWorkflow` with the GitHub App transport,
+enrolled CI build authority, the independently reviewed target and that
+delivery. Pin the workflow path and the last reviewed ancestor in `baseCommit`.
+The worker checks the authoritative run, actor, branch tip and changed paths
+including both sides of a rename. Diverged history, an unavailable tip or the
+GitHub comparison file limit stops automatic builds. Select a new reviewed
+ancestor or use a separately authorized workflow dispatch after review.
+The resolver still has to measure the pinned checkout, settings and lockfile.
+Only a verified result may supply artifact bytes and digests to delivery.
+
+The existing GitHub HTTP and CI protobuf controls remain authoritative.
+`test/reviewed-workflow.test.ts` exercises signed and rejected requests, inbox
+drain, path filtering, head changes, a local build and replay through SQLite.
+The transport is synthetic. No live App, token or paid runner is required.
+
+### Run the durable reviewed workflow worker
+
+On Node use `createReviewedWorkflowQueue` from
+`@hobo/ci-gh-actions/reviewed-queue`. Open it on a private persistent
+directory outside every checkout, mount and build workspace. It opens
+`reviewed-workflows.sqlite` as a separate partition. Keep it distinct from
+the relay journal. Pass its `enqueueReviewedWorkflow` to the relay host,
+including through the optional ports of `startRelayFromEnvironment`.
+The queue accepts trusted relay callbacks only. Never expose it as HTTP.
+
+Poll `await worker.processNext(github, review)` in the build worker. The
+review callback receives the authenticated workflow identifiers and returns
+`{ authority, target }` from the owner's enrollment and measured checkout, or
+`undefined` to refuse a delivery. Use the same durable CI lease store across
+workers. Back off on idle, retry and quarantine. The SQLite inbox retries
+exceptions with exponential delay and quarantines after eight attempts.
+Stop polling and let active work finish before calling `worker.close()`.
+
+Treat the CI tenant journal as the durable delivery source. Consume
+`ci.ControlRecordUpdated` entries for `build-result:` records using
+`eventsSince` and a persisted cursor. Match the recorded execution to the
+completed lease and verify every artifact digest before promotion. Recheck
+the current approved SHA at promotion. Deduplicate by account and receipt
+key. A queue lease expires after five minutes and a worker can exit between
+build completion and acknowledgment. Neither a duplicate queue result nor
+a stale token authorizes promotion. A lost worker with an unresolved build
+claim requires reconciliation before a separately reviewed manual dispatch.
+
+To check crash and takeover safety, run TLC from the proofs directory with
+`tlc2.TLC -workers 1 -config ReviewedQueue.cfg ReviewedQueue.tla` on the
+TLA+ tool classpath. One signed delivery can be leased three times, and an
+earlier worker can proceed after a later claim. The model checks a single
+durable dispatch, acknowledgment by the current token only, and completion
+before issuing a receipt. It assumes a stable CI claim, transaction isolation
+and unique tokens. It does not establish liveness or actual provider behavior.
+
+### Qualify an account for monitoring
+
+Use `checkRelayMcp({ origin, accountBearer, signal })` with a trusted canonical
+HTTPS origin and the account's read-only bearer from the owner store. The check
+rejects redirects, discovers the server and read tools, verifies the Actions
+engine and reads one bounded event page followed by its cursor. It returns a
+status only. Keep the bearer and event contents out of reports. A streaming
+host should return `ready-streaming` and Vercel should return `ready-stateless`.
+Neither result grants write permission.
+
+On `setup`, call `diagnoseRelaySetup({ origin, signal })` without credentials.
+It reads the advertised read-only status tool and returns counts and a suggested
+action. A host without a writer advertises only status and no providable entries.
+For `verify-prebuilt-binding`, verify the owner store connection and qualify the
+prebuilt deployment through HoBo CD. For `private-owner-form`, use only a verified
+private MCP form. Never request store fields or credentials in chat. If the
+config service refuses access, verify workload trust before retrying. A 404
+during setup discovery after a successful connection triggers one fresh session
+within the same 15-second deadline. Persistent session loss is inconclusive.
+
+On `setup` or `unconfigured`, the relay owner should inspect the entry names
+from `/readyz` and follow the [relay bootstrap](../../../../../apps/relay/BOOTSTRAP.md)
+with the approved config store and a pinned revision. Keep the previous build
+and configuration until the preview and production checks agree. On a failed
+promotion, restore the previous revision and configuration through the same
+deployment journal, revoke the pilot grant and repeat the read check. On 401
+refresh the account grant, on 403 verify account membership and read scope,
+and on 404 verify the host mounted /mcp. A timeout is inconclusive.

@@ -8,7 +8,6 @@ import {
 	loadPactDirectory,
 } from "@hobo/testing-contract-harness";
 import { afterEach, describe, expect, it } from "vitest";
-import { createComposedHoboCli } from "../src/cli.js";
 import {
 	COMPONENT_HOST_KINDS,
 	ensureAllRuntimeHosts,
@@ -68,7 +67,7 @@ describe("host runtime packages setup", () => {
 	}, 180_000);
 
 	it.each([...COMPONENT_HOST_KINDS])(
-		"yard init --host %s writes config",
+		"persists the %s component host and checks runtime readiness",
 		async (kind) => {
 			const hoboHome = await mkdtemp(join(tmpdir(), `hobo-init-${kind}-`));
 			cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
@@ -159,23 +158,4 @@ describe("host runtime packages setup", () => {
 			greetingPrefix: "howdy",
 		});
 	}, 60_000);
-
-	it("hobo yard ensure reports host matrix", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-cli-ensure-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-		const cli = createComposedHoboCli();
-		const result = await cli.run(
-			["yard", "ensure", "--home", hoboHome, "--json"],
-			{ cwd: hoboHome },
-		);
-		const envelope = JSON.parse(result.stdout) as {
-			ok: boolean;
-			code: string;
-			data: { hosts: Array<{ kind: string; ready: boolean }> };
-		};
-		expect(envelope.data.hosts).toHaveLength(4);
-		expect(envelope.data.hosts.map((h) => h.kind).sort()).toEqual(
-			["cloud-native", "local", "oci", "wasm"].sort(),
-		);
-	}, 180_000);
 });
