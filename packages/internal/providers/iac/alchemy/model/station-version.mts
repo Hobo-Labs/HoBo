@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { rampPrefix } from "./station-ramp.mts";
 
 const emit = translator(
 	new Map(
@@ -151,6 +152,15 @@ const template = read("StationVersion.smt2").replace(
 		return step;
 	},
 );
+export function appendContext(command: string) {
+	const guard = terms.get(command);
+	const context = template.split("(check-sat)")[0];
+	ok(guard && room && context);
+	return context
+		.replace("@guard", guard)
+		.replace("@full", room)
+		.replace("@flag", flagFull);
+}
 function run(body: string) {
 	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
 		input: body,
@@ -159,13 +169,32 @@ function run(body: string) {
 }
 for (const [command, guard] of terms) {
 	ok(room);
+	const roomProof =
+		rampPrefix +
+		read("StationRoom.smt2")
+			.replace("@guard", guard)
+			.replace("@full", room)
+			.replace("@flag", flagFull)
+			.replace("@ttlStep", String(steps.get("ttlStep")))
+			.replace("@rampStep", String(steps.get("rampStep")));
+	strictEqual(run(roomProof), "sat\nunsat\nsat\nsat\nsat", command);
+	for (const [from, to] of [
+		[room, "false"],
+		["(+ proposal 1)", "proposal"],
+		["(+ cursor 1)", "cursor"],
+		["updated () Int current", "updated () Int previous"],
+		["(distinct current expected)", "false"],
+		["(<= n v)", "true"],
+		["(- 100 weight)", "(- 101 weight)"],
+	] as const)
+		strictEqual(run(roomProof.replace(from, to)).split("\n")[1], "sat", from);
 	const script = template
 		.replace("@guard", guard)
 		.replace("@full", room)
 		.replace("@flag", flagFull);
 	strictEqual(run(script.replace(flagFull, "false")).split("\n")[1], "sat");
 	strictEqual(run(script.replace(room, "false")).split("\n")[1], "sat");
-	strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat\nsat\nsat", command);
+	strictEqual(run(script), "sat\nunsat" + "\nsat".repeat(8), command);
 	for (const term of ["(distinct current expected)", "(>= current (- cap 1))"])
 		strictEqual(
 			run(script.replace(term, "false")).split("\n")[1],
@@ -174,6 +203,10 @@ for (const [command, guard] of terms) {
 		);
 	for (const [from, to] of [
 		["(or (= kind 3) ordinaryPending)", "ordinaryPending"],
+		["(and allowed otherChecks)", "allowed"],
+		["(and allowed otherChecks)", "false"],
+		["ordinaryPending) pending)", "ordinaryPending) true)"],
+		["(+ current 1) current)", "(+ current 1) 0)"],
 		["(ite appended (+ current 1) current)", "(+ current 1)"],
 		["(ite (= kind 0) (= current 0)", "(ite (= kind 0) true"],
 	] as const)
@@ -182,5 +215,5 @@ for (const [command, guard] of terms) {
 		strictEqual(run(script.replace(sum, "0")).split("\n")[1], "sat", sum);
 }
 console.log(
-	"Only the next stream version can record TTL, ramp, completion rollback and reconciliation",
+	"Only the next stream version can record TTL, ramp, completion, rollback and reconciliation",
 );
