@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	create,
 	fromBinary,
@@ -36,6 +35,7 @@ import {
 	WorkStatusSchema,
 	WorkSubmissionSchema,
 } from "../_generated/fleet_pb.js";
+import { sha256Hex } from "../audit/hash.js";
 import {
 	CLAIM_CONTEXT,
 	LOG_CONTEXT,
@@ -112,10 +112,6 @@ type SessionState = {
 };
 
 type LogEntry = Readonly<{ chunk: WorkLogChunk; from: MemberId }>;
-
-function sha256Hex(bytes: Uint8Array): string {
-	return createHash("sha256").update(bytes).digest("hex");
-}
 
 function json<T extends Message>(schema: GenMessage<T>, message: T) {
 	return pbJson(toJson(schema, message));
