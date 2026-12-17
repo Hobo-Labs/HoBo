@@ -36,7 +36,7 @@ export { searchConfigurations, } from "./configuration-search.js";
 export * from "./decimal.js";
 export { journalEntries } from "./journal-log.js";
 export { parseCommercialRequest, parseComparisonRequest, withJsonArrays, } from "./manifest.js";
-export { utcBillingMonth } from "./month.js";
+export { isBillingDay, utcBillingMonth } from "./month.js";
 ${placement ? 'export { comparePlacementCosts, } from "./placement-costs.js";' : ""}
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
