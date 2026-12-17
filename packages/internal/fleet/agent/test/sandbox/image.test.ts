@@ -357,4 +357,52 @@ describe("opaque whiteouts stay inside the image root", () => {
 		await store.rootfs("registry.example/library/evil:1.0").catch(() => {});
 		expect(readFileSync(join(target, "precious"), "utf8")).toBe("keep me");
 	});
+
+	it("refuses a layer that writes through a link an earlier layer pointed out of the image", async () => {
+		const target = victim("write");
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "evil-write-top");
+		mkdirSync(join(top, "link"), { recursive: true });
+		writeFileSync(join(top, "link", "planted"), "owned");
+		const topArchive = join(root, "evil-write-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "link/planted"]);
+		const extracted: string[] = [];
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-evil-write"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (archive, dir) => {
+				extracted.push(archive);
+				if (extracted.length === 1) symlinkSync(target, join(dir, "link"));
+			},
+		});
+		await expect(
+			store.rootfs("registry.example/library/evil:1.0"),
+		).rejects.toThrow("writes through a link out of the image");
+		expect(extracted).toHaveLength(1);
+	});
+
+	it("still extracts through a link that stays inside the image", async () => {
+		const base = new TextEncoder().encode("base layer");
+		const top = join(root, "inner-link-top");
+		mkdirSync(join(top, "lib"), { recursive: true });
+		writeFileSync(join(top, "lib", "tool"), "ok");
+		const topArchive = join(root, "inner-link-top.tar");
+		execFileSync("tar", ["-cf", topArchive, "-C", top, "lib/tool"]);
+		let layers = 0;
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-inner-link"),
+			fetch: serve([base, new Uint8Array(readFileSync(topArchive))]),
+			architecture: "amd64",
+			extract: async (archive, dir) => {
+				layers += 1;
+				if (layers === 1) {
+					mkdirSync(join(dir, "usr", "lib"), { recursive: true });
+					symlinkSync("usr/lib", join(dir, "lib"));
+				} else execFileSync("tar", ["-xf", archive, "-C", dir]);
+			},
+		});
+		const rootfs = await store.rootfs("registry.example/library/evil:1.0");
+		expect(readFileSync(join(rootfs, "usr", "lib", "tool"), "utf8")).toBe("ok");
+	});
 });

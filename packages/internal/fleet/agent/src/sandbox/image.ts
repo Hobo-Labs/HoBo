@@ -6,11 +6,12 @@ import {
 	lstatSync,
 	mkdirSync,
 	readdirSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 export type ImageStore = Readonly<{
 	rootfs(image: string): Promise<string>;
@@ -141,8 +142,8 @@ function insideDirectory(root: string, relative: string): string | undefined {
 	return path;
 }
 
-async function opaqueDirectories(archive: string): Promise<readonly string[]> {
-	const listing = await new Promise<string>((resolve, reject) => {
+function listMembers(archive: string): Promise<readonly string[]> {
+	return new Promise<readonly string[]>((resolve, reject) => {
 		const child = spawn("tar", ["-t", "-f", archive], {
 			stdio: ["ignore", "pipe", "ignore"],
 		});
@@ -151,12 +152,47 @@ async function opaqueDirectories(archive: string): Promise<readonly string[]> {
 			out += String(chunk);
 		});
 		child.on("error", reject);
-		child.on("close", () => resolve(out));
+		child.on("close", () =>
+			resolve(out.split("\n").filter((line) => line !== "")),
+		);
 	});
-	return listing
-		.split("\n")
+}
+
+function opaqueDirectories(members: readonly string[]): readonly string[] {
+	return members
 		.filter((line) => line.endsWith(".wh..wh..opq"))
 		.map((line) => line.slice(0, -".wh..wh..opq".length));
+}
+
+function escapingMember(
+	root: string,
+	members: readonly string[],
+): string | undefined {
+	const rootReal = realpathSync(root);
+	const inside = (path: string) =>
+		path === rootReal || path.startsWith(`${rootReal}${sep}`);
+	for (const member of members) {
+		const parents = member.split("/").slice(0, -1);
+		let path = root;
+		for (const part of parents) {
+			if (part === "" || part === ".") continue;
+			path = join(path, part);
+			const stat = lstatSync(path, { throwIfNoEntry: false });
+			if (stat === undefined) break;
+			if (!stat.isSymbolicLink()) continue;
+			const target = attemptRealpath(path);
+			if (target === undefined || !inside(target)) return member;
+		}
+	}
+	return undefined;
+}
+
+function attemptRealpath(path: string): string | undefined {
+	try {
+		return realpathSync(path);
+	} catch {
+		return undefined;
+	}
 }
 
 const RATE_LIMITED = 429;
@@ -308,7 +344,13 @@ export function createRegistryImageStore(
 					throw new Error(`layer ${layer.digest} failed its digest check`);
 				const archive = join(work, `layer-${index}`);
 				writeFileSync(archive, bytes);
-				for (const opaque of await opaqueDirectories(archive)) {
+				const members = await listMembers(archive);
+				const escaping = escapingMember(unpacked, members);
+				if (escaping !== undefined)
+					throw new Error(
+						`layer ${layer.digest} writes through a link out of the image: ${escaping}`,
+					);
+				for (const opaque of opaqueDirectories(members)) {
 					const dir = insideDirectory(unpacked, opaque);
 					if (dir !== undefined)
 						for (const entry of readdirSync(dir))
