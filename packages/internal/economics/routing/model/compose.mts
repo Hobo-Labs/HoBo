@@ -416,3 +416,28 @@ for (const [source, from, to] of [
 console.log(
 	"The peak scenario bill is the exact hard budget threshold and relaxing it preserves the visited objective bound",
 );
+
+const discounted =
+	declarations +
+	"\n" +
+	read("QuoteDiscount.smt2").replace(
+		/@(scenario|fixed|expected|budget)/g,
+		(_, id: string) => term(id),
+	);
+strictEqual(run(discounted), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(takeAt reduced)", "(takeAt rent)"],
+	["(+ saved (ite", "(+ 0 (ite"],
+	["(ite (= reserved 1) (- rent reduced) 0)", "(- rent reduced)"],
+	["(billAt discounted)", "cash"],
+	["(<= oldBill (+ budget delta))", "(< oldBill (+ budget delta))"],
+	["(payAt discounted)", "(payAt original)"],
+	["(* mass delta)", "(* totalMass delta)"],
+	["(* 10000 delta)", "delta"],
+] as const) {
+	ok(discounted.includes(from), from);
+	strictEqual(run(discounted.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Fixed quote savings reduce every scenario bill equally and enter normalized expected cost exactly once",
+);
