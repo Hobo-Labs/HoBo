@@ -52,8 +52,8 @@ export function summarize(input, plan) {
     }
     return {
         expectedMicros: plan.expectedMicros,
-        p95Ms: percentile(9500),
-        p99Ms: percentile(9900),
+        p95Ms: percentile($p95),
+        p99Ms: percentile($p99),
         worstServedMs: plan.worstLatencyMs,
         availabilityBps: $uptime,
         reserved: plan.reserved.slice(),
@@ -210,6 +210,14 @@ function comparisonArm(name: string) {
 	return value === "-1" ? "(- 1)" : value;
 }
 const comparator = `(ite missingX (ite missingY ${comparisonArm("bothMissing")} ${comparisonArm("leftMissing")}) (ite missingY ${comparisonArm("rightMissing")} ${comparisonArm("compareLatency")}))`;
+function summaryRank(key: string) {
+	const node = holes.get(key);
+	ok(node && ts.isNumericLiteral(node) && /^[1-9][0-9]*$/.test(node.getText()));
+	holes.delete(key);
+	return node.getText();
+}
+const p95 = summaryRank("$p95"),
+	p99 = summaryRank("$p99");
 const definitions = [...holes].map(([id, n]) => {
 	const expr = values.get(n.getText());
 	ok(expr, n.getText());
@@ -315,6 +323,43 @@ for (const [from, to, index] of [
 	["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
 ] as const)
 	strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
+{
+	const template = read("OutageRank.smt2");
+	const bindings = new Map(
+		Object.entries({
+			risk: compile("risk"),
+			served: project("served"),
+			display: project("risk"),
+			uptime: project("uptime"),
+			admission: compile("availability"),
+			rank: project("rank"),
+			p95,
+			p99,
+		}),
+	);
+	function render(name?: string, change?: string) {
+		return template.replace(/@(\w+)/g, (_, key: string) => {
+			const term = key === name ? change : bindings.get(key);
+			ok(term, key);
+			return term;
+		});
+	}
+	strictEqual(run(render()), "unsat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [key, change, slot] of [
+		["risk", "weight", 0],
+		["served", "true", 0],
+		["display", "0", 1],
+		["uptime", "risk", 1],
+		["admission", "1", 1],
+		["rank", "(> mass rank)", 1],
+		["p95", "9501", 1],
+		["p99", "9899", 1],
+	] as const)
+		strictEqual(run(render(key, change)).split("\n")[slot], "sat", key);
+	console.log(
+		"Served probability and reported availability agree at both latency outage cutoffs",
+	);
+}
 verifyCertificateScope(run);
 const certificate = ts.createSourceFile(
 	"certify.mts",
