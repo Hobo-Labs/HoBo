@@ -19,10 +19,10 @@ export function verifyRegisters() {
 import { Tape } from "./tape.js";
 const kernel={plus,times,peak,within,equal};
 export class Program {
- code=new Tape();widths=[];
+ code=new Tape();widths=new Tape();
  put(i){return this.code.push(i);}
  literal(x){return this.put({op:"literal",value:BigInt(x)});}
- input(width){return this.put({op:"input",width,slot:this.widths.push(width)-1});}
+ input(width){return this.put({op:"input",width,slot:this.widths.push(width)});}
  ${builders}
  sum(xs){return xs.reduce((a,b)=>this.$sum(a,b),this.literal($zero));}
  all(xs){return xs.reduce((a,b)=>this.$all(a,b),this.literal($one));}
@@ -47,8 +47,8 @@ return interpret(code,{
 ...kernel,
 literal:(value)=>value,
 input(slot,width){
-const x=choices[slot];
-if(x===undefined||!Number.isInteger(x)||x<0||x>=width)throw new RangeError($choiceError);
+const x=choices.find((entry)=>entry.slot===String(slot))?.digit??0;
+if(!Number.isInteger(x)||x<0||x>=width)throw new RangeError($choiceError);
 return BigInt(x);
 },
 });

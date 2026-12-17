@@ -4,11 +4,11 @@ import { Tape } from "./tape.js";
 const kernel = { plus, times, peak, within, equal };
 export type Instruction =
 	| { op: "literal"; value: bigint }
-	| { op: "input"; slot: number; width: number }
+	| { op: "input"; slot: bigint; width: number }
 	| { op: keyof typeof kernel; a: bigint; b: bigint };
 export class Program {
 	readonly code = new Tape<Instruction>();
-	readonly widths: number[] = [];
+	readonly widths = new Tape<number>();
 	private put(i: Instruction) {
 		return this.code.push(i);
 	}
@@ -16,7 +16,7 @@ export class Program {
 		return this.put({ op: "literal", value: BigInt(x) });
 	}
 	input(width: number) {
-		return this.put({ op: "input", width, slot: this.widths.push(width) - 1 });
+		return this.put({ op: "input", width, slot: this.widths.push(width) });
 	}
 	plus(a: bigint, b: bigint) {
 		return this.put({ op: "plus", a, b });
@@ -45,7 +45,7 @@ export class Program {
 }
 type Algebra<T> = {
 	literal: (x: bigint) => T;
-	input: (slot: number, width: number) => T;
+	input: (slot: bigint, width: number) => T;
 } & Record<keyof typeof kernel, (a: T, b: T) => T>;
 export function interpret<T>(code: Iterable<Instruction>, algebra: Algebra<T>) {
 	const registers = new Tape<T>();
@@ -63,14 +63,15 @@ export function interpret<T>(code: Iterable<Instruction>, algebra: Algebra<T>) {
 }
 export function evaluate(
 	code: Iterable<Instruction>,
-	choices: readonly number[],
+	choices: readonly { slot: string; digit: number }[],
 ) {
 	return interpret<bigint>(code, {
 		...kernel,
 		literal: (value) => value,
 		input(slot, width) {
-			const x = choices[slot];
-			if (x === undefined || !Number.isInteger(x) || x < 0 || x >= width)
+			const x =
+				choices.find((entry) => entry.slot === String(slot))?.digit ?? 0;
+			if (!Number.isInteger(x) || x < 0 || x >= width)
 				throw new RangeError("invalid choice");
 			return BigInt(x);
 		},

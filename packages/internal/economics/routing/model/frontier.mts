@@ -15,13 +15,17 @@ export function route(network){
 const m=compile(network);
 if(m.stale.length)return {status:"unknown",stale:m.stale};
 const frontier=[];const rejected=new Set();let visits=0n;
-const size=m.p.widths.reduce((p,w)=>(p>BigInt(m.limit)?p:p*BigInt(w)),1n);
+let size=1n;
+for(const width of m.p.widths) if(size<=BigInt(m.limit))size*=BigInt(width);
 const result=searchConfigurations(m.limit,(choose)=>{
 let rank=0n;
-const choices=m.p.widths.map((width)=>{
+const choices=[];
+let slot=0n;
+for(const width of m.p.widths){
 const digit=choose(width);
-rank=appendDigit(rank,BigInt(width),BigInt(digit));return digit;
-});
+rank=appendDigit(rank,BigInt(width),BigInt(digit));if($stored)choices.push({slot:String(slot),digit});
+slot++;
+}
 if(rank!==visits++)throw new Error("nonconsecutive search");
 const read=evaluate(m.p.code,choices);
 if($invalid){
@@ -194,6 +198,52 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	deepStrictEqual(
 		run(insertion),
 		"unsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nunsat",
+	);
+	const sparse = read("SparseDigits.smt2").replace(
+		"@stored",
+		String(
+			lookup("stored", {
+				"digit>0": "(> digit 0)",
+				"digit>=0": "(>= digit 0)",
+				"digit>1": "(> digit 1)",
+			}),
+		),
+	);
+	function checkSparse(input: string) {
+		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+			input,
+			encoding: "utf8",
+		}).trim();
+	}
+	deepStrictEqual(checkSparse(sparse), "sat\nunsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> digit 0)", "(> digit 1)"],
+		["(store digits slot digit)", "(store digits (+ slot 1) digit)"],
+		["(ite stored 1 0)", "1"],
+		["(* size width)", "size"],
+		["(+ (* rank width) digit)", "(* rank width)"],
+	] as const)
+		deepStrictEqual(
+			checkSparse(sparse.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	for (const [from, to] of [
+		["(= seek slot)", "(= seek (+ slot 1))"],
+		["(ite matches digit 0)", "(ite matches digit 1)"],
+		["(ite hit first", "(ite hit digit"],
+		["(ite stored slot lastSlot)", "slot"],
+		["(+ slot 1)", "slot"],
+		["(ite (> capped limit) limit capped)", "capped"],
+		["(or hit matches)", "matches"],
+	] as const)
+		deepStrictEqual(
+			checkSparse(sparse.replace(from, to)).split("\n")[4],
+			"sat",
+			from,
+		);
+	console.log(
+		"Sparse assignments recover every digit and use at most one entry per unit of visited rank",
 	);
 	for (const [original, faulty] of [
 		["(ite (removed witness) k witness)", "witness"],

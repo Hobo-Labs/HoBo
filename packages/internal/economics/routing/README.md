@@ -389,3 +389,7 @@ The emitted selector extends a partial route list at the demand position. Each s
 Instructions and evaluated registers use matching bigint positions. Tape.smt2 proves termination, address uniqueness, and the read after append law by descent through base 256 digits. Separate child and value arrays permit a terminal slot and a longer path to share a digit. The verifier binds the emitted traversal, append and iteration to the register induction and checks mutations.
 
 The compiler folds checks into validity as it writes them to the register tape, visits voters and hops separately, and adds cost and timing subtotals. GroupedFolds.smt2 checks these identities and proves that at most one selected path per demand reaches projection. Only the selected paths share an output array.
+
+The public choices field contains nonzero digits in increasing slot order. Each entry carries a decimal slot string and an integer digit. An omitted slot means zero. Input widths use the bigint tape. SparseDigits.smt2 proves prefix decoding, cardinality bounded by visited rank and the capped search product. The witness checker reconstructs every slot and rejects extra entries.
+
+The first matching slot reconstructs the selected digit at every prefix. The verifier checks the emitted storage guard, strictly increasing slots, zero for absent slots and the exact visit count after capping.

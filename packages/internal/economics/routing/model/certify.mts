@@ -70,11 +70,11 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		lines.push(`(define-fun ${id} () Int ${expr})`);
 		return id;
 	}
-	let slot = 0;
+	let slot = 0n;
 	let count = 1n,
 		rank = "0";
 	function variable(width: number) {
-		strictEqual(model.p.widths[slot], width);
+		strictEqual(model.p.widths.get(slot), width);
 		const id = `x${slot++}`;
 		lines.push(
 			`(declare-const ${id} Int)(assert (and (>= ${id} 0) (< ${id} ${width})))`,
@@ -207,7 +207,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const reg = interpret<string>(model.p.code, {
 		literal: String,
 		input: (index, width) => {
-			strictEqual(width, model.p.widths[index]);
+			strictEqual(width, model.p.widths.get(index));
 			return `x${index}`;
 		},
 		plus: apply("plus"),
@@ -278,11 +278,12 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		}
 		for (let visit = 0; visit < visits && first.size < failures.size; visit++) {
 			let remaining = BigInt(visit);
-			const choices = model.p.widths.map(() => 0);
-			for (let i = choices.length - 1; i >= 0; i--) {
-				const radix = model.p.widths[i];
+			const choices = [];
+			for (let i = model.p.widths.length - 1n; i >= 0n; i--) {
+				const radix = model.p.widths.get(i);
 				ok(radix);
-				choices[i] = Number(remaining % BigInt(radix));
+				const digit = Number(remaining % BigInt(radix));
+				if (digit) choices.unshift({ slot: String(i), digit });
 				remaining /= BigInt(radix);
 			}
 			strictEqual(remaining, 0n);
@@ -337,7 +338,6 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		const seen = new Set<string>();
 		let previous = -1n;
 		const covered = frontier.map((plan) => {
-			strictEqual(plan.choices.length, slot);
 			strictEqual(plan.scenarios.length, events.length);
 			const values = point(plan);
 			const summary = summarize(n, plan);
@@ -368,12 +368,20 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			ok(!seen.has(key));
 			seen.add(key);
 			let ordinal = 0n;
-			const witness = plan.choices.map((v, i) => {
-				const width = model.p.widths[i];
+			let cursor = 0;
+			const witness = Array.from(model.p.widths, (width, i) => {
+				const entry = plan.choices[cursor];
+				let v = 0;
+				if (entry?.slot === String(i)) {
+					ok(entry.digit > 0);
+					v = entry.digit;
+					cursor++;
+				}
 				ok(width && Number.isSafeInteger(v) && v >= 0 && v < width);
 				ordinal = ordinal * BigInt(width) + BigInt(v);
 				return `(= x${i} ${v})`;
 			});
+			strictEqual(cursor, plan.choices.length);
 			ok(ordinal > previous, "frontier must preserve visit order");
 			previous = ordinal;
 			witness.push(`(= ${rank} ${ordinal})`);
