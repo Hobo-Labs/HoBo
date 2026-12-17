@@ -13,6 +13,7 @@ import {
 	fsyncSync,
 	lstatSync,
 	mkdirSync,
+	opendirSync,
 	openSync,
 	readFileSync,
 	realpathSync,
@@ -317,17 +318,57 @@ function noFollow(): number {
 	return flag.data;
 }
 
-function hasGitMetadata(directory: string): boolean {
+function readOnlyTempMask(directory: string, marker: string): boolean {
+	if (process.platform !== "linux" || directory !== "/tmp") return false;
+	const root = lstatSync(directory);
+	const mask = lstatSync(marker);
+	if (
+		!root.isDirectory() ||
+		(root.uid !== 0 && root.uid !== lstatSync("/").uid) ||
+		(root.mode & 0o7777) !== 0o1777 ||
+		!mask.isDirectory() ||
+		(mask.mode & 0o7777) !== 0o555 ||
+		mask.uid !== process.getuid?.() ||
+		mask.dev === root.dev ||
+		mask.ino !== 1 ||
+		mask.nlink !== 2
+	)
+		return false;
+	const entries = readFileSync("/proc/self/mountinfo", "utf8")
+		.split("\n")
+		.map((line) => line.split(" "))
+		.filter((fields) => fields[4] === marker);
+	const [mount] = entries;
+	if (
+		!mount ||
+		entries.length !== 1 ||
+		mount[3] !== "/" ||
+		mount[mount.indexOf("-") + 1] !== "tmpfs" ||
+		!["ro", "nodev", "nosuid"].every((flag) =>
+			mount[5]?.split(",").includes(flag),
+		)
+	)
+		return false;
+	const contents = opendirSync(marker);
 	try {
-		lstatSync(path.join(directory, ".git"));
-		return true;
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT")
-			return false;
-		throw new OwnerSignInCacheUnavailableError(
-			error instanceof Error ? error : undefined,
-		);
+		return contents.readSync() === null;
+	} finally {
+		contents.closeSync();
 	}
+}
+
+function hasGitMetadata(directory: string): boolean {
+	const marker = path.join(directory, ".git");
+	if (
+		lstatSync(marker, { throwIfNoEntry: false }) &&
+		!readOnlyTempMask(directory, marker)
+	)
+		return true;
+	return ["HEAD", "objects", "refs"].every(
+		(name) =>
+			lstatSync(path.join(directory, name), { throwIfNoEntry: false }) !==
+			undefined,
+	);
 }
 
 function assertOutsideGit(start: string): void {
