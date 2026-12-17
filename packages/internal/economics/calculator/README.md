@@ -86,6 +86,8 @@ PolicyKeys checks the decision keys used by the compiled optimizer, visit replay
 
 HistoryEncoding connects the serialized runtime key to the independent nested map. It checks that an insertion or replay preserves every other edge, including prefixes with a common decimal prefix and a missing signal versus the string null. The proof assumes native JSON scalar round trips and decimal integer formatting. Six mutations produced counterexamples.
 
+Freeze discharges the recursive freezing premise in JsonTree. The Horn rules start from fresh structured clones, traverse children before freezing their container and permit repeated visits only after a completed return. Empty arrays, nested containers and shared objects are reachable. Seven mutations exposed broken closure or traversal. This assumes native clone and freeze behavior on finite acyclic JSON data.
+
 ## Commercial references
 
 | Published terms | Representation |
