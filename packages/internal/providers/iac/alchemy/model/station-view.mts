@@ -156,6 +156,10 @@ const aggregate = reducers("TrafficRoute.aggregate");
 const view = reducers("model");
 deepStrictEqual([...view.keys()].sort(), [...aggregate.keys()].sort());
 strictEqual(view.size, 8);
+ok(
+	view.has("TrafficIncumbentRegistered") &&
+		view.has("CutoverReconciliationRequired"),
+);
 const header = [
 	"(set-logic QF_LIA)",
 	...inputs.map((x) => `(declare-const ${x} Int)`),
@@ -173,6 +177,19 @@ for (const [name, fn] of view) {
 	ok(source);
 	const a = transition(source),
 		v = transition(fn);
+	const tag = a.values.get("_tag");
+	ok(tag);
+	const after = `(ite ${a.guard} phase ${emit(tag)})`;
+	const staysRegistered = `(and (> ${after} 0) (< ${after} 6))`;
+	strictEqual(
+		check(`(and (> phase 0) (not ${staysRegistered}))`),
+		"unsat",
+		name,
+	);
+	if (name === "TrafficIncumbentRegistered")
+		strictEqual(check(`(and (= phase 0) (distinct ${after} 1))`), "unsat");
+	if (name === "CutoverReconciliationRequired")
+		strictEqual(check(`(and (> phase 0) (distinct ${after} 5))`), "unsat");
 	const equal = [`(= ${a.guard} ${v.guard})`];
 	const keys = [
 		"_tag",

@@ -22,7 +22,10 @@ export function staleResolution(state,resolvedAtMs) {
  return $stale;
 }
 const handlers={
-ResolveTrafficCutoverReconciliation: (state, cmd) => {
+ResolveTrafficCutoverReconciliation: (state, cmd, ctx) => {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991 - 1) {
+ return new CutoverPreconditionRefused({reason:"preconditions-failed",});
+ }
  if(state._tag!=="ReconciliationRequired"){
  return new CutoverPreconditionRefused({reason:"not-awaiting-reconciliation",});
  }
@@ -66,7 +69,7 @@ CutoverReconciliationResolved: (state,event)=>{
 },
 
 ProposeBudgetMigration: (state, cmd, ctx) => {
- if(ctx.version > 9007199254740991 - 103) {
+ if(ctx.version > 9007199254740991 - 104) {
  return new CutoverPreconditionRefused({
  reason:"preconditions-failed",
  });
@@ -191,7 +194,7 @@ BudgetMigrationProposed: (state, event) => {
 		},
 
 RollbackTrafficCutover: (state, cmd, ctx) => {
- if (ctx.version !== cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ if (ctx.version !== cmd.expectedVersion || ctx.version >= 9007199254740991 - 1) {
   return new CutoverPreconditionRefused({reason:"preconditions-failed",});
  }
  if(state._tag!=="TtlLowering" && state._tag!=="Ramping"){
@@ -208,7 +211,7 @@ RollbackTrafficCutover: (state, cmd, ctx) => {
  }),];
 },
 CompleteTrafficCutover: (state, cmd, ctx) => {
- if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991) {
+ if(ctx.version!==cmd.expectedVersion || ctx.version >= 9007199254740991 - 1) {
  return new CutoverPreconditionRefused({reason:"preconditions-failed",});
  }
 
