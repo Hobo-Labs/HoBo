@@ -1,3 +1,4 @@
+import "./stream-version.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
