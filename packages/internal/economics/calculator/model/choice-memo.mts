@@ -192,3 +192,61 @@ for (const [from, to] of [
 console.log(
 	"Solver batches require exact ordered answers and reject unknown, missing and extra tokens",
 );
+
+const registration = parse(
+	[
+		"const lines=[arithmetic];let usesPrecision=false;const bounds=decimalBounds();",
+		'function bounded(value,guard="true"){',
+		"const id=term(value);if(bounds.certified(id))return id;",
+		"if(!usesPrecision){lines.push(precisionPredicate);usesPrecision=true;}",
+		"requireTerm(implies(guard,`(commercialPrecision ${id})`));return id;}",
+		'function term(formula,sort="Real"){',
+		'const id=fresh(sort);if(sort==="Real")bounds.record(id,formula);',
+		"lines.push(`(assert (= ${id} ${formula}))`);return id;}",
+		"return {term,requireTerm,choice,check,prove,fresh,bounded,extendHistory:historyIndex(),};",
+	].join("\n"),
+);
+const layout = [
+	...registration.statements.slice(0, 4),
+	expected.statements[0],
+	...answerPattern.statements.slice(0, 2),
+	...expected.statements.slice(1, 3),
+	registration.statements[4],
+	...expected.statements.slice(3),
+	...answerPattern.statements.slice(2),
+	registration.statements[5],
+];
+strictEqual(layout.length, factory.body.statements.length);
+for (const [index, pattern] of layout.entries()) {
+	const node = factory.body.statements[index];
+	ok(pattern && node);
+	bind(pattern, node, new Map());
+}
+const implication = runtime.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "implies",
+);
+const implicationPattern = parse(
+	"export function implies(condition,result){return `(=> ${condition} ${result})`;}",
+).statements[0];
+ok(implication && implicationPattern);
+bind(implicationPattern, implication, new Map());
+const boundedProof = read("BoundedTerms.smt2");
+strictEqual(check(boundedProof), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(=> certified precise)", "true"],
+	["(not certified)", "certified"],
+	["(and emit (not initialized))", "emit"],
+	["(and emit (not initialized))", "false"],
+	["(or initialized declareNow)", "declareNow"],
+	["(=> guard precise)", "precise"],
+	["(=> guard precise)", "true"],
+	["(and accepted (or", "(and true (or"],
+] as const)
+	strictEqual(
+		check(boundedProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Certified omissions and guarded precision assertions agree for every solver prefix",
+);
