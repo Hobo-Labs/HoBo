@@ -1523,8 +1523,26 @@ for (let scale = 0; scale <= 512; scale++)
 	strictEqual(10n ** BigInt(scale) * 10n ** BigInt(512 - scale), 10n ** 512n);
 const offset = kernelTerms.get("roundingOffset");
 ok(offset);
-const refinement =
-	arithmetic + read("RoundingRefinement.smt2").replace("@offset", offset);
+const roundingProof = read("RoundingRefinement.smt2");
+const roundDomain = roundingProof.slice(
+	roundingProof.indexOf("(define-fun roundDomain"),
+	roundingProof.indexOf("(assert roundDomain)"),
+);
+const ratioProof = read("RatioDomain.smt2").replace("@domain", roundDomain);
+strictEqual(check(ratioProof), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(- numerator)", "numerator"],
+	["(- divisor)", "divisor"],
+	["(- (div (- n) d))", "(div n d)"],
+	["(- n (* q d))", "(mod n d)"],
+	["(/ (to_real r) denominator)", "(/ (to_real r) (+ denominator 1))"],
+	["(< residual 1)", "(< residual 0.5)"],
+] as const)
+	strictEqual(check(ratioProof.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Signed truncation establishes every rounding premise and preserves the input ratio",
+);
+const refinement = arithmetic + roundingProof.replace("@offset", offset);
 strictEqual(check(refinement), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nunsat");
 for (const [from, to] of [
 	["(ceil (- x 0.5))", "(floor (- x 0.5))"],
