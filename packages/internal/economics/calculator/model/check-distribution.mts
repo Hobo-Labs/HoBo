@@ -968,6 +968,109 @@ const kernelTerm = emit(comparison);
 const order = read("CommercialOrder.smt2")
 	.replace("@terms", predicates.join(" "))
 	.replace("@ratio", kernelTerm);
+const objectives = [
+	"expected",
+	"worst",
+	"tail",
+	"percentile",
+	"breach",
+	"unit",
+];
+const choiceFields = read("../data-models/calculator.cue").match(
+	/#CommercialRequest: \{.*?\bobjective:\s*([^\n]+)/s,
+)?.[1];
+ok(choiceFields);
+strictEqual(
+	choiceFields
+		.split("|")
+		.map((x) => x.trim())
+		.sort()
+		.join("|"),
+	objectives
+		.map((x) => JSON.stringify(x))
+		.sort()
+		.join("|"),
+);
+const assessment = parse(read("../dist/risk.js")).statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "assess",
+);
+ok(assessment && ts.isFunctionDeclaration(assessment) && assessment.body);
+const vectorDeclaration = assessment.body.statements.find(
+	(n) =>
+		ts.isVariableStatement(n) &&
+		n.declarationList.declarations[0]?.name.getText() === "vector",
+);
+ok(vectorDeclaration && ts.isVariableStatement(vectorDeclaration));
+const vector = vectorDeclaration.declarationList.declarations[0]?.initializer;
+ok(vector && ts.isObjectLiteralExpression(vector));
+strictEqual(
+	vector.properties.map((p) => p.name?.getText()).join(","),
+	objectives.join(","),
+);
+const scaleNames = new Map([
+	["expected", "meanScale"],
+	["worst", "worst"],
+	["tail", "tailScale"],
+	["percentile", "percentile"],
+	["breach", "0"],
+	["unit", "meanScale"],
+]);
+const bounds = objectives.map((field) => {
+	const scale = scaleNames.get(field);
+	ok(scale);
+	return scale;
+});
+function checkSelection(domain: string, terms: string[], actual: string) {
+	const start = domain.indexOf("(check-sat)");
+	ok(start > 0);
+	const cases = terms
+		.map((term, i) => `(=> (= objective ${i}) (= ${actual} ${term}))`)
+		.join(" ");
+	const witnesses = terms
+		.map((_, i) => `(push)(assert (= objective ${i}))(check-sat)(pop)`)
+		.join("\n");
+	const query =
+		domain.slice(0, start) +
+		`(push)(assert (not (and ${cases})))(check-sat)(pop)\n` +
+		witnesses;
+	strictEqual(check(query), "unsat" + "\nsat".repeat(6), actual);
+	return query;
+}
+const objectiveScale = checkSelection(riskDomain, bounds, "score");
+const objectiveValue = checkSelection(
+	order,
+	objectives.map((field) =>
+		field === "unit"
+			? "(< (* (expected a) (units b)) (* (expected b) (units a)))"
+			: `(< (${field} a) (${field} b))`,
+	),
+	"(less a b)",
+);
+for (const [query, from, to] of [
+	[objectiveScale, "(= objective 2) tailScale", "(= objective 2) percentile"],
+	[objectiveScale, "(= objective 4) 0", "(= objective 4) worst"],
+	[
+		objectiveValue,
+		"(ite (= objective 5) (ratioLess s t)",
+		"(ite false (ratioLess s t)",
+	],
+	[
+		objectiveValue,
+		"(= objective 2) (tail s)",
+		"(= objective 2) (percentile s)",
+	],
+	[
+		objectiveValue,
+		"(= objective 3) (percentile s)",
+		"(= objective 3) (tail s)",
+	],
+] as const) {
+	ok(query.includes(from), from);
+	strictEqual(check(query.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"All six declared commercial objectives agree on the emitted score vector, scale and ordering field",
+);
 strictEqual(check(order), "sat\nunsat\nsat\nsat\nsat\nunsat");
 for (const expression of [
 	...predicates,

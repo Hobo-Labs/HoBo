@@ -18,7 +18,7 @@
 (define-fun weightedScale () Int @weightedScale)
 (define-fun tailScale () Int (align tail (product incoming 0)))
 (define-fun score () Int (ite (= objective 1) worst
- (ite (= objective 2) percentile (ite (= objective 3) tailScale
+ (ite (= objective 2) tailScale (ite (= objective 3) percentile
  (ite (= objective 4) 0 meanScale)))))
 (define-fun unit () Bool (= objective 5))
 (declare-const violations Int)
