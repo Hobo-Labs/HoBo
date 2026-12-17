@@ -1,0 +1,231 @@
+import {
+	assessReadiness,
+	compareJobHistory,
+	inspectWorkflow,
+	type JobWindow,
+	type ReadinessObservation,
+	type ReviewEvidence,
+	type ReviewRunner,
+	reviewChanges,
+} from "@hobo/ci-agent-core";
+import {
+	createImprovementPorts,
+	type Improvement,
+	type ImprovementHost,
+	improvementProposal,
+} from "./improvement.js";
+import {
+	createPublicationPorts,
+	type Publication,
+	type PublicationHost,
+	type PullTarget,
+	readinessPublication,
+	reviewPublications,
+} from "./publication.js";
+import type { RelayConnection } from "./relay.js";
+
+export interface EngineeringEvidence {
+	installationId: number;
+	review: ReviewEvidence;
+	state: string;
+	fork: boolean;
+	paths: readonly string[];
+}
+
+type EngineeringRole = "review" | "stewardship" | "analytics" | "issues";
+export type EngineeringIntent = Publication | Improvement;
+interface Grant {
+	intervalMs: number;
+	enabled(connection: RelayConnection): boolean;
+}
+interface Schedule extends Grant {
+	run(evidence: EngineeringEvidence, signal: AbortSignal): Promise<void>;
+}
+interface History {
+	scope: Parameters<typeof improvementProposal>[0];
+	baseline: JobWindow;
+	current: JobWindow;
+}
+type Read<T> = (
+	evidence: EngineeringEvidence,
+	signal: AbortSignal,
+) => Promise<T>;
+type Analysis = {
+	history: ReturnType<typeof compareJobHistory>;
+	workflow: ReturnType<typeof inspectWorkflow>;
+};
+export interface EngineeringHost {
+	target: Read<PullTarget | undefined>;
+	propose(intent: EngineeringIntent, signal: AbortSignal): Promise<void>;
+	review?: Grant & { runner: ReviewRunner; known?: Read<ReadonlySet<string>> };
+	stewardship?: Grant & { observe: Read<Omit<ReadinessObservation, "diff">> };
+	analytics?: Grant & {
+		observe: Read<History & { source: string }>;
+		report: (result: Analysis, signal: AbortSignal) => Promise<void>;
+	};
+	issues?: Grant & { observe: Read<History> };
+}
+
+function bound(target: PullTarget | undefined, evidence: EngineeringEvidence) {
+	const { review } = evidence;
+	return (
+		target &&
+		target.installation === evidence.installationId &&
+		target.repository === review.repository &&
+		target.number === review.number &&
+		target.revision === review.headSha &&
+		target.baseSha === review.baseSha &&
+		target.authorId !== target.botId
+	);
+}
+
+function historyBound(scope: History["scope"], target: PullTarget) {
+	return (
+		scope.installation === target.installation &&
+		scope.repository === target.repository &&
+		scope.revision === target.revision &&
+		scope.policy === target.policy &&
+		scope.appId === target.appId &&
+		scope.botId === target.botId &&
+		scope.visibility === target.visibility
+	);
+}
+
+export function createEngineeringSchedules(host: EngineeringHost) {
+	const schedules: Partial<Record<EngineeringRole, Schedule>> = {};
+	function register(
+		role: EngineeringRole,
+		grant: Grant,
+		analyze: (
+			input: EngineeringEvidence,
+			target: PullTarget,
+			signal: AbortSignal,
+		) => Promise<readonly EngineeringIntent[]>,
+	) {
+		schedules[role] = {
+			intervalMs: grant.intervalMs,
+			enabled: (connection) => grant.enabled(connection),
+			async run(evidence, signal) {
+				signal.throwIfAborted();
+				const { review, installationId } = evidence;
+				const connection = { repository: review.repository, installationId };
+				if (
+					!review.complete ||
+					evidence.fork ||
+					evidence.state !== "open" ||
+					!grant.enabled(connection)
+				)
+					return;
+				const target = await host.target(evidence, signal);
+				signal.throwIfAborted();
+				if (!target || !bound(target, evidence) || !grant.enabled(connection))
+					throw new Error("Engineering target changed");
+				const intents = await analyze(evidence, target, signal);
+				signal.throwIfAborted();
+				for (const intent of intents) {
+					const current = await host.target(evidence, signal);
+					signal.throwIfAborted();
+					if (
+						!current ||
+						!bound(current, evidence) ||
+						current.policy !== target.policy ||
+						current.authorId !== target.authorId ||
+						current.appId !== target.appId ||
+						current.botId !== target.botId ||
+						current.visibility !== target.visibility ||
+						!grant.enabled(connection)
+					)
+						throw new Error("Engineering target changed");
+					await host.propose(intent, signal);
+					signal.throwIfAborted();
+				}
+			},
+		};
+	}
+
+	const { review, stewardship, analytics, issues } = host;
+	if (review)
+		register("review", review, async (evidence, target, signal) => {
+			const known = await review.known?.(evidence, signal);
+			signal.throwIfAborted();
+			if (
+				!review.enabled({
+					repository: target.repository,
+					installationId: target.installation,
+				})
+			)
+				throw new Error("Engineering grant revoked");
+			const result = await reviewChanges(
+				evidence.review,
+				review.runner,
+				signal,
+				known,
+			);
+			return reviewPublications(target, result);
+		});
+	if (stewardship)
+		register("stewardship", stewardship, async (evidence, target, signal) => {
+			const observation = await stewardship.observe(evidence, signal);
+			if (
+				observation.state !== evidence.state ||
+				observation.entry.number !== target.number ||
+				observation.queue.repository !== target.repository
+			)
+				return [];
+			const assessment = assessReadiness({
+				...observation,
+				diff: {
+					baseSha: target.baseSha,
+					headSha: target.revision,
+					paths: evidence.paths,
+					complete: evidence.review.complete,
+				},
+			});
+			const intent = readinessPublication(target, assessment);
+			return intent ? [intent] : [];
+		});
+	if (analytics)
+		register("analytics", analytics, async (evidence, target, signal) => {
+			const { source, baseline, current, scope } = await analytics.observe(
+				evidence,
+				signal,
+			);
+			signal.throwIfAborted();
+			if (
+				!historyBound(scope, target) ||
+				!analytics.enabled({
+					repository: target.repository,
+					installationId: target.installation,
+				})
+			)
+				return [];
+			await analytics.report(
+				{
+					workflow: inspectWorkflow(source),
+					history: compareJobHistory(target.repository, baseline, current),
+				},
+				signal,
+			);
+			return [];
+		});
+	if (issues)
+		register("issues", issues, async (evidence, target, signal) => {
+			const { scope, baseline, current } = await issues.observe(
+				evidence,
+				signal,
+			);
+			if (!historyBound(scope, target)) return [];
+			const intent = improvementProposal(scope, baseline, current);
+			return intent?.status === "proposed" ? [intent.issue] : [];
+		});
+	return schedules;
+}
+
+export function engineeringOperationPorts(
+	intent: EngineeringIntent,
+	hosts: { publication: PublicationHost; improvement: ImprovementHost },
+) {
+	return intent.action === "ci.issue"
+		? createImprovementPorts(hosts.improvement, intent)
+		: createPublicationPorts(hosts.publication, intent);
+}
