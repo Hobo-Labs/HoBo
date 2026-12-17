@@ -32,6 +32,18 @@ Duplicate built-in ports are rejected. Manifest registration retains the first
 mapping for each port and reports later mappings as shadowed. Providers still
 select their pricing policy, publish their own documents and realize resources.
 
+The `@hobo/core/loopback` entrypoint is the one DNS-rebinding guard for
+HTTP servers that listen on loopback. Wrap the request handler in
+`guardLoopbackRequests`. It accepts a Host of `127.0.0.0/8`, `[::1]` or
+`localhost` (any letter case, no trailing dot, no userinfo) carrying the
+port the request arrived on. Origin must be absent or `http://` plus that
+Host. Any other Host gets 421 and any other Origin gets 403, before the
+handler runs. A server reached through a tunnel passes the tunnel's public
+origin as the second argument; that exact Host and Origin are then accepted
+too. `isSameOriginRedirect` checks a redirect target resolves to the
+server's own origin. The anti-slop rule `require-loopback-guard` rejects a
+loopback `listen` whose `createServer` handler is not wrapped.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
