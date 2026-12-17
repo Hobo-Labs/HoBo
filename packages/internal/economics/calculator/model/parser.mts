@@ -368,7 +368,25 @@ export function cueParser(definition, validate) {
 			"sat",
 			range,
 		);
-	strictEqual(run(translateTree()), "sat\nunsat\nsat\nsat\nsat");
+	strictEqual(
+		run(translateTree()),
+		"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(store done entry true)", "done"],
+		["(store done root true)", "done"],
+		["(store done root true)", "(store fresh root true)"],
+		[
+			"(prefix done width)\n  (and (closed published)",
+			"(prefix done cursor)\n  (and (closed published)",
+		],
+		["(select entries cursor)", "(select entries (+ cursor 1))"],
+		["(Array Int Bool)) false", "(Array Int Bool)) true"],
+	] as const) {
+		const program = translateTree();
+		ok(program.includes(from), from);
+		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
+	}
 	for (const name of jsonGuards.keys())
 		strictEqual(run(translateTree(name)).split("\n")[1], "sat", name);
 	console.log(
