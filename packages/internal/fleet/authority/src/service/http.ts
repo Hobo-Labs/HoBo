@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { fromJsonString, type JsonValue } from "@bufbuild/protobuf";
 import {
+	ApprovalDecisionSchema,
 	ApprovalMode,
 	type ApprovalResult,
 	ApprovalResultSchema,
@@ -27,7 +28,12 @@ import {
 import type { AuthorityRuntime } from "../compose/assemble.js";
 import { signedInByDeviceFlow } from "./device-flow.js";
 import { approvalPage, donePage, errorPage } from "./page.js";
-import { matchRoute, type Route, type RouteInput } from "./routes.js";
+import {
+	matchRoute,
+	parseBody,
+	type Route,
+	type RouteInput,
+} from "./routes.js";
 
 export const DEFAULT_LIMITS = {
 	maxBodyBytes: 256 * 1024,
@@ -145,6 +151,11 @@ function formJson(text: string): string {
 		] = name === "approve" ? value === "true" : value;
 	}
 	return JSON.stringify(fields);
+}
+
+function approved(body: string): boolean {
+	const decision = parseBody(ApprovalDecisionSchema, body);
+	return decision.ok && decision.value.approve;
 }
 
 function cookieOf(request: Request, name: string): string {
@@ -459,10 +470,7 @@ export function createAuthorityHandler(
 			);
 			if (result.redirectUri.length > 0 && loopback(result.redirectUri))
 				return redirect(result.redirectUri);
-			return htmlResponse(
-				200,
-				donePage(!input.body.includes('"approve":false')),
-			);
+			return htmlResponse(200, donePage(approved(input.body)));
 		}
 		return undefined;
 	};
