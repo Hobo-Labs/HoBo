@@ -16,6 +16,7 @@ import {
 } from "../_generated/cd_pb.js";
 import { PIPELINE_SCHEMA, SHADOW_REQUIRED } from "../events.js";
 import type { CampTopology } from "../ports.js";
+import { parseVerificationSpec } from "../verification/spec.js";
 import { reason } from "../windows/reasons.js";
 import { validateOriginSlots } from "./origin-slots.js";
 import { ORIGIN_SOURCES, PIPELINE_REASON, PROJECT_LABEL } from "./reasons.js";
@@ -178,6 +179,10 @@ export function validatePipeline(
 	const project = projectOf(record.bindle);
 	for (const node of record.nodes) {
 		const at = `nodes.${node.name}`;
+		if (node.verification) {
+			const parsed = parseVerificationSpec(node.verification);
+			if (!parsed.ok) out.push(...parsed.reasons);
+		}
 		const placed = isPlaced(node);
 		const listed = node.campIds.length > 0;
 		if (placed === listed)
@@ -333,7 +338,10 @@ export function validatePipeline(
 			);
 
 		if (
-			node.autoPromotion === AutoPromotion.MATCH_UPSTREAM &&
+			(node.autoPromotion === AutoPromotion.MATCH_UPSTREAM ||
+				node.originSlots.some(
+					(slot) => slot.autoPromotion === AutoPromotion.MATCH_UPSTREAM,
+				)) &&
 			(node.fromNodes.length !== 1 || node.fromSources.length > 0)
 		)
 			add(
