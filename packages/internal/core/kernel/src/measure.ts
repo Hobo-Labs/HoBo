@@ -15,7 +15,7 @@ export type PositiveQuantity = Quantity & {
 export const MAX_EPOCH_MS = 8_640_000_000_000_000;
 
 const UTC_INSTANT =
-	/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/u;
+	/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$/u;
 
 function wholeNumberAtLeast(value: number, minimum: number): number {
 	if (!Number.isSafeInteger(value) || value < minimum)
@@ -44,7 +44,7 @@ export function epochMsFromUtc(text: string): EpochMs {
 		number,
 		number,
 	];
-	const millis = Number(fraction.padEnd(3, "0"));
+	const millis = Number(fraction.slice(0, 3).padEnd(3, "0"));
 	const at = Date.UTC(
 		parts[0],
 		parts[1] - 1,

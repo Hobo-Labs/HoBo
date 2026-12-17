@@ -90,6 +90,11 @@ describe("epochMsFromUtc", () => {
 		);
 	});
 
+	it("truncates sub-millisecond fractions", () => {
+		expect(epochMsFromUtc("1970-01-01T00:00:01.123999Z")).toBe(1123);
+		expect(epochMsFromUtc("1970-01-01T00:00:01.5Z")).toBe(1500);
+	});
+
 	it.each([
 		"",
 		"2026-12-17",
@@ -100,7 +105,7 @@ describe("epochMsFromUtc", () => {
 		"2026-12-17T10:00:60Z",
 		"1969-12-31T23:59:59Z",
 		"0050-01-01T00:00:00Z",
-		"2026-12-17T10:00:00.1234Z",
+		"2026-12-17T10:00:00.Z",
 		"NaN",
 	])("refuses %j", (text) => {
 		expect(() => epochMsFromUtc(text)).toThrow(RangeError);

@@ -250,7 +250,7 @@ absent scalar/list defaults normalize optional `degraded`/`notes` to `false`/`[]
 `@hobo/core/measure` brands times, money and sizes at trust and money boundaries, with
 one parser each, so `NaN`, `±Infinity`, fractions, negatives and unsafe
 integers never reach them: `epochMs` and `epochMsFromUtc` (a strict
-`YYYY-MM-DDTHH:MM:SS[.mmm]Z` instant) → `EpochMs`, `durationMs` → `DurationMs`,
+`YYYY-MM-DDTHH:MM:SS[.fraction]Z` instant, truncated to the millisecond) → `EpochMs`, `durationMs` → `DurationMs`,
 `epochMsAfter` → a checked `EpochMs`, `minorUnits` → `MinorUnits` (whole
 non-negative minor currency units), and `quantity` / `positiveQuantity` →
 `Quantity` / `PositiveQuantity`. Each parser throws `RangeError`; arithmetic
