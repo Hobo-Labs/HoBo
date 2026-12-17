@@ -1209,3 +1209,86 @@ guest behavior; they do not prove a network delivery or provider implementation.
 ## Message ordering
 
 An actor processes one message at a time. A rejected handler leaves the mailbox available for later messages. A queued message checks the lease again before delivery.
+
+## Provider-neutral agent roles
+
+Register each trusted role and version with `registerAgentRole`. Pass the existing
+workflow engine, a clock in Unix milliseconds, an authorization and context
+resolver, and a reasoning function. The authorization port must verify the
+current tenant, owner, delegation, repository or environment, immutable revision,
+policy, evidence provenance and budget before releasing an evidence reference.
+The reasoning adapter must honor the abort signal and enforce the token ceiling.
+The reference runner allows one attempt and a maximum timer of 2,147,483,647 ms.
+Keep prompts, model transcripts, tokens and raw evidence outside task streams.
+Only opaque identifiers and digests belong in these contracts.
+
+`submit` and `resume` use the task digest as the workflow run ID. Concurrent
+submissions in one registration share the pending promise. The engine replays
+terminal outcomes and completed steps. An interrupted, unrecorded reasoning
+step may be repeated. `cancel` signals the local active attempt. `inspect`
+reads the journal. Authenticate callers before exposing those methods. A
+proposal completes reasoning and grants no write authority.
+
+Use `initialAgentCheckpoint` and `advanceAgentCheckpoint` to project lifecycle
+facts, comparing the supplied cursor to the stored head. Persist with an
+expected-sequence write. Suspension requires fresh authorization and increments
+the epoch. Cancellation wins until execution begins. After dispatch the only
+safe path is verification. Under fair scheduling a terminal outcome requires
+the verifier to eventually establish a destination result.
+
+Call `executeAgentOperation` outside workflow replay with an independently
+authenticated decision. The host's synchronous authorization callback must
+recheck reviewer authority, lease, policy, revocation and resource revision
+before dispatch. Require the destination to enforce the expected revision,
+lease epoch and operation digest as an idempotency key. One expected-sequence
+append reserves a tenant and target. The next confirms a matching receipt.
+An ambiguous write or lost acknowledgement blocks further dispatch for that
+target. After lease expiry use reconcile with the original approval and a
+read-only destination lookup. Missing evidence leaves the reservation pending.
+A new worker may fence an old receipt with a higher sequence. Do not clear
+the reservation or resend on timeout.
+
+| Input | Compatibility |
+| --- | --- |
+| v1 binary task | Generated Protobuf bindings preserve additive unknown fields on binary round trips. |
+| v1 JSON task | Generated CUE parsers reject unknown fields. Explicitly project supported fields before admission. |
+| Operation history | Only contiguous agent.operation.v1 events are accepted. Unknown versions block writes. |
+
+Deploy readers before writers. Retain the original binary when forwarding
+new fields. Introduce a new namespace for changed digest semantics. Use a
+shared store with atomic expected-sequence append for multiple workers.
+The in-memory store is for single-process tests. Recovery reads all operations
+for one target and uses memory proportional to its confirmed keys. Restore
+the full ordered stream including outstanding reservations, verify it with
+read-only lookup and retain deduplication keys for the entire retry horizon.
+Encrypt the store and separately control retention of referenced evidence.
+
+### Single-process budget and worker controls
+
+Construct one `createAgentBudget` pool per accounting window and inject
+`budgetedAgentReasoning` as the role's reasoning port. Policy must authorize
+the exact provider and billing mode and set tenant, target, role, task and
+provider ceilings. Reserve worst-case usage. The adapter must enforce those
+bounds while executing. Settle from trusted usage reports. Missing reports
+charge the full reservation and release the worker slot. On rate limits call
+`throttle` with the provider and absolute retry time. Pools retain keys for
+the window. Drain all work before replacing one. A shared worker fleet needs
+a shared transactional quota authority.
+
+Deploy the runtime with a host-owned verifier and an outbound transport.
+Create one `createAgentWorker` per registration. The verifier must check
+the signature on a v1 delivery binding the task digest, worker, epoch and expiry,
+as well as current enrollment, tenant and lease ownership. Keep signing keys
+out of the worker. On authenticated connection set connected and advertise
+readiness. Limit queue delivery to spare capacity. Writes start disabled.
+Capture a write guard when granting a claim and compose it with operation
+authorization. Never recreate guards for older claims after a stop.
+
+On lost heartbeat set disconnected, which cancels local work and invalidates
+write guards. Require fresh signed claims and explicit write enablement on
+reconnect. On planned rotation or upgrade drain, rotate verification material
+and enrollment, then replace the process. Restore the prior compatible worker
+with the same journal for rollback. Reconcile pending operations by lookup
+before opening writes. For removal revoke enrollment, drain, revoke destination
+access and remove local credentials. Keep deterministic CI and monitoring
+outside the worker readiness check.
