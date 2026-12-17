@@ -1500,6 +1500,15 @@ mutant that starts from the working tree reaches a counterexample after the
 final source check; the execution-copy path below keeps the launched digest
 equal to the digest placement approved.
 
+The copy holds the project's own files. When a `tsconfig*.json` in the project
+extends a file outside it, as a monorepo's shared base does, the copy also
+holds that file and every file it extends in turn, under `.hobo-extends/`, and
+the `extends` paths point there. Those files are part of the digest, so a
+change to a shared base needs a new approval. A base outside the project that
+sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
+`outDir`, `include`, `files`, `exclude` or `references`) is refused, because
+its paths would change meaning in the copy.
+
 ```mermaid
 stateDiagram-v2
   s0: Local deployment is requested
