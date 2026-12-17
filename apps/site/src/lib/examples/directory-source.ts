@@ -32,7 +32,52 @@ const browser = {
 	persistent: false,
 } as const;
 
-const listings: readonly Omit<AppListing, "recipes">[] = [
+type Listing = Omit<AppListing, "recipes"> & {
+	guide: {
+		firstTask: string;
+		details?: readonly { title: string; text: string }[];
+	};
+};
+
+const listings: readonly Listing[] = [
+	{
+		id: "nod",
+		title: "Nod",
+		job: "Draft a message",
+		mode: "self-host",
+		outcome:
+			"Ask your personal assistant to draft a text, then change one detail without repeating yourself.",
+		repository: "n8n-io/nod",
+		revision: "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
+		prerequisite:
+			"You’ll need a private Linux computer and an AI model. A local model uses your computer’s resources. A model provider may charge for replies.",
+		custody:
+			"Your computer stores your chats. A model you connect can receive your messages and files. Anyone who manages the computer may also have access.",
+		persistent: true,
+		steps: [
+			"Check the computer and model requirements in the upstream documentation.",
+			"Review the app’s permissions before you run it. Keep your sign-in token private.",
+			"Once you have Nod running, skip email and calendar connections for your first conversation.",
+		],
+		guide: {
+			firstTask:
+				"Ask “Draft a text saying I’m ten minutes late to the library. Ask my friend to wait inside. Don’t send it.” Then say “Make that fifteen minutes.” Check that the library and the request to wait are still there.",
+			details: [
+				{
+					title: "Sharing and permissions",
+					text: "Review Settings → Privacy & data in Nod before sharing anything personal. Optional app connections can pass requests and results through n8n and Composio. Disconnect unused apps and revoke access with the provider.",
+				},
+				{
+					title: "Model costs and privacy",
+					text: "Local replies can take several minutes. Before using an external model, check its price, quota, region and data policy. The model and any separate action checker may read your conversation.",
+				},
+				{
+					title: "Storage and access",
+					text: "Nod saves chats, files and browser sessions. Closing the tab leaves the app running. It pauses when the host computer sleeps. Save what you need before removing storage. Deleting a file cannot recall copies sent elsewhere.",
+				},
+			],
+		},
+	},
 	{
 		...browser,
 		id: "todo-api",
@@ -41,6 +86,9 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 		outcome: "Make a list and check off a task.",
 		custody: "Tasks stay in this tab. Reset or reload to clear them.",
 		steps: ["Type a task and press Enter.", "Check the box next to the task."],
+		guide: {
+			firstTask: "Open an empty list, add “Pack a picnic” and check it off.",
+		},
 		check: {
 			...checked,
 			app: "todo-api",
@@ -56,6 +104,9 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 		outcome: "See a welcome message with your name.",
 		custody: "Your name stays in this tab. Reset or reload to clear it.",
 		steps: ["Enter a name and press Enter to see the greeting."],
+		guide: {
+			firstTask: "Type “Bo” and check that the greeting includes your name.",
+		},
 		check: {
 			...checked,
 			app: "hello-world",
@@ -63,26 +114,13 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 				"sha256:c7bffce62954c9dcb66c87c291d664eaaddb62092587b6e236e9f192cbc244ab",
 		},
 	},
-	{
-		id: "nod",
-		title: "Nod",
-		job: "Get personal assistance",
-		mode: "self-host",
-		outcome: "Run a personal assistant on your own server.",
-		repository: "n8n-io/nod",
-		revision: "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
-		prerequisite:
-			"A dedicated Linux server with Docker, storage and model access. Server and model charges may apply.",
-		custody:
-			"You manage the server and its backups. Your chosen model provider may receive prompts.",
-		persistent: true,
-		steps: [
-			"Check the server requirements in the Nod installation guide.",
-			"Review model access and monthly costs.",
-			"Choose a backup location and verify a restore before use.",
-		],
-	},
 ];
+
+export function guideFor(id: string) {
+	const listing = listings.find((item) => item.id === id);
+	if (!listing) throw new Error(`Missing guide for ${id}`);
+	return listing.guide;
+}
 
 function hash(input: string) {
 	return `sha256:${createHash("sha256").update(input).digest("hex")}`;
@@ -116,7 +154,7 @@ export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 	const byId = new Map(examples.map((example) => [example.id, example]));
 	if (byId.size !== examples.length)
 		throw new TypeError("examples.id must be unique");
-	for (const { check, ...app } of listings) {
+	for (const { check, guide: _guide, ...app } of listings) {
 		const example = byId.get(app.id);
 		if (app.mode === "browser" && !example) continue;
 		if (apps.some((entry) => entry.id === app.id))
