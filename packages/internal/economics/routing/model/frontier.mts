@@ -1,6 +1,6 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import type ts from "typescript";
+import ts from "typescript";
 import { verifyInstructions } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
@@ -24,8 +24,8 @@ rank=appendDigit(rank,BigInt(width),BigInt(digit));return digit;
 });
 if(rank!==visits++)throw new Error("nonconsecutive search");
 const read=evaluate(m.p.code,choices);
-if(!read(m.valid)){
-for(const check of m.checks)if(!read(check.term))rejected.add(check.rule);
+if($invalid){
+for(const check of m.checks)if($failed)rejected.add(check.rule);
 return undefined;
 }
 const candidate={score:read(m.scores[m.objective]),choices,values:[read(m.scores.cost),read(m.scores.latency),read(m.scores.risk),],};
@@ -173,6 +173,23 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		"sat\nsat\nsat\nsat",
 	);
 	const prefix = globalProof.slice(0, globalProof.indexOf("(check-sat)"));
+	const order = read("FrontierOrder.smt2");
+	deepStrictEqual(run(order), "unsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(- p 1)", "p", 0],
+		["(+ p 1)", "p", 0],
+		["(< p cut) p (+ p 1)", "(<= p cut) p (+ p 1)", 0],
+		["(distinct p cut)", "true", 0],
+		["(= p length) k", "(= p 0) k", 1],
+		["(= p length) k", "(= p length) (- k 1)", 1],
+	] as const) {
+		ok(order.includes(from));
+		deepStrictEqual(
+			run(order.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	}
 	const insertion = prefix + read("Witness.smt2");
 	deepStrictEqual(
 		run(insertion),
@@ -181,6 +198,8 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	for (const [original, faulty] of [
 		["(ite (removed witness) k witness)", "witness"],
 		["(ite blocked blocker k)", "k"],
+		["(<= w r)", "true"],
+		["(noBlockerAt witness)", "true"],
 		["(and (select valid k) (not blocked))", "(not blocked)"],
 		["(not (removed r))", "true"],
 		["(not (skip (pointAt r) candidate))", "true"],
@@ -244,6 +263,126 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"Earliest frontier minimum entails both exported optimality premises",
 	);
+	verifyRejectionRank(run);
+	const rejection = read("Rejection.smt2")
+		.replace(
+			"@invalid",
+			String(
+				lookup("invalid", {
+					"!read(m.valid)": "(not valid)",
+					"read(m.valid)": "valid",
+				}),
+			),
+		)
+		.replace(
+			"@failed",
+			String(
+				lookup("failed", {
+					"!read(check.term)": "(not passed)",
+					"read(check.term)": "passed",
+				}),
+			),
+		);
+	deepStrictEqual(run(rejection), "unsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to] of [
+		["(and (not valid) (not passed))", "(not passed)"],
+		["(and failed (not (reported label)))", "failed"],
+		["(store first label cursor)", "(store first probe cursor)"],
+	] as const)
+		deepStrictEqual(run(rejection.replace(from, to)).split("\n")[2], "sat");
+	console.log(
+		"Emitted rejection guards preserve first occurrence and ordered diagnostics",
+	);
+
 	verified = solverContext;
 	return verified;
+}
+function verifyRejectionRank(run: (body: string) => string) {
+	const certificate = ts.createSourceFile(
+		"certify.mts",
+		read("certify.mts"),
+		ts.ScriptTarget.ES2022,
+		true,
+		ts.ScriptKind.TS,
+	);
+	const positions = new Map<string, string>([
+		["first.set", "first.set(c.rule, BigInt(visit) * width + BigInt(i))"],
+		[
+			"group.push",
+			"`(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${i})))`",
+		],
+	]);
+	let seed = false,
+		advance = false;
+	let width = false,
+		loops = 0;
+	function inspect(node: ts.Node) {
+		if (ts.isVariableDeclaration(node) && node.name.getText() === "rank") {
+			ok(!seed);
+			deepStrictEqual(node.initializer?.getText(), '"0"');
+			seed = true;
+		}
+		if (
+			ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			node.left.getText() === "rank"
+		) {
+			ok(!advance);
+			deepStrictEqual(
+				node.getText(),
+				"rank = define(`(+ (* ${rank} ${width}) ${id})`)",
+			);
+			advance = true;
+		}
+		if (
+			ts.isVariableDeclaration(node) &&
+			node.name.getText() === "width" &&
+			ts.isBlock(node.parent.parent.parent) &&
+			ts.isIfStatement(node.parent.parent.parent.parent) &&
+			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
+		) {
+			ok(!width);
+			deepStrictEqual(
+				node.initializer?.getText(),
+				"BigInt(model.checks.length)",
+			);
+			width = true;
+		}
+		if (
+			ts.isForOfStatement(node) &&
+			node.expression.getText() === "model.checks.entries()"
+		) {
+			deepStrictEqual(node.initializer.getText(), "const [i, c]");
+			loops++;
+		}
+		if (ts.isCallExpression(node)) {
+			const key = node.expression.getText();
+			if (key === "first.set" || key === "group.push") {
+				const expected = positions.get(key);
+				ok(expected);
+				const actual = key === "first.set" ? node : node.arguments[0];
+				ok(actual);
+				deepStrictEqual(actual.getText(), expected);
+				positions.delete(key);
+			}
+		}
+		ts.forEachChild(node, inspect);
+	}
+	inspect(certificate);
+	ok(seed && advance);
+	deepStrictEqual(positions.size, 0);
+	ok(width);
+	deepStrictEqual(loops, 2);
+	const rank = read("RejectionRank.smt2");
+	deepStrictEqual(run(rank), "unsat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(+ (* v width) k)", "(+ v k)"],
+		["(+ (* v width) k)", "(* v width)"],
+		["(+ (* v width) k)", "(+ (* v width) k 1)"],
+		["(< x width)", "(<= x width)"],
+		["(+ visit 1) 0", "visit 0"],
+	] as const) {
+		ok(rank.includes(from));
+		deepStrictEqual(run(rank.replace(from, to)).split("\n")[1], "sat", from);
+	}
 }

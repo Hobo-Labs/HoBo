@@ -86,7 +86,10 @@ const validText = (s: string) =>
 	!EMBEDDED_ACCESS_CREDENTIAL.test(s);
 const validAmount = (n: number) => Number.isSafeInteger(n) && n >= 0;
 export function planIdentity<T>(plan: T) {
-	return hash("hobo.plan.v1\n" + encode(plan));
+	return hash(`hobo.plan.v1\n${encode(plan)}`);
+}
+export function releaseTargetId(target: ReleasePlanAssignment["target"]) {
+	return hash(`hobo.target.v1\n${encode(target)}`);
 }
 export function hasReviewedIdentity(plan: ReviewedPlan) {
 	try {
@@ -209,7 +212,7 @@ export function inspectReleasePlan(
 			].every(validText)
 		)
 			return invalid();
-		const targetId = hash("hobo.target.v1\n" + encode(pinned));
+		const targetId = releaseTargetId(pinned);
 		projectedMinor += costMinor;
 		if (!validAmount(projectedMinor) || projectedMinor > ceilingMinor)
 			return refuse(
@@ -340,12 +343,14 @@ export async function acceptReleasePlan(
 	return live;
 }
 
+export const releaseGenerationStream = (tenant: string, app: string) =>
+	`cd-release-generation-${hash(encode([tenant, app]))}`;
 export function createPlanGeneration(
 	store: Pick<import("@hobo/core").DurableEventStore, "read" | "append">,
 	tenant: string,
 	app: string,
 ) {
-	const stream = "cd-release-generation-" + hash(encode([tenant, app]));
+	const stream = releaseGenerationStream(tenant, app);
 	async function head() {
 		let generation = 0;
 		let data: JsonObject | undefined;

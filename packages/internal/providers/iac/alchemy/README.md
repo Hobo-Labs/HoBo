@@ -1053,3 +1053,5 @@ StationClock.smt2 binds the health branch to terminal timestamps. Given successf
 A proposal must leave enough representable time to wait out the registered TTL. StationTtl.smt2 verifies the duration bound before multiplication and checks the inclusive last possible proposal timestamp. A provider that waits longer can still trigger reconciliation.
 
 StationArithmetic.smt2 composes each cooldown with TTL feasibility and the completion and rollback timestamp checks. Under the other command preconditions a window that expired at proposal time remains expired at either terminal timestamp. The completion count therefore depends only on the original count and whether that window is still active at completion.
+
+StationRamp.smt2 follows the command weight through the event into replay. The first TTL receipt starts at zero, repeated TTL receipts preserve any current weight, and each admitted advance leaves at most 100 minus the new weight further steps.
