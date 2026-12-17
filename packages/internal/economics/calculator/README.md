@@ -1034,3 +1034,5 @@ FailureReplay binds the offer loop and comparison certificate to the compiled ra
 IdentityReplay relates the emitted map and set sizes to the last index of each identifier and the first currency. A duplicate leaves an earlier position pointing to a later occurrence, and extending the request preserves that witness. The rejection checker uses the same last positions for its distinctness formula and no longer sorts a copy of every key list.
 
 The commercial verifier checks every supplied report against the optimizer before returning an incomplete result. The structural proof binds rejection handling, visit accounting, report comparison and the final winner check. Six mutations exercise those paths. An incomplete report with an extra enumerable symbol now fails verification.
+
+FailureReplay relates the emitted request guards and the first failing offer to each returned status. An arbitrary offer has exactly one of five outcomes when comparison succeeds. Any earlier or later pricing error prevents its use. The engine can now reuse the checked predicates for a quoted resource.
