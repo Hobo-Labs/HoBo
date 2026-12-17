@@ -77,6 +77,8 @@ one that is not.
 
 ### Network admission proof
 
+The admission check requires the gateway source, schema and emitted exports together. It follows the generated parser into the shared core runtime and checks all six move definitions and their validator references.
+
 Build this package and run `node model/check-admission.mts` with Z3
 available. The checker reads the emitted network and budget selectors.
 It verifies fleet admission against a matching incumbent, eligible target,
