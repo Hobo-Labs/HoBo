@@ -77,6 +77,9 @@ export function createRelayHost(options: {
 	logger?: (entry: RelayServiceLog) => void;
 	now?: () => string;
 	wiring?: RelayHostWiring | undefined;
+	enqueueReviewedWorkflow?: Parameters<
+		typeof createHostedRelayRuntime
+	>[0]["enqueueReviewedWorkflow"];
 }) {
 	const { store, github, identity, webhookSecret } = options;
 	const now = options.now ?? (() => new Date().toISOString());
@@ -101,6 +104,7 @@ export function createRelayHost(options: {
 		});
 	};
 	const runtime = createHostedRelayRuntime({
+		enqueueReviewedWorkflow: options.enqueueReviewedWorkflow,
 		store,
 		github,
 		identity,

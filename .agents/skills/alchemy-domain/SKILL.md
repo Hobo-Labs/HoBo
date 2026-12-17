@@ -5,7 +5,7 @@ description: Build and test EffectTS + Alchemy v2 systems and @alchemy.run/domai
 
 # EffectTS + Alchemy v2 + Alchemy Domain BDD + Rivet
 
-Follow the repository rules in `AGENTS.md`: self-documenting code with zero explanatory comments, no planning or design documents, no stored secrets (`owner://<NAME>` only), and strictly impacted-only tests.
+Follow the repository rules in `AGENTS.md`: self-documenting code with zero explanatory comments, planning and design documents only in approved external tools, no stored secrets (`owner://<NAME>` only), and strictly impacted-only tests.
 
 ## 1. Documentation lookup (never guess URLs)
 
