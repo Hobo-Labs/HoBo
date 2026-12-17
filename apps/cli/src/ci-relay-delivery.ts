@@ -40,7 +40,7 @@ import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 // Yard-declared registry.
 
 import { randomUUID } from "node:crypto";
-import { create, toJson } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	type CampId,
@@ -53,7 +53,6 @@ import {
 	HookPoint,
 	HookRecordSchema,
 	type PromotionRecord,
-	PromotionRecordSchema,
 	PromotionState,
 	type Realizer,
 	type ReasonRecord,
@@ -1327,9 +1326,4 @@ async function deliverWith(
 			};
 		await sleep(intervalMs);
 	}
-}
-
-/** A promotion record as canonical protobuf JSON (for result data). */
-export function promotionJson(promotion: PromotionRecord) {
-	return toJson(PromotionRecordSchema, promotion);
 }
