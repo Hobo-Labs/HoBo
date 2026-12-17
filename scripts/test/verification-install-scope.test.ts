@@ -15,6 +15,7 @@ import {
 	needsWorkspaceLockfile,
 	providerInstallDirs,
 	verificationInstallDirs,
+	workspaceInstallDirs,
 } from "../ci/verification-install-scope.mts";
 import { checkpointScope, pluginOnly } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
@@ -357,6 +358,15 @@ test("includes both prepare link markers and Rivet's explicit test builds in a s
 	])
 		assert.ok(selected.has(name), name);
 	assert.ok(!selected.has("@hobo/site"));
+});
+
+test("includes the hello-bindle fixture when installing for CLI tests", () => {
+	const dirs = workspaceInstallDirs(
+		readWorkspace(process.cwd()),
+		[],
+		["apps/cli"],
+	);
+	assert.ok(dirs?.includes("./examples/hello-bindle"));
 });
 
 test("redistributes only when the outstanding queue work is still broad", () => {
