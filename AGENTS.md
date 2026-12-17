@@ -799,7 +799,7 @@ Use this ladder:
 
 Rules:
 
-- Do not run `node --test` during implementation.
+- Run `node --test` only on the repository script test you need (`node --test scripts/test/<file>.test.ts`), never over a glob or a directory.
 - Do not run `scripts/dev/run-tests.ts --category=*` during implementation.
 - Do not run `--test-concurrency=1` with more than one file.
 - Do not run broad globs like `test/*.test.ts`.
