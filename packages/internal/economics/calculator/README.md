@@ -1078,3 +1078,5 @@ PivotIdentity checks the exact replay projection of cash, units, exposure and pr
 DominanceAgreement compares the solver coverage expression against the emitted policy predicates and unit comparator for arbitrary admitted scores. It verifies both directions, strict domination and unit ordering with signed prices, exact ties and absent units.
 
 RepeatBounds proves that required and optional character transitions accept exactly the inclusive length interval. The verifier checks every supported class and bound pair through 128 against the expansion consumed by the automaton. Unknown character classes fail before a zero repetition can erase them.
+
+EpsilonClosure binds the verifier traversal to the emitted Set loop. Each discovered target belongs to every closed superset of the seeds. Every processed epsilon edge stays covered when new states are appended. Exhaustion therefore gives the least closed set, including self loops and cycles, under standard insertion ordered Set iteration over a finite graph.
