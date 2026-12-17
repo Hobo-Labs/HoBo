@@ -141,3 +141,4 @@ for (const [from, to, i] of [
 console.log(
 	"Every accepted ramp refines the compiled weight guard and ends at 100 within 100 steps",
 );
+export const rampPrefix = script.slice(0, script.indexOf("(push)"));
