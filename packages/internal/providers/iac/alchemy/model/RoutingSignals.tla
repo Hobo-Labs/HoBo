@@ -1,6 +1,6 @@
 ---- MODULE RoutingSignals ----
 EXTENDS Naturals, FiniteSets
-CONSTANT MaxRevision
+CONSTANTS MaxRevision, MaxObserved
 VARIABLES phase, revision, observed, issued, settled
 vars == <<phase,revision,observed,issued,settled>>
 Revisions == 1..MaxRevision
@@ -18,7 +18,7 @@ Resolve(r,success) ==
  /\ phase' = IF success THEN "Applied" ELSE "Held"
  /\ settled' = settled \cup {r}
  /\ UNCHANGED <<revision,observed,issued>>
-Next == \/ \E r \in Revisions,t \in 0..2,b \in BOOLEAN : Observe(r,t,b)
+Next == \/ \E r \in Revisions,t \in 0..MaxObserved,b \in BOOLEAN : Observe(r,t,b)
         \/ \E r \in Revisions,b \in BOOLEAN : Resolve(r,b)
 Spec == Init /\ [][Next]_vars
 SingleFlight == issued \ settled = (IF phase = "Pending" THEN {revision} ELSE {})
