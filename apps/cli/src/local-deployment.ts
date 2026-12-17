@@ -27,6 +27,7 @@ import {
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import { outputSelectionRefusal } from "./static-site.js";
 import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
 const RECEIPT_FILE = "local-deployment.json";
@@ -183,6 +184,7 @@ export async function startLocalDeployment(
 		"$typeName" | "$unknown" | "leaseId" | "contentFingerprint"
 	> & {
 		readonly expectedContentFingerprint?: string;
+		readonly staticSite?: boolean;
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
@@ -191,6 +193,7 @@ export async function startLocalDeployment(
 	const {
 		expectedContentFingerprint,
 		expectedLeaseId,
+		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
 		...launch
@@ -372,6 +375,7 @@ export async function startLocalDeployment(
 						type: "start",
 						launch: toJson(LocalDeploymentLaunchSchema, config),
 						...approval,
+						staticSite,
 						localContainerSecrets,
 					});
 				},
@@ -418,6 +422,8 @@ export function createLocalDeploymentDownCommand(
 		implemented: true,
 		async run(input) {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
+			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
+			if (selection) return selection;
 			const receipt = await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
 			const recorded = hasHostingCustody(
