@@ -234,3 +234,27 @@ for (const [from, to, index] of [
 console.log(
 	"Sparse map deletion retains exactly the prefix and stores at most one entry per commercial visit",
 );
+
+const stability = readFileSync(
+	new URL("PrefixStability.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@length", traversal("length").replace("depth", "advance"))
+	.replace("@short", traversal("short"))
+	.replace("@successor", traversal("successor"))
+	.replace("@remove", traversal("remove"))
+	.replace("@open", traversal("open"));
+check(stability, "unsat" + "\nsat".repeat(5));
+for (const [original, changed] of [
+	["(+ advance 1)", "advance"],
+	["(< probe needed)", "(<= probe needed)"],
+	["(+ index 1)", "(+ index 2)"],
+	["(>= probe needed)", "false"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+	["(step fresh digit)", "(step fresh (+ digit 1))"],
+	["(agrees probe prior fresh)", "true"],
+] as const)
+	check(stability.split("(pop)")[0]?.replace(original, changed) ?? "", "sat");
+console.log(
+	"Deterministic prefix replay cannot stop early or select a stale suffix",
+);
