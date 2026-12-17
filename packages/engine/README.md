@@ -214,3 +214,5 @@ JournalEncoding.smt2 carries a field at an arbitrary position through the emitte
 EncodingCapacity.smt2 proves the exact issue and dispatch conditions for encoded evidence. Holds can consume the last safe journal position. A reservation leaves room for settlement and cannot issue against a pending row or a stale revision.
 
 DispatchCoverage.smt2 links the emitted duplicate offer guard to the number of reachable keys. Each unseen offer can add at most one key, so a repeated key leaves too few remaining positions for full coverage. A dispatched resource must obtain its own quote at every supported budget scale.
+
+DispatchBinding composes the price map update with the calculator invoice and the emitted reservation charge across all seven accepted price scales. Writing a new key establishes exact micros for that resource and preserves every preceding amount. An arbitrary prefix of reservations therefore totals the corresponding invoices for used resources. DispatchCoverage checks that a duplicate in any prefix leaves a permanent shortfall in distinct keys. This uses the host sort preserving the input rows.
