@@ -164,7 +164,7 @@ export function selectBudgetTarget(input) {
     };
 }
 function requireMicros(value, field) {
-    if (!Number.isSafeInteger(value) || value < 0)
+    if ($invalidMicros)
         throw new TypeError(\`\${field} must be a non-negative safe integer in micros\`);
 }
 export function netOfferMicros(offer) {
@@ -266,6 +266,32 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const invalid = holes.get("$invalidMicros");
+ok(invalid && ts.isBinaryExpression(invalid));
+holes.delete("$invalidMicros");
+function moneyTerm(node: ts.Node): string {
+	if (ts.isPrefixUnaryExpression(node)) {
+		strictEqual(node.operator, ts.SyntaxKind.ExclamationToken);
+		return `(not ${moneyTerm(node.operand)})`;
+	}
+	if (ts.isCallExpression(node)) {
+		strictEqual(node.getText(), "Number.isSafeInteger(value)");
+		return "safe";
+	}
+	ok(ts.isBinaryExpression(node));
+	if (node.operatorToken.kind === ts.SyntaxKind.LessThanToken) {
+		strictEqual(node.left.getText(), "value");
+		strictEqual(node.right.getText(), "0");
+		return "negative";
+	}
+	const op = node.operatorToken.getText();
+	ok(op === "||" || op === "&&");
+	return `(${op === "||" ? "or" : "and"} ${moneyTerm(node.left)} ${moneyTerm(node.right)})`;
+}
+const moneyProof = read("MoneyAdmission.smt2").replace(
+	"@reject",
+	moneyTerm(invalid),
+);
 const fallback = holes.get("$fallback");
 ok(fallback);
 holes.delete("$fallback");
@@ -306,6 +332,23 @@ const run = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
+strictEqual(run(moneyProof), "unsat\nsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(or (not safe) negative)", "(not safe)"],
+	["(or (not safe) negative)", "negative"],
+	["(or (not safe) negative)", "(and (not safe) negative)"],
+	["(fp.lt x zero)", "(fp.leq x zero)"],
+	["(fp.leq (fp.abs x) limit)", "(fp.lt (fp.abs x) limit)"],
+	["(and integral ", "(and true "],
+	["(bvule power (_ bv1075 11))", "(bvule power (_ bv1076 11))"],
+	["(bvshl fraction places)", "fraction"],
+] as const) {
+	ok(moneyProof.includes(from));
+	strictEqual(run(moneyProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Compiled micro amount admission matches nonnegative 53-bit integers across all binary64 encodings",
+);
 strictEqual(run(proof), "sat\nunsat");
 for (const { actual, bad } of definitions)
 	strictEqual(run(proof.replace(actual, bad)), "sat\nsat", actual);
