@@ -132,7 +132,7 @@ export async function sendQuestion(
 		if (anthropic) {
 			if (federated) headers.set("Authorization", "Bearer " + key);
 			else headers.set("x-api-key", key);
-			headers.set("anthropic-version", "2023-06-01");
+			headers.set("anthropic-version", "2026-10-21");
 			if (!custom && globalThis.document)
 				headers.set("anthropic-dangerous-direct-browser-access", "true");
 		} else headers.set("Authorization", "Bearer " + key);
@@ -148,6 +148,7 @@ export async function sendQuestion(
 		body: JSON.stringify({
 			model: route.id,
 			messages: [{ role: "user", content: prompt }],
+			...(anthropic && !custom ? route.messagesFields : undefined),
 			...(source.tag === "openai" && !custom
 				? { max_completion_tokens: outputTokens }
 				: { max_tokens: outputTokens }),

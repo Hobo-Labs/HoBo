@@ -697,7 +697,7 @@ if (STRIPPED) {
 		const examples = [
 			[
 				"anthropic",
-				"claude-sonnet-4-6",
+				"claude-sonnet-5-5",
 				"https://api.anthropic.com/v1/messages",
 			],
 			["openai", "gpt-4.1-nano", "https://api.openai.com/v1/chat/completions"],

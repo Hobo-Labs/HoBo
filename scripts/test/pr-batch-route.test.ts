@@ -1210,7 +1210,7 @@ describe("PR batch routing", () => {
 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			report,
-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, validation-evidence\]$/mu,
+			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
 		);
 		assert.match(
 			report,
@@ -1224,7 +1224,7 @@ describe("PR batch routing", () => {
 			report,
 			/needs\.validate\.outputs\.groups != '' && needs\.validate-parts\.result == 'success' &&/u,
 		);
-		assert.match(report, /needs\.validation-evidence\.result == 'success'/u);
+		assert.match(report, /steps\.tested\.outcome == 'success'/u);
 		assert.match(
 			report,
 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
