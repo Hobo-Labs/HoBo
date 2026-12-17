@@ -120,6 +120,45 @@ describe("relay entry with the agent", () => {
 		}
 	});
 
+	it("uses the host factory instead of a missing runtime peer", async () => {
+		const { directory, env } = await relayEnvironment();
+		const path = join(directory, "ci.json");
+		writeFileSync(
+			path,
+			JSON.stringify({
+				agent: {
+					mode: "observe",
+					engines: [{ id: "cc", kind: "harness", model: "grok-build" }],
+				},
+			}),
+		);
+		const requested: string[] = [];
+		const running = await startRelayWithAgentFromEnvironment(
+			{
+				...env,
+				HOBO_CI_AGENT_CONFIG: path,
+				HOBO_CI_AGENT_DIR: join(directory, "state"),
+			},
+			{
+				authorizeEngine: (engine) => engine.model === "grok-build",
+				harnessRunner: async (adapter) => {
+					requested.push(adapter);
+					return {
+						run: async () => {
+							throw new Error("no conflicts");
+						},
+					};
+				},
+			},
+		);
+		try {
+			expect(requested).toEqual(["grok-build"]);
+			await running.service.checkReadiness();
+		} finally {
+			await running.stop();
+		}
+	});
+
 	it("starts the relay unchanged when no agent is configured", async () => {
 		const { directory, origin, env } = await relayEnvironment();
 		const plain = join(directory, "plain.json");

@@ -69,6 +69,7 @@ export default defineConfig({
     // this config backs `test:file`/`test:name`, which target one file or one test.
     exclude: [
       "**/node_modules/**",
+      "**/.stryker-tmp/**",
       "external/**",
       "**/dist/**",
       ".claude/worktrees/**",
