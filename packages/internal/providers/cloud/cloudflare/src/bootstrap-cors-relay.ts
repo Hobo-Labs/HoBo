@@ -1,4 +1,5 @@
 import { TEMPORARY_STATION_TTL_MS } from "@hobo/core";
+import { quoteTypeScriptString } from "@hobo/core/source-literals";
 import {
 	assertCorsRelayIsAnonymousOnly,
 	CORS_RELAY_SCRIPT_NAME,
@@ -38,15 +39,13 @@ export function materializeCorsRelayModule(input: {
 	readonly claimUrl: string;
 }): string {
 	assertCorsRelayIsAnonymousOnly(CORS_RELAY_WORKER_MODULE);
-	return CORS_RELAY_WORKER_MODULE.replace(
-		"__HOBO_TEMP_ACCOUNT_ID__",
-		JSON.stringify(input.accountId).slice(1, -1),
+	return CORS_RELAY_WORKER_MODULE.replace("__HOBO_TEMP_ACCOUNT_ID__", () =>
+		quoteTypeScriptString(input.accountId),
 	)
-		.replace(
-			"__HOBO_TEMP_API_TOKEN__",
-			JSON.stringify(input.apiToken).slice(1, -1),
+		.replace("__HOBO_TEMP_API_TOKEN__", () =>
+			quoteTypeScriptString(input.apiToken),
 		)
-		.replace("__HOBO_CLAIM_URL__", JSON.stringify(input.claimUrl).slice(1, -1));
+		.replace("__HOBO_CLAIM_URL__", () => quoteTypeScriptString(input.claimUrl));
 }
 
 /**
