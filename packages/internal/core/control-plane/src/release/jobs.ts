@@ -8,6 +8,7 @@ import {
 	QueueLeaseLostError,
 	type VirtualClock,
 } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import type { SqliteConnection } from "@hobo/core/sqlite";
 import { hashDeploymentPlan } from "@hobo/manifest-plan";
@@ -258,7 +259,7 @@ export function openWorkerSchedule(
 			const row = read();
 			if (
 				row.state !== "running" ||
-				row.nonce !== nonce ||
+				!constantTimeEqual(row.nonce, nonce) ||
 				clock.nowMs() >= row.available
 			)
 				refuse();
@@ -375,7 +376,7 @@ export function openWorkerSchedule(
 						const current = read();
 						if (
 							current.state !== "running" ||
-							current.nonce !== nonce ||
+							!constantTimeEqual(current.nonce, nonce) ||
 							clock.nowMs() >= current.available
 						)
 							controller.abort();

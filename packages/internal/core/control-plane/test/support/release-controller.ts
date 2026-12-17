@@ -26,14 +26,14 @@ export function releaseControllerFixture() {
 		},
 		leases: {
 			async acquire(key, { holderId }) {
-				const token = ++fence;
+				const fenceToken = ++fence;
 				return {
 					key,
 					holderId,
-					fenceToken: token,
+					fenceToken,
 					expiresAt: "2030-01-01T00:00:00.000Z",
 					async revalidate() {
-						if (fence !== token) throw new Error("superseded");
+						if (fence !== fenceToken) throw new Error("superseded");
 					},
 					async release() {},
 				};
