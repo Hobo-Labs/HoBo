@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
 
-export const FleetId = Schema.NonEmptyString.pipe(Schema.brand("FleetId"));
+export const FleetId = Schema.NonEmptyString.check(
+	Schema.isPattern(/^[^\uD800-\uDFFF]+$/u),
+).pipe(Schema.brand("FleetId"));
 export type FleetId = typeof FleetId.Type;
 
 export const FleetMemberName = Schema.String.check(
