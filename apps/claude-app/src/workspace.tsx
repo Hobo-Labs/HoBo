@@ -1,11 +1,11 @@
 import { createWidgetLibrary } from "@hobo/ui-widgets";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ActionCaller } from "./actions.js";
-import { HoboApp } from "./app.js";
+import { HoboApp, Setup } from "./app.js";
 import type { Sampler } from "./compose-request.js";
 import { Composer } from "./composer.js";
 import type { ObservationWatcher } from "./connector.js";
-import { defaultDashboard } from "./default-dashboard.js";
+import { DEFAULT_TITLE, defaultDashboard } from "./default-dashboard.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
 import { InstallOffer } from "./install-offer.js";
 import {
@@ -40,6 +40,7 @@ export function Workspace({
 	installer = null,
 	trayIcon,
 	caller = null,
+	onRetry,
 	now = Date.now,
 }: Readonly<{
 	mcp: ObservationWatcher;
@@ -50,17 +51,13 @@ export function Workspace({
 	installer?: AppInstaller | null;
 	trayIcon?: string;
 	caller?: ActionCaller | null;
+	onRetry?: () => void;
 	now?: () => number;
 }>) {
-	const defaultShown = useMemo<Shown>(
-		() => ({
-			program: defaultDashboard(servedTools),
-			request: "",
-			pinned: true,
-		}),
-		[servedTools],
-	);
-	const [shown, setShown] = useState<Shown>(defaultShown);
+	const overview = useMemo(() => defaultDashboard(servedTools), [servedTools]);
+	const [shown, setShown] = useState<Shown | null>(null);
+	const [composing, setComposing] = useState(false);
+	const [offline, setOffline] = useState(false);
 	const [saved, setSaved] = useState<readonly PinnedDashboardRecord[]>([]);
 	const [pinNote, setPinNote] = useState("");
 	const library = useMemo(() => createWidgetLibrary(() => new Map()), []);
@@ -71,17 +68,22 @@ export function Workspace({
 	useEffect(() => {
 		reload().catch(() => setPinNote("Pinned dashboards could not be read."));
 	}, [reload]);
+	const current =
+		shown ??
+		(overview === undefined
+			? null
+			: { program: overview, request: "", pinned: true });
 	const pin = () => {
-		if (!pins) return;
+		if (!pins || !current) return;
 		const record = pinDashboard(
-			dashboardTitle(shown.program),
-			shown.request,
-			shown.program,
+			dashboardTitle(current.program),
+			current.request,
+			current.program,
 			now(),
 		);
 		savePin(pins.db, pins.userId, record)
 			.then(() => {
-				setShown({ ...shown, pinned: true });
+				setShown({ ...current, pinned: true });
 				setPinNote("");
 				return reload();
 			})
@@ -93,75 +95,115 @@ export function Workspace({
 			.then(reload)
 			.catch(() => setPinNote("That pin could not be removed."));
 	};
+	const tabbed = current !== null && (saved.length > 0 || !current.pinned);
 	return (
-		<div data-slot="workspace">
-			<nav data-slot="dashboards" aria-label="Dashboards">
-				<button
-					type="button"
-					aria-pressed={shown.program === defaultShown.program}
-					onClick={() => setShown(defaultShown)}
-				>
-					HoBo operations
-				</button>
-				{saved.map((record) => (
-					<span data-slot="pin" key={record.id}>
+		<div data-slot="workspace" data-tabbed={tabbed || undefined}>
+			<header data-slot="app-bar">
+				<h1>HoBo</h1>
+				<div data-slot="app-bar-actions">
+					{installer && !desktop ? (
+						<InstallOffer installer={installer} />
+					) : null}
+					{sample && current && !offline ? (
 						<button
 							type="button"
-							aria-pressed={shown.program === record.program}
-							title={record.request}
-							onClick={() =>
-								setShown({
-									program: record.program,
-									request: record.request,
-									pinned: true,
-								})
-							}
+							aria-expanded={composing}
+							aria-controls="composer"
+							onClick={() => setComposing(!composing)}
 						>
-							{record.title}
+							New dashboard
 						</button>
-						<button
-							type="button"
-							aria-label={`Unpin ${record.title}`}
-							onClick={() => unpin(record.id)}
-						>
-							<svg viewBox="0 0 16 16" aria-hidden="true">
-								<path
-									d="M4 4l8 8M12 4l-8 8"
-									stroke="currentColor"
-									strokeWidth="2.5"
-									strokeLinecap="round"
-								/>
-							</svg>
-						</button>
-					</span>
-				))}
-				{pins && !shown.pinned ? (
-					<button type="button" data-slot="pin-current" onClick={pin}>
-						Pin this dashboard
-					</button>
-				) : null}
-			</nav>
-			{pinNote ? <p data-slot="pin-note">{pinNote}</p> : null}
-			{installer && !desktop ? <InstallOffer installer={installer} /> : null}
-			<HoboApp
-				key={shown.program}
-				mcp={mcp}
-				servedTools={servedTools}
-				program={shown.program}
-				desktop={desktop}
-				caller={caller}
-				{...(trayIcon === undefined ? {} : { trayIcon })}
-			/>
-			{sample ? (
+					) : null}
+				</div>
+			</header>
+			{sample && current && composing && !offline ? (
 				<Composer
 					sample={sample}
 					library={library}
 					servedTools={servedTools}
-					onComposed={(request, program) =>
-						setShown({ program, request, pinned: false })
-					}
+					onComposed={(request, program) => {
+						setComposing(false);
+						setShown({ program, request, pinned: false });
+					}}
 				/>
 			) : null}
+			{tabbed && current ? (
+				<nav data-slot="dashboards" aria-label="Dashboards">
+					{overview === undefined ? null : (
+						<button
+							type="button"
+							aria-pressed={current.program === overview}
+							onClick={() => setShown(null)}
+						>
+							{DEFAULT_TITLE}
+						</button>
+					)}
+					{saved.map((record) => (
+						<span data-slot="pin" key={record.id}>
+							<button
+								type="button"
+								aria-pressed={current.program === record.program}
+								title={record.request}
+								onClick={() =>
+									setShown({
+										program: record.program,
+										request: record.request,
+										pinned: true,
+									})
+								}
+							>
+								{record.title}
+							</button>
+							<button
+								type="button"
+								data-slot="unpin"
+								aria-label={`Unpin ${record.title}`}
+								onClick={() => unpin(record.id)}
+							>
+								<svg viewBox="0 0 16 16" aria-hidden="true">
+									<path
+										d="M4 4l8 8M12 4l-8 8"
+										stroke="currentColor"
+										strokeWidth="2.5"
+										strokeLinecap="round"
+									/>
+								</svg>
+							</button>
+						</span>
+					))}
+					{current.pinned ? null : (
+						<>
+							<button type="button" aria-pressed="true">
+								{dashboardTitle(current.program)}
+							</button>
+							{pins ? (
+								<button type="button" data-slot="pin-current" onClick={pin}>
+									Pin
+								</button>
+							) : null}
+						</>
+					)}
+				</nav>
+			) : null}
+			{pinNote ? (
+				<p data-slot="notice" role="status">
+					{pinNote}
+				</p>
+			) : null}
+			{current ? (
+				<HoboApp
+					key={current.program}
+					mcp={mcp}
+					servedTools={servedTools}
+					program={current.program}
+					desktop={desktop}
+					caller={caller}
+					onOffline={setOffline}
+					{...(trayIcon === undefined ? {} : { trayIcon })}
+				/>
+			) : (
+				<Setup reason="offline" {...(onRetry ? { onRetry } : {})} />
+			)}
 		</div>
 	);
 }

@@ -44,7 +44,7 @@ it("asks the person before calling the tool, then calls it once", async () => {
 	fireEvent.click(run);
 	expect(await screen.findByText("No drift found.")).toBeTruthy();
 	expect(calls).toEqual([
-		{ server: "host:hobo", tool: "drift", input: { camp: "prod" } },
+		{ server: "host:hobo-monitor", tool: "drift", input: { camp: "prod" } },
 	]);
 });
 

@@ -44,12 +44,18 @@ function headline(rows: readonly Row[]): string {
 		.slice(0, 80);
 }
 
+function label(row: Row): string {
+	return `${row.state.charAt(0).toUpperCase()}${row.state.slice(1)}`;
+}
+
 function detail(row: Row): string {
 	const amount =
 		row.amount === undefined
-			? ""
-			: ` · ${row.amount}${row.unit && row.unit !== "1" ? ` ${row.unit}` : ""}`;
-	return `#${row.seq}${row.agentPhase ? ` · ${row.agentPhase}` : ""}${amount}`;
+			? undefined
+			: `${row.amount}${row.unit && row.unit !== "1" ? ` ${row.unit}` : ""}`;
+	return [row.metric, row.agentPhase, amount]
+		.filter((part) => part !== undefined)
+		.join(" · ");
 }
 
 export function observationView(
@@ -77,7 +83,7 @@ export function observationView(
 		value: amounts.at(-1) ?? rows.length,
 		points: amounts.slice(-120),
 		items: rows.slice(-50).map((row) => ({
-			label: `${row.metric ?? "observation"} ${row.state}`,
+			label: label(row),
 			detail: detail(row),
 			tone: rowTone(row),
 		})),

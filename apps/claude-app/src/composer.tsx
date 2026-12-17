@@ -72,6 +72,7 @@ export function Composer({
 	};
 	return (
 		<form
+			id="composer"
 			data-slot="composer"
 			onSubmit={(event) => {
 				event.preventDefault();

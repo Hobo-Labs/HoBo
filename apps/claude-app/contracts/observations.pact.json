@@ -3,12 +3,12 @@
 		"name": "HoBo Claude app"
 	},
 	"provider": {
-		"name": "HoBo MCP observations"
+		"name": "HoBo MCP local monitor"
 	},
 	"interactions": [
 		{
 			"type": "Synchronous/Messages",
-			"description": "Read an observation page from the local hobo server",
+			"description": "Read an observation page from the local monitor",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -18,12 +18,9 @@
 							"id": "health",
 							"source": "monitoring-health"
 						},
-						"servers": [
-							"host:hobo",
-							"HoBo CI"
-						],
+						"server": "host:hobo-monitor",
 						"events": {
-							"host:hobo": [
+							"host:hobo-monitor": [
 								{
 									"type": "data",
 									"result": {
@@ -69,11 +66,11 @@
 						"content": {
 							"states": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "connecting"
 								},
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "live",
 									"storedAtMs": 1765990070000
 								}
@@ -85,7 +82,7 @@
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "Fall back to the hosted connector when the local server is not connected",
+			"description": "Report the source unavailable when the local monitor is not running",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -95,47 +92,13 @@
 							"id": "health",
 							"source": "monitoring-health"
 						},
-						"servers": [
-							"host:hobo",
-							"HoBo CI"
-						],
+						"server": "host:hobo-monitor",
 						"events": {
-							"host:hobo": [
+							"host:hobo-monitor": [
 								{
 									"type": "error",
 									"error": {
 										"code": "server_not_connected"
-									}
-								}
-							],
-							"HoBo CI": [
-								{
-									"type": "data",
-									"result": {
-										"payload": {
-											"schemaVersion": "hobo.observations/v1",
-											"source": "monitoring-health",
-											"rows": [
-												{
-													"seq": 1,
-													"observedAtMs": 1765990000000,
-													"evidence": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-													"state": "healthy",
-													"metric": "health"
-												},
-												{
-													"seq": 2,
-													"observedAtMs": 1765990060000,
-													"evidence": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-													"state": "unhealthy",
-													"metric": "errors",
-													"amount": 3,
-													"unit": "requests",
-													"severity": "error"
-												}
-											],
-											"complete": true
-										}
 									}
 								}
 							]
@@ -151,16 +114,13 @@
 						"content": {
 							"states": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "connecting"
 								},
 								{
-									"server": "HoBo CI",
-									"state": "connecting"
-								},
-								{
-									"server": "HoBo CI",
-									"state": "live"
+									"server": "host:hobo-monitor",
+									"state": "unavailable",
+									"reason": "server_not_connected"
 								}
 							]
 						}
@@ -170,7 +130,7 @@
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "Report the source unavailable when neither server is connected",
+			"description": "Report the source unavailable when the page may not call the tool",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -180,24 +140,13 @@
 							"id": "health",
 							"source": "monitoring-health"
 						},
-						"servers": [
-							"host:hobo",
-							"HoBo CI"
-						],
+						"server": "host:hobo-monitor",
 						"events": {
-							"host:hobo": [
+							"host:hobo-monitor": [
 								{
 									"type": "error",
 									"error": {
-										"code": "server_not_connected"
-									}
-								}
-							],
-							"HoBo CI": [
-								{
-									"type": "error",
-									"error": {
-										"code": "server_not_connected"
+										"code": "not_in_manifest"
 									}
 								}
 							]
@@ -213,15 +162,13 @@
 						"content": {
 							"states": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "connecting"
 								},
 								{
-									"server": "HoBo CI",
-									"state": "connecting"
-								},
-								{
-									"state": "unavailable"
+									"server": "host:hobo-monitor",
+									"state": "unavailable",
+									"reason": "not_in_manifest"
 								}
 							]
 						}
@@ -231,7 +178,7 @@
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "Retract the source when the hosted connector needs signing in again",
+			"description": "Retract the source when the viewer has not allowed the page",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -241,24 +188,13 @@
 							"id": "health",
 							"source": "monitoring-health"
 						},
-						"servers": [
-							"host:hobo",
-							"HoBo CI"
-						],
+						"server": "host:hobo-monitor",
 						"events": {
-							"host:hobo": [
+							"host:hobo-monitor": [
 								{
 									"type": "error",
 									"error": {
-										"code": "server_not_connected"
-									}
-								}
-							],
-							"HoBo CI": [
-								{
-									"type": "error",
-									"error": {
-										"code": "needs_reauth"
+										"code": "not_granted"
 									}
 								}
 							]
@@ -274,17 +210,13 @@
 						"content": {
 							"states": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "connecting"
 								},
 								{
-									"server": "HoBo CI",
-									"state": "connecting"
-								},
-								{
-									"server": "HoBo CI",
+									"server": "host:hobo-monitor",
 									"state": "denied",
-									"reason": "needs_reauth"
+									"reason": "not_granted"
 								}
 							]
 						}
@@ -294,7 +226,7 @@
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "Keep the last page when the local server is briefly unavailable",
+			"description": "Keep the last page when the local monitor is briefly unavailable",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -304,12 +236,9 @@
 							"id": "health",
 							"source": "monitoring-health"
 						},
-						"servers": [
-							"host:hobo",
-							"HoBo CI"
-						],
+						"server": "host:hobo-monitor",
 						"events": {
-							"host:hobo": [
+							"host:hobo-monitor": [
 								{
 									"type": "data",
 									"result": {
@@ -358,15 +287,15 @@
 						"content": {
 							"states": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "connecting"
 								},
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "live"
 								},
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "stale",
 									"reason": "server_unavailable"
 								}
@@ -388,12 +317,9 @@
 							"id": "health",
 							"source": "monitoring-health"
 						},
-						"servers": [
-							"host:hobo",
-							"HoBo CI"
-						],
+						"server": "host:hobo-monitor",
 						"events": {
-							"host:hobo": [
+							"host:hobo-monitor": [
 								{
 									"type": "data",
 									"result": {
@@ -415,11 +341,11 @@
 						"content": {
 							"states": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "connecting"
 								},
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"state": "invalid",
 									"reason": "not an observation page"
 								}

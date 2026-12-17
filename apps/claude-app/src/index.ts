@@ -16,7 +16,7 @@ export {
 	type CalledResult,
 	runAction,
 } from "./actions.js";
-export { ConnectHint, HoboApp } from "./app.js";
+export { HoboApp, Setup } from "./app.js";
 export {
 	type ComposeOutcome,
 	composePrompt,
@@ -25,19 +25,16 @@ export {
 	type Sampler,
 } from "./compose-request.js";
 export {
-	HOSTED_SERVER,
-	LOCAL_SERVER,
-	LOCAL_SOURCES,
 	MONITOR_SERVER,
-	OBSERVATION_SERVERS,
+	MONITOR_TOOLS,
 	type ObservationWatcher,
-	SERVERS,
 	type SourceUpdate,
 	type WatchEvent,
 	watchObservation,
 } from "./connector.js";
 export {
 	DEFAULT_DASHBOARD,
+	DEFAULT_TITLE,
 	defaultDashboard,
 } from "./default-dashboard.js";
 export {

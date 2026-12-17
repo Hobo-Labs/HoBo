@@ -35,10 +35,10 @@ it("summarizes an observation page as a widget view with its worst tone", () => 
 		unit: "requests",
 		points: [3],
 		items: [
-			{ label: "health healthy", detail: "#1", tone: "ok" },
+			{ label: "Healthy", detail: "health", tone: "ok" },
 			{
-				label: "errors unhealthy",
-				detail: "#2 · 3 requests",
+				label: "Unhealthy",
+				detail: "errors · 3 requests",
 				tone: "error",
 			},
 		],

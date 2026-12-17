@@ -34,7 +34,7 @@ async function settle() {
 describe("Claude app observation Pact", () => {
 	for (const interaction of pact.interactions)
 		it(interaction.description, async () => {
-			const { widget, servers, events } = interaction.request.contents.content;
+			const { widget, server, events } = interaction.request.contents.content;
 			const [answer] = interaction.response;
 			if (!answer) throw new Error("The interaction needs a response");
 			const updates: SourceUpdate[] = [];
@@ -42,7 +42,7 @@ describe("Claude app observation Pact", () => {
 				scriptedWatcher(events as Record<string, readonly WatchEvent[]>),
 				widget,
 				(update) => updates.push(update),
-				servers,
+				server,
 			);
 			await settle();
 			stop();

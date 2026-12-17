@@ -37,16 +37,17 @@ export function InstallOffer({
 			.catch(() => setNote(FAILED));
 	};
 	return (
-		<section data-slot="install-offer">
+		<span data-slot="install-offer">
 			{state === "available" || open ? (
-				<button type="button" onClick={press}>
-					{open ? "Open the HoBo app" : "Install HoBo as an app"}
+				<button
+					type="button"
+					title="Deploy health in your menu bar, and an alert when a deploy fails."
+					onClick={press}
+				>
+					{open ? "Open app" : "Install app"}
 				</button>
 			) : null}
-			<p>
-				{note ||
-					"The app shows deploy health in your menu bar and alerts you when a deploy fails."}
-			</p>
-		</section>
+			{note ? <span role="status">{note}</span> : null}
+		</span>
 	);
 }

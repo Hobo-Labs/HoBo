@@ -15,12 +15,12 @@ const defaultTools = [
 	"monitoring-health",
 	"monitoring-incidents",
 	"monitoring-releases",
-	"monitoring-slo",
-	"monitoring-alerts",
-	"monitoring-logs",
-	"agent-usage",
-	"governance-budget",
+	"deploy",
 ];
+
+function openComposer() {
+	fireEvent.click(screen.getByRole("button", { name: "New dashboard" }));
+}
 
 const quiet: ObservationWatcher = { watchTool: () => () => {} };
 
@@ -65,21 +65,25 @@ it("composes a dashboard on request, pins it and replays it", async () => {
 		/>,
 	);
 	expect(sample).not.toHaveBeenCalled();
+	expect(screen.queryByRole("navigation")).toBeNull();
+	openComposer();
 	fireEvent.change(screen.getByLabelText("Ask for a dashboard"), {
 		target: { value: "Show deployments" },
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Compose" }));
 	expect(await screen.findByRole("heading", { name: "Deploys" })).toBeTruthy();
 	expect(sample.mock.calls[0]?.[0]).toContain("monitoring-releases");
-	fireEvent.click(screen.getByRole("button", { name: "Pin this dashboard" }));
-	const pinned = await screen.findByRole("button", { name: "Deploys" });
+	expect(screen.queryByLabelText("Ask for a dashboard")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+	await vi.waitFor(() =>
+		expect(screen.queryByRole("button", { name: "Pin" })).toBeNull(),
+	);
+	const pinned = screen.getByRole("button", { name: "Deploys" });
 	expect([...docs.keys()]).toEqual([
 		"data/users/u_viewer/lists/dashboards/deploys-1765990000000",
 	]);
-	fireEvent.click(screen.getByRole("button", { name: "HoBo operations" }));
-	expect(
-		await screen.findByRole("heading", { name: "HoBo operations" }),
-	).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+	expect(await screen.findByRole("heading", { name: "Overview" })).toBeTruthy();
 	fireEvent.click(pinned);
 	expect(await screen.findByRole("heading", { name: "Deploys" })).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Unpin Deploys" }));
@@ -98,6 +102,7 @@ it("shows why a composed layout was refused and keeps the dashboard", async () =
 			sample={sample}
 		/>,
 	);
+	openComposer();
 	fireEvent.change(screen.getByLabelText("Ask for a dashboard"), {
 		target: { value: "Show secrets" },
 	});
@@ -105,14 +110,13 @@ it("shows why a composed layout was refused and keeps the dashboard", async () =
 	expect(
 		await screen.findByText("unavailable: monitoring-secrets"),
 	).toBeTruthy();
-	expect(screen.queryByRole("button", { name: "Pin this dashboard" })).toBe(
-		null,
-	);
+	expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
 });
 
 it("hides composing once the viewer declines Claude", async () => {
 	const sample: Sampler = () => Promise.reject({ code: "not_granted" });
-	render(<Workspace mcp={quiet} servedTools={[]} sample={sample} />);
+	render(<Workspace mcp={quiet} servedTools={defaultTools} sample={sample} />);
+	openComposer();
 	fireEvent.change(screen.getByLabelText("Ask for a dashboard"), {
 		target: { value: "Anything" },
 	});
@@ -156,6 +160,15 @@ it("shows the default widgets whose tools are served and drops the rest", () => 
 	);
 	expect(screen.getByRole("heading", { name: "Service health" })).toBeTruthy();
 	expect(screen.getByRole("heading", { name: "Deployments" })).toBeTruthy();
-	expect(screen.queryByRole("heading", { name: "Budget" })).toBeNull();
+	expect(screen.queryByRole("heading", { name: "Open incidents" })).toBeNull();
 	expect(screen.queryByText("This dashboard cannot be shown")).toBeNull();
+});
+
+it("shows how to connect, not empty cards, when the monitor serves nothing", () => {
+	const onRetry = vi.fn();
+	render(<Workspace mcp={quiet} servedTools={[]} onRetry={onRetry} />);
+	expect(screen.getByRole("heading", { name: "Connect HoBo" })).toBeTruthy();
+	expect(screen.queryByRole("article")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+	expect(onRetry).toHaveBeenCalledTimes(1);
 });

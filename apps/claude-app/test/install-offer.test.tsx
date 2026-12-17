@@ -13,7 +13,7 @@ it("offers to install the app and asks Claude only on a click", async () => {
 	};
 	render(<InstallOffer installer={installer} />);
 	const button = await screen.findByRole("button", {
-		name: "Install HoBo as an app",
+		name: "Install app",
 	});
 	expect(request).not.toHaveBeenCalled();
 	fireEvent.click(button);
@@ -33,9 +33,7 @@ it("opens the installed app", async () => {
 		open,
 	};
 	render(<InstallOffer installer={installer} />);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Open the HoBo app" }),
-	);
+	fireEvent.click(await screen.findByRole("button", { name: "Open app" }));
 	await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
 });
 
@@ -52,9 +50,7 @@ it("drops the install button once Claude installs the app", async () => {
 		request: async () => "installed",
 	};
 	render(<InstallOffer installer={installer} />);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Install HoBo as an app" }),
-	);
+	fireEvent.click(await screen.findByRole("button", { name: "Install app" }));
 	await screen.findByText(
 		"HoBo is installing as an app. Open it from your apps.",
 	);

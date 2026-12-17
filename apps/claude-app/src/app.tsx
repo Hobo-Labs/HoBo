@@ -9,9 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ActionConfirm } from "./action-confirm.js";
 import type { ActionCaller } from "./actions.js";
 import {
-	LOCAL_SERVER,
 	MONITOR_SERVER,
-	OBSERVATION_SERVERS,
 	type ObservationWatcher,
 	type SourceUpdate,
 	watchObservation,
@@ -29,31 +27,65 @@ type Tracked = Readonly<{
 
 type Updates = ReadonlyMap<string, Tracked>;
 
-const STATE_NOTES = {
-	connecting: "connecting",
-	live: "live",
-	stale: "showing the last answer",
-	denied: "not allowed for this page",
-	unavailable: "no HoBo server answered",
-	invalid: "answered with something other than an observation page",
+const SERVER_CONFIG = `{
+  "mcpServers": {
+    "hobo-monitor": {
+      "command": "hobo-mcp",
+      "args": ["--monitor", "/absolute/path/to/your/project"]
+    }
+  }
+}`;
+
+const NOTICES = {
+	invalid:
+		"HoBo Monitor answered with data this page cannot read. Update hobo-mcp, then reload.",
+	denied:
+		"This page is not allowed to read HoBo Monitor. Allow it when Claude asks, or in the page's access settings.",
+	stale: "HoBo Monitor stopped answering. Showing its last answer.",
 } as const;
 
-function serverLabel(server: string | undefined): string {
-	if (server === undefined) return "no server";
-	return server === LOCAL_SERVER || server === MONITOR_SERVER
-		? "local hobo"
-		: server;
+function noticeOf(
+	statuses: readonly SourceUpdate["status"][],
+): string | undefined {
+	for (const state of ["invalid", "denied", "stale"] as const)
+		if (statuses.some((status) => status.state === state))
+			return NOTICES[state];
+	return undefined;
 }
 
-export function ConnectHint() {
+export function Setup({
+	reason,
+	onRetry,
+}: Readonly<{ reason: "no-mcp" | "offline"; onRetry?: () => void }>) {
 	return (
-		<section data-slot="connect-hint">
-			<h2>Connect HoBo</h2>
-			<p>
-				This page reads HoBo through Claude. Open it in the Claude desktop app
-				with the local <code>hobo</code> MCP server running, or add the HoBo CI
-				connector in claude.ai Settings → Connectors.
-			</p>
+		<section data-slot="setup" aria-labelledby="setup-title">
+			<h2 id="setup-title">Connect HoBo</h2>
+			{reason === "no-mcp" ? (
+				<p>
+					This page reads HoBo running on your computer, which only the Claude
+					desktop app can reach. Open it there.
+				</p>
+			) : (
+				<>
+					<p>
+						This page reads one project through the <code>hobo-monitor</code>{" "}
+						server on your computer. It only reads, and needs no credentials.
+					</p>
+					<ol>
+						<li>
+							In the Claude desktop app, open Settings, then Developer, then
+							Edit Config, and add:
+							<pre>{SERVER_CONFIG}</pre>
+						</li>
+						<li>Restart Claude.</li>
+					</ol>
+					{onRetry ? (
+						<button type="button" onClick={onRetry}>
+							Check again
+						</button>
+					) : null}
+				</>
+			)}
 		</section>
 	);
 }
@@ -62,21 +94,24 @@ export function HoboApp({
 	mcp,
 	servedTools,
 	program = DEFAULT_DASHBOARD,
-	servers = OBSERVATION_SERVERS,
+	server = MONITOR_SERVER,
 	desktop = null,
 	trayIcon,
 	caller = null,
+	onOffline,
 }: Readonly<{
 	mcp: ObservationWatcher;
 	servedTools: Iterable<string>;
 	program?: string;
-	servers?: readonly string[];
+	server?: string;
 	desktop?: DesktopBridge | null;
 	trayIcon?: string;
 	caller?: ActionCaller | null;
+	onOffline?: (offline: boolean) => void;
 }>) {
 	const [updates, setUpdates] = useState<Updates>(new Map());
 	const [pending, setPending] = useState<ParsedAction | null>(null);
+	const [attempt, setAttempt] = useState(0);
 	const tools = useMemo(() => [...servedTools], [servedTools]);
 	const composition = useMemo(
 		() =>
@@ -104,13 +139,13 @@ export function HoboApp({
 							receivedAtMs: Date.now(),
 						}),
 					),
-				servers,
+				server,
 			),
 		);
 		return () => {
 			for (const stop of stops) stop();
 		};
-	}, [composition, mcp, servers]);
+	}, [composition, mcp, server, attempt]);
 	const views = useMemo(() => {
 		const map = new Map<string, ParsedWidgetView>();
 		for (const [id, update] of updates)
@@ -128,6 +163,11 @@ export function HoboApp({
 		() => createWidgetLibrary(() => views, caller ? setPending : undefined),
 		[views, caller],
 	);
+	const statuses = [...updates.values()].map((update) => update.status);
+	const offline =
+		statuses.length > 0 &&
+		statuses.every((status) => status.state === "unavailable");
+	useEffect(() => onOffline?.(offline), [offline, onOffline]);
 	if (!composition.ok)
 		return (
 			<section data-slot="problems">
@@ -139,28 +179,31 @@ export function HoboApp({
 				</ul>
 			</section>
 		);
-	const statuses = [...updates.values()].map((update) => update.status);
-	const answering = [
-		...new Set(
-			statuses
-				.filter((status) => status.state === "live")
-				.map((status) => serverLabel(status.server)),
-		),
-	];
+	if (offline)
+		return (
+			<Setup
+				reason="offline"
+				onRetry={() => {
+					setUpdates(new Map());
+					setAttempt((count) => count + 1);
+				}}
+			/>
+		);
+	const notice = noticeOf(statuses);
 	return (
 		<main data-slot="app">
-			<p data-slot="source-line">
-				{answering.length > 0
-					? `Reading ${answering.join(" and ")}`
-					: "Looking for a HoBo server"}
-			</p>
+			{notice ? (
+				<p data-slot="notice" role="status">
+					{notice}
+				</p>
+			) : null}
 			<Renderer library={library} response={program} />
 			{pending && caller ? (
 				<ActionConfirm
 					key={pending.id}
 					action={pending}
 					caller={caller}
-					servers={servers.filter((server) => server !== MONITOR_SERVER)}
+					server={server}
 					onClose={() => setPending(null)}
 				/>
 			) : null}
@@ -172,15 +215,6 @@ export function HoboApp({
 					{...(trayIcon === undefined ? {} : { trayIcon })}
 				/>
 			) : null}
-			<ul data-slot="source-status">
-				{statuses
-					.filter((status) => status.state !== "live")
-					.map((status) => (
-						<li key={status.widgetId} data-state={status.state}>
-							{`${status.source}: ${STATE_NOTES[status.state]} (${serverLabel(status.server)}${status.reason ? `, ${status.reason}` : ""})`}
-						</li>
-					))}
-			</ul>
 		</main>
 	);
 }

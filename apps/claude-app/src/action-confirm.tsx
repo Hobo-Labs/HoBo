@@ -7,18 +7,18 @@ const STATE_HEADINGS = {
 	done: "Done",
 	failed: "The call failed",
 	declined: "You declined the call in the Claude app",
-	unavailable: "No HoBo server answered",
+	unavailable: "HoBo Monitor is not running",
 } as const;
 
 export function ActionConfirm({
 	action,
 	caller,
-	servers,
+	server,
 	onClose,
 }: Readonly<{
 	action: ParsedAction;
 	caller: ActionCaller;
-	servers?: readonly string[];
+	server?: string;
 	onClose: () => void;
 }>) {
 	const [running, setRunning] = useState(false);
@@ -32,7 +32,7 @@ export function ActionConfirm({
 		if (started.current) return;
 		started.current = true;
 		setRunning(true);
-		runAction(caller, action, servers)
+		runAction(caller, action, server)
 			.then(setOutcome)
 			.finally(() => setRunning(false));
 	};

@@ -1,8 +1,8 @@
 import { createRoot } from "react-dom/client";
 import type { ActionCaller } from "./actions.js";
-import { ConnectHint } from "./app.js";
+import { Setup } from "./app.js";
 import type { Sampler } from "./compose-request.js";
-import { OBSERVATION_SERVERS, type ObservationWatcher } from "./connector.js";
+import { MONITOR_SERVER, type ObservationWatcher } from "./connector.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
 import type { PinStore } from "./pins.js";
 import { type PinAccess, Workspace } from "./workspace.js";
@@ -92,22 +92,21 @@ async function pinAccess(): Promise<PinAccess | null> {
 	return db && userId ? { db, userId } : null;
 }
 
+async function servedBy(mcp: McpNamespace): Promise<readonly string[]> {
+	const listed = await mcp
+		.listTools()
+		.catch((): ListedServers => ({ servers: [] }));
+	return listed.servers
+		.filter((entry) => entry.server === MONITOR_SERVER)
+		.flatMap((entry) => entry.tools.map((tool) => tool.name));
+}
+
 const host = document.getElementById("root");
 if (host) {
 	const root = createRoot(host);
-	root.render(<p data-slot="source-line">Looking for a HoBo server</p>);
 	const mcp = (await window.claude?.use("mcp")) ?? null;
-	if (mcp === null) root.render(<ConnectHint />);
+	if (mcp === null) root.render(<Setup reason="no-mcp" />);
 	else {
-		const listed = await mcp
-			.listTools()
-			.catch((): ListedServers => ({ servers: [] }));
-		const servedTools = listed.servers
-			.filter((entry) =>
-				OBSERVATION_SERVERS.some((server) => server === entry.server),
-			)
-			.flatMap((entry) => entry.tools.map((tool) => tool.name));
-		root.render(<Workspace mcp={mcp} caller={mcp} servedTools={servedTools} />);
 		const [sample, pins, desktop] = await Promise.all([
 			window.claude?.use("sample") ?? null,
 			pinAccess().catch(() => null),
@@ -116,17 +115,23 @@ if (host) {
 		const appIcon = drawMark(256, token("--ink"), token("--paper"));
 		if (appIcon) void desktop?.app?.dock.setIcon(appIcon).catch(() => {});
 		const trayIcon = drawMark(36, "black");
-		root.render(
-			<Workspace
-				mcp={mcp}
-				caller={mcp}
-				servedTools={servedTools}
-				sample={sample ?? null}
-				pins={pins}
-				desktop={bridgeOf(desktop ?? null)}
-				installer={desktop?.install ?? null}
-				{...(trayIcon === undefined ? {} : { trayIcon })}
-			/>,
-		);
+		const show = async () => {
+			const servedTools = await servedBy(mcp);
+			root.render(
+				<Workspace
+					key={servedTools.join(",")}
+					mcp={mcp}
+					caller={mcp}
+					servedTools={servedTools}
+					sample={sample ?? null}
+					pins={pins}
+					desktop={bridgeOf(desktop ?? null)}
+					installer={desktop?.install ?? null}
+					onRetry={() => void show()}
+					{...(trayIcon === undefined ? {} : { trayIcon })}
+				/>,
+			);
+		};
+		await show();
 	}
 }

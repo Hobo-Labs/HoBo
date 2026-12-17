@@ -8,7 +8,7 @@
 	"interactions": [
 		{
 			"type": "Synchronous/Messages",
-			"description": "Call the local hobo server once after the person confirms",
+			"description": "Call the local monitor once after the person confirms",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -46,7 +46,7 @@
 						"content": {
 							"calls": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"tool": "drift",
 									"input": {
 										"bindle": "shop"
@@ -56,7 +56,7 @@
 							"outcome": {
 								"actionId": "check-drift",
 								"tool": "drift",
-								"server": "host:hobo",
+								"server": "host:hobo-monitor",
 								"state": "done",
 								"text": "No drift found."
 							}
@@ -67,7 +67,7 @@
 		},
 		{
 			"type": "Synchronous/Messages",
-			"description": "Fall back to the hosted connector when the local server is not running",
+			"description": "Report the local monitor not running without trying elsewhere",
 			"request": {
 				"contents": {
 					"contentType": "application/json",
@@ -88,16 +88,6 @@
 									"code": "server_not_connected",
 									"message": "Not running"
 								}
-							},
-							{
-								"result": {
-									"content": [
-										{
-											"type": "text",
-											"text": "No drift found."
-										}
-									]
-								}
 							}
 						]
 					}
@@ -111,14 +101,7 @@
 						"content": {
 							"calls": [
 								{
-									"server": "host:hobo",
-									"tool": "drift",
-									"input": {
-										"bindle": "shop"
-									}
-								},
-								{
-									"server": "HoBo CI",
+									"server": "host:hobo-monitor",
 									"tool": "drift",
 									"input": {
 										"bindle": "shop"
@@ -128,9 +111,10 @@
 							"outcome": {
 								"actionId": "check-drift",
 								"tool": "drift",
-								"server": "HoBo CI",
-								"state": "done",
-								"text": "No drift found."
+								"server": "host:hobo-monitor",
+								"state": "unavailable",
+								"code": "server_not_connected",
+								"text": "Not running"
 							}
 						}
 					}
@@ -173,7 +157,7 @@
 						"content": {
 							"calls": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"tool": "drift",
 									"input": {
 										"bindle": "shop"
@@ -183,7 +167,7 @@
 							"outcome": {
 								"actionId": "check-drift",
 								"tool": "drift",
-								"server": "host:hobo",
+								"server": "host:hobo-monitor",
 								"state": "failed",
 								"code": "tool_error",
 								"text": "Bindle shop is not deployed"
@@ -230,7 +214,7 @@
 						"content": {
 							"calls": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"tool": "drift",
 									"input": {
 										"bindle": "shop"
@@ -240,7 +224,7 @@
 							"outcome": {
 								"actionId": "check-drift",
 								"tool": "drift",
-								"server": "host:hobo",
+								"server": "host:hobo-monitor",
 								"state": "failed",
 								"code": "server_unavailable",
 								"text": "Timed out"
@@ -286,7 +270,7 @@
 						"content": {
 							"calls": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"tool": "drift",
 									"input": {
 										"bindle": "shop"
@@ -296,77 +280,10 @@
 							"outcome": {
 								"actionId": "check-drift",
 								"tool": "drift",
-								"server": "host:hobo",
+								"server": "host:hobo-monitor",
 								"state": "declined",
 								"code": "cancelled",
 								"text": "Declined"
-							}
-						}
-					}
-				}
-			]
-		},
-		{
-			"type": "Synchronous/Messages",
-			"description": "Report that no HoBo server answered",
-			"request": {
-				"contents": {
-					"contentType": "application/json",
-					"encoded": false,
-					"content": {
-						"action": {
-							"id": "check-drift",
-							"tool": "drift",
-							"title": "Check drift",
-							"summary": "Compare the deployed Bindle with its declared state.",
-							"input": {
-								"bindle": "shop"
-							}
-						},
-						"answers": [
-							{
-								"error": {
-									"code": "server_not_connected",
-									"message": "Not running"
-								}
-							},
-							{
-								"error": {
-									"code": "server_not_connected",
-									"message": "Not added"
-								}
-							}
-						]
-					}
-				}
-			},
-			"response": [
-				{
-					"contents": {
-						"contentType": "application/json",
-						"encoded": false,
-						"content": {
-							"calls": [
-								{
-									"server": "host:hobo",
-									"tool": "drift",
-									"input": {
-										"bindle": "shop"
-									}
-								},
-								{
-									"server": "HoBo CI",
-									"tool": "drift",
-									"input": {
-										"bindle": "shop"
-									}
-								}
-							],
-							"outcome": {
-								"actionId": "check-drift",
-								"tool": "drift",
-								"state": "unavailable",
-								"text": "No HoBo server answered."
 							}
 						}
 					}
@@ -410,7 +327,7 @@
 						"content": {
 							"calls": [
 								{
-									"server": "host:hobo",
+									"server": "host:hobo-monitor",
 									"tool": "drift",
 									"input": {
 										"bindle": "shop"
@@ -420,7 +337,7 @@
 							"outcome": {
 								"actionId": "check-drift",
 								"tool": "drift",
-								"server": "host:hobo",
+								"server": "host:hobo-monitor",
 								"state": "done",
 								"text": "{\n  \"drifted\": 0\n}"
 							}
