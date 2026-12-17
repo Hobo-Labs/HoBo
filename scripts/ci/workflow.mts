@@ -14,6 +14,7 @@ import {
 	validationGroups,
 	validationPart,
 	verifyAssignments,
+	yieldsToMergeGroups,
 } from "./validation-pool.mts";
 
 function plan(event: string, base: string): Plan {
@@ -251,6 +252,41 @@ async function plannerQueueSeconds(): Promise<number | undefined> {
 	}
 }
 
+export async function activeMergeGroups(): Promise<number | undefined> {
+	const {
+		GH_TOKEN: token,
+		GITHUB_API_URL: api,
+		GITHUB_REPOSITORY: repository,
+	} = process.env;
+	if (!token || !api || !repository) return undefined;
+	try {
+		const [queued, running] = await Promise.all(
+			["queued", "in_progress"].map(async (status) => {
+				const response = await fetch(
+					`${api}/repos/${repository}/actions/runs?event=merge_group&status=${status}&per_page=1`,
+					{
+						headers: {
+							accept: "application/vnd.github+json",
+							authorization: `Bearer ${token}`,
+						},
+						signal: AbortSignal.timeout(5000),
+					},
+				);
+				if (!response.ok) return undefined;
+				const { total_count: count } = (await response.json()) as {
+					total_count?: unknown;
+				};
+				return Number.isInteger(count) ? (count as number) : undefined;
+			}),
+		);
+		return queued === undefined || running === undefined
+			? undefined
+			: queued + running;
+	} catch {
+		return undefined;
+	}
+}
+
 async function distribute(): Promise<void> {
 	const { event, base } = verificationContext();
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
@@ -262,10 +298,17 @@ async function distribute(): Promise<void> {
 			process.env.PR_HEAD_REPO_FULL_NAME === process.env.GITHUB_REPOSITORY &&
 			independentPricingGroups(planned),
 	);
-	const queued = planned.length ? await plannerQueueSeconds() : undefined;
-	const groups = keepsSplit(selected.planned, planned, workerEvidence, queued)
-		? planned
-		: [];
+	const [queued, mergeGroups] = planned.length
+		? await Promise.all([
+				plannerQueueSeconds(),
+				event === "pull_request" ? activeMergeGroups() : 0,
+			])
+		: [undefined, 0];
+	const yields = yieldsToMergeGroups(event, mergeGroups);
+	const groups =
+		!yields && keepsSplit(selected.planned, planned, workerEvidence, queued)
+			? planned
+			: [];
 	if (planned.length) {
 		const estimate = distributionCost(
 			selected.planned,
@@ -274,7 +317,7 @@ async function distribute(): Promise<void> {
 			partQueueSeconds(queued ?? 0),
 		);
 		console.log(
-			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; ${groups.length ? "splitting" : "running on this runner"}`,
+			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
 		);
 	}
 	if (workerEvidence && groups.length)

@@ -5,6 +5,7 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
+	messageOf,
 } from "../../json.js";
 import {
 	ANONYMOUS_CONFORMANCE_SCHEMA,
@@ -195,10 +196,6 @@ export function worst(
 	right: AnonymousCaseOutcome,
 ): AnonymousCaseOutcome {
 	return OUTCOME_SEVERITY[left] >= OUTCOME_SEVERITY[right] ? left : right;
-}
-
-function messageOf<T>(error: T): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 export function requireRecord<T>(
