@@ -446,3 +446,5 @@ RegisterQueries instantiates the instruction semantics used by the certificate w
 EventQueries binds the event and selection expressions of the certificate. The proof relates rejection guards to the eligibility specification, floor division to scaled capacity, and selected movement charges to the baseline and incumbent cases. Outages contribute probability mass without movement or path delay.
 
 Network parsing, quoting, compilation and simulation share the verified calculator array guard. The routing proof checks its import and rejects a direct validator call that bypasses the guard.
+
+RankProjection recovers an arbitrary choice by dividing the final rank by the product of subsequent widths and taking the remainder at the chosen width. The initial suffix has width one. Each emitted append extends the suffix and keeps its offset in range. The same digit selects the same path identifier even when a zero choice was omitted or the suffix product exceeds the safe integer range. This result assumes a fixed ordered sequence of widths and path identifiers for the search.
