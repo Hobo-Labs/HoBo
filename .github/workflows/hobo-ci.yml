@@ -173,6 +173,7 @@ jobs:
         uses: $/.github/actions/pnpm-store
         with:
           plugin-only: *plugin-only
+          compact: "true"
       - name: Install dependencies
         id: install
         if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'
