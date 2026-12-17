@@ -94,7 +94,10 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(script), "unsat" + "\nsat".repeat(8) + "\nunsat\nsat\nsat");
+strictEqual(
+	check(script),
+	"unsat" + "\nsat".repeat(8) + "\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
 for (const [from, to] of [
 	["(= holder call)", "true"],
 	["(= holder (- 1))", "false"],
@@ -117,3 +120,9 @@ for (const [from, to] of [
 	["(ite same (- matching 1) matching)", "matching"],
 ] as const)
 	strictEqual(check(script.replace(from, to)).split("\n")[9], "sat", from);
+for (const [from, to] of [
+	["(or (not poll) (> pending 0))", "true"],
+	["(and take rivalWrite)", "(and start rivalWrite)"],
+	["(= sameFiberGroup (= call mine))", "true"],
+] as const)
+	strictEqual(check(script.replace(from, to)).split("\n")[12], "sat", from);

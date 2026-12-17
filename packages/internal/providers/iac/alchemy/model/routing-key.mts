@@ -1,3 +1,4 @@
+import "./rivet-gate.mts";
 import "./input-gate.mts";
 import "./backfill-page.mts";
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
