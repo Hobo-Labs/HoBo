@@ -1,0 +1,11 @@
+(set-logic QF_UF)
+(declare-const bad Bool)
+(declare-const passes Bool)
+@exit
+(push)
+(assert (distinct (parserReturns bad passes) (and (not bad) passes)))
+(check-sat)
+(pop)
+(check-sat-assuming (bad passes (not (parserReturns bad passes))))
+(check-sat-assuming ((not bad) (not passes) (not (parserReturns bad passes))))
+(check-sat-assuming ((not bad) passes (parserReturns bad passes)))
