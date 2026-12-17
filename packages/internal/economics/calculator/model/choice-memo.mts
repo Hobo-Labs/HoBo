@@ -167,13 +167,14 @@ const answerPattern = parse(
 		"function prove(){",
 		"if(answers.length===0)return 0;",
 		'const output=execFileSync(process.env.HOBO_Z3??"z3",["-in","-T:120"],{',
-		'input:lines.join("\\n"),encoding:"utf8",maxBuffer:Math.max(1048576,7*answers.length),',
+		'input:lines.join("\\n"),encoding:"utf8",maxBuffer:Math.max($floor,$stride*answers.length),',
 		"}).trim().split(/\\s+/);",
 		"for(const [i,expected] of answers.entries())strictEqual(output[i],expected,labels[i]);",
 		"strictEqual(output.length,answers.length);return answers.length;",
 		"}",
 	].join("\n"),
 );
+const measures = new Map<string, ts.Node>();
 const answerStatements = factory.body.statements.filter((n) =>
 	ts.isVariableStatement(n)
 		? n.declarationList.declarations.some((d) =>
@@ -187,9 +188,39 @@ strictEqual(answerStatements.length, answerPattern.statements.length);
 for (const [index, pattern] of answerPattern.statements.entries()) {
 	const actual = answerStatements[index];
 	ok(actual);
-	bind(pattern, actual, new Map());
+	bind(pattern, actual, measures);
 }
 const answersProof = read("SolverAnswers.smt2");
+const stride = measures.get("$stride");
+const floor = measures.get("$floor");
+ok(stride && ts.isNumericLiteral(stride));
+ok(floor && ts.isNumericLiteral(floor));
+strictEqual(floor.getText(), "1048576");
+const framing = read("SolverOutput.smt2")
+	.replace("@stride", stride.getText())
+	.replaceAll("@floor", floor.getText());
+strictEqual(check(framing), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["stride () Int 7", "stride () Int 6"],
+	["(str.substr block 0 cut)", "(str.substr block 1 cut)"],
+	["(store slots count parsed)", "(store slots 0 parsed)"],
+	["(str.++ line ending)", "(str.++ ending line)"],
+	["(<= 0 bytes (* 7 count))", "(<= 0 bytes (* 8 count))"],
+	["(= (select words probe) (select slots probe))", "true"],
+] as const) {
+	ok(framing.includes(from), from);
+	strictEqual(check(framing.replace(from, to)).split("\n")[0], "sat", from);
+}
+for (const left of ["sat", "unsat", "unknown"])
+	for (const right of ["sat", "unsat", "unknown"])
+		for (const sep of ["\n", "\r\n"])
+			strictEqual(
+				[left, sep, right, sep].join("").trim().split(/\s+/).join("|"),
+				[left, right].join("|"),
+			);
+console.log(
+	"Solver answer lines retain order and every decisive batch fits the configured byte allowance",
+);
 strictEqual(check(answersProof), "unsat" + "\nsat".repeat(6));
 for (const [from, to] of [
 	["(and running (= token expected))", "(= token expected)"],
