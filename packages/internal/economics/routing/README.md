@@ -444,3 +444,5 @@ ScenarioWitness checks the ordered reservation filter by induction and the exact
 RegisterQueries instantiates the instruction semantics used by the certificate with arbitrary signed operands. Every register operation preserves equality with the compiled kernel, and each appended allocation contributes a discrepancy exactly when its selected flag or recovery differs. The emitted checker binds all score, budget and allocation comparisons.
 
 EventQueries binds the event and selection expressions of the certificate. The proof relates rejection guards to the eligibility specification, floor division to scaled capacity, and selected movement charges to the baseline and incumbent cases. Outages contribute probability mass without movement or path delay.
+
+Network parsing, quoting, compilation and simulation share the verified calculator array guard. The routing proof checks its import and rejects a direct validator call that bypasses the guard.

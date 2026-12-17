@@ -7,7 +7,7 @@ import { bind, parse, read } from "./syntax.mts";
 
 const holes = new Map<string, ts.Node>();
 bind(
-	parse(`import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+	parse(`import { parseNetwork } from "./manifest.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";

@@ -1,9 +1,9 @@
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import type {
 	Event,
 	Network,
 	Resource,
 } from "./_generated/cue/data_models/types.js";
+import { parseNetwork } from "./manifest.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";

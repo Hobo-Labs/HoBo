@@ -12,7 +12,7 @@ const read = (file: string) =>
 const holes = new Map<string, ts.Node>();
 bind(
 	parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { parseNetwork } from "./manifest.js";
 import { route } from "./solver.js";
 export function summarize(input, plan) {
     const network = parseNetwork(input);
