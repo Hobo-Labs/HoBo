@@ -104,6 +104,7 @@ const registered = new Set([
 	"ReplayCarry",
 	"ReplayFailure",
 	"ReplayFlow",
+	"ReplayRank",
 	"TailThreshold",
 	"JournalBlocks",
 	"JournalConservation",
