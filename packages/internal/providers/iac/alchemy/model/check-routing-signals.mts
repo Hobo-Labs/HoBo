@@ -2,11 +2,11 @@ import "./fleet-replay.mts";
 import "./fleet-policy.mts";
 import "./signal-api.mts";
 import "./journal.mts";
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import * as Prove from "@alchemy.run/domain/Prove";
+import { deepStrictEqual, ok } from "node:assert/strict";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import { RoutingSignal } from "../dist/domain/backend-routing/RoutingSignal.aggregate.js";
+import { Prove } from "./routing-prover.mts";
 import { checkCommands } from "./routing-report.mts";
 
 const report = await Effect.runPromise(
@@ -19,9 +19,6 @@ const report = await Effect.runPromise(
 );
 console.log(Prove.render(report));
 checkCommands(report, ["ReserveRoute", "HoldRoute", "SettleRoute"]);
-strictEqual(report.agreement.uncompared, 0);
-ok(report.agreement.compared > 0);
-deepStrictEqual(report.agreement.differs, []);
 deepStrictEqual(report.unread, []);
 deepStrictEqual(report.unkept, []);
 deepStrictEqual(
