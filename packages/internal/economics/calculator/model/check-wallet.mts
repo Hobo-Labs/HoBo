@@ -2014,7 +2014,14 @@ const workExit = workReplay
 	.slice(0, workEnd)
 	.replace("(set-logic QF_LIA)", "")
 	.replace("(define-fun outcome ", "(define-fun workExit ");
+const compareCash = lines.find((line) =>
+	line.startsWith("(define-fun compare "),
+);
+ok(compareCash);
 const failureReplay = read("FailureReplay.smt2")
+	.replace("@compareCash", compareCash)
+	.replace("@candidate", invoiceTerm("cost"))
+	.replace("@cheaper", invoiceTerm("replace"))
 	.replace("@workExit", workExit)
 	.replace("@membership", membership)
 	.replace("@bundleGuard", scopeDefinitions(grantReplay, "bundle"))
@@ -2030,7 +2037,7 @@ strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(31)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(34)}`);
 for (const [from, to] of [
 	["(= probe 1)", "false"],
 	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
@@ -2040,6 +2047,12 @@ for (const [from, to] of [
 	["(and running stop)", "(and running rowLimit)"],
 	["(ite (not receipt) 1 0)", "(ite receipt 1 0)"],
 	["(ite replayReceipt 0 1)", "0"],
+	[invoiceTerm("cost"), "prior"],
+	[invoiceTerm("replace"), "(> cost best)"],
+	[invoiceTerm("replace"), "(<= cost best)"],
+	["(and paidRow writeReceipt)", "writeReceipt"],
+	["candidate previousCash)", "previousCash previousCash)"],
+	["(< incoming previousEvidence)", "false"],
 	["(and matches written)", "written"],
 	["(or had (and matches written))", "(and matches written)"],
 	["(and queued (not unpaid))", "(not unpaid)"],

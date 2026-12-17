@@ -1042,3 +1042,5 @@ The rejection proof composes the compiled work limits and final funded-key looku
 FailureReplay derives wallet rejection from the compiled bundle and credit checks at a terminal step. The probe selects exhaustion, a balance or reserve grant, or a bundle. Bundle and reward windows share a clock but retain distinct boundaries. Reward checks follow both work cutoffs. Seven witnesses cover duplicate IDs, invalid schedules, stage order, empty windows and unreachable bad rewards.
 
 The optimized map replaces a wallet only for a cheaper receipt or a new deficit key. Replay records every queued key. FundingMap proves pointwise membership agreement after each insertion and at the initial funded key. FailureReplay uses those same operations for its terminal lookup and scan, including ties, pruned rows and unresolved offers.
+
+FailureReplay carries the funded price alongside membership. The emitted addition and strict replacement comparison preserve the least paid amount witnessed by the purchase history. A cheaper unpaid row cannot replace a receipt. Equal prices retain the incumbent.
