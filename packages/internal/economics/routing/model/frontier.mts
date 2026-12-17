@@ -397,3 +397,38 @@ for (const [from, to, index] of [
 console.log(
 	"The first dense blocker or exhaustion supplies the sparse frontier scan invariant",
 );
+
+const calculatorWinner = read(
+	"../../calculator/model/ConfigurationWinner.smt2",
+);
+const bestAt = calculatorWinner.slice(
+	calculatorWinner.indexOf("(define-fun bestAt"),
+	calculatorWinner.indexOf("(define-fun publish"),
+);
+ok(bestAt.startsWith("(define-fun bestAt ((n Int)"));
+const routingPrefix = pareto.split("(check-sat)")[0];
+ok(routingPrefix?.includes("(minimumAt visits found bestRank rank)"));
+const agreement =
+	routingPrefix +
+	read("WinnerAgreement.smt2").replace(
+		"@bestAt",
+		bestAt.replace("bestAt (", "bestAt ((rival Int)"),
+	);
+deepStrictEqual(run(agreement), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(<= rank rival)", "true"],
+	["(= data (payload rank))", "true"],
+	["(= amount (price rank))", "true"],
+	["(represented rank visits witness)", "true"],
+	["(soundAt bestRank visits)", "true"],
+	["(minimumAt visits found bestRank witness)", "true"],
+	["(minimumAt visits found bestRank rank)", "true"],
+	["(and hasMinimum (= visits exact))", "hasMinimum"],
+	["(value (pointAt r))", "0"],
+] as const) {
+	ok(agreement.includes(from), from);
+	deepStrictEqual(run(agreement.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Calculator and frontier minima agree in value and differ in rank exactly when the first minimum is dominated",
+);
