@@ -362,6 +362,35 @@ for (const [from, to] of [
 console.log(
 	"Journal command interference refines TLA+ steps or stuttering at arbitrary trace bounds",
 );
+ok(
+	signal.endsWith(
+		String.raw`Respond == \E b \in BOOLEAN : Resolve(revision,b) FairSettlement == WF_vars(Respond) => (\A r \in Revisions : (r \in issued) ~> (r \in settled)) ====`,
+	),
+);
+ok(/^PROPERTIES .*\bFairSettlement\b/m.test(read("RoutingSignals.cfg")));
+const progress =
+	interference.slice(
+		0,
+		interference.indexOf(
+			"(check-sat)",
+			interference.indexOf("(define-fun unchanged"),
+		),
+	) + read("JournalProgress.smt2");
+strictEqual(check(progress), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite accepted (token event) ticket)", "(token event)"],
+	["(store settled incoming true)", "settled"],
+	[
+		"(and (not observe) (= incoming k) (= receipt ticket))",
+		"(and (not observe) (= incoming k))",
+	],
+	["(>= stream (- capacity 1))", "(>= stream capacity)"],
+	["(ite accepted (+ stream 1) stream)", "(+ stream 1)"],
+] as const)
+	strictEqual(check(progress.replace(from, to)).split("\n")[3], "sat", from);
+console.log(
+	"Every unsettled revision remains serviceable until a matching response settles it",
+);
 const port = read("../../../../../engine/model/JournalPort.smt2").replaceAll(
 	/\b(row|phase|position|rev|stamp|token)\b/g,
 	"port_$1",
