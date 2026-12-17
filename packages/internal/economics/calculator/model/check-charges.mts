@@ -80,6 +80,7 @@ const registered = new Set([
 	"ShortcutRisk",
 	"ChoiceMemo",
 	"SolverAnswers",
+	"SolverScope",
 	"BoundedTerms",
 	"ChoiceDomain",
 	"ShortcutAdmission",
